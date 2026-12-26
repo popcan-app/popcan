@@ -24,6 +24,7 @@ const freeSlug = `CASE WHEN "slug" IN (SELECT slug FROM main.stash_entries) THEN
 
 var appTables = []string{
 	"server_apps", "server_app_names", "server_app_plans", "server_app_secrets", "server_jobs", "ways_back", "server_app_versions",
+	"door_cookies", "door_key",
 	"people", "people_passkeys", "people_invites", "people_apps", "people_logins", "people_sessions",
 }
 
@@ -74,6 +75,7 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 			"UPDATE server_apps SET wanted = 0, code = '', since = unixepoch(), state = CASE WHEN state = 'removed' THEN state WHEN plan = '' THEN 'draft' ELSE 'stopped' END",
 			"DELETE FROM people_sessions",
 			"DELETE FROM people_invites",
+			"DELETE FROM door_key",
 			"DELETE FROM ways_back WHERE kind = 'move' AND machine = ''",
 		)
 	}

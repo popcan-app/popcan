@@ -16,7 +16,7 @@ contacts contentline copies cron csvimport declare decode deviceapi deviceapites
 exits exitspeed export fake fence filesapi fixes fleet folders gateway gitpack gitssh googleaccounts help helper home hooks housekeeping ical inbox
 link linkopen machine machines machinetest mail mailbox mailparse mcpclient mcpservices mitm modelhttp netapply netdata netplan network npmget numbers
 openvpn pagedef pages people phonefit pipe places portal public publicpage publish repair restic routing run runner runs schedule scripthost secrets
-sendlimits serverapps settings setup sidecar signals signin sipua skills slots sources spec speech sqlview stash store storepics tasks
+sendlimits serverapps settings setup shelf sidecar signals signin sipua skills slots sources spec speech sqlview stash store storepics tasks
 telephony toolbox totp trace traffic tunnel typecheck upkeep usage vcard views voice volcopy wallet weather webhooks wgnet widgetdef
 widgetimage widgets wire wireguard work workspace
 `)

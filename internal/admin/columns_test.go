@@ -17,7 +17,7 @@ var keyLike = regexp.MustCompile(`key|token|secret|seed|hash|password|sealed|non
 
 // scrubbed columns never leave with an export. The test puts a mark into each and looks for it in the file.
 var scrubbed = []string{
-	"api_tokens.token_hash", "device_ca.cert_pem", "device_ca.key_pem", "device_net.token", "devices.sidecar_token", "door_sessions.hash",
+	"api_tokens.token_hash", "device_ca.cert_pem", "device_ca.key_pem", "device_net.token", "devices.sidecar_token", "door_key.key", "door_sessions.hash",
 	"endpoint.seed", "help_links.helper_hash", "help_links.token_hash", "link_exports.seed",
 	"mcp_service_keys.key_hash", "owner.password_hash", "page_links.key_hash", "people_invites.hash", "people_sessions.token_hash", "recovery_codes.code_hash", "sessions.token_hash", "setup_tokens.token_hash",
 	"signin_requests.nonce", "signin_requests.sealed_key", "tel_accounts.hook_id", "vpn_exits.config",
