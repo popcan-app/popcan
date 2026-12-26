@@ -121,6 +121,26 @@ func (q *Queries) DoorSessionUsed(ctx context.Context, arg DoorSessionUsedParams
 	return result.RowsAffected()
 }
 
+const doorSessionsKeep = `-- name: DoorSessionsKeep :execrows
+DELETE FROM door_sessions WHERE (door_sessions.owner_session = ?1 OR door_sessions.member_session = ?1) AND door_sessions.hash NOT IN (
+  SELECT d.hash FROM door_sessions d WHERE d.owner_session = ?1 OR d.member_session = ?1
+  ORDER BY d.used_at DESC, d.rowid DESC LIMIT ?2
+)
+`
+
+type DoorSessionsKeepParams struct {
+	Session sql.NullString
+	Most    int64
+}
+
+func (q *Queries) DoorSessionsKeep(ctx context.Context, arg DoorSessionsKeepParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, doorSessionsKeep, arg.Session, arg.Most)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const doorSessionsPrune = `-- name: DoorSessionsPrune :execrows
 DELETE FROM door_sessions WHERE created_at <= ?
 `

@@ -896,3 +896,25 @@ func TestARightThatEndsWhileARequestIsLetInCounts(t *testing.T) {
 		t.Fatal("the socket stayed open:", err)
 	}
 }
+
+func TestASessionIsLetInAtSoManyBrowsers(t *testing.T) {
+	t.Parallel()
+	h := build(t)
+	who, anna := door.Visitor{Session: h.owner}, h.anna()
+	hers := h.in(anna, "notes")
+	first := h.in(who, "notes")
+	for range door.MaxSessions {
+		h.in(who, "notes")
+	}
+	var n int
+	h.must(h.store.DB.QueryRowContext(t.Context(), "SELECT count(*) FROM door_sessions").Scan(&n))
+	if n != door.MaxSessions+1 {
+		t.Error(n)
+	}
+	if a := h.ask(http.MethodGet, notes, "/", first); a.StatusCode != http.StatusUnauthorized {
+		t.Error("the oldest one still works", a.StatusCode)
+	}
+	if a := h.ask(http.MethodGet, notes, "/", hers); a.StatusCode != http.StatusOK {
+		t.Error("the owner's browsers closed a member's", a.StatusCode)
+	}
+}

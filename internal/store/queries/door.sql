@@ -14,6 +14,12 @@ DELETE FROM door_sessions WHERE hash = ?;
 -- name: DoorSessionsPrune :execrows
 DELETE FROM door_sessions WHERE created_at <= ?;
 
+-- name: DoorSessionsKeep :execrows
+DELETE FROM door_sessions WHERE (door_sessions.owner_session = sqlc.arg(session) OR door_sessions.member_session = sqlc.arg(session)) AND door_sessions.hash NOT IN (
+  SELECT d.hash FROM door_sessions d WHERE d.owner_session = sqlc.arg(session) OR d.member_session = sqlc.arg(session)
+  ORDER BY d.used_at DESC, d.rowid DESC LIMIT sqlc.arg(most)
+);
+
 -- name: DoorOwnerMay :one
 SELECT EXISTS (SELECT 1 FROM sessions s JOIN server_apps a ON a.id = sqlc.arg(app) WHERE s.token_hash = sqlc.arg(session) AND s.expires_at > sqlc.arg(now)) AS may;
 

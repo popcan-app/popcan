@@ -33,6 +33,8 @@ const (
 	usedEvery   = time.Hour
 	maxCodes    = 8
 	maxBack     = 2048
+	// MaxSessions is how many browsers and apps one session of the panel is let in at. The one used longest ago goes.
+	MaxSessions = 100
 )
 
 type ticket struct {
@@ -184,6 +186,10 @@ func (d *Door) enter(w http.ResponseWriter, r *http.Request, g gate) {
 	}
 	_, _ = d.o.Q.DoorSessionsPrune(ctx, now.Add(-SessionLife).Unix())
 	if err := d.o.Q.DoorSessionCreate(ctx, row); err != nil {
+		d.refuse(w, r, g, err)
+		return
+	}
+	if _, err := d.o.Q.DoorSessionsKeep(ctx, db.DoorSessionsKeepParams{Session: of, Most: MaxSessions}); err != nil {
 		d.refuse(w, r, g, err)
 		return
 	}

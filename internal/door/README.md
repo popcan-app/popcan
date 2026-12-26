@@ -15,7 +15,7 @@ The way from a browser to the page of a server app: the port 8082, which knows n
 2. That page of the panel asks `door-enter` with the hash and goes to the `url` it answers.
 3. `/.popcan/in?c=<code>` takes the code, sets `popcan_door` and goes to where the visitor wanted. A code works once, for 30 seconds, for this nonce, app and session, and is in memory only; a session has 8 at most.
 
-`popcan_door` is a row of `door_sessions` with the session behind it: 30 days, and gone with that session or the app. Over https both cookies are `__Host-`.
+`popcan_door` is a row of `door_sessions` with the session behind it: 30 days, and gone with that session or the app. A session has 100 at most, over all apps and browsers; the one used longest ago goes. Over https both cookies are `__Host-`.
 
 ## Every request
 
