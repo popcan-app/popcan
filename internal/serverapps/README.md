@@ -6,6 +6,7 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 - `Runtimes`: the `run.Runtime` of a machine, `ErrUnavailable` when it is away. Empty is the machine of the server.
 - `Options.Machines`: the machines an app can go to, one while `machines.enabled` is off.
+- `Options.Opens`: where the page of an app opens once a plan runs, also before it is installed. `Options.Secure`: whether that is a secure address. `Options.Shelf`: the apps Popcan checked.
 - `secrets.Store`: the Stash. `server_app_secrets` has the ids of the entries and never a value.
 - `Digests`: what a tag means now. `Registry` asks the registry, on the internet alone and as nobody. One that names no digest in its answer is asked for the manifest, whose sum is the digest. A plan is kept with digests, so its hash, which the owner says yes to, names the very images. All registries of a file have 2 minutes together.
 - `Files`: the files of an app. They live in the workspace, `server/<app>/` on main (`internal/app/serverfiles.go` over `internal/skills`); the tree of a plan names the version it was made from. They are written before the plan, one draft at a time. When the server stopped between the two, `settle` makes the plan at the next start.
@@ -110,6 +111,13 @@ The room beside the other apps is what their runtime counts (`AppState.Memory`);
 
 - "Erase everything" writes `apps.erase` beside the database. `internal/app/appsengine.go` then has `Runtime.Erase` take every app, its data, the shared folders and the images, also when the setting was off or the server stopped meanwhile. Until that is done the apps are unavailable.
 - A restore puts neither containers nor data of an app back, so `backup.KeepApps` leaves apps and people as they are on this server. On another one the apps of the backup are there as stopped, their running jobs have failed as `restored`, and nobody is signed in.
+
+## Checked apps and the first sign-in
+
+- `shelf.go` answers `server-shelf-*` from the package `shelf`: what each checked app needs and what this server lacks for it. Its file is installed as any other, through a draft.
+- `ServerApp.Opens` is the link to press, `Address` with the path of the page.
+- `ServerAppDetail.Card` tells the owner alone how to get in the first time: with the password Popcan made, by signing up first, or by what the file says. `server-apps-card-seen` keeps when it was seen.
+- `NoticeEngine` is said once for a machine, `NoticeMoved` once for all apps that got a new address.
 
 ## Passwords
 

@@ -53,6 +53,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/backup/places`: where those backups go (this server, another disk, SFTP, S3), the files with their secrets, the test of a place, and which server writes to an area
 - `internal/serverapps/compose`, `internal/serverapps/spec`: the strict reader of compose files for server apps, and the plan it makes, the only form later parts see
 - `internal/serverapps/run`: the contract of what runs server apps on a machine; `internal/serverapps/runtest` is its suite and its fake, `run/podman` the runtime over the rootless engine that `host/` sets up, `serverapps/folders` and `serverapps/pipe` what it starts there in containers of our image (DECISIONS 381)
+- `internal/serverapps/shelf`: the server apps Popcan checked, embedded, and what it knows of the files of a public list; `shelftest` has a shelf for tests
 - `internal/serverapps/parts.go`: the kinds of job with a file of their own (`copies.go`, `update.go`, `move.go`); new versions are found in `versions.go`; the move of the phone is `internal/fleet/move.go` (DECISIONS 412)
 - `internal/phonefit`: makes the data of a phone that is off fit the other type of processor, in a container (`popcan sidecar fit`)
 - `internal/serverapps/carry`: the folder of an app or the data of the phone from one machine to another with rsync, first in use, then the rest: a container on each side that has this one folder and no network, `Hub` at `wire.PortCopies`, `Lend` on the other machine

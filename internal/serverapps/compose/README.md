@@ -21,6 +21,7 @@ A strict reader of compose files for server apps: `Read(files, vars)` answers a 
 - **Override:** maps are joined, lists are added up, volumes and ports are replaced by target, `command`, `entrypoint` and `healthcheck.test` as a whole. `!reset` and `!override` work, only there.
 - **`x-popcan`:** unknown fields are refused, known ones of later versions are refused as `later`. `connect` is a list of `{from, app, service}`: a service of this file and one of another app, which it reaches as `<service>.<app>.internal`.
 - **`x-casaos`:** title, icon and page are read, the rest is not looked at. The page of `x-popcan` comes first.
+- **`Tips`** are the words a CasaOS file has for whoever installs it, as plain text of a stranger. They are no part of the plan. So far there are none.
 - **Numbers** in `environment` are taken as they are written. `022` stays `022`, while docker compose makes 18 of it; `number-as-text` says so.
 - **Whole numbers elsewhere** have to be written plainly: `010` as a port is refused, because docker compose reads 8. One limit written in two places with two values is refused.
 - **Labels** are dropped; the port in one of Traefik and the name and icon of Homepage become suggestions.

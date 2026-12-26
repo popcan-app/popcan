@@ -4823,7 +4823,7 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **Popcan asks Cloudflare only when the apps changed**, or when the owner says so. A record deleted there by hand comes back only then. What fails is tried again after 1 minute, then less often, up to 30.
 - **While the part is off, Popcan touches no name at Cloudflare.** Whether it is on never comes from a backup, so a second server with a restored backup would otherwise delete the names of the first. Disconnecting the tunnel takes them back all the same.
 - **With a domain of the owner's own, Popcan makes nothing.** The address below which apps have their names is a setting; DNS, the certificate and the proxy are the owner's, and the check names what is wrong.
-- **At home without a domain there is no way by address and port.** All apps would share one host name and so their cookies. They open at `<app>.apps.localhost` on the computer itself or through an SSH tunnel.
+- **At home without a domain there is no way by address and port** (replaced by the entry on apps at home by address and port). All apps would share one host name and so their cookies. They open at `<app>.apps.localhost` on the computer itself or through an SSH tunnel.
 - **`APPS_PORT` stays closed until the owner sets it.** The tunnel needs no port. Popcan says when it is missing.
 - **Not verified**: a real account at Cloudflare, a real certificate for `*.<domain>`, a browser.
 
@@ -4873,3 +4873,20 @@ These details were decided by the agent and may be revisited.
 - **MySQL and MongoDB are copied while they run**, tried with real Podman (MySQL 8.4, MongoDB 7). A database gets at least 1 GiB to read its dump, whatever its own limit is.
 - **An app whose copy cannot be read stays out of the file for moving Popcan**, and is named there.
 - **Not verified**: a cut of ten minutes between two real servers.
+
+## 422. Apps open at home by address and port, and Popcan checks some itself (2026-12-26, amends 380, 382, 383, 411, 417)
+
+These details were decided by the agent and may be revisited. This is the shape alone: the door does not listen there yet and the shelf is empty. Nothing of it runs while `serverapps.enabled` is off.
+
+- **At home without a domain each app gets a port of its own at the address of the panel**, 8100 to 8163. This replaces "there is no way by address and port" of 417. Its reason, one jar of cookies for all apps of 383, is met by the door: it gives each cookie of an app a tag that only the server can make, and passes back to an app only its own. What scripts of the page set themselves stays shared between apps, which is why names are still better and win wherever there are any.
+- **Only in the home network.** A visitor from the internet over http gets nothing there, and the panel says so.
+- **A port is given once**, at the first installation, and goes when the row of the app does. Otherwise a bookmark would open another app. The machine publishes the whole range or none of it, and says which in a file; a taken number never keeps the server from starting.
+- **Checked is worked out from the bytes of a file**, never read from it: a line that says "checked" could be copied by anybody. The apps are embedded in the server, so nothing is fetched and no key signs them.
+- **An app's own address is a part of a text in the plan, not its value.** The plan and its hash stay the same when the address changes; the runtime writes the value, and only containers of a plan that holds one are made anew.
+- **New fields of the plan are absent when they say nothing.** So a flag says the unusual: `unforwarded`, although the file says `forwarded: false`. A plan stored before keeps its bytes and its hash.
+- **A limit made from a reservation counts with the reservation** when Popcan asks whether an app fits, with 512 MiB at least. Before, the whole limit counted, and such apps were refused where they run well.
+- **The card for the first sign-in is the owner's alone.** It names the password and never holds it. The words a file says there are a stranger's, plain text and never part of the plan.
+- **An engine that runs nothing is said once for the machine**, not as trouble of every app.
+- **The job that tests the checked apps only reports** which newer versions passed. It opens no pull request and signs in nowhere. Rejected: a robot account.
+- The protocol between machines is 7. There is no way for an older helper.
+- **Not verified**: anything beyond the types, their checks and the tables.

@@ -15,5 +15,7 @@ The contract of what runs server apps on one machine (MOD-1): interfaces, types,
 - A service named in `Plan.Connect` reaches the other app's service as `<service>.<app>`, whichever of the two starts first. `Remove` of either leaves the other as it is.
 - `State` is a report: it holds apps nobody asked for as well.
 - Secrets are in no error, state or log line. `Line.Text` is untrusted.
+- `Slot.Fill` writes secrets and the app's own address into a text. Containers depend on `Slot.Address` only when `Plan.HoldsAddress`; any other address changes nothing.
+- `WhyEngine` and `ErrEngine` are an engine that answers and runs nothing, `ErrRegistry` and `ErrRegistryLimit` a registry that gives no image. `AppState.Host` is the inner host a page takes when it refuses that of its visitors, `localhost` with or without a port.
 - `Carries` and `Copies` (`folders.go`) are parts a runtime may have beside the contract: one side of a move, and the folders of an app into the backups and back. `Parts` (`parts.go`) are the folders a move takes, in the same order on both sides. Without them `CarriesOf` and `CopiesOf` answer `errors.ErrUnsupported`.
 - Errors are those of this package; none of the engine's comes along.
