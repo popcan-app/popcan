@@ -103,10 +103,16 @@ func (r *Runtime) fill(ctx context.Context, p spec.Plan, x record, there map[str
 	if len(mounts) > 0 {
 		within = seedTime
 	}
-	_, err = r.foldersWith(ctx, job, refs, 0, within, func(c *container) {
-		c.Mounts, c.CapAdd = append(c.Mounts, mounts...), append(c.CapAdd, "FSETID", "SETFCAP")
-	})
+	_, err = r.foldersWith(ctx, job, refs, 0, within, func(c *container) { reads(c, mounts) })
 	return folderErr(err)
+}
+
+// reads lets a helper copy from these folders with all that files have. Such a copy may take longer than a helper lives.
+func reads(c *container, from []mount) {
+	c.Mounts, c.CapAdd = append(c.Mounts, from...), append(c.CapAdd, "FSETID", "SETFCAP")
+	if len(from) > 0 {
+		c.Labels[labelRole] = roleCarry
+	}
 }
 
 // leftBehind are the nameless volumes with what the app had at such places last, by the folder of the place.

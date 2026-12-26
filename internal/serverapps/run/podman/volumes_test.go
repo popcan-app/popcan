@@ -305,3 +305,18 @@ func TestThePlanOfTheMainMachineComesBackAsItWas(t *testing.T) {
 		t.Errorf("%+v %v", full, err)
 	}
 }
+
+func TestTheHelperThatReadsAVolumeOfBeforeHasTimeAndTakesNothing(t *testing.T) {
+	t.Parallel()
+	r, e := shelf(t)
+	c := box("helper", "own", roleHelper, 1)
+	reads(&c, []mount{bind("/engine/volumes/real/_data", "/images/volume-0", true)})
+	if len(c.Volumes) != 0 || !slices.Contains(c.Mounts[0].Options, "ro") {
+		t.Errorf("the engine would remove the volume with the helper: %+v", c)
+	}
+	e.has("helper", c.Labels[labelRole])
+	r.tidy(t.Context(), map[string]found{"helper": {Labels: c.Labels, Created: time.Now().Add(-seedTime)}})
+	if there, err := r.list(t.Context()); err != nil || len(there) != 1 {
+		t.Errorf("a copy that takes long was cut: %v %v", there, err)
+	}
+}
