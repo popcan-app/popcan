@@ -1,0 +1,11 @@
+services:
+  maybe-web:
+    environment:
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+  maybe-worker:
+    environment:
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+x-popcan:
+  version: 1
+  secrets:
+    SECRET_KEY_BASE: { make: password }

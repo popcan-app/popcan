@@ -1,0 +1,8 @@
+services:
+  pdfding:
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+x-popcan:
+  version: 1
+  secrets:
+    SECRET_KEY: { make: password }

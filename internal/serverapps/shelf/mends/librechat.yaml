@@ -1,0 +1,29 @@
+services:
+  librechat-rag-api: !reset null
+  librechat-vectordb: !reset null
+  librechat-api:
+    depends_on: !override [librechat-mongodb]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        hex() { printf %s "$$1" | sha256sum | cut -c "1-$$2"; }
+        export CREDS_KEY="$$(hex "$$CREDS_KEY" 64)" CREDS_IV="$$(hex "$$CREDS_IV" 32)"
+        exec npm run backend
+    environment:
+      CREDS_IV: ${CREDS_IV}
+      CREDS_KEY: ${CREDS_KEY}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_SECRET: ${JWT_SECRET}
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      RAG_API_URL: !reset null
+  librechat-meilisearch:
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+x-popcan:
+  version: 1
+  secrets:
+    CREDS_IV: { make: password }
+    CREDS_KEY: { make: password }
+    JWT_REFRESH_SECRET: { make: password }
+    JWT_SECRET: { make: password }
+    MEILI_MASTER_KEY: { make: password }

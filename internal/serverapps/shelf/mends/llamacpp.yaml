@@ -1,0 +1,3 @@
+services:
+  llamacpp:
+    devices: !reset null

@@ -1,0 +1,7 @@
+services:
+  open-webui-ollama:
+    runtime: !reset null
+    ipc: !reset null
+x-popcan:
+  version: 1
+  first: signup

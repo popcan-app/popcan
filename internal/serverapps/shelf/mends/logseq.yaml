@@ -1,0 +1,3 @@
+services:
+  logseq:
+    privileged: !reset null

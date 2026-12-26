@@ -1,0 +1,9 @@
+services:
+  fileflows:
+    devices: !reset null
+    volumes: !override
+      - /DATA/AppData/$AppID/data:/app/Data
+      - /DATA/AppData/$AppID/logs:/app/Logs
+      - /DATA/AppData/$AppID/common:/app/common
+      - /DATA/AppData/$AppID/temp:/temp
+      - /DATA/Media:/Media

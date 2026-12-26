@@ -1,0 +1,6 @@
+services:
+  beaverhabittracker:
+    deploy:
+      resources:
+        limits:
+          memory: 512M

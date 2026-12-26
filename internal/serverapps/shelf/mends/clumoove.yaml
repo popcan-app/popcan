@@ -1,0 +1,13 @@
+services:
+  api-backend:
+    environment:
+      ENCRYPTION_SECRET_KEY: clumoove-${ENCRYPTION_SECRET_KEY}
+      JWT_SECRET_KEY: clumoove-${JWT_SECRET_KEY}
+  migration-worker:
+    environment:
+      ENCRYPTION_SECRET_KEY: clumoove-${ENCRYPTION_SECRET_KEY}
+x-popcan:
+  version: 1
+  secrets:
+    ENCRYPTION_SECRET_KEY: { make: password }
+    JWT_SECRET_KEY: { make: password }

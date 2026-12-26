@@ -1,0 +1,13 @@
+services:
+  duplicati:
+    environment:
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY}
+      DUPLICATI__WEBSERVICE_PASSWORD: ${PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+    SETTINGS_ENCRYPTION_KEY: { make: password }
+  admin:
+    login: (only the password is asked)
+    password: stash:duplicati/PASSWORD

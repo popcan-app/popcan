@@ -1,0 +1,13 @@
+services:
+  webdav:
+    volumes:
+      - /DATA/Media:/media
+    environment:
+      PASSWORD: ${PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+  admin:
+    login: casaos
+    password: stash:webdav/PASSWORD

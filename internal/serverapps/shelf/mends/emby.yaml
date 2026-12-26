@@ -1,0 +1,4 @@
+services:
+  emby:
+    network_mode: !reset null
+    devices: !reset null

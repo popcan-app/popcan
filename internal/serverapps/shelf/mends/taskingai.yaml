@@ -1,0 +1,13 @@
+services:
+  backend-web:
+    environment:
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      DEFAULT_ADMIN_PASSWORD: ${PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    JWT_SECRET_KEY: { make: password }
+    PASSWORD: { make: password }
+  admin:
+    login: admin
+    password: stash:taskingai/PASSWORD

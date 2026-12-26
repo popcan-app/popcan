@@ -1,0 +1,8 @@
+services:
+  monica:
+    environment:
+      APP_KEY: ${APP_KEY}Popcan
+x-popcan:
+  version: 1
+  secrets:
+    APP_KEY: { make: password }

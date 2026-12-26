@@ -1,0 +1,3 @@
+services:
+  handbrake:
+    privileged: !reset null

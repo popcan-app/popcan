@@ -1,0 +1,8 @@
+services:
+  convertx:
+    environment:
+      JWT_SECRET: ${JWT_SECRET}
+x-popcan:
+  version: 1
+  secrets:
+    JWT_SECRET: { make: password }

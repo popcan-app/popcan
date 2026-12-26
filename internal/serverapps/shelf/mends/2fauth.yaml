@@ -1,0 +1,10 @@
+services:
+  2fauth:
+    environment:
+      APP_KEY: ${APP_KEY}Popcan
+      APP_URL: $PopcanAddress
+      ASSET_URL: $PopcanAddress
+x-popcan:
+  version: 1
+  secrets:
+    APP_KEY: { make: password }

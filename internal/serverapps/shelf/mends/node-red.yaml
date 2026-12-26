@@ -1,0 +1,3 @@
+services:
+  node-red:
+    network_mode: !reset null

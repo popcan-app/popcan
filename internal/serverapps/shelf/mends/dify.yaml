@@ -1,0 +1,24 @@
+services:
+  api:
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+  worker:
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+  ssrf_proxy:
+    volumes: !reset null
+    configs:
+      - source: squid
+        target: /etc/squid/squid.conf
+configs:
+  squid:
+    content: |
+      http_port 3128
+      acl port port 80 443
+      http_access deny !port
+      http_access allow all
+      cache deny all
+x-popcan:
+  version: 1
+  secrets:
+    SECRET_KEY: { make: password }

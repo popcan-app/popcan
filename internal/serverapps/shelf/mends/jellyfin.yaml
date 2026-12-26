@@ -1,0 +1,6 @@
+services:
+  jellyfin:
+    devices: !reset null
+    volumes: !override
+      - /DATA/AppData/$AppID/config:/config
+      - /DATA/Media:/Media
