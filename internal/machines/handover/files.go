@@ -71,7 +71,7 @@ func tree(ctx context.Context, data string) ([]wire.MainFile, error) {
 				if err != nil {
 					return err
 				}
-				f.Size = i.Size()
+				f.Size, f.Changed = i.Size(), i.ModTime().UnixNano()
 			}
 			out = append(out, f)
 			return nil

@@ -52,7 +52,7 @@ func place(ctx context.Context, data, dir, wishes string, now time.Time, hook fu
 				if ctx.Err() != nil {
 					return err
 				}
-				return errors.Join(role.Change(dir, role.Role{State: role.Waits, Job: r.Job, Code: codeData}, false, now), drop(data, Coming))
+				return spoiled(data, dir, r, now)
 			}
 			hook("turned")
 			top, err := os.ReadDir(coming)
@@ -75,6 +75,11 @@ func place(ctx context.Context, data, dir, wishes string, now time.Time, hook fu
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
+	} else if _, err := os.Stat(filepath.Join(dir, swapFile)); errors.Is(err, os.ErrNotExist) {
+		// Nothing was moved and the copy is gone. What lies in its place may be of an earlier time as the main server.
+		return spoiled(data, dir, r, now)
+	} else if err != nil {
+		return err
 	}
 	if _, err := os.Stat(filepath.Join(data, database)); err != nil {
 		return err
@@ -88,6 +93,14 @@ func place(ctx context.Context, data, dir, wishes string, now time.Time, hook fu
 	}
 	hook("main")
 	return role.Change(dir, role.Role{}, false, now)
+}
+
+// spoiled keeps the copy until the role is on the disk.
+func spoiled(data, dir string, r role.Role, now time.Time) error {
+	if err := role.Change(dir, role.Role{State: role.Waits, Job: r.Job, Code: codeData}, false, now); err != nil {
+		return err
+	}
+	return drop(data, Coming)
 }
 
 func swapped(data, coming, gone string, names []string, hook func(string)) error {

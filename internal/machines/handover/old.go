@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -267,7 +268,11 @@ func (o *Old) Freeze(ctx context.Context) error {
 // goOn makes this server the main one again. Nothing was given, so it asks nobody.
 func (o *Old) goOn(p plan, code string) error {
 	p.Code = code
-	if err := errors.Join(writePlan(o.Dir, p), drop(o.Dir, "main.json", "placed.json")); err != nil {
+	// A full disk must not keep this server still: its code is only for the owner to read.
+	if err := writePlan(o.Dir, p); err != nil {
+		o.log().Warn("why the move ended is not written down", "code", code, "error", err)
+	}
+	if err := drop(o.Dir, "main.json", "placed.json"); err != nil {
 		return err
 	}
 	o.hook("go on")
@@ -304,11 +309,14 @@ func (o *Old) give(p plan, got wire.MainCopied) error {
 		return err
 	}
 	p.Code = ""
-	p.Data.Sum, p.Data.Panel, p.Data.UDP = got.Sum, got.Addresses.Panel, got.Addresses.UDP
+	p.Data.Sum, p.Data.UDP = got.Sum, got.Addresses.UDP
+	if p.Data.Panel == "" {
+		p.Data.Panel = got.Addresses.Panel
+	}
 	term := key.Prove(wire.NextTerm(p.Data.Term.Number, o.now()), p.Data.To)
 	b := bond{Key: p.Own, Joined: wire.Joined{
-		Machine: p.Data.Was, Name: p.Name, Address: at, Main: key.Public(), Term: p.Data.Term, UDP: append([]string{}, got.Addresses.UDP...), Panel: got.Addresses.Panel,
-	}}
+		Machine: p.Data.Was, Name: p.Name, Address: at, Main: key.Public(), Term: p.Data.Term, UDP: append([]string{}, got.Addresses.UDP...), Panel: p.Data.Panel,
+	}, Last: got.Addresses}
 	if err := errors.Join(
 		writePlan(o.Dir, p), drop(o.Dir, "orders.json", "heard.json", "removed.json"), writeNote(filepath.Join(o.Dir, "main.json"), b),
 		writeNote(filepath.Join(o.Dir, "placed.json"), placed{p.Phone, p.Placement}),
@@ -406,7 +414,8 @@ func TakeBack(dir, data string, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(data, database)); err != nil || r.State != role.Given && r.State != role.Helps && r.State != role.Replaced {
+	can := slices.Contains([]role.State{role.Given, role.Helps, role.Replaced, role.Waits}, r.State) && r.Code != codeCleared
+	if _, err := os.Stat(filepath.Join(data, database)); err != nil || !can {
 		return ErrNothing
 	}
 	key, err := mainKey(dir)

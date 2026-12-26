@@ -143,6 +143,8 @@ type MainFile struct {
 	Size   int64 `json:"size"`
 	// Sum is empty for a folder, and while the main machine still runs and the file may change.
 	Sum string `json:"sum"`
+	// Changed is when, in nanoseconds of Unix time, 0 for a folder.
+	Changed int64 `json:"changed"`
 }
 
 // MainList is a part of the list, sorted by name. More says that the next part begins after the last name.

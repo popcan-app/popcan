@@ -26,6 +26,7 @@ import (
 	"github.com/popcan-app/popcan/internal/gitssh"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/handover"
+	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/role"
 	"github.com/popcan-app/popcan/internal/machines/service"
 	"github.com/popcan-app/popcan/internal/machines/wire"
@@ -452,6 +453,10 @@ func appsOff(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 // TakeBack makes this server the main one again on the owner's word. One that runs hears of it by itself.
 func TakeBack(cfg config.Config, out io.Writer) error {
 	if err := handover.TakeBack(machineDir(cfg), cfg.DataDir, time.Now()); err != nil {
+		return err
+	}
+	// After a way back that failed root may have given this machine the container of a helper.
+	if err := helper.WishRole(wishesDir(cfg), true); err != nil {
 		return err
 	}
 	_, err := fmt.Fprintln(out, "this server is the main one again, with its data from before the move; never turn the other one on again as it is")

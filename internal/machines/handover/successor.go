@@ -178,8 +178,15 @@ func (s *Successor) Begin(_ context.Context, a wire.MainBegins) error {
 		return role.Settle(s.Dir)
 	}
 	var c came
-	if !r.MayBegin(a.Job) || !s.Server || readNote(filepath.Join(s.Dir, cameFile), &c) != nil || c.Job != a.Job || c.Sum != a.Sum {
+	if !r.MayBegin(a.Job) || !s.Server {
 		return devices.ErrState
+	}
+	if err := readNote(filepath.Join(s.Dir, cameFile), &c); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if c.Job != a.Job || c.Sum != a.Sum {
+		// Nobody brings the data again once the role was given, so this says that the old server may take it back.
+		return errors.Join(devices.ErrState, role.Change(s.Dir, role.Role{State: role.Waits, Job: a.Job, Code: codeData}, false, s.now()))
 	}
 	if err := errors.Join(drop(s.Data, Gone), drop(s.Dir, swapFile), writeNote(filepath.Join(s.Dir, beginFile), a)); err != nil {
 		return err
@@ -205,6 +212,10 @@ func (s *Successor) Clear(context.Context) error {
 			return err
 		}
 	}
+	// Without its key no command brings back what is half deleted.
+	if err := errors.Join(drop(s.Dir, "main.key"), settle(s.Dir)); err != nil {
+		return err
+	}
 	s.hook("clear")
 	top, err := os.ReadDir(s.Data)
 	if err != nil {
@@ -216,7 +227,7 @@ func (s *Successor) Clear(context.Context) error {
 			errs = append(errs, os.RemoveAll(filepath.Join(s.Data, e.Name())))
 		}
 	}
-	errs = append(errs, drop(s.Dir, cameFile, beginFile, swapFile, planFile, "main.key", "term.json"))
+	errs = append(errs, drop(s.Dir, cameFile, beginFile, swapFile, planFile, "term.json"))
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}

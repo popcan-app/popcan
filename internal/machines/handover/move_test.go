@@ -192,9 +192,6 @@ func TestAnOrderToBeginThatCameLateIsRefused(t *testing.T) {
 		t.Error("another image:", err)
 	}
 	must(t, s.Ground(ctx, wire.MainGrounds{Job: job, Digest: digest}))
-	if err := s.Begin(ctx, begin); !errors.Is(err, devices.ErrState) {
-		t.Error("it begins without the data:", err)
-	}
 	came := came{Job: job, Sum: sum}
 	must(t, writeNote(filepath.Join(s.Dir, cameFile), came))
 	s.Server = false
@@ -307,5 +304,126 @@ func TestAServerThatStoodTooLongGoesOn(t *testing.T) {
 		if err != nil || perr != nil || !r.Orders() || p.Code != x.code {
 			t.Errorf("%s: %+v %q %v %v", name, r, p.Code, err, perr)
 		}
+	}
+}
+
+func TestACopyThatIsGoneIsNoReasonToTakeOldData(t *testing.T) {
+	t.Parallel()
+	key := machinetest.NewKey(t)
+	const job = "sjob_aaaaaaaaaaaaaaaa"
+	data := t.TempDir()
+	dir := filepath.Join(data, "machine")
+	term := key.Prove(5, attic)
+	must(t, os.WriteFile(filepath.Join(data, database), []byte("of an earlier time"), 0o600))
+	must(t, role.Change(dir, role.Role{State: role.Waits, Job: job}, false, time.Now()))
+	must(t, role.Change(dir, role.Role{State: role.Begun, Job: job, Term: term}, false, time.Now()))
+	must(t, writeNote(filepath.Join(dir, beginFile), wire.MainBegins{Job: job, Term: term, Was: home, Key: key.Public(), Address: netip.MustParseAddr("10.77.0.2")}))
+	must(t, Place(t.Context(), data, dir, filepath.Join(data, "host"), time.Now()))
+	if r, err := role.Read(dir); err != nil || r.State != role.Waits || r.Code != codeData {
+		t.Fatal("the server began with old data:", r, err)
+	}
+}
+
+func TestTheRoleComesBackWhenTheCopyWasLost(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	key := machinetest.NewKey(t)
+	const job = "sjob_aaaaaaaaaaaaaaaa"
+	s := &Successor{Data: dir, Dir: filepath.Join(dir, "machine"), Wishes: filepath.Join(dir, "host"), Server: true, Digest: func(context.Context) (string, error) { return digest, nil }}
+	must(t, s.Ground(t.Context(), wire.MainGrounds{Job: job, Digest: digest}))
+	if err := s.Begin(t.Context(), wire.MainBegins{Job: job, Sum: strings.Repeat("0a", 32), Term: key.Prove(5, attic)}); !errors.Is(err, devices.ErrState) {
+		t.Error("it begins without the data:", err)
+	}
+	if side := s.Side(); side == nil || side.State != string(role.Waits) || side.Code != codeData {
+		t.Errorf("the old server would wait for good: %+v", side)
+	}
+}
+
+func TestAFullDiskDoesNotKeepAServerStill(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	must(t, role.Change(dir, role.Role{State: role.Frozen, Job: "j"}, false, time.Now().Add(-StandsFor)))
+	must(t, os.MkdirAll(filepath.Join(dir, planFile, "in the way"), 0o700))
+	o := &Old{Data: dir, Dir: dir}
+	must(t, o.Freeze(t.Context()))
+	if r, err := role.Read(dir); err != nil || !r.Orders() {
+		t.Error(r, err)
+	}
+}
+
+func TestTheOwnerTakesTheRoleBackAfterAWayBackThatFailed(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.start()
+	arrives(t, w)
+	w.mu.Lock()
+	w.refuse = true
+	w.mu.Unlock()
+	if got := w.moves(home); got != "back invalid" {
+		t.Fatal(got)
+	}
+	w.boxes[attic].end()
+	old := w.boxes[home]
+	if r, err := role.Read(old.machine()); err != nil || r.State != role.Waits {
+		t.Fatal(r, err)
+	}
+	must(t, TakeBack(old.machine(), old.data, time.Now()))
+	if r, err := role.Read(old.machine()); err != nil || !r.Orders() {
+		t.Error(r, err)
+	}
+	must(t, role.Change(old.machine(), role.Role{State: role.Waits, Code: codeCleared}, false, time.Now()))
+	if err := TakeBack(old.machine(), old.data, time.Now()); !errors.Is(err, ErrNothing) {
+		t.Error("half of the data was taken for all of it:", err)
+	}
+}
+
+func TestFilesKeepTheirTime(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	at := time.Unix(1_700_000_000, 0)
+	must(t, os.Chtimes(filepath.Join(w.boxes[home].data, "skills/a/skill.md"), at, at))
+	w.start()
+	arrives(t, w)
+	if i, err := os.Stat(filepath.Join(w.boxes[attic].data, "skills/a/skill.md")); err != nil || !i.ModTime().Equal(at) {
+		t.Error(i, err)
+	}
+}
+
+func TestTheOldServerLooksAtTheAddressThatGoesAlong(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	key := machinetest.NewKey(t)
+	const job, name = "sjob_aaaaaaaaaaaaaaaa", "https://popcan.example.com"
+	must(t, put(filepath.Join(dir, "main.key"), []byte(key.Open())))
+	must(t, role.Change(dir, role.Role{State: role.Frozen, Job: job}, false, time.Now()))
+	own, err := newOwn()
+	must(t, err)
+	found := wire.Addresses{Panel: "http://10.0.0.2:8080", UDP: []string{"10.0.0.2:20001"}}
+	o := &Old{Data: dir, Dir: dir}
+	must(t, o.give(plan{Job: job, Own: own, Data: Data{Was: home, To: attic, Address: "10.77.0.2", Panel: name, Term: key.Prove(5, home)}}, wire.MainCopied{Addresses: found}))
+	var b bond
+	must(t, readNote(filepath.Join(dir, "main.json"), &b))
+	if r, err := role.Read(dir); err != nil || r.Panel != name || b.Joined.Panel != name || b.Last.Panel != found.Panel {
+		t.Errorf("%+v %+v %v", r, b, err)
+	}
+}
+
+func TestTheCopyStaysWhileTheRoleCannotBeWritten(t *testing.T) {
+	t.Parallel()
+	if os.Getuid() == 0 {
+		t.Skip("root writes everywhere")
+	}
+	data := t.TempDir()
+	dir, copied := filepath.Join(data, "machine"), filepath.Join(data, Coming, "notes")
+	must(t, os.MkdirAll(filepath.Dir(copied), 0o700))
+	must(t, os.WriteFile(copied, []byte("all there is"), 0o600))
+	must(t, os.MkdirAll(dir, 0o700))
+	must(t, os.Chmod(dir, 0o500))
+	t.Cleanup(func() { must(t, os.Chmod(dir, 0o700)) })
+	if spoiled(data, dir, role.Role{State: role.Begun, Job: "j"}, time.Now()) == nil {
+		t.Fatal("the role was written")
+	}
+	if _, err := os.Stat(copied); err != nil {
+		t.Error(err)
 	}
 }

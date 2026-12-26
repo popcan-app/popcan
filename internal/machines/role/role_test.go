@@ -81,7 +81,7 @@ func TestWhatWasGivenComesBackOnlyWithTheOwnersWord(t *testing.T) {
 			t.Errorf("%s: %v", from, err)
 		}
 	}
-	if Next(Main, Given, true) == nil || Next(Waits, Main, true) == nil || Next(Main, Begun, true) == nil {
+	if Next(Main, Given, true) == nil || Next(Waits, Main, false) == nil || Next(Main, Begun, true) == nil {
 		t.Error("a step is left out")
 	}
 	dir := t.TempDir()

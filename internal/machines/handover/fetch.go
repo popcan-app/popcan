@@ -208,7 +208,7 @@ func (f *fetcher) have(ctx context.Context, x wire.MainFile) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return true, errors.Join(flush(h), h.Close())
+	return true, errors.Join(f.dated(x), flush(h), h.Close())
 }
 
 func (f *fetcher) bring(ctx context.Context, x wire.MainFile) error {
@@ -259,7 +259,13 @@ func (f *fetcher) bring(ctx context.Context, x wire.MainFile) error {
 		}
 	}
 	at := filepath.FromSlash(x.Name)
-	return errors.Join(to.Close(), f.root.MkdirAll(filepath.Dir(at), 0o700), f.root.Rename(partFile, at))
+	return errors.Join(to.Close(), f.root.MkdirAll(filepath.Dir(at), 0o700), f.root.Rename(partFile, at), f.dated(x))
+}
+
+// dated gives a file the time it had: files of skills show it, and old ones are cleaned by it.
+func (f *fetcher) dated(x wire.MainFile) error {
+	at := time.Unix(0, x.Changed)
+	return f.root.Chtimes(filepath.FromSlash(x.Name), at, at)
 }
 
 // clear removes what is not on the list, or is a folder there and a file here.
