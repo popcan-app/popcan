@@ -72,6 +72,9 @@ type Handler struct {
 	as          func(ctx context.Context, c *deviceapi.Client) (*deviceapi.Client, error)
 	said        saying
 	captioning  atomic.Bool
+	lately      lately
+	// soon is soonWait but in tests.
+	soon time.Duration
 }
 
 type Options struct {
@@ -130,7 +133,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, used: o.Used, holder: o.Holder, present: o.Present, excluded: o.Excluded, notice: o.Notice, a11yOn: o.A11yOn, readingOff: o.ReadingOff, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, used: o.Used, holder: o.Holder, present: o.Present, excluded: o.Excluded, notice: o.Notice, a11yOn: o.A11yOn, readingOff: o.ReadingOff, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates, soon: soonWait}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
@@ -258,16 +261,20 @@ func (h *Handler) apart(ctx context.Context, wait time.Duration, f func(context.
 }
 
 func (h *Handler) through(ctx context.Context, wait time.Duration, on func(context.Context, func(*deviceapi.Client) error) error, f func(context.Context, *deviceapi.Client) error) error {
-	h.m.Touch()
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	return Err(on(ctx, func(c *deviceapi.Client) error {
+	return Err(h.over(ctx, on, f))
+}
+
+func (h *Handler) over(ctx context.Context, on func(context.Context, func(*deviceapi.Client) error) error, f func(context.Context, *deviceapi.Client) error) error {
+	h.m.Touch()
+	return on(ctx, func(c *deviceapi.Client) error {
 		c, err := h.asked(ctx, c)
 		if err != nil {
 			return err
 		}
 		return f(ctx, c)
-	}))
+	})
 }
 
 func (h *Handler) asked(ctx context.Context, c *deviceapi.Client) (*deviceapi.Client, error) {

@@ -87,12 +87,7 @@ func (h *Handler) use(display int) {
 func (h *Handler) registerControl(s *api.Server) {
 	api.Register(s, op("devices-state", http.MethodGet, "/api/v1/device/state", "Read the device state", scopeRead),
 		func(ctx context.Context, _ *Empty) (*struct{ Body deviceapi.DeviceState }, error) {
-			var st deviceapi.DeviceState
-			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-				var err error
-				st, err = c.State(ctx)
-				return err
-			})
+			st, err := read(ctx, h, "state", func(ctx context.Context, c *deviceapi.Client) (deviceapi.DeviceState, error) { return c.State(ctx) })
 			if err != nil {
 				return nil, err
 			}
@@ -353,22 +348,17 @@ func (h *Handler) registerControl(s *api.Server) {
 			return &struct{ Body deviceapi.ActResult }{Body: r}, nil
 		})
 
-	registerList(s, h, "devices-notifications-list", "/api/v1/device/notifications", "List notifications", func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Notification, error) {
-		list, err := c.Notifications(ctx)
-		if p, _ := api.PrincipalFrom(ctx); err != nil || p.Kind == "owner" {
-			return list, err
-		}
-		out := []deviceapi.Notification{}
-		for _, n := range list {
-			if h.notice == nil {
-				break
+	api.Register(s, op("devices-notifications-list", http.MethodGet, "/api/v1/device/notifications", "List notifications", scopeRead),
+		func(ctx context.Context, _ *Empty) (*struct{ Body []deviceapi.Notification }, error) {
+			list, err := read(ctx, h, "notifications", h.notifications)
+			if err != nil {
+				return nil, err
 			}
-			if n, ok := h.notice(ctx, n); ok {
-				out = append(out, n)
+			if list == nil {
+				list = []deviceapi.Notification{}
 			}
-		}
-		return out, nil
-	})
+			return &struct{ Body []deviceapi.Notification }{Body: list}, nil
+		})
 	api.Register(s, op("devices-notifications-open", http.MethodPost, "/api/v1/device/notifications/{key}/open", "Open a notification", scopeWrite),
 		func(ctx context.Context, in *NotificationPath) (*Empty, error) {
 			h.use(0)
@@ -397,4 +387,21 @@ func (h *Handler) registerControl(s *api.Server) {
 		func(ctx context.Context, _ *Empty) (*Empty, error) {
 			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.DismissNotifications(ctx) })
 		})
+}
+
+func (h *Handler) notifications(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Notification, error) {
+	list, err := c.Notifications(ctx)
+	if p, _ := api.PrincipalFrom(ctx); err != nil || p.Kind == "owner" {
+		return list, err
+	}
+	out := []deviceapi.Notification{}
+	for _, n := range list {
+		if h.notice == nil {
+			break
+		}
+		if n, ok := h.notice(ctx, n); ok {
+			out = append(out, n)
+		}
+	}
+	return out, nil
 }

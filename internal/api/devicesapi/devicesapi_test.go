@@ -43,9 +43,14 @@ func newEnv(t *testing.T) *env {
 
 func newEnvWith(t *testing.T, o Options) *env {
 	t.Helper()
+	return newEnvOn(t, o, func(p *fake.Provider) devices.Provider { return p })
+}
+
+func newEnvOn(t *testing.T, o Options, on func(*fake.Provider) devices.Provider) *env {
+	t.Helper()
 	e := apitest.New(t)
 	p := fake.New(func() time.Time { return time.Unix(1_700_000_000, 0) })
-	m := fleet.New(fleet.Options{Provider: p, Queries: e.Store.Q})
+	m := fleet.New(fleet.Options{Provider: on(p), Queries: e.Store.Q})
 	t.Cleanup(func() {
 		_ = m.Close()
 		_ = p.Close()

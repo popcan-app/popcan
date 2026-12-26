@@ -3,6 +3,7 @@ package devicesapi
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/png"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
 const (
@@ -158,22 +160,11 @@ func (h *Handler) registerInspector(s *api.Server) {
 
 	api.Register(s, op("devices-storage", http.MethodGet, "/api/v1/device/storage", "How much data the device holds", scopeRead),
 		func(ctx context.Context, _ *Empty) (*struct{ Body Storage }, error) {
-			if h.feature(ctx, deviceapi.FeatureStorage) {
-				var st deviceapi.Storage
-				err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-					var err error
-					st, err = c.DeviceStorage(ctx)
-					return err
-				})
-				if err == nil {
-					return &struct{ Body Storage }{Body: Storage{Source: "device", DataBytes: st.DataBytes, DataTotal: st.DataTotal}}, nil
-				}
+			st, err := soon(ctx, h, "storage", h.storage)
+			if err != nil {
+				return nil, err
 			}
-			n, err := h.m.DataUsage(ctx)
-			if err == nil {
-				return &struct{ Body Storage }{Body: Storage{Source: "provider", DataBytes: n}}, nil
-			}
-			return &struct{ Body Storage }{Body: Storage{Source: "none"}}, nil
+			return &struct{ Body Storage }{Body: st}, nil
 		})
 
 	api.Register(s, op("devices-image-update", http.MethodPost, "/api/v1/device/image/update", "Download the configured image while the phone goes on, then copy the phone, put it on that image and go back if it does not come up (owner session only)", scopeWrite),
@@ -192,6 +183,28 @@ func (h *Handler) registerInspector(s *api.Server) {
 			}
 			return &struct{ Body fleet.ImageUpdate }{Body: u}, nil
 		})
+}
+
+func (h *Handler) storage(ctx context.Context) (Storage, error) {
+	if h.feature(ctx, deviceapi.FeatureStorage) {
+		var st deviceapi.Storage
+		err := h.over(ctx, h.m.Do, func(ctx context.Context, c *deviceapi.Client) error {
+			var err error
+			st, err = c.DeviceStorage(ctx)
+			return err
+		})
+		if err == nil {
+			return Storage{Source: "device", DataBytes: st.DataBytes, DataTotal: st.DataTotal}, nil
+		}
+	}
+	n, err := h.m.DataUsage(ctx)
+	switch {
+	case err == nil:
+		return Storage{Source: "provider", DataBytes: n}, nil
+	case errors.Is(err, wire.ErrAway):
+		return Storage{}, err
+	}
+	return Storage{Source: "none"}, nil
 }
 
 func (h *Handler) cameraFeed(w http.ResponseWriter, r *http.Request) {

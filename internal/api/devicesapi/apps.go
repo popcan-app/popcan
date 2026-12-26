@@ -2,6 +2,7 @@ package devicesapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -20,12 +21,7 @@ func (h *Handler) registerApps(s *api.Server) {
 			Hidden bool `query:"hidden"`
 		},
 		) (*struct{ Body []deviceapi.App }, error) {
-			var out []deviceapi.App
-			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-				var err error
-				out, err = c.Apps(ctx, in.Hidden)
-				return err
-			})
+			out, err := read(ctx, h, fmt.Sprint("apps ", in.Hidden), func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.App, error) { return c.Apps(ctx, in.Hidden) })
 			if err != nil {
 				return nil, err
 			}
@@ -163,11 +159,8 @@ func (h *Handler) registerApps(s *api.Server) {
 			ThirdParty bool `query:"thirdParty"`
 		},
 		) (*struct{ Body []deviceapi.Package }, error) {
-			var out []deviceapi.Package
-			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-				var err error
-				out, err = c.Packages(ctx, in.ThirdParty)
-				return err
+			out, err := read(ctx, h, fmt.Sprint("packages ", in.ThirdParty), func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Package, error) {
+				return c.Packages(ctx, in.ThirdParty)
 			})
 			if err != nil {
 				return nil, err
