@@ -4612,3 +4612,16 @@ The copy was decided by the maintainer, the rest by the agent and may be revisit
 - **UDP counts as working only when a packet of the full size came back over it.** A WebSocket carries every size, and behind a full line the answer there would come too late. Handshakes and hellos are small and pass where a transfer never moves. The question is an echo that the other end's stack answers by itself, so no message was added. The main machine asks too, and a machine whose line loses large packets counts as away.
 - **A large copy takes 16 connections instead of 8.** A lossy line then carries twice as much, and between two data centres a fifth to a third more. Connections that stall no longer speak against it. Accepted: on a slow home uplink 16 are about 5 % slower and send more packets twice.
 - **UDP that loses large packets is left for the WebSocket** and asked again once an hour. A try cannot be seen before the change, so connections may wait up to 4 s for it.
+
+## 400. A lost key, a reset and a restore with other servers (2026-12-26, amends 379, 389, 390, 392)
+
+These details were decided by the agent and may be revisited. Nothing of it differs while there is no other server.
+
+- **A restore keeps the servers that are joined now, and the place of the phone.** They are as real as the phone, whatever the backup says. Logins for a phone elsewhere are asked for anew. A new server without any takes those of the backup, which is how Popcan moves.
+- **The main key lies once more beside the database**, readable by root alone and in no backup. Otherwise a backup from before the first server would leave every one bound to a key nobody has. Rejected: the key only in Stash, and a warning that a restore cuts the servers off.
+- **Popcan is not erased while other servers are joined.** The dialog names them and leads to their page. Rejected: removing them by itself, since one that is away would never hear of it.
+- **A phone without its main server stops after 30 days**, and its data stays. Shorter would end a phone while its owner is away with the main server off; without an end it would run for good for nobody.
+- **A new code on a server that ran a phone deletes nothing by itself.** `popcan-join` says that a phone is there, and `--delete-phone` deletes it. The same server that comes back to the same Popcan gets its place and its phone back with any new code (protocol 4).
+- **A phone can be deleted, not moved.** The question says what goes, and for a phone elsewhere that it is in no backup. The new one is placed anew.
+- **The limit of ways out counts servers too**, when a VPN is added or turned on and when a server becomes one. Before, the plan of the whole network was refused later.
+- **Not verified**: two real servers.
