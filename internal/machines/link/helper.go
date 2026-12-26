@@ -49,7 +49,8 @@ type HelperOptions struct {
 	UDP   []string
 	Panel string
 
-	// Last is where the main machine was reached last. It is tried beside UDP and Panel, and Reached is told when it changes.
+	// Last is where the main machine was reached last. It gets its turn when nothing answers at UDP and Panel, and Reached
+	// is told when it changes.
 	Last    wire.Addresses
 	Reached func(wire.Addresses)
 
@@ -84,9 +85,9 @@ type Helper struct {
 	tries                         int
 	id                            uint16
 	measuring                     time.Time
-	// dials counts the tries over the WebSocket, and at is the panel's address of the last one.
-	dials int
-	at    string
+	// at is the panel's address of the last try over the WebSocket. old says that the addresses of last have their turn.
+	at  string
+	old bool
 	// trial says that the WebSocket waits until UDP has shown that it carries packets of the full size.
 	trial bool
 
@@ -145,7 +146,7 @@ func Connect(o HelperOptions) (*Helper, error) {
 }
 
 // SetAddresses takes new addresses of the main machine. The way that works goes on until it is silent, and the address
-// that answered last is tried with the new ones until one of them did.
+// that answered last gets its turn after the new ones until one of them did.
 func (h *Helper) SetAddresses(udp []string, panel string) {
 	h.mu.Lock()
 	h.last = Before(h.last, wire.Addresses{UDP: h.udp, Panel: h.panel})
@@ -168,28 +169,14 @@ func Before(last, was wire.Addresses) wire.Addresses {
 	return last
 }
 
-func (h *Helper) panels() []string {
+// where are the addresses whose turn it is.
+func (h *Helper) where() (udp []string, panel string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	out := []string{}
-	for _, at := range []string{h.panel, h.last.Panel} {
-		if at != "" && !slices.Contains(out, at) {
-			out = append(out, at)
-		}
+	if h.old {
+		return h.last.UDP, h.last.Panel
 	}
-	return out
-}
-
-func (h *Helper) hosts() []string {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	out := slices.Clone(h.udp)
-	for _, at := range h.last.UDP {
-		if !slices.Contains(out, at) {
-			out = append(out, at)
-		}
-	}
-	return out
+	return h.udp, h.panel
 }
 
 // reached notes the address over which the main machine answers now.
@@ -197,6 +184,10 @@ func (h *Helper) reached() {
 	udp := h.card.answers()
 	h.mu.Lock()
 	was := h.last
+	if !h.old {
+		// Another main machine may still answer at the rest of the old ones.
+		h.last = wire.Addresses{}
+	}
 	switch h.way {
 	case UDP:
 		if udp != "" {
@@ -232,6 +223,7 @@ func (h *Helper) run() {
 			return
 		case <-tick.C:
 		case <-h.moved:
+			h.old = false
 			h.setSmall(false)
 			h.resolve()
 			if h.way == None {
@@ -265,14 +257,22 @@ func (h *Helper) run() {
 	}
 }
 
-// after is the way whose turn comes after last.
+// after is the way whose turn comes after last. The last address that worked is tried when both ways to the new ones had
+// their turn, so that a main machine that was replaced there does not win.
 func (h *Helper) after(last Way) Way {
-	udp, panel := len(h.hosts()) > 0, len(h.panels()) > 0
-	switch {
-	case udp && (last != UDP || !panel):
-		return UDP
-	case panel:
+	if _, panel := h.where(); last == UDP && panel != "" {
 		return Web
+	}
+	for range 2 {
+		if last != None {
+			h.old = !h.old
+		}
+		last = UDP
+		if udp, panel := h.where(); len(udp) > 0 {
+			return UDP
+		} else if panel != "" {
+			return Web
+		}
 	}
 	return None
 }
@@ -448,8 +448,9 @@ func (h *Helper) shake() {
 
 // better asks over UDP from time to time while the WebSocket carries everything else.
 func (h *Helper) better(now time.Time) {
+	udp, _ := h.where()
 	h.mu.Lock()
-	last, possible, wait := h.seen.handshake, len(h.udp)+len(h.last.UDP) > 0, h.o.pace.better
+	last, possible, wait := h.seen.handshake, len(udp) > 0, h.o.pace.better
 	if h.small {
 		wait = h.o.pace.small
 	}
@@ -474,7 +475,7 @@ func (h *Helper) better(now time.Time) {
 }
 
 func (h *Helper) resolve() {
-	udp := h.hosts()
+	udp, _ := h.where()
 	h.wg.Go(func() {
 		ctx, cancel := context.WithTimeout(h.ctx, h.o.pace.udp)
 		defer cancel()
@@ -507,12 +508,10 @@ func (h *Helper) resolve() {
 }
 
 func (h *Helper) dial() {
-	all := h.panels()
-	if len(all) == 0 {
+	_, panel := h.where()
+	if panel == "" {
 		return
 	}
-	panel := all[h.dials%len(all)]
-	h.dials++
 	h.at, h.dialling = panel, true
 	h.wg.Go(func() {
 		ctx, cancel := context.WithTimeout(h.ctx, h.o.pace.web)

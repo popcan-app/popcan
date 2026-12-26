@@ -12,7 +12,6 @@ import (
 	"net/netip"
 	"os"
 	"runtime"
-	"slices"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -357,7 +356,6 @@ func TestAnAddressThatLeadsNowhereDoesNotEndTheLine(t *testing.T) {
 	_ = w.main.Close()
 	w.serve()
 	said(t, w.dial(), 1)
-	until(t, "only the new address is left", func() bool { return slices.Equal(w.helper.panels(), []string{other.URL}) })
 	if at := <-reached; at.Panel != other.URL {
 		t.Fatal(at)
 	}
