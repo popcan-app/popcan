@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/engine"
 	"github.com/popcan-app/popcan/internal/serverapps/folders"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
@@ -71,7 +74,7 @@ func (r *Runtime) fill(ctx context.Context, p spec.Plan, x record, there map[str
 	}
 	job := folders.Job{}
 	var refs []string
-	var mounts []volume
+	var mounts []mount
 	for i, v := range p.Services {
 		image, err := r.image(ctx, v.Image)
 		if err != nil {
@@ -82,8 +85,16 @@ func (r *Runtime) fill(ctx context.Context, p spec.Plan, x record, there map[str
 			name := spec.KeptName(v.Name, at)
 			s := folders.Seed{From: folders.Place{In: strconv.Itoa(i), Path: at}, To: p.App + "/" + name}
 			if l := left[name]; l != "" {
+				var v struct{ Mountpoint string }
+				if err := r.e.Do(ctx, http.MethodGet, "/libpod/volumes/"+url.PathEscape(nameOf(l))+"/json", nil, nil, &v); err != nil {
+					return r.mapErr("volume", err)
+				}
+				if v.Mountpoint == "" {
+					return run.ErrUnavailable
+				}
 				s.From = folders.Place{In: "volume-" + strconv.Itoa(len(mounts)), Path: "/"}
-				mounts = append(mounts, volume{Name: nameOf(l), Dest: folders.Images + "/" + s.From.In})
+				// Its folder and not the volume itself: a nameless one goes with the last container that has it.
+				mounts = append(mounts, bind(v.Mountpoint, folders.Images+"/"+s.From.In, true))
 			}
 			job.Seed = append(job.Seed, s)
 		}
@@ -93,7 +104,7 @@ func (r *Runtime) fill(ctx context.Context, p spec.Plan, x record, there map[str
 		within = seedTime
 	}
 	_, err = r.foldersWith(ctx, job, refs, 0, within, func(c *container) {
-		c.Volumes, c.CapAdd = mounts, append(c.CapAdd, "FSETID", "SETFCAP")
+		c.Mounts, c.CapAdd = append(c.Mounts, mounts...), append(c.CapAdd, "FSETID", "SETFCAP")
 	})
 	return folderErr(err)
 }
