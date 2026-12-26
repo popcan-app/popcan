@@ -14,6 +14,24 @@ Below the minimum, 1 GiB of RAM is not supported. With zram of half the RAM the 
 
 The disk sizes are not tied to a disk type: every machine reported its disk as rotational (`/sys/block/*/queue/rotational` = 1, as virtual disks often do), whatever the provider called it, and disk throughput was not measured.
 
+## Old processors and cheap dedicated servers
+
+The tiers above count threads of a new server processor. An old one is slower per core, so look up its PassMark figures on cpubenchmark.net first. The one-thread figure matters most.
+
+| One thread   | All threads (estimate) | What to expect with one phone                                                                                                               | For example     |
+| ------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| 1600 or more | 5000 or more           | **Comfortable.** Phone ready in under 20 s, a page in about 2 s, 18-20 frames a second while scrolling.                                     | Xeon E3-1230 v3 |
+| about 1100   | 4000                   | **Works well.** Ready in about 30 s, a page in about 3 s, 17-19 frames a second.                                                            | Opteron 3365    |
+| about 700    | 2800                   | **Works, slowly.** Ready in about 55 s, a page in 5-7 s, a screenshot in 1.4 s, 10-15 frames a second. Good for tasks that run without you. | Atom C2750      |
+| below 600    | below 2500             | **Does not make sense.** The live screen stutters and pages take up to 12 s.                                                                |                 |
+
+- **Instructions:** a 64-bit processor with SSE4.2 is enough. Popcan needs no AVX, AVX2 or BMI2.
+- **Memory:** 4 GiB is enough for one phone. With 16 GiB about 13.8 GB stay free.
+- **Local speech:** 8 seconds of sound are written down in 2-5 s on the first row. On the slower ones it takes 14-29 s, which is too slow for talking.
+- **Disk:** take an SSD. Hard disks were not measured.
+
+Measured in December 2026 on virtual machines slowed down to the speed of these processors and without their missing instructions, not on the processors themselves. Real ones have less cache and slower memory and may be somewhat slower. Calls and more than one viewer were not measured.
+
 ## Results
 
 Each machine ran one phone for 10 minutes after it was ready. Times are seconds from `POST /device/start`. Memory is the host's `MemAvailable` while the phone ran; swap is all swap in use (zram). "lmkd kills" are Android's low-memory killer closing apps inside the phone; there were no kernel OOM kills and no container restarts on any machine.
