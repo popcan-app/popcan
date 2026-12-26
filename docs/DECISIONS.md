@@ -4549,3 +4549,15 @@ These details were decided by the agent and may be revisited. The pages of the o
 - **`/open/<app>` takes the hash out of the address before it asks**, replaces its own place in the history with the app, and goes only to the address the server answered, and only over http or https.
 - **An app's icon is a letter for a member.** The panel's rules let no picture of another address in.
 - **Not verified**: a browser, a real passkey, the way from a real app and back.
+
+## 395. What a first trial of apps on the server changed (2026-12-26, amends 380, 382)
+
+These details were decided by the agent and may be revisited.
+
+- **A service without a memory limit may take 2 GiB and counts as 512 MiB** when the room is worked out, and the page says that this is a guess. Rejected: a tight default, which ended common apps in the middle of their first start.
+- **A full disk stops what grew**, the largest first, by at least 64 MiB and only while the room still shrinks. Apps that did not grow are left alone. A stopped app says why.
+- **A machine that comes back smaller keeps off what no longer fits.** Apps that run go on.
+- **A job says that it waits** for another one, instead of showing a step that does not move.
+- **A restore leaves `server/` in the workspace as it is**, like the apps themselves.
+- **An update of the machine does not end the apps**, and another public address of it is closed to them at once.
+- **Not verified**: the end of a child process for want of memory is not seen when the service itself goes on; and nothing of this section ran on a real engine.
