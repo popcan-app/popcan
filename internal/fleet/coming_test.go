@@ -19,7 +19,7 @@ func TestAPhoneThatWaitsForAnotherOneDoesNotStart(t *testing.T) {
 	if d, err := e.m.Get(ctx); err != nil || d.Desired != desiredStopped {
 		t.Fatalf("it starts as soon as it can: %+v %v", d, err)
 	}
-	if err := errors.Join(e.m.Make(ctx), e.m.setDesired(ctx, desiredRunning)); err != nil {
+	if err := errors.Join(e.m.Make(ctx), e.m.Want(ctx)); err != nil {
 		t.Fatal(err)
 	}
 	e.m.resume(ctx)

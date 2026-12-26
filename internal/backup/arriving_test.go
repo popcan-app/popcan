@@ -12,6 +12,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
 // leaving is a server with an owner, a phone and both backed up, here and on a disk.
@@ -364,5 +365,58 @@ func TestAResetForgetsThePhoneThatIsWaitedFor(t *testing.T) {
 	n, _ := waitingFor(t)
 	if err := n.svc.Forget(); err != nil || n.Coming() {
 		t.Fatal("the phone never starts again:", err)
+	}
+}
+
+func TestThePhoneComesAtOnceAfterTheOwnersAnswer(t *testing.T) {
+	t.Parallel()
+	r, _, _, _, _ := leaving(t)
+	n, h := reaching(t, r)
+	if _, err := n.TakeArrival(t.Context(), n.Arrival(t.Context()).Found[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	n.wants("ready")
+	n.landed(h)
+	look := func() {
+		n.tick(t.Context())
+		n.svc.Wait()
+	}
+	h.unmade = wire.ErrAway
+	look()
+	look()
+	if st := n.PhoneStatus(t.Context()); !st.Arriving || h.wanted {
+		t.Fatalf("before the answer: %+v", st)
+	}
+	h.unmade = nil
+	if err := n.BringPhone(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	look()
+	if st := n.PhoneStatus(t.Context()); st.Arriving || h.says() != "before" || !h.wanted {
+		t.Fatalf("%+v %q", st, h.says())
+	}
+	h.wanted = false
+	if err := n.BringPhone(t.Context()); err != nil || h.wanted {
+		t.Fatal("a phone that came long ago was turned on")
+	}
+}
+
+func TestAPhoneWhosePlaceIsNotKnownDoesNotRest(t *testing.T) {
+	t.Parallel()
+	r, _, _, _, _ := leaving(t)
+	n, h := reaching(t, r)
+	if _, err := n.TakeArrival(t.Context(), n.Arrival(t.Context()).Found[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	n.wants("ready")
+	n.landed(h)
+	h.unmade = wire.ErrAway
+	n.tick(t.Context())
+	n.svc.Wait()
+	h.unmade = nil
+	n.tick(t.Context())
+	n.svc.Wait()
+	if h.says() != "before" {
+		t.Fatal("the phone waits although its place is known")
 	}
 }

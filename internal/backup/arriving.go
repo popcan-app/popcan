@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -145,6 +146,19 @@ func (p *Popcan) unorder() error {
 	return errors.Join(os.RemoveAll(p.at(dirBackups, noteArriving)), p.s.sync(p.at(dirBackups)))
 }
 
+// BringPhone is the owner's word that the phone of the other server comes now and is on afterwards.
+func (p *Popcan) BringPhone(ctx context.Context) error {
+	x := p.phone()
+	if x == nil || p.arriving() == "" {
+		return nil
+	}
+	if err := x.Want(ctx); err != nil {
+		return err
+	}
+	p.again()
+	return nil
+}
+
 // Coming says that the phone of the other server is still to be put in the place of the one here.
 func (p *Popcan) Coming() bool { return p.arriving() != "" }
 
@@ -214,8 +228,9 @@ func (p *Popcan) bringArriving(ctx context.Context) {
 	if err == nil {
 		_, err = p.restorePhone(ctx, l.ID, "", true)
 	}
-	// Its Android still comes, or somebody works on the phone: the next look is soon enough.
-	if err == nil || errors.Is(err, ErrBusy) || errors.Is(err, devices.ErrState) || ctx.Err() != nil {
+	// Its Android still comes, somebody works on the phone, or its place waits for a machine or the owner's word: the next
+	// look is soon enough.
+	if err == nil || errors.Is(err, ErrBusy) || errors.Is(err, devices.ErrState) || errors.Is(err, wire.ErrAway) || ctx.Err() != nil {
 		return
 	}
 	p.rested(restArriving, err)

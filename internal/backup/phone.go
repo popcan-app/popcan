@@ -56,6 +56,8 @@ type Phone interface {
 	Read(ctx context.Context, f func(PhoneData) error) error
 	// Make makes the phone without starting it. It answers an error while its Android is not here yet.
 	Make(ctx context.Context) error
+	// Want says that the phone is to be on as soon as it may be.
+	Want(ctx context.Context) error
 	// Empty makes a volume for a copy that is put back later.
 	Empty(ctx context.Context, name string, peer *uint32) (ref, volume string, err error)
 	// Restore puts a copy back. first gets the data that goes, with the phone off, and its error leaves the phone as it was;

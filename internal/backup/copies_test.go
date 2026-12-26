@@ -39,6 +39,7 @@ type handset struct {
 	fail, late error
 	unmade     error
 	ordered    []string
+	wanted     bool
 	size       int64
 }
 
@@ -57,6 +58,11 @@ func (h *handset) write(text string) {
 func (h *handset) Size(context.Context) (int64, error) { return h.size, nil }
 
 func (h *handset) Make(context.Context) error { return h.unmade }
+
+func (h *handset) Want(context.Context) error {
+	h.wanted = true
+	return nil
+}
 
 func (h *handset) Read(_ context.Context, f func(PhoneData) error) error {
 	h.halts++

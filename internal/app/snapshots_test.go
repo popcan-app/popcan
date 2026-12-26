@@ -62,6 +62,7 @@ func (f *snapFleet) ReadData(_ context.Context, do func(fleet.PhoneData) error) 
 }
 
 func (f *snapFleet) Make(context.Context) error { return f.call("make") }
+func (*snapFleet) Want(context.Context) error { return nil }
 
 func (f *snapFleet) EmptySnapshot(_ context.Context, name string, _ *uint32) (devices.Snapshot, string, error) {
 	return devices.Snapshot{ID: "s-phone", Name: name}, "volume", f.call("empty")

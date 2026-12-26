@@ -899,6 +899,17 @@ func (m *Manager) Make(ctx context.Context) error {
 	return m.ensureContainer(ctx)
 }
 
+// Want is Start for a phone that cannot start yet: Run starts it once nothing is in the way.
+func (m *Manager) Want(ctx context.Context) error {
+	defer m.lock(PhoneID)()
+	if err := m.setDesired(ctx, desiredRunning); err != nil {
+		return err
+	}
+	m.resumed.Store(false)
+	m.wakeUp()
+	return nil
+}
+
 // EmptySnapshot makes a copy that something else fills, and answers its volume.
 func (m *Manager) EmptySnapshot(ctx context.Context, name string, peer *uint32) (devices.Snapshot, string, error) {
 	v, err := m.volumes(ctx)
