@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/sendlimits"
+	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/vault"
@@ -28,6 +29,7 @@ var removing = regexp.MustCompile(`delete|remove|clear|uninstall|merge|reset|rev
 func TestEveryPathOfAnAgentHasAnAnswer(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
+	e.set(serverapps.Setting, "true")
 	known := map[string]bool{}
 	for _, item := range e.a.API.API.OpenAPI().Paths {
 		for method, op := range map[string]*huma.Operation{

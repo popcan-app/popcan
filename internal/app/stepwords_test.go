@@ -99,7 +99,7 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 	} {
 		asked[x.step] = true
 		if x.method == "" {
-			client.Lite = x.call != "wallet_remove"
+			client.Lite = x.call != "wallet_remove" && x.call != "server_app_apply"
 			if _, err := e.a.Agents.Box.Call(ctx, client, x.call, json.RawMessage(x.body)); err == nil || !strings.Contains(err.Error(), "Inbox") {
 				t.Errorf("%s: %v", x.step, err)
 				continue
