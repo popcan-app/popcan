@@ -245,6 +245,9 @@ func (s *Service) look(ctx context.Context, row db.Machine, f *far) {
 		s.lines.fire()
 	}
 	if away {
+		if turned {
+			f.phone.HangUp()
+		}
 		s.missed(ctx, row, f, now)
 		return
 	}

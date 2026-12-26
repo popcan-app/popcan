@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"errors"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -82,5 +83,21 @@ func TestAStartThatWasEndedDoesNotArriveBehindTheStop(t *testing.T) {
 	case <-late.Done():
 	case <-time.After(2 * settles):
 		t.Fatal("the order is sent for ever")
+	}
+}
+
+func TestConnectionsToAppsEndWithTheirMachine(t *testing.T) {
+	t.Parallel()
+	_, p := newHelper(t)
+	near, far := net.Pipe()
+	defer func() { _ = far.Close() }()
+	p.doors[&doorConn{Conn: near, p: p}] = struct{}{}
+	p.unheard(time.Now())
+	if len(p.doors) != 1 {
+		t.Fatal("a short cut ended it")
+	}
+	p.HangUp()
+	if _, err := near.Write([]byte("x")); err == nil || len(p.doors) != 0 {
+		t.Fatal("it waits for a machine that is away:", err)
 	}
 }

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -21,7 +20,6 @@ import (
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
-	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/apptest"
 	"github.com/popcan-app/popcan/internal/machines/helper"
@@ -47,7 +45,7 @@ func TestAServerAppOnAnotherMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for k, v := range map[string]string{"devices.provider": "fake", machines.Setting: "true", serverapps.Setting: "true", "server.origin": "http://panel.example.com"} {
+	for k, v := range map[string]string{"devices.provider": "fake", machines.Setting: "true", serverapps.Setting: "true", "server.origin": "http://localhost:8080"} {
 		if err := a.Settings.Set(ctx, k, v); err != nil {
 			t.Fatal(err)
 		}
@@ -60,6 +58,7 @@ func TestAServerAppOnAnotherMachine(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
+	(&door{t: t, a: a}).at(t, withAppsPort(ports("0.0.0.0:8080", "0.0.0.0:8081"), "0.0.0.0:8085"), "localhost:8080")
 	owner := apitest.SetUp(t, a.Store)
 	panel := httptest.NewServer(a.Handler())
 	defer panel.Close()
@@ -71,7 +70,7 @@ func TestAServerAppOnAnotherMachine(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := httptest.NewRequest(method, "http://panel.example.com/api/v1"+path, strings.NewReader(string(b)))
+		r := httptest.NewRequest(method, "http://localhost:8080/api/v1"+path, strings.NewReader(string(b)))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set(api.CSRFHeader, "1")
 		r.AddCookie(&http.Cookie{Name: api.SessionCookie, Value: owner})
@@ -130,7 +129,7 @@ func TestAServerAppOnAnotherMachine(t *testing.T) {
 	defer func() { _ = phone.Close() }()
 	dir, wishes := filepath.Join(t.TempDir(), "machine"), filepath.Join(t.TempDir(), "host")
 	word := strings.Fields(code.Command)
-	got, err := helper.Join(ctx, helper.Joining{Dir: dir, Wishes: wishes, Open: open, Facts: facts, HTTP: client}, word[1], word[2])
+	got, err := helper.Join(ctx, helper.Joining{Dir: dir, Wishes: wishes, Open: open, Facts: facts, HTTP: client, Phone: devices.Fill(phone)}, word[1], word[2])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,18 +162,35 @@ func TestAServerAppOnAnotherMachine(t *testing.T) {
 	if d := app(); d.Machine != got.Machine || d.Server != got.Name || d.State != serverapps.Running {
 		t.Fatalf("%+v", d.ServerApp)
 	}
-	dial := func() (string, error) {
-		c, err := a.serverSide.ground.dialer.Dial(ctx, "notes", "web", 80)
-		if err != nil {
-			return "", err
-		}
-		defer func() { _ = c.Close() }()
-		_, _ = io.WriteString(c, "GET / HTTP/1.0\r\n\r\n")
-		b, err := io.ReadAll(c)
-		return string(b), err
+	const address = "http://notes.apps.localhost:8085"
+	if d := app(); d.Address != address {
+		t.Fatal(d.Address)
 	}
-	if said, err := dial(); err != nil || !strings.HasSuffix(said, "the app") {
-		t.Fatal(said, err)
+	visit := func(path string, cookies ...*http.Cookie) *http.Response {
+		r := httptest.NewRequest(http.MethodGet, address+path, nil)
+		r.Header.Set("Sec-Fetch-Mode", "navigate")
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		a.AppsHandler().ServeHTTP(w, r)
+		return w.Result()
+	}
+	first := visit("/")
+	nonce, ok := strings.CutPrefix(first.Header.Get("Location"), "http://localhost:8080/open/notes?n=")
+	if !ok {
+		t.Fatal(first.StatusCode, first.Header)
+	}
+	var to struct{ URL string }
+	do(http.MethodPost, "/door/notes/enter", map[string]string{"nonce": nonce}, &to)
+	in := visit(strings.TrimPrefix(to.URL, address), first.Cookies()...).Cookies()
+	opens := func(status int, words string) bool {
+		res := visit("/", in...)
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode == status && strings.Contains(string(b), words)
+	}
+	if !opens(http.StatusOK, "the app") {
+		t.Fatal("the page does not open")
 	}
 	at := "/machines/" + got.Machine
 	var uses []machines.Use
@@ -187,13 +203,13 @@ func TestAServerAppOnAnotherMachine(t *testing.T) {
 	}
 
 	line.set(true)
-	until("its page says that it is away", func() bool { _, err := dial(); return errors.Is(err, appdoor.ErrAway) })
+	until("its page says that it is away", func() bool { return opens(http.StatusServiceUnavailable, "cannot be reached") })
 	line.set(false)
-	until("the page is back", func() bool { said, _ := dial(); return strings.HasSuffix(said, "the app") })
+	until("the page is back", func() bool { return opens(http.StatusOK, "the app") })
 
 	do(http.MethodDelete, at+"?lost=true", nil, nil)
-	if _, err := dial(); !errors.Is(err, appdoor.ErrAway) {
-		t.Errorf("a machine that was removed is asked: %v", err)
+	if !opens(http.StatusServiceUnavailable, "") {
+		t.Error("a machine that was removed is asked")
 	}
 	var j serverapps.ServerJob
 	do(http.MethodDelete, "/server-apps/notes", nil, &j)

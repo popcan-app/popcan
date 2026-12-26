@@ -85,6 +85,7 @@ type Provider struct {
 	// silent is since when nothing is heard, tried when that was seen last, last when something was heard.
 	silent, tried, last time.Time
 	endStream           context.CancelFunc
+	doors               map[*doorConn]struct{}
 }
 
 var _ devices.Full = (*Provider)(nil)
@@ -93,7 +94,7 @@ func New(o Options) *Provider {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	p := &Provider{o: o, patience: patience, copies: copyPatience, quietFor: quietFor, longest: longest}
+	p := &Provider{o: o, patience: patience, copies: copyPatience, quietFor: quietFor, longest: longest, doors: map[*doorConn]struct{}{}}
 	p.http = &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
@@ -109,6 +110,7 @@ func New(o Options) *Provider {
 }
 
 func (p *Provider) Close() error {
+	p.HangUp()
 	p.http.CloseIdleConnections()
 	return nil
 }

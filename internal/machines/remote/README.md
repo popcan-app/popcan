@@ -18,7 +18,7 @@ Another machine as the main one sees it (MOD-1). Nothing uses it yet.
 
 ## Apps
 
-`Provider.Apps` is the `run.Runtime` of that machine, and `Dial` leads to one port of one service of an app there. Orders of apps are all repeatable, so one that was cut is given again, as those of the phone. A caller that gives up leaves an order that is on its way 3 seconds to arrive, so that the machine never starts what nobody knows of. States, names, sizes and log lines are checked like those of a phone, and an app that was not asked for is dropped.
+`Provider.Apps` is the `run.Runtime` of that machine, and `Dial` leads to one port of one service of an app there; such a connection outlives a short cut and ends when the machine is away. Orders of apps are all repeatable, so one that was cut is given again, as those of the phone. A caller that gives up leaves an order that is on its way 3 seconds to arrive, so that the machine never starts what nobody knows of. States, names, sizes and log lines are checked like those of a phone, and an app that was not asked for is dropped.
 
 ## The machine itself
 

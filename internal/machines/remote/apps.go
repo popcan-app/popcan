@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -239,5 +240,31 @@ func (a Apps) Dial(ctx context.Context, to wire.AppPort) (net.Conn, error) {
 		}
 		return nil, run.ErrUnavailable
 	}
-	return c, nil
+	d := &doorConn{Conn: c, p: a.p}
+	a.p.mu.Lock()
+	a.p.doors[d] = struct{}{}
+	a.p.mu.Unlock()
+	return d, nil
+}
+
+// HangUp ends what is open to the apps there, so that nobody waits at a page of a machine that is away.
+func (p *Provider) HangUp() {
+	p.mu.Lock()
+	open := slices.Collect(maps.Keys(p.doors))
+	p.mu.Unlock()
+	for _, c := range open {
+		_ = c.Close()
+	}
+}
+
+type doorConn struct {
+	net.Conn
+	p *Provider
+}
+
+func (c *doorConn) Close() error {
+	c.p.mu.Lock()
+	delete(c.p.doors, c)
+	c.p.mu.Unlock()
+	return c.Conn.Close()
 }
