@@ -10,9 +10,9 @@ import (
 )
 
 // router stands in for ip: the file has the address of the way out first, then what else the machine has.
-const router = `set -- "$1" $(cat "$ROUTER")
+const router = `what="$*"; set -- "$1" $(cat "$ROUTER")
 case "$1" in
--4) [ -z "${2:-}" ] || echo "default via 192.0.2.1 dev eth0" ;;
+-4) [ -z "${2:-}" ] || case "$what" in *get*) echo "192.0.2.1 dev eth0 src $2 uid 0" ;; *) echo "default via 192.0.2.1 dev eth0" ;; esac ;;
 *) shift; for a in "$@"; do echo "2: eth0    inet $a/24 scope global eth0"; done ;;
 esac`
 
@@ -106,6 +106,7 @@ const cards = `case "$*" in
 	$2 == "none" { link = "link/none" }
 	$2 == "tap" { link = "link/ether 02:00:00:00:00:01 promiscuity 0 \\    tun type tap pi off" }
 	{ print NR ": " $1 "@if9: <UP> mtu 1500 \\    " link " " }' "$ROUTER" ;;
+"-4 route get 192.0.2.1") awk 'NR == 1 { print "192.0.2.1 dev " $1 " src " $3 " uid 0" }' "$ROUTER" ;;
 "-4 route show default") awk '$4 != "" { print "default via " $4 " dev " $1 " metric " NR }' "$ROUTER" ;;
 esac`
 
