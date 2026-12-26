@@ -54,6 +54,7 @@ func (a *Applier) Run(ctx context.Context) {
 	defer poll.Stop()
 	defer a.stopWatch()
 	changed := a.changed()
+	a.noteAway(ctx)
 	_ = a.ApplyExits(ctx)
 	a.scan(ctx)
 	for {
@@ -63,6 +64,7 @@ func (a *Applier) Run(ctx context.Context) {
 			return
 		case <-a.signal:
 			if a.takeKick() {
+				a.noteAway(ctx)
 				_ = a.ApplyExits(ctx)
 				if a.isWatched() {
 					a.schedule(ctx)
@@ -70,6 +72,7 @@ func (a *Applier) Run(ctx context.Context) {
 			}
 		case <-changed:
 			changed = a.changed()
+			a.noteAway(ctx)
 			a.back()
 		case <-scan.C:
 			a.scan(ctx)
@@ -105,6 +108,8 @@ func (a *Applier) scan(ctx context.Context) {
 	}
 	d := &a.d
 	if (fd.Connected && !has(fd.Features, "net")) || (!fd.Connected && fd.State != devices.Running) {
+		// Nothing is applied to such a phone, however long its machine answers.
+		a.setWaited("")
 		if !fd.Connected {
 			d.dmu.Lock()
 			d.connected = false

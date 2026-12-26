@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -167,6 +168,39 @@ func TestTheOwnerDoesNotWaitForThePhonesMachine(t *testing.T) {
 	if took := time.Since(began); took > 20*time.Second {
 		t.Error("it took", took)
 	}
+}
+
+func TestARuleWaitsUntilItIsAppliedNotOnlyUntilTheMachineIsBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e, l := withMachines(t)
+		e.o.Scan = time.Hour
+		l.SetSite(machines.Site{Machine: frankfurt, Networks: around}, true)
+		a := netapply.New(e.o)
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { a.Run(ctx); close(done) }()
+		defer func() { stop(); <-done; synctest.Wait() }()
+		waits := func(want string) {
+			t.Helper()
+			synctest.Wait()
+			if got := a.Waits(ctx); got != want {
+				t.Fatalf("waits for %q, not %q", got, want)
+			}
+		}
+		waits("")
+		e.fleet.set(func(d *fakeDevice) { d.connected = false })
+		l.SetSite(machines.Site{Machine: frankfurt, Networks: around, Away: true}, true)
+		waits(frankfurt)
+		e.choose(t, "com.example.tv", network.ExitOfMachine(attic))
+		l.SetSite(machines.Site{Machine: frankfurt, Networks: around}, true)
+		waits(frankfurt)
+		e.fleet.set(func(d *fakeDevice) { d.connected = true })
+		a.Connected()
+		if err := a.Apply(ctx); err != nil {
+			t.Fatal(err)
+		}
+		waits("")
+	})
 }
 
 func TestEverythingIsAppliedAgainWhenAMachineIsBack(t *testing.T) {

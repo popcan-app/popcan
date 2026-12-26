@@ -155,6 +155,8 @@ type Applier struct {
 	kicked bool
 	// wanted counts the changes a plan has to follow, done is how many of them the phone's plan has.
 	wanted, done uint64
+	// waited is the machine that was away when something was last wanted, until that is applied.
+	waited string
 
 	d device
 
@@ -201,7 +203,15 @@ func (a *Applier) wants() uint64 {
 func (a *Applier) follows(wanted uint64) {
 	a.kmu.Lock()
 	defer a.kmu.Unlock()
-	a.done = max(a.done, wanted)
+	if a.done = max(a.done, wanted); a.done >= a.wanted {
+		a.waited = ""
+	}
+}
+
+func (a *Applier) waitedFor() string {
+	a.kmu.Lock()
+	defer a.kmu.Unlock()
+	return a.waited
 }
 
 func (a *Applier) behind() bool {
@@ -772,10 +782,26 @@ func (a *Applier) Steered(ctx context.Context, pkg string) (string, bool, error)
 	return d.Exit, steered || ix.MayLeaveDirect(targets), nil
 }
 
-// Waits is the id of the phone's machine while it is away.
+// noteAway remembers that the phone's machine is away, so that what waited for it counts as waiting until it is applied.
+func (a *Applier) noteAway(ctx context.Context) {
+	if a.o.Machines == nil {
+		return
+	}
+	if site, err := a.o.Machines.Site(ctx); err == nil && site.Away {
+		a.setWaited(site.Machine)
+	}
+}
+
+func (a *Applier) setWaited(machine string) {
+	a.kmu.Lock()
+	defer a.kmu.Unlock()
+	a.waited = machine
+}
+
+// Waits is the id of the phone's machine while it is away, and after that until the plan of now is there.
 func (a *Applier) Waits(ctx context.Context) string {
 	if a.o.Machines != nil {
-		if site, _ := a.o.Machines.Site(ctx); site.Away {
+		if site, _ := a.o.Machines.Site(ctx); site.Away || site.Machine != "" && site.Machine == a.waitedFor() {
 			return site.Machine
 		}
 	}
