@@ -14,6 +14,16 @@ var (
 	ErrDownload = errors.New("engine: the image could not be downloaded")
 )
 
+// DownloadError is an ErrDownload with the words of the engine, for the log and for telling one trouble from another.
+type DownloadError struct {
+	// Status is that of the answer, 0 when the trouble came later.
+	Status int
+	Said   string
+}
+
+func (e *DownloadError) Error() string        { return ErrDownload.Error() }
+func (e *DownloadError) Is(target error) bool { return target == ErrDownload }
+
 // Fetched is how far a download is.
 type Fetched struct {
 	Bytes     int64
@@ -81,12 +91,12 @@ func (l layers) sum() Fetched {
 
 // Pull downloads an image. A name without a tag or digest would mean every tag of it.
 func (e *Engine) Pull(ctx context.Context, ref string, said func(Fetched)) error {
-	failed, full, parts, last := false, false, layers{}, Fetched{}
+	failed, full, parts, last := "", false, layers{}, Fetched{}
 	err := e.Stream(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, nil, func(line []byte) error {
 		var m pullLine
 		_ = json.Unmarshal(line, &m)
 		if m.Error != "" {
-			failed, full = true, full || strings.Contains(m.Error, "no space left")
+			failed, full = m.Error, full || strings.Contains(m.Error, "no space left")
 		}
 		if parts.add(m); said != nil && parts.sum() != last {
 			last = parts.sum()
@@ -99,8 +109,14 @@ func (e *Engine) Pull(ctx context.Context, ref string, said func(Fetched)) error
 		return ErrFull
 	case ctx.Err() != nil:
 		return ctx.Err()
-	case err != nil || failed:
-		return ErrDownload
+	case err != nil || failed != "":
+		out := &DownloadError{Said: failed}
+		if e, ok := errors.AsType[*Error](err); ok {
+			out.Status, out.Said = e.Status, e.Message
+		} else if errors.Is(err, ErrMissing) {
+			out.Status = http.StatusNotFound
+		}
+		return out
 	}
 	return nil
 }
