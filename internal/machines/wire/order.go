@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
 )
@@ -36,6 +37,10 @@ const (
 	PhoneCopy        Kind = "phone.copy"
 	PhoneCopyRemove  Kind = "phone.copy-remove"
 	PhoneRestore     Kind = "phone.restore"
+	// PhoneCopyEmpty makes a copy PhoneBring fills, PhoneSave writes a copy into the backups of the main machine.
+	PhoneCopyEmpty Kind = "phone.copy-empty"
+	PhoneSave      Kind = "phone.save"
+	PhoneBring     Kind = "phone.bring"
 
 	MachineAddresses Kind = "machine.addresses"
 	MachineWants     Kind = "machine.wants"
@@ -64,12 +69,15 @@ const (
 	needToken
 	needName
 	needSnapshot
+	needSave
+	needBring
 )
 
 var phoneOrders = map[Kind]need{
 	PhoneCreate: needSpec, PhoneStart: needID, PhoneStop: needID, PhoneDelete: needID, PhoneResources: needID | needResources,
 	PhoneFetch: 0, PhonePull: needID, PhoneImage: needID, PhoneImageRemove: needImage, PhoneSidecarPull: 0, PhoneSidecar: needID,
 	PhoneToken: needID | needToken, PhoneCopy: needID | needName, PhoneCopyRemove: needID | needSnapshot, PhoneRestore: needID | needSnapshot,
+	PhoneCopyEmpty: needID | needName, PhoneSave: needID | needSnapshot | needSave, PhoneBring: needID | needSnapshot | needBring,
 }
 
 var phoneQuestions = map[Kind]need{
@@ -89,9 +97,44 @@ type Phone struct {
 	Name     string  `json:"name"`
 	Snapshot string  `json:"snapshot"`
 	Peer     *uint32 `json:"peer"`
+	Backup   *Backup `json:"backup"`
 	// Keep is the phone AskDisk always lists.
 	Keep string `json:"keep"`
 }
+
+// Backup is one run on the backups of the phone at the main machine: where they are open for it, for how long, and with what.
+type Backup struct {
+	// Run is the first part of every path at PortBackups. It is over when the main machine says so.
+	Run      string `json:"run"`
+	Password string `json:"password"`
+	Hint     string `json:"hint"`
+	// Tags and At are those of a new snapshot: the clock of this machine may be wrong.
+	Tags []string  `json:"tags"`
+	At   time.Time `json:"at"`
+	// Snapshot is the one PhoneBring reads.
+	Snapshot string `json:"snapshot"`
+}
+
+// Saved is what PhoneSave answers. The main machine looks for itself whether it is there.
+type Saved struct {
+	Snapshot string `json:"snapshot"`
+	Files    int64  `json:"files"`
+	Size     int64  `json:"size"`
+	Unread   int    `json:"unread"`
+}
+
+func (b *Backup) check(n need) bool {
+	if b == nil {
+		return n&(needSave|needBring) == 0
+	}
+	ok := ids.Valid(b.Run, RunID) && len(b.Password) >= 32 && word(b.Password, 128) && hashed(b.Hint) && len(b.Tags) <= 16
+	for _, t := range b.Tags {
+		ok = ok && word(t, 512)
+	}
+	return ok && engine.CheckTags(b.Tags) == nil && (n&needSave == 0 || !b.At.IsZero() && len(b.Tags) > 0) && (n&needBring == 0 || hashed(b.Snapshot))
+}
+
+func hashed(id string) bool { return engine.CheckIDs(id) == nil }
 
 // PhoneSettings are those of the main machine a provider reads by itself, so every order and question has them.
 type PhoneSettings struct {
@@ -106,7 +149,7 @@ func (p Phone) check(n need) error {
 		!word(p.Image, 512) || !word(p.Token, 512) || !word(p.Snapshot, 64) || !word(p.Keep, 64) || p.Name != "" && !devices.ValidSnapshotName(p.Name) ||
 		p.ID != "" && !devices.ValidID(p.ID) ||
 		!has(needID, p.ID != "") || !has(needSpec, p.Spec != nil && p.Spec.Validate() == nil) || !has(needResources, p.Resources != nil && p.Resources.Valid()) ||
-		!has(needImage, p.Image != "") || !has(needToken, len(p.Token) >= devices.MinTokenLen) || !has(needName, p.Name != "") || !has(needSnapshot, p.Snapshot != "") {
+		!has(needImage, p.Image != "") || !has(needToken, len(p.Token) >= devices.MinTokenLen) || !has(needName, p.Name != "") || !has(needSnapshot, p.Snapshot != "") || !p.Backup.check(n) {
 		return ErrMessage
 	}
 	return nil

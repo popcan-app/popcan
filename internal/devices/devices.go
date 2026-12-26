@@ -106,6 +106,7 @@ type Provider interface {
 
 // VolumeKeeper gives the volumes with a device's data to whoever reads or fills them in place of the provider.
 type VolumeKeeper interface {
+	// DataVolume is empty where the data can be read only through a snapshot of it.
 	DataVolume(id string) string
 	SnapshotVolume(id, snapshot string) string
 	// EmptySnapshot makes a snapshot with nothing in it, for data that comes from elsewhere.

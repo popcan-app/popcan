@@ -204,7 +204,7 @@ func (p *Popcan) note(ctx context.Context, row *db.BackupArea, err error) error 
 		return errors.Join(err, p.put(ctx, row))
 	}
 	t := TroubleOf(err)
-	if ctx.Err() != nil || passing(t) || errors.Is(err, engine.ErrNotFound) || errors.Is(err, places.ErrNotFound) || string(t) == row.Error {
+	if ctx.Err() != nil || passing(t) || errors.Is(err, engine.ErrElsewhere) || errors.Is(err, engine.ErrNotFound) || errors.Is(err, places.ErrNotFound) || string(t) == row.Error {
 		return err
 	}
 	if row.Error == string(TroubleDamaged) && (t == TroubleAway || t == TroubleSlow) {

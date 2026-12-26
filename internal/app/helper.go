@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/engine/restic"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/dialguard"
@@ -31,15 +33,22 @@ func helperHTTP() *http.Client {
 	return &http.Client{Transport: &http.Transport{DialContext: d.DialContext, TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: time.Minute, MaxResponseHeaderBytes: 16 << 10}}
 }
 
+// helperAway is how long the line may be cut while the phone is backed up or brought back.
+const helperAway = 5 * time.Minute
+
 func helperPhone(log *slog.Logger) *docker.Provider {
+	return docker.New(helperConfig(log), time.Now)
+}
+
+func helperConfig(log *slog.Logger) func(context.Context) docker.Config {
 	self := ""
 	if inContainer(os.Stat) {
 		self, _ = os.Hostname()
 	}
-	return docker.New(func(ctx context.Context) docker.Config {
+	return func(ctx context.Context) docker.Config {
 		s := helper.Settings(ctx)
 		return docker.Config{Image: s.Image, Self: self, Keeps: true, Log: log, CA: func(context.Context, string) []byte { return []byte(s.CA) }}
-	}, time.Now)
+	}
 }
 
 func helperFacts(cfg config.Config, egress func(context.Context) (netip.Addr, error)) func(context.Context) wire.Facts {
@@ -65,9 +74,12 @@ func wishesDir(cfg config.Config) string { return filepath.Join(cfg.DataDir, "ho
 
 // RunHelper is all of `popcan helper`. A machine without a bond waits, so that its container stays until it joins.
 func RunHelper(ctx context.Context, cfg config.Config, log *slog.Logger) error {
-	phone := helperPhone(log)
+	phone, runner := helperPhone(log), docker.NewBackups("helper", helperConfig(log))
+	if err := runner.Sweep(ctx); err != nil {
+		log.Warn("containers of an earlier backup may still run", "err", err)
+	}
 	err := helper.Run(ctx, helper.Options{
-		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log}), Facts: helperFacts(cfg, phone.EgressAddr), Public: wayOut(), Log: log,
+		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Backups: func(dial helper.Dial) engine.Engine { return restic.New(runner.Through(dial, helperAway)) }, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log}), Facts: helperFacts(cfg, phone.EgressAddr), Public: wayOut(), Log: log,
 	})
 	if !errors.Is(err, helper.ErrNotJoined) && !errors.Is(err, helper.ErrLeft) {
 		return err

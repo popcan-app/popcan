@@ -17,6 +17,8 @@ type entry struct {
 	Order  wire.Order  `json:"order"`
 	Report wire.Report `json:"report"`
 
+	// copy is the copy of the phone the order is about.
+	copy string
 	stop context.CancelFunc
 	done chan struct{}
 }
@@ -77,9 +79,9 @@ func (l *ledger) running() []*entry {
 }
 
 // begin has the order on the disk when it returns without an error; else it was never here.
-func (l *ledger) begin(o wire.Order, stop context.CancelFunc) (*entry, error) {
+func (l *ledger) begin(o wire.Order, stop context.CancelFunc, about string) (*entry, error) {
 	was := l.entries
-	e := &entry{Order: o.Kept(), Report: wire.Report{ID: o.ID, State: wire.Running}, stop: stop, done: make(chan struct{})}
+	e := &entry{Order: o.Kept(), Report: wire.Report{ID: o.ID, State: wire.Running}, copy: about, stop: stop, done: make(chan struct{})}
 	kept := append(slices.Clone(was), e)
 	for i := 0; i < len(kept) && len(kept) > wire.MaxOrders; {
 		if kept[i].Report.State == wire.Running {

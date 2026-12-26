@@ -147,14 +147,15 @@ type Addresses struct {
 	// Away is how long nothing may answer before ErrAway, a minute when zero.
 	Away time.Duration
 
-	dial func(ctx context.Context, address string) (net.Conn, error)
+	// Dial opens an allowed address. Without it that is a connection of this machine to a public or home address.
+	Dial func(ctx context.Context, address string) (net.Conn, error)
 }
 
 // Serve is the other side of Proxy until the link or ctx ends, or ErrAway.
 func (a Addresses) Serve(ctx context.Context, rw io.ReadWriteCloser) error {
-	if a.dial == nil {
+	if a.Dial == nil {
 		out := &net.Dialer{Timeout: dialWait, Control: dialguard.Network.Control(ErrRefused)}
-		a.dial = func(ctx context.Context, address string) (net.Conn, error) {
+		a.Dial = func(ctx context.Context, address string) (net.Conn, error) {
 			return out.DialContext(ctx, "tcp", address)
 		}
 	}
@@ -194,7 +195,7 @@ func (a Addresses) connect(ctx context.Context, end string, s *silence) (net.Con
 	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 || host == "" {
 		return nil, ErrRefused
 	}
-	c, err := a.dial(ctx, end)
+	c, err := a.Dial(ctx, end)
 	if err != nil {
 		if ctx.Err() == nil {
 			s.begin()

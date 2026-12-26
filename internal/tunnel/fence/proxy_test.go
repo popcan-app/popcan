@@ -29,13 +29,13 @@ type proxyRig struct {
 func startProxy(t *testing.T, a Addresses) *proxyRig {
 	t.Helper()
 	r := &proxyRig{inside: make(chan error, 1), outside: make(chan error, 1)}
-	dial := a.dial
+	dial := a.Dial
 	if dial == nil {
 		dial = func(ctx context.Context, address string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "tcp", address)
 		}
 	}
-	a.dial = func(ctx context.Context, address string) (net.Conn, error) {
+	a.Dial = func(ctx context.Context, address string) (net.Conn, error) {
 		r.dialled.Add(1)
 		return dial(ctx, address)
 	}
@@ -75,7 +75,7 @@ func TestTheProxyReachesItsAddressesAndNoOther(t *testing.T) {
 	for _, s := range []*httptest.Server{place, plain, other} {
 		t.Cleanup(s.Close)
 	}
-	r := startProxy(t, Addresses{Allowed: []string{place.Listener.Addr().String(), "PLACE.example:80"}, dial: func(ctx context.Context, address string) (net.Conn, error) {
+	r := startProxy(t, Addresses{Allowed: []string{place.Listener.Addr().String(), "PLACE.example:80"}, Dial: func(ctx context.Context, address string) (net.Conn, error) {
 		if address == "place.example:80" {
 			address = plain.Listener.Addr().String()
 		}
@@ -164,7 +164,7 @@ func TestTheProxyKeepsToTheHomeNetworkAndTheInternet(t *testing.T) {
 func TestAPlaceThatIsAwayEndsTheWork(t *testing.T) {
 	t.Parallel()
 	const at = "place.example:443"
-	r := startProxy(t, Addresses{Allowed: []string{at}, Away: 50 * time.Millisecond, dial: func(context.Context, string) (net.Conn, error) { return nil, io.EOF }})
+	r := startProxy(t, Addresses{Allowed: []string{at}, Away: 50 * time.Millisecond, Dial: func(context.Context, string) (net.Conn, error) { return nil, io.EOF }})
 	if _, err := r.hc.Get("https://" + at); err == nil {
 		t.Fatal("answered")
 	}

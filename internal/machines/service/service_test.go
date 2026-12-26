@@ -769,7 +769,7 @@ func TestTheLinesOfAPhoneElsewhere(t *testing.T) {
 	if _, err := p.PlacePhone(ctx, m.id); err != nil {
 		t.Fatal(err)
 	}
-	if !p.allow(m.id, wire.PortEgress) || p.allow(m.id, wire.PortOrders) || p.allow(m.id, wire.PortBackups) {
+	if !p.allow(m.id, wire.PortEgress) || p.allow(m.id, wire.PortOrders) || !p.allow(m.id, wire.PortBackups) || p.allow(m.id, wire.PortCopies) {
 		t.Error("the phone's machine reaches the wrong ports")
 	}
 	if s, err := p.Site(ctx); !errors.Is(err, machines.ErrNetworks) || s.Machine != m.id {
@@ -923,7 +923,7 @@ func TestTheServerEndsWhileAConnectionWaitsForTheWaysOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	over := make(chan struct{})
-	go func() { defer close(over); in.(*egress).accept(ln) }()
+	go func() { defer close(over); in.(*follower).accept(ln) }()
 	c, err := net.Dial("tcp", ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)

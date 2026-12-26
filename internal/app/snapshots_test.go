@@ -67,6 +67,8 @@ func (f *snapFleet) EmptySnapshot(_ context.Context, name string, _ *uint32) (de
 	return devices.Snapshot{ID: "s-phone", Name: name}, "volume", f.call("empty")
 }
 
+func (f *snapFleet) RoomThere(context.Context, int64) (bool, error) { return false, nil }
+
 func (f *snapFleet) RestoreSnapshot(context.Context, string) error {
 	return f.paused(func() error { return f.call("restore") })
 }

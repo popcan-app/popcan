@@ -133,7 +133,7 @@ func (s *Service) Place(context.Context) (remote.Place, error) {
 	if f == nil {
 		return remote.Place{}, wire.ErrAway
 	}
-	return remote.Place{Machine: f.id, Phone: f.maker, Free: f.phone.Free}, nil
+	return remote.Place{Machine: f.id, Phone: f.maker, Free: f.phone.Free, Volumes: f.phone}, nil
 }
 
 func (s *Service) farOf(row db.Machine) (*far, error) {

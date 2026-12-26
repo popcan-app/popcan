@@ -32,6 +32,8 @@ var (
 	ErrTooLarge  = errors.New("engine: larger than the limit")
 	// ErrFailed is an end of the program that nothing else here describes.
 	ErrFailed = errors.New("engine: the program failed")
+	// ErrElsewhere comes beside what failed on the machine of the phone. It says nothing about the area or its place.
+	ErrElsewhere = errors.New("engine: another machine failed")
 	// ErrInvalid is a call that makes no sense; nothing was started.
 	ErrInvalid = errors.New("engine: invalid call")
 )

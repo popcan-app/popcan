@@ -21,7 +21,7 @@ type Place struct {
 	Machine string
 	Phone   devices.Provider
 	Free    func(ctx context.Context) (int64, error)
-	// Volumes is nil on every machine but the main one.
+	// Volumes of another machine are names only copies.Engine can use.
 	Volumes devices.VolumeKeeper
 }
 
@@ -51,7 +51,7 @@ func (p *Placed) do(ctx context.Context, f func(devices.Full) error) error {
 	return err
 }
 
-// Volumes are those of the main machine, or nil while the phone is on another one.
+// Volumes are those of the machine the phone is on.
 func (p *Placed) Volumes(ctx context.Context) (devices.VolumeKeeper, error) {
 	at, err := p.where(ctx)
 	return at.Volumes, err

@@ -715,6 +715,9 @@ func (p *Popcan) fetchPhone(ctx context.Context, l *lastRestore, it db.BackupIte
 	if l.Ref == "" {
 		more += it.Size
 	}
+	if more, err = p.moreHere(ctx, more, it.Size, spot.Place); err != nil {
+		return err
+	}
 	if free := p.s.freeBytes(); more > 0 && free > 0 && free < more+spare {
 		return errNoRoom
 	}

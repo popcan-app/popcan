@@ -93,6 +93,9 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 		})
 		eng, sweep = restic.New(runner), runner.Sweep
 	}
+	if eng, err = a.phoneElsewhere(eng); err != nil {
+		return err
+	}
 	own := svc.Own(backup.Options{
 		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, Failed: failed, Finished: finished, About: a.aboutServer,
 	})

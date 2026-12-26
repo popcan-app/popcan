@@ -40,13 +40,20 @@ const (
 	// orderMost and dataMost end the wait for a machine that says for ever that it is at work.
 	orderMost = 15 * time.Minute
 	dataMost  = 2 * time.Hour
+	// A run on the backups outlives a longer cut, and what it moves depends on the line.
+	copyPatience = 5 * time.Minute
+	copyMost     = 24 * time.Hour
 )
+
+func copying(kind wire.Kind) bool { return kind == wire.PhoneSave || kind == wire.PhoneBring }
 
 // longest is 0 for a download, which its caller may end.
 func longest(kind wire.Kind) time.Duration {
 	switch kind {
 	case wire.PhoneFetch, wire.PhonePull:
 		return 0
+	case wire.PhoneSave, wire.PhoneBring:
+		return copyMost
 	case wire.PhoneCopy, wire.PhoneCopyRemove, wire.PhoneRestore, wire.PhoneDelete:
 		return dataMost
 	}
@@ -70,6 +77,7 @@ type Provider struct {
 	o        Options
 	http     *http.Client
 	patience time.Duration
+	copies   time.Duration
 	quietFor time.Duration
 	longest  func(kind wire.Kind) time.Duration
 
@@ -85,7 +93,7 @@ func New(o Options) *Provider {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	p := &Provider{o: o, patience: patience, quietFor: quietFor, longest: longest}
+	p := &Provider{o: o, patience: patience, copies: copyPatience, quietFor: quietFor, longest: longest}
 	p.http = &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
@@ -111,10 +119,10 @@ func (p *Provider) quiet() bool {
 	return !p.silent.IsZero() && time.Since(p.silent) >= p.patience && time.Since(p.tried) < p.quietFor
 }
 
-func (p *Provider) givenUp() bool {
+func (p *Provider) givenUp(patience time.Duration) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return !p.silent.IsZero() && time.Since(p.silent) >= p.patience
+	return !p.silent.IsZero() && time.Since(p.silent) >= patience
 }
 
 func (p *Provider) heard() {
@@ -247,7 +255,7 @@ func ask[T any](ctx context.Context, p *Provider, kind wire.Kind, ph wire.Phone,
 	var a wire.Answer
 	var err error
 	for range tries {
-		if err = p.call(ctx, wait, http.MethodPost, wire.AskPath, q, http.StatusOK, &a); !errors.Is(err, wire.ErrAway) || p.givenUp() {
+		if err = p.call(ctx, wait, http.MethodPost, wire.AskPath, q, http.StatusOK, &a); !errors.Is(err, wire.ErrAway) || p.givenUp(p.patience) {
 			break
 		}
 	}
@@ -294,6 +302,10 @@ func give[T any](ctx context.Context, p *Provider, kind wire.Kind, placement int
 	if said != nil {
 		step = stepAsk
 	}
+	patience := p.patience
+	if copying(kind) {
+		patience = p.copies
+	}
 	taken, lost, pause, began, most := false, false, againMin, time.Now(), p.longest(kind)
 	for {
 		asked, r := time.Now(), wire.Report{}
@@ -307,7 +319,7 @@ func give[T any](ctx context.Context, p *Provider, kind wire.Kind, placement int
 			return none, wire.ErrUnknown
 		case err != nil && ctx.Err() != nil:
 			return none, fmt.Errorf("%w: %w", ctx.Err(), wire.ErrUnknown)
-		case errors.Is(err, wire.ErrAway) && !p.givenUp():
+		case errors.Is(err, wire.ErrAway) && !p.givenUp(patience):
 			select {
 			case <-ctx.Done():
 				return none, fmt.Errorf("%w: %w", ctx.Err(), wire.ErrUnknown)

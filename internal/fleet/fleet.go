@@ -677,7 +677,7 @@ func (m *Manager) volumes(ctx context.Context) (devices.VolumeKeeper, error) {
 	return v, nil
 }
 
-// ReadData runs f with the phone off.
+// ReadData runs f with the phone off. On another machine it is off only for a copy there, which f reads and which goes after.
 func (m *Manager) ReadData(ctx context.Context, f func(PhoneData) error) error {
 	v, err := m.volumes(ctx)
 	if err != nil {
@@ -686,6 +686,9 @@ func (m *Manager) ReadData(ctx context.Context, f func(PhoneData) error) error {
 	d, err := m.p.Get(ctx, PhoneID)
 	if err != nil {
 		return err
+	}
+	if v.DataVolume(PhoneID) == "" {
+		return m.readCopy(ctx, v, d.ImageID, f)
 	}
 	return m.Paused(ctx, WorkCopy, func() error {
 		r, err := m.known(ctx)
@@ -697,6 +700,49 @@ func (m *Manager) ReadData(ctx context.Context, f func(PhoneData) error) error {
 		}
 		return f(PhoneData{Volume: v.DataVolume(PhoneID), Peer: peerOf(r), Image: d.ImageID})
 	})
+}
+
+func (m *Manager) readCopy(ctx context.Context, v devices.VolumeKeeper, image string, f func(PhoneData) error) error {
+	if err := m.Room(ctx); err != nil {
+		return err
+	}
+	var s devices.Snapshot
+	err := m.Paused(ctx, WorkCopy, func() error {
+		r, err := m.known(ctx)
+		if err != nil {
+			return err
+		}
+		if r.Maintenance != "" {
+			return devices.ErrState
+		}
+		s, err = m.copyData(ctx, savedSnapshotName, "")
+		return err
+	})
+	if s.ID == "" {
+		return err
+	}
+	defer func() {
+		if err := m.DeleteSnapshot(context.WithoutCancel(ctx), s.ID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+			m.log.Warn("a copy of the phone on another machine stays for now", "copy", s.ID, "err", err)
+		}
+	}()
+	// A phone that does not start is no reason to give up the copy.
+	return errors.Join(f(PhoneData{Volume: v.SnapshotVolume(PhoneID, s.ID), Peer: s.Peer, Image: image}), err)
+}
+
+// RoomThere is for a phone on another machine: ErrNoSpace when its disk has no room for more. elsewhere is false for one here.
+func (m *Manager) RoomThere(ctx context.Context, more int64) (elsewhere bool, err error) {
+	v, err := m.volumes(ctx)
+	if err != nil || v.DataVolume(PhoneID) != "" {
+		return false, err
+	}
+	if m.free == nil {
+		return true, nil
+	}
+	if free, err := m.free(); err == nil && more > 0 && free < more+copySpare {
+		return true, ErrNoSpace
+	}
+	return true, nil
 }
 
 // Make makes the phone's container and leaves it off. The download of its Android is left to Run.

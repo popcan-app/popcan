@@ -158,12 +158,16 @@ func order(kind Kind, placement int64, args any) Order {
 func TestOrdersCarryWhatTheirKindNeeds(t *testing.T) {
 	t.Parallel()
 	id, token := "phone", strings.Repeat("k", 43)
+	bring := Backup{Run: "r_aaaaaaaaaaaaaaaa", Password: strings.Repeat("p", 52), Hint: strings.Repeat("0a", 32), Snapshot: strings.Repeat("0b", 32)}
+	save := bring
+	save.Snapshot, save.Tags, save.At = "", []string{"popcan.format:3"}, time.Unix(1_800_000_000, 0).UTC()
 	good := map[Kind]any{
 		PhoneCreate: Phone{Spec: spec()}, PhoneStart: Phone{ID: id}, PhoneStop: Phone{ID: id}, PhoneDelete: Phone{ID: id},
 		PhoneResources: Phone{ID: id, Resources: &devices.Resources{CPUMillis: 1000}}, PhoneFetch: Phone{}, PhonePull: Phone{ID: id},
 		PhoneImage: Phone{ID: id}, PhoneImageRemove: Phone{Image: "example/device:16"}, PhoneSidecarPull: Phone{}, PhoneSidecar: Phone{ID: id},
 		PhoneToken: Phone{ID: id, Token: token}, PhoneCopy: Phone{ID: id, Name: "Before"}, PhoneCopyRemove: Phone{ID: id, Snapshot: "s1"},
-		PhoneRestore: Phone{ID: id, Snapshot: "s1"},
+		PhoneRestore: Phone{ID: id, Snapshot: "s1"}, PhoneCopyEmpty: Phone{ID: id, Name: "From elsewhere"},
+		PhoneSave: Phone{ID: id, Snapshot: "s1", Backup: &save}, PhoneBring: Phone{ID: id, Snapshot: "s1", Backup: &bring},
 	}
 	if len(good) != len(phoneOrders) {
 		t.Fatalf("%d kinds are tried, there are %d", len(good), len(phoneOrders))
@@ -285,6 +289,7 @@ func TestResultsCrossTheLine(t *testing.T) {
 	same(t, devices.DiskUsage{Devices: []devices.DeviceDisk{{ID: "phone", Data: 5}}, Images: []devices.ImageDisk{{Role: devices.ImageDevice, Bytes: 7}}})
 	same(t, netip.MustParseAddr("192.0.2.1"))
 	same(t, true)
+	same(t, Saved{Snapshot: strings.Repeat("0b", 32), Files: 1, Size: 2, Unread: 3})
 	same(t, int64(1)<<40)
 }
 

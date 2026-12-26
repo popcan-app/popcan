@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/devices"
 )
 
@@ -34,6 +35,13 @@ var refusals = []struct {
 	{"order", ErrOrder},
 	{"unknown", ErrUnknown},
 	{"full", ErrFull},
+	{"backup-interrupted", engine.ErrInterrupted},
+	{"backup-space", engine.ErrNoSpace},
+	{"backup-away", engine.ErrPlaceGone},
+	{"backup-refused", engine.ErrRefused},
+	{"backup-source", engine.ErrSource},
+	{"backup-damaged", engine.ErrDamaged},
+	{"backup-failed", engine.ErrFailed},
 	{"download", devices.ErrDownload},
 	{"disk-full", devices.ErrDiskFull},
 	{"host", devices.ErrHost},

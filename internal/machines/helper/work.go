@@ -73,13 +73,21 @@ func (h *Helper) phone(ctx context.Context, e *entry, a wire.Phone) (any, error)
 		return nil, p.Start(ctx, a.ID)
 	case wire.PhoneStop:
 		return nil, p.Stop(ctx, a.ID)
+	case wire.PhoneCopyEmpty, wire.PhoneSave, wire.PhoneBring:
+		return h.copies(ctx, e, a, said)
 	case wire.PhoneDelete:
+		if err := h.endCopies(ctx, e, ""); err != nil {
+			return nil, err
+		}
 		return nil, p.Delete(ctx, a.ID)
 	case wire.PhoneResources:
 		return nil, p.Update(ctx, a.ID, *a.Resources)
 	case wire.PhoneCopy:
 		return p.CreateSnapshot(ctx, a.ID, a.Name, a.Peer)
 	case wire.PhoneCopyRemove:
+		if err := h.endCopies(ctx, e, a.Snapshot); err != nil {
+			return nil, err
+		}
 		return nil, p.DeleteSnapshot(ctx, a.ID, a.Snapshot)
 	case wire.PhoneRestore:
 		return nil, p.RestoreSnapshot(ctx, a.ID, a.Snapshot)

@@ -76,6 +76,7 @@ type Net interface {
 const (
 	MachineID = "m_"
 	OrderID   = "o_"
+	RunID     = "r_"
 )
 
 func ValidMachine(id string) bool { return ids.Valid(id, MachineID) }

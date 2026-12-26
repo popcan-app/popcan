@@ -58,6 +58,8 @@ type Source struct {
 	Folder string
 	Volume string
 	Dump   *Dump
+	// At is the time of the snapshot; the clock tells it when it is zero.
+	At time.Time
 	// Anew reads every file again, also those that look unchanged.
 	Anew bool
 }

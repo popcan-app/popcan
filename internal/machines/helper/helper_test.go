@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/ids"
@@ -30,32 +31,32 @@ const (
 	digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
 
-// engine is the fake with the parts it lacks.
-type engine struct{ *fake.Provider }
+// phoneEngine is the fake with the parts it lacks.
+type phoneEngine struct{ *fake.Provider }
 
-func (engine) HasImage(context.Context) (bool, error) { return true, nil }
-func (engine) FetchImage(_ context.Context, said func(devices.Fetched)) error {
+func (phoneEngine) HasImage(context.Context) (bool, error) { return true, nil }
+func (phoneEngine) FetchImage(_ context.Context, said func(devices.Fetched)) error {
 	said(devices.Fetched{Bytes: 5, Total: 10})
 	return nil
 }
-func (engine) PullSidecar(context.Context) error                   { return nil }
-func (engine) UpdateSidecar(context.Context, string) (bool, error) { return true, nil }
-func (engine) Stale(context.Context, string) (bool, error)         { return true, nil }
-func (engine) Fault(context.Context, string) (devices.Fault, error) {
+func (phoneEngine) PullSidecar(context.Context) error                   { return nil }
+func (phoneEngine) UpdateSidecar(context.Context, string) (bool, error) { return true, nil }
+func (phoneEngine) Stale(context.Context, string) (bool, error)         { return true, nil }
+func (phoneEngine) Fault(context.Context, string) (devices.Fault, error) {
 	return devices.Fault{Exit: 3}, nil
 }
 
 type place struct {
 	o     Options
-	phone engine
+	phone phoneEngine
 }
 
 func bonded(t *testing.T) place {
 	t.Helper()
 	root := t.TempDir()
-	p := place{phone: engine{fake.New(nil)}}
+	p := place{phone: phoneEngine{fake.New(nil)}}
 	t.Cleanup(func() { _ = p.phone.Close() })
-	p.o = Options{Dir: filepath.Join(root, "machine"), Wishes: filepath.Join(root, "host"), Phone: p.phone, Facts: func(context.Context) wire.Facts { return wire.Facts{Protocol: wire.Protocol} }}
+	p.o = Options{Dir: filepath.Join(root, "machine"), Wishes: filepath.Join(root, "host"), Phone: p.phone, Backups: func(Dial) engine.Engine { return &runs{} }, Facts: func(context.Context) wire.Facts { return wire.Facts{Protocol: wire.Protocol} }}
 	b := bond{Key: machinetest.NewKey(t).Open(), Joined: wire.Joined{
 		Machine: ids.New(wire.MachineID), Name: "Attic", Address: wire.Main.Next(), Main: machinetest.NewKey(t).Public(), Term: wire.Term{Number: 10},
 	}}
@@ -211,6 +212,9 @@ func acts() []act {
 		{wire.PhoneCopy, with(phone(wire.Phone{Name: "nightly"})), create, func(_ *testing.T, p place) bool { return copies(p) > 0 }},
 		{wire.PhoneCopyRemove, withCopy, copied, func(_ *testing.T, p place) bool { return copies(p) == 0 }},
 		{wire.PhoneRestore, withCopy, copied, always},
+		{wire.PhoneCopyEmpty, with(phone(wire.Phone{Name: "from-elsewhere"})), create, func(_ *testing.T, p place) bool { return copies(p) > 0 }},
+		{wire.PhoneSave, withRun, copied, always},
+		{wire.PhoneBring, withRun, copied, always},
 		{wire.MachineAddresses, func(*testing.T, place) any {
 			return wire.Addresses{UDP: []string{"new.example.com:20001"}, Panel: "https://new.example.com"}
 		}, create, func(_ *testing.T, p place) bool {
@@ -395,6 +399,9 @@ func TestAnotherProtocolMayOnlyUpdateAndLeave(t *testing.T) {
 		}
 		if a.kind == wire.PhoneCopyRemove || a.kind == wire.PhoneRestore {
 			a.args = with(phone(wire.Phone{Snapshot: "s"}))
+		}
+		if a.kind == wire.PhoneSave || a.kind == wire.PhoneBring {
+			a.args = with(aRun("s"))
 		}
 		o := order(t, a.kind, a.args(t, p))
 		o.Protocol++
@@ -594,7 +601,7 @@ func TestSettingsComeWithTheOrder(t *testing.T) {
 }
 
 type reads struct {
-	engine
+	phoneEngine
 	seen chan wire.PhoneSettings
 }
 

@@ -51,11 +51,18 @@ type Backups struct {
 	p     *Provider
 	owner string
 	away  time.Duration
+	dial  func(ctx context.Context, address string) (net.Conn, error)
 }
 
 // NewBackups takes the name of this server for good, as NewRunners does.
 func NewBackups(owner string, cfg func(context.Context) Config) *Backups {
 	return &Backups{p: New(cfg, time.Now), owner: owner}
+}
+
+// Through leads every run to its ends with dial, and lets them be silent for away.
+func (b *Backups) Through(dial func(ctx context.Context, address string) (net.Conn, error), away time.Duration) *Backups {
+	b.dial, b.away = dial, away
+	return b
 }
 
 var _ backup.Runner = (*Backups)(nil)
@@ -190,7 +197,7 @@ func (b *Backups) fence(ctx context.Context, cancel context.CancelCauseFunc, e *
 		return err
 	}
 	ready, ended := make(chan struct{}), make(chan struct{})
-	a := fence.Addresses{Away: b.away, Ready: sync.OnceFunc(func() { close(ready) })}
+	a := fence.Addresses{Away: b.away, Dial: b.dial, Ready: sync.OnceFunc(func() { close(ready) })}
 	for _, end := range c.Ends {
 		a.Allowed = append(a.Allowed, net.JoinHostPort(end.Host, strconv.Itoa(end.Port)))
 	}

@@ -143,6 +143,9 @@ func (e *Engine) Backup(ctx context.Context, a engine.Area, src engine.Source, t
 	if src.Anew {
 		j.Args = append(j.Args, engine.Text("--force"))
 	}
+	if !src.At.IsZero() {
+		j.Args = append(j.Args, engine.Text("--time="+src.At.UTC().Format(time.DateTime)))
+	}
 	if d := src.Dump; d != nil {
 		j.Args = append(j.Args, text("--stdin-filename="+d.Name, "--stdin-from-command", "--")...)
 		j.Args = append(j.Args, text(d.Command...)...)

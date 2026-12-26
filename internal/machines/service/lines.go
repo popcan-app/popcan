@@ -15,7 +15,7 @@ const listenAgain = time.Second
 
 // allow is asked by the tunnel for every connection to this machine.
 func (s *Service) allow(machine string, port uint16) bool {
-	return port == wire.PortEgress && machine != "" && s.where().Machine == machine
+	return (port == wire.PortEgress || port == wire.PortBackups) && machine != "" && s.where().Machine == machine
 }
 
 func (s *Service) Site(context.Context) (machines.Site, error) {
@@ -106,20 +106,27 @@ func (s *Service) DialExit(ctx context.Context, machine string, to netip.AddrPor
 
 // Egress follows the tunnel: it goes on when the switch is turned off and on again.
 func (s *Service) Egress(context.Context) (net.Listener, error) {
-	e := &egress{come: make(chan net.Conn), done: make(chan struct{})}
+	return s.follows(wire.PortEgress), nil
+}
+
+// Backups is where the machine of the phone comes for its backups. It follows the tunnel as Egress does.
+func (s *Service) Backups() net.Listener { return s.follows(wire.PortBackups) }
+
+func (s *Service) follows(port uint16) net.Listener {
+	e := &follower{port: port, come: make(chan net.Conn), done: make(chan struct{})}
 	stop := context.AfterFunc(s.ctx, func() { _ = e.Close() })
 	s.works.Go(func() {
 		defer stop()
 		s.takeIn(e)
 	})
-	return e, nil
+	return e
 }
 
-func (s *Service) takeIn(e *egress) {
+func (s *Service) takeIn(e *follower) {
 	for {
 		again := s.lines.wait()
 		if l := s.line.Load(); l != nil {
-			if in, err := l.Listen(netip.AddrPortFrom(wire.Main, wire.PortEgress)); err == nil {
+			if in, err := l.Listen(netip.AddrPortFrom(wire.Main, e.port)); err == nil {
 				e.accept(in)
 			}
 		}
@@ -138,13 +145,14 @@ func (s *Service) takeIn(e *egress) {
 	}
 }
 
-type egress struct {
+type follower struct {
+	port uint16
 	come chan net.Conn
 	done chan struct{}
 	once sync.Once
 }
 
-func (e *egress) accept(in net.Listener) {
+func (e *follower) accept(in net.Listener) {
 	over := make(chan struct{})
 	defer close(over)
 	defer func() { _ = in.Close() }()
@@ -169,7 +177,7 @@ func (e *egress) accept(in net.Listener) {
 	}
 }
 
-func (e *egress) Accept() (net.Conn, error) {
+func (e *follower) Accept() (net.Conn, error) {
 	select {
 	case c := <-e.come:
 		return c, nil
@@ -178,11 +186,11 @@ func (e *egress) Accept() (net.Conn, error) {
 	}
 }
 
-func (e *egress) Close() error {
+func (e *follower) Close() error {
 	e.once.Do(func() { close(e.done) })
 	return nil
 }
 
-func (e *egress) Addr() net.Addr {
-	return net.TCPAddrFromAddrPort(netip.AddrPortFrom(wire.Main, wire.PortEgress))
+func (e *follower) Addr() net.Addr {
+	return net.TCPAddrFromAddrPort(netip.AddrPortFrom(wire.Main, e.port))
 }

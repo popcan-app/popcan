@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines/public"
 	"github.com/popcan-app/popcan/internal/machines/wire"
@@ -49,6 +50,9 @@ type Tunnel interface {
 	Look(wire.Addresses) error
 }
 
+// Dial opens an address in the tunnel.
+type Dial func(ctx context.Context, address string) (net.Conn, error)
+
 // Open makes a tunnel. It does not wait for the main machine, which may be away.
 type Open func(ctx context.Context, l Line) (Tunnel, error)
 
@@ -58,7 +62,9 @@ type Options struct {
 	// Phone runs phones on this machine. It reads Settings of the context where it needs them.
 	Phone devices.Provider
 	Open  Open
-	Facts func(ctx context.Context) wire.Facts
+	// Backups makes the engine of the backups, whose runs reach the main machine through dial.
+	Backups func(dial Dial) engine.Engine
+	Facts   func(ctx context.Context) wire.Facts
 	// Public opens public addresses for apps of a phone elsewhere. Without one it is public.New.
 	Public *public.Way
 	Log    *slog.Logger
@@ -83,6 +89,7 @@ type Helper struct {
 	listen func(ctx context.Context, at netip.AddrPort) (net.Listener, error)
 
 	mu      sync.Mutex
+	backups engine.Engine
 	files   files
 	bond    bond
 	placed  placed
@@ -102,6 +109,9 @@ func Load(o Options) (*Helper, error) {
 	h := &Helper{o: o, files: files(o.Dir), left: make(chan struct{}), moved: make(chan struct{}, 1), linger: lingers, told: make(chan struct{}), goesOn: goesOn, quietAsk: quietAsk, at: func(string) {}}
 	h.listen = func(ctx context.Context, at netip.AddrPort) (net.Listener, error) {
 		return (&net.ListenConfig{}).Listen(ctx, "tcp", at.String())
+	}
+	if o.Backups != nil {
+		h.backups = o.Backups(h.dial)
 	}
 	h.orders.files = h.files
 	err := h.files.read(bondFile, &h.bond)
@@ -195,7 +205,7 @@ func (h *Helper) Take(o wire.Order) (wire.Report, error) {
 	if isPhone {
 		ctx = withSettings(ctx, phone.Settings)
 	}
-	e, err := h.orders.begin(o, stop)
+	e, err := h.orders.begin(o, stop, phone.Snapshot)
 	if err != nil {
 		stop()
 		h.o.Log.Error("an order cannot be written down", "order", o.ID, "err", err)

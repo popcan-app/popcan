@@ -16,6 +16,7 @@ var (
 
 const (
 	updateSnapshotName = "Before image update"
+	savedSnapshotName  = "Backup"
 	healthPoll         = 250 * time.Millisecond
 )
 

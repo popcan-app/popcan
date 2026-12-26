@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"math"
 	"net"
 	"net/netip"
 	"net/url"
@@ -14,12 +15,15 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/egress"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/home/host"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/copies"
 	"github.com/popcan-app/popcan/internal/machines/public"
 	"github.com/popcan-app/popcan/internal/machines/remote"
 	"github.com/popcan-app/popcan/internal/machines/service"
@@ -36,6 +40,7 @@ type machineSide struct {
 	// lines are what the network of the phone needs of them, phone says which address the machine of the phone has for it.
 	lines machines.Lines
 	phone egress.AddrSource
+	door  *copies.Door
 }
 
 // serveMachines lets the phone's sidecar on another machine come to the ways out.
@@ -72,6 +77,26 @@ func (e egressAt) EgressAddr(ctx context.Context) (netip.Addr, error) {
 		return netip.Addr{}, wire.ErrAway
 	}
 	return e.away.EgressAddr(ctx)
+}
+
+// phoneElsewhere lets eng work on the volumes of a phone on another machine, which comes to the areas through the tunnel.
+func (a *App) phoneElsewhere(eng engine.Engine) (engine.Engine, error) {
+	a.machines.door = copies.NewDoor(func(folder string) (int64, error) {
+		_, free, err := host.OS{}.Statfs(folder)
+		return int64(min(free, math.MaxInt64)), err
+	}, a.Log)
+	scratch := filepath.Join(a.Config.DataDir, "machine", "bring")
+	return &copies.Engine{Engine: eng, Door: a.machines.door, Scratch: scratch, Now: time.Now, Phone: func(ctx context.Context) (copies.Machine, error) {
+		at, err := a.machines.service.Place(ctx)
+		if err != nil {
+			return nil, err
+		}
+		m, ok := at.Volumes.(copies.Machine)
+		if !ok {
+			return nil, wire.ErrPlacement
+		}
+		return m, nil
+	}}, os.RemoveAll(scratch)
 }
 
 func (a *App) machinesOn(ctx context.Context) bool {
@@ -153,6 +178,11 @@ func (a *App) startMachines(ctx context.Context) {
 				a.Fleet.Look()
 			}
 		}
+	})
+	a.background(ctx, func(ctx context.Context) {
+		l := a.machines.service.Backups()
+		defer context.AfterFunc(ctx, func() { _ = l.Close() })()
+		_ = a.machines.door.Serve(l)
 	})
 }
 
