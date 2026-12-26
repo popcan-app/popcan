@@ -286,6 +286,14 @@ test("the greeting follows the clock and works without a name", () => {
   expect(greetAt(9, "  ")).toBe("Good morning")
 })
 
+test("suggested places are named until each was looked at, after everything else", () => {
+  const suggested = [{ id: "nas" }, { id: "s3" }]
+  expect(needsOf({ suggested, backups: { keySaved: false } }).map((n) => n.id)).toEqual(["key", "places"])
+  expect(needsOf({ suggested, looked: ["nas"] }).map((n) => n.id)).toEqual(["places"])
+  expect(needsOf({ suggested, looked: ["s3", "nas"] })).toEqual([])
+  expect(needsOf({ suggested: [] })).toEqual([])
+})
+
 test("each thing waits once, the phone first and the key last", () => {
   const space = { lowSpace: true, diskBytes: 100 * 1024 ** 3, freeBytes: 20 * 1024 ** 3 }
   const needs = needsOf({

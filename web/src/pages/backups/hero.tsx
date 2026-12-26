@@ -173,6 +173,7 @@ export function BackupsHero(p: HeroProps) {
           }
         >
           <p>{t("backups.hero.readyText", { time: timeOf(st.pendingRestore ?? "") })}</p>
+          <p>{t("backups.hero.anyRestart")}</p>
           {skipped ? (
             <p>
               {t("backups.hero.notKept")} {t(TROUBLE[skipped])}
@@ -203,7 +204,12 @@ export function BackupsHero(p: HeroProps) {
       return (
         <Hero
           title={t("backups.hero.running")}
-          below={<Bar label={t("backups.hero.running")} progress={st.work?.progress} />}
+          below={
+            <Bar
+              label={t("backups.hero.running")}
+              progress={(st.work ?? places.find((x) => x.work?.kind === "backup")?.work)?.progress}
+            />
+          }
         >
           <p>{t("backups.hero.runningText")}</p>
         </Hero>

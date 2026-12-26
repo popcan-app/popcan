@@ -10,6 +10,7 @@ import {
   type WidgetFieldDef,
 } from "@popcan/ui"
 import type {
+  BackupPlace,
   OwnBackupStatus,
   Device,
   HomeWidget,
@@ -307,6 +308,7 @@ export type HomeNeed =
   | { id: string; kind: "ask"; item: InboxItem }
   | { id: "space"; kind: "space"; percent: number; free: number }
   | { id: "key"; kind: "key"; broken: boolean }
+  | { id: "places"; kind: "places" }
   | {
       id: "setup" | "phone"
       kind: "setup"
@@ -318,7 +320,7 @@ export type HomeNeed =
       download?: "getting" | "unpacking"
     }
 
-const needRank = { away: 0, phone: 0, setup: 1, ask: 2, space: 3, key: 4 } as const
+const needRank = { away: 0, phone: 0, setup: 1, ask: 2, space: 3, key: 4, places: 5 } as const
 
 const byNeed = (a: HomeNeed, b: HomeNeed) =>
   needRank[a.kind] - needRank[b.kind] ||
@@ -331,6 +333,9 @@ export interface NeedSources {
   space?: Pick<Status, "lowSpace" | "diskBytes" | "freeBytes" | "phoneAway">
   backups?: Pick<OwnBackupStatus, "keySaved" | "blocked">
   setup?: Pick<SetupProgress, "steps" | "phone">
+  /** Places of the server the backup came from, and those the owner has looked at */
+  suggested?: readonly Pick<BackupPlace, "id">[]
+  looked?: readonly string[]
 }
 
 function stuckPhone(phone: SetupProgress["phone"]) {
@@ -349,7 +354,7 @@ export const cannotStart = (setup: NeedSources["setup"], device: NeedSources["de
   (setup !== undefined && stuckPhone(setup.phone) !== undefined) || (device?.gaveUp === true && !device.work)
 
 /** Everything that waits for the owner, each thing once. A sign-in and its copy in the Inbox are one. */
-export function needsOf({ inbox, device, space, backups, setup }: NeedSources): HomeNeed[] {
+export function needsOf({ inbox, device, space, backups, setup, suggested, looked }: NeedSources): HomeNeed[] {
   const out: HomeNeed[] = []
   const open = setup?.steps.filter((s) => !s.done).map((s) => s.step) ?? []
   const of = setup?.steps.length ?? 0
@@ -374,6 +379,7 @@ export function needsOf({ inbox, device, space, backups, setup }: NeedSources): 
   }
   const broken = backups?.blocked === "key"
   if (backups && (broken || keyUnsaved(backups))) out.push({ id: "key", kind: "key", broken })
+  if (suggested?.some((p) => !looked?.includes(p.id))) out.push({ id: "places", kind: "places" })
   return out.toSorted(byNeed)
 }
 

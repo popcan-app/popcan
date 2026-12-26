@@ -7,6 +7,9 @@ import { Act, Dlg, momentOf, Row, Rows } from "./bits"
 import { WorkLine } from "./hero"
 import { placeName, TROUBLE } from "./words"
 
+/** A check goes before anything else in a place, only another check does not. */
+const CHECKS = new Set<BackupWork["kind"]>(["check", "trial", "repair"])
+
 function readOf(p: BackupPlace, now: number): string {
   const { checked = 0, whole = 0, part, parts } = p
   if (!checked && !whole) return t("backups.check.never")
@@ -48,11 +51,13 @@ export function ChecksDialog({
   return (
     <Dlg onClose={onClose} title={t("backups.check.title")} description={t("backups.check.tryHint")}>
       {work ? <WorkLine work={work} places={places} /> : null}
+      {places.map((p) => (p.work ? <WorkLine key={p.id} work={p.work} places={places} /> : null))}
       <Rows>
         {places
           .filter((p) => p.count > 0)
           .map((p) => {
             const place = placeName(p)
+            const taken = p.id === "here" ? busy : p.work !== undefined && CHECKS.has(p.work.kind)
             const far = p.kind === "sftp" || p.kind === "s3"
             return (
               <Row
@@ -71,7 +76,7 @@ export function ChecksDialog({
                 }
               >
                 <Act
-                  disabled={busy}
+                  disabled={taken}
                   aria-label={t("backups.check.tryOf", { place })}
                   onClick={() => run(() => backupsPlacesTry({ id: p.id }))}
                 >
@@ -81,7 +86,7 @@ export function ChecksDialog({
                   size="lg"
                   className="max-md:size-11"
                   label={t("backups.places.moreOf", { place })}
-                  disabled={busy}
+                  disabled={taken}
                   items={[
                     {
                       id: "part",

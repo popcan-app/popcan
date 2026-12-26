@@ -632,3 +632,47 @@ test("Home asks for the key until it is saved", async () => {
   await click(await inDialog(t("home.needs.key.saved")))
   await until(() => b.state.key.saved, "saved")
 })
+
+test("a slow place is checked while everything else goes on", async () => {
+  const b = open(twoPlaces())
+  await row(t("backups.check.title"))
+  await menu(t("backups.places.moreOf", { place: "Hallway" }), t("backups.check.next"))
+  const line = t("backups.work.check", { place: "Hallway" })
+  await shows(line)
+  expect(b.state.status.work).toBeUndefined()
+  const tryIt = (place: string) =>
+    until(
+      () => document.querySelector<HTMLButtonElement>(`[aria-label="${t("backups.check.tryOf", { place })}"]`),
+      place,
+    )
+  expect((await tryIt("Hallway")).disabled).toBe(true)
+  expect((await tryIt(t("backups.places.here"))).disabled).toBe(false)
+  await press("Escape")
+  await shows(line)
+  expect((await named(t("backups.page.backUpNow"))).hasAttribute("disabled")).toBe(false)
+  b.finish()
+  await gone(line)
+})
+
+test("a restore that waits says that any other restart finishes it too", async () => {
+  open({ status: { pendingRestore: "bk_1", lastRestore: { id: "bk_1", needsRestart: true, finished: NOW } } })
+  await shows(t("backups.hero.anyRestart"))
+})
+
+test("Home reminds of suggested places until the owner has seen them", async () => {
+  const quiet = { data: undefined, error: undefined, loading: false, updated: 0, reload: () => undefined }
+  const inbox = { "GET /inbox": () => ({ items: [], counts: { needs: 0 } }) }
+  const home = <NeedsYou device={quiet} setup={quiet} />
+  open({ suggested: [nas()] }, inbox, home)
+  await shows(t("home.needs.places.title"))
+  app?.unmount()
+  net?.stop()
+  open({ suggested: [nas()] })
+  await shows(t("backups.suggested.text"))
+  app?.unmount()
+  net?.stop()
+  open({ suggested: [nas()], key: { id: "k1", saved: false, broken: false } }, inbox, home)
+  await shows(t("home.needs.key.title"))
+  await until(() => (net?.sent("GET", "/backups-places").length ?? 0) > 0, "the places")
+  expect(text()).not.toContain(t("home.needs.places.title"))
+})

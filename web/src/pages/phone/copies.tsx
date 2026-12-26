@@ -262,6 +262,7 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
         ) : (
           <Skeleton className="h-40 w-full rounded-xl" />
         )}
+        {st?.phoneAnew ? <Note>{t("apps.phone.copies.anew")}</Note> : null}
         {st?.arriving ? <Note>{t("apps.phone.copies.arriving")}</Note> : null}
         {st?.devicesReady && plan.data ? (
           <Rows>

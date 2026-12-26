@@ -9,12 +9,13 @@ import {
   NeedsYouStrip,
   TextButton,
 } from "@popcan/ui"
-import { ChevronRight, HardDrive, KeyRound, Server, Smartphone } from "lucide-react"
+import { ArchiveRestore, ChevronRight, HardDrive, KeyRound, Server, Smartphone } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import {
   backupsKeyReveal,
   backupsKeySaved,
   backupsOwnStatus,
+  backupsPlacesList,
   deviceRestart,
   deviceStart,
   inboxList,
@@ -32,6 +33,7 @@ import { useQuery, type Query } from "../../lib/use-query"
 import { useShellStatus } from "../../shell/status"
 import { AskRow, useNeedRows, type RowProps, type Settle } from "./ask-row"
 import { ShownKey } from "../backups/key"
+import { readSuggested } from "../backups/restored"
 import { STORAGE_PATH } from "../addresses"
 import { SetupRow } from "../setup/home-row"
 import { awayText, awayTitle, type Away } from "../machines/model"
@@ -151,6 +153,17 @@ function KeyRow({ need, done, onDone }: RowProps<"key">) {
   )
 }
 
+function PlacesRow() {
+  return (
+    <NeedsYouRow
+      title={t("home.needs.places.title")}
+      detail={t("home.needs.places.detail")}
+      media={<IconTile icon={<ArchiveRestore />} tone="neutral" />}
+      actions={<NeedsYouAction onClick={() => navigate("/backups")}>{t("home.needs.places.open")}</NeedsYouAction>}
+    />
+  )
+}
+
 /** The list as it is known now. While a part of it is not, it never says that nothing waits. */
 export function NeedsList({
   list,
@@ -200,6 +213,8 @@ export function NeedsList({
               return <SetupRow key={need.id} need={need} />
             case "space":
               return <SpaceRow key={need.id} need={need} />
+            case "places":
+              return <PlacesRow key={need.id} />
             default:
               return <KeyRow key={need.id} need={need} {...common} />
           }
@@ -232,12 +247,16 @@ export function NeedsYou({ device, setup }: { device: Query<Device>; setup: Quer
   const shell = useShellStatus()
   const inbox = useQuery("home-needs", () => inboxList({ filter: "needs", limit: 50 }), 15_000)
   const backups = useQuery("backups-own-status", () => backupsOwnStatus(), 60_000)
+  const places = useQuery("backups-places", () => backupsPlacesList(), 60_000)
+  const [looked] = useState(readSuggested)
   const needs = needsOf({
     setup: setup.data,
     inbox: inbox.data?.items,
     device: device.data,
     space: shell.data,
     backups: backups.data,
+    suggested: places.data?.suggested,
+    looked,
   })
   const { list, opened, onOpen, onDone } = useNeedRows(
     needs,

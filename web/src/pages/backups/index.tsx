@@ -40,7 +40,7 @@ import { BackupList, BrokenList } from "./list"
 import { MovePage, MOVE_PATH, SuggestedPlaces } from "./moving"
 import { PlaceDialog, PlaceForm, PlaceRows } from "./places"
 import { PlanDialog, planOf } from "./plan"
-import { readFailed, readRestored, writeFailed, writeRestored } from "./restored"
+import { readFailed, readRestored, writeFailed, writeRestored, writeSuggested } from "./restored"
 import { RestoreDialog } from "./restore"
 import { TROUBLE } from "./words"
 
@@ -145,12 +145,17 @@ function BackupsPage({ match }: Partial<RouteProps>) {
   const items = list.data?.items ?? []
   const started = restart.data?.started
   const working = Boolean(st?.restoring ?? st?.work) || items.some((b) => b.status === "running")
-  if (quick !== working) setQuick(working)
+  const elsewhere = all?.items.flatMap((p) => (p.work && p.work.kind !== "backup" ? [p.work] : [])) ?? []
+  const lively = working || all?.items.some((p) => p.work) === true
+  if (quick !== lively) setQuick(lively)
 
   const pending = st?.pendingRestore
   const kept = st ? followed(restored, pending, started, (restart.updated ?? 0) > (status.updated ?? 0)) : restored
   if (kept !== restored) setRestored(kept)
   useEffect(() => writeRestored(restored), [restored])
+  useEffect(() => {
+    if (!listed && all && all.suggested.length > 0) writeSuggested(all.suggested)
+  }, [listed, all])
   useEffect(() => {
     if (restarting !== undefined && started !== undefined && started !== restarting) window.location.reload()
   }, [restarting, started])
@@ -220,7 +225,9 @@ function BackupsPage({ match }: Partial<RouteProps>) {
         />
         {restarting === undefined ? (
           <>
-            {work ? <WorkLine work={work} places={all.items} /> : null}
+            {(work ? [work, ...elsewhere] : elsewhere).map((w) => (
+              <WorkLine key={w.place ?? w.kind} work={w} places={all.items} />
+            ))}
             {st.appFiles ? (
               <p role="status" className="border-y border-border py-3.5 text-sm">
                 {t("backups.restore.appsWaiting", { count: st.appFiles })}

@@ -237,3 +237,9 @@ test("a copy says what is missing in it, and one that is damaged is not brought 
   )
   expect(back?.disabled).toBe(true)
 })
+
+test("copies that are damaged for good say that a new one is on its way", async () => {
+  st.phoneAnew = true
+  open(<CopiesPage {...props} />)
+  await shows(t("apps.phone.copies.anew"))
+})

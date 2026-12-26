@@ -8,6 +8,7 @@ import type {
   BackupPlan,
   BackupPlanChange,
   BackupRules,
+  BackupWork,
   OwnBackup,
   OwnBackupStatus,
 } from "../api/api.gen"
@@ -116,8 +117,10 @@ export function backupsServer(over: Partial<BackupState> = {}) {
       ...state.status,
     }
   }
-  const begin = (work: NonNullable<OwnBackupStatus["work"]>, end: () => void) => {
-    state.status.work = work
+  const begin = (work: BackupWork, end: () => void) => {
+    if (work.kind === "check" || work.kind === "trial")
+      state.places = state.places.map((p) => (p.id === work.place && p.id !== "here" ? { ...p, work } : p))
+    if (!state.places.some((p) => p.work === work)) state.status.work = work
     ends = end
   }
   const change = (id: string, by: (b: OwnBackup) => OwnBackup) => {
@@ -342,6 +345,7 @@ export function backupsServer(over: Partial<BackupState> = {}) {
       const end = ends
       ends = undefined
       delete state.status.work
+      state.places = state.places.map(({ work: _work, ...p }) => p)
       end?.()
     },
   }
