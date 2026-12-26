@@ -273,7 +273,7 @@ func TestAnAppItsMachineNoLongerHasComesBack(t *testing.T) {
 		if fails {
 			r.box.ill(id, run.ServiceState{State: run.Failing, Exit: 1})
 		}
-		j := r.ended(r.restore(false).ID)
+		j := r.ended(r.restore(true).ID)
 		if fails {
 			if j.Status != serverapps.JobBack || r.row() != was || r.onMachine() != nil && r.onMachine().State == run.Healthy {
 				t.Errorf("%+v %+v", j, r.row())

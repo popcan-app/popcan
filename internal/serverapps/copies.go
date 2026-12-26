@@ -263,8 +263,8 @@ func again(ctx context.Context, q *db.Queries, now db.ServerApp, to *machines.Ap
 		}
 	}
 	d.Copy.Again, d.Copy.Fresh, d.Copy.At, d.Wanted = true, gone, at, true
-	// Only what was removed without its data still has some.
-	d.Copy.Keep = d.Copy.Keep && !gone && State(now.State) == Removed
+	// Only a new machine has nothing of the app that could be kept.
+	d.Copy.Keep = d.Copy.Keep && !gone
 	d.Placement, err = q.ServerAppPlacementNext(ctx, now.ID)
 	return err
 }
