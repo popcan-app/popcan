@@ -21,7 +21,7 @@ What the machines of one Popcan say to each other: messages, codes, limits, port
 | 7410 | helper | ports of apps                        | the main machine                   |
 | 7330 | helper | public addresses, when it is an exit | the main machine                   |
 | 7320 | main   | ways out for the phone               | the machine that has the phone     |
-| 7420 | main   | backups                              | a machine for what is placed there |
+| 7420 | main   | backups of the phone, during a run   | the machine that has the phone     |
 | 7430 | main   | copies between machines              | the two machines of a running move |
 
 At 7330 a connection begins with one line that names a public address (`internal/machines/public`). `Names` (`10.77.1.53:53`) is no machine: named there, it is the resolver of the machine that is asked.
@@ -52,22 +52,26 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 - A lower `Term` is `ErrTerm`, a lower `Placement` `ErrPlacement`. Orders for a phone or an app have a placement, those for the machine have none.
 - `Say` makes an `Answer` of what a method returned, `Hear` gives it back. An error becomes a code; one without a code is `unavailable`. The answer of a `running` report is empty: look at `State` before `Hear`.
 - Every order and question about a phone carries `PhoneSettings`: the image and the certificate a provider reads from the settings by itself. Never a key.
+- `Backup` opens the backups of the phone for one run at port 7420 ([copies](../copies/README.md)); its password is good for that run alone and is never written down.
 
-| Order                                              | Method of the provider              | Needs                | Result                               |
-| -------------------------------------------------- | ----------------------------------- | -------------------- | ------------------------------------ |
-| `phone.create`                                     | `Create`                            | `spec`               | `devices.Device`                     |
-| `phone.start`, `phone.stop`, `phone.delete`        | `Start`, `Stop`, `Delete`           | `id`                 | none                                 |
-| `phone.resources`                                  | `Update`                            | `id`, `resources`    | none                                 |
-| `phone.fetch`                                      | `FetchImage`                        |                      | none, with progress                  |
-| `phone.pull`                                       | `PullImage`                         | `id`                 | `devices.ImageChange`, with progress |
-| `phone.image`                                      | `UpdateImage`                       | `id`; `image`        | `devices.ImageChange`                |
-| `phone.image-remove`                               | `RemoveImage`                       | `image`              | none                                 |
-| `phone.sidecar-pull`                               | `PullSidecar`                       |                      | none                                 |
-| `phone.sidecar`                                    | `UpdateSidecar`                     | `id`                 | `bool`                               |
-| `phone.token`                                      | `WriteToken`                        | `id`, `token`        | none                                 |
-| `phone.copy`                                       | `CreateSnapshot`                    | `id`, `name`; `peer` | `devices.Snapshot`                   |
-| `phone.copy-remove`, `phone.restore`               | `DeleteSnapshot`, `RestoreSnapshot` | `id`, `snapshot`     | none                                 |
-| `machine.addresses`, `.wants`, `.update`, `.leave` |                                     | their own message    | none                                 |
+| Order                                              | Method of the provider              | Needs                      | Result                               |
+| -------------------------------------------------- | ----------------------------------- | -------------------------- | ------------------------------------ |
+| `phone.create`                                     | `Create`                            | `spec`                     | `devices.Device`                     |
+| `phone.start`, `phone.stop`, `phone.delete`        | `Start`, `Stop`, `Delete`           | `id`                       | none                                 |
+| `phone.resources`                                  | `Update`                            | `id`, `resources`          | none                                 |
+| `phone.fetch`                                      | `FetchImage`                        |                            | none, with progress                  |
+| `phone.pull`                                       | `PullImage`                         | `id`                       | `devices.ImageChange`, with progress |
+| `phone.image`                                      | `UpdateImage`                       | `id`; `image`              | `devices.ImageChange`                |
+| `phone.image-remove`                               | `RemoveImage`                       | `image`                    | none                                 |
+| `phone.sidecar-pull`                               | `PullSidecar`                       |                            | none                                 |
+| `phone.sidecar`                                    | `UpdateSidecar`                     | `id`                       | `bool`                               |
+| `phone.token`                                      | `WriteToken`                        | `id`, `token`              | none                                 |
+| `phone.copy`                                       | `CreateSnapshot`                    | `id`, `name`; `peer`       | `devices.Snapshot`                   |
+| `phone.copy-remove`, `phone.restore`               | `DeleteSnapshot`, `RestoreSnapshot` | `id`, `snapshot`           | none                                 |
+| `phone.copy-empty`                                 | `EmptySnapshot`                     | `id`, `name`; `peer`       | `devices.Snapshot`                   |
+| `phone.save`                                       | `Save`                              | `id`, `snapshot`, `backup` | `Saved`, with progress               |
+| `phone.bring`                                      | `Bring`                             | `id`, `snapshot`, `backup` | none, with progress                  |
+| `machine.addresses`, `.wants`, `.update`, `.leave` |                                     | their own message          | none                                 |
 
 | Question          | Method of the provider | Needs  | Result               |
 | ----------------- | ---------------------- | ------ | -------------------- |

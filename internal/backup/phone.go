@@ -93,6 +93,7 @@ type BackupWayBack struct {
 type BackupStatus struct {
 	Running      bool                `json:"running" doc:"Work on a backup goes on, Popcan's own included"`
 	DevicesReady bool                `json:"devicesReady"`
+	PhoneThere   bool                `json:"phoneThere,omitempty" doc:"The phone runs on another server, so it is off only for the first part of a backup"`
 	PhoneCopy    int64               `json:"phoneCopy,omitempty" doc:"When the newest whole backup of the phone was made; absent when there is none"`
 	PhoneCount   int                 `json:"phoneCount" doc:"Backups of the phone"`
 	PhoneBytes   int64               `json:"phoneBytes" doc:"What all of them take on this server together"`
@@ -556,7 +557,7 @@ func (p *Popcan) PhoneStatus(ctx context.Context) BackupStatus {
 	st.Running, st.Arriving = p.s.Running(), p.arriving() != ""
 	st.PhoneAnew = p.phoneAnew(ctx)
 	if x := p.phone(); x != nil {
-		st.DevicesReady = true
+		st.DevicesReady, st.PhoneThere = true, p.there(ctx)
 		p.mu.Lock()
 		needed := ""
 		if p.ph.last != nil {

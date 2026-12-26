@@ -29,3 +29,12 @@ func (p *Popcan) moreHere(ctx context.Context, more, size int64, place string) (
 	}
 	return size, nil
 }
+
+func (p *Popcan) there(ctx context.Context) bool {
+	x, ok := p.phone().(elsewhere)
+	if !ok {
+		return false
+	}
+	away, _ := x.RoomThere(ctx, 0)
+	return away
+}

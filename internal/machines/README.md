@@ -7,7 +7,7 @@ The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting
 - `Dial` leads to exactly one `wire.End`. A public address is only for a machine whose owner lets others out through it.
 - While `machines.enabled` is off no listener, key, table or container of all this exists.
 
-`internal/machines/link` is the tunnel between them. `internal/machines/remote` is the phone's provider on another machine, and `Placed`, the one that asks whichever machine the phone is on. `internal/machines/machinetest` has two machines in one process.
+`internal/machines/link` is the tunnel between them. `internal/machines/remote` is the phone's provider on another machine, and `Placed`, the one that asks whichever machine the phone is on. `internal/machines/copies` is the way of its backups. `internal/machines/machinetest` has two machines in one process.
 
 ## The service
 

@@ -73,6 +73,7 @@ They lie in an area of their own, `phone`, in the same places and under the same
 - **The way back.** `RestorePhone` backs the phone up first when there is room (else `copySkipped`), makes a new volume, unpacks into it, and gives it to the phone, which copies it over its data. The order stands in `restore.last`. A server that was cut before the volume was whole drops it and says `interrupted`; later it gives the order to the phone again.
 - **A half phone never starts.** The fleet writes down that the data is not whole before it touches it, tries a cut restore again, and after the third failure keeps the phone off until another one succeeds (`fleet.ErrHalf`).
 - The way back of an update of the phone's system stays a volume, `wayBack` of the status, for 7 days or until the next update. It is no backup and leaves with the server. Volumes nothing needs are dropped (`tidyPhone`).
+- **A phone on another server** is off only for a copy of its data there; restic reads that copy afterwards and writes into the area here through `internal/machines/copies`. Its disk has to hold the copy (`RoomThere`), and what is brought back. A backup from a place elsewhere comes here first. `engine.ErrElsewhere` says that the other server failed, so no place is marked for it.
 - `copies_test.go` cuts the server at each step of both ways, a row for each.
 
 ## Moving to another server

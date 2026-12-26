@@ -213,6 +213,22 @@ test("while the phone's server is away a copy that comes back goes on by itself"
   expect(document.body.textContent).not.toContain(t("apps.phone.copies.restoreFailed"))
 })
 
+test("a phone on another server works on while its copy is saved", async () => {
+  st = { ...st, phoneThere: true }
+  phone = [item({ id: "ph_9", status: "running" })]
+  open(<CopiesPage {...props} />)
+  await shows(t("apps.phone.copies.copying"))
+  await shows(t("backups.hero.runningText"))
+  expect(document.body.textContent).not.toContain(t("apps.phone.copies.offText"))
+})
+
+test("a disk that is full elsewhere is not told with the numbers of this server", async () => {
+  st = { ...st, phoneThere: true, free: 100, phoneNeeded: 5 }
+  phone = [item({ id: "ph_9", status: "failed", error: "no-space" })]
+  open(<CopiesPage {...props} />)
+  await shows(t("apps.phone.copies.noRoomText"))
+})
+
 test("room for a backup but not for a copy of the phone says only that", async () => {
   st = { ...st, phoneNeeded: 50 }
   open(<SpacePage {...props} />)

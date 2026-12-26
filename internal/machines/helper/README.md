@@ -11,6 +11,7 @@ A machine that works for the main machine of a Popcan elsewhere: `popcan helper`
 - At most 16 orders run at once, then `full`.
 - A machine that speaks another version takes `machine.update` and `machine.leave` only, and answers facts.
 - A start of this process starts no phone. The main machine says when, since the phone may run elsewhere by then.
+- `phone.save` and `phone.bring` run the engine of `Options.Backups` on a copy of the phone, through the tunnel to the door of the main machine ([copies](../copies/README.md)). One runs at a time: a new one ends the one before. `phone.copy-remove` of its copy, `phone.delete` and `machine.leave` end it first.
 - `Settings` gives a provider the image and the certificate of the order its call belongs to. Nothing of them is kept.
 
 ## Leaving

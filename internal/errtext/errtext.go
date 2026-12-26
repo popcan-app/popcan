@@ -12,7 +12,7 @@ const script = "script error: "
 var packages = strings.Fields(`
 admin agent agentcli agentdata agenttools agreements ai apigen app appdataapi apphistory appinstall applive applook apppolicy apps appstore
 appupdates askform asks assets assist audio audit auth backup barcode binder blocklist bookings calendar calls catalogue closedlist config
-contacts contentline cron csvimport declare decode deviceapi deviceapitest devices devicesync docker doctor door egress engine examples
+contacts contentline copies cron csvimport declare decode deviceapi deviceapitest devices devicesync docker doctor door egress engine examples
 exits exitspeed export fake fence filesapi fixes fleet folders gateway gitpack gitssh googleaccounts help helper home hooks housekeeping ical inbox
 link linkopen machine machines machinetest mail mailbox mailparse mcpclient mcpservices mitm modelhttp netapply netdata netplan network npmget numbers
 openvpn pagedef pages people pipe places portal public publicpage publish repair restic routing run runner runs schedule scripthost secrets

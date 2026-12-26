@@ -736,10 +736,10 @@ func (m *Manager) RoomThere(ctx context.Context, more int64) (elsewhere bool, er
 	if err != nil || v.DataVolume(PhoneID) != "" {
 		return false, err
 	}
-	if m.free == nil {
+	if m.free == nil || more <= 0 {
 		return true, nil
 	}
-	if free, err := m.free(); err == nil && more > 0 && free < more+copySpare {
+	if free, err := m.free(); err == nil && free < more+copySpare {
 		return true, ErrNoSpace
 	}
 	return true, nil

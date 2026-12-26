@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,6 +20,10 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/engine/restic"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -36,7 +41,7 @@ import (
 )
 
 // elsewhere is the fake engine with a network of its own around the phone.
-type elsewhere struct{ *fake.Provider }
+type elsewhere struct{ *machinetest.Disk }
 
 func (elsewhere) EgressAddr(context.Context) (netip.Addr, error) {
 	return netip.MustParseAddr("172.30.255.254"), nil
@@ -89,10 +94,13 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a, err = Build(ctx, cfg, db, store.NopLogger(), withNetScan(50*time.Millisecond)); err != nil {
+	if a, err = Build(ctx, cfg, db, store.NopLogger(), withNetScan(50*time.Millisecond), WithBackupEngine(restic.New(enginetest.Local{Program: enginetest.Program(t, restic.Version), Cache: t.TempDir()}))); err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()
+	if err := a.Surfaces.Own.EnsureKey(ctx); err != nil {
+		t.Fatal(err)
+	}
 	owner := apitest.SetUp(t, a.Store)
 	panel := httptest.NewServer(a.Handler())
 	defer panel.Close()
@@ -136,8 +144,7 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 
 	var code machines.NewCode
 	do(http.MethodPost, "/machine-codes", nil, &code)
-	there := elsewhere{fake.New(nil)}
-	defer func() { _ = there.Close() }()
+	there := elsewhere{machinetest.NewDisk(t)}
 	client := &http.Client{Transport: &http.Transport{DialContext: line.dial}}
 	// Its packets over UDP arrive nowhere, so the panel's address carries the tunnel.
 	through := helper.Through(link.HelperOptions{HTTP: client, Bind: machinetest.NewNet(1).Bind(netip.MustParseAddrPort("198.51.100.2:20001"))})
@@ -165,7 +172,10 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 	runs, stop := context.WithCancel(ctx)
 	ended := make(chan error, 1)
 	go func() {
-		ended <- helper.Run(runs, helper.Options{Dir: dir, Wishes: wishes, Phone: devices.Fill(there), Open: open, Facts: facts})
+		ended <- helper.Run(runs, helper.Options{Dir: dir, Wishes: wishes, Phone: struct {
+			devices.Full
+			devices.VolumeKeeper
+		}{devices.Fill(there), there}, Open: open, Facts: facts, Backups: func(dial helper.Dial) engine.Engine { return there.Backups(dial) }})
 	}()
 	defer func() { stop(); <-ended }()
 
@@ -246,6 +256,53 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 	do(http.MethodGet, at+"/uses", nil, &uses)
 	if !slices.Contains(uses, machines.Use{Kind: machines.UsePhone, ID: fleet.PhoneID}) || !slices.Contains(uses, machines.Use{Kind: machines.UseRouted, ID: app}) {
 		t.Errorf("%+v", uses)
+	}
+
+	note := filepath.Join(there.Data(fleet.PhoneID), "note")
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(note, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reads := func() string { b, _ := os.ReadFile(note); return string(b) }
+	write("before")
+	var saved backup.BackupItem
+	do(http.MethodPost, "/backups", nil, &saved)
+	until("the phone there is backed up", func() bool {
+		do(http.MethodGet, "/backups/"+saved.ID, nil, &saved)
+		return saved.Status == "done" || saved.Status == "failed"
+	})
+	if saved.Status != "done" || saved.Size != 6 || saved.Added == 0 || len(saved.Places) != 1 || len(there.Copies(fleet.PhoneID)) != 0 {
+		t.Fatalf("%+v, copies there: %v", saved, there.Copies(fleet.PhoneID))
+	}
+	until("the phone is on after its backup", works)
+	write("after")
+	var status backup.BackupStatus
+	if do(http.MethodGet, "/backups-status", nil, &status); !status.PhoneThere {
+		t.Error("nothing says that the phone is elsewhere")
+	}
+	do(http.MethodPost, "/backups/"+saved.ID+"/restore", map[string]string{}, nil)
+	until("the backup is back on the phone there", func() bool {
+		do(http.MethodGet, "/backups-status", nil, &status)
+		return status.LastRestore != nil && status.LastRestore.Finished > 0
+	})
+	if status.LastRestore.Error != "" || status.LastRestore.Copy == "" || reads() != "before" {
+		t.Fatalf("%+v, the phone says %q", status.LastRestore, reads())
+	}
+	until("the phone is on after its restore", works)
+
+	there.PublishImage(fake.DefaultImage, "sha256:next", true)
+	if u, err := a.Fleet.UpdateImage(ctx, time.Minute); err != nil || !u.Changed {
+		t.Fatalf("%+v %v", u, err)
+	}
+	do(http.MethodGet, "/backups-status", nil, &status)
+	if list := there.Copies(fleet.PhoneID); status.WayBack == nil || !slices.Contains(list, status.WayBack.ID) {
+		t.Errorf("the way back of the update: %+v, copies there: %v", status.WayBack, list)
+	}
+	until("the phone is on after its update", works)
+	if n, err := os.ReadDir(filepath.Join(cfg.DataDir, "machine", "bring")); err == nil {
+		t.Errorf("%d files of a restore stay", len(n))
 	}
 
 	line.set(true)

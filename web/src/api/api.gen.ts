@@ -1186,6 +1186,8 @@ export type BackupStatus = {
   phoneDue?: number
   /** About how many free bytes the next backup of the phone needs; absent before the first */
   phoneNeeded?: number
+  /** The phone runs on another server, so it is off only for the first part of a backup */
+  phoneThere?: boolean
   restoring?: BackupRestoreState
   /** Work on a backup goes on, Popcan's own included */
   running: boolean

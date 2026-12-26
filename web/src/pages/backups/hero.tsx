@@ -417,7 +417,7 @@ function Sizes({ st, children }: { st: BackupStatus | undefined; children: React
   return (
     <p>
       {children}{" "}
-      {st?.free !== undefined && st.phoneNeeded
+      {st?.free !== undefined && st.phoneNeeded && st.free < st.phoneNeeded
         ? t("backups.hero.noPhoneSizes", { free: bytes(st.free), needed: bytes(st.phoneNeeded) })
         : null}
     </p>

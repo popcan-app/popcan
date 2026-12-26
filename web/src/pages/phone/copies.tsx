@@ -90,7 +90,15 @@ function CopiesHero({
       const title = t(`apps.phone.copies.${state}`)
       return (
         <Hero title={title} below={<Progress value={null} label={title} className="h-1.5" />}>
-          <p>{t(comesBack(device.away) ? "machines.phone.away.copy" : "apps.phone.copies.offText")}</p>
+          <p>
+            {t(
+              comesBack(device.away)
+                ? "machines.phone.away.copy"
+                : state === "copying" && st.phoneThere && !device.work
+                  ? "backups.hero.runningText"
+                  : "apps.phone.copies.offText",
+            )}
+          </p>
         </Hero>
       )
     }
@@ -132,7 +140,7 @@ function CopiesHero({
           }
         >
           <p>
-            {st.free !== undefined && st.phoneNeeded
+            {st.free !== undefined && st.phoneNeeded && st.free < st.phoneNeeded
               ? t("apps.phone.copies.noRoomSizes", { needed: bytes(st.phoneNeeded), free: bytes(st.free) })
               : t("apps.phone.copies.noRoomText")}
           </p>

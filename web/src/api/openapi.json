@@ -4414,6 +4414,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "phoneThere": {
+            "description": "The phone runs on another server, so it is off only for the first part of a backup",
+            "type": "boolean"
+          },
           "restoring": {
             "$ref": "#/components/schemas/BackupRestoreState"
           },
