@@ -37,6 +37,7 @@ type uploads struct {
 	force   uint64
 	applied uint64
 	wanted  uint64
+	led     []int
 	err     error
 }
 
@@ -174,7 +175,7 @@ func (a *Applier) apply(ctx context.Context, features []string) (*uploads, error
 	if tightened == nil {
 		tightened = a.callDevice(ctx, features, plan)
 	}
-	up := &uploads{t: t, s: plan.Sidecar, pending: pending, warn: warnings(features, av, plan), fp: fp, force: force, applied: plan.Sidecar.Generation, wanted: wanted}
+	up := &uploads{t: t, s: plan.Sidecar, pending: pending, warn: warnings(features, av, plan), fp: fp, force: force, applied: plan.Sidecar.Generation, wanted: wanted, led: ledUIDs(plan)}
 	if tightened != nil {
 		d.dmu.Lock()
 		d.loaded = false
@@ -210,6 +211,8 @@ func (a *Applier) finish(ctx context.Context, up *uploads, result listsResult) e
 		return err
 	}
 	a.follows(up.wanted)
+	a.bars(&up.s, up.led)
+	a.resume(ctx)
 	if down != nil {
 		return down
 	}

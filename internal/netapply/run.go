@@ -77,6 +77,9 @@ func (a *Applier) Run(ctx context.Context) {
 		case <-scan.C:
 			a.scan(ctx)
 			a.retry(ctx)
+			if a.online() {
+				a.resume(ctx)
+			}
 		case <-poll.C:
 			a.poll(ctx)
 			_ = a.o.Network.Flush(ctx)
@@ -88,6 +91,12 @@ func (a *Applier) isWatched() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.watched
+}
+
+func (a *Applier) online() bool {
+	a.d.dmu.Lock()
+	defer a.d.dmu.Unlock()
+	return a.d.connected
 }
 
 func (a *Applier) stopWatch() {

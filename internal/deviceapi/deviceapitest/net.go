@@ -400,6 +400,16 @@ func (s *Server) netHandlers() {
 	})
 	s.handlers["net.dns.set"] = locked(s.netDNSSet)
 	s.handlers["net.mitm.window"] = locked(s.netWindow)
+	s.handlers["net.downloads.retry"] = locked(func(c *Call) (any, error) {
+		var p struct {
+			UIDs []int `json:"uids"`
+		}
+		if decode(c, &p) != nil || len(p.UIDs) == 0 || len(p.UIDs) > deviceapi.MaxDownloadsRetry {
+			return nil, bad()
+		}
+		s.st.DownloadsRetried = append(s.st.DownloadsRetried, p.UIDs)
+		return map[string]int{"started": len(p.UIDs)}, nil
+	})
 }
 
 func decodeMitm(b json.RawMessage, cur *deviceapi.Mitm) (*deviceapi.Mitm, error) {

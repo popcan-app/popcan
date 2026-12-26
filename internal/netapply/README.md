@@ -56,6 +56,12 @@ starts until a plan that has it is applied, so equal numbers without an error me
 (`held` of `net.state` and `net.changed`, feature `netHeld`), `refused` when the rules do. A phone with `downloadsByApp`
 sends each download as the app that asked, so it has no `Downloads`: the rules of that app decide, as for its other connections.
 
+A download that was refused waits longer after each try, and the phone cannot see that a block behind the route ended. So
+after each plan and every 5 s `resume` compares which apps on the route may go nowhere, by the rules of now and the exits
+that are lost, and calls `net.downloads.retry` (feature `downloadsRetry`) for those that may again, at most once a minute
+for an app, because Android gives a download five tries. An app that becomes direct is the phone's own to start. A block of
+one site is not seen, since the phone does not say where a download goes.
+
 A `Force` (sidecar restart, availability change, reconnect) that lands while an apply runs is never lost: the apply
 remembers its plan only when no force happened since it started.
 

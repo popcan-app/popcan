@@ -213,6 +213,23 @@ func (c *Client) NetDNSSet(ctx context.Context, port int, all bool) (NetState, e
 	return out, err
 }
 
+const (
+	FeatureDownloadsRetry = "downloadsRetry"
+	MaxDownloadsRetry     = 50
+)
+
+// NetDownloadsRetry starts the downloads of these apps that wait for another try. Each start is one of Android's five.
+func (c *Client) NetDownloadsRetry(ctx context.Context, uids []int) (int, error) {
+	if len(uids) == 0 || len(uids) > MaxDownloadsRetry {
+		return 0, ErrInvalid
+	}
+	var out struct {
+		Started int `json:"started"`
+	}
+	err := c.Call(ctx, "net.downloads.retry", map[string]any{"uids": uids}, &out)
+	return out.Started, err
+}
+
 func (c *Client) NetMitmWindow(ctx context.Context, packages []string, user int, durationMs int64) error {
 	if !ValidProfileUser(user) || len(packages) == 0 || len(packages) > 64 || durationMs < 0 || durationMs > 30*60*1000 {
 		return ErrInvalid

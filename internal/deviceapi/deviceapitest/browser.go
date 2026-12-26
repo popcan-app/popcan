@@ -38,7 +38,10 @@ func (s *Server) browserHandlers() {
 			s.st.Browsers = map[int]BrowserTab{}
 		}
 		tab, ok := s.st.Browsers[p.Display]
-		created := !ok || p.NewWindow
+		if s.st.BrowserFull && !ok {
+			return nil, &deviceapi.Error{Code: "too_many_windows"}
+		}
+		created := !ok || p.NewWindow && !s.st.BrowserFull
 		if created {
 			s.browserTask++
 			tab.TaskID = 98 + s.browserTask

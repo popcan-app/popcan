@@ -163,6 +163,9 @@ type Applier struct {
 	// gate keeps an older reading of the choices from replacing a newer one in the network's gate.
 	gate sync.Mutex
 
+	bmu    sync.Mutex
+	barred barred
+
 	mu          sync.Mutex
 	watched     bool
 	watchCancel context.CancelFunc

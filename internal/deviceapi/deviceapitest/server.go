@@ -25,8 +25,12 @@ import (
 )
 
 type State struct {
-	Features      []string
-	Dexopts       int
+	Features []string
+	Dexopts  int
+	// DownloadsRetried are the uids of each net.downloads.retry.
+	DownloadsRetried [][]int
+	// BrowserFull refuses a display's first window and puts a new one's URL into the window that is there.
+	BrowserFull   bool
 	Dexopt        deviceapi.DexoptState
 	Displays      []deviceapi.Display
 	Windows       []deviceapi.Window
