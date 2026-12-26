@@ -177,8 +177,8 @@ func (m *Manager) measured(rows []db.ServerApp, all []run.AppState) {
 	news := false
 	for _, r := range rows {
 		if a := pick(all, r.ID); a != nil {
-			news = news || (m.sizes[r.ID] == 0) != (a.Disk == 0)
-			m.sizes[r.ID] = a.Disk
+			news = news || (m.sizes[r.ID].own == 0) != (a.Disk == 0)
+			m.sizes[r.ID] = size{own: a.Disk, shared: a.Shared, images: a.Images}
 		}
 	}
 	m.mu.Unlock()

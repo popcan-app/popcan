@@ -6160,6 +6160,8 @@ export type ServerAppTarget = {
   room: ServerAppRoom
   /** How long the copy takes while the app runs, 0 when the line was never measured */
   seconds: number
+  /** The shared folders that go with it, . for all of them. No other app uses them, or it could not go */
+  shared: string[]
 }
 
 export type ServerAppUpdate = {

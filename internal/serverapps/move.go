@@ -7,6 +7,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -36,10 +37,11 @@ type ServerAppBack struct {
 // ServerAppTarget is a machine an app that runs can move to.
 type ServerAppTarget struct {
 	ServerAppPlace
-	Here    bool  `json:"here" doc:"The app is on this one"`
-	Bytes   int64 `json:"bytes" doc:"What has to go over, 0 when that is not known"`
-	Seconds int64 `json:"seconds" doc:"How long the copy takes while the app runs, 0 when the line was never measured"`
-	Pause   int64 `json:"pause" doc:"How long the app stands still, in seconds, 0 when that is not known"`
+	Here    bool     `json:"here" doc:"The app is on this one"`
+	Shared  []string `json:"shared" doc:"The shared folders that go with it, . for all of them. No other app uses them, or it could not go"`
+	Bytes   int64    `json:"bytes" doc:"What has to go over, 0 when that is not known"`
+	Seconds int64    `json:"seconds" doc:"How long the copy takes while the app runs, 0 when the line was never measured"`
+	Pause   int64    `json:"pause" doc:"How long the app stands still, in seconds, 0 when that is not known"`
 }
 
 type ServerAppMove struct {
@@ -88,18 +90,25 @@ func (m *Manager) Targets(ctx context.Context, app string) ([]ServerAppTarget, e
 	}
 	p := r.runs.plan
 	m.mu.Lock()
-	bytes := m.sizes[app]
+	takes := m.sizes[app]
 	m.mu.Unlock()
+	bytes := takes.own + takes.shared
+	shared := []string{}
+	for _, f := range p.Folders {
+		if f.Kind == spec.Shared {
+			shared = append(shared, f.Name)
+		}
+	}
 	out := []ServerAppTarget{}
 	for _, x := range m.machines(ctx) {
-		t := ServerAppTarget{Here: key(x) == r.Machine, Bytes: bytes}
+		t := ServerAppTarget{Here: key(x) == r.Machine, Bytes: bytes, Shared: shared}
 		if t.ServerAppPlace, err = m.placeOf(ctx, p, x); err != nil {
 			return nil, err
 		}
 		if t.Here {
 			t.Problems = []machines.Problem{}
-		} else if free := t.Room.Disk; free > 0 && free < bytes && !slices.ContainsFunc(t.Problems, func(p machines.Problem) bool { return p.Code == machines.ProblemDisk }) {
-			t.Problems = append(t.Problems, machines.Problem{Code: machines.ProblemDisk, Hard: true, Need: bytes, Have: free})
+		} else if err := m.tight(ctx, app, takes, &t.ServerAppPlace, key(x)); err != nil {
+			return nil, err
 		}
 		if m.o.LineSpeed != nil && !t.Here {
 			if speed := m.o.LineSpeed(ctx, r.Machine, key(x)); speed > 0 && bytes > 0 {
@@ -112,6 +121,30 @@ func (m *Manager) Targets(ctx context.Context, app string) ([]ServerAppTarget, e
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// moveSpare is what has to stay free beside a copy, which needs a tenth more than what it copies.
+const moveSpare = 1 << 30
+
+// tight adds what speaks against a move for want of room. A folder the app left there before is the base of the copy, and
+// its images may be there still, so only what is new counts then.
+func (m *Manager) tight(ctx context.Context, app string, takes size, at *ServerAppPlace, machine string) error {
+	bytes, free := takes.own+takes.shared, at.Room.Disk
+	if bytes == 0 || free <= 0 || slices.ContainsFunc(at.Problems, func(p machines.Problem) bool { return p.Code == machines.ProblemDisk }) {
+		return nil
+	}
+	based, err := oldSideAt(ctx, m.o.Store.Q, app, machine, m.o.Now().Unix())
+	if err != nil {
+		return err
+	}
+	need := bytes/10 + moveSpare
+	if !based {
+		need += bytes + takes.images
+	}
+	if free < need {
+		at.Problems = append(at.Problems, machines.Problem{Code: machines.ProblemDisk, Hard: true, Need: need, Have: free})
+	}
+	return nil
 }
 
 // pauseLeast is what stopping, the last pass and the start of a small app take, in seconds.
@@ -156,6 +189,14 @@ func (m *Manager) target(ctx context.Context, app, id string) (string, error) {
 		at, err := m.placeOf(ctx, r.shown(), x)
 		if err != nil {
 			return "", err
+		}
+		m.mu.Lock()
+		takes := m.sizes[app]
+		m.mu.Unlock()
+		if key(x) != r.Machine {
+			if err := m.tight(ctx, app, takes, &at, key(x)); err != nil {
+				return "", err
+			}
 		}
 		if slices.ContainsFunc(at.Problems, func(p machines.Problem) bool { return p.Hard }) {
 			return "", ErrFit

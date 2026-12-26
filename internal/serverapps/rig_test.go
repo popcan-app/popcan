@@ -41,6 +41,8 @@ type machine struct {
 	// leaves is what a plan makes of the data when it starts.
 	leaves map[string]string
 	why    run.Why
+	// takes is what every app here takes on the disk.
+	takes run.AppState
 	// during is told of a call that begins.
 	during func(name string)
 	// slow answers how long a download goes on: until the channel closes or the caller gives up.
@@ -160,6 +162,7 @@ func (m *machine) State(ctx context.Context) ([]run.AppState, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range all {
+		all[i].Disk, all[i].Shared, all[i].Images = m.takes.Disk, m.takes.Shared, m.takes.Images
 		s, bad := m.sick[all[i].Plan]
 		if !bad || all[i].State != run.Healthy {
 			continue

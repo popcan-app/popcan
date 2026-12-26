@@ -57,6 +57,7 @@ The room beside the other apps is what their runtime counts (`AppState.Memory`);
 - A `part` says what a step does, what its failure means, how to go back and until when the owner can stop it. `job.go` does the rest: it writes the step down before it begins, takes it up again and ends the job.
 - `stops_test.go` leaves out the kinds that `copies_test.go`, `update_test.go` and `move_test.go` list as not built. Whoever builds one takes it out there and gives it a scene.
 - `ways_back` has the way back of a move or an update for 7 days, one row for each job that opened one. After a move it is the old side with its data, after an update the plan and the copy of before. `GoBack` takes the newest.
+- A move needs room for the data and shared folders, a tenth of them, the images and 1 GiB; only the tenth and 1 GiB while the old side is still there. `Targets` says so, and `Move` answers `ErrFit`.
 - Every move and every way back gets a new placement, in the transaction that writes the job. The app has it only from `switch` on (`ServerAppMove`).
 - `server_app_versions` has what the last look at the registries found. No request of the panel asks a registry by itself.
 - A change of any image is an `Update` as soon as there is a `Copier`, whichever way it comes (`Apply`). `Update` itself is `Apply` with a plan made from what the last look found.

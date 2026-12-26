@@ -481,6 +481,43 @@ test("a copy that takes longer than a day is said before the move", async () => 
   await says("copying takes about 36 hours")
 })
 
+for (const [shared, text] of [
+  [["Media", "Papers"], "no other app uses them: Media, Papers. On Living room they are deleted after 7 days."],
+  [["."], "All shared folders go with it, as no other app uses them. They stay on Living room too."],
+] as const)
+  test(`a move says what becomes of shared folders: ${shared.join(", ")}`, async () => {
+    const here = target({ machine: "m_living", name: "Living room", here: true })
+    await app(
+      {},
+      { ...several, "/server-apps/notes/targets": [here, target({ shared: [...shared] })] },
+      "/apps/server/app/notes/move",
+    )
+    await says(text)
+  })
+
+test("another main version of a database needs the tick", async () => {
+  const image = "docker.io/library/postgres"
+  const changes = [
+    { what: "database-version", service: "db", subject: "", old: `${image}:16`, new: `${image}:17`, weight: "risk" },
+  ]
+  const next = plan({ hash: "h2", changes, needsOwner: true })
+  const sent = await app(
+    { asks: true, draft: next },
+    {
+      "POST /server-apps/check": check({ plan: next }),
+      "POST /server-apps/notes/apply": { asks: false, job: job({ kind: "change" }) },
+    },
+    "/apps/server/app/notes/change",
+  )
+  await says(`The database “db” gets another main version: ${image}:16 before, ${image}:17 now.`)
+  await click(await button("Apply the change"))
+  await says("Tick this first")
+  await click(await box())
+  await click(await button("Apply the change"))
+  await until(() => sent.length === 2, "the change")
+  expect(sent[1]?.body).toEqual({ plan: "h2", yes: true })
+})
+
 test("what this version cannot do yet is said and not asked for again", async () => {
   for (const [part, path] of [
     ["move", "/server-apps/notes/targets"],

@@ -582,6 +582,50 @@ func TestARemovalWithDataTakesTheOldSideToo(t *testing.T) {
 	r.sound()
 }
 
+func TestAMoveCountsTheRoomItReallyNeeds(t *testing.T) {
+	t.Parallel()
+	const gb = int64(1 << 30)
+	r, _, _ := moving(t)
+	r.box.mu.Lock()
+	r.box.takes = run.AppState{Disk: 6 * gb, Shared: 4 * gb, Images: 5 * gb}
+	r.box.mu.Unlock()
+	r.advance(time.Minute)
+	r.is(app, serverapps.Running, "")
+	there := func() serverapps.ServerAppTarget {
+		return did[[]serverapps.ServerAppTarget](t)(r.m.Targets(t.Context(), app))[1]
+	}
+	// The data and a tenth of it, the images, and one more.
+	need := 17 * gb
+	r.room.Disk = need - 1
+	at := there()
+	if at.Bytes != 10*gb || !slices.Equal(codes(at.ServerAppPlace), []machines.ProblemCode{machines.ProblemDisk}) || at.Problems[0].Need != need || at.Problems[0].Have != need-1 {
+		t.Fatalf("%+v", at)
+	}
+	if _, err := r.m.Move(t.Context(), app, serverapps.ServerAppMove{Machine: attic}, owner); !errors.Is(err, serverapps.ErrFit) {
+		t.Fatal(err)
+	}
+	r.room.Disk = need
+	if at := there(); len(at.Problems) != 0 {
+		t.Fatalf("%+v", at)
+	}
+	r.ended(moveTo(attic)(r).ID)
+}
+
+func TestAMoveNamesTheSharedFoldersThatGoWithIt(t *testing.T) {
+	t.Parallel()
+	r, _, _ := moving(t)
+	if at := did[[]serverapps.ServerAppTarget](t)(r.m.Targets(t.Context(), app)); at[1].Shared == nil || len(at[1].Shared) != 0 {
+		t.Fatalf("%+v", at)
+	}
+	shares := strings.NewReplacer("    deploy:", "    volumes: ['media:/media']\n    deploy:", "x-popcan:\n  version", "volumes:\n  media: {x-popcan: {folder: Media}}\nx-popcan:\n  version").Replace(version("1"))
+	if _, err := r.put("photos", shares, home); err != nil {
+		t.Fatal(err)
+	}
+	if at := did[[]serverapps.ServerAppTarget](t)(r.m.Targets(t.Context(), "photos")); !slices.Equal(at[1].Shared, []string{"Media"}) {
+		t.Fatalf("%+v", at)
+	}
+}
+
 func TestOnlyTheOwnerMovesAnApp(t *testing.T) {
 	t.Parallel()
 	r, _, _ := moving(t)

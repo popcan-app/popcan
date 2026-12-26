@@ -110,6 +110,9 @@ type AppState struct {
 	Before bool `json:"before"`
 	// Disk is what its data and containers took when they were last measured, 0 when they were not.
 	Disk int64 `json:"disk"`
+	// Shared is what the shared folders it uses took then, Images its images. A move needs room for both too.
+	Shared int64 `json:"shared"`
+	Images int64 `json:"images"`
 	// Memory is the room it takes beside the other apps now, 0 while it should not run.
 	Memory   int64          `json:"memory"`
 	Services []ServiceState `json:"services"`

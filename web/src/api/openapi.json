@@ -22542,10 +22542,18 @@
             "description": "How long the copy takes while the app runs, 0 when the line was never measured",
             "format": "int64",
             "type": "integer"
+          },
+          "shared": {
+            "description": "The shared folders that go with it, . for all of them. No other app uses them, or it could not go",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
           "here",
+          "shared",
           "bytes",
           "seconds",
           "pause",

@@ -32,6 +32,13 @@ function Facts({ target, from }: { target: ServerAppTarget; from: string }) {
           {t(`serverapps.move.${long}.text`, { time: lasting(long === "slow" ? target.seconds : target.pause) })}
         </Notice>
       )}
+      {target.shared.length > 0 && (
+        <Quiet>
+          {target.shared.includes(".")
+            ? t("serverapps.move.sharedAll", { name: from })
+            : t("serverapps.move.shared", { folders: target.shared.join(", "), name: from })}
+        </Quiet>
+      )}
       <Quiet>
         {t("serverapps.move.keep", { name: from })} {t("serverapps.move.tries")}
       </Quiet>

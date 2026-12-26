@@ -367,3 +367,17 @@ func TestWhatACopyLeavesOut(t *testing.T) {
 		t.Error("files beside a database would be lost")
 	}
 }
+
+func TestTheSharedFoldersOfAnAppAreCountedOnce(t *testing.T) {
+	t.Parallel()
+	sizes := map[string]int64{"Media": 5, "Papers": 7, "Other": 100}
+	for want, names := range map[int64][]string{0: nil, 5: {"Media/Films", "Media/Songs"}, 12: {"Media", "Papers/2026"}, 112: {"Media", "."}} {
+		p := spec.Plan{Folders: []spec.Folder{{Kind: spec.Own, Name: "Other"}}}
+		for _, n := range names {
+			p.Folders = append(p.Folders, spec.Folder{Kind: spec.Shared, Name: n})
+		}
+		if got := sharedSize(p, sizes); got != want {
+			t.Errorf("%v: %d, want %d", names, got, want)
+		}
+	}
+}

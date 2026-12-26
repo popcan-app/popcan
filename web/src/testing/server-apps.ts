@@ -145,5 +145,6 @@ export const target = (more: Partial<ServerAppTarget> = {}): ServerAppTarget => 
   problems: [],
   room: { disk: 80 * GB, memory: 3 * GB },
   seconds: 120,
+  shared: [],
   ...more,
 })

@@ -122,7 +122,7 @@ type Manager struct {
 	heavy    map[string]chan struct{}
 	away     map[string]*absence
 	troubled map[string]time.Time
-	sizes    map[string]int64
+	sizes    map[string]size
 	// looked says that the machines were asked since began, the start of the server or the last look while the part was off.
 	looked bool
 	began  time.Time
@@ -134,6 +134,9 @@ type Manager struct {
 
 	left leftSides
 }
+
+// size is what an app takes on the disk of its machine, as measured last.
+type size struct{ own, shared, images int64 }
 
 type absence struct {
 	since time.Time
@@ -170,7 +173,7 @@ func New(o Options) *Manager {
 	return &Manager{
 		o: o, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{},
-		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]int64{}, swept: map[string]time.Time{},
+		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, swept: map[string]time.Time{},
 		trials: map[string]*trial{}, cleared: map[string]bool{},
 		left: leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},
 	}
@@ -376,7 +379,7 @@ func (m *Manager) isAway(machine string) bool {
 func (m *Manager) now(r record) (state State, disk int64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	state, disk = State(r.State), m.sizes[r.ID]
+	state, disk = State(r.State), m.sizes[r.ID].own
 	if !m.looked {
 		select {
 		case m.asked <- struct{}{}:

@@ -808,31 +808,86 @@ func (r *Runtime) endTakes(ctx context.Context) (some bool) {
 	return some && err == nil
 }
 
-func (r *Runtime) measured(ctx context.Context) (map[string]int64, error) {
+// besideSize is what a move of an app takes beside its own folders.
+type besideSize struct{ shared, images int64 }
+
+func (r *Runtime) measured(ctx context.Context) (map[string]int64, map[string]besideSize, error) {
 	got, err := r.folders(ctx, folders.Job{Measure: true}, nil, 0)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := got.Apps
 	if out == nil {
 		out = map[string]int64{}
 	}
 	var all []struct {
-		Labels map[string]string
-		Size   *struct {
+		Labels  map[string]string
+		ImageID string
+		Size    *struct {
 			RwSize int64 `json:"rwSize"`
 		}
 	}
 	q := url.Values{"all": {"true"}, "size": {"true"}}
 	if err := r.e.Do(ctx, http.MethodGet, "/libpod/containers/json", q, nil, &all); err != nil {
-		return nil, r.mapErr("measured", err)
+		return nil, nil, r.mapErr("measured", err)
+	}
+	var images []struct {
+		ID   string `json:"Id"`
+		Size int64
+	}
+	if err := r.e.Do(ctx, http.MethodGet, "/libpod/images/json", nil, nil, &images); err != nil {
+		return nil, nil, r.mapErr("measured", err)
+	}
+	sizes, uses := map[string]int64{}, map[string]map[string]bool{}
+	for _, i := range images {
+		sizes[plainID(i.ID)] = i.Size
 	}
 	for _, c := range all {
-		if n := c.Labels[labelApp]; n != "" && c.Size != nil {
+		n := c.Labels[labelApp]
+		if n == "" {
+			continue
+		}
+		if c.Size != nil {
 			out[n] += c.Size.RwSize
 		}
+		if uses[n] == nil {
+			uses[n] = map[string]bool{}
+		}
+		uses[n][plainID(c.ImageID)] = true
 	}
-	return out, nil
+	others := map[string]besideSize{}
+	for n, x := range r.records() {
+		o := besideSize{}
+		if p, err := r.f.plan(n, or(x.Runs, x.Next)); err == nil {
+			o.shared = sharedSize(p, got.Shared)
+		}
+		for id := range uses[n] {
+			o.images += sizes[id]
+		}
+		others[n] = o
+	}
+	return out, others, nil
+}
+
+// sharedSize counts the shared folders of a plan by the first part of their names, as they are measured.
+func sharedSize(p spec.Plan, sizes map[string]int64) (sum int64) {
+	seen := map[string]bool{}
+	for _, f := range p.Folders {
+		top, _, _ := strings.Cut(f.Name, "/")
+		if f.Kind != spec.Shared || seen[top] {
+			continue
+		}
+		if top == "." {
+			sum = 0
+			for _, n := range sizes {
+				sum += n
+			}
+			return sum
+		}
+		seen[top] = true
+		sum += sizes[top]
+	}
+	return sum
 }
 
 // unmeasured says whether an app came since the last measurement.
@@ -848,7 +903,7 @@ func (r *Runtime) unmeasured() bool {
 }
 
 func (r *Runtime) measure(ctx context.Context) {
-	got, err := r.measured(ctx)
+	got, others, err := r.measured(ctx)
 	if err != nil {
 		return
 	}
@@ -857,7 +912,7 @@ func (r *Runtime) measure(ctx context.Context) {
 	for n := range r.kept.Apps {
 		got[n] += 0
 	}
-	r.sizes = got
+	r.sizes, r.beside = got, others
 }
 
 // largest is the wanted app that grew most, "" when none grew by much. Without a measurement of now it is the largest.
@@ -877,7 +932,7 @@ func largest(wanted []string, before, now map[string]int64) string {
 
 // stopLargest stops the running app that grew most since the last look. The disk is the phone's and the database's too.
 func (r *Runtime) stopLargest(ctx context.Context, free int64) {
-	got, err := r.measured(ctx)
+	got, _, err := r.measured(ctx)
 	r.mu.Lock()
 	before := r.sizes
 	r.mu.Unlock()

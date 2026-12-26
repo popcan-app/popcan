@@ -23,7 +23,7 @@
 - **Stops that were cut off** by a crash of the server are finished by `Run`. An app that cannot be brought up after a restart is tried again every 30 seconds, and is `failing` meanwhile, with `WhyDisk` when the disk was full.
 - **After a restart** apps come up three at a time, the ones that were started longest ago first; the others are `starting`. The next one begins when one before is healthy, or after 20 seconds, so that one bad app does not hold up the others for long.
 - **A `Start` whose context ended** leaves the app as far as it came, so the server can stop at once. The app stays wanted, and the next `Start` or `Run` goes on.
-- **Sizes** of the apps' folders are in `AppState.Disk`, 0 until they were measured: soon after an app came and with the looks at the disk.
+- **Sizes** of the apps' folders are in `AppState.Disk`, 0 until they were measured: soon after an app came and with the looks at the disk. `Shared` and `Images` beside it are what a move takes along too: the shared folders of the plan, by the first part of their names, and the images of its containers.
 
 ## Copies
 

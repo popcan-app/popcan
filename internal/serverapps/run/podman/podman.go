@@ -108,8 +108,10 @@ type Runtime struct {
 	empty bool
 	free  int64
 	sizes map[string]int64
-	pulls map[int]context.CancelFunc
-	last  int
+	// beside is what else a move of an app takes along.
+	beside map[string]besideSize
+	pulls  map[int]context.CancelFunc
+	last   int
 	// boot tells the containers of copies from those an earlier run left.
 	boot string
 	// dumps are those written since the last copy of an app.
@@ -827,6 +829,7 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 	}
 	r.mu.Lock()
 	records, sizes := maps.Clone(r.kept.Apps), maps.Clone(r.sizes)
+	others := maps.Clone(r.beside)
 	r.mu.Unlock()
 	names := map[string]bool{}
 	for n, x := range records {
@@ -841,7 +844,7 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 	for _, n := range slices.Sorted(maps.Keys(names)) {
 		if names[n] {
 			s := r.state(n, records[n], there)
-			s.Disk = sizes[n]
+			s.Disk, s.Shared, s.Images = sizes[n], others[n].shared, others[n].images
 			if x := records[n]; x.Wanted {
 				s.Memory = r.takes(n, x)
 			}
