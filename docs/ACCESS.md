@@ -78,7 +78,7 @@ With a domain in your own Cloudflare account, Settings → Address → Cloudflar
 
 **Cloudflare can read everything that passes, passwords included.** Protect that account with a second factor. If you do not want this, use your own domain and TLS as described below.
 
-The helper is Cloudflare's own program `cloudflared`, downloaded at a fixed version. It has no network: it reaches Cloudflare and the two ports of Popcan through the server, and nothing in your home network, even if somebody changes the tunnel in your Cloudflare account.
+The helper is Cloudflare's own program `cloudflared`, downloaded at a fixed version. It has no network: it reaches Cloudflare and the three ports of Popcan through the server, and nothing in your home network, even if somebody changes the tunnel in your Cloudflare account.
 
 Disconnect deletes the tunnel and the names Popcan made, never another record, and puts the earlier addresses back. Popcan keeps the token for this, encrypted in Stash. If the token was deleted or has expired, paste a new one, or forget the tunnel in Popcan and delete it at Cloudflare yourself. Then delete the token there too. If you opened the panel through the tunnel, go on at the server's own address. A reset of Popcan stops the helper but deletes nothing at Cloudflare: disconnect first.
 
