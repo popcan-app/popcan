@@ -108,6 +108,8 @@ type Status struct {
 	Warnings   []string  `json:"warnings"`
 	AppliedAt  time.Time `json:"appliedAt"`
 	Waits      string    `json:"waits,omitempty"`
+
+	Downloads *netplan.Downloads `json:"downloads,omitempty"`
 }
 
 type device struct {
@@ -134,6 +136,7 @@ type device struct {
 	polling   bool
 	down      map[string]bool
 	held      []string
+	fetchers  []deviceapi.NetHeld
 	last      fleet.Device
 }
 
@@ -146,6 +149,8 @@ type Applier struct {
 
 	kmu    sync.Mutex
 	kicked bool
+	// wanted counts the changes a plan has to follow, done is how many of them the phone's plan has.
+	wanted, done uint64
 
 	d device
 
@@ -167,7 +172,7 @@ func New(o Options) *Applier {
 	if o.APIPort == 0 {
 		o.APIPort = DefaultAPIPort
 	}
-	a := &Applier{o: o, speed: make(chan struct{}, 1), sem: make(chan struct{}, MaxParallel), lists: make(chan struct{}, MaxParallel), signal: make(chan struct{}, 1)}
+	a := &Applier{o: o, speed: make(chan struct{}, 1), sem: make(chan struct{}, MaxParallel), lists: make(chan struct{}, MaxParallel), signal: make(chan struct{}, 1), wanted: 1}
 	o.Network.Watch(a.Kick)
 	return a
 }
@@ -175,11 +180,30 @@ func New(o Options) *Applier {
 func (a *Applier) Kick() {
 	a.kmu.Lock()
 	a.kicked = true
+	a.wanted++
 	a.kmu.Unlock()
 	select {
 	case a.signal <- struct{}{}:
 	default:
 	}
+}
+
+func (a *Applier) wants() uint64 {
+	a.kmu.Lock()
+	defer a.kmu.Unlock()
+	return a.wanted
+}
+
+func (a *Applier) follows(wanted uint64) {
+	a.kmu.Lock()
+	defer a.kmu.Unlock()
+	a.done = max(a.done, wanted)
+}
+
+func (a *Applier) behind() bool {
+	a.kmu.Lock()
+	defer a.kmu.Unlock()
+	return a.done < a.wanted
 }
 
 func (a *Applier) takeKick() bool {
@@ -569,7 +593,8 @@ func (a *Applier) callDevice(ctx context.Context, features []string, plan netpla
 		var left []deviceapi.NetAppChoice
 		if plan.Stored {
 			if left, err = steerStored(ctx, c, plan, st); refused(err) {
-				left, err = steerApps(ctx, c, unstored(plan))
+				plan = unstored(plan)
+				left, err = steerApps(ctx, c, plan)
 			}
 		} else {
 			left, err = steerApps(ctx, c, plan)
@@ -592,11 +617,61 @@ func (a *Applier) callDevice(ctx context.Context, features []string, plan netpla
 				}
 			}
 		}
+		st, serr := c.NetState(ctx)
+		if serr != nil {
+			return cmp.Or(err, step("net.state", serr))
+		}
+		d.setFetchers(st.Held)
 		if len(left) > 0 {
 			return &stepError{code: "net.apps.set:partial"}
 		}
-		return err
+		return cmp.Or(err, followed(st, plan))
 	})
+}
+
+// followed compares what the phone says it does with the plan.
+func followed(st deviceapi.NetState, plan netplan.Plan) error {
+	if h := st.Helper; h != nil && (!h.Connected || !h.Applied) {
+		return &stepError{code: "net.state:rules"}
+	}
+	want := map[int]string{}
+	for _, c := range plan.Apps {
+		want[c.UID] = *c.Route
+	}
+	if slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool {
+		r, ok := want[a.UID]
+		return ok && a.UID != 0 && loose(r) != loose(a.Route)
+	}) {
+		return &stepError{code: "net.state:apps"}
+	}
+	if loose(st.Default.Route) != loose(plan.Default) {
+		return &stepError{code: "net.state:default"}
+	}
+	if allDirect(plan) && st.NewApps == deviceapi.NewAppsReject {
+		return &stepError{code: "net.state:newApps"}
+	}
+	return nil
+}
+
+func allDirect(plan netplan.Plan) bool {
+	return plan.Default == routing.ExitDirect && len(plan.Pending) == 0 && !slices.ContainsFunc(plan.Apps, routed)
+}
+
+func (d *device) setFetchers(held []deviceapi.NetHeld) {
+	d.dmu.Lock()
+	d.fetchers = held
+	d.dmu.Unlock()
+}
+
+func (a *Applier) downloads(ctx context.Context) *netplan.Downloads {
+	a.d.dmu.Lock()
+	held := slices.ContainsFunc(a.d.fetchers, func(h deviceapi.NetHeld) bool { return h.Package == netplan.DownloadsPackage })
+	a.d.dmu.Unlock()
+	p, err := a.plan(ctx)
+	if err != nil {
+		return nil
+	}
+	return netplan.NewIndex(&p.Sidecar).Downloads(held, a.o.Now())
 }
 
 func steerApps(ctx context.Context, c *deviceapi.Client, plan netplan.Plan) ([]deviceapi.NetAppChoice, error) {
@@ -690,9 +765,13 @@ func (a *Applier) Steered(ctx context.Context, pkg string) (string, bool, error)
 }
 
 func (a *Applier) Status(ctx context.Context) (Status, error) {
+	behind := a.behind()
 	rec, err := a.o.Network.PeekRecord(ctx)
 	if err != nil {
 		return Status{}, err
+	}
+	if behind {
+		rec.Generation = max(rec.Generation, rec.Applied+1)
 	}
 	st := Status{Generation: rec.Generation, Applied: rec.Applied, Error: rec.Error, Held: []string{}, Features: []string{}, Warnings: rec.Warnings, AppliedAt: rec.AppliedAt}
 	if a.o.Machines != nil {
@@ -706,6 +785,7 @@ func (a *Applier) Status(ctx context.Context) (Status, error) {
 	a.d.dmu.Lock()
 	st.Held = append(st.Held, a.d.held...)
 	a.d.dmu.Unlock()
+	st.Downloads = a.downloads(ctx)
 	return st, nil
 }
 
@@ -848,6 +928,9 @@ func (a *Applier) Available(data json.RawMessage) {
 		return
 	}
 	d := &a.d
+	if held, err := deviceapi.DecodeNetHeld(data); err == nil {
+		d.setFetchers(held)
+	}
 	d.dmu.Lock()
 	changed := d.loaded && d.available != av
 	if changed {

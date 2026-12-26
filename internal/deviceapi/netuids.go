@@ -126,6 +126,16 @@ func DecodeNetAvailable(b []byte) (NetAvailable, error) {
 	return w.Available, nil
 }
 
+func DecodeNetHeld(b []byte) ([]NetHeld, error) {
+	var w struct {
+		Held []NetHeld `json:"held"`
+	}
+	if len(b) > DefaultMaxLine || json.Unmarshal(b, &w) != nil {
+		return nil, ErrProtocol
+	}
+	return w.Held, nil
+}
+
 type IsolationState struct {
 	Subnets []netip.Prefix
 	Extra   []netip.Prefix

@@ -46,6 +46,15 @@ phone it builds `netplan.Input` from `internal/network`, its cached `net.uids`, 
    `unsupported`, `<method>:<device code>`, `listener:<part>`) and the warnings (`no-dns-steering`, `routed-lookups-direct`,
    `udp-blocked-for-routed`, `blocklist-unavailable`, `exit-no-dns`) in `device_net`.
 
+Before a plan counts as applied, `net.state` is read once more and compared with it: `net.state:rules` when the phone's
+kernel has not taken the rules, `net.state:apps` when an app is on another route than planned, `net.state:default` for the
+default and `net.state:newApps` when everything is direct and the phone still refuses new apps. All are retried.
+
+`Status.Generation` is ahead of `Status.Applied` from the moment something is saved, the phone reconnects or the server
+starts until a plan that has it is applied, so equal numbers without an error mean that the phone follows what is saved.
+`Status.Downloads` says why downloads do not go on (DECISIONS 393): `waiting` when the phone holds the downloads provider
+(`held` of `net.state` and `net.changed`, feature `netHeld`), `refused` when the rules do.
+
 A `Force` (sidecar restart, availability change, reconnect) that lands while an apply runs is never lost: the apply
 remembers its plan only when no force happened since it started.
 
@@ -118,8 +127,10 @@ and the device calls read the device's stored choices of missing packages from `
 
 `net.apps.clear` is not used, except when the device's stored choices would pass its cap during the apply, or when a
 stored choice of an uninstalled shared uid (which cannot be named by package) is `direct` under a `popcan` default (it
-would beat the default) or routed under a `direct` default (it would keep `newApps: reject` and route a reinstall for
-good): then the default is `popcan` first, the choices are cleared and sent again, as without the feature. When the
+would beat the default), routed under a `direct` default or decrypted (it would keep `newApps: reject` and route a
+reinstall for good), or belongs to a profile that is gone: then the default is `popcan` first, the choices are cleared and
+sent again, as without the feature. When the plan has every app direct the default stays `direct` for it, after the push,
+so no app loses its connections. When the
 device refuses a stored batch with `net.apps.set:bad_params` (a missing package it cannot store: an installed system
 package outside the app uid range, which `net.uids` never lists), `tighten` and the device calls finish the apply as
 without the feature, under a `popcan` default. A plan that passes the cap

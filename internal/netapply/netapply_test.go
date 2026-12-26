@@ -227,8 +227,13 @@ func (e *env) srv() *deviceapitest.Server { return e.fleet.dev.srv }
 
 func (e *env) exit(t *testing.T) string {
 	t.Helper()
+	return e.exitOf(t, "Home", key)
+}
+
+func (e *env) exitOf(t *testing.T, name, key string) string {
+	t.Helper()
 	conf := "[Interface]\nPrivateKey = " + key + "\nAddress = 10.64.0.2/32\nDNS = 10.64.0.1\n[Peer]\nPublicKey = " + key + "\nEndpoint = vpn.example.net:51820\nAllowedIPs = 0.0.0.0/0\n"
-	ex, err := e.n.ImportWireGuard(context.Background(), "Home", conf)
+	ex, err := e.n.ImportWireGuard(context.Background(), name, conf)
 	if err != nil {
 		t.Fatal(err)
 	}

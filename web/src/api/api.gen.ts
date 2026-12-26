@@ -672,10 +672,14 @@ export type AppUse = {
 }
 
 export type ApplyStatus = {
+  /** The plan the phone followed last */
   applied: number
   appliedAt: string
+  /** Why downloads of apps do not go on. Android's download manager fetches for every app, so it follows the strictest of their rules. Missing while downloads go on */
+  downloads?: Downloads
   error: string
   features: string[]
+  /** The plan the phone should follow. It is ahead of applied from the moment a change is saved until the phone follows it */
   generation: number
   /** Apps whose choice the phone refused. One that has an exit or is blocked goes through Popcan's rules all the same, without UDP */
   held: string[]
@@ -2769,6 +2773,15 @@ export type DoorEnterRequest = {
 export type DoorTicket = {
   /** Where the browser goes next. It works once and for 30 seconds */
   url: string
+}
+
+export type Downloads = {
+  /** The apps that keep downloads, with @user for a copy */
+  apps: string[]
+  /** waiting: the phone holds them and they go on by themselves later; refused: the rules refuse them */
+  state: "waiting" | "refused"
+  /** apps: apps have a connection of their own or are blocked; missing: the same of apps that are not installed; blocked: an app, or everything, is blocked; mixed: apps leave through different connections */
+  why: "apps" | "missing" | "blocked" | "mixed" | "unknown"
 }
 
 export type DraftOut = {

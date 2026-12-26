@@ -27,14 +27,16 @@ type TestResult struct {
 }
 
 type ApplyStatus struct {
-	Generation uint64    `json:"generation"`
-	Applied    uint64    `json:"applied"`
+	Generation uint64    `json:"generation" doc:"The plan the phone should follow. It is ahead of applied from the moment a change is saved until the phone follows it"`
+	Applied    uint64    `json:"applied" doc:"The plan the phone followed last"`
 	Error      string    `json:"error"`
 	Held       []string  `json:"held" doc:"Apps whose choice the phone refused. One that has an exit or is blocked goes through Popcan's rules all the same, without UDP"`
 	Features   []string  `json:"features"`
 	Warnings   []string  `json:"warnings" doc:"no-dns-steering, routed-lookups-direct, udp-blocked-for-routed, blocklist-unavailable, exit-no-dns"`
 	AppliedAt  time.Time `json:"appliedAt"`
 	Waits      string    `json:"waits,omitempty" doc:"The id of the phone's machine while it is away: what was saved takes effect when it is back"`
+
+	Downloads *netplan.Downloads `json:"downloads,omitempty" doc:"Why downloads of apps do not go on. Android's download manager fetches for every app, so it follows the strictest of their rules. Missing while downloads go on"`
 }
 
 type ExitView struct {

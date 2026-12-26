@@ -4561,3 +4561,16 @@ These details were decided by the agent and may be revisited.
 - **A restore leaves `server/` in the workspace as it is**, like the apps themselves.
 - **An update of the machine does not end the apps**, and another public address of it is closed to them at once.
 - **Not verified**: the end of a child process for want of memory is not seen when the service itself goes on. The tests on a real engine pass, but a full disk, a smaller machine and an update of the machine were not tried there.
+
+## 396. Downloads follow the strictest rule of any app, and the panel says when they wait (2026-12-26, amends 53)
+
+These details were decided by the agent and may be revisited.
+
+- **One system app fetches for all.** Android's downloads provider, and SystemUI for the sounds of notifications, connect and ask for names under their own uid. The sidecar cannot see for which app, so it decides each of their connections as strictly as for any app: blocked before an exit, an exit before direct. Two different exits are refused, because either would be the wrong way for one of the apps.
+- **Apps that are named but not installed count too**, as they do on the phone (`newApps: reject`). An app may start a download before the server has heard of it.
+- **The provider's own choice only makes it stricter.** An exit of its own lets downloads go on beside apps on the same exit. Its own `direct` lets nothing out that another app's rule keeps in.
+- **While the provider is direct the phone holds it** (device DECISIONS 152). Rejected: putting it on the route whenever any app is. A refused download fails after some tries, one that is held goes on by itself.
+- **A profile that is gone leaves nothing on the phone.** Choices of its shared uids have no package, so all choices are cleared and sent again, once.
+- **A plan is applied when `net.state` says so**, and the numbers in `/network/status` differ from the moment a change is saved. Rejected: comparing plans on every request, which says the same at a higher price.
+- **Rules and VPN say that downloads wait or are refused**, name the apps and say what helps. `held` of `/network/status` stays what it was: apps whose choice the phone refused.
+- **Not verified**: a phone.

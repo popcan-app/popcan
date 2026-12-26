@@ -27,6 +27,8 @@ const (
 	perUser         = 100000
 )
 
+var netSenders = []string{"com.android.providers.downloads", "com.android.systemui"}
+
 var netRouteID = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
 type NetChoice struct {
@@ -308,7 +310,27 @@ func (s *Server) netView() netState {
 	if st.pending() {
 		st.Net.NewApps = st.newApps()
 	}
+	st.Net.Held = st.held()
 	return netState{NetState: st.Net, Available: st.NetAvailable}
+}
+
+func (st *State) held() []deviceapi.NetHeld {
+	if !slices.Contains(st.Features, "netHeld") {
+		return nil
+	}
+	out := []deviceapi.NetHeld{}
+	routes := st.netRoutes()
+	on := st.pending() && st.newApps() == deviceapi.NewAppsReject
+	for _, r := range routes {
+		on = on || r != RouteDirect
+	}
+	for _, u := range st.NetUIDs {
+		i := slices.IndexFunc(u.Packages, func(p string) bool { return slices.Contains(netSenders, p) })
+		if on && i >= 0 && routes[u.UID] == RouteDirect {
+			out = append(out, deviceapi.NetHeld{Package: u.Packages[i], UID: u.UID, User: u.UID / perUser})
+		}
+	}
+	return out
 }
 
 func (s *Server) netStep(method string) {

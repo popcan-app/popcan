@@ -2423,6 +2423,7 @@
         "additionalProperties": false,
         "properties": {
           "applied": {
+            "description": "The plan the phone followed last",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -2430,6 +2431,10 @@
           "appliedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "downloads": {
+            "$ref": "#/components/schemas/Downloads",
+            "description": "Why downloads of apps do not go on. Android's download manager fetches for every app, so it follows the strictest of their rules. Missing while downloads go on"
           },
           "error": {
             "type": "string"
@@ -2441,6 +2446,7 @@
             "type": "array"
           },
           "generation": {
+            "description": "The plan the phone should follow. It is ahead of applied from the moment a change is saved until the phone follows it",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -10245,6 +10251,43 @@
         },
         "required": [
           "url"
+        ],
+        "type": "object"
+      },
+      "Downloads": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "description": "The apps that keep downloads, with @user for a copy",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "waiting: the phone holds them and they go on by themselves later; refused: the rules refuse them",
+            "enum": [
+              "waiting",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "why": {
+            "description": "apps: apps have a connection of their own or are blocked; missing: the same of apps that are not installed; blocked: an app, or everything, is blocked; mixed: apps leave through different connections",
+            "enum": [
+              "apps",
+              "missing",
+              "blocked",
+              "mixed",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "why",
+          "apps"
         ],
         "type": "object"
       },

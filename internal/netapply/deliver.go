@@ -36,6 +36,7 @@ type uploads struct {
 	fp      string
 	force   uint64
 	applied uint64
+	wanted  uint64
 	err     error
 }
 
@@ -106,6 +107,7 @@ func unreached(err error) bool {
 
 func (a *Applier) apply(ctx context.Context, features []string) (*uploads, error) {
 	n, d := a.o.Network, &a.d
+	wanted := a.wants()
 	rec, err := n.NetRecord(ctx)
 	if err != nil {
 		return nil, err
@@ -155,6 +157,7 @@ func (a *Applier) apply(ctx context.Context, features []string) (*uploads, error
 	av := d.available
 	d.dmu.Unlock()
 	if same {
+		a.follows(wanted)
 		return nil, nil
 	}
 	tightened := a.tighten(ctx, plan)
@@ -171,7 +174,7 @@ func (a *Applier) apply(ctx context.Context, features []string) (*uploads, error
 	if tightened == nil {
 		tightened = a.callDevice(ctx, features, plan)
 	}
-	up := &uploads{t: t, s: plan.Sidecar, pending: pending, warn: warnings(features, av, plan), fp: fp, force: force, applied: plan.Sidecar.Generation}
+	up := &uploads{t: t, s: plan.Sidecar, pending: pending, warn: warnings(features, av, plan), fp: fp, force: force, applied: plan.Sidecar.Generation, wanted: wanted}
 	if tightened != nil {
 		d.dmu.Lock()
 		d.loaded = false
@@ -206,6 +209,7 @@ func (a *Applier) finish(ctx context.Context, up *uploads, result listsResult) e
 	if err := a.o.Network.SetApplyResult(ctx, up.s.Generation, ErrorCode(down), warn); err != nil {
 		return err
 	}
+	a.follows(up.wanted)
 	if down != nil {
 		return down
 	}

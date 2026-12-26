@@ -50,6 +50,22 @@ type NetState struct {
 	NewApps string     `json:"newApps,omitempty"`
 	DNS     *NetDNS    `json:"dns"`
 	Apps    []NetApp   `json:"apps"`
+	Held    []NetHeld  `json:"held,omitempty"`
+	Helper  *NetHelper `json:"helper,omitempty"`
+}
+
+// NetHeld is a system app that fetches for other apps and has no network now.
+type NetHeld struct {
+	Package string `json:"package"`
+	UID     int    `json:"uid"`
+	User    int    `json:"user,omitempty"`
+}
+
+// NetHelper is what the phone's kernel rules are at. Applied is false while the kernel refuses them.
+type NetHelper struct {
+	Connected bool   `json:"connected"`
+	Applied   bool   `json:"applied"`
+	Error     string `json:"error,omitempty"`
 }
 
 const (

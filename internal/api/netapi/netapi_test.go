@@ -347,7 +347,7 @@ func TestAppExitTrafficStatus(t *testing.T) {
 		t.Fatal(b)
 	}
 	c, b = e.Do(http.MethodGet, "/api/v1/network/status", "")
-	if c != 200 || !strings.Contains(b, `"generation":0`) || !strings.Contains(b, `"warnings":[]`) {
+	if c != 200 || !strings.Contains(b, `"generation":1,"applied":0`) || !strings.Contains(b, `"warnings":[]`) || strings.Contains(b, "downloads") {
 		t.Fatal(c, b)
 	}
 }
