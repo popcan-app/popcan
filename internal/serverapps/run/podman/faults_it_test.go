@@ -163,6 +163,20 @@ func TestITServerAppsKeepWhatTheirImagesPutOutsideTheirFolders(t *testing.T) {
 	if now := names(); !slices.Equal(now, was) {
 		t.Errorf("%q, before %q", now, was)
 	}
+	s = b.shell("two", "sleep 1000", func(p *spec.Plan) { p.Services[0].Image = postgres })
+	if err := b.start(t, s); err != nil {
+		t.Fatal(err)
+	}
+	s.Plan.Services[0].Command = shellWords("sleep 1001")
+	if err := errors.Join(b.Stop(ctx, "two", 1), b.Prepare(ctx, s)); err != nil {
+		t.Fatal(err)
+	}
+	if now := names(); !slices.Equal(now, was) || b.record("two").Volumes != "" {
+		t.Errorf("an empty volume stayed: %q, before %q", now, was)
+	}
+	if err := b.Remove(ctx, "two", 1, true); err != nil {
+		t.Fatal(err)
+	}
 	if now, _, _ := b.locks(ctx); now < free {
 		t.Errorf("%d locks are free, before %d", now, free)
 	}

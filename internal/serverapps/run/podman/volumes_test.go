@@ -32,6 +32,9 @@ type shelfVolume struct {
 	of string
 }
 
+// unreadable is a volume whose files the engine fails to read after it said that all is well.
+const unreadable = "?"
+
 func (s *shelved) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	_, path, _ := strings.Cut(q.URL.Path, "/libpod/")
 	parts := strings.Split(path, "/")
@@ -51,6 +54,9 @@ func (s *shelved) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(out)
 	case parts[0] == "volumes" && len(parts) == 3:
+		if s.volumes[parts[1]].file == unreadable {
+			return
+		}
 		t := tar.NewWriter(w)
 		if f := s.volumes[parts[1]].file; f != "" {
 			_ = t.WriteHeader(&tar.Header{Name: f, Mode: 0o600})
@@ -145,11 +151,12 @@ func TestOnlyEmptyVolumesOfBeforeGoWhenTheEngineStarts(t *testing.T) {
 		"named":        {made: old},
 		"just-made":    {nameless: true, made: now},
 		"no-time":      {nameless: true},
+		"unreadable":   {nameless: true, made: old, file: unreadable},
 	}
 	if swept := r.watchLocks(t.Context(), time.Time{}); !swept.Equal(now) {
 		t.Fatal(swept)
 	}
-	const want = "empty-folder in-use just-made named no-time photos"
+	const want = "empty-folder in-use just-made named no-time photos unreadable"
 	if got := e.names(); got != want {
 		t.Fatalf("%q, want %q", got, want)
 	}

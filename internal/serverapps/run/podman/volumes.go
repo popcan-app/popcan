@@ -1,7 +1,6 @@
 package podman
 
 import (
-	"archive/tar"
 	"context"
 	"errors"
 	"io"
@@ -39,15 +38,17 @@ func (r *Runtime) dropVolumes(ctx context.Context, names []string) error {
 	return nil
 }
 
-// bare says that there is nothing at all in a volume, not even an empty folder.
+// bare says that there is nothing at all in a volume, not even an empty folder. Its status is
+// sent before the files are read, so an answer without any text may be a failure: only the end of an archive counts.
 func (r *Runtime) bare(ctx context.Context, name string) bool {
 	res, err := r.e.Request(ctx, http.MethodGet, "/libpod/volumes/"+url.PathEscape(name)+"/export", nil, nil, "")
 	if err != nil {
 		return false
 	}
 	defer res.Body.Close()
-	_, err = tar.NewReader(res.Body).Next()
-	return errors.Is(err, io.EOF)
+	var end [1024]byte
+	_, err = io.ReadFull(res.Body, end[:])
+	return err == nil && end == [1024]byte{}
 }
 
 // dropService removes a container of an app. What its image keeps in a nameless volume may be the owner's data, so one with
