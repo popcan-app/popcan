@@ -604,6 +604,7 @@ func (s *Service) takeTerm(ctx context.Context) error {
 	if err := put(s.termFile(), b); err != nil {
 		return err
 	}
+	s.taken.Store(false)
 	s.mu.Lock()
 	s.taking, s.self.term, s.asks = t, term, false
 	s.mu.Unlock()
@@ -616,7 +617,6 @@ func (s *Service) takeTerm(ctx context.Context) error {
 	if err := s.noteLoss(ctx, me, t); err != nil {
 		s.o.Log.Warn("that this server took over is written down later", "error", err)
 	}
-	s.taken.Store(false)
 	s.lines.fire()
 	s.Kick()
 	return nil
@@ -1232,9 +1232,13 @@ func (s *Service) tellLost(ctx context.Context) {
 	if s.o.HTTP == nil || now.Sub(s.lostTold) < tellLostEvery || s.asking() || s.newer.Load() {
 		return
 	}
-	s.lostTold = now
 	m, err := s.o.Store.Q.MachineMain(ctx)
-	if err != nil || m.Way != "loss" || m.ToldAt != 0 || m.TellUntil <= now.Unix() {
+	if err != nil {
+		// The loss may be written down in a moment.
+		return
+	}
+	s.lostTold = now
+	if m.Way != "loss" || m.ToldAt != 0 || m.TellUntil <= now.Unix() {
 		return
 	}
 	var at wire.Addresses
