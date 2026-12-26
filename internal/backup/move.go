@@ -10,17 +10,14 @@ import (
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/export"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-const (
-	// moveFresh is how old the newest backup may be to go into a file as it is.
-	moveFresh = time.Hour
-	// moveKeep is how long a file that nobody reads stays.
-	moveKeep = 24 * time.Hour
-)
+// moveKeep is how long a file for another server stays that nobody reads.
+const moveKeep = 24 * time.Hour
 
 type BackupMove struct {
 	State   string        `json:"state" enum:"none,making,ready,failed"`
@@ -132,14 +129,11 @@ func (p *Popcan) moved(f func(*move)) {
 	f(&p.move)
 }
 
-// newest is a fresh backup of a thing: the last one if it is younger than an hour, else a new one.
+// newest is a new backup of a thing, since what changed after the last one would be missing on the other server. Only a
+// phone that cannot be read goes with an earlier one.
 func (p *Popcan) newest(ctx context.Context, thing string) (string, error) {
-	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: thing, Limit: 1})
-	if err != nil {
-		return "", err
-	}
-	if len(rows) == 1 && (p.s.now().Sub(time.UnixMilli(rows[0].CreatedAt)) < moveFresh || thing == ThingPhone && p.phone() == nil) {
-		return rows[0].ID, nil
+	if thing == ThingPhone && (p.phone() == nil || p.half()) {
+		return p.earlierPhone(ctx)
 	}
 	id, err := p.record(ctx, thing, triggerManual, "")
 	if err != nil {
@@ -148,10 +142,29 @@ func (p *Popcan) newest(ctx context.Context, thing string) (string, error) {
 	if thing == ThingPopcan {
 		return id, p.make(ctx, id, triggerManual, false)
 	}
-	if err = p.makePhone(ctx, id, triggerManual, ""); errors.Is(err, fleet.ErrNotRunning) {
+	err = p.makePhone(ctx, id, triggerManual, "")
+	switch {
+	case errors.Is(err, fleet.ErrNotRunning):
 		err = nil
+	case errors.Is(err, devices.ErrNotFound):
+		return p.earlierPhone(ctx)
 	}
 	return id, err
+}
+
+// earlierPhone is the newest whole backup of the phone but those of what a restore replaced.
+func (p *Popcan) earlierPhone(ctx context.Context) (string, error) {
+	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPhone, Limit: maxRows})
+	if err != nil {
+		return "", err
+	}
+	whole, _, err := p.lies(ctx, rows)
+	for _, r := range rows {
+		if err == nil && whole[r.ID] && r.Trigger != triggerRestore {
+			return r.ID, nil
+		}
+	}
+	return "", errors.Join(err, ErrNotFound)
 }
 
 func (p *Popcan) pack(ctx context.Context, id string, inside []string) error {

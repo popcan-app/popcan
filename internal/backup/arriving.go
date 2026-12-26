@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -30,6 +31,8 @@ const (
 type leftPhone struct {
 	ID   string `json:"id"`
 	File bool   `json:"file,omitempty"`
+	// Told says that it did not come once and the owner knows.
+	Told bool `json:"told,omitempty"`
 }
 
 func otherArch(tags []string) bool {
@@ -120,28 +123,59 @@ func (p *Popcan) arrived() {
 	}
 }
 
+// late keeps the order for a phone there was no room or no engine for, and tells the owner once. Another backup that
+// could not be put back changes nothing. It answers false for any other end. The caller holds p.mu.
+func (p *Popcan) late(l lastRestore) (tell, late bool) {
+	var x leftPhone
+	if l.Half || l.Error == "" || !readNote(p.at(dirBackups, noteArriving), &x) {
+		return false, false
+	}
+	if x.ID != l.ID {
+		return false, true
+	}
+	if l.Error != TroubleNoSpace && l.Error != TroubleEngine {
+		return false, false
+	}
+	if tell = !x.Told; tell {
+		x.Told = true
+		if err := writeNote(p.at(dirBackups, noteArriving), x, p.s.sync, p.s.rename); err != nil {
+			p.o.Log.Warn("the owner may hear twice that the phone is not here", "err", err)
+		}
+	}
+	return tell, true
+}
+
 // bringArriving restores the phone that came with a move, once its Android is here.
 func (p *Popcan) bringArriving(ctx context.Context) {
-	id, x := p.arriving(), p.phone()
-	if id == "" || x == nil || p.resting(restArriving) || p.s.Running() {
+	var l leftPhone
+	readNote(p.at(dirBackups, noteArriving), &l)
+	x := p.phone()
+	if l.ID == "" || x == nil || p.resting(restArriving) || p.s.Running() {
 		return
 	}
-	if _, err := p.GetPhone(ctx, id); err != nil {
+	if _, err := p.GetPhone(ctx, l.ID); err != nil {
 		if p.lookedForPhones(ctx) {
 			p.arrived()
 		}
 		return
 	}
+	if l.Told {
+		// The owner went on with a new phone meanwhile.
+		if size, err := x.Size(ctx); err == nil && size >= blankPhone {
+			p.arrived()
+			return
+		}
+	}
 	err := x.Make(ctx)
 	if err == nil {
-		_, err = p.RestorePhone(ctx, id, "")
+		_, err = p.RestorePhone(ctx, l.ID, "")
 	}
-	if errors.Is(err, ErrBusy) || ctx.Err() != nil {
+	// Its Android still comes, or somebody works on the phone: the next look is soon enough.
+	if err == nil || errors.Is(err, ErrBusy) || errors.Is(err, devices.ErrState) || ctx.Err() != nil {
 		return
 	}
-	if p.rested(restArriving, err); err != nil {
-		p.o.Log.InfoContext(ctx, "the phone of the other server is not brought back yet", "backup", id, "err", err)
-	}
+	p.rested(restArriving, err)
+	p.o.Log.InfoContext(ctx, "the phone of the other server is not brought back yet", "backup", l.ID, "err", err)
 }
 
 func (p *Popcan) lookedForPhones(ctx context.Context) bool {

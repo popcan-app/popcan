@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/devices"
 )
 
 // leaving is a server with an owner, a phone and both backed up, here and on a disk.
@@ -189,5 +190,70 @@ func TestAMoveWithThePhoneStoppedAnywhereBringsItOnce(t *testing.T) {
 		if !seen[name] {
 			t.Error("never stopped at", name)
 		}
+	}
+}
+
+func TestAPhoneThereWasNoRoomForComesLater(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		used bool
+		want string
+	}{"room again": {false, "before"}, "the owner went on": {true, "blank"}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, _, _, _, _ := leaving(t)
+			n, h := reaching(t, r)
+			if _, err := n.TakeArrival(t.Context(), n.Arrival(t.Context()).Found[0].ID, true); err != nil {
+				t.Fatal(err)
+			}
+			n.wants("ready")
+			n.landed(h)
+			free := int64(1)
+			n.svc.SetFree(func() (int64, error) { return free, nil })
+			n.told.take()
+			n.settles(h)
+			told := slices.DeleteFunc(n.told.take(), func(x Notice) bool { return !x.Phone })
+			if st := n.PhoneStatus(t.Context()); !st.Arriving || h.says() != "blank" || len(told) != 1 || told[0].Why != TroubleNoSpace {
+				t.Fatalf("%+v %+v", st, told)
+			}
+			own := n.phoneBack(n.phoneMade(func(ctx context.Context) (BackupItem, error) {
+				free = 1 << 40
+				defer func() { free = 1 }()
+				return n.beforeUpdate(ctx)
+			}).ID)
+			if own.Error != TroubleNoSpace || !n.PhoneStatus(t.Context()).Arriving {
+				t.Fatalf("another restore that failed ended the wait: %+v", own)
+			}
+			free = 1 << 40
+			if c.used {
+				h.size = blankPhone
+			}
+			n.c.t = n.c.t.Add(restMost)
+			n.settles(h)
+			if st := n.PhoneStatus(t.Context()); st.Arriving || h.says() != c.want {
+				t.Fatalf("%+v %q", st, h.says())
+			}
+		})
+	}
+}
+
+func TestThePhoneComesAsSoonAsItsAndroidIsHere(t *testing.T) {
+	t.Parallel()
+	r, _, _, _, _ := leaving(t)
+	n, h := reaching(t, r)
+	if _, err := n.TakeArrival(t.Context(), n.Arrival(t.Context()).Found[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	n.wants("ready")
+	n.landed(h)
+	h.unmade = devices.ErrState
+	for range 5 {
+		n.tick(t.Context())
+	}
+	h.unmade = nil
+	n.tick(t.Context())
+	n.svc.Wait()
+	if h.says() != "before" {
+		t.Fatal("it rests after a download that took a while")
 	}
 }

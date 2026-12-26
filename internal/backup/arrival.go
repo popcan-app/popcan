@@ -26,6 +26,8 @@ const (
 	// ChunkMax is the most one piece of an upload may hold.
 	ChunkMax = 64 << 20
 	mostLeft = 200
+	// syncEach is how much of an upload a power cut may cost at most.
+	syncEach = 64 << 20
 	oneLook  = 2 * time.Minute
 )
 
@@ -90,6 +92,8 @@ type leftIn struct {
 	home   string
 	placed bool
 	other  bool
+	// before is a phone the owner replaced with a restore.
+	before bool
 }
 
 type arrival struct {
@@ -227,10 +231,10 @@ func (p *Popcan) Upload(ctx context.Context, from int64, r io.Reader) (BackupUpl
 			err = export.ErrOther
 		}
 	}
-	if whole && err == nil {
-		err = f.Sync()
-	}
 	err = errors.Join(err, f.Close())
+	if whole || from/syncEach != u.Got/syncEach {
+		err = errors.Join(err, p.s.sync(p.arrivalAt(fileUpload)))
+	}
 	if errors.Is(err, export.ErrOther) {
 		return u, errors.Join(err, os.RemoveAll(p.arrivalAt()))
 	}
@@ -460,6 +464,7 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 		}
 	}
 	locked := false
+	var broken error
 	for _, x := range doors {
 		snaps, err := p.eng.List(ctx, x.area)
 		p.engine(err)
@@ -470,9 +475,13 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 		if errors.Is(err, engine.ErrNoArea) && len(left) > 0 {
 			continue
 		}
-		if err != nil && x.thing == ThingPhone && ctx.Err() == nil {
+		if err != nil && len(snaps) == 0 && x.thing == ThingPhone && ctx.Err() == nil {
 			p.o.Log.WarnContext(ctx, "the backups of the phone there cannot be read", "err", err)
 			continue
+		}
+		if errors.Is(err, engine.ErrDamaged) && ctx.Err() == nil {
+			p.o.Log.WarnContext(ctx, "a part of the backups there cannot be read", "left", len(snaps), "err", err)
+			broken, err = err, nil
 		}
 		if err != nil {
 			return nil, nil, err
@@ -482,7 +491,7 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 			if !ok {
 				continue
 			}
-			b := leftIn{ID: id, Made: s.At.Unix(), Size: s.Size, area: x.area, snapshot: s.ID, home: x.home, placed: len(left) > 0, other: otherArch(s.Tags)}
+			b := leftIn{ID: id, Made: s.At.Unix(), Size: s.Size, area: x.area, snapshot: s.ID, home: x.home, placed: len(left) > 0, other: otherArch(s.Tags), before: slices.Contains(s.Tags, tagWhy+triggerRestore)}
 			if len(left) > 1 {
 				b.Server = x.home
 			}
@@ -499,17 +508,23 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 	switch {
 	case len(found) > 0:
 		return found[:min(len(found), mostLeft)], phones, nil
+	case broken != nil:
+		return nil, nil, broken
 	case locked:
 		return nil, nil, engine.ErrKey
 	}
 	return nil, nil, errNoneThere
 }
 
-// phoneBeside is the newest backup of the phone of the same server.
+// phoneBeside is the newest backup of the phone of the same server. What a restore replaced comes only when nothing else
+// is there.
 func (p *Popcan) phoneBeside(x leftIn) (leftIn, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	i := slices.IndexFunc(p.arrival.phones, func(b leftIn) bool { return b.home == x.home })
+	i := slices.IndexFunc(p.arrival.phones, func(b leftIn) bool { return b.home == x.home && !b.before })
+	if i < 0 {
+		i = slices.IndexFunc(p.arrival.phones, func(b leftIn) bool { return b.home == x.home })
+	}
 	if i < 0 {
 		return leftIn{}, false
 	}

@@ -96,7 +96,7 @@ func (p *Popcan) takeAll(ctx context.Context, pl places.Place, thing string, key
 		if errors.Is(err, engine.ErrKey) || errors.Is(err, engine.ErrNoArea) || err == nil && len(snaps) == 0 {
 			continue
 		}
-		if err != nil {
+		if err != nil && (!errors.Is(err, engine.ErrDamaged) || len(snaps) == 0) {
 			return nil, err
 		}
 		if err := p.book.Take(ctx, p.eng, a); err != nil {

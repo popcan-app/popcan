@@ -97,6 +97,9 @@ func (p *Popcan) mend(ctx context.Context, row *db.BackupArea, rep engine.Report
 		return err
 	}
 	p.step("repaired")
+	if len(rep.Lost) > 0 {
+		p.mark(p.looked, row.ID, false)
+	}
 	if err := p.refill(ctx, row, rep.Snapshots); err != nil {
 		p.o.Log.WarnContext(ctx, "lost backup data was not brought back", "place", row.Place, "err", err)
 	}

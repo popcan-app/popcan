@@ -47,6 +47,8 @@ type Notice struct {
 	Whole bool
 	// Kept says that the place did not let earlier backups go, so they stay there for good.
 	Kept bool
+	// Phone says that the phone of another server is not brought back yet, or, with Half, that the phone's data is not whole.
+	Phone, Half bool
 }
 
 type Options struct {

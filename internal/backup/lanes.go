@@ -219,7 +219,10 @@ func (p *Popcan) sole(ctx context.Context, area string, cut bool) (context.Conte
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.reads[area]) > 0 {
-		s.wanted[area] = s.now().Add(wantFor)
+		// Not longer each time: a place that hangs would keep the others from their copies with it.
+		if _, ok := s.wanted[area]; !ok {
+			s.wanted[area] = s.now().Add(wantFor)
+		}
 		if !cut {
 			return nil, nil, errLater
 		}

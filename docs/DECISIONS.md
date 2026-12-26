@@ -4589,3 +4589,13 @@ The owner asked for these; the details are the agent's.
 - **The phone's new area does not wait for service time.** Popcan looks every 15 minutes whether the phone runs and nobody uses it. A failed try rests, so the phone is not stopped again and again.
 - **Home reminds of suggested places until the owner has seen them on the page of the backups.** The browser remembers that.
 - **`popcan` without a word prints what it can do.** Inside the running container it began a second server on the same data. The image names `server` itself.
+
+## 398. What a trial with a real phone changed in moves and backups (2026-12-26, amends 387, 388)
+
+- **A file for moving is always made of new backups.** The last one, if younger than an hour, went before: it could be the phone from before a restore, and a passkey added a moment ago was missing. Only a phone whose data cannot be read goes with an earlier backup, and never with one a restore made. From a place, too, that one comes only when there is no other.
+- **`popcan-off` turns the old server off for good.** `podman stop popcan` left the phone running, and Podman started Popcan again at the next boot. Rejected: a button in the panel of the old server, since the server cannot stop the container it runs in for good.
+- **One broken file does not close a place.** A new server is offered every backup that still opens. The server that writes there removes the broken one with its check and copies the backup again.
+- **A copy that was cut begins from zero** where the program had written no index yet. What it had sent is removed by the next prune, which now follows every such copy. This corrects 387.
+- **The phone of the old server comes as soon as its Android is here.** A missing image is no failure and does not rest. Without room or without the engine the order stays, the owner hears of it once, and it ends when the owner went on with a new phone.
+- **A phone whose data is not whole says so**: a message once, 409 for a start and for a backup.
+- **A removal waits for the copies that read here, but holds new ones back for 10 minutes at most**, so that a place that hangs does not keep the others from theirs.

@@ -459,9 +459,16 @@ func (p *Popcan) copyFrom(ctx context.Context, row *db.BackupArea, id string, sn
 		}
 		return err
 	}
+	// What a copy that is cut sent already is in no index and stays until a prune.
+	pruned := row.PrunedAt
+	row.PrunedAt = 0
+	if err := p.put(ctx, row); err != nil {
+		return err
+	}
 	err = p.with(ctx, row, true, func(a engine.Area) error {
 		err := p.eng.Copy(ctx, at, a, snaps)
 		if err == nil {
+			row.PrunedAt = pruned
 			fitted(row)
 		}
 		p.measure(ctx, row, a)
@@ -633,7 +640,12 @@ func (p *Popcan) delete(ctx context.Context, row *db.BackupArea) error {
 	}); err != nil || stays {
 		return err
 	}
-	return p.prune(ctx, row)
+	if err := p.prune(ctx, row); err != nil {
+		return err
+	}
+	// Only now there is more room. After a prune alone a copy that does not fit would begin again at once, for ever.
+	p.rested("copy "+row.ID, nil)
+	return nil
 }
 
 // prune frees what no backup needs any more, also what runs that were cut left behind.
@@ -664,9 +676,6 @@ func (p *Popcan) prune(ctx context.Context, row *db.BackupArea) error {
 	if len(waiting) == 0 {
 		fitted(row)
 	}
-	p.mu.Lock()
-	delete(p.rests, "copy "+row.ID)
-	p.mu.Unlock()
 	return p.put(ctx, row)
 }
 

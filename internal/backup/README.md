@@ -17,10 +17,10 @@ A backup is a snapshot of restic in an area, the folder `popcan` of a place. It 
 
 **Turns** (`lanes.go`). One turn is for the work on this server: backups, restores, the area here. Each other place has a lane of its own, so a slow one holds up nothing else; `round` pumps this server and then every place side by side.
 
-- In a lane a copy, a look or a removal (`rankPiece`) ends for a check or a trial (`rankAsked`), and both end for a test, a change or the removal of the place (`rankFirm`). What was cut begins again later with what already arrived.
+- In a lane a copy, a look or a removal (`rankPiece`) ends for a check or a trial (`rankAsked`), and both end for a test, a change or the removal of the place (`rankFirm`). What was cut begins again later. What a cut copy sent is mostly sent again, so a prune follows it.
 - Work of this server that needs a place, a backup straight to it or a restore from it, takes the lane too (`claim`) and waits up to 2 minutes for what is firm.
 - What changes the key everywhere needs the turn and every lane (`alone`).
-- Areas are read by many and changed by one: a copy reads the area here (`reading`), a removal and a mending wait until nobody does (`sole`). A mending, and a removal that has to make room, end the readers.
+- Areas are read by many and changed by one: a copy reads the area here (`reading`), a removal and a mending wait until nobody does (`sole`), and new readers wait up to 10 minutes for them. A mending, and a removal that has to make room, end the readers.
 - `work` of the status is that of this server; `work` of a place is its own.
 
 **The start.** `EnsureKey`, then `Run`. The first work of a server removes the containers of the one before (`Sweep`), then empties `stage`, `trial` and `restore.part`; when that is not possible no backup is made (`engine`). The locks of an earlier run go at the first access to each area. Then every area is read (`look`): the tables are a copy of what lies there, except pins, failed backups and the plan. An area on this server that no row names is listed (`find`), and no earlier key is forgotten before that. A backup the database did not know, after a move, a reset or a place that was added again, is kept for good (`pinnedFound`) until the owner lets it go, so the rules of a new server never thin out what an old one kept. The newest backup is copied to every place of the plan that lacks it.
@@ -76,7 +76,7 @@ They lie in an area of their own, `phone`, in the same places and under the same
 
 ## Moving to another server
 
-**Out** (`move.go`): `StartMove` copies one backup into an area of its own in `backups/move`, under the present key, and [export](export/README.md) shows that area as one tar. A newest backup older than an hour is made anew first. The file lies there for a day after its last reader. With the phone its newest backup lies beside it as `areas/phone`, made anew by the same rule; `offered` says whether there is one.
+**Out** (`move.go`): `StartMove` copies one backup into an area of its own in `backups/move`, under the present key, and [export](export/README.md) shows that area as one tar. Without an `id` Popcan is backed up anew first, however new its last backup is. The file lies there for a day after its last reader. With the phone its newest backup lies beside it as `areas/phone`, always made anew while the phone can be read (`newest`); `offered` says whether there is one.
 
 **In** (`arrival.go`, `arrival_api.go`), only with the setup link and only while there is no owner. One thing goes on at a time and each state of `BackupArrival` is one page of the panel:
 
@@ -84,7 +84,7 @@ They lie in an area of their own, `phone`, in the same places and under the same
 - A place is only read: `places.Browse` lists what Popcans left there.
 - The key opens every area found. It is kept in memory and becomes the key of this server right before `PENDING` is written; a key that already has areas here is kept beside it. `key.before` holds the key from before until the restart; a restore that is cancelled or cut gives it back.
 - `TakeArrival` stages the backup like any restore. The restart waits for the owner's word that the old server is off. Creating an owner ends all of it (`StopArrival`), since the restore would replace that owner.
-- The phone (`arriving.go`) comes with it when it was chosen: the area with its newest backup lies in `backups/arrival` (from a place it is copied there) and `phone.json` names it. The first start after the restore makes that area one of this server and notes the order in `backups/arriving.json`. `bringArriving` restores it like any other backup of the phone as soon as the phone can be made; a stop of the server anywhere before the end of that begins it again. The first restore of the phone that ends removes the note, so that nothing comes over a phone somebody uses.
+- The phone (`arriving.go`) comes with it when it was chosen: the area with its newest backup lies in `backups/arrival` (from a place it is copied there) and `phone.json` names it. The first start after the restore makes that area one of this server and notes the order in `backups/arriving.json`. `bringArriving` restores it like any other backup of the phone as soon as the phone can be made; a stop of the server anywhere before the end of that begins it again. Without room or engine it is tried again with rests, and the owner hears of it once. Any other end of a restore of the phone removes the note, and so does a phone somebody went on with, so that nothing comes over it.
 - The places in the backup are suggested. `AcceptPlace` takes over every area the key opens there; the one with the newest backup gets the new ones.
 
 The old server must not write to the same places afterwards.

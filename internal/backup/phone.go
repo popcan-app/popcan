@@ -233,6 +233,9 @@ func (p *Popcan) DeletePhone(ctx context.Context, id string) error {
 
 // StartPhone backs the phone up in the background and answers the backup that began.
 func (p *Popcan) StartPhone(ctx context.Context) (BackupItem, error) {
+	if p.half() {
+		return BackupItem{}, fleet.ErrHalf
+	}
 	if err := p.s.turn(ctx); err != nil {
 		return BackupItem{}, err
 	}
@@ -333,6 +336,9 @@ func (p *Popcan) CreateWeekly(ctx context.Context) (BackupItem, error) {
 
 // phoneNow answers a finished backup also beside an error, when the phone did not come back in time.
 func (p *Popcan) phoneNow(ctx context.Context, trigger, label string) (BackupItem, error) {
+	if p.half() {
+		return BackupItem{}, fleet.ErrHalf
+	}
 	if err := p.s.turn(ctx); err != nil {
 		return BackupItem{}, err
 	}
@@ -663,14 +669,30 @@ func (p *Popcan) bringPhone(ctx context.Context, l lastRestore, it db.BackupItem
 		}
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	tell, late := false, false
 	// What the phone said already stands. A server that ends leaves the rest open.
 	if p.ph.order != nil && (err == nil || p.s.life.Err() == nil) {
 		p.closePhone(l, err)
-		p.arrived()
+		if tell, late = p.late(*p.ph.last); !late {
+			p.arrived()
+		}
 	}
 	p.ph.progress = nil
+	p.mu.Unlock()
+	if late {
+		p.rested(restArriving, err)
+	}
+	if tell {
+		p.tell(ctx, Notice{Phone: true, Why: TroubleOf(err)})
+	}
 	return true
+}
+
+// half says that the phone's data is not whole: it stays off until a backup is back.
+func (p *Popcan) half() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ph.last != nil && p.ph.last.Half
 }
 
 // hand leaves the open restore to the phone, unless it told the end meanwhile.
@@ -778,6 +800,9 @@ func (p *Popcan) closePhone(l lastRestore, err error) {
 	}
 	if errors.Is(err, fleet.ErrGivenUp) {
 		l.Error = TroubleInterrupted
+		if free := p.s.freeBytes(); errors.Is(err, fleet.ErrHalf) && free > 0 && free < spare {
+			l.Error = TroubleNoSpace
+		}
 	}
 	l.Half = err != nil && (l.Half || errors.Is(err, fleet.ErrHalf))
 	p.ph.order, p.ph.last, p.ph.tidied = nil, &l, time.Time{}
@@ -787,7 +812,16 @@ func (p *Popcan) closePhone(l lastRestore, err error) {
 }
 
 // RestoreEnded is told by the phone how a copy was put back, before the phone forgets the work.
-func (p *Popcan) RestoreEnded(_ context.Context, ref string, err error) {
+func (p *Popcan) RestoreEnded(ctx context.Context, ref string, err error) {
+	was := p.half()
+	defer func() {
+		if !was && p.half() {
+			p.mu.Lock()
+			why := p.ph.last.Error
+			p.mu.Unlock()
+			p.s.spawn(func() { p.tell(ctx, Notice{Phone: true, Half: true, Why: why}) })
+		}
+	}()
 	p.mu.Lock()
 	if p.ph.order == nil && errors.Is(err, fleet.ErrHalf) && (p.ph.last == nil || p.ph.last.Ref != ref) {
 		// An update that could not go back is told like a restore, since only that helps.

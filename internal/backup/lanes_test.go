@@ -2,10 +2,12 @@ package backup
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/backup/places"
 )
 
@@ -230,5 +232,64 @@ func TestWithoutAPlanTheLastGoodBackupStays(t *testing.T) {
 	}
 	if it := r.items()[good.ID]; it.Status != itemDone {
 		t.Fatalf("%+v", it)
+	}
+}
+
+func TestAPlaceThatHangsKeepsNoOtherFromItsCopies(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	ctx := t.Context()
+	slow, quick := r.disk("slow"), r.disk("quick")
+	first := r.made()
+	r.pumped()
+	release := r.slowly(slow)
+	r.made()
+	r.round(ctx)
+	r.until(func() bool { w := r.laneWork(slow); return w != nil && w.Kind == "copy" })
+	r.until(func() bool { return r.laneWork(quick) == nil })
+	if _, err := r.Delete(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	third, err := r.CreateNow(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		r.Popcan.pump(ctx, "")
+		r.c.t = r.c.t.Add(wantFor / 2)
+	}
+	r.Popcan.pump(ctx, quick)
+	if r.state(third.ID, quick) != spotDone {
+		t.Fatalf("%+v", r.items()[third.ID])
+	}
+	release()
+	r.svc.Wait()
+	r.pumped()
+	r.pumped()
+	if _, ok := r.items()[first.ID]; ok {
+		t.Fatal("it is never deleted")
+	}
+}
+
+func TestWhatACutCopyLeftIsCleaned(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	disk := r.disk("usb")
+	r.made()
+	r.pumped()
+	r.fake.Fail("", enginetest.Copy, engine.ErrPlaceGone)
+	it := r.made()
+	r.pumped()
+	name := r.area(disk).Name
+	calls := slices.DeleteFunc(r.fake.Calls(), func(c enginetest.Call) bool {
+		return c.Area != name || c.Op != enginetest.Copy && c.Op != enginetest.Prune
+	})
+	if len(calls) < 2 || calls[len(calls)-1].Op != enginetest.Prune || calls[len(calls)-2].Op != enginetest.Copy {
+		t.Fatalf("%+v", calls)
+	}
+	r.fake.Fail("", enginetest.Copy, nil)
+	r.pumped()
+	if r.state(it.ID, disk) != spotDone {
+		t.Fatal(r.state(it.ID, disk))
 	}
 }

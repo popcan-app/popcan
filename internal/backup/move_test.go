@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/backup/export"
+	"github.com/popcan-app/popcan/internal/fleet"
 )
 
 func (o *ownStub) AcceptPlace(_ context.Context, id string) (BackupPlaceTest, error) {
@@ -467,5 +469,123 @@ func TestAChangedKeyDropsTheFileForMoving(t *testing.T) {
 	}
 	if x, _ := r.Move(t.Context()); x.State != "none" || there(filepath.Join(r.data, dirBackups, dirMove)) {
 		t.Fatalf("%+v", x)
+	}
+}
+
+func TestTheFileForMovingHasWhatChangedAMomentAgo(t *testing.T) {
+	t.Parallel()
+	r, h, _, _, _ := leaving(t)
+	h.write("now")
+	r.number("now")
+	_, b := r.fileOf("", true)
+	x, _ := r.Move(t.Context())
+	phones := slices.SortedFunc(maps.Values(r.phones()), func(a, b BackupItem) int { return int(b.Created - a.Created) })
+	if len(b) == 0 || x.Made < r.c.t.Unix() || phones[0].Created < r.c.t.Unix() {
+		t.Fatalf("an earlier backup went: %+v %+v", x, phones)
+	}
+}
+
+func TestAPhoneThatCannotBeReadMovesWithTheBackupTheOwnerWants(t *testing.T) {
+	t.Parallel()
+	r, _, _, _, phone := leaving(t)
+	if res := r.phoneBack(phone.ID); res.Error != "" || res.Copy == "" {
+		t.Fatalf("%+v", res)
+	}
+	r.ph.last.Half = true
+	if id, err := r.newest(t.Context(), ThingPhone); err != nil || id != phone.ID {
+		t.Fatalf("%q %v, not the one before the restore", id, err)
+	}
+	if _, err := r.StartPhone(t.Context()); !errors.Is(err, fleet.ErrHalf) {
+		t.Fatal(err)
+	}
+	r.SetPhone(nil)
+	if id, err := r.newest(t.Context(), ThingPhone); err != nil || id != phone.ID {
+		t.Fatalf("%q %v", id, err)
+	}
+}
+
+func TestThePhoneFromBeforeARestoreDoesNotCome(t *testing.T) {
+	t.Parallel()
+	r, h, usb, _, phone := leaving(t)
+	h.write("thrown away")
+	r.c.t = r.c.t.Add(time.Hour)
+	res := r.phoneBack(phone.ID)
+	r.pumped()
+	if res.Copy == "" || r.state(res.Copy, usb) != spotDone {
+		t.Fatalf("%+v %+v", res, r.phones())
+	}
+	n, h2 := reaching(t, r)
+	if _, err := n.TakeArrival(t.Context(), n.Arrival(t.Context()).Found[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	n.wants("ready")
+	n.landed(h2)
+	n.settles(h2)
+	if h2.says() != "before" {
+		t.Fatalf("%q came", h2.says())
+	}
+}
+
+func TestABrokenBackupHidesNoOther(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	usb := r.disk("usb")
+	first, lost := r.made(), r.made()
+	r.pumped()
+	if err := os.MkdirAll(r.area(usb).Reach.Folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	spots, err := r.q.BackupSpotsIn(t.Context(), r.row(usb).ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range spots {
+		if s.BackupID == lost.ID {
+			r.fake.Spoil(r.area(usb), s.Snapshot)
+		}
+	}
+	n := rigged(t)
+	n.fake, n.disks, n.c.t = r.fake, r.disks, r.c.t
+	n.wire()
+	if _, err := n.UsePlace(t.Context(), BackupPlaceInput{Kind: "disk", Name: "usb", Folder: "usb"}); err != nil {
+		t.Fatal(err)
+	}
+	n.wants("locked")
+	if x := n.opened(r.keyText()); len(x.Found) != 1 || x.Found[0].ID != first.ID {
+		t.Fatalf("%+v", x)
+	}
+	if err := r.Check(t.Context(), usb, true); err != nil {
+		t.Fatal(err)
+	}
+	r.svc.Wait()
+	r.pumped()
+	if r.errorOf(usb) != "" || r.state(lost.ID, usb) != spotDone || r.state(first.ID, usb) != spotDone {
+		t.Fatalf("%q %+v", r.errorOf(usb), r.items())
+	}
+	if x := n.opened(r.keyText()); len(x.Found) != 2 {
+		t.Fatalf("%+v", x)
+	}
+}
+
+func TestAnUploadIsOnTheDiskNowAndThen(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	synced := 0
+	r.svc.sync = func(at string) error {
+		if at == r.arrivalAt(fileUpload) {
+			synced++
+		}
+		return syncPath(at)
+	}
+	if _, err := r.StartUpload(t.Context(), "a.popcan", 3*syncEach); err != nil {
+		t.Skip(err)
+	}
+	if err := os.Truncate(r.arrivalAt(fileUpload), syncEach-10); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []int{0, 1, 1} {
+		if _, err := r.Upload(t.Context(), int64(syncEach-10+i*6), strings.NewReader("123456")); err != nil || synced != want {
+			t.Fatal(i, synced, err)
+		}
 	}
 }
