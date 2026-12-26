@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	appdoor "github.com/popcan-app/popcan/internal/door"
+	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/serverapps"
 )
 
@@ -34,9 +35,11 @@ func (a *App) newDoor(dialer appdoor.Dialer) *appdoor.Door {
 			return a.addressHere(ctx, here, appsHereName, a.Config.AppsListen)
 		},
 		Taken: func(ctx context.Context, host string) bool {
-			return host == api.NameOf(a.origin(ctx)) || host == api.NameOf(a.earlier.address()) || host == api.NameOf(a.pagesOrigin(ctx))
+			return host == api.NameOf(a.origin(ctx)) || host == api.NameOf(a.earlier.address()) || host == api.NameOf(a.pagesOrigin(ctx)) || a.tunnel.NameTaken(ctx, host)
 		},
+		Leads: a.tunnel.NameLeads,
 	}
+	a.serverSide.names = known
 	return appdoor.New(appdoor.Options{
 		Q: a.Store.Q, Names: known, Apps: known, Rights: known, Dialer: dialer, Panel: panel, On: a.serverAppsOn, Now: time.Now, Log: a.Log,
 	})
@@ -55,7 +58,7 @@ func (a *App) doorName(ctx context.Context, name string) bool {
 
 // AppsHandler serves the port for server apps, which knows none of the panel's routes and not its session.
 func (a *App) AppsHandler() http.Handler {
-	return api.Forwarded(a.proxies(), func(context.Context) string { return "" }, a.theDoor())
+	return a.tunnel.HTTPS(api.Forwarded(a.proxies(), func(context.Context) string { return "" }, a.reach.Door(reach.Apps, a.theDoor())))
 }
 
 func (a *App) openAppsPort(ctx context.Context) {

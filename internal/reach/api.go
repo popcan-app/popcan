@@ -74,14 +74,19 @@ func Register(s *api.Server, h *Service) {
 			}
 			return &struct{ Body AddressNow }{Body: AddressNow{Before: before, Listens: p.Listens, Own: ownURL(p, api.RequestFrom(ctx)), Port: p.Port, Panel: side(Panel), Pages: side(Pages)}}, nil
 		})
-	api.Register(s, huma.Operation{OperationID: "address-check", Method: http.MethodPost, Path: "/api/v1/address/checks", Summary: "Start a check of the panel's or the pages' address from the owner's browser (owner only)", Tags: tags},
+	api.Register(s, huma.Operation{OperationID: "address-check", Method: http.MethodPost, Path: "/api/v1/address/checks", Summary: "Start a check of the panel's, the pages' or an app's address from the owner's browser (owner only)", Tags: tags},
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Kind string `json:"kind" enum:"panel,pages"`
+				Kind string `json:"kind" enum:"panel,pages,app"`
+				App  string `json:"app,omitempty" maxLength:"40" doc:"The app on the server, for the kind app"`
 			}
 		},
 		) (*struct{ Body Check }, error) {
-			id, at, err := h.Start(ctx, in.Body.Kind)
+			kind := in.Body.Kind
+			if kind == "app" {
+				kind = OneApp + in.Body.App
+			}
+			id, at, err := h.Start(ctx, kind)
 			if err != nil {
 				return nil, huma.Error409Conflict(err.Error())
 			}

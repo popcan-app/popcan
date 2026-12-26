@@ -25,6 +25,8 @@ type Stored struct {
 	Q     *db.Queries
 	Zone  func(ctx context.Context) string
 	Taken func(ctx context.Context, host string) bool
+	// Leads says whether a name already leads here. Without it all do.
+	Leads func(ctx context.Context, host string) bool
 	Now   func() time.Time
 
 	mu   sync.Mutex
@@ -67,9 +69,32 @@ func runs(a db.ServerApp) bool {
 	return a.Plan != "" && a.State != string(serverapps.Draft) && a.State != string(serverapps.Removed)
 }
 
-// labels gives each app with a page one label. The name of an app always wins over a label another one asks for, then
-// the older app wins; who loses is reached by its own name.
+// Labels answers the label of each app with a page, whether it leads here yet or not. An app whose page cannot be read is an
+// error, since whoever keeps the names would take its name for one of nobody.
+func (s *Stored) Labels(ctx context.Context) (map[string]string, error) {
+	_, zone, _ := s.zone(ctx)
+	if zone == "" {
+		return nil, nil
+	}
+	return s.labelsOf(ctx, zone, true)
+}
+
+// HasPage says whether an app runs a plan with a page.
+func (s *Stored) HasPage(ctx context.Context, a db.ServerApp) (bool, error) {
+	if !runs(a) {
+		return false, nil
+	}
+	p, err := s.pageOf(ctx, a.ID, a.Plan)
+	return err == nil && p.web != nil, err
+}
+
 func (s *Stored) labels(ctx context.Context, zone string) (map[string]string, error) {
+	return s.labelsOf(ctx, zone, false)
+}
+
+// labelsOf gives each app with a page one label. The name of an app always wins over a label another one asks for, then
+// the older app wins; who loses is reached by its own name.
+func (s *Stored) labelsOf(ctx context.Context, zone string, strict bool) (map[string]string, error) {
 	list, err := s.Q.ServerAppList(ctx)
 	if err != nil {
 		return nil, err
@@ -88,6 +113,9 @@ func (s *Stored) labels(ctx context.Context, zone string) (map[string]string, er
 			continue
 		}
 		p, err := s.pageOf(ctx, a.ID, a.Plan)
+		if err != nil && strict {
+			return nil, err
+		}
 		if err != nil || p.web == nil {
 			continue
 		}
@@ -139,6 +167,9 @@ func (s *Stored) Address(ctx context.Context, app string) (string, bool) {
 	}
 	for label, id := range labels {
 		if id == app {
+			if s.Leads != nil && !s.Leads(ctx, label+"."+zone) {
+				return "", false
+			}
 			at := scheme + "://" + label + "." + zone
 			if port != "" {
 				at += ":" + port

@@ -8,6 +8,9 @@ ON CONFLICT (part) DO UPDATE SET version = excluded.version, since = excluded.si
 -- name: AddressCheckPut :exec
 INSERT OR REPLACE INTO address_checks (kind, address, at, problems, host, proxy) VALUES (?, ?, ?, ?, ?, ?);
 
+-- name: AddressChecksTidy :exec
+DELETE FROM address_checks WHERE kind LIKE 'app:%' AND substr(kind, 5) NOT IN (SELECT id FROM server_apps WHERE state <> 'removed');
+
 -- name: AddressCheckGet :one
 SELECT * FROM address_checks WHERE kind = ?;
 

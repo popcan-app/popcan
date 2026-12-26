@@ -105,15 +105,15 @@ func echo(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-func TestTheHelperReachesTheTwoPorts(t *testing.T) {
+func TestTheHelperReachesTheThreePorts(t *testing.T) {
 	t.Parallel()
 	site := func(name string) string {
 		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, name+" "+r.Host) }))
 		t.Cleanup(s.Close)
 		return s.Listener.Addr().String()
 	}
-	r := start(t, Ends{Panel: site("panel"), Pages: site("pages")}, "http://127.0.0.1:1/ready")
-	for _, name := range []string{Panel, Pages} {
+	r := start(t, Ends{Panel: site("panel"), Pages: site("pages"), Apps: site("apps")}, "http://127.0.0.1:1/ready")
+	for _, name := range []string{Panel, Pages, Apps} {
 		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+r.at[name]+"/", nil)
 		req.Host = "panel.example.com"
 		res, err := http.DefaultClient.Do(req)
@@ -180,7 +180,7 @@ func TestTheEdgeIsNamedByTheServerAlone(t *testing.T) {
 func TestNothingElseCanBeOpened(t *testing.T) {
 	t.Parallel()
 	e := Ends{Panel: "127.0.0.1:1", dial: func(context.Context, string) (net.Conn, error) { t.Error("dialled"); return nil, io.EOF }}
-	for _, end := range []string{"", Pages, "192.168.1.1:80", "127.0.0.1:22", "edge", "region1.v2.argotunnel.com:7844", "api", "../panel"} {
+	for _, end := range []string{"", Pages, Apps, "192.168.1.1:80", "127.0.0.1:22", "edge", "region1.v2.argotunnel.com:7844", "api", "../panel"} {
 		if _, err := e.connect(t.Context(), end); err != ErrRefused { //nolint:errorlint // the very value
 			t.Errorf("%q: %v", end, err)
 		}

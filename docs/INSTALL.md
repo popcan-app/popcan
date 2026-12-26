@@ -38,7 +38,7 @@ The address of the panel, the ports, the data directory and the image are in `/e
 | `LISTEN`                        | `:8080`           | address and port of the panel; `127.0.0.1:8080` opens it to this machine only                                                 |
 | `ADDRESS`                       |                   | name or address in the links Popcan prints; empty is the machine's own                                                        |
 | `PAGES_PORT`                    | `8081`            | port of published pages, on the same address; empty closes it                                                                 |
-| `APPS_PORT`                     |                   | port of the pages of server apps, on the same address, only while server apps are on; empty closes it                         |
+| `APPS_PORT`                     |                   | port of the pages of server apps, on the same address, only while server apps are on; a Cloudflare tunnel needs none; empty closes it |
 | `CALL_PORT`                     | `20000`           | UDP port for the sound of calls, on every address; empty closes it                                                            |
 | `GIT_PORT`                      |                   | port for [git over SSH](#git-access-to-your-skills)                                                                           |
 | `MACHINES_PORT`                 |                   | `20001` opens the direct way for other machines of yours (UDP); empty sends them through the panel's address, which is slower |

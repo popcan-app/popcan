@@ -4811,3 +4811,16 @@ These details were decided by the agent and may be revisited.
 - **A phone that lies where Popcan does not have it is stopped and shown**, never deleted without the owner's word. What a move left goes after 7 days, but only while the phone in use is well, and at once when its server is removed.
 - **A backup of a phone of another type of processor can be restored.** Apps without code for this one are switched off in the same way.
 - **The way back takes the changes along.** The copy at the old side is written over, so while that move runs there is no way back.
+
+## 417. Every app on the server has a name of its own (2026-12-26, amends 273, 296, 371, 383)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` is off, and no name is made at Cloudflare before the owner wants names for apps.
+
+- **One record for each app, one route for all.** The tunnel sends `*.<domain>` to the apps' port, and only names with a record of their own lead there. Rejected: a record `*.<domain>`, which would take every name of the owner's domain that is not used yet, and a route for each app, which is one more thing to keep in step.
+- **The name comes after the app and goes with it.** It is made once the app ran for the first time, never for a draft, and until its record is there the door does not answer under it. Everybody without the owner's word meets the sign-in there, as at any other address.
+- **A name with a record of the owner's is never touched.** The app then gets its own name in place of the one it asked for, or none, and the panel says which.
+- **Popcan asks Cloudflare only when the apps changed**, or when the owner says so. A record deleted there by hand comes back only then. What fails is tried again after 1 minute, then less often, up to 30.
+- **With a domain of the owner's own, Popcan makes nothing.** The address below which apps have their names is a setting; DNS, the certificate and the proxy are the owner's, and the check names what is wrong.
+- **At home without a domain there is no way by address and port.** All apps would share one host name and so their cookies. They open at `<app>.apps.localhost` on the computer itself or through an SSH tunnel.
+- **`APPS_PORT` stays closed until the owner sets it.** The tunnel needs no port. Popcan says when it is missing.
+- **Not verified**: a real account at Cloudflare, a real certificate for `*.<domain>`, a browser.

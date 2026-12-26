@@ -43,7 +43,7 @@ type Overview struct {
 	TokenURL string `json:"tokenUrl" doc:"Cloudflare's form for a new token with the rights Popcan needs"`
 }
 
-func Register(s *api.Server, h *Service, recent func(context.Context) error) {
+func Register(s *api.Server, h *Service, recent func(context.Context) error, apps func(context.Context) bool) {
 	s.PrefixSchemas(reflect.TypeFor[Overview]().PkgPath(), "Tunnel")
 	tags := []string{"Settings"}
 	type out struct{ Body Overview }
@@ -103,4 +103,35 @@ func Register(s *api.Server, h *Service, recent func(context.Context) error) {
 			}
 			return state(ctx)
 		})
+	api.Register(s, api.Switched(huma.Operation{OperationID: "tunnel-apps", Method: http.MethodPut, Path: "/api/v1/tunnel/apps", DefaultStatus: http.StatusNoContent, Summary: "Give every app on the server a name of its own below the tunnel's domain, or take the names back (owner only)", Tags: tags}, apps),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				On bool `json:"on"`
+			}
+		},
+		) (*struct{}, error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			return done(h.OpenApps(ctx, in.Body.On))
+		})
+	api.Register(s, api.Switched(huma.Operation{OperationID: "tunnel-apps-again", Method: http.MethodPost, Path: "/api/v1/tunnel/apps/again", DefaultStatus: http.StatusNoContent, Summary: "Look at the names of the apps at Cloudflare again (owner only)", Tags: tags}, apps),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				Token string `json:"token,omitempty" maxLength:"512" doc:"A new token when the kept one no longer works"`
+			}
+		},
+		) (*struct{}, error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			return done(h.LookAgain(ctx, in.Body.Token))
+		})
+}
+
+func done(err error) (*struct{}, error) {
+	if err != nil {
+		return nil, apiErr(err)
+	}
+	return nil, nil //nolint:nilnil // an answer without a body
 }

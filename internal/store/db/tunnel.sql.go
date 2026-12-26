@@ -43,6 +43,20 @@ func (q *Queries) TunnelAdd(ctx context.Context, arg TunnelAddParams) error {
 	return err
 }
 
+const tunnelApps = `-- name: TunnelApps :exec
+UPDATE tunnel SET apps = ?, old_apps_origin = ? WHERE id = 1
+`
+
+type TunnelAppsParams struct {
+	Apps          int64
+	OldAppsOrigin string
+}
+
+func (q *Queries) TunnelApps(ctx context.Context, arg TunnelAppsParams) error {
+	_, err := q.db.ExecContext(ctx, tunnelApps, arg.Apps, arg.OldAppsOrigin)
+	return err
+}
+
 const tunnelDrop = `-- name: TunnelDrop :exec
 DELETE FROM tunnel
 `
@@ -53,7 +67,7 @@ func (q *Queries) TunnelDrop(ctx context.Context) error {
 }
 
 const tunnelGet = `-- name: TunnelGet :one
-SELECT id, account, zone, zone_name, name, tunnel, panel, pages, panel_record, pages_record, token_secret, key_secret, old_origin, old_pages_origin, ready, created_at FROM tunnel WHERE id = 1
+SELECT id, account, zone, zone_name, name, tunnel, panel, pages, panel_record, pages_record, token_secret, key_secret, old_origin, old_pages_origin, ready, created_at, apps, old_apps_origin FROM tunnel WHERE id = 1
 `
 
 func (q *Queries) TunnelGet(ctx context.Context) (Tunnel, error) {
@@ -76,6 +90,8 @@ func (q *Queries) TunnelGet(ctx context.Context) (Tunnel, error) {
 		&i.OldPagesOrigin,
 		&i.Ready,
 		&i.CreatedAt,
+		&i.Apps,
+		&i.OldAppsOrigin,
 	)
 	return i, err
 }
@@ -100,6 +116,95 @@ func (q *Queries) TunnelMade(ctx context.Context, arg TunnelMadeParams) error {
 		arg.KeySecret,
 		arg.Ready,
 	)
+	return err
+}
+
+const tunnelNameDrop = `-- name: TunnelNameDrop :exec
+DELETE FROM tunnel_names WHERE host = ?
+`
+
+func (q *Queries) TunnelNameDrop(ctx context.Context, host string) error {
+	_, err := q.db.ExecContext(ctx, tunnelNameDrop, host)
+	return err
+}
+
+const tunnelNameGet = `-- name: TunnelNameGet :one
+SELECT host, tunnel, app, record, taken FROM tunnel_names WHERE host = ?
+`
+
+func (q *Queries) TunnelNameGet(ctx context.Context, host string) (TunnelName, error) {
+	row := q.db.QueryRowContext(ctx, tunnelNameGet, host)
+	var i TunnelName
+	err := row.Scan(
+		&i.Host,
+		&i.Tunnel,
+		&i.App,
+		&i.Record,
+		&i.Taken,
+	)
+	return i, err
+}
+
+const tunnelNamePut = `-- name: TunnelNamePut :exec
+INSERT OR REPLACE INTO tunnel_names (host, app, record, taken) VALUES (?, ?, ?, ?)
+`
+
+type TunnelNamePutParams struct {
+	Host   string
+	App    string
+	Record string
+	Taken  int64
+}
+
+func (q *Queries) TunnelNamePut(ctx context.Context, arg TunnelNamePutParams) error {
+	_, err := q.db.ExecContext(ctx, tunnelNamePut,
+		arg.Host,
+		arg.App,
+		arg.Record,
+		arg.Taken,
+	)
+	return err
+}
+
+const tunnelNames = `-- name: TunnelNames :many
+SELECT host, tunnel, app, record, taken FROM tunnel_names ORDER BY host
+`
+
+func (q *Queries) TunnelNames(ctx context.Context) ([]TunnelName, error) {
+	rows, err := q.db.QueryContext(ctx, tunnelNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TunnelName{}
+	for rows.Next() {
+		var i TunnelName
+		if err := rows.Scan(
+			&i.Host,
+			&i.Tunnel,
+			&i.App,
+			&i.Record,
+			&i.Taken,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tunnelToken = `-- name: TunnelToken :exec
+UPDATE tunnel SET token_secret = ? WHERE id = 1
+`
+
+func (q *Queries) TunnelToken(ctx context.Context, tokenSecret string) error {
+	_, err := q.db.ExecContext(ctx, tunnelToken, tokenSecret)
 	return err
 }
 

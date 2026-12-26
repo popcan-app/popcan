@@ -132,10 +132,13 @@ func (s *Service) note(ctx context.Context, t *ticket, r Result) error {
 	if err != nil {
 		return err
 	}
+	if err := s.q.AddressChecksTidy(ctx); err != nil {
+		return err
+	}
 	return s.q.AddressCheckPut(ctx, db.AddressCheckPutParams{Kind: t.kind, Address: t.saved, At: s.now().Unix(), Problems: string(b), Host: r.Host, Proxy: r.Proxy})
 }
 
-// New takes the address of the panel or of the pages, as the owner set it.
+// New takes the address of the panel or of the pages, as the owner set it, or of an app, whose kind is OneApp with its name.
 func New(address func(ctx context.Context, kind string) string, now func() time.Time) *Service {
 	return &Service{address: address, now: now}
 }
@@ -211,7 +214,7 @@ func (t *ticket) result() Result {
 		add(plain, NoTLS)
 		return r
 	}
-	add(t.door != t.kind, OtherPort)
+	add(t.door != portOf(t.kind), OtherPort)
 	other := !strings.EqualFold(bare(t.host), bare(t.address.Host))
 	add(other, OtherHost)
 	if other {

@@ -1821,6 +1821,16 @@ type Tunnel struct {
 	OldPagesOrigin string
 	Ready          int64
 	CreatedAt      int64
+	Apps           int64
+	OldAppsOrigin  string
+}
+
+type TunnelName struct {
+	Host   string
+	Tunnel int64
+	App    string
+	Record string
+	Taken  int64
 }
 
 type TunnelTry struct {

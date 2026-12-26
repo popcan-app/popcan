@@ -109,10 +109,12 @@ type Deps struct {
 	Settings Settings
 	// Runtime is nil where the server cannot run containers.
 	Runtime Runtime
-	// Panel and Pages are where the server's own two ports are.
-	Panel, Pages string
-	Now          func() time.Time
-	Log          *slog.Logger
+	// Panel, Pages and Apps are where the server's own three ports are.
+	Panel, Pages, Apps string
+	// Names answers the label of every app that has a page and may be opened, with the app behind it.
+	Names func(ctx context.Context) (map[string]string, error)
+	Now   func() time.Time
+	Log   *slog.Logger
 }
 
 type Service struct {
@@ -130,10 +132,20 @@ type Service struct {
 	problem string
 	stop    context.CancelFunc
 	stopped chan struct{}
+	names   names
+}
+
+// names is how the work on names of apps goes.
+type names struct {
+	kick    chan struct{}
+	stop    context.CancelFunc
+	problem string
+	wait    time.Duration
+	after   time.Time
 }
 
 func New(d Deps) *Service {
-	return &Service{d: d, base: apiBase, hc: newHTTP(), kick: make(chan struct{}, 1)}
+	return &Service{d: d, base: apiBase, hc: newHTTP(), kick: make(chan struct{}, 1), names: names{kick: make(chan struct{}, 1)}}
 }
 
 func (s *Service) client(token string) (client, error) {
@@ -216,14 +228,15 @@ func (c Choice) hosts(zone string) (panel, pages string, err error) {
 }
 
 func (s *Service) begin(ctx context.Context, doing string) (func(error), error) {
-	if !s.work.TryLock() {
-		return nil, ErrWorking
+	free, err := s.hold()
+	if err != nil {
+		return nil, err
 	}
 	s.set(func() { s.doing = doing })
 	return func(err error) {
 		s.keep(context.WithoutCancel(ctx), doing, err)
 		s.set(func() { s.doing = "" })
-		s.work.Unlock()
+		free()
 	}, nil
 }
 
@@ -236,13 +249,7 @@ func (s *Service) keep(ctx context.Context, doing string, err error) {
 	case err == nil:
 		err = s.d.Q.TunnelTryDrop(ctx)
 	default:
-		code := codeOther
-		for known := range problems {
-			if errors.Is(err, known) {
-				code = known.Error()
-			}
-		}
-		err = s.d.Q.TunnelTryPut(ctx, db.TunnelTryPutParams{Doing: doing, Code: code, At: s.d.Now().Unix()})
+		err = s.d.Q.TunnelTryPut(ctx, db.TunnelTryPutParams{Doing: doing, Code: codeOf(err), At: s.d.Now().Unix()})
 	}
 	if err != nil {
 		s.d.Log.Warn("tunnel: how the last try ended is not stored", "err", err)
@@ -343,11 +350,7 @@ func (s *Service) make(ctx context.Context, cf client) error {
 	if err := save(); err != nil {
 		return err
 	}
-	routes := [][2]string{{t.Panel, fence.PanelURL}}
-	if t.Pages != "" {
-		routes = append(routes, [2]string{t.Pages, fence.PagesURL})
-	}
-	if err := cf.route(ctx, t.Account, t.Tunnel, routes); err != nil {
+	if err := routes(ctx, cf, t, false); err != nil {
 		return err
 	}
 	key, err := cf.key(ctx, t.Account, t.Tunnel)
@@ -449,25 +452,22 @@ func (s *Service) takeBack(ctx context.Context, cf client) error {
 			return err
 		}
 	}
-	for host, id := range map[string]string{t.Panel: t.PanelRecord, t.Pages: t.PagesRecord} {
+	records := map[string]string{t.Panel: t.PanelRecord, t.Pages: t.PagesRecord}
+	apps, err := s.d.Q.TunnelNames(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range apps {
+		if n.Taken == 0 {
+			records[n.Host] = n.Record
+		}
+	}
+	for host, id := range records {
 		if host == "" || t.Tunnel == "" {
 			continue
 		}
-		there, err := cf.records(ctx, t.Zone, host)
-		if errors.Is(err, errGone) {
-			continue
-		}
-		if err != nil {
+		if err := cf.dropOurs(ctx, t, host, id); err != nil {
 			return err
-		}
-		for _, r := range there {
-			ours := r.ID == id || id == "" && r.Comment == t.Name
-			if !ours || r.Type != "CNAME" || !strings.EqualFold(r.Content, t.Tunnel+target) {
-				continue
-			}
-			if err := cf.dropRecord(ctx, t.Zone, r.ID); err != nil && !errors.Is(err, errGone) {
-				return err
-			}
 		}
 	}
 	if t.Tunnel != "" {
@@ -478,7 +478,32 @@ func (s *Service) takeBack(ctx context.Context, cf client) error {
 	return s.forget(ctx, t)
 }
 
+func ours(r record, t db.Tunnel, id string) bool {
+	return (r.ID == id || id == "" && r.Comment == t.Name) && r.Type == "CNAME" && strings.EqualFold(r.Content, t.Tunnel+target)
+}
+
+// dropOurs takes away the record Popcan made under a name, and no other.
+func (c client) dropOurs(ctx context.Context, t db.Tunnel, host, id string) error {
+	there, err := c.records(ctx, t.Zone, host)
+	if errors.Is(err, errGone) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, r := range there {
+		if !ours(r, t, id) {
+			continue
+		}
+		if err := c.dropRecord(ctx, t.Zone, r.ID); err != nil && !errors.Is(err, errGone) {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Service) forget(ctx context.Context, t db.Tunnel) error {
+	s.backApps(ctx, t)
 	if t.Pages != "" && s.d.Settings.Get(ctx, "server.pagesOrigin") == "https://"+t.Pages {
 		s.back(ctx, "server.pagesOrigin", "")
 	}
@@ -601,7 +626,7 @@ func (s *Service) once(ctx context.Context, key string) {
 		return
 	}
 	err := s.d.Runtime.Run(ctx, key, func(ctx context.Context, rw io.ReadWriteCloser) error {
-		return fence.Outside(ctx, rw, fence.Ends{Panel: s.d.Panel, Pages: s.d.Pages, Ready: func(n int) {
+		return fence.Outside(ctx, rw, fence.Ends{Panel: s.d.Panel, Pages: s.d.Pages, Apps: s.d.Apps, Ready: func(n int) {
 			s.set(func() {
 				if over {
 					return
@@ -643,5 +668,5 @@ func (s *Service) named(r *http.Request) bool {
 		host = h
 	}
 	t, on, err := s.row(r.Context())
-	return err == nil && on && host != "" && (strings.EqualFold(host, t.Panel) || strings.EqualFold(host, t.Pages))
+	return err == nil && on && host != "" && (strings.EqualFold(host, t.Panel) || strings.EqualFold(host, t.Pages) || s.carries(r.Context(), t, host))
 }

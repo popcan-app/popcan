@@ -11,7 +11,7 @@ import (
 func TestVisitorsLeaveRoomForTheEdge(t *testing.T) {
 	t.Parallel()
 	far := echo(t)
-	r := start(t, Ends{Panel: echo(t), Pages: echo(t), dial: func(ctx context.Context, _ string) (net.Conn, error) {
+	r := start(t, Ends{Panel: echo(t), Pages: echo(t), Apps: echo(t), dial: func(ctx context.Context, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", far)
 	}}, "http://127.0.0.1:1/ready")
 	ping := func(name string) bool {
@@ -25,7 +25,7 @@ func TestVisitorsLeaveRoomForTheEdge(t *testing.T) {
 	for range 520 {
 		dial(t, r.at[Panel])
 	}
-	for _, name := range []string{EdgeA, EdgeB, Pages} {
+	for _, name := range []string{EdgeA, EdgeB, Pages, Apps} {
 		if !ping(name) {
 			t.Errorf("%s gets no connection while visitors hold the panel's", name)
 		}

@@ -19,3 +19,21 @@ INSERT OR REPLACE INTO tunnel_try (id, doing, code, at) VALUES (1, ?, ?, ?);
 
 -- name: TunnelTryDrop :exec
 DELETE FROM tunnel_try;
+
+-- name: TunnelApps :exec
+UPDATE tunnel SET apps = ?, old_apps_origin = ? WHERE id = 1;
+
+-- name: TunnelToken :exec
+UPDATE tunnel SET token_secret = ? WHERE id = 1;
+
+-- name: TunnelNames :many
+SELECT * FROM tunnel_names ORDER BY host;
+
+-- name: TunnelNameGet :one
+SELECT * FROM tunnel_names WHERE host = ?;
+
+-- name: TunnelNamePut :exec
+INSERT OR REPLACE INTO tunnel_names (host, app, record, taken) VALUES (?, ?, ?, ?);
+
+-- name: TunnelNameDrop :exec
+DELETE FROM tunnel_names WHERE host = ?;

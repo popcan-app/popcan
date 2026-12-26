@@ -132,6 +132,6 @@ say "http://$reach:$port$link"
 case "$reach" in
 127.*)
 	say "only this machine can open it. On your computer, run this first and leave it running:"
-	say "ssh -L $port:$reach:$port${PAGES_PORT:+ -L $PAGES_PORT:$reach:$PAGES_PORT} <user>@<this machine>"
+	say "ssh -L $port:$reach:$port${PAGES_PORT:+ -L $PAGES_PORT:$reach:$PAGES_PORT}${APPS_PORT:+ -L $APPS_PORT:$reach:$APPS_PORT} <user>@<this machine>"
 	;;
 esac

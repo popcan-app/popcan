@@ -72,7 +72,9 @@ export type Activity = {
 }
 
 export type AddressCheckRequest = {
-  kind: "panel" | "pages"
+  /** The app on the server, for the kind app */
+  app?: string
+  kind: "panel" | "pages" | "app"
 }
 
 export type AddressAddressNow = {
@@ -94,6 +96,22 @@ export type AddressAddressSide = {
   check?: AddressCheckBefore
 }
 
+export type AddressAppsNow = {
+  apps: AddressOneAppAddress[]
+  /** The host name every app has its own name below */
+  below?: string
+  /** Names at Cloudflare are still being taken back */
+  leaving?: boolean
+  /** The port of the machine for the pages of apps; absent while it is closed or not known */
+  port?: number
+  /** port: the machine keeps the port for apps closed. panel: the panel has no address, so nobody can sign in. tunnel: the tunnel is not connected. The others are what Cloudflare said about names */
+  problems: ("port" | "panel" | "tunnel" | "token" | "rights" | "busy" | "unreachable" | "cloudflare" | "failed")[]
+  /** here: apps open on the computer Popcan runs on alone. none: apps with a page cannot be opened */
+  way: "cloudflare" | "own" | "here" | "none"
+  /** The domain of the tunnel at Cloudflare, when one is there that can carry apps */
+  zone?: string
+}
+
 export type AddressCheck = {
   ticket: string
   /** The WebSocket the browser opens; it sends one message there and waits for the answer */
@@ -108,6 +126,19 @@ export type AddressCheckBefore = {
   problems: ("unreachable" | "otherPort" | "otherHost" | "noTls" | "noLive" | "proxyUnset" | "proxySilent")[]
   /** The address the request came from, when a proxy there does not name its visitors to Popcan */
   proxy?: string
+}
+
+export type AddressOneAppAddress = {
+  /** Where its page opens */
+  address?: string
+  app: string
+  /** The last check of this address; absent when it was not checked since */
+  check?: AddressCheckBefore
+  /** making: its record at Cloudflare is not there yet. taken: the owner uses the name for something else. none: apps have no names */
+  state: "ready" | "making" | "taken" | "none"
+  /** The host name it would have, if the owner did not use it for something else */
+  taken?: string
+  title: string
 }
 
 export type AddressResult = {
@@ -7711,6 +7742,15 @@ export type TranscriptPart = {
   to: number
 }
 
+export type TunnelAppsAgainRequest = {
+  /** A new token when the kept one no longer works */
+  token?: string
+}
+
+export type TunnelAppsRequest = {
+  on: boolean
+}
+
 export type TunnelConnectRequest = {
   /** The name of published pages below the domain, without dots; empty for none */
   pages?: string
@@ -8414,7 +8454,12 @@ export function a11yStatus(options?: RequestOptions): Promise<A11yStatus> {
   return request<A11yStatus>("GET", `/api/v1/a11y/status`, undefined, undefined, options)
 }
 
-/** Start a check of the panel's or the pages' address from the owner's browser (owner only) */
+/** How the apps on the server are reached and what is missing (owner only) */
+export function addressApps(options?: RequestOptions): Promise<AddressAppsNow> {
+  return request<AddressAppsNow>("GET", `/api/v1/address/apps`, undefined, undefined, options)
+}
+
+/** Start a check of the panel's, the pages' or an app's address from the owner's browser (owner only) */
 export function addressCheck(body: AddressCheckRequest, options?: RequestOptions): Promise<AddressCheck> {
   return request<AddressCheck>("POST", `/api/v1/address/checks`, undefined, body, options)
 }
@@ -11507,6 +11552,16 @@ export function trafficWindowOpen(body: TrafficWindowOpenRequest, options?: Requ
 /** Open decrypt windows */
 export function trafficWindows(options?: RequestOptions): Promise<Window[]> {
   return request<Window[]>("GET", `/api/v1/traffic/windows`, undefined, undefined, options)
+}
+
+/** Give every app on the server a name of its own below the tunnel's domain, or take the names back (owner only) */
+export function tunnelApps(body: TunnelAppsRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/tunnel/apps`, undefined, body, options)
+}
+
+/** Look at the names of the apps at Cloudflare again (owner only) */
+export function tunnelAppsAgain(body: TunnelAppsAgainRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/tunnel/apps/again`, undefined, body, options)
 }
 
 /** Make a tunnel and its DNS records at Cloudflare and open Popcan under them (owner only) */

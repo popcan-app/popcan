@@ -29,11 +29,15 @@ func (a *App) wireTunnel(ctx context.Context) error {
 	if err != nil {
 		pages = ""
 	}
+	apps, err := a.Config.AppsListen()
+	if err != nil {
+		apps = ""
+	}
 	a.tunnel = tunnel.New(tunnel.Deps{
 		Q: a.Store.Q, Secrets: stash.New(a.Surfaces.Stash), Settings: a.Settings, Runtime: rt,
-		Panel: ownPort(a.Config.Listen), Pages: ownPort(pages), Now: time.Now, Log: a.Log,
+		Panel: ownPort(a.Config.Listen), Pages: ownPort(pages), Apps: ownPort(apps), Names: a.appLabels, Now: time.Now, Log: a.Log,
 	})
-	tunnel.Register(a.API, a.tunnel, a.recentOwner)
+	tunnel.Register(a.API, a.tunnel, a.recentOwner, a.serverAppsOn)
 	return nil
 }
 

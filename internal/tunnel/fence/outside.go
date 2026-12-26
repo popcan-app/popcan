@@ -26,8 +26,8 @@ var ErrRefused = errors.New("fence: this address is not allowed")
 
 // Ends is what the server gives to the helper, and nothing else.
 type Ends struct {
-	// Panel and Pages are the addresses of the server's own two ports.
-	Panel, Pages string
+	// Panel, Pages and Apps are the addresses of the server's own three ports.
+	Panel, Pages, Apps string
 	// Ready hears how many connections to Cloudflare the helper has.
 	Ready func(n int)
 
@@ -108,12 +108,7 @@ func (o *once) Close() error   { return nil }
 func (o *once) Addr() net.Addr { return o.l.LocalAddr() }
 
 func (e Ends) connect(ctx context.Context, end string) (net.Conn, error) {
-	switch end {
-	case Panel, Pages:
-		at := e.Panel
-		if end == Pages {
-			at = e.Pages
-		}
+	if at, ok := map[string]string{Panel: e.Panel, Pages: e.Pages, Apps: e.Apps}[end]; ok {
 		if at == "" {
 			return nil, ErrRefused
 		}

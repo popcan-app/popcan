@@ -6,4 +6,6 @@ How the owner's browser reaches this server from outside (DECISIONS 273): the ha
 
 `Keep` stores the result of the last check of each address; `Last` gives it only while the address is the same. `SetPlace` tells where the server itself listens and `SetBefore` the panel's earlier address while it still works; `address-get` answers all of it to the owner (DECISIONS 337).
 
+`RegisterApps` adds `address-apps`: how the apps on the server get their names, what is missing, and each app with its address and last check. `internal/app/appnames.go` answers it. The kind of a check of an app is `app:` and its id, and its port is `Apps`.
+
 A check: `Start` makes a ticket that lives a minute and names a WebSocket at `CheckPath` under the saved address. `Door` stands in front of both ports, before the check of host names, and notes what arrives with a known ticket: which port, which host name, through which proxy, and whether the browser's message came through. `Result` turns that into problems, the most important first. Requests without a known ticket go on as if there were no check. An address under `.localhost` needs no TLS. The host name in a result comes from a proxy or a visitor and is cut to printable ASCII.

@@ -81,6 +81,15 @@ func (q *Queries) AddressCheckPut(ctx context.Context, arg AddressCheckPutParams
 	return err
 }
 
+const addressChecksTidy = `-- name: AddressChecksTidy :exec
+DELETE FROM address_checks WHERE kind LIKE 'app:%' AND substr(kind, 5) NOT IN (SELECT id FROM server_apps WHERE state <> 'removed')
+`
+
+func (q *Queries) AddressChecksTidy(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, addressChecksTidy)
+	return err
+}
+
 const unfinishedChats = `-- name: UnfinishedChats :many
 SELECT id FROM agent_chats WHERE status = 'running' ORDER BY updated_at DESC, id DESC LIMIT ?
 `

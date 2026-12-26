@@ -75,7 +75,7 @@ func TestOnlyTheOwnerSeesTheTunnel(t *testing.T) {
 	t.Parallel()
 	r := setUp(t)
 	e := apitest.New(t)
-	Register(e.API, r.Service, func(context.Context) error { return nil })
+	Register(e.API, r.Service, func(context.Context) error { return nil }, func(context.Context) bool { return true })
 	e.Start()
 	e.Owner()
 	if c, b := e.Do(http.MethodGet, "/api/v1/tunnel", ""); c != http.StatusOK || !strings.Contains(b, `"state":"off"`) {

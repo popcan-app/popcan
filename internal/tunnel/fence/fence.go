@@ -15,10 +15,11 @@ import (
 	"time"
 )
 
-// The ends of the fence: the two ports of Popcan and two servers of Cloudflare's edge.
+// The ends of the fence: the three ports of Popcan and two servers of Cloudflare's edge.
 const (
 	Panel = "panel"
 	Pages = "pages"
+	Apps  = "apps"
 	EdgeA = "edge-a"
 	EdgeB = "edge-b"
 
@@ -29,10 +30,11 @@ const (
 const (
 	PanelURL = "http://127.0.0.1:8080"
 	PagesURL = "http://127.0.0.1:8081"
+	AppsURL  = "http://127.0.0.1:8082"
 	readyAt  = "127.0.0.1:7842"
 )
 
-var listens = map[string]string{Panel: "127.0.0.1:8080", Pages: "127.0.0.1:8081", api: "127.0.0.1:7843", EdgeA: "127.0.0.1:7844", EdgeB: "127.0.0.2:7844"}
+var listens = map[string]string{Panel: "127.0.0.1:8080", Pages: "127.0.0.1:8081", Apps: "127.0.0.1:8082", api: "127.0.0.1:7843", EdgeA: "127.0.0.1:7844", EdgeB: "127.0.0.2:7844"}
 
 // HelperArgs are the arguments of cloudflared inside the fence, with the file that holds the tunnel's key.
 func HelperArgs(keyFile string) []string {
@@ -44,7 +46,7 @@ func HelperArgs(keyFile string) []string {
 }
 
 // slots are the connections each end may have at once. The edge has its own, so that visitors never take them.
-var slots = map[string]int{Panel: 240, Pages: 240, EdgeA: 16, EdgeB: 16}
+var slots = map[string]int{Panel: 240, Pages: 240, Apps: 240, EdgeA: 16, EdgeB: 16}
 
 const (
 	maxStreams = 1000
@@ -53,7 +55,7 @@ const (
 	pingEvery  = 30 * time.Second
 	streamHeld = 128 << 10
 	// linkHeld has room for what every slot may hold, so that stalled streams never close the link for the others.
-	linkHeld = 72 << 20
+	linkHeld = 104 << 20
 	host     = "http://popcan"
 )
 

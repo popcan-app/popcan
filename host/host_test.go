@@ -523,7 +523,7 @@ func TestTheMachineFiles(t *testing.T) {
 	}
 	for _, want := range []string{
 		"\nmounts: []\n", "/v3.25/", "aarch64-cloudinit-r0.qcow2", "sha512:",
-		"{ guestPort: 8080, hostPort: 8080 }", "{ guestPort: 8081, hostPort: 8081 }", "{ guestPort: 20000, hostPort: 20000, proto: udp }",
+		"{ guestPort: 8080, hostPort: 8080 }", "{ guestPort: 8081, hostPort: 8081 }", "{ guestPort: 8082, hostPort: 8082 }", "{ guestPort: 20000, hostPort: 20000, proto: udp }",
 	} {
 		if !strings.Contains(lima, want) {
 			t.Errorf("lima.yaml has no %q", want)

@@ -260,10 +260,16 @@
       "Address-checkRequest": {
         "additionalProperties": false,
         "properties": {
+          "app": {
+            "description": "The app on the server, for the kind app",
+            "maxLength": 40,
+            "type": "string"
+          },
           "kind": {
             "enum": [
               "panel",
-              "pages"
+              "pages",
+              "app"
             ],
             "type": "string"
           }
@@ -325,6 +331,68 @@
         },
         "type": "object"
       },
+      "AddressAppsNow": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/AddressOneAppAddress"
+            },
+            "type": "array"
+          },
+          "below": {
+            "description": "The host name every app has its own name below",
+            "type": "string"
+          },
+          "leaving": {
+            "description": "Names at Cloudflare are still being taken back",
+            "type": "boolean"
+          },
+          "port": {
+            "description": "The port of the machine for the pages of apps; absent while it is closed or not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "problems": {
+            "description": "port: the machine keeps the port for apps closed. panel: the panel has no address, so nobody can sign in. tunnel: the tunnel is not connected. The others are what Cloudflare said about names",
+            "items": {
+              "enum": [
+                "port",
+                "panel",
+                "tunnel",
+                "token",
+                "rights",
+                "busy",
+                "unreachable",
+                "cloudflare",
+                "failed"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "way": {
+            "description": "here: apps open on the computer Popcan runs on alone. none: apps with a page cannot be opened",
+            "enum": [
+              "cloudflare",
+              "own",
+              "here",
+              "none"
+            ],
+            "type": "string"
+          },
+          "zone": {
+            "description": "The domain of the tunnel at Cloudflare, when one is there that can carry apps",
+            "type": "string"
+          }
+        },
+        "required": [
+          "way",
+          "problems",
+          "apps"
+        ],
+        "type": "object"
+      },
       "AddressCheck": {
         "additionalProperties": false,
         "properties": {
@@ -377,6 +445,45 @@
         "required": [
           "at",
           "problems"
+        ],
+        "type": "object"
+      },
+      "AddressOneAppAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where its page opens",
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "check": {
+            "$ref": "#/components/schemas/AddressCheckBefore",
+            "description": "The last check of this address; absent when it was not checked since"
+          },
+          "state": {
+            "description": "making: its record at Cloudflare is not there yet. taken: the owner uses the name for something else. none: apps have no names",
+            "enum": [
+              "ready",
+              "making",
+              "taken",
+              "none"
+            ],
+            "type": "string"
+          },
+          "taken": {
+            "description": "The host name it would have, if the owner did not use it for something else",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "title",
+          "state"
         ],
         "type": "object"
       },
@@ -28164,6 +28271,29 @@
         ],
         "type": "object"
       },
+      "Tunnel-apps-againRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "description": "A new token when the kept one no longer works",
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Tunnel-appsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
       "Tunnel-connectRequest": {
         "additionalProperties": false,
         "properties": {
@@ -31129,6 +31259,37 @@
         ]
       }
     },
+    "/api/v1/address/apps": {
+      "get": {
+        "operationId": "address-apps",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressAppsNow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How the apps on the server are reached and what is missing (owner only)",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
     "/api/v1/address/checks": {
       "post": {
         "operationId": "address-check",
@@ -31164,7 +31325,7 @@
             "description": "Error"
           }
         },
-        "summary": "Start a check of the panel's or the pages' address from the owner's browser (owner only)",
+        "summary": "Start a check of the panel's, the pages' or an app's address from the owner's browser (owner only)",
         "tags": [
           "Settings"
         ]
@@ -62180,6 +62341,74 @@
           }
         },
         "summary": "The tunnel in the owner's Cloudflare account (owner only)",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/tunnel/apps": {
+      "put": {
+        "operationId": "tunnel-apps",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tunnel-appsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give every app on the server a name of its own below the tunnel's domain, or take the names back (owner only)",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/tunnel/apps/again": {
+      "post": {
+        "operationId": "tunnel-apps-again",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tunnel-apps-againRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Look at the names of the apps at Cloudflare again (owner only)",
         "tags": [
           "Settings"
         ]

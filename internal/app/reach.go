@@ -29,6 +29,9 @@ func (a *App) pagesOrigin(ctx context.Context) string {
 
 func (a *App) wireReach() {
 	a.reach = reach.New(func(ctx context.Context, kind string) string {
+		if app, ok := strings.CutPrefix(kind, reach.OneApp); ok {
+			return a.appAddress(ctx, app)
+		}
 		if kind == reach.Pages {
 			return a.Settings.Get(ctx, "server.pagesOrigin")
 		}

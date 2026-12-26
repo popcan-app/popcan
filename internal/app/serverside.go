@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/calls"
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/people"
+	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -27,6 +28,7 @@ type serverSide struct {
 	ready  atomic.Pointer[serverapps.Service]
 	people people.Service
 	door   appdoor.Service
+	names  *appdoor.Stored
 	// ground is what the three stand on, this machine's engine when it is nil.
 	ground *serverAppGround
 	engine *appsEngine
@@ -72,6 +74,7 @@ func (a *App) wireServerSide(ctx context.Context) {
 	serverapps.Register(a.API, s.apps, a.serverAppsOn, a.recentOwner)
 	people.Register(a.API, s.people, a.serverAppsOn, a.recentOwner)
 	appdoor.Register(a.API, s.door, a.serverAppsOn)
+	reach.RegisterApps(a.API, a.serverAppsOn, a.appsNow)
 	a.API.SetMembers(s.people)
 }
 
