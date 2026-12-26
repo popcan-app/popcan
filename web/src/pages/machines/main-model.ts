@@ -16,13 +16,14 @@ import type { Phase } from "./progress"
 const DAY = 86_400
 
 const STANDS: ReadonlySet<string> = new Set(["freeze", "last", "switch", "begin"])
-const GIVEN: ReadonlySet<string> = new Set(["switch", "begin", "follow"])
+const STOPPABLE: ReadonlySet<string> = new Set(["check", "prepare", "warm"])
 
 export const mainMoves = (job: MachineMainMove | undefined): job is MachineMainMove & { status: "running" } =>
   job?.status === "running"
 
-/** Once the other server has the role nothing is undone any more. */
-export const canStopMain = (job: MachineMainMove): boolean => !job.stopping && !GIVEN.has(job.step)
+/** The server takes the order only while Popcan runs here, and a code means that the move is being undone already. */
+export const canStopMain = (job: MachineMainMove): boolean =>
+  !job.stopping && job.code === "" && STOPPABLE.has(job.step)
 
 export const workText = (step: string): string =>
   t(
@@ -45,6 +46,7 @@ const WHY: Readonly<Record<string, MessageKey>> = {
   address: "machines.main.why.address",
   away: "machines.phone.move.why.away",
   busy: "machines.main.why.busy",
+  data: "machines.main.why.data",
   differs: "machines.phone.move.why.differs",
   disk: "machines.phone.move.why.disk",
   "disk-full": "machines.phone.move.why.disk",
@@ -54,6 +56,7 @@ const WHY: Readonly<Record<string, MessageKey>> = {
   line: "machines.phone.move.why.line",
   "not-built": "machines.phone.move.why.notBuilt",
   root: "machines.main.why.root",
+  state: "machines.main.why.state",
   stopped: "machines.phone.move.why.stopped",
 }
 
@@ -126,7 +129,7 @@ export function addressAfter(
 type Thing = MachineMainChange["thing"]
 
 /** These hang on the place of the server, all others on its name. */
-const PLACE: ReadonlySet<Thing> = new Set<Thing>(["calls", "backups"])
+const PLACE: ReadonlySet<Thing> = new Set<Thing>(["calls", "backups", "agents"])
 
 /** What the owner has to do after a move, in the order of the server. */
 export const toDo = (changes: readonly MachineMainChange[], same: boolean): Thing[] =>

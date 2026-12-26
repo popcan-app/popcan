@@ -11,10 +11,11 @@ import {
   toDo,
 } from "./main-model"
 
-test("a move can be stopped until the other server has the role", () => {
+test("a move can be stopped as long as the server takes the order", () => {
   const can = mainJob().steps.filter((step) => canStopMain({ ...mainJob(), step: step as "warm" }))
-  expect(can).toEqual(["check", "prepare", "warm", "freeze", "last"])
+  expect(can).toEqual(["check", "prepare", "warm"])
   expect(canStopMain(mainJob({ stopping: true }))).toBe(false)
+  expect(canStopMain(mainJob({ code: "disk" }))).toBe(false)
 })
 
 test("every step of the server belongs to one phase", () => {
@@ -25,6 +26,7 @@ test("what hangs on the name is left to do only when the name changes", () => {
   const { changes } = mainState()
   expect(toDo(changes, false)).toEqual(["address", "passkeys", "calls", "backups"])
   expect(toDo(changes, true)).toEqual(["calls", "backups"])
+  expect(toDo([{ thing: "agents", fate: "again" }], true)).toEqual(["agents"])
 })
 
 test("the address afterwards is said as far as it is known", () => {
@@ -77,7 +79,20 @@ test("a move that did not end where it should is said for a day", () => {
 
 test("every reason for a move that ended is said in words of its own", () => {
   const other = mainWhy("something-new")
-  const codes = ["address", "away", "busy", "differs", "disk", "image", "interrupted", "late", "root", "stopped"]
+  const codes = [
+    "address",
+    "away",
+    "busy",
+    "data",
+    "differs",
+    "disk",
+    "image",
+    "interrupted",
+    "late",
+    "root",
+    "state",
+    "stopped",
+  ]
   for (const code of codes) expect(mainWhy(code)).not.toBe(other)
   expect(mainWhy("constructor")).toBe(other)
 })

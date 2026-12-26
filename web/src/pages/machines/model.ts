@@ -185,6 +185,8 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   taken: "machines.error.taken",
   "main-moves": "machines.error.moves",
   taking: "machines.error.taking",
+  later: "machines.error.later",
+  store: "machines.error.store",
   word: "machines.error.word",
 }
 

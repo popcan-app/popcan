@@ -3,18 +3,22 @@ import { useState } from "react"
 import {
   mainTaking,
   mainTakingAnswer,
+  mainTakingApp,
   mainTakingLeave,
   mainTakingStart,
   type MachineMainFinding,
   type MachineMainFound,
+  type MachineMainFoundApp,
   type MachineMainTaking,
 } from "../../api/api.gen"
+import { codeOf } from "../../api/problem"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
 import { navigate } from "../../lib/router"
 import { useQuery, type Query } from "../../lib/use-query"
 import { Command } from "../backups/bits"
+import { wishText } from "../server-apps/model"
 import type { BodyProps } from "../settings/body"
 import { Act, Ask, Group, OpenRow, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
@@ -78,6 +82,20 @@ function Found({ m, asks }: { m: MachineMainFound; asks: boolean }) {
   )
 }
 
+function May({ app }: { app: MachineMainFoundApp }) {
+  return (
+    <span className="grid gap-2">
+      <span className="[overflow-wrap:anywhere]">{t("machines.take.may.from", { images: listed(app.images) })}</span>
+      <span>{t(app.wishes.length > 0 ? "machines.take.may.text" : "machines.take.may.none")}</span>
+      {app.wishes.map((w) => (
+        <span key={`${w.code}:${w.service}:${w.subject}`} className="[overflow-wrap:anywhere]">
+          {wishText(w)}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function Finding({
   f,
   place,
@@ -90,15 +108,30 @@ function Finding({
   reload: () => void
 }) {
   const [busy, setBusy] = useState<boolean>()
+  const [app, setApp] = useState<MachineMainFoundApp>()
+  const [noStore, setNoStore] = useState(false)
   const fate = f.fate as Exclude<MachineMainFinding["fate"], "known">
   const name = findingName(f)
   const words = { yes: t(`machines.take.yes.${fate}`), no: t(`machines.take.no.${fate}`) }
   const answer = (take: boolean) => {
     setBusy(take)
+    setNoStore(false)
     void attempt(() =>
-      said(() => mainTakingAnswer({ machine: f.machine, kind: f.kind, id: f.id, take })).finally(reload),
+      said(() =>
+        mainTakingAnswer({ machine: f.machine, kind: f.kind, id: f.id, take }).catch((e: unknown) => {
+          setNoStore(codeOf(e) === "store")
+          throw e
+        }),
+      ).finally(reload),
     ).then(() => setBusy(undefined))
   }
+  const look = () => {
+    setBusy(true)
+    void attempt(() => said(() => mainTakingApp({ machine: f.machine, app: f.id })).then(setApp)).then(() =>
+      setBusy(undefined),
+    )
+  }
+  const asks = f.kind === "app" && (fate === "unknown" || fate === "newer")
   const what = t(`machines.take.fate.${fate}`)
   return (
     <Row
@@ -108,11 +141,16 @@ function Finding({
     >
       {!f.answer && can ? (
         <span className="flex flex-wrap items-center gap-2">
+          {noStore && (
+            <Act variant="quiet" onClick={() => navigate("/backups")}>
+              {t("machines.take.store")}
+            </Act>
+          )}
           <Act
             aria-label={t("machines.take.answerFor", { answer: words.yes, name })}
             loading={busy === true}
             disabled={busy === false}
-            onClick={() => answer(true)}
+            onClick={() => (asks ? look() : answer(true))}
           >
             {words.yes}
           </Act>
@@ -125,6 +163,15 @@ function Finding({
           >
             {words.no}
           </Act>
+          <Ask
+            open={app !== undefined}
+            onClose={() => setApp(undefined)}
+            title={t("machines.take.may.title", { name: app?.title || name })}
+            description={app && <May app={app} />}
+            confirm={words.yes}
+            tone="primary"
+            onConfirm={() => answer(true)}
+          />
         </span>
       ) : undefined}
     </Row>
@@ -139,7 +186,13 @@ function Start({ others, reload }: { others: readonly string[]; reload: () => vo
     setBusy(true)
     void attempt(() => said(what).finally(reload)).then(() => setBusy(false))
   }
-  const take = () => run(() => mainTakingStart({ off }))
+  const take = (again: boolean) =>
+    run(() =>
+      mainTakingStart({ off, again }).catch((e: unknown) => {
+        if (codeOf(e) !== "later" || again) throw e
+        setAsked("again")
+      }),
+    )
   return (
     <section className="grid min-w-0 gap-4">
       <label className="flex min-h-11 min-w-0 items-start gap-3 py-1.5 text-sm">
@@ -154,7 +207,7 @@ function Start({ others, reload }: { others: readonly string[]; reload: () => vo
           variant="neutral"
           disabled={!off}
           loading={busy}
-          onClick={() => (others.length > 0 ? setAsked("again") : take())}
+          onClick={() => (others.length > 0 ? setAsked("again") : take(false))}
         >
           {t("machines.take.do")}
         </Act>
@@ -163,13 +216,13 @@ function Start({ others, reload }: { others: readonly string[]; reload: () => vo
         </Act>
       </div>
       <Ask
-        open={asked === "again"}
+        open={asked === "again" && others.length > 0}
         onClose={() => setAsked(undefined)}
         title={t("machines.take.again.title")}
         description={t("machines.take.again.text", { names: listed(others) })}
         confirm={t("machines.take.again.confirm")}
         tone="danger"
-        onConfirm={take}
+        onConfirm={() => take(true)}
       />
       <Ask
         open={asked === "without"}

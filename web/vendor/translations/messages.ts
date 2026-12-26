@@ -3876,6 +3876,7 @@ export type MessageKey =
   | "machines.error.fit"
   | "machines.error.full"
   | "machines.error.kept"
+  | "machines.error.later"
   | "machines.error.main"
   | "machines.error.moves"
   | "machines.error.moving"
@@ -3885,6 +3886,7 @@ export type MessageKey =
   | "machines.error.outdated"
   | "machines.error.phone"
   | "machines.error.state"
+  | "machines.error.store"
   | "machines.error.taken"
   | "machines.error.taking"
   | "machines.error.used"
@@ -4006,6 +4008,8 @@ export type MessageKey =
   | "machines.main.title"
   | "machines.main.todo.address.label"
   | "machines.main.todo.address.text"
+  | "machines.main.todo.agents.label"
+  | "machines.main.todo.agents.text"
   | "machines.main.todo.backups.label"
   | "machines.main.todo.backups.text"
   | "machines.main.todo.calls.label"
@@ -4029,8 +4033,10 @@ export type MessageKey =
   | "machines.main.todo.title"
   | "machines.main.why.address"
   | "machines.main.why.busy"
+  | "machines.main.why.data"
   | "machines.main.why.image"
   | "machines.main.why.root"
+  | "machines.main.why.state"
   | "machines.main.working"
   | "machines.main.workingNew"
   | "machines.main.workingOff"
@@ -4322,6 +4328,10 @@ export type MessageKey =
   | "machines.take.heard.title"
   | "machines.take.left.text"
   | "machines.take.left.title"
+  | "machines.take.may.from"
+  | "machines.take.may.none"
+  | "machines.take.may.text"
+  | "machines.take.may.title"
   | "machines.take.no.elsewhere"
   | "machines.take.no.missing"
   | "machines.take.no.newer"
@@ -4338,6 +4348,7 @@ export type MessageKey =
   | "machines.take.state.here"
   | "machines.take.state.refuses"
   | "machines.take.state.taken"
+  | "machines.take.store"
   | "machines.take.taken.text"
   | "machines.take.taken.title"
   | "machines.take.takes.text"
@@ -11380,6 +11391,8 @@ export interface MessageArgs {
   "machines.take.answerFor": { answer: string | number; name: string | number }
   "machines.take.ask.text": { when: string | number }
   "machines.take.command.title": { count: number }
+  "machines.take.may.from": { images: string | number }
+  "machines.take.may.title": { name: string | number }
   "machines.take.place": { name: string | number; what: string | number }
   "machines.take.same": { count: number }
   "machines.way.last": { when: string | number }

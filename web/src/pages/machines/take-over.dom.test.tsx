@@ -4,7 +4,7 @@ import { t } from "../../i18n"
 import { click, until } from "../../testing/dom"
 import { main } from "../../testing/machines"
 import { taking } from "../../testing/main-move"
-import { control, openPage, says, there } from "../../testing/settings-page"
+import { control, openPage, Refusal, says, there } from "../../testing/settings-page"
 import { Servers, TakeOver } from "."
 
 let page: ReturnType<typeof openPage> | undefined
@@ -48,7 +48,7 @@ test("servers are taken over only after the owner said that the old one is off",
   await until(() => !disabled(t("machines.take.do")), "the button")
   await click(control(t("machines.take.do"))!)
   await says(t("machines.take.takes.title"))
-  expect(page.asked).toEqual([{ method: "POST", path: API, body: { off: true } }])
+  expect(page.asked).toEqual([{ method: "POST", path: API, body: { off: true, again: false } }])
   expect(document.querySelector('a[href="/settings/servers/lost/m_parents"]')).not.toBeNull()
   expect(document.querySelector("[role=checkbox]")).toBeNull()
 })
@@ -93,6 +93,59 @@ test("an old backup does not take servers from the Popcan that took over since w
   expect(page.asked).toEqual([])
   await click(control(t("machines.take.again.confirm"), box)!)
   await until(() => page!.asked.length === 1, "the order")
+  expect(page.asked[0]!.body).toEqual({ off: true, again: true })
+})
+
+test("the server's word that a later Popcan took over leads to the second question", async () => {
+  let now = taking()
+  page = openPage(TakeOver, {
+    [`GET ${API}`]: () => now,
+    [`POST ${API}`]: (body: { again: boolean }) => {
+      if (body.again) return taking({ state: "takes" })
+      now = taking({ machines: [{ machine: "m_attic", name: "Attic", state: "refuses", code: "term" }] })
+      return new Refusal(409, { code: "later", detail: "raw" })
+    },
+  })
+  await there(t("machines.take.do"))
+  await click(document.querySelector("[role=checkbox]")!)
+  await until(() => !disabled(t("machines.take.do")), "the button")
+  await click(control(t("machines.take.do"))!)
+  const box = await until(() => document.querySelector("[role=alertdialog]"), "the question")
+  await click(control(t("machines.take.again.confirm"), box)!)
+  await until(() => page!.asked.length === 2, "the second order")
+  expect(page.asked.map((a) => a.body)).toEqual([
+    { off: true, again: false },
+    { off: true, again: true },
+  ])
+})
+
+test("what an unknown app may do is shown before it is kept, and one without a copy leads to the backups", async () => {
+  const films = thing({ id: "a2", title: "Films", fate: "missing" })
+  let things = [thing({ fate: "unknown" }), films]
+  page = openPage(TakeOver, {
+    [`GET ${API}`]: () => taking({ state: "taken", things }),
+    [`GET ${API}/apps/m_attic/a1`]: {
+      title: "Notes",
+      images: ["docker.io/example/notes:1"],
+      wishes: [{ code: "outside", service: "", subject: "", write: false }],
+    },
+    [`POST ${API}/things`]: (body: { id: string }) => {
+      if (body.id === "a2") return new Refusal(409, { code: "store", detail: "raw" })
+      things = [thing({ fate: "unknown", answer: "take" }), films]
+      return taking({ state: "taken", things })
+    },
+  })
+  await click(await there("Keep it: Notes"))
+  const box = await until(() => document.querySelector("[role=alertdialog]"), "the question")
+  expect(box.textContent).toContain("docker.io/example/notes:1")
+  expect(box.textContent).toContain(t("serverapps.wish.outside"))
+  expect(page.asked).toEqual([])
+  await click(control(t("machines.take.yes.unknown"), box)!)
+  await until(() => !control("Keep it: Notes"), "the answer")
+  await click(await there("Bring it back: Films"))
+  await there(t("machines.take.store"))
+  expect(page.asked).toHaveLength(2)
+  expect(text()).not.toContain("raw")
 })
 
 test("what the backup does not know is answered one by one, and what it knows is only counted", async () => {
