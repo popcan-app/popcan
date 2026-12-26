@@ -96,6 +96,39 @@ RUN install -D -m 0644 openvpn-${OPENVPN_VERSION}/COPYING /out/licenses/openvpn/
  && install -D -m 0644 libcap-ng-${CAPNG_VERSION}/COPYING.LIB /out/licenses/libcap-ng/COPYING.LIB \
  && mkdir -p /out/sources && cp openvpn-${OPENVPN_VERSION}.tar.gz lzo-${LZO_VERSION}.tar.gz lz4-${LZ4_VERSION}.tar.gz libcap-ng-${CAPNG_VERSION}.tar.gz /out/sources/
 
+FROM ${ALPINE_IMAGE} AS rsync
+ARG RSYNC_VERSION=3.5.2
+ARG RSYNC_SHA256=a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8
+ARG ACL_VERSION=2.4.0
+ARG ACL_SHA256=73c853c3d44e1f693e5a96a986f1bd19d3d0dac2c7d453e796177774bc4e5f6a
+ARG ATTR_VERSION=2.6.0
+ARG ATTR_SHA256=d42fa374513180bb48cb11a46696f488240e5124ff1e6ad88b0abff706985612
+WORKDIR /src
+RUN apk add --no-cache build-base linux-headers gawk
+COPY --from=openvpn /opt/deps/include/lz4*.h /opt/deps/include/
+COPY --from=openvpn /opt/deps/lib/liblz4.a /opt/deps/lib/
+RUN wget -q https://download.samba.org/pub/rsync/src/rsync-${RSYNC_VERSION}.tar.gz \
+      https://download.savannah.nongnu.org/releases/acl/acl-${ACL_VERSION}.tar.gz \
+      https://download.savannah.nongnu.org/releases/attr/attr-${ATTR_VERSION}.tar.gz \
+ && printf '%s  %s\n' "${RSYNC_SHA256}" rsync-${RSYNC_VERSION}.tar.gz "${ACL_SHA256}" acl-${ACL_VERSION}.tar.gz \
+      "${ATTR_SHA256}" attr-${ATTR_VERSION}.tar.gz | sha256sum -c \
+ && for f in *.tar.gz; do tar xzf "$f"; done
+RUN cd attr-${ATTR_VERSION} && ./configure --prefix=/opt/deps --enable-static --disable-shared --disable-nls && make -j"$(nproc)" && make install
+RUN cd acl-${ACL_VERSION} && ./configure --prefix=/opt/deps --enable-static --disable-shared --disable-nls \
+      CPPFLAGS=-I/opt/deps/include LDFLAGS=-L/opt/deps/lib && make -j"$(nproc)" && make install
+RUN cd rsync-${RSYNC_VERSION} \
+ && ./configure --enable-acl-support --enable-xattr-support --enable-lz4 --disable-zstd --disable-xxhash --disable-openssl --disable-md2man \
+      --disable-locale --disable-iconv --disable-idn --with-included-popt --with-included-zlib \
+      CPPFLAGS=-I/opt/deps/include LDFLAGS="-static -L/opt/deps/lib" \
+ && make -j"$(nproc)" rsync && install -D -m 0755 rsync /out/rsync && strip /out/rsync \
+ && /out/rsync --version | grep -q "^rsync  version ${RSYNC_VERSION} " \
+ && ! readelf -l /out/rsync | grep -q INTERP
+RUN install -D -m 0644 rsync-${RSYNC_VERSION}/COPYING /out/licenses/rsync/COPYING \
+ && install -D -m 0644 rsync-${RSYNC_VERSION}/popt/COPYING /out/licenses/popt/COPYING \
+ && install -D -m 0644 acl-${ACL_VERSION}/doc/COPYING.LGPL /out/licenses/acl/COPYING.LGPL \
+ && install -D -m 0644 attr-${ATTR_VERSION}/doc/COPYING.LGPL /out/licenses/attr/COPYING.LGPL \
+ && mkdir -p /out/sources && cp rsync-${RSYNC_VERSION}.tar.gz acl-${ACL_VERSION}.tar.gz attr-${ATTR_VERSION}.tar.gz /out/sources/
+
 FROM --platform=$BUILDPLATFORM ${ALPINE_IMAGE} AS restic
 ARG TARGETARCH
 ARG RESTIC_VERSION=0.20.0
@@ -145,6 +178,9 @@ COPY --from=go /out/licenses/go /usr/share/doc/popcan/licenses/go
 COPY --from=openvpn /out/openvpn /usr/local/sbin/openvpn
 COPY --from=openvpn /out/licenses /usr/share/doc/popcan/licenses/openvpn
 COPY --from=openvpn /out/sources /usr/share/doc/popcan/sources
+COPY --from=rsync /out/rsync /usr/local/bin/rsync
+COPY --from=rsync /out/licenses /usr/share/doc/popcan/licenses/rsync
+COPY --from=rsync /out/sources /usr/share/doc/popcan/sources
 COPY --from=restic /out/restic /usr/local/bin/restic
 COPY --from=restic-licenses /out /usr/share/doc/popcan/licenses/restic
 COPY --from=web /src/internal/webui/static/.vite/licenses.md /usr/share/doc/popcan/licenses/web.md

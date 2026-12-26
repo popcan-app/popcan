@@ -39,6 +39,7 @@ link="$(docker logs "$name" 2>&1 | grep -Eo '/setup#[A-Za-z0-9_-]+' | tail -n1)"
 [ -n "$link" ] || fail "no setup link in the log"
 docker exec "$name" popcan doctor || true
 docker exec "$name" restic version | grep -q '^restic 0\.20\.0 ' || fail "restic does not run or is another version"
+docker exec "$name" rsync --version | grep -q '^rsync  version 3\.5\.2 ' || fail "rsync does not run or is another version"
 
 jq -n --arg t "${link#*#}" '{token: $t, name: "Smoke Owner", password: "smoke-password-0123456789"}' |
 	curl -fsS -H 'Content-Type: application/json' -d @- "$url/api/v1/session/setup" -o /dev/null || fail "owner setup failed"
@@ -51,10 +52,10 @@ jq -e '.hasOwner == true' "$work/session.json" >/dev/null || fail "the owner did
 
 docker cp "$name:/usr/share/doc/popcan" "$work/doc"
 doc="$work/doc"
-for f in LICENSE NOTICE THIRD-PARTY-go THIRD-PARTY-web licenses/go/LICENSE licenses/web.md licenses/openvpn/openvpn/COPYING licenses/restic/LICENSE LICENSES/Apache-2.0.txt LICENSES/MIT-musl.txt LICENSES/OFL-1.1.txt; do
+for f in LICENSE NOTICE THIRD-PARTY-go THIRD-PARTY-web licenses/go/LICENSE licenses/web.md licenses/openvpn/openvpn/COPYING licenses/restic/LICENSE licenses/rsync/rsync/COPYING LICENSES/Apache-2.0.txt LICENSES/MIT-musl.txt LICENSES/OFL-1.1.txt; do
 	[ -s "$doc/$f" ] || fail "missing $f"
 done
-for a in openvpn lzo lz4 libcap-ng; do
+for a in openvpn lzo lz4 libcap-ng rsync acl attr; do
 	ls "$doc"/sources/"$a"-*.tar.gz >/dev/null 2>&1 || fail "no $a source archive"
 done
 go_dirs=0

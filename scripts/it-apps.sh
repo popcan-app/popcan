@@ -23,6 +23,7 @@ trap end EXIT
 
 CGO_ENABLED=0 "${GO:-go}" build -o "$work/" ./cmd/popcan ./cmd/popcan-pipe
 CGO_ENABLED=0 "${GO:-go}" test -c -o "$work/folders.test" ./internal/serverapps/folders
+CGO_ENABLED=0 "${GO:-go}" test -c -o "$work/carry.test" ./internal/serverapps/carry
 CGO_ENABLED=0 "${GO:-go}" test -tags it -c -o "$work/apps.test" ./internal/serverapps/run/podman
 cp -R host/root "$work/root"
 grep -v '^linux-' host/packages >"$work/packages"
@@ -46,6 +47,7 @@ podman build -q -t localhost/popcan-apps-it -f /it/own /it
 podman save -q --format oci-archive -o /tmp/image.tar localhost/popcan-apps-it
 image="$(podman image inspect -f '{{.Id}}' localhost/popcan-apps-it)"
 /it/folders.test -test.v
+/it/carry.test -test.v -test.timeout 5m
 POPCAN_IT_APPS_IMAGE="/tmp/image.tar $image" /it/apps.test -test.v -test.timeout 20m -test.run "$1" || {
 	tail -50 /tmp/engine.log
 	exit 1
@@ -55,10 +57,10 @@ chmod 0755 "$work/inside"
 cat >"$work/Containerfile" <<'BOX'
 FROM docker.io/library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 COPY packages /it/packages
-RUN xargs apk add --no-cache </it/packages
+RUN xargs apk add --no-cache rsync </it/packages
 COPY root /
 RUN echo DATA=/var/lib/popcan >/etc/conf.d/popcan
-COPY own popcan popcan-pipe folders.test apps.test inside /it/
+COPY own popcan popcan-pipe folders.test carry.test apps.test inside /it/
 BOX
 
 # The profiles of the host's AppArmor go by the path of a program and would hold those in the container too. Under a

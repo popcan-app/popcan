@@ -142,6 +142,16 @@ github.com/hashicorp/golang-lru/v2, is under the MPL-2.0; its unmodified source
 is available from https://github.com/hashicorp/golang-lru at the version that
 folder names.
 
+The image also ships rsync (https://rsync.samba.org, GPL-3.0 with exceptions for
+OpenSSL and xxHash, Copyright (C) 1996-2026 Andrew Tridgell, Wayne Davison and
+others) as /usr/local/bin/rsync, unmodified, a separate program Popcan runs to copy
+folders between machines and never links. It is linked statically with popt (MIT)
+and zlib, both from its own source, the LZ4 library (BSD-2-Clause), libacl and
+libattr (LGPL-2.1) and musl libc (MIT). Its licence texts are in the image under
+/usr/share/doc/popcan/licenses/rsync, that of LZ4 beside OpenVPN's, and the exact
+source archives it was built from, with images/popcan/Dockerfile as the build
+script, under /usr/share/doc/popcan/sources.
+
 The popcan binary links the Go modules listed with their licences in
 cmd/popcan/THIRD-PARTY, and the web panel embedded in it bundles the npm
 packages listed in web/THIRD-PARTY, among them the Geist and Geist Mono fonts

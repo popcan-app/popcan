@@ -46,6 +46,10 @@ Usage:
                          carry restic's SFTP over SSH (inside the same container)
   popcan sidecar folders JOB
                          work on the folders of server apps (inside their engine)
+  popcan sidecar carry give|take
+                         one side of a copy between machines (in its container)
+  popcan sidecar carry compare [-contents] DIR DIR
+                         say what differs between two folders
   popcan helper          serve the main machine of a Popcan elsewhere
   popcan helper join ADDRESS CODE
                          make this machine one of the Popcan at ADDRESS
@@ -191,6 +195,9 @@ func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, lo
 			return err
 		}
 		return json.NewEncoder(stdout).Encode(folders.Run(j))
+	}
+	if len(args) > 1 && args[0] == "carry" {
+		return runCarry(ctx, args[1:], stdout, stderr, log)
 	}
 	cfg, err := sidecar.ParseFlags(args, stderr)
 	if err != nil {
