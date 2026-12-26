@@ -28,6 +28,12 @@ func noRoom(err error) bool {
 		errors.As(err, &full) && full.Code()&0xff == sqlite3.SQLITE_FULL
 }
 
+// erased says that the backup or the place some work was about went meanwhile, as "Erase everything" takes them.
+func erased(err error) bool {
+	e, ok := errors.AsType[*sqlite.Error](err)
+	return ok && e.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
+}
+
 func (s *Service) freeBytes() int64 {
 	if s.free == nil {
 		return 0

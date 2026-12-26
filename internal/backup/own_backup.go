@@ -67,7 +67,7 @@ func (p *Popcan) createNow(ctx context.Context, trigger string) (OwnBackup, erro
 	if err != nil {
 		return OwnBackup{}, err
 	}
-	if err := p.make(ctx, id, trigger, false); err != nil {
+	if err := p.make(ctx, id, trigger, false); err != nil && !erased(err) {
 		p.o.Log.WarnContext(ctx, "a backup failed", "backup", id, "err", err)
 	}
 	return p.Get(context.WithoutCancel(ctx), id)
@@ -109,7 +109,11 @@ func (p *Popcan) failed(ctx context.Context, id, trigger string, err error) {
 	if cut {
 		why = TroubleInterrupted
 	}
-	if _, err := p.q.BackupItemEnd(ctx, db.BackupItemEndParams{Status: itemFailed, FinishedAt: p.s.now().UnixMilli(), Error: string(why), ID: id}); err != nil {
+	n, ended := p.q.BackupItemEnd(ctx, db.BackupItemEndParams{Status: itemFailed, FinishedAt: p.s.now().UnixMilli(), Error: string(why), ID: id})
+	if ended == nil && n == 0 && erased(err) {
+		return
+	}
+	if err := ended; err != nil {
 		p.o.Log.WarnContext(ctx, "a failed backup is not in the list", "backup", id, "err", err)
 	}
 	if why == TroubleInterrupted {

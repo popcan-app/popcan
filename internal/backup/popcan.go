@@ -398,6 +398,9 @@ func (p *Popcan) next(ctx context.Context, place string, done map[string]bool) (
 		if errors.Is(err, errLater) {
 			continue
 		}
+		if erased(err) {
+			err = nil
+		}
 		p.rested(x.key, err)
 		if err != nil {
 			p.o.Log.WarnContext(ctx, "work on the backups was not done and is tried again later", "work", x.key, "err", err)

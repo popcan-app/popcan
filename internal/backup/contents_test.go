@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 type packed struct {
@@ -174,6 +175,25 @@ func TestAFailingSourceFailsTheBackup(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(data, "backups", "stage", "*")); len(left) != 0 {
 		t.Fatalf("left behind: %v", left)
+	}
+}
+
+func TestABackupThatWasErasedMeanwhileIsNoFailure(t *testing.T) {
+	t.Parallel()
+	svc, _, _, _ := setup(t)
+	told := 0
+	own := svc.Own(Options{Failed: func(context.Context, string, string) { told++ }})
+	err := own.q.BackupSpotPut(t.Context(), db.BackupSpotPutParams{BackupID: "bk_gone", AreaID: "ar_gone", State: spotWaiting})
+	if !erased(err) || erased(errors.New("disk")) || erased(nil) {
+		t.Fatal(err)
+	}
+	own.failed(t.Context(), "bk_gone", triggerSchedule, err)
+	if told != 0 {
+		t.Error("the owner hears of a backup that is not there")
+	}
+	own.failed(t.Context(), "bk_gone", triggerSchedule, errors.New("disk"))
+	if told != 1 {
+		t.Error("another failure is not told")
 	}
 }
 
