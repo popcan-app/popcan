@@ -28,7 +28,7 @@ Sending limits (`sendgate.go`, DECISIONS 148): `sendGate` is the `sendlimits.Gat
 
 The tunnel (`tunnel.go`, DECISIONS 296): `wireTunnel` gives `internal/tunnel` the engine, the Stash and the server's own three ports on the loopback, so what comes through counts as from a proxy on this host. Its loop starts in `Serve`, and `HTTPS` stands in front of all three. `RunNames` keeps the names of server apps at Cloudflare from `appLabels` (`appnames.go`), which also answers how those apps are reached.
 
-Server apps (`door.go`, DECISIONS 383): `newDoor` makes the port for their pages from the pipe to them and the database, `serveServerSide` keeps it open while `serverapps.enabled` is on. `wireServerSide` joins it with the service of the apps and the people; `appsEngine` is the engine for apps on this machine, which it asks root for through `<data>/host` while the part is on. Apps have names below `server.appsOrigin`, else below `apps.localhost` where the panel opens at `localhost`. A name of an app never leads to the panel.
+Server apps (`door.go`, DECISIONS 383): `newDoor` makes the port for their pages from the pipe to them and the database, `serveServerSide` keeps it open while `serverapps.enabled` is on. `wireServerSide` joins it with the service of the apps and the people; `appsEngine` is the engine for apps on this machine, which it asks root for through `<data>/host` while the part is on. For the first minute after that, or after the start of the server, a job that finds no engine waits for it instead of calling the machine away; what the panel asks never waits. Apps have names below `server.appsOrigin`, else below `apps.localhost` where the panel opens at `localhost`. A name of an app never leads to the panel.
 
 ## Sign-ins
 

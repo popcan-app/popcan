@@ -18,7 +18,8 @@ const (
 	DefaultData   = "/var/lib/popcan"
 	DefaultListen = ":8080"
 
-	// AddressFile holds the address and port the panel has in the home network. popcan-server writes it on the machine.
+	// AddressFile holds the address and port the panel has in the home network. popcan-server writes it on the machine,
+	// and popcan-addresses mends it when the router gave another one.
 	AddressFile = "/etc/conf.d/popcan.address"
 	// AddressesFile holds the addresses the machine has itself, one in a line. popcan-addresses writes it.
 	AddressesFile = "/etc/conf.d/popcan.addresses"
