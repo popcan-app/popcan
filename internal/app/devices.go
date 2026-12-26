@@ -42,13 +42,13 @@ func (a *App) wireDevices(ctx context.Context) error {
 		fp.SetCA(a.deviceCA)
 		p, a.fakePhone = fp, fp
 	default:
-		engine := a.engineConfig()
+		engine, dir := a.engineConfig(), phoneDir(a.Config)
 		dp := docker.New(func(ctx context.Context) docker.Config {
 			c := a.phoneNetworks(ctx, engine(ctx))
 			c.Image = a.Settings.Get(ctx, "devices.image")
 			c.SidecarImage = a.Settings.Get(ctx, "devices.sidecarImage")
 			c.CA = a.deviceCA
-			c.Dir = phoneDir(a.Config)
+			c.Dir = dir
 			return c
 		}, now)
 		p, a.images, a.own = dp, dp, dp
