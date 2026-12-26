@@ -252,6 +252,7 @@ export function testRuleNumber(r: TestResult): number | null {
 export function testNote(r: TestResult): string | undefined {
   if (r.reason === "exit-missing") return t("internetp.route.test.missing")
   if (r.reason === "uid-unknown") return t("internetp.route.test.uid")
+  if (r.reason === "strictest-app" || r.reason === "several-exits") return t("internetp.route.test.strictest")
   if (r.source === "app") return t("internetp.route.test.appChoice")
   return undefined
 }

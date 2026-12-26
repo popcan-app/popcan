@@ -259,6 +259,10 @@ const errorKeys: Record<string, MessageKey> = {
   "sidecar-stale": "internetp.applyError.sidecar",
   internal: "internetp.applyError.internal",
   "net.apps.set:partial": "internetp.applyError.partial",
+  "net.state:rules": "internetp.applyError.notFollowed",
+  "net.state:apps": "internetp.applyError.notFollowed",
+  "net.state:default": "internetp.applyError.notFollowed",
+  "net.state:newApps": "internetp.applyError.notFollowed",
   "listener:tcp": "internetp.applyError.listenerTcp",
   "listener:dns": "internetp.applyError.listenerDns",
   "listener:dns-route": "internetp.applyError.listenerDnsRoute",
@@ -269,6 +273,56 @@ export function applyErrorText(code: string): string {
   if (!code) return ""
   const key = errorKeys[code]
   return key ? t(key) : t("internetp.applyError.device", { code })
+}
+
+export interface DownloadsText {
+  title: string
+  why: string
+  shared?: string
+  fix: string
+}
+
+const DOWNLOADS = "com.android.providers.downloads"
+
+export function downloadsText(d: ApplyStatus["downloads"], app: (target: string) => string): DownloadsText | undefined {
+  if (!d) return undefined
+  const title = d.state === "waiting" ? t("internetp.downloads.waitTitle") : t("internetp.downloads.refusedTitle")
+  const shared = t("internetp.downloads.shared")
+  const apps = d.apps.map(app).join(", ")
+  switch (d.why) {
+    case "apps":
+      return {
+        title,
+        shared,
+        why: t("internetp.downloads.why.apps", { apps }),
+        fix: t("internetp.downloads.fix.apps", { package: DOWNLOADS }),
+      }
+    case "missing":
+      return {
+        title,
+        shared,
+        why: t("internetp.downloads.why.missing", { apps }),
+        fix: t("internetp.downloads.fix.missing"),
+      }
+    case "mixed":
+      return {
+        title,
+        shared,
+        why: t("internetp.downloads.why.mixed", { apps }),
+        fix: t("internetp.downloads.fix.mixed"),
+      }
+    case "blocked":
+      return apps
+        ? {
+            title,
+            shared,
+            why: t("internetp.downloads.why.blocked", { apps }),
+            fix: t("internetp.downloads.fix.blocked"),
+          }
+        : { title, why: t("internetp.downloads.why.all"), fix: t("internetp.downloads.fix.all") }
+    default:
+      return { title, why: t("internetp.downloads.why.unknown"), fix: t("internetp.downloads.fix.unknown") }
+  }
 }
 
 export function appTrafficNote(

@@ -119,7 +119,7 @@ indexes.
   own exit counts as the rules' default, source `default`); then `direct`.
 - System apps that fetch what other apps name (`com.android.providers.downloads` with its shared uid, for
   `DownloadManager`, and `com.android.systemui`) follow the strictest decision of any app for the same connection
-  (`fetchers.go`, DECISIONS 393): their own, that of an app without a word of its own, and that of every app the rules or
+  (`fetchers.go`, DECISIONS 396): their own, that of an app without a word of its own, and that of every app the rules or
   the app exits name, installed or not, in any profile. `block` comes before an exit and an exit before `direct`; two
   different exits give `block`. `Strict` holds when any of them has it. The reason is `strictest-app` or `several-exits`
   when another app decided. `Index.Downloads` says for the owner whether downloads wait or are refused, why, and which

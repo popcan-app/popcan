@@ -30,6 +30,7 @@ import { ErrorNote, Failed, kitExits } from "./internet/parts"
 import { deepLink, referencedExits, viewOf, viewPath, type View } from "./internet/route-model"
 import { RouteView } from "./internet/route-view"
 import { createSaved } from "./internet/saved"
+import { DownloadsNote } from "./internet/downloads-note"
 import { VpnView } from "./internet/vpn-view"
 
 function useSaved<T>(key: string, fetcher: () => Promise<T>, interval: (value: T | undefined) => number) {
@@ -184,6 +185,7 @@ export default function Page({ match }: RouteProps) {
     <PageShell section="network" title={t("internet.page.title")} {...toPhone} tabs={tabs} status={status}>
       <div className="grid max-w-220 min-w-0 gap-4.5 px-4 pt-4 pb-8 md:px-5.5">
         <ErrorNote text={error} />
+        {view === "dns" ? null : <DownloadsNote app={dir.app} />}
         {body}
       </div>
     </PageShell>

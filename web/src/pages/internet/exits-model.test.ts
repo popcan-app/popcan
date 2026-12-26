@@ -8,6 +8,7 @@ import {
   blockedText,
   cardStatus,
   connectedCount,
+  downloadsText,
   exitChoices,
   exitPlace,
   firstVpn,
@@ -26,6 +27,8 @@ import {
   trafficTotal,
   warningText,
 } from "./exits-model"
+
+const name = (pkg: string) => (pkg === "com.example.tv" ? "TV" : pkg)
 
 function exit(over: Partial<ExitView> = {}): ExitView {
   return {
@@ -229,6 +232,31 @@ describe("safety and apply status", () => {
     )
     expect(applyErrorText("net.apps.set:partial")).toContain("some apps")
     expect(applyErrorText("")).toBe("")
+    expect(applyErrorText("net.state:apps")).toContain("does not follow")
+  })
+
+  test("downloads that do not go on say why and what helps", () => {
+    const say = (
+      state: "waiting" | "refused",
+      why: "apps" | "missing" | "blocked" | "mixed" | "unknown",
+      apps: string[],
+    ) => downloadsText({ state, why, apps }, name)
+    expect(downloadsText(undefined, name)).toBeUndefined()
+    const waiting = say("waiting", "apps", ["com.example.tv", "com.example.notes"])
+    expect(waiting?.title).toBe("Downloads are waiting")
+    expect(waiting?.why).toContain("TV, com.example.notes")
+    expect(waiting?.fix).toContain("com.android.providers.downloads")
+    expect(say("refused", "blocked", ["com.example.tv"])?.why).toContain("TV")
+    expect(say("refused", "blocked", [])?.why).toContain("everything")
+    const all = [
+      waiting,
+      say("waiting", "missing", ["a"]),
+      say("waiting", "unknown", []),
+      say("refused", "blocked", ["a"]),
+      say("refused", "blocked", []),
+      say("refused", "mixed", ["a"]),
+    ]
+    expect(new Set(all.map((x) => x?.fix)).size).toBe(all.length)
   })
 })
 

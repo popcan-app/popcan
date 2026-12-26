@@ -73,6 +73,26 @@ test("on a narrow screen a rule is switched in its row, and the test of an addre
   await until(() => dialog()?.querySelector("input"), "the test")
 })
 
+const said = (key: "internetp.downloads.waitTitle" | "internetp.downloads.shared") => () =>
+  document.body.textContent?.includes(t(key))
+
+test("Rules and VPN say that downloads wait, for which apps and what helps", async () => {
+  const downloads = { state: "waiting", why: "apps", apps: ["com.example.tv"] }
+  serve({
+    "/network/rules": rules,
+    "/network/exits": [],
+    "/network/resolvers": [],
+    "/network/traffic/today": undefined,
+    "/network/status": { generation: 1, applied: 1, error: "", held: [], features: [], warnings: [], downloads },
+  })
+  app = await openPage("/internet", Network)
+  await until(said("internetp.downloads.waitTitle"), "the note")
+  expect(document.body.textContent).toContain("com.example.tv")
+  const tabs = await until(() => named(t("internet.tabs.label"), "[role=radiogroup]"), "the tabs")
+  await click(tabs.querySelectorAll('[role="radio"]')[1]!)
+  await until(said("internetp.downloads.shared"), "the note beside the VPNs")
+})
+
 for (const narrow of [false, true])
   test(`Internet opens on Rules, and Blocking has an address of its own (${narrow ? "phone" : "desk"})`, async () => {
     setNarrow(narrow)

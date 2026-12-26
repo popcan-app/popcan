@@ -3471,6 +3471,7 @@ export type MessageKey =
   | "internetp.applyError.listenerDnsRoute"
   | "internetp.applyError.listenerMitm"
   | "internetp.applyError.listenerTcp"
+  | "internetp.applyError.notFollowed"
   | "internetp.applyError.partial"
   | "internetp.applyError.partialApps"
   | "internetp.applyError.sidecar"
@@ -3506,6 +3507,21 @@ export type MessageKey =
   | "internetp.dns.today.blocked"
   | "internetp.dns.today.meter"
   | "internetp.dns.today.more"
+  | "internetp.downloads.fix.all"
+  | "internetp.downloads.fix.apps"
+  | "internetp.downloads.fix.blocked"
+  | "internetp.downloads.fix.missing"
+  | "internetp.downloads.fix.mixed"
+  | "internetp.downloads.fix.unknown"
+  | "internetp.downloads.refusedTitle"
+  | "internetp.downloads.shared"
+  | "internetp.downloads.waitTitle"
+  | "internetp.downloads.why.all"
+  | "internetp.downloads.why.apps"
+  | "internetp.downloads.why.blocked"
+  | "internetp.downloads.why.missing"
+  | "internetp.downloads.why.mixed"
+  | "internetp.downloads.why.unknown"
   | "internetp.error.config"
   | "internetp.error.dns"
   | "internetp.error.duplicateKey"
@@ -3542,6 +3558,7 @@ export type MessageKey =
   | "internetp.route.problem.other"
   | "internetp.route.test.appChoice"
   | "internetp.route.test.missing"
+  | "internetp.route.test.strictest"
   | "internetp.route.test.uid"
   | "internetp.route.testText"
   | "internetp.route.testTitle"
@@ -10588,6 +10605,11 @@ export interface MessageArgs {
   "internetp.dns.list.updatedOn": { date: string | number }
   "internetp.dns.log.allow": { domain: string | number }
   "internetp.dns.today.blocked": { total: number }
+  "internetp.downloads.fix.apps": { package: string | number }
+  "internetp.downloads.why.apps": { apps: string | number }
+  "internetp.downloads.why.blocked": { apps: string | number }
+  "internetp.downloads.why.missing": { apps: string | number }
+  "internetp.downloads.why.mixed": { apps: string | number }
   "internetp.exit.away": { name: string | number }
   "internetp.lan.description.autoFound": { subnets: string | number }
   "internetp.lan.subnets.invalid": { value: string | number }

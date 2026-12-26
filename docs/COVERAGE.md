@@ -216,6 +216,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Keep apps off this server's network: automatic, off or chosen subnets (not in the design) | /internet | net-lan, net-safety-put | planned |
 | panel: Country and tags of an exit, which skills ask for (not in the design, DECISIONS 150) | /internet | net-exit-update | done |
 | panel: The rules as rows on a narrow screen, with the place, the switch and Delete in what a row opens (DECISIONS 348) | /internet | net-rules-get, net-rules-put, net-rules-test | done |
+| panel: Downloads that wait or are refused: for which apps, why and what helps (DECISIONS 396) | /internet | net-apply-status | done |
 | panel: Servers of the owner as places the phone's apps use the internet from, only with several servers (DECISIONS 392) | /internet | machines-list, net-exits | done |
 
 ## News
