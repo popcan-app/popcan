@@ -142,12 +142,17 @@ func (f *Fake) read(ctx context.Context, src engine.Source, s *snapshot, read ma
 
 func (f *Fake) List(ctx context.Context, a engine.Area) (out []engine.Snapshot, err error) {
 	err = f.do(ctx, List, a, nil, func(ar *area) error {
+		var err error
 		for _, s := range ar.snaps {
+			if s.spoilt {
+				err = engine.ErrDamaged
+				continue
+			}
 			s.Tags = slices.Clone(s.Tags)
 			out = append(out, s.Snapshot)
 		}
 		slices.SortStableFunc(out, func(a, b engine.Snapshot) int { return a.At.Compare(b.At) })
-		return nil
+		return err
 	})
 	return out, err
 }
@@ -156,6 +161,9 @@ func (ar *area) snapshot(id string) (snapshot, error) {
 	i := slices.IndexFunc(ar.snaps, func(s snapshot) bool { return s.ID == id })
 	if i < 0 {
 		return snapshot{}, engine.ErrNotFound
+	}
+	if ar.snaps[i].spoilt {
+		return snapshot{}, engine.ErrDamaged
 	}
 	return ar.snaps[i], nil
 }
@@ -317,7 +325,10 @@ func (f *Fake) Check(ctx context.Context, a engine.Area, part, of int) (r engine
 		}
 		slices.Sort(r.Packs)
 		for _, s := range ar.snaps {
-			if slices.ContainsFunc(s.tree, func(n node) bool {
+			if s.spoilt {
+				r.Lost = append(r.Lost, s.ID)
+			}
+			if s.spoilt || slices.ContainsFunc(s.tree, func(n node) bool {
 				return n.blob != "" && (!ar.index[n.blob] || slices.Contains(r.Packs, n.blob))
 			}) {
 				r.Snapshots = append(r.Snapshots, s.ID)
@@ -344,6 +355,7 @@ func (f *Fake) Repair(ctx context.Context, a engine.Area, r engine.Report) error
 		return err
 	}
 	return f.do(ctx, Repair, a, nil, func(ar *area) error {
+		ar.snaps = slices.DeleteFunc(ar.snaps, func(s snapshot) bool { return s.spoilt && slices.Contains(r.Lost, s.ID) })
 		for _, id := range r.Packs {
 			delete(ar.blobs, id)
 		}

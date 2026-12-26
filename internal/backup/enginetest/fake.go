@@ -88,8 +88,9 @@ type key struct {
 
 type snapshot struct {
 	engine.Snapshot
-	first string
-	tree  []node
+	first  string
+	tree   []node
+	spoilt bool
 }
 
 type blob struct {
@@ -206,6 +207,17 @@ func (f *Fake) Damage(a engine.Area) { f.harm(a, func(ar *area, id string) { del
 // Rot changes a byte in the largest file of data; only a check that reads its part finds that.
 func (f *Fake) Rot(a engine.Area) {
 	f.harm(a, func(ar *area, id string) { ar.blobs[id] = blob{ar.blobs[id].data, true} })
+}
+
+// Spoil breaks what names a snapshot; its data stays.
+func (f *Fake) Spoil(a engine.Area, id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if ar := f.areas[where(a)]; ar != nil {
+		for i := range ar.snaps {
+			ar.snaps[i].spoilt = ar.snaps[i].spoilt || ar.snaps[i].ID == id
+		}
+	}
 }
 
 func (f *Fake) harm(a engine.Area, do func(*area, string)) {

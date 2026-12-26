@@ -17,7 +17,7 @@ type Engine interface {
 	AddKey(ctx context.Context, a Area, add Secret, name string) (string, error)
 	RemoveKey(ctx context.Context, a Area, id string) error
 	Backup(ctx context.Context, a Area, src Source, tags []string, said func(Progress)) (Snapshot, error)
-	// List answers the oldest first.
+	// List answers the oldest first. With ErrDamaged it answers those that can still be read.
 	List(ctx context.Context, a Area) ([]Snapshot, error)
 	// Read answers one file of a snapshot, at most limit bytes long.
 	Read(ctx context.Context, a Area, snapshot, name string, limit int64) ([]byte, error)
@@ -103,6 +103,8 @@ type Report struct {
 	Index bool
 	// Snapshots are the ids of those that would not come back whole, as far as the check could tell.
 	Snapshots []string
+	// Lost are those of them whose own file cannot be read. Repair removes them, since one keeps the others from being listed.
+	Lost []string
 }
 
 func (r Report) Clean() bool { return len(r.Packs) == 0 && !r.Index && len(r.Snapshots) == 0 }

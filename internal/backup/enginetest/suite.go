@@ -27,6 +27,8 @@ type Fixture struct {
 	Damage func(a engine.Area)
 	// Rot changes a byte in it.
 	Rot func(a engine.Area)
+	// Spoil breaks the file that names a snapshot.
+	Spoil func(a engine.Area, snapshot string)
 	// LoseKey takes a key file away and answers how to put it back.
 	LoseKey func(a engine.Area, id string) (back func())
 }
@@ -36,7 +38,7 @@ func Run(t *testing.T, factory func(t *testing.T) Fixture) {
 	t.Helper()
 	for name, f := range map[string]func(*testing.T, Fixture){
 		"round trip": roundTrip, "parts": parts, "sources": sources, "unreadable": unreadable, "dump": dump,
-		"list": list, "areas": areas, "keys": keys, "lost key": lostKey, "copy": copies, "damage": damage,
+		"list": list, "areas": areas, "keys": keys, "lost key": lostKey, "copy": copies, "damage": damage, "spoilt": spoilt,
 		"rot": rot, "lost for good": gone, "forget": forget, "ended": ended, "ended halfway": halfway, "invalid": invalid,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -490,6 +492,33 @@ func damage(t *testing.T, f Fixture) {
 	_, err = f.Engine.Check(t.Context(), a, 1, 1)
 	must(t, err)
 	f.same(t, a, first.ID, "", tree(t, src))
+}
+
+func spoilt(t *testing.T, f Fixture) {
+	a, src := f.made(t, "one"), sample(t)
+	first := f.backup(t, a, src, "id:1")
+	write(t, filepath.Join(src, "a.db"), "other", 0o600)
+	lost, second := f.backup(t, a, src), f.backup(t, a, src)
+	f.Spoil(a, lost.ID)
+	got, err := f.Engine.List(t.Context(), a)
+	// An engine that kept the file may not notice.
+	if err != nil {
+		if want(t, err, engine.ErrDamaged); len(got) != 2 || got[0].ID != first.ID || got[1].ID != second.ID {
+			t.Fatalf("%+v", got)
+		}
+	}
+	f.same(t, a, second.ID, "", tree(t, src))
+	r, err := f.Engine.Check(t.Context(), a, 1, 1)
+	if want(t, err, engine.ErrDamaged); !slices.Equal(r.Lost, []string{lost.ID}) || !slices.Contains(r.Snapshots, lost.ID) || len(r.Packs) > 0 {
+		t.Fatalf("%+v", r)
+	}
+	r.Lost = append(r.Lost, first.ID)
+	for range 2 {
+		must(t, f.Engine.Repair(t.Context(), a, r))
+	}
+	f.listed(t, a, first.ID, second.ID)
+	_, err = f.Engine.Check(t.Context(), a, 1, 1)
+	must(t, err)
 }
 
 func ended(t *testing.T, f Fixture) {

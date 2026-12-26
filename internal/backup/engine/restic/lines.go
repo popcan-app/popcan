@@ -175,7 +175,7 @@ func (h *heard) fault(s string) {
 	} else {
 		m = message{Type: plain, Text: s}
 	}
-	if h.said != nil && (m.Type == plain || m.Type == "error") {
+	if h.said != nil && (m.Type == plain || m.Type == "error" || m.Type == "exit_error") {
 		h.said(m)
 	}
 	s = s[:min(len(s), wordy)]

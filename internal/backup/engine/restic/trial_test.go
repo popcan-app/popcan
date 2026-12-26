@@ -244,6 +244,41 @@ func TestADamagedIndexAndSnapshot(t *testing.T) {
 	}
 }
 
+func TestOneBrokenSnapshotHidesNoOther(t *testing.T) {
+	t.Parallel()
+	_, f := trial(t)
+	ctx, src, a := t.Context(), random(t, 3, 100), f.Area("one")
+	must(t, f.Engine.Init(ctx, a, nil))
+	var ids []string
+	for range 5 {
+		s, err := f.Engine.Backup(ctx, a, engine.Source{Folder: src}, nil, nil)
+		must(t, err)
+		ids = append(ids, s.ID)
+	}
+	f.Spoil(a, ids[1])
+	f.Spoil(a, ids[4])
+	fresh, _ := trial(t)
+	e := New(fresh)
+	got, err := e.List(ctx, a)
+	if want(t, err, engine.ErrDamaged); len(got) != 3 || got[0].ID != ids[0] || got[1].ID != ids[2] || got[2].ID != ids[3] {
+		t.Fatalf("%+v", got)
+	}
+	to := t.TempDir()
+	must(t, e.Restore(ctx, a, ids[3], "", engine.Target{Folder: to}, nil))
+	alike(t, src, to)
+	b := f.Area("two")
+	must(t, e.Init(ctx, b, &a))
+	must(t, e.Copy(ctx, a, b, ids[3:4]))
+	// The first engine still has the files as they were.
+	r, err := f.Engine.Check(ctx, a, 1, 1)
+	want(t, err, engine.ErrDamaged)
+	must(t, f.Engine.Repair(ctx, a, r))
+	last, _ := trial(t)
+	if got, err := New(last).List(ctx, a); err != nil || len(got) != 3 {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
 func TestAnAreaThatWasOnlyBegun(t *testing.T) {
 	t.Parallel()
 	_, f := trial(t)

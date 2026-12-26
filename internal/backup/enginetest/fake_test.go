@@ -14,7 +14,7 @@ func fixture(t *testing.T) (*Fake, Fixture) {
 	t.Helper()
 	f, root := NewFake(), t.TempDir()
 	return f, Fixture{
-		Engine: f, Damage: f.Damage, Rot: f.Rot, LoseKey: f.LoseKey,
+		Engine: f, Damage: f.Damage, Rot: f.Rot, Spoil: f.Spoil, LoseKey: f.LoseKey,
 		Area: func(name string) engine.Area {
 			return engine.Area{Name: name, Key: engine.NewSecret("key of all"), Reach: engine.Reach{Folder: filepath.Join(root, name)}}
 		},

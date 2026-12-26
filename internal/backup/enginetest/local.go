@@ -168,6 +168,12 @@ func Folders(t testing.TB, e engine.Engine) Fixture {
 				t.Fatal(err)
 			}
 		},
+		Spoil: func(a engine.Area, snapshot string) {
+			at := filepath.Join(a.Reach.Folder, "snapshots", snapshot)
+			if err := errors.Join(os.Chmod(at, 0o600), os.WriteFile(at, make([]byte, 300), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		},
 		LoseKey: func(a engine.Area, id string) func() {
 			at, aside := filepath.Join(a.Reach.Folder, "keys", id), filepath.Join(t.TempDir(), id)
 			if err := os.Rename(at, aside); err != nil {

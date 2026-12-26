@@ -15,8 +15,13 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/engine"
 )
 
-// answers is the most the program may answer to a question.
-const answers = 64 << 20
+const (
+	// answers is the most the program may answer to a question.
+	answers = 64 << 20
+	// mostLost is how many broken snapshots are looked for one by one, mostNamed how many ids one command may name.
+	mostLost  = 32
+	mostNamed = 1000
+)
 
 func (e *Engine) Init(ctx context.Context, a engine.Area, like *engine.Area) error {
 	j := on(a, true, "init", "--json")
@@ -201,10 +206,11 @@ func (e *Engine) List(ctx context.Context, a engine.Area) ([]engine.Snapshot, er
 	if err := ready(a); err != nil {
 		return nil, err
 	}
-	var got []row
-	j := on(a, false, "snapshots", "--json")
-	j.look = true
-	if err := e.ask(ctx, j, &got); err != nil {
+	got, _, err := e.snapshots(ctx, a, nil)
+	if errors.Is(err, engine.ErrDamaged) {
+		got, err = e.readable(ctx, a, err)
+	}
+	if err != nil && !errors.Is(err, engine.ErrDamaged) {
 		return nil, err
 	}
 	out := make([]engine.Snapshot, 0, len(got))
@@ -212,7 +218,55 @@ func (e *Engine) List(ctx context.Context, a engine.Area) ([]engine.Snapshot, er
 		out = append(out, engine.Snapshot{ID: r.ID, At: r.At, Tags: r.Tags, Files: number(r.Summary.Files), Size: number(r.Summary.Size), Added: number(r.Summary.Added)})
 	}
 	slices.SortFunc(out, func(a, b engine.Snapshot) int { return cmp.Or(a.At.Compare(b.At), cmp.Compare(a.ID, b.ID)) })
-	return out, nil
+	return out, err
+}
+
+// unloaded names a snapshot whose file is broken, by the first letters of its id.
+var unloaded = regexp.MustCompile(`failed to load snapshot ([0-9a-f]{8,64}):`)
+
+func (e *Engine) snapshots(ctx context.Context, a engine.Area, ids []string) (got []row, broken string, err error) {
+	j := on(a, false, append([]string{"snapshots", "--json"}, ids...)...)
+	j.look = true
+	j.said = func(m message) {
+		if s := unloaded.FindStringSubmatch(m.Text); s != nil {
+			broken = s[1]
+		}
+	}
+	err = e.ask(ctx, j, &got)
+	return got, broken, err
+}
+
+// readable lists what is left when one broken file ends the list of all. It answers why beside it.
+func (e *Engine) readable(ctx context.Context, a engine.Area, why error) ([]row, error) {
+	var ids []string
+	l := &lines{take: func(s string) {
+		if engine.CheckIDs(s) == nil {
+			ids = append(ids, s)
+		}
+	}}
+	j := on(a, false, "list", "snapshots")
+	j.look, j.out = true, l
+	if err := e.run(ctx, j); err != nil {
+		return nil, err
+	}
+	l.end()
+	for range mostLost {
+		if len(ids) == 0 || len(ids) > mostNamed {
+			return nil, why
+		}
+		got, broken, err := e.snapshots(ctx, a, ids)
+		if err == nil {
+			return got, why
+		}
+		if !errors.Is(err, engine.ErrDamaged) {
+			return nil, err
+		}
+		was := len(ids)
+		if ids = slices.DeleteFunc(ids, func(id string) bool { return broken != "" && strings.HasPrefix(id, broken) }); len(ids) == was {
+			return nil, why
+		}
+	}
+	return nil, why
 }
 
 func inside(name string) string { return path.Clean("/" + name) }
@@ -371,7 +425,9 @@ func (e *Engine) Check(ctx context.Context, a engine.Area, part, of int) (engine
 		if s := wounded.FindStringSubmatch(m.Text); s != nil {
 			r.Snapshots = append(r.Snapshots, s[1])
 		} else if s, ok := strings.CutPrefix(m.Text, "restic repair packs "); ok {
-			r.Packs = slices.DeleteFunc(strings.Fields(s), func(id string) bool { return engine.CheckIDs(id) != nil })
+			r.Packs = idsIn(s)
+		} else if s, ok := strings.CutPrefix(m.Text, "restic repair snapshots --forget "); ok {
+			r.Lost = idsIn(s)
 		}
 		r.Index = r.Index || strings.HasPrefix(m.Text, "The repository index is damaged")
 		if strings.HasPrefix(m.Text, "download error: ") {
@@ -391,6 +447,8 @@ func (e *Engine) Check(ctx context.Context, a engine.Area, part, of int) (engine
 		}
 	}
 	slices.Sort(r.Packs)
+	slices.Sort(r.Lost)
+	r.Snapshots = append(r.Snapshots, r.Lost...)
 	switch {
 	case r.Index:
 	case len(r.Packs) > 0:
@@ -405,6 +463,10 @@ func (e *Engine) Check(ctx context.Context, a engine.Area, part, of int) (engine
 	r.Snapshots = slices.Compact(r.Snapshots)
 	r.Index = r.Index || r.Clean()
 	return r, engine.ErrDamaged
+}
+
+func idsIn(s string) []string {
+	return slices.DeleteFunc(strings.Fields(s), func(id string) bool { return engine.CheckIDs(id) != nil })
 }
 
 var (
@@ -457,7 +519,7 @@ func (e *Engine) lacking(ctx context.Context, a engine.Area) (out []string) {
 }
 
 func (e *Engine) Repair(ctx context.Context, a engine.Area, r engine.Report) error {
-	if err := errors.Join(engine.CheckIDs(r.Packs...), a.Check()); err != nil {
+	if err := errors.Join(engine.CheckIDs(r.Packs...), engine.CheckIDs(r.Lost...), a.Check()); err != nil {
 		return err
 	}
 	if err := open(a); err != nil {
@@ -470,6 +532,25 @@ func (e *Engine) Repair(ctx context.Context, a engine.Area, r engine.Report) err
 	}
 	for some := range slices.Chunk(r.Packs, 1000) {
 		if err := e.run(ctx, on(a, true, append([]string{"repair", "packs"}, some...)...)); err != nil {
+			return err
+		}
+	}
+	return e.unlist(ctx, a, r.Lost)
+}
+
+// unlist removes the files of snapshots that cannot be read. One that opens after all stays: the program would change it.
+func (e *Engine) unlist(ctx context.Context, a engine.Area, ids []string) error {
+	for _, id := range ids {
+		// The kept cache would hide the damage.
+		j := on(a, false, "snapshots", "--json", "--no-cache", id)
+		j.look = true
+		var got []row
+		if err := e.ask(ctx, j, &got); err == nil || errors.Is(err, engine.ErrNotFound) {
+			continue
+		} else if !errors.Is(err, engine.ErrDamaged) {
+			return err
+		}
+		if err := e.run(ctx, on(a, true, "repair", "snapshots", "--no-cache", "--forget", id)); err != nil {
 			return err
 		}
 	}
