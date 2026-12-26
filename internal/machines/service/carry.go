@@ -178,6 +178,7 @@ type reached struct {
 	mu     sync.Mutex
 	dial   carry.Dial
 	coming bool
+	full   bool
 }
 
 func (r *reached) begin(ctx context.Context) error {
@@ -200,15 +201,18 @@ func (r *reached) open(ctx context.Context) (net.Conn, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.full {
+		return nil, carry.ErrRoom
+	}
 	if !r.coming {
 		r.coming = true
 		go func() {
 			ctx, stop := context.WithTimeout(r.life, reviveWithin)
 			defer stop()
-			_ = r.begin(ctx)
+			err := r.begin(ctx)
 			r.mu.Lock()
 			defer r.mu.Unlock()
-			r.coming = false
+			r.coming, r.full = false, errors.Is(err, run.ErrDisk)
 		}()
 	}
 	return nil, err

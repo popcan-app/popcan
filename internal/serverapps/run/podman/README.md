@@ -43,6 +43,6 @@
 
 ## Copies between machines
 
-`carry.go` runs one container for each folder and side, without a network, with 512 MB and the socket in the folder of the app's doors. The taking side is refused while the app runs, a start ends it, and what is older than 26 hours was forgotten and is removed.
+`carry.go` runs one container for each folder and side, without a network, with 512 MB and the socket in the folder of the app's doors. The taking side is refused while the app runs, a start ends it, and what is older than 26 hours was forgotten and is removed. When the disk is nearly full, copies to this machine end before any app does. The end of a trial also ends a start that still waits for a service.
 
 `scripts/it-apps.sh` (`make it-apps`) runs the tests with the tag `it` in a container made like the machine: its Alpine, its packages and the scripts of `host/`. An older Podman, such as the 5.7 of Ubuntu 26.04, does not know the unreachable routes of the networks and refuses them.

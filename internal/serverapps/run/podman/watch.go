@@ -267,6 +267,13 @@ func (r *Runtime) tidy(ctx context.Context, there map[string]found) {
 		if c.Labels[labelRole] == roleHelper && time.Since(time.Unix(c.StartedAt, 0)) > helperTime {
 			_ = r.drop(ctx, name)
 		}
+	}
+	r.forgotten(ctx, there)
+}
+
+// forgotten removes the containers of copies nobody ended.
+func (r *Runtime) forgotten(ctx context.Context, there map[string]found) {
+	for name, c := range there {
 		if c.Labels[labelRole] == roleCarry && time.Since(time.Unix(c.StartedAt, 0)) > carryMost {
 			_ = r.drop(ctx, name)
 		}
@@ -299,7 +306,9 @@ func (r *Runtime) attend(ctx context.Context, work *sync.WaitGroup, name string)
 		case r.expired(x):
 			err = r.off(ctx, a, name, p, x.RunsMark, "")
 		default:
-			err = r.tend(ctx, a, p, x.RunsMark)
+			within, stop := r.within(ctx, x)
+			err = r.tend(within, a, p, x.RunsMark)
+			stop()
 		}
 		if err != nil && ctx.Err() == nil {
 			r.log.Warn("a server app could not be looked after", "app", name, "err", err)
@@ -724,6 +733,9 @@ func (r *Runtime) watchDisks(ctx context.Context) {
 				r.measure(ctx)
 			}
 			r.watchDisk(ctx)
+			if there, err := r.list(ctx); err == nil {
+				r.forgotten(ctx, there)
+			}
 		}
 		if r.full() {
 			t.Reset(lowEvery)
@@ -778,9 +790,22 @@ func (r *Runtime) watchDisk(ctx context.Context) {
 	if low && !was {
 		r.c.Said(Event{Code: DiskLow, Bytes: free})
 	}
-	if free < diskEmpty && (free < before || !was) {
+	if free < diskEmpty && !r.endTakes(ctx) && (free < before || !was) {
 		r.stopLargest(ctx, free)
 	}
+}
+
+// endTakes ends the copies to this machine, which go before any app that runs here.
+func (r *Runtime) endTakes(ctx context.Context) (some bool) {
+	there, err := r.list(ctx)
+	if err != nil {
+		return false
+	}
+	err = r.dropCarries(ctx, there, func(_, side string) bool {
+		some = some || side == string(run.Take)
+		return side == string(run.Take)
+	})
+	return some && err == nil
 }
 
 func (r *Runtime) measured(ctx context.Context) (map[string]int64, error) {

@@ -399,6 +399,12 @@ func (r *Runtime) full() bool {
 	return r.low
 }
 
+func (r *Runtime) almostFull() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.empty
+}
+
 func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	if err := s.Check(); err != nil {
 		return err
@@ -435,10 +441,7 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 			return err
 		}
 	}
-	r.mu.Lock()
-	empty := r.empty
-	r.mu.Unlock()
-	if empty {
+	if r.almostFull() {
 		return run.ErrDisk
 	}
 	m := mark(r.kept.Salt, hash, s)
@@ -526,8 +529,12 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 			return errors.Join(err, r.off(ctx, a, name, p, x.NextMark, ""))
 		}
 	}
-	if err := r.up(ctx, a, p, x.NextMark, x.Wanted); err != nil {
-		if x.Wanted || ctx.Err() != nil {
+	within, stop := r.within(ctx, r.record(name))
+	defer stop()
+	if err := r.up(within, a, p, x.NextMark, x.Wanted); err != nil {
+		if within.Err() != nil && ctx.Err() == nil {
+			err = run.ErrNeeds
+		} else if x.Wanted || ctx.Err() != nil {
 			return err
 		}
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
@@ -608,6 +615,14 @@ func (r *Runtime) Confirm(ctx context.Context, name string, placement int64) err
 }
 
 func (r *Runtime) expired(x record) bool { return !x.Until.IsZero() && !r.c.Now().Before(x.Until) }
+
+// within ends with the trial of an app: whoever has its turn that long would keep it from being stopped.
+func (r *Runtime) within(ctx context.Context, x record) (context.Context, context.CancelFunc) {
+	if x.Until.IsZero() {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, x.Until.Sub(r.c.Now()))
+}
 
 func (r *Runtime) Stop(ctx context.Context, name string, placement int64) error {
 	if x, err := r.find(name, placement); err != nil {

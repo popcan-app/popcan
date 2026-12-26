@@ -57,11 +57,10 @@ func (r *Runtime) StartCarry(ctx context.Context, app string, placement int64, c
 	if c.Side == run.Take && (x.Wanted || r.running(there, app, x.RunsMark)) {
 		return nil, run.ErrState
 	}
-	hash := x.Next
-	if c.Side == run.Give {
-		hash = or(x.Runs, x.Next)
+	if c.Side == run.Take && r.almostFull() {
+		return nil, run.ErrDisk
 	}
-	p, err := r.f.plan(app, hash)
+	p, err := r.f.plan(app, x.Next)
 	if err != nil {
 		return nil, run.ErrNotFound
 	}

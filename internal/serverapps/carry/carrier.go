@@ -104,7 +104,7 @@ func (c *Carrier) again(ctx context.Context, what string, do func() error) error
 	for {
 		before := c.moved.Load()
 		err := do()
-		if err == nil || !errors.Is(err, errCut) || errors.Is(err, ErrEnded) {
+		if err == nil || !errors.Is(err, errCut) || errors.Is(err, ErrEnded) || errors.Is(err, ErrRoom) {
 			return err
 		}
 		if ctx.Err() != nil {

@@ -636,3 +636,33 @@ func TestITServerAppsLeaveNoImages(t *testing.T) {
 }
 
 func asShort(err error, s *run.Short) bool { return errors.As(err, s) }
+
+func TestITServerAppsEndATrialThatIsStillStarting(t *testing.T) {
+	b := itRuntime(t)
+	s := b.shell("one", "sleep 1000", func(p *spec.Plan) {
+		x := &p.Services[0]
+		x.Needs = []spec.Need{{Service: "db", Until: spec.Healthy}}
+		db := p.Services[0]
+		db.Name, db.Needs, db.Mounts = "db", nil, nil
+		db.Health = &spec.Health{Test: []spec.Text{spec.Plain("CMD"), spec.Plain("false")}, Interval: 2 * time.Second, Retries: 1000}
+		p.Services = append(p.Services, db)
+		p.Order = []string{"db", "web"}
+	})
+	if err := b.Pull(t.Context(), []spec.Image{s.Plan.Services[0].Image}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Prepare(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	if err := b.Start(t.Context(), "one", 1, 10*time.Second); !errors.Is(err, run.ErrNeeds) {
+		t.Fatal(err)
+	}
+	there, err := b.list(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x := b.record("one"); x.Wanted || leftover(there, "one", x) || time.Since(began) > 40*time.Second {
+		t.Fatalf("%+v after %s", x, time.Since(began))
+	}
+}
