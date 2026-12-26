@@ -39,6 +39,10 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "changed", "the draft changed meanwhile; look at it again")
 	case errors.Is(err, ErrYes):
 		return api.Coded(http.StatusConflict, "yes", "the owner has to agree to what this plan wants")
+	case errors.Is(err, ErrFit):
+		return api.Coded(http.StatusConflict, "fit", "the app cannot run on that machine")
+	case errors.Is(err, ErrLost):
+		return api.Coded(http.StatusConflict, "lost", "the machine of the app is gone")
 	case errors.Is(err, ErrFull):
 		return api.Coded(http.StatusConflict, "full", "too many apps wait to be installed")
 	case errors.Is(err, ErrOften):
@@ -64,6 +68,16 @@ func byOf(ctx context.Context) By {
 		return By{Key: "owner", Owner: true}
 	}
 	return By{Key: p.Kind + ":" + p.TokenID, Label: p.Name}
+}
+
+// checked keeps the owner's machines from everybody else.
+func checked(ctx context.Context) func(ServerAppCheck, error) (*body[ServerAppCheck], error) {
+	return func(c ServerAppCheck, err error) (*body[ServerAppCheck], error) {
+		if !byOf(ctx).Owner {
+			c.Places = []ServerAppPlace{}
+		}
+		return answer(c, err)
+	}
 }
 
 type AppPath struct {
@@ -93,7 +107,11 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		func(ctx context.Context, _ *none) (*body[[]ServerApp], error) { return answer(svc.List(ctx)) })
 	api.Register(s, op("server-apps-get", http.MethodGet, "/{app}", "One app with its parts, its file and a plan that waits", ScopeRead),
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
-			return answer(svc.Get(ctx, in.App))
+			d, err := svc.Get(ctx, in.App)
+			if !byOf(ctx).Owner {
+				d.Places = []ServerAppPlace{}
+			}
+			return answer(d, err)
 		})
 	api.Register(s, op("server-apps-logs", http.MethodGet, "/{app}/logs", "The last lines an app wrote, the oldest first. Its passwords are taken out", ScopeRead),
 		func(ctx context.Context, in *struct {
@@ -118,7 +136,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 			}
 		},
 		) (*body[ServerAppCheck], error) {
-			return answer(svc.Check(ctx, in.Body.App, in.Body.ServerAppFiles, byOf(ctx)))
+			return checked(ctx)(svc.Check(ctx, in.Body.App, in.Body.ServerAppFiles, byOf(ctx)))
 		})
 	api.Register(s, op("server-apps-draft-put", http.MethodPut, "/{app}/draft", "Keep a file for an app, new or not. Nothing that runs changes", ScopeDraft),
 		func(ctx context.Context, in *struct {
@@ -126,7 +144,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 			Body ServerAppFiles
 		},
 		) (*body[ServerAppCheck], error) {
-			return answer(svc.PutDraft(ctx, in.App, in.Body, byOf(ctx)))
+			return checked(ctx)(svc.PutDraft(ctx, in.App, in.Body, byOf(ctx)))
 		})
 	api.Register(s, op("server-apps-draft-refuse", http.MethodDelete, "/{app}/draft", "Refuse the plan that waits and bring back the file of the one that runs (owner only)", ""),
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
@@ -139,7 +157,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		},
 		) (*body[ServerAppApplied], error) {
 			by := byOf(ctx)
-			if !by.Owner && (in.Body.Yes || in.Body.Again || len(in.Body.Secrets) > 0) {
+			if !by.Owner && (in.Body.Yes || in.Body.Again || in.Body.Machine != "" || len(in.Body.Secrets) > 0) {
 				return nil, api.OwnerOnly(ctx)
 			}
 			return answer(svc.Apply(ctx, in.App, in.Body, by))

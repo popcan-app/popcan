@@ -162,14 +162,21 @@ const (
 	ProblemMemory    ProblemCode = "memory"
 	ProblemDisk      ProblemCode = "disk"
 	ProblemLine      ProblemCode = "line"
+	// ProblemEngine: the part that runs server apps is not there, or the machine is too small for it.
+	ProblemEngine ProblemCode = "engine"
+	// ProblemShared and ProblemConnected: what the app wants to use is with an app on another machine.
+	ProblemShared    ProblemCode = "shared"
+	ProblemConnected ProblemCode = "connected"
 )
 
 // Problem speaks against placing something on a machine. A hard one forbids it, any other is said first.
 type Problem struct {
-	Code ProblemCode `json:"code" enum:"away,outdated,leaving,processor,binder,memory,disk,line" doc:"line is a slow one"`
+	Code ProblemCode `json:"code" enum:"away,outdated,leaving,processor,binder,memory,disk,line,engine,shared,connected" doc:"line is a slow one, engine that nothing there runs server apps; shared and connected are about an app on another machine"`
 	Hard bool        `json:"hard" doc:"It cannot be placed there"`
 	Need int64       `json:"need,omitempty" doc:"What memory or disk it needs, in bytes"`
 	Have int64       `json:"have,omitempty" doc:"What is there, in bytes"`
+	// Subject goes with shared and connected.
+	Subject string `json:"subject,omitempty" doc:"The shared folder or the other app"`
 }
 
 type UseKind string

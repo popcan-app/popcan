@@ -15033,7 +15033,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "line is a slow one",
+            "description": "line is a slow one, engine that nothing there runs server apps; shared and connected are about an app on another machine",
             "enum": [
               "away",
               "outdated",
@@ -15042,7 +15042,10 @@
               "binder",
               "memory",
               "disk",
-              "line"
+              "line",
+              "engine",
+              "shared",
+              "connected"
             ],
             "type": "string"
           },
@@ -15059,6 +15062,10 @@
             "description": "What memory or disk it needs, in bytes",
             "format": "int64",
             "type": "integer"
+          },
+          "subject": {
+            "description": "The shared folder or the other app",
+            "type": "string"
           }
         },
         "required": [
@@ -21120,6 +21127,10 @@
             "description": "The app has a page to open",
             "type": "boolean"
           },
+          "server": {
+            "description": "The owner's word for the machine; absent while all apps are on the one of the server",
+            "type": "string"
+          },
           "since": {
             "format": "int64",
             "type": "integer"
@@ -21176,6 +21187,11 @@
           "again": {
             "description": "Bring back a removed app with its data; only from the owner",
             "type": "boolean"
+          },
+          "machine": {
+            "description": "Where a new app goes, one of the places of the check; only from the owner. Without it an app stays where it is, and a new one goes to the machine of the server",
+            "maxLength": 40,
+            "type": "string"
           },
           "plan": {
             "description": "The hash of the plan that was looked at",
@@ -21251,6 +21267,13 @@
             },
             "type": "array"
           },
+          "places": {
+            "description": "The machines a new app can go to; empty while there is only one, and for everybody but the owner",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppPlace"
+            },
+            "type": "array"
+          },
           "plan": {
             "$ref": "#/components/schemas/ServerAppPlan"
           },
@@ -21285,7 +21308,8 @@
           "unanswered",
           "secrets",
           "parts",
-          "room"
+          "room",
+          "places"
         ],
         "type": "object"
       },
@@ -21342,6 +21366,13 @@
             "description": "The app has a page to open",
             "type": "boolean"
           },
+          "places": {
+            "description": "The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppPlace"
+            },
+            "type": "array"
+          },
           "plan": {
             "description": "The hash of the plan that runs",
             "type": "string"
@@ -21351,6 +21382,10 @@
               "$ref": "#/components/schemas/ServerAppSecret"
             },
             "type": "array"
+          },
+          "server": {
+            "description": "The owner's word for the machine; absent while all apps are on the one of the server",
+            "type": "string"
           },
           "services": {
             "items": {
@@ -21388,6 +21423,7 @@
           "login",
           "secrets",
           "files",
+          "places",
           "id",
           "title",
           "icon",
@@ -21546,6 +21582,40 @@
           "memory",
           "memoryFrom",
           "ports"
+        ],
+        "type": "object"
+      },
+      "ServerAppPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "machine": {
+            "type": "string"
+          },
+          "main": {
+            "description": "Popcan runs on this one",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The owner's word for it",
+            "type": "string"
+          },
+          "problems": {
+            "description": "What speaks against the app there",
+            "items": {
+              "$ref": "#/components/schemas/MachineProblem"
+            },
+            "type": "array"
+          },
+          "room": {
+            "$ref": "#/components/schemas/ServerAppRoom"
+          }
+        },
+        "required": [
+          "machine",
+          "name",
+          "main",
+          "room",
+          "problems"
         ],
         "type": "object"
       },

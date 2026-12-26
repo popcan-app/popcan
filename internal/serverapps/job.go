@@ -394,6 +394,9 @@ func (w *work) check(ctx context.Context) error {
 	if err := w.m.at(ctx, w.step, "during"); err != nil {
 		return err
 	}
+	if far, err := w.m.elsewhere(ctx, w.m.o.Store.Q, p, w.d.Machine); err != nil || len(far) > 0 {
+		return firstOf(err, errElsewhere)
+	}
 	if w.d.Missing = w.m.short(ctx, w.app, w.d.Machine, p); w.d.Missing > 0 {
 		return errMemory
 	}
@@ -473,7 +476,7 @@ func (w *work) halt(ctx context.Context) error {
 		return nil
 	}
 	err := w.call(ctx, func(rt run.Runtime) error { return rt.Stop(ctx, w.app, w.d.Placement) })
-	if errors.Is(err, run.ErrNotFound) {
+	if errors.Is(err, run.ErrNotFound) || errors.Is(err, ErrLost) {
 		return nil
 	}
 	return err
@@ -630,7 +633,7 @@ func (w *work) drop(ctx context.Context) error {
 		return nil
 	}
 	err := w.call(ctx, func(rt run.Runtime) error { return rt.Remove(ctx, w.app, w.d.Placement, false) })
-	if errors.Is(err, run.ErrNotFound) {
+	if errors.Is(err, run.ErrNotFound) || errors.Is(err, ErrLost) {
 		return nil
 	}
 	return err
@@ -641,6 +644,9 @@ func (w *work) drop(ctx context.Context) error {
 func (w *work) wipe(ctx context.Context) error {
 	for p := w.d.Placement; p > 0; p-- {
 		err := w.call(ctx, func(rt run.Runtime) error { return rt.Remove(ctx, w.app, p, true) })
+		if errors.Is(err, ErrLost) {
+			return nil
+		}
 		if !errors.Is(err, run.ErrNotFound) {
 			return err
 		}
@@ -670,7 +676,7 @@ func (w *work) remove(ctx context.Context) error {
 
 // tidy removes the images of a machine that no kept plan needs. What stays goes with the next time.
 func (m *Manager) tidy(ctx context.Context, machine string) {
-	if err := m.sweepImages(ctx, machine); err != nil {
+	if err := m.sweepImages(ctx, machine); err != nil && !errors.Is(err, ErrLost) {
 		m.warn(ctx, "unused images were not removed", "", err)
 	}
 }

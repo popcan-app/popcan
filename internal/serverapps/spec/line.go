@@ -97,9 +97,11 @@ const (
 	OtherApp     Code = "other-app"
 	OwnApp       Code = "own-app"
 	NotThere     Code = "other-app-missing"
-	OutsideOpen  Code = "outside"
-	AppSignIn    Code = "app-sign-in"
-	OpenPath     Code = "open-path"
+	// Elsewhere is an app or a shared folder of another machine.
+	Elsewhere   Code = "elsewhere"
+	OutsideOpen Code = "outside"
+	AppSignIn   Code = "app-sign-in"
+	OpenPath    Code = "open-path"
 	// HeldSecret is a password the app was given earlier and does not run with now.
 	HeldSecret Code = "held-secret"
 

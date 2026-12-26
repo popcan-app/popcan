@@ -63,6 +63,8 @@ type far struct {
 	noted    time.Time
 	looked   wire.Addresses
 	hasLook  bool
+	wants    wire.Wants
+	hasWants bool
 	updating time.Time
 	tried    time.Time
 }
@@ -237,6 +239,9 @@ func (s *Service) look(ctx context.Context, row db.Machine, f *far) {
 	fresh := !turned && now.Unix()-f.said.CheckedAt < int64(factsEvery/time.Second)
 	f.mu.Unlock()
 	if turned {
+		f.mu.Lock()
+		f.hasWants = false
+		f.mu.Unlock()
 		s.lines.fire()
 	}
 	if away {
@@ -270,6 +275,7 @@ func (s *Service) look(ctx context.Context, row db.Machine, f *far) {
 	f.mu.Unlock()
 	if !outdated {
 		s.tellAddresses(ctx, f)
+		s.tellWants(ctx, row, f)
 	}
 	s.follow(ctx, row, f)
 }

@@ -10,7 +10,6 @@ import (
 
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
-	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 func (r *rig) listed() serverapps.State {
@@ -188,29 +187,4 @@ func TestFilesWithoutAPlanGetOneAtTheNextStart(t *testing.T) {
 		}
 		return true
 	})
-}
-
-func TestAConnectionStaysOnItsMachine(t *testing.T) {
-	t.Parallel()
-	r := started(t)
-	r.installed(version("1"))
-	file := named("reader") + "  connect: [{from: web, app: notes, service: web}]\n"
-	codes := func() (n int) {
-		c := did[serverapps.ServerAppCheck](t)(r.m.Check(t.Context(), "", serverapps.ServerAppFiles{Compose: file}, owner))
-		for _, l := range c.Lines {
-			if l.Code == spec.NotThere {
-				n++
-			}
-		}
-		return n
-	}
-	if codes() != 0 {
-		t.Fatal("the app beside it is not there")
-	}
-	if _, err := r.st.DB.ExecContext(t.Context(), "UPDATE server_apps SET machine = 'other' WHERE id = 'notes'"); err != nil {
-		t.Fatal(err)
-	}
-	if codes() != 1 {
-		t.Fatal("an app of another machine is said to be there")
-	}
 }

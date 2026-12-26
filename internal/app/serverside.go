@@ -56,6 +56,9 @@ func (a *App) wireServerSide(ctx context.Context) {
 	s.door = door
 	manager := a.startServerApps(ctx, *s.ground)
 	s.closeStreams = manager.CloseStreams
+	if a.machines.service != nil {
+		a.machines.service.UsedBy(manager)
+	}
 	if s.apps == nil {
 		s.apps = manager
 	}

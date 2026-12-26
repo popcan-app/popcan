@@ -50,6 +50,8 @@ func (w *work) codeOf(err error) string {
 		{errLimit, CodeLimit},
 		{errEnded, CodeEnded},
 		{errUnhealthy, CodeUnhealthy},
+		{errElsewhere, CodeElsewhere},
+		{ErrLost, CodeLost},
 	} {
 		if errors.Is(err, x.err) {
 			return x.code
@@ -114,7 +116,10 @@ func (w *work) undo(ctx context.Context) error {
 		case Failing, Stopped:
 			o.state = Stopped
 		}
-		if err == nil {
+		if err == nil && o.state == Draft && w.d.Machine != "" {
+			// It may go to another machine next time, and nothing would ask this one again.
+			err = w.wipe(ctx)
+		} else if err == nil {
 			err = w.drop(ctx)
 		}
 	case w.kind == Start:
@@ -180,6 +185,11 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 			}
 			if _, err := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(o.state), Code: o.code, Now: now, ID: w.app}); err != nil {
 				return err
+			}
+			if o.state == Draft && w.d.Machine != "" {
+				if _, err := q.ServerAppMachineSet(ctx, db.ServerAppMachineSetParams{ID: w.app}); err != nil {
+					return err
+				}
 			}
 		}
 		if row, err := some(q.ServerAppGet(ctx, w.app)); err != nil {

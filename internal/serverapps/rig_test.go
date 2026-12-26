@@ -3,12 +3,14 @@ package serverapps_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -153,6 +155,9 @@ type rig struct {
 	files   *serverappstest.Files
 	stash   *memory.Store
 	room    serverapps.ServerAppRoom
+	// far are other machines by their id, with an engine each.
+	far  serverappstest.Runtimes
+	list []machines.AppMachine
 
 	mu   sync.Mutex
 	now  time.Time
@@ -208,8 +213,11 @@ func newRig(t *testing.T) *rig {
 // server is a new server on the same database and machine, which does nothing before serve.
 func (r *rig) server() {
 	r.stop()
+	boxes := serverappstest.Runtimes{"": r.box}
+	maps.Copy(boxes, r.far)
 	r.m = serverapps.New(serverapps.Options{
-		Store: r.st, Runtimes: serverappstest.Runtimes{"": r.box}, Secrets: r.stash, Digests: r.digests, Files: r.files,
+		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil },
+		Store:    r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files,
 		On: func(context.Context) bool {
 			r.mu.Lock()
 			defer r.mu.Unlock()

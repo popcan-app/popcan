@@ -8,7 +8,7 @@ import (
 )
 
 func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by By) (ServerAppApplied, error) {
-	if !by.Owner && (in.Yes || in.Again || len(in.Secrets) > 0) {
+	if !by.Owner && (in.Yes || in.Again || in.Machine != "" || len(in.Secrets) > 0) {
 		return ServerAppApplied{}, ErrYes
 	}
 	r, err := m.find(ctx, app)
@@ -40,6 +40,13 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 		return ServerAppApplied{}, err
 	}
 	kept := len(rows)
+	if in.Machine != "" && !r.isNew() {
+		return ServerAppApplied{}, ErrState
+	}
+	at, err := m.chosen(ctx, r, p, in.Machine)
+	if err != nil {
+		return ServerAppApplied{}, err
+	}
 	lacks, err := m.lacks(ctx, app, p, in.Secrets)
 	if err != nil {
 		return ServerAppApplied{}, err
@@ -76,6 +83,16 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 			if len(rows) != kept {
 				return jobData{}, ErrChanged
 			}
+		}
+		to := now.Machine
+		if kind == Install {
+			var err error
+			if to, err = m.settleAt(ctx, q, now, at); err != nil {
+				return jobData{}, err
+			}
+		}
+		if far, err := m.elsewhere(ctx, q, p, to); err != nil || len(far) > 0 {
+			return jobData{}, firstOf(err, ErrFit)
 		}
 		at := m.o.Now().Unix()
 		if n, err := q.ServerAppPlanApprove(ctx, db.ServerAppPlanApproveParams{ApprovedAt: at, ApprovedBy: by.Key, App: app, Hash: in.Plan}); err != nil || n == 0 {
@@ -142,6 +159,9 @@ func (m *Manager) write(ctx context.Context, app string, kind JobKind, by By, al
 		}
 		d, err := allow(q, now)
 		if err != nil {
+			return err
+		}
+		if now, err = q.ServerAppGet(ctx, app); err != nil {
 			return err
 		}
 		d.Machine = now.Machine

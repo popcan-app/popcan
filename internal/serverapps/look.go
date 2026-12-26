@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps/run"
@@ -34,33 +36,18 @@ func (m *Manager) look(ctx context.Context) (soon bool) {
 			apps[r.Machine] = append(apps[r.Machine], r)
 		}
 	}
+	var wg sync.WaitGroup
+	var hurry atomic.Bool
 	for machine, rows := range apps {
-		began := m.o.Now().Unix()
-		var all []run.AppState
-		rt, err := m.o.Runtimes.Apps(ctx, machine)
-		if err == nil {
-			all, err = rt.State(ctx)
-		}
-		if ctx.Err() != nil || !m.o.On(ctx) {
-			return false
-		}
-		if m.answered(ctx, machine, err); err != nil {
-			soon = soon || m.absent(machine) < tellAfter
-			continue
-		}
-		m.measured(all)
-		for _, r := range rows {
-			state, err := m.note(ctx, r.ID, pick(all, r.ID), began)
-			if err != nil {
-				m.warn(ctx, "the state of a server app was not kept", r.ID, err)
+		wg.Go(func() {
+			if m.lookAt(ctx, machine, rows) {
+				hurry.Store(true)
 			}
-			soon = soon || state == Starting
-		}
-		// An update of Popcan leaves its old image behind, whatever the apps do.
-		if now := m.o.Now(); now.Sub(m.swept[machine]) >= sweepEvery {
-			m.swept[machine] = now
-			m.tidy(ctx, machine)
-		}
+		})
+	}
+	wg.Wait()
+	if ctx.Err() != nil || !m.o.On(ctx) {
+		return false
 	}
 	m.mu.Lock()
 	first := !m.looked
@@ -68,6 +55,56 @@ func (m *Manager) look(ctx context.Context) (soon bool) {
 	m.mu.Unlock()
 	if first {
 		m.ring()
+	}
+	return hurry.Load()
+}
+
+func (m *Manager) lookAt(ctx context.Context, machine string, rows []db.ServerApp) (soon bool) {
+	began := m.o.Now().Unix()
+	asked := ctx
+	if machine != "" {
+		// Another machine must not hold back the look at this one.
+		var stop context.CancelFunc
+		asked, stop = context.WithTimeout(ctx, lookEvery)
+		defer stop()
+	}
+	var all []run.AppState
+	rt, err := m.o.Runtimes.Apps(asked, machine)
+	if err == nil {
+		all, err = rt.State(asked)
+	}
+	if ctx.Err() != nil || !m.o.On(ctx) {
+		return false
+	}
+	if errors.Is(err, ErrLost) {
+		for _, r := range rows {
+			if err := m.markLost(ctx, r); err != nil {
+				m.warn(ctx, "the state of a server app was not kept", r.ID, err)
+			}
+		}
+		return false
+	}
+	if m.answered(ctx, machine, err); err != nil {
+		return m.absent(machine) < tellAfter
+	}
+	m.measured(rows, all)
+	for _, r := range rows {
+		state, err := m.note(ctx, r.ID, pick(all, r.ID), began)
+		if err != nil {
+			m.warn(ctx, "the state of a server app was not kept", r.ID, err)
+		}
+		soon = soon || state == Starting
+	}
+	// An update of Popcan leaves its old image behind, whatever the apps do.
+	now := m.o.Now()
+	m.mu.Lock()
+	due := now.Sub(m.swept[machine]) >= sweepEvery
+	if due {
+		m.swept[machine] = now
+	}
+	m.mu.Unlock()
+	if due {
+		m.tidy(asked, machine)
 	}
 	return soon
 }
@@ -115,12 +152,14 @@ func (m *Manager) absent(machine string) time.Duration {
 	return 0
 }
 
-func (m *Manager) measured(all []run.AppState) {
+func (m *Manager) measured(rows []db.ServerApp, all []run.AppState) {
 	m.mu.Lock()
 	news := false
-	for _, a := range all {
-		news = news || (m.sizes[a.App] == 0) != (a.Disk == 0)
-		m.sizes[a.App] = a.Disk
+	for _, r := range rows {
+		if a := pick(all, r.ID); a != nil {
+			news = news || (m.sizes[r.ID] == 0) != (a.Disk == 0)
+			m.sizes[r.ID] = a.Disk
+		}
 	}
 	m.mu.Unlock()
 	if news {
@@ -147,7 +186,7 @@ func (m *Manager) answered(ctx context.Context, machine string, err error) {
 	changed := err == nil && a != nil || err != nil && (a == nil || now.Sub(a.since) < awayShown+lookEvery)
 	m.mu.Unlock()
 	if kind != "" {
-		m.o.Tell(ctx, Notice{Kind: kind})
+		m.o.Tell(ctx, Notice{Kind: kind, Machine: machine})
 	}
 	if changed {
 		m.ring()

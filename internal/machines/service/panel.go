@@ -346,7 +346,10 @@ func (s *Service) Remove(ctx context.Context, id string, lost bool) (machines.Se
 		}
 		n, err := q.MachineLeave(ctx, id)
 		if err == nil && n == 0 {
-			return machines.ErrNotFound
+			if _, err := q.MachineGet(ctx, id); err != nil {
+				return missing(err)
+			}
+			return machines.ErrUsed
 		}
 		return err
 	})

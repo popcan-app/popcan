@@ -4064,14 +4064,16 @@ export type MachinePlace = {
 }
 
 export type MachineProblem = {
-  /** line is a slow one */
-  code: "away" | "outdated" | "leaving" | "processor" | "binder" | "memory" | "disk" | "line"
+  /** line is a slow one, engine that nothing there runs server apps; shared and connected are about an app on another machine */
+  code: "away" | "outdated" | "leaving" | "processor" | "binder" | "memory" | "disk" | "line" | "engine" | "shared" | "connected"
   /** It cannot be placed there */
   hard: boolean
   /** What is there, in bytes */
   have?: number
   /** What memory or disk it needs, in bytes */
   need?: number
+  /** The shared folder or the other app */
+  subject?: string
 }
 
 export type MachineRoom = {
@@ -5756,6 +5758,8 @@ export type ServerApp = {
   machine: string
   /** The app has a page to open */
   page: boolean
+  /** The owner's word for the machine; absent while all apps are on the one of the server */
+  server?: string
   since: number
   state: "draft" | "installing" | "starting" | "running" | "stopped" | "failing" | "removed"
   title: string
@@ -5769,6 +5773,8 @@ export type ServerAppApplied = {
 export type ServerAppApply = {
   /** Bring back a removed app with its data; only from the owner */
   again?: boolean
+  /** Where a new app goes, one of the places of the check; only from the owner. Without it an app stays where it is, and a new one goes to the machine of the server */
+  machine?: string
   /** The hash of the plan that was looked at */
   plan: string
   /** Passwords the file asks for; only from the owner */
@@ -5791,6 +5797,8 @@ export type ServerAppCheck = {
   lines: ServerAppLine[]
   /** The services of the plan; empty without one */
   parts: ServerAppPart[]
+  /** The machines a new app can go to; empty while there is only one, and for everybody but the owner */
+  places: ServerAppPlace[]
   plan?: ServerAppPlan
   room: ServerAppRoom
   secrets: ServerAppSecret[]
@@ -5824,9 +5832,13 @@ export type ServerAppDetail = {
   machine: string
   /** The app has a page to open */
   page: boolean
+  /** The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner */
+  places: ServerAppPlace[]
   /** The hash of the plan that runs */
   plan: string
   secrets: ServerAppSecret[]
+  /** The owner's word for the machine; absent while all apps are on the one of the server */
+  server?: string
   services: ServerAppService[]
   since: number
   state: "draft" | "installing" | "starting" | "running" | "stopped" | "failing" | "removed"
@@ -5873,6 +5885,17 @@ export type ServerAppPart = {
   name: string
   /** What exists inside; one of them can be the page */
   ports: ServerAppPort[]
+}
+
+export type ServerAppPlace = {
+  machine: string
+  /** Popcan runs on this one */
+  main: boolean
+  /** The owner's word for it */
+  name: string
+  /** What speaks against the app there */
+  problems: MachineProblem[]
+  room: ServerAppRoom
 }
 
 export type ServerAppPlan = {

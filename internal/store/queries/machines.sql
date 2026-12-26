@@ -51,7 +51,8 @@ UPDATE machines SET seen_at = max(seen_at, CAST(sqlc.arg(seen_at) AS INTEGER)) W
 UPDATE machines SET told_at = sqlc.arg(told_at) WHERE id = sqlc.arg(id) AND state != 'removed' AND (told_at = 0) != (sqlc.arg(told_at) = 0);
 
 -- name: MachineLeave :execrows
-UPDATE machines SET state = 'leaving', exit_on = 0 WHERE machines.id = ? AND state != 'removed' AND machines.id NOT IN (SELECT s.machine FROM machine_self s);
+UPDATE machines SET state = 'leaving', exit_on = 0 WHERE machines.id = ? AND state != 'removed' AND machines.id NOT IN (SELECT s.machine FROM machine_self s)
+AND NOT EXISTS (SELECT 1 FROM server_apps a WHERE a.machine = machines.id AND a.state != 'draft');
 
 -- name: MachineRemove :execrows
 UPDATE machines SET state = 'removed', exit_on = 0, facts = '', networks = '', removed_at = ?

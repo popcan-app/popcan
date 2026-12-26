@@ -20,13 +20,8 @@ func Fit(f wire.Facts, state State, speed int64, here bool) []Problem {
 	hard := func(code ProblemCode, need, have int64) {
 		out = append(out, Problem{Code: code, Hard: true, Need: need, Have: have})
 	}
-	switch state {
-	case Away:
-		hard(ProblemAway, 0, 0)
-	case Outdated, Updating:
-		hard(ProblemOutdated, 0, 0)
-	case Leaving:
-		hard(ProblemLeaving, 0, 0)
+	if code := reached(state); code != "" {
+		hard(code, 0, 0)
 	}
 	if f.Arch != "" && f.Arch != "amd64" && f.Arch != "arm64" {
 		hard(ProblemProcessor, 0, 0)
@@ -44,6 +39,55 @@ func Fit(f wire.Facts, state State, speed int64, here bool) []Problem {
 	}
 	if speed > 0 && speed < SlowLine {
 		out = append(out, Problem{Code: ProblemLine, Need: SlowLine, Have: speed})
+	}
+	return out
+}
+
+// reached is what speaks against anything new on a machine in this state.
+func reached(state State) ProblemCode {
+	switch state {
+	case Away:
+		return ProblemAway
+	case Outdated, Updating:
+		return ProblemOutdated
+	case Leaving:
+		return ProblemLeaving
+	}
+	return ""
+}
+
+// appsFloor is the free disk an engine for server apps keeps before it takes another image, at most a tenth of the disk.
+const appsFloor = 5 << 30
+
+// AppMachine is a machine as server apps see it.
+type AppMachine struct {
+	ID, Name string
+	Main     bool
+	State    State
+	// Disk is all of it, 0 while it is not known.
+	Disk int64
+}
+
+// FitApp is what speaks against a server app that needs so much memory on a machine whose apps have this left. No memory
+// at all is a machine that runs no server apps.
+func FitApp(m AppMachine, need, memory, disk int64) []Problem {
+	out := []Problem{}
+	if code := reached(m.State); code != "" {
+		out = append(out, Problem{Code: code, Hard: true})
+	}
+	switch {
+	case memory <= 0 && len(out) > 0:
+	case memory <= 0:
+		out = append(out, Problem{Code: ProblemEngine, Hard: true})
+	case memory < need:
+		out = append(out, Problem{Code: ProblemMemory, Hard: true, Need: need, Have: memory})
+	}
+	floor := int64(appsFloor)
+	if m.Disk > 0 {
+		floor = min(floor, m.Disk/10)
+	}
+	if disk > 0 && disk < floor {
+		out = append(out, Problem{Code: ProblemDisk, Hard: true, Need: floor, Have: disk})
 	}
 	return out
 }

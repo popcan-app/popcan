@@ -39,7 +39,7 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 		p.Title = p.App
 	}
 	for _, c := range p.Connect {
-		ok, err := m.hasService(ctx, p.App, c)
+		ok, err := m.hasService(ctx, c)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -78,18 +78,10 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 	return &p, lines, nil
 }
 
-// hasService says whether a connection leads somewhere: apps on two machines have no network together.
-func (m *Manager) hasService(ctx context.Context, app string, c spec.Connection) (bool, error) {
-	from, err := some(m.o.Store.Q.ServerAppGet(ctx, app))
-	if err != nil {
-		return false, err
-	}
-	machine := ""
-	if from != nil {
-		machine = from.Machine
-	}
+// hasService says whether a connection leads somewhere. Whether both apps are on one machine is for elsewhere.
+func (m *Manager) hasService(ctx context.Context, c spec.Connection) (bool, error) {
 	row, err := some(m.o.Store.Q.ServerAppGet(ctx, c.App))
-	if err != nil || row == nil || State(row.State) == Removed || row.Plan == "" || row.Machine != machine {
+	if err != nil || row == nil || State(row.State) == Removed || row.Plan == "" {
 		return false, err
 	}
 	other, err := m.record(ctx, *row)
@@ -104,7 +96,7 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	if err != nil {
 		return ServerAppCheck{}, nil, err
 	}
-	out := ServerAppCheck{App: r.ID, Lines: lines, Unanswered: spec.Unanswered(lines), Secrets: []ServerAppSecret{}, Parts: []ServerAppPart{}}
+	out := ServerAppCheck{App: r.ID, Lines: lines, Unanswered: spec.Unanswered(lines), Secrets: []ServerAppSecret{}, Parts: []ServerAppPart{}, Places: []ServerAppPlace{}}
 	if p == nil {
 		out.Room = m.room(ctx, r.ID, r.Machine)
 		return out, nil, nil
@@ -122,6 +114,22 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	}
 	if State(r.State) == Removed {
 		return out, nil, ErrTaken
+	}
+	if !r.isNew() {
+		far, err := m.elsewhere(ctx, m.o.Store.Q, *p, r.Machine)
+		if err != nil {
+			return out, nil, err
+		}
+		if len(far) > 0 {
+			for _, x := range far {
+				out.Lines = append(out.Lines, spec.Line{Answer: spec.Refused, Code: spec.Elsewhere, File: compose.File, Line: 1, Column: 1, Detail: x.Subject})
+			}
+			out.Room = m.room(ctx, p.App, r.Machine)
+			return out, nil, nil
+		}
+	}
+	if out.Places, err = m.places(ctx, r, *p); err != nil {
+		return out, nil, err
 	}
 	out.App, out.Title, out.Web, out.Room = p.App, p.Title, p.Web, m.room(ctx, p.App, r.Machine)
 	for _, s := range p.Services {

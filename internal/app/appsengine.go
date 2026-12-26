@@ -137,16 +137,22 @@ func (e *appsEngine) eraseOnce(ctx context.Context) error {
 	return x.Erase(ctx)
 }
 
-func (e *appsEngine) Apps(_ context.Context, machine string) (run.Runtime, error) {
-	if rt := e.runtime(); rt != nil && machine == "" {
+func (e *appsEngine) Apps(ctx context.Context, machine string) (run.Runtime, error) {
+	if machine != "" {
+		return e.a.farApps(ctx, machine)
+	}
+	if rt := e.runtime(); rt != nil {
 		return rt, nil
 	}
 	return nil, serverapps.ErrUnavailable
 }
 
 func (e *appsEngine) room(ctx context.Context, machine string) serverapps.ServerAppRoom {
+	if machine != "" {
+		return e.a.farRoom(ctx, machine)
+	}
 	rt := e.runtime()
-	if rt == nil || machine != "" {
+	if rt == nil {
 		return serverapps.ServerAppRoom{}
 	}
 	memory, disk := rt.Room(ctx)
@@ -154,6 +160,9 @@ func (e *appsEngine) room(ctx context.Context, machine string) serverapps.Server
 }
 
 func (e *appsEngine) Dial(ctx context.Context, app, service string, port int) (net.Conn, error) {
+	if row, err := e.a.Store.Q.ServerAppGet(ctx, app); err == nil && row.Machine != "" {
+		return e.a.dialFarApp(ctx, row.Machine, wire.AppPort{App: app, Service: service, Port: port})
+	}
 	rt := e.runtime()
 	if rt == nil || !rt.Here() {
 		return nil, appdoor.ErrAway

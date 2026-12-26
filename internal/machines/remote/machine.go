@@ -25,6 +25,11 @@ func (p *Provider) Look(ctx context.Context, a wire.Addresses) error {
 	return p.tell(ctx, wire.MachineAddresses, a)
 }
 
+// Want replaces what the machine asks of its own root.
+func (p *Provider) Want(ctx context.Context, w wire.Wants) error {
+	return p.tell(ctx, wire.MachineWants, w)
+}
+
 // Upgrade asks for another image of Popcan. That it runs shows only in the facts later.
 func (p *Provider) Upgrade(ctx context.Context, digest string) error {
 	return p.tell(ctx, wire.MachineUpdate, wire.Update{Digest: digest})

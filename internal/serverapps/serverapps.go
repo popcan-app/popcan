@@ -138,6 +138,7 @@ type ServerApp struct {
 	Title   string `json:"title"`
 	Icon    string `json:"icon"`
 	Machine string `json:"machine" doc:"Empty is the machine of the server"`
+	Server  string `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
 	State   State  `json:"state" enum:"draft,installing,starting,running,stopped,failing,removed"`
 	Code    string `json:"code" doc:"Why it is in this state, when there is more to say"`
 	Since   int64  `json:"since"`
@@ -199,7 +200,8 @@ type ServerAppDetail struct {
 	Secrets  []ServerAppSecret  `json:"secrets"`
 	Files    ServerAppFiles     `json:"files" doc:"The newest draft"`
 	// Draft is there when the newest plan is not the one that runs.
-	Draft *ServerAppPlan `json:"draft,omitempty"`
+	Draft  *ServerAppPlan   `json:"draft,omitempty"`
+	Places []ServerAppPlace `json:"places" doc:"The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner"`
 }
 
 // ServerAppCheck is what became of a file. Without a plan either a line was refused or a value is missing.
@@ -213,6 +215,7 @@ type ServerAppCheck struct {
 	Parts      []ServerAppPart   `json:"parts" doc:"The services of the plan; empty without one"`
 	Web        *spec.Web         `json:"web,omitempty" doc:"The page the plan opens"`
 	Room       ServerAppRoom     `json:"room"`
+	Places     []ServerAppPlace  `json:"places" doc:"The machines a new app can go to; empty while there is only one, and for everybody but the owner"`
 }
 
 type ServerAppPart struct {
@@ -234,6 +237,7 @@ type ServerAppApply struct {
 	Yes     bool              `json:"yes,omitempty" doc:"The owner agrees to what the plan wishes and changes"`
 	Secrets map[string]string `json:"secrets,omitempty" doc:"Passwords the file asks for; only from the owner"`
 	Again   bool              `json:"again,omitempty" doc:"Bring back a removed app with its data; only from the owner"`
+	Machine string            `json:"machine,omitempty" maxLength:"40" doc:"Where a new app goes, one of the places of the check; only from the owner. Without it an app stays where it is, and a new one goes to the machine of the server"`
 }
 
 // ServerAppApplied has a job, or says that the owner is asked.

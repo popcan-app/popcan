@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/bell"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
@@ -51,8 +53,10 @@ type Options struct {
 	On      func(ctx context.Context) bool
 	Zone    func(ctx context.Context) string
 	// Room is the memory all apps of a machine may take together, and the free disk.
-	Room    func(ctx context.Context, machine string) ServerAppRoom
-	Address func(ctx context.Context, app string) string
+	Room func(ctx context.Context, machine string) ServerAppRoom
+	// Machines are all an app can be on, that of the server too. None is a Popcan of one machine.
+	Machines func(ctx context.Context) ([]machines.AppMachine, error)
+	Address  func(ctx context.Context, app string) string
 	// Hide takes other known secrets out of a line of a log.
 	Hide func(text string) string
 	Tell func(ctx context.Context, n Notice)
@@ -66,6 +70,8 @@ type Notice struct {
 	Title string
 	// Kind is asks, trouble, job, away or here. The last two are about a machine and have no app.
 	Kind string
+	// Machine goes with away and here, empty for that of the server.
+	Machine string
 	// Code goes with trouble and job.
 	Code string
 	Job  JobKind
@@ -106,8 +112,7 @@ type Manager struct {
 	// looked says that the machines were asked since began, the start of the server or the last look while the part was off.
 	looked bool
 	began  time.Time
-	// swept belongs to look alone.
-	swept map[string]time.Time
+	swept  map[string]time.Time
 }
 
 type absence struct {
@@ -126,6 +131,9 @@ func New(o Options) *Manager {
 	}
 	if o.Room == nil {
 		o.Room = func(context.Context, string) ServerAppRoom { return ServerAppRoom{} }
+	}
+	if o.Machines == nil {
+		o.Machines = func(context.Context) ([]machines.AppMachine, error) { return nil, nil }
 	}
 	if o.Address == nil {
 		o.Address = func(context.Context, string) string { return "" }
@@ -253,8 +261,12 @@ type record struct {
 }
 
 func (m *Manager) record(ctx context.Context, app db.ServerApp) (record, error) {
+	return recordOf(ctx, m.o.Store.Q, app)
+}
+
+func recordOf(ctx context.Context, q *db.Queries, app db.ServerApp) (record, error) {
 	r := record{ServerApp: app}
-	newest, err := some(m.o.Store.Q.ServerAppPlanNewest(ctx, app.ID))
+	newest, err := some(q.ServerAppPlanNewest(ctx, app.ID))
 	if err != nil {
 		return r, err
 	}
@@ -266,7 +278,7 @@ func (m *Manager) record(ctx context.Context, app db.ServerApp) (record, error) 
 	case newest != nil && newest.Hash == app.Plan:
 		r.runs = r.newest
 	default:
-		runs, err := some(m.o.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app.ID, Hash: app.Plan}))
+		runs, err := some(q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app.ID, Hash: app.Plan}))
 		if err != nil {
 			return r, err
 		}
@@ -360,6 +372,7 @@ func (m *Manager) List(ctx context.Context) ([]ServerApp, error) {
 	if err != nil {
 		return nil, err
 	}
+	names := m.names(ctx, rows...)
 	out := []ServerApp{}
 	for _, row := range rows {
 		r, err := m.record(ctx, row)
@@ -370,9 +383,22 @@ func (m *Manager) List(ctx context.Context) ([]ServerApp, error) {
 		if err != nil {
 			return nil, err
 		}
+		a.Server = names[row.Machine]
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// names are the owner's words for the machines by their key, none while every app is on that of the server.
+func (m *Manager) names(ctx context.Context, rows ...db.ServerApp) map[string]string {
+	out := map[string]string{}
+	if !slices.ContainsFunc(rows, func(r db.ServerApp) bool { return r.Machine != "" }) {
+		return out
+	}
+	for _, x := range m.machines(ctx) {
+		out[key(x)] = x.Name
+	}
+	return out
 }
 
 func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) {
@@ -384,8 +410,9 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	if err != nil {
 		return ServerAppDetail{}, err
 	}
+	a.Server = m.names(ctx, r.ServerApp)[r.Machine]
 	p := r.shown()
-	out := ServerAppDetail{ServerApp: a, Created: r.CreatedAt, Plan: r.Plan, Services: m.services(ctx, r), Web: p.Web}
+	out := ServerAppDetail{ServerApp: a, Created: r.CreatedAt, Plan: r.Plan, Services: m.services(ctx, r), Web: p.Web, Places: []ServerAppPlace{}}
 	if p.Admin != nil {
 		out.Login = p.Admin.Login
 	}
@@ -406,6 +433,9 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	if r.newest != nil && (r.newest.Hash != r.Plan || a.State == Removed) {
 		d := describe(r, r.newest.plan, r.newest.ServerAppPlan, out.Secrets)
 		out.Draft = &d
+		if out.Places, err = m.places(ctx, r, r.newest.plan); err != nil {
+			return ServerAppDetail{}, err
+		}
 	}
 	return out, nil
 }

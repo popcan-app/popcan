@@ -14,12 +14,16 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
-// Runtimes has one runtime for each machine. A machine without one is away.
+// Runtimes has one runtime for each machine. A machine without one is away, and one with nil is lost.
 type Runtimes map[string]run.Runtime
 
 func (r Runtimes) Apps(_ context.Context, machine string) (run.Runtime, error) {
-	if rt := r[machine]; rt != nil {
+	rt, known := r[machine]
+	if rt != nil {
 		return rt, nil
+	}
+	if known {
+		return nil, serverapps.ErrLost
 	}
 	return nil, serverapps.ErrUnavailable
 }

@@ -29,7 +29,8 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 			at, _ := a.theDoor().AddressOf(ctx, app)
 			return at
 		},
-		Secrets: stash.New(a.Surfaces.Stash), Shown: stash.NewShown(a.Surfaces.Stash),
+		Machines: a.appMachines,
+		Secrets:  stash.New(a.Surfaces.Stash), Shown: stash.NewShown(a.Surfaces.Stash),
 		On:   a.serverAppsOn,
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
 		Hide: a.hideText, Tell: a.tellServerApp, Now: time.Now, Log: a.Log,
@@ -39,6 +40,10 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 }
 
 func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
+	if n.Machine != "" {
+		// The machines tell this themselves.
+		return
+	}
 	title, body := serverAppNotice(n)
 	if title == "" {
 		return
@@ -67,6 +72,8 @@ var serverAppTroubles = map[string]string{
 	serverapps.CodeMemory:       "There is not enough memory for it beside the other apps.",
 	serverapps.CodeDisk:         "The disk is nearly full. Make room, then start it again.",
 	serverapps.CodeValue:        "One of its passwords is missing in Stash.",
+	serverapps.CodeLost:         "The server it was on does not belong to Popcan any more. Remove the app, then bring it back on another server.",
+	serverapps.CodeElsewhere:    "It wants to use an app or a shared folder on another server. Both have to be on the same one.",
 	serverapps.CodeAway:         "Its machine did not answer for too long.",
 	serverapps.CodeInterrupted:  "The server stopped while it began. Try again.",
 	string(serverapps.StepPull): "Its images were not downloaded. Try again later.",

@@ -53,6 +53,8 @@ type Options struct {
 	Facts    func(ctx context.Context) wire.Facts
 	Settings func(ctx context.Context, device string) wire.PhoneSettings
 	On       func(ctx context.Context) bool
+	// AppsOn is the switch of server apps.
+	AppsOn func(ctx context.Context) bool
 	// Name is what this machine is called at first.
 	Name func(ctx context.Context) string
 	// Addresses are where another machine finds this one. Panel is empty when none can.
@@ -145,6 +147,9 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	}
 	if o.away == 0 {
 		o.away = link.Away
+	}
+	if o.AppsOn == nil {
+		o.AppsOn = func(context.Context) bool { return false }
 	}
 	if o.Tell == nil {
 		o.Tell = func(context.Context, string, string) {}

@@ -107,6 +107,23 @@ func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
 	return items, nil
 }
 
+const serverAppMachineSet = `-- name: ServerAppMachineSet :execrows
+UPDATE server_apps SET machine = ? WHERE id = ?
+`
+
+type ServerAppMachineSetParams struct {
+	Machine string
+	ID      string
+}
+
+func (q *Queries) ServerAppMachineSet(ctx context.Context, arg ServerAppMachineSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppMachineSet, arg.Machine, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const serverAppPlacementNext = `-- name: ServerAppPlacementNext :one
 INSERT INTO server_app_names (app, placement) VALUES (?, 1)
 ON CONFLICT (app) DO UPDATE SET placement = placement + 1

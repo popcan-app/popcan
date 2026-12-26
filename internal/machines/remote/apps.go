@@ -183,7 +183,7 @@ func validApps(list []run.AppState) bool {
 }
 
 func validApp(a run.AppState) bool {
-	if !spec.ValidApp(a.App) || a.Placement < 0 || !validHash(a.Plan) || !validHash(a.Next) || !validState(a.State) || len(a.Services) > maxServices ||
+	if !spec.ValidApp(a.App) || a.Placement < 0 || a.Disk < 0 || !validHash(a.Plan) || !validHash(a.Next) || !validState(a.State) || len(a.Services) > maxServices ||
 		a.Why != "" && a.Why != run.WhyDisk && a.Why != run.WhyRoom {
 		return false
 	}
