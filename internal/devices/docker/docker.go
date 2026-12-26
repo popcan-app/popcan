@@ -705,6 +705,11 @@ func (p *Provider) Create(ctx context.Context, spec devices.Spec) (devices.Devic
 			return devices.Device{}, devices.ErrExists
 		}
 	}
+	if !left {
+		if err := p.dropHalf(ctx, c, e, m.ID); err != nil {
+			return devices.Device{}, err
+		}
+	}
 	data := m.labels(roleData)
 	data[labelData] = cmp.Or(spec.DataID, randomID("d"))
 	err = p.createVolume(ctx, e, dataVolume(m.ID), data)
@@ -876,6 +881,9 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 func (p *Provider) start(ctx context.Context, c Config, e *engine, id string) error {
 	a, err := p.inspect(ctx, e, androidName(id))
 	if err != nil {
+		return err
+	}
+	if err := p.whole(ctx, c, e, id); err != nil {
 		return err
 	}
 	if err := p.dropTaker(ctx, c, e, id); err != nil {
@@ -1071,7 +1079,7 @@ func (p *Provider) Delete(ctx context.Context, id string) error {
 			return err
 		}
 	}
-	return p.removeVolume(ctx, e, runVolume(id))
+	return errors.Join(p.removeVolume(ctx, e, runVolume(id)), p.dropHalf(ctx, c, e, id))
 }
 
 func (p *Provider) Update(ctx context.Context, id string, r devices.Resources) error {
@@ -1230,6 +1238,9 @@ func (p *Provider) CreateSnapshot(ctx context.Context, id, name string, peer *ui
 	if err := p.stoppedDevice(ctx, e, id); err != nil {
 		return devices.Snapshot{}, err
 	}
+	if err := p.whole(ctx, c, e, id); err != nil {
+		return devices.Snapshot{}, err
+	}
 	s, err := p.emptySnapshot(ctx, e, id, name, peer)
 	if err != nil {
 		return devices.Snapshot{}, err
@@ -1316,8 +1327,10 @@ func (p *Provider) RestoreSnapshot(ctx context.Context, id, snap string) error {
 	if err := p.dropTaker(ctx, c, e, id); err != nil {
 		return err
 	}
-	_, err := p.copyVolume(ctx, c, e, id, snapVolume(id, snap), dataVolume(id), true)
-	return err
+	if _, err := p.copyVolume(ctx, c, e, id, snapVolume(id, snap), dataVolume(id), true); err != nil {
+		return err
+	}
+	return p.dropHalf(ctx, c, e, id)
 }
 
 func (p *Provider) DeleteSnapshot(ctx context.Context, id, snap string) error {

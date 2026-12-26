@@ -37,6 +37,16 @@ type DataCarrier interface {
 	EndCarry(ctx context.Context, id, job string) error
 }
 
+// CopyMarker knows data that a copy did not finish. StartCarry of the side that takes marks it on that machine before the
+// first byte. Until Whole, a restored copy or Delete takes the mark off, whatever would use the data is ErrUnfinished.
+type CopyMarker interface {
+	Half(ctx context.Context, id string) (bool, error)
+	// Whole is for a copy that was compared. A mark that is gone is no error, and one of another job is ErrState.
+	Whole(ctx context.Context, id, job string) error
+	// DropCarry removes the container of a copy whatever its job is.
+	DropCarry(ctx context.Context, id string) error
+}
+
 // Trier starts a device that stops by itself after a time unless ConfirmTrial comes. The deadline is on the disk before the
 // start and goes on while the machine sleeps.
 type Trier interface {

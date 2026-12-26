@@ -3873,6 +3873,7 @@ export type MessageKey =
   | "machines.checks.state.yes"
   | "machines.checks.title"
   | "machines.error.address"
+  | "machines.error.again"
   | "machines.error.away"
   | "machines.error.busy"
   | "machines.error.exits"
@@ -3892,6 +3893,7 @@ export type MessageKey =
   | "machines.error.store"
   | "machines.error.taken"
   | "machines.error.taking"
+  | "machines.error.unfinished"
   | "machines.error.used"
   | "machines.error.way"
   | "machines.error.word"
@@ -4230,20 +4232,25 @@ export type MessageKey =
   | "machines.phone.move.why.taken"
   | "machines.phone.move.why.trial"
   | "machines.phone.move.why.undone"
+  | "machines.phone.move.why.unfinished"
   | "machines.phone.move.working"
   | "machines.phone.old.text"
   | "machines.phone.old.title"
   | "machines.phone.other.ask"
   | "machines.phone.other.askCopies"
   | "machines.phone.other.askCopiesUnknown"
+  | "machines.phone.other.askDelete"
   | "machines.phone.other.askLeft"
   | "machines.phone.other.askText"
+  | "machines.phone.other.askUnfinished"
   | "machines.phone.other.elsewhere"
   | "machines.phone.other.left"
   | "machines.phone.other.leftCopies"
   | "machines.phone.other.leftUnknown"
   | "machines.phone.other.name"
+  | "machines.phone.other.nameUnfinished"
   | "machines.phone.other.same"
+  | "machines.phone.other.unfinished"
   | "machines.phone.other.unknown"
   | "machines.phone.other.use"
   | "machines.phone.other.useAsk"
@@ -11391,8 +11398,10 @@ export interface MessageArgs {
   "machines.phone.old.title": { time: string | number }
   "machines.phone.other.ask": { name: string | number }
   "machines.phone.other.askCopies": { count: number }
+  "machines.phone.other.askDelete": { name: string | number }
   "machines.phone.other.leftCopies": { count: number }
   "machines.phone.other.name": { name: string | number }
+  "machines.phone.other.nameUnfinished": { name: string | number }
   "machines.phone.other.useAsk": { name: string | number }
   "machines.phone.place.on": { name: string | number }
   "machines.phone.place.saved": { name: string | number }

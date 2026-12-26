@@ -15819,6 +15819,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "half": {
+            "description": "It is a copy that was not finished. It can only be deleted",
+            "type": "boolean"
+          },
           "known": {
             "description": "It is what the phone left behind in a move, and goes by itself after a week",
             "type": "boolean"
@@ -15845,6 +15849,7 @@
           "machine",
           "known",
           "same",
+          "half",
           "state",
           "copies"
         ],

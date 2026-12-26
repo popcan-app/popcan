@@ -52,6 +52,8 @@ type Provider struct {
 	onSwap  func()
 	onPull  func(context.Context, func(devices.Fetched)) error
 	trials  map[string]bool
+	halves  map[string]string
+	drops   int
 	fit     func(phonefit.Job) (phonefit.Report, error)
 	fits    []phonefit.Job
 }
@@ -223,6 +225,9 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 	if d.d.State == devices.Running {
 		return nil
 	}
+	if _, half := p.halves[id]; half {
+		return devices.ErrUnfinished
+	}
 	if p.broken[d.d.ImageID] {
 		d.d.State = devices.Failed
 		return devices.ErrUnavailable
@@ -291,6 +296,7 @@ func (p *Provider) Delete(_ context.Context, id string) error {
 	}
 	p.stop(d)
 	delete(p.devs, id)
+	delete(p.halves, id)
 	p.emit(id, devices.Missing)
 	return nil
 }
@@ -349,6 +355,9 @@ func (p *Provider) CreateSnapshot(_ context.Context, id, name string, peer *uint
 	if d.d.State == devices.Running {
 		return devices.Snapshot{}, devices.ErrState
 	}
+	if _, half := p.halves[id]; half {
+		return devices.Snapshot{}, devices.ErrUnfinished
+	}
 	if len(d.snaps) >= 32 {
 		return devices.Snapshot{}, devices.ErrLimit
 	}
@@ -403,6 +412,7 @@ func (p *Provider) RestoreSnapshot(_ context.Context, id, snap string) error {
 		return devices.ErrState
 	}
 	d.data = s.data
+	delete(p.halves, id)
 	return nil
 }
 

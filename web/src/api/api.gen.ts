@@ -4278,6 +4278,8 @@ export type MachinePhoneMoveState = {
 export type MachinePhoneOther = {
   /** The owner's copies of the phone beside it, which go with it. While there are any, it does not go by itself. -1 when they cannot be counted now */
   copies: number
+  /** It is a copy that was not finished. It can only be deleted */
+  half: boolean
   /** It is what the phone left behind in a move, and goes by itself after a week */
   known: boolean
   machine: string

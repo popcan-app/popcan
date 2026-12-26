@@ -59,35 +59,38 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 - Every order and question about a phone carries `PhoneSettings`: the image and the certificate a provider reads from the settings by itself. Never a key.
 - `Backup` opens the backups of the phone for one run at port 7420 ([copies](../copies/README.md)); its password is good for that run alone and is never written down.
 
-| Order                                              | Method of the provider              | Needs                      | Result                               |
-| -------------------------------------------------- | ----------------------------------- | -------------------------- | ------------------------------------ |
-| `phone.create`                                     | `Create`                            | `spec`                     | `devices.Device`                     |
-| `phone.start`, `phone.stop`, `phone.delete`        | `Start`, `Stop`, `Delete`           | `id`                       | none                                 |
-| `phone.resources`                                  | `Update`                            | `id`, `resources`          | none                                 |
-| `phone.fetch`                                      | `FetchImage`                        |                            | none, with progress                  |
-| `phone.pull`                                       | `PullImage`                         | `id`                       | `devices.ImageChange`, with progress |
-| `phone.image`                                      | `UpdateImage`                       | `id`; `image`              | `devices.ImageChange`                |
-| `phone.image-remove`                               | `RemoveImage`                       | `image`                    | none                                 |
-| `phone.sidecar-pull`                               | `PullSidecar`                       |                            | none                                 |
-| `phone.sidecar`                                    | `UpdateSidecar`                     | `id`                       | `bool`                               |
-| `phone.token`                                      | `WriteToken`                        | `id`, `token`              | none                                 |
-| `phone.copy`                                       | `CreateSnapshot`                    | `id`, `name`; `peer`       | `devices.Snapshot`                   |
-| `phone.copy-remove`, `phone.restore`               | `DeleteSnapshot`, `RestoreSnapshot` | `id`, `snapshot`           | none                                 |
-| `phone.copy-empty`                                 | `EmptySnapshot`                     | `id`, `name`; `peer`       | `devices.Snapshot`                   |
-| `phone.save`                                       | `Save`                              | `id`, `snapshot`, `backup` | `Saved`, with progress               |
-| `phone.bring`                                      | `Bring`                             | `id`, `snapshot`, `backup` | none, with progress                  |
-| `phone.confirm`                                    | `ConfirmTrial`                      | `id`                       | none                                 |
-| `phone.carry`, `phone.carry-end`                   | one side of a copy between machines | `id`, `carry`              | none                                 |
-| `phone.fit`                                        | the data fits another processor     | `id`, `fit`                | `phonefit.Report`                    |
-| `machine.addresses`, `.wants`, `.update`, `.leave` |                                     | their own message          | none                                 |
-| `main.ground`, `.drop`, `.begin`, `.clear`         | `helper.Successor`                  | their own message          | none                                 |
-| `main.fetch`                                       | `helper.Successor`                  | `job`, `last`              | `MainCopied`, with progress          |
+| Order                                              | Method of the provider               | Needs                      | Result                               |
+| -------------------------------------------------- | ------------------------------------ | -------------------------- | ------------------------------------ |
+| `phone.create`                                     | `Create`                             | `spec`                     | `devices.Device`                     |
+| `phone.start`, `phone.stop`, `phone.delete`        | `Start`, `Stop`, `Delete`            | `id`                       | none                                 |
+| `phone.resources`                                  | `Update`                             | `id`, `resources`          | none                                 |
+| `phone.fetch`                                      | `FetchImage`                         |                            | none, with progress                  |
+| `phone.pull`                                       | `PullImage`                          | `id`                       | `devices.ImageChange`, with progress |
+| `phone.image`                                      | `UpdateImage`                        | `id`; `image`              | `devices.ImageChange`                |
+| `phone.image-remove`                               | `RemoveImage`                        | `image`                    | none                                 |
+| `phone.sidecar-pull`                               | `PullSidecar`                        |                            | none                                 |
+| `phone.sidecar`                                    | `UpdateSidecar`                      | `id`                       | `bool`                               |
+| `phone.token`                                      | `WriteToken`                         | `id`, `token`              | none                                 |
+| `phone.copy`                                       | `CreateSnapshot`                     | `id`, `name`; `peer`       | `devices.Snapshot`                   |
+| `phone.copy-remove`, `phone.restore`               | `DeleteSnapshot`, `RestoreSnapshot`  | `id`, `snapshot`           | none                                 |
+| `phone.copy-empty`                                 | `EmptySnapshot`                      | `id`, `name`; `peer`       | `devices.Snapshot`                   |
+| `phone.save`                                       | `Save`                               | `id`, `snapshot`, `backup` | `Saved`, with progress               |
+| `phone.bring`                                      | `Bring`                              | `id`, `snapshot`, `backup` | none, with progress                  |
+| `phone.confirm`                                    | `ConfirmTrial`                       | `id`                       | none                                 |
+| `phone.carry`, `phone.carry-end`                   | one side of a copy between machines  | `id`, `carry`              | none                                 |
+| `phone.whole`                                      | the copy was compared: its mark goes | `id`, `carry`              | none                                 |
+| `phone.carry-drop`                                 | ends a copy whose job is not known   | `id`                       | none                                 |
+| `phone.fit`                                        | the data fits another processor      | `id`, `fit`                | `phonefit.Report`                    |
+| `machine.addresses`, `.wants`, `.update`, `.leave` |                                      | their own message          | none                                 |
+| `main.ground`, `.drop`, `.begin`, `.clear`         | `helper.Successor`                   | their own message          | none                                 |
+| `main.fetch`                                       | `helper.Successor`                   | `job`, `last`              | `MainCopied`, with progress          |
 
 | Question          | Method of the provider | Needs  | Result               |
 | ----------------- | ---------------------- | ------ | -------------------- |
 | `phone.get`       | `Get`                  | `id`   | `devices.Device`     |
 | `phone.list`      | `List`                 |        | `[]devices.Device`   |
 | `phone.data`      | `DataID`               | `id`   | `string`             |
+| `phone.half`      | `CopyMarker.Half`      | `id`   | `bool`               |
 | `phone.copies`    | `ListSnapshots`        | `id`   | `[]devices.Snapshot` |
 | `phone.has-image` | `HasImage`             |        | `bool`               |
 | `phone.stale`     | `Stale`                | `id`   | `bool`               |

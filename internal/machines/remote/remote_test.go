@@ -132,6 +132,13 @@ func TestAMachineThatSaysNothingIsAway(t *testing.T) {
 	if serr := p.Start(t.Context(), "phone"); !errors.Is(err, wire.ErrAway) || !errors.Is(serr, wire.ErrAway) || time.Since(began) > time.Second {
 		t.Fatalf("%v %v after %s", err, serr, time.Since(began))
 	}
+	h.w.Net.Cut(h.w.Helper.At, false)
+	if _, err := p.Get(t.Context(), "phone"); !errors.Is(err, wire.ErrAway) {
+		t.Fatal("it is asked for every question:", err)
+	}
+	if _, err := p.List(wire.Anew(t.Context())); err != nil {
+		t.Fatal("a machine that is back is answered for from memory:", err)
+	}
 }
 
 func TestAnOrderThatWasCutOffIsRepeatedOnlyWhereThatIsHarmless(t *testing.T) {

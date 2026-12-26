@@ -21,3 +21,6 @@ UPDATE server_jobs SET status = ?, code = ?, ended_at = ? WHERE id = ? AND statu
 
 -- name: ServerJobPrune :execrows
 DELETE FROM server_jobs WHERE status != 'running' AND ended_at < ?;
+
+-- name: ServerJobsOf :many
+SELECT * FROM server_jobs WHERE thing = ? ORDER BY started_at DESC, rowid DESC LIMIT 20;

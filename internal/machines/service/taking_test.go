@@ -364,6 +364,14 @@ func TestComparing(t *testing.T) {
 		"the old side of a phone that was lost": {"m_b", phone("d1", 2), fateElsewhere},
 	} {
 		got := ""
+		half := c.held
+		half.Phones = slices.Clone(half.Phones)
+		for i := range half.Phones {
+			half.Phones[i].Half = true
+		}
+		if list := b.compare(c.machine, half, "phone"); len(half.Phones) > 0 && len(list) > 0 {
+			t.Errorf("%s: a copy that was not finished is offered as a phone", name)
+		}
 		if list := b.compare(c.machine, c.held, "phone"); len(list) > 0 {
 			got = list[0].Fate
 		}

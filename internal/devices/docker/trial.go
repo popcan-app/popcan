@@ -91,8 +91,10 @@ func (c Config) trialOf(id string) (x trial, on bool) {
 	return x, true
 }
 
-// keepTrial is on the disk when it returns, whole or not at all.
-func (c Config) keepTrial(id string, x trial) error {
+func (c Config) keepTrial(id string, x trial) error { return c.keep(c.trial(id), x) }
+
+// keep is on the disk when it returns, whole or not at all.
+func (c Config) keep(path string, x any) error {
 	b, err := json.Marshal(x)
 	if err != nil {
 		return err
@@ -106,7 +108,7 @@ func (c Config) keepTrial(id string, x trial) error {
 	}
 	_, err = f.Write(b)
 	if err = errors.Join(err, f.Sync(), f.Close()); err == nil {
-		err = os.Rename(f.Name(), c.trial(id))
+		err = os.Rename(f.Name(), path)
 	}
 	if err != nil {
 		_ = os.Remove(f.Name())

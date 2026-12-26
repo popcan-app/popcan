@@ -91,6 +91,8 @@ func (h *Helper) phone(ctx context.Context, e *entry, a wire.Phone) (any, error)
 		return nil, h.phoneConfirm(ctx, a)
 	case wire.PhoneCarry, wire.PhoneCarryEnd:
 		return nil, h.carryPhone(ctx, e, a)
+	case wire.PhoneWhole, wire.PhoneCarryDrop:
+		return nil, h.copied(ctx, e, a)
 	case wire.PhoneStop:
 		return nil, p.Stop(ctx, a.ID)
 	case wire.PhoneCopyEmpty, wire.PhoneSave, wire.PhoneBring:
@@ -189,6 +191,12 @@ func (h *Helper) Ask(ctx context.Context, q wire.Question) (v any, err error) {
 		return p.List(ctx)
 	case wire.AskData:
 		return p.DataID(ctx, id)
+	case wire.AskHalf:
+		m, ok := devices.As[devices.CopyMarker](p)
+		if !ok {
+			return false, nil
+		}
+		return m.Half(ctx, id)
 	case wire.AskCopies:
 		return p.ListSnapshots(ctx, id)
 	case wire.AskHasImage:

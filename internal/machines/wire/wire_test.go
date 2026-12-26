@@ -174,6 +174,7 @@ func TestOrdersCarryWhatTheirKindNeeds(t *testing.T) {
 		PhoneRestore: Phone{ID: id, Snapshot: "s1"}, PhoneCopyEmpty: Phone{ID: id, Name: "From elsewhere"},
 		PhoneSave: Phone{ID: id, Snapshot: "s1", Backup: &save}, PhoneBring: Phone{ID: id, Snapshot: "s1", Backup: &bring},
 		PhoneConfirm: Phone{ID: id}, PhoneCarry: Phone{ID: id, Carry: &side}, PhoneCarryEnd: Phone{ID: id, Carry: &side},
+		PhoneWhole: Phone{ID: id, Carry: &side}, PhoneCarryDrop: Phone{ID: id},
 		PhoneFit: Phone{ID: id, Fit: &phonefit.Job{Arch: "arm64"}},
 	}
 	if len(good) != len(phoneOrders) {

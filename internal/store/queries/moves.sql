@@ -49,3 +49,6 @@ SELECT * FROM server_app_versions ORDER BY app, service;
 
 -- name: ServerAppVersionsForget :execrows
 DELETE FROM server_app_versions WHERE app = ?;
+
+-- name: PhonePlacementRaise :exec
+UPDATE devices SET placed_last = max(placed_last, sqlc.arg(placement)) WHERE id = sqlc.arg(id);

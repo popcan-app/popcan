@@ -113,6 +113,7 @@ type PhoneOther struct {
 	Machine string `json:"machine"`
 	Known   bool   `json:"known" doc:"It is what the phone left behind in a move, and goes by itself after a week"`
 	Same    bool   `json:"same" doc:"It is the same phone as the one that is in use. One that is not known ran there after the other one was left, so it may be the newer one, and phone-move-take starts it"`
+	Half    bool   `json:"half" doc:"It is a copy that was not finished. It can only be deleted"`
 	State   string `json:"state" enum:"stopped,starting,running,failed,missing"`
 	Copies  int    `json:"copies" doc:"The owner's copies of the phone beside it, which go with it. While there are any, it does not go by itself. -1 when they cannot be counted now"`
 }

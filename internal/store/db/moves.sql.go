@@ -45,6 +45,20 @@ func (q *Queries) PhonePlacementNext(ctx context.Context, id string) (int64, err
 	return placed_last, err
 }
 
+const phonePlacementRaise = `-- name: PhonePlacementRaise :exec
+UPDATE devices SET placed_last = max(placed_last, ?1) WHERE id = ?2
+`
+
+type PhonePlacementRaiseParams struct {
+	Placement interface{}
+	ID        string
+}
+
+func (q *Queries) PhonePlacementRaise(ctx context.Context, arg PhonePlacementRaiseParams) error {
+	_, err := q.db.ExecContext(ctx, phonePlacementRaise, arg.Placement, arg.ID)
+	return err
+}
+
 const serverAppMove = `-- name: ServerAppMove :execrows
 UPDATE server_apps SET machine = ?1, placement = ?2
 WHERE id = ?3 AND placement = ?4 AND ?2 > placement

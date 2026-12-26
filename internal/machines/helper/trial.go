@@ -28,5 +28,6 @@ func (h *Helper) phoneConfirm(ctx context.Context, a wire.Phone) error {
 func moves(p devices.Provider) bool {
 	_, carries := devices.As[devices.DataCarrier](p)
 	_, tries := devices.As[devices.Trier](p)
-	return carries && tries
+	_, marks := devices.As[devices.CopyMarker](p)
+	return carries && tries && marks
 }

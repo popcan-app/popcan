@@ -66,6 +66,7 @@ const WHY = {
   stopped: "machines.phone.move.why.stopped",
   taken: "machines.phone.move.why.taken",
   trial: "machines.phone.move.why.trial",
+  unfinished: "machines.phone.move.why.unfinished",
   unhealthy: "machines.phone.move.why.trial",
 } as const
 

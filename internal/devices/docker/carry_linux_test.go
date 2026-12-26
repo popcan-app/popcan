@@ -73,8 +73,11 @@ func TestOneSideOfACopyOfThePhone(t *testing.T) {
 	if hc = c.Config.HostConfig; hc.Mounts[0].ReadOnly || !slices.Equal(hc.CapAdd, carry.TakeRights) || c.Config.Labels[labelCarry] != "sjob_b" {
 		t.Fatalf("%+v", hc)
 	}
-	if err := r.p.StartOnTrial(ctx, "phone", time.Minute); err != nil || r.f.containers["popcan-phone-carry"] != nil {
+	if err := r.p.StartOnTrial(ctx, "phone", time.Minute); !errors.Is(err, devices.ErrUnfinished) || r.runs(t) {
 		t.Fatal("the phone starts while its data is written over", err)
+	}
+	if err := errors.Join(r.p.Whole(ctx, "phone", "sjob_b"), r.p.StartOnTrial(ctx, "phone", time.Minute)); err != nil || r.f.containers["popcan-phone-carry"] != nil {
+		t.Fatal("something still writes into data that is whole", err)
 	}
 	if _, err := os.Stat(filepath.Join(r.dir, "carry-phone")); !os.IsNotExist(err) {
 		t.Fatal("the folder of the socket stays", err)
@@ -130,7 +133,7 @@ func TestWhatACopyLeavesKeepsNoPhoneFromStarting(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) })
-	if err := r.p.Start(t.Context(), "phone"); err != nil || r.f.containers["popcan-phone-carry"] != nil {
+	if err := errors.Join(r.p.Whole(t.Context(), "phone", "sjob_a"), r.p.Start(t.Context(), "phone")); err != nil || r.f.containers["popcan-phone-carry"] != nil {
 		t.Fatal(err)
 	}
 	if err := r.p.Delete(t.Context(), "phone"); err != nil {

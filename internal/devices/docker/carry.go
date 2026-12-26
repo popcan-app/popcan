@@ -53,6 +53,11 @@ func (p *Provider) StartCarry(ctx context.Context, id string, x devices.Carry) (
 		if err := p.stoppedDevice(ctx, e, id); err != nil {
 			return nil, err
 		}
+		if err := p.begin(ctx, c, e, id, x.Job); err != nil {
+			return nil, err
+		}
+	} else if err := p.whole(ctx, c, e, id); err != nil {
+		return nil, err
 	}
 	name, dir := carryName(id), c.carryDir(id)
 	dial := func(ctx context.Context) (net.Conn, error) { return openSocket(ctx, dir, carrySocket) }

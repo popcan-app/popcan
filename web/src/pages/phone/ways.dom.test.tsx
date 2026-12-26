@@ -17,7 +17,7 @@ afterEach(() => {
 })
 
 const NOW = new Date(2026, 11, 26, 12, 0).getTime()
-const left = { machine: "m_attic", state: "stopped" as const, known: true, same: true, copies: 0 }
+const left = { machine: "m_attic", state: "stopped" as const, known: true, same: true, half: false, copies: 0 }
 const others = (more: object) =>
   mount(<OtherPhones others={[{ ...left, ...more }]} nameOf={() => "Attic"} reload={() => undefined} />)
 const says = (text: string) => until(() => document.body.textContent?.includes(text), text)
@@ -57,6 +57,16 @@ test("a phone of somebody else or a known one is only deleted", async () => {
     await says(t(`machines.phone.other.${more.same === false ? "unknown" : "left"}`))
     expect(named(t("machines.phone.other.useAsk", { name: "Attic" }))).toBeUndefined()
   }
+})
+
+test("half a copy is never offered as the owner's phone", async () => {
+  serve({})
+  app = others({ known: false, same: true, half: true })
+  await says(t("machines.phone.other.unfinished"))
+  expect(document.body.textContent).not.toContain(t("machines.phone.other.same"))
+  expect(named(t("machines.phone.other.useAsk", { name: "Attic" }))).toBeUndefined()
+  await click(named(t("machines.phone.other.askDelete", { name: "Attic" }))!)
+  await says(t("machines.phone.other.askUnfinished"))
 })
 
 test("an old side without copies goes by itself", async () => {

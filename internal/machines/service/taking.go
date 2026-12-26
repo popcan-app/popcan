@@ -133,7 +133,7 @@ func (t *taking) compare(machine string, held wire.Held, phone string) []finding
 		out = append(out, f)
 	}
 	for _, p := range held.Phones {
-		if p.ID == phone {
+		if p.ID == phone && !p.Half {
 			add(kindPhone, p.ID, p.Data, p.Placement, p.State == devices.Running || p.State == devices.Starting, t.Phone)
 		}
 	}

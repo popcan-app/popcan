@@ -11,9 +11,10 @@ import (
 )
 
 var (
-	_ devices.Trier = (*Provider)(nil)
-	_ run.Copies    = Apps{}
-	_ run.EndsCarry = Apps{}
+	_ devices.Trier      = (*Provider)(nil)
+	_ devices.CopyMarker = (*Provider)(nil)
+	_ run.Copies         = Apps{}
+	_ run.EndsCarry      = Apps{}
 )
 
 func (p *Provider) StartOnTrial(ctx context.Context, id string, trial time.Duration) error {
@@ -35,6 +36,21 @@ func (p *Provider) StartCarry(ctx context.Context, id string, c wire.Carry) erro
 
 func (p *Provider) EndCarry(ctx context.Context, id string, c wire.Carry) error {
 	_, err := again(ctx, p, wire.PhoneCarryEnd, wire.Phone{ID: id, Carry: &c}, nil, nothing)
+	return err
+}
+
+func (p *Provider) Half(ctx context.Context, id string) (bool, error) {
+	return ask[bool](ctx, p, wire.AskHalf, wire.Phone{ID: id}, nil)
+}
+
+func (p *Provider) Whole(ctx context.Context, id, job string) error {
+	c := wire.Carry{Job: job, Side: devices.Take, Deep: []string{}, Drop: []string{}}
+	_, err := again(ctx, p, wire.PhoneWhole, wire.Phone{ID: id, Carry: &c}, nil, nothing)
+	return err
+}
+
+func (p *Provider) DropCarry(ctx context.Context, id string) error {
+	_, err := again(ctx, p, wire.PhoneCarryDrop, wire.Phone{ID: id}, nil, nothing)
 	return err
 }
 

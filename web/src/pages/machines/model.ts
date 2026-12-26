@@ -183,6 +183,8 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   moving: "machines.error.moving",
   kept: "machines.error.kept",
   taken: "machines.error.taken",
+  unfinished: "machines.error.unfinished",
+  again: "machines.error.again",
   "main-moves": "machines.error.moves",
   taking: "machines.error.taking",
   later: "machines.error.later",

@@ -148,6 +148,45 @@ func (q *Queries) ServerJobStop(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected()
 }
 
+const serverJobsOf = `-- name: ServerJobsOf :many
+SELECT id, thing, kind, step, data, status, code, stopping, actor, started_at, ended_at FROM server_jobs WHERE thing = ? ORDER BY started_at DESC, rowid DESC LIMIT 20
+`
+
+func (q *Queries) ServerJobsOf(ctx context.Context, thing string) ([]ServerJob, error) {
+	rows, err := q.db.QueryContext(ctx, serverJobsOf, thing)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ServerJob{}
+	for rows.Next() {
+		var i ServerJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.Thing,
+			&i.Kind,
+			&i.Step,
+			&i.Data,
+			&i.Status,
+			&i.Code,
+			&i.Stopping,
+			&i.Actor,
+			&i.StartedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const serverJobsRunning = `-- name: ServerJobsRunning :many
 SELECT id, thing, kind, step, data, status, code, stopping, actor, started_at, ended_at FROM server_jobs WHERE status = 'running' ORDER BY started_at, id
 `

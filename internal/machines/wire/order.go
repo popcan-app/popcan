@@ -47,6 +47,9 @@ const (
 	PhoneConfirm  Kind = "phone.confirm"
 	PhoneCarry    Kind = "phone.carry"
 	PhoneCarryEnd Kind = "phone.carry-end"
+	// PhoneWhole says that the copy of a job was compared, PhoneCarryDrop ends one whose job nobody knows any more.
+	PhoneWhole     Kind = "phone.whole"
+	PhoneCarryDrop Kind = "phone.carry-drop"
 	// PhoneFit makes the data of a phone that is off fit another type of processor. A look changes nothing.
 	PhoneFit Kind = "phone.fit"
 
@@ -58,6 +61,7 @@ const (
 	AskPhone    Kind = "phone.get"
 	AskPhones   Kind = "phone.list"
 	AskData     Kind = "phone.data"
+	AskHalf     Kind = "phone.half"
 	AskCopies   Kind = "phone.copies"
 	AskHasImage Kind = "phone.has-image"
 	AskStale    Kind = "phone.stale"
@@ -90,11 +94,12 @@ var phoneOrders = map[Kind]need{
 	PhoneToken: needID | needToken, PhoneCopy: needID | needName, PhoneCopyRemove: needID | needSnapshot, PhoneRestore: needID | needSnapshot,
 	PhoneCopyEmpty: needID | needName, PhoneSave: needID | needSnapshot | needSave, PhoneBring: needID | needSnapshot | needBring,
 	PhoneConfirm: needID, PhoneCarry: needID | needCarry, PhoneCarryEnd: needID | needCarry,
+	PhoneWhole: needID | needCarry, PhoneCarryDrop: needID,
 	PhoneFit: needID | needFit,
 }
 
 var phoneQuestions = map[Kind]need{
-	AskPhone: needID, AskPhones: 0, AskData: needID, AskCopies: needID, AskHasImage: 0, AskStale: needID, AskFault: needID,
+	AskPhone: needID, AskPhones: 0, AskData: needID, AskHalf: needID, AskCopies: needID, AskHasImage: 0, AskStale: needID, AskFault: needID,
 	AskSize: needID, AskDisk: 0, AskEgress: 0,
 }
 
@@ -115,7 +120,7 @@ type Phone struct {
 	Keep string `json:"keep"`
 	// Trial is there for PhoneStart alone: the phone stops by itself after it unless PhoneConfirm comes.
 	Trial time.Duration `json:"trial"`
-	// Carry is one side of a copy between machines, for PhoneCarry and PhoneCarryEnd.
+	// Carry is one side of a copy between machines, for PhoneCarry, PhoneCarryEnd and PhoneWhole.
 	Carry *Carry `json:"carry"`
 	// Fit is there for PhoneFit alone.
 	Fit *phonefit.Job `json:"fit"`

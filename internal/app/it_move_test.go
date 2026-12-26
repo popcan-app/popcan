@@ -164,6 +164,12 @@ func (h *housed) EndCarry(ctx context.Context, id, job string) error {
 	return h.real.EndCarry(ctx, id, job)
 }
 
+func (h *housed) Half(ctx context.Context, id string) (bool, error) { return h.real.Half(ctx, id) }
+
+func (h *housed) Whole(ctx context.Context, id, job string) error { return h.real.Whole(ctx, id, job) }
+
+func (h *housed) DropCarry(ctx context.Context, id string) error { return h.real.DropCarry(ctx, id) }
+
 const itPhone = "/containers/popcan-" + fleet.PhoneID
 
 func (h *housed) put(t *testing.T, files map[string][]byte) {

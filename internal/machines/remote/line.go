@@ -176,7 +176,7 @@ func (p *Provider) request(ctx context.Context, method, path string, body any) (
 
 // call reads the answer into the message for its status, or answers the refusal in it.
 func (p *Provider) call(ctx context.Context, wait time.Duration, method, path string, body any, want int, into wire.Message) error {
-	if p.quiet() {
+	if p.quiet() && !wire.AsksAnew(ctx) {
 		return wire.ErrAway
 	}
 	began := time.Now()

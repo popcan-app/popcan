@@ -43,6 +43,7 @@ var refusals = []struct {
 	{"backup-source", engine.ErrSource},
 	{"backup-damaged", engine.ErrDamaged},
 	{"backup-failed", engine.ErrFailed},
+	{"unfinished", devices.ErrUnfinished},
 	{"download", devices.ErrDownload},
 	{"disk-full", devices.ErrDiskFull},
 	{"host", devices.ErrHost},

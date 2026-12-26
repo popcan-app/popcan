@@ -206,7 +206,8 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	s.o.Here.Volumes, _ = o.Here.Phone.(devices.VolumeKeeper)
 	s.carrier, _ = devices.As[devices.DataCarrier](o.Here.Phone)
 	_, tries := devices.As[devices.Trier](o.Here.Phone)
-	s.moves = s.carrier != nil && tries
+	_, marks := devices.As[devices.CopyMarker](o.Here.Phone)
+	s.moves = s.carrier != nil && tries && marks
 	s.o.Here.Phone = s.here
 	s.ctx, s.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	if err := s.readTaking(ctx); err != nil {

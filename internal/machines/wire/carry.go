@@ -71,6 +71,8 @@ type HeldPhone struct {
 	Placement int64         `json:"placement"`
 	State     devices.State `json:"state"`
 	Trial     bool          `json:"trial"`
+	// Half is data that a copy did not finish, so no phone.
+	Half bool `json:"half"`
 }
 
 type HeldApp struct {

@@ -17,7 +17,10 @@ import (
 const lendsMost = 26 * time.Hour
 
 // lending is one socket of a copy that is lent to the main machine.
-type lending struct{ stop context.CancelFunc }
+type lending struct {
+	stop  context.CancelFunc
+	phone bool
+}
 
 // carryPhone and carryApp bring one side of a copy up and lend its socket to the main machine, or end that.
 func (h *Helper) carryPhone(ctx context.Context, e *entry, a wire.Phone) error {
@@ -34,7 +37,27 @@ func (h *Helper) carryPhone(ctx context.Context, e *entry, a wire.Phone) error {
 	if err != nil {
 		return err
 	}
-	return h.lend(name, dial)
+	return h.lend(name, dial, true)
+}
+
+// copied is the end of a copy: it is whole, or nobody knows its job any more.
+func (h *Helper) copied(ctx context.Context, e *entry, a wire.Phone) error {
+	m, ok := devices.As[devices.CopyMarker](h.o.Phone)
+	if !ok {
+		return errors.ErrUnsupported
+	}
+	if e.Order.Kind == wire.PhoneWhole {
+		return m.Whole(ctx, a.ID, a.Carry.Job)
+	}
+	h.mu.Lock()
+	for name, l := range h.lends {
+		if l.phone {
+			l.stop()
+			delete(h.lends, name)
+		}
+	}
+	h.mu.Unlock()
+	return m.DropCarry(ctx, a.ID)
 }
 
 func (h *Helper) carryApp(ctx context.Context, e *entry, a wire.App) error {
@@ -51,7 +74,7 @@ func (h *Helper) carryApp(ctx context.Context, e *entry, a wire.App) error {
 	if err != nil {
 		return err
 	}
-	return h.lend(name, dial)
+	return h.lend(name, dial, false)
 }
 
 func (h *Helper) unlend(name string) {
@@ -65,7 +88,7 @@ func (h *Helper) unlend(name string) {
 
 // lend keeps connections to a socket here ready at the main machine until that says that the job is over. One that is
 // lent already goes on.
-func (h *Helper) lend(name string, socket devices.Dial) error {
+func (h *Helper) lend(name string, socket devices.Dial, phone bool) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.base.Err() != nil {
@@ -75,7 +98,7 @@ func (h *Helper) lend(name string, socket devices.Dial) error {
 		return nil
 	}
 	ctx, stop := context.WithTimeout(h.base, lendsMost)
-	l := &lending{stop}
+	l := &lending{stop, phone}
 	if h.lends == nil {
 		h.lends = map[string]*lending{}
 	}

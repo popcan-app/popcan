@@ -32,6 +32,8 @@ var (
 	ErrState       = errors.New("devices: not allowed in this state")
 	ErrUnavailable = errors.New("devices: provider unavailable")
 	ErrLimit       = errors.New("devices: limit reached")
+	// ErrUnfinished is data a copy from another machine did not finish. Nothing starts on it, copies it or takes it for a phone.
+	ErrUnfinished = errors.New("devices: this is a copy that was not finished")
 	// ErrDownload is an ErrUnavailable: the image did not arrive.
 	ErrDownload = fmt.Errorf("%w: the image did not arrive", ErrUnavailable)
 	// ErrDiskFull is an ErrUnavailable: the engine had no space for an image.

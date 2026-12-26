@@ -268,6 +268,11 @@ func acts() []act {
 				t.Fatal(err)
 			}
 		}, func(_ *testing.T, p place) bool { side, _ := p.phone.now(); return side == "" }},
+		{wire.PhoneWhole, with(phone(wire.Phone{Carry: &aSide})), func(t *testing.T, p place) { create(t, p); p.phone.Begin("phone", aSide.Job) }, func(t *testing.T, p place) bool {
+			half, err := p.phone.Half(t.Context(), "phone")
+			return err == nil && !half
+		}},
+		{wire.PhoneCarryDrop, with(phone(wire.Phone{})), create, func(_ *testing.T, p place) bool { return p.phone.Drops() > 0 }},
 		{wire.PhoneSave, withRun, copied, always},
 		{wire.PhoneBring, withRun, copied, always},
 		{wire.MachineAddresses, func(*testing.T, place) any {

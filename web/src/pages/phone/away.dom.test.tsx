@@ -397,7 +397,7 @@ test("a server where another phone lies says what can be done, and the way back 
     target("m_attic", "Attic", { problems: [{ code: "taken", hard: true }] }),
     target("m_barn", "Barn", { way: true }),
   ]
-  const others = [{ machine: "m_attic", known: false, same: true, state: "stopped", copies: 0 }]
+  const others = [{ machine: "m_attic", known: false, same: true, half: false, state: "stopped", copies: 0 }]
   phone({ ...here, "/device/move": { targets: some, others } }, {})
   app = await openPage("/phone/move", Phone)
   await says(t("machines.problem.taken"))

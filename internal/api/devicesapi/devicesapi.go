@@ -220,6 +220,8 @@ func Err(err error) error {
 		return huma.Error409Conflict("the phone from your other server is not here yet, and this one would begin empty; wait for it, or begin with an empty phone on the page with the copies of the phone")
 	case errors.Is(err, fleet.ErrHalf):
 		return huma.Error409Conflict("the phone's data is not whole; restore a backup of the phone first")
+	case errors.Is(err, devices.ErrUnfinished):
+		return huma.Error409Conflict("the phone's data here is a copy that was not finished; use the phone on the server it was copied from, or restore a backup of the phone")
 	case errors.Is(err, fleet.ErrKept):
 		return huma.Error409Conflict("a move left an older phone; go back to it or delete it on the page about the server of the phone")
 	case errors.Is(err, devices.ErrState):
