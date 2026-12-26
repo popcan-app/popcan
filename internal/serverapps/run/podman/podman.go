@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	backup "github.com/popcan-app/popcan/internal/backup/engine"
 	"log/slog"
 	"maps"
 	"net"
@@ -79,6 +80,11 @@ type Config struct {
 	Owner   uint32
 	// Dial replaces the way to the engine in tests.
 	Dial func(ctx context.Context) (net.Conn, error)
+
+	// Restic is the program of the backups on a runner, Backups the way to where they lie. Without one of them no app is
+	// copied or put back.
+	Restic  func(backup.Runner) backup.Engine
+	Backups func(ctx context.Context, address string) (net.Conn, error)
 }
 
 type Runtime struct {
@@ -103,6 +109,10 @@ type Runtime struct {
 	sizes map[string]int64
 	pulls map[int]context.CancelFunc
 	last  int
+	// boot tells the containers of copies from those an earlier run left.
+	boot string
+	// dumps are those written since the last copy of an app.
+	dumps map[string]note
 }
 
 // app is what is known while the server runs.
@@ -169,7 +179,7 @@ func New(c Config) (*Runtime, error) {
 	if c.Dial == nil {
 		c.Dial = func(ctx context.Context) (net.Conn, error) { return open(ctx, c.Run, "podman.sock", c.Owner) }
 	}
-	r := &Runtime{c: c, e: engine.Over(c.Dial), log: or(c.Log, slog.Default()), f: files{c.Dir}, apps: map[string]*app{}, pulls: map[int]context.CancelFunc{}}
+	r := &Runtime{c: c, e: engine.Over(c.Dial), log: or(c.Log, slog.Default()), f: files{c.Dir}, apps: map[string]*app{}, pulls: map[int]context.CancelFunc{}, boot: rand.Text(), dumps: map[string]note{}}
 	var err error
 	if r.kept, err = r.f.load(); err != nil {
 		return nil, err
@@ -893,14 +903,6 @@ func (r *Runtime) Room(ctx context.Context) (memory, disk int64) {
 		disk, _, _ = r.disk(ctx)
 	}
 	return memory, disk
-}
-
-// Dump is not here yet: it comes with the copies of apps.
-func (r *Runtime) Dump(ctx context.Context, name string, placement int64, d spec.Database) error {
-	if _, err := r.find(name, placement); err != nil {
-		return err
-	}
-	return errors.ErrUnsupported
 }
 
 // Dial opens a connection to a port of an app that its page uses. The first byte written goes to the app.

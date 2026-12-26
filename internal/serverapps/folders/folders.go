@@ -3,6 +3,7 @@
 package folders
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -23,6 +24,7 @@ var (
 	ErrUser  = errors.New("folders: the image has no such user")
 	ErrOther = errors.New("folders: another folder is mounted")
 	ErrJob   = errors.New("folders: not a job")
+	ErrNone  = errors.New("folders: it is not there")
 )
 
 // User is a user or `user:group` by number or name. A name is looked up in the image with this number.
@@ -60,6 +62,54 @@ type Job struct {
 	Measure bool      `json:"measure,omitempty"`
 	// Erase empties all three places.
 	Erase bool `json:"erase,omitempty"`
+
+	// Fresh makes a folder beside those of the apps anew, Drop removes one.
+	Fresh string `json:"fresh,omitempty"`
+	Drop  string `json:"drop,omitempty"`
+	// Put writes a small file, Fill one from the standard input, Get reads one.
+	Put  *Text  `json:"put,omitempty"`
+	Fill string `json:"fill,omitempty"`
+	Get  string `json:"get,omitempty"`
+	// Lite copies the SQLite databases of folders, Place puts such copies where they came from.
+	Lite  *Lite   `json:"lite,omitempty"`
+	Place *Placed `json:"place,omitempty"`
+	// Mark notes which folders a Swap puts in place.
+	Mark *Swap `json:"mark,omitempty"`
+	Swap *Swap `json:"swap,omitempty"`
+}
+
+type Text struct {
+	Path string `json:"path"`
+	Text string `json:"text"`
+}
+
+// Lite looks through folders of an app and writes a copy of each database below Into.
+type Lite struct {
+	App     string   `json:"app"`
+	Folders []string `json:"folders"`
+	Into    string   `json:"into"`
+}
+
+// LiteFile is a database by its path in the app's folder and the number of its copy.
+type LiteFile struct {
+	Path string `json:"path"`
+	Copy string `json:"copy"`
+}
+
+type Placed struct {
+	App   string     `json:"app"`
+	From  string     `json:"from"`
+	Files []LiteFile `json:"files"`
+}
+
+// Swap exchanges the folder of an app with Beside. Left are folders in it that stay with the app.
+type Swap struct {
+	App    string   `json:"app"`
+	Beside string   `json:"beside"`
+	Left   []string `json:"left,omitempty"`
+	Back   bool     `json:"back,omitempty"`
+	// Look only answers whether the new folders are in place.
+	Look bool `json:"look,omitempty"`
 }
 
 type Result struct {
@@ -67,9 +117,12 @@ type Result struct {
 	Error  string           `json:"error,omitempty"`
 	Apps   map[string]int64 `json:"apps,omitempty"`
 	Shared map[string]int64 `json:"shared,omitempty"`
+	Text   string           `json:"text,omitempty"`
+	Lite   []LiteFile       `json:"lite,omitempty"`
+	In     bool             `json:"in,omitempty"`
 }
 
-var faults = map[string]error{"link": ErrLink, "user": ErrUser, "other": ErrOther, "job": ErrJob}
+var faults = map[string]error{"link": ErrLink, "user": ErrUser, "other": ErrOther, "job": ErrJob, "none": ErrNone}
 
 // Fault is the error behind the word of a result.
 func (r Result) Fault() error {
@@ -102,6 +155,11 @@ func Decode(s string) (Job, error) {
 		return Job{}, ErrJob
 	}
 	return j, nil
+}
+
+// Chunk frames a part of what Fill reads. An empty one is the end: without it the file is not whole.
+func Chunk(b []byte) []byte {
+	return append(binary.BigEndian.AppendUint32(make([]byte, 0, len(b)+4), uint32(len(b))), b...)
 }
 
 // parts takes a path that climbs nowhere. "." has none.

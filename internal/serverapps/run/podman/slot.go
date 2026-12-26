@@ -62,6 +62,11 @@ type imageMount struct {
 	Destination string
 }
 
+type volume struct {
+	Name string
+	Dest string
+}
+
 type secretMount struct {
 	Source string
 	Target string
@@ -125,6 +130,7 @@ type container struct {
 	User       string            `json:"user,omitempty"`
 	Groups     []string          `json:"groups,omitempty"`
 	WorkDir    string            `json:"work_dir,omitempty"`
+	MakeDir    bool              `json:"create_working_dir,omitempty"`
 	Terminal   bool              `json:"terminal,omitempty"`
 	Stdin      bool              `json:"stdin,omitempty"`
 	ReadOnly   bool              `json:"read_only_filesystem,omitempty"`
@@ -139,6 +145,7 @@ type container struct {
 	Networks   map[string]joined `json:"networks,omitempty"`
 	Mounts     []mount           `json:"mounts,omitempty"`
 	Images     []imageMount      `json:"image_volumes,omitempty"`
+	Volumes    []volume          `json:"volumes,omitempty"`
 	Secrets    []secretMount     `json:"secrets,omitempty"`
 	Limits     limits            `json:"resource_limits"`
 	Shm        int64             `json:"shm_size,omitempty"`
@@ -492,10 +499,10 @@ func (r *Runtime) build(ctx context.Context, s run.Slot, m string, images []imag
 		var values []string
 		c := r.service(s, m, x, images[i], func(value string) string {
 			values = append(values, value)
-			return name + "-" + strconv.Itoa(len(values))
+			return numbered(name, len(values))
 		})
 		for n, v := range values {
-			if err := r.putSecret(ctx, name+"-"+strconv.Itoa(n+1), p.App, m, v); err != nil {
+			if err := r.putSecret(ctx, numbered(name, n+1), p.App, m, v); err != nil {
 				return err
 			}
 		}
@@ -510,6 +517,9 @@ func (r *Runtime) build(ctx context.Context, s run.Slot, m string, images []imag
 	}
 	return nil
 }
+
+// numbered is the name of the n-th secret of a container.
+func numbered(name string, n int) string { return name + "-" + strconv.Itoa(n) }
 
 func ownPath(app string, shared bool, name string) string {
 	if shared {

@@ -257,6 +257,7 @@ func (r *Runtime) back() error {
 }
 
 func (r *Runtime) tidy(ctx context.Context, there map[string]found) {
+	r.strays(ctx, there)
 	for name, c := range there {
 		if c.Labels[labelRole] == roleHelper && time.Since(time.Unix(c.StartedAt, 0)) > helperTime {
 			_ = r.drop(ctx, name)

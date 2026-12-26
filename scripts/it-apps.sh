@@ -14,8 +14,8 @@ profile="abi <abi/4.0>,
 profile $name flags=(attach_disconnected,mediate_deleted) { allow all, }"
 confined=()
 end() {
-	"${root[@]}" docker rm -f -v "$name" >/dev/null 2>&1 || true
-	"${root[@]}" docker rmi -f "$name" >/dev/null 2>&1 || true
+	"${root[@]}" docker rm -f -v "$name" "$name-restic" >/dev/null 2>&1 || true
+	"${root[@]}" docker rmi -f "$name" "$name-restic" >/dev/null 2>&1 || true
 	[ ${#confined[@]} = 0 ] || sudo apparmor_parser -R <<<"$profile" || true
 	rm -rf "$work"
 }
@@ -27,9 +27,12 @@ CGO_ENABLED=0 "${GO:-go}" test -c -o "$work/carry.test" ./internal/serverapps/ca
 CGO_ENABLED=0 "${GO:-go}" test -tags it -c -o "$work/apps.test" ./internal/serverapps/run/podman
 cp -R host/root "$work/root"
 grep -v '^linux-' host/packages >"$work/packages"
+"${root[@]}" docker build -q --target restic -t "$name-restic" -f images/popcan/Dockerfile images/popcan >/dev/null
+"${root[@]}" docker create --name "$name-restic" "$name-restic" true >/dev/null
+"${root[@]}" docker cp "$name-restic:/out/restic" - | tar -xf - -C "$work"
 cat >"$work/own" <<'BOX'
 FROM scratch
-COPY popcan popcan-pipe /usr/local/bin/
+COPY popcan popcan-pipe restic /usr/local/bin/
 ENTRYPOINT ["/usr/local/bin/popcan"]
 BOX
 cat >"$work/inside" <<'SH'
@@ -60,7 +63,8 @@ COPY packages /it/packages
 RUN xargs apk add --no-cache rsync </it/packages
 COPY root /
 RUN echo DATA=/var/lib/popcan >/etc/conf.d/popcan
-COPY own popcan popcan-pipe folders.test carry.test apps.test inside /it/
+COPY restic /usr/local/bin/
+COPY own restic popcan popcan-pipe folders.test carry.test apps.test inside /it/
 BOX
 
 # The profiles of the host's AppArmor go by the path of a program and would hold those in the container too. Under a

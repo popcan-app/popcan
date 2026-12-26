@@ -61,6 +61,7 @@ var refusals = []struct {
 	{"app-disk", run.ErrDisk},
 	{"app-folder", run.ErrFolder},
 	{"app-needs", run.ErrNeeds},
+	{"app-database", run.ErrDatabase},
 	{"unsupported", errors.ErrUnsupported},
 	{"cancelled", context.Canceled},
 	{"unavailable", devices.ErrUnavailable},

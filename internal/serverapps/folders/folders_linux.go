@@ -83,6 +83,9 @@ func (t tree) do(j Job, r *Result) error {
 			}
 		}
 	}
+	if err := t.copies(j, r); err != nil {
+		return err
+	}
 	if j.Erase {
 		for _, base := range []string{t.apps, t.shared, t.doors} {
 			if err := empty(base); err != nil {

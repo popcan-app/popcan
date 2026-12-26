@@ -31,6 +31,8 @@ var (
 	ErrFolder = errors.New("run: a folder of the app cannot be used")
 	// ErrNeeds is a Start that gave up on a service others wait for. The machine may only be busy.
 	ErrNeeds = errors.New("run: a service others wait for did not become ready")
+	// ErrDatabase is a database that did not write or read its dump.
+	ErrDatabase = errors.New("run: a database of the app did not do it")
 )
 
 // Short is ErrMemory with the bytes that are missing.
