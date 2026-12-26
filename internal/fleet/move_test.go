@@ -323,6 +323,9 @@ func ended(t *testing.T, j machines.PhoneMove, status, code string) {
 func TestThePhoneStaysWhilePopcanMoves(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
+	if err := w.st.Q.PutSetting(t.Context(), db.PutSettingParams{Key: machines.Setting, Value: "true"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := w.st.Q.ServerJobCreate(t.Context(), db.ServerJobCreateParams{ID: "sjob_aaaaaaaaaaaaaaaa", Thing: machines.MainJobs, Kind: "main-move", Step: "warm", Data: "{}", Actor: "owner", StartedAt: 1}); err != nil {
 		t.Fatal(err)
 	}

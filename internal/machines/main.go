@@ -206,7 +206,7 @@ func MainBusy(ctx context.Context, q *db.Queries) error {
 	switch on, err := q.GetSetting(ctx, Setting); {
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
 		return err
-	case on == "false":
+	case on != "true":
 		return nil
 	}
 	return ErrMainMoves

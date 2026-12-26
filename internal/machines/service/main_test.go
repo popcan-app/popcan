@@ -111,6 +111,9 @@ func TestNothingBeginsWhilePopcanMoves(t *testing.T) {
 	n, clock := machinetest.NewNet(1), machinetest.NewClock()
 	p := begin(t, n, mainAt, t.TempDir(), clock)
 	m := joined(t, n, p)
+	if err := p.st.Q.PutSetting(ctx, db.PutSettingParams{Key: machines.Setting, Value: "true"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := p.st.Q.ServerJobCreate(ctx, db.ServerJobCreateParams{ID: "sjob_aaaaaaaaaaaaaaaa", Thing: machines.MainJobs, Kind: "main-move", Step: "warm", Data: "{}", Actor: "owner", StartedAt: 1}); err != nil {
 		t.Fatal(err)
 	}

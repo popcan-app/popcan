@@ -94,6 +94,12 @@ func TestAMoveEndsWithItsPart(t *testing.T) {
 	if err := machines.MainBusy(ctx, q.Store.Q); err != nil {
 		t.Error("the apps are held:", err)
 	}
+	if err := q.Store.Q.DeleteSetting(ctx, machines.Setting); err != nil {
+		t.Fatal(err)
+	}
+	if err := machines.MainBusy(ctx, q.Store.Q); err != nil {
+		t.Error("the apps are held by a part that went back to its default:", err)
+	}
 }
 
 func TestTheSignInsOfAgentsDoNotGoAlong(t *testing.T) {
