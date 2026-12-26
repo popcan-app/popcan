@@ -28,6 +28,18 @@ func (e *signInEnv) imageCards() []inbox.InboxItem {
 	return out
 }
 
+// serviceTime begins so many hours from now, so that no test meets it by the hour it runs at.
+func (e *signInEnv) serviceTime(from time.Duration) {
+	e.t.Helper()
+	ctx := e.t.Context()
+	at := time.Now().Add(from).In(e.a.Settings.Location(ctx))
+	for k, v := range map[string]string{"upkeep.start": at.Format("15:00"), "upkeep.hours": "1"} {
+		if err := e.a.Settings.Set(ctx, k, v); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+}
+
 func (e *signInEnv) image() string {
 	d, _ := e.a.Fleet.Get(e.t.Context())
 	return d.ImageID
@@ -80,6 +92,7 @@ func TestAYesInstallsTheUpdateByItself(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
 	ctx := t.Context()
+	e.serviceTime(12 * time.Hour)
 	e.a.background(ctx, e.a.Upkeep.Run)
 	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
 	if _, err := e.a.askPhoneImage(ctx); err != nil {
@@ -146,6 +159,7 @@ func TestAWeeklyBackupOfThePhoneThatWasMissedIsAskedForOnce(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
 	ctx := t.Context()
+	e.serviceTime(12 * time.Hour)
 	e.a.background(ctx, e.a.Upkeep.Run)
 	e.until("the phone is ready", e.a.Fleet.Ready)
 	cards := func() []inbox.InboxItem {
