@@ -376,7 +376,7 @@ func (s *aside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		h.Set("Content-Type", "application/json")
 		said := machines.MainAside{State: state, Step: string(asideSteps[at.State]), Since: at.Since, Panel: at.Panel, Code: at.Code}
-		if w := s.silent(at, time.Now()); w != nil {
+		if w := silent(at, s.old.Waits(), time.Now()); w != nil {
 			if said.Code = "asked"; !w.Asked {
 				said.Code, said.Until = "silent", w.Back.Unix()
 			}
@@ -400,12 +400,11 @@ func (s *aside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	showAside(w, r, standing(at, s.silent(at, now), now))
+	showAside(w, r, standing(at, silent(at, s.old.Waits(), now), now))
 }
 
 // silent is what is known of a server that has to begin and has said nothing for a while.
-func (s *aside) silent(r role.Role, now time.Time) *handover.Waiting {
-	w := s.old.Waits()
+func silent(r role.Role, w *handover.Waiting, now time.Time) *handover.Waiting {
 	if r.State != role.Given || w == nil || now.Sub(w.Heard) < asideSilent {
 		return nil
 	}

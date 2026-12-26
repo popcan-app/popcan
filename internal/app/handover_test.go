@@ -319,6 +319,9 @@ func TestTheOldServerSaysWhatHappensWhenTheOtherOneIsSilent(t *testing.T) {
 	t.Parallel()
 	now := time.Unix(1_800_000_000, 0)
 	r := role.Role{State: role.Given, Name: "Attic", Since: now.Add(-time.Minute).Unix(), Panel: "http://192.168.1.30:8080"}
+	if w := (&handover.Waiting{Heard: now.Add(-31 * time.Second)}); silent(r, w, now) != w || silent(r, w, now.Add(-2*time.Second)) != nil || silent(role.Role{State: role.Helps}, w, now) != nil {
+		t.Error("the page does not say after 30 seconds, and only while it waits, that the other server is silent")
+	}
 	got := standing(r, &handover.Waiting{Back: now.Add(110 * time.Second)}, now)
 	if !strings.Contains(got.Text, "in about 2 minutes") || got.Back != "" || got.Panel != "" || !got.Again {
 		t.Errorf("%+v", got)

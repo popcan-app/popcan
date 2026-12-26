@@ -861,7 +861,7 @@ func TestATargetSaysWhetherAPhoneCanMoveThere(t *testing.T) {
 	}
 	f := p.farFor(m.id)
 	f.mu.Lock()
-	f.said.Facts.Moves = false
+	f.said.Facts.Moves, f.starts = false, time.Time{}
 	f.mu.Unlock()
 	if there, _ := p.target(m.id); there {
 		t.Fatal("a phone would move to a machine that cannot take it")
