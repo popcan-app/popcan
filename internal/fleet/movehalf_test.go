@@ -397,5 +397,7 @@ func TestTheLastCopySaysHowFastTheNextOneIs(t *testing.T) {
 	s := w.state()
 	if home, there := s.Targets[0], s.Targets[2]; home.Seconds != max(1, home.Bytes>>10) || there.Seconds != max(1, there.Bytes/(2<<20)) {
 		t.Fatalf("%+v", s.Targets)
+	} else if home.Pause != moveRests+home.Bytes/50>>10 {
+		t.Fatalf("the phone is said to be off for %d s", home.Pause)
 	}
 }
