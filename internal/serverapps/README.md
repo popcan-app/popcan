@@ -7,7 +7,7 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 - `Runtimes`: the `run.Runtime` of a machine, `ErrUnavailable` when it is away. Empty is the machine of the server.
 - `secrets.Store`: the Stash. `server_app_secrets` has the ids of the entries and never a value.
 - `Digests`: what a tag means now. `Registry` asks the registry, on the internet alone and as nobody. A plan is kept with digests, so its hash, which the owner says yes to, names the very images. All registries of a file have 2 minutes together.
-- `Files`: the files of an app. `StoredFiles` keeps the newest and those of each plan in `server_app_files`, in the transaction that writes the plan.
+- `Files`: the files of an app. They live in the workspace, `server/<app>/` on main (`internal/app/serverfiles.go` over `internal/skills`); the tree of a plan names the version it was made from. They are written before the plan, one draft at a time.
 - The tables `server_apps`, `server_app_plans`, `server_app_secrets`, `server_app_names`, `server_jobs`.
 
 `serverappstest` has fakes of the first, third and fourth, `runtest.NewFake` is a runtime, `internal/secrets/memory` a Stash.
@@ -18,6 +18,8 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 - `Steps` are the steps of a job in their order. Before `switch` the old plan is the truth, after it the new one.
 - `PutDraft` changes nothing that runs, and is `ErrBusy` while the app is removed. A draft nobody applied goes when the next one comes. Its plan is there only when no line was refused and every variable has a value.
 - `Apply` takes the newest plan alone, else `ErrChanged`. What `spec.Wishes` names at an install and `spec.NeedsOwner` at a change needs `Yes` from the owner: without it the owner gets `ErrYes`, and a token's request is kept as `asked_at` and answered with `asks`, as is one for a plan that lacks a password only the owner has. This is worked out against what runs now, so a yes the plan got earlier does not count, and a new request takes that yes away.
+- Nobody but the owner starts a plan that takes a password the app was given earlier and does not run with now (`held`): it may be another program than the one the password was given to. The plan says so with the wish `held-secret` or a change of a secret. A failed installation leaves its passwords, so an agent asks again after one.
+- Everybody but the owner is held to `MaxDrafts` apps that never ran (`ErrFull`) and `MaxDraftsAnHour` files kept (`ErrOften`), counted for all of them together and forgotten at a restart. A check keeps nothing and is not counted. Requests for one app are one notice in the Inbox, which the next one rewrites.
 - A removed app keeps its row, name, data and secrets. Another app of that name is `ErrTaken`; `Again` brings it back. With its data the row goes, after its secrets, which the database insists on.
 - A placement comes from `ServerAppPlacementNext`, which never gives one twice for a name, so that a late order hits nothing that came back. A machine may not know the newest one, so a removal with data goes down from it until the machine knows it.
 - Log lines and names of an app are untrusted, and its secrets are taken out of its log.
@@ -43,4 +45,4 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 ## Rights
 
-`server.read` lists apps, jobs and logs, `server.draft` checks and keeps files, `server.run` applies, starts, stops and restarts; these four ask the owner by the answers for all agents. Removing, showing a password, agreeing, giving passwords, bringing back and stopping a job are the owner's session's; deleting data and showing a password need a recent sign-in.
+Agents have five tools over the same rights (`internal/toolbox/serverapps.go`), which are never the owner to this service. `server.read` lists apps, jobs and logs, `server.draft` checks and keeps files, `server.run` applies, starts, stops and restarts; these four ask the owner by the answers for all agents. Removing, showing a password, agreeing, giving passwords, bringing back and stopping a job are the owner's session's; deleting data and showing a password need a recent sign-in.

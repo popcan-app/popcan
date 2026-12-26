@@ -54,6 +54,15 @@ A program is a file of the workspace that Popcan checks and builds and that is n
 - `Keep` gets all programs of main after a landing, a revert or an accepted proposal, and from the app at the start and every hour (`SyncPrograms`). A change that removes a published page asks `Deps.Deletes` first, for every caller but the owner (DECISIONS 315). An accepted proposal that removes a page published after it was made does not land and is put to the owner again (`askAgain`, DECISIONS 318).
 - `Files` are the types and examples agents read in `.popcan/`.
 
+## Apps on the server (DECISIONS 393)
+
+`serverfiles.go` keeps `server/<app>/` for `internal/serverapps`. `SetServerApps` says whether the part is on and hears what landed; while it is off `server/` is refused like any unknown folder and no guide names it.
+
+- `PutServerFiles` is the only way of an agent's plan files to main, and `DraftServerFiles` reads them from its draft, with a `ConflictError` when main changed the same file. `workspace_apply` of anybody but the owner refuses plan files, so that no file lands without the limits and the plan of `PutDraft`.
+- What the owner lands or pushes there reaches `ServerApps.Landed`, which makes a plan as the owner and installs nothing. A file no plan can be made from still lands; the log says so.
+- `ServerFiles(app, tree)` answers a version by the tree of its plan files. `DeleteServerFiles` takes the folder off main, notes too; the history keeps it.
+- `.popcan/server-apps.md` (`ServerAppsGuide`) is what agents read first.
+
 ## Artifacts
 
 Small files a skill keeps between runs so an agent can see what changed when the skill breaks (`ArtifactStore`; `SQLArtifacts` in the `skill_artifacts` table, `MemoryArtifacts` for tests). The host module `artifacts` (need `artifacts`, scope `data.write`) has `save(name, value)` (JSON), `json(name, fallback)` (the stored JSON, or `fallback` when missing or of another kind), `text(name, text)` to write and `text(name)` to read (`null` when missing), `screenshot(name, display?)` and `list()`.

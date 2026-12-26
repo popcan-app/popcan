@@ -12,6 +12,7 @@ The rules of the one git repository that holds everything agents write (DECISION
 | `widgets/<slug>/`                                         | widget modules, `index.tsx` as entry (DECISIONS 210)      |
 | `pages/`                                                  | reserved, kept but unused                                 |
 | `public/<name>/index.tsx`                                 | pages for visitors, one file each (DECISIONS 283)         |
+| `server/<app>/`                                           | apps on the server, while they are on (DECISIONS 393)     |
 | `.agents/`                                                | `rules/`, `skills/`, `workflows/`, `decisions.md`         |
 | `AGENTS.local.md`, `package.json`                         | the owner's notes; the manifest                           |
 | `AGENTS.md`, `tsconfig.json`, `.popcan/`                  | written by Popcan when read, never committed              |
@@ -23,6 +24,8 @@ A service is `Module{Kind: Service}`, `services/<name>/index.ts` with the files 
 A widget module is `Module{Kind: Widget}`; `EntryFile` is `index.tsx` for it and `index.ts` for the rest, and `Tree.Modules` finds a module by its entry. A file loose in `widgets/` is refused: a widget is a folder.
 
 A page for visitors is a `Program` (`program.go`), not a `Module`: whatever lists, approves or calls skills never sees it. Another kind of program is a row in `programFolders` and its folder in `CheckPath` and `Folders`.
+
+An app on the server is `server/<app>/` with the files of `server.go`: `compose.yaml`, `compose.override.yaml` and `answers.json`, which its plan is made from (`PlanFiles`), and `GUIDE.md` and `NOTES.md`, which are instructions and wait for the owner. `answers.json` is an object of texts, read by `ParseAnswers` (fuzzed). Nothing else may be there.
 
 Outside git a module keeps its slug (`com-vinted`). `AppSlug` turns a package into one, so `com.vinted#watch` and `com-vinted#watch` are the same function. No path may hold a symlink, a `.git` entry or a dot segment; `.agents` at the root is the one exception.
 

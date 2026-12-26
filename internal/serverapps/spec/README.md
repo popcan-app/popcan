@@ -34,3 +34,5 @@ A path here never climbs, but a folder is written by the app, and the app may le
 ## Differences
 
 `Diff` compares two plans by meaning. Each `Change` is `same`, `less` or `more`, and `NeedsOwner` is true when one is `more`: another source of an image, a new service from one, a new shared folder or write instead of read, a larger limit, a protection taken away, the internet, the page outside, the app's own sign-in, a path without sign-in, or another page behind either of these two. A changed variable is named without its value.
+
+Once the plan that runs has a password or a shared folder, whatever steers the program is `more` too: its command, entrypoint and working folder, variables, configs, mounts, health test, extra hosts, names, and a new service even from the same source. Without that, whoever may write a file could have the app hand over what the owner gave it. The tag, the user and the port of the page stay `same`: the program is still the one of that source.

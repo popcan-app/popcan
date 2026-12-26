@@ -108,6 +108,15 @@ The tools exist when `Deps.Tasks` is set and need `tasks.write` (DECISIONS 101).
 
 `task_snapshots`, `task_snapshot_save` and `task_sql` (`OfTask`, DECISIONS 151) exist only in the chat of a prompt task (`Caller.Task`): no token, no owner's chat, no lite caller and no client's chat has them. The database belongs to `TaskOwner(id)` in `internal/agentdata` and goes with the task.
 
+## Apps on the server
+
+`serverapps.go` (DECISIONS 393): `server_apps` and `server_app_log` (`server.read`), `server_app_check` and `server_app_draft` (`server.draft`), `server_app_apply` (`server.run`). `Tool.On` hides and refuses them while `Deps.ServerApps` answers nil.
+
+- The caller is never the owner here, not even in the owner's own MCP session, so a plan that needs a yes is answered with `asks: true` and the panel asks. No tool takes a yes or a password, removes an app or shows a secret.
+- `server_app_draft` and `server_app_check` take the text of the file, or what the caller's draft of the workspace has in `server/<app>/`.
+- What an app wrote stands in a `<from-app>` frame nothing in it can close, 48 KiB of the newest lines at most. Its file comes framed as well.
+- `server_apps` waits up to 120 seconds for a job, `server_app_apply` for none.
+
 ## Ready tools
 
 `Ready` lists the few tools of Popcan that a caller with a closed list may have (`ready.go`, DECISIONS 277), with the arguments the owner can fix. `ReadyInput` is a tool's input without the fixed and hidden ones, `CallReady` runs one and refuses every other name. `Caller.Fixed` reaches the tool, for what a schema cannot hold: `calendar_save` with a fixed calendar does not touch events of another. `mail_search`, `mail_read` and `mail_send` are ready tools without a lite view: a caller has them only from its list, and `Caller.List` makes what it sends count for that list.

@@ -4526,3 +4526,14 @@ These details were decided by the agent and may be revisited. All of it shows on
 - **A copy that is brought back while the server is away is said to go on by itself**, also when the restore was counted as failed in the minute the line broke or later. Its order stays with the phone. Nothing is promised while another Popcan has the phone or it has moved.
 - **Servers are not VPNs.** They have a group of their own among the places of the internet, count in no number of VPNs, and one that is away is named so in every choice.
 - **The networks closed for apps are named for what they do**: "Private networks", "None" and "Custom" in place of "Detect", "Off" and "Custom". The text says that apps for printers, a TV or lamps at home find nothing, and how to open them. Rejected: the list of ranges, which says nothing to most people.
+
+## 393. Agents write apps for the server, the owner lets them run (2026-12-26, amends 142, 380, 382)
+
+These details were decided by the agent and may be revisited. While `serverapps.enabled` is off there are no such tools, no folder and no guide.
+
+- **Five tools, none of which can agree.** Look, check, keep a file, apply, read the log. To the service a tool is never the owner, so what needs a yes becomes a question in the panel. Rejected: a yes in a chat or on a card, because an agent that read a hostile page would write the words around it.
+- **The files are in the workspace**, `server/<app>/`, on main, with history, search and a checkout like everything else agents write. The table that had them is gone. A plan keeps the tree it was made from. Rejected: two copies, one in the database, which would drift apart.
+- **An agent's file reaches main through `server_app_draft` alone**, not `workspace_apply`, so that the limits and the plan cannot be walked around. The owner's push makes a plan and installs nothing. `GUIDE.md` and `NOTES.md` are read by later agents as advice and therefore wait for the owner.
+- **A command is a right once the app holds something.** In an app with a password or a shared folder another command, variable, config, mount, check or service needs the owner, because each of them can make the program send out what it was given. The same goes for a plan that takes a password from an earlier installation. Another tag of the same image does not: updates would ask every time. An app with data of its own and neither of the two does not either; this is the weakest spot of the rule.
+- **Ten apps that never ran, 60 files an hour, one notice an app**, for all agents together. The next file of an app takes the place of the last. The owner is not counted.
+- **Not here**: a file that pins what was installed, since plans keep digests; a lock on the folder while an agent works, since a conflict is found when the file is kept; a way for the owner to refuse a request, other than leaving it.
