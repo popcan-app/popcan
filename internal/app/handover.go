@@ -54,7 +54,7 @@ func (a *App) wireMain() {
 
 // mainQuiet is machines.ErrState while something runs that a stop of the server would break.
 func (a *App) mainQuiet(ctx context.Context) error {
-	_, err := os.Lstat(a.Config.Path("restore"))
+	_, err := os.Lstat(a.Config.Path("restore", "PENDING"))
 	if a.stop == nil || a.restartBusy(ctx) != "" || !errors.Is(err, os.ErrNotExist) {
 		return machines.ErrState
 	}

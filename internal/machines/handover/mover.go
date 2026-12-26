@@ -666,15 +666,11 @@ func (m *Mover) Move(ctx context.Context, machine string, keep bool) (machines.M
 	}
 	var row db.ServerJob
 	err = m.o.Store.Tx(ctx, func(q *db.Queries) error {
-		jobs, err := q.ServerJobsRunning(ctx)
-		if err != nil {
+		if err := machines.MainBusy(ctx, q); err != nil {
 			return err
 		}
-		for _, j := range jobs {
-			if j.Thing == Thing {
-				return machines.ErrMainMoves
-			}
-			return machines.ErrState
+		if jobs, err := q.ServerJobsRunning(ctx); err != nil || len(jobs) > 0 {
+			return errors.Join(err, machines.ErrState)
 		}
 		id := ids.New(wire.JobID)
 		if err := q.ServerJobCreate(ctx, db.ServerJobCreateParams{ID: id, Thing: Thing, Kind: Kind, Step: string(machines.MainChecks), Data: string(text), Actor: "owner", StartedAt: m.o.Now().Unix()}); err != nil {

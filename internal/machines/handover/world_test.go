@@ -2,7 +2,6 @@ package handover
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -19,7 +18,6 @@ import (
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
-	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/role"
 	"github.com/popcan-app/popcan/internal/machines/wire"
@@ -789,15 +787,3 @@ func (w *world) moved(from, to string) {
 	})
 	w.alone("at the end")
 }
-
-func jobData(t *testing.T, st *store.Store, id string) (d Data) {
-	t.Helper()
-	j, err := st.Q.ServerJobGet(t.Context(), id)
-	if err == nil {
-		err = json.Unmarshal([]byte(j.Data), &d)
-	}
-	must(t, err)
-	return d
-}
-
-var _ helper.Successor = (*Successor)(nil)
