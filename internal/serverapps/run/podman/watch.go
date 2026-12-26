@@ -284,7 +284,9 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 			return r.off(ctx, a, p.App, p, mark, Unready)
 		}
 		if err != nil {
+			r.mu.Lock()
 			a.later = now.Add(pause)
+			r.mu.Unlock()
 		}
 		return err
 	}
@@ -331,12 +333,18 @@ func (r *Runtime) starved(ctx context.Context, p spec.Plan, v spec.Service, s *s
 	if !ok || n == before {
 		return
 	}
+	more, now := before >= 0 && n > before, r.c.Now()
+	say := false
 	r.set(s, func(s *service) {
-		if s.killed = n; before >= 0 && n > before {
-			s.memory, s.starved = true, r.c.Now()
+		if s.killed = n; more {
+			say = now.Sub(s.said) >= starvedFor
+			s.memory, s.starved = true, now
+		}
+		if say {
+			s.said = now
 		}
 	})
-	if before >= 0 && n > before {
+	if say {
 		r.c.Said(Event{Code: Memory, App: p.App, Service: v.Name, Bytes: v.Limits.Memory})
 	}
 }

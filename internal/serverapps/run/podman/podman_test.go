@@ -258,6 +258,11 @@ func TestAProcessEndedForWantOfMemoryIsSeen(t *testing.T) {
 	write("low 0\noom 6\noom_kill 5\n")
 	looks(1, true)
 	looks(1, true)
+	write("low 0\noom 7\noom_kill 6\n")
+	looks(1, true)
+	s.said = s.said.Add(-starvedFor)
+	write("low 0\noom 8\noom_kill 7\n")
+	looks(2, true)
 	if e := said[0]; e.Code != Memory || e.App != "one" || e.Service != "web" || s.state != run.Healthy {
 		t.Errorf("%+v %+v", e, s)
 	}

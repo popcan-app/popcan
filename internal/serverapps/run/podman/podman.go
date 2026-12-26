@@ -133,6 +133,8 @@ type service struct {
 	events  string
 	killed  int64
 	starved time.Time
+	// said is when that was told last.
+	said time.Time
 }
 
 type found struct {
