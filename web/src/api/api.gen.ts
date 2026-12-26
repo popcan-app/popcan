@@ -1006,7 +1006,7 @@ export type BackupMove = {
   state: "none" | "making" | "ready" | "failed"
   /** backup: what is new is backed up first */
   step?: "backup" | "pack"
-  /** What is or will be in the file: popcan, also phone */
+  /** What is or will be in the file: popcan, also phone and app:<id> for each app that has a copy */
   things: string[]
 }
 
@@ -1237,7 +1237,7 @@ export type BackupWork = {
   /** Percent; absent while it is not known */
   progress?: number
   /** Whose backups; absent for Popcan's */
-  thing?: "popcan" | "phone"
+  thing?: "popcan" | "phone" | "app"
 }
 
 export type BackupsKeySavedRequest = {
@@ -6042,6 +6042,8 @@ export type ServerAppRestore = {
   copy: string
   /** Make a copy of what is there now first */
   keep?: boolean
+  /** The id of the machine for an app that was removed or whose machine is gone; empty is the machine of the server */
+  machine?: string
 }
 
 export type ServerAppRoom = {

@@ -100,9 +100,13 @@ func TestAJobOutlivesTheServerAtEveryStep(t *testing.T) {
 						if j.Status != serverapps.JobFailed || j.Code != serverapps.CodeInterrupted {
 							t.Fatalf("%+v", j)
 						}
-						c := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), app))
-						a := did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: c.Draft.Hash}, owner))
-						j = r.ended(a.Job.ID)
+						if slices.Contains([]serverapps.JobKind{serverapps.Install, serverapps.Change}, kind) {
+							c := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), app))
+							a := did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: c.Draft.Hash}, owner))
+							j = r.ended(a.Job.ID)
+						} else {
+							j = r.ended(s.begin(r).ID)
+						}
 						r.sound()
 					}
 					if j.Status != serverapps.JobDone || j.Code != "" {

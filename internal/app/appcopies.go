@@ -1,6 +1,288 @@
 package app
 
-import "github.com/popcan-app/popcan/internal/serverapps"
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/netip"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/engine/restic"
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/machines/copies"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
+)
+
+const (
+	copiesEvery = time.Minute
+	// copyAgain is the rest after a planned copy that was not made.
+	copyAgain = time.Hour
+)
+
+func resticBy(r engine.Runner) engine.Engine { return restic.New(r) }
 
 // appCopier keeps the copies of server apps with the other backups. Without one there are none.
-func (a *App) appCopier() serverapps.Copier { return nil }
+func (a *App) appCopier() serverapps.Copier {
+	if a.Surfaces.Own == nil {
+		return nil
+	}
+	a.Surfaces.Own.SetApps(a.appWish)
+	return appCopies{a.Surfaces.Own, a.tellAppTrial}
+}
+
+// appWish is what the plan that holds for an app says about its copies.
+func (a *App) appWish(ctx context.Context, app string) backup.AppWish {
+	row, err := a.Store.Q.ServerAppGet(ctx, app)
+	if err != nil {
+		return backup.AppWish{}
+	}
+	r, err := a.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: row.Plan})
+	if err != nil {
+		return backup.AppWish{}
+	}
+	p, err := spec.Decode([]byte(r.Plan))
+	if err != nil {
+		return backup.AppWish{}
+	}
+	c := p.Copies
+	return backup.AppWish{When: c.When, Keep: backup.BackupKeep{Daily: c.Daily, Weekly: c.Weekly, Monthly: c.Monthly}, Places: c.Places}
+}
+
+type appCopies struct {
+	own *backup.Popcan
+	// tell is about a copy that did not come back in a trial.
+	tell func(ctx context.Context, app string)
+}
+
+func (a *App) tellAppTrial(ctx context.Context, app string) {
+	title := app
+	if row, err := a.Store.Q.ServerAppGet(ctx, app); err == nil {
+		title = row.Title
+	}
+	_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{
+		Kind: inbox.KindInfo, Source: "system", Sender: "Server apps", SenderKey: "server-apps:" + app, Title: "A copy of " + textcap.Quote(title, 80) + " did not come back in a trial",
+		Body: "Popcan puts the newest copy of each app back once a month to see whether it would work, beside the app and without a network. This time it did not. The app itself is as it was. Make a new copy and look at it.",
+	})
+	if err != nil {
+		a.Log.Warn("the owner was not told about a trial", "app", app, "err", err)
+	}
+}
+
+func (c appCopies) Trial(ctx context.Context, app string) string { return c.own.AppTrial(ctx, app) }
+
+func (c appCopies) Tried(ctx context.Context, app, id string, err error) error {
+	if err != nil && !errors.Is(err, run.ErrDisk) {
+		c.tell(ctx, app)
+	}
+	return c.own.AppTried(ctx, app, id, err)
+}
+
+func visitor(rt run.Runtime, app string, placement int64, job string) (engine.Visitor, error) {
+	c, err := run.CopiesOf(rt)
+	if err != nil {
+		return engine.Visitor{}, err
+	}
+	at, far := copies.Here, false
+	if x, ok := rt.(interface{ Address() netip.Addr }); ok {
+		at, far = x.Address(), true
+	}
+	open := func(v engine.Visit) run.Vault {
+		return run.Vault{Run: v.Run, Password: v.Password.Open(), Hint: v.Hint, Tags: v.Tags, At: v.At, Snapshot: v.Snapshot}
+	}
+	heard := func(said func(engine.Progress)) func(devices.Fetched) {
+		return func(f devices.Fetched) {
+			if said != nil {
+				said(engine.Progress{Bytes: f.Bytes, TotalBytes: f.Total, Files: -1})
+			}
+		}
+	}
+	return engine.Visitor{
+		Address: at,
+		Save: func(ctx context.Context, v engine.Visit, said func(engine.Progress)) (engine.Snapshot, error) {
+			s, err := c.Save(ctx, app, placement, open(v), heard(said))
+			if err == nil && s.Unread > 0 {
+				err = engine.ErrPartly
+			}
+			return engine.Snapshot{ID: s.Snapshot, At: v.At, Files: s.Files, Size: s.Size, Unread: s.Unread, Tags: v.Tags}, faultOf(err, far)
+		},
+		Bring: func(ctx context.Context, v engine.Visit, said func(engine.Progress)) error {
+			return faultOf(c.Bring(ctx, app, placement, job, open(v), heard(said)), far)
+		},
+	}, nil
+}
+
+// faultOf is an error of the machine of the app for the backups. What another machine says about the area is only its word.
+func faultOf(err error, far bool) error {
+	switch {
+	case err == nil, errors.Is(err, engine.ErrPartly):
+		return err
+	case errors.Is(err, run.ErrDisk):
+		return errors.Join(engine.ErrElsewhere, engine.ErrNoSpace, err)
+	case errors.Is(err, run.ErrUnavailable):
+		return errors.Join(engine.ErrElsewhere, engine.ErrInterrupted, err)
+	case far, errors.Is(err, run.ErrPlacement), errors.Is(err, run.ErrDatabase), errors.Is(err, run.ErrState), errors.Is(err, run.ErrNotFound):
+		return errors.Join(engine.ErrElsewhere, err)
+	}
+	return err
+}
+
+// copyFault is an error of the backups for the jobs of the apps.
+func copyFault(ctx context.Context, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.Is(err, run.ErrDisk), errors.Is(err, run.ErrUnavailable), errors.Is(err, run.ErrPlacement):
+		return err
+	case errors.Is(err, backup.ErrNotFound):
+		return errors.Join(serverapps.ErrNotFound, err)
+	case errors.Is(err, backup.ErrInvalid):
+		return errors.Join(serverapps.ErrInvalid, err)
+	case backup.TroubleOf(err) == backup.TroubleNoSpace:
+		return errors.Join(run.ErrDisk, err)
+	}
+	return errors.Join(serverapps.ErrCopy, err)
+}
+
+func (c appCopies) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOrder, said func(devices.Fetched)) (serverapps.ServerAppCopy, error) {
+	by, err := visitor(rt, o.App, o.Placement, "")
+	if err != nil {
+		return serverapps.ServerAppCopy{}, err
+	}
+	if o.Mode == serverapps.CopyWarm {
+		return serverapps.ServerAppCopy{}, copyFault(ctx, c.own.WarmApp(ctx, o.App, by, fetched(said)))
+	}
+	x, err := c.own.SaveApp(ctx, backup.AppOrder{ID: o.ID, App: o.App, Plan: o.Plan, Images: o.Images, Trigger: string(o.Trigger), Days: o.Days}, by, fetched(said))
+	if err != nil {
+		return serverapps.ServerAppCopy{}, copyFault(ctx, err)
+	}
+	return copyOf(x), nil
+}
+
+func fetched(said func(devices.Fetched)) func(engine.Progress) {
+	return func(p engine.Progress) { said(devices.Fetched{Bytes: max(p.Bytes, 0), Total: max(p.TotalBytes, 0)}) }
+}
+
+func (c appCopies) Bring(ctx context.Context, rt run.Runtime, app string, placement int64, job, id string, said func(devices.Fetched)) error {
+	by, err := visitor(rt, app, placement, job)
+	if err != nil {
+		return err
+	}
+	return copyFault(ctx, c.own.BringApp(ctx, app, id, by, fetched(said)))
+}
+
+func copyOf(x backup.AppCopy) serverapps.ServerAppCopy {
+	out := serverapps.ServerAppCopy{
+		ID: x.ID, Created: x.Created, Trigger: serverapps.CopyTrigger(x.Trigger), Status: x.Status, Error: string(x.Error), Size: x.Size, Plan: x.Plan,
+		Images: x.Images, Places: []string{},
+	}
+	for _, s := range x.Places {
+		if s.State == "done" || s.State == "kept" {
+			out.Places = append(out.Places, s.Place)
+		}
+	}
+	if !x.Until.IsZero() {
+		out.Until = x.Until.Unix()
+	}
+	return out
+}
+
+func (c appCopies) List(ctx context.Context, app string) (serverapps.ServerAppCopies, error) {
+	st, err := c.own.AppCopies(ctx, app)
+	if err != nil {
+		return serverapps.ServerAppCopies{}, err
+	}
+	out := serverapps.ServerAppCopies{Copies: []serverapps.ServerAppCopy{}, Plan: serverapps.ServerAppCopyPlan{Preset: st.Plan.Preset, Places: st.Plan.Places}, Problem: st.Problem}
+	if out.Plan.Preset == "own" {
+		out.Plan.Preset = "light"
+		if k := st.Plan.Rules.Keep; k.Daily > st.Plan.Light.Keep.Daily || k.Weekly > st.Plan.Light.Keep.Weekly || k.Monthly > st.Plan.Light.Keep.Monthly {
+			out.Plan.Preset = "full"
+		}
+	}
+	for _, x := range st.Copies {
+		out.Copies = append(out.Copies, copyOf(x))
+	}
+	return out, nil
+}
+
+func (c appCopies) SetPlan(ctx context.Context, app string, in serverapps.ServerAppCopyPlan) error {
+	return copyFault(ctx, c.own.SetAppPlan(ctx, app, in.Preset, in.Places))
+}
+
+func (c appCopies) Delete(ctx context.Context, app, id string) error {
+	return copyFault(ctx, c.own.DeleteApp(ctx, app, id))
+}
+
+func (c appCopies) Forget(ctx context.Context, app string) error { return c.own.ForgetApp(ctx, app) }
+
+// planCopies orders the copies the plans want, while the part is on.
+func (a *App) planCopies(ctx context.Context, m *serverapps.Manager) {
+	tried, came := map[string]time.Time{}, map[string]time.Time{}
+	t := time.NewTicker(copiesEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if a.serverAppsOn(ctx) {
+			a.bringAppsOnce(ctx, m, came)
+			a.planCopiesOnce(ctx, m, tried)
+		}
+	}
+}
+
+// bringAppsOnce puts the apps of the server this one follows back, once its machine said that they are not there. Those on
+// other machines stay where they are.
+func (a *App) bringAppsOnce(ctx context.Context, m *serverapps.Manager, tried map[string]time.Time) {
+	for app, id := range a.Surfaces.Own.ArrivingApps(ctx) {
+		if at, ok := tried[app]; ok && time.Since(at) < copyAgain {
+			continue
+		}
+		row, err := a.Store.Q.ServerAppGet(ctx, app)
+		waits := err == nil && row.Machine == "" && serverapps.State(row.State) != serverapps.Removed
+		switch {
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			continue
+		case waits && row.Code != serverapps.CodeGone && serverapps.State(row.State) != serverapps.Stopped:
+			continue
+		case waits:
+			if _, err := m.Restore(ctx, app, serverapps.ServerAppRestore{Copy: id}, serverapps.By{Key: "owner", Owner: true}); err != nil {
+				tried[app] = time.Now()
+				a.Log.Warn("a server app of the other server is not brought back yet", "app", app, "err", err)
+				continue
+			}
+		}
+		if err := a.Surfaces.Own.AppArrived(app); err != nil {
+			a.Log.Warn("a server app may be brought back twice", "app", app, "err", err)
+		}
+	}
+}
+
+func (a *App) planCopiesOnce(ctx context.Context, m *serverapps.Manager, tried map[string]time.Time) {
+	all, err := a.Store.Q.ServerAppList(ctx)
+	if err != nil {
+		return
+	}
+	for _, x := range all {
+		if at, ok := tried[x.ID]; ok && time.Since(at) < copyAgain || x.Plan == "" {
+			continue
+		}
+		due, err := a.Surfaces.Own.AppDue(ctx, x.ID, time.Unix(x.CreatedAt, 0))
+		if err != nil || !due {
+			continue
+		}
+		if _, err := m.CopyByPlan(ctx, x.ID); err == nil {
+			tried[x.ID] = time.Now()
+		}
+	}
+}

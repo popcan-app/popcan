@@ -1,16 +1,282 @@
 package serverapps_test
 
 import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
+
+// keeping is a version with a folder of its own.
+func keeping(v string) string {
+	return strings.Replace(version(v), "    environment:", "    volumes: [\"data:/data\"]\n    environment:", 1) + "volumes:\n  data:\n"
+}
+
+// restores has a copy of "then" with version 1, while version 2 runs with "now".
+func restores(r *rig) {
+	r.installed(keeping("1"))
+	r.box.Write(app, "then")
+	r.ended(order((*serverapps.Manager).Copy)(r).ID)
+	r.box.Write(app, "now")
+	r.ended(r.apply(keeping("2")).ID)
+}
+
+func (r *rig) copies() []serverapps.ServerAppCopy {
+	r.t.Helper()
+	return did[serverapps.ServerAppCopies](r.t)(r.m.Copies(r.t.Context(), app)).Copies
+}
+
+func (r *rig) restore(keep bool) serverapps.ServerJob {
+	r.t.Helper()
+	all := r.copies()
+	i := slices.IndexFunc(all, func(c serverapps.ServerAppCopy) bool { return c.Trigger == serverapps.CopyByHand })
+	return did[serverapps.ServerJob](r.t)(r.m.Restore(r.t.Context(), app, serverapps.ServerAppRestore{Copy: all[i].ID, Keep: keep}, owner))
+}
 
 // A kind that is built leaves the list and gets a scene.
 var (
-	copyScenes     []scene
-	copiesNotBuilt = map[serverapps.JobKind]func(r *rig) (serverapps.ServerJob, error){
-		serverapps.Copy: func(r *rig) (serverapps.ServerJob, error) { return r.m.Copy(r.t.Context(), app, agent) },
-		serverapps.Restore: func(r *rig) (serverapps.ServerJob, error) {
-			return r.m.Restore(r.t.Context(), app, serverapps.ServerAppRestore{Copy: "c1"}, owner)
-		},
+	copyScenes = []scene{
+		{serverapps.Copy, func(r *rig) { r.installed(keeping("1")) }, order((*serverapps.Manager).Copy)},
+		{serverapps.Copy, func(r *rig) {
+			r.installed(keeping("1"))
+			r.box.fail("dump", errors.ErrUnsupported)
+		}, order((*serverapps.Manager).Copy)},
+		{serverapps.Restore, restores, func(r *rig) serverapps.ServerJob { return r.restore(true) }},
+		{serverapps.Restore, func(r *rig) {
+			restores(r)
+			r.ended(did[serverapps.ServerJob](r.t)(r.m.Remove(r.t.Context(), app, false, owner)).ID)
+		}, func(r *rig) serverapps.ServerJob { return r.restore(true) }},
 	}
+	copiesNotBuilt = map[serverapps.JobKind]func(r *rig) (serverapps.ServerJob, error){}
 )
+
+func TestARestoreBringsTheDataAndItsVersionBack(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	restores(r)
+	then := r.copies()[0].Plan
+	if j := r.ended(r.restore(true).ID); j.Status != serverapps.JobDone || j.Code != "" {
+		t.Fatalf("%+v", j)
+	}
+	r.sound()
+	all := r.copies()
+	if r.box.Text(app) != "then" || r.row().Plan != then || len(r.box.Beside()) != 0 || len(all) != 2 || all[0].Trigger != serverapps.CopyBeforeRestore || all[0].Until == 0 {
+		t.Fatalf("%q %+v %v %+v", r.box.Text(app), r.row(), r.box.Beside(), all)
+	}
+	if _, err := r.m.Restore(t.Context(), app, serverapps.ServerAppRestore{Copy: "bk_none"}, owner); !errors.Is(err, serverapps.ErrNotFound) {
+		t.Error(err)
+	}
+	if _, err := r.m.Restore(t.Context(), app, serverapps.ServerAppRestore{Copy: all[0].ID}, agent); !errors.Is(err, serverapps.ErrYes) {
+		t.Error(err)
+	}
+}
+
+func TestARestoreThatFailsLeavesTheAppAsItWas(t *testing.T) {
+	t.Parallel()
+	ends := run.ServiceState{State: run.Failing, Exit: 1}
+	for _, when := range append([]string{""}, moments...) {
+		t.Run("cut "+when, func(t *testing.T) {
+			t.Parallel()
+			r := started(t)
+			restores(r)
+			was := r.row()
+			r.box.ill(r.copies()[0].Plan, ends)
+			begin := func(r *rig) serverapps.ServerJob { return r.restore(false) }
+			var j serverapps.ServerJob
+			if when == "" {
+				j = r.ended(begin(r).ID)
+			} else {
+				j = r.cut("back", when, begin)
+			}
+			r.sound()
+			if j.Status != serverapps.JobBack || j.Code != serverapps.CodeEnded || r.box.Text(app) != "now" || r.row().Plan != was.Plan || r.row().State != string(serverapps.Running) || len(r.box.Beside()) != 0 {
+				t.Fatalf("%+v %+v %q %v", j, r.row(), r.box.Text(app), r.box.Beside())
+			}
+		})
+	}
+}
+
+func TestTheOwnerStopsARestoreOrACopy(t *testing.T) {
+	t.Parallel()
+	for _, s := range copyScenes {
+		for _, step := range serverapps.Steps[s.kind] {
+			if step == serverapps.StepSweep {
+				continue
+			}
+			t.Run(string(s.kind)+" "+string(step), func(t *testing.T) {
+				t.Parallel()
+				r := started(t)
+				s.set(r)
+				text, plan, state := r.box.Text(app), r.row().Plan, r.row().State
+				r.server()
+				var j serverapps.ServerJob
+				var err error
+				r.m.Hook(func(now serverapps.Step, when string) {
+					if now == step && when == "before" {
+						_, err = r.m.StopJob(context.Background(), j.ID)
+					}
+				})
+				j = s.begin(r)
+				r.serve()
+				j = r.ended(j.ID)
+				r.sound()
+				if err != nil || j.Status == serverapps.JobDone || j.Code != serverapps.CodeStopped || r.row().State != state || r.row().Plan != plan || r.box.Text(app) != text {
+					t.Fatalf("%v %+v %+v %q", err, j, r.row(), r.box.Text(app))
+				}
+			})
+		}
+	}
+}
+
+func TestAnAppOnlyStandsStillWhenItHasTo(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct {
+		dump  error
+		modes []serverapps.CopyMode
+	}{
+		"a known database": {nil, []serverapps.CopyMode{serverapps.CopyLive}},
+		"nothing known":    {errors.ErrUnsupported, []serverapps.CopyMode{serverapps.CopyWarm, serverapps.CopyCold}},
+		"a broken one":     {run.ErrDatabase, []serverapps.CopyMode{serverapps.CopyWarm, serverapps.CopyCold}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := started(t)
+			r.installed(keeping("1"))
+			r.box.fail("dump", x.dump)
+			j := r.ended(order((*serverapps.Manager).Copy)(r).ID)
+			r.sound()
+			var modes []serverapps.CopyMode
+			for _, o := range r.copier.Saves() {
+				modes = append(modes, o.Mode)
+			}
+			if j.Status != serverapps.JobDone || !slices.Equal(modes, x.modes) || r.row().State != string(serverapps.Running) || len(r.copies()) != 1 {
+				t.Fatalf("%+v %v %+v", j, modes, r.row())
+			}
+		})
+	}
+}
+
+func TestACopyThatFailsStartsTheAppAgain(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(keeping("1"))
+	r.box.fail("dump", errors.ErrUnsupported)
+	r.server()
+	r.m.Hook(func(step serverapps.Step, when string) {
+		if step == serverapps.StepCopy && when == "during" {
+			r.copier.FailCold(errors.New("no"))
+		}
+	})
+	r.serve()
+	j := r.ended(order((*serverapps.Manager).Copy)(r).ID)
+	r.sound()
+	if j.Status != serverapps.JobBack || j.Code != serverapps.CodeCopy || r.row().State != string(serverapps.Running) {
+		t.Fatalf("%+v %+v", j, r.row())
+	}
+}
+
+// gone removes the second machine without asking its apps, as an owner does whose server is lost.
+func (r *rig) gone(id string) {
+	r.t.Helper()
+	if _, err := r.st.DB.ExecContext(r.t.Context(), "DELETE FROM machines WHERE id = ?", id); err != nil {
+		r.t.Fatal(err)
+	}
+	r.server()
+	delete(r.far, id)
+	r.server()
+	r.serve()
+}
+
+func TestAnAppOfALostMachineComesBackFromItsLastCopy(t *testing.T) {
+	t.Parallel()
+	for _, fails := range []bool{false, true} {
+		r, far := withAttic(t)
+		if _, err := r.put(app, keeping("1"), attic); err != nil {
+			t.Fatal(err)
+		}
+		far.Write(app, "then")
+		r.ended(order((*serverapps.Manager).Copy)(r).ID)
+		id := r.copies()[0].ID
+		if _, err := r.m.Restore(t.Context(), app, serverapps.ServerAppRestore{Copy: id, Machine: home}, owner); !errors.Is(err, serverapps.ErrState) {
+			t.Error("a restore moved an app that runs elsewhere:", err)
+		}
+		r.box.ShareBackups(far.Fake)
+		r.gone(attic)
+		was := r.row()
+		if fails {
+			r.box.ill(was.Plan, run.ServiceState{State: run.Failing, Exit: 1})
+		}
+		j := r.ended(did[serverapps.ServerJob](t)(r.m.Restore(t.Context(), app, serverapps.ServerAppRestore{Copy: id, Machine: home, Keep: true}, owner)).ID)
+		if fails {
+			if j.Status != serverapps.JobBack || r.row().Machine != attic || r.row().Placement != was.Placement || r.box.Data(app) {
+				t.Errorf("%+v %+v", j, r.row())
+			}
+			continue
+		}
+		r.sound()
+		if j.Status != serverapps.JobDone || r.row().Machine != "" || r.row().Placement != was.Placement+1 || r.box.Text(app) != "then" || len(r.box.Beside()) != 0 {
+			t.Errorf("%+v %+v %q", j, r.row(), r.box.Text(app))
+		}
+	}
+}
+
+func TestARemovedAppComesBackFromACopy(t *testing.T) {
+	t.Parallel()
+	for _, fails := range []bool{false, true} {
+		r := started(t)
+		restores(r)
+		id, now := r.copies()[0], r.row()
+		r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID)
+		if fails {
+			r.box.ill(id.Plan, run.ServiceState{State: run.Failing, Exit: 1})
+		}
+		j := r.ended(r.restore(true).ID)
+		r.sound()
+		if fails {
+			if j.Status != serverapps.JobBack || r.row().State != string(serverapps.Removed) || r.box.Text(app) != "now" {
+				t.Errorf("%+v %+v %q", j, r.row(), r.box.Text(app))
+			}
+			continue
+		}
+		if j.Status != serverapps.JobDone || r.row().Placement <= now.Placement || r.row().Plan != id.Plan || r.box.Text(app) != "then" {
+			t.Errorf("%+v %+v %q", j, r.row(), r.box.Text(app))
+		}
+	}
+}
+
+func TestAnAppItsMachineNoLongerHasComesBack(t *testing.T) {
+	t.Parallel()
+	for _, fails := range []bool{false, true} {
+		r := started(t)
+		restores(r)
+		id := r.copies()[0].Plan
+		if err := r.box.Erase(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		r.until("the machine to say so", func() bool {
+			r.advance(time.Minute)
+			r.m.Look(t.Context())
+			return r.row().Code == serverapps.CodeGone
+		})
+		was := r.row()
+		if fails {
+			r.box.ill(id, run.ServiceState{State: run.Failing, Exit: 1})
+		}
+		j := r.ended(r.restore(false).ID)
+		if fails {
+			if j.Status != serverapps.JobBack || r.row() != was || r.onMachine() != nil && r.onMachine().State == run.Healthy {
+				t.Errorf("%+v %+v", j, r.row())
+			}
+			continue
+		}
+		r.sound()
+		if j.Status != serverapps.JobDone || r.box.Text(app) != "then" {
+			t.Errorf("%+v %q", j, r.box.Text(app))
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -62,6 +63,8 @@ type ServerAppRestore struct {
 	Copy string `json:"copy" minLength:"1" maxLength:"64" doc:"The id of the copy"`
 	// Keep is a copy of now, made first.
 	Keep bool `json:"keep,omitempty" doc:"Make a copy of what is there now first"`
+	// Machine is for an app that is nowhere.
+	Machine string `json:"machine,omitempty" maxLength:"40" doc:"The id of the machine for an app that was removed or whose machine is gone; empty is the machine of the server"`
 }
 
 // CopyService is the part of Service for copies. The file copies.go has all of it.
@@ -101,13 +104,29 @@ type Copier interface {
 	Forget(ctx context.Context, app string) error
 }
 
+// Trier is a Copier that wants a copy put back now and then, only to see whether it would work.
+type Trier interface {
+	// Trial names the copy, or nothing while none is due.
+	Trial(ctx context.Context, app string) string
+	Tried(ctx context.Context, app, id string, err error) error
+}
+
 // copyData is what Copy, Restore, Update and Downgrade keep about copies.
 type copyData struct {
 	// ID is the copy a Restore or Downgrade brings back.
 	ID string `json:"id,omitempty"`
 	// Made is the copy this job makes, named before it is begun.
-	Made string `json:"made,omitempty"`
-	Keep bool   `json:"keep,omitempty"`
+	Made    string      `json:"made,omitempty"`
+	Trigger CopyTrigger `json:"trigger,omitempty"`
+	Keep    bool        `json:"keep,omitempty"`
+	// Again says that the app is nowhere now and comes to At. With Fresh At has no data of it either.
+	Again bool   `json:"again,omitempty"`
+	Fresh bool   `json:"fresh,omitempty"`
+	At    string `json:"at,omitempty"`
+	// Halted says that the app stands still for this copy and has to start again.
+	Halted bool `json:"halted,omitempty"`
+	// Swapped is written before the folders are exchanged.
+	Swapped bool `json:"swapped,omitempty"`
 }
 
 func (m *Manager) Copies(ctx context.Context, app string) (ServerAppCopies, error) {
@@ -144,21 +163,96 @@ func (m *Manager) DeleteCopy(ctx context.Context, app, id string) error {
 }
 
 func (m *Manager) Copy(ctx context.Context, app string, by By) (ServerJob, error) {
+	return m.copyFor(ctx, app, CopyByHand, by)
+}
+
+// CopyByPlan is the copy the plan of an app asks for.
+func (m *Manager) CopyByPlan(ctx context.Context, app string) (ServerJob, error) {
+	return m.copyFor(ctx, app, CopyPlanned, By{Key: "owner", Owner: true})
+}
+
+func (m *Manager) copyFor(ctx context.Context, app string, why CopyTrigger, by By) (ServerJob, error) {
+	if m.o.Copier == nil {
+		return ServerJob{}, ErrNotBuilt
+	}
 	return m.orderPart(ctx, app, Copy, by, func(_ *db.Queries, _ db.ServerApp, d *jobData) error {
-		d.Copy = &copyData{}
+		d.Copy = &copyData{Trigger: why}
 		return nil
 	}, Running, Starting, Failing, Stopped)
 }
 
+// Restore puts the data back with the plan it was made with, or with the present one when that plan is gone. An app that
+// is nowhere, removed or lost with its machine, comes to the machine the owner names.
 func (m *Manager) Restore(ctx context.Context, app string, in ServerAppRestore, by By) (ServerJob, error) {
 	if !by.Owner {
 		return ServerJob{}, ErrYes
 	}
-	return m.orderPart(ctx, app, Restore, by, func(_ *db.Queries, _ db.ServerApp, d *jobData) error {
+	r, err := m.find(ctx, app)
+	if err != nil {
+		return ServerJob{}, err
+	}
+	c, err := m.copyOf(ctx, app, in.Copy)
+	if err != nil {
+		return ServerJob{}, err
+	}
+	to, err := m.chosen(ctx, r, r.shown(), in.Machine)
+	if err != nil {
+		return ServerJob{}, err
+	}
+	return m.orderPart(ctx, app, Restore, by, func(q *db.Queries, now db.ServerApp, d *jobData) error {
+		row, err := some(q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: c.Plan}))
+		if err != nil {
+			return err
+		}
+		if row != nil && row.ApprovedAt > 0 {
+			d.Plan = c.Plan
+		}
 		d.Copy = &copyData{ID: in.Copy, Keep: in.Keep}
-		return nil
-	}, Running, Starting, Failing, Stopped)
+		return again(ctx, q, now, to, d)
+	}, Running, Starting, Failing, Stopped, Removed)
 }
 
-func copyPart() part    { return part{perform: notBuilt} }
-func restorePart() part { return part{heavy: true, perform: notBuilt} }
+// again finds out whether the app is nowhere now, and takes its next placement then. The row changes with the switch.
+func again(ctx context.Context, q *db.Queries, now db.ServerApp, to *machines.AppMachine, d *jobData) error {
+	gone, err := lost(ctx, q, now.Machine)
+	if err != nil {
+		return err
+	}
+	at := now.Machine
+	if gone {
+		at = ""
+	}
+	if to != nil {
+		at = key(*to)
+	}
+	switch {
+	case !gone && at != now.Machine:
+		return ErrState
+	case !gone && State(now.State) != Removed && now.Code != CodeGone:
+		return nil
+	}
+	if at != "" {
+		if row, err := some(q.MachineGet(ctx, at)); err != nil || row == nil || row.State != joined {
+			return firstOf(err, ErrFit)
+		}
+	}
+	d.Copy.Again, d.Copy.Fresh, d.Copy.At, d.Copy.Keep, d.Wanted = true, gone, at, false, true
+	d.Placement, err = q.ServerAppPlacementNext(ctx, now.ID)
+	return err
+}
+
+func (m *Manager) copyOf(ctx context.Context, app, id string) (ServerAppCopy, error) {
+	if m.o.Copier == nil {
+		return ServerAppCopy{}, ErrNotBuilt
+	}
+	all, err := m.o.Copier.List(ctx, app)
+	if err != nil {
+		return ServerAppCopy{}, err
+	}
+	for _, c := range all.Copies {
+		if c.ID == id && c.Status == "done" {
+			return c, nil
+		}
+	}
+	return ServerAppCopy{}, ErrNotFound
+}

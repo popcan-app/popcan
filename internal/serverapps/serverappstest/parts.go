@@ -18,6 +18,7 @@ type Copier struct {
 	kept  map[string][]kept
 	plans map[string]serverapps.ServerAppCopyPlan
 	fail  error
+	cold  error
 	saves []serverapps.CopyOrder
 }
 
@@ -35,6 +36,13 @@ func (c *Copier) Fail(err error) {
 	c.fail = err
 }
 
+// FailCold makes only a copy of an app that stands still fail.
+func (c *Copier) FailCold(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.cold = err
+}
+
 // Saves are all copies that were asked for, warm ones too.
 func (c *Copier) Saves() []serverapps.CopyOrder {
 	c.mu.Lock()
@@ -48,6 +56,9 @@ func (c *Copier) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOrde
 	c.saves = append(c.saves, o)
 	if c.fail != nil {
 		return serverapps.ServerAppCopy{}, c.fail
+	}
+	if c.cold != nil && o.Mode == serverapps.CopyCold {
+		return serverapps.ServerAppCopy{}, c.cold
 	}
 	for _, k := range c.kept[o.App] {
 		if k.ID == o.ID && o.ID != "" {

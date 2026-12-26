@@ -39,6 +39,9 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		Copier: a.appCopier(), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed,
 	})
 	a.background(ctx, m.Run)
+	if a.Surfaces.Own != nil {
+		a.background(ctx, func(ctx context.Context) { a.planCopies(ctx, m) })
+	}
 	return m
 }
 
@@ -84,7 +87,7 @@ var serverAppTroubles = map[string]string{
 	serverapps.CodeUnreadable:   "Popcan cannot read what it kept of it. Send its file again, or remove it.",
 	serverapps.CodeDisk:         "The disk is nearly full. Make room, then start it again.",
 	serverapps.CodeValue:        "One of its passwords is missing in Stash.",
-	serverapps.CodeLost:         "The server it was on does not belong to Popcan any more. Remove the app, then bring it back on another server.",
+	serverapps.CodeLost:         "The server it was on does not belong to Popcan any more. Put its last copy back on another server, or remove the app and install it again.",
 	serverapps.CodeElsewhere:    "It wants to use an app or a shared folder on another server. Both have to be on the same one.",
 	serverapps.CodeAway:         "Its machine did not answer for too long.",
 	serverapps.CodeInterrupted:  "The server stopped while it began. Try again.",

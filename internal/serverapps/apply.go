@@ -168,6 +168,9 @@ func (m *Manager) write(ctx context.Context, app string, kind JobKind, by By, al
 			return err
 		}
 		d.Machine = now.Machine
+		if d.Copy != nil && d.Copy.Again {
+			d.Machine = d.Copy.At
+		}
 		if !by.Owner {
 			d.By = by.Label
 			d.Agent = true

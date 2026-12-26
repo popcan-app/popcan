@@ -15,6 +15,7 @@ import (
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/engine"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/machines/copies"
 	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -34,6 +35,8 @@ type appsEngine struct {
 	wishing sync.Mutex
 	mu      sync.Mutex
 	rt      *podman.Runtime
+	// way leads the copies of the apps here to the door of the backups.
+	way *copies.Local
 	// erasing is true from a reset until nothing of the apps is left.
 	erasing bool
 }
@@ -50,7 +53,7 @@ const (
 )
 
 func newAppsEngine(a *App) *appsEngine {
-	return &appsEngine{a: a, events: make(chan podman.Event, 16), resets: make(chan struct{}, 1)}
+	return &appsEngine{a: a, events: make(chan podman.Event, 16), resets: make(chan struct{}, 1), way: copies.NewLocal()}
 }
 
 func (e *appsEngine) eraseFile() string { return filepath.Join(e.a.Config.DataDir, "apps.erase") }
@@ -172,6 +175,12 @@ func (e *appsEngine) Dial(ctx context.Context, app, service string, port int) (n
 
 // run asks root for the engine while the part is on. When the server ends the apps go on.
 func (e *appsEngine) run(ctx context.Context) {
+	if door := e.a.machines.door; door != nil {
+		e.a.background(ctx, func(ctx context.Context) {
+			defer context.AfterFunc(ctx, func() { _ = e.way.Close() })()
+			_ = door.Serve(e.way)
+		})
+	}
 	for ctx.Err() == nil {
 		if e.erase(ctx); ctx.Err() != nil {
 			return
@@ -262,7 +271,7 @@ func (e *appsEngine) engine(ctx context.Context) (*podman.Runtime, error) {
 	}
 	c := e.a.engineConfig()(ctx)
 	rt, err := podman.New(podman.Config{
-		Dir: machineDir(e.a.Config), Image: podman.Own(engine.New(c.Socket), c.Self), Log: e.a.Log,
+		Dir: machineDir(e.a.Config), Image: podman.Own(engine.New(c.Socket), c.Self), Log: e.a.Log, Restic: resticBy, Backups: e.way.Dial,
 		Said: func(v podman.Event) {
 			select {
 			case e.events <- v:

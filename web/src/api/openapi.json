@@ -3728,7 +3728,7 @@
             "type": "string"
           },
           "things": {
-            "description": "What is or will be in the file: popcan, also phone",
+            "description": "What is or will be in the file: popcan, also phone and app:\u003cid\u003e for each app that has a copy",
             "items": {
               "type": "string"
             },
@@ -4618,7 +4618,8 @@
             "description": "Whose backups; absent for Popcan's",
             "enum": [
               "popcan",
-              "phone"
+              "phone",
+              "app"
             ],
             "type": "string"
           }
@@ -22141,6 +22142,11 @@
           "keep": {
             "description": "Make a copy of what is there now first",
             "type": "boolean"
+          },
+          "machine": {
+            "description": "The id of the machine for an app that was removed or whose machine is gone; empty is the machine of the server",
+            "maxLength": 40,
+            "type": "string"
           }
         },
         "required": [

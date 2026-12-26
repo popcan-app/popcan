@@ -684,6 +684,11 @@ func (w *work) remove(ctx context.Context) error {
 		if err := w.m.forget(ctx, w.app); err != nil {
 			return err
 		}
+		if c := w.m.o.Copier; c != nil {
+			if err := c.Forget(ctx, w.app); err != nil {
+				return err
+			}
+		}
 	}
 	w.m.tidy(ctx, w.d.Machine)
 	return nil

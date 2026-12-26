@@ -122,6 +122,13 @@ func (m *machine) Stop(ctx context.Context, app string, placement int64) error {
 	return m.Fake.Stop(ctx, app, placement)
 }
 
+func (m *machine) Dump(ctx context.Context, app string, placement int64, d spec.Database) error {
+	if err := m.called("dump"); err != nil {
+		return err
+	}
+	return m.Fake.Dump(ctx, app, placement, d)
+}
+
 func (m *machine) State(ctx context.Context) ([]run.AppState, error) {
 	all, err := m.Fake.State(ctx)
 	m.mu.Lock()
@@ -156,6 +163,7 @@ type rig struct {
 	box     *machine
 	digests *serverappstest.Digests
 	files   *serverappstest.Files
+	copier  *serverappstest.Copier
 	stash   *memory.Store
 	room    serverapps.ServerAppRoom
 	// far are other machines by their id, with an engine each.
@@ -204,7 +212,7 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	r := &rig{
-		t: t, st: st, now: time.Unix(1_800_000_000, 0), digests: &serverappstest.Digests{}, files: &serverappstest.Files{}, stash: memory.New(),
+		t: t, st: st, now: time.Unix(1_800_000_000, 0), digests: &serverappstest.Digests{}, files: &serverappstest.Files{}, copier: &serverappstest.Copier{}, stash: memory.New(),
 	}
 	r.box = &machine{Fake: runtest.NewFake(r.clock), sick: map[string]run.ServiceState{}, fails: map[string]error{}}
 	r.stop = func() {}
@@ -222,7 +230,7 @@ func (r *rig) server() {
 	maps.Copy(boxes, r.far)
 	r.m = serverapps.New(serverapps.Options{
 		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil },
-		Store:    r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files,
+		Store:    r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.copier,
 		On: func(context.Context) bool {
 			r.mu.Lock()
 			defer r.mu.Unlock()
