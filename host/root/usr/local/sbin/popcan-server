@@ -48,7 +48,8 @@ set -- --replace --name popcan-new --restart unless-stopped \
 	--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
 	--group-add "$(getent group docker | cut -d: -f3)" \
 	-v /run/podman:/run/podman -v "$DATA:/data" -v "$conf.addresses:/etc/conf.d/popcan.addresses:ro" \
-	-v /run/popcan-apps:/run/popcan-apps:ro -v /run/popcan-doors:/run/popcan-doors:ro -v /run/popcan-host:/run/popcan-host:ro
+	-v /run/popcan-apps:/run/popcan-apps:ro -v /run/popcan-doors:/run/popcan-doors:ro -v /run/popcan-host:/run/popcan-host:ro \
+	-v /sys/fs/cgroup:/run/popcan-cgroups:ro
 if [ "$ROLE" != helper ]; then
 	mkdir -p "$DATA-places"
 	# The server is no root and has to enter it, whatever umask this runs with.

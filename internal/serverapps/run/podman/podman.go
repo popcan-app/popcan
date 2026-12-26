@@ -32,6 +32,7 @@ const (
 	DefaultDoors   = "/run/popcan-doors"
 	DefaultFolders = "/var/lib/popcan-apps"
 	DefaultMemory  = "/run/popcan-host/apps"
+	DefaultCgroups = "/run/popcan-cgroups"
 	DefaultOwner   = 2100
 
 	maxLogLine = 4000
@@ -41,7 +42,7 @@ const (
 type Code string
 
 const (
-	// Memory: a service reached its limit and was ended by the kernel.
+	// Memory: a service, or a process in it, was ended by the kernel because the limit was reached.
 	Memory Code = "memory"
 	// Crashed: a service ended too often, so its app was stopped.
 	Crashed Code = "crashed"
@@ -73,7 +74,9 @@ type Config struct {
 
 	// Empty ones are what host/ sets up.
 	Run, Doors, Folders, Memory string
-	Owner                       uint32
+	// Cgroups is where the machine's cgroups can be read.
+	Cgroups string
+	Owner   uint32
 	// Dial replaces the way to the engine in tests.
 	Dial func(ctx context.Context) (net.Conn, error)
 }
@@ -110,6 +113,8 @@ type app struct {
 	services map[string]*service
 	// later holds back the next try to bring the app up after one that failed.
 	later time.Time
+	// turned is when the app got its turn to come up after a restart of the machine.
+	turned time.Time
 }
 
 type service struct {
@@ -123,6 +128,11 @@ type service struct {
 	again   time.Time
 	checked time.Time
 	fails   int
+	// events is the file that counts the processes the kernel ended for want of memory, killed how many there were, -1
+	// when that is not known yet.
+	events  string
+	killed  int64
+	starved time.Time
 }
 
 type found struct {
@@ -142,7 +152,7 @@ var _ run.Runtime = (*Runtime)(nil)
 
 func New(c Config) (*Runtime, error) {
 	c.Run, c.Doors, c.Folders = or(c.Run, DefaultRun), or(c.Doors, DefaultDoors), or(c.Folders, DefaultFolders)
-	c.Memory, c.Owner = or(c.Memory, DefaultMemory), or(c.Owner, DefaultOwner)
+	c.Memory, c.Owner, c.Cgroups = or(c.Memory, DefaultMemory), or(c.Owner, DefaultOwner), or(c.Cgroups, DefaultCgroups)
 	if c.Now == nil {
 		c.Now = time.Now
 	}
@@ -477,12 +487,12 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 		clear(a.services)
 		a.later = time.Time{}
 		r.mu.Unlock()
-		if err := r.part(ctx, name, p.Connect...); err != nil {
+		if err := r.part(ctx, name, p.Connect...); err != nil && ctx.Err() == nil {
 			return errors.Join(err, r.off(ctx, a, name, p, x.NextMark, ""))
 		}
 	}
 	if err := r.up(ctx, a, p, x.NextMark, x.Wanted); err != nil {
-		if x.Wanted {
+		if x.Wanted || ctx.Err() != nil {
 			return err
 		}
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
@@ -656,7 +666,7 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 		return nil, err
 	}
 	r.mu.Lock()
-	records := maps.Clone(r.kept.Apps)
+	records, sizes := maps.Clone(r.kept.Apps), maps.Clone(r.sizes)
 	r.mu.Unlock()
 	names := map[string]bool{}
 	for n, x := range records {
@@ -670,7 +680,9 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 	out := []run.AppState{}
 	for _, n := range slices.Sorted(maps.Keys(names)) {
 		if names[n] {
-			out = append(out, r.state(n, records[n], there))
+			s := r.state(n, records[n], there)
+			s.Disk = sizes[n]
+			out = append(out, s)
 		}
 	}
 	return out, nil

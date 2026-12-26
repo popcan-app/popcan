@@ -75,6 +75,8 @@ All apps together get the machine's memory less 768 MiB, or less 2560 MiB where 
 
 Podman makes its socket `0600 root:root` every time it starts: at boot, on `rc-service podman restart` and after a crash, which restarts no other service. `podman-sock` is therefore a small supervised loop that gives `/run/podman` and the socket to the `docker` group every 2 seconds and keeps the link `/var/run/docker.sock` for tools that look there. It runs after `podman` and does not need it, so a container that fails in Podman's own start does not keep the socket shut (DECISIONS 194).
 
+The server also sees `/sys/fs/cgroup` read-only at `/run/popcan-cgroups`: only the counters there say that a process inside an app was ended for want of memory while the app went on. The whole tree is mounted, since the one of the apps exists only after their engine began.
+
 The server mounts the directory, because a mounted socket file would stay the old one when Podman makes a new one, and because `/var/run/docker.sock` does not exist yet when Podman starts the containers at boot (DECISIONS 193).
 
 `popcan-engine.conf` chooses `netavark` with `nftables`, `crun` and `k8s-file` logs beside Alpine's own `containers.conf`, and `force_port_listen`, without which Podman 6 does not listen on the TCP ports it publishes and Lima does not see them.

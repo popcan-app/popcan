@@ -7,10 +7,13 @@ import (
 	"crypto/tls"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -31,7 +34,13 @@ const (
 	diskEvery = 30 * time.Second
 	lowEvery  = 5 * time.Second
 	sizeEvery = time.Hour
+	sizeSoon  = 2 * time.Minute
 	pause     = 30 * time.Second
+	// turnTime is how long the next app waits for one that was started, turnMost how long for one that does not start.
+	turnTime = 20 * time.Second
+	turnMost = 2 * time.Minute
+	// starvedFor is how long an end is blamed on a process that was ended for want of memory before it.
+	starvedFor = time.Minute
 
 	diskFloor = 5 << 30
 	diskEmpty = 2 << 30
@@ -58,8 +67,10 @@ func (r *Runtime) Run(ctx context.Context) {
 					r.log.Warn("the server apps that do not fit any more could not be left off", "err", err)
 				}
 			}
-			for name, x := range r.records() {
-				if x.Wanted || leftover(there, name, x) {
+			records := r.records()
+			next := r.next(records, there)
+			for name, x := range records {
+				if x.Wanted && (next == "" || name == next || r.known(name) || r.running(there, name, x.RunsMark)) || leftover(there, name, x) {
 					r.attend(ctx, &work, name)
 				}
 			}
@@ -70,6 +81,52 @@ func (r *Runtime) Run(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// known says whether anything of an app was seen to run since the engine is here.
+func (r *Runtime) known(name string) bool {
+	a := r.live(name)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, s := range a.services {
+		if s.seen {
+			return true
+		}
+	}
+	return false
+}
+
+// next is the app whose turn it is to come up, "" when none is waiting. After a restart of the machine they come one after
+// another, those that were wanted first at the front: together none would get enough of the processor. Each has the time
+// until it is healthy, or a little after it was started.
+func (r *Runtime) next(records map[string]record, there map[string]found) string {
+	names := slices.DeleteFunc(slices.Collect(maps.Keys(records)), func(n string) bool { return !records[n].Wanted })
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Or(records[a].Since.Compare(records[b].Since), strings.Compare(a, b))
+	})
+	now, waits := r.c.Now(), ""
+	for _, n := range names {
+		a := r.live(n)
+		up := r.known(n) || r.running(there, n, records[n].RunsMark)
+		r.mu.Lock()
+		turned, later := a.turned, a.later
+		r.mu.Unlock()
+		switch {
+		case !turned.IsZero() && now.Sub(turned) >= turnMost, !later.IsZero() && now.Before(later):
+			continue
+		case !turned.IsZero() && (!up || now.Sub(turned) < turnTime && r.state(n, records[n], there).State == run.Starting):
+			return n
+		case !up && waits == "":
+			waits = n
+		}
+	}
+	if waits != "" {
+		a := r.live(waits)
+		r.mu.Lock()
+		a.turned = now
+		r.mu.Unlock()
+	}
+	return waits
 }
 
 // leftover says that something of an app runs that should not: its stop was cut off or failed.
@@ -96,6 +153,7 @@ func (r *Runtime) setAway(away bool) (changed bool) {
 	r.away = away
 	if away {
 		for _, a := range r.apps {
+			a.turned = time.Time{}
 			for _, s := range a.services {
 				s.seen = false
 			}
@@ -194,6 +252,7 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 		s, c := r.one(a, v.Name), there[named(p.App, mark, v.Name)]
 		if c.runs() {
 			r.sees(s, c)
+			r.starved(ctx, p, v, s, named(p.App, mark, v.Name))
 			continue
 		}
 		if !s.seen {
@@ -243,12 +302,63 @@ func (r *Runtime) sees(s *service, c found) {
 	r.set(s, func(s *service) {
 		started := time.Unix(c.StartedAt, 0)
 		if !s.seen || !s.started.Equal(started) {
+			s.events, s.killed = "", 0
+			if !s.seen {
+				s.killed = -1
+			}
 			s.seen, s.started, s.again, s.checked, s.fails = true, started, time.Time{}, time.Time{}, 0
 			if s.state != run.Healthy {
 				s.state = run.Starting
 			}
 		}
 	})
+}
+
+// starved looks for a process the kernel ended for want of memory while its service goes on, which the engine does not say.
+func (r *Runtime) starved(ctx context.Context, p spec.Plan, v spec.Service, s *service, container string) {
+	r.mu.Lock()
+	events, before := s.events, s.killed
+	r.mu.Unlock()
+	if events == "" {
+		var c struct{ State struct{ CgroupPath string } }
+		if r.e.Do(ctx, http.MethodGet, at(container, "json"), nil, nil, &c) != nil {
+			return
+		}
+		events = strings.Trim(c.State.CgroupPath, "/") + "/memory.events"
+		r.set(s, func(s *service) { s.events = events })
+	}
+	n, ok := r.killed(events)
+	if !ok || n == before {
+		return
+	}
+	r.set(s, func(s *service) {
+		if s.killed = n; before >= 0 && n > before {
+			s.memory, s.starved = true, r.c.Now()
+		}
+	})
+	if before >= 0 && n > before {
+		r.c.Said(Event{Code: Memory, App: p.App, Service: v.Name, Bytes: v.Limits.Memory})
+	}
+}
+
+// killed reads a counter below the folder of the cgroups alone: the engine that names the place may be taken over.
+func (r *Runtime) killed(events string) (int64, bool) {
+	f, err := os.OpenInRoot(r.c.Cgroups, events)
+	if err != nil {
+		return 0, false
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 4<<10))
+	if err != nil {
+		return 0, false
+	}
+	for line := range strings.Lines(string(b)) {
+		if v, ok := strings.CutPrefix(line, "oom_kill "); ok {
+			n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			return n, err == nil
+		}
+	}
+	return 0, false
 }
 
 // ended decides what follows when a service ended by itself. gave says that the whole app was stopped.
@@ -264,6 +374,7 @@ func (r *Runtime) ended(ctx context.Context, a *app, p spec.Plan, mark string, v
 	again := v.Restart.When == spec.RestartUnasked || v.Restart.When == spec.RestartFailed && code != 0
 	r.set(s, func(s *service) {
 		s.ends = append(slices.DeleteFunc(s.ends, func(t time.Time) bool { return now.Sub(t) > endsIn }), now)
+		memory = memory || code != 0 && !s.starved.IsZero() && now.Sub(s.starved) < starvedFor
 		s.exit, s.memory = code, memory
 		if again && v.Restart.When == spec.RestartFailed && v.Restart.Most > 0 && len(s.ends) > v.Restart.Most {
 			again = false
@@ -398,6 +509,7 @@ func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string
 	}
 	r.set(r.one(a, v.Name), func(s *service) {
 		s.seen, s.started, s.state, s.checked, s.fails, s.again = true, time.Now().Truncate(time.Second), run.Starting, time.Time{}, 0, time.Time{}
+		s.events, s.killed = "", 0
 	})
 	return nil
 }
@@ -517,7 +629,7 @@ func (r *Runtime) watchDisks(ctx context.Context) {
 	var size time.Time
 	for {
 		if r.ready() == nil {
-			if now := time.Now(); now.Sub(size) >= sizeEvery {
+			if now := time.Now(); now.Sub(size) >= sizeEvery || now.Sub(size) >= sizeSoon && r.unmeasured() {
 				size = now
 				r.measure(ctx)
 			}
@@ -608,14 +720,29 @@ func (r *Runtime) measured(ctx context.Context) (map[string]int64, error) {
 	return out, nil
 }
 
+// unmeasured says whether an app came since the last measurement.
+func (r *Runtime) unmeasured() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for n, x := range r.kept.Apps {
+		if _, ok := r.sizes[n]; !ok && x.Runs != "" && !x.Removed {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Runtime) measure(ctx context.Context) {
 	got, err := r.measured(ctx)
 	if err != nil {
 		return
 	}
 	r.mu.Lock()
+	defer r.mu.Unlock()
+	for n := range r.kept.Apps {
+		got[n] += 0
+	}
 	r.sizes = got
-	r.mu.Unlock()
 }
 
 // largest is the wanted app that grew most, "" when none grew by much. Without a measurement of now it is the largest.

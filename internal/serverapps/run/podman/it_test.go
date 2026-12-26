@@ -49,7 +49,7 @@ func itRuntime(t *testing.T) *bench {
 	b := &bench{said: make(chan Event, 100)}
 	var err error
 	b.Runtime, err = New(Config{
-		Dir: t.TempDir(), Image: archive{id, image}, Said: func(e Event) { b.said <- e },
+		Dir: t.TempDir(), Cgroups: "/sys/fs/cgroup", Image: archive{id, image}, Said: func(e Event) { b.said <- e },
 		Now: func() time.Time { return time.Now().Add(time.Duration(b.off.Load())) },
 	})
 	if err != nil {
@@ -324,6 +324,46 @@ func TestITServerAppsHaveLimitsAndOrder(t *testing.T) {
 	}
 }
 
+func TestITServerAppsSayWhenAProcessInsideRanOutOfMemory(t *testing.T) {
+	b := itRuntime(t)
+	if err := b.start(t, b.shell("one", "sleep 4; tail /dev/zero; echo end; sleep 1000", nil)); err != nil {
+		t.Fatal(err)
+	}
+	b.saying(t, "one", "end\n")
+	got := b.until(t, "one", "told", func(s run.AppState) bool { return s.Services[0].Memory && s.State == run.Healthy })
+	if e := <-b.said; e.Code != Memory || e.Service != "web" || len(b.said) != 0 || got.Services[0].Exit != 0 {
+		t.Errorf("%+v %+v", e, got)
+	}
+}
+
+func TestITServerAppsStayOnTheirWayWhenTheServerEnds(t *testing.T) {
+	b := itRuntime(t)
+	s := b.shell("one", "echo end; sleep 1000", func(p *spec.Plan) {
+		db := p.Services[0]
+		db.Name, db.Mounts = "db", nil
+		db.Command = shellWords("sleep 8; touch /ready; sleep 1000")
+		db.Health = &spec.Health{Test: []spec.Text{spec.Plain("CMD"), spec.Plain("test"), spec.Plain("-e"), spec.Plain("/ready")}, Interval: 2 * time.Second, Retries: 20}
+		p.Services[0].Needs = []spec.Need{{Service: "db", Until: spec.Healthy}}
+		p.Services, p.Order = append(p.Services, db), []string{"db", "web"}
+	})
+	if err := errors.Join(b.Pull(t.Context(), []spec.Image{busybox}, nil), b.Prepare(t.Context(), s)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, end := context.WithTimeout(t.Context(), 4*time.Second)
+	defer end()
+	began := time.Now()
+	if err := b.Start(ctx, "one", 1, 0); err == nil || time.Since(began) > 6*time.Second {
+		t.Fatalf("%v after %s", err, time.Since(began))
+	}
+	if !b.record("one").Wanted {
+		t.Fatal("the end of the server took the app back")
+	}
+	if err := b.Start(t.Context(), "one", 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	b.until(t, "one", "healthy", func(s run.AppState) bool { return s.State == run.Healthy })
+}
+
 func TestITServerAppsHaveAPage(t *testing.T) {
 	b := itRuntime(t)
 	p := runtest.Bench{Image: whoami}.Plan("one", "1")
@@ -422,7 +462,7 @@ func TestITServerAppsAreConnected(t *testing.T) {
 	}
 	get := func(url string) string { return "wget -q -T 3 -O - " + url + " 2>/dev/null" }
 	asks := func(connect bool) run.Slot {
-		script := "n=0; until " + get("http://web.two:8080") + "; do n=$((n+1)); [ $n -lt 15 ] || { echo closed; break; }; sleep 1; done; " +
+		script := "n=0; until " + get("http://web.two.internal:8080") + "; do n=$((n+1)); [ $n -lt 15 ] || { echo closed; break; }; sleep 1; done; " +
 			"nslookup web 2>/dev/null | grep '^Address' | grep -v ':53$' | sort -u | wc -l; " + get("http://db:8080") + " || echo no db; " +
 			"for i in 1 2 3 4 5; do wget -q -T 5 -O /dev/null http://example.com && echo internet; done; echo end; sleep 1000"
 		return b.shell("one", script, func(p *spec.Plan) {

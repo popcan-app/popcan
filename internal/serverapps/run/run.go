@@ -97,16 +97,19 @@ type AppState struct {
 	// Why says what ended the app when the runtime did it itself.
 	Why Why `json:"why"`
 	// Trial says that the app stops by itself unless Confirm comes.
-	Trial    bool           `json:"trial"`
+	Trial bool `json:"trial"`
+	// Disk is what its data and containers took when they were last measured, 0 when they were not.
+	Disk     int64          `json:"disk"`
 	Services []ServiceState `json:"services"`
 }
 
 type ServiceState struct {
-	Service string    `json:"service"`
-	State   State     `json:"state"`
-	Exit    int       `json:"exit"`
-	Memory  bool      `json:"memory"`
-	Since   time.Time `json:"since"`
+	Service string `json:"service"`
+	State   State  `json:"state"`
+	Exit    int    `json:"exit"`
+	// Memory: it, or a process in it, was ended because the limit was reached. It may go on all the same.
+	Memory bool      `json:"memory"`
+	Since  time.Time `json:"since"`
 }
 
 // Line is one line of a log: the app's own words, cut and cleaned.
@@ -124,7 +127,8 @@ type Runtime interface {
 	// Prepare makes folders, owners, networks and containers. Nothing runs. What runs of an older plan goes on.
 	Prepare(ctx context.Context, s Slot) error
 	// Start runs what was prepared and answers when every service runs, not when it is healthy. With trial > 0 it is
-	// stopped again after that time unless Confirm came.
+	// stopped again after that time unless Confirm came. When ctx ends the app stays as far as it came, still wanted: the
+	// same Start goes on with it, and Stop ends it.
 	Start(ctx context.Context, app string, placement int64, trial time.Duration) error
 	Confirm(ctx context.Context, app string, placement int64) error
 	Stop(ctx context.Context, app string, placement int64) error

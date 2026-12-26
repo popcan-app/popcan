@@ -20,8 +20,9 @@ func link(app string, c spec.Connection) string {
 	return "popcan-link-" + hex.EncodeToString(h[:])[:24]
 }
 
-// known is the name of the other app's service in a connection. Its short name could be a service of the app too.
-func known(c spec.Connection) string { return c.Service + "." + c.App }
+// known is the name of the other app's service in a connection. Its short name could be a service of the app too, and
+// without the ending github.com could be one.
+func known(c spec.Connection) string { return spec.InnerName(c.Service, c.App) }
 
 func (r *Runtime) ensureLink(ctx context.Context, app string, c spec.Connection) error {
 	err := r.e.Do(ctx, http.MethodPost, "/libpod/networks/create", nil, map[string]any{
@@ -63,7 +64,8 @@ func (r *Runtime) enter(ctx context.Context, app string, c spec.Connection, cont
 	return r.mapErr("connect "+container, err)
 }
 
-// join puts a service into its connections before it begins: those of its own app and those other apps have to it.
+// join puts a service into its connections before it begins: those of its own app and those other apps have to it. One of
+// another app that cannot be made is that app's trouble alone.
 func (r *Runtime) join(ctx context.Context, p spec.Plan, service, container string) error {
 	for _, c := range p.Connect {
 		if c.From == service {
@@ -82,13 +84,13 @@ func (r *Runtime) join(ctx context.Context, p spec.Plan, service, container stri
 		}
 		for _, c := range other.Connect {
 			if c.App == p.App && c.Service == service {
-				if err := r.enter(ctx, app, c, container, known(c)); err != nil {
-					return err
+				if err := r.enter(ctx, app, c, container, known(c)); err != nil && ctx.Err() == nil {
+					r.log.Warn("another server app's connection to this one was not made", "app", p.App, "other", app, "err", err)
 				}
 			}
 		}
 	}
-	return nil
+	return ctx.Err()
 }
 
 // reach brings the services other apps have already into the connections of p. One that comes later joins by itself.

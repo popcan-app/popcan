@@ -357,7 +357,7 @@ func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, s
 // an app that is connected to another one could take the other's db for its own.
 func hostname(app, service string) string {
 	h := strings.Trim(strings.NewReplacer("_", "-", ".", "-").Replace(strings.ToLower(service)), "-")
-	if h = or(h, "app") + "." + app; len(h) > 64 {
+	if h = spec.InnerName(or(h, "app"), app); len(h) > 64 {
 		return ""
 	}
 	return h

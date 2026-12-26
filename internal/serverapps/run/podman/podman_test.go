@@ -163,14 +163,14 @@ func TestAStopThatWasCutOffIsFinished(t *testing.T) {
 
 func TestAConnectionBringsNoShortNameAlong(t *testing.T) {
 	t.Parallel()
-	long := strings.Repeat("a", 60)
-	for service, want := range map[string]string{"db": "db.two", "My_db.1": "my-db-1.two", "_": "app.two", long: long + ".two", long + "a": ""} {
+	long := strings.Repeat("a", 50)
+	for service, want := range map[string]string{"db": "db.two.internal", "My_db.1": "my-db-1.two.internal", "_": "app.two.internal", long: long + ".two.internal", long + "aaa": ""} {
 		if got := hostname("two", service); got != want {
 			t.Errorf("%s: %q, want %q", service, got, want)
 		}
 	}
 	one, other := spec.Connection{From: "web", App: "two", Service: "db"}, spec.Connection{From: "web", App: "two", Service: "web"}
-	if link("one", one) == link("one", other) || link("one", one) == link("three", one) || known(one) != "db.two" {
+	if link("one", one) == link("one", other) || link("one", one) == link("three", one) || known(one) != "db.two.internal" {
 		t.Error("two connections share a network")
 	}
 }
@@ -229,4 +229,94 @@ func TestOnlyAnAppThatGrewIsStoppedForTheDisk(t *testing.T) {
 	if got := largest(all[:1], before, map[string]int64{"probe": 9 << 30}); got != "" {
 		t.Error("an app that does not run", got)
 	}
+}
+
+func TestAProcessEndedForWantOfMemoryIsSeen(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	r := offline(t, dir)
+	said := []Event{}
+	r.c.Cgroups, r.c.Said = filepath.Join(dir, "cg"), func(e Event) { said = append(said, e) }
+	write := func(text string) {
+		t.Helper()
+		if err := errors.Join(os.MkdirAll(filepath.Join(r.c.Cgroups, "one"), 0o700), os.WriteFile(filepath.Join(r.c.Cgroups, "one", "memory.events"), []byte(text), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := runtest.Bench{}.Plan("one", "1")
+	v, s := p.Services[0], &service{state: run.Healthy, killed: -1, events: "one/memory.events"}
+	looks := func(want int, memory bool) {
+		t.Helper()
+		r.starved(t.Context(), p, v, s, "x")
+		if len(said) != want || s.memory != memory {
+			t.Fatalf("%+v %+v", said, s)
+		}
+	}
+	looks(0, false)
+	write("low 0\noom 5\noom_kill 3\noom_group_kill 0\n")
+	looks(0, false)
+	write("low 0\noom 6\noom_kill 5\n")
+	looks(1, true)
+	looks(1, true)
+	if e := said[0]; e.Code != Memory || e.App != "one" || e.Service != "web" || s.state != run.Healthy {
+		t.Errorf("%+v %+v", e, s)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "memory.events"), []byte("oom_kill 9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := r.killed("../memory.events"); ok {
+		t.Error("a place outside is read", n)
+	}
+	for _, text := range []string{"", "oom_kill", "oom_kill x\n"} {
+		write(text)
+		if n, ok := r.killed("one/memory.events"); ok {
+			t.Errorf("%q: %d", text, n)
+		}
+	}
+}
+
+func TestAfterARestartAppsComeUpOneAfterAnother(t *testing.T) {
+	t.Parallel()
+	r := offline(t, t.TempDir())
+	now := time.Unix(1_800_000_000, 0)
+	r.c.Now = func() time.Time { return now }
+	there := map[string]found{}
+	for _, name := range []string{"third", "first", "off", "second", "runs"} {
+		p := runtest.Bench{}.Plan(name, "1")
+		hash, err := spec.Hash(p)
+		if err := errors.Join(err, r.f.putPlan(p, hash), r.put(name, func(x *record) {
+			x.Next, x.Runs, x.RunsMark, x.Wanted = hash, hash, "m", name != "off"
+			x.Since = now.Add(time.Duration(map[string]int{"first": 1, "second": 2, "third": 3}[name]) * time.Second)
+		})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	comes := func(name string, state run.State) {
+		there[name] = found{State: "running", Labels: map[string]string{labelApp: name, labelMark: "m", labelRole: roleService}}
+		r.set(r.one(r.live(name), "web"), func(s *service) { s.seen, s.state = true, state })
+	}
+	comes("runs", run.Healthy)
+	next := func(want string) {
+		t.Helper()
+		if got := r.next(r.records(), there); got != want {
+			t.Fatalf("%q, want %q", got, want)
+		}
+	}
+	next("first")
+	next("first")
+	comes("first", run.Starting)
+	next("first")
+	comes("first", run.Healthy)
+	next("second")
+	comes("second", run.Starting)
+	now = now.Add(turnTime)
+	next("third")
+	now = now.Add(turnMost)
+	next("")
+	r.setAway(true)
+	clear(there)
+	comes("runs", run.Healthy)
+	next("first")
+	r.live("first").later = now.Add(pause)
+	next("second")
 }

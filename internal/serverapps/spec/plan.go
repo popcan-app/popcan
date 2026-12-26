@@ -204,6 +204,9 @@ type Connection struct {
 
 func (c Connection) String() string { return c.App + "/" + c.Service }
 
+// InnerName is what a service is called where another app reaches it. The ending belongs to no name of the internet.
+func InnerName(service, app string) string { return service + "." + app + ".internal" }
+
 type SignIn string
 
 const (
