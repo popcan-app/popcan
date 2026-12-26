@@ -4787,3 +4787,14 @@ These details were decided by the agent and may be revisited.
 - **The trial brings a copy back and loads its databases without a network, but does not start the app**, which could mail or call somebody.
 - **All apps wait for the one turn of the backups.** A long copy holds up the others, and the other way round.
 - **Not verified**: MySQL and MongoDB, copies over a real line, an app of more than a few megabytes.
+
+## 415. An app moves with a trial that ends by itself (2026-12-26, amends 381, 389, 404, 405, 412)
+
+These details were decided by the agent and may be revisited.
+
+- **The new machine ends a trial by its own clock**, 10 minutes after the start, unless the main one confirms it. The main one waits a minute longer before it starts the app again. Rejected: only the order to stop, because a lost line would leave the app running twice.
+- **After the switch nothing goes back by itself.** The new side may have written already, so the job waits for it.
+- **The side that is kept gets a new number when a move is given up**, otherwise the new side would hold the higher one.
+- **An app stands still for the last copy and the comparison, 30 minutes at most together.**
+- **A shared folder that has something in it at the other machine is refused.** Rejected: to merge the two, because nobody could say which file wins.
+- **What a machine has from an earlier bond is kept and turned off**, and an app of the same name is refused there until it is removed.

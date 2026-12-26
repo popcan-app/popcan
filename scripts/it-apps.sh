@@ -33,6 +33,7 @@ grep -v '^linux-' host/packages >"$work/packages"
 cat >"$work/own" <<'BOX'
 FROM scratch
 COPY popcan popcan-pipe restic /usr/local/bin/
+COPY rsync /
 ENTRYPOINT ["/usr/local/bin/popcan"]
 BOX
 cat >"$work/inside" <<'SH'
@@ -45,6 +46,13 @@ mount --make-rshared /
 for step in ground fence memory; do popcan-apps "$step" /etc/conf.d/popcan; done
 popcan-apps engine /etc/conf.d/popcan >/tmp/engine.log 2>&1 &
 for _ in $(seq 1 30); do [ "$(stat -c %a /run/popcan-apps/podman.sock 2>/dev/null)" != 660 ] || break; sleep 1; done
+# The engine of a second machine: the same script with folders of its own.
+sed -e 's|^home=.*|home=/var/lib/popcan-apps/attic|' -e 's|^run=.*|run=/run/popcan-attic|' "$(command -v popcan-apps)" >/tmp/attic
+install -d -m 2750 -o 2100 -g 65532 /run/popcan-attic /run/popcan-attic-doors
+install -d -m 0711 -o 2100 -g 2100 /var/lib/popcan-apps/attic
+sh /tmp/attic engine /etc/conf.d/popcan >/tmp/attic.log 2>&1 &
+for _ in $(seq 1 30); do [ "$(stat -c %a /run/popcan-attic/podman.sock 2>/dev/null)" != 660 ] || break; sleep 1; done
+for f in /usr/bin/rsync $(ldd /usr/bin/rsync | grep -o '/[^ ]*' | sort -u); do install -D "$f" "/it/rsync$f"; done
 podman version -f 'Podman {{.Client.Version}}'
 podman build -q -t localhost/popcan-apps-it -f /it/own /it
 podman save -q --format oci-archive -o /tmp/image.tar localhost/popcan-apps-it
@@ -52,7 +60,7 @@ image="$(podman image inspect -f '{{.Id}}' localhost/popcan-apps-it)"
 /it/folders.test -test.v
 /it/carry.test -test.v -test.timeout 5m
 POPCAN_IT_APPS_IMAGE="/tmp/image.tar $image" /it/apps.test -test.v -test.timeout 20m -test.run "$1" || {
-	tail -50 /tmp/engine.log
+	tail -50 /tmp/engine.log /tmp/attic.log
 	exit 1
 }
 SH

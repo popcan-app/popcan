@@ -315,3 +315,32 @@ func (c *carrying) Last(ctx context.Context, since int64) (carry.Report, error) 
 func (c *carrying) Compare(ctx context.Context) (carry.Report, error) {
 	return c.each(func(i int, p *carry.Carrier) (carry.Report, error) { return p.Compare(ctx, len(c.about[i].Deep) > 0) })
 }
+
+// LineSpeed is what a copy between two machines can have, in bits a second: it goes through this one, so the slower line
+// counts. 0 is a line that was never measured.
+func (s *Service) LineSpeed(ctx context.Context, from, to string) int64 {
+	least := int64(0)
+	for _, id := range []string{from, to} {
+		if id == "" {
+			continue
+		}
+		row, err := s.one(ctx, id)
+		if err != nil {
+			return 0
+		}
+		f, err := s.farOf(row)
+		if err != nil {
+			return 0
+		}
+		f.mu.Lock()
+		speed := f.said.Speed
+		f.mu.Unlock()
+		if speed == 0 {
+			return 0
+		}
+		if least == 0 || speed < least {
+			least = speed
+		}
+	}
+	return least
+}

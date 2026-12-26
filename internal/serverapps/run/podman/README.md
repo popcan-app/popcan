@@ -36,5 +36,13 @@
 - Containers and secrets of copies carry the start of the server they belong to; `Run` removes those of an earlier one.
 
 `Health.StartInterval` is not here yet.
+## Records of before
+
+- A helper that joins again begins with the apps of its earlier bond. `Belong` marks them: they are off, their placements bind nobody, and `Prepare` of the same name is `ErrBefore` until they are removed, so that no data is taken over in silence.
+- An `apps.json` that cannot be read is kept as `apps.json.broken` and the list begins anew. Containers without a record are stopped by their label, and their images are not swept.
+
+## Copies between machines
+
+`carry.go` runs one container for each folder and side, without a network, with 512 MB and the socket in the folder of the app's doors. The taking side is refused while the app runs, a start ends it, and what is older than 26 hours was forgotten and is removed.
 
 `scripts/it-apps.sh` (`make it-apps`) runs the tests with the tag `it` in a container made like the machine: its Alpine, its packages and the scripts of `host/`. An older Podman, such as the 5.7 of Ubuntu 26.04, does not know the unreachable routes of the networks and refuses them.

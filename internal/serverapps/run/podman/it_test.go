@@ -77,7 +77,7 @@ func (b *bench) clean(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, app := range []string{"suite", "one", "two"} {
+	for _, app := range []string{"suite", "one", "two", "ledger"} {
 		if err := b.sweep(ctx, app, there); err != nil {
 			t.Fatal(err)
 		}

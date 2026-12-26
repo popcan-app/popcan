@@ -52,7 +52,7 @@ The room beside the other apps is what their runtime counts (`AppState.Memory`);
 
 ## The parts
 
-`parts.go` has the kinds of job with a file of their own: copies (`copies.go`, `copying.go`, `api_copies.go`), new versions (`update.go`, `api_update.go`) and moves (`move.go`, `api_move.go`). The steps of the last two are in `Steps` and still empty: such a job ends as failed with the code `not-built` and leaves the app as it was.
+`parts.go` has the kinds of job with a file of their own: copies (`copies.go`, `copying.go`, `api_copies.go`), new versions (`update.go`, `api_update.go`) and moves (`move.go`, `api_move.go`). Their steps are in `Steps`. One without work ends as failed with the code `not-built` and leaves the app as it was.
 
 - A `part` says what a step does, what its failure means, how to go back and until when the owner can stop it. `job.go` does the rest: it writes the step down before it begins, takes it up again and ends the job.
 - `stops_test.go` leaves out the kinds that `copies_test.go`, `update_test.go` and `move_test.go` list as not built. Whoever builds one takes it out there and gives it a scene.
@@ -75,13 +75,25 @@ The room beside the other apps is what their runtime counts (`AppState.Memory`);
 - **The trial.** Once a month the newest copy is brought beside its app at the end of a planned one, with its databases loaded in containers without a network, and dropped again. The app itself is not started from it.
 - `Remove` with data deletes the copies too.
 
+## Moving an app
+
+`moving.go` has the steps, `leftsides.go` what is left behind.
+
+- `warm` copies while the app runs, `last` and `compare` after it stopped, `trial` runs it at the new side with a deadline that machine keeps by itself, `switch` changes machine, placement and the way back in one transaction, `confirm` ends the trial. Until `switch` every failure goes back, after it none does: `confirm` waits for the new machine as long as it takes.
+- Going back stops the new side first. When it does not answer, the app starts here only once the deadline of the trial is over by this clock and one minute more. The old side then gets a placement of its own, higher than the one that was given up.
+- An app that the owner stopped moves without a trial and stays off.
+- The old side stays for 7 days as a row of `ways_back`. A move back takes it as its base and copies what changed; `reclaim` starts it as it was, when the other machine was removed as lost. `keepClean` removes it after that, when the app is well where it is now.
+- A new side that was given up is a row too, marked as abandoned: it is no way back and goes as soon as its machine answers. The first copy to a machine takes the way back to it away, since its data is written over.
+- A shared folder goes along. One that has something in it at the other machine is refused (`shared-taken`), and it is deleted with an old side only when no other app there has it.
+- An installation where an open old side of the same name is fails as `before`.
+
 ## Several machines
 
 - `Check` and `PutDraft` answer with `places` once there are two machines and the app has nothing anywhere: the room of each and what speaks against it (`machines.FitApp`). `Apply` takes `machine` from the owner alone; without it a new app goes to the machine of the server. A machine that does not fit is `ErrFit`.
-- An app stays where it was installed, since its data is there. An installation that was undone on another machine leaves nothing there and can go elsewhere the next time. One that ends before `prepare` does not wait for that machine.
+- An app that is installed goes elsewhere by a move alone, since its data is there. An installation that was undone on another machine leaves nothing there and can go elsewhere the next time. One that ends before `prepare` does not wait for that machine.
 - Shared folders and connections are between apps of one machine. A place on another is not offered, an installed app gets the refused line `elsewhere`, and the job looks once more before it prepares.
 - `look` asks all machines side by side, another one for 30 seconds at most, so one that hangs holds up nobody's state.
-- An app whose machine was removed as lost is `failing` with the code `lost`, and everything but its removal and a restore is `ErrLost`. The removal asks nobody. After that it can be installed anew, on any machine and without its data.
+- An app whose machine was removed as lost is `failing` with the code `lost`, and everything but its removal, its way back and a restore is `ErrLost`. The removal asks nobody. After that it can be installed anew, on any machine and without its data.
 - Agents see no places, only the name of the machine an app is on.
 
 ## Two apps

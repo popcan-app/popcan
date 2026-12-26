@@ -89,6 +89,9 @@ var serverAppTroubles = map[string]string{
 	serverapps.CodeValue:        "One of its passwords is missing in Stash.",
 	serverapps.CodeLost:         "The server it was on does not belong to Popcan any more. Put its last copy back on another server, or remove the app and install it again.",
 	serverapps.CodeElsewhere:    "It wants to use an app or a shared folder on another server. Both have to be on the same one.",
+	serverapps.CodeBefore:       "That server still has data of an app with this name.",
+	serverapps.CodeTaken:        "A shared folder of it has something in it on the other server already.",
+	serverapps.CodeDiffers:      "The copy on the other server was not the same as the app here.",
 	serverapps.CodeAway:         "Its machine did not answer for too long.",
 	serverapps.CodeInterrupted:  "The server stopped while it began. Try again.",
 	serverapps.CodeCopy:         "The copy could not be made or read. Look at its copies and at the places of your backups. If the app stays off, restore a copy or update it.",
@@ -138,9 +141,10 @@ func serverAppNotice(n serverapps.Notice) (title, body string) {
 			serverapps.Install: "installed", serverapps.Change: "changed", serverapps.Start: "started",
 			serverapps.Stop: "stopped", serverapps.Restart: "restarted", serverapps.Remove: "removed", serverapps.Copy: "copied", serverapps.Restore: "restored",
 			serverapps.Update: "updated", serverapps.Downgrade: "brought back to the version before",
+			serverapps.Move: "moved", serverapps.Reclaim: "brought back",
 		}[n.Job]
 		body = why
-		if n.Back && (n.Job == serverapps.Change || n.Job == serverapps.Update || n.Job == serverapps.Downgrade || n.Job == serverapps.Restore) {
+		if n.Back && (n.Job == serverapps.Change || n.Job == serverapps.Update || n.Job == serverapps.Downgrade || n.Job == serverapps.Restore || n.Job == serverapps.Move) {
 			body = textcap.Clean("It is again as it was before. "+body, 2000)
 		}
 		return "Server app " + name + " was not " + did, body
