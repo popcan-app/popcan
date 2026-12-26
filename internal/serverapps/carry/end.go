@@ -74,8 +74,16 @@ func (e *End) answer(ctx context.Context, c net.Conn) {
 			return
 		}
 		_ = c.SetDeadline(time.Time{})
-		stopped := alive(func() error { _, err := c.Write([]byte{'\n'}); return err })
-		s, err := size(e.Dir)
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		stopped := alive(func() error {
+			_, err := c.Write([]byte{'\n'})
+			if err != nil {
+				cancel()
+			}
+			return err
+		})
+		s, err := size(ctx, e.Dir)
 		stopped()
 		if err != nil {
 			e.Log.Warn("the folder could not be measured", "err", err)
@@ -172,13 +180,18 @@ func file(c net.Conn) (*os.File, error) {
 
 func (e *End) take(ctx context.Context, c net.Conn, a ask) (int, error) {
 	if a.Kind == check || a.Kind == deep {
-		if err := flush(e.Dir); err != nil {
-			return 0, err
-		}
 		defer context.AfterFunc(ctx, func() { _ = c.Close() })()
 		w := &lines{w: bufio.NewWriterSize(c, 32<<10)}
 		defer alive(w.empty)()
+		if err := flush(e.Dir); err != nil {
+			return 0, err
+		}
 		return 0, errors.Join(list(ctx, e.Dir, a.Kind == deep, w), w.flush())
+	}
+	if a.Kind == fresh {
+		if err := unlink(ctx, e.Dir); err != nil {
+			return 0, err
+		}
 	}
 	f, err := file(c)
 	if err != nil {

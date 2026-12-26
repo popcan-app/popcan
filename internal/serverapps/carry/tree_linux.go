@@ -106,10 +106,10 @@ func descend(ctx context.Context, fd int, path string, depth int, visit func(fou
 	return nil
 }
 
-func size(dir string) (Size, error) {
+func size(ctx context.Context, dir string) (Size, error) {
 	s := Size{Now: time.Now().Unix()}
 	seen := map[inode]bool{}
-	err := walk(context.Background(), dir, func(f found) error {
+	err := walk(ctx, dir, func(f found) error {
 		s.Files++
 		if f.linked() {
 			if seen[f.inode()] {
@@ -132,6 +132,22 @@ func size(dir string) (Size, error) {
 		s.Inodes = 0
 	}
 	return s, nil
+}
+
+// unlink leaves one name of every file that has more. Files are written in place, and names that are no longer one file
+// at the other side would go on overwriting each other here. The rounds after it link again what belongs together.
+func unlink(ctx context.Context, dir string) error {
+	seen := map[inode]bool{}
+	return walk(ctx, dir, func(f found) error {
+		if !f.linked() {
+			return nil
+		}
+		if !seen[f.inode()] {
+			seen[f.inode()] = true
+			return nil
+		}
+		return unix.Unlinkat(f.parent, f.base, 0)
+	})
 }
 
 // names writes what a round is about, each name with a zero behind it. All names of one file are in the same part, so

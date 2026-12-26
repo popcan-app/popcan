@@ -160,30 +160,30 @@ func Fits(from, to Size) error {
 	return nil
 }
 
-// Warm copies the folder while it is in use, a few times when much changes meanwhile. since is for Last and has to be
-// kept until then.
-func (c *Carrier) Warm(ctx context.Context) (since int64, err error) {
+// Warm copies the folder while it is in use, a few times when much changes meanwhile.
+func (c *Carrier) Warm(ctx context.Context) error {
 	from, to, err := c.Sizes(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if err := Fits(from, to); err != nil {
-		return 0, err
+		return err
 	}
 	for range Rounds {
 		before := c.Moved()
 		if _, err := c.round(ctx, part, c.streams()*partsEach, 0); err != nil {
-			return 0, err
+			return err
 		}
 		if c.Moved()-before < Enough {
 			break
 		}
 	}
-	return from.Now, nil
+	return nil
 }
 
 // Last copies the rest of a folder nothing uses any more, deletes what is too much and compares both sides, without
-// what is in the files. since is the answer of the first Warm that worked on this folder, 0 without one.
+// what is in the files. since is Now of the giving side from before the first Warm began, also when that one failed. It
+// is 0 without one, and when the other side had a folder before.
 func (c *Carrier) Last(ctx context.Context, since int64) (Report, error) {
 	if since == 0 {
 		from, to, err := c.Sizes(ctx)

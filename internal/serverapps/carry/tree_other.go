@@ -8,9 +8,11 @@ import (
 	"io"
 )
 
-func size(string) (Size, error) { return Size{}, errors.ErrUnsupported }
+func size(context.Context, string) (Size, error) { return Size{}, errors.ErrUnsupported }
 
 func names(context.Context, string, ask, io.Writer) error { return errors.ErrUnsupported }
+
+func unlink(context.Context, string) error { return errors.ErrUnsupported }
 
 func flush(string) error { return errors.ErrUnsupported }
 

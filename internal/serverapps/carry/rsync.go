@@ -18,7 +18,7 @@ import (
 const (
 	program = "rsync"
 	// quiet ends an rsync that heard nothing, also when the line is dead and nobody says so.
-	quiet = "--timeout=300"
+	quiet = "--timeout=3600"
 
 	exitPartial  = 23
 	exitVanished = 24
@@ -41,7 +41,7 @@ func takes(k kind, dir string) []string {
 	case part:
 		flags = "-lHogtpAXRSe.LfxCIvu"
 	case fresh:
-		flags = "-lHogtpAXIRSe.LfxCIvu"
+		flags, extra = "-lHogtpAXIRSe.LfxCIvu", []string{"--force"}
 	case whole:
 		flags, extra = "-lHogtpAXrSe.iLfxCIvu", []string{"--delete-before"}
 	default:
@@ -60,7 +60,7 @@ func gives(k kind, dir, join string) []string {
 	case part:
 		args = append(args, "--no-r", "--from0", "--files-from=-")
 	case fresh:
-		args = append(args, "--no-r", "--from0", "--files-from=-", "--ignore-times")
+		args = append(args, "--no-r", "--from0", "--files-from=-", "--ignore-times", "--force")
 	case whole:
 		args = append(args, "--delete-before")
 	default:
@@ -143,10 +143,24 @@ func start(ctx context.Context, args []string, in io.Reader, out io.Writer, file
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
 	err := cmd.Run()
+	if cmd.Process != nil {
+		reap(cmd.Process.Pid)
+	}
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exit.ExitCode(), said.b, nil
 	}
 	return 0, said.b, err
+}
+
+// reap ends what is left of an rsync, so that it writes no more. In a container this process is the first one and gets
+// the children of those that were killed.
+func reap(group int) {
+	_ = syscall.Kill(-group, syscall.SIGKILL)
+	for {
+		if _, err := syscall.Wait4(-group, nil, 0, nil); err != nil && !errors.Is(err, syscall.EINTR) {
+			return
+		}
+	}
 }
 
 // meaning turns the end of rsync into one of the faults. While a folder is in use files come and go, and the last

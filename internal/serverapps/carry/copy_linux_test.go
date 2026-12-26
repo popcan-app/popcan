@@ -139,6 +139,14 @@ func serve(t *testing.T, s sides) (from, to Dial) {
 	return one(Give, s.from), one(Take, s.to)
 }
 
+func warm(t *testing.T, c *Carrier) (since int64) {
+	t.Helper()
+	from, _, err := c.Sizes(t.Context())
+	must(t, err)
+	must(t, c.Warm(t.Context()))
+	return from.Now
+}
+
 func some(r Report) string {
 	r.Differences = r.Differences[:min(len(r.Differences), 8)]
 	return fmt.Sprintf("%+v", r)
@@ -159,8 +167,7 @@ func TestAFolderArrivesAsItWas(t *testing.T) {
 	phone(t, s.from, 300)
 	from, to := serve(t, s)
 	c := &Carrier{From: from, To: to, Streams: 4, Log: quietLog()}
-	since, err := c.Warm(t.Context())
-	must(t, err)
+	since := warm(t, c)
 
 	put(t, s.from+"/data/app1/databases/main.db", random(3<<20, 9), 10001, 0o660, time.Unix(1700000000, 123456789))
 	put(t, s.from+"/data/new", []byte("new"), 1, 0o600, time.Now())
@@ -274,8 +281,7 @@ func TestALinkInTheWayLeadsNowhere(t *testing.T) {
 	must(t, os.Symlink(outside, s.to+"/too-much"))
 	from, to := serve(t, s)
 	c := &Carrier{From: from, To: to, Streams: 3, Log: quietLog()}
-	since, err := c.Warm(t.Context())
-	must(t, err)
+	since := warm(t, c)
 	if r, err := c.Last(t.Context(), since); err != nil {
 		t.Fatal(err, some(r))
 	}
@@ -289,6 +295,45 @@ func TestALinkInTheWayLeadsNowhere(t *testing.T) {
 	}
 }
 
+func TestNamesThatWereOneFileOrAnotherKind(t *testing.T) {
+	needsRoot(t)
+	s := sides{t.TempDir(), t.TempDir()}
+	old := time.Unix(1700000000, 0)
+	put(t, s.from+"/now", random(1<<20, 1), 1, 0o600, old)
+	must(t, os.Link(s.from+"/now", s.from+"/before"))
+	must(t, os.Link(s.from+"/now", s.from+"/third"))
+	put(t, s.from+"/folder/with/names", []byte("x"), 1, 0o600, old)
+	put(t, s.from+"/file", []byte("x"), 1, 0o600, old)
+	from, to := serve(t, s)
+	c := &Carrier{From: from, To: to, Streams: 4, Log: quietLog()}
+	since := warm(t, c)
+
+	put(t, s.from+"/new", random(1<<20, 2), 1, 0o600, old)
+	must(t, os.Rename(s.from+"/new", s.from+"/now"))
+	must(t, os.RemoveAll(s.from+"/folder"))
+	put(t, s.from+"/folder", []byte("a file"), 1, 0o600, time.Now())
+	must(t, os.Remove(s.from+"/file"))
+	put(t, s.from+"/file/is/a/folder", []byte("x"), 1, 0o600, time.Now())
+	warm(t, c)
+	if r, err := c.Last(t.Context(), since); err != nil {
+		t.Fatal(err, some(r))
+	}
+	same(t, s)
+}
+
+func TestManyLongNamesThatDiffer(t *testing.T) {
+	needsRoot(t)
+	s := sides{t.TempDir(), t.TempDir()}
+	for i := range 2 * maxDifferences {
+		put(t, fmt.Sprintf("%s/%s/%s%d", s.from, strings.Repeat("<", 250), strings.Repeat("\xff", 200), i), nil, 1, 0o600, time.Now())
+	}
+	from, to := serve(t, s)
+	c := &Carrier{From: from, To: to, Log: quietLog()}
+	if r, err := c.Compare(t.Context(), false); !errors.Is(err, ErrDiffers) || len(r.Differences) != maxDifferences {
+		t.Fatal(err, some(r))
+	}
+}
+
 func TestAFullDiskIsSaidAsSuch(t *testing.T) {
 	needsRoot(t)
 	s := sides{t.TempDir(), t.TempDir()}
@@ -299,7 +344,7 @@ func TestAFullDiskIsSaidAsSuch(t *testing.T) {
 	put(t, s.from+"/large", random(8<<20, 1), 1, 0o600, time.Now())
 	from, to := serve(t, s)
 	c := &Carrier{From: from, To: to, Streams: 2, Log: quietLog()}
-	if _, err := c.Warm(t.Context()); !errors.Is(err, ErrRoom) || c.Moved() > 0 {
+	if err := c.Warm(t.Context()); !errors.Is(err, ErrRoom) || c.Moved() > 0 {
 		t.Fatal(err, c.Moved())
 	}
 	for _, k := range []kind{part, whole} {
@@ -358,8 +403,7 @@ func TestThroughTheTunnel(t *testing.T) {
 		time.Sleep(time.Second)
 		w.Net.Cut(w.Helper.At, false)
 	}()
-	since, err := c.Warm(ctx)
-	must(t, err)
+	since := warm(t, c)
 	if r, err := c.Last(ctx, since); err != nil {
 		t.Fatal(err, some(r))
 	}

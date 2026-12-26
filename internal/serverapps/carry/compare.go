@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	maxDifferences = 100
+	maxDifferences = 30
 	maxName        = 300
 	listEnd        = "."
 )
