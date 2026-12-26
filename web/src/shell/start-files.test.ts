@@ -46,6 +46,7 @@ test("the panel starts with small helpers of the pages only", () => {
     "pages/calls/calls-model.ts",
     "pages/calls/paths.ts",
     "pages/mcp-sign-in-model.ts",
+    "pages/member/paths.ts",
     "pages/phone-view.ts",
     "pages/settings/agent-mcp-servers-model.ts",
     "pages/settings/map.ts",
