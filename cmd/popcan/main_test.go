@@ -40,6 +40,18 @@ func TestAnUnknownCommandTouchesNoData(t *testing.T) {
 	}
 }
 
+func TestWithoutAWordNoServerStarts(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "data")
+	t.Setenv(config.EnvData, data)
+	var out, errb bytes.Buffer
+	if err := run(context.Background(), nil, &out, &errb); err != nil || out.String() != usage || errb.Len() > 0 {
+		t.Fatal(out.String(), errb.String(), err)
+	}
+	if _, err := os.Stat(data); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a second server made its data folder", err)
+	}
+}
+
 func TestHelperArguments(t *testing.T) {
 	t.Setenv(config.EnvData, t.TempDir())
 	var out, errb bytes.Buffer

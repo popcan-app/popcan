@@ -36,7 +36,7 @@ import (
 const usage = `popcan: a virtual phone on your own server that runs Android apps
 
 Usage:
-  popcan [server]        run the server (POPCAN_DATA, POPCAN_LISTEN)
+  popcan server          run the server (POPCAN_DATA, POPCAN_LISTEN)
   popcan sidecar         serve a device's sockets (inside its sidecar container)
   popcan sidecar copy [-clean] SRC DST
                          copy a data volume as root (snapshots)
@@ -74,7 +74,7 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	cmd := "server"
+	cmd := "help"
 	if len(args) > 0 {
 		cmd = args[0]
 	}

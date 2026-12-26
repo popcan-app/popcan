@@ -15,7 +15,7 @@ The address, the ports and the switch for everything that comes from popcan.app 
 
 The sound of phone calls comes through UDP port 20000: open it in the firewall of a rented server. Set the public address in the SIP settings under Calls and messages, Numbers, when the panel is opened at another address than the one calls reach.
 
-Development: `mise install`, `make check`, `make web && go run ./cmd/popcan` with `POPCAN_DATA=./data`.
+Development: `mise install`, `make check`, `make web && go run ./cmd/popcan server` with `POPCAN_DATA=./data`.
 
 ## Licence
 
