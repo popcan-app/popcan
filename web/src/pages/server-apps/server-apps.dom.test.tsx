@@ -1094,7 +1094,6 @@ for (const [zone, path] of [
     page = await openPage("/apps/server/add/album", Apps)
     await says("A secure address begins with https")
     await until(() => byText("button", "Set up a secure address"), "the button")
-    await new Promise((done) => setTimeout(done))
     await click(await button("Set up a secure address"))
     await until(() => location.pathname === path, path)
   })
