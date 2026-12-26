@@ -67,6 +67,10 @@ type jobData struct {
 	Back    string `json:"back,omitempty"`
 	Waits   string `json:"waits,omitempty"`
 	Missing int64  `json:"missing,omitempty"`
+	// Claim is the room the job found and keeps for its app until it ends or goes back.
+	Claim *claim `json:"claim,omitempty"`
+	// Moved is a restart because the address of the app changed.
+	Moved bool `json:"moved,omitempty"`
 	// Way is the job whose way back this one takes.
 	Way    string      `json:"way,omitempty"`
 	Copy   *copyData   `json:"copy,omitempty"`
@@ -108,6 +112,8 @@ type work struct {
 	leave func()
 	// log is what a version that ended wrote last, read before its container goes.
 	log []string
+	// address is what the containers were made with last, empty when they do not depend on it.
+	address string
 }
 
 func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
@@ -139,6 +145,9 @@ func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
 			m.mu.Unlock()
 			m.ring()
 			m.clean()
+			if w.d.Moved && ctx.Err() == nil {
+				m.followAddresses(ctx, true)
+			}
 			m.try(ctx, w)
 		})
 	}
@@ -454,14 +463,21 @@ func (w *work) check(ctx context.Context) error {
 	if far, err := w.m.elsewhere(ctx, w.m.o.Store.Q, p, w.d.Machine); err != nil || len(far) > 0 {
 		return firstOf(err, errElsewhere)
 	}
-	if w.d.Missing = w.m.short(ctx, w.app, w.d.Machine, p); w.d.Missing > 0 {
-		return errMemory
-	}
-	return nil
+	return w.claim(ctx, p)
 }
 
+// fetch tries a registry that had some trouble twice more. One that gives no more for a while says the same in a minute.
 func (w *work) fetch(ctx context.Context, p spec.Plan) error {
-	return w.call(ctx, func(rt run.Runtime) error { return rt.Pull(ctx, images(p), w.said(ctx)) })
+	for tries := 1; ; tries++ {
+		err := w.call(ctx, func(rt run.Runtime) error { return rt.Pull(ctx, images(p), w.said(ctx)) })
+		if !errors.Is(err, run.ErrRegistry) && !errors.Is(err, devices.ErrDownload) || tries == registryAgain {
+			return err
+		}
+		w.m.warn(ctx, "the images of a server app are asked for again", w.app, err)
+		if err := w.m.wait(ctx, retryEvery); err != nil {
+			return err
+		}
+	}
 }
 
 // said keeps how far a download or a copy is.
@@ -523,6 +539,15 @@ func (w *work) ready(ctx context.Context, p spec.Plan) error {
 			err = w.call(ctx, prepare)
 		}
 	}
+	if w.address = ""; p.HoldsAddress() {
+		w.address = s.Address
+	}
+	return err
+}
+
+// started writes down what the containers that run now were made with.
+func (w *work) started(ctx context.Context) error {
+	_, err := w.m.o.Store.Q.ServerAppAddressSet(ctx, db.ServerAppAddressSetParams{Address: w.address, ID: w.app})
 	return err
 }
 
@@ -573,7 +598,11 @@ func (w *work) start(ctx context.Context, hash string) error {
 	if err != nil {
 		return err
 	}
-	if st != nil && st.Plan != hash && slices.Contains([]run.State{run.Starting, run.Healthy, run.Failing}, st.State) {
+	row, err := w.m.o.Store.Q.ServerAppGet(ctx, w.app)
+	if err != nil {
+		return err
+	}
+	if st != nil && (st.Plan != hash || row.Address != w.address) && slices.Contains([]run.State{run.Starting, run.Healthy, run.Failing}, st.State) {
 		if err := w.halt(ctx); err != nil {
 			return err
 		}
@@ -582,6 +611,9 @@ func (w *work) start(ctx context.Context, hash string) error {
 	err = w.call(ctx, func(rt run.Runtime) error { return rt.Start(ctx, w.app, w.d.Placement, 0) })
 	if errors.Is(err, run.ErrMemory) {
 		w.d.Missing = w.m.short(ctx, w.app, w.d.Machine, p)
+	}
+	if err == nil {
+		err = w.started(ctx)
 	}
 	if err != nil {
 		return err
@@ -606,7 +638,11 @@ func (w *work) healthy(ctx context.Context, hash string) error {
 		case st == nil:
 			return run.ErrNotFound
 		case st.State == run.Healthy && st.Plan == hash:
-			return nil
+			if st.Host == "" && (w.d.Old == "" || w.d.Old == w.d.Plan) {
+				return nil
+			}
+			_, err := w.m.o.Store.Q.ServerAppInnerHostSet(ctx, db.ServerAppInnerHostSetParams{InnerHost: st.Host, ID: w.app})
+			return err
 		case st.State == run.Failing || st.State == run.Stopped:
 			if err := why(st); !errors.Is(err, errUnhealthy) {
 				return err

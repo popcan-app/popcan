@@ -57,7 +57,32 @@ func (m *Manager) lines(ctx context.Context, rt run.Runtime, app string, q Serve
 	return out, nil
 }
 
-// last is what an app wrote before it ended.
+// ended is the service that took the app down, empty when that is not known. What was stopped after it says nothing.
+func ended(st *run.AppState) string {
+	if st == nil {
+		return ""
+	}
+	var out run.ServiceState
+	for _, s := range st.Services {
+		if givenUp(s) && (out.Service == "" || rank(s) > rank(out) || rank(s) == rank(out) && s.Since.Before(out.Since)) {
+			out = s
+		}
+	}
+	return out.Service
+}
+
+func rank(s run.ServiceState) int {
+	n := 0
+	if s.State == run.Failing {
+		n++
+	}
+	if s.Exit != 0 || s.Memory {
+		n += 2
+	}
+	return n
+}
+
+// last is what the part of an app that ended wrote before.
 func (m *Manager) last(ctx context.Context, machine, app string) []string {
 	ctx, stop := context.WithTimeout(ctx, logsIn)
 	defer stop()
@@ -65,7 +90,11 @@ func (m *Manager) last(ctx context.Context, machine, app string) []string {
 	if err != nil {
 		return nil
 	}
-	lines, err := m.lines(ctx, rt, app, ServerAppLogQuery{Most: lastLines})
+	all, err := rt.State(ctx)
+	if err != nil {
+		return nil
+	}
+	lines, err := m.lines(ctx, rt, app, ServerAppLogQuery{Service: ended(pick(all, app)), Most: lastLines})
 	if err != nil {
 		return nil
 	}

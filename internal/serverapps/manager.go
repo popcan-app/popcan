@@ -80,6 +80,8 @@ type Options struct {
 	Carry  carry.Opener
 	// LineSpeed is what the line between two machines was measured with, in bits a second, 0 when it never was.
 	LineSpeed func(ctx context.Context, from, to string) int64
+	// EngineAgain orders a restart of the engine of a machine and does not wait for it.
+	EngineAgain func(ctx context.Context, machine string) error
 }
 
 // Notice is something the owner should hear about.
@@ -144,6 +146,15 @@ type Manager struct {
 	// cleared are the jobs that have nothing beside the folders of their app any more.
 	cleared map[string]bool
 
+	// engines are the machines whose engine refuses to run anything, moves the new addresses of apps, shelved what is known
+	// of files of the shelf.
+	engines map[string]*refusal
+	moves   addresses
+	shelved map[shelfKey]*fromShelf
+
+	// booking is held while a job looks for room and takes it.
+	booking sync.Mutex
+
 	left leftSides
 }
 
@@ -196,6 +207,7 @@ func New(o Options) *Manager {
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{},
 		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, swept: map[string]time.Time{},
 		trials: map[string]*trial{}, cleared: map[string]bool{},
+		engines: map[string]*refusal{}, moves: addresses{seen: map[string]string{}, tried: map[string]string{}}, shelved: map[shelfKey]*fromShelf{},
 		left: leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},
 	}
 }
@@ -221,6 +233,7 @@ func (m *Manager) Run(ctx context.Context) {
 			if m.look(ctx) {
 				next = lookSoon
 			}
+			m.followAddresses(ctx, false)
 			t := time.NewTimer(next)
 			select {
 			case <-ctx.Done():
@@ -375,13 +388,17 @@ func (m *Manager) find(ctx context.Context, app string) (record, error) {
 
 // shown is the plan that says how the app looks.
 func (r record) shown() spec.Plan {
-	switch {
-	case r.runs != nil:
-		return r.runs.plan
-	case r.newest != nil:
-		return r.newest.plan
+	if k := r.shownRow(); k != nil {
+		return k.plan
 	}
 	return spec.Plan{}
+}
+
+func (r record) shownRow() *kept {
+	if r.runs != nil {
+		return r.runs
+	}
+	return r.newest
 }
 
 func (r record) asks() bool {
@@ -433,6 +450,11 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 		}
 	}
 	var err error
+	if k := r.shownRow(); k != nil {
+		if from := m.shelfOf(ctx, r.ID, k.Tree); from != nil {
+			out.Checked = from.checked
+		}
+	}
 	if out.Newer, err = m.newer(ctx, r); err != nil {
 		return out, err
 	}
@@ -513,7 +535,14 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	if out.Files, err = m.o.Files.Get(ctx, app, tree); err != nil && !errors.Is(err, ErrNotFound) {
 		return ServerAppDetail{}, err
 	}
-	out.Card = cardOf(p, out.Files, r.ServerApp)
+	said := out.Files
+	if r.runs != nil {
+		// A draft of somebody else does not speak for the app that runs.
+		if said, err = m.o.Files.Get(ctx, app, r.runs.Tree); err != nil && !errors.Is(err, ErrNotFound) {
+			return ServerAppDetail{}, err
+		}
+	}
+	out.Card = cardOf(p, said, r.ServerApp)
 	if r.newest != nil && (r.newest.Hash != r.Plan || a.State == Removed) {
 		d := describe(r, r.newest.plan, r.newest.ServerAppPlan, out.Secrets)
 		out.Draft = &d

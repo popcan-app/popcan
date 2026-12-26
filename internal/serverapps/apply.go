@@ -63,6 +63,9 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 	case m.o.Copier != nil && !slices.Equal(images(r.runs.plan), images(p)):
 		kind = Update
 	}
+	if err := m.allowed(ctx, r, p, kind, in.Again); err != nil {
+		return ServerAppApplied{}, err
+	}
 	yes := needsYes(r, p)
 	switch {
 	case !by.Owner && (kind == Update || yes || lacks || len(held(r, given)) > 0):
@@ -104,6 +107,11 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 		at := m.o.Now().Unix()
 		if n, err := q.ServerAppPlanApprove(ctx, db.ServerAppPlanApproveParams{ApprovedAt: at, ApprovedBy: by.Key, App: app, Hash: in.Plan}); err != nil || n == 0 {
 			return jobData{}, firstOf(err, ErrChanged)
+		}
+		if p.Web != nil && now.Port == 0 {
+			if err := givePort(ctx, q, app); err != nil {
+				return jobData{}, err
+			}
 		}
 		d := jobData{Plan: in.Plan, Old: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: State(now.State)}
 		if kind == Update {

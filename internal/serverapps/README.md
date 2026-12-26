@@ -45,9 +45,11 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 An app whose stored plan cannot be read is `failing` or `stopped` with the code `unreadable`. The others do not notice. It can be stopped and removed, and its file sent again makes a plan it is installed with anew, over its data. One that was removed without its data cannot come back.
 
-The room beside the other apps is what their runtime counts (`AppState.Memory`); an app a job works on counts as if it ran. An app without room stays wanted and starts by itself.
+The room beside the other apps is what their runtime counts (`AppState.Memory`); an app a job works on counts as if it ran. From `check` on a job keeps the room for its plan (`claims.go`), and jobs look for room one after another, so two installations never take the same. An app without room stays wanted and starts by itself.
 
-`look` writes down how the apps are every 30 seconds, and every 3 while an app is starting or its machine went away less than 10 minutes ago. It starts and stops nothing: an app that ended too often is left off by its runtime, and becomes `failing` here. A state it knows the reason of keeps that reason while the app stays off. The owner is told through `Options.Tell` once for each trouble, with the last lines of an app that ended, once for all apps that wait for memory, of an app that fails its check after 10 minutes, of a machine that is away after 10 minutes.
+`look` writes down how the apps are every 30 seconds, and every 3 while an app is starting or its machine went away less than 10 minutes ago. It starts and stops nothing: an app that ended too often is left off by its runtime, and becomes `failing` here. A state it knows the reason of keeps that reason while the app stays off. The owner is told through `Options.Tell` once for each trouble, with the last lines of an app that ended, once for all apps that wait for memory, of an app or a part of it that fails its check after 10 minutes, of a machine that is away after 10 minutes, of an engine that refuses to run anything at once and once for the machine. Such an engine is restarted once (`Options.EngineAgain`) when no app and no job runs there. The last lines are those of the service that ended. A part that is left off while the page answers is the code `part-ended` of an app that runs.
+
+A registry that has some trouble is asked twice more, and is `registry` or `registry-limit`, never `away`: that is the machine.
 
 `stops_test.go` cuts the server before, during and after each step in `Steps`, and of going back. A new step has to call `Manager.at` with `during` after its first effect, or that test fails.
 
@@ -117,7 +119,13 @@ The room beside the other apps is what their runtime counts (`AppState.Memory`);
 - `shelf.go` answers `server-shelf-*` from the package `shelf`: what each checked app needs and what this server lacks for it. Its file is installed as any other, through a draft.
 - `ServerApp.Opens` is the link to press, `Address` with the path of the page.
 - `ServerAppDetail.Card` tells the owner alone how to get in the first time: with the password Popcan made, by signing up first, or by what the file says. `server-apps-card-seen` keeps when it was seen.
-- `NoticeEngine` is said once for a machine, `NoticeMoved` once for all apps that got a new address.
+- The mark (`Checked`) is worked out from the bytes of the file with `Shelf.Of`; memory and the name of the page in the override do not count as a change.
+- An app whose file is from the shelf updates to the newest file there and to nothing else (`fromshelf.go`): no registry is asked, the override stays. A version with `person`, or one that wants a new yes, never comes by itself. A `broken` app is neither installed nor updated (`ErrBroken`); one that was removed may come back to its data.
+- An app that needs a secure address is refused without one (`ErrSecure`), unless it runs already.
+
+## Addresses
+
+`addresses.go` has them. An app with a page gets the smallest free port in the transaction of its first `Apply` and keeps it until its row goes. `server_apps.address` is what the containers that hold their address (`Plan.HoldsAddress`) were started with. When `Options.Opens` answers another one in two looks, the app is restarted, one after another, once for each address; stopped apps get it at their next start. `NoticeMoved` names them after the last. `inner_host` is what the runtime found (`AppState.Host`), forgotten with another plan.
 
 ## Passwords
 

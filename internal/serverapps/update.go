@@ -94,6 +94,16 @@ func (m *Manager) AskUpdate(ctx context.Context, app, plan string, by By) (Serve
 
 // draftNewer makes the plan with everything newer the newest one, when its hash is still the one that was looked at.
 func (m *Manager) draftNewer(ctx context.Context, r record, hash string, by By) error {
+	if from := m.runsFromShelf(ctx, r); from != nil {
+		if from.next == nil || from.next.hash != hash {
+			return ErrChanged
+		}
+		b, err := spec.Encode(from.next.plan)
+		if err != nil {
+			return ErrInvalid
+		}
+		return m.renew(ctx, r.ID, hash, string(b), from.next.files, by)
+	}
 	rows, err := m.o.Store.Q.ServerAppVersions(ctx, r.ID)
 	if err != nil {
 		return err

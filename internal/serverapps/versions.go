@@ -170,6 +170,9 @@ func (m *Manager) newer(ctx context.Context, r record) (bool, error) {
 	if r.isNew() {
 		return false, nil
 	}
+	if from := m.runsFromShelf(ctx, r); from != nil {
+		return from.next != nil && from.next.hash != r.Plan, nil
+	}
 	rows, err := m.o.Store.Q.ServerAppVersions(ctx, r.ID)
 	if err != nil {
 		return false, err
@@ -194,12 +197,15 @@ func (m *Manager) Versions(ctx context.Context, app string) (ServerAppVersions, 
 	if err != nil {
 		return ServerAppVersions{}, err
 	}
+	from := m.runsFromShelf(ctx, r)
 	for _, s := range r.runs.plan.Services {
 		x := ServerAppVersion{Service: s.Name, Image: s.Image.Source + ":" + s.Image.Tag}
 		if s.Image.Tag == "" {
 			x.Image = s.Image.Source
 		}
-		if v := known(rows, s.Name); v != nil {
+		if from != nil {
+			from.version(&x, s, m.o.Now())
+		} else if v := known(rows, s.Name); v != nil {
 			x.Tag, x.Digest, x.Notes, x.Code, x.Looked = v.Tag, v.Digest, v.Notes, v.Code, v.LookedAt
 			if v.Tag != "" {
 				x.Kind = kindOf(s.Image.Tag, v.Tag)
@@ -208,7 +214,12 @@ func (m *Manager) Versions(ctx context.Context, app string) (ServerAppVersions, 
 		out.Versions = append(out.Versions, x)
 	}
 	p, changed := newerPlan(r, rows, true)
-	if len(changed) == 0 {
+	switch {
+	case from != nil && (from.next == nil || from.next.hash == r.Plan):
+		return out, nil
+	case from != nil:
+		p = from.next.plan
+	case len(changed) == 0:
 		return out, nil
 	}
 	hash, err := spec.Hash(p)
@@ -269,8 +280,12 @@ func (m *Manager) UpdateAlone(ctx context.Context, app string, alone bool, by By
 	return m.Versions(ctx, app)
 }
 
-// lookNewer asks the registries about every image of the plan that runs and writes down what they say.
+// lookNewer asks the registries about every image of the plan that runs and writes down what they say. A file of the shelf
+// is followed by the next one there, and what a registry has does not count.
 func (m *Manager) lookNewer(ctx context.Context, r record) error {
+	if m.runsFromShelf(ctx, r) != nil {
+		return nil
+	}
 	began := m.o.Now().Unix()
 	asks, done := context.WithTimeout(ctx, digestsIn)
 	defer done()
@@ -432,8 +447,17 @@ func (m *Manager) updateByItself(ctx context.Context, r record, rows []db.Server
 		return nil
 	}
 	p, changed := newerPlan(r, rows, false)
-	if len(changed) == 0 {
+	from := m.runsFromShelf(ctx, r)
+	switch {
+	case from != nil && (from.next == nil || from.next.hash == r.Plan || from.app.Person):
 		return nil
+	case from != nil:
+		p = from.next.plan
+	case len(changed) == 0:
+		return nil
+	}
+	if lacks, err := m.lacks(ctx, r.ID, p, nil); err != nil || lacks || needsYes(r, p) {
+		return err
 	}
 	hash, err := spec.Hash(p)
 	if err != nil {

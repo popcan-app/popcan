@@ -48,7 +48,7 @@ func (a *App) wireServerSide(ctx context.Context) {
 			}
 		})
 		s.ground = &serverAppGround{
-			runtimes: s.engine, digests: serverapps.NewRegistry(), room: s.engine.room, dialer: s.engine,
+			runtimes: s.engine, digests: serverapps.NewRegistry(), room: s.engine.room, dialer: s.engine, again: s.engine.again,
 		}
 	}
 	if s.ground.files == nil {

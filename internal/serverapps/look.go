@@ -21,6 +21,11 @@ func (m *Manager) look(ctx context.Context) (soon bool) {
 	if !m.o.On(ctx) {
 		m.mu.Lock()
 		clear(m.away)
+		clear(m.engines)
+		for app := range m.troubled {
+			// The time until the owner hears of it begins anew with the engine.
+			m.troubled[app] = m.o.Now()
+		}
 		m.looked, m.began = false, m.o.Now()
 		m.mu.Unlock()
 		return false
@@ -97,10 +102,11 @@ func (m *Manager) lookAt(ctx context.Context, machine string, rows []db.ServerAp
 		soon = soon || state == Starting
 		switch {
 		case told == nil:
+		case told.Code == CodeEngine:
 		case told.Code == CodeMemory:
 			short = append(short, *told)
 		default:
-			if told.Code == CodeEnded || told.Code == CodeLimit {
+			if slices.Contains([]string{CodeEnded, CodeLimit, CodePart}, told.Code) {
 				told.Log = m.last(asked, machine, r.ID)
 			}
 			m.o.Tell(ctx, *told)
@@ -115,6 +121,7 @@ func (m *Manager) lookAt(ctx context.Context, machine string, rows []db.ServerAp
 		}
 		m.o.Tell(ctx, n)
 	}
+	m.engineAt(ctx, machine, rows, all)
 	// An update of Popcan leaves its old image behind, whatever the apps do.
 	now := m.o.Now()
 	m.mu.Lock()
@@ -154,7 +161,7 @@ func (m *Manager) settle(ctx context.Context) bool {
 		if err == nil {
 			_, err = m.putDraft(ctx, app, f, By{Key: "owner", Owner: true}, tree)
 		}
-		if errors.Is(err, ErrUnavailable) {
+		if errors.Is(err, ErrUnavailable) || errors.Is(err, run.ErrRegistry) || errors.Is(err, run.ErrRegistryLimit) {
 			done = false
 		} else if err != nil && !errors.Is(err, ErrChanged) {
 			m.warn(ctx, "a file of a server app without a plan got none", app, err)
@@ -213,6 +220,14 @@ func (m *Manager) answered(ctx context.Context, machine string, err error) {
 	}
 }
 
+// passing are the troubles of an app that are over when its machine says that it starts.
+var passing = []string{CodeMemory, CodeUnhealthy, CodeEngine}
+
+// givenUp is a part of an app that ended and is left off. One that did its work ended with 0.
+func givenUp(s run.ServiceState) bool {
+	return s.State == run.Failing || s.State == run.Stopped && (s.Exit != 0 || s.Memory)
+}
+
 // seen is what an app is by what its machine says. ok is false when that says nothing new.
 func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) {
 	wanted := r.Wanted == 1
@@ -232,11 +247,13 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 		switch {
 		case st.Plan != r.Plan:
 			code = CodeOtherPlan
+		case slices.ContainsFunc(st.Services, givenUp):
+			code = CodePart
 		case slices.ContainsFunc(st.Services, func(s run.ServiceState) bool { return s.Memory }):
 			code = CodeLimit
 		}
 		return Running, code, true
-	case st.State == run.Starting && wanted && (r.State == string(Running) || r.State == string(Failing) && r.Code == CodeMemory):
+	case st.State == run.Starting && wanted && (r.State == string(Running) || r.State == string(Failing) && slices.Contains(passing, r.Code)):
 		return Starting, "", true
 	case st.State == run.Starting:
 		return "", "", false
@@ -284,6 +301,11 @@ func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked 
 			return nil
 		}
 		was, is = *row, *row
+		if st != nil && st.Host != "" && st.Host != row.InnerHost && st.Placement == row.Placement {
+			if _, err := q.ServerAppInnerHostSet(ctx, db.ServerAppInnerHostSetParams{InnerHost: st.Host, ID: app}); err != nil {
+				return err
+			}
+		}
 		if row.Plan == "" && st != nil && st.State == run.Healthy && st.Placement == row.Placement {
 			if err := m.late(ctx, q, *row, st.Plan); err != nil {
 				return err
@@ -334,12 +356,13 @@ func (m *Manager) late(ctx context.Context, q *db.Queries, r db.ServerApp, hash 
 	return err
 }
 
-// trouble is what to tell the owner, nil for nothing. It waits before it speaks of an app that does not answer its check, which may be over in a moment.
+// trouble is what to tell the owner, nil for nothing. It waits before it speaks of a check that is not answered, by the app or
+// by a part of it: that may be over in a moment.
 func (m *Manager) trouble(was, is db.ServerApp) *Notice {
 	changed := was.Code != is.Code && is.Code != ""
 	m.mu.Lock()
 	switch {
-	case is.Code != CodeUnhealthy:
+	case is.Code != CodeUnhealthy && is.Code != CodePart:
 		delete(m.troubled, is.ID)
 	case changed:
 		m.troubled[is.ID] = m.o.Now()

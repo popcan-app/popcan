@@ -351,6 +351,9 @@ func (w *work) trial(ctx context.Context) error {
 		over(0)
 		return err
 	})
+	if err == nil {
+		err = w.started(ctx)
+	}
 	if errors.Is(err, run.ErrMemory) {
 		w.d.Missing = w.m.short(ctx, w.app, w.d.Machine, p)
 	}

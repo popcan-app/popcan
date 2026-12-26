@@ -23,6 +23,7 @@ type serverAppGround struct {
 	files    serverapps.Files
 	room     func(ctx context.Context, machine string) serverapps.ServerAppRoom
 	dialer   appdoor.Dialer
+	again    func(ctx context.Context, machine string) error
 }
 
 func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapps.Manager {
@@ -38,7 +39,7 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		On:   a.serverAppsOn,
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
 		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Now: time.Now, Log: a.Log,
-		Copier: a.appCopier(), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed,
+		Copier: a.appCopier(), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again,
 	})
 	a.background(ctx, m.Run)
 	if a.Surfaces.Own != nil {
@@ -64,7 +65,7 @@ func (a *App) serverAppDecided(ctx context.Context, app string) {
 }
 
 func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
-	if n.Machine != "" {
+	if n.Machine != "" && n.Kind != serverapps.NoticeEngine {
 		// The machines tell this themselves.
 		return
 	}

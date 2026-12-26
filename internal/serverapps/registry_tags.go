@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
@@ -46,7 +47,7 @@ func (g *Registry) Tags(ctx context.Context, i spec.Image) ([]string, error) {
 			Tags []string `json:"tags"`
 		}
 		if json.Unmarshal(res.body, &page) != nil {
-			return nil, ErrUnavailable
+			return nil, run.ErrRegistry
 		}
 		out = append(out, page.Tags...)
 		next := nextPage.FindStringSubmatch(res.head.Get("Link"))
@@ -85,7 +86,7 @@ func (g *Registry) Notes(ctx context.Context, i spec.Image) (string, error) {
 			err = res.refused()
 		}
 		if err == nil && json.Unmarshal(res.body, into) != nil {
-			err = ErrUnavailable
+			err = run.ErrRegistry
 		}
 		return err
 	}

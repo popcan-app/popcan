@@ -29,6 +29,8 @@ type appsEngine struct {
 	events chan podman.Event
 	// resets has one value after the server was erased.
 	resets chan struct{}
+	// agains has one value when the engine should be restarted.
+	agains chan struct{}
 	// open answers what erases the apps, the engine itself when it is nil.
 	open func(ctx context.Context) (appsEraser, error)
 	// wishing is held while root is told.
@@ -50,10 +52,12 @@ const (
 	eraseEvery = 2 * time.Second
 	eraseTell  = 10 * time.Minute
 	againEvery = 10 * time.Second
+	// goneWithin is how long root may take to end an engine that is restarted.
+	goneWithin = 2 * time.Minute
 )
 
 func newAppsEngine(a *App) *appsEngine {
-	return &appsEngine{a: a, events: make(chan podman.Event, 16), resets: make(chan struct{}, 1), way: copies.NewLocal()}
+	return &appsEngine{a: a, events: make(chan podman.Event, 16), resets: make(chan struct{}, 1), agains: make(chan struct{}, 1), way: copies.NewLocal()}
 }
 
 func (e *appsEngine) eraseFile() string { return filepath.Join(e.a.Config.DataDir, "apps.erase") }
@@ -247,6 +251,35 @@ func (s *serverSide) again(ctx context.Context) bool {
 	}
 }
 
+// again orders a restart of the engine of this machine. Another machine has its own.
+func (e *appsEngine) again(_ context.Context, machine string) error {
+	if machine != "" {
+		return errors.ErrUnsupported
+	}
+	select {
+	case e.agains <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+func (e *appsEngine) restart(ctx context.Context, here func() bool) {
+	e.wish(ctx, false)
+	within, stop := context.WithTimeout(ctx, goneWithin)
+	defer stop()
+	t := time.NewTicker(cmp.Or(e.a.serverSide.retry, time.Second))
+	defer t.Stop()
+	for here() && within.Err() == nil {
+		select {
+		case <-within.Done():
+		case <-t.C:
+		}
+	}
+	if ctx.Err() == nil {
+		e.wish(ctx, true)
+	}
+}
+
 func (e *appsEngine) tellRoot(on bool) error {
 	w := wire.Wants{Apps: on}
 	if at, err := netip.ParseAddr(e.a.Settings.Get(context.Background(), calls.KeyPublic)); err == nil {
@@ -304,6 +337,8 @@ func (e *appsEngine) serve(ctx context.Context) {
 			return
 		case v := <-e.events:
 			e.tell(ctx, v)
+		case <-e.agains:
+			e.restart(ctx, rt.Here)
 		}
 	}
 }

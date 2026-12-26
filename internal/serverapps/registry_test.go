@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
@@ -82,10 +83,10 @@ func TestADigestIsAskedFromTheRegistry(t *testing.T) {
 		{spec.Image{Source: "docker.io/library/web", Tag: "9"}, serverapps.ErrNotFound},
 		{spec.Image{Source: "registry.example/open", Tag: "2"}, nil},
 		{spec.Image{Source: "registry.example/open", Digest: digest}, nil},
-		{spec.Image{Source: "registry.example/large", Tag: "1"}, serverapps.ErrUnavailable},
-		{spec.Image{Source: "registry.example/odd", Tag: "1"}, serverapps.ErrUnavailable},
-		{spec.Image{Source: "registry.example/broken", Tag: "1"}, serverapps.ErrUnavailable},
-		{spec.Image{Source: "registry.example/away", Tag: "1"}, serverapps.ErrUnavailable},
+		{spec.Image{Source: "registry.example/large", Tag: "1"}, run.ErrRegistry},
+		{spec.Image{Source: "registry.example/odd", Tag: "1"}, run.ErrRegistry},
+		{spec.Image{Source: "registry.example/broken", Tag: "1"}, run.ErrRegistry},
+		{spec.Image{Source: "registry.example/away", Tag: "1"}, run.ErrRegistry},
 	} {
 		got, err := g.Digest(t.Context(), x.image)
 		if !errors.Is(err, x.want) || err == nil && got != digest {
@@ -102,7 +103,7 @@ func TestADigestIsAskedFromTheRegistry(t *testing.T) {
 		}
 	}
 	realm = "http://auth.example/token"
-	if _, err := g.Digest(t.Context(), spec.Image{Source: "docker.io/library/web", Tag: "1"}); !errors.Is(err, serverapps.ErrUnavailable) || tokens != 2 {
+	if _, err := g.Digest(t.Context(), spec.Image{Source: "docker.io/library/web", Tag: "1"}); !errors.Is(err, run.ErrRegistry) || tokens != 2 {
 		t.Error("a token was asked without TLS", err)
 	}
 }
@@ -113,7 +114,7 @@ func TestARegistryIsNeverAtHome(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
 	defer srv.Close()
 	_, err := serverapps.NewRegistry().Digest(t.Context(), spec.Image{Source: strings.TrimPrefix(srv.URL, "https://") + "/web", Tag: "1"})
-	if !errors.Is(err, serverapps.ErrUnavailable) || reached {
+	if !errors.Is(err, run.ErrRegistry) || reached {
 		t.Fatal(err, reached)
 	}
 }
@@ -137,7 +138,7 @@ func TestRegistriesThatNeverAnswerHaveOneLimitTogether(t *testing.T) {
 		})
 		began := time.Now()
 		_, err := m.Check(t.Context(), "", serverapps.ServerAppFiles{Compose: version("1")}, owner)
-		if !errors.Is(err, serverapps.ErrUnavailable) || time.Since(began) > 3*time.Minute || d.asked != 1 {
+		if !errors.Is(err, run.ErrRegistry) || time.Since(began) > 3*time.Minute || d.asked != 1 {
 			t.Fatal(err, time.Since(began), d.asked)
 		}
 	})
@@ -197,7 +198,7 @@ func TestTheTagsAndTheNotesOfAnImage(t *testing.T) {
 	if got, err := ask("busy"); err != nil || len(got) != 1 {
 		t.Error(got, err)
 	}
-	if _, err := ask("odd"); !errors.Is(err, serverapps.ErrUnavailable) {
+	if _, err := ask("odd"); !errors.Is(err, run.ErrRegistry) {
 		t.Error(err)
 	}
 	if _, err := ask("none"); !errors.Is(err, serverapps.ErrNotFound) {
@@ -207,5 +208,39 @@ func TestTheTagsAndTheNotesOfAnImage(t *testing.T) {
 		if got, err := g.Notes(t.Context(), spec.Image{Source: "registry.example/web", Digest: sum(c)}); err != nil || got != want {
 			t.Errorf("%s: %q %v", c, got, err)
 		}
+	}
+}
+
+func TestARegistryWithTroubleIsAskedAgainAndNamed(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct {
+		codes []int
+		want  error
+		asked int
+	}{
+		"a moment":      {[]int{502, 503, 200}, nil, 3},
+		"longer":        {[]int{502}, run.ErrRegistry, 3},
+		"no more today": {[]int{429}, run.ErrRegistryLimit, 5},
+		"shut":          {[]int{403}, serverapps.ErrNotFound, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				asked := 0
+				g := serverapps.NewRegistryOver(roundTrip(func(r *http.Request) (*http.Response, error) {
+					w := httptest.NewRecorder()
+					w.Header().Set("Docker-Content-Digest", "sha256:"+strings.Repeat("ab", 32))
+					w.WriteHeader(x.codes[min(asked, len(x.codes)-1)])
+					asked++
+					res := w.Result()
+					res.Request = r
+					return res, nil
+				}))
+				_, err := g.Digest(t.Context(), spec.Image{Source: "registry.example/web", Tag: "1"})
+				if !errors.Is(err, x.want) || asked != x.asked || errors.Is(err, serverapps.ErrUnavailable) {
+					t.Error(err, asked)
+				}
+			})
+		})
 	}
 }

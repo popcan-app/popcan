@@ -460,3 +460,29 @@ func TestWhatServerAppsNeedIsTriedAgain(t *testing.T) {
 		}
 	}
 }
+
+func TestTheEngineIsStoppedBeforeItStartsAgain(t *testing.T) {
+	t.Parallel()
+	a := newSendEnv(t).a
+	a.serverSide.retry = 5 * time.Millisecond
+	if err := a.Settings.Set(t.Context(), serverapps.Setting, "true"); err != nil {
+		t.Fatal(err)
+	}
+	e, wish := a.serverSide.engine, func() string {
+		b, _ := os.ReadFile(filepath.Join(wishesDir(a.Config), "apps"))
+		return string(b)
+	}
+	looks := 0
+	e.restart(t.Context(), func() bool {
+		if looks++; wish() != "off\n" {
+			t.Errorf("look %d: root is told %q", looks, wish())
+		}
+		return looks < 3
+	})
+	if wish() != "on\n" || looks != 3 {
+		t.Errorf("%q after %d looks", wish(), looks)
+	}
+	if e.again(t.Context(), "m1") == nil {
+		t.Error("the engine of another machine was restarted here")
+	}
+}

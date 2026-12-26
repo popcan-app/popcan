@@ -44,6 +44,8 @@ type machine struct {
 	why    run.Why
 	// takes is what every app here takes on the disk.
 	takes run.AppState
+	// says changes what the machine answers about an app.
+	says func(*run.AppState)
 	// during is told of a call that begins.
 	during func(name string)
 	// slow answers how long a download goes on: until the channel closes or the caller gives up.
@@ -164,6 +166,9 @@ func (m *machine) State(ctx context.Context) ([]run.AppState, error) {
 	defer m.mu.Unlock()
 	for i := range all {
 		all[i].Disk, all[i].Shared, all[i].Images = m.takes.Disk, m.takes.Shared, m.takes.Images
+		if m.says != nil {
+			m.says(&all[i])
+		}
 		s, bad := m.sick[all[i].Plan]
 		if !bad || all[i].State != run.Healthy {
 			continue
@@ -182,7 +187,7 @@ func (m *machine) State(ctx context.Context) ([]run.AppState, error) {
 
 func (m *machine) Logs(ctx context.Context, app, service string, since time.Time, most int) ([]run.Line, error) {
 	if m.lines != nil {
-		return slices.Clone(m.lines), nil
+		return slices.DeleteFunc(slices.Clone(m.lines), func(l run.Line) bool { return service != "" && l.Service != service }), nil
 	}
 	return m.Fake.Logs(ctx, app, service, since, most)
 }
@@ -207,6 +212,9 @@ type rig struct {
 	// address is where every app opens, nothing while it is empty.
 	address string
 	shelf   *shelf.Shelf
+	secure  bool
+	// rooming is called when somebody asks for the room.
+	rooming func()
 
 	mu   sync.Mutex
 	now  time.Time
@@ -214,6 +222,8 @@ type rig struct {
 	told []serverapps.Notice
 	// decided are the apps the owner chose something for.
 	decided []string
+	// restarts are the machines whose engine was restarted.
+	restarts []string
 
 	m    *serverapps.Manager
 	stop func()
@@ -274,7 +284,12 @@ func (r *rig) server() {
 			defer r.mu.Unlock()
 			return !r.off
 		},
-		Room: func(context.Context, string) serverapps.ServerAppRoom { return r.room },
+		Room: func(context.Context, string) serverapps.ServerAppRoom {
+			if r.rooming != nil {
+				r.rooming()
+			}
+			return r.room
+		},
 		Tell: func(_ context.Context, n serverapps.Notice) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
@@ -286,7 +301,18 @@ func (r *rig) server() {
 			r.decided = append(r.decided, app)
 		},
 		Now: r.clock, Log: store.NopLogger(), Tags: r.tags, Shelf: r.shelf,
-		Address: func(context.Context, string) string { return r.address },
+		Address: func(context.Context, string) string {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			return r.address
+		},
+		Secure: func(context.Context) bool { return r.secure },
+		EngineAgain: func(_ context.Context, machine string) error {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.restarts = append(r.restarts, machine)
+			return nil
+		},
 	})
 	r.m.Wait(func(ctx context.Context, d time.Duration) error {
 		r.advance(d)

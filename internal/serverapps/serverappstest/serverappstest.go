@@ -39,7 +39,7 @@ func (d *Digests) Digest(_ context.Context, i spec.Image) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.away {
-		return "", serverapps.ErrUnavailable
+		return "", run.ErrRegistry
 	}
 	if i.Digest != "" {
 		return i.Digest, nil

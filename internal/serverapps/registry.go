@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -16,12 +17,15 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/dialguard"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 const (
 	registryTime  = 30 * time.Second
 	registryTries = 5
+	// registryAgain is how often one is asked that has some trouble.
+	registryAgain = 3
 	maxToken      = 64 << 10
 	// maxManifest is what registries themselves take at most.
 	maxManifest = 4 << 20
@@ -85,14 +89,14 @@ func (g *Registry) Digest(ctx context.Context, i spec.Image) (string, error) {
 	}
 	if whole {
 		if len(res.body) == 0 || len(res.body) > maxManifest {
-			return "", ErrUnavailable
+			return "", run.ErrRegistry
 		}
 		sum := sha256.Sum256(res.body)
 		return "sha256:" + hex.EncodeToString(sum[:]), nil
 	}
 	digest := res.head.Get("Docker-Content-Digest")
 	if !digestForm.MatchString(digest) {
-		return "", ErrUnavailable
+		return "", run.ErrRegistry
 	}
 	return digest, nil
 }
@@ -110,7 +114,14 @@ func (r registryAnswer) refused() error {
 	case http.StatusNotFound, http.StatusUnauthorized, http.StatusForbidden:
 		return ErrNotFound
 	}
-	return ErrUnavailable
+	return troubled(r.code)
+}
+
+func troubled(code int) error {
+	if code == http.StatusTooManyRequests {
+		return run.ErrRegistryLimit
+	}
+	return fmt.Errorf("%w: it answered %d", run.ErrRegistry, code)
 }
 
 type registryAsk func(ctx context.Context, method, at string, most int64) (registryAnswer, error)
@@ -130,18 +141,25 @@ func (g *Registry) of(source string) (registryAsk, error) {
 		whole := (&url.URL{Scheme: "https", Host: host, Path: "/v2/" + path + at, RawQuery: query}).String()
 		for tries := 1; ; tries++ {
 			res, err := g.ask(ctx, method, whole, token, manifests, most)
+			if err == nil && res.code == http.StatusUnauthorized && token == "" {
+				if token, err = g.token(ctx, res.head.Get("WWW-Authenticate"), path); err == nil {
+					res, err = g.ask(ctx, method, whole, token, manifests, most)
+				}
+			}
+			most := registryAgain
 			switch {
-			case err == nil && res.code == http.StatusUnauthorized && token == "":
-				if token, err = g.token(ctx, res.head.Get("WWW-Authenticate"), path); err != nil {
-					return registryAnswer{}, err
-				}
-			case err == nil && res.code == http.StatusTooManyRequests && tries < registryTries:
+			case errors.Is(err, run.ErrRegistryLimit), err == nil && res.code == http.StatusTooManyRequests:
 				// ghcr.io says so at any time and means a moment.
-				if err := pause(ctx, time.Second); err != nil {
-					return registryAnswer{}, err
-				}
+				most = registryTries
+			case errors.Is(err, run.ErrRegistry) && !errors.Is(err, errRegistryAddress), err == nil && res.code >= http.StatusInternalServerError:
 			default:
 				return res, err
+			}
+			if tries >= most {
+				return res, err
+			}
+			if err := pause(ctx, time.Second); err != nil {
+				return registryAnswer{}, err
 			}
 		}
 	}, nil
@@ -163,12 +181,15 @@ func (g *Registry) ask(ctx context.Context, method, at, token, accept string, mo
 		if ctx.Err() != nil {
 			return registryAnswer{}, ctx.Err()
 		}
-		return registryAnswer{}, ErrUnavailable
+		if at := (*url.Error)(nil); errors.As(err, &at) {
+			err = at.Err
+		}
+		return registryAnswer{}, fmt.Errorf("%w: %w", run.ErrRegistry, err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(io.LimitReader(res.Body, most))
 	if err != nil {
-		return registryAnswer{}, ErrUnavailable
+		return registryAnswer{}, run.ErrRegistry
 	}
 	return registryAnswer{res.StatusCode, res.Header, b}, nil
 }
@@ -184,7 +205,7 @@ func (g *Registry) token(ctx context.Context, said, path string) (string, error)
 	}
 	at, err := url.Parse(p["realm"])
 	if err != nil || at.Scheme != "https" || at.Host == "" || at.User != nil {
-		return "", ErrUnavailable
+		return "", fmt.Errorf("%w: %w", run.ErrRegistry, errRegistryAddress)
 	}
 	q := at.Query()
 	q.Set("scope", "repository:"+path+":pull")
@@ -201,20 +222,20 @@ func (g *Registry) token(ctx context.Context, said, path string) (string, error)
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
 		return "", ErrNotFound
 	default:
-		return "", ErrUnavailable
+		return "", troubled(res.code)
 	}
 	var got struct {
 		Token  string `json:"token"`
 		Access string `json:"access_token"` //nolint:gosec // a name in the answer of a registry
 	}
 	if json.Unmarshal(res.body, &got) != nil {
-		return "", ErrUnavailable
+		return "", run.ErrRegistry
 	}
 	if got.Token == "" {
 		got.Token = got.Access
 	}
 	if got.Token == "" {
-		return "", ErrUnavailable
+		return "", run.ErrRegistry
 	}
 	return got.Token, nil
 }

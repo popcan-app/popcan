@@ -57,9 +57,10 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 				continue
 			}
 			if err != nil && asks.Err() != nil && ctx.Err() == nil {
-				err = ErrUnavailable
+				err = run.ErrRegistry
 			}
 			if err != nil {
+				m.warn(ctx, "a registry did not say what an image is: "+s.Image.String(), p.App, err)
 				return nil, nil, err
 			}
 			fixed[s.Image] = d
@@ -102,7 +103,7 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	if err != nil {
 		return ServerAppCheck{}, nil, err
 	}
-	out := ServerAppCheck{App: r.ID, Lines: lines, Says: compose.Tips([]byte(f.Compose)), Unanswered: spec.Unanswered(lines), Secrets: []ServerAppSecret{}, Parts: []ServerAppPart{}, Places: []ServerAppPlace{}}
+	out := ServerAppCheck{App: r.ID, Lines: lines, Says: compose.Tips([]byte(f.Compose)), Checked: m.checkedFile(ctx, r.ID, f), Unanswered: spec.Unanswered(lines), Secrets: []ServerAppSecret{}, Parts: []ServerAppPart{}, Places: []ServerAppPlace{}}
 	if p == nil {
 		out.Room = m.room(ctx, r.ID, r.Machine)
 		return out, nil, nil
@@ -443,7 +444,7 @@ func needsYes(r record, p spec.Plan) bool {
 	return spec.NeedsOwner(spec.Diff(r.runs.plan, p))
 }
 
-// taken is the memory of the other apps of a machine that should run.
+// taken is the memory of the other apps of a machine that should run, or that a job makes room for.
 func (m *Manager) taken(ctx context.Context, app, machine string) (int64, error) {
 	rows, err := m.o.Store.Q.ServerAppList(ctx)
 	if err != nil {
@@ -457,9 +458,23 @@ func (m *Manager) taken(ctx context.Context, app, machine string) (int64, error)
 		all, err = rt.State(asked)
 	}
 	known := err == nil
+	claims, err := m.claims(ctx, machine)
+	if err != nil {
+		return 0, err
+	}
 	var sum int64
 	for _, row := range rows {
-		if row.ID == app || row.Machine != machine || row.Wanted == 0 || row.Plan == "" && State(row.State) != Failing {
+		if row.ID == app {
+			continue
+		}
+		if claimed := claims[row.ID]; claimed > 0 {
+			if st := pick(all, row.ID); st != nil {
+				claimed = max(claimed, st.Memory)
+			}
+			sum += claimed
+			continue
+		}
+		if row.Machine != machine || row.Wanted == 0 || row.Plan == "" && State(row.State) != Failing {
 			continue
 		}
 		if st := pick(all, row.ID); st != nil && st.Memory > 0 {

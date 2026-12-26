@@ -160,7 +160,7 @@ func TestNobodyButTheOwnerAsksRegistriesWithoutEnd(t *testing.T) {
 	}
 	r.digests.Away(true)
 	for range serverapps.MaxChecksAnHour {
-		want(t, check(agent), serverapps.ErrUnavailable)
+		want(t, check(agent), run.ErrRegistry)
 	}
 	r.digests.Away(false)
 	want(t, check(agent), serverapps.ErrOften)
