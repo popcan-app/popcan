@@ -216,6 +216,7 @@ func TestITServerAppsPutSQLiteBack(t *testing.T) {
 	if err := b.Dump(ctx, "one", 1, d); !errors.Is(err, errors.ErrUnsupported) {
 		t.Errorf("no database: %v", err)
 	}
+	b.ran(t, "one", "web", "touch /data/app.db && chown 1000:1000 /data/app.db && chmod 640 /data/app.db && ln -s /etc/passwd /data/link.db")
 	at := filepath.Join(b.c.Folders, "data/one/data/app.db")
 	db, err := sql.Open("sqlite", at)
 	if err != nil {
@@ -233,7 +234,6 @@ func TestITServerAppsPutSQLiteBack(t *testing.T) {
 	must("PRAGMA wal_autocheckpoint=0")
 	must("CREATE TABLE t (x)")
 	must("INSERT INTO t VALUES (1), (2)")
-	b.ran(t, "one", "web", "chown 1000:1000 /data/app.db; chmod 640 /data/app.db; ln -s /etc/passwd /data/link.db")
 	if err := b.Dump(ctx, "one", 1, d); err != nil {
 		t.Fatal(err)
 	}
