@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -44,6 +45,10 @@ func (p *podmans) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 				}
 			}
 		}))
+		return
+	}
+	if q.Method == http.MethodDelete && len(parts) == 2 {
+		delete(p.all, parts[1])
 		return
 	}
 	if len(parts) != 3 || parts[0] != "containers" {
@@ -452,5 +457,28 @@ func TestWhatLeftOrWasOnTrialDoesNotComeBackWithTheRoom(t *testing.T) {
 		if x := r.record(n); x.Wanted || x.GaveUp != "" || !x.Before {
 			t.Errorf("%s: %+v", n, x)
 		}
+	}
+}
+
+func TestOnlyAnOldContainerOfACopyIsForgotten(t *testing.T) {
+	t.Parallel()
+	r, e := watched(t)
+	never := time.Time{}.Unix()
+	for name, c := range map[string]found{
+		"begins":  {State: "created", Created: time.Now(), StartedAt: never},
+		"runs":    {State: "running", Created: time.Now().Add(-time.Hour), StartedAt: time.Now().Unix()},
+		"left":    {State: "created", Created: time.Now().Add(-carryMost - time.Hour), StartedAt: never},
+		"too old": {State: "running", Created: time.Now().Add(-carryMost - time.Hour), StartedAt: time.Now().Unix()},
+	} {
+		c.Names, c.Labels = []string{name}, map[string]string{labelRole: roleCarry}
+		e.all[name] = c
+	}
+	there, err := r.list(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.tidy(t.Context(), there)
+	if left := slices.Sorted(maps.Keys(e.all)); !slices.Equal(left, []string{"begins", "runs"}) {
+		t.Errorf("%q", left)
 	}
 }

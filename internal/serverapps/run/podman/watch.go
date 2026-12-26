@@ -264,7 +264,7 @@ func (r *Runtime) back() error {
 func (r *Runtime) tidy(ctx context.Context, there map[string]found) {
 	r.strays(ctx, there)
 	for name, c := range there {
-		if c.Labels[labelRole] == roleHelper && time.Since(time.Unix(c.StartedAt, 0)) > helperTime {
+		if c.Labels[labelRole] == roleHelper && time.Since(c.Created) > helperTime {
 			_ = r.drop(ctx, name)
 		}
 	}
@@ -274,7 +274,7 @@ func (r *Runtime) tidy(ctx context.Context, there map[string]found) {
 // forgotten removes the containers of copies nobody ended.
 func (r *Runtime) forgotten(ctx context.Context, there map[string]found) {
 	for name, c := range there {
-		if c.Labels[labelRole] == roleCarry && time.Since(time.Unix(c.StartedAt, 0)) > carryMost {
+		if c.Labels[labelRole] == roleCarry && time.Since(c.Created) > carryMost {
 			_ = r.drop(ctx, name)
 		}
 	}
