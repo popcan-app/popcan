@@ -231,6 +231,37 @@ func TestAStartWithANewAddressStopsWhatRunsWithTheOldOne(t *testing.T) {
 	}
 }
 
+func TestAnAppThatWaitsForMemoryGoesOnWaitingWithANewAddress(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.address = firstAddress
+	r.server()
+	r.serve()
+	r.holds(app)
+	r.advance(time.Minute)
+	hash := r.row().Plan
+	r.box.mu.Lock()
+	r.box.why = run.WhyRoom
+	r.box.mu.Unlock()
+	r.box.ill(hash, run.ServiceState{State: run.Failing})
+	r.is(app, serverapps.Failing, serverapps.CodeMemory)
+	r.opensAt(otherAddress)
+	for range 3 {
+		r.m.FollowAddresses(t.Context())
+	}
+	if n := r.restartsOf(app); n != 0 {
+		t.Fatal("restarts:", n)
+	}
+	r.box.well(hash)
+	r.is(app, serverapps.Running, "")
+	for range 2 {
+		r.m.FollowAddresses(t.Context())
+	}
+	r.until("the restart", func() bool { return r.row().Address == otherAddress })
+	r.ended(r.job().ID)
+	r.sound()
+}
+
 func TestTheInnerHostOfAnAppIsKept(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

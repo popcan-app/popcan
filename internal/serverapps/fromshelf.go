@@ -46,10 +46,12 @@ func (m *Manager) shelfOf(ctx context.Context, app, tree string) *fromShelf {
 	}
 	f, err := m.o.Files.Get(ctx, app, tree)
 	if err != nil {
-		if !errors.Is(err, ErrNotFound) {
-			m.warn(ctx, "a file of a server app was not read", app, err)
+		if errors.Is(err, ErrNotFound) {
+			return nil
 		}
-		return nil
+		// Until it can be read it counts as one of the shelf, so that nothing else is offered for it.
+		m.warn(ctx, "a file of a server app was not read", app, err)
+		return &fromShelf{}
 	}
 	if a, newest, ok := m.o.Shelf.Of(f.Compose); ok {
 		from = &fromShelf{app: a, checked: m.checkedFile(ctx, app, f)}

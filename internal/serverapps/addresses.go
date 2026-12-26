@@ -78,6 +78,10 @@ func (m *Manager) outdated(ctx context.Context, row db.ServerApp, sure bool) boo
 	if row.Wanted != 1 || row.Plan == "" || !slices.Contains([]State{Running, Starting, Failing}, State(row.State)) {
 		return false
 	}
+	// One that waits for its machine is started by that first. A restart would fail, and for want of memory end the waiting.
+	if slices.Contains([]string{CodeMemory, CodeEngine, CodeDisk}, row.Code) {
+		return false
+	}
 	r, err := m.record(ctx, row)
 	if err != nil || r.runs == nil || r.runs.plan.Web == nil || !r.runs.plan.HoldsAddress() {
 		return false

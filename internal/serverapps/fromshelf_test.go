@@ -1,15 +1,19 @@
 package serverapps_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -175,4 +179,24 @@ func TestAnAppThatNeedsASecureAddressWaitsForOne(t *testing.T) {
 	want(t, err, serverapps.ErrSecure)
 	r.secure = true
 	r.done(*did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: hash, Yes: true}, owner)).Job, nil)
+}
+
+type unread struct{ serverapps.Files }
+
+func (unread) Get(context.Context, string, string) (serverapps.ServerAppFiles, error) {
+	return serverapps.ServerAppFiles{}, errors.New("no disk")
+}
+
+func TestAFileThatCannotBeReadOffersNoVersionOfTheRegistry(t *testing.T) {
+	t.Parallel()
+	one := pinned("1", "1", "")
+	s := checkedApp(t, one, nil)
+	r := shelved(t, s, serverapps.ServerAppFiles{Compose: one}, s)
+	m := serverapps.New(serverapps.Options{
+		Store: r.st, Runtimes: serverappstest.Runtimes{"": r.box}, Secrets: r.stash, Digests: r.digests, Files: unread{r.files}, Tags: r.tags, Shelf: s,
+		On: func(context.Context) bool { return true }, Now: r.clock, Log: store.NopLogger(),
+	})
+	if v := did[serverapps.ServerAppVersions](t)(m.LookForVersions(t.Context(), app, owner)); v.Plan != nil || v.Versions[0].Tag != "" {
+		t.Errorf("%+v", v)
+	}
 }

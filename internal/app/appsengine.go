@@ -29,8 +29,8 @@ type appsEngine struct {
 	events chan podman.Event
 	// resets has one value after the server was erased.
 	resets chan struct{}
-	// agains has one value when the engine should be restarted.
-	agains chan struct{}
+	// restarts has one value when the engine should be restarted.
+	restarts chan struct{}
 	// open answers what erases the apps, the engine itself when it is nil.
 	open func(ctx context.Context) (appsEraser, error)
 	// wishing is held while root is told.
@@ -57,7 +57,7 @@ const (
 )
 
 func newAppsEngine(a *App) *appsEngine {
-	return &appsEngine{a: a, events: make(chan podman.Event, 16), resets: make(chan struct{}, 1), agains: make(chan struct{}, 1), way: copies.NewLocal()}
+	return &appsEngine{a: a, events: make(chan podman.Event, 16), resets: make(chan struct{}, 1), restarts: make(chan struct{}, 1), way: copies.NewLocal()}
 }
 
 func (e *appsEngine) eraseFile() string { return filepath.Join(e.a.Config.DataDir, "apps.erase") }
@@ -257,7 +257,7 @@ func (e *appsEngine) again(_ context.Context, machine string) error {
 		return errors.ErrUnsupported
 	}
 	select {
-	case e.agains <- struct{}{}:
+	case e.restarts <- struct{}{}:
 	default:
 	}
 	return nil
@@ -337,7 +337,7 @@ func (e *appsEngine) serve(ctx context.Context) {
 			return
 		case v := <-e.events:
 			e.tell(ctx, v)
-		case <-e.agains:
+		case <-e.restarts:
 			e.restart(ctx, rt.Here)
 		}
 	}
