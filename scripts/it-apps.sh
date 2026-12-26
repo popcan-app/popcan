@@ -44,6 +44,9 @@ mkdir /sys/fs/cgroup/inside
 while read -r p; do echo "$p" >/sys/fs/cgroup/inside/cgroup.procs || true; done </sys/fs/cgroup/cgroup.procs
 mount --make-rshared /
 for step in ground fence memory; do popcan-apps "$step" /etc/conf.d/popcan; done
+# Podman run by hand as this user leaves a process that knows one user only. An engine that joins it starts no app.
+su-exec popcan-apps env USER=root HOME=/var/lib/popcan-apps XDG_RUNTIME_DIR=/run/popcan-apps/user CONTAINERS_CONF_OVERRIDE=/etc/popcan/apps.conf \
+	sh -c 'umask 077; cd /; mkdir -p "$XDG_RUNTIME_DIR"; podman --root "$HOME/storage" --runroot "$XDG_RUNTIME_DIR/containers" ps' >/dev/null 2>&1
 popcan-apps engine /etc/conf.d/popcan >/tmp/engine.log 2>&1 &
 for _ in $(seq 1 30); do [ "$(stat -c %a /run/popcan-apps/podman.sock 2>/dev/null)" != 660 ] || break; sleep 1; done
 # The engine of a second machine: the same script with folders and a cgroup of its own.
