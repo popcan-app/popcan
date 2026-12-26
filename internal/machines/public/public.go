@@ -125,11 +125,10 @@ func Through(ctx context.Context, tun wire.Net, machine netip.Addr, to netip.Add
 		err = ctx.Err()
 	}
 	switch {
-	case err != nil:
-		err = wire.ErrAway
-	case word == closed:
+	case err == nil && word == closed:
 		err = ErrRefused
-	case word != opened:
+	case err != nil || word != opened:
+		// Not wire.ErrAway: a slow address or a full machine is no exit that is down, which may open the direct way.
 		err = ErrFailed
 	default:
 		_ = c.SetDeadline(time.Time{})

@@ -97,6 +97,33 @@ func TestTheRealDialerRefusesToo(t *testing.T) {
 	}
 }
 
+// mute is a tunnel to a machine that takes a connection and never says how it went.
+type mute struct{ closes bool }
+
+func (m mute) Dial(context.Context, netip.AddrPort) (net.Conn, error) {
+	here, there := net.Pipe()
+	go func() {
+		_, _ = readLine(there)
+		if m.closes {
+			_ = there.Close()
+		}
+	}()
+	return here, nil
+}
+func (mute) Listen(netip.AddrPort) (net.Listener, error) { return nil, wire.ErrAway }
+
+func TestAMachineThatSaysNothingIsNotAway(t *testing.T) {
+	t.Parallel()
+	for _, m := range []mute{{true}, {false}} {
+		ctx, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		_, err := Through(ctx, m, netip.MustParseAddr("10.77.0.2"), netip.MustParseAddrPort("198.51.100.7:80"))
+		stop()
+		if !errors.Is(err, ErrFailed) || errors.Is(err, wire.ErrAway) {
+			t.Errorf("%+v: %v", m, err)
+		}
+	}
+}
+
 func resolver(t *testing.T, cut bool) netip.AddrPort {
 	t.Helper()
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")

@@ -531,7 +531,7 @@ func TestTheWaysOutOfAPhoneOnAnotherMachine(t *testing.T) {
 	blocked("the main machine is away", uidVPN)
 	p.serve()
 	listen()
-	for apps.opens(uidVPN, site) != "vpn" && ctx.Err() == nil {
+	for (apps.opens(uidVPN, site) != "vpn" || apps.opens(uidExit, site) != "attic") && ctx.Err() == nil {
 		time.Sleep(100 * time.Millisecond)
 	}
 	works("after all of it")
