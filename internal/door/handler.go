@@ -149,6 +149,8 @@ func closed(w http.ResponseWriter, p Page) {
 		title, text, after = p.Title+" is starting", "This can take a few minutes the first time.", "5"
 	case Updating:
 		title, text, after = p.Title+" is being updated", "It is closed meanwhile, so that nothing you write gets lost.", "15"
+	case Moving:
+		title, text, after = p.Title+" is moving to another server", "It is closed meanwhile, so that nothing you write gets lost.", "15"
 	case Stopped:
 		title, text, after = p.Title+" is stopped", "The owner can start it again in the panel.", "60"
 	case Away:

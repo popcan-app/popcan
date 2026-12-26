@@ -36,9 +36,11 @@ const (
 	Starting State = "starting"
 	// Updating is a job at work on the app. Nobody gets in, so nothing is written that going back would lose.
 	Updating State = "updating"
-	Stopped  State = "stopped"
-	Failing  State = "failing"
-	Away     State = "away"
+	// Moving is the same while the app goes to another machine.
+	Moving  State = "moving"
+	Stopped State = "stopped"
+	Failing State = "failing"
+	Away    State = "away"
 )
 
 type Page struct {

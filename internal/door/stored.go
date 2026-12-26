@@ -185,11 +185,19 @@ func busy(j db.ServerJob) (State, bool) {
 	if j.Status != string(serverapps.JobRunning) {
 		return "", false
 	}
-	switch step, kind := serverapps.Step(j.Step), serverapps.JobKind(j.Kind); kind {
-	case serverapps.Change, serverapps.Update, serverapps.Downgrade, serverapps.Restore:
+	step, kind := serverapps.Step(j.Step), serverapps.JobKind(j.Kind)
+	between := func(first, last serverapps.Step) bool {
 		steps := serverapps.Steps[kind]
 		at := slices.Index(steps, step)
-		return Updating, at >= slices.Index(steps, serverapps.StepStop) && at <= slices.Index(steps, serverapps.StepSwitch)
+		return at >= slices.Index(steps, first) && at <= slices.Index(steps, last)
+	}
+	switch kind {
+	case serverapps.Change, serverapps.Update, serverapps.Downgrade, serverapps.Restore:
+		return Updating, between(serverapps.StepStop, serverapps.StepSwitch)
+	case serverapps.Move:
+		return Moving, between(serverapps.StepStop, serverapps.StepConfirm)
+	case serverapps.Reclaim:
+		return Moving, between(serverapps.StepCheck, serverapps.StepSwitch)
 	case serverapps.Install:
 		return Starting, step != serverapps.StepSweep
 	case serverapps.Start, serverapps.Restart:
