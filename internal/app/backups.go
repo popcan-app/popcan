@@ -101,7 +101,7 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 		return err
 	}
 	own := svc.Own(backup.Options{
-		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Failed: failed, Finished: finished, About: a.aboutServer,
+		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Failed: failed, Finished: finished, About: a.aboutServer, Phone: a.machinesOn,
 	})
 	a.Surfaces.Own = own
 	own.SetWeekly(a.weeklyTry)

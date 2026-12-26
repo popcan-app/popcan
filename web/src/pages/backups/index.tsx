@@ -395,6 +395,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
       {asked?.kind === "add" || (asked?.kind === "change" && placeOf) ? (
         <PlaceForm
           of={placeOf}
+          phone={all?.phone}
           onSaved={() => {
             close()
             reload()

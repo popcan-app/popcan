@@ -1056,6 +1056,11 @@ export type BackupPhone = {
   size: number
 }
 
+export type BackupPhoneToo = {
+  /** Of the newest backup of the phone; absent while there is none */
+  bytes?: number
+}
+
 export type BackupPlace = {
   accessKey?: string
   address?: string
@@ -1122,6 +1127,8 @@ export type BackupPlaceInput = {
   name: string
   /** Empty keeps the old one while the address and the user stay */
   password?: string
+  /** The phone's backups go to the new place too. A place that is there already changes with backups-plan of the phone */
+  phone?: boolean
   port?: number
   region?: string
   /** Empty keeps the old one while the address and the access key stay */
@@ -1142,6 +1149,8 @@ export type BackupPlaces = {
   broken: boolean
   /** This server first */
   items: BackupPlace[]
+  /** There when a new place may get the phone's backups too, which the owner is asked */
+  phone?: BackupPhoneToo
   /** Places of the server this one was restored from, which may still write there. Nothing goes there until backups-places-accept */
   suggested: BackupPlace[]
 }

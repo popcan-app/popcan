@@ -66,7 +66,9 @@ type Options struct {
 	KeyBack  func(context.Context)
 	Failed   func(ctx context.Context, id, code string)
 	Finished func(ctx context.Context, id string)
-	Log      *slog.Logger
+	// Phone says whether the owner is asked about the phone's backups with each new place.
+	Phone func(ctx context.Context) bool
+	Log   *slog.Logger
 }
 
 // Popcan is Popcan's own backup. It shares the turn for work with the copies of the phone.

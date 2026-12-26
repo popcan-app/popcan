@@ -74,6 +74,7 @@ Each app has an area of its own, `app-<id>`, under the same key (`apps.go`). The
 
 They lie in an area of their own, `phone`, in the same places and under the same key (`phone.go`), and have a plan of their own without a time: service time makes the weekly one. `Phone` is what this package asks of the phone; `internal/app/bridge.go` is it.
 
+- **A new place is asked about the phone too** while `machines.enabled` is on: `Places` answers `phone` with the size of its newest backup, and `BackupPlaceInput.Phone` puts the place into the phone's plan. `PhoneOnlyHere` is for the warning of the doctor: there is another place and no whole backup of the phone in it.
 - **The way there.** Room is asked first, then the phone stops, restic reads its volume into the area here, and the phone starts. Everything else, the check and the copies to other places, happens afterwards. So the plan always names this server. An area here is needed because the phone is off only as long as the read takes.
 - Trigger `weekly` (`CreateWeekly`, due when the last one is six days old), `manual`, `before-update` (label `app:<package>`; a failed one fails the update) and `before-restore`. The plan counts only the weekly ones: `light` keeps the newest, `full` 4 weeks and 3 months. Those before an update or a restore go after 7 days, the others and pinned ones stay.
 - A copy, a look or a removal in a place elsewhere gives way to work on the phone when it needs that place and begins again afterwards.

@@ -2028,6 +2028,9 @@ export type MessageKey =
   | "backups.places.oneDisk"
   | "backups.places.passed"
   | "backups.places.password"
+  | "backups.places.phone"
+  | "backups.places.phoneHint"
+  | "backups.places.phoneSize"
   | "backups.places.port"
   | "backups.places.publicKey"
   | "backups.places.publicKeyHint"
@@ -7416,6 +7419,7 @@ export type MessageKey =
   | "settings.panel.doctor.memory"
   | "settings.panel.doctor.nftTproxy"
   | "settings.panel.doctor.phone"
+  | "settings.panel.doctor.phoneBackup"
   | "settings.panel.doctor.status.fail"
   | "settings.panel.doctor.status.ok"
   | "settings.panel.doctor.status.warn"
@@ -10998,6 +11002,7 @@ export interface MessageArgs {
   "backups.places.lost": { count: number }
   "backups.places.mended": { place: string | number }
   "backups.places.moreOf": { place: string | number }
+  "backups.places.phoneSize": { size: string | number }
   "backups.places.removeTitle": { place: string | number }
   "backups.places.waiting": { count: number }
   "backups.plan.on": { preset: string | number; time: string | number }

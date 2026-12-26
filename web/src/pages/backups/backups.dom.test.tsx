@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
 import type { ReactNode } from "react"
 import type { Trouble } from "./words"
+import { bytes } from "../../lib/format"
 import { backupPlace, backupsServer, NOW, ownBackup, type BackupState } from "../../testing/backups"
 import { taking } from "../../testing/main-move"
 import { copy, serverApp } from "../../testing/server-apps"
@@ -419,6 +420,32 @@ test("a host that does not answer is told in the dialog", async () => {
     await type(`[role=dialog] input[name=${name}]`, value)
   await click(await inDialog(t("backups.places.look")))
   await shows(t("backups.trouble.away"))
+})
+
+test("a new place gets the phone's backups too unless the owner says no", async () => {
+  const b = open({ phone: { bytes: 3_000_000_000 } })
+  for (const too of [true, false]) {
+    await click(await named(t("backups.places.add")))
+    await row(t("backups.places.disk"))
+    await type("[role=dialog] input[name=name]", "USB")
+    await type("[role=dialog] input[name=folder]", "usb")
+    await shows(t("backups.places.phoneSize", { size: bytes(3_000_000_000) }))
+    if (!too) await click((await dialog()).querySelector("[role=checkbox]")!)
+    const before = b.state.places.length
+    await click(await inDialog(t("common.action.add")))
+    await until(() => b.state.places.length === before + 1, "the place")
+    const input = { kind: "disk", name: "USB", folder: "usb" }
+    expect(await sent("POST", "/backups-places")).toEqual(too ? { ...input, phone: true } : input)
+    await until(() => !document.querySelector("[role=dialog]"), "the page")
+  }
+})
+
+test("a place that is there is not asked about the phone", async () => {
+  open({ ...twoPlaces(), phone: { bytes: 3_000_000_000 } })
+  await row("Hallway")
+  await click(await inDialog(t("backups.places.change")))
+  await shows(t("backups.places.secretKept"))
+  await gone(t("backups.places.phone"))
 })
 
 async function typeS3(address: string) {

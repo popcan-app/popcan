@@ -2,6 +2,7 @@ import type {
   BackupHost,
   BackupKeyFacts,
   BackupMove,
+  BackupPhoneToo,
   BackupPlace,
   BackupPlaceInput,
   BackupPlaceTest,
@@ -59,6 +60,7 @@ export interface BackupState {
   places: BackupPlace[]
   placesBroken: boolean
   suggested: BackupPlace[]
+  phone?: BackupPhoneToo
   move: BackupMove
   plan: BackupPlan
   key: BackupKeyFacts
@@ -232,7 +234,12 @@ export function backupsServer(over: Partial<BackupState> = {}) {
       state.places = state.places.map((p) => ({ ...p, used: rest.places.includes(p.id) }))
       return state.plan
     },
-    "GET /backups-places": () => ({ items: state.places, broken: state.placesBroken, suggested: state.suggested }),
+    "GET /backups-places": () => ({
+      items: state.places,
+      broken: state.placesBroken,
+      suggested: state.suggested,
+      ...(state.phone ? { phone: state.phone } : {}),
+    }),
     "POST /backups-places-look": () => state.host,
     "POST /backups-places": (body) => save(undefined, body as BackupPlaceInput),
     "PUT /backups-places/*": (body, a) => save(last(a.path), body as BackupPlaceInput),

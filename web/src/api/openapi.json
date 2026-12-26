@@ -3893,6 +3893,17 @@
         ],
         "type": "object"
       },
+      "BackupPhoneToo": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "Of the newest backup of the phone; absent while there is none",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "BackupPlace": {
         "additionalProperties": false,
         "properties": {
@@ -4115,6 +4126,10 @@
             "maxLength": 1024,
             "type": "string"
           },
+          "phone": {
+            "description": "The phone's backups go to the new place too. A place that is there already changes with backups-plan of the phone",
+            "type": "boolean"
+          },
           "port": {
             "format": "int64",
             "maximum": 65535,
@@ -4206,6 +4221,10 @@
               "$ref": "#/components/schemas/BackupPlace"
             },
             "type": "array"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/BackupPhoneToo",
+            "description": "There when a new place may get the phone's backups too, which the owner is asked"
           },
           "suggested": {
             "description": "Places of the server this one was restored from, which may still write there. Nothing goes there until backups-places-accept",

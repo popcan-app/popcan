@@ -327,7 +327,13 @@ type BackupPlaces struct {
 	Items  []BackupPlace `json:"items" doc:"This server first"`
 	Broken bool          `json:"broken" doc:"The list cannot be read; only this server is used and nothing can be changed"`
 	// Suggested are not used before the owner says so.
-	Suggested []BackupPlace `json:"suggested" doc:"Places of the server this one was restored from, which may still write there. Nothing goes there until backups-places-accept"`
+	Suggested []BackupPlace   `json:"suggested" doc:"Places of the server this one was restored from, which may still write there. Nothing goes there until backups-places-accept"`
+	Phone     *BackupPhoneToo `json:"phone,omitempty" doc:"There when a new place may get the phone's backups too, which the owner is asked"`
+}
+
+// BackupPhoneToo is what a new place gets when the phone's backups go there too.
+type BackupPhoneToo struct {
+	Bytes int64 `json:"bytes,omitempty" doc:"Of the newest backup of the phone; absent while there is none"`
 }
 
 type BackupPlaceInput struct {
@@ -345,6 +351,7 @@ type BackupPlaceInput struct {
 	Bucket    string `json:"bucket,omitempty" maxLength:"64"`
 	AccessKey string `json:"accessKey,omitempty" maxLength:"256"`
 	Secret    string `json:"secret,omitempty" maxLength:"1024" doc:"Empty keeps the old one while the address and the access key stay"`
+	Phone     bool   `json:"phone,omitempty" doc:"The phone's backups go to the new place too. A place that is there already changes with backups-plan of the phone"`
 }
 
 // BackupPlaceTest is the answer of whatever tries a place: Place when it passed, else Step and Error.

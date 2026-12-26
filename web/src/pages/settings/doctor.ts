@@ -7,6 +7,7 @@ const doctorKeys: Readonly<Record<string, MessageKey>> = {
   docker: "settings.panel.doctor.docker",
   memory: "settings.panel.doctor.memory",
   phone: "settings.panel.doctor.phone",
+  "phone-backup": "settings.panel.doctor.phoneBackup",
   "nft-tproxy": "settings.panel.doctor.nftTproxy",
 }
 

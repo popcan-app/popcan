@@ -25,6 +25,12 @@ func (p *Popcan) Places(ctx context.Context) (BackupPlaces, error) {
 	for _, pl := range p.book.Suggested() {
 		out.Suggested = append(out.Suggested, p.showPlace(pl, plan, nil))
 	}
+	if p.o.Phone != nil && p.o.Phone(ctx) && p.hasPhone(ctx) {
+		out.Phone = &BackupPhoneToo{}
+		if last, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPhone, Limit: 1}); err == nil && len(last) == 1 {
+			out.Phone.Bytes = last[0].Size
+		}
+	}
 	_, lerr := p.book.Export()
 	out.Broken = errors.Is(lerr, places.ErrFile)
 	for _, pl := range p.book.List() {
@@ -176,6 +182,11 @@ func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) 
 		return answerOf(err)
 	}
 	p.step("place kept")
+	if in.Phone && id == "" {
+		if err := p.usePlace(ctx, ThingPhone, pl.ID); err != nil {
+			return BackupPlaceTest{}, err
+		}
+	}
 	return p.took(ctx, pl, got, id == "")
 }
 
@@ -243,6 +254,23 @@ func (p *Popcan) usePlace(ctx context.Context, thing, id string) error {
 	}
 	plan.Places = append(plan.Places, id)
 	return p.putPlan(ctx, thing, plan)
+}
+
+// PhoneOnlyHere says that every whole backup of the phone lies on this server alone although there is another place.
+func (p *Popcan) PhoneOnlyHere(ctx context.Context) (bool, error) {
+	if len(p.book.List()) < 2 {
+		return false, nil
+	}
+	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPhone, Limit: maxRows})
+	if err != nil || len(rows) == 0 {
+		return false, err
+	}
+	ids := make([]string, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	spots, err := p.q.BackupSpotsOf(ctx, ids)
+	return err == nil && !slices.ContainsFunc(spots, func(s db.BackupSpotsOfRow) bool { return s.State == spotDone && s.Place != places.Here }), err
 }
 
 func (p *Popcan) TestPlace(ctx context.Context, id string) (BackupPlaceTest, error) {

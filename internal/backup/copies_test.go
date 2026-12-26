@@ -193,6 +193,48 @@ func TestThePhoneIsReadOnceAndCopiedFromHere(t *testing.T) {
 	}
 }
 
+func TestANewPlaceGetsThePhoneWhenTheOwnerSaysSo(t *testing.T) {
+	t.Parallel()
+	r, _ := phoned(t)
+	only := func(want bool) {
+		t.Helper()
+		if got, err := r.PhoneOnlyHere(t.Context()); err != nil || got != want {
+			t.Fatalf("only here: %t %v", got, err)
+		}
+	}
+	if all, err := r.Places(t.Context()); err != nil || all.Phone != nil {
+		t.Fatalf("asked while nobody wants that: %+v %v", all.Phone, err)
+	}
+	r.o.Phone = func(context.Context) bool { return true }
+	if all, err := r.Places(t.Context()); err != nil || all.Phone != nil {
+		t.Fatalf("asked without a phone: %+v %v", all.Phone, err)
+	}
+	it := r.phoneMade(r.beforeUpdate)
+	if all, err := r.Places(t.Context()); err != nil || all.Phone == nil || all.Phone.Bytes != it.Size || it.Size == 0 {
+		t.Fatalf("the size: %+v %v, not %d", all.Phone, err, it.Size)
+	}
+	only(false)
+	r.disk("without")
+	r.pumped()
+	only(true)
+	if err := os.MkdirAll(filepath.Join(r.disks, "with"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	x, err := r.SavePlace(t.Context(), "", BackupPlaceInput{Kind: "disk", Name: "with", Folder: "with", Phone: true})
+	if err != nil || x.Place == nil {
+		t.Fatalf("%+v %v", x, err)
+	}
+	plan, err := r.PhonePlan(t.Context())
+	if err != nil || !slices.Equal(plan.Places, []string{places.Here, x.Place.ID}) {
+		t.Fatal(plan.Places, err)
+	}
+	r.pumped()
+	if r.state(it.ID, x.Place.ID) != spotDone {
+		t.Fatalf("%+v", r.phones()[it.ID])
+	}
+	only(false)
+}
+
 type farHandset struct {
 	*handset
 	full error

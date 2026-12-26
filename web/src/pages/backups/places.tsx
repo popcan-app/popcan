@@ -2,6 +2,7 @@ import {
   AlertDialog,
   AlertDialogContent,
   Callout,
+  Checkbox,
   Field,
   Input,
   Progress,
@@ -16,6 +17,7 @@ import {
   backupsPlacesRemove,
   backupsPlacesTest,
   type BackupHost,
+  type BackupPhoneToo,
   type BackupPlace,
   type BackupPlaceInput,
   type BackupPlaces,
@@ -316,7 +318,20 @@ export function inputOf(kind: Kind, v: Values, byKey: boolean, hostKey: string |
   }
 }
 
-export function PlaceForm({ of, onSaved, onClose }: { of?: BackupPlace; onSaved: () => void; onClose: () => void }) {
+export function PlaceForm({
+  of,
+  phone,
+  onSaved,
+  onClose,
+}: {
+  of?: BackupPlace
+  /** The phone's backups may go to a new place too. */
+  phone?: BackupPhoneToo
+  onSaved: () => void
+  onClose: () => void
+}) {
+  const [withPhone, setWithPhone] = useState(true)
+  const asks = of ? undefined : phone
   const [kind, setKind] = useState<Kind | undefined>(of && of.kind !== "here" ? of.kind : undefined)
   const [v, setV] = useState(() => valuesOf(of))
   const [byKey, setByKey] = useState(of?.byKey ?? false)
@@ -382,7 +397,7 @@ export function PlaceForm({ of, onSaved, onClose }: { of?: BackupPlace; onSaved:
   const save = (accepted: string | undefined) =>
     run("test", async () => {
       setHostKey(accepted)
-      const input = inputOf(kind, v, byKey, accepted)
+      const input = { ...inputOf(kind, v, byKey, accepted), ...(asks && withPhone ? { phone: true } : {}) }
       const test = await (of ? backupsPlacesChange({ id: of.id }, input) : backupsPlacesAdd(input))
       if (test.place) {
         onSaved()
@@ -491,6 +506,17 @@ export function PlaceForm({ of, onSaved, onClose }: { of?: BackupPlace; onSaved:
         </Field>
       ) : null}
       {byKey && publicKey ? <PublicKey line={publicKey} /> : null}
+      {asks ? (
+        <Field
+          layout="choice"
+          label={t("backups.places.phone")}
+          description={
+            asks.bytes ? t("backups.places.phoneSize", { size: bytes(asks.bytes) }) : t("backups.places.phoneHint")
+          }
+        >
+          <Checkbox checked={withPhone} onCheckedChange={(on) => setWithPhone(on === true)} />
+        </Field>
+      ) : null}
       {busy === "test" ? <Testing /> : null}
     </Dlg>
   )

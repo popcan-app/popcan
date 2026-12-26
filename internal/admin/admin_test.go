@@ -137,7 +137,7 @@ func TestDoctor(t *testing.T) {
 		t.Fatal("nil probe")
 	}
 	why := doctor.Result{ID: "phone", Status: doctor.Fail, Detail: "the phone does not start"}
-	svc.phone = func(context.Context) doctor.Result { return why }
+	svc.phones = []func(context.Context) doctor.Result{nil, func(context.Context) doctor.Result { return why }}
 	if got := svc.Doctor(t.Context()); len(got) != 1 || got[0] != (AdminCheck{ID: "phone", Status: "fail", Detail: why.Detail}) {
 		t.Fatalf("%+v", got)
 	}

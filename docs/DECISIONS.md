@@ -4995,3 +4995,17 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **A move whose part is turned off stops**, and holds up no app or phone meanwhile.
 - **The address of a target without a name is the one this server sees it at**, with the usual port. Another port there is not known.
 - **Not verified**: two real servers, the tunnel during the wait, and a lost server that shares its name with the new one: it is not told at that name, and learns of the new one only from the other servers.
+
+## 429. What the trial of moving the main server changed (2026-12-26, amends 401, 421, 424, 425, 426)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `machines.enabled` is off.
+
+- **A new place for backups is asked about the phone, with yes chosen before.** Without that a lost server takes the phone along although its Popcan was saved elsewhere. The doctor warns while the phone has backups only on this server and there is another place.
+- **After the owner's answer the phone comes at once and is started.** Until then nobody knows its place, and such a refusal no longer costs a rest of five minutes.
+- **A server that was off starts its apps only once it knows that it was not removed**: the main server called, or its address answered something else than a removal, or a minute passed in which nobody answered. Rejected: to wait for good, because a main server that is down would keep every app off.
+- **The copy of Popcan uses 16 connections**, as that of an app does, and large files go in pieces.
+- **The address of the new panel is tried before the copy**, right after root gave the new server its ports.
+- **The old server takes the role back by itself after 10 minutes only with a proof.** Nobody but it can make the new term, and it writes down on its disk that it asks before the first order to begin leaves. Without that mark nobody has begun or ever will. With an answer, the promise of `main.drop` is the proof. After an order without an answer there is none: the order or its answer may be the thing that was lost, and a new server that began and then died looks the same. Two main servers are worse than a wait, so the owner is asked there.
+- **Old data of a main server goes with its removal, and that of the one before the last after the next good backup.** A copy of a move that was undone goes when its server is back. What no row here explains stays, and so does everything after a loss, since it may be the only copy.
+- **A server that was replaced joins with `popcan-join` after a question.** Its data moves to `replaced/` and is never deleted by Popcan. Rejected: a second command, and to delete the data, because the backup may be older than it.
+- **Not verified**: two real servers, a line with a long delay, a terminal that answers the question.
