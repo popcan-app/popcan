@@ -57,10 +57,15 @@ func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 		_, err4 := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(Stopped), Now: now, ID: a.App})
 		return errors.Join(err, err2, err3, err4, q.ServerAppPlacementRaise(ctx, db.ServerAppPlacementRaiseParams{App: a.App, Placement: a.Placement}))
 	})
-	if err == nil {
-		m.kick()
+	if err != nil {
+		return err
 	}
-	return err
+	m.kick()
+	select {
+	case m.asked <- struct{}{}:
+	default:
+	}
+	return nil
 }
 
 func adoptPlan(ctx context.Context, q *db.Queries, p spec.Plan, now int64) error {

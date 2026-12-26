@@ -224,6 +224,8 @@ type rig struct {
 	decided []string
 	// restarts are the machines whose engine was restarted.
 	restarts []string
+	// held is an app nobody decided about after a restore.
+	held bool
 
 	m    *serverapps.Manager
 	stop func()
@@ -300,7 +302,8 @@ func (r *rig) server() {
 			defer r.mu.Unlock()
 			r.decided = append(r.decided, app)
 		},
-		Now: r.clock, Log: store.NopLogger(), Tags: r.tags, Shelf: r.shelf,
+		Held: func(context.Context, string) bool { return r.held },
+		Now:  r.clock, Log: store.NopLogger(), Tags: r.tags, Shelf: r.shelf,
 		Address: func(context.Context, string) string {
 			r.mu.Lock()
 			defer r.mu.Unlock()

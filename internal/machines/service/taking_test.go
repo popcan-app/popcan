@@ -508,6 +508,33 @@ func TestAPowerCutBetweenTheWordAndTheTermAsksAgain(t *testing.T) {
 	}
 }
 
+func TestAMachineThatFollowsAThirdServerMakesThisOneAskAgain(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	q := begin(t, n, otherAt, p.backup(), clock)
+	if _, err := q.TakeOver(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	next := q.me().key.Prove(q.me().term.Number+5, q.me().id)
+	q.believe(ctx, q.farFor(m.id), next)
+	if !q.asking() || q.newer.Load() || q.me().term != (wire.Term{}) {
+		t.Fatal("it goes on, or it gave up at once")
+	}
+	if _, err := q.TakeOver(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.change(func(t *taking) { t.Compared[m.id], t.Obeys[m.id] = []finding{}, true }); err != nil {
+		t.Fatal(err)
+	}
+	q.believe(ctx, q.farFor(m.id), q.me().key.Prove(q.me().term.Number+5, q.me().id))
+	if r, err := role.Read(q.o.Dir); err != nil || r.State != role.Replaced || !q.newer.Load() {
+		t.Errorf("one that obeyed names a newer server: %+v %v", r, err)
+	}
+}
+
 func TestGoingOnWithoutTheOthers(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

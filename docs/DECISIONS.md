@@ -4940,3 +4940,17 @@ These details were decided by the agent and may be revisited.
 - **The apps on the old server go on.** Popcan calls that machine by a name now, and the list of its apps gets that name before the first order; without this it would take them for those of another Popcan and turn them off.
 - **While Popcan moves, no app, phone or machine is changed.** Whoever tries hears `main-moves`.
 - **Copies on the disk of the old server are not deleted with its old data.** They are the owner's, and Popcan cannot know whether there are others.
+
+## 425. A server made from a backup asks before it orders (2026-12-26, amends 389, 421, 423)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `machines.enabled` is off.
+
+- **Other servers in the rows and no term of its own mean a restore.** The server then only asks, and its owner has to say that the lost one is off. Before, it took over by itself at its first start, which a backup tried out in a second place did too.
+- **The proof is the main key from the backup's Stash.** The helpers need nothing new, and a backup without its key opens no tunnel. No code and no question on each helper: the owner of the key could answer them anyway.
+- **A helper that does not find the new address gets it by hand**, with `popcan-address` as root there. The address alone gives nobody any right.
+- **Nothing is ordered of a helper before it said, after the owner's word, what it has.** The backup says that nothing runs, so orders that come first would turn off what does.
+- **What the backup does not know waits for the owner and goes on meanwhile.** Taken, its rows follow the helper, and its plan is asked there. Left, it is turned off and stays. Popcan deletes neither. Rejected: to take all by itself, because an app removed since the backup would come back unasked, and because two copies of one app may be found.
+- **While a server of the backup has not come, its phone is not made anew and its lost apps are not brought back by themselves**, since that server may have them. The owner's answer or "remove as lost" ends the wait.
+- **The lost server is told at its old address for 30 days**, and must answer with a proof. A server that a stranger runs at that address by then learns only that Popcan moved, and the new address.
+- **A server that was replaced turns off its phone and its apps and stays off.** Their data stays. "On" is not remembered: only the owner makes it a main server again, by hand.
+- **Not verified**: two real servers, a real power cut, a phone made after the backup (its row may have another token), the tunnel of Cloudflare, where the lost server may still take a share of the visitors.

@@ -41,6 +41,8 @@ const (
 	tellLostFor   = 30 * 24 * time.Hour
 	tellLostEvery = 10 * time.Minute
 	tellLostWait  = 20 * time.Second
+
+	maxNewer = 4 << 10
 )
 
 // Adoption is what a machine has of an app, for the rows of server apps.
@@ -299,6 +301,7 @@ func (s *Service) change(f func(t *taking)) error {
 	if t == nil {
 		return machines.ErrTaking
 	}
+	t = t.clone()
 	f(t)
 	if err := s.write(t); err != nil {
 		return err
@@ -309,10 +312,11 @@ func (s *Service) change(f func(t *taking)) error {
 	return nil
 }
 
+// took is never changed by whoever gets it: a change is made on a clone.
 func (s *Service) took() (t *taking, asks bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.taking.clone(), s.asks
+	return s.taking, s.asks
 }
 
 func (s *Service) asking() bool {
@@ -399,6 +403,7 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 	if _, err := s.up(ctx); err != nil {
 		return out, err
 	}
+	t = t.clone()
 	me := s.me()
 	out.State, out.Machine, out.BackupAt = "takes", me.id, t.BackupAt
 	switch {
@@ -526,6 +531,7 @@ func (s *Service) takeTerm(ctx context.Context, left bool) error {
 		f.mu.Unlock()
 	}
 	now := s.o.Now()
+	t = t.clone()
 	t.Since, t.Left, t.Compared, t.Obeys = now.Unix(), left, map[string][]finding{}, map[string]bool{}
 	if err := s.write(t); err != nil {
 		return err
@@ -657,6 +663,11 @@ func (s *Service) keepKnown(ctx context.Context, list []finding) error {
 	apps := false
 	for _, f := range list {
 		apps = apps || f.Kind == kindApp
+		if f.Fate == fateKnown && f.Kind == kindPhone {
+			if err := s.phoneIsThere(ctx); err != nil {
+				return err
+			}
+		}
 		if f.Fate != fateKnown || !f.Runs {
 			continue
 		}
@@ -671,9 +682,11 @@ func (s *Service) keepKnown(ctx context.Context, list []finding) error {
 		}
 	}
 	if apps && !s.o.AppsOn(ctx) && s.o.AppsTurnOn != nil {
-		return s.o.AppsTurnOn(ctx)
+		if err := s.o.AppsTurnOn(ctx); err != nil {
+			return err
+		}
 	}
-	return nil
+	return s.o.Store.Flush()
 }
 
 func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, take bool) (machines.MainTaking, error) {
@@ -759,7 +772,7 @@ func sayNewer(ctx context.Context, client *http.Client, key wire.PrivateKey, to 
 	}
 	defer func() { _ = res.Body.Close() }()
 	var h wire.HeardNewer
-	if res.StatusCode != http.StatusOK || wire.Decode(res.Body, wire.MaxMessage, &h) != nil || !key.WasHeard(n, h) {
+	if res.StatusCode != http.StatusOK || wire.Decode(res.Body, maxNewer, &h) != nil || !key.WasHeard(n, h) {
 		return wire.ErrMessage
 	}
 	return nil
@@ -837,6 +850,11 @@ func (s *Service) answerPhone(ctx context.Context, t *taking, machine string, f 
 			return err
 		}
 	}
+	if here {
+		if err := s.phoneIsThere(ctx); err != nil {
+			return err
+		}
+	}
 	err := s.o.Store.Tx(ctx, func(q *db.Queries) error {
 		if err := s.forgetSide(ctx, q, phoneThing, machine); err != nil {
 			return err
@@ -865,6 +883,14 @@ func (s *Service) answerPhone(ctx context.Context, t *taking, machine string, f 
 		return err
 	}
 	return s.readPlace(ctx)
+}
+
+// phoneIsThere ends the wait for the phone of the backup, which would be put over the one that lives.
+func (s *Service) phoneIsThere(ctx context.Context) error {
+	if s.o.Missing == nil {
+		return nil
+	}
+	return s.o.Missing(ctx, kindPhone, s.o.Phone, false)
 }
 
 func (s *Service) offAt(ctx context.Context, machine string, placement int64) error {
@@ -911,10 +937,11 @@ func (s *Service) answerApp(ctx context.Context, t *taking, machine string, f fi
 			return appsWord(err)
 		}
 	}
-	return s.o.Store.Tx(ctx, func(q *db.Queries) error {
+	err := s.o.Store.Tx(ctx, func(q *db.Queries) error {
 		return errors.Join(s.forgetSide(ctx, q, appThing+f.ID, machine),
 			q.ServerAppPlacementRaise(ctx, db.ServerAppPlacementRaiseParams{App: f.ID, Placement: t.highest(kindApp, f.ID)}))
 	})
+	return errors.Join(err, s.o.Store.Flush())
 }
 
 func appsWord(err error) error {
@@ -973,7 +1000,7 @@ func (s *Service) giveUp(t wire.Term, panel string) error {
 func (s *Service) ServeNewer(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var n wire.Newer
-	if r.Method != http.MethodPost || !s.o.On(ctx) || s.asking() || wire.Decode(r.Body, wire.MaxMessage, &n) != nil {
+	if r.Method != http.MethodPost || !s.o.On(ctx) || s.asking() || wire.Decode(r.Body, maxNewer, &n) != nil {
 		http.NotFound(w, r)
 		return
 	}

@@ -266,7 +266,8 @@ func TestARestoreLeavesTheServersAndThePlaceOfThePhone(t *testing.T) {
 	}
 	exec(st,
 		"INSERT INTO machines (id, name, public_key, address, joined_at) VALUES ('m_gone', 'Gone', 'k3', '10.77.0.9', 1)",
-		"INSERT INTO phone_fills (machine, entry, target, asked_at) VALUES ('m_gone', 'e', 'x', 1)")
+		"INSERT INTO phone_fills (machine, entry, target, asked_at) VALUES ('m_gone', 'e', 'x', 1)",
+		"INSERT INTO machine_main (id, way, was, name, since) VALUES (1, 'move', 'm_gone', 'Gone', 1)")
 	it, err := own.CreateNow(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -278,6 +279,7 @@ func TestARestoreLeavesTheServersAndThePlaceOfThePhone(t *testing.T) {
 		"INSERT INTO machines (id, name, public_key, address, joined_at) VALUES ('m_main', 'Home', 'k1', '10.77.0.1', 1), ('m_far', 'Attic', 'k2', '10.77.0.2', 2)",
 		"INSERT INTO machine_self (id, machine, key_secret) VALUES (1, 'm_main', 's1')",
 		"INSERT INTO settings (key, value, updated_at) VALUES ('machines.enabled', 'true', 1)",
+		"UPDATE machine_main SET way = 'loss', was = 'm_main', name = 'Home', since = 5, backup_at = 4, addresses = '[\"a\"]', told_at = 9",
 		"UPDATE devices SET machine = 'm_far', placement = 7, data_id = 'data7'")
 	if _, err := ApplyPending(data); err != nil {
 		t.Fatal(err)
@@ -289,6 +291,9 @@ func TestARestoreLeavesTheServersAndThePlaceOfThePhone(t *testing.T) {
 	}
 	if self, err := now.Q.MachineSelf(ctx); err != nil || self.Machine != "m_main" {
 		t.Fatalf("%+v %v", self, err)
+	}
+	if m, err := now.Q.MachineMain(ctx); err != nil || m != (db.MachineMain{ID: 1, Way: "loss", Was: "m_main", Name: "Home", Since: 5, BackupAt: 4, Addresses: `["a"]`, ToldAt: 9}) {
+		t.Fatalf("%+v %v", m, err)
 	}
 	if on, err := now.Q.GetSetting(ctx, "machines.enabled"); err != nil || on != "true" {
 		t.Fatal(on, err)

@@ -134,7 +134,12 @@ func (p *Popcan) arrived() {
 }
 
 // PhoneLeft is the owner's word that the phone of the other server does not come back. Its backup stays.
-func (p *Popcan) PhoneLeft() error { return p.unorder() }
+func (p *Popcan) PhoneLeft() error {
+	if _, err := os.Stat(p.at(dirBackups, noteArriving)); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return p.unorder()
+}
 
 func (p *Popcan) unorder() error {
 	return errors.Join(os.RemoveAll(p.at(dirBackups, noteArriving)), p.s.sync(p.at(dirBackups)))

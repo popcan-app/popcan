@@ -23,14 +23,14 @@ The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting
 - What a move of the phone left on a machine does not keep it: `Remove` deletes it. A phone on it that nobody here knows of does.
 - `Remove` is `ErrUsed` while a `Use` of the kind phone or app is there, unless the machine is lost.
 
-- The term is a file beside the database and in no backup: a restored copy elsewhere makes a higher one and is the main machine from then on. The old one hears of it from the machines, believes it only with a proof by the main key, tells the owner once and orders nothing more by itself.
+- The term is a file beside the database and in no backup: a restored copy elsewhere has none and only asks, until its owner says that it takes over. Then it makes a higher one. The old one hears of it from the machines or at its own address, believes it only with a proof by the main key, writes down that it was replaced and ends.
 - `Fit` is what speaks against the phone on a machine.
 - A machine is away after 30 seconds. The owner is told once after 10 minutes, and once when it is back.
 - The machines follow the version of this one by themselves, one at a time. A server whose image was built here has no digest to name, so it updates nobody.
 
 ## The main machine
 
-- `MainMover` (`main-move*`, `internal/machines/handover`) moves Popcan itself while both servers run; `MainTaker` (`main-taking*`, `internal/machines/service/taking.go`) takes over the machines of a lost server after a restore. Neither begins without the owner. `MainTaker` is **not built yet** and answers `not-built`. While Popcan moves nothing else begins (`MainBusy`).
+- `MainMover` (`main-move*`, `internal/machines/handover`) moves Popcan itself while both servers run; `MainTaker` (`main-taking*`, `internal/machines/service/taking.go`) takes over the machines of a lost server after a restore. Neither begins without the owner. While Popcan moves nothing else begins (`MainBusy`).
 - Which machine is the main one is a file on each of them ([role](role/README.md)). `main-aside` says it to anybody, also on a server that stands still.
 - `ErrMainMoves` is for whatever would begin while Popcan moves, `ErrTaking` for what needs the machines before the owner took them over.
 

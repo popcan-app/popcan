@@ -14,7 +14,6 @@ The machines of one Popcan on the main one (MOD-1): `machines.Service` for the p
 - `ServeRemoved` answers a machine whose row says `removed` and that proves its key, at any time later and also when its address has a new machine. Whoever else asks gets 404, as for a path that is not there.
 - Another main machine is believed only with a proof by the main key (`wire.Term`).
 - The main key is in Stash and once more in `main.key` in `Options.Dir` (0600), beside the database and in no backup. A restore that brings a Stash without the key gets it from there, so no machine stays bound to a lost one. The copy counts only when it fits the public key of `machine_self`.
-- Another server that took over is told to the owner once, also across restarts.
 - `Remove` asks the machine whether a phone is there, whatever this server knows, and then answers `ErrUsed`.
 - `Carrier` brings both sides of a copy up, each folder by itself, and takes the connections other machines lend at port 7430, which is open only for a machine of a job. A side that is not reached is started again. `LineSpeed` is what was measured last.
 - While the phone moves, its place stays: `DeletePhone`, `PlacePhone` and `Remove` of a machine of that move answer `ErrMoving`.
@@ -26,7 +25,17 @@ The machines of one Popcan on the main one (MOD-1): `machines.Service` for the p
 
 ## The main machine
 
-`main.go` is the `handover.Ground`: orders for the machine that takes the place, a term for it, and port 7440, open for that machine alone until the door is closed. `MainNews` tells the other machines where the next main machine will be, beside where this one is, so that they find it by themselves. `taking.go` is the `machines.MainTaker` and `ServeNewer`; both are not built yet.
+`main.go` is the `handover.Ground`: orders for the machine that takes the place, a term for it, and port 7440, open for that machine alone until the door is closed. `MainNews` tells the other machines where the next main machine will be, beside where this one is, so that they find it by themselves.
+
+`taking.go` is the `machines.MainTaker` and `ServeNewer`. Its state is `taking.json` beside the term, in no backup.
+
+- Rows of other machines without a `term.json` mean a restore: the server `asks`. Its term is zero, and `remote` gives no order without one. Without the main key the tunnel does not open at all.
+- `TakeOver` writes the state, then the term, then the row `machine_main`. A power cut between any two begins again at the question or goes on.
+- A machine of the backup gets its first order only after `compare` looked at what it says it holds, asked anew after the owner's word. What runs there as the backup has it is written into the rows as wanted before that, or the first orders would turn it off.
+- `Held` is true for a phone or an app while nobody knows which one is it: an answer is missing, or a machine that did not come yet may have it. A held phone is `wire.ErrAway`, for `Place`; no job begins for a held app, and no old side of it is deleted.
+- What is taken gets the placement the machine has, and the counters go above the highest one heard. What is left is stopped there and never deleted by itself.
+- A machine that never obeyed this server and names a higher term with a proof brings it back to the question. One that did obey means that another server took over: `giveUp` writes `replaced` into the role file, tells the owner and calls `Options.Replaced`, which ends the server.
+- The lost server is told at its old address every 10 minutes for 30 days. Only a sealed answer counts as heard.
 
 ## Apps
 
