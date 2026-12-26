@@ -168,7 +168,9 @@ func (p *Popcan) EnsureKey(ctx context.Context) error {
 	}
 	if _, err := p.keys.read(); err != nil {
 		p.tell(ctx, Notice{Why: TroubleKey})
+		return nil
 	}
+	p.keyBack(ctx)
 	return nil
 }
 
