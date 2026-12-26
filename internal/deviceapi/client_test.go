@@ -3,13 +3,20 @@ package deviceapi_test
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
@@ -396,5 +403,97 @@ func TestACallThatIsTooLateLeavesTheConnectionOpen(t *testing.T) {
 	}
 	if err := c.Call(t.Context(), "ui.tree", nil, nil); err != nil {
 		t.Fatal("the next call pays for the late one:", err)
+	}
+}
+
+// overWebSocket is the way to a real phone, where a deadline that passes during a write ends the whole connection.
+func overWebSocket(t *testing.T, script func(ctx context.Context, c net.Conn)) net.Conn {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = ws.CloseNow() }()
+		script(r.Context(), websocket.NetConn(r.Context(), ws, websocket.MessageBinary))
+	}))
+	t.Cleanup(srv.Close)
+	ws, res, err := websocket.Dial(t.Context(), srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Body != nil {
+		_ = res.Body.Close()
+	}
+	t.Cleanup(func() { _ = ws.CloseNow() })
+	return websocket.NetConn(context.WithoutCancel(t.Context()), ws, websocket.MessageBinary)
+}
+
+func TestShortCallsDoNotCutTheTunnel(t *testing.T) {
+	t.Parallel()
+	conn := overWebSocket(t, func(_ context.Context, c net.Conn) {
+		_, _ = io.WriteString(c, hello)
+		r := bufio.NewReaderSize(c, 1<<20)
+		for {
+			line, err := r.ReadBytes('\n')
+			if err != nil {
+				return
+			}
+			var m struct{ ID uint64 }
+			if json.Unmarshal(line, &m) != nil {
+				t.Errorf("half a line: %d bytes", len(line))
+				return
+			}
+			_, _ = fmt.Fprintf(c, `{"id":%d,"ok":true,"result":{}}`+"\n", m.ID)
+		}
+	})
+	c, err := deviceapi.New(t.Context(), conn, deviceapi.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	big := map[string]string{"text": strings.Repeat("x", 200<<10)}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			for j := range 40 {
+				ctx, cancel := context.WithTimeout(t.Context(), time.Duration((i*40+j)%25)*50*time.Microsecond)
+				if err := c.Call(ctx, "ui.tree", big, nil); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+					t.Error(err)
+				}
+				cancel()
+			}
+		})
+	}
+	wg.Wait()
+	if err := c.Call(t.Context(), "ui.tree", nil, nil); err != nil {
+		t.Fatal("the calls that gave up cut the connection:", err)
+	}
+}
+
+func TestAPhoneThatTakesNothingLosesTheConnection(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	defer close(release)
+	conn := scripted(t, func(_ *bufio.Reader, w io.Writer) {
+		_, _ = io.WriteString(w, hello)
+		<-release
+	})
+	c, err := deviceapi.New(t.Context(), conn, deviceapi.Options{SendWithin: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	for range 2 {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+		if err := c.Call(ctx, "ui.tree", nil, nil); !errors.Is(err, context.DeadlineExceeded) {
+			t.Error(err)
+		}
+		cancel()
+	}
+	select {
+	case <-c.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("a phone that takes nothing is kept")
 	}
 }

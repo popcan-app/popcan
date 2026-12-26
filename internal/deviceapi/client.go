@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -39,6 +38,8 @@ type Options struct {
 	MaxLine      int
 	EventBuffer  int
 	HelloTimeout time.Duration
+	// SendWithin is how long the phone may take to accept one line, 30 seconds when it is 0.
+	SendWithin time.Duration
 }
 
 type reply struct {
@@ -60,7 +61,7 @@ type link struct {
 	dropped atomic.Uint64
 	next    atomic.Uint64
 
-	wmu sync.Mutex
+	turn chan struct{}
 
 	mu      sync.Mutex
 	pending map[uint64]chan reply
@@ -82,7 +83,10 @@ func New(ctx context.Context, rwc io.ReadWriteCloser, opt Options) (*Client, err
 	if opt.HelloTimeout <= 0 {
 		opt.HelloTimeout = 15 * time.Second
 	}
-	c := &Client{link: &link{rwc: rwc, opt: opt, events: make(chan Event, opt.EventBuffer), pending: map[uint64]chan reply{}, done: make(chan struct{})}}
+	if opt.SendWithin <= 0 {
+		opt.SendWithin = 30 * time.Second
+	}
+	c := &Client{link: &link{rwc: rwc, turn: make(chan struct{}, 1), opt: opt, events: make(chan Event, opt.EventBuffer), pending: map[uint64]chan reply{}, done: make(chan struct{})}}
 	hello := make(chan error, 1)
 	go c.read(hello)
 	t := time.NewTimer(opt.HelloTimeout)
@@ -264,20 +268,38 @@ func (c *link) forget(id uint64) {
 	c.mu.Unlock()
 }
 
+// write sends the line whole or not at all, however soon the caller gives up: half a line would end the connection for
+// everybody.
 func (c *link) write(ctx context.Context, line []byte) error {
-	c.wmu.Lock()
-	defer c.wmu.Unlock()
-	dl, has := ctx.Deadline()
-	if d, ok := c.rwc.(deadliner); ok {
-		if !has {
-			dl = time.Now().Add(30 * time.Second)
-		}
-		_ = d.SetWriteDeadline(dl)
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	if n, err := c.rwc.Write(line); err != nil {
-		if n == 0 && has && errors.Is(err, os.ErrDeadlineExceeded) {
-			return context.DeadlineExceeded
-		}
+	select {
+	case c.turn <- struct{}{}:
+	case <-c.done:
+		return c.Err()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	sent := make(chan error, 1)
+	go func() {
+		defer func() { <-c.turn }()
+		sent <- c.send(line)
+	}()
+	select {
+	case err := <-sent:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *link) send(line []byte) error {
+	if d, ok := c.rwc.(deadliner); ok {
+		_ = d.SetWriteDeadline(time.Now().Add(c.opt.SendWithin))
+		defer func() { _ = d.SetWriteDeadline(time.Time{}) }()
+	}
+	if _, err := c.rwc.Write(line); err != nil {
 		c.fail(ErrClosed)
 		return ErrClosed
 	}
