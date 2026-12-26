@@ -24,6 +24,9 @@ func (w *work) before() *outcome {
 }
 
 func (w *work) after() *outcome {
+	if p, ok := partOf(w.kind); ok && p.after != nil {
+		return p.after(w)
+	}
 	switch w.kind {
 	case Start, Restart:
 		return &outcome{state: Running, wanted: true}
@@ -60,6 +63,11 @@ func (w *work) codeOf(err error) string {
 			return x.code
 		}
 	}
+	for _, x := range partCodes {
+		if errors.Is(err, x.err) {
+			return x.code
+		}
+	}
 	return string(w.step)
 }
 
@@ -77,6 +85,18 @@ func (w *work) failed(ctx context.Context, err error) (over bool, _ error) {
 	}
 	if w.log = nil; ran(err) {
 		w.log = w.m.last(ctx, w.d.Machine, w.app)
+	}
+	p, ok := partOf(w.kind)
+	if ok && w.step != StepSweep {
+		back, o := false, (*outcome)(nil)
+		if p.failed != nil {
+			back, o = p.failed(w, err)
+		}
+		if !back {
+			return true, w.end(ctx, JobFailed, code, o)
+		}
+		w.d.Back = code
+		return false, w.save(ctx)
 	}
 	switch {
 	case w.step == StepSweep:
@@ -118,6 +138,9 @@ func (w *work) untouched() bool {
 func (w *work) undo(ctx context.Context) error {
 	if err := w.m.at(ctx, "back", "before"); err != nil {
 		return err
+	}
+	if p, ok := partOf(w.kind); ok {
+		return w.undoPart(ctx, p)
 	}
 	o, status := &outcome{}, JobBack
 	var err error
@@ -171,6 +194,29 @@ func (w *work) undo(ctx context.Context) error {
 		if !ran(err) {
 			status = JobFailed
 		}
+	}
+	if err := w.m.at(ctx, "back", "after"); err != nil {
+		return err
+	}
+	return w.end(ctx, status, w.d.Back, o)
+}
+
+func (w *work) undoPart(ctx context.Context, p part) error {
+	var o *outcome
+	err := ErrNotBuilt
+	if p.undo != nil {
+		o, err = p.undo(ctx, w)
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	status := JobBack
+	if err = w.off(ctx, err); errors.Is(err, errOff) {
+		return err
+	}
+	if err != nil {
+		w.m.o.Log.Warn("a server app did not come back as it was", "app", w.app, "err", err)
+		status = JobFailed
 	}
 	if err := w.m.at(ctx, "back", "after"); err != nil {
 		return err

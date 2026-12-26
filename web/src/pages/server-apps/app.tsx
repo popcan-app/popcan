@@ -23,7 +23,7 @@ import { Lead, Notice, StateLine, tried } from "./bits"
 import { Flow } from "./flow"
 import { JobSteps } from "./job"
 import { AppLog } from "./log"
-import { canOpen, doable, readOverride, whyText, works } from "./model"
+import { canOpen, doable, kindOf, readOverride, whyText, works } from "./model"
 import { SERVER_PATH, serverAppPath, type Part } from "./paths"
 import { SettingsForm } from "./settings"
 
@@ -128,7 +128,7 @@ function Trouble({ detail }: { detail: ServerAppDetail }) {
   const title = undone
     ? t(`serverapps.job.back.${back}`)
     : failed
-      ? t(`serverapps.job.failed.${failed.kind}`)
+      ? t(`serverapps.job.failed.${kindOf(failed)}`)
       : t("serverapps.state.failing")
   return (
     <Notice

@@ -77,6 +77,9 @@ func TestTheRightsOfServerApps(t *testing.T) {
 		}
 	}
 	const at = "/api/v1/server-apps"
+	for _, x := range partCalls {
+		do(owner, x.method, at+"/notes"+x.path, x.body, http.StatusConflict, `"code":"off"`)
+	}
 	apply := `{"plan":"` + strings.Repeat("a", 64) + `"`
 	do(owner, http.MethodGet, at, "", http.StatusConflict, `"code":"off"`)
 	do(owner, http.MethodGet, serverapps.EventsPath, "", http.StatusConflict, "off")
@@ -96,9 +99,23 @@ func TestTheRightsOfServerApps(t *testing.T) {
 	do(token, http.MethodPost, "/api/v1/server-jobs/j1/stop", "", http.StatusForbidden, "")
 	do(owner, http.MethodPost, at+"/notes/apply", apply+`,"yes":true}`, http.StatusOK, "j1")
 	do(owner, http.MethodPost, at+"/notes/secrets/KEY/show", "", http.StatusOK, "secret-value")
+	for _, x := range partCalls {
+		if want := http.StatusForbidden; !x.token {
+			do(token, x.method, at+"/notes"+x.path, x.body, want, "")
+		} else {
+			do(token, x.method, at+"/notes"+x.path, x.body, http.StatusNotImplemented, `"code":"not-built"`)
+		}
+		do(owner, x.method, at+"/notes"+x.path, x.body, http.StatusNotImplemented, `"code":"not-built"`)
+	}
+	do(token, http.MethodPost, at+"/notes/update", `{"plan":"`+strings.Repeat("a", 64)+`","yes":true}`, http.StatusForbidden, "")
 	recent = huma.NewError(http.StatusPreconditionRequired, "sign in again")
 	do(owner, http.MethodPost, at+"/notes/secrets/KEY/show", "", http.StatusPreconditionRequired, "")
 	do(owner, http.MethodDelete, at+"/notes?data=true", "", http.StatusPreconditionRequired, "")
+	for _, x := range partCalls {
+		if x.recent {
+			do(owner, x.method, at+"/notes"+x.path, x.body, http.StatusPreconditionRequired, "")
+		}
+	}
 	do(owner, http.MethodDelete, at+"/notes", "", http.StatusOK, "j1")
 	if want := "start notes token:" + id + ", apply notes token:" + id + ", apply notes owner, remove notes owner"; strings.Join(f.calls, ", ") != want {
 		t.Errorf("%v", f.calls)
@@ -118,7 +135,7 @@ func TestTheRightsOfServerApps(t *testing.T) {
 
 func TestEveryKindOfJobHasSteps(t *testing.T) {
 	t.Parallel()
-	for _, k := range []serverapps.JobKind{serverapps.Install, serverapps.Change, serverapps.Start, serverapps.Stop, serverapps.Restart, serverapps.Remove} {
+	for _, k := range append([]serverapps.JobKind{serverapps.Install, serverapps.Change, serverapps.Start, serverapps.Stop, serverapps.Restart, serverapps.Remove}, notBuilt...) {
 		if len(serverapps.Steps[k]) == 0 {
 			t.Errorf("%s has no steps", k)
 		}

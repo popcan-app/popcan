@@ -48,7 +48,7 @@ func (h *Helper) do(ctx context.Context, e *entry, args any) (v any, err error) 
 	case wire.Phone:
 		return h.phone(ctx, e, a)
 	case wire.App:
-		return nil, h.app(ctx, e, a)
+		return h.app(ctx, e, a)
 	case wire.Addresses:
 		return nil, h.look(a)
 	case wire.Wants:
@@ -74,7 +74,14 @@ func (h *Helper) phone(ctx context.Context, e *entry, a wire.Phone) (any, error)
 	case wire.PhoneCreate:
 		return p.Create(ctx, *a.Spec)
 	case wire.PhoneStart:
+		if a.Trial > 0 {
+			return nil, h.phoneTrial(ctx, a)
+		}
 		return nil, p.Start(ctx, a.ID)
+	case wire.PhoneConfirm:
+		return nil, h.phoneConfirm(ctx, a)
+	case wire.PhoneCarry, wire.PhoneCarryEnd:
+		return nil, h.carryPhone(ctx, e, a)
 	case wire.PhoneStop:
 		return nil, p.Stop(ctx, a.ID)
 	case wire.PhoneCopyEmpty, wire.PhoneSave, wire.PhoneBring:

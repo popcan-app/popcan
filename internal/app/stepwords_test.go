@@ -98,6 +98,8 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 		{"server_app_apply", "", "server_app_apply", `{"app":"notes","plan":"x"}`, "install or change the server app “notes”", []string{"newest file"}},
 		{"server-apps-start", http.MethodPost, "/api/v1/server-apps/notes/start", "", "start the server app “notes”", nil},
 		{"server-apps-stop", http.MethodPost, "/api/v1/server-apps/notes/stop", "", "stop the server app “notes”", nil},
+		{"server-apps-copy", http.MethodPost, "/api/v1/server-apps/notes/copies", "", "copy the data of the server app “notes”", nil},
+		{"server-apps-update", http.MethodPost, "/api/v1/server-apps/notes/update", `{"plan":"x"}`, "update the server app “notes”", []string{"copied first"}},
 		{"server-apps-restart", http.MethodPost, "/api/v1/server-apps/notes/restart", "", "restart the server app “notes”", nil},
 		{"stash-delete", http.MethodDelete, "/api/v1/stash/" + login.ID, "", "delete the login “GitHub” from Stash", []string{"“jo”", "30 days"}},
 		{"wallet-delete", http.MethodDelete, "/api/v1/wallet/items/" + card.ID, "", "delete “Library card” from Wallet", nil},

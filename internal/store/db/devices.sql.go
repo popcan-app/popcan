@@ -45,7 +45,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) erro
 }
 
 const getDevice = `-- name: GetDevice :one
-SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid, maintenance, off_at, off_reminded_at, data_id, zone, machine, placement FROM devices WHERE id = ?
+SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid, maintenance, off_at, off_reminded_at, data_id, zone, machine, placement, placed_last FROM devices WHERE id = ?
 `
 
 func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
@@ -70,6 +70,7 @@ func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
 		&i.Zone,
 		&i.Machine,
 		&i.Placement,
+		&i.PlacedLast,
 	)
 	return i, err
 }

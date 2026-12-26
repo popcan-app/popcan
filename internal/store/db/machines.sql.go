@@ -793,22 +793,28 @@ func (q *Queries) PhoneFillsSince(ctx context.Context, arg PhoneFillsSinceParams
 }
 
 const phoneKeep = `-- name: PhoneKeep :exec
-UPDATE devices SET machine = ?, placement = ? WHERE id = ?
+UPDATE devices SET machine = ?1, placement = ?2, placed_last = max(placed_last, CAST(?3 AS INTEGER)) WHERE id = ?4
 `
 
 type PhoneKeepParams struct {
 	Machine   string
 	Placement int64
+	Last      int64
 	ID        string
 }
 
 func (q *Queries) PhoneKeep(ctx context.Context, arg PhoneKeepParams) error {
-	_, err := q.db.ExecContext(ctx, phoneKeep, arg.Machine, arg.Placement, arg.ID)
+	_, err := q.db.ExecContext(ctx, phoneKeep,
+		arg.Machine,
+		arg.Placement,
+		arg.Last,
+		arg.ID,
+	)
 	return err
 }
 
 const phoneLost = `-- name: PhoneLost :execrows
-UPDATE devices SET machine = '', placement = placement + 1, state = 'stopped', data_id = '', peer_uid = NULL, zone = '', maintenance = '' WHERE machine = ? AND machine != ''
+UPDATE devices SET machine = '', placement = max(placed_last, placement) + 1, state = 'stopped', data_id = '', peer_uid = NULL, zone = '', maintenance = '' WHERE machine = ? AND machine != ''
 `
 
 func (q *Queries) PhoneLost(ctx context.Context, machine string) (int64, error) {
@@ -820,7 +826,7 @@ func (q *Queries) PhoneLost(ctx context.Context, machine string) (int64, error) 
 }
 
 const phonePlace = `-- name: PhonePlace :execrows
-UPDATE devices SET machine = ?1, placement = placement + 1 WHERE id = ?2 AND data_id = '' AND machine != ?1
+UPDATE devices SET machine = ?1, placement = max(placed_last, placement) + 1 WHERE id = ?2 AND data_id = '' AND machine != ?1
 `
 
 type PhonePlaceParams struct {

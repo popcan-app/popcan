@@ -146,7 +146,7 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 		if err := keep(q); err != nil || k.Machines == nil && !p.PeerUid.Valid {
 			return err
 		}
-		return q.PhoneKeep(ctx, db.PhoneKeepParams{Machine: p.Machine, Placement: max(p.Placement, 1), ID: fleet.PhoneID})
+		return q.PhoneKeep(ctx, db.PhoneKeepParams{Machine: p.Machine, Placement: max(p.Placement, 1), Last: p.PlacedLast, ID: fleet.PhoneID})
 	})
 }
 

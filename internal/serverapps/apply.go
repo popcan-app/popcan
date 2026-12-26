@@ -270,6 +270,9 @@ func (m *Manager) StopJob(ctx context.Context, id string) (ServerJob, error) {
 
 // canStop is true until the truth changes.
 func canStop(kind JobKind, step Step) bool {
+	if p, ok := partOf(kind); ok {
+		return p.canStop != nil && p.canStop(step)
+	}
 	switch kind {
 	case Install, Change:
 		return slices.Index(Steps[kind], step) <= slices.Index(Steps[kind], StepSwitch)

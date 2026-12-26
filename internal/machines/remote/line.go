@@ -45,16 +45,18 @@ const (
 	copyMost     = 24 * time.Hour
 )
 
-func copying(kind wire.Kind) bool { return kind == wire.PhoneSave || kind == wire.PhoneBring }
+func copying(kind wire.Kind) bool {
+	return kind == wire.PhoneSave || kind == wire.PhoneBring || kind == wire.AppSave || kind == wire.AppBring
+}
 
 // longest is 0 for a download, which its caller may end.
 func longest(kind wire.Kind) time.Duration {
 	switch kind {
 	case wire.PhoneFetch, wire.PhonePull, wire.AppPull:
 		return 0
-	case wire.PhoneSave, wire.PhoneBring:
+	case wire.PhoneSave, wire.PhoneBring, wire.AppSave, wire.AppBring:
 		return copyMost
-	case wire.PhoneCopy, wire.PhoneCopyRemove, wire.PhoneRestore, wire.PhoneDelete, wire.AppRemove, wire.AppErase, wire.AppDump:
+	case wire.PhoneCopy, wire.PhoneCopyRemove, wire.PhoneRestore, wire.PhoneDelete, wire.AppRemove, wire.AppErase, wire.AppDump, wire.AppDrop:
 		return dataMost
 	}
 	return orderMost

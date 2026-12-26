@@ -1,0 +1,42 @@
+package carry
+
+import "context"
+
+// Slot is one placement of an app or of the phone. Machine is empty for the main one.
+type Slot struct {
+	Machine   string `json:"machine"`
+	Placement int64  `json:"placement"`
+}
+
+// Job is one copy between two machines. App is empty for the phone.
+type Job struct {
+	ID  string
+	App string
+	From,
+	To Slot
+	// Deep are the folders with databases, whose contents Compare compares too.
+	Deep []string
+}
+
+// Carrying is a copy with both sides open. Every call can be repeated, also by another Carrying of the same job.
+type Carrying interface {
+	Sizes(ctx context.Context) (from, to Size, err error)
+	// Warm copies while the folder is in use. The caller gives it 24 hours and writes down from.Now before the first one.
+	Warm(ctx context.Context) error
+	// Last copies the rest of a folder nothing uses any more. The caller gives it 30 minutes. since is what was written down
+	// before the first Warm, and 0 when the other side had a folder before.
+	Last(ctx context.Context, since int64) (Report, error)
+	// Compare is ErrDiffers when the two sides are not the same: contents in Job.Deep, elsewhere number, size and times.
+	Compare(ctx context.Context) (Report, error)
+	// Moved is how many bytes went over since it was opened.
+	Moved() int64
+	// Close ends the connections and leaves the containers, so that a job can be taken up again.
+	Close() error
+}
+
+// Opener brings both sides of a job up.
+type Opener interface {
+	Open(ctx context.Context, j Job) (Carrying, error)
+	// End removes the containers of a job at both sides, those of a job that is not known too.
+	End(ctx context.Context, j Job) error
+}

@@ -36,6 +36,7 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		On:   a.serverAppsOn,
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
 		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Now: time.Now, Log: a.Log,
+		Copier: a.appCopier(), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed,
 	})
 	a.background(ctx, m.Run)
 	return m

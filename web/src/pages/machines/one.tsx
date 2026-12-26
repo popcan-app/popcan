@@ -8,6 +8,7 @@ import {
   machinesUses,
   type MachineServer,
   type MachineServerDetail,
+  type MachineUse,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { attempt } from "../../lib/act"
@@ -80,9 +81,12 @@ function Runs({ m }: { m: MachineServer }) {
 
 const HAPPENS = { phone: "goesOn", app: "goesOn", exit: "offline", routed: "offline", task: "waits" } as const
 
+const hasWords = (u: MachineUse): u is MachineUse & { kind: keyof typeof HAPPENS } => u.kind in HAPPENS
+
 /** What the owner loses while a server is away. */
 function Meanwhile({ machine }: { machine: string }) {
-  const uses = useQuery(`machine-uses:${machine}`, () => machinesUses({ machine }), LOOK_MS).data ?? []
+  const uses =
+    useQuery(`machine-uses:${machine}`, () => machinesUses({ machine }), LOOK_MS).data?.filter(hasWords) ?? []
   if (uses.length === 0) return null
   return (
     <Group title={t("machines.one.needs.title")}>

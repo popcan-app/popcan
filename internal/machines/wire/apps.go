@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
@@ -19,6 +20,14 @@ const (
 	AppDump    Kind = "app.dump"
 	AppSweep   Kind = "app.sweep"
 	AppErase   Kind = "app.erase"
+	// AppCarry and AppCarryEnd are run.Carries, the others run.Copies. AppBring fills folders beside, AppSwap puts them in
+	// place or back, AppDrop deletes them.
+	AppCarry    Kind = "app.carry"
+	AppCarryEnd Kind = "app.carry-end"
+	AppSave     Kind = "app.save"
+	AppBring    Kind = "app.bring"
+	AppSwap     Kind = "app.swap"
+	AppDrop     Kind = "app.drop"
 
 	AskApps    Kind = "app.state"
 	AskAppLogs Kind = "app.logs"
@@ -31,6 +40,10 @@ const (
 	needDatabase
 	// needPlace is an order for one placement of an app. Its number is that of the order.
 	needPlace
+	needAppCarry
+	needAppSave
+	needAppBring
+	needJob
 )
 
 const maxImages = 1024
@@ -38,6 +51,8 @@ const maxImages = 1024
 var appOrders = map[Kind]need{
 	AppPull: needImages, AppPrepare: needSlot | needPlace, AppStart: needApp | needPlace, AppConfirm: needApp | needPlace, AppStop: needApp | needPlace,
 	AppRemove: needApp | needPlace, AppDump: needApp | needPlace | needDatabase, AppSweep: 0, AppErase: 0,
+	AppCarry: needApp | needPlace | needAppCarry, AppCarryEnd: needApp | needPlace | needAppCarry, AppSave: needApp | needPlace | needAppSave,
+	AppBring: needApp | needPlace | needAppBring | needJob, AppSwap: needApp | needPlace | needJob, AppDrop: needApp | needPlace | needJob,
 }
 
 // App says that the kind is an order about server apps.
@@ -56,6 +71,11 @@ type App struct {
 	Trial    time.Duration  `json:"trial"`
 	Data     bool           `json:"data"`
 	Database *spec.Database `json:"database"`
+	Carry    *Carry         `json:"carry"`
+	Backup   *Backup        `json:"backup"`
+	// Job names what lies beside the folders of the app. Back is for AppSwap: the other way round.
+	Job  string `json:"job"`
+	Back bool   `json:"back"`
 }
 
 func readApp(o Order, n need) (any, error) {
@@ -65,6 +85,7 @@ func readApp(o Order, n need) (any, error) {
 	}
 	has := func(want need, there bool) bool { return (n&want != 0) == there }
 	if !has(needSlot, a.Slot != nil) || !has(needApp, a.App != "") || !has(needDatabase, a.Database != nil) || !has(needPlace, o.Placement > 0) ||
+		!has(needAppCarry, a.Carry != nil) || !a.Carry.ok() || !has(needJob, a.Job != "") || a.Job != "" && !ids.Valid(a.Job, JobID) || a.Back && o.Kind != AppSwap || !vault(a.Backup, n) ||
 		a.App != "" && !spec.ValidApp(a.App) || a.Trial < 0 || a.Trial > run.MaxTrial || len(a.Images) > maxImages {
 		return nil, ErrMessage
 	}

@@ -1,0 +1,78 @@
+package run
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices"
+)
+
+// The words of a copy between machines are those of the phone.
+type (
+	Side  = devices.Side
+	Carry = devices.Carry
+	Dial  = devices.Dial
+)
+
+const (
+	Give = devices.Give
+	Take = devices.Take
+)
+
+// Carries is what a Runtime can do beside its contract for a move. One without it answers errors.ErrUnsupported.
+type Carries interface {
+	// StartCarry makes the container of one side, or finds it, and answers what opens a connection to its socket. The side
+	// that takes makes the folder. A placement that is not the newest one here is ErrPlacement.
+	StartCarry(ctx context.Context, app string, placement int64, c Carry) (Dial, error)
+	// EndCarry removes the container. One that is not there is no error.
+	EndCarry(ctx context.Context, app string, placement int64, job string) error
+}
+
+// Vault is one run on the backups: where they are open for it and with what. The fields are those of wire.Backup.
+type Vault struct {
+	Run      string
+	Password string
+	Hint     string
+	Tags     []string
+	At       time.Time
+	// Snapshot is the one Bring reads.
+	Snapshot string
+}
+
+func (Vault) String() string   { return "[secret]" }
+func (Vault) GoString() string { return "[secret]" }
+
+type Saved struct {
+	Snapshot string `json:"snapshot"`
+	Files    int64  `json:"files"`
+	Size     int64  `json:"size"`
+	Unread   int    `json:"unread"`
+}
+
+// Copies is what a Runtime can do beside its contract for copies of an app. One without it answers errors.ErrUnsupported.
+// What lies beside belongs to a job and is seen by no container of the app.
+type Copies interface {
+	// Save writes the folders of the app into the backups, running or not. Run Dump first for its databases.
+	Save(ctx context.Context, app string, placement int64, v Vault, said func(devices.Fetched)) (Saved, error)
+	// Bring fills new folders beside those of the app. What a Bring that was cut left there is replaced.
+	Bring(ctx context.Context, app string, placement int64, job string, v Vault, said func(devices.Fetched)) error
+	// Swap puts what lies beside in place and what was in place beside. An app that runs is ErrState. back undoes it. Both
+	// can be repeated and end in the same state.
+	Swap(ctx context.Context, app string, placement int64, job string, back bool) error
+	// DropBeside deletes what lies beside for a job.
+	DropBeside(ctx context.Context, app string, placement int64, job string) error
+}
+
+// CarriesOf and CopiesOf answer errors.ErrUnsupported for a runtime that has no such part.
+func CarriesOf(r Runtime) (Carries, error) { return part[Carries](r) }
+
+func CopiesOf(r Runtime) (Copies, error) { return part[Copies](r) }
+
+func part[T any](r Runtime) (T, error) {
+	if x, ok := r.(T); ok {
+		return x, nil
+	}
+	var none T
+	return none, errors.ErrUnsupported
+}

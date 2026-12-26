@@ -34,32 +34,36 @@ type Apps interface {
 	Room(ctx context.Context) (memory, disk int64)
 }
 
-func (h *Helper) app(ctx context.Context, e *entry, a wire.App) error {
+func (h *Helper) app(ctx context.Context, e *entry, a wire.App) (any, error) {
 	r, placement := h.o.Apps, e.Order.Placement
 	if r == nil {
-		return apprun.ErrUnavailable
+		return nil, apprun.ErrUnavailable
 	}
 	switch e.Order.Kind {
+	case wire.AppCarry, wire.AppCarryEnd:
+		return nil, h.carryApp(ctx, e, a)
+	case wire.AppSave, wire.AppBring, wire.AppSwap, wire.AppDrop:
+		return h.appCopies(ctx, e, a)
 	case wire.AppPull:
-		return r.Pull(ctx, a.Images, func(f devices.Fetched) { h.said(e, f) })
+		return nil, r.Pull(ctx, a.Images, func(f devices.Fetched) { h.said(e, f) })
 	case wire.AppPrepare:
-		return r.Prepare(ctx, *a.Slot)
+		return nil, r.Prepare(ctx, *a.Slot)
 	case wire.AppStart:
-		return r.Start(ctx, a.App, placement, a.Trial)
+		return nil, r.Start(ctx, a.App, placement, a.Trial)
 	case wire.AppConfirm:
-		return r.Confirm(ctx, a.App, placement)
+		return nil, r.Confirm(ctx, a.App, placement)
 	case wire.AppStop:
-		return r.Stop(ctx, a.App, placement)
+		return nil, r.Stop(ctx, a.App, placement)
 	case wire.AppRemove:
-		return r.Remove(ctx, a.App, placement, a.Data)
+		return nil, r.Remove(ctx, a.App, placement, a.Data)
 	case wire.AppDump:
-		return r.Dump(ctx, a.App, placement, *a.Database)
+		return nil, r.Dump(ctx, a.App, placement, *a.Database)
 	case wire.AppSweep:
-		return r.Sweep(ctx, a.Images)
+		return nil, r.Sweep(ctx, a.Images)
 	case wire.AppErase:
-		return r.Erase(ctx)
+		return nil, r.Erase(ctx)
 	}
-	return wire.ErrMessage
+	return nil, wire.ErrMessage
 }
 
 func (h *Helper) askApps(ctx context.Context, q wire.Question) (any, error) {

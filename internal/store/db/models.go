@@ -560,6 +560,7 @@ type Device struct {
 	Zone          string
 	Machine       string
 	Placement     int64
+	PlacedLast    int64
 }
 
 type DeviceCa struct {
@@ -1311,6 +1312,15 @@ type ServerAppSecret struct {
 	Secret string
 }
 
+type ServerAppVersion struct {
+	App      string
+	Service  string
+	Tag      string
+	Digest   string
+	Code     string
+	LookedAt int64
+}
+
 type ServerJob struct {
 	ID        string
 	Thing     string
@@ -1904,6 +1914,18 @@ type WalletTx struct {
 	Kind   string
 	What   string
 	Amount string
+}
+
+type WaysBack struct {
+	Job       string
+	Thing     string
+	Kind      string
+	Machine   string
+	Placement int64
+	Plan      string
+	Copy      string
+	LeftAt    int64
+	DeleteAt  int64
 }
 
 type WeatherCache struct {

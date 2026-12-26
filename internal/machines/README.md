@@ -18,7 +18,7 @@ The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting
 - The machine Popcan runs on has a row too, named by `machine_self` with the id of the main key in Stash. The API always names it by its id; in the rows of the phone and of apps it is the empty string, so that they need no change when Popcan itself moves.
 - A code is a row with the public half of its temporary key and its address, which is all `wire.Desk` needs. The code itself is shown once and kept nowhere. `MachineCodeUse` and `MachineAdd` go into one transaction.
 - `MachineSaid` keeps the networks a machine told last when the new ones are not known.
-- `PhonePlace` places a phone that has no data yet, and raises its placement. Nothing moves a phone.
+- `PhonePlace` places a phone that has no data yet, and raises its placement. A phone with data goes elsewhere by `PhoneMover` alone (`phone-move*`, `internal/fleet/move.go`), whose steps are still empty: a move ends as failed with the code `not-built`. `PhoneGround` is what it needs of the service.
 - `phone_fills` has the logins a phone on another machine asked for. A yes lasts for that machine, login and app or site.
 - `Remove` is `ErrUsed` while a `Use` of the kind phone or app is there, unless the machine is lost.
 

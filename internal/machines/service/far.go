@@ -354,7 +354,7 @@ func (s *Service) ask(ctx context.Context, f *far, measure bool) error {
 	if moved {
 		s.lines.fire()
 	}
-	next.Facts.Term, next.Facts.Networks = wire.Term{}, wire.Networks{}
+	next.Facts.Term, next.Facts.Networks, next.Facts.Held = wire.Term{}, wire.Networks{}, nil
 	b, err := json.Marshal(next)
 	if err != nil {
 		return err
@@ -495,6 +495,9 @@ func (s *Service) dismiss(ctx context.Context, f *far) {
 func (s *Service) takeOut(ctx context.Context, id string) error {
 	err := s.o.Store.Tx(ctx, func(q *db.Queries) error {
 		if _, err := q.PhoneLost(ctx, id); err != nil {
+			return err
+		}
+		if _, err := q.WaysBackLost(ctx, id); err != nil {
 			return err
 		}
 		if err := q.PhoneFillsForget(ctx, id); err != nil {

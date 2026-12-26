@@ -50,6 +50,7 @@ type Provider struct {
 	ca      func(ctx context.Context, device string) []byte
 	onSwap  func()
 	onPull  func(context.Context, func(devices.Fetched)) error
+	trials  map[string]bool
 }
 
 const (

@@ -120,8 +120,16 @@ type Seen = Pick<ServerApp, "state" | "code" | "asks" | "job">
 
 export const works = (job: ServerJob | undefined): job is ServerJob => job?.status === "running"
 
+const WORDED = ["install", "change", "start", "stop", "restart", "remove"] as const
+
+type Worded = (typeof WORDED)[number]
+
+/** The kinds that have words. Any other is said as a change. */
+export const kindOf = (job: Pick<ServerJob, "kind">): Worded =>
+  (WORDED as readonly string[]).includes(job.kind) ? (job.kind as Worded) : "change"
+
 export function stateText(a: Seen): string {
-  if (works(a.job)) return t(`serverapps.working.${a.job.kind}`)
+  if (works(a.job)) return t(`serverapps.working.${kindOf(a.job)}`)
   if (a.asks && a.state === "draft") return t("serverapps.asks.row")
   return t(`serverapps.state.${a.code === "away" ? "failing" : a.state}`)
 }

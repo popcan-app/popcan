@@ -222,6 +222,7 @@ func (h *Helper) Handler() http.Handler {
 		if h.o.Apps != nil {
 			f.Apps.Memory, f.Apps.Disk = h.o.Apps.Room(r.Context())
 		}
+		f.Held = h.held(r.Context())
 		h.mu.Lock()
 		f.Term = h.bond.Joined.Term
 		h.mu.Unlock()

@@ -49,6 +49,10 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusTooManyRequests, "often", "too many files were kept or checked in the last hour")
 	case errors.Is(err, ErrUnavailable):
 		return api.Coded(http.StatusServiceUnavailable, "away", "the machine of the app does not answer")
+	case errors.Is(err, ErrNotBuilt):
+		return api.Coded(http.StatusNotImplemented, CodeNotBuilt, "this version of Popcan cannot do this yet")
+	case errors.Is(err, ErrCopy):
+		return api.Coded(http.StatusConflict, CodeCopy, "the copy cannot be used")
 	}
 	return api.Err(err)
 }
@@ -109,7 +113,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
 			d, err := svc.Get(ctx, in.App)
 			if !byOf(ctx).Owner {
-				d.Places = []ServerAppPlace{}
+				d.Places, d.Back = []ServerAppPlace{}, nil
 			}
 			return answer(d, err)
 		})
@@ -200,6 +204,10 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 			v, err := svc.ShowSecret(ctx, in.App, in.Name)
 			return answer(ServerAppShown{Value: v}, err)
 		})
+
+	registerCopies(s, svc, op, recent)
+	registerUpdates(s, svc, op)
+	registerMoves(s, svc, op, recent)
 
 	job := func(id, method, path, summary, scope string) huma.Operation {
 		o := op(id, method, path, summary, scope)

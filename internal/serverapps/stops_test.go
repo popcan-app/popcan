@@ -3,6 +3,7 @@ package serverapps_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -40,6 +41,12 @@ var scenes = []scene{
 	}},
 }
 
+// notBuilt are the kinds whose steps are still empty, from the files of their tests.
+var (
+	notBuilt  = slices.Concat(slices.Collect(maps.Keys(copiesNotBuilt)), slices.Collect(maps.Keys(updatesNotBuilt)), movesNotBuilt)
+	allScenes = slices.Concat(scenes, copyScenes, updateScenes, moveScenes)
+)
+
 // cut begins a job, stops the server at one moment for good and starts it anew.
 func (r *rig) cut(step serverapps.Step, when string, begin func(r *rig) serverapps.ServerJob) serverapps.ServerJob {
 	r.t.Helper()
@@ -68,12 +75,15 @@ func (r *rig) cut(step serverapps.Step, when string, begin func(r *rig) serverap
 func TestAJobOutlivesTheServerAtEveryStep(t *testing.T) {
 	t.Parallel()
 	for kind, steps := range serverapps.Steps {
-		at := slices.IndexFunc(scenes, func(s scene) bool { return s.kind == kind })
+		if slices.Contains(notBuilt, kind) {
+			continue
+		}
+		at := slices.IndexFunc(allScenes, func(s scene) bool { return s.kind == kind })
 		if at < 0 {
 			t.Errorf("%s has no scene", kind)
 			continue
 		}
-		s := scenes[at]
+		s := allScenes[at]
 		for _, step := range steps {
 			for _, when := range moments {
 				t.Run(string(kind)+" "+when+" "+string(step), func(t *testing.T) {

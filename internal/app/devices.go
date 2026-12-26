@@ -70,6 +70,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 		return err
 	}
 	a.Fleet = m
+	a.wirePhoneMove(ctx)
 	a.Apps = apppolicy.New(a.Store.Q, now)
 	a.Apps.OnChange(func(ctx context.Context) {
 		if a.Surfaces.Asks != nil {

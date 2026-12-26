@@ -4026,6 +4026,16 @@ export type MachineNewCode = {
   id: string
 }
 
+export type MachinePhoneBack = {
+  /** What the phone wrote since then is lost, because the machine it is on is gone */
+  loses: boolean
+  machine: string
+  /** When the phone left it */
+  since: number
+  /** When what is there is deleted */
+  until: number
+}
+
 export type MachinePhoneLogin = {
   /** In Unix seconds */
   askedAt: number
@@ -4049,6 +4059,36 @@ export type MachinePhoneLogins = {
   stoppedAt?: number
 }
 
+export type MachinePhoneMove = {
+  /** What went over */
+  bytes: number
+  /** Why it failed or went back; while it runs, what it waits for or why it goes back */
+  code: string
+  ended: number
+  from: string
+  id: string
+  /** reclaim goes back because the machine of the phone is gone */
+  kind: "move" | "reclaim"
+  started: number
+  /** back undid what it had begun */
+  status: "running" | "done" | "failed" | "back"
+  step: "check" | "pull" | "prepare" | "warm" | "stop" | "last" | "compare" | "trial" | "switch" | "confirm" | "start" | "sweep"
+  /** All steps of this kind in their order */
+  steps: string[]
+  stopping: boolean
+  to: string
+  /** What has to go over, 0 when that is not known */
+  total: number
+}
+
+export type MachinePhoneMoveState = {
+  /** The way back that is open now */
+  back?: MachinePhoneBack
+  /** The move that runs, else the last one */
+  job?: MachinePhoneMove
+  targets: MachinePhoneTarget[]
+}
+
 export type MachinePhonePlace = {
   /** Where the phone is, or will be made */
   machine: string
@@ -4056,6 +4096,24 @@ export type MachinePhonePlace = {
   made: boolean
   /** All machines, this one too */
   places: MachinePlace[]
+}
+
+export type MachinePhoneTarget = {
+  /** What has to go over, 0 when that is not known */
+  bytes: number
+  /** The phone is on this one */
+  here: boolean
+  machine: string
+  /** Popcan runs on this one */
+  main: boolean
+  /** The owner's word for it */
+  name: string
+  /** How long the phone is off, in seconds, 0 when that is not known */
+  pause: number
+  /** What speaks against the phone there */
+  problems: MachineProblem[]
+  /** How long the copy takes while the phone runs, 0 when the line was never measured */
+  seconds: number
 }
 
 export type MachinePlace = {
@@ -4166,8 +4224,8 @@ export type MachineSwitch = {
 export type MachineUse = {
   /** The id of the app or the task, or the package of the phone's app. Empty for exit and routed: every app without an exit of its own */
   id: string
-  /** While the machine is away: the phone and an app go on there and cannot be reached, exit and routed are apps of the phone without internet, and a task waits */
-  kind: "phone" | "app" | "exit" | "routed" | "task"
+  /** kept is what an app or the phone left there for its way back, and goes with the machine. While the machine is away: the phone and an app go on there and cannot be reached, exit and routed are apps of the phone without internet, and a task waits */
+  kind: "phone" | "app" | "exit" | "routed" | "task" | "kept"
   /** Display text; empty when only the id is known */
   title?: string
 }
@@ -5237,6 +5295,10 @@ export type PersonLogin = {
   password: string
 }
 
+export type PhoneMoveStartRequest = {
+  machine: string
+}
+
 export type PhonePlacePutRequest = {
   machine: string
 }
@@ -5341,7 +5403,7 @@ export type PhoneSnapshot = {
 }
 
 export type PhoneWork = {
-  kind: "copy" | "restore" | "update" | "restart" | "remove"
+  kind: "copy" | "restore" | "update" | "restart" | "remove" | "move"
   started: string
 }
 
@@ -5758,6 +5820,8 @@ export type ServerApp = {
   job?: ServerJob
   /** Empty is the machine of the server */
   machine: string
+  /** The last look found a newer version of a service */
+  newer: boolean
   /** The app has a page to open */
   page: boolean
   /** The owner's word for the machine; absent while all apps are on the one of the server */
@@ -5783,6 +5847,18 @@ export type ServerAppApply = {
   secrets?: Record<string, string>
   /** The owner agrees to what the plan wishes and changes */
   yes?: boolean
+}
+
+export type ServerAppBack = {
+  kind: "move" | "update"
+  /** What the app wrote since then is lost: after an update, and after a move to a machine that is gone */
+  loses: boolean
+  /** Where it goes back to after a move; empty is the machine of the server */
+  machine: string
+  /** When it was left */
+  since: number
+  /** When it is deleted */
+  until: number
 }
 
 export type ServerAppChange = {
@@ -5811,11 +5887,45 @@ export type ServerAppCheck = {
   web?: ServerAppWeb
 }
 
+export type ServerAppCopies = {
+  /** The newest first */
+  copies: ServerAppCopy[]
+  plan: ServerAppCopyPlan
+  /** Why no copy can be made now: backups are off, no place takes them, the disk is full, or the machine of the app cannot */
+  problem?: "off" | "place" | "room" | "machine"
+}
+
+export type ServerAppCopy = {
+  created: number
+  error?: string
+  id: string
+  /** What that plan runs, as name:tag */
+  images: string[]
+  /** The places of the backups that have it */
+  places: string[]
+  /** The hash of the plan that ran then; the copy goes back with it */
+  plan: string
+  size: number
+  status: "running" | "done" | "failed"
+  trigger: "manual" | "schedule" | "before-update" | "before-restore"
+  /** When it is deleted by itself; 0 for one that the plan keeps */
+  until: number
+}
+
+export type ServerAppCopyPlan = {
+  /** The places of the backups; empty is all that Popcan itself uses */
+  places: string[]
+  /** light keeps fewer copies than full, as with the other backups */
+  preset: "light" | "full" | "off"
+}
+
 export type ServerAppDetail = {
   /** Where its page opens; empty without a page or an address for apps */
   address: string
   /** A plan waits for the owner's yes */
   asks: boolean
+  /** The way back that is open now; only for the owner */
+  back?: ServerAppBack
   /** Why it is in this state, when there is more to say */
   code: string
   created: number
@@ -5832,6 +5942,8 @@ export type ServerAppDetail = {
   login: string
   /** Empty is the machine of the server */
   machine: string
+  /** The last look found a newer version of a service */
+  newer: boolean
   /** The app has a page to open */
   page: boolean
   /** The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner */
@@ -5878,6 +5990,11 @@ export type ServerAppLogLine = {
   text: string
 }
 
+export type ServerAppMove = {
+  /** The id of the machine, as in the list of where it can go */
+  machine: string
+}
+
 export type ServerAppPart = {
   image: string
   /** The most it may take, in bytes */
@@ -5920,6 +6037,13 @@ export type ServerAppPort = {
   protocol: string
 }
 
+export type ServerAppRestore = {
+  /** The id of the copy */
+  copy: string
+  /** Make a copy of what is there now first */
+  keep?: boolean
+}
+
 export type ServerAppRoom = {
   disk: number
   memory: number
@@ -5946,6 +6070,51 @@ export type ServerAppService = {
 
 export type ServerAppShown = {
   value: string
+}
+
+export type ServerAppTarget = {
+  /** What has to go over, 0 when that is not known */
+  bytes: number
+  /** The app is on this one */
+  here: boolean
+  machine: string
+  /** Popcan runs on this one */
+  main: boolean
+  /** The owner's word for it */
+  name: string
+  /** How long the app stands still, in seconds, 0 when that is not known */
+  pause: number
+  /** What speaks against the app there */
+  problems: MachineProblem[]
+  room: ServerAppRoom
+  /** How long the copy takes while the app runs, 0 when the line was never measured */
+  seconds: number
+}
+
+export type ServerAppUpdate = {
+  /** The hash of the plan that was looked at */
+  plan: string
+  /** The owner agrees to what the plan changes; only from the owner */
+  yes?: boolean
+}
+
+export type ServerAppVersion = {
+  /** Why it is not known: away or refused is the registry */
+  code?: string
+  digest: string
+  /** The one that runs, as name:tag */
+  image: string
+  kind?: "same" | "small" | "big"
+  looked: number
+  service: string
+  /** The newer tag, the same for a new image under it; empty when there is nothing newer */
+  tag: string
+}
+
+export type ServerAppVersions = {
+  /** The plan with everything that is newer; absent when nothing is */
+  plan?: ServerAppPlan
+  versions: ServerAppVersion[]
 }
 
 export type ServerAppWeb = {
@@ -5975,17 +6144,21 @@ export type ServerJob = {
   /** Why it failed or went back; while it runs, what it waits for or why it goes back */
   code: string
   ended: number
+  /** The machine a move leaves; empty is the one of the server */
+  from?: string
   id: string
-  kind: "install" | "change" | "start" | "stop" | "restart" | "remove"
+  kind: "install" | "change" | "start" | "stop" | "restart" | "remove" | "copy" | "restore" | "update" | "downgrade" | "move" | "reclaim"
   /** How many bytes of memory are missing, 0 when that is not known */
   missing: number
   started: number
   /** back undid what it had begun */
   status: "running" | "done" | "failed" | "back"
-  step: "check" | "pull" | "prepare" | "stop" | "start" | "switch" | "sweep" | "remove"
+  step: "check" | "pull" | "prepare" | "stop" | "start" | "switch" | "sweep" | "remove" | "warm" | "copy" | "last" | "compare" | "bring" | "swap" | "trial" | "confirm"
   /** All steps of this kind in their order */
   steps: string[]
   stopping: boolean
+  /** The machine a move goes to; empty is the one of the server */
+  to?: string
   total: number
 }
 
@@ -10310,6 +10483,26 @@ export function phoneLoginsPut(body: MachineSwitch, options?: RequestOptions): P
   return request<MachinePhoneLogins>("PUT", `/api/v1/device/logins`, undefined, body, options)
 }
 
+/** Where the phone can move, how far a move is, and the way back that is open (owner only) */
+export function phoneMove(options?: RequestOptions): Promise<MachinePhoneMoveState> {
+  return request<MachinePhoneMoveState>("GET", `/api/v1/device/move`, undefined, undefined, options)
+}
+
+/** Take the phone back to the machine it left (owner only, recent sign-in) */
+export function phoneMoveBack(options?: RequestOptions): Promise<MachinePhoneMove> {
+  return request<MachinePhoneMove>("POST", `/api/v1/device/move/back`, undefined, undefined, options)
+}
+
+/** Move the phone with its data to another machine. It is on until the last part goes over (owner only, recent sign-in) */
+export function phoneMoveStart(body: PhoneMoveStartRequest, options?: RequestOptions): Promise<MachinePhoneMove> {
+  return request<MachinePhoneMove>("POST", `/api/v1/device/move`, undefined, body, options)
+}
+
+/** Ask the move of the phone to undo what it began (owner only) */
+export function phoneMoveStop(options?: RequestOptions): Promise<MachinePhoneMove> {
+  return request<MachinePhoneMove>("POST", `/api/v1/device/move/stop`, undefined, undefined, options)
+}
+
 /** The machine the phone is on, or where a new one could be made (owner only) */
 export function phonePlace(options?: RequestOptions): Promise<MachinePhonePlace> {
   return request<MachinePhonePlace>("GET", `/api/v1/device/place`, undefined, undefined, options)
@@ -10385,9 +10578,34 @@ export function serverAppsApply(params: { app: string }, body: ServerAppApply, o
   return request<ServerAppApplied>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/apply`, undefined, body, options)
 }
 
+/** Take the way back of the last move or update that is still open (owner only, recent sign-in) */
+export function serverAppsBack(params: { app: string }, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/back`, undefined, undefined, options)
+}
+
 /** Read a compose file and say what would become of it; nothing is kept */
 export function serverAppsCheck(body: ServerAppsCheckRequest, options?: RequestOptions): Promise<ServerAppCheck> {
   return request<ServerAppCheck>("POST", `/api/v1/server-apps/check`, undefined, body, options)
+}
+
+/** The copies of the data of an app, and how often they are made */
+export function serverAppsCopies(params: { app: string }, options?: RequestOptions): Promise<ServerAppCopies> {
+  return request<ServerAppCopies>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/copies`, undefined, undefined, options)
+}
+
+/** Copy the data of an app now. It goes on running */
+export function serverAppsCopy(params: { app: string }, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/copies`, undefined, undefined, options)
+}
+
+/** Delete a copy for good (owner only, recent sign-in) */
+export function serverAppsCopyDelete(params: { app: string; id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/copies/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Say how often an app is copied, how long copies stay and where (owner only) */
+export function serverAppsCopyPlan(params: { app: string }, body: ServerAppCopyPlan, options?: RequestOptions): Promise<ServerAppCopies> {
+  return request<ServerAppCopies>("PUT", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/copies/plan`, undefined, body, options)
 }
 
 /** Keep a file for an app, new or not. Nothing that runs changes */
@@ -10415,6 +10633,11 @@ export function serverAppsLogs(params: { app: string; service?: string; since?: 
   return request<ServerAppLog>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/logs`, { "service": params.service, "since": params.since, "most": params.most }, undefined, options)
 }
 
+/** Move an app with its data to another machine. It runs until the last part goes over (owner only) */
+export function serverAppsMove(params: { app: string }, body: ServerAppMove, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/move`, undefined, body, options)
+}
+
 /** Remove an app. Its data and passwords stay unless data is set, which needs a recent sign-in (owner only) */
 export function serverAppsRemove(params: { app: string; data?: boolean }, options?: RequestOptions): Promise<ServerJob> {
   return request<ServerJob>("DELETE", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}`, { "data": params.data }, undefined, options)
@@ -10423,6 +10646,11 @@ export function serverAppsRemove(params: { app: string; data?: boolean }, option
 /** Stop an app and start it again */
 export function serverAppsRestart(params: { app: string }, options?: RequestOptions): Promise<ServerJob> {
   return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/restart`, undefined, undefined, options)
+}
+
+/** Put a copy back in place of the data of an app, with the version of then (owner only, recent sign-in) */
+export function serverAppsRestore(params: { app: string }, body: ServerAppRestore, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/restore`, undefined, body, options)
 }
 
 /** Show a password of an app (owner only, recent sign-in) */
@@ -10438,6 +10666,26 @@ export function serverAppsStart(params: { app: string }, options?: RequestOption
 /** Stop an app until it is started again */
 export function serverAppsStop(params: { app: string }, options?: RequestOptions): Promise<ServerJob> {
   return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/stop`, undefined, undefined, options)
+}
+
+/** The machines an app can move to, how long that takes and what speaks against it (owner only) */
+export function serverAppsTargets(params: { app: string }, options?: RequestOptions): Promise<ServerAppTarget[]> {
+  return request<ServerAppTarget[]>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/targets`, undefined, undefined, options)
+}
+
+/** Copy the data of an app and go to the newer versions that were looked at. A version that does not get well goes back by itself */
+export function serverAppsUpdate(params: { app: string }, body: ServerAppUpdate, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/update`, undefined, body, options)
+}
+
+/** What the last look found that is newer than an app */
+export function serverAppsVersions(params: { app: string }, options?: RequestOptions): Promise<ServerAppVersions> {
+  return request<ServerAppVersions>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/versions`, undefined, undefined, options)
+}
+
+/** Ask the registries for newer versions of an app now. Nothing is fetched */
+export function serverAppsVersionsLook(params: { app: string }, options?: RequestOptions): Promise<ServerAppVersions> {
+  return request<ServerAppVersions>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/versions/look`, undefined, undefined, options)
 }
 
 /** How far a job of an app is */

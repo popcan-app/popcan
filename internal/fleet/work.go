@@ -19,12 +19,13 @@ const (
 	WorkUpdate  WorkKind = "update"
 	WorkRestart WorkKind = "restart"
 	WorkRemove  WorkKind = "remove"
+	WorkMove    WorkKind = "move"
 
 	copySpare = 1 << 30
 )
 
 type PhoneWork struct {
-	Kind    WorkKind  `json:"kind" enum:"copy,restore,update,restart,remove"`
+	Kind    WorkKind  `json:"kind" enum:"copy,restore,update,restart,remove,move"`
 	Started time.Time `json:"started"`
 }
 

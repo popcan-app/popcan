@@ -79,6 +79,14 @@ const (
 	Stop    JobKind = "stop"
 	Restart JobKind = "restart"
 	Remove  JobKind = "remove"
+	// Copy, Restore, Update, Downgrade, Move and Reclaim are the parts of parts.go. Downgrade goes back from an update, and
+	// Reclaim from a move to a machine that is lost.
+	Copy      JobKind = "copy"
+	Restore   JobKind = "restore"
+	Update    JobKind = "update"
+	Downgrade JobKind = "downgrade"
+	Move      JobKind = "move"
+	Reclaim   JobKind = "reclaim"
 )
 
 type Step string
@@ -92,6 +100,17 @@ const (
 	StepSwitch  Step = "switch"
 	StepSweep   Step = "sweep"
 	StepRemove  Step = "remove"
+	// StepWarm copies while the app runs, StepCopy and StepLast when it stands still, StepCompare holds both sides against each other.
+	StepWarm    Step = "warm"
+	StepCopy    Step = "copy"
+	StepLast    Step = "last"
+	StepCompare Step = "compare"
+	// StepBring fills folders beside those of the app, StepSwap puts them in place.
+	StepBring Step = "bring"
+	StepSwap  Step = "swap"
+	// StepTrial starts at the other side for TrialTime, StepConfirm lets it go on.
+	StepTrial   Step = "trial"
+	StepConfirm Step = "confirm"
 )
 
 // Steps are the steps of each kind in their order.
@@ -102,6 +121,13 @@ var Steps = map[JobKind][]Step{
 	Stop:    {StepStop},
 	Restart: {StepStop, StepStart},
 	Remove:  {StepStop, StepRemove},
+
+	Copy:      {StepCopy, StepSweep},
+	Restore:   {StepCheck, StepPull, StepBring, StepStop, StepCopy, StepSwap, StepStart, StepSwitch, StepSweep},
+	Update:    {StepCheck, StepPull, StepWarm, StepPrepare, StepStop, StepCopy, StepStart, StepSwitch, StepSweep},
+	Downgrade: {StepCheck, StepPull, StepBring, StepStop, StepSwap, StepStart, StepSwitch, StepSweep},
+	Move:      {StepCheck, StepPull, StepPrepare, StepWarm, StepStop, StepLast, StepCompare, StepTrial, StepSwitch, StepConfirm, StepSweep},
+	Reclaim:   {StepCheck, StepPrepare, StepStart, StepSwitch, StepSweep},
 }
 
 type JobStatus string
@@ -117,8 +143,8 @@ const (
 type ServerJob struct {
 	ID     string    `json:"id"`
 	App    string    `json:"app"`
-	Kind   JobKind   `json:"kind" enum:"install,change,start,stop,restart,remove"`
-	Step   Step      `json:"step" enum:"check,pull,prepare,stop,start,switch,sweep,remove"`
+	Kind   JobKind   `json:"kind" enum:"install,change,start,stop,restart,remove,copy,restore,update,downgrade,move,reclaim"`
+	Step   Step      `json:"step" enum:"check,pull,prepare,stop,start,switch,sweep,remove,warm,copy,last,compare,bring,swap,trial,confirm"`
 	Steps  []Step    `json:"steps" doc:"All steps of this kind in their order"`
 	Status JobStatus `json:"status" enum:"running,done,failed,back" doc:"back undid what it had begun"`
 	Code   string    `json:"code" doc:"Why it failed or went back; while it runs, what it waits for or why it goes back"`
@@ -128,9 +154,12 @@ type ServerJob struct {
 	By       string `json:"by" doc:"owner or token:<id>"`
 	Started  int64  `json:"started"`
 	Ended    int64  `json:"ended"`
-	// Bytes and Total are of the images that are fetched now.
+	// Bytes and Total are of the images that are fetched now, or of the data that is copied.
 	Bytes int64 `json:"bytes"`
 	Total int64 `json:"total"`
+	// From and To are there for a move, To alone for a reclaim.
+	From *string `json:"from,omitempty" doc:"The machine a move leaves; empty is the one of the server"`
+	To   *string `json:"to,omitempty" doc:"The machine a move goes to; empty is the one of the server"`
 }
 
 type ServerApp struct {
@@ -145,6 +174,7 @@ type ServerApp struct {
 	Page    bool   `json:"page" doc:"The app has a page to open"`
 	Address string `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
 	Asks    bool   `json:"asks" doc:"A plan waits for the owner's yes"`
+	Newer   bool   `json:"newer" doc:"The last look found a newer version of a service"`
 	Disk    int64  `json:"disk" doc:"What it takes on the disk, in bytes; 0 when that is not known yet"`
 	// Job is the one that runs, else the last one.
 	Job *ServerJob `json:"job,omitempty"`
@@ -202,6 +232,7 @@ type ServerAppDetail struct {
 	// Draft is there when the newest plan is not the one that runs.
 	Draft  *ServerAppPlan   `json:"draft,omitempty"`
 	Places []ServerAppPlace `json:"places" doc:"The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner"`
+	Back   *ServerAppBack   `json:"back,omitempty" doc:"The way back that is open now; only for the owner"`
 }
 
 // ServerAppCheck is what became of a file. Without a plan either a line was refused or a value is missing.
@@ -276,6 +307,9 @@ type Service interface {
 	Job(ctx context.Context, id string) (ServerJob, error)
 	// StopJob asks a job to go back. It answers before that is done.
 	StopJob(ctx context.Context, id string) (ServerJob, error)
+	CopyService
+	UpdateService
+	MoveService
 	// Events tells an open panel to read again.
 	Events(w http.ResponseWriter, r *http.Request)
 }

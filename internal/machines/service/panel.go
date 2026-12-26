@@ -200,6 +200,13 @@ func (s *Service) usedBy(ctx context.Context, id string) ([]machines.Use, error)
 	if s.hasPhone(id) && s.made(ctx) {
 		out = append(out, machines.Use{Kind: machines.UsePhone, ID: s.o.Phone})
 	}
+	kept, err := s.o.Store.Q.WaysBackAt(ctx, s.keyOf(id))
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range kept {
+		out = append(out, machines.Use{Kind: machines.UseKept, ID: strings.TrimPrefix(w.Thing, "app:")})
+	}
 	for _, u := range s.users {
 		more, err := u.Uses(ctx, id)
 		if err != nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/serverapps/carry"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -41,7 +42,8 @@ const (
 	starvedFor = time.Minute
 )
 
-// Options is what a Manager stands on. Shown, Zone, Room, Address, Hide and Tell may be left out.
+// Options is what a Manager stands on. Shown, Zone, Room, Address, Hide and Tell may be left out, and Copier, Tags, Carry
+// and LineSpeed too: what needs them is ErrNotBuilt then.
 type Options struct {
 	Store    *store.Store
 	Runtimes Runtimes
@@ -64,6 +66,12 @@ type Options struct {
 	Decided func(ctx context.Context, app string)
 	Now     func() time.Time
 	Log     *slog.Logger
+
+	Copier Copier
+	Tags   Tags
+	Carry  carry.Opener
+	// LineSpeed is what the line between two machines was measured with, in bits a second, 0 when it never was.
+	LineSpeed func(ctx context.Context, from, to string) int64
 }
 
 // Notice is something the owner should hear about.
@@ -381,6 +389,10 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	if out.Page && r.runs != nil && out.State != Removed {
 		out.Address = m.o.Address(ctx, r.ID)
 	}
+	var err error
+	if out.Newer, err = m.newer(ctx, r); err != nil {
+		return out, err
+	}
 	last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+r.ID))
 	if err != nil {
 		return out, err
@@ -438,6 +450,9 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	a.Server = m.names(ctx, r.ServerApp)[r.Machine]
 	p := r.shown()
 	out := ServerAppDetail{ServerApp: a, Created: r.CreatedAt, Plan: r.Plan, Services: m.services(ctx, r), Web: p.Web, Places: []ServerAppPlace{}}
+	if out.Back, err = m.backOf(ctx, app); err != nil {
+		return ServerAppDetail{}, err
+	}
 	if p.Admin != nil {
 		out.Login = p.Admin.Login
 	}
@@ -538,6 +553,9 @@ func (m *Manager) job(j db.ServerJob) ServerJob {
 		f := m.fetched[j.ID]
 		m.mu.Unlock()
 		out.Bytes, out.Total = f.Bytes, f.Total
+	}
+	if d.Move != nil {
+		out.From, out.To = &d.Move.From.Machine, &d.Move.To.Machine
 	}
 	return out
 }

@@ -100,9 +100,11 @@ var stepWords = map[string]func(a *App, ctx context.Context, c stepCall) (stepTe
 	"files-delete":               (*App).fileWords,
 	"server-apps-apply":          serverAppWords(serverAppApply, serverApplyText),
 	"server_app_apply":           serverAppWords(serverAppApply, serverApplyText),
+	"server-apps-copy":           serverAppWords("copy the data of", ""),
 	"server-apps-restart":        serverAppWords("restart", ""),
 	"server-apps-start":          serverAppWords("start", ""),
 	"server-apps-stop":           serverAppWords("stop", "Nobody can open it until it is started again."),
+	"server-apps-update":         serverAppWords("update", "Its data is copied first. Nobody can open it for a moment."),
 	"net-exit-remove":            (*App).exitWords,
 	"stash-delete":               (*App).stashWords,
 	"wallet-delete": func(a *App, ctx context.Context, c stepCall) (stepText, error) {

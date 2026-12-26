@@ -71,6 +71,8 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 | `phone.copy-empty`                                 | `EmptySnapshot`                     | `id`, `name`; `peer`       | `devices.Snapshot`                   |
 | `phone.save`                                       | `Save`                              | `id`, `snapshot`, `backup` | `Saved`, with progress               |
 | `phone.bring`                                      | `Bring`                             | `id`, `snapshot`, `backup` | none, with progress                  |
+| `phone.confirm`                                    | `ConfirmTrial`                      | `id`                       | none                                 |
+| `phone.carry`, `phone.carry-end`                   | one side of a copy between machines | `id`, `carry`              | none                                 |
 | `machine.addresses`, `.wants`, `.update`, `.leave` |                                     | their own message          | none                                 |
 
 | Question          | Method of the provider | Needs  | Result               |
@@ -85,6 +87,8 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 | `phone.size`      | `DataUsage`            | `id`   | `int64`              |
 | `phone.disk`      | `DiskUsage`            | `keep` | `devices.DiskUsage`  |
 | `phone.egress`    | `EgressAddr`           |        | `netip.Addr`         |
+
+`phone.start` with `trial` is `StartOnTrial`: the phone stops by itself after that time unless `phone.confirm` comes.
 
 `Reach` has no order: the helper does it before it connects to a sidecar. `devices.Device.Endpoint` in an answer is the helper's own view and is replaced by its address in the tunnel.
 
@@ -102,6 +106,8 @@ They are the methods of `run.Runtime`. `App` in an order names the app, for a tr
 | `app.sweep`                            | the images that stay           | none           |
 | `app.erase`                            |                                | none           |
 
-The questions are `app.state` (every app of the machine) and `app.logs` (the newest lines that fit an answer). A refusal has a code for each error of `run`; `Missing` says how much memory is lacking. `Facts.Apps` is the room apps have there, empty while nothing runs them. A connection at 7410 begins with one line, `AppPort`: `app/service:port`.
+`app.carry` and `app.carry-end` are one side of a copy between machines, `app.save`, `app.bring`, `app.swap` and `app.drop` the methods of `run.Copies`; all of them need the app with its placement. What a machine has no part for is `unsupported`.
+
+The questions are `app.state` (every app of the machine) and `app.logs` (the newest lines that fit an answer). A refusal has a code for each error of `run`; `Missing` says how much memory is lacking. `Facts.Apps` is the room apps have there, empty while nothing runs them. `Facts.Held` is what lies there for the main machine, with its placements; it is never kept in a row. A connection at 7410 begins with one line, `AppPort`: `app/service:port`.
 
 Fuzzed: `FuzzDecode`, `FuzzParseCode`.

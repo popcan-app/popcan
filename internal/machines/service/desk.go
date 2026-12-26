@@ -127,7 +127,7 @@ func (s *Service) Join(ctx context.Context, by wire.Key, j wire.Join) (wire.Join
 		}
 		networks = string(b)
 	}
-	facts.Facts.Term, facts.Facts.Networks = wire.Term{}, wire.Networks{}
+	facts.Facts.Term, facts.Facts.Networks, facts.Facts.Held = wire.Term{}, wire.Networks{}, nil
 	text, err := json.Marshal(facts)
 	if err != nil {
 		return wire.Joined{}, err

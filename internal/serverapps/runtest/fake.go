@@ -23,6 +23,8 @@ type Fake struct {
 	apps   map[string]*fakeApp
 	data   map[string]bool
 	away   bool
+
+	folders *folders
 }
 
 type fakeApp struct {
@@ -38,7 +40,7 @@ type fakeApp struct {
 var _ run.Runtime = (*Fake)(nil)
 
 func NewFake(now func() time.Time) *Fake {
-	return &Fake{now: now, images: map[string]bool{}, last: map[string]int64{}, apps: map[string]*fakeApp{}, data: map[string]bool{}}
+	return &Fake{now: now, images: map[string]bool{}, last: map[string]int64{}, apps: map[string]*fakeApp{}, data: map[string]bool{}, folders: newFolders()}
 }
 
 // Away makes every call answer ErrUnavailable. Apps go on.

@@ -24,6 +24,7 @@ const app = (id: string, over: Partial<ServerApp> = {}): ServerApp => ({
   icon: "",
   disk: 0,
   machine: "",
+  newer: false,
   page: true,
   since: 0,
   state: "running",

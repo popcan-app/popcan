@@ -1,0 +1,41 @@
+package devices
+
+import (
+	"context"
+	"net"
+	"time"
+)
+
+// Side is what a machine does in a copy between two of them, in the words of package carry.
+type Side string
+
+const (
+	Give Side = "give"
+	Take Side = "take"
+)
+
+// Carry is one side of a copy between machines. Deep are the folders with databases, relative to the one that is copied:
+// their contents are compared at the end. They are arguments of the container, so no connection names a path.
+type Carry struct {
+	Job  string   `json:"job"`
+	Side Side     `json:"side"`
+	Deep []string `json:"deep"`
+}
+
+type Dial func(ctx context.Context) (net.Conn, error)
+
+// DataCarrier copies the data of a device from or to another machine. A provider without it cannot move its device.
+type DataCarrier interface {
+	// StartCarry makes the container of one side, or finds it, and answers what opens a connection to its socket. The side
+	// that takes makes the volume.
+	StartCarry(ctx context.Context, id string, c Carry) (Dial, error)
+	// EndCarry removes the container. One that is not there is no error.
+	EndCarry(ctx context.Context, id, job string) error
+}
+
+// Trier starts a device that stops by itself after a time unless ConfirmTrial comes. The deadline is on the disk before the
+// start and goes on while the machine sleeps.
+type Trier interface {
+	StartOnTrial(ctx context.Context, id string, trial time.Duration) error
+	ConfirmTrial(ctx context.Context, id string) error
+}

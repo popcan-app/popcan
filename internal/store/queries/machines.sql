@@ -89,13 +89,13 @@ DELETE FROM machine_codes WHERE expires_at < ?;
 SELECT machine, placement FROM devices WHERE id = ?;
 
 -- name: PhonePlace :execrows
-UPDATE devices SET machine = sqlc.arg(machine), placement = placement + 1 WHERE id = sqlc.arg(id) AND data_id = '' AND machine != sqlc.arg(machine);
+UPDATE devices SET machine = sqlc.arg(machine), placement = max(placed_last, placement) + 1 WHERE id = sqlc.arg(id) AND data_id = '' AND machine != sqlc.arg(machine);
 
 -- name: PhoneKeep :exec
-UPDATE devices SET machine = ?, placement = ? WHERE id = ?;
+UPDATE devices SET machine = sqlc.arg(machine), placement = sqlc.arg(placement), placed_last = max(placed_last, CAST(sqlc.arg(last) AS INTEGER)) WHERE id = sqlc.arg(id);
 
 -- name: PhoneLost :execrows
-UPDATE devices SET machine = '', placement = placement + 1, state = 'stopped', data_id = '', peer_uid = NULL, zone = '', maintenance = '' WHERE machine = ? AND machine != '';
+UPDATE devices SET machine = '', placement = max(placed_last, placement) + 1, state = 'stopped', data_id = '', peer_uid = NULL, zone = '', maintenance = '' WHERE machine = ? AND machine != '';
 
 -- name: PhoneFillGet :one
 SELECT * FROM phone_fills WHERE machine = ? AND entry = ? AND target = ?;

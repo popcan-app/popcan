@@ -4746,3 +4746,14 @@ These details were decided by the agent and may be revisited.
 - **An app without room stays wanted** and starts by itself when it fits, the oldest first. The runtime's sum of the memory is the only one. The room of a stopped app is kept for a minute, or a restart could lose it to another one.
 - **After a restart three apps come up at a time**, not one.
 - **Only `127.0.0.1` is localhost in a container**, as it has no IPv6.
+
+## 412. Moves, copies and new versions share one frame (2026-12-26, amends 381, 389, 404, 405)
+
+These details were decided by the agent and may be revisited. The frame is there and its steps are empty: such a job fails as `not-built` and changes nothing.
+
+- **One table for all ways back**, one row for each job that opened one, for 7 days. Rejected: a table for old sides alone, because an update needs the same row with a copy in place of a machine.
+- **A new number for every move and every way back**, taken when the job is written down and given to nobody else. Otherwise a side that was given up would hold the higher number and win when it comes back.
+- **Going back from a move is a move**, over the old folder, and loses nothing. Only when the other machine is lost the old side starts as it was.
+- **The owner alone moves an app or the phone, restores and goes back.** An agent may copy an app and update it, as the owner's answers for agents say.
+- **A machine says what it holds** in its facts, with the numbers. It is compared, never written down.
+- `wire.Protocol` is 6.

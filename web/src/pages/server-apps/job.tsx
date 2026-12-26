@@ -7,8 +7,9 @@ import { Act } from "../settings/quiet"
 import { tried } from "./bits"
 import { canCancel, whyText } from "./model"
 
-const known = (step: string): step is ServerJob["step"] =>
-  ["check", "pull", "prepare", "stop", "start", "switch", "sweep", "remove"].includes(step)
+const WORDED = ["check", "pull", "prepare", "stop", "start", "switch", "sweep", "remove"] as const
+
+const known = (step: string): step is (typeof WORDED)[number] => (WORDED as readonly string[]).includes(step)
 
 export function JobSteps({ job, reload }: { job: ServerJob; reload: () => void }) {
   const now = job.steps.indexOf(job.step)

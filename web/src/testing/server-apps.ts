@@ -82,6 +82,7 @@ export const serverApp = (more: Partial<ServerApp> = {}): ServerApp => ({
   icon: "",
   id: "notes",
   machine: "",
+  newer: false,
   page: true,
   since: 1,
   state: "running",

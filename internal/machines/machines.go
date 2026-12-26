@@ -191,11 +191,13 @@ const (
 	UseRouted UseKind = "routed"
 	// UseTask needs the phone, while the phone is on this one.
 	UseTask UseKind = "task"
+	// UseKept is what an app or the phone left there for its way back. It keeps no machine from being removed.
+	UseKept UseKind = "kept"
 )
 
 // Use is one thing that a machine takes along when it is away or removed.
 type Use struct {
-	Kind  UseKind `json:"kind" enum:"phone,app,exit,routed,task" doc:"While the machine is away: the phone and an app go on there and cannot be reached, exit and routed are apps of the phone without internet, and a task waits"`
+	Kind  UseKind `json:"kind" enum:"phone,app,exit,routed,task,kept" doc:"kept is what an app or the phone left there for its way back, and goes with the machine. While the machine is away: the phone and an app go on there and cannot be reached, exit and routed are apps of the phone without internet, and a task waits"`
 	ID    string  `json:"id" doc:"The id of the app or the task, or the package of the phone's app. Empty for exit and routed: every app without an exit of its own"`
 	Title string  `json:"title,omitempty" doc:"Display text; empty when only the id is known"`
 }

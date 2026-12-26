@@ -1,0 +1,164 @@
+package serverapps
+
+import (
+	"context"
+	"errors"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+// ErrCopy: a copy could not be made, read or put back.
+var ErrCopy = errors.New("serverapps: the copy could not be used")
+
+type CopyTrigger string
+
+const (
+	CopyByHand        CopyTrigger = "manual"
+	CopyPlanned       CopyTrigger = "schedule"
+	CopyBeforeUpdate  CopyTrigger = "before-update"
+	CopyBeforeRestore CopyTrigger = "before-restore"
+)
+
+// CopyMode is how the data of the app is read.
+type CopyMode string
+
+const (
+	// CopyLive dumps the databases and reads the rest while the app runs.
+	CopyLive CopyMode = "live"
+	// CopyWarm reads everything while the app runs, only so that the cold one after it is short. It is no copy by itself.
+	CopyWarm CopyMode = "warm"
+	// CopyCold reads an app that does not run.
+	CopyCold CopyMode = "cold"
+)
+
+type ServerAppCopy struct {
+	ID      string      `json:"id"`
+	Created int64       `json:"created"`
+	Trigger CopyTrigger `json:"trigger" enum:"manual,schedule,before-update,before-restore"`
+	Status  string      `json:"status" enum:"running,done,failed"`
+	Error   string      `json:"error,omitempty"`
+	Size    int64       `json:"size"`
+	Plan    string      `json:"plan" doc:"The hash of the plan that ran then; the copy goes back with it"`
+	Images  []string    `json:"images" doc:"What that plan runs, as name:tag"`
+	Places  []string    `json:"places" doc:"The places of the backups that have it"`
+	Until   int64       `json:"until" doc:"When it is deleted by itself; 0 for one that the plan keeps"`
+}
+
+type ServerAppCopyPlan struct {
+	Preset string   `json:"preset" enum:"light,full,off" doc:"light keeps fewer copies than full, as with the other backups"`
+	Places []string `json:"places" maxItems:"10" doc:"The places of the backups; empty is all that Popcan itself uses"`
+}
+
+type ServerAppCopies struct {
+	Copies []ServerAppCopy   `json:"copies" doc:"The newest first"`
+	Plan   ServerAppCopyPlan `json:"plan"`
+	// Problem is there when no copy can be made now.
+	Problem string `json:"problem,omitempty" enum:"off,place,room,machine" doc:"Why no copy can be made now: backups are off, no place takes them, the disk is full, or the machine of the app cannot"`
+}
+
+type ServerAppRestore struct {
+	Copy string `json:"copy" minLength:"1" maxLength:"64" doc:"The id of the copy"`
+	// Keep is a copy of now, made first.
+	Keep bool `json:"keep,omitempty" doc:"Make a copy of what is there now first"`
+}
+
+// CopyService is the part of Service for copies. The file copies.go has all of it.
+type CopyService interface {
+	Copies(ctx context.Context, app string) (ServerAppCopies, error)
+	SetCopyPlan(ctx context.Context, app string, in ServerAppCopyPlan) (ServerAppCopies, error)
+	Copy(ctx context.Context, app string, by By) (ServerJob, error)
+	DeleteCopy(ctx context.Context, app, id string) error
+	Restore(ctx context.Context, app string, in ServerAppRestore, by By) (ServerJob, error)
+}
+
+// CopyOrder is one copy to make. The same ID again goes on with it or answers the one that is there.
+type CopyOrder struct {
+	ID        string
+	App       string
+	Machine   string
+	Placement int64
+	Plan      string
+	Images    []string
+	Trigger   CopyTrigger
+	Mode      CopyMode
+	// Days is how long it stays, 0 when the plan decides.
+	Days int
+}
+
+// Copier keeps the copies of apps with the other backups. The rows are those of the backups with the thing app:<id>.
+type Copier interface {
+	// Save is over when the copy is in one place at the least. A warm one answers a copy without an ID.
+	Save(ctx context.Context, rt run.Runtime, o CopyOrder, said func(devices.Fetched)) (ServerAppCopy, error)
+	// Bring puts a copy beside the folders of the app, for run.Copies.Swap. job names what lies there.
+	Bring(ctx context.Context, rt run.Runtime, app string, placement int64, job, id string, said func(devices.Fetched)) error
+	List(ctx context.Context, app string) (ServerAppCopies, error)
+	SetPlan(ctx context.Context, app string, in ServerAppCopyPlan) error
+	// Delete is ErrNotFound for a copy of another app.
+	Delete(ctx context.Context, app, id string) error
+	// Forget deletes all copies of an app that was removed with its data.
+	Forget(ctx context.Context, app string) error
+}
+
+// copyData is what Copy, Restore, Update and Downgrade keep about copies.
+type copyData struct {
+	// ID is the copy a Restore or Downgrade brings back.
+	ID string `json:"id,omitempty"`
+	// Made is the copy this job makes, named before it is begun.
+	Made string `json:"made,omitempty"`
+	Keep bool   `json:"keep,omitempty"`
+}
+
+func (m *Manager) Copies(ctx context.Context, app string) (ServerAppCopies, error) {
+	if _, err := m.find(ctx, app); err != nil {
+		return ServerAppCopies{}, err
+	}
+	if m.o.Copier == nil {
+		return ServerAppCopies{}, ErrNotBuilt
+	}
+	return m.o.Copier.List(ctx, app)
+}
+
+func (m *Manager) SetCopyPlan(ctx context.Context, app string, in ServerAppCopyPlan) (ServerAppCopies, error) {
+	if _, err := m.find(ctx, app); err != nil {
+		return ServerAppCopies{}, err
+	}
+	if m.o.Copier == nil {
+		return ServerAppCopies{}, ErrNotBuilt
+	}
+	if err := m.o.Copier.SetPlan(ctx, app, in); err != nil {
+		return ServerAppCopies{}, err
+	}
+	return m.Copies(ctx, app)
+}
+
+func (m *Manager) DeleteCopy(ctx context.Context, app, id string) error {
+	if _, err := m.find(ctx, app); err != nil {
+		return err
+	}
+	if m.o.Copier == nil {
+		return ErrNotBuilt
+	}
+	return m.o.Copier.Delete(ctx, app, id)
+}
+
+func (m *Manager) Copy(ctx context.Context, app string, by By) (ServerJob, error) {
+	return m.orderPart(ctx, app, Copy, by, func(_ *db.Queries, _ db.ServerApp, d *jobData) error {
+		d.Copy = &copyData{}
+		return nil
+	}, Running, Starting, Failing, Stopped)
+}
+
+func (m *Manager) Restore(ctx context.Context, app string, in ServerAppRestore, by By) (ServerJob, error) {
+	if !by.Owner {
+		return ServerJob{}, ErrYes
+	}
+	return m.orderPart(ctx, app, Restore, by, func(_ *db.Queries, _ db.ServerApp, d *jobData) error {
+		d.Copy = &copyData{ID: in.Copy, Keep: in.Keep}
+		return nil
+	}, Running, Starting, Failing, Stopped)
+}
+
+func copyPart() part    { return part{perform: notBuilt} }
+func restorePart() part { return part{heavy: true, perform: notBuilt} }

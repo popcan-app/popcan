@@ -1,0 +1,74 @@
+package remote
+
+import (
+	"context"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+var (
+	_ devices.Trier = (*Provider)(nil)
+	_ run.Copies    = Apps{}
+)
+
+func (p *Provider) StartOnTrial(ctx context.Context, id string, trial time.Duration) error {
+	_, err := again(ctx, p, wire.PhoneStart, wire.Phone{ID: id, Trial: trial}, nil, nothing)
+	return err
+}
+
+func (p *Provider) ConfirmTrial(ctx context.Context, id string) error {
+	_, err := again(ctx, p, wire.PhoneConfirm, wire.Phone{ID: id}, nil, nothing)
+	return err
+}
+
+// StartCarry and EndCarry order one side of a copy of the phone. Its connections come through carry.Hub, so there is no
+// Dial here as on this machine.
+func (p *Provider) StartCarry(ctx context.Context, id string, c wire.Carry) error {
+	_, err := again(ctx, p, wire.PhoneCarry, wire.Phone{ID: id, Carry: &c}, nil, nothing)
+	return err
+}
+
+func (p *Provider) EndCarry(ctx context.Context, id string, c wire.Carry) error {
+	_, err := again(ctx, p, wire.PhoneCarryEnd, wire.Phone{ID: id, Carry: &c}, nil, nothing)
+	return err
+}
+
+func (a Apps) StartCarry(ctx context.Context, app string, placement int64, c wire.Carry) error {
+	return a.one(ctx, wire.AppCarry, app, placement, wire.App{Carry: &c})
+}
+
+func (a Apps) EndCarry(ctx context.Context, app string, placement int64, c wire.Carry) error {
+	return a.one(ctx, wire.AppCarryEnd, app, placement, wire.App{Carry: &c})
+}
+
+func (a Apps) Save(ctx context.Context, app string, placement int64, v run.Vault, said func(devices.Fetched)) (run.Saved, error) {
+	if placement <= 0 || !spec.ValidApp(app) {
+		return run.Saved{}, run.ErrInvalid
+	}
+	b := wire.Backup(v)
+	// It is not repeated: the caller looks for the snapshot first.
+	s, err := give(ctx, a.p, wire.AppSave, placement, wire.App{App: app, Backup: &b}, said, func(s run.Saved) bool {
+		return s.Files >= 0 && s.Size >= 0 && s.Unread >= 0 && len(s.Snapshot) <= 64
+	})
+	return s, runs(ctx, err)
+}
+
+func (a Apps) Bring(ctx context.Context, app string, placement int64, job string, v run.Vault, said func(devices.Fetched)) error {
+	if placement <= 0 || !spec.ValidApp(app) {
+		return run.ErrInvalid
+	}
+	b := wire.Backup(v)
+	return a.do(ctx, wire.AppBring, placement, wire.App{App: app, Job: job, Backup: &b}, said)
+}
+
+func (a Apps) Swap(ctx context.Context, app string, placement int64, job string, back bool) error {
+	return a.one(ctx, wire.AppSwap, app, placement, wire.App{Job: job, Back: back})
+}
+
+func (a Apps) DropBeside(ctx context.Context, app string, placement int64, job string) error {
+	return a.one(ctx, wire.AppDrop, app, placement, wire.App{Job: job})
+}

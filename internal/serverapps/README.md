@@ -50,6 +50,17 @@ The room beside the other apps is what their runtime counts (`AppState.Memory`);
 
 `stops_test.go` cuts the server before, during and after each step in `Steps`, and of going back. A new step has to call `Manager.at` with `during` after its first effect, or that test fails.
 
+## The parts
+
+`parts.go` has the kinds of job with a file of their own: copies (`copies.go`, `api_copies.go`), new versions (`update.go`, `api_update.go`) and moves (`move.go`, `api_move.go`). Their steps are in `Steps` and still empty: such a job ends as failed with the code `not-built` and leaves the app as it was.
+
+- A `part` says what a step does, what its failure means, how to go back and until when the owner can stop it. `job.go` does the rest: it writes the step down before it begins, takes it up again and ends the job.
+- `stops_test.go` leaves out the kinds that `copies_test.go`, `update_test.go` and `move_test.go` list as not built. Whoever builds one takes it out there and gives it a scene.
+- `ways_back` has the way back of a move or an update for 7 days, one row for each job that opened one. After a move it is the old side with its data, after an update the plan and the copy of before. `GoBack` takes the newest.
+- Every move and every way back gets a new placement, in the transaction that writes the job. The app has it only from `switch` on (`ServerAppMove`).
+- `server_app_versions` has what the last look at the registries found. No request of the panel asks a registry by itself.
+- `Copier`, `Tags`, `carry.Opener` and `LineSpeed` are what the parts stand on; `serverappstest` and `carry/carrytest` have fakes.
+
 ## Several machines
 
 - `Check` and `PutDraft` answer with `places` once there are two machines and the app has nothing anywhere: the room of each and what speaks against it (`machines.FitApp`). `Apply` takes `machine` from the owner alone; without it a new app goes to the machine of the server. A machine that does not fit is `ErrFit`.

@@ -67,6 +67,11 @@ type jobData struct {
 	Back    string `json:"back,omitempty"`
 	Waits   string `json:"waits,omitempty"`
 	Missing int64  `json:"missing,omitempty"`
+	// Way is the job whose way back this one takes.
+	Way    string      `json:"way,omitempty"`
+	Copy   *copyData   `json:"copy,omitempty"`
+	Update *updateData `json:"update,omitempty"`
+	Move   *moveData   `json:"move,omitempty"`
 }
 
 func (d jobData) encode() string {
@@ -138,7 +143,7 @@ func (m *Manager) at(ctx context.Context, step Step, when string) error {
 }
 
 func (w *work) place(ctx context.Context) (func(), error) {
-	if w.kind != Install && w.kind != Change {
+	if p, _ := partOf(w.kind); w.kind != Install && w.kind != Change && !p.heavy {
 		return func() {}, nil
 	}
 	w.m.mu.Lock()
@@ -276,7 +281,7 @@ func (w *work) do(ctx context.Context) error {
 		return err
 	}
 	err := w.off(ctx, w.perform(inner))
-	if w.step == StepSwitch || ctx.Err() != nil {
+	if p, _ := partOf(w.kind); w.step == StepSwitch || w.step == p.truth || ctx.Err() != nil {
 		return err
 	}
 	if stopped := w.stopping(ctx); stopped != nil {
@@ -294,6 +299,9 @@ func (w *work) off(ctx context.Context, err error) error {
 }
 
 func (w *work) perform(ctx context.Context) error {
+	if p, ok := partOf(w.kind); ok {
+		return p.perform(ctx, w)
+	}
 	switch w.step {
 	case StepCheck:
 		return w.check(ctx)

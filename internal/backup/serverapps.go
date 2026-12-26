@@ -23,7 +23,7 @@ const ownedSecrets = "SELECT secret FROM %server_app_secrets UNION SELECT secret
 const freeSlug = `CASE WHEN "slug" IN (SELECT slug FROM main.stash_entries) THEN "slug" || '-' || lower(hex(randomblob(4))) ELSE "slug" END`
 
 var appTables = []string{
-	"server_apps", "server_app_names", "server_app_plans", "server_app_secrets", "server_jobs",
+	"server_apps", "server_app_names", "server_app_plans", "server_app_secrets", "server_jobs", "ways_back", "server_app_versions",
 	"people", "people_passkeys", "people_invites", "people_apps", "people_logins", "people_sessions",
 }
 
@@ -74,6 +74,7 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 			"UPDATE server_apps SET wanted = 0, code = '', since = unixepoch(), state = CASE WHEN state = 'removed' THEN state WHEN plan = '' THEN 'draft' ELSE 'stopped' END",
 			"DELETE FROM people_sessions",
 			"DELETE FROM people_invites",
+			"DELETE FROM ways_back WHERE kind = 'move' AND machine = ''",
 		)
 	}
 	for _, s := range run {

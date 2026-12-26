@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
 
 const (
@@ -41,6 +42,10 @@ const (
 	PhoneCopyEmpty Kind = "phone.copy-empty"
 	PhoneSave      Kind = "phone.save"
 	PhoneBring     Kind = "phone.bring"
+	// PhoneConfirm lets a phone go on that PhoneStart started on trial.
+	PhoneConfirm  Kind = "phone.confirm"
+	PhoneCarry    Kind = "phone.carry"
+	PhoneCarryEnd Kind = "phone.carry-end"
 
 	MachineAddresses Kind = "machine.addresses"
 	MachineWants     Kind = "machine.wants"
@@ -71,13 +76,16 @@ const (
 	needSnapshot
 	needSave
 	needBring
+	needCarry
+	mayTrial
 )
 
 var phoneOrders = map[Kind]need{
-	PhoneCreate: needSpec, PhoneStart: needID, PhoneStop: needID, PhoneDelete: needID, PhoneResources: needID | needResources,
+	PhoneCreate: needSpec, PhoneStart: needID | mayTrial, PhoneStop: needID, PhoneDelete: needID, PhoneResources: needID | needResources,
 	PhoneFetch: 0, PhonePull: needID, PhoneImage: needID, PhoneImageRemove: needImage, PhoneSidecarPull: 0, PhoneSidecar: needID,
 	PhoneToken: needID | needToken, PhoneCopy: needID | needName, PhoneCopyRemove: needID | needSnapshot, PhoneRestore: needID | needSnapshot,
 	PhoneCopyEmpty: needID | needName, PhoneSave: needID | needSnapshot | needSave, PhoneBring: needID | needSnapshot | needBring,
+	PhoneConfirm: needID, PhoneCarry: needID | needCarry, PhoneCarryEnd: needID | needCarry,
 }
 
 var phoneQuestions = map[Kind]need{
@@ -100,6 +108,10 @@ type Phone struct {
 	Backup   *Backup `json:"backup"`
 	// Keep is the phone AskDisk always lists.
 	Keep string `json:"keep"`
+	// Trial is there for PhoneStart alone: the phone stops by itself after it unless PhoneConfirm comes.
+	Trial time.Duration `json:"trial"`
+	// Carry is one side of a copy between machines, for PhoneCarry and PhoneCarryEnd.
+	Carry *Carry `json:"carry"`
 }
 
 // Backup is one run on the backups of the phone at the main machine: where they are open for it, for how long, and with what.
@@ -149,7 +161,8 @@ func (p Phone) check(n need) error {
 		!word(p.Image, 512) || !word(p.Token, 512) || !word(p.Snapshot, 64) || !word(p.Keep, 64) || p.Name != "" && !devices.ValidSnapshotName(p.Name) ||
 		p.ID != "" && !devices.ValidID(p.ID) ||
 		!has(needID, p.ID != "") || !has(needSpec, p.Spec != nil && p.Spec.Validate() == nil) || !has(needResources, p.Resources != nil && p.Resources.Valid()) ||
-		!has(needImage, p.Image != "") || !has(needToken, len(p.Token) >= devices.MinTokenLen) || !has(needName, p.Name != "") || !has(needSnapshot, p.Snapshot != "") || !p.Backup.check(n) {
+		!has(needImage, p.Image != "") || !has(needToken, len(p.Token) >= devices.MinTokenLen) || !has(needName, p.Name != "") || !has(needSnapshot, p.Snapshot != "") || !p.Backup.check(n) ||
+		(p.Carry != nil) != (n&needCarry != 0) || !p.Carry.ok() || p.Trial < 0 || p.Trial > run.MaxTrial || p.Trial > 0 && n&mayTrial == 0 {
 		return ErrMessage
 	}
 	return nil

@@ -14927,6 +14927,35 @@
         ],
         "type": "object"
       },
+      "MachinePhoneBack": {
+        "additionalProperties": false,
+        "properties": {
+          "loses": {
+            "description": "What the phone wrote since then is lost, because the machine it is on is gone",
+            "type": "boolean"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "since": {
+            "description": "When the phone left it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "until": {
+            "description": "When what is there is deleted",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "machine",
+          "since",
+          "until",
+          "loses"
+        ],
+        "type": "object"
+      },
       "MachinePhoneLogin": {
         "additionalProperties": false,
         "properties": {
@@ -14991,6 +15020,126 @@
         ],
         "type": "object"
       },
+      "MachinePhoneMove": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "What went over",
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "description": "Why it failed or went back; while it runs, what it waits for or why it goes back",
+            "type": "string"
+          },
+          "ended": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "reclaim goes back because the machine of the phone is gone",
+            "enum": [
+              "move",
+              "reclaim"
+            ],
+            "type": "string"
+          },
+          "started": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "back undid what it had begun",
+            "enum": [
+              "running",
+              "done",
+              "failed",
+              "back"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "check",
+              "pull",
+              "prepare",
+              "warm",
+              "stop",
+              "last",
+              "compare",
+              "trial",
+              "switch",
+              "confirm",
+              "start",
+              "sweep"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "description": "All steps of this kind in their order",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stopping": {
+            "type": "boolean"
+          },
+          "to": {
+            "type": "string"
+          },
+          "total": {
+            "description": "What has to go over, 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "step",
+          "steps",
+          "status",
+          "code",
+          "stopping",
+          "from",
+          "to",
+          "started",
+          "ended",
+          "bytes",
+          "total"
+        ],
+        "type": "object"
+      },
+      "MachinePhoneMoveState": {
+        "additionalProperties": false,
+        "properties": {
+          "back": {
+            "$ref": "#/components/schemas/MachinePhoneBack",
+            "description": "The way back that is open now"
+          },
+          "job": {
+            "$ref": "#/components/schemas/MachinePhoneMove",
+            "description": "The move that runs, else the last one"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/MachinePhoneTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "type": "object"
+      },
       "MachinePhonePlace": {
         "additionalProperties": false,
         "properties": {
@@ -15014,6 +15163,59 @@
           "machine",
           "made",
           "places"
+        ],
+        "type": "object"
+      },
+      "MachinePhoneTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "What has to go over, 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "here": {
+            "description": "The phone is on this one",
+            "type": "boolean"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "main": {
+            "description": "Popcan runs on this one",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The owner's word for it",
+            "type": "string"
+          },
+          "pause": {
+            "description": "How long the phone is off, in seconds, 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "problems": {
+            "description": "What speaks against the phone there",
+            "items": {
+              "$ref": "#/components/schemas/MachineProblem"
+            },
+            "type": "array"
+          },
+          "seconds": {
+            "description": "How long the copy takes while the phone runs, 0 when the line was never measured",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "machine",
+          "name",
+          "main",
+          "here",
+          "problems",
+          "bytes",
+          "seconds",
+          "pause"
         ],
         "type": "object"
       },
@@ -15393,13 +15595,14 @@
             "type": "string"
           },
           "kind": {
-            "description": "While the machine is away: the phone and an app go on there and cannot be reached, exit and routed are apps of the phone without internet, and a task waits",
+            "description": "kept is what an app or the phone left there for its way back, and goes with the machine. While the machine is away: the phone and an app go on there and cannot be reached, exit and routed are apps of the phone without internet, and a task waits",
             "enum": [
               "phone",
               "app",
               "exit",
               "routed",
-              "task"
+              "task",
+              "kept"
             ],
             "type": "string"
           },
@@ -19272,6 +19475,20 @@
         ],
         "type": "object"
       },
+      "Phone-move-startRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "machine": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine"
+        ],
+        "type": "object"
+      },
       "Phone-place-putRequest": {
         "additionalProperties": false,
         "properties": {
@@ -19631,7 +19848,8 @@
               "restore",
               "update",
               "restart",
-              "remove"
+              "remove",
+              "move"
             ],
             "type": "string"
           },
@@ -21142,6 +21360,10 @@
             "description": "Empty is the machine of the server",
             "type": "string"
           },
+          "newer": {
+            "description": "The last look found a newer version of a service",
+            "type": "boolean"
+          },
           "page": {
             "description": "The app has a page to open",
             "type": "boolean"
@@ -21181,6 +21403,7 @@
           "page",
           "address",
           "asks",
+          "newer",
           "disk"
         ],
         "type": "object"
@@ -21232,6 +21455,44 @@
         },
         "required": [
           "plan"
+        ],
+        "type": "object"
+      },
+      "ServerAppBack": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "move",
+              "update"
+            ],
+            "type": "string"
+          },
+          "loses": {
+            "description": "What the app wrote since then is lost: after an update, and after a move to a machine that is gone",
+            "type": "boolean"
+          },
+          "machine": {
+            "description": "Where it goes back to after a move; empty is the machine of the server",
+            "type": "string"
+          },
+          "since": {
+            "description": "When it was left",
+            "format": "int64",
+            "type": "integer"
+          },
+          "until": {
+            "description": "When it is deleted",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "since",
+          "until",
+          "machine",
+          "loses"
         ],
         "type": "object"
       },
@@ -21332,6 +21593,134 @@
         ],
         "type": "object"
       },
+      "ServerAppCopies": {
+        "additionalProperties": false,
+        "properties": {
+          "copies": {
+            "description": "The newest first",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppCopy"
+            },
+            "type": "array"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ServerAppCopyPlan"
+          },
+          "problem": {
+            "description": "Why no copy can be made now: backups are off, no place takes them, the disk is full, or the machine of the app cannot",
+            "enum": [
+              "off",
+              "place",
+              "room",
+              "machine"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "copies",
+          "plan"
+        ],
+        "type": "object"
+      },
+      "ServerAppCopy": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "images": {
+            "description": "What that plan runs, as name:tag",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "places": {
+            "description": "The places of the backups that have it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "plan": {
+            "description": "The hash of the plan that ran then; the copy goes back with it",
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "manual",
+              "schedule",
+              "before-update",
+              "before-restore"
+            ],
+            "type": "string"
+          },
+          "until": {
+            "description": "When it is deleted by itself; 0 for one that the plan keeps",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "trigger",
+          "status",
+          "size",
+          "plan",
+          "images",
+          "places",
+          "until"
+        ],
+        "type": "object"
+      },
+      "ServerAppCopyPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "places": {
+            "description": "The places of the backups; empty is all that Popcan itself uses",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "preset": {
+            "description": "light keeps fewer copies than full, as with the other backups",
+            "enum": [
+              "light",
+              "full",
+              "off"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset",
+          "places"
+        ],
+        "type": "object"
+      },
       "ServerAppDetail": {
         "additionalProperties": false,
         "properties": {
@@ -21342,6 +21731,10 @@
           "asks": {
             "description": "A plan waits for the owner's yes",
             "type": "boolean"
+          },
+          "back": {
+            "$ref": "#/components/schemas/ServerAppBack",
+            "description": "The way back that is open now; only for the owner"
           },
           "code": {
             "description": "Why it is in this state, when there is more to say",
@@ -21380,6 +21773,10 @@
           "machine": {
             "description": "Empty is the machine of the server",
             "type": "string"
+          },
+          "newer": {
+            "description": "The last look found a newer version of a service",
+            "type": "boolean"
           },
           "page": {
             "description": "The app has a page to open",
@@ -21453,6 +21850,7 @@
           "page",
           "address",
           "asks",
+          "newer",
           "disk"
         ],
         "type": "object"
@@ -21561,6 +21959,21 @@
           "at",
           "error",
           "text"
+        ],
+        "type": "object"
+      },
+      "ServerAppMove": {
+        "additionalProperties": false,
+        "properties": {
+          "machine": {
+            "description": "The id of the machine, as in the list of where it can go",
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine"
         ],
         "type": "object"
       },
@@ -21716,6 +22129,25 @@
         ],
         "type": "object"
       },
+      "ServerAppRestore": {
+        "additionalProperties": false,
+        "properties": {
+          "copy": {
+            "description": "The id of the copy",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "keep": {
+            "description": "Make a copy of what is there now first",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "copy"
+        ],
+        "type": "object"
+      },
       "ServerAppRoom": {
         "additionalProperties": false,
         "properties": {
@@ -21824,6 +22256,144 @@
         ],
         "type": "object"
       },
+      "ServerAppTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "What has to go over, 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "here": {
+            "description": "The app is on this one",
+            "type": "boolean"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "main": {
+            "description": "Popcan runs on this one",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The owner's word for it",
+            "type": "string"
+          },
+          "pause": {
+            "description": "How long the app stands still, in seconds, 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "problems": {
+            "description": "What speaks against the app there",
+            "items": {
+              "$ref": "#/components/schemas/MachineProblem"
+            },
+            "type": "array"
+          },
+          "room": {
+            "$ref": "#/components/schemas/ServerAppRoom"
+          },
+          "seconds": {
+            "description": "How long the copy takes while the app runs, 0 when the line was never measured",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "here",
+          "bytes",
+          "seconds",
+          "pause",
+          "machine",
+          "name",
+          "main",
+          "room",
+          "problems"
+        ],
+        "type": "object"
+      },
+      "ServerAppUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "plan": {
+            "description": "The hash of the plan that was looked at",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          },
+          "yes": {
+            "description": "The owner agrees to what the plan changes; only from the owner",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "type": "object"
+      },
+      "ServerAppVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Why it is not known: away or refused is the registry",
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "image": {
+            "description": "The one that runs, as name:tag",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "same",
+              "small",
+              "big"
+            ],
+            "type": "string"
+          },
+          "looked": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "service": {
+            "type": "string"
+          },
+          "tag": {
+            "description": "The newer tag, the same for a new image under it; empty when there is nothing newer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "image",
+          "tag",
+          "digest",
+          "looked"
+        ],
+        "type": "object"
+      },
+      "ServerAppVersions": {
+        "additionalProperties": false,
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/ServerAppPlan",
+            "description": "The plan with everything that is newer; absent when nothing is"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppVersion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "versions"
+        ],
+        "type": "object"
+      },
       "ServerAppWeb": {
         "additionalProperties": false,
         "properties": {
@@ -21918,6 +22488,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "from": {
+            "description": "The machine a move leaves; empty is the one of the server",
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -21928,7 +22502,13 @@
               "start",
               "stop",
               "restart",
-              "remove"
+              "remove",
+              "copy",
+              "restore",
+              "update",
+              "downgrade",
+              "move",
+              "reclaim"
             ],
             "type": "string"
           },
@@ -21960,7 +22540,15 @@
               "start",
               "switch",
               "sweep",
-              "remove"
+              "remove",
+              "warm",
+              "copy",
+              "last",
+              "compare",
+              "bring",
+              "swap",
+              "trial",
+              "confirm"
             ],
             "type": "string"
           },
@@ -21973,6 +22561,10 @@
           },
           "stopping": {
             "type": "boolean"
+          },
+          "to": {
+            "description": "The machine a move goes to; empty is the one of the server",
+            "type": "string"
           },
           "total": {
             "format": "int64",
@@ -42105,6 +42697,138 @@
         ]
       }
     },
+    "/api/v1/device/move": {
+      "get": {
+        "operationId": "phone-move",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinePhoneMoveState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Where the phone can move, how far a move is, and the way back that is open (owner only)",
+        "tags": [
+          "Servers"
+        ]
+      },
+      "post": {
+        "operationId": "phone-move-start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Phone-move-startRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinePhoneMove"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Move the phone with its data to another machine. It is on until the last part goes over (owner only, recent sign-in)",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/device/move/back": {
+      "post": {
+        "operationId": "phone-move-back",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinePhoneMove"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take the phone back to the machine it left (owner only, recent sign-in)",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/device/move/stop": {
+      "post": {
+        "operationId": "phone-move-stop",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinePhoneMove"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask the move of the phone to undo what it began (owner only)",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
     "/api/v1/device/notifications": {
       "delete": {
         "operationId": "devices-notifications-clear",
@@ -52221,6 +52945,246 @@
         ]
       }
     },
+    "/api/v1/server-apps/{app}/back": {
+      "post": {
+        "operationId": "server-apps-back",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take the way back of the last move or update that is still open (owner only, recent sign-in)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/copies": {
+      "get": {
+        "operationId": "server-apps-copies",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppCopies"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "The copies of the data of an app, and how often they are made",
+        "tags": [
+          "Server apps"
+        ]
+      },
+      "post": {
+        "operationId": "server-apps-copy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.run"
+            ]
+          }
+        ],
+        "summary": "Copy the data of an app now. It goes on running",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/copies/plan": {
+      "put": {
+        "operationId": "server-apps-copy-plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppCopyPlan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppCopies"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say how often an app is copied, how long copies stay and where (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/copies/{id}": {
+      "delete": {
+        "operationId": "server-apps-copy-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a copy for good (owner only, recent sign-in)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
     "/api/v1/server-apps/{app}/draft": {
       "delete": {
         "operationId": "server-apps-draft-refuse",
@@ -52408,6 +53372,58 @@
         ]
       }
     },
+    "/api/v1/server-apps/{app}/move": {
+      "post": {
+        "operationId": "server-apps-move",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Move an app with its data to another machine. It runs until the last part goes over (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
     "/api/v1/server-apps/{app}/restart": {
       "post": {
         "operationId": "server-apps-restart",
@@ -52455,6 +53471,58 @@
           }
         ],
         "summary": "Stop an app and start it again",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/restore": {
+      "post": {
+        "operationId": "server-apps-restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppRestore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Put a copy back in place of the data of an app, with the version of then (owner only, recent sign-in)",
         "tags": [
           "Server apps"
         ]
@@ -52610,6 +53678,217 @@
           }
         ],
         "summary": "Stop an app until it is started again",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/targets": {
+      "get": {
+        "operationId": "server-apps-targets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServerAppTarget"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The machines an app can move to, how long that takes and what speaks against it (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/update": {
+      "post": {
+        "operationId": "server-apps-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.run"
+            ]
+          }
+        ],
+        "summary": "Copy the data of an app and go to the newer versions that were looked at. A version that does not get well goes back by itself",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/versions": {
+      "get": {
+        "operationId": "server-apps-versions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppVersions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "What the last look found that is newer than an app",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/versions/look": {
+      "post": {
+        "operationId": "server-apps-versions-look",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppVersions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.draft"
+            ]
+          }
+        ],
+        "summary": "Ask the registries for newer versions of an app now. Nothing is fetched",
         "tags": [
           "Server apps"
         ]

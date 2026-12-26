@@ -164,6 +164,7 @@ func TestOrdersCarryWhatTheirKindNeeds(t *testing.T) {
 	bring := Backup{Run: "r_aaaaaaaaaaaaaaaa", Password: strings.Repeat("p", 52), Hint: strings.Repeat("0a", 32), Snapshot: strings.Repeat("0b", 32)}
 	save := bring
 	save.Snapshot, save.Tags, save.At = "", []string{"popcan.format:3"}, time.Unix(1_800_000_000, 0).UTC()
+	side := Carry{Job: "sjob_aaaaaaaaaaaaaaaa", Side: devices.Take, Deep: []string{}}
 	good := map[Kind]any{
 		PhoneCreate: Phone{Spec: phoneSpec()}, PhoneStart: Phone{ID: id}, PhoneStop: Phone{ID: id}, PhoneDelete: Phone{ID: id},
 		PhoneResources: Phone{ID: id, Resources: &devices.Resources{CPUMillis: 1000}}, PhoneFetch: Phone{}, PhonePull: Phone{ID: id},
@@ -171,6 +172,7 @@ func TestOrdersCarryWhatTheirKindNeeds(t *testing.T) {
 		PhoneToken: Phone{ID: id, Token: token}, PhoneCopy: Phone{ID: id, Name: "Before"}, PhoneCopyRemove: Phone{ID: id, Snapshot: "s1"},
 		PhoneRestore: Phone{ID: id, Snapshot: "s1"}, PhoneCopyEmpty: Phone{ID: id, Name: "From elsewhere"},
 		PhoneSave: Phone{ID: id, Snapshot: "s1", Backup: &save}, PhoneBring: Phone{ID: id, Snapshot: "s1", Backup: &bring},
+		PhoneConfirm: Phone{ID: id}, PhoneCarry: Phone{ID: id, Carry: &side}, PhoneCarryEnd: Phone{ID: id, Carry: &side},
 	}
 	if len(good) != len(phoneOrders) {
 		t.Fatalf("%d kinds are tried, there are %d", len(good), len(phoneOrders))
@@ -206,9 +208,15 @@ func TestOrdersCarryWhatTheirKindNeeds(t *testing.T) {
 func TestOrdersAboutAppsCarryWhatTheirKindNeeds(t *testing.T) {
 	t.Parallel()
 	slot := run.Slot{Plan: runtest.Bench{Image: fixedImage}.Plan("demo", "1"), Placement: 3}
+	side := Carry{Job: "sjob_aaaaaaaaaaaaaaaa", Side: run.Give, Deep: []string{"db/data"}}
+	save := Backup{Run: "r_aaaaaaaaaaaaaaaa", Password: strings.Repeat("p", 40), Hint: strings.Repeat("a", 64), Tags: []string{"a=b"}, At: time.Unix(1, 0).UTC()}
+	bring := save
+	bring.Snapshot = strings.Repeat("b", 64)
 	good := map[Kind]App{
 		AppPull: {Images: []spec.Image{fixedImage}}, AppPrepare: {Slot: &slot}, AppStart: {App: "demo", Trial: time.Minute}, AppConfirm: {App: "demo"}, AppStop: {App: "demo"},
 		AppRemove: {App: "demo", Data: true}, AppDump: {App: "demo", Database: &spec.Database{Service: "web", Kind: "sqlite"}}, AppSweep: {}, AppErase: {},
+		AppCarry: {App: "demo", Carry: &side}, AppCarryEnd: {App: "demo", Carry: &side}, AppSave: {App: "demo", Backup: &save}, AppBring: {App: "demo", Job: side.Job, Backup: &bring},
+		AppSwap: {App: "demo", Job: side.Job, Back: true}, AppDrop: {App: "demo", Job: side.Job},
 	}
 	if len(good) != len(appOrders) {
 		t.Fatalf("%d kinds are tried, there are %d", len(good), len(appOrders))
@@ -226,12 +234,17 @@ func TestOrdersAboutAppsCarryWhatTheirKindNeeds(t *testing.T) {
 		}
 	}
 	for name, o := range map[string]Order{
-		"a tag alone":           order(AppPull, 0, App{Images: []spec.Image{{Source: "docker.io/example/web", Tag: "1"}}}),
-		"an address in a name":  order(AppStop, 3, App{App: "../demo"}),
-		"another placement":     order(AppPrepare, 4, App{Slot: &slot}),
-		"a trial without end":   order(AppStart, 3, App{App: "demo", Trial: run.MaxTrial + 1}),
-		"a slot beside the app": order(AppStart, 3, App{App: "demo", Slot: &slot}),
-		"no slot":               order(AppPrepare, 3, App{}),
+		"a tag alone":            order(AppPull, 0, App{Images: []spec.Image{{Source: "docker.io/example/web", Tag: "1"}}}),
+		"an address in a name":   order(AppStop, 3, App{App: "../demo"}),
+		"another placement":      order(AppPrepare, 4, App{Slot: &slot}),
+		"a trial without end":    order(AppStart, 3, App{App: "demo", Trial: run.MaxTrial + 1}),
+		"a slot beside the app":  order(AppStart, 3, App{App: "demo", Slot: &slot}),
+		"no slot":                order(AppPrepare, 3, App{}),
+		"a carry without a side": order(AppCarry, 3, App{App: "demo", Carry: &Carry{Job: side.Job}}),
+		"a folder outside":       order(AppCarry, 3, App{App: "demo", Carry: &Carry{Job: side.Job, Side: run.Take, Deep: []string{"../other"}}}),
+		"an option as a folder":  order(AppCarry, 3, App{App: "demo", Carry: &Carry{Job: side.Job, Side: run.Take, Deep: []string{"--delete"}}}),
+		"a start the other way":  order(AppStart, 3, App{App: "demo", Back: true}),
+		"a stop with a password": order(AppStop, 3, App{App: "demo", Backup: &save}),
 	} {
 		if !errors.Is(o.Check(), ErrMessage) {
 			t.Errorf("%s: %v", name, o.Check())
