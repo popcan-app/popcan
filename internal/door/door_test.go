@@ -854,3 +854,45 @@ func FuzzACookieOfAnApp(f *testing.F) {
 		}
 	})
 }
+
+// lateRights takes the right away right after it was asked for the first time.
+type lateRights struct {
+	door.Rights
+	once sync.Once
+	take func()
+}
+
+func (l *lateRights) May(ctx context.Context, v door.Visitor, app string) error {
+	err := l.Rights.May(ctx, v, app)
+	l.once.Do(l.take)
+	return err
+}
+
+func TestARightThatEndsWhileARequestIsLetInCounts(t *testing.T) {
+	t.Parallel()
+	h := build(t)
+	h.app = echo
+	cookie := h.in(h.anna(), "notes")
+	rights := &lateRights{Rights: h.stored}
+	h.door = door.New(door.Options{
+		Q: h.store.Q, Names: h.stored, Apps: h.stored, Rights: rights, Dialer: h.dialer, Now: h.now, Log: store.NopLogger(),
+		Panel: func(context.Context) string { return "" }, On: func(context.Context) bool { return true },
+	})
+	rights.take = func() {
+		if err := h.store.Q.PersonAppsClear(context.WithoutCancel(t.Context()), "anna"); err != nil {
+			t.Error(err)
+		}
+		h.door.Recheck()
+	}
+	h.at = h.serve(door.Serve)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, "ws://"+h.at+"/live", &websocket.DialOptions{Host: notes, HTTPHeader: http.Header{"Origin": {"https://" + notes}, "Cookie": {strings.TrimPrefix(cookie, "Cookie: ")}}})
+	if err == nil {
+		defer c.CloseNow() //nolint:errcheck // the test is over
+		_, _, err = c.Read(ctx)
+	}
+	if err == nil || ctx.Err() != nil {
+		t.Fatal("the socket stayed open:", err)
+	}
+}

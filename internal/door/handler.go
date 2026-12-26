@@ -195,6 +195,7 @@ func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.anyone = g.unsigned(p.Web)
+	again := d.nextRecheck()
 	if !g.anyone {
 		if g.visitor, err = d.visitor(r, g); err == nil {
 			err = d.o.Rights.May(ctx, g.visitor, app)
@@ -218,7 +219,7 @@ func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer d.give(app)
-	d.pass(w, r, g)
+	d.pass(w, r, g, again)
 }
 
 // unsigned says whether nobody has to sign in here. From outside that needs the owner's yes to "outside" too.
@@ -300,10 +301,9 @@ func (d *Door) still(ctx context.Context, g gate) bool {
 	return d.o.Rights.May(ctx, g.visitor, g.page.App) == nil
 }
 
-func (d *Door) pass(w http.ResponseWriter, r *http.Request, g gate) {
+func (d *Door) pass(w http.ResponseWriter, r *http.Request, g gate, again <-chan struct{}) {
 	ctx, cut := context.WithCancel(r.Context())
 	defer cut()
-	again := d.nextRecheck()
 	go func() {
 		t := time.NewTicker(d.recheck)
 		defer t.Stop()
