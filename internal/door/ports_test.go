@@ -214,6 +214,14 @@ func TestACookieOfANeighbourIsDropped(t *testing.T) {
 		t.Error("one for scripts, twice: ", got)
 	}
 
+	for _, name := range []string{"Session", "s%65ssion", "%20session", "+session", "session%00%zz"} {
+		b.plant(seen+name, "evil", "/api")
+	}
+	b.ask(http.MethodGet, notesAt+"/api")
+	if got := h.heard(); got != "session=notes; csrf=c-notes" {
+		t.Error("in another spelling: ", got)
+	}
+
 	alone := h.browser()
 	alone.end("notes", notesAt, alone.begin("notes", notesAt))
 	alone.plant(seen+"session", "evil", "/")
@@ -325,9 +333,11 @@ func TestANameTakesThePlaceOfAPort(t *testing.T) {
 	if at, ok := h.stored.Address(t.Context(), "notes"); !ok || at != notesAt || h.stored.Opens(t.Context(), "notes", spec.Web{Name: "n"}) != notesAt {
 		t.Error(at, ok)
 	}
-	h.stored.Home = func(context.Context) door.Home { return door.Home{} }
-	if a := b.ask(http.MethodGet, notesAt+"/"); a.StatusCode != http.StatusForbidden {
-		t.Error("open where apps have no ports", a.StatusCode)
+	for _, home := range []door.Home{{On: true, Public: true}, {}} {
+		h.stored.Home = func(context.Context) door.Home { return home }
+		if a := b.ask(http.MethodGet, notesAt+"/"); a.StatusCode != http.StatusForbidden {
+			t.Errorf("open where apps have no ports: %+v %d", home, a.StatusCode)
+		}
 	}
 	if at, ok := h.stored.Address(t.Context(), "notes"); ok {
 		t.Error(at)

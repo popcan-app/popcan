@@ -18,6 +18,8 @@ type Home struct {
 	On bool
 	// Host is the name or the address of the machine for whoever asks, or nothing while an app cannot be opened there.
 	Host string
+	// Public: the machine has a public address over http, so the ports let nobody in, whatever a request calls it.
+	Public bool
 	// Closed: the machine keeps the ports shut. Taken is the one that something else there uses.
 	Closed bool
 	Taken  int

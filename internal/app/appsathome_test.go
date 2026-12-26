@@ -170,6 +170,14 @@ func TestWhereAppsHavePorts(t *testing.T) {
 			if n.Way != c.way || !slices.Equal(n.Problems, c.problems) || n.Used != c.used || n.Example != c.example || n.Apps[0].Address != c.address || (n.Apps[0].State == reach.NameReady) != (c.address != "") {
 				t.Errorf("%+v", n)
 			}
+			r := httptest.NewRequest(http.MethodGet, "http://192.168.1.20:8101/", nil)
+			r.RemoteAddr = "192.168.1.7:1"
+			r.Header.Set("Accept", "text/html")
+			w := httptest.NewRecorder()
+			d.a.theDoor().AtPort(8101).ServeHTTP(w, r)
+			if shut := w.Code == http.StatusForbidden; shut != slices.Contains(c.problems, reach.NoSafety) && c.way == reach.WayPorts {
+				t.Errorf("a visitor who names a private address: %d", w.Code)
+			}
 			if got := d.a.appOpens(t.Context(), "notes", spec.Web{}); got != c.without {
 				t.Errorf("without a request: %q", got)
 			}

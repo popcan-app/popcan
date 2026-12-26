@@ -72,6 +72,10 @@ func (h *appsHome) now(ctx context.Context) appdoor.Home {
 		return appdoor.Home{}
 	}
 	out := appdoor.Home{On: true, Closed: !ports.Open, Taken: ports.Taken}
+	if ip, err := netip.ParseAddr(name); err == nil && !ip.IsUnspecified() && !appdoor.HomeAddress(ip) {
+		out.Public = true
+		return out
+	}
 	if r := api.RequestFrom(ctx); r.Host != "" {
 		if name = api.HostName(r.Host); r.Secure {
 			return out

@@ -209,10 +209,12 @@ func (s *Stored) AtPort(ctx context.Context, port int) (app, named string, err e
 	}
 	app = list[at].ID
 	if _, zone, _ := s.zone(ctx); zone == "" {
-		if s.Home == nil || !s.Home(ctx).On {
-			return app, "", ErrNoAddress
+		if s.Home != nil {
+			if h := s.Home(ctx); h.On && !h.Public {
+				return app, "", nil
+			}
 		}
-		return app, "", nil
+		return app, "", ErrNoAddress
 	}
 	named, ok := s.Address(ctx, app)
 	if !ok {

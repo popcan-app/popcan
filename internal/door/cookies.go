@@ -1,6 +1,7 @@
 package door
 
 import (
+	"net/url"
 	"strings"
 	"sync"
 
@@ -8,6 +9,20 @@ import (
 )
 
 const maxOwnCookies = 4096
+
+var phpName = strings.NewReplacer(".", "_", " ", "_", "[", "_")
+
+// plainName is one spelling of all that some app reads as the same name: PHP and others decode %xx, PHP makes _ of some
+// signs and stops at a zero, and .NET knows no upper and lower case.
+func plainName(name string) string {
+	name, _, _ = strings.Cut(name, "%00")
+	if s, err := url.QueryUnescape(name); err == nil {
+		name = s
+	}
+	return phpName.Replace(strings.ToLower(strings.TrimSpace(name)))
+}
+
+func sameName(a, b string) bool { return plainName(a) == plainName(b) }
 
 func ofPopcan(name string) bool {
 	name = strings.ToLower(name)
@@ -91,12 +106,12 @@ func (o *ownCookies) pass(browser string, lines []string) string {
 		if p == "" || ofPopcan(name) {
 			continue
 		}
-		times[name]++
+		times[plainName(name)]++
 		all = append(all, pair{name, value, p})
 	}
 	var out []string
 	for _, p := range all {
-		if times[p.name] == 1 || o.gave(browser, p.name, p.value) {
+		if times[plainName(p.name)] == 1 || o.gave(browser, p.name, p.value) {
 			out = append(out, p.text)
 		}
 	}

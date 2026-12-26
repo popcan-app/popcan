@@ -102,7 +102,7 @@ func (d *Door) setTagged(ctx context.Context, g gate, h http.Header, lines []str
 		if !ok {
 			continue
 		}
-		had := slices.Contains(known, name)
+		had := slices.ContainsFunc(known, func(k string) bool { return sameName(k, name) })
 		if hidden && !had && len(name) <= maxHiddenName {
 			if _, err := d.o.Q.DoorCookieAdd(ctx, db.DoorCookieAddParams{App: g.page.App, Name: name, Most: maxHidden}); err != nil {
 				d.o.Log.Warn("a cookie of an app was not noted", "app", g.page.App, "error", err)
@@ -138,7 +138,7 @@ func (d *Door) passTagged(ctx context.Context, g gate, lines []string) string {
 		}
 		seen = slices.DeleteFunc(seen, func(p string) bool {
 			name, _, _ := strings.Cut(p, "=")
-			return slices.Contains(known, strings.TrimSpace(name))
+			return slices.ContainsFunc(known, func(k string) bool { return sameName(k, strings.TrimSpace(name)) })
 		})
 	}
 	if own := d.own.pass(browserOf(g), seen); own != "" {
