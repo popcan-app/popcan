@@ -362,3 +362,57 @@ func TestLocalhostIsOneAddress(t *testing.T) {
 		t.Errorf("%q", c.Hosts)
 	}
 }
+
+func TestAStateReadBesideAnEndIsNoFailure(t *testing.T) {
+	t.Parallel()
+	p := once("shop", nil, spec.RestartUnasked)
+	job := p.Services[0]
+	job.Name, job.Restart.When = "job", spec.RestartNever
+	p.Services, p.Order = append(p.Services, job), []string{"job", "web"}
+	r, e := watched(t, p)
+	r.turnOf(t, "shop")
+	before := r.record("shop")
+	e.ends("shop", "job", 0)
+	r.turnOf(t, "shop")
+	there, err := r.list(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := r.state("shop", before, there); s.State != run.Starting || s.Why != "" {
+		t.Errorf("%+v", s)
+	}
+	if err := r.put("shop", func(x *record) { x.setDone("job", false) }); err != nil {
+		t.Fatal(err)
+	}
+	if r.turnOf(t, "shop"); !r.record("shop").done("job") {
+		t.Error("an end that could not be written down is forgotten")
+	}
+}
+
+func TestAnAppThatIsDoneHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
+	r, _ := watched(t, once("done", nil, spec.RestartNever), once("waits", nil, spec.RestartUnasked))
+	if err := r.put("done", func(x *record) { x.setDone("web", true) }); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.next(r.records(), nil); !slices.Equal(got, []string{"waits"}) {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestAStartThatFailsMakesNothingDone(t *testing.T) {
+	t.Parallel()
+	r, e := watched(t, once("site", &spec.Web{Service: "web", Port: 80}, spec.RestartNever))
+	r.turnOf(t, "site")
+	e.ends("site", "web", 0)
+	r.turnOf(t, "site")
+	e.started()
+	e.broken["init"] = "busy"
+	if err := r.Start(t.Context(), "site", 0, 0); err == nil {
+		t.Fatal("it started")
+	}
+	delete(e.broken, "init")
+	if s := r.turnOf(t, "site"); e.started() != "web" || s.State != run.Starting {
+		t.Errorf("%+v", s)
+	}
+}

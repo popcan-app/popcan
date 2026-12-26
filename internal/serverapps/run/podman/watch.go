@@ -131,7 +131,7 @@ func (r *Runtime) next(records map[string]record, there map[string]found) (turns
 		if len(turns) >= atOnce {
 			break
 		}
-		if _, err := r.f.plan(n, records[n].Runs); err != nil {
+		if p, err := r.f.plan(n, records[n].Runs); err != nil || records[n].idle(p) {
 			continue
 		}
 		a := r.live(n)
@@ -317,6 +317,11 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 			continue
 		}
 		if s.state == run.Stopped {
+			if s.finished() && !x.done(v.Name) {
+				if err := r.put(p.App, func(x *record) { x.setDone(v.Name, true) }); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if s.again.IsZero() {

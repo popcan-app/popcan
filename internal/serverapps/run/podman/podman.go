@@ -139,6 +139,9 @@ type service struct {
 	said time.Time
 }
 
+// finished says that it ended with 0 by itself and is not to be started again.
+func (s *service) finished() bool { return s.seen && s.state == run.Stopped && s.exit == 0 }
+
 type found struct {
 	Names     []string
 	State     string
@@ -488,11 +491,13 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 	if err := r.want(name, p, x.Wanted, trial); err != nil {
 		return err
 	}
-	if !x.Wanted {
+	if !x.Wanted || x.idle(p) {
 		r.mu.Lock()
 		clear(a.services)
 		a.later, a.fault = time.Time{}, nil
 		r.mu.Unlock()
+	}
+	if !x.Wanted {
 		if err := r.part(ctx, name, p.Connect...); err != nil && ctx.Err() == nil {
 			return errors.Join(err, r.off(ctx, a, name, p, x.NextMark, ""))
 		}
@@ -776,9 +781,13 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, v := range p.Services {
+		k := a.services[v.Name]
+		if x.Wanted && k != nil && k.finished() {
+			// It may have ended after x was read.
+			x.setDone(v.Name, true)
+		}
 		one, done := run.ServiceState{Service: v.Name, State: s.State, Since: x.Since}, x.Wanted && x.done(v.Name)
 		runs := there[named(name, x.RunsMark, v.Name)].runs()
-		k := a.services[v.Name]
 		switch {
 		case done:
 			one.State = run.Stopped
