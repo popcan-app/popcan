@@ -565,19 +565,9 @@ func (p *Popcan) leave(ctx context.Context, row *db.BackupArea) error {
 		}
 	default:
 		err = p.with(ctx, row, true, func(a engine.Area) error {
-			snaps, err := p.eng.List(ctx, a)
-			if err != nil {
-				return err
-			}
-			var all []string
-			for _, x := range snaps {
-				all = append(all, x.ID)
-			}
-			if len(all) > 0 {
-				err = p.eng.Forget(ctx, a, all)
-			}
-			if err == nil {
-				err = p.eng.Prune(ctx, a)
+			err := p.empty(ctx, a)
+			if errors.Is(err, engine.ErrDamaged) {
+				err = p.emptyDamaged(ctx, a)
 			}
 			if stays = errors.Is(err, engine.ErrRefused); stays {
 				return nil
@@ -596,6 +586,39 @@ func (p *Popcan) leave(ctx context.Context, row *db.BackupArea) error {
 		return err
 	}
 	return p.settle(ctx)
+}
+
+func (p *Popcan) empty(ctx context.Context, a engine.Area) error {
+	snaps, err := p.eng.List(ctx, a)
+	if err != nil {
+		return err
+	}
+	var all []string
+	for _, x := range snaps {
+		all = append(all, x.ID)
+	}
+	if len(all) > 0 {
+		if err := p.eng.Forget(ctx, a, all); err != nil {
+			return err
+		}
+	}
+	return p.eng.Prune(ctx, a)
+}
+
+// emptyDamaged empties an area some of whose files are broken. One that cannot be mended stays there, as in a place that
+// lets nothing go.
+func (p *Popcan) emptyDamaged(ctx context.Context, a engine.Area) error {
+	rep, err := p.eng.Check(ctx, a, 0, 0)
+	if errors.Is(err, engine.ErrDamaged) {
+		err = p.eng.Repair(ctx, a, rep)
+	}
+	if err == nil {
+		err = p.empty(ctx, a)
+	}
+	if errors.Is(err, engine.ErrDamaged) {
+		return engine.ErrRefused
+	}
+	return err
 }
 
 // drop takes an area from the list with what the list said of it.

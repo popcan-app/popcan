@@ -369,3 +369,52 @@ func TestAPhoneWhoseBackupsAreDamagedForGoodIsBackedUpSoon(t *testing.T) {
 		t.Fatal("the new area is not known")
 	}
 }
+
+func TestAnAreaWithABrokenSnapshotIsGivenUp(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		check error
+		kept  bool
+	}{"mended": {}, "for good": {engine.ErrDamaged, true}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := rigged(t)
+			pl, err := r.book.Save(t.Context(), places.Place{Kind: places.KindS3, Name: "store", Address: "https://203.0.113.7", Bucket: "backups", AccessKey: "a", Secret: engine.NewSecret("s")},
+				func(context.Context, places.Place) error { return nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			keys := r.keyNow()
+			row := db.BackupArea{ID: "ba_left", Thing: ThingPopcan, Place: pl.ID, Name: ThingPopcan, OpensWith: keys.id(), Old: areaLeft}
+			a, err := r.door(t.Context(), &row, keys.Key, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := errors.Join(r.fake.Init(t.Context(), a, nil), r.put(t.Context(), &row)); err != nil {
+				t.Fatal(err)
+			}
+			src := t.TempDir()
+			put(t, filepath.Join(src, "x"), "x")
+			for i := range 2 {
+				s, err := r.fake.Backup(t.Context(), a, engine.Source{Folder: src}, nil, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if i == 0 {
+					r.fake.Spoil(a, s.ID)
+				}
+			}
+			r.fake.Fail("", enginetest.Repair, c.check)
+			r.pumped()
+			if _, err := r.q.BackupAreaGet(t.Context(), row.ID); err == nil {
+				t.Fatal("the area is stuck")
+			}
+			if left, err := r.fake.List(t.Context(), a); !c.kept && (err != nil || len(left) != 0) {
+				t.Fatal(left, err)
+			}
+			if n := r.told.take(); (len(n) == 1 && n[0].Kept) != c.kept {
+				t.Fatalf("%+v", n)
+			}
+		})
+	}
+}
