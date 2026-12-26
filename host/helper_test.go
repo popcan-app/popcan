@@ -206,6 +206,40 @@ func TestAMachineKeepsItsRole(t *testing.T) {
 	}
 }
 
+func TestServerAppsGoOnWhenTheMachineIsUpdated(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("APK_ROOT", dir)
+	calls := filepath.Join(dir, "calls")
+	t.Setenv("CALLS", calls)
+	write(t, filepath.Join(dir, "installed"), "podman-6.0.1-r0\n", 0o644)
+	write(t, filepath.Join(dir, "etc/popcan/apps.conf"), "a\n", 0o644)
+	write(t, filepath.Join(dir, "usr/local/sbin/popcan-apps"), "#!/bin/sh\necho \"popcan-apps $*\" >>\"$CALLS\"\n", 0o755)
+	before, err := setup(t, "apps_state", dir)
+	if err != nil {
+		t.Fatal(err, before)
+	}
+	did := func(runs string) string {
+		t.Helper()
+		t.Setenv("RUNS", runs)
+		write(t, calls, "", 0o644)
+		if out, err := setup(t, "renew_apps", dir, strings.TrimSpace(before)); err != nil {
+			t.Fatal(err, out)
+		}
+		return strings.ReplaceAll(strings.TrimSpace(read(t, calls)), "\n", ", ")
+	}
+	const ground, again = "popcan-apps-ground start, popcan-apps ground", ", popcan-apps restart"
+	if got := did("yes"); got != ground {
+		t.Error("nothing changed:", got)
+	}
+	write(t, filepath.Join(dir, "etc/popcan/apps.conf"), "b\n", 0o644)
+	if got := did("yes"); got != ground+again {
+		t.Error("another setting:", got)
+	}
+	if got := did(""); got != ground {
+		t.Error("they do not run:", got)
+	}
+}
+
 func TestPodmanRestartsOnlyWhenItChanged(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("APK_ROOT", dir)

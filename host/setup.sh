@@ -97,6 +97,20 @@ engine_state() {
 # engine_changed compares with the state Podman was last started with. Without that note it was started at boot.
 engine_changed() { [ "$(engine_state "$1")" != "$(cat "$1/run/popcan-engine" 2>/dev/null)" ]; }
 
+# apps_state is what the engine of server apps reads when it starts.
+apps_state() {
+	engine_state "$1"
+	cat "$1/etc/popcan/apps.conf" 2>/dev/null || true
+}
+
+# renew_apps brings the ground of server apps up to date. They go on running unless their engine changed: $2 is its
+# state from before.
+renew_apps() {
+	rc-service -q popcan-apps-ground start
+	"$1/usr/local/sbin/popcan-apps" ground
+	[ "$(apps_state "$1")" = "$2" ] || ! rc-service -q popcan-apps status >/dev/null 2>&1 || rc-service -q popcan-apps restart
+}
+
 main() {
 	[ "$(id -u)" = 0 ] || die "run as root"
 	role=popcan
@@ -109,6 +123,7 @@ main() {
 	check_fresh ""
 	check_role "" "$role"
 	[ -e /run/popcan-engine ] || engine_state "" >/run/popcan-engine
+	apps_before="$(apps_state "")"
 	say "installing the packages"
 	install_packages ""
 	install_files "" "$role"
@@ -137,7 +152,7 @@ main() {
 	rc-service -q modules restart
 	rc-service -q sysctl restart
 	/usr/local/sbin/popcan-memory
-	rc-service -q popcan-apps-ground restart
+	renew_apps "" "$apps_before"
 	rc-service -q crond start
 	rc-service -q syslog restart # and crond with it
 	if engine_changed "" || ! rc-service -q podman status >/dev/null 2>&1; then

@@ -47,7 +47,10 @@ func setup(t *testing.T, call string, args ...string) (string, error) {
 	p := filepath.Join(t.TempDir(), "setup.sh")
 	write(t, p, lib+"\n"+call+" \"$@\"\n", 0o644)
 	cmd := exec.Command("sh", append([]string{p}, args...)...)
-	cmd.Env = programs(t, map[string]string{"grub-mkconfig": "", "update-extlinux": "", "apk": apk})
+	cmd.Env = programs(t, map[string]string{
+		"grub-mkconfig": "", "update-extlinux": "", "apk": apk,
+		"rc-service": `[ "$1" != -q ] || shift; [ "$2" != status ] || { [ -n "${RUNS:-}" ]; exit; }; echo "$*" >>"${CALLS:-/dev/null}"`,
+	})
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
