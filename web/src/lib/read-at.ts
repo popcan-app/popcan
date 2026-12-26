@@ -20,4 +20,7 @@ export function heardFrom(path: string, readAt: string | null): void {
 }
 
 /** From when the last answer of a path is, in Unix seconds, or nothing when it is fresh. */
-export const useReadAt = (path: string): number | undefined => useSyncExternalStore(subscribe, () => times.get(path))
+export function useReadAt(path: string): number | undefined {
+  const at = () => times.get(path)
+  return useSyncExternalStore(subscribe, at, at)
+}
