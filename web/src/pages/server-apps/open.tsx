@@ -1,6 +1,6 @@
 import { Button, type ButtonProps } from "@popcan/ui"
 import { useState } from "react"
-import { serverAppsCardSeen, serverAppsGet, type ServerApp, type ServerAppCard } from "../../api/api.gen"
+import { serverAppsCardSeen, serverAppsGet, type ServerApp, type ServerAppDetail } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { Loaded } from "../../lib/loaded"
 import { useQuery } from "../../lib/use-query"
@@ -9,8 +9,15 @@ import { tried } from "./bits"
 import { FirstSignIn, Says } from "./card"
 import { canOpen, opensAt } from "./model"
 
-function CardText({ app, card }: { app: string; card: ServerAppCard }) {
-  if (card.kind === "file") return <Says text={card.says ?? ""} app={app} />
+function CardText({ detail }: { detail: ServerAppDetail }) {
+  const { id: app, card, checked } = detail
+  if (!card) return null
+  if (card.kind === "file")
+    return checked ? (
+      <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{card.says}</p>
+    ) : (
+      <Says text={card.says ?? ""} app={app} />
+    )
   if (card.kind === "signup") return <p>{t("serverapps.card.signup")}</p>
   return (
     <>
@@ -25,7 +32,7 @@ function CardText({ app, card }: { app: string; card: ServerAppCard }) {
 function FirstOpen({ app, onClose }: { app: ServerApp; onClose: () => void }) {
   const q = useQuery(`server-app-card:${app.id}`, () => serverAppsGet({ app: app.id }))
   const go = () => {
-    void tried(() => serverAppsCardSeen({ app: app.id }))
+    if (q.data) void tried(() => serverAppsCardSeen({ app: app.id }))
     onClose()
   }
   return (
@@ -43,7 +50,7 @@ function FirstOpen({ app, onClose }: { app: ServerApp; onClose: () => void }) {
         </>
       }
     >
-      <Loaded q={q}>{(detail) => detail.card && <CardText app={app.id} card={detail.card} />}</Loaded>
+      <Loaded q={q}>{(detail) => <CardText detail={detail} />}</Loaded>
     </Dlg>
   )
 }

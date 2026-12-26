@@ -12,13 +12,25 @@ const FOLD = 3
 const SHORT = 160
 
 /** What a file says to whoever installs it: the words of a stranger, shown as they are and never as links. */
-export function Says({ text, folded, app }: { text: string; folded?: boolean; app?: string }) {
+export function Says({
+  text,
+  folded,
+  app,
+  ours,
+}: {
+  text: string
+  folded?: boolean
+  app?: string
+  /** The heading over words of Popcan itself, those of a checked file */
+  ours?: string
+}) {
+  const title = ours ?? t("serverapps.card.says")
   const long = text.length > SHORT || text.split("\n").length > FOLD
   const [whole, setWhole] = useState(!folded || !long)
   return (
-    <section aria-label={t("serverapps.card.says")} className="grid min-w-0 justify-items-start gap-2">
-      <h2 className="text-title font-medium">{t("serverapps.card.says")}</h2>
-      <p className="text-sm text-muted-foreground">{t("serverapps.card.saysHint")}</p>
+    <section aria-label={title} className="grid min-w-0 justify-items-start gap-2">
+      <h2 className="text-title font-medium">{title}</h2>
+      {!ours && <p className="text-sm text-muted-foreground">{t("serverapps.card.saysHint")}</p>}
       <p
         dir="auto"
         translate="no"

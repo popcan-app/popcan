@@ -231,7 +231,14 @@ function HowToOpen({ detail }: { detail: ServerAppDetail }) {
           />
         ))}
       </Group>
-      {card?.kind === "file" && card.says && <Says text={card.says} folded app={detail.id} />}
+      {card?.kind === "file" && card.says && (
+        <Says
+          text={card.says}
+          folded
+          app={detail.id}
+          ours={detail.checked && t("serverapps.card.title", { title: detail.title || detail.id })}
+        />
+      )}
     </>
   )
 }

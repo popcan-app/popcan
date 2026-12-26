@@ -3,6 +3,7 @@ package serverapps
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"net/url"
 	"runtime"
 	"slices"
@@ -205,6 +206,9 @@ func (m *Manager) cardOfRunning(ctx context.Context, r record) (*ServerAppCard, 
 func qrOf(opens string) []string {
 	u, err := url.Parse(opens)
 	if err != nil || u.Hostname() == "" || u.Hostname() == "localhost" || strings.HasSuffix(u.Hostname(), ".localhost") {
+		return nil
+	}
+	if a, err := netip.ParseAddr(u.Hostname()); err == nil && a.Unmap().IsLoopback() {
 		return nil
 	}
 	code, err := barcode.Encode(barcode.QR, opens, barcode.Options{})

@@ -906,6 +906,33 @@ test("the words of a file are plain text, folded in the review and whole at the 
   expect(document.querySelector('[role="dialog"] .line-clamp-3')).toBeNull()
 })
 
+test("the words of a checked file are Popcan's, and a first sign-in nobody read is not marked as seen", async () => {
+  const card = { kind: "file" as const, says: "Sign in as me@example.com.", seen: 0 }
+  let there = false
+  const answer = detail({ checked: "checked", first: true, card })
+  const sent = serve({
+    "/settings": settings(),
+    "/server-apps": [answer],
+    "/server-apps/notes": () => (there ? answer : new Response("{}", { status: 500 })),
+    "POST /server-apps/notes/card/seen": answer,
+  })
+  page = await openPage("/apps/server", Apps)
+  await click(await until(() => named("Open: Notes", "button"), "Open"))
+  const open = await until(() => byText('[role="dialog"] a', "Open"), "Open")
+  open.addEventListener("click", (e) => e.preventDefault())
+  await click(open)
+  expect(sent).toEqual([])
+  there = true
+  await click(await until(() => named("Open: Notes", "button"), "Open"))
+  await says("Sign in as me@example.com.")
+  expect(document.body.textContent).not.toContain("The file says")
+  page.unmount()
+  await app({ checked: "checked", card })
+  await says("Your first sign-in to Notes")
+  await says("Sign in as me@example.com.")
+  expect(document.body.textContent).not.toContain("not of Popcan")
+})
+
 test("the page of a checked app has its address for the phone, its sign-in and its last copy", async () => {
   await app(
     {

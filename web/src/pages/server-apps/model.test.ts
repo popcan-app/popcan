@@ -17,6 +17,7 @@ import {
   nameFits,
   phasesOf,
   readOverride,
+  remedyOf,
   roomFor,
   tagOf,
   versionText,
@@ -154,6 +155,13 @@ test("what can be done depends on the state, the plan and the work", () => {
   expect(canCancel(job({ stopping: true }))).toBe(false)
   expect(canCancel(job({ kind: "stop", step: "stop" }))).toBe(false)
   expect(canOpen(serverApp({ address: "" }))).toBe(false)
+})
+
+test("a change that did not work is looked at again, not started again", () => {
+  const app = { state: "running" as const, plan: "h" }
+  expect(remedyOf("registry", app, { kind: "change" })).toBe("page")
+  expect(remedyOf("memory", app, { kind: "change" })).toBe("memory")
+  expect(remedyOf("unhealthy", { ...app, state: "failing" }, { kind: "change" })).toBe("start")
 })
 
 test("the list has what waits, what is here and what was kept", () => {

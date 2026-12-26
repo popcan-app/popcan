@@ -96,7 +96,7 @@ func TestTheAddressIsAPictureForThePhone(t *testing.T) {
 	r := started(t)
 	r.installed(version("1"))
 	r.until("the word that it is ready", func() bool { return slices.Equal(r.readied(), []string{app}) })
-	for address, there := range map[string]bool{"": false, "http://notes.apps.localhost:8082": false, "http://localhost:8101": false, "http://192.0.2.1:8101": true} {
+	for address, there := range map[string]bool{"": false, "http://notes.apps.localhost:8082": false, "http://localhost:8101": false, "http://127.0.0.1:8101": false, "http://[::1]:8101": false, "http://192.0.2.1:8101": true} {
 		r.opensAt(address)
 		rows := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), app)).QR
 		if (len(rows) > 0) != there || there && len(rows[0]) != len(rows) {

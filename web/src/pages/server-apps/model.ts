@@ -129,6 +129,7 @@ type Seen = Pick<ServerApp, "state" | "code" | "asks" | "job">
 export const works = (job: ServerJob | undefined): job is ServerJob => job?.status === "running"
 
 const KINDS = {
+  change: "change",
   move: "move",
   reclaim: "move",
   update: "versions",
@@ -184,7 +185,7 @@ export function remedyOf(
   const known = REMEDIES[code]
   if (known === "none" || app.state === "removed") return undefined
   if (known) return known
-  if (failed && pageOf(failed)) return "page"
+  if (failed && pageOf(failed) && (failed.kind !== "change" || app.state === "running")) return "page"
   return app.plan === "" || failed?.kind === "stop" || failed?.kind === "remove" ? undefined : "start"
 }
 

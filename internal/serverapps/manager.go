@@ -493,7 +493,7 @@ func (m *Manager) List(ctx context.Context) ([]ServerApp, error) {
 		if a.State == Running && a.Opens != "" && row.CardSeenAt == 0 {
 			card, err := m.cardOfRunning(ctx, r)
 			if err != nil {
-				return nil, err
+				m.warn(ctx, "a file of a server app was not read", row.ID, err)
 			}
 			a.First = card != nil
 		}
