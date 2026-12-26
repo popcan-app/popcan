@@ -44,6 +44,8 @@ func oldSideAt(ctx context.Context, q *db.Queries, app, machine string, now int6
 const (
 	cleanEvery  = 10 * time.Minute
 	cleanWithin = 30 * time.Minute
+	// keepsOn is how much longer an old side stays, and can be gone back to, while the app is not well where it is.
+	keepsOn = 24 * time.Hour
 )
 
 // leftSides is the removal of what moves left behind.
@@ -123,14 +125,24 @@ func (m *Manager) leave(ctx context.Context, app string, r db.WaysBack) (bool, e
 			_, err := m.o.Store.Q.WayBackDelete(ctx, r.Job)
 			return err == nil, err
 		}
-		if !sideOf(r).Abandoned {
-			st, err := m.stateOf(ctx, row.Machine, app)
-			if err != nil || State(row.State) != Removed && (st == nil || st.Placement != row.Placement || st.State != run.Healthy) {
-				return false, err
+		if r.DeleteAt > 0 && !sideOf(r).Abandoned {
+			if well, err := m.wellAt(ctx, *row); !well {
+				_, kept := m.o.Store.Q.WayBackKeep(ctx, db.WayBackKeepParams{DeleteAt: m.o.Now().Add(keepsOn).Unix(), Job: r.Job})
+				return false, errors.Join(kept, err)
 			}
 		}
 	}
-	return true, m.dropSide(ctx, app, r)
+	err = m.dropSide(ctx, app, r)
+	return err == nil, err
+}
+
+// wellAt says that an app can do without its old side. One whose machine is lost has nothing else.
+func (m *Manager) wellAt(ctx context.Context, row db.ServerApp) (bool, error) {
+	if gone, err := lost(ctx, m.o.Store.Q, row.Machine); gone || err != nil {
+		return false, err
+	}
+	st, err := m.stateOf(ctx, row.Machine, row.ID)
+	return err == nil && (State(row.State) == Removed || st != nil && st.Placement == row.Placement && st.State == run.Healthy), err
 }
 
 func (m *Manager) dropSide(ctx context.Context, app string, r db.WaysBack) error {
@@ -153,17 +165,22 @@ func (m *Manager) dropAt(ctx context.Context, rt run.Runtime, app string, r db.W
 		return err
 	}
 	placement := r.Placement
-	if st := pick(all, app); st != nil {
+	st := pick(all, app)
+	// The record of an app that is gone may have a higher one.
+	gone := func(err error) bool {
+		return errors.Is(err, run.ErrNotFound) || st == nil && errors.Is(err, run.ErrPlacement)
+	}
+	if st != nil {
 		if st.Before {
 			return nil
 		}
 		// A move back that was given up may have left a higher one.
 		placement = max(placement, st.Placement)
 	}
-	if err := rt.Stop(ctx, app, placement); err != nil && !errors.Is(err, run.ErrNotFound) {
+	if err := rt.Stop(ctx, app, placement); err != nil && !gone(err) {
 		return err
 	}
-	if err := rt.Remove(ctx, app, placement, true); err != nil && !errors.Is(err, run.ErrNotFound) {
+	if err := rt.Remove(ctx, app, placement, true); err != nil && !gone(err) {
 		return err
 	}
 	drop := sideOf(r).Drop

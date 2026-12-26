@@ -18,7 +18,10 @@ SELECT * FROM ways_back WHERE delete_at <= sqlc.arg(now) ORDER BY delete_at, job
 DELETE FROM ways_back WHERE job = ?;
 
 -- name: WaysBackEnd :execrows
-UPDATE ways_back SET delete_at = min(delete_at, CAST(sqlc.arg(now) AS INTEGER)) WHERE thing = sqlc.arg(thing);
+UPDATE ways_back SET delete_at = 0 WHERE thing = ?;
+
+-- name: WayBackKeep :execrows
+UPDATE ways_back SET delete_at = ? WHERE job = ? AND delete_at > 0;
 
 -- name: WaysBackLost :execrows
 DELETE FROM ways_back WHERE machine = ?;

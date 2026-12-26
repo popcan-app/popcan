@@ -87,7 +87,7 @@ var serverAppTroubles = map[string]string{
 	serverapps.CodeUnreadable:   "Popcan cannot read what it kept of it. Send its file again, or remove it.",
 	serverapps.CodeDisk:         "The disk is nearly full. Make room, then start it again.",
 	serverapps.CodeValue:        "One of its passwords is missing in Stash.",
-	serverapps.CodeLost:         "The server it was on does not belong to Popcan any more. Put its last copy back on another server, or remove the app and install it again.",
+	serverapps.CodeLost:         "The server it was on does not belong to Popcan any more. Go back to the server it was on before, if that is offered, put its last copy back on another server, or remove the app and install it again.",
 	serverapps.CodeElsewhere:    "It wants to use an app or a shared folder on another server. Both have to be on the same one.",
 	serverapps.CodeBefore:       "That server still has data of an app with this name.",
 	serverapps.CodeTaken:        "A shared folder of it has something in it on the other server already.",

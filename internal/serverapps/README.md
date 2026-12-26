@@ -82,9 +82,10 @@ The room beside the other apps is what their runtime counts (`AppState.Memory`);
 - `warm` copies while the app runs, `last` and `compare` after it stopped, `trial` runs it at the new side with a deadline that machine keeps by itself, `switch` changes machine, placement and the way back in one transaction, `confirm` ends the trial. Until `switch` every failure goes back, after it none does: `confirm` waits for the new machine as long as it takes.
 - Going back stops the new side first. When it does not answer, the app starts here only once the deadline of the trial is over by this clock and one minute more. The old side then gets a placement of its own, higher than the one that was given up.
 - An app that the owner stopped moves without a trial and stays off.
-- The old side stays for 7 days as a row of `ways_back`. A move back takes it as its base and copies what changed; `reclaim` starts it as it was, when the other machine was removed as lost. `keepClean` removes it after that, when the app is well where it is now.
+- The old side stays for 7 days as a row of `ways_back`. A move back takes it as its base and copies what changed; `reclaim` starts it as it was, when the other machine was removed as lost. `keepClean` removes it after that, when the app is well where it is now. Until then it stays a day longer each time and can be gone back to, without an end when the machine of the app is lost: nothing else is left of it then.
 - A new side that was given up is a row too, marked as abandoned: it is no way back and goes as soon as its machine answers. The first copy to a machine takes the way back to it away, since its data is written over.
 - A shared folder goes along. One that has something in it at the other machine is refused (`shared-taken`), and it is deleted with an old side only when no other app there has it.
+- The switch looks once more for apps that share a folder or a connection with this one: one may have come to the old side while the copy ran.
 - An installation where an open old side of the same name is fails as `before`.
 
 ## Several machines

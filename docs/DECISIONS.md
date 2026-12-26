@@ -4795,6 +4795,7 @@ These details were decided by the agent and may be revisited.
 - **The new machine ends a trial by its own clock**, 10 minutes after the start, unless the main one confirms it. The main one waits a minute longer before it starts the app again. Rejected: only the order to stop, because a lost line would leave the app running twice.
 - **After the switch nothing goes back by itself.** The new side may have written already, so the job waits for it.
 - **The side that is kept gets a new number when a move is given up**, otherwise the new side would hold the higher one.
+- **The old side stays longer than 7 days while the app is not well at its new place**, a day each time, and can be gone back to as long. Rejected: to delete it by the calendar, because it may be all that is left.
 - **An app stands still for the last copy and the comparison, 30 minutes at most together.**
 - **A shared folder that has something in it at the other machine is refused.** Rejected: to merge the two, because nobody could say which file wins.
 - **What a machine has from an earlier bond is kept and turned off**, and an app of the same name is refused there until it is removed.

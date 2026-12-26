@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
 	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -233,7 +234,10 @@ func TestTheOldSideGoesAfterAWeekAndOnlyWhenTheNewOneIsWell(t *testing.T) {
 		t.Fatal("it went while nobody knew how the new side is")
 	}
 	far.Away(false)
-	r.advance(time.Hour)
+	if got := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), app)); got.Back == nil {
+		t.Fatal("what is kept cannot be gone back to")
+	}
+	r.advance(25 * time.Hour)
 	r.m.CleanUp(t.Context())
 	if r.box.Data(app) || !far.Data(app) || len(r.ways()) != 0 {
 		t.Fatal("it stayed")
@@ -422,6 +426,89 @@ func TestAnAppComesBackWithoutTheMachineItWasOn(t *testing.T) {
 	r.sound()
 	if j.Status != serverapps.JobDone || r.row().Machine != "" || r.box.Text(app) != "one" || len(r.ways()) != 0 {
 		t.Fatalf("%+v %+v", j, r.row())
+	}
+}
+
+func TestTheOldSideOfAnAppThatIsLostIsAllThereIs(t *testing.T) {
+	t.Parallel()
+	for _, removed := range []bool{false, true} {
+		r, _, _ := moving(t)
+		first := r.row().Plan
+		r.advance(40 * 24 * time.Hour)
+		r.ended(moveTo(attic)(r).ID)
+		r.ended(r.apply(kept("2")).ID)
+		if r.row().Plan == first {
+			t.Fatal("it did not change")
+		}
+		r.lose()
+		if removed {
+			r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID)
+		}
+		for range 3 {
+			r.advance(9 * 24 * time.Hour)
+			r.m.CleanUp(t.Context())
+		}
+		if j := r.ended(goBack(r).ID); j.Status != serverapps.JobDone || r.box.Text(app) != "one" || r.row().Plan != first {
+			t.Fatalf("%+v %+v", j, r.row())
+		}
+		r.sound()
+	}
+}
+
+func TestAnAppThatCameMeanwhileAndSharesAFolderKeepsTheOther(t *testing.T) {
+	t.Parallel()
+	r, _, _ := moving(t)
+	r.ended(order((*serverapps.Manager).Stop)(r).ID)
+	films := func(name, v string) string {
+		return strings.NewReplacer("name: notes", "name: "+name, "data: {}", "data: {x-popcan: {folder: Films}}").Replace(kept(v))
+	}
+	r.installed(films(app, "2"))
+	r.server()
+	var id string
+	r.m.Hook(func(s serverapps.Step, w string) {
+		if s != serverapps.StepTrial || w != "after" {
+			return
+		}
+		c, err := r.m.PutDraft(context.Background(), "player", serverapps.ServerAppFiles{Compose: films("player", "1")}, owner)
+		if err != nil || c.Plan == nil {
+			t.Errorf("%+v %v", c, err)
+			return
+		}
+		if _, err := r.st.Q.ServerAppPlanSwitch(context.Background(), db.ServerAppPlanSwitchParams{Plan: c.Plan.Hash, Title: "player", ID: "player"}); err != nil {
+			t.Error(err)
+		}
+		if _, err := r.st.Q.ServerAppStateSet(context.Background(), db.ServerAppStateSetParams{State: string(serverapps.Stopped), ID: "player"}); err != nil {
+			t.Error(err)
+		}
+	})
+	id = moveTo(attic)(r).ID
+	r.serve()
+	if j := r.ended(id); j.Status != serverapps.JobBack || j.Code != serverapps.CodeElsewhere || r.row().Machine != "" {
+		t.Fatalf("%+v %+v", j, r.row())
+	}
+}
+
+func TestAnOldSideWhoseRecordIsHigherAndGoneHoldsNothingUp(t *testing.T) {
+	t.Parallel()
+	r, _, _ := moving(t)
+	r.ended(moveTo(attic)(r).ID)
+	n := r.row().Placement + 5
+	p := did[db.ServerAppPlan](t)(r.st.Q.ServerAppPlanGet(t.Context(), db.ServerAppPlanGetParams{App: app, Hash: r.row().Plan}))
+	plan, err := spec.Decode([]byte(p.Plan))
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]string{}
+	for _, x := range plan.Secrets {
+		values[x.Ref] = "a value"
+	}
+	if err := errors.Join(r.box.Fake.Prepare(t.Context(), run.Slot{Plan: plan, Placement: n, Secrets: values}), r.box.Fake.Remove(t.Context(), app, n, true)); err != nil {
+		t.Fatal(err)
+	}
+	r.advance(8 * 24 * time.Hour)
+	r.m.CleanUp(t.Context())
+	if left := r.ways(); len(left) != 0 {
+		t.Fatalf("%+v", left)
 	}
 }
 

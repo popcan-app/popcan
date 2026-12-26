@@ -716,7 +716,7 @@ func (w *work) remove(ctx context.Context) error {
 		return err
 	}
 	if w.d.Data {
-		if _, err := w.m.o.Store.Q.WaysBackEnd(ctx, db.WaysBackEndParams{Now: w.m.o.Now().Unix(), Thing: thingPrefix + w.app}); err != nil {
+		if _, err := w.m.o.Store.Q.WaysBackEnd(ctx, thingPrefix+w.app); err != nil {
 			return err
 		}
 		if err := w.m.forget(ctx, w.app); err != nil {

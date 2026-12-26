@@ -192,6 +192,23 @@ func (q *Queries) WayBackDelete(ctx context.Context, job string) (int64, error) 
 	return result.RowsAffected()
 }
 
+const wayBackKeep = `-- name: WayBackKeep :execrows
+UPDATE ways_back SET delete_at = ? WHERE job = ? AND delete_at > 0
+`
+
+type WayBackKeepParams struct {
+	DeleteAt int64
+	Job      string
+}
+
+func (q *Queries) WayBackKeep(ctx context.Context, arg WayBackKeepParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, wayBackKeep, arg.DeleteAt, arg.Job)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const wayBackNewest = `-- name: WayBackNewest :one
 SELECT job, thing, kind, machine, placement, "plan", copy, left_at, delete_at FROM ways_back WHERE thing = ? AND delete_at > ?2 ORDER BY left_at DESC, rowid DESC LIMIT 1
 `
@@ -325,16 +342,11 @@ func (q *Queries) WaysBackDue(ctx context.Context, now int64) ([]WaysBack, error
 }
 
 const waysBackEnd = `-- name: WaysBackEnd :execrows
-UPDATE ways_back SET delete_at = min(delete_at, CAST(?1 AS INTEGER)) WHERE thing = ?2
+UPDATE ways_back SET delete_at = 0 WHERE thing = ?
 `
 
-type WaysBackEndParams struct {
-	Now   int64
-	Thing string
-}
-
-func (q *Queries) WaysBackEnd(ctx context.Context, arg WaysBackEndParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, waysBackEnd, arg.Now, arg.Thing)
+func (q *Queries) WaysBackEnd(ctx context.Context, thing string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, waysBackEnd, thing)
 	if err != nil {
 		return 0, err
 	}

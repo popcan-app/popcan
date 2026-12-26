@@ -1,6 +1,7 @@
 package serverapps
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -109,6 +110,10 @@ func (w *work) leads(ctx context.Context) error {
 	}
 	if st.Placement != w.d.Placement || st.Before {
 		return run.ErrPlacement
+	}
+	if cmp.Or(st.Next, st.Plan) != w.d.Plan {
+		// The numbers of the folders would mean others there.
+		return run.ErrState
 	}
 	return nil
 }
@@ -239,6 +244,7 @@ func (w *work) warm(ctx context.Context) error {
 				_, err := q.ServerJobStep(ctx, db.ServerJobStepParams{Step: string(w.step), Data: w.d.encode(), ID: w.id})
 				return err
 			}); err != nil {
+				v.Begun = false
 				return err
 			}
 		}
@@ -360,7 +366,15 @@ func (w *work) settles(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	p, err := w.plan(ctx, w.d.Plan)
+	if err != nil {
+		return err
+	}
 	return w.m.o.Store.Tx(ctx, func(q *db.Queries) error {
+		// An app that shares something with this one may have come to the old side meanwhile.
+		if far, err := w.m.elsewhere(ctx, q, p, v.To.Machine); err != nil || len(far) > 0 {
+			return firstOf(err, errElsewhere)
+		}
 		if err := w.onward(ctx, q); err != nil {
 			return err
 		}
