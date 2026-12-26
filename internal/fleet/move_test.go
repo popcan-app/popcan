@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -128,7 +129,14 @@ type world struct {
 	m     *Mover
 	// still are machines that cannot move a phone, taken those the owner removed.
 	still, taken []string
+	takes        sync.Mutex
 	point        func(what string)
+}
+
+func (w *world) gone(machine string) bool {
+	w.takes.Lock()
+	defer w.takes.Unlock()
+	return slices.Contains(w.taken, machine)
 }
 
 func (w *world) now() time.Time { return time.Now().Add(time.Duration(w.later.Load())) }
@@ -149,7 +157,7 @@ func (*world) IDOf(_ context.Context, key string) (string, error) {
 
 func (w *world) PhoneAt(_ context.Context, key string, _ int64) (devices.Provider, func() error, error) {
 	s, ok := w.sides[key]
-	if !ok || slices.Contains(w.taken, key) {
+	if !ok || w.gone(key) {
 		return nil, nil, machines.ErrNotFound
 	}
 	return s, func() error { return nil }, nil
@@ -161,7 +169,7 @@ func (w *world) Targets(ctx context.Context) ([]machines.PhoneTarget, error) {
 	at := w.at()
 	out := []machines.PhoneTarget{}
 	for _, key := range []string{"", "m1", "m2"} {
-		if slices.Contains(w.taken, key) {
+		if w.gone(key) {
 			continue
 		}
 		id, _ := w.IDOf(ctx, key)
@@ -224,7 +232,7 @@ func (w *world) boot() {
 		if err != nil {
 			return remote.Place{}, err
 		}
-		if slices.Contains(w.taken, at.Machine) {
+		if w.gone(at.Machine) {
 			return remote.Place{}, wire.ErrAway
 		}
 		return remote.Place{Machine: at.Machine, Phone: w.sides[at.Machine], Arch: w.sides[at.Machine].arch}, nil

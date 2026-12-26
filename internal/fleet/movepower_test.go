@@ -272,6 +272,8 @@ func (w *world) lose(machine string) {
 	if err := errors.Join(err, lerr, ferr); err != nil {
 		w.t.Fatal(err)
 	}
+	w.takes.Lock()
+	defer w.takes.Unlock()
 	w.taken = append(w.taken, machine)
 }
 
