@@ -3,6 +3,7 @@ package devicesapi
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,18 @@ func (farVolumes) DataVolume(string) string { return "" }
 
 func (p farProvider) Volumes(context.Context) (devices.VolumeKeeper, error) {
 	return farVolumes{p.Provider}, nil
+}
+
+func readAt(e *env, path string) string {
+	e.T.Helper()
+	req, _ := http.NewRequestWithContext(e.T.Context(), http.MethodGet, e.Server.URL+path, nil)
+	req.Header.Set("Authorization", "Bearer "+e.Token)
+	res, err := e.Server.Client().Do(req)
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	_ = res.Body.Close()
+	return res.Header.Get("X-Popcan-Read-At")
 }
 
 func TestThePanelReadsWhatWasKnownWhileTheLineBreaks(t *testing.T) {
@@ -59,6 +72,14 @@ func TestThePanelReadsWhatWasKnownWhileTheLineBreaks(t *testing.T) {
 			if code, b := e.Do(http.MethodGet, path, ""); code != http.StatusOK || b != known {
 				t.Fatalf("%d %s, want %s", code, b, known)
 			}
+			if at, err := strconv.ParseInt(readAt(e, path), 10, 64); err != nil || time.Since(time.Unix(at, 0)) > time.Minute {
+				t.Fatalf("the panel cannot tell that this is old: %d %v", at, err)
+			}
+			dev.Handle(method, healthy)
+			e.h.soon = 20 * time.Second
+			if at := readAt(e, path); at != "" {
+				t.Fatalf("a fresh answer is called old: %s", at)
+			}
 		})
 	}
 }
@@ -84,8 +105,8 @@ func TestAnOlderReadDoesNotReplaceANewerOne(t *testing.T) {
 	a, b := l.begin(), l.begin()
 	l.keep("apps", b, "new")
 	l.keep("apps", a, "old")
-	if v, _ := l.known("apps"); v != "new" {
-		t.Fatal(v)
+	if a, _ := l.known("apps"); a.v != "new" {
+		t.Fatal(a)
 	}
 }
 

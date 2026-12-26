@@ -1,3 +1,5 @@
+import { heardFrom } from "../lib/read-at"
+
 export interface FieldProblem {
   location: string
   message: string
@@ -116,6 +118,7 @@ async function send<T>(
     if (res.status === 401) for (const l of refused) l()
     throw new ApiError(res.status, detail, errors, problem)
   }
+  if (method === "GET") heardFrom(path, res.headers.get("X-Popcan-Read-At"))
   if (res.status === 204) return undefined as T
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T

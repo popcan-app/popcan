@@ -44,6 +44,7 @@ export function serve(answers: Record<string, Answer>): Sent[] {
     if (method !== "GET") sent.push(one)
     const answer = answers[`${method} ${path}`] ?? (method === "GET" ? answers[path] : undefined)
     const body = typeof answer === "function" ? answer(one, url) : answer
+    if (body instanceof Response) return Promise.resolve(body)
     return Promise.resolve(
       new Response(body === undefined ? JSON.stringify({ detail: "not here" }) : JSON.stringify(body), {
         status: body === undefined ? 404 : 200,

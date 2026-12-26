@@ -159,12 +159,8 @@ func (h *Handler) registerInspector(s *api.Server) {
 	})
 
 	api.Register(s, op("devices-storage", http.MethodGet, "/api/v1/device/storage", "How much data the device holds", scopeRead),
-		func(ctx context.Context, _ *Empty) (*struct{ Body Storage }, error) {
-			st, err := soon(ctx, h, "storage", h.storage)
-			if err != nil {
-				return nil, err
-			}
-			return &struct{ Body Storage }{Body: st}, nil
+		func(ctx context.Context, _ *Empty) (*known[Storage], error) {
+			return soon(ctx, h, "storage", h.storage)
 		})
 
 	api.Register(s, op("devices-image-update", http.MethodPost, "/api/v1/device/image/update", "Download the configured image while the phone goes on, then copy the phone, put it on that image and go back if it does not come up (owner session only)", scopeWrite),

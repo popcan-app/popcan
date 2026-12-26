@@ -91,6 +91,29 @@ test("an update does not go on while another Popcan has the phone", async () => 
   expect(document.body.textContent).not.toContain(t("machines.phone.away.update"))
 })
 
+test("a list read before the phone's server fell silent says from when it is", async () => {
+  setNarrow(false)
+  let readAt: string | undefined = String(SEEN)
+  phone(
+    {
+      "/device/notifications": () =>
+        new Response("[]", {
+          headers: { "Content-Type": "application/json", ...(readAt && { "X-Popcan-Read-At": readAt }) },
+        }),
+    },
+    {},
+  )
+  app = await openPage("/phone/notifications", Phone)
+  await says("may be out of date")
+  await says(t("machines.phone.old.text"))
+  app.unmount()
+  document.body.replaceChildren()
+  readAt = undefined
+  app = await openPage("/phone/notifications", Phone)
+  await says(t("devices.notifications.empty"))
+  expect(document.body.textContent).not.toContain("may be out of date")
+})
+
 test("the page of one screen has no screen and no start while the server is away", async () => {
   phone({}, { away, state: "stopped" })
   app = await openPage("/phone/screen", Phone)

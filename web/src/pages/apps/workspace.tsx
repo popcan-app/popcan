@@ -18,6 +18,7 @@ import {
   TABS,
   type Tab,
 } from "../apps-model"
+import { ReadBefore } from "../phone/read-before"
 import { AboutTab } from "./about"
 import { HistoryTab } from "./history"
 import { lookOf } from "./look"
@@ -94,6 +95,7 @@ function Bare({
         <ItemHead title={app} onBack={onBack} />
         <Page>
           <PhoneNotice phone={overview.phone} reload={reload} />
+          {live && <ReadBefore what="packages" />}
           {packages.data ? (
             <Gone app={app} stamp={overview} sure={live} />
           ) : packages.error ? (

@@ -4082,6 +4082,8 @@ const messages: Messages = {
   "machines.phone.move.why.trial": "It did not start there.",
   "machines.phone.move.why.undone": "Popcan put everything back as it was before, and nothing is lost.",
   "machines.phone.move.working": "Your phone moves to {name}",
+  "machines.phone.old.text": "The server your phone is on does not answer at the moment. Popcan shows what it read last.",
+  "machines.phone.old.title": "From {time}, may be out of date",
   "machines.phone.other.ask": "Delete the phone on {name}?",
   "machines.phone.other.askLeft": "Then you can no longer go back to it. The phone you use does not change.",
   "machines.phone.other.askText": "Everything on it is gone for good. The phone you use does not change.",

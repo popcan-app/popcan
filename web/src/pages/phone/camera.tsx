@@ -12,6 +12,7 @@ import { errorText } from "../apps-model"
 import { Page } from "../apps/parts"
 import { PhoneHead, type PhoneProps } from "./parts"
 import { PlaceDialog } from "./place"
+import { ReadBefore } from "./read-before"
 
 const placeIcon = <MapPin />
 
@@ -156,6 +157,7 @@ export function CameraPage({ live, prefs, prefsError, setPrefs }: PhoneProps) {
       <PhoneHead title={t("apps.phone.camera.title")} />
       <Page>
         <ErrorLine text={prefsError ?? (state.error && !state.data ? errorText(state.error) : undefined)} />
+        {live && <ReadBefore what="state" />}
         <CameraInput live={live} prefs={prefs} setPrefs={setPrefs} />
         <LinkRowList>
           <LinkRow

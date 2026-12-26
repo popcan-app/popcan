@@ -26,6 +26,7 @@ import { useReloadOn } from "../apps/parts"
 import { Act, Column, Dlg, Hero, Open, Row, Rows, Section } from "../backups/bits"
 import { toBackups } from "./copies"
 import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
+import { ReadBefore } from "./read-before"
 
 const AT_ONCE = 4
 const FULL = 95
@@ -112,6 +113,7 @@ function Iconless({ apps, onClose }: { apps: readonly AppRow[]; onClose: () => v
   const list = useQuery(`device-packages:${all}`, () => devicesPackagesList({ thirdParty: !all }))
   return (
     <Dlg onClose={onClose} title={t("apps.phone.space.iconless")} description={t("apps.phone.space.iconlessText")}>
+      <ReadBefore what="packages" />
       {list.data ? (
         <Rows className="empty:hidden">
           {iconless(list.data, apps, all).map((p) => (
@@ -204,6 +206,7 @@ export function SpacePage({ device, overview, live, reload }: PhoneProps) {
     <>
       <PhoneHead title={t("apps.phone.space.title")} above={toBackups} />
       <Column>
+        {live && <ReadBefore what="storage" />}
         {usage.loading && !usage.data ? (
           <Skeleton className="h-24 w-full rounded-xl" />
         ) : (

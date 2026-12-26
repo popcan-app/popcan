@@ -40813,7 +40813,15 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "X-Popcan-Read-At": {
+                "schema": {
+                  "description": "In Unix seconds, when the phone's machine does not answer now and this was read before; absent for a fresh answer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -43283,7 +43291,15 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "X-Popcan-Read-At": {
+                "schema": {
+                  "description": "In Unix seconds, when the phone's machine does not answer now and this was read before; absent for a fresh answer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -43524,7 +43540,15 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "X-Popcan-Read-At": {
+                "schema": {
+                  "description": "In Unix seconds, when the phone's machine does not answer now and this was read before; absent for a fresh answer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -44198,7 +44222,15 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "X-Popcan-Read-At": {
+                "schema": {
+                  "description": "In Unix seconds, when the phone's machine does not answer now and this was read before; absent for a fresh answer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -44280,7 +44312,15 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "X-Popcan-Read-At": {
+                "schema": {
+                  "description": "In Unix seconds, when the phone's machine does not answer now and this was read before; absent for a fresh answer",
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {

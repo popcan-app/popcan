@@ -12,6 +12,7 @@ import { phonePath } from "../phone-view"
 import { ErrorLine, useAct } from "../../lib/act"
 import { Page, useGoOn, useReloadOn } from "../apps/parts"
 import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
+import { ReadBefore } from "./read-before"
 
 const SAFETY_MS = 15_000
 const bellIcon = <Bell />
@@ -42,6 +43,7 @@ export function NotificationsPage({ overview, live, prefs, setPrefs, prefsError,
           </SettingsRow>
         </SettingsGroup>
         <ErrorLine text={prefsError ?? error} />
+        {live && <ReadBefore what="notifications" />}
         {!live ? (
           <NeedsPhone overview={overview} reload={reload} text={t("apps.phone.notes.needsPhone")} />
         ) : notes.error && !notes.data ? (

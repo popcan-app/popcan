@@ -86,12 +86,8 @@ func (h *Handler) use(display int) {
 
 func (h *Handler) registerControl(s *api.Server) {
 	api.Register(s, op("devices-state", http.MethodGet, "/api/v1/device/state", "Read the device state", scopeRead),
-		func(ctx context.Context, _ *Empty) (*struct{ Body deviceapi.DeviceState }, error) {
-			st, err := read(ctx, h, "state", func(ctx context.Context, c *deviceapi.Client) (deviceapi.DeviceState, error) { return c.State(ctx) })
-			if err != nil {
-				return nil, err
-			}
-			return &struct{ Body deviceapi.DeviceState }{Body: st}, nil
+		func(ctx context.Context, _ *Empty) (*known[deviceapi.DeviceState], error) {
+			return read(ctx, h, "state", func(ctx context.Context, c *deviceapi.Client) (deviceapi.DeviceState, error) { return c.State(ctx) })
 		})
 	api.Register(s, op("devices-settings", http.MethodPatch, "/api/v1/device/settings", "Change device settings", scopeWrite),
 		func(ctx context.Context, in *struct {
@@ -349,15 +345,15 @@ func (h *Handler) registerControl(s *api.Server) {
 		})
 
 	api.Register(s, op("devices-notifications-list", http.MethodGet, "/api/v1/device/notifications", "List notifications", scopeRead),
-		func(ctx context.Context, _ *Empty) (*struct{ Body []deviceapi.Notification }, error) {
+		func(ctx context.Context, _ *Empty) (*known[[]deviceapi.Notification], error) {
 			list, err := read(ctx, h, "notifications", h.notifications)
 			if err != nil {
 				return nil, err
 			}
-			if list == nil {
-				list = []deviceapi.Notification{}
+			if list.Body == nil {
+				list.Body = []deviceapi.Notification{}
 			}
-			return &struct{ Body []deviceapi.Notification }{Body: list}, nil
+			return list, nil
 		})
 	api.Register(s, op("devices-notifications-open", http.MethodPost, "/api/v1/device/notifications/{key}/open", "Open a notification", scopeWrite),
 		func(ctx context.Context, in *NotificationPath) (*Empty, error) {

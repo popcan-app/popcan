@@ -4097,6 +4097,8 @@ export type MessageKey =
   | "machines.phone.move.why.trial"
   | "machines.phone.move.why.undone"
   | "machines.phone.move.working"
+  | "machines.phone.old.text"
+  | "machines.phone.old.title"
   | "machines.phone.other.ask"
   | "machines.phone.other.askLeft"
   | "machines.phone.other.askText"
@@ -11051,6 +11053,7 @@ export interface MessageArgs {
   "machines.phone.move.stuck.wait": { name: string | number }
   "machines.phone.move.text": { name: string | number }
   "machines.phone.move.working": { name: string | number }
+  "machines.phone.old.title": { time: string | number }
   "machines.phone.other.ask": { name: string | number }
   "machines.phone.other.name": { name: string | number }
   "machines.phone.place.on": { name: string | number }

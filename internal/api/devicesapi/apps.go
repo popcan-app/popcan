@@ -20,15 +20,15 @@ func (h *Handler) registerApps(s *api.Server) {
 		func(ctx context.Context, in *struct {
 			Hidden bool `query:"hidden"`
 		},
-		) (*struct{ Body []deviceapi.App }, error) {
+		) (*known[[]deviceapi.App], error) {
 			out, err := read(ctx, h, fmt.Sprint("apps ", in.Hidden), func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.App, error) { return c.Apps(ctx, in.Hidden) })
 			if err != nil {
 				return nil, err
 			}
-			if out == nil {
-				out = []deviceapi.App{}
+			if out.Body == nil {
+				out.Body = []deviceapi.App{}
 			}
-			return &struct{ Body []deviceapi.App }{Body: out}, nil
+			return out, nil
 		})
 
 	icon := op("devices-apps-icon", http.MethodGet, "/api/v1/device/apps/{package}/icon", "Get an app icon", scopeRead)
@@ -158,17 +158,17 @@ func (h *Handler) registerApps(s *api.Server) {
 		func(ctx context.Context, in *struct {
 			ThirdParty bool `query:"thirdParty"`
 		},
-		) (*struct{ Body []deviceapi.Package }, error) {
+		) (*known[[]deviceapi.Package], error) {
 			out, err := read(ctx, h, fmt.Sprint("packages ", in.ThirdParty), func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Package, error) {
 				return c.Packages(ctx, in.ThirdParty)
 			})
 			if err != nil {
 				return nil, err
 			}
-			if out == nil {
-				out = []deviceapi.Package{}
+			if out.Body == nil {
+				out.Body = []deviceapi.Package{}
 			}
-			return &struct{ Body []deviceapi.Package }{Body: out}, nil
+			return out, nil
 		})
 
 	api.Register(s, op("devices-packages-uninstall", http.MethodDelete, "/api/v1/device/packages/{package}", "Uninstall a package", scopeWrite),

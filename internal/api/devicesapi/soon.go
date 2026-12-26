@@ -3,6 +3,7 @@ package devicesapi
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"time"
 
@@ -26,8 +27,15 @@ type lately struct {
 }
 
 type answer struct {
-	n int
-	v any
+	n  int
+	v  any
+	at time.Time
+}
+
+// known is a read with the time it is from when the phone did not answer now.
+type known[T any] struct {
+	ReadAt string `header:"X-Popcan-Read-At" doc:"In Unix seconds, when the phone's machine does not answer now and this was read before; absent for a fresh answer"`
+	Body   T
 }
 
 func (l *lately) begin() int {
@@ -44,7 +52,7 @@ func (l *lately) keep(key string, n int, v any) {
 		l.last = map[string]answer{}
 	}
 	if l.last[key].n < n {
-		l.last[key] = answer{n, v}
+		l.last[key] = answer{n, v, time.Now()}
 	}
 }
 
@@ -54,11 +62,11 @@ func (l *lately) forget() {
 	clear(l.last)
 }
 
-func (l *lately) known(key string) (any, bool) {
+func (l *lately) known(key string) (answer, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	a, ok := l.last[key]
-	return a.v, ok
+	return a, ok
 }
 
 func cut(err error) bool {
@@ -72,12 +80,15 @@ func cut(err error) bool {
 
 // soon runs a read. The owner's panel does not sit out a broken line to a phone on another machine: it gets what was
 // read last, or the reason. The read goes on meanwhile, for the next one who asks.
-func soon[T any](ctx context.Context, h *Handler, key string, f func(context.Context) (T, error)) (T, error) {
+func soon[T any](ctx context.Context, h *Handler, key string, f func(context.Context) (T, error)) (*known[T], error) {
 	if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" || !h.m.Elsewhere(ctx) {
 		ctx, stop := context.WithTimeout(ctx, callWait)
 		defer stop()
 		v, err := f(ctx)
-		return v, Err(err)
+		if err != nil {
+			return nil, Err(err)
+		}
+		return &known[T]{Body: v}, nil
 	}
 	type result struct {
 		v   T
@@ -101,22 +112,25 @@ func soon[T any](ctx context.Context, h *Handler, key string, f func(context.Con
 	var r result
 	select {
 	case r = <-done:
-		if r.err == nil || !cut(r.err) {
-			return r.v, Err(r.err)
+		if r.err == nil {
+			return &known[T]{Body: r.v}, nil
+		}
+		if !cut(r.err) {
+			return nil, Err(r.err)
 		}
 	case <-late.C:
 		r.err = huma.Error504GatewayTimeout("the phone's machine does not answer at the moment; try again in a minute")
 	case <-ctx.Done():
-		return r.v, Err(ctx.Err())
+		return nil, Err(ctx.Err())
 	}
-	if v, ok := h.lately.known(key); ok {
-		return v.(T), nil
+	if a, ok := h.lately.known(key); ok {
+		return &known[T]{ReadAt: strconv.FormatInt(a.at.Unix(), 10), Body: a.v.(T)}, nil
 	}
-	return r.v, Err(r.err)
+	return nil, Err(r.err)
 }
 
 // read is soon for one question to the phone.
-func read[T any](ctx context.Context, h *Handler, key string, f func(context.Context, *deviceapi.Client) (T, error)) (T, error) {
+func read[T any](ctx context.Context, h *Handler, key string, f func(context.Context, *deviceapi.Client) (T, error)) (*known[T], error) {
 	return soon(ctx, h, key, func(ctx context.Context) (out T, err error) {
 		err = h.over(ctx, h.m.Do, func(ctx context.Context, c *deviceapi.Client) error {
 			out, err = f(ctx, c)

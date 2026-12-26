@@ -38,6 +38,7 @@ import { useQuery } from "../lib/use-query"
 import { useShellStatus } from "../shell/status"
 import { noteName } from "./apps-model"
 import { FixDialog } from "./phone-repair"
+import { ReadBefore } from "./phone/read-before"
 
 const VIEWS: readonly ScreenView[] = ["video", "text", "both"]
 const NOTES_MS = 10_000
@@ -325,6 +326,7 @@ export function NotificationFeed({ live, streamed, changes }: { live: boolean; s
       <h2 id={titleId} className="text-base font-semibold">
         {t("a11y.notifications.title")}
       </h2>
+      {live && <ReadBefore what="notifications" />}
       {notes.data && list.length === 0 ? (
         <Empty title={t("a11y.notifications.empty")} />
       ) : (
