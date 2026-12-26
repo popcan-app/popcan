@@ -75,7 +75,8 @@ An agent's container gets three eighths of the host's RAM, between 768 MiB and 2
 - `StartOnTrial` writes `Config.Dir/trial-<id>.json` to the disk and then starts the phone. `WatchTrials` stops it when nobody confirmed. It runs in the server and in the helper from their start, before the line to the other machine is up, and without it there is no trial (`ErrUnavailable`).
 - **The end of a trial** is measured with the uptime of the kernel, which goes on during sleep and cannot be set, and holds for one boot: after a power cut every trial is over. The machine's own clock ends it too, so that a virtual machine that was paused does not go on. A clock set forward therefore ends a trial early, and one set back does not make it longer. A file that cannot be read is a trial that is over.
 - Any other `Start` or `Stop` ends the trial. `ConfirmTrial` after the end, or for a phone that is off, is `ErrState`.
-- **Not covered**: the server or the helper is dead and the machine goes on. Podman starts both again, and they look at the trials first.
+- **The server or the helper may be dead by then**: `popcan-<id>-trial` runs `popcan sidecar trial` with the same two clocks and the engine's socket, without a network or a capability, and stops the phone. It starts before the phone does, and without it there is no trial. Whoever ends the trial removes it before the file. An engine reached over TCP has none.
+- `FitData` with `Save` puts files of apps into the volume `popcan-<id>-kept` with the data read-only. The volume goes when they are back in their place, or with the phone.
 
 ## Tests
 
@@ -90,7 +91,7 @@ POPCAN_IT_SIDECAR_IMAGE=popcan:it go test -tags it -count=1 -run IT -v ./interna
 
 `it_backup_test.go` runs through `scripts/it-backup.sh` (`make it-backup`) on a host with rootful Podman: restic and its container, a made-up phone, a place over plain HTTP, TLS and SFTP, and attempts to reach anything else.
 
-`it_move_test.go` runs there too: a phone of an image made up by the script is copied while it writes, copied again when it is off and compared with owners, modes, times, links, holes and attributes; its data is fitted to the other type of processor; and trials end by themselves, also after the process that began them.
+`it_move_test.go` runs there too: a phone of an image made up by the script is copied while it writes, copied again when it is off and compared with owners, modes, times, links, holes and attributes; its data is fitted to the other type of processor; and trials end by themselves, also without the process that began them.
 
 `it_runners_test.go` needs only an engine and `POPCAN_IT_AGENTS_IMAGE`, an image built from `agents/images/agents/Dockerfile` of popcan-app/agents.
 

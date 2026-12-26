@@ -4897,3 +4897,18 @@ These details were decided by the agent and may be revisited. The shelf is empty
 - **A file with a character nobody sees is not kept**, except in the block of a catalogue, where it is left out. An override is taken as it was written, so the owner can keep an address we would replace. A variable with `INTERNAL` in its name is never taken for the app's own address.
 - **The notice that the backup key is missing skips the daily digest**, is there once and goes with its cause.
 - **Not verified**: a real browser, the range on a real Mac, on arm64 and from a second device, a real limit of a registry, a sign-in to the foreign apps whose address is filled in.
+
+## 423. What the second trial of moving the phone changed (2026-12-26, amends 402, 416, 419, 420)
+
+These details were decided by the agent and may be revisited.
+
+- **A server where another phone lies is not offered for a move.** The page says so and has what can be done: delete it, or use it when it is this phone's own state from when it last ran there. That state may be the newer one: the owner said that a server is off for good, and it came back.
+- **Using that state copies nothing.** The phone in use turns off and stays as a way back for 7 days. Rejected: to put the two together, because nobody can say which half of an app's data is right.
+- **The owner's word that a server is off is final after one question of 5 seconds.** Before, the phone waited minutes for a machine that had just been said to be off. A machine that answers in these 5 seconds is still believed and not the owner.
+- **Files of apps for the old processor are put aside before a move writes over them**, so that the way back does not switch off an app that worked there. They go back only over the same version with the same signers, and a file the owner gave goes first.
+- **Old data is compared by content while the phone is on.** It costs reading everything twice, but the phone is off no longer than for a move to an empty machine.
+- **A trial has a container of its own that ends it**, with the engine's socket and nothing else. It works when Popcan is dead and the machine is not. Rejected: a limit of the engine itself, because Docker has none and Podman's cannot be taken back.
+- **A disk that fails a flush ends the move.** The kernel reports the failure once and then says yes, so a second try would pass over lost data. The database writes its whole log again after such a failure.
+- **A clock that jumps takes no way back.** The week has to be over by the clock and stay over for an hour of this process.
+- **A move that is undone ends the way back on that server**, since it wrote over it, and the page says so before the order. Rejected: a second copy beside the old one, which needs the room twice.
+- **Not verified**: a real phone, a real disk that fails, SELinux on a machine whose containers may not reach the engine's socket.
