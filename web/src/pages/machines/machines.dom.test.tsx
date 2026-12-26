@@ -287,6 +287,7 @@ test("a server with something on it cannot be removed, an empty one is asked abo
   )
   await says(t("machines.remove.busy.title", { name: "Attic" }))
   expect(control(t("common.action.remove"))).toBeUndefined()
+  expect(document.querySelector('a[href="/apps/server/app/a1/move"]')?.textContent).toContain("Immich")
   page.close()
 
   let state: "works" | "leaving" | undefined = "works"
@@ -294,7 +295,10 @@ test("a server with something on it cannot be removed, an empty one is asked abo
     RemoveServer,
     {
       [`GET ${ONE}`]: () => (state ? detail({ state }) : new Refusal(404)),
-      [`GET ${ONE}/uses`]: () => [{ kind: "exit", id: "com.example.rail", title: "RailGo" }],
+      [`GET ${ONE}/uses`]: () => [
+        { kind: "exit", id: "com.example.rail", title: "RailGo" },
+        { kind: "kept", id: "phone" },
+      ],
       [`DELETE ${ONE}`]: (_: unknown, query: URLSearchParams) => {
         state = "leaving"
         return leaving(_, query)
@@ -303,6 +307,8 @@ test("a server with something on it cannot be removed, an empty one is asked abo
     { item: "m_attic" },
   )
   await until(() => control(t("common.action.remove"))?.hasAttribute("disabled") === false, "what uses it")
+  await says(t("machines.remove.kept.text"))
+  await says(t("machines.one.runs.phone"))
   await click(control(t("common.action.remove"))!)
   await until(() => box()?.textContent?.includes("RailGo then has no internet"), "the question")
   await click(control(t("common.action.remove"), box()!)!)
@@ -323,6 +329,9 @@ test("a lost server is removed without asking it", async () => {
   await says("Immich")
   await click(control(t("machines.lost.confirm"))!)
   await says(t("machines.lost.done", { name: "Attic" }))
+  await says(t("machines.lost.next.app"))
+  expect(document.querySelector('a[href="/apps/server/app/a1"]')?.textContent).toContain("Immich")
+  expect(document.querySelector('a[href="/phone/server"]')).not.toBeNull()
   expect(lost).toBe("true")
 })
 

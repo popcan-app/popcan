@@ -7,15 +7,18 @@ import type {
   ServerAppLine,
   ServerAppPart,
   ServerAppPlace,
+  ServerAppVersion,
   ServerAppWeb,
   ServerAppWish,
   ServerJob,
 } from "../../api/api.gen"
 import { codeOf } from "../../api/problem"
 import { has, t, type MessageKey } from "../../i18n"
-import { errorText } from "../../lib/act"
 import { bytes } from "../../lib/format"
+import { hasMoved, isOff } from "../machines/move-model"
 import { hard, problemText } from "../machines/model"
+import type { Phase } from "../machines/progress"
+import type { Part as AppPart } from "./paths"
 
 export const MB = 1 << 20
 export const MIN_MB = 8
@@ -101,9 +104,10 @@ export function whyText(code: string, missing = 0, server = ""): string {
   return t(keyOr(`serverapps.why.${camel(code)}`, "serverapps.why.other"))
 }
 
-export function saidError(e: unknown): string {
-  const code = codeOf(e)
-  return code && has(`serverapps.error.${code}`) ? t(keyOr(`serverapps.error.${code}`, "app.error")) : errorText(e)
+/** The panel's words for what the server refuses. */
+export function refusal(e: unknown): string | undefined {
+  const key = `serverapps.error.${camel(codeOf(e) ?? "")}`
+  return has(key) ? t(key) : undefined
 }
 
 const DOTS: Readonly<Record<ServerApp["state"], Status>> = {
@@ -120,16 +124,20 @@ type Seen = Pick<ServerApp, "state" | "code" | "asks" | "job">
 
 export const works = (job: ServerJob | undefined): job is ServerJob => job?.status === "running"
 
-const WORDED = ["install", "change", "start", "stop", "restart", "remove"] as const
+const KINDS = {
+  move: "move",
+  reclaim: "move",
+  update: "versions",
+  copy: "copies",
+  restore: "copies",
+} as const satisfies Partial<Record<ServerJob["kind"], AppPart>>
 
-type Worded = (typeof WORDED)[number]
-
-/** The kinds that have words. Any other is said as a change. */
-export const kindOf = (job: Pick<ServerJob, "kind">): Worded =>
-  (WORDED as readonly string[]).includes(job.kind) ? (job.kind as Worded) : "change"
+/** The page from which a job that did not work is tried again. */
+export const pageOf = (job: Pick<ServerJob, "kind">): AppPart | undefined =>
+  Object.hasOwn(KINDS, job.kind) ? KINDS[job.kind as keyof typeof KINDS] : undefined
 
 export function stateText(a: Seen): string {
-  if (works(a.job)) return t(`serverapps.working.${kindOf(a.job)}`)
+  if (works(a.job)) return t(`serverapps.working.${a.job.kind}`)
   if (a.asks && a.state === "draft") return t("serverapps.asks.row")
   return t(`serverapps.state.${a.code === "away" ? "failing" : a.state}`)
 }
@@ -160,10 +168,100 @@ export function doable(a: Pick<ServerApp, "state" | "job"> & { plan: string }) {
 
 const UNDOABLE: ReadonlySet<string> = new Set(["check", "pull", "prepare", "stop", "start", "switch"])
 
-export const canCancel = (job: ServerJob) =>
-  works(job) &&
-  !job.stopping &&
-  (job.kind === "start" || ((job.kind === "install" || job.kind === "change") && UNDOABLE.has(job.step)))
+export function canCancel(job: ServerJob): boolean {
+  if (!works(job) || job.stopping) return false
+  if (job.kind === "start") return true
+  if (job.kind === "install" || job.kind === "change") return UNDOABLE.has(job.step)
+  return CARRIES.has(job.kind) && job.kind !== "reclaim" && !hasMoved(job.step)
+}
+
+/** The kinds that carry or copy data and are said in phases, not in steps. */
+const CARRIES: ReadonlySet<ServerJob["kind"]> = new Set(["copy", "restore", "update", "downgrade", "move", "reclaim"])
+
+const STEPS = ["check", "pull", "prepare", "stop", "start", "switch", "sweep", "remove"] as const
+
+export function phasesOf(job: ServerJob, to: string): Phase[] {
+  const again: Phase = { label: t("serverapps.phase.again"), steps: ["switch", "confirm", "sweep"] }
+  const start: Phase = { label: t("serverapps.phase.start"), steps: ["start"] }
+  const bring: Phase = { label: t("serverapps.phase.bring"), steps: ["bring"], counts: true }
+  switch (job.kind) {
+    case "copy":
+      return [{ label: t("serverapps.phase.save"), steps: ["check", "copy", "sweep"], counts: true }]
+    case "restore":
+      return [
+        { label: t("serverapps.phase.look"), steps: ["check", "pull"] },
+        bring,
+        { label: t("serverapps.phase.close"), steps: ["stop", "copy"] },
+        { label: t("serverapps.phase.place"), steps: ["swap"] },
+        start,
+        again,
+      ]
+    case "update":
+      return [
+        { label: t("serverapps.phase.new"), steps: ["check", "pull"], counts: true },
+        { label: t("serverapps.phase.warm"), steps: ["warm", "prepare"], counts: true },
+        { label: t("serverapps.phase.closeCopy"), steps: ["stop", "copy"], counts: true },
+        { label: t("serverapps.phase.startNew"), steps: ["start"] },
+        again,
+      ]
+    case "downgrade":
+      return [
+        { label: t("serverapps.phase.old"), steps: ["check", "pull"], counts: true },
+        bring,
+        { label: t("serverapps.phase.close"), steps: ["stop"] },
+        { label: t("serverapps.phase.place"), steps: ["swap"] },
+        start,
+        again,
+      ]
+    case "move":
+      return [
+        { label: t("serverapps.phase.ready", { name: to }), steps: ["check", "pull", "prepare"] },
+        { label: t("serverapps.phase.warm"), steps: ["warm"], counts: true },
+        { label: t("serverapps.phase.closeCopy"), steps: ["stop", "last", "compare"], counts: true },
+        { label: t("serverapps.phase.startOn", { name: to }), steps: ["trial"] },
+        again,
+      ]
+    case "reclaim":
+      return [
+        { label: t("serverapps.phase.ready", { name: to }), steps: ["check", "prepare"] },
+        { label: t("serverapps.phase.startOn", { name: to }), steps: ["start"] },
+        again,
+      ]
+    default:
+      return STEPS.map((step) => ({ label: t(`serverapps.step.${step}`), steps: [step], counts: step === "pull" }))
+  }
+}
+
+/** What people of the app notice of a job, when it carries data. */
+export function openText(job: ServerJob): string | undefined {
+  if (job.kind === "copy" || !CARRIES.has(job.kind)) return undefined
+  const closed = isOff(job.step) || job.step === "copy" || job.step === "swap" || job.kind === "reclaim"
+  return t(closed ? "serverapps.job.closed" : "serverapps.job.open")
+}
+
+/** What a job that runs waits for, or why it goes back. */
+export function waitsText(job: ServerJob): string | undefined {
+  if (job.code === "") return undefined
+  if (job.kind === "move" && job.code === "away")
+    return t(hasMoved(job.step) ? "serverapps.why.waitsMoved" : "serverapps.why.waitsMove")
+  return whyText(job.code)
+}
+
+/** The version in the name of a program: what stands after the last colon of its last part. */
+export function tagOf(image: string): string {
+  const last = image.split("/").at(-1) ?? ""
+  return last.includes(":") ? (last.split("@")[0]?.split(":").at(-1) ?? "") : ""
+}
+
+export function versionText(v: ServerAppVersion): string {
+  if (v.code) return t(v.code === "away" ? "serverapps.version.away" : "serverapps.version.refused")
+  if (v.tag === "") return t("serverapps.version.nothing")
+  if (v.kind === "same" || tagOf(v.image) === v.tag) return t("serverapps.version.same")
+  return t(v.kind === "big" ? "serverapps.version.big" : "serverapps.version.small", {
+    before: tagOf(v.image) || v.image,
+    after: v.tag,
+  })
+}
 
 export type Room = "fits" | "full" | "none" | "unknown"
 

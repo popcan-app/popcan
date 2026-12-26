@@ -1,4 +1,12 @@
-import type { ServerApp, ServerAppCheck, ServerAppDetail, ServerAppPlan, ServerJob } from "../api/api.gen"
+import type {
+  ServerApp,
+  ServerAppCheck,
+  ServerAppCopy,
+  ServerAppDetail,
+  ServerAppPlan,
+  ServerAppTarget,
+  ServerJob,
+} from "../api/api.gen"
 
 const GB = 2 ** 30
 const MB = 2 ** 20
@@ -111,5 +119,31 @@ export const detail = (more: Partial<ServerAppDetail> = {}): ServerAppDetail => 
     },
   ],
   web: check().web,
+  ...more,
+})
+
+export const copy = (more: Partial<ServerAppCopy> = {}): ServerAppCopy => ({
+  created: 1_000_000,
+  id: "c1",
+  images: ["example.org/notes:2"],
+  places: ["here"],
+  plan: "h0",
+  size: 5 * MB,
+  status: "done",
+  trigger: "manual",
+  until: 0,
+  ...more,
+})
+
+export const target = (more: Partial<ServerAppTarget> = {}): ServerAppTarget => ({
+  bytes: 640 * MB,
+  here: false,
+  machine: "m_attic",
+  main: false,
+  name: "Attic",
+  pause: 20,
+  problems: [],
+  room: { disk: 80 * GB, memory: 3 * GB },
+  seconds: 120,
   ...more,
 })

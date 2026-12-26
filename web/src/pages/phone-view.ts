@@ -3,6 +3,7 @@ export const PHONE_PAGES = [
   "camera",
   "copies",
   "logs",
+  "move",
   "new-apps",
   "notifications",
   "profiles",

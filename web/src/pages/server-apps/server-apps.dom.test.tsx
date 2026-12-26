@@ -2,7 +2,8 @@ import { afterEach, expect, mock, test } from "bun:test"
 import { serverAppsRemove, type ServerAppDetail } from "../../api/api.gen"
 import { button, byText, click, type Mounted, type, until } from "../../testing/dom"
 import { holding, named, openPage, restore, serve, setNarrow } from "../../testing/page"
-import { check, COMPOSE, detail, job, plan, serverApp } from "../../testing/server-apps"
+import { main, server } from "../../testing/machines"
+import { check, COMPOSE, copy, detail, job, plan, serverApp, target } from "../../testing/server-apps"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { default: Apps } = await import("../apps")
@@ -419,4 +420,243 @@ test("on a narrow screen the page of an app is whole", async () => {
   setNarrow(true)
   await app({ login: "admin", secrets: [{ name: "KEY", ask: "", given: true }] })
   for (const text of ["Name: admin", "Password “KEY”", "Look after it", "What the app itself writes"]) await says(text)
+})
+
+const several = {
+  "/settings": [...settings(), setting("machines.enabled", "true")],
+  "/machines": [main(), server()],
+}
+const dialog = '[role$="dialog"] '
+const inDialog = (name: string) => until(() => byText(`${dialog}button`, name), name)
+const refused = (code: string) =>
+  mockAnswer(new Response(JSON.stringify({ code, detail: "no" }), { status: code === "not-built" ? 501 : 409 }))
+
+/** Answers one path with a refusal and leaves the others to what serves them. */
+function mockAnswer(answer: Response) {
+  return (path: string) => {
+    const before = globalThis.fetch
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      new URL(input instanceof Request ? input.url : String(input), "http://localhost").pathname === `/api/v1${path}`
+        ? Promise.resolve(answer.clone())
+        : before(input, init)) as typeof fetch
+  }
+}
+
+test("an app moves to the chosen server, with what it takes said before", async () => {
+  const sent = await app(
+    {},
+    {
+      ...several,
+      "/server-apps/notes/targets": [
+        target({ machine: "m_living", name: "Living room", main: true, here: true }),
+        target({
+          machine: "m_small",
+          name: "Small",
+          problems: [{ code: "disk", hard: true, need: 90 * GB, have: GB }],
+        }),
+        target(),
+      ],
+      "POST /server-apps/notes/move": job({ kind: "move" }),
+    },
+    "/apps/server/app/notes/move",
+  )
+  await says("It runs on Living room now.")
+  expect(holding("Living room", '[role="radio"]')).toBeUndefined()
+  expect((await radio("Small")).hasAttribute("disabled")).toBe(true)
+  for (const text of ["640 MB", "about 2 minutes", "about 20 seconds", "stopped on Living room for 7 days"])
+    await says(text)
+  expect(document.body.textContent).not.toContain("This may take too long")
+  await click(await button("Move"))
+  await until(() => location.pathname === "/apps/server/app/notes", "the page of the app")
+  expect(sent).toEqual([{ method: "POST", path: "/server-apps/notes/move", body: { machine: "m_attic" } }])
+})
+
+test("a copy that takes longer than a day is said before the move", async () => {
+  await app(
+    {},
+    { ...several, "/server-apps/notes/targets": [target({ seconds: 130_000 })] },
+    "/apps/server/app/notes/move",
+  )
+  await says("This may take too long")
+  await says("copying takes about 36 hours")
+})
+
+test("what this version cannot do yet is said and not asked for again", async () => {
+  for (const [part, path] of [
+    ["move", "/server-apps/notes/targets"],
+    ["copies", "/server-apps/notes/copies"],
+    ["versions", "/server-apps/notes/versions"],
+  ] as const) {
+    serve({ ...several, "/server-apps/notes": detail() })
+    refused("not-built")(path)
+    page = await openPage(`/apps/server/app/notes/${part}`, Apps)
+    await says("This version of Popcan cannot do this yet.")
+    page.unmount()
+  }
+})
+
+test("a move is said in phases and stopped only after a question", async () => {
+  const steps = ["check", "pull", "prepare", "warm", "stop", "last", "compare", "trial", "switch", "confirm", "sweep"]
+  const moving = job({ kind: "move", step: "warm", steps, from: "", to: "m_attic", bytes: 290, total: 640 })
+  const sent = await app({ job: moving }, { ...several, "POST /server-jobs/j1/stop": { ...moving, stopping: true } })
+  for (const text of ["Moving", "Get everything ready on Attic", "290 B of 640 B", "You can go on using the app."])
+    await says(text)
+  expect(document.querySelectorAll("ol > li")).toHaveLength(5)
+  expect(document.querySelector('[aria-current="step"]')?.textContent).toContain("Copy while you go on using it")
+  await click(await button("Stop the move"))
+  await says("Notes stays on Living room as it is.")
+  expect(sent).toEqual([])
+  await click(await inDialog("Stop the move"))
+  await until(() => sent.length === 1, "the stop")
+})
+
+test("a move that has changed the server waits and can no longer be stopped", async () => {
+  const steps = ["trial", "switch", "confirm", "sweep"]
+  await app({ job: job({ kind: "move", step: "confirm", steps, to: "m_attic", code: "away" }) }, several)
+  await says("The app has moved already.")
+  expect(byText("button", "Stop the move")).toBeUndefined()
+})
+
+test("a move that went back says why and offers another try", async () => {
+  await app({ job: job({ kind: "move", status: "back", code: "unhealthy", ended: 2 }) }, several)
+  await says("The app stays on its server")
+  await says("Popcan put everything back as it was before.")
+  await click(await button("Try again"))
+  await until(() => location.pathname === "/apps/server/app/notes/move", "the move")
+})
+
+const way = { since: 1_000_000, until: 1_604_800, machine: "", loses: false }
+
+test("going back from a move loses nothing, and from an update it says what is lost", async () => {
+  const sent = await app(
+    { machine: "m_attic", back: { ...way, kind: "move" } },
+    { ...several, "POST /server-apps/notes/back": job({ kind: "move" }) },
+  )
+  await click(await until(() => named("Go back to Living room"), "the way back"))
+  await says("Move Notes back?")
+  await says("What you did since the move comes along.")
+  await click(await inDialog("Go back"))
+  await until(() => sent.length === 1, "the way back")
+  expect(sent[0]?.path).toBe("/server-apps/notes/back")
+  page?.unmount()
+  await app({ back: { ...way, kind: "update", loses: true } })
+  await click(await until(() => named("Go back to the version from before"), "the version from before"))
+  await says("What was added since then is lost.")
+})
+
+test("an app of a lost server says that it can start where it was before", async () => {
+  await app({ state: "failing", code: "lost", machine: "m_gone", back: { ...way, kind: "move", loses: true } }, several)
+  await says("The app can start again on Living room")
+  await click(await until(() => named("Go back to Living room"), "the way back"))
+  await says("Start Notes as it was")
+  await says("turn it off first")
+})
+
+test("an update shows what is new and what changes, and needs a tick when the app gets more", async () => {
+  const hash = "a".repeat(64)
+  const changes = [{ what: "outside", service: "web", subject: "", old: "false", new: "true", weight: "more" as const }]
+  const found = {
+    versions: [
+      { service: "web", image: "example.org/notes:2", tag: "3", digest: "d", kind: "big" as const, looked: 1 },
+      { service: "db", image: "example.org:5000/db", tag: "", digest: "", looked: 1 },
+      { service: "mail", image: "example.org/mail:1", tag: "", digest: "", code: "away", looked: 1 },
+    ],
+    plan: plan({ hash, changes, needsOwner: true }),
+  }
+  const sent = await app(
+    {},
+    { "/server-apps/notes/versions": found, "POST /server-apps/notes/update": job({ kind: "update" }) },
+    "/apps/server/app/notes/versions",
+  )
+  await says("There is a new version of Notes")
+  for (const text of ["A big step, from 2 to 3.", "Nothing new", "does not answer", "For 7 days you can go back"])
+    await says(text)
+  await click(await button("Update"))
+  await says("Tick this first if you agree.")
+  expect(sent).toEqual([])
+  await click(await box())
+  await click(await button("Update"))
+  await until(() => location.pathname === "/apps/server/app/notes", "the page of the app")
+  expect(sent).toEqual([{ method: "POST", path: "/server-apps/notes/update", body: { plan: hash, yes: true } }])
+})
+
+const held = { preset: "light" as const, places: [] }
+const places2 = {
+  items: [
+    { id: "here", kind: "here", used: true },
+    { id: "nas", kind: "sftp", name: "Hallway", used: true },
+  ],
+}
+
+test("a copy is brought back with a copy of now, and one is deleted after a question", async () => {
+  const sent = await app(
+    {},
+    {
+      "/backups-places": places2,
+      "/server-apps/notes/copies": {
+        copies: [
+          copy({ places: ["here", "nas"] }),
+          copy({ id: "c0", created: 900_000, plan: "old", images: ["example.org/notes:1"], trigger: "before-update" }),
+          copy({ id: "c9", created: 800_000, status: "failed", size: 0 }),
+        ],
+        plan: held,
+      },
+      "POST /server-apps/notes/restore": job({ kind: "restore" }),
+      "DELETE /server-apps/notes/copies/c0": {},
+    },
+    "/apps/server/app/notes/copies",
+  )
+  await says("Where: This server and Hallway")
+  await says("Another version of the app")
+  await says("Failed. It cannot be brought back.")
+  const all = [...document.querySelectorAll<HTMLElement>('button[aria-label^="Bring back the copy"]')]
+  expect(all).toHaveLength(2)
+  await click(document.querySelectorAll('button[aria-label^="Delete the copy"]')[1]!)
+  await says("It is gone for good in every place.")
+  await click(await inDialog("Delete"))
+  await until(() => sent.length === 1, "the deletion")
+  expect(sent[0]?.path).toBe("/server-apps/notes/copies/c0")
+  await click(all[1]!)
+  await says("The version of that time comes back too.")
+  await click(await inDialog("Bring back"))
+  await until(() => sent.length === 2, "the copy")
+  expect(sent[1]?.body).toEqual({ copy: "c0", keep: true })
+})
+
+test("how often an app is copied is changed without naming places nobody touched", async () => {
+  const sent = await app(
+    {},
+    {
+      "/backups-places": places2,
+      "/server-apps/notes/copies": { copies: [], plan: held },
+      "PUT /server-apps/notes/copies/plan": { copies: [], plan: { ...held, preset: "full" } },
+    },
+    "/apps/server/app/notes/copies",
+  )
+  await says("There is no copy yet")
+  await click(await button("Change"))
+  await click(await radio("Full"))
+  await click(await inDialog("Save"))
+  await until(() => sent.length === 1, "the plan")
+  expect(sent[0]?.body).toEqual({ preset: "full", places: [] })
+})
+
+test("no copy can be asked for while there is no room, and one is brought back without a copy of now", async () => {
+  const sent = await app(
+    {},
+    {
+      "/backups-places": places2,
+      "/server-apps/notes/copies": { copies: [copy()], plan: held, problem: "room" },
+      "POST /server-apps/notes/restore": job({ kind: "restore" }),
+    },
+    "/apps/server/app/notes/copies",
+  )
+  await says("No copy can be made now")
+  expect(byText("button", "Copy now")?.hasAttribute("disabled")).toBe(true)
+  await click(await button("Bring back"))
+  await says("goes back to how it was")
+  expect(document.body.textContent).not.toContain("Copy what is there now first")
+  await click(await inDialog("Bring back"))
+  await until(() => sent.length === 1, "the copy")
+  expect(sent[0]?.body).toEqual({ copy: "c1" })
 })

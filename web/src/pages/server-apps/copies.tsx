@@ -1,0 +1,328 @@
+import { Checkbox, Field, RadioGroup, RadioGroupItem } from "@popcan/ui"
+import { useState } from "react"
+import {
+  backupsPlacesList,
+  serverAppsCopies,
+  serverAppsCopy,
+  serverAppsCopyDelete,
+  serverAppsCopyPlan,
+  serverAppsRestore,
+  type BackupPlace,
+  type ServerAppCopies,
+  type ServerAppCopy,
+  type ServerAppCopyPlan,
+  type ServerAppDetail,
+} from "../../api/api.gen"
+import { t } from "../../i18n"
+import { bytes, shortDate } from "../../lib/format"
+import { navigate } from "../../lib/router"
+import { useNow } from "../../lib/use-now"
+import { useQuery } from "../../lib/use-query"
+import { PlacesField } from "../backups/plan"
+import { nameIn, PRESET } from "../backups/words"
+import { listed } from "../machines/model"
+import { Act, Ask, Dlg, DlgActions, Group, Row } from "../settings/quiet"
+import { saidWhen } from "../settings/said"
+import { Lead, Notice, tried } from "./bits"
+import { Read } from "./failed"
+import { works } from "./model"
+import { serverAppPath } from "./paths"
+
+const SLOW = 30_000
+const FAST = 2_000
+const PRESETS = ["light", "full", "off"] as const
+const TRIGGER = {
+  manual: "serverapps.copies.trigger.manual",
+  schedule: "serverapps.copies.trigger.schedule",
+  "before-update": "serverapps.copies.trigger.beforeUpdate",
+  "before-restore": "serverapps.copies.trigger.beforeRestore",
+} as const
+
+/** Whether a copy was made by another version of the app than the one that runs. */
+const isOther = (c: ServerAppCopy, d: ServerAppDetail): boolean =>
+  c.images.length > 0 && c.plan !== d.plan && c.images.some((i) => !d.services.some((s) => s.image === i))
+
+function PlanDialog({
+  detail,
+  plan,
+  places,
+  onSaved,
+  onClose,
+}: {
+  detail: ServerAppDetail
+  plan: ServerAppCopyPlan
+  places: readonly BackupPlace[]
+  onSaved: () => void
+  onClose: () => void
+}) {
+  const [preset, setPreset] = useState(plan.preset)
+  const [to, setTo] = useState<readonly string[]>()
+  const [busy, setBusy] = useState(false)
+  const title = t("serverapps.copies.plan.ask", { title: detail.title || detail.id })
+  const chosen = to ?? (plan.places.length > 0 ? plan.places : places.filter((p) => p.used).map((p) => p.id))
+  const save = () => {
+    setBusy(true)
+    void tried(async () => {
+      await serverAppsCopyPlan({ app: detail.id }, { preset, places: [...(to ?? plan.places)] })
+      onSaved()
+      onClose()
+    }).then(() => setBusy(false))
+  }
+  return (
+    <Dlg
+      onClose={onClose}
+      title={title}
+      footer={
+        <DlgActions
+          onCancel={onClose}
+          onDo={save}
+          label={t("common.action.save")}
+          busy={busy}
+          disabled={to?.length === 0}
+        />
+      }
+    >
+      <RadioGroup
+        variant="row"
+        aria-label={title}
+        value={preset}
+        onValueChange={(v) => setPreset(PRESETS.find((p) => p === v) ?? preset)}
+      >
+        {PRESETS.map((id) => (
+          <RadioGroupItem
+            key={id}
+            value={id}
+            label={t(PRESET[id].name)}
+            description={t(`serverapps.copies.plan.${id}`)}
+          />
+        ))}
+      </RadioGroup>
+      {preset !== "off" && <PlacesField places={places} to={chosen} onChange={setTo} />}
+    </Dlg>
+  )
+}
+
+function RestoreDialog({
+  detail,
+  copy,
+  when,
+  canKeep,
+  reload,
+  onClose,
+}: {
+  detail: ServerAppDetail
+  copy: ServerAppCopy
+  when: string
+  canKeep: boolean
+  reload: () => void
+  onClose: () => void
+}) {
+  const [keep, setKeep] = useState(canKeep)
+  const [busy, setBusy] = useState(false)
+  const restore = () => {
+    setBusy(true)
+    void tried(async () => {
+      await serverAppsRestore({ app: detail.id }, { copy: copy.id, ...(keep && { keep }) })
+      reload()
+      navigate(serverAppPath(detail.id), true)
+    }).then(() => {
+      setBusy(false)
+      onClose()
+    })
+  }
+  return (
+    <Dlg
+      onClose={onClose}
+      title={t("serverapps.copies.restoreTitle")}
+      description={t("serverapps.copies.restoreText", { title: detail.title || detail.id, when })}
+      footer={
+        <DlgActions danger onCancel={onClose} onDo={restore} busy={busy} label={t("serverapps.copies.restore")} />
+      }
+    >
+      {isOther(copy, detail) && <p className="text-sm">{t("serverapps.copies.restoreOther")}</p>}
+      {canKeep && (
+        <Field layout="choice" label={t("serverapps.copies.keep")} description={t("serverapps.copies.keepHint")}>
+          <Checkbox checked={keep} onCheckedChange={(on) => setKeep(on === true)} />
+        </Field>
+      )}
+    </Dlg>
+  )
+}
+
+function CopyRow({
+  copy,
+  detail,
+  places,
+  now,
+  busy,
+  onRestore,
+  onDelete,
+}: {
+  copy: ServerAppCopy
+  detail: ServerAppDetail
+  places: readonly BackupPlace[]
+  now: number
+  busy: boolean
+  onRestore: () => void
+  onDelete: () => void
+}) {
+  const when = saidWhen(copy.created, now)
+  const names = copy.places.map((id) => nameIn(places, id))
+  const facts =
+    copy.status === "done"
+      ? [
+          t(TRIGGER[copy.trigger]),
+          isOther(copy, detail) && t("serverapps.copies.other"),
+          names.length > 0 && t("serverapps.copies.places", { names: listed(names) }),
+          copy.until > 0 && t("serverapps.copies.until", { date: shortDate(copy.until) }),
+        ].filter((x) => x !== false)
+      : [t(copy.status === "running" ? "serverapps.copies.running" : "serverapps.copies.failed")]
+  return (
+    <Row
+      label={when.charAt(0).toUpperCase() + when.slice(1)}
+      hint={facts.join(" · ")}
+      value={copy.size > 0 ? bytes(copy.size) : undefined}
+    >
+      {copy.status !== "running" && (
+        <>
+          {copy.status === "done" && (
+            <Act aria-label={t("serverapps.copies.restoreOf", { when })} disabled={busy} onClick={onRestore}>
+              {t("serverapps.copies.restore")}
+            </Act>
+          )}
+          <Act
+            variant="danger-ghost"
+            aria-label={t("serverapps.copies.deleteOf", { when })}
+            disabled={busy}
+            onClick={onDelete}
+          >
+            {t("common.action.delete")}
+          </Act>
+        </>
+      )}
+    </Row>
+  )
+}
+
+type Asked = { kind: "plan" } | { kind: "restore" | "delete"; copy: ServerAppCopy }
+
+function Copies({
+  detail,
+  data,
+  places,
+  reload,
+}: {
+  detail: ServerAppDetail
+  data: ServerAppCopies
+  places: readonly BackupPlace[]
+  reload: () => void
+}) {
+  const now = useNow(60_000)
+  const [asked, setAsked] = useState<Asked>()
+  const busy = works(detail.job)
+  const { copies, plan, problem } = data
+  const last = copies.find((c) => c.status === "done")
+  const close = () => setAsked(undefined)
+  const preset = t(PRESET[plan.preset].name)
+  return (
+    <>
+      <Lead
+        title={last ? t("serverapps.copies.last", { when: saidWhen(last.created, now) }) : t("serverapps.copies.none")}
+        end={
+          <Act
+            variant="neutral"
+            disabled={busy || problem !== undefined}
+            onClick={() => void tried(() => serverAppsCopy({ app: detail.id }).finally(reload))}
+          >
+            {t("serverapps.copies.make")}
+          </Act>
+        }
+      >
+        <p>{t("serverapps.copies.about")}</p>
+      </Lead>
+      {problem && (
+        <Notice
+          title={t("serverapps.copies.problem.title")}
+          end={
+            (problem === "off" || problem === "place") && (
+              <Act onClick={() => navigate("/backups")}>{t("serverapps.copies.toBackups")}</Act>
+            )
+          }
+        >
+          {t(`serverapps.copies.problem.${problem}`)}
+        </Notice>
+      )}
+      <Group>
+        <Row label={t("serverapps.copies.plan.title")} hint={t(`serverapps.copies.plan.${plan.preset}`)} value={preset}>
+          <Act onClick={() => setAsked({ kind: "plan" })}>{t("serverapps.area.change")}</Act>
+        </Row>
+      </Group>
+      {copies.length > 0 && (
+        <Group title={t("serverapps.copies.list")}>
+          {copies.map((c) => (
+            <CopyRow
+              key={c.id}
+              copy={c}
+              detail={detail}
+              places={places}
+              now={now}
+              busy={busy}
+              onRestore={() => setAsked({ kind: "restore", copy: c })}
+              onDelete={() => setAsked({ kind: "delete", copy: c })}
+            />
+          ))}
+        </Group>
+      )}
+      {asked?.kind === "plan" && (
+        <PlanDialog detail={detail} plan={plan} places={places} onSaved={reload} onClose={close} />
+      )}
+      {asked?.kind === "restore" && (
+        <RestoreDialog
+          detail={detail}
+          copy={asked.copy}
+          when={saidWhen(asked.copy.created, now)}
+          canKeep={problem === undefined}
+          reload={reload}
+          onClose={close}
+        />
+      )}
+      <Ask
+        open={asked?.kind === "delete"}
+        onClose={close}
+        title={t("serverapps.copies.deleteTitle")}
+        description={t("serverapps.copies.deleteText")}
+        confirm={t("common.action.delete")}
+        tone="danger"
+        onConfirm={() => {
+          if (asked?.kind !== "delete") return
+          const { id } = asked.copy
+          void tried(() => serverAppsCopyDelete({ app: detail.id, id }).finally(reload))
+        }}
+      />
+    </>
+  )
+}
+
+export function AppCopies({ detail, reload }: { detail: ServerAppDetail; reload: () => void }) {
+  const q = useQuery(
+    `server-app-copies:${detail.id}`,
+    () => serverAppsCopies({ app: detail.id }),
+    works(detail.job) ? FAST : SLOW,
+  )
+  const places = useQuery("backups-places", () => backupsPlacesList()).data?.items ?? []
+  return (
+    <Read q={q}>
+      {(data) => (
+        <Copies
+          detail={detail}
+          data={data}
+          places={places}
+          reload={() => {
+            q.reload()
+            reload()
+          }}
+        />
+      )}
+    </Read>
+  )
+}

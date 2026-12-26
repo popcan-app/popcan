@@ -17,6 +17,8 @@ import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { useShellStatus } from "../../shell/status"
 import type { BodyProps } from "../settings/body"
+import { phonePath } from "../phone-view"
+import { serverAppPath } from "../server-apps/paths"
 import { Act, Ask, Flip, Group, NoRows, OpenRow, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { Headline, Mark, useServer, useServerHead } from "./bits"
@@ -70,9 +72,9 @@ function Runs({ m }: { m: MachineServer }) {
   return (
     <Group title={t("machines.one.runs.title")}>
       {m.main && <Row label={t("machines.one.runs.popcan")} hint={t("machines.one.runs.popcanText")} />}
-      {m.phone && <OpenRow label={t("machines.one.runs.phone")} hint={hint} href="/phone" />}
+      {m.phone && <OpenRow label={t("machines.one.runs.phone")} hint={hint} href={phonePath("server")} />}
       {m.apps.map((a) => (
-        <Row key={a.id} label={<bdi>{a.title}</bdi>} hint={hint} />
+        <OpenRow key={a.id} label={<bdi>{a.title}</bdi>} hint={hint} href={serverAppPath(a.id)} />
       ))}
       {!m.main && !inUse(m) && <NoRows>{t("machines.one.runs.none")}</NoRows>}
     </Group>

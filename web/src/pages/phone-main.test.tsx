@@ -224,10 +224,10 @@ const data = {
 const item = (d: Parameters<typeof setupItems>[0], id: string) =>
   setupItems(d, 1_700_000_100_000).find((i) => i.id === id)
 
-test("every part of the phone is reachable from its page", () => {
+test("every part of the phone is reachable from its page, and a move from where it runs", () => {
   const several = { ...data, settings: settings({ "machines.enabled": "true" }) }
   const links = new Set(setupItems(several, 0).map((i) => i.href))
-  const parts: readonly PhonePart[] = PHONE_PAGES
+  const parts: readonly PhonePart[] = PHONE_PAGES.filter((p) => p !== "move")
   for (const part of parts) expect([part, links.has(phonePath(part))]).toEqual([part, true])
   expect(setupItems(data, 0).some((i) => i.id === "server")).toBe(false)
   for (const page of ["/internet", "/backups", "/settings/accessibility"]) expect(links.has(page)).toBe(true)

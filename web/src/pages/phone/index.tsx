@@ -38,6 +38,7 @@ import { AwayBar, PhoneAway } from "./away"
 import { CameraPage } from "./camera"
 import { CopiesPage } from "./copies"
 import { LogsPage } from "./logs"
+import { MovePage, Moving } from "./move"
 import { NewAppsPage } from "./new-apps"
 import { NotificationsPage } from "./notifications"
 import type { PhoneProps } from "./parts"
@@ -208,6 +209,7 @@ export function Main({ display, ...props }: MainProps) {
     <MainColumn>
       <LowSpace status={server} go={navigate} />
       <LoginsStopped />
+      <Moving />
       {away ? <PhoneAway away={away} device={props.device} overview={props.overview} /> : <PhonePower {...props} />}
       {!away && (state === "running" || state === "starting") ? (
         <Screens {...props} display={display} />
@@ -229,6 +231,7 @@ const PAGES = {
   server: ServerPage,
   services: ServicesPage,
   logs: LogsPage,
+  move: MovePage,
 } as const
 
 export function PhonePages({

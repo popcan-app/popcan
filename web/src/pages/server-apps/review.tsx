@@ -1,4 +1,4 @@
-import { Checkbox, CodeHighlight, Field, Input, RadioGroup, RadioGroupItem } from "@popcan/ui"
+import { CodeHighlight, Field, Input, RadioGroup, RadioGroupItem } from "@popcan/ui"
 import { useId, useState } from "react"
 import type { ServerAppCheck, ServerAppDetail, ServerAppFiles, ServerAppPlace, ServerAppPlan } from "../../api/api.gen"
 import { t } from "../../i18n"
@@ -9,8 +9,9 @@ import { useSettings } from "../../lib/settings"
 import { hard } from "../machines/model"
 import { Act, Group, Row } from "../settings/quiet"
 import { Lead, Notice } from "./bits"
+import { Changes, Wishes } from "./changes"
 import { Notes } from "./file"
-import { changeText, firstPlace, linesOf, partMemory, placeText, roomFor, wishText } from "./model"
+import { firstPlace, linesOf, partMemory, placeText, roomFor } from "./model"
 import { AREA_PATH } from "./paths"
 
 export const APPS_ORIGIN = "server.appsOrigin"
@@ -169,58 +170,15 @@ export function Review({
           </p>
         )}
       </Lead>
-      {installed && (
-        <section aria-label={t("serverapps.review.changes")} className="grid min-w-0 gap-2">
-          <h2 className="text-title font-medium">{t("serverapps.review.changes")}</h2>
-          {changes.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("serverapps.review.noChanges")}</p>
-          ) : (
-            <ul className="grid gap-2 text-sm">
-              {changes.map((c) => (
-                <li key={`${c.what}:${c.service}:${c.subject}`} className="[overflow-wrap:anywhere]">
-                  {changeText(c)}
-                  {c.weight !== "same" && (
-                    <span className={c.weight === "more" ? "ms-2 text-warn" : "ms-2 text-muted-foreground"}>
-                      {t(c.weight === "more" ? "serverapps.change.more" : "serverapps.change.less")}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-      {(plan.wishes.length > 0 || needsWord) && (
-        <section aria-label={t("serverapps.review.wishes")} className="grid min-w-0 gap-3 border-s-2 border-warn ps-4">
-          {plan.wishes.length > 0 && (
-            <>
-              <h2 className="text-title font-medium">{t("serverapps.review.wishes")}</h2>
-              <p className="text-sm text-muted-foreground">{t("serverapps.review.wishesHint")}</p>
-              <ul className="grid list-disc gap-1.5 ps-5 text-sm">
-                {plan.wishes.map((w) => (
-                  <li key={`${w.code}:${w.service}:${w.subject}`} className="[overflow-wrap:anywhere]">
-                    {wishText(w)}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {needsWord && (
-            <>
-              <label htmlFor={tick} className="flex min-h-8 items-center gap-2.5 text-sm font-medium max-md:min-h-11">
-                <Checkbox
-                  id={tick}
-                  checked={agreed}
-                  aria-invalid={missed && !agreed}
-                  onCheckedChange={(on) => setAgreed(on === true)}
-                />
-                {t(installed ? "serverapps.review.allowChanges" : "serverapps.review.allow")}
-              </label>
-              <ErrorLine text={missed && !agreed ? t("serverapps.review.allowFirst") : undefined} />
-            </>
-          )}
-        </section>
-      )}
+      {installed && <Changes changes={changes} />}
+      <Wishes
+        wishes={plan.wishes}
+        label={needsWord ? t(installed ? "serverapps.review.allowChanges" : "serverapps.review.allow") : undefined}
+        tick={tick}
+        agreed={agreed}
+        missed={missed}
+        onAgreed={setAgreed}
+      />
       {asked.length > 0 && (
         <section aria-label={t("serverapps.review.passwords")} className="grid min-w-0 gap-4">
           <h2 className="text-title font-medium">{t("serverapps.review.passwords")}</h2>

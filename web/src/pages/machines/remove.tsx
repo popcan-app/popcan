@@ -6,10 +6,12 @@ import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
+import { phonePath } from "../phone-view"
+import { serverAppPath } from "../server-apps/paths"
 import type { BodyProps } from "../settings/body"
 import { Act, Ask, Group, NoRows, OpenRow, Quiet, Row } from "../settings/quiet"
 import { Headline, isGone, useServer, useServerHead } from "./bits"
-import { goingOut, listed, said, standing, usedName } from "./model"
+import { goingOut, inUse, keptName, listed, said, standing, usedName } from "./model"
 import { lostPath, serverPath, SERVERS } from "./paths"
 
 const toList = () => navigate(SERVERS)
@@ -55,6 +57,7 @@ export function RemoveServer({ item = "" }: BodyProps) {
   const known = uses.data ?? []
   const busy = standing(known)
   const offline = goingOut(known)
+  const kept = known.filter((u) => u.kind === "kept")
   if (m.main) return <Headline title={t("machines.one.main.title")} text={t("machines.one.main.text")} status="ok" />
   const remove = () =>
     void attempt(async () => {
@@ -75,9 +78,19 @@ export function RemoveServer({ item = "" }: BodyProps) {
         <Group title={t("machines.one.runs.title")}>
           {busy.map((u) =>
             u.kind === "phone" ? (
-              <OpenRow key="phone" label={t("machines.one.runs.phone")} href="/phone/server" />
+              <OpenRow
+                key="phone"
+                label={t("machines.one.runs.phone")}
+                hint={t("machines.remove.busy.phone")}
+                href={phonePath("server")}
+              />
             ) : (
-              <Row key={u.id} label={<bdi>{usedName(u)}</bdi>} />
+              <OpenRow
+                key={u.id}
+                label={<bdi>{usedName(u)}</bdi>}
+                hint={t("machines.remove.busy.move")}
+                href={serverAppPath(u.id, "move")}
+              />
             ),
           )}
         </Group>
@@ -93,6 +106,13 @@ export function RemoveServer({ item = "" }: BodyProps) {
         </Act>
         <Act onClick={() => navigate(serverPath(m.id))}>{t("common.action.cancel")}</Act>
       </Headline>
+      {kept.length > 0 && (
+        <Group title={t("machines.remove.kept.title")} description={t("machines.remove.kept.text")}>
+          {kept.map((u) => (
+            <Row key={u.id} label={<bdi>{keptName(u)}</bdi>} />
+          ))}
+        </Group>
+      )}
       <Ask
         open={asked}
         onClose={() => setAsked(false)}
@@ -113,16 +133,41 @@ export function RemoveServer({ item = "" }: BodyProps) {
 export function Lost({ item = "" }: BodyProps) {
   const { q, instead } = useServer(item)
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<string>()
+  const [done, setDone] = useState<MachineServer>()
   const m = q.data
   useServerHead(m?.name, m?.id)
   if (done !== undefined)
     return (
-      <Headline title={t("machines.remove.done.title")} text={t("machines.lost.done", { name: done })} status="ok">
-        <Act variant="neutral" onClick={toList}>
-          {t("common.action.done")}
-        </Act>
-      </Headline>
+      <>
+        <Headline
+          title={t("machines.remove.done.title")}
+          text={t("machines.lost.done", { name: done.name })}
+          status="ok"
+        >
+          <Act variant="neutral" onClick={toList}>
+            {t("common.action.done")}
+          </Act>
+        </Headline>
+        {inUse(done) && (
+          <Group title={t("machines.lost.next.title")}>
+            {done.phone && (
+              <OpenRow
+                label={t("machines.one.runs.phone")}
+                hint={t("machines.lost.next.phone")}
+                href={phonePath("server")}
+              />
+            )}
+            {done.apps.map((a) => (
+              <OpenRow
+                key={a.id}
+                label={<bdi>{a.title}</bdi>}
+                hint={t("machines.lost.next.app")}
+                href={serverAppPath(a.id)}
+              />
+            ))}
+          </Group>
+        )}
+      </>
     )
   if (instead || !m) return instead
   const { name } = m
@@ -131,7 +176,7 @@ export function Lost({ item = "" }: BodyProps) {
     setBusy(true)
     void attempt(async () => {
       await said(() => machinesRemove({ machine: m.id, lost: true }))
-      setDone(name)
+      setDone(m)
     }).then(() => setBusy(false))
   }
   return (

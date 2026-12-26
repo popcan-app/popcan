@@ -2108,6 +2108,7 @@ export type MessageKey =
   | "backups.suggested.title"
   | "backups.suggested.use"
   | "backups.suggested.useIn"
+  | "backups.things.app"
   | "backups.things.popcan"
   | "backups.things.title"
   | "backups.trouble.address"
@@ -3844,11 +3845,13 @@ export type MessageKey =
   | "machines.error.full"
   | "machines.error.main"
   | "machines.error.name"
+  | "machines.error.notBuilt"
   | "machines.error.off"
   | "machines.error.outdated"
   | "machines.error.phone"
   | "machines.error.state"
   | "machines.error.used"
+  | "machines.error.way"
   | "machines.exit.ask.confirm"
   | "machines.exit.ask.text"
   | "machines.exit.ask.title"
@@ -3880,6 +3883,10 @@ export type MessageKey =
   | "machines.help.title"
   | "machines.help.tunnel.label"
   | "machines.help.tunnel.text"
+  | "machines.lasting.days"
+  | "machines.lasting.hours"
+  | "machines.lasting.minutes"
+  | "machines.lasting.seconds"
   | "machines.list.add"
   | "machines.list.all.text"
   | "machines.list.all.title"
@@ -3894,6 +3901,9 @@ export type MessageKey =
   | "machines.lost.confirm"
   | "machines.lost.done"
   | "machines.lost.later"
+  | "machines.lost.next.app"
+  | "machines.lost.next.phone"
+  | "machines.lost.next.title"
   | "machines.lost.text"
   | "machines.lost.title"
   | "machines.lost.was.app"
@@ -3985,6 +3995,16 @@ export type MessageKey =
   | "machines.phone.away.version.text"
   | "machines.phone.away.version.title"
   | "machines.phone.away.wait"
+  | "machines.phone.back.ask"
+  | "machines.phone.back.askLost"
+  | "machines.phone.back.askLostText"
+  | "machines.phone.back.askText"
+  | "machines.phone.back.confirmLost"
+  | "machines.phone.back.do"
+  | "machines.phone.back.hint"
+  | "machines.phone.back.label"
+  | "machines.phone.back.lostHint"
+  | "machines.phone.back.title"
   | "machines.phone.delete.away"
   | "machines.phone.delete.hint"
   | "machines.phone.delete.label"
@@ -4003,6 +4023,56 @@ export type MessageKey =
   | "machines.phone.logins.stopped.title"
   | "machines.phone.logins.text"
   | "machines.phone.logins.title"
+  | "machines.phone.move.again"
+  | "machines.phone.move.bytes"
+  | "machines.phone.move.closed.text"
+  | "machines.phone.move.closed.title"
+  | "machines.phone.move.do"
+  | "machines.phone.move.error.none"
+  | "machines.phone.move.facts"
+  | "machines.phone.move.failed"
+  | "machines.phone.move.go"
+  | "machines.phone.move.goingBack"
+  | "machines.phone.move.know.back"
+  | "machines.phone.move.know.banks"
+  | "machines.phone.move.know.logins"
+  | "machines.phone.move.know.tasks"
+  | "machines.phone.move.know.title"
+  | "machines.phone.move.label"
+  | "machines.phone.move.leave"
+  | "machines.phone.move.look"
+  | "machines.phone.move.none"
+  | "machines.phone.move.off"
+  | "machines.phone.move.on"
+  | "machines.phone.move.pause"
+  | "machines.phone.move.pauseUnknown"
+  | "machines.phone.move.phase.look"
+  | "machines.phone.move.phase.off"
+  | "machines.phone.move.phase.ready"
+  | "machines.phone.move.phase.start"
+  | "machines.phone.move.phase.warm"
+  | "machines.phone.move.returned"
+  | "machines.phone.move.slow.text"
+  | "machines.phone.move.slow.title"
+  | "machines.phone.move.stop.do"
+  | "machines.phone.move.stop.text"
+  | "machines.phone.move.stop.title"
+  | "machines.phone.move.stopping"
+  | "machines.phone.move.text"
+  | "machines.phone.move.time"
+  | "machines.phone.move.title"
+  | "machines.phone.move.unknown"
+  | "machines.phone.move.waits"
+  | "machines.phone.move.why.away"
+  | "machines.phone.move.why.differs"
+  | "machines.phone.move.why.disk"
+  | "machines.phone.move.why.interrupted"
+  | "machines.phone.move.why.notBuilt"
+  | "machines.phone.move.why.other"
+  | "machines.phone.move.why.stopped"
+  | "machines.phone.move.why.trial"
+  | "machines.phone.move.why.undone"
+  | "machines.phone.move.working"
   | "machines.phone.place.choose"
   | "machines.phone.place.chooseText"
   | "machines.phone.place.fits"
@@ -4030,15 +4100,23 @@ export type MessageKey =
   | "machines.problem.outdated"
   | "machines.problem.processor"
   | "machines.problem.shared"
+  | "machines.progress.done"
+  | "machines.progress.now"
+  | "machines.progress.size"
+  | "machines.progress.steps"
   | "machines.remove.ask.offline"
   | "machines.remove.ask.text"
   | "machines.remove.ask.title"
   | "machines.remove.busy.lost"
+  | "machines.remove.busy.move"
+  | "machines.remove.busy.phone"
   | "machines.remove.busy.text"
   | "machines.remove.busy.title"
   | "machines.remove.done.rented"
   | "machines.remove.done.text"
   | "machines.remove.done.title"
+  | "machines.remove.kept.text"
+  | "machines.remove.kept.title"
   | "machines.row.apps"
   | "machines.row.disk"
   | "machines.row.empty"
@@ -4055,6 +4133,7 @@ export type MessageKey =
   | "machines.state.tight"
   | "machines.state.updating"
   | "machines.state.works"
+  | "machines.unnamed"
   | "machines.way.direct"
   | "machines.way.here"
   | "machines.way.label"
@@ -5356,6 +5435,19 @@ export type MessageKey =
   | "serverapps.asks.changeHint"
   | "serverapps.asks.look"
   | "serverapps.asks.row"
+  | "serverapps.back.askLost"
+  | "serverapps.back.askLostText"
+  | "serverapps.back.askMove"
+  | "serverapps.back.askMoveText"
+  | "serverapps.back.askUpdate"
+  | "serverapps.back.askUpdateText"
+  | "serverapps.back.do"
+  | "serverapps.back.lostHint"
+  | "serverapps.back.move"
+  | "serverapps.back.moveHint"
+  | "serverapps.back.title"
+  | "serverapps.back.update"
+  | "serverapps.back.updateHint"
   | "serverapps.change.admin"
   | "serverapps.change.allShared"
   | "serverapps.change.appearance"
@@ -5385,11 +5477,50 @@ export type MessageKey =
   | "serverapps.change.signIn"
   | "serverapps.change.user"
   | "serverapps.change.variables"
+  | "serverapps.copies.about"
+  | "serverapps.copies.deleteOf"
+  | "serverapps.copies.deleteText"
+  | "serverapps.copies.deleteTitle"
+  | "serverapps.copies.failed"
+  | "serverapps.copies.keep"
+  | "serverapps.copies.keepHint"
+  | "serverapps.copies.last"
+  | "serverapps.copies.list"
+  | "serverapps.copies.make"
+  | "serverapps.copies.none"
+  | "serverapps.copies.other"
+  | "serverapps.copies.places"
+  | "serverapps.copies.plan.ask"
+  | "serverapps.copies.plan.full"
+  | "serverapps.copies.plan.light"
+  | "serverapps.copies.plan.off"
+  | "serverapps.copies.plan.title"
+  | "serverapps.copies.problem.machine"
+  | "serverapps.copies.problem.off"
+  | "serverapps.copies.problem.place"
+  | "serverapps.copies.problem.room"
+  | "serverapps.copies.problem.title"
+  | "serverapps.copies.restore"
+  | "serverapps.copies.restoreOf"
+  | "serverapps.copies.restoreOther"
+  | "serverapps.copies.restoreText"
+  | "serverapps.copies.restoreTitle"
+  | "serverapps.copies.row"
+  | "serverapps.copies.rowHint"
+  | "serverapps.copies.running"
+  | "serverapps.copies.toBackups"
+  | "serverapps.copies.trigger.beforeRestore"
+  | "serverapps.copies.trigger.beforeUpdate"
+  | "serverapps.copies.trigger.manual"
+  | "serverapps.copies.trigger.schedule"
+  | "serverapps.copies.until"
   | "serverapps.error.away"
   | "serverapps.error.busy"
   | "serverapps.error.changed"
+  | "serverapps.error.copy"
   | "serverapps.error.fit"
   | "serverapps.error.lost"
+  | "serverapps.error.notBuilt"
   | "serverapps.error.off"
   | "serverapps.error.state"
   | "serverapps.error.taken"
@@ -5401,22 +5532,31 @@ export type MessageKey =
   | "serverapps.file.own"
   | "serverapps.file.ownHint"
   | "serverapps.file.title"
+  | "serverapps.job.again"
   | "serverapps.job.back.change"
+  | "serverapps.job.back.downgrade"
   | "serverapps.job.back.install"
+  | "serverapps.job.back.move"
   | "serverapps.job.back.other"
+  | "serverapps.job.back.restore"
   | "serverapps.job.back.start"
+  | "serverapps.job.back.update"
   | "serverapps.job.backHint"
+  | "serverapps.job.closed"
   | "serverapps.job.failed.change"
+  | "serverapps.job.failed.copy"
+  | "serverapps.job.failed.downgrade"
   | "serverapps.job.failed.install"
+  | "serverapps.job.failed.move"
+  | "serverapps.job.failed.reclaim"
   | "serverapps.job.failed.remove"
   | "serverapps.job.failed.restart"
+  | "serverapps.job.failed.restore"
   | "serverapps.job.failed.start"
   | "serverapps.job.failed.stop"
+  | "serverapps.job.failed.update"
   | "serverapps.job.leave"
-  | "serverapps.job.pulled"
-  | "serverapps.job.stepDone"
-  | "serverapps.job.stepNow"
-  | "serverapps.job.steps"
+  | "serverapps.job.open"
   | "serverapps.job.stop"
   | "serverapps.job.stopping"
   | "serverapps.line.aboveLimit"
@@ -5517,6 +5657,28 @@ export type MessageKey =
   | "serverapps.log.error"
   | "serverapps.log.part"
   | "serverapps.log.title"
+  | "serverapps.move.bytes"
+  | "serverapps.move.closed.text"
+  | "serverapps.move.closed.title"
+  | "serverapps.move.do"
+  | "serverapps.move.facts"
+  | "serverapps.move.keep"
+  | "serverapps.move.label"
+  | "serverapps.move.none"
+  | "serverapps.move.pause"
+  | "serverapps.move.pauseUnknown"
+  | "serverapps.move.row"
+  | "serverapps.move.rowHint"
+  | "serverapps.move.slow.text"
+  | "serverapps.move.slow.title"
+  | "serverapps.move.stop.do"
+  | "serverapps.move.stop.text"
+  | "serverapps.move.stop.title"
+  | "serverapps.move.text"
+  | "serverapps.move.time"
+  | "serverapps.move.title"
+  | "serverapps.move.tries"
+  | "serverapps.move.unknown"
   | "serverapps.name.ask"
   | "serverapps.name.bad"
   | "serverapps.name.hint"
@@ -5525,6 +5687,20 @@ export type MessageKey =
   | "serverapps.name.title"
   | "serverapps.notes.dropped"
   | "serverapps.notes.said"
+  | "serverapps.phase.again"
+  | "serverapps.phase.bring"
+  | "serverapps.phase.close"
+  | "serverapps.phase.closeCopy"
+  | "serverapps.phase.look"
+  | "serverapps.phase.new"
+  | "serverapps.phase.old"
+  | "serverapps.phase.place"
+  | "serverapps.phase.ready"
+  | "serverapps.phase.save"
+  | "serverapps.phase.start"
+  | "serverapps.phase.startNew"
+  | "serverapps.phase.startOn"
+  | "serverapps.phase.warm"
   | "serverapps.place.disk"
   | "serverapps.place.memory"
   | "serverapps.place.memoryNone"
@@ -5635,17 +5811,43 @@ export type MessageKey =
   | "serverapps.tabs.label"
   | "serverapps.tabs.phone"
   | "serverapps.tabs.server"
+  | "serverapps.version.away"
+  | "serverapps.version.big"
+  | "serverapps.version.do"
+  | "serverapps.version.how.back"
+  | "serverapps.version.how.closed"
+  | "serverapps.version.how.copy"
+  | "serverapps.version.how.title"
+  | "serverapps.version.how.week"
+  | "serverapps.version.look"
+  | "serverapps.version.looked"
+  | "serverapps.version.never"
+  | "serverapps.version.new"
+  | "serverapps.version.nothing"
+  | "serverapps.version.parts"
+  | "serverapps.version.refused"
+  | "serverapps.version.row"
+  | "serverapps.version.rowHint"
+  | "serverapps.version.same"
+  | "serverapps.version.small"
+  | "serverapps.version.titleNew"
+  | "serverapps.version.titleNone"
+  | "serverapps.version.titleUnknown"
   | "serverapps.why.away"
   | "serverapps.why.awayOn"
+  | "serverapps.why.copy"
+  | "serverapps.why.differs"
   | "serverapps.why.disk"
   | "serverapps.why.elsewhere"
   | "serverapps.why.ended"
   | "serverapps.why.gone"
   | "serverapps.why.interrupted"
   | "serverapps.why.lost"
+  | "serverapps.why.lostBack"
   | "serverapps.why.memory"
   | "serverapps.why.memoryLimit"
   | "serverapps.why.memoryMissing"
+  | "serverapps.why.notBuilt"
   | "serverapps.why.other"
   | "serverapps.why.otherPlan"
   | "serverapps.why.placement"
@@ -5655,6 +5857,8 @@ export type MessageKey =
   | "serverapps.why.unhealthy"
   | "serverapps.why.unreadable"
   | "serverapps.why.value"
+  | "serverapps.why.waitsMove"
+  | "serverapps.why.waitsMoved"
   | "serverapps.wish.allRead"
   | "serverapps.wish.allWrite"
   | "serverapps.wish.appSignIn"
@@ -5665,11 +5869,18 @@ export type MessageKey =
   | "serverapps.wish.sharedRead"
   | "serverapps.wish.sharedWrite"
   | "serverapps.working.change"
+  | "serverapps.working.copy"
+  | "serverapps.working.downgrade"
   | "serverapps.working.install"
+  | "serverapps.working.move"
+  | "serverapps.working.moveTo"
+  | "serverapps.working.reclaim"
   | "serverapps.working.remove"
   | "serverapps.working.restart"
+  | "serverapps.working.restore"
   | "serverapps.working.start"
   | "serverapps.working.stop"
+  | "serverapps.working.update"
   | "services.away.about"
   | "services.away.site"
   | "services.away.title"
@@ -10746,6 +10957,10 @@ export interface MessageArgs {
   "machines.exit.ask.title": { name: string | number }
   "machines.exit.stop.text": { apps: string | number; count: number }
   "machines.exit.stop.title": { name: string | number }
+  "machines.lasting.days": { count: number }
+  "machines.lasting.hours": { count: number }
+  "machines.lasting.minutes": { count: number }
+  "machines.lasting.seconds": { count: number }
   "machines.list.away.title": { count: number; name: string | number }
   "machines.list.tight.title": { count: number; name: string | number }
   "machines.lost.done": { name: string | number }
@@ -10768,17 +10983,33 @@ export interface MessageArgs {
   "machines.phone.away.replaced.text": { name: string | number; when: string | number }
   "machines.phone.away.tasks.label": { count: number }
   "machines.phone.away.version.text": { name: string | number; when: string | number }
+  "machines.phone.back.askLost": { name: string | number; when: string | number }
+  "machines.phone.back.hint": { date: string | number }
+  "machines.phone.back.label": { name: string | number }
+  "machines.phone.back.lostHint": { date: string | number; when: string | number }
   "machines.phone.delete.title": { name: string | number }
   "machines.phone.logins.filled": { when: string | number }
   "machines.phone.logins.notSent": { when: string | number }
   "machines.phone.logins.sent": { when: string | number }
   "machines.phone.logins.stopped.text": { name: string | number; when: string | number }
+  "machines.phone.move.closed.text": { time: string | number }
+  "machines.phone.move.goingBack": { name: string | number }
+  "machines.phone.move.know.back": { name: string | number }
+  "machines.phone.move.none": { name: string | number }
+  "machines.phone.move.phase.ready": { name: string | number }
+  "machines.phone.move.phase.start": { name: string | number }
+  "machines.phone.move.returned": { name: string | number }
+  "machines.phone.move.slow.text": { time: string | number }
+  "machines.phone.move.stop.text": { name: string | number }
+  "machines.phone.move.text": { name: string | number }
+  "machines.phone.move.working": { name: string | number }
   "machines.phone.place.on": { name: string | number }
   "machines.phone.place.saved": { name: string | number }
   "machines.problem.connected": { name: string | number }
   "machines.problem.disk": { have: string | number; need: string | number }
   "machines.problem.memory": { have: string | number; need: string | number }
   "machines.problem.shared": { name: string | number }
+  "machines.progress.size": { done: string | number; total: string | number }
   "machines.remove.ask.offline": { apps: string | number; count: number }
   "machines.remove.ask.title": { name: string | number }
   "machines.remove.busy.title": { name: string | number }
@@ -11055,6 +11286,13 @@ export interface MessageArgs {
   "serverapps.app.partMemory": { memory: string | number }
   "serverapps.app.password": { name: string | number }
   "serverapps.app.since": { when: string | number }
+  "serverapps.back.askLost": { title: string | number; when: string | number }
+  "serverapps.back.askMove": { title: string | number }
+  "serverapps.back.askUpdateText": { when: string | number }
+  "serverapps.back.lostHint": { date: string | number; when: string | number }
+  "serverapps.back.move": { name: string | number }
+  "serverapps.back.moveHint": { date: string | number }
+  "serverapps.back.updateHint": { date: string | number; when: string | number }
   "serverapps.change.behaviour": { name: string | number }
   "serverapps.change.command": { name: string | number }
   "serverapps.change.config": { name: string | number }
@@ -11074,8 +11312,14 @@ export interface MessageArgs {
   "serverapps.change.sharedFolder": { name: string | number }
   "serverapps.change.user": { name: string | number }
   "serverapps.change.variables": { name: string | number }
+  "serverapps.copies.deleteOf": { when: string | number }
+  "serverapps.copies.last": { when: string | number }
+  "serverapps.copies.places": { names: string | number }
+  "serverapps.copies.plan.ask": { title: string | number }
+  "serverapps.copies.restoreOf": { when: string | number }
+  "serverapps.copies.restoreText": { title: string | number; when: string | number }
+  "serverapps.copies.until": { date: string | number }
   "serverapps.file.lineOf": { line: string | number }
-  "serverapps.job.pulled": { done: string | number; total: string | number }
   "serverapps.line.badImage": { name: string | number }
   "serverapps.line.badName": { name: string | number }
   "serverapps.line.badTarget": { name: string | number }
@@ -11116,6 +11360,15 @@ export interface MessageArgs {
   "serverapps.line.unknownTag": { name: string | number }
   "serverapps.line.unknownVariable": { name: string | number }
   "serverapps.list.status": { count: number }
+  "serverapps.move.closed.text": { time: string | number }
+  "serverapps.move.keep": { name: string | number }
+  "serverapps.move.none": { name: string | number }
+  "serverapps.move.slow.text": { time: string | number }
+  "serverapps.move.stop.text": { name: string | number; title: string | number }
+  "serverapps.move.text": { name: string | number }
+  "serverapps.move.title": { title: string | number }
+  "serverapps.phase.ready": { name: string | number }
+  "serverapps.phase.startOn": { name: string | number }
   "serverapps.place.disk": { have: string | number; need: string | number }
   "serverapps.place.memory": { have: string | number; need: string | number }
   "serverapps.place.memoryNone": { need: string | number }
@@ -11138,13 +11391,20 @@ export interface MessageArgs {
   "serverapps.review.titleBlocked": { title: string | number }
   "serverapps.settings.memoryBad": { least: string | number }
   "serverapps.settings.memoryOf": { name: string | number }
+  "serverapps.version.big": { after: string | number; before: string | number }
+  "serverapps.version.looked": { when: string | number }
+  "serverapps.version.small": { after: string | number; before: string | number }
+  "serverapps.version.titleNew": { title: string | number }
+  "serverapps.version.titleNone": { title: string | number }
   "serverapps.why.awayOn": { name: string | number }
+  "serverapps.why.lostBack": { name: string | number; when: string | number }
   "serverapps.why.memoryMissing": { missing: string | number }
   "serverapps.wish.heldSecret": { name: string | number }
   "serverapps.wish.openPath": { name: string | number }
   "serverapps.wish.otherApp": { name: string | number }
   "serverapps.wish.sharedRead": { name: string | number }
   "serverapps.wish.sharedWrite": { name: string | number }
+  "serverapps.working.moveTo": { name: string | number }
   "services.away.about": { time: string | number }
   "services.away.title": { host: string | number }
   "services.broken.at": { time: string | number }

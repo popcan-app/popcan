@@ -15,8 +15,11 @@ import {
   lineText,
   MB,
   nameFits,
+  phasesOf,
   readOverride,
   roomFor,
+  tagOf,
+  versionText,
   wantedOf,
   whyText,
   wishText,
@@ -166,4 +169,41 @@ test("addresses", () => {
   expect(serverViewOf(serverAppPath("notes", "log"))).toEqual({ kind: "app", app: "notes", part: "log" })
   expect(serverViewOf(serverAppPath("notes"))).toEqual({ kind: "app", app: "notes", part: undefined })
   expect(serverViewOf("/apps/com.example.notes")).toBeUndefined()
+})
+
+const ORDER = {
+  copy: ["copy", "sweep"],
+  restore: ["check", "pull", "bring", "stop", "copy", "swap", "start", "switch", "sweep"],
+  update: ["check", "pull", "warm", "prepare", "stop", "copy", "start", "switch", "sweep"],
+  downgrade: ["check", "pull", "bring", "stop", "swap", "start", "switch", "sweep"],
+  move: ["check", "pull", "prepare", "warm", "stop", "last", "compare", "trial", "switch", "confirm", "sweep"],
+  reclaim: ["check", "prepare", "start", "switch", "sweep"],
+} as const
+
+test("every step of a job that carries data stands in one phase, in its order", () => {
+  for (const [kind, steps] of Object.entries(ORDER)) {
+    const of = phasesOf(job({ kind: kind as keyof typeof ORDER, steps: [...steps] }), "Attic").flatMap((p) =>
+      p.steps.filter((s) => (steps as readonly string[]).includes(s)),
+    )
+    expect([kind, of]).toEqual([kind, [...steps]])
+  }
+})
+
+const stoppable = (kind: keyof typeof ORDER) => ORDER[kind].filter((step) => canCancel(job({ kind, step })))
+
+test("a job that carries data is cancelled until the new side is the true one", () => {
+  expect(stoppable("move")).toEqual(["check", "pull", "prepare", "warm", "stop", "last", "compare", "trial"])
+  expect(stoppable("update").at(-1)).toBe("start")
+  expect(stoppable("reclaim")).toEqual([])
+})
+
+const news = (image: string, tag: string, kind?: "same" | "small" | "big") =>
+  versionText({ service: "web", image, tag, digest: "", looked: 1, ...(kind && { kind }) })
+
+test("a new version is said by its step, also when only the program behind the name is new", () => {
+  expect(tagOf("example.org:5000/a/b")).toBe("")
+  expect(tagOf("example.org:5000/a/b:1.2@sha256:ff")).toBe("1.2")
+  expect(news("a/b:1.2", "1.3", "small")).toBe("A small step, from 1.2 to 1.3")
+  expect(news("a/b:latest", "latest", "same")).toBe("The same version, made anew by its maker")
+  expect(news("a/b:1", "")).toBe("Nothing new")
 })

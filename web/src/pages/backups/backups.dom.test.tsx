@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test"
 import type { ReactNode } from "react"
 import type { Trouble } from "./words"
 import { backupPlace, backupsServer, NOW, ownBackup, type BackupState } from "../../testing/backups"
+import { copy, serverApp } from "../../testing/server-apps"
 import { button as named, byText, click, goTo, mount, press, until, type, type Mounted } from "../../testing/dom"
 import { Refusal, serve, type Route } from "../../testing/server"
 
@@ -675,4 +676,28 @@ test("Home reminds of suggested places until the owner has seen them", async () 
   await shows(t("home.needs.key.title"))
   await until(() => (net?.sent("GET", "/backups-places").length ?? 0) > 0, "the places")
   expect(text()).not.toContain(t("home.needs.places.title"))
+})
+
+const appRow = (id: string) => document.querySelector(`a[href="/apps/server/app/${id}/copies"]`)
+
+test("apps on the server stand among what is backed up, with their last copy and a way to all of them", async () => {
+  const on = [{ key: "serverapps.enabled", value: "true", kind: "bool", group: "x", isSet: true }]
+  const apps = [
+    serverApp(),
+    serverApp({ id: "wiki", title: "Wiki" }),
+    serverApp({ id: "old", title: "Old", state: "removed" }),
+  ]
+  const plan = { preset: "light", places: [] }
+  open(
+    {},
+    {
+      "GET /settings": () => on,
+      "GET /server-apps": () => apps,
+      "GET /server-apps/notes/copies": () => ({ copies: [copy({ created: NOW - 90_000 })], plan }),
+      "GET /server-apps/wiki/copies": () => ({ copies: [copy({ status: "failed" })], plan }),
+    },
+  )
+  await until(() => appRow("notes")?.textContent?.includes("Last one"), "the last copy")
+  await until(() => appRow("wiki")?.textContent?.includes(t("backups.phone.failed")), "the copy that failed")
+  expect(appRow("old")).toBeNull()
 })

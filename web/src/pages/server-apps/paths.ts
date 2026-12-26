@@ -4,7 +4,7 @@ export const SERVER_PATH = "/apps/server"
 export const ADD_PATH = "/apps/server/add"
 export const AREA_PATH = "/apps/server/settings"
 
-export const PARTS = ["change", "settings", "log", "file"] as const
+export const PARTS = ["change", "settings", "log", "file", "copies", "versions", "move"] as const
 export type Part = (typeof PARTS)[number]
 
 export type ServerView =

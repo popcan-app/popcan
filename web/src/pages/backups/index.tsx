@@ -30,10 +30,12 @@ import { PageShell } from "../../shell/page-shell"
 import { followed, newestContents, readBack, splitDone, weeklyMiss, wholeIn } from "../backups-model"
 import { toPhone } from "../phone-back"
 import { phonePath } from "../phone-view"
+import { serverAppPath } from "../server-apps/paths"
 import { ask } from "./ask"
 import { Act, alertClass, Column, momentOf, Note, Open, Rows, Section } from "./bits"
 import { ChecksDialog } from "./checks"
 import { ContentsDialog } from "./contents"
+import { useAppCopies } from "./apps"
 import { BackupsHero, nextText, WorkLine } from "./hero"
 import { KeyDialogs, KeyRows, showKey, type KeyAsk } from "./key"
 import { BackupList, BrokenList } from "./list"
@@ -83,6 +85,7 @@ function Things({
   const bad = miss === "noRoom" || miss === "failed" ? t(`backups.phone.${miss}`) : undefined
   const lastOf = (at: number | undefined) =>
     at ? t("backups.phone.last", { time: momentOf(at, now) }) : t("backups.phone.noCopies")
+  const apps = useAppCopies()
   return (
     <Section title={t("backups.things.title")}>
       <Rows>
@@ -111,6 +114,21 @@ function Things({
             href={phonePath("copies")}
           />
         ) : null}
+        {apps.map((a) => (
+          <Open
+            key={a.id}
+            label={<bdi>{a.title}</bdi>}
+            hint={
+              a.failed ? (
+                <span className="text-warn">{t("backups.phone.failed")}</span>
+              ) : (
+                t(a.off ? "backups.preset.off" : "backups.things.app")
+              )
+            }
+            value={a.known ? lastOf(a.last) : undefined}
+            href={serverAppPath(a.id, "copies")}
+          />
+        ))}
       </Rows>
     </Section>
   )

@@ -193,7 +193,7 @@ test("with several servers turned off nothing speaks of them", async () => {
   expect(document.body.textContent).not.toContain(t("internetp.servers.title"))
 })
 
-test("a phone elsewhere cannot be moved, and is deleted after a question", async () => {
+test("a phone elsewhere is deleted after a question", async () => {
   const sent = phone(
     {
       "/device/place": place(true, "m_attic"),
@@ -211,4 +211,98 @@ test("a phone elsewhere cannot be moved, and is deleted after a question", async
   await click(named(t("machines.phone.delete.label"))!)
   await until(() => sent.length === 1, "the deletion")
   expect(sent[0]).toMatchObject({ path: "/device/place" })
+})
+
+const STEPS = ["check", "pull", "prepare", "warm", "stop", "last", "compare", "trial", "switch", "confirm", "sweep"]
+const target = (machine: string, name: string, more: object = {}) => ({
+  machine,
+  name,
+  main: false,
+  here: false,
+  problems: [],
+  bytes: 5 * 1024 ** 3,
+  seconds: 360,
+  pause: 180,
+  ...more,
+})
+const targets = [target("m_living", "Living room", { main: true, here: true }), target("m_attic", "Attic")]
+const move = (more: object = {}) => ({
+  id: "j1",
+  kind: "move",
+  step: "warm",
+  steps: STEPS,
+  status: "running",
+  code: "",
+  stopping: false,
+  from: "m_living",
+  to: "m_attic",
+  started: SEEN,
+  ended: 0,
+  bytes: 1024 ** 3,
+  total: 5 * 1024 ** 3,
+  ...more,
+})
+const here = { "/device/place": place(true), "/device/logins": { machine: "", asked: [] } }
+
+test("before the phone moves its page says how long it is off and what happens meanwhile", async () => {
+  const sent = phone({ ...here, "/device/move": { targets }, "POST /device/move": move() }, {})
+  app = await openPage("/phone/server", Phone)
+  await click(await until(() => named(t("machines.phone.move.go")), "the way to the move"))
+  await until(() => location.pathname === "/phone/move", "the page of the move")
+  for (const text of ["5.0 GB", "about 6 minutes", "about 3 minutes"]) await says(text)
+  await says(t("machines.phone.move.know.logins"))
+  await says(t("machines.phone.move.know.back", { name: "Living room" }))
+  await click(await until(() => named(t("machines.phone.move.do")), "the move"))
+  await until(() => location.pathname === "/phone/server", "where it runs")
+  expect(sent).toEqual([{ method: "POST", path: "/device/move", body: { machine: "m_attic" } }])
+})
+
+test("a phone that moves says so everywhere, and the move is stopped after a question", async () => {
+  const sent = phone(
+    { ...here, "/device/move": { targets, job: move() }, "POST /device/move/stop": move({ stopping: true }) },
+    {},
+  )
+  app = await openPage("/phone", Phone)
+  await says("Your phone moves to Attic")
+  await click(await until(() => named(t("machines.phone.move.look")), "how far it is"))
+  await says("1.0 GB of 5.0 GB")
+  expect(document.querySelector('[aria-current="step"]')?.textContent).toContain(t("machines.phone.move.phase.warm"))
+  await click(await until(() => named(t("machines.phone.move.stop.do")), "the stop"))
+  await says("Your phone stays on Living room as it is.")
+  expect(sent).toEqual([])
+  await click(named(t("machines.phone.move.stop.do"), '[role="alertdialog"] button')!)
+  await until(() => sent.length === 1, "the stop")
+})
+
+test("a move of the phone that went back says why, and an old one is no longer said", async () => {
+  const ended = Date.now() / 1000 - 60
+  const failed = move({ status: "back", code: "trial", ended })
+  phone({ ...here, "/device/move": { targets, job: failed } }, {})
+  app = await openPage("/phone/server", Phone)
+  await says("Your phone is still on Living room")
+  await says(t("machines.phone.move.why.trial"))
+  app.unmount()
+  phone({ ...here, "/device/move": { targets, job: { ...failed, ended: ended - 200_000 } } }, {})
+  app = await openPage("/phone/server", Phone)
+  await says("Your phone runs on Living room")
+  expect(document.body.textContent).not.toContain(t("machines.phone.move.why.trial"))
+})
+
+test("a phone of a lost server starts where it was before only when the owner says that the other one is off", async () => {
+  const back = { machine: "m_living", since: SEEN, until: SEEN + 604_800, loses: true }
+  const sent = phone(
+    {
+      ...here,
+      "/device/place": place(false),
+      "/device/move": { targets, back },
+      "POST /device/move/back": move({ kind: "reclaim" }),
+    },
+    {},
+  )
+  app = await openPage("/phone/server", Phone)
+  await click(await until(() => named("Go back to Living room"), "the way back"))
+  await says(t("machines.phone.back.askLostText"))
+  await click(named(t("machines.phone.back.confirmLost"))!)
+  await until(() => sent.length === 1, "the way back")
+  expect(sent[0]).toMatchObject({ path: "/device/move/back" })
 })

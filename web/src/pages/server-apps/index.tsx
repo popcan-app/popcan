@@ -92,6 +92,9 @@ const TITLES = {
   settings: "serverapps.app.settings",
   log: "serverapps.app.log",
   file: "serverapps.app.file",
+  copies: "serverapps.copies.row",
+  versions: "serverapps.version.row",
+  move: "serverapps.move.row",
 } as const
 
 function AppPage({ app, part }: { app: string; part: Part | undefined }) {

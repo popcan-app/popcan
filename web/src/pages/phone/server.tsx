@@ -19,10 +19,12 @@ import { useQuery } from "../../lib/use-query"
 import { Page } from "../apps/parts"
 import { Headline } from "../machines/bits"
 import { hard, machinesOn, placeName, problemText, said } from "../machines/model"
+import { phoneMoves } from "../machines/move-model"
 import { serverPath } from "../machines/paths"
 import { Act, Ask, Group, NoRows, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { phonePath } from "../phone-view"
+import { MoveNotice, PhoneWayBack, usePhoneMove, MoveWork } from "./move"
 import { PhoneHead } from "./parts"
 
 const LOOK_MS = 15_000
@@ -189,7 +191,14 @@ export function ServerPage() {
   const on = machinesOn(settings)
   const place = useQuery(`phone-place:${on}`, () => (on ? phonePlace() : Promise.resolve(undefined)), on ? LOOK_MS : 0)
   const logins = usePhoneLogins(on)
+  const move = usePhoneMove(on)
   const { data } = place
+  const { job, back } = move.data ?? {}
+  const nameOf = (machine: string) => data?.places.find((p) => p.machine === machine)?.name ?? t("machines.unnamed")
+  const reload = () => {
+    place.reload()
+    move.reload()
+  }
   const name = data ? (placeName(data) ?? "") : ""
   const at = data?.places.find((p) => p.machine === data.machine)
   const main = at?.main === true
@@ -205,18 +214,30 @@ export function ServerPage() {
           ) : (
             <Skeleton className="h-40 w-full rounded-xl" />
           )
+        ) : data.made && phoneMoves(job) ? (
+          <MoveWork job={job} nameOf={nameOf} reload={reload} />
         ) : data.made ? (
           <>
             <Headline
               title={t("machines.phone.place.on", { name })}
               text={t(main ? "machines.phone.place.onHere" : "machines.phone.place.onText")}
             >
+              {data.places.length > 1 && (
+                <Act variant="neutral" onClick={() => navigate(phonePath("move"))}>
+                  {t("machines.phone.move.go")}
+                </Act>
+              )}
               <Act onClick={() => navigate(serverPath(data.machine))}>{t("machines.phone.away.look")}</Act>
             </Headline>
+            <MoveNotice job={job} name={name} now={now} />
+            {back && <PhoneWayBack back={back} name={nameOf(back.machine)} now={now} reload={reload} />}
             <Remove name={name} away={at?.problems.some((p) => p.code === "away") === true} reload={place.reload} />
           </>
         ) : (
-          <Choose key={data.machine} place={data} reload={place.reload} />
+          <>
+            {back && <PhoneWayBack back={back} name={nameOf(back.machine)} now={now} reload={reload} />}
+            <Choose key={data.machine} place={data} reload={place.reload} />
+          </>
         )}
         {logins.data?.machine ? <Logins logins={logins.data} name={name} now={now} reload={logins.reload} /> : null}
       </Page>

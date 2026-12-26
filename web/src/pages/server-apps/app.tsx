@@ -20,12 +20,17 @@ import { useQuery } from "../../lib/use-query"
 import { Act, Ask, Dlg, DlgActions, Group, OpenRow, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { Lead, Notice, StateLine, tried } from "./bits"
+import { WayBack } from "./back"
+import { AppCopies } from "./copies"
 import { Flow } from "./flow"
 import { JobSteps } from "./job"
 import { AppLog } from "./log"
-import { canOpen, doable, kindOf, readOverride, whyText, works } from "./model"
+import { canOpen, doable, pageOf, readOverride, whyText, works } from "./model"
+import { MoveApp } from "./move"
 import { SERVER_PATH, serverAppPath, type Part } from "./paths"
+import { useServerNames } from "./servers"
 import { SettingsForm } from "./settings"
+import { AppVersions } from "./versions"
 
 const MINUTE = 60_000
 
@@ -114,8 +119,14 @@ function Password({ app, name, given }: { app: string; name: string; given: bool
 
 const COMES_UP: ReadonlySet<string> = new Set(["install", "start", "restart"])
 
-function Trouble({ detail }: { detail: ServerAppDetail }) {
-  const { job } = detail
+const UNDONE: ReadonlySet<string> = new Set(["install", "change", "start", "restore", "update", "downgrade", "move"])
+type Undone = "install" | "change" | "start" | "restore" | "update" | "downgrade" | "move"
+
+const isUndone = (kind: string): kind is Undone => UNDONE.has(kind)
+
+function Trouble({ detail, nameOf }: { detail: ServerAppDetail; nameOf: (machine: string) => string }) {
+  const { job, back: way } = detail
+  const now = useNow(MINUTE)
   const away = detail.code === "away"
   const recovered = detail.state === "running" && job?.status === "failed" && COMES_UP.has(job.kind)
   const failed = !away && !recovered && (job?.status === "failed" || job?.status === "back") ? job : undefined
@@ -123,18 +134,19 @@ function Trouble({ detail }: { detail: ServerAppDetail }) {
   if (works(job) || (!failed && !code)) return null
   const memory = code === "memory" || code === "memory-limit"
   const undone = failed?.status === "back"
-  const back =
-    failed?.kind === "install" || failed?.kind === "change" || failed?.kind === "start" ? failed.kind : "other"
+  const back = failed && isUndone(failed.kind) ? failed.kind : "other"
+  const again = failed && detail.state !== "removed" ? pageOf(failed) : undefined
   const title = undone
     ? t(`serverapps.job.back.${back}`)
     : failed
-      ? t(`serverapps.job.failed.${kindOf(failed)}`)
+      ? t(`serverapps.job.failed.${failed.kind}`)
       : t("serverapps.state.failing")
   return (
     <Notice
       title={title}
       end={
         <>
+          {again && <Act onClick={() => navigate(serverAppPath(detail.id, again))}>{t("serverapps.job.again")}</Act>}
           {memory && detail.state !== "removed" && (
             <Act onClick={() => navigate(serverAppPath(detail.id, "settings"))}>{t("serverapps.action.limits")}</Act>
           )}
@@ -144,7 +156,11 @@ function Trouble({ detail }: { detail: ServerAppDetail }) {
         </>
       }
     >
-      <p>{whyText(code, failed?.missing, detail.server)}</p>
+      <p>
+        {code === "lost" && way
+          ? t("serverapps.why.lostBack", { name: nameOf(way.machine), when: saidWhen(way.since, now) })
+          : whyText(code, failed?.missing, detail.server)}
+      </p>
       {undone && <p>{t("serverapps.job.backHint")}</p>}
     </Notice>
   )
@@ -197,6 +213,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
   const now = useNow(MINUTE)
   const [removing, setRemoving] = useState(false)
   const can = doable(detail)
+  const { several, nameOf } = useServerNames()
   const act = (run: (p: { app: string }) => Promise<unknown>) => () =>
     void tried(() => run({ app: detail.id }).finally(reload))
   const look = () => navigate(serverAppPath(detail.id, "change"))
@@ -252,8 +269,19 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
         {draft && <p>{t("serverapps.app.draftText")}</p>}
         {removed && <p>{t("serverapps.app.removedText")}</p>}
       </Lead>
-      {works(detail.job) && <JobSteps job={detail.job} reload={reload} />}
-      <Trouble detail={detail} />
+      {works(detail.job) && (
+        <JobSteps
+          job={detail.job}
+          title={detail.title || detail.id}
+          from={nameOf(detail.job.from)}
+          to={nameOf(detail.job.to)}
+          reload={reload}
+        />
+      )}
+      <Trouble detail={detail} nameOf={nameOf} />
+      {detail.back && !busy && !removed && (
+        <WayBack detail={detail} back={detail.back} name={nameOf(detail.back.machine)} reload={reload} />
+      )}
       {detail.asks && !draft && !removed && !busy && (
         <Notice title={t("serverapps.asks.change")} end={<Act onClick={look}>{t("serverapps.asks.look")}</Act>}>
           {t("serverapps.asks.changeHint")}
@@ -280,6 +308,29 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
             </Group>
           )}
           <Group title={t("serverapps.app.care")}>
+            {detail.plan !== "" && (
+              <>
+                <OpenRow
+                  label={t("serverapps.version.row")}
+                  hint={t("serverapps.version.rowHint")}
+                  value={detail.newer && t("serverapps.version.new")}
+                  href={serverAppPath(detail.id, "versions")}
+                />
+                <OpenRow
+                  label={t("serverapps.copies.row")}
+                  hint={t("serverapps.copies.rowHint")}
+                  href={serverAppPath(detail.id, "copies")}
+                />
+                {several && (
+                  <OpenRow
+                    label={t("serverapps.move.row")}
+                    hint={t("serverapps.move.rowHint")}
+                    value={<bdi>{nameOf(detail.machine)}</bdi>}
+                    href={serverAppPath(detail.id, "move")}
+                  />
+                )}
+              </>
+            )}
             <OpenRow
               label={t("serverapps.app.settings")}
               hint={t("serverapps.app.settingsHint")}
@@ -360,6 +411,9 @@ export function AppPart({ detail, part, reload }: { detail: ServerAppDetail; par
   const draft = detail.state === "draft"
   const waits = detail.state !== "removed" && detail.plan !== "" && detail.draft !== undefined
   if (part === "log") return <AppLog detail={detail} />
+  if (part === "copies") return <AppCopies detail={detail} reload={reload} />
+  if (part === "versions") return <AppVersions detail={detail} reload={reload} />
+  if (part === "move") return <MoveApp detail={detail} reload={reload} />
   if (part === "settings") return <SettingsPart detail={detail} />
   return (
     <>

@@ -152,6 +152,9 @@ export const goingOut = (uses: readonly MachineUse[]): string[] => [
 
 export const usedName = (u: MachineUse): string => u.title || (u.kind === "phone" ? t("machines.one.runs.phone") : u.id)
 
+/** What a move left behind. The server names an app by its id, and the phone as such. */
+export const keptName = (u: MachineUse): string => u.title || (u.id === "phone" ? t("machines.one.runs.phone") : u.id)
+
 /** What stands on a server and keeps it from being removed. */
 export const standing = (uses: readonly MachineUse[]): MachineUse[] =>
   uses.filter((u) => u.kind === "phone" || u.kind === "app")
@@ -175,15 +178,18 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   outdated: "machines.error.outdated",
   away: "machines.error.away",
   name: "machines.error.name",
+  "not-built": "machines.error.notBuilt",
+  way: "machines.error.way",
 }
 
 /** Runs something about a server and says a refusal in plain words. What else goes wrong stays as it is. */
-export async function said<T>(run: () => Promise<T>): Promise<T> {
+export async function said<T>(run: () => Promise<T>, own: Readonly<Record<string, MessageKey>> = {}): Promise<T> {
   try {
     return await run()
   } catch (e) {
     const code = codeOf(e)
-    if (code !== undefined && Object.hasOwn(ERRORS, code)) throw new Error(t(ERRORS[code]!), { cause: e })
+    const words = { ...ERRORS, ...own }
+    if (code !== undefined && Object.hasOwn(words, code)) throw new Error(t(words[code]!), { cause: e })
     throw e
   }
 }

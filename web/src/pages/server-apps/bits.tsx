@@ -1,10 +1,8 @@
 import { StatusDot } from "@popcan/ui"
 import type { ReactNode } from "react"
 import type { ServerApp } from "../../api/api.gen"
-import { codeOf } from "../../api/problem"
-import { has } from "../../i18n"
 import { attempt } from "../../lib/act"
-import { saidError, stateDot, stateText } from "./model"
+import { refusal, stateDot, stateText } from "./model"
 
 export const JOBS_EVENTS_PATH = "/api/v1/server-jobs/events"
 
@@ -12,7 +10,8 @@ export const JOBS_EVENTS_PATH = "/api/v1/server-jobs/events"
 export const tried = (run: () => Promise<unknown>): Promise<boolean> =>
   attempt(() =>
     run().catch((e: unknown) => {
-      throw has(`serverapps.error.${codeOf(e)}`) ? new Error(saidError(e)) : e
+      const why = refusal(e)
+      throw why === undefined ? e : new Error(why, { cause: e })
     }),
   )
 
