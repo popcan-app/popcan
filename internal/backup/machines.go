@@ -17,6 +17,8 @@ type machineRows struct {
 	Rows []db.Machine      `json:"rows"`
 	// On is the switch, empty when it was never touched.
 	On string `json:"on"`
+	// Main is the server that was the main one before, nil when there was none.
+	Main *db.MachineMain `json:"main,omitempty"`
 }
 
 // machineRowsOf is nil where there never was another server, also when the switch already made a key: nobody knows that one.
@@ -33,7 +35,14 @@ func machineRowsOf(ctx context.Context, q *db.Queries) *machineRows {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
-	return &machineRows{Self: self, Rows: rows, On: on}
+	out := &machineRows{Self: self, Rows: rows, On: on}
+	switch m, err := q.MachineMain(ctx); {
+	case err == nil:
+		out.Main = &m
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil
+	}
+	return out
 }
 
 // put replaces the servers of the backup. Their logins are asked for anew.
@@ -49,8 +58,25 @@ func (m *machineRows) put(ctx context.Context, q *db.Queries, now time.Time) err
 	if err := q.MachineSelfPut(ctx, db.MachineSelfPutParams(m.Self)); err != nil {
 		return err
 	}
+	if err := m.putMain(ctx, q); err != nil {
+		return err
+	}
 	if m.On == "" {
 		return q.DeleteSetting(ctx, machines.Setting)
 	}
 	return q.PutSetting(ctx, db.PutSettingParams{Key: machines.Setting, Value: m.On, UpdatedAt: now.Unix()})
+}
+
+func (m *machineRows) putMain(ctx context.Context, q *db.Queries) error {
+	if err := q.MachineMainForget(ctx); err != nil || m.Main == nil {
+		return err
+	}
+	x := *m.Main
+	if err := q.MachineMainPut(ctx, db.MachineMainPutParams{
+		Way: x.Way, Was: x.Was, Name: x.Name, Since: x.Since, BackupAt: x.BackupAt, Addresses: x.Addresses, TellUntil: x.TellUntil, ClearAt: x.ClearAt,
+	}); err != nil || x.ToldAt == 0 {
+		return err
+	}
+	_, err := q.MachineMainTold(ctx, x.ToldAt)
+	return err
 }

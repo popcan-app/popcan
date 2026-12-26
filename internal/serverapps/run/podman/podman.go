@@ -870,6 +870,23 @@ func (r *Runtime) forget(name string) error {
 	return nil
 }
 
+// Plan is what an app here runs, or what it runs once it starts.
+func (r *Runtime) Plan(_ context.Context, app string) (spec.Plan, error) {
+	x := r.record(app)
+	hash := x.Runs
+	if hash == "" {
+		hash = x.Next
+	}
+	if x.Removed || x.Before || hash == "" {
+		return spec.Plan{}, run.ErrNotFound
+	}
+	p, err := r.f.plan(app, hash)
+	if errors.Is(err, os.ErrNotExist) {
+		err = run.ErrNotFound
+	}
+	return p, err
+}
+
 func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 	there, err := r.list(ctx)
 	if err != nil {

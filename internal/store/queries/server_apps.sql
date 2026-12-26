@@ -92,3 +92,7 @@ SELECT * FROM server_app_secrets WHERE app = ? ORDER BY name;
 
 -- name: ServerAppSecretDelete :execrows
 DELETE FROM server_app_secrets WHERE app = ? AND name = ?;
+
+-- name: ServerAppPlacementRaise :exec
+INSERT INTO server_app_names (app, placement) VALUES (sqlc.arg(app), sqlc.arg(placement))
+ON CONFLICT (app) DO UPDATE SET placement = max(placement, excluded.placement);

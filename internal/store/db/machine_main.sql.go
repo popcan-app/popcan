@@ -9,6 +9,17 @@ import (
 	"context"
 )
 
+const backupMadeAt = `-- name: BackupMadeAt :one
+SELECT CAST(COALESCE(MAX(created_at), 0) / 1000 AS INTEGER) FROM backup_items WHERE thing = 'popcan'
+`
+
+func (q *Queries) BackupMadeAt(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, backupMadeAt)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const machineMain = `-- name: MachineMain :one
 SELECT id, way, was, name, since, backup_at, addresses, tell_until, told_at, clear_at FROM machine_main WHERE id = 1
 `

@@ -727,6 +727,40 @@ func short(t *testing.T) context.Context {
 	return ctx
 }
 
+func TestAnotherAddressChangesNothingElse(t *testing.T) {
+	t.Parallel()
+	p := bonded(t)
+	read := func() (b bond) {
+		if err := files(p.o.Dir).read(bondFile, &b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	was := read()
+	for _, bad := range []string{"panel.example.com", "ftp://panel.example.com", "https://a:b@panel.example.com", "https://panel.example.com/x", "https://panel.example.com/?x", "https://panel.example.com/#x", "https://", "https://:80"} {
+		if err := Address(p.o.Dir, bad, 20001); !errors.Is(err, ErrAddress) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if !read().same(was) {
+		t.Fatal("a refused address was written down")
+	}
+	if err := Address(p.o.Dir, "https://new.example.com:8443/", 20001); err != nil {
+		t.Fatal(err)
+	}
+	is := read()
+	if is.Joined.Panel != "https://new.example.com:8443" || !slices.Equal(is.Joined.UDP, []string{"new.example.com:20001"}) || is.Last.Panel == is.Joined.Panel {
+		t.Errorf("%+v", is)
+	}
+	is.Joined.Panel, is.Joined.UDP, is.Last = was.Joined.Panel, was.Joined.UDP, was.Last
+	if !is.same(was) {
+		t.Errorf("%+v, was %+v", is, was)
+	}
+	if err := Address(t.TempDir(), "https://new.example.com", 20001); !errors.Is(err, ErrNotJoined) {
+		t.Error(err)
+	}
+}
+
 func TestTheAddressThatWorkedIsWrittenIntoItsOwnBondOnly(t *testing.T) {
 	t.Parallel()
 	p := bonded(t)

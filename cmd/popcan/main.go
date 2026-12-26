@@ -58,6 +58,7 @@ Usage:
                          say what differs between two folders
   popcan helper          serve the main machine of a Popcan elsewhere
   popcan helper join ADDRESS CODE
+  popcan helper address ADDRESS
                          make this machine one of the Popcan at ADDRESS
   popcan doctor          check the host for what devices need
   popcan setup-link      print a new one-time link to create the owner

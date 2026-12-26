@@ -32,3 +32,6 @@ WHERE machine = CAST(sqlc.arg(now) AS TEXT) OR machine = '';
 
 -- name: PhoneFillsDrop :exec
 DELETE FROM phone_fills WHERE machine = ?;
+
+-- name: BackupMadeAt :one
+SELECT CAST(COALESCE(MAX(created_at), 0) / 1000 AS INTEGER) FROM backup_items WHERE thing = 'popcan';

@@ -165,6 +165,7 @@ func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
 		a.machines.digest = own.OwnDigest
 	}
 	o.Digest = a.machines.digest
+	a.takesOver(&o)
 	s, err := service.New(ctx, o)
 	if err != nil {
 		return err

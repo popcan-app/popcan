@@ -37,7 +37,7 @@ const (
 	// MainListPath answers a MainList and MainFilePath the bytes of one file from the offset on: ?job=&after= and ?job=&name=&from=.
 	MainListPath = "/v1/main/list"
 	MainFilePath = "/v1/main/file"
-	// NewerPath is at the panel's address. It takes a Newer and answers 204, or 404 to one that proves nothing.
+	// NewerPath is at the panel's address. It takes a Newer and answers a HeardNewer, or 404 to one that proves nothing.
 	NewerPath = "/machines/newer"
 
 	MaxMainFiles = 1000
@@ -186,20 +186,41 @@ func (n Newer) Check() error {
 }
 
 func (p PrivateKey) SayNewer(t Term, panel string) Newer {
-	return Newer{Term: t, Panel: panel, Proof: p.newer(t, panel)}
+	return Newer{Term: t, Panel: panel, Proof: p.newer("popcan main newer", t, panel)}
 }
 
 // ProvesNewer says that the message was made with this key and is of a term after last.
 func (p PrivateKey) ProvesNewer(n Newer, last int64) bool {
-	return p.Proves(n.Term) && n.Term.Number > last && sealed(n.Proof, p.newer(n.Term, n.Panel))
+	return p.Proves(n.Term) && n.Term.Number > last && sealed(n.Proof, p.newer("popcan main newer", n.Term, n.Panel))
 }
 
-func (p PrivateKey) newer(t Term, panel string) string {
+// HeardNewer is the answer of a server that wrote down that it is not the main one any more. Whoever has its address now
+// cannot make it.
+type HeardNewer struct {
+	Proof string `json:"proof"`
+}
+
+func (h HeardNewer) Check() error {
+	if h.Proof == "" || !word(h.Proof, 64) {
+		return ErrMessage
+	}
+	return nil
+}
+
+func (p PrivateKey) HearNewer(n Newer) HeardNewer {
+	return HeardNewer{Proof: p.newer("popcan main heard", n.Term, n.Proof)}
+}
+
+func (p PrivateKey) WasHeard(n Newer, h HeardNewer) bool {
+	return sealed(h.Proof, p.HearNewer(n).Proof)
+}
+
+func (p PrivateKey) newer(what string, t Term, panel string) string {
 	if p.open == nil {
 		return ""
 	}
 	b := p.open()
-	key, err := hkdf.Key(sha256.New, b[:], nil, "popcan main newer", sha256.Size)
+	key, err := hkdf.Key(sha256.New, b[:], nil, what, sha256.Size)
 	if err != nil {
 		return ""
 	}

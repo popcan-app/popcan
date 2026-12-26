@@ -107,7 +107,7 @@ rm -f "$conf" "$conf.address" "$conf.addresses" "$conf.app-ports" "$conf.image" 
 	"$root/etc/containers/containers.conf.d/popcan-engine.conf" "$root/etc/containers/containers.conf.d/popcan-logs.conf" \
 	"$root/etc/containers/registries.conf.d/popcan.conf" "$root/etc/ssh/sshd_config.d/popcan.conf" \
 	"$root/usr/local/sbin/docker" "$root/usr/local/sbin/popcan-memory" "$root/usr/local/sbin/popcan-podman-sock" \
-	"$root/usr/local/sbin/popcan-join" "$root/usr/local/sbin/popcan-wishes" "$root/usr/local/sbin/popcan-addresses" "$root/usr/local/sbin/popcan-apps" \
+	"$root/usr/local/sbin/popcan-join" "$root/usr/local/sbin/popcan-address" "$root/usr/local/sbin/popcan-wishes" "$root/usr/local/sbin/popcan-addresses" "$root/usr/local/sbin/popcan-apps" \
 	"$root/etc/init.d/popcan-apps" "$root/etc/init.d/popcan-apps-fence" "$root/etc/init.d/popcan-apps-ground" "$root/etc/popcan/apps.conf" \
 	"$root/usr/local/sbin/popcan-server" "$root/usr/local/sbin/popcan-off" "$root/usr/local/sbin/popcan-uninstall"
 rmdir "$root/etc/popcan" 2>/dev/null || true

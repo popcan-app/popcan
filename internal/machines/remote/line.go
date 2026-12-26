@@ -67,7 +67,8 @@ type Options struct {
 	// Net is this machine's end of the tunnel, Address the other machine in it.
 	Net     wire.Net
 	Address netip.Addr
-	Term    func() wire.Term
+	// Term is zero while this server must not order the machine.
+	Term func() wire.Term
 	// Placement is that of the phone.
 	Placement func() int64
 	// Settings are read for every order and question. device is empty where none is meant.
@@ -211,6 +212,9 @@ func (p *Provider) call(ctx context.Context, wait time.Duration, method, path st
 	return nil
 }
 
+// ErrNoTerm is a wire.ErrAway: this server may ask the machine and not order it.
+var ErrNoTerm = fmt.Errorf("%w: this server did not take the machine over", wire.ErrAway)
+
 // errLeft is an ErrUnavailable: the machine left its Popcan and does nothing any more.
 var errLeft = fmt.Errorf("%w: %w", devices.ErrUnavailable, wire.ErrClosed)
 
@@ -295,11 +299,15 @@ func order[T any](ctx context.Context, p *Provider, kind wire.Kind, ph wire.Phon
 
 func give[T any](ctx context.Context, p *Provider, kind wire.Kind, placement int64, body any, said func(devices.Fetched), valid func(T) bool) (T, error) {
 	var none T
+	term := p.o.Term()
+	if term == (wire.Term{}) {
+		return none, ErrNoTerm
+	}
 	args, err := json.Marshal(body)
 	if err != nil {
 		return none, devices.ErrInvalid
 	}
-	o := wire.Order{Protocol: wire.Protocol, ID: ids.New(wire.OrderID), Term: p.o.Term(), Kind: kind, Placement: placement, Args: args}
+	o := wire.Order{Protocol: wire.Protocol, ID: ids.New(wire.OrderID), Term: term, Kind: kind, Placement: placement, Args: args}
 	if o.Check() != nil {
 		return none, devices.ErrInvalid
 	}

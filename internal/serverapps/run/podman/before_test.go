@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 func TestTheAppsOfAnEarlierBondAreOffAndHoldNobodyBack(t *testing.T) {
@@ -43,6 +44,32 @@ func TestTheAppsOfAnEarlierBondAreOffAndHoldNobodyBack(t *testing.T) {
 			t.Fatal(err)
 		}
 		r = offline(t, dir)
+	}
+}
+
+func TestThePlanOfAnAppIsTheOneThatRuns(t *testing.T) {
+	t.Parallel()
+	r := offline(t, t.TempDir())
+	for _, h := range []string{"old", "new"} {
+		if err := r.f.putPlan(spec.Plan{App: "notes", Title: h}, h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for want, x := range map[string]record{
+		"old": {Placement: 2, Runs: "old", Next: "new"}, "new": {Placement: 2, Next: "new"},
+		"": {Placement: 2, Next: "gone"}, "before": {Placement: 2, Runs: "old", Before: true}, "removed": {Placement: 2, Runs: "old", Removed: true},
+	} {
+		if err := r.put("notes", func(y *record) { *y = x }); err != nil {
+			t.Fatal(err)
+		}
+		p, err := r.Plan(t.Context(), "notes")
+		if want == "old" || want == "new" {
+			if err != nil || p.Title != want {
+				t.Errorf("%q: %+v %v", want, p, err)
+			}
+		} else if !errors.Is(err, run.ErrNotFound) {
+			t.Errorf("%q: %+v %v", want, p, err)
+		}
 	}
 }
 

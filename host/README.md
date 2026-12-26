@@ -47,6 +47,8 @@ The server's user reads these files and enters the folder of the disks, so these
 
 `popcan-join <address of the panel> <code>` runs `popcan helper join` once and then `popcan-server`. A helper that already runs here stops first and comes back when the join fails. The new one begins with the image of the settings, whatever a Popcan before had chosen. When a phone of a Popcan before is still there, it says so and does nothing; `--delete-phone` at the end deletes that phone with its data.
 
+`popcan-address <address of the panel>` is for a helper whose Popcan has another address, after a restore on a new server. It stops the helper's container, writes the address into the bond with `popcan helper address`, without a network, and starts the container again. The phone and the apps go on. Whoever answers at the address still has to prove the main key.
+
 **Wishes.** The helper, and the server too, cannot act as root on the machine. It writes files into `host/` of the data directory, and `popcan-wishes`, a supervised loop of root, looks at them every 2 seconds. It opens only regular files, no links, takes at most 4 KiB, and carries out only what has exactly the known form:
 
 | File        | What it may say                               | What root does                              |

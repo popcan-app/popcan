@@ -167,6 +167,13 @@ func (m *Manager) silencesSoFar() int {
 	return m.silences
 }
 
+// Arrived is for a phone whose row somebody else changed: where it is, or whether it shall run.
+func (m *Manager) Arrived() {
+	m.arrivedElsewhere()
+	m.resumed.Store(false)
+	m.wakeUp()
+}
+
 // arrivedElsewhere forgets what was known of the phone at the machine it left.
 func (m *Manager) arrivedElsewhere() {
 	m.drop(PhoneID)

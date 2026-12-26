@@ -23,6 +23,15 @@ func (t Term) Check() error {
 	return nil
 }
 
+// Machine is the one that made the term, empty when it does not say. Only a term that was proven says so.
+func (t Term) Machine() string {
+	machine, _, _ := strings.Cut(t.Proof, ".")
+	if !ValidMachine(machine) {
+		return ""
+	}
+	return machine
+}
+
 // NextTerm is the term of a machine that becomes the main one.
 func NextTerm(last int64, now time.Time) int64 { return max(last+1, now.Unix()) }
 

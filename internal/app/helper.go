@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/link"
 	"github.com/popcan-app/popcan/internal/machines/role"
+	"github.com/popcan-app/popcan/internal/machines/service"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
@@ -114,6 +115,11 @@ func runHelper(ctx context.Context, cfg config.Config, log *slog.Logger, server 
 	log.Info("waiting", "for", "popcan-join", "why", err)
 	<-ctx.Done()
 	return nil
+}
+
+// HelperAddress is for a machine that does not find its Popcan any more.
+func HelperAddress(cfg config.Config, address string) error {
+	return helper.Address(machineDir(cfg), address, service.Port)
 }
 
 // JoinAsHelper answers the name the Popcan gave this machine.

@@ -213,6 +213,7 @@ func (s *Service) usedBy(ctx context.Context, id string) ([]machines.Use, error)
 	for _, w := range kept {
 		out = append(out, machines.Use{Kind: machines.UseKept, ID: strings.TrimPrefix(w.Thing, "app:")})
 	}
+	out = append(out, s.leftAt(id)...)
 	for _, u := range s.users {
 		more, err := u.Uses(ctx, id)
 		if err != nil {
@@ -325,6 +326,9 @@ func (s *Service) Update(ctx context.Context, id string) (machines.Server, error
 	if row.State == leaving || s.newer.Load() {
 		return machines.Server{}, machines.ErrState
 	}
+	if err := s.mayOrder(); err != nil {
+		return machines.Server{}, err
+	}
 	if _, away := s.heard(id); away {
 		return machines.Server{}, wire.ErrAway
 	}
@@ -355,6 +359,9 @@ func (s *Service) Remove(ctx context.Context, id string, lost bool) (machines.Se
 	}
 	if row.State == leaving {
 		return v, nil
+	}
+	if err := s.mayLeave(id); err != nil {
+		return machines.Server{}, err
 	}
 	// Whoever makes a phone there right now has it there in a moment.
 	if !s.making.TryLock() {
@@ -454,6 +461,9 @@ func (s *Service) DeletePhone(ctx context.Context) (machines.PhonePlace, error) 
 	if s.o.DeletePhone == nil {
 		return machines.PhonePlace{}, machines.ErrState
 	}
+	if s.Held(ctx, kindPhone, s.o.Phone) {
+		return machines.PhonePlace{}, machines.ErrTaking
+	}
 	if err := s.moving(ctx, ""); err != nil {
 		return machines.PhonePlace{}, err
 	}
@@ -490,6 +500,9 @@ func (s *Service) PlacePhone(ctx context.Context, id string) (machines.PhonePlac
 	}
 	if s.hasPhone(id) {
 		return s.Phone(ctx)
+	}
+	if s.Held(ctx, kindPhone, s.o.Phone) {
+		return machines.PhonePlace{}, machines.ErrTaking
 	}
 	to := id
 	if d.Main {

@@ -165,6 +165,9 @@ func firstOf(err, other error) error {
 
 // write puts a job down in one step with what allow says about the app as it is then.
 func (m *Manager) write(ctx context.Context, app string, kind JobKind, by By, allow func(q *db.Queries, now db.ServerApp) (jobData, error)) (ServerJob, error) {
+	if m.held(ctx, app) {
+		return ServerJob{}, ErrState
+	}
 	id := newJobID()
 	var row db.ServerJob
 	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {

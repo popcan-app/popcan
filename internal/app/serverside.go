@@ -23,7 +23,8 @@ import (
 
 // serverSide is server apps, the people the owner invites and the door. Tests put their own in before Build.
 type serverSide struct {
-	apps serverapps.Service
+	manager *serverapps.Manager
+	apps    serverapps.Service
 	// ready is apps for agents, whose work begins before all is wired.
 	ready  atomic.Pointer[serverapps.Service]
 	people people.Service
@@ -57,7 +58,7 @@ func (a *App) wireServerSide(ctx context.Context) {
 	door := a.newDoor(s.ground.dialer)
 	s.door = door
 	manager := a.startServerApps(ctx, *s.ground)
-	s.closeStreams = manager.CloseStreams
+	s.closeStreams, s.manager = manager.CloseStreams, manager
 	if a.machines.service != nil {
 		a.machines.service.UsedBy(manager)
 	}

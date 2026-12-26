@@ -59,6 +59,10 @@ type popcan struct {
 	told   []string
 	asked  []Login
 	placed *remote.Placed
+
+	appsOn  atomic.Bool
+	ended   atomic.Bool
+	adopted []Adoption
 }
 
 // cut leaves the helper no way, not even the WebSocket it turns to after some seconds without UDP.
@@ -106,6 +110,10 @@ func begin(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, cloc
 			p.ServeRemoved(w, r)
 			return
 		}
+		if r.URL.Path == wire.NewerPath {
+			p.ServeNewer(w, r)
+			return
+		}
 		h, err := p.Hello(r.Context())
 		if err != nil || r.URL.Path != wire.HelloPath {
 			http.NotFound(w, r)
@@ -138,6 +146,15 @@ func begin(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, cloc
 			p.asked = append(p.asked, l)
 			return nil
 		},
+		AppsOn:     func(context.Context) bool { return p.appsOn.Load() },
+		AppsTurnOn: func(context.Context) error { p.appsOn.Store(true); return nil },
+		Adopt: func(_ context.Context, a Adoption) error {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			p.adopted = append(p.adopted, a)
+			return nil
+		},
+		HTTP: http.DefaultClient, Replaced: func(context.Context) { p.ended.Store(true) },
 		Port: at.Port(), Bind: n.Bind(at), Now: clock.Now, tick: 100 * time.Millisecond, away: 4 * time.Second,
 	})
 	if err != nil {
@@ -414,26 +431,11 @@ func TestOnlyWhoHoldsTheMainKeyCanReplaceThisServer(t *testing.T) {
 		}
 	}
 
-	// The copy of the database and of the Stash starts elsewhere, without what is this machine's own.
-	if err := p.st.Flush(); err != nil {
-		t.Fatal(err)
-	}
-	restored := t.TempDir()
-	if _, err := p.st.DB.ExecContext(t.Context(), "VACUUM INTO ?", filepath.Join(restored, "popcan.db")); err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(filepath.Join(dir, "stash.key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(restored, "stash.key"), b, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	clock.Advance(2 * time.Second)
-	q := begin(t, n, otherAt, restored, clock)
+	q := begin(t, n, otherAt, p.backup(), clock)
 	until(t, "the copy opens its tunnel", func() bool { return q.line.Load() != nil })
-	if q.me().key.Public() != p.me().key.Public() || q.me().term.Number <= p.me().term.Number {
-		t.Fatal("the copy is not the newer one")
+	if q.me().key.Public() != p.me().key.Public() || q.me().term != (wire.Term{}) {
+		t.Fatal("the copy gives orders by itself")
 	}
 	if err := m.end(); err != nil {
 		t.Fatal(err)
@@ -448,6 +450,9 @@ func TestOnlyWhoHoldsTheMainKeyCanReplaceThisServer(t *testing.T) {
 	m.open = to(q)
 	m.run()
 	until(t, "the copy reaches the machine", func() bool { return q.server(m.id).State == machines.Works })
+	if _, err := q.TakeOver(t.Context(), true); err != nil || q.me().term.Number <= p.me().term.Number {
+		t.Fatal("the copy is not the newer one", err)
+	}
 	if q.server(m.id).Speed != 0 {
 		t.Error("nobody measured the line")
 	}

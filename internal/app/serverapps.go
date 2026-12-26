@@ -38,7 +38,7 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		Secrets:  stash.New(a.Surfaces.Stash), Shown: stash.NewShown(a.Surfaces.Stash),
 		On:   a.serverAppsOn,
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
-		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Now: time.Now, Log: a.Log,
+		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Held: a.serverAppHeld, Now: time.Now, Log: a.Log,
 		Copier: a.appCopier(), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again,
 	})
 	a.background(ctx, m.Run)
@@ -54,6 +54,10 @@ func (a *App) appShelf() *shelf.Shelf {
 		a.Log.Error("the checked apps cannot be read", "error", err)
 	}
 	return s
+}
+
+func (a *App) serverAppHeld(ctx context.Context, app string) bool {
+	return a.machines.service != nil && a.machines.service.Held(ctx, thingOfApp, app)
 }
 
 // serverAppDecided closes what agents still ask about installing or changing an app.

@@ -1,0 +1,138 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/service"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const (
+	thingOfApp = "app"
+	// endsWithin is how long the phone and the apps here may take to stop once another server took over.
+	endsWithin = 5 * time.Minute
+	endAgain   = 5 * time.Second
+)
+
+// takesOver gives the service what it needs to take over the machines of a lost server, and to end when it was replaced.
+func (a *App) takesOver(o *service.Options) {
+	o.HTTP = helperHTTP()
+	o.Settled = func() {
+		if a.Fleet != nil {
+			a.Fleet.Arrived()
+		}
+	}
+	o.AppsTurnOn = func(ctx context.Context) error { return a.Settings.Set(ctx, serverapps.Setting, "true") }
+	o.Adopt = func(ctx context.Context, x service.Adoption) error {
+		m := a.serverSide.manager
+		if m == nil {
+			return machines.ErrNotBuilt
+		}
+		return serverapps.AdoptedError(m.Adopt(ctx, serverapps.Adopted{App: x.App, Machine: x.Machine, Placement: x.Placement, Runs: x.Runs, Plan: x.Plan}))
+	}
+	o.Missing = a.bringMissing
+	o.Replaced = a.replaced
+}
+
+// bringMissing puts an app back from its newest copy, or ends the wait for one that the backup was to bring. The phone
+// comes back by itself when it came with the backup, and else on its own page.
+func (a *App) bringMissing(ctx context.Context, kind, id string, back bool) error {
+	own := a.Surfaces.Own
+	switch {
+	case own == nil:
+		return nil
+	case kind != thingOfApp && back:
+		return nil
+	case kind != thingOfApp:
+		return own.PhoneLeft()
+	case !back:
+		return own.AppArrived(id)
+	}
+	if _, comes := own.ArrivingApps(ctx)[id]; comes {
+		return nil
+	}
+	m := a.serverSide.manager
+	if m == nil {
+		return machines.ErrNotBuilt
+	}
+	s, err := own.AppCopies(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, c := range s.Copies {
+		if c.Status != "done" {
+			continue
+		}
+		_, err := m.BringBack(ctx, id, c.ID)
+		if errors.Is(err, serverapps.ErrThere) {
+			return nil
+		}
+		return serverapps.AdoptedError(err)
+	}
+	return machines.ErrNoWay
+}
+
+// replaced turns off what runs on this server for its Popcan. The rest ends with the restart: a server with that role opens
+// nothing any more. Everything stays on the disk.
+func (a *App) replaced(ctx context.Context) {
+	ctx, stop := context.WithTimeout(ctx, endsWithin)
+	defer stop()
+	for {
+		err := errors.Join(a.phoneHereOff(ctx), a.appsHereOff(ctx))
+		if err == nil {
+			break
+		}
+		a.Log.Warn("another server took over, and something here still runs", "error", err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(endAgain):
+			continue
+		}
+		break
+	}
+	if a.stop != nil {
+		a.restart()
+	}
+}
+
+func (a *App) phoneHereOff(ctx context.Context) error {
+	if at, err := a.Store.Q.GetDevice(ctx, fleet.PhoneID); err != nil || at.Machine != "" || a.Fleet == nil {
+		return nil
+	}
+	return a.Fleet.Stop(ctx)
+}
+
+func (a *App) appsHereOff(ctx context.Context) error {
+	g := a.serverSide.ground
+	if g == nil {
+		return nil
+	}
+	rows, err := a.Store.Q.ServerAppList(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, r := range rows {
+		if r.Machine != "" || r.Placement == 0 {
+			continue
+		}
+		// Whoever looks at the apps would start one again that shall run.
+		if _, err := a.Store.Q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{ID: r.ID}); err != nil {
+			return err
+		}
+		rt, err := g.runtimes.Apps(ctx, "")
+		if err == nil {
+			err = rt.Stop(ctx, r.ID, r.Placement)
+		}
+		if err != nil && !errors.Is(err, run.ErrNotFound) && !errors.Is(err, run.ErrState) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}

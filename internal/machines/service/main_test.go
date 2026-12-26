@@ -45,7 +45,7 @@ func TestTheTermForAnotherMachine(t *testing.T) {
 	if _, err := p.TakeOver(ctx, false); !errors.Is(err, machines.ErrWord) {
 		t.Error(err)
 	}
-	if _, err := p.TakeOver(ctx, true); !errors.Is(err, machines.ErrNotBuilt) {
+	if _, err := p.TakeOver(ctx, true); !errors.Is(err, machines.ErrNoWay) {
 		t.Error(err)
 	}
 }

@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
-	"os"
 	"slices"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -125,10 +123,14 @@ func (s *Service) readPlace(ctx context.Context) error {
 }
 
 // Place is where the phone is, for remote.NewPlaced. A phone elsewhere is never taken for one here, whatever the switch says.
-func (s *Service) Place(context.Context) (remote.Place, error) {
+// While it is not known which phone is the one, it is away.
+func (s *Service) Place(ctx context.Context) (remote.Place, error) {
 	s.mu.Lock()
 	at, f := s.placed.Machine, s.far[s.placed.Machine]
 	s.mu.Unlock()
+	if s.Held(ctx, kindPhone, s.o.Phone) {
+		return remote.Place{}, wire.ErrAway
+	}
 	if at == "" {
 		return s.o.Here, nil
 	}
@@ -155,7 +157,7 @@ func (s *Service) farOf(row db.Machine) (*far, error) {
 	_ = json.Unmarshal([]byte(row.Facts), &f.said)
 	f.known = json.Unmarshal([]byte(row.Networks), &f.networks) == nil
 	f.phone = remote.New(remote.Options{
-		Net: s, Address: at, Term: s.currentTerm, Placement: func() int64 { return s.where().Placement }, Settings: s.o.Settings, Log: s.o.Log,
+		Net: s, Address: at, Term: func() wire.Term { return s.termFor(row.ID) }, Placement: func() int64 { return s.where().Placement }, Settings: s.o.Settings, Log: s.o.Log,
 	})
 	f.maker = &maker{Full: f.phone, s: s, id: row.ID}
 	s.far[row.ID] = f
@@ -226,6 +228,7 @@ func (s *Service) round(ctx context.Context) {
 			s.look(ctx, row, f)
 		})
 	}
+	s.tellLost(ctx)
 }
 
 func (s *Service) look(ctx context.Context, row db.Machine, f *far) {
@@ -266,7 +269,7 @@ func (s *Service) look(ctx context.Context, row db.Machine, f *far) {
 	}
 	ctx, stop := context.WithTimeout(ctx, orderLasts)
 	defer stop()
-	if row.State == leaving {
+	if row.State == leaving && s.mayLeave(f.id) == nil {
 		s.dismiss(ctx, f)
 		return
 	}
@@ -275,7 +278,7 @@ func (s *Service) look(ctx context.Context, row db.Machine, f *far) {
 			return
 		}
 	}
-	if s.newer.Load() {
+	if s.newer.Load() || !s.admit(ctx, f) || row.State == leaving {
 		return
 	}
 	f.mu.Lock()
@@ -368,7 +371,7 @@ func (s *Service) ask(ctx context.Context, f *far, measure bool) error {
 // believe looks at the newest term a machine was given. Without a proof it is only a number.
 func (s *Service) believe(ctx context.Context, f *far, t wire.Term) {
 	me := s.me()
-	if t.Number <= me.term.Number {
+	if t.Number <= me.term.Number || me.term == (wire.Term{}) || s.newer.Load() {
 		return
 	}
 	if !me.key.Proves(t) {
@@ -381,16 +384,13 @@ func (s *Service) believe(ctx context.Context, f *far, t wire.Term) {
 		}
 		return
 	}
-	if s.newer.CompareAndSwap(false, true) {
-		number := strconv.FormatInt(t.Number, 10)
-		if b, err := os.ReadFile(s.newerFile()); err == nil && string(b) == number {
-			return
-		}
-		if err := put(s.newerFile(), []byte(number)); err != nil {
-			s.o.Log.Warn("the owner may hear of the other server again after a restart", "error", err)
-		}
-		s.o.Log.Warn("another server is the main one of this Popcan now", "machine", f.id)
-		s.o.Tell(ctx, "Another server took over", "Your servers follow another copy of this Popcan now, and take no orders from this one.")
+	if s.askAgain(f.id) {
+		s.o.Log.Warn("a machine that was not taken over yet follows another server", "machine", f.id)
+		s.o.Tell(ctx, "Another server gives orders to your servers", "This server stopped giving orders. Look at the page of your servers and say again which one is the main one.")
+		return
+	}
+	if err := s.giveUp(t, ""); err != nil {
+		s.o.Log.Error("another server took over, and that could not be written down", "machine", f.id, "error", err)
 	}
 }
 

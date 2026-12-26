@@ -72,8 +72,10 @@ type Options struct {
 	Tell func(ctx context.Context, n Notice)
 	// Decided hears that the owner chose what becomes of an app, so that nobody has to ask them about it any more.
 	Decided func(ctx context.Context, app string)
-	Now     func() time.Time
-	Log     *slog.Logger
+	// Held says that nobody knows yet which of several of this name is the app. No job begins for it, and nothing of it goes.
+	Held func(ctx context.Context, app string) bool
+	Now  func() time.Time
+	Log  *slog.Logger
 
 	Copier Copier
 	Tags   Tags

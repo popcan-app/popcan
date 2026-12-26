@@ -116,6 +116,9 @@ func (s *Service) Join(ctx context.Context, by wire.Key, j wire.Join) (wire.Join
 		return wire.Joined{}, wire.ErrClosed
 	}
 	me := s.me()
+	if me.term == (wire.Term{}) || s.newer.Load() {
+		return wire.Joined{}, wire.ErrClosed
+	}
 	if j.Key == by || j.Key == me.key.Public() {
 		return wire.Joined{}, wire.ErrMessage
 	}
@@ -243,6 +246,9 @@ func (s *Service) NewCode(ctx context.Context) (machines.NewCode, error) {
 		return machines.NewCode{}, err
 	}
 	if _, err := s.up(ctx); err != nil {
+		return machines.NewCode{}, err
+	}
+	if err := s.mayOrder(); err != nil {
 		return machines.NewCode{}, err
 	}
 	s.join.Lock()

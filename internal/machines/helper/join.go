@@ -11,10 +11,12 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines/link"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
@@ -138,10 +140,39 @@ func (o Joining) before(ctx context.Context) (string, error) {
 	return at.Phone, err
 }
 
-func greet(ctx context.Context, client *http.Client, address string) (wire.Hello, error) {
+func panelAt(address string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimRight(address, "/"))
-	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil {
-		return wire.Hello{}, ErrAddress
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Hostname() == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return nil, ErrAddress
+	}
+	return u, nil
+}
+
+// Address changes where a machine looks for its Popcan, and nothing else: whoever answers there still needs the main key.
+// The helper must not run meanwhile, because it writes its bond itself.
+func Address(dir, address string, port uint16) error {
+	u, err := panelAt(address)
+	if err != nil {
+		return err
+	}
+	var b bond
+	if err := files(dir).read(bondFile, &b); errors.Is(err, os.ErrNotExist) {
+		return ErrNotJoined
+	} else if err != nil {
+		return err
+	}
+	b.Last = link.Before(b.Last, wire.Addresses{UDP: b.Joined.UDP, Panel: b.Joined.Panel})
+	b.Joined.UDP, b.Joined.Panel = []string{net.JoinHostPort(u.Hostname(), strconv.Itoa(int(port)))}, u.String()
+	if err := b.check(); err != nil {
+		return ErrAddress
+	}
+	return files(dir).write(bondFile, b)
+}
+
+func greet(ctx context.Context, client *http.Client, address string) (wire.Hello, error) {
+	u, err := panelAt(address)
+	if err != nil {
+		return wire.Hello{}, err
 	}
 	ctx, stop := context.WithTimeout(ctx, tryLasts)
 	defer stop()

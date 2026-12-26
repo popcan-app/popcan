@@ -97,6 +97,26 @@ func TestJoinRunsOnceAndThenStartsTheHelper(t *testing.T) {
 	}
 }
 
+func TestTheAddressIsWrittenWhileTheHelperStandsStill(t *testing.T) {
+	t.Parallel()
+	h := helperMachine(t)
+	write(t, h.conf+".image", oldDigest+"\n", 0o644)
+	for _, fails := range []string{"NOJOIN=0", "NOJOIN=1"} {
+		calls, out, err := h.run(t, "popcan-address", []string{"https://panel.example.com", h.conf}, "HERE=1", fails)
+		if (err == nil) != (fails == "NOJOIN=0") {
+			t.Errorf("%s: %v %s", fails, err, out)
+		}
+		stop, says, start := strings.Index(calls, "stop -t 30 popcan\n"), strings.Index(calls, "popcan@"+oldDigest+" helper address https://panel.example.com\n"), strings.Index(calls, "\nstart popcan\n")
+		if stop < 0 || says < stop || start < says || strings.Contains(calls, "create") || strings.Contains(calls, "pull") {
+			t.Errorf("%s: %s", fails, calls)
+		}
+	}
+	write(t, h.conf, read(t, "popcan.conf"), 0o644)
+	if calls, out, err := h.run(t, "popcan-address", []string{"https://panel.example.com", h.conf}); err == nil || calls != "" {
+		t.Errorf("a server was given another address: %v %s %s", err, out, calls)
+	}
+}
+
 func TestAWishForAnImageIsCarriedOut(t *testing.T) {
 	t.Parallel()
 	h := helperMachine(t)

@@ -10,6 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/remote"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -49,7 +50,7 @@ func (s *Service) PhoneAt(ctx context.Context, key string, placement int64) (dev
 		return nil, nil, err
 	}
 	p := remote.New(remote.Options{
-		Net: s, Address: f.address, Term: s.currentTerm, Placement: func() int64 { return placement }, Settings: s.o.Settings, Log: s.o.Log,
+		Net: s, Address: f.address, Term: func() wire.Term { return s.termFor(key) }, Placement: func() int64 { return placement }, Settings: s.o.Settings, Log: s.o.Log,
 	})
 	return p, p.Close, nil
 }
@@ -64,6 +65,9 @@ func (s *Service) Targets(ctx context.Context) ([]machines.PhoneTarget, error) {
 	}
 	out := make([]machines.PhoneTarget, 0, len(rows))
 	for _, r := range rows {
+		if s.undecided(r.ID) {
+			continue
+		}
 		d, err := s.detail(ctx, r)
 		if err != nil {
 			return nil, err

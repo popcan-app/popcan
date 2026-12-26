@@ -111,6 +111,9 @@ func (m *Manager) cleanUp(ctx context.Context) {
 
 // leave deletes an old side whose time is over. One the owner could still want waits until the app is well where it is now.
 func (m *Manager) leave(ctx context.Context, app string, r db.WaysBack) (bool, error) {
+	if m.held(ctx, app) {
+		return false, nil
+	}
 	m.left.busy.Lock()
 	defer m.left.busy.Unlock()
 	last, err := some(m.o.Store.Q.ServerJobLast(ctx, r.Thing))

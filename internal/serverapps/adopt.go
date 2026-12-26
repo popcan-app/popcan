@@ -1,0 +1,107 @@
+package serverapps
+
+import (
+	"context"
+	"errors"
+
+	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+// Adopted is an app as a machine has it.
+type Adopted struct {
+	App       string
+	Machine   string
+	Placement int64
+	Runs      bool
+	// Plan is what it runs there, nil when the plan of the rows stays.
+	Plan *spec.Plan
+}
+
+// Adopt is the owner's yes to an app that a machine has otherwise than the rows say, after a restore. It orders nothing.
+// A plan has no value of a secret: one that Stash lacks is asked for at the next change.
+func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
+	if !spec.ValidApp(a.App) || a.Placement <= 0 || a.Plan != nil && (a.Plan.App != a.App || spec.Check(*a.Plan) != nil) {
+		return ErrInvalid
+	}
+	now := m.o.Now().Unix()
+	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
+		if last, err := some(q.ServerJobLast(ctx, thingPrefix+a.App)); err != nil || last != nil && last.Status == string(JobRunning) {
+			return firstOf(err, ErrBusy)
+		}
+		row, err := some(q.ServerAppGet(ctx, a.App))
+		if err != nil {
+			return err
+		}
+		if a.Plan == nil && row == nil {
+			return ErrNotFound
+		}
+		if a.Plan != nil {
+			if row == nil {
+				if err := q.ServerAppCreate(ctx, db.ServerAppCreateParams{ID: a.App, Title: a.Plan.Title, State: string(Stopped), Now: now}); err != nil {
+					return err
+				}
+			}
+			if err := adoptPlan(ctx, q, *a.Plan, now); err != nil {
+				return err
+			}
+		}
+		wanted := int64(0)
+		if a.Runs {
+			wanted = 1
+		}
+		_, err = q.ServerAppMachineSet(ctx, db.ServerAppMachineSetParams{Machine: a.Machine, ID: a.App})
+		_, err2 := q.ServerAppPlacementSet(ctx, db.ServerAppPlacementSetParams{Placement: a.Placement, ID: a.App})
+		_, err3 := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: wanted, ID: a.App})
+		_, err4 := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(Stopped), Now: now, ID: a.App})
+		return errors.Join(err, err2, err3, err4, q.ServerAppPlacementRaise(ctx, db.ServerAppPlacementRaiseParams{App: a.App, Placement: a.Placement}))
+	})
+	if err == nil {
+		m.kick()
+	}
+	return err
+}
+
+func adoptPlan(ctx context.Context, q *db.Queries, p spec.Plan, now int64) error {
+	hash, err := spec.Hash(p)
+	if err != nil {
+		return ErrInvalid
+	}
+	b, err := spec.Encode(p)
+	if err != nil {
+		return ErrInvalid
+	}
+	kept, err := some(q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: p.App, Hash: hash}))
+	if err != nil {
+		return err
+	}
+	if kept == nil {
+		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: p.App, Hash: hash, Plan: string(b), CreatedAt: now}); err != nil {
+			return err
+		}
+	}
+	if _, err := q.ServerAppPlanApprove(ctx, db.ServerAppPlanApproveParams{ApprovedAt: now, ApprovedBy: "owner", App: p.App, Hash: hash}); err != nil {
+		return err
+	}
+	n, err := q.ServerAppPlanSwitch(ctx, db.ServerAppPlanSwitchParams{Plan: hash, Title: p.Title, ID: p.App})
+	if err == nil && n == 0 {
+		err = ErrState
+	}
+	return err
+}
+
+func (m *Manager) held(ctx context.Context, app string) bool {
+	return m.o.Held != nil && m.o.Held(ctx, app)
+}
+
+// AdoptedError is what an error of Adopt means for who asks about the machines.
+func AdoptedError(err error) error {
+	switch {
+	case errors.Is(err, ErrBusy), errors.Is(err, ErrState), errors.Is(err, ErrInvalid):
+		return machines.ErrState
+	case errors.Is(err, ErrNotFound):
+		return machines.ErrNotFound
+	}
+	return err
+}

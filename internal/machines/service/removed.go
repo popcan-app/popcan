@@ -20,13 +20,8 @@ func (s *Service) ServeRemoved(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	me := s.me()
-	if me.key.IsZero() {
-		s.raise.Lock()
-		me, err = s.load(ctx)
-		s.raise.Unlock()
-	}
-	if err != nil || !me.key.Asks(a) {
+	me, err := s.loaded(ctx)
+	if err != nil || me.term == (wire.Term{}) || !me.key.Asks(a) {
 		http.NotFound(w, r)
 		return
 	}

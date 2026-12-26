@@ -69,6 +69,9 @@ func (h *Helper) heldApps(ctx context.Context) ([]wire.HeldApp, error) {
 	}
 	out := make([]wire.HeldApp, 0, len(list))
 	for _, a := range list {
+		if a.Before {
+			continue
+		}
 		out = append(out, wire.HeldApp{App: a.App, Placement: a.Placement, Plan: a.Plan, State: a.State, Trial: a.Trial})
 	}
 	return out, nil

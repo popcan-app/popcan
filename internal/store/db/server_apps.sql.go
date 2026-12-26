@@ -198,6 +198,21 @@ func (q *Queries) ServerAppPlacementNext(ctx context.Context, app string) (int64
 	return placement, err
 }
 
+const serverAppPlacementRaise = `-- name: ServerAppPlacementRaise :exec
+INSERT INTO server_app_names (app, placement) VALUES (?1, ?2)
+ON CONFLICT (app) DO UPDATE SET placement = max(placement, excluded.placement)
+`
+
+type ServerAppPlacementRaiseParams struct {
+	App       string
+	Placement int64
+}
+
+func (q *Queries) ServerAppPlacementRaise(ctx context.Context, arg ServerAppPlacementRaiseParams) error {
+	_, err := q.db.ExecContext(ctx, serverAppPlacementRaise, arg.App, arg.Placement)
+	return err
+}
+
 const serverAppPlacementSet = `-- name: ServerAppPlacementSet :execrows
 UPDATE server_apps SET placement = ? WHERE id = ?
 `

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Tells a machine that helps where its Popcan is now: popcan-address https://panel.example.com
+set -eu
+conf="${2:-/etc/conf.d/popcan}"
+say() { printf 'popcan: %s\n' "$*"; }
+die() { say "$*" >&2; exit 1; }
+
+[ "$#" -ge 1 ] || die "usage: popcan-address <address of the panel>"
+[ "$(id -u)" = 0 ] || die "run as root"
+[ -f "$conf" ] || die "run setup.sh --helper first"
+ROLE=
+# shellcheck disable=SC1090
+. "$conf"
+[ "$ROLE" = helper ] || die "this machine runs a Popcan of its own; its address is set in the panel"
+[ ! -s "$conf.image" ] || IMAGE="ghcr.io/popcan-app/popcan@$(cat "$conf.image")"
+
+# A helper that runs would write its old address over the new one. The phone and the apps are other containers and go on.
+back() { podman start popcan >/dev/null 2>&1 || true; }
+podman stop -t 30 popcan >/dev/null 2>&1 || true
+trap back EXIT
+trap 'exit 1' HUP INT TERM
+podman run --rm --network none --log-driver none \
+	--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+	-v "$DATA:/data" "$IMAGE" helper address "$1"

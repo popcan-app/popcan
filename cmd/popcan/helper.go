@@ -30,6 +30,12 @@ func runHelper(ctx context.Context, args []string, stdout io.Writer, log *slog.L
 		}
 		_, err = fmt.Fprintf(stdout, "this machine belongs to the Popcan at %s now, as %q\n", args[1], name)
 		return err
+	case len(args) == 2 && args[0] == "address":
+		if err := app.HelperAddress(cfg, args[1]); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stdout, "this machine looks for its Popcan at %s now\n", args[1])
+		return err
 	}
-	return errors.New("usage: popcan helper [join ADDRESS CODE [--delete-phone]]")
+	return errors.New("usage: popcan helper [join ADDRESS CODE [--delete-phone] | address ADDRESS]")
 }

@@ -142,6 +142,11 @@ func (a Apps) State(ctx context.Context) ([]run.AppState, error) {
 	return list, err
 }
 
+// Plan is the plan of an app there, which has no value of a secret.
+func (a Apps) Plan(ctx context.Context, app string) (spec.Plan, error) {
+	return askedOf(ctx, a.p, wire.Question{Kind: wire.AskAppPlan, App: app}, func(p spec.Plan) bool { return p.App == app && spec.Check(p) == nil })
+}
+
 func (a Apps) Logs(ctx context.Context, app, service string, since time.Time, most int) ([]run.Line, error) {
 	most = max(0, min(most, run.MaxLines))
 	lines, err := asked(ctx, a.p, wire.AskAppLogs, &wire.AppLogs{App: app, Service: service, Since: since, Most: most}, func(l []run.Line) bool {
@@ -159,8 +164,12 @@ func (a Apps) Logs(ctx context.Context, app, service string, since time.Time, mo
 }
 
 func asked[T any](ctx context.Context, p *Provider, kind wire.Kind, logs *wire.AppLogs, valid func(T) bool) (T, error) {
+	return askedOf(ctx, p, wire.Question{Kind: kind, Logs: logs}, valid)
+}
+
+func askedOf[T any](ctx context.Context, p *Provider, q wire.Question, valid func(T) bool) (T, error) {
 	var none T
-	q := wire.Question{Protocol: wire.Protocol, Kind: kind, Logs: logs}
+	q.Protocol = wire.Protocol
 	if q.Check() != nil {
 		return none, run.ErrInvalid
 	}
@@ -174,7 +183,7 @@ func asked[T any](ctx context.Context, p *Provider, kind wire.Kind, logs *wire.A
 	if err != nil {
 		return none, runs(ctx, err)
 	}
-	v, err := hear(p, kind, a, valid)
+	v, err := hear(p, q.Kind, a, valid)
 	return v, runs(ctx, err)
 }
 

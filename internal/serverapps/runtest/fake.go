@@ -336,6 +336,23 @@ func hash(p spec.Plan) string {
 	return h
 }
 
+// Plan is what an app here runs, or what it runs once it starts.
+func (f *Fake) Plan(ctx context.Context, app string) (spec.Plan, error) {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return spec.Plan{}, err
+	}
+	defer leave()
+	a := f.apps[app]
+	switch {
+	case a == nil || a.before:
+		return spec.Plan{}, run.ErrNotFound
+	case a.runs != nil:
+		return *a.runs, nil
+	}
+	return a.next, nil
+}
+
 // Has says whether an image is here.
 func (f *Fake) Has(i spec.Image) bool {
 	f.mu.Lock()

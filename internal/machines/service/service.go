@@ -78,10 +78,22 @@ type Options struct {
 	From func(*http.Request) netip.Addr
 	// Copies says whether a machine has a run on the backups now. Only then, or with the phone on it, may it come to them.
 	Copies func(machine netip.Addr) bool
-	Port   uint16
-	Bind   conn.Bind
-	Now    func() time.Time
-	Log    *slog.Logger
+	// HTTP reaches the lost server at its old address. Without it nobody is told.
+	HTTP *http.Client
+	// Settled is told whenever phones and apps that were held may go on. The place of the phone may be another one.
+	Settled func()
+	// AppsTurnOn turns server apps on when a machine that was taken over has some.
+	AppsTurnOn func(ctx context.Context) error
+	// Adopt gives an app the rows for what a machine has of it.
+	Adopt func(ctx context.Context, a Adoption) error
+	// Missing brings a phone or an app back that no machine has, or keeps it from coming back by itself.
+	Missing func(ctx context.Context, kind, id string, back bool) error
+	// Replaced ends what this server does: another one took over.
+	Replaced func(ctx context.Context)
+	Port     uint16
+	Bind     conn.Bind
+	Now      func() time.Time
+	Log      *slog.Logger
 
 	tick, away time.Duration
 }
@@ -110,8 +122,12 @@ type Service struct {
 	carrier devices.DataCarrier
 	// moves says that a phone can come here and go: carrier is there, and the engine starts one on trial.
 	moves bool
-	// newer is true once another main machine proved itself.
+	// newer is true once another main machine proved itself, and that is on the disk.
 	newer atomic.Bool
+	// takes is held while the state of taking over changes, answers while an answer is carried out, places while the role does.
+	takes, answers, places sync.Mutex
+	// lostTold is when the lost server was looked for last.
+	lostTold time.Time
 	// heir is the machine that may fetch the data of this one.
 	heir atomic.Pointer[string]
 	// next is where that machine will be as the main one, for the others.
@@ -120,6 +136,9 @@ type Service struct {
 	mu     sync.Mutex
 	self   self
 	placed db.PhonePlacedRow
+	// taking is nil on a server that was never made from a backup, asks true until its owner says that it takes over.
+	taking *taking
+	asks   bool
 	far    map[string]*far
 	mine   said
 	denied map[Login]time.Time
@@ -181,6 +200,9 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	s.moves = s.carrier != nil && tries
 	s.o.Here.Phone = s.here
 	s.ctx, s.cancel = context.WithCancel(context.WithoutCancel(ctx))
+	if err := s.readTaking(ctx); err != nil {
+		return s, err
+	}
 	return s, s.readPlace(ctx)
 }
 
@@ -216,10 +238,10 @@ func (s *Service) Forget(ctx context.Context) error {
 		_ = f.phone.Close()
 	}
 	s.self, s.far, s.mine, s.denied = self{}, map[string]*far{}, said{}, map[Login]time.Time{}
+	s.taking, s.asks = nil, false
 	s.mu.Unlock()
-	s.newer.Store(false)
 	var errs []error
-	for _, f := range []string{s.termFile(), s.keyFile(), s.newerFile()} {
+	for _, f := range []string{s.termFile(), s.keyFile(), s.takingFile()} {
 		if err := os.Remove(f); !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)
 		}
@@ -294,7 +316,12 @@ func (s *Service) load(ctx context.Context) (self, error) {
 	if err := put(s.keyFile(), []byte(me.key.Open())); err != nil {
 		return self{}, err
 	}
-	me.term, err = s.term(me)
+	if me.term, err = s.term(ctx, me); err != nil {
+		return self{}, err
+	}
+	if t, asks := s.took(); !asks {
+		err = s.noteLoss(ctx, me, t)
+	}
 	return me, err
 }
 
@@ -355,13 +382,13 @@ func (s *Service) first(ctx context.Context) (self, error) {
 	return me, err
 }
 
-func (s *Service) termFile() string  { return filepath.Join(s.o.Dir, "term.json") }
-func (s *Service) keyFile() string   { return filepath.Join(s.o.Dir, "main.key") }
-func (s *Service) newerFile() string { return filepath.Join(s.o.Dir, "newer") }
+func (s *Service) termFile() string { return filepath.Join(s.o.Dir, "term.json") }
+func (s *Service) keyFile() string  { return filepath.Join(s.o.Dir, "main.key") }
 
 // term is made when this machine becomes the main one. It is not in the database: a restore here must not turn it back,
-// and one elsewhere must bring a higher one.
-func (s *Service) term(me self) (wire.Term, error) {
+// and one elsewhere must bring a higher one. That one is zero until the owner says that this server takes over: what
+// others joined may still be the main one.
+func (s *Service) term(ctx context.Context, me self) (wire.Term, error) {
 	var t wire.Term
 	b, err := os.ReadFile(s.termFile())
 	if err == nil && json.Unmarshal(b, &t) == nil && me.key.Proves(t) {
@@ -369,6 +396,9 @@ func (s *Service) term(me self) (wire.Term, error) {
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return wire.Term{}, err
+	}
+	if others, err := s.fromBackup(ctx); err != nil || others {
+		return wire.Term{}, errors.Join(err, s.beginToAsk(ctx))
 	}
 	t = me.key.Prove(wire.NextTerm(0, s.o.Now()), me.id)
 	if b, err = json.Marshal(t); err != nil {
@@ -407,8 +437,6 @@ func (s *Service) me() self {
 	defer s.mu.Unlock()
 	return s.self
 }
-
-func (s *Service) currentTerm() wire.Term { return s.me().term }
 
 func (s *Service) ServeLink(w http.ResponseWriter, r *http.Request) {
 	l := s.line.Load()

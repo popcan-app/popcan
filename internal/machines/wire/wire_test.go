@@ -450,7 +450,7 @@ func messages() map[string]func() Message {
 		"order": func() Message { return &Order{} }, "question": func() Message { return &Question{} }, "report": func() Message { return &Report{} },
 		"answer": func() Message { return &Answer{} }, "facts": func() Message { return &Facts{} }, "event": func() Message { return &Event{} },
 		"ask removed": func() Message { return &AskRemoved{} }, "removed": func() Message { return &Removed{} },
-		"main list": func() Message { return &MainList{} }, "newer": func() Message { return &Newer{} },
+		"main list": func() Message { return &MainList{} }, "newer": func() Message { return &Newer{} }, "heard newer": func() Message { return &HeardNewer{} },
 	}
 }
 
@@ -468,8 +468,9 @@ func samples(t testing.TB) map[string]Message {
 		"report": Report{ID: o.ID, State: Running, Progress: &devices.Fetched{Bytes: 1, Total: 2}}, "answer": Say(true, nil),
 		"event":       Event{Phone: &devices.Event{DeviceID: "phone", State: devices.Running}},
 		"ask removed": AskRemoved{Key: main, Nonce: "nonce", Proof: "proof"}, "removed": Removed{Term: 1, Proof: "proof"},
-		"main list": MainList{Files: []MainFile{{Name: "popcan.db", Size: 7}, {Name: "skills/a/SKILL.md", Size: 1, Sum: strings.Repeat("0a", 32)}}, More: true},
-		"newer":     key(t, 1).SayNewer(key(t, 1).Prove(7, "m_aaaaaaaaaaaaaaaa"), "https://panel.example.com"),
+		"main list":   MainList{Files: []MainFile{{Name: "popcan.db", Size: 7}, {Name: "skills/a/SKILL.md", Size: 1, Sum: strings.Repeat("0a", 32)}}, More: true},
+		"heard newer": HeardNewer{Proof: "abc"},
+		"newer":       key(t, 1).SayNewer(key(t, 1).Prove(7, "m_aaaaaaaaaaaaaaaa"), "https://panel.example.com"),
 	}
 }
 

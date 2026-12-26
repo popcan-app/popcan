@@ -1,32 +1,1037 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
 
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/role"
+	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 var _ machines.MainTaker = (*Service)(nil)
 
-func (s *Service) Taking(context.Context) (machines.MainTaking, error) {
-	return machines.MainTaking{State: "none", Machines: []machines.MainFound{}, Things: []machines.MainFinding{}}, nil
+const (
+	fateKnown     = "known"
+	fateNewer     = "newer"
+	fateElsewhere = "elsewhere"
+	fateUnknown   = "unknown"
+	fateMissing   = "missing"
+
+	answerTake  = "take"
+	answerLeave = "leave"
+
+	kindPhone = "phone"
+	kindApp   = "app"
+	appThing  = "app:"
+
+	// tellLostFor is how long the lost server is looked for, tellLostEvery how often.
+	tellLostFor   = 30 * 24 * time.Hour
+	tellLostEvery = 10 * time.Minute
+	tellLostWait  = 20 * time.Second
+)
+
+// Adoption is what a machine has of an app, for the rows of server apps.
+type Adoption struct {
+	Machine   string
+	App       string
+	Placement int64
+	Runs      bool
+	// Plan is nil when the rows keep theirs.
+	Plan *spec.Plan
 }
 
-func (s *Service) TakeOver(_ context.Context, off bool) (machines.MainTaking, error) {
+// taking is what this server, made from a backup, knows of the lost one. It lies beside the term, in no backup.
+type taking struct {
+	BackupAt int64          `json:"backupAt"`
+	Lost     wire.Addresses `json:"lost"`
+	// Machines are those of the backup. One that is removed since does not count any more.
+	Machines []string `json:"machines"`
+	Phone    thing    `json:"phone"`
+	Apps     []thing  `json:"apps"`
+
+	// Since is the owner's word, 0 before it.
+	Since int64 `json:"since"`
+	Left  bool  `json:"left"`
+	// Compared has the machines whose things were looked at after that word. Only those get orders.
+	Compared map[string][]finding `json:"compared"`
+	// Obeys are those that said the term of this server back.
+	Obeys map[string]bool `json:"obeys"`
+	// Missing has the answers about what no machine has.
+	Missing map[string]string `json:"missing"`
+}
+
+// thing is a phone or an app as the backup has it. Machine is empty for the lost server.
+type thing struct {
+	ID        string `json:"id"`
+	Title     string `json:"title,omitempty"`
+	Machine   string `json:"machine"`
+	Placement int64  `json:"placement"`
+	// Is is the name of the data of the phone, or the hash of the plan. Without it there is nothing.
+	Is string `json:"is"`
+	// Sides are the machines that kept an older one, with its placement.
+	Sides map[string]int64 `json:"sides,omitempty"`
+}
+
+type finding struct {
+	Kind      string `json:"kind"`
+	ID        string `json:"id"`
+	Title     string `json:"title,omitempty"`
+	Fate      string `json:"fate"`
+	Answer    string `json:"answer,omitempty"`
+	Placement int64  `json:"placement"`
+	Is        string `json:"is"`
+	Runs      bool   `json:"runs"`
+}
+
+func (f finding) open() bool { return f.Fate != fateKnown && f.Answer == "" }
+
+func (f finding) counts() bool { return f.Fate == fateKnown || f.Answer == answerTake }
+
+// compare says what a machine has beside what the backup has.
+func (t *taking) compare(machine string, held wire.Held, phone string) []finding {
+	out := []finding{}
+	add := func(kind, id, is string, placement int64, runs bool, was thing) {
+		f := finding{Kind: kind, ID: id, Title: was.Title, Placement: placement, Is: is, Runs: runs}
+		switch side, kept := was.Sides[machine]; {
+		case was.Is == "":
+			f.Fate = fateUnknown
+		case was.Machine == machine && was.Placement == placement && was.Is == is:
+			f.Fate = fateKnown
+		case was.Machine == machine:
+			f.Fate = fateNewer
+		case kept && side == placement && was.Machine != "":
+			return
+		default:
+			f.Fate = fateElsewhere
+		}
+		out = append(out, f)
+	}
+	for _, p := range held.Phones {
+		if p.ID == phone {
+			add(kindPhone, p.ID, p.Data, p.Placement, p.State == devices.Running || p.State == devices.Starting, t.Phone)
+		}
+	}
+	for _, a := range held.Apps {
+		i := slices.IndexFunc(t.Apps, func(x thing) bool { return x.ID == a.App })
+		was := thing{}
+		if i >= 0 {
+			was = t.Apps[i]
+		}
+		add(kindApp, a.App, a.Plan, a.Placement, a.State == run.Healthy || a.State == run.Starting || a.State == run.Failing, was)
+	}
+	return out
+}
+
+func (t *taking) things() []thing {
+	out := []thing{}
+	if t.Phone.Is != "" {
+		out = append(out, t.Phone)
+	}
+	return append(out, t.Apps...)
+}
+
+func (t *taking) kindOf(x thing) string {
+	if x.ID == t.Phone.ID {
+		return kindPhone
+	}
+	return kindApp
+}
+
+func (t *taking) clone() *taking {
+	if t == nil {
+		return nil
+	}
+	b, _ := json.Marshal(t)
+	var c taking
+	_ = json.Unmarshal(b, &c)
+	if c.Missing == nil {
+		c.Missing = map[string]string{}
+	}
+	if c.Compared == nil {
+		c.Compared = map[string][]finding{}
+	}
+	if c.Obeys == nil {
+		c.Obeys = map[string]bool{}
+	}
+	return &c
+}
+
+func (s *Service) takingFile() string { return filepath.Join(s.o.Dir, "taking.json") }
+
+// readTaking finds out whether this server was made from a backup and has to ask before it orders anybody. It runs before
+// anything else does, so that nothing of the backup begins to run.
+func (s *Service) readTaking(ctx context.Context) error {
+	var t *taking
+	b, err := os.ReadFile(s.takingFile())
+	if err == nil {
+		if err = json.Unmarshal(b, &t); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	_, err = os.Stat(s.termFile())
+	asks := false
+	if errors.Is(err, os.ErrNotExist) {
+		if asks, err = s.fromBackup(ctx); asks && err == nil && t == nil {
+			t, err = s.lostOne(ctx)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if !asks && t != nil && t.Since == 0 {
+		// The owner removed the other machines one by one instead.
+		t = nil
+	}
+	s.mu.Lock()
+	s.taking, s.asks = t.clone(), asks
+	s.mu.Unlock()
+	return nil
+}
+
+// beginToAsk is for a term that is there and is not one of this main key.
+func (s *Service) beginToAsk(ctx context.Context) error {
+	if s.asking() {
+		return nil
+	}
+	if err := os.Remove(s.termFile()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return s.readTaking(ctx)
+}
+
+// fromBackup says that the rows name other machines, which a server that has no term did not take in itself.
+func (s *Service) fromBackup(ctx context.Context) (bool, error) {
+	if _, err := s.o.Store.Q.MachineSelf(ctx); err != nil {
+		return false, ignoreNone(err)
+	}
+	rows, err := s.o.Store.Q.MachineList(ctx)
+	return len(rows) > 1, err
+}
+
+func ignoreNone(err error) error {
+	if errors.Is(missing(err), machines.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// lostOne writes down what the backup says, before anything changes it.
+func (s *Service) lostOne(ctx context.Context) (*taking, error) {
+	q := s.o.Store.Q
+	self, err := q.MachineSelf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.MachineList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t := &taking{Phone: thing{ID: s.o.Phone}, Apps: []thing{}, Lost: s.addresses(ctx)}
+	if t.BackupAt, err = q.BackupMadeAt(ctx); err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if r.ID != self.Machine {
+			t.Machines = append(t.Machines, r.ID)
+		}
+	}
+	sides := func(name string) (map[string]int64, error) {
+		ways, err := q.WaysBackOf(ctx, name)
+		out := map[string]int64{}
+		for _, w := range ways {
+			out[w.Machine] = w.Placement
+		}
+		return out, err
+	}
+	if d, err := q.GetDevice(ctx, s.o.Phone); err == nil {
+		t.Phone.Machine, t.Phone.Placement, t.Phone.Is = d.Machine, d.Placement, d.DataID
+	} else if ignoreNone(err) != nil {
+		return nil, err
+	}
+	if t.Phone.Sides, err = sides(phoneThing); err != nil {
+		return nil, err
+	}
+	apps, err := q.ServerAppList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range apps {
+		if a.Plan == "" || a.State == removed {
+			continue
+		}
+		x := thing{ID: a.ID, Title: a.Title, Machine: a.Machine, Placement: a.Placement, Is: a.Plan}
+		if x.Sides, err = sides(appThing + a.ID); err != nil {
+			return nil, err
+		}
+		t.Apps = append(t.Apps, x)
+	}
+	return t, s.write(t)
+}
+
+func (s *Service) write(t *taking) error {
+	b, err := json.Marshal(t)
+	if err != nil {
+		return err
+	}
+	return put(s.takingFile(), b)
+}
+
+// change writes the state down before anybody sees it.
+func (s *Service) change(f func(t *taking)) error {
+	s.takes.Lock()
+	defer s.takes.Unlock()
+	t, _ := s.took()
+	if t == nil {
+		return machines.ErrTaking
+	}
+	f(t)
+	if err := s.write(t); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.taking = t
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Service) took() (t *taking, asks bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.taking.clone(), s.asks
+}
+
+func (s *Service) asking() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.asks
+}
+
+func (s *Service) mayOrder() error {
+	if s.asking() {
+		return machines.ErrTaking
+	}
+	return nil
+}
+
+// termFor is no term for a machine that this server must only ask. One that is outdated says nothing of what it has
+// before it is updated, and takes no other order.
+func (s *Service) termFor(id string) wire.Term {
+	s.mu.Lock()
+	t, f := s.taking, s.far[id]
+	term := s.self.term
+	waits := t != nil && t.Since != 0 && slices.Contains(t.Machines, id) && t.Compared[id] == nil
+	s.mu.Unlock()
+	if waits && f != nil {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if !f.outdated {
+			return wire.Term{}
+		}
+	}
+	return term
+}
+
+// Held says that nobody knows yet which of several is the phone or the app, or whether a machine that has not come has it.
+func (s *Service) Held(ctx context.Context, kind, id string) bool {
+	if !s.o.On(ctx) {
+		return false
+	}
+	t, asks := s.took()
+	if asks {
+		return true
+	}
+	if t == nil || t.Left {
+		return false
+	}
+	found := false
+	for _, list := range t.Compared {
+		for _, f := range list {
+			if f.Kind != kind || f.ID != id {
+				continue
+			}
+			if f.open() {
+				return true
+			}
+			found = found || f.counts()
+		}
+	}
+	if found || t.Missing[kind+":"+id] != "" || kind == kindApp && !slices.ContainsFunc(t.Apps, func(x thing) bool { return x.ID == id }) {
+		return false
+	}
+	return !s.allCame(ctx, t)
+}
+
+func (s *Service) allCame(ctx context.Context, t *taking) bool {
+	for _, id := range t.Machines {
+		if t.Compared[id] == nil && !s.gone(ctx, id) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) gone(ctx context.Context, id string) bool {
+	_, err := s.o.Store.Q.MachineGet(ctx, id)
+	return errors.Is(missing(err), machines.ErrNotFound)
+}
+
+func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
+	out := machines.MainTaking{State: "none", Machines: []machines.MainFound{}, Things: []machines.MainFinding{}}
+	t, asks := s.took()
+	if t == nil {
+		return out, nil
+	}
+	if _, err := s.up(ctx); err != nil {
+		return out, err
+	}
+	me := s.me()
+	out.State, out.Machine, out.BackupAt = "takes", me.id, t.BackupAt
+	switch {
+	case asks:
+		out.State = "asks"
+	case t.Left:
+		out.State = "left"
+	}
+	if row, err := s.o.Store.Q.MachineGet(ctx, me.id); err == nil {
+		out.Name = row.Name
+	}
+	if at := s.addresses(ctx).Panel; at != "" {
+		out.Command = "sudo popcan-address " + strings.TrimRight(at, "/")
+	}
+	if m, err := s.o.Store.Q.MachineMain(ctx); err == nil && !asks {
+		out.Heard = m.Way == "loss" && m.ToldAt != 0
+	}
+	if t.Left {
+		return out, nil
+	}
+	rows, err := s.o.Store.Q.MachineList(ctx)
+	if err != nil {
+		return out, err
+	}
+	all := true
+	for _, r := range rows {
+		if !slices.Contains(t.Machines, r.ID) {
+			continue
+		}
+		f, err := s.farOf(r)
+		if err != nil {
+			return out, err
+		}
+		x := machines.MainFound{Machine: r.ID, Name: r.Name, State: "here"}
+		_, away := s.heard(r.ID)
+		f.mu.Lock()
+		held, theirs := f.said.Facts.Held, f.said.Facts.Term
+		switch {
+		case t.Obeys[r.ID]:
+			x.State = "taken"
+		case away:
+			x.State = "away"
+		case f.outdated:
+			x.State, x.Code = "refuses", "outdated"
+		case asks && me.key.Proves(theirs) && (theirs.Machine() != me.id || t.BackupAt != 0 && theirs.Number > t.BackupAt):
+			x.State, x.Code = "refuses", "term"
+		}
+		f.mu.Unlock()
+		all = all && x.State == "taken"
+		if t.Compared[r.ID] == nil && held != nil {
+			t.Compared[r.ID] = t.compare(r.ID, *held, s.o.Phone)
+		}
+		out.Machines = append(out.Machines, x)
+	}
+	if all && out.State == "takes" {
+		out.State = "taken"
+	}
+	for _, id := range t.Machines {
+		if s.gone(ctx, id) {
+			delete(t.Compared, id)
+			continue
+		}
+		for _, f := range t.Compared[id] {
+			out.Things = append(out.Things, machines.MainFinding{Machine: id, Kind: f.Kind, ID: f.ID, Title: f.Title, Fate: f.Fate, Answer: f.Answer})
+		}
+	}
+	for _, x := range s.nowhere(ctx, t) {
+		at := x.Machine
+		if at == "" {
+			at = me.id
+		}
+		kind := t.kindOf(x)
+		out.Things = append(out.Things, machines.MainFinding{Machine: at, Kind: kind, ID: x.ID, Title: x.Title, Fate: fateMissing, Answer: t.Missing[kind+":"+x.ID]})
+	}
+	return out, nil
+}
+
+// nowhere are the things of the backup that no machine has, as far as is known. What was on the lost server is among them.
+func (s *Service) nowhere(ctx context.Context, t *taking) []thing {
+	return slices.DeleteFunc(t.things(), func(x thing) bool {
+		kind := t.kindOf(x)
+		for _, list := range t.Compared {
+			if slices.ContainsFunc(list, func(f finding) bool { return f.Kind == kind && f.ID == x.ID }) {
+				return true
+			}
+		}
+		return x.Machine != "" && t.Compared[x.Machine] == nil && !s.gone(ctx, x.Machine)
+	})
+}
+
+func (s *Service) TakeOver(ctx context.Context, off bool) (machines.MainTaking, error) {
 	if !off {
 		return machines.MainTaking{}, machines.ErrWord
 	}
-	return machines.MainTaking{}, machines.ErrNotBuilt
+	if err := s.takeTerm(ctx, false); err != nil {
+		return machines.MainTaking{}, err
+	}
+	return s.Taking(ctx)
 }
 
-func (s *Service) GoWithout(context.Context) (machines.MainTaking, error) {
-	return machines.MainTaking{}, machines.ErrNotBuilt
+// takeTerm makes this server the main one. The state is on the disk before the term, and the term before any order.
+func (s *Service) takeTerm(ctx context.Context, left bool) error {
+	if _, err := s.up(ctx); err != nil {
+		return err
+	}
+	s.takes.Lock()
+	defer s.takes.Unlock()
+	t, asks := s.took()
+	if !asks || t == nil {
+		return machines.ErrNoWay
+	}
+	me := s.me()
+	last := int64(0)
+	s.mu.Lock()
+	all := make([]*far, 0, len(s.far))
+	for _, f := range s.far {
+		all = append(all, f)
+	}
+	s.mu.Unlock()
+	for _, f := range all {
+		f.mu.Lock()
+		if theirs := f.said.Facts.Term; me.key.Proves(theirs) {
+			last = max(last, theirs.Number)
+		}
+		f.mu.Unlock()
+	}
+	now := s.o.Now()
+	t.Since, t.Left, t.Compared, t.Obeys = now.Unix(), left, map[string][]finding{}, map[string]bool{}
+	if err := s.write(t); err != nil {
+		return err
+	}
+	term := me.key.Prove(wire.NextTerm(last, now), me.id)
+	b, err := json.Marshal(term)
+	if err != nil {
+		return err
+	}
+	if err := put(s.termFile(), b); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.taking, s.self.term, s.asks = t, term, false
+	s.mu.Unlock()
+	// What a machine said before the owner's word is too old to decide by.
+	for _, f := range all {
+		f.mu.Lock()
+		f.said.CheckedAt, f.said.Facts.Held = 0, nil
+		f.mu.Unlock()
+	}
+	if err := s.noteLoss(ctx, me, t); err != nil {
+		s.o.Log.Warn("that this server took over is written down later", "error", err)
+	}
+	s.lines.fire()
+	s.Kick()
+	return nil
 }
 
-func (s *Service) AnswerFinding(context.Context, string, string, string, bool) (machines.MainTaking, error) {
-	return machines.MainTaking{}, machines.ErrNotBuilt
+// noteLoss is done again at each start until it is there.
+func (s *Service) noteLoss(ctx context.Context, me self, t *taking) error {
+	if t == nil || t.Since == 0 {
+		return nil
+	}
+	if m, err := s.o.Store.Q.MachineMain(ctx); err == nil && m.Since >= t.Since || ignoreNone(err) != nil {
+		return ignoreNone(err)
+	}
+	row, err := s.o.Store.Q.MachineGet(ctx, me.id)
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(t.Lost)
+	if err != nil {
+		return err
+	}
+	return s.o.Store.Q.MachineMainPut(ctx, db.MachineMainPutParams{
+		Way: "loss", Was: me.id, Name: row.Name, Since: t.Since, BackupAt: t.BackupAt, Addresses: string(b), TellUntil: time.Unix(t.Since, 0).Add(tellLostFor).Unix(),
+	})
+}
+
+func (s *Service) GoWithout(ctx context.Context) (machines.MainTaking, error) {
+	t, asks := s.took()
+	if t == nil || t.Left {
+		return machines.MainTaking{}, machines.ErrNoWay
+	}
+	if asks {
+		if err := s.takeTerm(ctx, true); err != nil {
+			return machines.MainTaking{}, err
+		}
+		t, _ = s.took()
+	}
+	for _, id := range t.Machines {
+		if t.Obeys[id] {
+			continue
+		}
+		if err := s.takeOut(ctx, id); err != nil && !errors.Is(err, machines.ErrNotFound) {
+			return machines.MainTaking{}, err
+		}
+	}
+	if err := s.change(func(t *taking) { t.Left = true }); err != nil {
+		return machines.MainTaking{}, err
+	}
+	s.settled()
+	return s.Taking(ctx)
+}
+
+// settled lets the parts go on that were held.
+func (s *Service) settled() {
+	if s.o.Settled != nil {
+		s.o.Settled()
+	}
+	s.lines.fire()
+}
+
+// admit compares what a machine has with the backup, once, and answers whether the machine may be ordered now.
+func (s *Service) admit(ctx context.Context, f *far) bool {
+	t, asks := s.took()
+	if asks {
+		return false
+	}
+	if t == nil || t.Left || !slices.Contains(t.Machines, f.id) || t.Compared[f.id] != nil && t.Obeys[f.id] {
+		return true
+	}
+	f.mu.Lock()
+	held, theirs := f.said.Facts.Held, f.said.Facts.Term
+	outdated := f.outdated
+	f.said.CheckedAt = 0
+	f.mu.Unlock()
+	if outdated {
+		return true
+	}
+	if t.Compared[f.id] != nil {
+		if theirs == s.me().term {
+			if err := s.change(func(t *taking) { t.Obeys[f.id] = true }); err != nil {
+				s.o.Log.Warn("that a machine follows this server is not written down yet", "machine", f.id, "error", err)
+			}
+		}
+		return true
+	}
+	if held == nil {
+		return false
+	}
+	list := t.compare(f.id, *held, s.o.Phone)
+	if err := s.keepKnown(ctx, list); err != nil {
+		s.o.Log.Warn("what a machine has is compared later", "machine", f.id, "error", err)
+		return false
+	}
+	if err := s.change(func(t *taking) { t.Compared[f.id] = list }); err != nil {
+		s.o.Log.Warn("what a machine has is compared later", "machine", f.id, "error", err)
+		return false
+	}
+	s.settled()
+	return true
+}
+
+// keepKnown makes the rows say of what runs that it shall run. After a restore they say that nothing does, and the first
+// orders would turn it off.
+func (s *Service) keepKnown(ctx context.Context, list []finding) error {
+	apps := false
+	for _, f := range list {
+		apps = apps || f.Kind == kindApp
+		if f.Fate != fateKnown || !f.Runs {
+			continue
+		}
+		var err error
+		if f.Kind == kindPhone {
+			err = s.o.Store.Q.SetDeviceState(ctx, db.SetDeviceStateParams{State: string(devices.Running), UpdatedAt: s.o.Now().Unix(), ID: f.ID})
+		} else {
+			_, err = s.o.Store.Q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: 1, ID: f.ID})
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if apps && !s.o.AppsOn(ctx) && s.o.AppsTurnOn != nil {
+		return s.o.AppsTurnOn(ctx)
+	}
+	return nil
+}
+
+func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, take bool) (machines.MainTaking, error) {
+	t, asks := s.took()
+	if t == nil || asks || t.Left {
+		return machines.MainTaking{}, machines.ErrTaking
+	}
+	s.answers.Lock()
+	defer s.answers.Unlock()
+	answer := answerLeave
+	if take {
+		answer = answerTake
+	}
+	i := slices.IndexFunc(t.Compared[machine], func(f finding) bool { return f.Kind == kind && f.ID == id })
+	if i < 0 {
+		return s.answerMissing(ctx, t, kind, id, answer)
+	}
+	f := t.Compared[machine][i]
+	if f.Answer == answer {
+		return s.Taking(ctx)
+	}
+	if f.Fate == fateKnown || f.Answer == answerTake {
+		return machines.MainTaking{}, machines.ErrNoWay
+	}
+	var err error
+	if kind == kindPhone {
+		err = s.answerPhone(ctx, t, machine, f, take)
+	} else {
+		err = s.answerApp(ctx, t, machine, f, take)
+	}
+	if err != nil {
+		return machines.MainTaking{}, err
+	}
+	err = s.change(func(t *taking) {
+		// The one that is taken is the only one from now on.
+		for m, list := range t.Compared {
+			for i := range list {
+				if x := &list[i]; take && m != machine && x.Kind == kind && x.ID == id && x.Answer == answerTake {
+					x.Answer = answerLeave
+				}
+			}
+		}
+		t.Compared[machine][i].Answer = answer
+	})
+	if err != nil {
+		return machines.MainTaking{}, err
+	}
+	s.settled()
+	return s.Taking(ctx)
+}
+
+func (s *Service) answerMissing(ctx context.Context, t *taking, kind, id, answer string) (machines.MainTaking, error) {
+	if !slices.ContainsFunc(s.nowhere(ctx, t), func(x thing) bool { return x.ID == id && t.kindOf(x) == kind }) {
+		return machines.MainTaking{}, machines.ErrNotFound
+	}
+	was := t.Missing[kind+":"+id]
+	if err := s.change(func(t *taking) { t.Missing[kind+":"+id] = answer }); err != nil {
+		return machines.MainTaking{}, err
+	}
+	if s.o.Missing != nil {
+		if err := s.o.Missing(ctx, kind, id, answer == answerTake); err != nil {
+			return machines.MainTaking{}, errors.Join(err, s.change(func(t *taking) { t.Missing[kind+":"+id] = was }))
+		}
+	}
+	s.settled()
+	return s.Taking(ctx)
+}
+
+// sayNewer is done when the lost server proves that it heard. Anybody could answer at an old address.
+func sayNewer(ctx context.Context, client *http.Client, key wire.PrivateKey, to string, n wire.Newer) error {
+	b, err := json.Marshal(n)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, to+wire.NewerPath, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = res.Body.Close() }()
+	var h wire.HeardNewer
+	if res.StatusCode != http.StatusOK || wire.Decode(res.Body, wire.MaxMessage, &h) != nil || !key.WasHeard(n, h) {
+		return wire.ErrMessage
+	}
+	return nil
+}
+
+// mayLeave says that nothing on a machine still waits for the owner's answer.
+func (s *Service) mayLeave(id string) error {
+	t, asks := s.took()
+	if t == nil || t.Left && !asks || !slices.Contains(t.Machines, id) {
+		return nil
+	}
+	if asks || t.Compared[id] == nil {
+		return machines.ErrTaking
+	}
+	if slices.ContainsFunc(t.Compared[id], finding.open) {
+		return machines.ErrUsed
+	}
+	return nil
+}
+
+// undecided says that a phone on the machine may be the one, so that nobody turns it off as an old one.
+func (s *Service) undecided(id string) bool {
+	t, asks := s.took()
+	if t == nil || t.Left || !slices.Contains(t.Machines, id) {
+		return asks
+	}
+	return asks || t.Compared[id] == nil || slices.ContainsFunc(t.Compared[id], func(f finding) bool { return f.Kind == kindPhone && f.open() })
+}
+
+// leftAt are the things the owner left on a machine. They go with it.
+func (s *Service) leftAt(id string) []machines.Use {
+	out := []machines.Use{}
+	if t, _ := s.took(); t != nil {
+		for _, f := range t.Compared[id] {
+			if f.Kind == kindApp && f.Answer == answerLeave && f.Fate != fateNewer {
+				out = append(out, machines.Use{Kind: machines.UseKept, ID: f.ID})
+			}
+		}
+	}
+	return out
+}
+
+// highest is above every number a machine has for this thing, so that the next one is new everywhere.
+func (t *taking) highest(kind, id string) int64 {
+	n := int64(0)
+	for _, list := range t.Compared {
+		for _, f := range list {
+			if f.Kind == kind && f.ID == id {
+				n = max(n, f.Placement)
+			}
+		}
+	}
+	return n
+}
+
+// forgetSide keeps an older phone or app from being deleted by itself: the owner has just decided about it.
+func (s *Service) forgetSide(ctx context.Context, q *db.Queries, name, machine string) error {
+	ways, err := q.WaysBackOf(ctx, name)
+	for _, w := range ways {
+		if w.Machine == machine && err == nil {
+			_, err = q.WayBackDelete(ctx, w.Job)
+		}
+	}
+	return err
+}
+
+func (s *Service) answerPhone(ctx context.Context, t *taking, machine string, f finding, take bool) error {
+	// On its own machine the old one is gone, so what is there is the phone, on or off.
+	here := take || f.Fate == fateNewer
+	if here && f.Is == "" {
+		return machines.ErrNotBuilt
+	}
+	if !take {
+		if err := s.offAt(ctx, machine, f.Placement); err != nil {
+			return err
+		}
+	}
+	err := s.o.Store.Tx(ctx, func(q *db.Queries) error {
+		if err := s.forgetSide(ctx, q, phoneThing, machine); err != nil {
+			return err
+		}
+		d, err := q.GetDevice(ctx, s.o.Phone)
+		if err != nil {
+			return err
+		}
+		at := db.PhoneKeepParams{Machine: d.Machine, Placement: d.Placement, Last: t.highest(kindPhone, f.ID), ID: s.o.Phone}
+		if !here {
+			return q.PhoneKeep(ctx, at)
+		}
+		at.Machine, at.Placement = machine, f.Placement
+		state := devices.Stopped
+		if take && f.Runs {
+			state = devices.Running
+		}
+		return errors.Join(q.PhoneKeep(ctx, at),
+			q.SetDeviceData(ctx, db.SetDeviceDataParams{DataID: f.Is, ID: s.o.Phone}),
+			q.SetDeviceState(ctx, db.SetDeviceStateParams{State: string(state), UpdatedAt: s.o.Now().Unix(), ID: s.o.Phone}))
+	})
+	if err == nil {
+		err = s.o.Store.Flush()
+	}
+	if err != nil {
+		return err
+	}
+	return s.readPlace(ctx)
+}
+
+func (s *Service) offAt(ctx context.Context, machine string, placement int64) error {
+	p, free, err := s.PhoneAt(ctx, machine, placement)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = free() }()
+	if err := p.Stop(ctx, s.o.Phone); err != nil && !errors.Is(err, devices.ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
+func (s *Service) answerApp(ctx context.Context, t *taking, machine string, f finding, take bool) error {
+	a := Adoption{Machine: machine, App: f.ID, Placement: f.Placement, Runs: f.Runs}
+	if take || f.Fate == fateNewer {
+		if s.o.Adopt == nil {
+			return machines.ErrNotBuilt
+		}
+		if take {
+			apps, err := s.apps(ctx, machine)
+			if err != nil {
+				return err
+			}
+			p, err := apps.Plan(ctx, f.ID)
+			if err != nil {
+				return appsWord(err)
+			}
+			if hash, err := spec.Hash(p); err != nil || hash != f.Is {
+				return machines.ErrState
+			}
+			a.Plan = &p
+		}
+		if err := s.o.Adopt(ctx, a); err != nil {
+			return err
+		}
+	} else {
+		apps, err := s.apps(ctx, machine)
+		if err != nil {
+			return err
+		}
+		if err := apps.Stop(ctx, f.ID, f.Placement); err != nil && !errors.Is(err, run.ErrNotFound) {
+			return appsWord(err)
+		}
+	}
+	return s.o.Store.Tx(ctx, func(q *db.Queries) error {
+		return errors.Join(s.forgetSide(ctx, q, appThing+f.ID, machine),
+			q.ServerAppPlacementRaise(ctx, db.ServerAppPlacementRaiseParams{App: f.ID, Placement: t.highest(kindApp, f.ID)}))
+	})
+}
+
+func appsWord(err error) error {
+	switch {
+	case errors.Is(err, run.ErrUnavailable):
+		return wire.ErrAway
+	case errors.Is(err, errors.ErrUnsupported):
+		return wire.ErrProtocol
+	case errors.Is(err, run.ErrNotFound), errors.Is(err, run.ErrState), errors.Is(err, run.ErrPlacement):
+		return machines.ErrState
+	}
+	return err
+}
+
+// askAgain is for a server whose term was too low: a machine that never obeyed it follows another main server. The
+// owner has to say again that this one is off.
+func (s *Service) askAgain(id string) bool {
+	s.takes.Lock()
+	defer s.takes.Unlock()
+	t, asks := s.took()
+	if t == nil || asks || t.Left || !slices.Contains(t.Machines, id) || t.Obeys[id] {
+		return false
+	}
+	if err := os.Remove(s.termFile()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		s.o.Log.Warn("the term of this server stays", "error", err)
+		return false
+	}
+	s.mu.Lock()
+	s.asks, s.self.term = true, wire.Term{}
+	s.mu.Unlock()
+	return true
+}
+
+// giveUp ends what this server does as the main one. The role is on the disk first, so that it stays so after a power cut.
+func (s *Service) giveUp(t wire.Term, panel string) error {
+	s.places.Lock()
+	defer s.places.Unlock()
+	if s.newer.Load() {
+		return nil
+	}
+	if err := role.Change(s.o.Dir, role.Role{State: role.Replaced, Term: t, To: t.Machine(), Panel: panel}, false, s.o.Now()); err != nil {
+		return err
+	}
+	s.newer.Store(true)
+	s.o.Log.Warn("another server is the main one of this Popcan now", "machine", t.Machine())
+	s.works.Go(func() {
+		s.o.Tell(s.ctx, "Another server took over", "Your servers follow another copy of this Popcan now. This one turns off its phone and its apps and takes no part any more. Its data stays.")
+		if s.o.Replaced != nil {
+			s.o.Replaced(s.ctx)
+		}
+	})
+	return nil
 }
 
 // ServeNewer is at wire.NewerPath. It hears a wire.Newer.
-func (s *Service) ServeNewer(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
+func (s *Service) ServeNewer(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var n wire.Newer
+	if r.Method != http.MethodPost || !s.o.On(ctx) || s.asking() || wire.Decode(r.Body, wire.MaxMessage, &n) != nil {
+		http.NotFound(w, r)
+		return
+	}
+	me, err := s.loaded(ctx)
+	if err != nil || me.term == (wire.Term{}) || !me.key.ProvesNewer(n, me.term.Number) {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.giveUp(n.Term, n.Panel); err != nil {
+		s.o.Log.Error("this server heard of a newer one and could not write it down", "error", err)
+		http.Error(w, "", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(me.key.HearNewer(n))
+}
+
+// loaded is this machine with its key also before the tunnel is open.
+func (s *Service) loaded(ctx context.Context) (self, error) {
+	if me := s.me(); !me.key.IsZero() {
+		return me, nil
+	}
+	s.raise.Lock()
+	defer s.raise.Unlock()
+	return s.load(ctx)
+}
+
+// tellLost looks for the lost server at its old addresses, to tell it that it is not the main one any more.
+func (s *Service) tellLost(ctx context.Context) {
+	now := s.o.Now()
+	if s.o.HTTP == nil || now.Sub(s.lostTold) < tellLostEvery || s.asking() || s.newer.Load() {
+		return
+	}
+	s.lostTold = now
+	m, err := s.o.Store.Q.MachineMain(ctx)
+	if err != nil || m.Way != "loss" || m.ToldAt != 0 || m.TellUntil <= now.Unix() {
+		return
+	}
+	var at wire.Addresses
+	own := strings.TrimRight(s.addresses(ctx).Panel, "/")
+	if json.Unmarshal([]byte(m.Addresses), &at) != nil {
+		return
+	}
+	to := strings.TrimRight(at.Panel, "/")
+	if to == "" || to == own {
+		return
+	}
+	me := s.me()
+	n := me.key.SayNewer(me.term, own)
+	s.works.Go(func() {
+		ctx, stop := context.WithTimeout(ctx, tellLostWait)
+		defer stop()
+		if err := sayNewer(ctx, s.o.HTTP, me.key, to, n); err != nil {
+			s.o.Log.Debug("the lost server was not told", "error", err)
+			return
+		}
+		if n, err := s.o.Store.Q.MachineMainTold(ctx, s.o.Now().Unix()); err == nil && n > 0 {
+			s.o.Tell(ctx, "The lost server came back", "It heard that this server is the main one now, and turned itself off.")
+		}
+	})
+}
