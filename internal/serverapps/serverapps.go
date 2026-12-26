@@ -154,7 +154,7 @@ type ServerJob struct {
 	By       string `json:"by" doc:"owner, token:<id>, or popcan for an update the owner lets happen by itself"`
 	Started  int64  `json:"started"`
 	Ended    int64  `json:"ended"`
-	// Bytes and Total are of the images that are fetched now, or of the data that is copied.
+	// Bytes and Total are of the images that are fetched now, or of the data that is copied. They stay when the job ended.
 	Bytes int64 `json:"bytes"`
 	Total int64 `json:"total"`
 	// From and To are there for a move, To alone for a reclaim.

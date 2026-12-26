@@ -566,6 +566,9 @@ func (m *Manager) job(j db.ServerJob) ServerJob {
 		m.mu.Unlock()
 		out.Bytes, out.Total = f.Bytes, f.Total
 	}
+	if out.Status != JobRunning {
+		out.Bytes, out.Total = d.Bytes, d.Total
+	}
 	if d.Move != nil {
 		out.From, out.To = &d.Move.From.Machine, &d.Move.To.Machine
 	}

@@ -84,6 +84,9 @@ func TestAnUpdateAndItsWayBack(t *testing.T) {
 	}
 	job := r.ended(r.update().ID)
 	r.sound()
+	if job.Bytes == 0 || job.Total == 0 {
+		t.Fatalf("what was copied is forgotten: %+v", job)
+	}
 	if job.Kind != serverapps.Update || job.Status != serverapps.JobDone || r.row().Plan != v.Plan.Hash || r.box.Text(app) != "migrated" {
 		t.Fatalf("%+v %q", job, r.box.Text(app))
 	}

@@ -109,7 +109,7 @@ func (f *Fake) Save(ctx context.Context, app string, placement int64, _ run.Vaul
 	return run.Saved{Snapshot: id, Files: 1, Size: int64(len(text))}, nil
 }
 
-func (f *Fake) Bring(ctx context.Context, app string, placement int64, job string, v run.Vault, _ func(devices.Fetched)) error {
+func (f *Fake) Bring(ctx context.Context, app string, placement int64, job string, v run.Vault, said func(devices.Fetched)) error {
 	if err := f.known(ctx, app, placement); err != nil {
 		return err
 	}
@@ -126,6 +126,9 @@ func (f *Fake) Bring(ctx context.Context, app string, placement int64, job strin
 		return run.ErrState
 	}
 	f.folders.beside[app+" "+job] = text
+	if said != nil {
+		said(devices.Fetched{Bytes: int64(len(text)), Total: int64(len(text))})
+	}
 	return nil
 }
 

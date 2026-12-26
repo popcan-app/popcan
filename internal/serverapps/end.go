@@ -234,6 +234,7 @@ func (w *work) old(ctx context.Context) error {
 
 func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcome) error {
 	w.d.Waits = ""
+	w.count()
 	title := w.app
 	err := w.m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		j, err := q.ServerJobGet(ctx, w.id)

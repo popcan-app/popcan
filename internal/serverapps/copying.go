@@ -304,6 +304,7 @@ func (w *work) restore(ctx context.Context) error {
 		if err != nil {
 			return copyErr(ctx, err)
 		}
+		w.count()
 	case StepStop:
 		return w.stop(ctx)
 	case StepCopy:

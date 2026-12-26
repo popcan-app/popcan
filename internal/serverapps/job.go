@@ -72,6 +72,9 @@ type jobData struct {
 	Copy   *copyData   `json:"copy,omitempty"`
 	Update *updateData `json:"update,omitempty"`
 	Move   *moveData   `json:"move,omitempty"`
+	// Bytes and Total are what went over last, for a job that ended.
+	Bytes int64 `json:"bytes,omitempty"`
+	Total int64 `json:"total,omitempty"`
 }
 
 func (d jobData) encode() string {
@@ -245,6 +248,23 @@ func (w *work) run(ctx context.Context) error {
 		}
 	}
 	return w.undo(ctx)
+}
+
+// count writes down how far the last download or copy came.
+func (w *work) count() {
+	if v := w.d.Move; v != nil && v.Moved > 0 {
+		w.d.Bytes, w.d.Total = v.Moved, max(v.Moved, v.All)
+		return
+	}
+	if w.kind == Restore && w.d.Bytes > 0 {
+		// The copy it makes of the data of now comes later and is not what was asked for.
+		return
+	}
+	w.m.mu.Lock()
+	defer w.m.mu.Unlock()
+	if f, ok := w.m.fetched[w.id]; ok {
+		w.d.Bytes, w.d.Total = f.Bytes, f.Total
+	}
 }
 
 func (w *work) save(ctx context.Context) error {

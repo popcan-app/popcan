@@ -63,7 +63,7 @@ func TestARestoreBringsTheDataAndItsVersionBack(t *testing.T) {
 	r := started(t)
 	restores(r)
 	then := byHand(r.copies()).Plan
-	if j := r.ended(r.restore(true).ID); j.Status != serverapps.JobDone || j.Code != "" {
+	if j := r.ended(r.restore(true).ID); j.Status != serverapps.JobDone || j.Code != "" || j.Bytes != 4 || j.Total != 4 {
 		t.Fatalf("%+v", j)
 	}
 	r.sound()

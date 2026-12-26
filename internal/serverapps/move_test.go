@@ -186,6 +186,9 @@ func TestAnAppMovesAndGoesBack(t *testing.T) {
 	was := r.row()
 	j := r.ended(moveTo(attic)(r).ID)
 	r.settled(attic)
+	if j.Bytes == 0 || j.Total < j.Bytes {
+		t.Fatalf("what went over is forgotten: %+v", j)
+	}
 	if j.Status != serverapps.JobDone || far.Text(app) != "one" || !r.box.Data(app) || r.row().Placement != was.Placement+1 {
 		t.Fatalf("%+v %+v", j, r.row())
 	}
