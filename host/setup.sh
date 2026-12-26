@@ -74,6 +74,7 @@ install_packages() {
 # install_files brings Popcan's files up to date and keeps the owner's settings.
 install_files() {
 	cp -R "$here/root/." "$1/"
+	rm -f "$1/etc/periodic/daily/popcan-clean"
 	[ -e "$1/etc/conf.d/popcan" ] || cp "$here/${2:-popcan}.conf" "$1/etc/conf.d/popcan"
 }
 

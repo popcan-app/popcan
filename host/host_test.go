@@ -1,6 +1,7 @@
 package host
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -459,10 +460,18 @@ func TestAnUpdateOfTheSystemKeepsTheSettings(t *testing.T) {
 	}
 	const owners = "LISTEN=127.0.0.1:8080\nAPP_LINK=off\n"
 	write(t, conf, owners, 0o644)
+	daily, other := filepath.Join(dir, "etc/periodic/daily/popcan-clean"), filepath.Join(dir, "etc/periodic/daily/logrotate")
+	write(t, daily, "#!/bin/sh\n", 0o755)
+	write(t, other, "#!/bin/sh\n", 0o755)
 	if out, err := setup(t, "here='"+here+"' install_files", dir); err != nil || read(t, conf) != owners {
 		t.Errorf("an update: %v %s %s", err, out, read(t, conf))
 	}
 	read(t, filepath.Join(dir, "usr/local/sbin/popcan-uninstall"))
+	read(t, filepath.Join(dir, "etc/periodic/hourly/popcan-clean"))
+	read(t, other)
+	if _, err := os.Stat(daily); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the server is cleaned twice", err)
+	}
 }
 
 func TestMemory(t *testing.T) {
