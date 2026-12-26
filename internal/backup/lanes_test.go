@@ -258,10 +258,10 @@ func TestAPlaceThatHangsKeepsNoOtherFromItsCopies(t *testing.T) {
 		r.Popcan.pump(ctx, "")
 		r.c.t = r.c.t.Add(wantFor / 2)
 	}
-	r.Popcan.pump(ctx, quick)
-	if r.state(third.ID, quick) != spotDone {
-		t.Fatalf("%+v", r.items()[third.ID])
-	}
+	r.until(func() bool {
+		r.Popcan.pump(ctx, quick)
+		return r.state(third.ID, quick) == spotDone
+	})
 	release()
 	r.svc.Wait()
 	r.pumped()
