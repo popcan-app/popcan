@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/backup/export"
@@ -497,6 +499,10 @@ func TestAPhoneThatCannotBeReadMovesWithTheBackupTheOwnerWants(t *testing.T) {
 	}
 	if _, err := r.StartPhone(t.Context()); !errors.Is(err, fleet.ErrHalf) {
 		t.Fatal(err)
+	}
+	var said huma.StatusError
+	if _, err := r.StartPhone(t.Context()); !errors.As(apiErr(err), &said) || said.GetStatus() != 409 {
+		t.Fatalf("the API answered %v", said)
 	}
 	r.SetPhone(nil)
 	if id, err := r.newest(t.Context(), ThingPhone); err != nil || id != phone.ID {

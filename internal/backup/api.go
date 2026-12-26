@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/fleet"
 )
 
 const tag = "Backups"
@@ -26,6 +27,8 @@ func apiErr(err error) error {
 		return huma.Error409Conflict("the backup is pinned")
 	case errors.Is(err, engine.ErrNotFound), errors.Is(err, ErrKeyFile), errors.Is(err, engine.ErrCannotRun):
 		return ownErr(err)
+	case errors.Is(err, fleet.ErrHalf):
+		return huma.Error409Conflict("the phone's data is not whole; restore a backup of the phone first")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid request")
 	}
