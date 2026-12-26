@@ -19,14 +19,14 @@ type machineRows struct {
 	On string `json:"on"`
 }
 
-// machineRowsOf is nil where there never was another server.
+// machineRowsOf is nil where there never was another server, also when the switch already made a key: nobody knows that one.
 func machineRowsOf(ctx context.Context, q *db.Queries) *machineRows {
 	self, err := q.MachineSelf(ctx)
 	if err != nil {
 		return nil
 	}
 	rows, err := q.MachineRows(ctx)
-	if err != nil {
+	if err != nil || len(rows) < 2 {
 		return nil
 	}
 	on, err := q.GetSetting(ctx, machines.Setting)

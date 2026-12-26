@@ -297,3 +297,74 @@ func TestARestoreLeavesTheServersAndThePlaceOfThePhone(t *testing.T) {
 		t.Fatalf("%+v %v", d, err)
 	}
 }
+
+func TestARestoreTakesTheServersOfTheBackupWhereNoneJoined(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	svc, st, data, _ := setup(t)
+	own := popcanOf(t, svc)
+	exec := func(queries ...string) {
+		t.Helper()
+		for _, q := range queries {
+			if _, err := st.DB.ExecContext(ctx, q); err != nil {
+				t.Fatal(q, err)
+			}
+		}
+	}
+	exec("INSERT INTO machines (id, name, public_key, address, joined_at) VALUES ('m_old', 'Home', 'k1', '10.77.0.1', 1), ('m_far', 'Attic', 'k2', '10.77.0.2', 2)",
+		"INSERT INTO machine_self (id, machine, key_secret) VALUES (1, 'm_old', 's1')")
+	it, err := own.CreateNow(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := own.back(ctx, it.ID); err != nil {
+		t.Fatal(err)
+	}
+	exec("DELETE FROM machine_self", "DELETE FROM machines",
+		"INSERT INTO machines (id, name, public_key, address, joined_at) VALUES ('m_new', 'New', 'k3', '10.77.0.1', 3)",
+		"INSERT INTO machine_self (id, machine, key_secret) VALUES (1, 'm_new', 's3')")
+	if _, err := ApplyPending(data); err != nil {
+		t.Fatal(err)
+	}
+	now := reopen(t, data)
+	rows, err := now.Q.MachineList(ctx)
+	if err != nil || len(rows) != 2 || rows[1].ID != "m_far" {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	if self, err := now.Q.MachineSelf(ctx); err != nil || self.Machine != "m_old" {
+		t.Fatalf("%+v %v", self, err)
+	}
+}
+
+func TestARestoreBringsBackNoPhoneThatWasDeleted(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	svc, st, data, _ := setup(t)
+	own := popcanOf(t, svc)
+	exec := func(queries ...string) {
+		t.Helper()
+		for _, q := range queries {
+			if _, err := st.DB.ExecContext(ctx, q); err != nil {
+				t.Fatal(q, err)
+			}
+		}
+	}
+	wantPhone(t, st, "running")
+	exec("INSERT INTO machines (id, name, public_key, address, joined_at) VALUES ('m_main', 'Home', 'k1', '10.77.0.1', 1), ('m_far', 'Attic', 'k2', '10.77.0.2', 2)",
+		"INSERT INTO machine_self (id, machine, key_secret) VALUES (1, 'm_main', 's1')",
+		"UPDATE devices SET data_id = 'gone', peer_uid = 10100")
+	it, err := own.CreateNow(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := own.back(ctx, it.ID); err != nil {
+		t.Fatal(err)
+	}
+	exec("UPDATE devices SET state = 'stopped', data_id = '', peer_uid = NULL")
+	if _, err := ApplyPending(data); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := reopen(t, data).Q.GetDevice(ctx, fleet.PhoneID); err != nil || d.DataID != "" || d.PeerUid.Valid || d.State != "stopped" {
+		t.Fatalf("%+v %v", d, err)
+	}
+}

@@ -132,7 +132,7 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 		if err := q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{Maintenance: p.Maintenance, ID: fleet.PhoneID}); err != nil {
 			return err
 		}
-		if p.PeerUid.Valid || p.Machine != "" {
+		if p.PeerUid.Valid || k.Machines != nil && p.SidecarToken != "" {
 			if err := keepContainer(ctx, q, p, k.CA); err != nil {
 				return err
 			}
