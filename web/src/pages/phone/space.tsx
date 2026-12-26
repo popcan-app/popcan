@@ -206,7 +206,7 @@ export function SpacePage({ device, overview, live, reload }: PhoneProps) {
     <>
       <PhoneHead title={t("apps.phone.space.title")} above={toBackups} />
       <Column>
-        {live && <ReadBefore what="storage" />}
+        <ReadBefore what="storage" />
         {usage.loading && !usage.data ? (
           <Skeleton className="h-24 w-full rounded-xl" />
         ) : (
