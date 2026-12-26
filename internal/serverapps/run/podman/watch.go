@@ -37,7 +37,9 @@ const (
 	sizeEvery = time.Hour
 	sizeSoon  = 2 * time.Minute
 	pause     = 30 * time.Second
-	knockTime = 10 * time.Second
+	// sweepEvery is how often empty volumes are looked for while the locks are short.
+	sweepEvery = time.Hour
+	knockTime  = 10 * time.Second
 	// turnTime is how long the next app waits for one that was started, turnMost how long for one that does not start.
 	turnTime = 20 * time.Second
 	turnMost = 2 * time.Minute
@@ -856,9 +858,10 @@ func innerHost(outer string, port int, strangers bool, visit func(host string) i
 func (r *Runtime) watchDisks(ctx context.Context) {
 	t := time.NewTicker(diskEvery)
 	defer t.Stop()
-	var size time.Time
+	var size, swept time.Time
 	for {
 		if r.ready() == nil {
+			swept = r.watchLocks(ctx, swept)
 			if now := time.Now(); now.Sub(size) >= sizeEvery || now.Sub(size) >= sizeSoon && r.unmeasured() {
 				size = now
 				r.measure(ctx)

@@ -146,6 +146,7 @@ type container struct {
 	Mounts     []mount           `json:"mounts,omitempty"`
 	Images     []imageMount      `json:"image_volumes,omitempty"`
 	Volumes    []volume          `json:"volumes,omitempty"`
+	Declared   string            `json:"image_volume_mode,omitempty"`
 	Secrets    []secretMount     `json:"secrets,omitempty"`
 	Limits     limits            `json:"resource_limits"`
 	Shm        int64             `json:"shm_size,omitempty"`
@@ -169,7 +170,7 @@ func bind(from, to string, readOnly bool) mount {
 func box(name, image, role string, memory int64) container {
 	return container{
 		Name: name, Image: image, Entrypoint: []string{program}, User: "0:0", Labels: map[string]string{labelRole: role},
-		ReadOnly: true, Locked: true, CapDrop: []string{"ALL"}, Restart: "no", Grace: 2,
+		ReadOnly: true, Locked: true, CapDrop: []string{"ALL"}, Restart: "no", Grace: 2, Declared: "ignore",
 		Limits: limits{Memory: memoryLimit{memory, memory}, Pids: pidsLimit{64}}, Log: logConfig{"k8s-file", 1 << 20},
 	}
 }
@@ -403,8 +404,12 @@ func (r *Runtime) act(ctx context.Context, name, call string, q url.Values) erro
 	return r.mapErr(call+" "+name, err)
 }
 
-func (r *Runtime) drop(ctx context.Context, name string) error {
-	err := r.e.Do(ctx, http.MethodDelete, "/libpod/containers/"+url.PathEscape(name), url.Values{"force": {"true"}, "v": {"true"}, "timeout": {"2"}, "ignore": {"true"}}, nil, nil)
+// drop removes a container of ours with the nameless volumes it has. That of an app goes with sweep, which keeps its data.
+func (r *Runtime) drop(ctx context.Context, name string) error { return r.dropWith(ctx, name, true) }
+
+func (r *Runtime) dropWith(ctx context.Context, name string, volumes bool) error {
+	q := url.Values{"force": {"true"}, "volumes": {strconv.FormatBool(volumes)}, "timeout": {"2"}, "ignore": {"true"}}
+	err := r.e.Do(ctx, http.MethodDelete, "/libpod/containers/"+url.PathEscape(name), q, nil, nil)
 	if errors.Is(err, engine.ErrMissing) {
 		return nil
 	}
@@ -542,7 +547,11 @@ func (r *Runtime) putSecret(ctx context.Context, name, app, m, value string) err
 func (r *Runtime) sweep(ctx context.Context, app string, there map[string]found, keep ...string) error {
 	for name, c := range there {
 		if c.Labels[labelApp] == app && !slices.Contains(keep, c.Labels[labelMark]) {
-			if err := r.drop(ctx, name); err != nil {
+			gone := r.drop
+			if c.Labels[labelRole] == roleService {
+				gone = func(ctx context.Context, name string) error { return r.dropService(ctx, app, name) }
+			}
+			if err := gone(ctx, name); err != nil {
 				return err
 			}
 		}

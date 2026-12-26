@@ -43,9 +43,12 @@ func (a *App) wireServerSide(ctx context.Context) {
 	s := &a.serverSide
 	if s.ground == nil {
 		s.engine = newAppsEngine(a)
-		a.Settings.Subscribe(func(key, _ string) {
-			if key == calls.KeyPublic {
+		a.Settings.Subscribe(func(key, value string) {
+			switch {
+			case key == calls.KeyPublic:
 				s.engine.addressed(context.WithoutCancel(ctx))
+			case key == serverapps.Setting && value == "true":
+				s.engine.coming()
 			}
 		})
 		s.ground = &serverAppGround{

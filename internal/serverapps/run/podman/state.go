@@ -40,6 +40,8 @@ type record struct {
 	Host    string `json:"host,omitempty"`
 	// Memory is the room the app has, for when its plan cannot be read.
 	Memory int64 `json:"memory,omitempty"`
+	// Volumes names, with a space between, the nameless volumes with data that containers of the app left behind.
+	Volumes string `json:"volumes,omitempty"`
 }
 
 func (x record) done(service string) bool {

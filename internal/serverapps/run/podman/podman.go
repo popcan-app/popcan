@@ -57,6 +57,9 @@ const (
 	DiskFull Code = "disk-full"
 	// NoRoom: the app did not come back with the machine, because the limits of all are more than there is.
 	NoRoom Code = "no-room"
+	// LocksLow: the engine has room for few more containers and volumes. App is the one that keeps most of the nameless
+	// volumes, if any does.
+	LocksLow Code = "locks-low"
 )
 
 type Event struct {
@@ -108,6 +111,8 @@ type Runtime struct {
 	// empty is true while not even a start is allowed.
 	empty bool
 	free  int64
+	// tight is true while few locks are free.
+	tight bool
 	sizes map[string]int64
 	// beside is what else a move of an app takes along.
 	beside map[string]besideSize
@@ -492,7 +497,7 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	m := mark(r.kept.Salt, hash, s)
 	if err := r.put(name, func(x *record) {
 		if x.Removed {
-			*x = record{}
+			*x = record{Volumes: x.Volumes}
 		}
 		x.Placement = s.Placement
 	}); err != nil {
@@ -840,11 +845,20 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 		if _, err := r.folders(ctx, folders.Job{Remove: name}, nil, 0); err != nil {
 			return folderErr(err)
 		}
+		if err := r.dropVolumes(ctx, strings.Fields(r.record(name).Volumes)); err != nil {
+			return err
+		}
 	}
 	if x.Before && data {
 		err = r.forget(name)
 	} else {
-		err = r.put(name, func(x *record) { *x = record{Placement: placement, Removed: true, Empty: data, Before: x.Before} })
+		err = r.put(name, func(x *record) {
+			left := x.Volumes
+			if data {
+				left = ""
+			}
+			*x = record{Placement: placement, Removed: true, Empty: data, Before: x.Before, Volumes: left}
+		})
 	}
 	if err != nil {
 		return err

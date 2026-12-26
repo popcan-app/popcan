@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/calls"
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/engine"
@@ -21,6 +22,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/run/podman"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 // appsEngine is the engine for server apps on this machine. Until the part is on for the first time there is none.
@@ -41,6 +43,8 @@ type appsEngine struct {
 	way *copies.Local
 	// erasing is true from a reset until nothing of the apps is left.
 	erasing bool
+	// comes is until when an engine that was just asked for is waited for.
+	comes time.Time
 }
 
 type appsEraser interface {
@@ -54,6 +58,9 @@ const (
 	againEvery = 10 * time.Second
 	// goneWithin is how long root may take to end an engine that is restarted.
 	goneWithin = 2 * time.Minute
+	// comesWithin is how long the engine may take to come after the part was turned on, or with the server.
+	comesWithin = time.Minute
+	comesLook   = 250 * time.Millisecond
 )
 
 func newAppsEngine(a *App) *appsEngine {
@@ -148,10 +155,39 @@ func (e *appsEngine) Apps(ctx context.Context, machine string) (run.Runtime, err
 	if machine != "" {
 		return e.a.farApps(ctx, machine)
 	}
+	if api.RequestFrom(ctx).Host == "" {
+		e.await(ctx)
+	}
 	if rt := e.runtime(); rt != nil {
 		return rt, nil
 	}
 	return nil, serverapps.ErrUnavailable
+}
+
+func (e *appsEngine) coming() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.comes = time.Now().Add(comesWithin)
+}
+
+// await gives an engine that is on its way the time to come, so that a job begun at once does not call it away. Nobody at
+// the panel waits here.
+func (e *appsEngine) await(ctx context.Context) {
+	t := time.NewTicker(cmp.Or(e.a.serverSide.retry, comesLook))
+	defer t.Stop()
+	for {
+		e.mu.Lock()
+		rt, waits := e.rt, !e.erasing && time.Now().Before(e.comes)
+		e.mu.Unlock()
+		if !waits || rt != nil && rt.Here() || !e.a.serverAppsOn(ctx) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 func (e *appsEngine) room(ctx context.Context, machine string) serverapps.ServerAppRoom {
@@ -179,6 +215,7 @@ func (e *appsEngine) Dial(ctx context.Context, app, service string, port int) (n
 
 // run asks root for the engine while the part is on. When the server ends the apps go on.
 func (e *appsEngine) run(ctx context.Context) {
+	e.coming()
 	for ctx.Err() == nil {
 		if e.erase(ctx); ctx.Err() != nil {
 			return
@@ -348,17 +385,35 @@ func (e *appsEngine) serve(ctx context.Context) {
 	}
 }
 
-// tell is about the disk alone: what ends an app the service finds by itself.
+// tell is about the machine alone: what ends an app the service finds by itself.
 func (e *appsEngine) tell(ctx context.Context, v podman.Event) {
 	m := inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Server apps", SenderKey: "server-apps:disk"}
 	switch v.Code {
 	case podman.DiskLow:
 		m.Title = "The disk for your server apps is getting full"
 		m.Body = "No app can be installed or changed until there is room. If it gets worse, Popcan stops the app that grows most."
+	case podman.LocksLow:
+		m.SenderKey = "server-apps:locks"
+		m.Title = "Your server apps leave a lot behind"
+		m.Body = "Parts of them keep files outside their folders, and each change leaves more. Everything still works, but in some time no app would start any more. Remove apps you do not need, together with their data."
+		if title := e.titleOf(ctx, v.App); title != "" {
+			m.Body += " The most is from " + title + ". Its files outside its folders are in no copy, so save what you need from it before."
+		}
 	default:
 		return
 	}
 	if _, err := e.a.Surfaces.Inbox.Post(ctx, m); err != nil {
-		e.a.Log.Warn("the owner was not told about the disk", "err", err)
+		e.a.Log.Warn("the owner was not told about the machine of the server apps", "code", string(v.Code), "err", err)
 	}
+}
+
+func (e *appsEngine) titleOf(ctx context.Context, app string) string {
+	if app == "" {
+		return ""
+	}
+	row, err := e.a.Store.Q.ServerAppGet(ctx, app)
+	if err != nil || row.Title == "" {
+		return textcap.Quote(app, 80)
+	}
+	return textcap.Quote(row.Title, 80)
 }

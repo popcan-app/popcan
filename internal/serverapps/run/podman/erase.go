@@ -147,6 +147,17 @@ func (r *Runtime) Erase(ctx context.Context) error {
 			}
 		}
 	}
+	volumes, err := r.volumes(ctx, nil)
+	if err != nil {
+		return err
+	}
+	names := []string{}
+	for _, v := range volumes {
+		names = append(names, v.Name)
+	}
+	if err := r.dropVolumes(ctx, names); err != nil {
+		return err
+	}
 	var networks []struct {
 		Name   string            `json:"name"`
 		Labels map[string]string `json:"labels"`
