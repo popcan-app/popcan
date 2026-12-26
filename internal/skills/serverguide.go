@@ -58,7 +58,7 @@ A shared folder, a connection to another app, a page open to the internet, the a
 
 ## The answers
 
-- lines: refused stops the file and names the line and column; asks is for the owner; dropped was left out; said is worth knowing; no-restart there is the service of the page without a restart line, address-here a variable Popcan writes the address of the app into, sample-value one like changeme that you should replace, hidden-character a character nobody can see: delete it.
+- lines: refused stops the file and names the line and column; asks is for the owner; dropped was left out; said is worth knowing; no-restart there is the service of the page without a restart line, address-here a variable Popcan writes the address of the app into, sample-value one like changeme that you should replace, hidden-character a character nobody can see: delete it, place-kept a place the image keeps data at and the file does not name: Popcan gives it a folder.
 - states of an app: draft (never ran), installing, starting (its page does not answer yet), running, stopped, failing, removed.
 - codes: memory-limit it, or a process in it, was ended because it needed more memory than it may take; ended a part of it stopped by itself, or stopped so often that it is left off; unhealthy does not answer its own check; memory no memory left beside the other apps, and it starts by itself once there is; disk no room; unreadable Popcan cannot read what it kept of the app, so send its file again with server_app_draft; away the machine does not answer; pull the image was not downloaded; queued waits for other installations; value a password is missing.
 - At most 10 apps can wait that were never installed, and 60 files can be kept and 120 checked in an hour.

@@ -36,6 +36,8 @@ func TestNoWayAroundARule(t *testing.T) {
 		"    volumes: ['/run/user/2100/podman/podman.sock:/s']":                       spec.EngineSocket,
 		"    volumes: ['/var/run:/run2']":                                             spec.MachinePath,
 		"    volumes: ['/DATA/AppData/:/all']":                                        spec.AllApps,
+		"    volumes: ['./.popcan/web/data:/a']":                                      spec.BadValue,
+		"    volumes: ['.popcan:/a']\nvolumes: { .popcan: {} }":                       spec.BadName,
 		"    volumes: ['/DATA/./AppData:/all']":                                       spec.AllApps,
 		"    volumes: ['/DATAX/a:/a']":                                                spec.MachinePath,
 		"    volumes: ['/DATA/AppData/$$AppID/../x:/a']":                              spec.PathUp,

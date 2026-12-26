@@ -5080,3 +5080,16 @@ These details were decided by the agent and may be revisited. But for the places
 - **A helper says which port its panel would have**, read from the file its host writes. This replaces the usual port of 428.
 - **UDP is asked again 10 seconds after the slower way won, then after 20, 40 and so on up to 5 minutes.** When the main server comes on during the helper's turn on the panel's address, that way wins, and a copy went over it for 5 minutes. That was not meant.
 - **Not verified**: two real servers with these mends, a real lock of the engine, a real browser. Two servers that share one Popcan after a take-back have the same mark in a backup place, so one could remove a lock of the other in the seconds before it hears.
+
+## 435. What only an image declares stays with its app (2026-12-27, amends 380, 412, 414, 427, 431)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` is off, but for the memory of the phone's copies.
+
+- **A place an image declares as a volume and the file does not name gets a folder below the app**, `.popcan/<service>/<place>`. It is mounted from the first start on and filled with what the image has there. So it is part of an update and its way back, of copies, moves and a removal that keeps the data. Before, what an app wrote there was gone after a change of the app, and no copy had it. Rejected: to name such places in the file, because nobody who brings a file knows them.
+- **The machine looks into the image, the plan stays as it is.** Its hash is what the owner said yes to, and an image that is pinned is not asked about again. The check only names the places, when the registry answers. Rejected: to put them into the plan, which would need the registry for every plan and change every hash.
+- **Inside a folder of the file nothing is added**, when it can be written: the place lies there already. Above folders of the file it is, and theirs are mounted over it. Two services with one image have a folder each. A new place of the next version begins with what the new image has; one that version drops stays mounted while its folder exists. A place that is a single file stays in the container, because no folder fits over it.
+- **Data in a nameless volume of before is brought in** at the next change of the app, and the volume goes once the folder is whole. Only the last one for a place is used. Older ones stay written down until the app is removed with its data, as 431 has it.
+- **A database counts by its image** for the warning about its version, also when the file gives its data no folder.
+- **Copies that failed go with their app** when it is removed with its data, and the log says what ended one, with the words of another machine too.
+- **The phone's copies may take 768 MiB**, and Go is asked to stay near 256 MiB, as for the apps (431).
+- **Not covered**: a file that later names a place which has such a folder begins with an empty one of its own, and so does a service with a new name. The old folder stays below the app.

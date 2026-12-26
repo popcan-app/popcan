@@ -80,7 +80,7 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 - `BringBack` is `ErrBusy` while a job works on the app, so that a restore under way is not taken for an app that is there.
 - **Beside the app.** A job writes down that it may leave folders beside those of its app (`jobData.Beside`), and the next one takes that over. `keepClean` drops them once no job of the app runs, but never while the app is broken, as after a restore that could not go back, or removed with its data kept: what lies there may be the better half.
 - **The trial.** Once a month the newest copy is brought beside its app after a planned one, with its databases loaded in containers without a network, and dropped again. The job is over then, so nothing waits for the trial: the next job of the app ends it, other copies go on, and one that was cut comes again with the next planned copy. The app itself is not started from it.
-- `Remove` with data deletes the copies too.
+- `Remove` with data deletes the copies too, and the rows of those that failed. Why a copy was not made is in the log.
 
 ## Moving an app
 

@@ -6,6 +6,7 @@ Apps write into these folders, so every name below may be a link. Each part of a
 
 - An owner is a number or a name, looked up in `/etc/passwd` and `/etc/group` of the image, which is mounted and never run. Only a new or empty folder gets one.
 - A shared folder gets rules (POSIX ACL) with the numbers inside, on what is there and as a default for what comes. A file an app sets to 600 itself stays closed to the others, and so does one it sets to 644 to their writing. Everybody else gets what the rules give at most, because an image may start as root and go on as another number, which nobody knows before.
+- `Look` says what an image has at a place: a folder, a file or nothing, and the names of its users. `Seed` fills an empty folder from there or from a volume, with owners, rights, times, links and attributes. It works beside the folder and renames, so a cut leaves it empty and never half full.
 - `Erase` empties the data of all apps and all shared folders.
 - `Mounted` reads what the kernel mounted in the container whose processes this one sees, and compares it with the folders themselves. Where a folder is mounted is not compared, because a link of the image can be on the way (`/var/run`).
 

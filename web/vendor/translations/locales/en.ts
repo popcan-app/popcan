@@ -5887,6 +5887,7 @@ const messages: Messages = {
   "serverapps.line.ownNetwork": "The app wants to set up its network itself. Popcan does that for it.",
   "serverapps.line.ownRules": "Popcan uses its own rules instead.",
   "serverapps.line.pathUp": "The folder “{name}” leads out of the app's own folders.",
+  "serverapps.line.placeKept": "The app keeps something at “{name}”, which its file does not name. Popcan gives it a folder for that.",
   "serverapps.line.placeholder": "The file wants a value for “{name}”. If you do not know it, leave it empty.",
   "serverapps.line.portClosed": "The number is not opened on the server. You reach the app at its address instead.",
   "serverapps.line.propagation": "The app wants to change folders outside its own. Popcan does not allow it.",

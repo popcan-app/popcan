@@ -5902,6 +5902,7 @@ export type MessageKey =
   | "serverapps.line.ownNetwork"
   | "serverapps.line.ownRules"
   | "serverapps.line.pathUp"
+  | "serverapps.line.placeKept"
   | "serverapps.line.placeholder"
   | "serverapps.line.portClosed"
   | "serverapps.line.propagation"
@@ -11777,6 +11778,7 @@ export interface MessageArgs {
   "serverapps.line.otherName": { name: string | number }
   "serverapps.line.ownApp": { name: string | number }
   "serverapps.line.pathUp": { name: string | number }
+  "serverapps.line.placeKept": { name: string | number }
   "serverapps.line.placeholder": { name: string | number }
   "serverapps.line.repeated": { name: string | number }
   "serverapps.line.sampleValue": { name: string | number }

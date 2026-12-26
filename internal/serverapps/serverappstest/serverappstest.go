@@ -33,6 +33,7 @@ type Digests struct {
 	mu    sync.Mutex
 	moved map[string]int
 	away  bool
+	kept  []string
 }
 
 func (d *Digests) Digest(_ context.Context, i spec.Image) (string, error) {
@@ -46,6 +47,22 @@ func (d *Digests) Digest(_ context.Context, i spec.Image) (string, error) {
 	}
 	sum := sha256.Sum256([]byte(i.String() + strconv.Itoa(d.moved[i.String()])))
 	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
+// Volumes is what Keep said, for every image.
+func (d *Digests) Volumes(context.Context, spec.Image) ([]string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.away {
+		return nil, run.ErrRegistry
+	}
+	return d.kept, nil
+}
+
+func (d *Digests) Keep(at ...string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.kept = at
 }
 
 func (d *Digests) Move(i spec.Image) {

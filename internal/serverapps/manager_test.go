@@ -633,6 +633,21 @@ func TestTheCheckNamesThePartsAndThePage(t *testing.T) {
 	}
 }
 
+func TestTheCheckNamesAPlaceOnlyTheImageDeclares(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	hash := r.draft(version("1")).Plan.Hash
+	r.digests.Keep("/var/lib/kept")
+	c := r.draft(version("1"))
+	at := slices.IndexFunc(c.Lines, func(l spec.Line) bool { return l.Code == spec.PlaceKept })
+	if at < 0 || c.Lines[at].Answer != spec.Said || c.Lines[at].Service != "web" || c.Lines[at].Detail != "/var/lib/kept" {
+		t.Fatalf("%+v", c.Lines)
+	}
+	if c.Plan.Hash != hash {
+		t.Fatal("the plan changed with what an image declares")
+	}
+}
+
 func TestDraftsNobodyAppliedDoNotPileUp(t *testing.T) {
 	t.Parallel()
 	r := started(t)
