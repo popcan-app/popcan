@@ -37,6 +37,7 @@ const (
 	sizeEvery = time.Hour
 	sizeSoon  = 2 * time.Minute
 	pause     = 30 * time.Second
+	knockTime = 10 * time.Second
 	// turnTime is how long the next app waits for one that was started, turnMost how long for one that does not start.
 	turnTime = 20 * time.Second
 	turnMost = 2 * time.Minute
@@ -810,7 +811,7 @@ func (r *Runtime) knock(ctx context.Context, p spec.Plan, s *service) {
 	if p.Web.Host != "" || address == "" || err != nil || s.asked == address {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	ctx, cancel := context.WithTimeout(ctx, knockTime)
 	defer cancel()
 	heads := map[string]string{"X-Forwarded-For": "192.0.2.1", "X-Forwarded-Proto": u.Scheme, "X-Forwarded-Host": u.Host}
 	if p.Web.Unforwarded {
