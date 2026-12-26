@@ -204,8 +204,14 @@ func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 		workOf = a.Works.HolderOf
 	}
 	return netapply.Options{
-		WorkOf:    workOf,
-		Declared:  a.declaredNetworks,
+		WorkOf:   workOf,
+		Declared: a.declaredNetworks,
+		Profiles: func() {
+			select {
+			case a.otherProfiles <- struct{}{}:
+			default:
+			}
+		},
 		Network:   n,
 		Fleet:     fleet.Watched{Manager: a.Fleet},
 		Sidecar:   a.Fleet.NetClient,

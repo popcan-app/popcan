@@ -143,6 +143,7 @@ type App struct {
 	declaredMu         sync.Mutex
 	netApply           atomic.Pointer[netapply.Applier]
 	perms              *permpolicy.Applier
+	otherProfiles      chan struct{}
 	copiesTold         atomic.Bool
 	closers            []func() error
 	fixes              *fixes.Service
@@ -186,7 +187,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		return nil, err
 	}
 	now := time.Now
-	a := &App{Config: cfg, Store: st, Log: log, hooks: hooks.NewHub(time.Now)}
+	a := &App{Config: cfg, Store: st, Log: log, hooks: hooks.NewHub(time.Now), otherProfiles: make(chan struct{}, 1)}
 	for _, o := range opts {
 		o(a)
 	}

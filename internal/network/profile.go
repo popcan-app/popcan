@@ -11,7 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/traffic"
 )
 
-// ForgetProfile drops the exits, the traffic choices and the rules of the copies in a removed profile. A rule goes as a
+// ForgetProfile drops the exits, the traffic choices, the pins and the rules of the copies in a removed profile. A rule goes as a
 // whole: without its app it would hold for more than the owner chose.
 func (s *Service) ForgetProfile(ctx context.Context, user int) error {
 	if user <= 0 {
@@ -49,6 +49,7 @@ func (s *Service) ForgetProfile(ctx context.Context, user int) error {
 			return err
 		}
 	}
+	s.Pins.ForgetApps(of)
 	if err := s.dropRules(ctx, func(r routing.Rule) bool {
 		return slices.ContainsFunc(r.Conditions, func(c routing.Condition) bool { return c.Kind == "app" && of(c.Value) })
 	}); err != nil {

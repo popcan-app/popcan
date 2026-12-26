@@ -1,6 +1,7 @@
 package traffic
 
 import (
+	"maps"
 	"net"
 	"net/netip"
 	"regexp"
@@ -158,6 +159,14 @@ func (p *Pinning) Forget(pkg, host string) {
 	defer p.mu.Unlock()
 	delete(p.pinned, k)
 	delete(p.strikes, k)
+}
+
+// ForgetApps drops what is kept of every app gone names.
+func (p *Pinning) ForgetApps(gone func(pkg string) bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	maps.DeleteFunc(p.pinned, func(k pinKey, _ pinWhy) bool { return gone(k.pkg) })
+	maps.DeleteFunc(p.strikes, func(k pinKey, _ []time.Time) bool { return gone(k.pkg) })
 }
 
 func (p *Pinning) List() []Pin {

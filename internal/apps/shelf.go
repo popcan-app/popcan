@@ -56,6 +56,7 @@ func (s *Service) refresh(ctx context.Context) error {
 	var storage *deviceapi.Storage
 	users := map[int64]bool{}
 	profiles, every := false, false
+	var unread error
 	if err := s.o.Phone.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		if list, err = c.Apps(ctx, true); err != nil {
@@ -66,7 +67,8 @@ func (s *Service) refresh(ctx context.Context) error {
 			return err
 		}
 		if c.Hello().Has(deviceapi.FeatureProfiles) {
-			if have, err := c.Profiles(ctx); err == nil {
+			have, err := c.Profiles(ctx)
+			if unread = err; err == nil {
 				profiles = true
 				for _, p := range have {
 					users[int64(p.User)] = true
@@ -90,7 +92,7 @@ func (s *Service) refresh(ctx context.Context) error {
 		s.o.Profiles(ctx, have)
 	}
 	if len(ps) == 0 {
-		return nil
+		return unread
 	}
 	rows, err := s.o.Queries.AppFaceList(ctx)
 	if err != nil {
@@ -132,7 +134,7 @@ func (s *Service) refresh(ctx context.Context) error {
 	s.mu.Unlock()
 	s.colours(ctx)
 	s.bell.Ring("")
-	return nil
+	return unread
 }
 
 // face keeps a row for every Android profile that has the app.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
@@ -26,6 +27,27 @@ func (a *App) ownCopy(ctx context.Context, app string, profile int) string {
 		return app
 	}
 	return deviceapi.FormatAppTarget(app, profile)
+}
+
+const profilesAgain = 30 * time.Second
+
+// watchProfiles looks at the phone's profiles when its network has other ones than before.
+func (a *App) watchProfiles(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.otherProfiles:
+		}
+		for a.Workspaces.Refresh(ctx) != nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-a.otherProfiles:
+			case <-time.After(profilesAgain):
+			}
+		}
+	}
 }
 
 // lookedAtProfiles hears which profiles the phone has. One that was there before and was not removed through Popcan is

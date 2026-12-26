@@ -175,6 +175,7 @@ func (a *App) endOldInstalls(ctx context.Context, now time.Time) error {
 func (a *App) startWorkspaces(ctx context.Context) {
 	a.background(ctx, a.Workspaces.Run)
 	a.background(ctx, a.Workspaces.Watch)
+	a.background(ctx, a.watchProfiles)
 	a.background(ctx, a.Installs.Run)
 	a.background(ctx, a.PlayUpdates.Run)
 }

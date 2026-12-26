@@ -97,6 +97,8 @@ type Options struct {
 	Machines machines.Lines
 	// Declared are the wishes of the approved skills, by app package.
 	Declared func() map[string]Wish
+	// Profiles hears that the phone has other profiles than before, or was away and may have. It must not wait.
+	Profiles func()
 }
 
 type Status struct {
@@ -138,6 +140,8 @@ type device struct {
 	held      []string
 	fetchers  []deviceapi.NetHeld
 	last      fleet.Device
+	// users are those of uids as Options.Profiles heard of them last, nil when it has to hear again.
+	users []int
 }
 
 type Applier struct {
@@ -276,6 +280,7 @@ func (a *Applier) load(ctx context.Context, features []string) error {
 	d.uids, d.available, d.subnets, d.extra, d.guarded = toUIDs(uids), av, iso.Subnets, iso.Extra, true
 	d.loaded = d.uidSeq == seq
 	d.dmu.Unlock()
+	a.tellProfiles()
 	a.o.Network.NoteSystemCA(bootCA(cas, a.caSHA(ctx)), has(features, "caCerts"))
 	return nil
 }
@@ -951,6 +956,23 @@ func (a *Applier) Available(data json.RawMessage) {
 	}
 }
 
+func (a *Applier) tellProfiles() {
+	d := &a.d
+	users := []int{}
+	d.dmu.Lock()
+	for _, u := range d.uids {
+		users = append(users, u.UID/100000)
+	}
+	slices.Sort(users)
+	users = slices.Compact(users)
+	same := d.users != nil && slices.Equal(users, d.users)
+	d.users = users
+	d.dmu.Unlock()
+	if !same && a.o.Profiles != nil {
+		a.o.Profiles()
+	}
+}
+
 func (a *Applier) UIDs(data json.RawMessage) {
 	e, err := deviceapi.DecodeNetUIDsEvent(data)
 	if err != nil {
@@ -987,13 +1009,14 @@ func (a *Applier) UIDs(data json.RawMessage) {
 		}
 	}
 	d.dmu.Unlock()
+	a.tellProfiles()
 	a.Kick()
 }
 
 func (a *Applier) Connected() {
 	d := &a.d
 	d.dmu.Lock()
-	d.loaded, d.fp, d.caSHA = false, "", ""
+	d.loaded, d.fp, d.caSHA, d.users = false, "", "", nil
 	d.force++
 	d.dmu.Unlock()
 	a.Kick()

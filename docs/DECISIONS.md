@@ -4698,3 +4698,9 @@ These details were decided by the agent and may be revisited.
 - **Whether server apps are on never comes from a backup.** Sessions of the owner that ended stay ended after a restore.
 - **Whoever is at a page of an app elsewhere is not left waiting**: what is open ends when its machine counts as away. A shorter cut ends nothing.
 - **Not verified**: a restart of a real machine with several apps.
+
+## 407. A plan the phone follows, profiles that go, a key without slips (2026-12-26, amends 351, 352, 369, 374, 396)
+
+- **The phone's own app is planned direct.** The phone never puts `app.popcan.device` on a route, in no profile, so the plan says the same and `net.state` agrees with it. Rejected: leaving it out of the comparison alone, because a choice stored for it would still count on the phone as an app on a route.
+- **The network notices a removed profile.** When the profiles among the phone's uids change, and after each reconnect, Popcan looks at the profiles as the Apps page does, so what was chosen for the copies goes without anybody opening that page. Pinned hosts of the copies go too. A rule for a profile that was never there stays.
+- **The key of the backups has 35 letters**: 145 random bits and the six letters of the checksum of Bech32m. Up to four wrong letters, so also two swapped ones, are always noticed, anything else but for one case in a thousand million. A key with the shorter checksum is no key any more. Rejected: more bits of a hash, because a hash promises nothing for a single slip.

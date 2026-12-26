@@ -142,6 +142,11 @@ uid map is known. After the `direct` default
 back to `popcan` and the apply fails with `net.default.set:newApps`. Shared uids' stored choices cannot be named by package
 and are otherwise left alone.
 
+## Profiles
+
+`Options.Profiles` hears when the users of the phone's uids are others than before, and with the first uid map after each
+connect. The app then reads the profiles and forgets what was chosen for the copies in one that is gone (DECISIONS 407).
+
 ## Scheduling
 
 Applies are serialized and coalesced (a change during an apply runs one more apply afterwards). Failures are retried with backoff, at most every 30 s, and on the next change.
