@@ -13,17 +13,25 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
+type removal struct {
+	Machine string `json:"machine"`
+}
+
 // gone turns off what runs here once the main machine says that it removed this one. The data stays until the owner
 // deletes it or joins this machine again.
 func (h *Helper) gone(ctx context.Context) {
 	t := time.NewTicker(h.askGone)
 	defer t.Stop()
 	for {
-		_, err := h.files.when(removedFile)
-		removed := err == nil
+		h.mu.Lock()
+		machine := h.bond.Joined.Machine
+		h.mu.Unlock()
+		var was removal
+		// The word is about one bond: this machine may have joined again since.
+		removed := h.files.read(removedFile, &was) == nil && was.Machine == machine
 		if !removed && time.Since(time.Unix(0, h.heard.Load())) >= h.askGone && h.wasRemoved(ctx) {
 			h.o.Log.Warn("the main machine removed this one, so its apps and its phone are turned off and keep their data")
-			if err := h.files.put(removedFile, []byte("{}")); err != nil {
+			if err := h.files.write(removedFile, removal{Machine: machine}); err != nil {
 				h.o.Log.Warn("that this machine was removed is not written down", "err", err)
 			}
 			removed = true
@@ -44,6 +52,8 @@ func (h *Helper) gone(ctx context.Context) {
 }
 
 func (h *Helper) turnOff(ctx context.Context) error {
+	// An order still at work could start something after it was turned off.
+	h.Close()
 	apps := h.endApps(ctx, false)
 	if r := h.o.Apps; apps == nil && r != nil && r.Known() && !r.Here() {
 		apps = errNotOff

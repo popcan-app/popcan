@@ -82,7 +82,11 @@ func TestARemovedMachineIsTurnedOffAfterARestartToo(t *testing.T) {
 	t.Parallel()
 	p := bonded(t)
 	run(t, p)
-	if err := files(p.o.Dir).put(removedFile, []byte("{}")); err != nil {
+	var b bond
+	if err := files(p.o.Dir).read(bondFile, &b); err != nil {
+		t.Fatal(err)
+	}
+	if err := files(p.o.Dir).write(removedFile, removal{Machine: b.Joined.Machine}); err != nil {
 		t.Fatal(err)
 	}
 	h := p.start(t)
@@ -90,6 +94,22 @@ func TestARemovedMachineIsTurnedOffAfterARestartToo(t *testing.T) {
 	defer stop()
 	h.gone(ctx)
 	if state(p) != devices.Stopped {
+		t.Fatalf("the phone is %s", state(p))
+	}
+}
+
+func TestTheEndOfAnEarlierBondTurnsNothingOff(t *testing.T) {
+	t.Parallel()
+	p := bonded(t)
+	run(t, p)
+	if err := files(p.o.Dir).write(removedFile, removal{Machine: "m_before"}); err != nil {
+		t.Fatal(err)
+	}
+	h := p.start(t)
+	ctx, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer stop()
+	h.gone(ctx)
+	if state(p) != devices.Running {
 		t.Fatalf("the phone is %s", state(p))
 	}
 }
