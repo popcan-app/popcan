@@ -24,6 +24,8 @@ import (
 
 var (
 	postgres = spec.Image{Source: "docker.io/library/postgres", Digest: "sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"}
+	mysql    = spec.Image{Source: "docker.io/library/mysql", Digest: "sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea"}
+	mongo    = spec.Image{Source: "docker.io/library/mongo", Digest: "sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208"}
 	mariadb  = spec.Image{Source: "docker.io/library/mariadb", Digest: "sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8"}
 )
 
@@ -115,11 +117,22 @@ func database(image spec.Image, target string, env ...spec.Var) func(*spec.Plan)
 
 // putBack is the way of every database: change it after the copy, bring the copy, go back, go forward.
 func putBack(t *testing.T, kind string, change func(*spec.Plan), ask func(b *bench, script string) string) {
+	putBackWith(t, kind, secret, change, ask, inSQL)
+}
+
+var inSQL = questions{
+	"create table t (x varchar(100)); insert into t values ('then'), ('two\nlines \\ ; ü')", "insert into t values ('now')", "select count(*) from t",
+}
+
+// questions make two rows, add one and count them.
+type questions struct{ two, one, count string }
+
+func putBackWith(t *testing.T, kind, password string, change func(*spec.Plan), ask func(b *bench, script string) string, q questions) {
 	b := itRuntime(t)
 	v := b.vault(t)
 	ctx := t.Context()
 	s := b.shell("one", "echo then >/data/x; echo big >/media/x; sleep 1000", change)
-	s.Secrets = map[string]string{"stash:one/KEY": secret}
+	s.Secrets = map[string]string{"stash:one/KEY": password}
 	if err := b.start(t, s); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +149,7 @@ func putBack(t *testing.T, kind string, change func(*spec.Plan), ask func(b *ben
 		}
 	}
 	ready()
-	ask(b, "create table t (x varchar(100)); insert into t values ('then'), ('two\nlines \\ ; ü')")
+	ask(b, q.two)
 	d := spec.Database{Service: "db", Kind: kind}
 	begin := time.Now()
 	if err := b.Dump(ctx, "one", 1, d); err != nil {
@@ -144,10 +157,10 @@ func putBack(t *testing.T, kind string, change func(*spec.Plan), ask func(b *ben
 	}
 	snapshot := v.save(t, "one")
 	t.Logf("dumped and saved in %s", time.Since(begin).Round(time.Millisecond))
-	ask(b, "insert into t values ('now')")
+	ask(b, q.one)
 	b.ran(t, "one", "web", "echo now >/data/x; echo later >/media/y")
 	v.bring(t, "one", "j1", snapshot)
-	if got := ask(b, "select count(*) from t"); got != "3" {
+	if got := ask(b, q.count); got != "3" {
 		t.Errorf("the running app was touched: %s", got)
 	}
 	if err := b.Swap(ctx, "one", 1, "j1", false); !errors.Is(err, run.ErrState) {
@@ -174,7 +187,7 @@ func putBack(t *testing.T, kind string, change func(*spec.Plan), ask func(b *ben
 			t.Fatal(err)
 		}
 		ready()
-		if got := ask(b, "select count(*) from t"); got != x.rows {
+		if got := ask(b, q.count); got != x.rows {
 			t.Errorf("back %v: %s rows", x.back, got)
 		}
 		if got := b.ran(t, "one", "web", "cat /media/x /media/y"); got != "big\nlater" {
@@ -203,6 +216,23 @@ func TestITServerAppsPutMariaDBBack(t *testing.T) {
 		spec.Var{Name: "MARIADB_USER", Value: spec.Plain("app")}, spec.Var{Name: "MARIADB_PASSWORD", Value: key}), func(b *bench, q string) string {
 		return b.ran(t, "one", "db", `MYSQL_PWD="$MARIADB_PASSWORD" mariadb -N -B -u app shop <<'Q'`+"\n"+q+"\nQ\n")
 	})
+}
+
+func TestITServerAppsPutMySQLBack(t *testing.T) {
+	key := spec.Text{{Secret: "stash:one/KEY"}}
+	// The image writes the password into its first commands as it is, so a quote in it would end them.
+	putBackWith(t, "mysql", `s3cret$(x) "value`, database(mysql, "/var/lib/mysql", spec.Var{Name: "MYSQL_ROOT_PASSWORD", Value: key}, spec.Var{Name: "MYSQL_DATABASE", Value: spec.Plain("shop")},
+		spec.Var{Name: "MYSQL_USER", Value: spec.Plain("app")}, spec.Var{Name: "MYSQL_PASSWORD", Value: key}), func(b *bench, q string) string {
+		return b.ran(t, "one", "db", `MYSQL_PWD="$MYSQL_PASSWORD" mysql -N -B -u app shop <<'Q'`+"\n"+q+"\nQ\n")
+	}, inSQL)
+}
+
+func TestITServerAppsPutMongoDBBack(t *testing.T) {
+	key := spec.Text{{Secret: "stash:one/KEY"}}
+	putBackWith(t, "mongo", secret, database(mongo, "/data/db", spec.Var{Name: "MONGO_INITDB_ROOT_USERNAME", Value: spec.Plain("root")},
+		spec.Var{Name: "MONGO_INITDB_ROOT_PASSWORD", Value: key}), func(b *bench, q string) string {
+		return b.ran(t, "one", "db", `mongosh --quiet -u root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin shop --eval "$(cat <<'Q'`+"\n"+q+"\nQ\n)\"")
+	}, questions{`db.t.insertMany([{x: "then"}, {x: "two\nlines ü"}]).insertedIds.length`, `db.t.insertOne({x: "now"}).acknowledged`, "db.t.countDocuments()"})
 }
 
 func TestITServerAppsPutSQLiteBack(t *testing.T) {
