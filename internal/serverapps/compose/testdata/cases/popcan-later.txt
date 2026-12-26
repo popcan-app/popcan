@@ -10,6 +10,7 @@ x-popcan:
   api: { service: web }
   network: { exit: 'vpn:home', home: true }
 -- want --
+said no-restart compose.yaml:4:5 services.web "web"
 refused later compose.yaml:7:34 x-popcan.web.signin "signin"
 refused later compose.yaml:7:57 x-popcan.web.embed "embed"
 refused later compose.yaml:8:3 x-popcan.signin "signin"

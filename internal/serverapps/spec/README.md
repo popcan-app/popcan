@@ -4,7 +4,7 @@ What a server app is after its file was read. Later parts see this and never the
 
 - `Plan` holds every value that is needed to run the app, with the defaults written out: services, the order to start them, folders with their owner, configs, secrets as references, the way to the internet, the page, the first login and the copies.
 - `Encode` writes equal plans as equal bytes, `Hash` is the SHA-256 of them. A plan holds no line numbers, so a comment in the file changes nothing. It holds what the file says in clear text, and `stash:<app>/<name>` where a value lies in the Stash.
-- `Decode` takes only the very bytes `Encode` writes, up to 4 MiB, and answers `ErrPlan` without a reason.
+- `Decode` takes only the very bytes `Encode` writes, up to 4 MiB, and answers `ErrPlan` without a reason. A field that is new in `Plan` or below is `omitzero`: a plan that was stored before keeps its bytes and its hash (`testdata/plan.stored`).
 - `Check` says whether a machine may run a plan, whoever sends it: digests, limits, names, paths and targets once more.
 - `Plan.Wishes` is what the owner has to say yes to. `all-shared` is the wish for all shared folders at once, `shared-folder` for one. It is worked out from the plan, so it cannot disagree with it.
 - `Connect` are the services of other apps this one talks to, each a wish (`other-app`) and a change that is `more`.
@@ -17,7 +17,7 @@ What a server app is after its file was read. Later parts see this and never the
 
 | Field                                                        | Meaning                                                                                                    |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `Service.Command`, `Service.Entrypoint`                      | `null` is the one of the image, an empty list is none                                                      |
+| `Service.Command`, `Service.Entrypoint`                      | `null` is the one of the image, and so is an empty command; an empty entrypoint is none, as Docker has it  |
 | `Text`                                                       | A string in JSON, or a list of parts when a secret is in it                                                |
 | `Service.Names`                                              | More names in the app's network                                                                            |
 | `Folder.User`                                                | The owner by the file. Empty: the user of the image of the service `From`                                  |

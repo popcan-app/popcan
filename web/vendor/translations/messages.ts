@@ -5454,6 +5454,7 @@ export type MessageKey =
   | "serverapps.line.needsItself"
   | "serverapps.line.noImage"
   | "serverapps.line.noPage"
+  | "serverapps.line.noRestart"
   | "serverapps.line.noValue"
   | "serverapps.line.notSupported"
   | "serverapps.line.notYaml"
@@ -5652,6 +5653,7 @@ export type MessageKey =
   | "serverapps.why.queued"
   | "serverapps.why.stopped"
   | "serverapps.why.unhealthy"
+  | "serverapps.why.unreadable"
   | "serverapps.why.value"
   | "serverapps.wish.allRead"
   | "serverapps.wish.allWrite"
@@ -11052,6 +11054,7 @@ export interface MessageArgs {
   "serverapps.line.movingTag": { name: string | number }
   "serverapps.line.nameTaken": { name: string | number }
   "serverapps.line.noImage": { name: string | number }
+  "serverapps.line.noRestart": { name: string | number }
   "serverapps.line.noValue": { name: string | number }
   "serverapps.line.notSupported": { name: string | number }
   "serverapps.line.numberAsText": { name: string | number }

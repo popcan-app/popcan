@@ -207,9 +207,24 @@ func (r *reader) top(root *node) {
 	r.popcan(popcan)
 	r.declared(services)
 	r.closed()
+	r.staysOff(services)
 	r.suggest()
 	r.owners()
 	sortBy(r.plan.Configs, func(c spec.Config) string { return c.Name })
+}
+
+// staysOff says that nothing starts the service of the page again, which few files mean.
+func (r *reader) staysOff(services *node) {
+	if r.plan.Web == nil {
+		return
+	}
+	if s, ok := r.plan.Service(r.plan.Web.Service); ok && s.Restart.When == spec.RestartNever {
+		at := services.get(s.Name)
+		if n := at.get("restart"); n != nil {
+			at = n
+		}
+		r.say(spec.Said, at, spec.NoRestart, s.Name)
+	}
 }
 
 // say names a line by what the file says: a value the owner gave shows only in a question about it.

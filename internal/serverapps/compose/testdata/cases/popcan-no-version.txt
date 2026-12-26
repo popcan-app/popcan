@@ -5,4 +5,5 @@ services:
     image: example.com/demo/web:1.2
 x-popcan: { web: { service: web, port: 80 } }
 -- want --
+said no-restart compose.yaml:4:5 services.web "web"
 refused missing compose.yaml:5:1 x-popcan "version"

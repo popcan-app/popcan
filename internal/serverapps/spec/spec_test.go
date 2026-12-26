@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -221,6 +222,23 @@ func TestAPlanIsStoredAndComesBack(t *testing.T) {
 	}
 	if s := (spec.Image{Source: "a/b", Tag: "1", Digest: "sha256:0"}).String(); s != "a/b:1@sha256:0" {
 		t.Error(s)
+	}
+}
+
+// TestAPlanOfEarlierIsStillOne reads a plan with every field there was when plans were first stored. The file is never
+// written again: a field that comes later is omitzero, so that no stored plan and no hash changes with it.
+func TestAPlanOfEarlierIsStillOne(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile("testdata/plan.stored")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := spec.Decode(b)
+	if err != nil {
+		t.Fatal("a new field of a plan has to be omitzero:", err)
+	}
+	if hash, err := spec.Hash(p); err != nil || hash != "3fc29482ef9d2890c1634b26e712b580f9e88d47fdffde0a0a5d896c1a4a793d" {
+		t.Error(hash, err)
 	}
 }
 

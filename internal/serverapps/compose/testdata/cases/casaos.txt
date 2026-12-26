@@ -13,6 +13,7 @@ x-casaos:
   title: { en_us: Demo App, de_de: Beispiel }
   description: { en_us: Costs $5 }
 -- want --
+said no-restart compose.yaml:4:5 services.web "web"
 dropped port-closed compose.yaml:5:63 services.web.ports[1] "9000/tcp"
 dropped other-block compose.yaml:6:1 x-casaos "x-casaos"
 {

@@ -27,6 +27,7 @@ x-popcan:
     folders: { data: include, cache: skip }
     stop: [web]
 -- want --
+said no-restart compose.yaml:4:5 services.web "web"
 asks outside compose.yaml:13:50 x-popcan.web.outside ""
 asks app-sign-in compose.yaml:13:65 x-popcan.web.signin ""
 asks open-path compose.yaml:13:109 x-popcan.web.open[0] "/api/"

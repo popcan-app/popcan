@@ -105,13 +105,14 @@ const (
 	// HeldSecret is a password the app was given earlier and does not run with now.
 	HeldSecret Code = "held-secret"
 
-	MovingTag     Code = "moving-tag"
-	NumberText    Code = "number-as-text"
-	SuggestPort   Code = "suggest-port"
-	SuggestTitle  Code = "suggest-title"
-	SuggestIcon   Code = "suggest-icon"
-	NoPage        Code = "no-page"
-	StopsByItself Code = "always-restart"
+	MovingTag    Code = "moving-tag"
+	NumberText   Code = "number-as-text"
+	SuggestPort  Code = "suggest-port"
+	SuggestTitle Code = "suggest-title"
+	SuggestIcon  Code = "suggest-icon"
+	NoPage       Code = "no-page"
+	// NoRestart is the service of the page, which stays off once it ends.
+	NoRestart Code = "no-restart"
 )
 
 func Blocked(lines []Line) bool {
