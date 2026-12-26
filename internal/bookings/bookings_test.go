@@ -549,6 +549,7 @@ func TestTheOwnerHearsThatTheCalendarsHoldTooMuch(t *testing.T) {
 		start := e.now.Add(-48 * time.Hour)
 		e.events = append(e.events, calendar.DeviceEvent{UID: "l:" + strconv.Itoa(i), Title: "x", Start: start, End: start.Add(time.Hour), RRule: "FREQ=YEARLY", LocalID: strconv.Itoa(i)})
 	}
+	e.tick()
 	if _, err := e.svc.Book(t.Context(), owner, o, bookings.Input{Start: at, Name: "Ada"}); !errors.Is(err, calendar.ErrFull) {
 		t.Fatal(err)
 	}
