@@ -518,6 +518,9 @@ func TestAMachineThatFollowsAThirdServerMakesThisOneAskAgain(t *testing.T) {
 	if _, err := q.TakeOver(ctx, true); err != nil {
 		t.Fatal(err)
 	}
+	if q.termFor(m.id) != (wire.Term{}) || q.termFor("m_another") != q.me().term {
+		t.Error("a machine is ordered before it said what it has")
+	}
 	next := q.me().key.Prove(q.me().term.Number+5, q.me().id)
 	q.believe(ctx, q.farFor(m.id), next)
 	if !q.asking() || q.newer.Load() || q.me().term != (wire.Term{}) {
@@ -528,6 +531,9 @@ func TestAMachineThatFollowsAThirdServerMakesThisOneAskAgain(t *testing.T) {
 	}
 	if err := q.change(func(t *taking) { t.Compared[m.id], t.Obeys[m.id] = []finding{}, true }); err != nil {
 		t.Fatal(err)
+	}
+	if q.termFor(m.id) != q.me().term {
+		t.Error("a machine that was compared gets no orders")
 	}
 	q.believe(ctx, q.farFor(m.id), q.me().key.Prove(q.me().term.Number+5, q.me().id))
 	if r, err := role.Read(q.o.Dir); err != nil || r.State != role.Replaced || !q.newer.Load() {

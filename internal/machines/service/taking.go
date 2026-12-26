@@ -498,14 +498,14 @@ func (s *Service) TakeOver(ctx context.Context, off bool) (machines.MainTaking, 
 	if !off {
 		return machines.MainTaking{}, machines.ErrWord
 	}
-	if err := s.takeTerm(ctx, false); err != nil {
+	if err := s.takeTerm(ctx); err != nil {
 		return machines.MainTaking{}, err
 	}
 	return s.Taking(ctx)
 }
 
 // takeTerm makes this server the main one. The state is on the disk before the term, and the term before any order.
-func (s *Service) takeTerm(ctx context.Context, left bool) error {
+func (s *Service) takeTerm(ctx context.Context) error {
 	if _, err := s.up(ctx); err != nil {
 		return err
 	}
@@ -532,7 +532,7 @@ func (s *Service) takeTerm(ctx context.Context, left bool) error {
 	}
 	now := s.o.Now()
 	t = t.clone()
-	t.Since, t.Left, t.Compared, t.Obeys = now.Unix(), left, map[string][]finding{}, map[string]bool{}
+	t.Since, t.Left, t.Compared, t.Obeys = now.Unix(), false, map[string][]finding{}, map[string]bool{}
 	if err := s.write(t); err != nil {
 		return err
 	}
@@ -588,20 +588,22 @@ func (s *Service) GoWithout(ctx context.Context) (machines.MainTaking, error) {
 		return machines.MainTaking{}, machines.ErrNoWay
 	}
 	if asks {
-		if err := s.takeTerm(ctx, true); err != nil {
+		if err := s.takeTerm(ctx); err != nil {
 			return machines.MainTaking{}, err
 		}
 		t, _ = s.took()
 	}
+	left := true
 	for _, id := range t.Machines {
-		if t.Obeys[id] {
+		if t.Obeys[id] && !s.gone(ctx, id) {
+			left = false
 			continue
 		}
 		if err := s.takeOut(ctx, id); err != nil && !errors.Is(err, machines.ErrNotFound) {
 			return machines.MainTaking{}, err
 		}
 	}
-	if err := s.change(func(t *taking) { t.Left = true }); err != nil {
+	if err := s.change(func(t *taking) { t.Left = left }); err != nil {
 		return machines.MainTaking{}, err
 	}
 	s.settled()
@@ -776,6 +778,12 @@ func sayNewer(ctx context.Context, client *http.Client, key wire.PrivateKey, to 
 		return wire.ErrMessage
 	}
 	return nil
+}
+
+// found says that something lies on a machine that the backup had as leaving. It stays, then.
+func (s *Service) found(id string) bool {
+	t, _ := s.took()
+	return t != nil && len(t.Compared[id]) > 0
 }
 
 // mayLeave says that nothing on a machine still waits for the owner's answer.

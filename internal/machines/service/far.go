@@ -269,7 +269,7 @@ func (s *Service) look(ctx context.Context, row db.Machine, f *far) {
 	}
 	ctx, stop := context.WithTimeout(ctx, orderLasts)
 	defer stop()
-	if row.State == leaving && s.mayLeave(f.id) == nil {
+	if row.State == leaving && s.mayLeave(f.id) == nil && !s.found(f.id) {
 		s.dismiss(ctx, f)
 		return
 	}

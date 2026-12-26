@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
@@ -102,8 +103,12 @@ func (a *App) replaced(ctx context.Context) {
 }
 
 func (a *App) phoneHereOff(ctx context.Context) error {
-	if at, err := a.Store.Q.GetDevice(ctx, fleet.PhoneID); err != nil || at.Machine != "" || a.Fleet == nil {
+	at, err := a.Store.Q.GetDevice(ctx, fleet.PhoneID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows), err == nil && at.Machine != "", a.Fleet == nil:
 		return nil
+	case err != nil:
+		return err
 	}
 	return a.Fleet.Stop(ctx)
 }
