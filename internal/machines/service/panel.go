@@ -410,11 +410,26 @@ func (s *Service) DeletePhone(ctx context.Context) (machines.PhonePlace, error) 
 		if _, away := s.heard(at); away {
 			return machines.PhonePlace{}, wire.ErrAway
 		}
+		if s.outdated(at) {
+			return machines.PhonePlace{}, wire.ErrProtocol
+		}
 	}
 	if err := s.o.DeletePhone(ctx); err != nil {
 		return machines.PhonePlace{}, err
 	}
 	return s.Phone(ctx)
+}
+
+func (s *Service) outdated(id string) bool {
+	s.mu.Lock()
+	f := s.far[id]
+	s.mu.Unlock()
+	if f == nil {
+		return false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.outdated
 }
 
 func (s *Service) PlacePhone(ctx context.Context, id string) (machines.PhonePlace, error) {

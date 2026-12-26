@@ -647,6 +647,20 @@ func TestPhoneAndMachineAreAwayTogether(t *testing.T) {
 	}
 }
 
+func TestADeletionTheMachineRefusesLeavesThePhone(t *testing.T) {
+	t.Parallel()
+	for _, refusal := range []error{wire.ErrTerm, wire.ErrPlacement, wire.ErrProtocol} {
+		m, p, _ := distantEnv(t, true)
+		p.set(nil, refusal, false)
+		if err := m.Remove(t.Context()); !errors.Is(err, ErrAway) {
+			t.Fatal(refusal, err)
+		}
+		if r, err := m.row(t.Context()); err != nil || r.DataID == "" {
+			t.Fatalf("%v: %+v %v", refusal, r, err)
+		}
+	}
+}
+
 func TestADeletedPhoneIsGoneAndStaysOff(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

@@ -516,6 +516,14 @@ func TestANewCodeBringsAMachineBackOrTakesItOver(t *testing.T) {
 	if list, err := p.List(ctx); err != nil || len(list) != 2 {
 		t.Fatalf("%+v %v", list, err)
 	}
+	p.o.DeletePhone = func(context.Context) error { return nil }
+	f := p.far[was]
+	f.mu.Lock()
+	f.outdated = true
+	f.mu.Unlock()
+	if _, err := p.DeletePhone(ctx); !errors.Is(err, wire.ErrProtocol) {
+		t.Fatalf("the phone of a machine with another version: %v", err)
+	}
 
 	_ = m.end()
 	if _, err := p.Remove(ctx, was, true); err != nil {

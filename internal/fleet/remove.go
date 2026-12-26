@@ -36,7 +36,7 @@ func (m *Manager) Remove(ctx context.Context) error {
 		err = m.told(m.p.Delete(ctx, PhoneID))
 	}
 	if err != nil && !errors.Is(err, devices.ErrNotFound) {
-		if later(err) {
+		if waits(err) {
 			return errors.Join(ErrAway, err)
 		}
 		return err
