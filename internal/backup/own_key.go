@@ -170,6 +170,10 @@ func (p *Popcan) renewed(all []db.BackupAreasRow, old db.BackupAreasRow, stolen 
 // counted are the areas of every thing with how many backups lie in them.
 func (p *Popcan) counted(ctx context.Context) ([]db.BackupAreasRow, error) {
 	var out []db.BackupAreasRow
+	things, err := p.things(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, thing := range things {
 		rows, err := p.q.BackupAreas(ctx, thing)
 		if err != nil {
@@ -203,6 +207,10 @@ func (p *Popcan) part(ctx context.Context) error {
 			if err := q.BackupAreaPut(ctx, db.BackupAreaPutParams(row)); err != nil {
 				return err
 			}
+		}
+		things, err := thingsOf(ctx, q)
+		if err != nil {
+			return err
 		}
 		for _, thing := range things {
 			if _, err := q.BackupItemsLeft(ctx, thing); err != nil {
@@ -336,7 +344,7 @@ func (p *Popcan) opensAny(ctx context.Context, text string) error {
 	}
 	if len(all) == 0 {
 		for _, pl := range p.book.List() {
-			for _, thing := range things {
+			for _, thing := range []string{ThingPopcan, ThingPhone} {
 				all = append(all, db.BackupArea{Thing: thing, Place: pl.ID, Name: thing})
 			}
 		}

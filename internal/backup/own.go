@@ -10,6 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/export"
 	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // ThingPopcan names Popcan's own backups in the tables and the areas.
@@ -18,7 +19,19 @@ const ThingPopcan = "popcan"
 // ThingPhone names the backups of the phone.
 const ThingPhone = "phone"
 
-var things = []string{ThingPopcan, ThingPhone}
+// things are Popcan itself, the phone and every server app that was copied once or has a plan.
+func thingsOf(ctx context.Context, q *db.Queries) ([]string, error) {
+	rows, err := q.BackupThings(ctx)
+	out := []string{ThingPopcan, ThingPhone}
+	for _, thing := range rows {
+		if isApp(thing) {
+			out = append(out, thing)
+		}
+	}
+	return out, err
+}
+
+func (p *Popcan) things(ctx context.Context) ([]string, error) { return thingsOf(ctx, p.q) }
 
 // BackupTrouble is why something with a backup or a place did not work, one word for each thing the owner can be told.
 type BackupTrouble string
@@ -167,7 +180,7 @@ type OwnBackupStatus struct {
 }
 
 type BackupWork struct {
-	Thing    string `json:"thing,omitempty" enum:"popcan,phone" doc:"Whose backups; absent for Popcan's"`
+	Thing    string `json:"thing,omitempty" enum:"popcan,phone,app" doc:"Whose backups; absent for Popcan's"`
 	Kind     string `json:"kind" enum:"backup,copy,check,trial,repair,clean,delete,key,start-over,restore,move" doc:"move: a file for another server is made. copy: new backups go to another place. trial: a backup is restored to look at it and dropped again. clean: room of deleted backups is freed"`
 	Backup   string `json:"backup,omitempty"`
 	Place    string `json:"place,omitempty"`

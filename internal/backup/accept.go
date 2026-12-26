@@ -29,9 +29,13 @@ func (p *Popcan) AcceptPlace(ctx context.Context, id string) (BackupPlaceTest, e
 	}
 	var got tried
 	var all, phones []leftArea
+	apps := map[string][]leftArea{}
 	pl, err := p.book.Accept(ctx, id, func(ctx context.Context, pl places.Place) error {
 		if all, err = p.takeAll(ctx, pl, ThingPopcan, keys.secret()); err == nil {
 			phones, err = p.takeAll(ctx, pl, ThingPhone, keys.secret())
+		}
+		if err == nil {
+			apps, err = p.takeApps(ctx, pl, keys.secret())
 		}
 		if err != nil {
 			return &places.Trouble{Step: places.StepOpen, Err: err}
@@ -74,6 +78,9 @@ func (p *Popcan) AcceptPlace(ctx context.Context, id string) (BackupPlaceTest, e
 		if err := p.usePlace(ctx, ThingPhone, pl.ID); err != nil {
 			return BackupPlaceTest{}, err
 		}
+	}
+	if err := p.enterApps(ctx, pl, apps, got.KeepsAll); err != nil {
+		return BackupPlaceTest{}, err
 	}
 	return p.took(ctx, pl, got, true)
 }

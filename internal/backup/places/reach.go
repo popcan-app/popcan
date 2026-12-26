@@ -24,7 +24,7 @@ const (
 	maxMarker = 64
 )
 
-var thingForm = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+var thingForm = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 type door struct {
 	b *Book

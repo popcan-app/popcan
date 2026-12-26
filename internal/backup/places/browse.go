@@ -18,7 +18,7 @@ const maxServers = 50
 
 var (
 	serverForm = regexp.MustCompile(`^popcan-([a-z2-7]{8})$`)
-	aboutForm  = regexp.MustCompile(`^[a-z0-9]+(-[a-z2-7]{4})?$`)
+	aboutForm  = regexp.MustCompile(`^([a-z0-9]+(-[a-z2-7]{4})?|app-[a-z0-9-]{1,46})$`)
 )
 
 // Left is what one server left in a place. Its Place leads to the areas and is in no list.

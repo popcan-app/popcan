@@ -121,6 +121,9 @@ func (p *Popcan) sweepMoves(ctx context.Context) error {
 		if err := p.adoptPhone(); err != nil {
 			return errors.Join(append(errs, err)...)
 		}
+		if err := p.adoptApps(); err != nil {
+			return errors.Join(append(errs, err)...)
+		}
 		errs = append(errs, os.RemoveAll(p.arrivalAt()))
 	}
 	return errors.Join(errs...)
@@ -450,7 +453,7 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 	for _, l := range left {
 		for _, name := range l.Things {
 			thing := thingOf(name)
-			if thing == "" {
+			if thing == "" || isApp(thing) {
 				continue
 			}
 			a, err := p.book.AreaLeft(ctx, l.Place, name, key)
@@ -461,7 +464,7 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 		}
 	}
 	if len(left) == 0 {
-		for _, thing := range things {
+		for _, thing := range []string{ThingPopcan, ThingPhone} {
 			if at := p.arrivalAt(dirIn, thing); thing == ThingPopcan || isFolder(at) {
 				doors = append(doors, door{engine.Area{Name: thing + "-arrival", Reach: engine.Reach{Folder: at}, Key: key}, thing, ""})
 			}
@@ -650,6 +653,9 @@ func (p *Popcan) bringIn(ctx context.Context, x leftIn, ph *leftIn, key string) 
 		return err
 	}
 	if err := p.fetchLeftPhone(ctx, ph); err != nil {
+		return err
+	}
+	if err := p.noteLeftApps(!x.placed); err != nil {
 		return err
 	}
 	return p.unpack(ctx, x.ID, func(dir string, said func(engine.Progress)) error {

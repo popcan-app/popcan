@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -44,7 +45,16 @@ func otherArch(tags []string) bool {
 
 // thingOf is what an area is of, by its name.
 func thingOf(name string) string {
-	for _, thing := range things {
+	if app, ok := strings.CutPrefix(name, "app-"); ok {
+		if i := len(app) - 6; i > 0 && app[i:i+2] == "--" {
+			app = app[:i]
+		}
+		if spec.ValidApp(app) {
+			return appThing + app
+		}
+		return ""
+	}
+	for _, thing := range []string{ThingPopcan, ThingPhone} {
 		if name == thing || len(name) == len(thing)+5 && strings.HasPrefix(name, thing+"-") {
 			return thing
 		}

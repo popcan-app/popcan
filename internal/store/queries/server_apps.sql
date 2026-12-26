@@ -55,14 +55,16 @@ AND NOT EXISTS (SELECT 1 FROM server_jobs j WHERE j.thing = 'app:' || server_app
 
 -- name: ServerAppPlanReplaced :execrows
 DELETE FROM server_app_plans WHERE app = sqlc.arg(app) AND hash != sqlc.arg(newest) AND approved_at = 0
-AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app);
+AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app)
+AND NOT EXISTS (SELECT 1 FROM backup_items b WHERE b.thing = 'app:' || server_app_plans.app AND b.label = server_app_plans.hash);
 
 -- name: ServerAppsAsked :many
 SELECT DISTINCT app FROM server_app_plans WHERE asked_at > 0 AND approved_at = 0 ORDER BY app;
 
 -- name: ServerAppPlanPrune :execrows
 DELETE FROM server_app_plans WHERE app = sqlc.arg(app) AND server_app_plans.created_at < sqlc.arg(before)
-AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app);
+AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app)
+AND NOT EXISTS (SELECT 1 FROM backup_items b WHERE b.thing = 'app:' || server_app_plans.app AND b.label = server_app_plans.hash);
 
 -- name: ServerAppSecretPut :exec
 INSERT INTO server_app_secrets (app, name, secret) VALUES (?, ?, ?)

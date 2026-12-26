@@ -99,6 +99,8 @@ type Popcan struct {
 	ph        phoneState
 	move      move
 	arrival   arrival
+	wish      func(ctx context.Context, app string) AppWish
+	appsMu    sync.Mutex
 	// glance is how long the panel waits for the machine of a phone elsewhere.
 	glance time.Duration
 	// reachWait is how long a restore waits for that machine before it begins.
@@ -293,6 +295,9 @@ func (p *Popcan) isReady() bool {
 }
 
 func (p *Popcan) doing(ctx context.Context, w BackupWork) func(engine.Progress) {
+	if isApp(w.Thing) {
+		w.Thing = "app"
+	}
 	if place := heldBy(ctx).lane; place != "" {
 		return p.laneDoing(place, w)
 	}
@@ -532,6 +537,10 @@ func (p *Popcan) pieces(ctx context.Context, at string) ([]piece, error) {
 			on("copy", p.copyTo)
 		}
 	}
+	things, err := p.things(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, thing := range things {
 		plan, err := p.planOf(ctx, thing)
 		if err != nil {
@@ -539,7 +548,7 @@ func (p *Popcan) pieces(ctx context.Context, at string) ([]piece, error) {
 		}
 		good := slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Thing == thing && a.Old == 0 && a.Good > 0 })
 		for _, place := range plan.Places {
-			if good && !key.Over && (thing != ThingPhone || place != places.Here) && !slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Thing == thing && a.Place == place && a.Old == 0 }) {
+			if good && !key.Over && (thing == ThingPopcan || place != places.Here) && !slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Thing == thing && a.Place == place && a.Old == 0 }) {
 				add(place, "begin "+thing+" "+place, func(ctx context.Context) error {
 					if _, err := p.areaIn(ctx, thing, place); err != nil {
 						p.tellOnce(ctx, place, err)

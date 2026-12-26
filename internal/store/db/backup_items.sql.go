@@ -670,6 +670,15 @@ func (q *Queries) BackupItemsLost(ctx context.Context, thing string) (int64, err
 	return result.RowsAffected()
 }
 
+const backupPlanDelete = `-- name: BackupPlanDelete :exec
+DELETE FROM backup_plans WHERE thing = ?
+`
+
+func (q *Queries) BackupPlanDelete(ctx context.Context, thing string) error {
+	_, err := q.db.ExecContext(ctx, backupPlanDelete, thing)
+	return err
+}
+
 const backupPlanGet = `-- name: BackupPlanGet :one
 SELECT thing, preset, cron, keep_last, keep_daily, keep_weekly, keep_monthly, check_every, check_parts, trial_every, places FROM backup_plans WHERE thing = ?
 `
@@ -962,6 +971,33 @@ func (q *Queries) BackupSpotsWaiting(ctx context.Context, areaID string) ([]stri
 			return nil, err
 		}
 		items = append(items, backup_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const backupThings = `-- name: BackupThings :many
+SELECT thing FROM backup_areas UNION SELECT thing FROM backup_items UNION SELECT thing FROM backup_plans ORDER BY thing
+`
+
+func (q *Queries) BackupThings(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, backupThings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var thing string
+		if err := rows.Scan(&thing); err != nil {
+			return nil, err
+		}
+		items = append(items, thing)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

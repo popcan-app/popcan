@@ -145,8 +145,8 @@ func (p *Popcan) mend(ctx context.Context, row *db.BackupArea, rep engine.Report
 	if err := p.put(ctx, row); err != nil {
 		return err
 	}
-	if row.Thing == ThingPhone && row.Place == places.Here {
-		// The new area begins with the next backup, as soon as the phone can be stopped (PhoneAnew).
+	if row.Thing != ThingPopcan && row.Place == places.Here {
+		// The new area begins with the next backup, as soon as the phone can be stopped (PhoneAnew) or the app has its turn.
 		return nil
 	}
 	if straight, err := p.straight(ctx, row.Thing, row.Place); err != nil || straight {
@@ -417,6 +417,10 @@ func (p *Popcan) parts(ctx context.Context, dir string, m Manifest, conn *sql.DB
 // a restore. It answers how many places it did something for.
 func (p *Popcan) Upkeep(ctx context.Context) (int, error) {
 	plans := map[string]BackupPlan{}
+	things, err := p.things(ctx)
+	if err != nil {
+		return 0, err
+	}
 	for _, thing := range things {
 		plan, err := p.planOf(ctx, thing)
 		if err != nil {

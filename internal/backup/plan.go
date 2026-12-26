@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/places"
@@ -33,6 +34,24 @@ func (p *Popcan) PhonePlan(ctx context.Context) (BackupPlan, error) { return p.p
 
 func (p *Popcan) planOf(ctx context.Context, thing string) (BackupPlan, error) {
 	out := BackupPlan{Preset: presetLight, Schedule: defaultCron, Places: []string{places.Here}, Light: RulesLight, Full: RulesFull}
+	if app, ok := strings.CutPrefix(thing, appThing); ok {
+		x, err := p.appPlan(ctx, app)
+		if err != nil {
+			return BackupPlan{}, err
+		}
+		r, err := p.q.BackupPlanGet(ctx, thing)
+		if errors.Is(err, sql.ErrNoRows) {
+			return x, nil
+		} else if err != nil {
+			return BackupPlan{}, err
+		}
+		out = x
+		if r.Preset == presetLight {
+			out.Rules = out.Light
+		}
+		// The hour stays the one of Popcan's own backups.
+		return p.chosen(out, r, out.Schedule), nil
+	}
 	if thing == ThingPhone {
 		out.Schedule, out.Light, out.Full = "", PhoneLight, PhoneFull
 	}
@@ -44,7 +63,12 @@ func (p *Popcan) planOf(ctx context.Context, thing string) (BackupPlan, error) {
 	if err != nil {
 		return BackupPlan{}, err
 	}
-	out.Preset, out.Schedule = r.Preset, r.Cron
+	return p.chosen(out, r, r.Cron), nil
+}
+
+// chosen is what the owner set over the plan that holds by itself.
+func (p *Popcan) chosen(out BackupPlan, r db.BackupPlan, schedule string) BackupPlan {
+	out.Preset, out.Schedule = r.Preset, schedule
 	var ids []string
 	_ = json.Unmarshal([]byte(r.Places), &ids)
 	ids = slices.DeleteFunc(ids, func(id string) bool {
@@ -66,7 +90,7 @@ func (p *Popcan) planOf(ctx context.Context, thing string) (BackupPlan, error) {
 			CheckEvery: r.CheckEvery, CheckParts: int(r.CheckParts), TrialEvery: r.TrialEvery,
 		}
 	}
-	return out, nil
+	return out
 }
 
 func (p *Popcan) putPlan(ctx context.Context, thing string, x BackupPlan) error {

@@ -329,6 +329,10 @@ func ownRowsOf(ctx context.Context, q *db.Queries) *ownRows {
 	var o ownRows
 	var errs [2]error
 	o.Items, errs[0] = q.BackupItemsAll(ctx, maxRows)
+	things, err := thingsOf(ctx, q)
+	if err != nil {
+		return nil
+	}
 	for _, thing := range things {
 		rows, err := q.BackupAreasAll(ctx, thing)
 		if err != nil {

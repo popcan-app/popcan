@@ -49,7 +49,7 @@ func (p *Popcan) showPlace(pl places.Place, plan BackupPlan, areas []db.BackupAr
 		if a.Old != 0 {
 			continue
 		}
-		if a.Thing == ThingPhone {
+		if a.Thing != ThingPopcan {
 			x.KeepsAll, x.Waiting = x.KeepsAll || a.KeepsAll != 0, x.Waiting+int(a.Waiting)
 			if x.Error == "" {
 				x.Error, x.Since = BackupTrouble(a.Error), a.Since/1000
@@ -287,7 +287,8 @@ func (p *Popcan) RemovePlace(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(p.putPlan(ctx, ThingPopcan, p.without(plan, id)), p.putPlan(ctx, ThingPhone, p.without(phone, id)), p.forgetPlaces(ctx))
+	errs := []error{p.putPlan(ctx, ThingPopcan, p.without(plan, id)), p.putPlan(ctx, ThingPhone, p.without(phone, id))}
+	return errors.Join(append(errs, p.appsWithout(ctx, id), p.forgetPlaces(ctx))...)
 }
 
 func (p *Popcan) without(plan BackupPlan, id string) BackupPlan {

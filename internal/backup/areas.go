@@ -49,6 +49,10 @@ const (
 
 func (p *Popcan) areas(ctx context.Context) ([]db.BackupArea, error) {
 	var out []db.BackupArea
+	things, err := p.things(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, thing := range things {
 		rows, err := p.q.BackupAreasAll(ctx, thing)
 		if err != nil {
@@ -254,7 +258,7 @@ func (p *Popcan) areaIn(ctx context.Context, thing, place string) (db.BackupArea
 		err = p.eng.Init(ctx, a, like)
 		p.engine(err)
 		p.step("made")
-		fresh := name != thing
+		fresh := name != nameOf(thing)
 		if errors.Is(err, engine.ErrBegun) && !fresh {
 			name = p.freeName(all, thing, place, true)
 			continue
@@ -287,10 +291,10 @@ func (p *Popcan) like(ctx context.Context, all []db.BackupArea, thing, place str
 }
 
 func (p *Popcan) freeName(all []db.BackupArea, thing, place string, fresh bool) string {
-	if !fresh && !slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Place == place && a.Name == thing }) {
-		return thing
+	if !fresh && !slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Place == place && a.Name == nameOf(thing) }) {
+		return nameOf(thing)
 	}
-	return thing + "-" + ids.New("")[:4]
+	return nameOf(thing) + ends(thing) + ids.New("")[:4]
 }
 
 // enter lists an area that is there and opens with the present key.
@@ -350,8 +354,8 @@ func (p *Popcan) find(ctx context.Context) error {
 		return err
 	}
 	for _, d := range dirs {
-		thing, _, _ := strings.Cut(d.Name(), "-")
-		if !d.IsDir() || !slices.Contains(things, thing) ||
+		thing := thingOf(d.Name())
+		if !d.IsDir() || thing == "" ||
 			slices.ContainsFunc(all, func(a db.BackupArea) bool { return a.Place == places.Here && a.Name == d.Name() }) {
 			continue
 		}
@@ -446,7 +450,9 @@ func (p *Popcan) read(ctx context.Context, row *db.BackupArea, a engine.Area) er
 		}
 		stranger := err != nil
 		var found db.BackupItemPutParams
-		if row.Thing == ThingPhone {
+		if isApp(row.Thing) {
+			found, err = appItem(row.Thing, id, x), nil
+		} else if row.Thing == ThingPhone {
 			found = phoneItem(id, x)
 			// The server ended while the phone was read, and nobody knows whether it stayed off until the end of that.
 			if !stranger {

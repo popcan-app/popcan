@@ -1,0 +1,324 @@
+package backup
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/places"
+)
+
+// visited lets a Visitor work on the fake: its data is the text of one file.
+type visited struct {
+	engine.Engine
+	dir string
+}
+
+func (v visited) SaveBy(ctx context.Context, a engine.Area, by engine.Visitor, tags []string, said func(engine.Progress)) (engine.Snapshot, error) {
+	if _, err := by.Save(ctx, engine.Visit{Tags: tags}, said); err != nil {
+		return engine.Snapshot{}, err
+	}
+	return v.Backup(ctx, a, engine.Source{Folder: v.dir}, tags, said)
+}
+
+func (v visited) BringBy(ctx context.Context, a engine.Area, snapshot string, by engine.Visitor, said func(engine.Progress)) error {
+	if err := errors.Join(os.RemoveAll(v.dir), v.Restore(ctx, a, snapshot, "", engine.Target{Folder: v.dir}, said)); err != nil {
+		return err
+	}
+	return by.Bring(ctx, engine.Visit{}, said)
+}
+
+type appRig struct {
+	*rig
+	v    visited
+	text string
+}
+
+func withApps(t *testing.T) *appRig {
+	r := &appRig{rig: rigged(t)}
+	return r.with(r.fake)
+}
+
+func (r *appRig) with(e engine.Engine) *appRig {
+	r.v = visited{e, filepath.Join(r.t.TempDir(), "app")}
+	r.real = r.v
+	r.wire()
+	return r
+}
+
+func (r *appRig) by() engine.Visitor {
+	file := filepath.Join(r.v.dir, "x")
+	return engine.Visitor{
+		Save: func(context.Context, engine.Visit, func(engine.Progress)) (engine.Snapshot, error) {
+			return engine.Snapshot{}, errors.Join(os.MkdirAll(r.v.dir, 0o700), os.WriteFile(file, []byte(r.text), 0o600))
+		},
+		Bring: func(context.Context, engine.Visit, func(engine.Progress)) error {
+			b, err := os.ReadFile(file)
+			r.text = string(b)
+			return err
+		},
+	}
+}
+
+func (r *appRig) save(app, text string, o AppOrder) AppCopy {
+	r.t.Helper()
+	r.text = text
+	if o.ID == "" {
+		o.ID = NewAppCopy()
+	}
+	if o.App, o.Plan = app, "h-"+text; o.Trigger == "" {
+		o.Trigger = triggerSchedule
+	}
+	c, err := r.SaveApp(r.t.Context(), o, r.by(), nil)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return c
+}
+
+func (r *appRig) of(app string) []AppCopy {
+	r.t.Helper()
+	st, err := r.AppCopies(r.t.Context(), app)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return st.Copies
+}
+
+func TestAnAppHasItsOwnCopies(t *testing.T) {
+	r := withApps(t)
+	ctx := t.Context()
+	far := r.disk("far")
+	if err := r.SetAppPlan(ctx, "notes", presetLight, []string{far}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.WarmApp(ctx, "notes", r.by(), nil); err != nil {
+		t.Fatal(err)
+	}
+	one := r.save("notes", "one", AppOrder{Images: []string{"example.org/notes:1"}})
+	other := r.save("notes-2", "other", AppOrder{})
+	r.pumped()
+	r.c.t = r.c.t.Add(24 * time.Hour)
+	two := r.save("notes", "two", AppOrder{Trigger: triggerRestore, Days: 7})
+	if again := r.save("notes", "changed", AppOrder{ID: two.ID}); again.Plan != "h-two" {
+		t.Errorf("a copy that is whole was made again: %+v", again)
+	}
+	all := r.of("notes")
+	if len(all) != 2 || all[0].ID != two.ID || all[1].Plan != "h-one" || !slices.Equal(all[1].Images, []string{"example.org/notes:1"}) || !all[1].Until.IsZero() || !all[0].Until.Equal(time.Unix(two.Created, 0).AddDate(0, 0, 7)) {
+		t.Fatalf("%+v", all)
+	}
+	if r.state(one.ID, far) != spotDone || len(r.items()) != 0 {
+		t.Error(r.state(one.ID, far), r.items())
+	}
+	if err := r.BringApp(ctx, "notes", one.ID, r.by(), nil); err != nil || r.text != "one" {
+		t.Error(r.text, err)
+	}
+	for what, err := range map[string]error{
+		"bring":  r.BringApp(ctx, "notes", other.ID, r.by(), nil),
+		"delete": r.DeleteApp(ctx, "notes", other.ID),
+	} {
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s of another app: %v", what, err)
+		}
+	}
+	if err := r.DeleteApp(ctx, "notes", one.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ForgetApp(ctx, "notes-2"); err != nil {
+		t.Fatal(err)
+	}
+	r.pumped()
+	if len(r.of("notes")) != 1 || len(r.of("notes-2")) != 0 {
+		t.Error(r.of("notes"), r.of("notes-2"))
+	}
+	if left, _ := filepath.Glob(filepath.Join(AreasDir(r.data), "app-notes-2*")); len(left) != 0 {
+		t.Error("something is left:", left)
+	}
+}
+
+func TestCopiesOfAnAppGoByTheirPlan(t *testing.T) {
+	r := withApps(t)
+	ctx := t.Context()
+	before := r.save("notes", "before", AppOrder{Trigger: triggerUpdate, Days: 7})
+	for range 12 {
+		r.c.t = r.c.t.Add(24 * time.Hour)
+		r.save("notes", "x", AppOrder{})
+	}
+	r.pumped()
+	all := r.of("notes")
+	if slices.ContainsFunc(all, func(c AppCopy) bool { return c.ID == before.ID }) || len(all) >= 12 || len(all) < RulesLight.Keep.Daily {
+		t.Fatalf("%d %+v", len(all), all)
+	}
+	if err := r.SetAppPlan(ctx, "notes", presetOff, nil); err != nil {
+		t.Fatal(err)
+	}
+	r.c.t = r.c.t.Add(48 * time.Hour)
+	if is, err := r.AppDue(ctx, "notes", r.c.t.Add(-24*time.Hour)); is || err != nil {
+		t.Error(is, err)
+	}
+}
+
+func TestTheFileOfAnAppPlansItsCopies(t *testing.T) {
+	r := withApps(t)
+	ctx := t.Context()
+	far := r.disk("far")
+	wish := AppWish{Keep: BackupKeep{Daily: 3}, Places: []string{"far"}}
+	r.SetApps(func(context.Context, string) AppWish { return wish })
+	st, err := r.AppCopies(ctx, "notes")
+	if err != nil || st.Plan.Rules.Keep.Daily != 3 || !slices.Equal(st.Plan.Places, []string{places.Here, far}) || st.Problem != "" {
+		t.Fatalf("%+v %v", st, err)
+	}
+	came := r.c.t
+	is := func(want bool) {
+		t.Helper()
+		if got, err := r.AppDue(ctx, "notes", came); got != want || err != nil {
+			t.Error(got, err)
+		}
+	}
+	is(false)
+	r.c.t = r.c.t.Add(25 * time.Hour)
+	is(true)
+	first := r.save("notes", "x", AppOrder{})
+	is(false)
+	if id := r.AppTrial(ctx, "notes"); id != first.ID {
+		t.Error("no trial is due:", id)
+	}
+	if err := r.AppTried(ctx, "notes", first.ID, engine.ErrDamaged); err != nil || r.AppTrial(ctx, "notes") != "" {
+		t.Error("a trial is due again:", err)
+	}
+	r.c.t = r.c.t.Add(25 * time.Hour)
+	is(true)
+	wish.When = "weekly"
+	is(false)
+	r.c.t = r.c.t.Add(6 * 24 * time.Hour)
+	is(true)
+	wish.When = presetOff
+	is(false)
+}
+
+func TestACopyOfAnAppThatFails(t *testing.T) {
+	r := withApps(t)
+	by := r.by()
+	by.Save = func(context.Context, engine.Visit, func(engine.Progress)) (engine.Snapshot, error) {
+		return engine.Snapshot{}, errors.Join(engine.ErrElsewhere, engine.ErrNoSpace)
+	}
+	o := AppOrder{ID: NewAppCopy(), App: "notes", Plan: "h", Trigger: triggerManual}
+	if _, err := r.SaveApp(t.Context(), o, by, nil); TroubleOf(err) != TroubleNoSpace {
+		t.Fatal(err)
+	}
+	if all := r.of("notes"); len(all) != 1 || all[0].Status != itemFailed || all[0].Error != TroubleNoSpace {
+		t.Fatalf("%+v", all)
+	}
+	r.text = "x"
+	if c, err := r.SaveApp(t.Context(), o, r.by(), nil); err != nil || c.Status != itemDone || len(r.of("notes")) != 1 {
+		t.Fatal(c, err)
+	}
+	for _, app := range []string{"", "Notes", "../x", strings.Repeat("a", 200)} {
+		if _, err := r.SaveApp(t.Context(), AppOrder{ID: NewAppCopy(), App: app}, r.by(), nil); !errors.Is(err, ErrInvalid) {
+			t.Error(app, err)
+		}
+	}
+}
+
+func (r *appRig) follow(file bool) *appRig {
+	r.t.Helper()
+	ctx := r.t.Context()
+	key := r.keyText()
+	if _, err := r.st.DB.ExecContext(ctx, "INSERT INTO owner (id, name, webauthn_id, created_at) VALUES (1, 'Me', x'00', 1)"); err != nil {
+		r.t.Fatal(err)
+	}
+	if !file {
+		r.made()
+		r.pumped()
+	}
+	var name string
+	var b []byte
+	if file {
+		name, b = r.fileOf("")
+	}
+	n := &appRig{rig: r.next()}
+	n.v = visited{r.v.Engine, filepath.Join(r.t.TempDir(), "app")}
+	n.real = n.v
+	n.disks, n.fake = r.disks, r.fake
+	n.wire()
+	var err error
+	if file {
+		if _, err = n.StartUpload(ctx, name, int64(len(b))); err == nil {
+			_, err = n.Upload(ctx, 0, bytes.NewReader(b))
+		}
+	} else {
+		_, err = n.UsePlace(ctx, BackupPlaceInput{Kind: "disk", Name: "far", Folder: "far"})
+	}
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	n.wants("locked")
+	x := n.opened(key)
+	if _, err := n.TakeArrival(ctx, x.Found[0].ID, false); err != nil {
+		r.t.Fatal(err)
+	}
+	n.wants("ready")
+	n.restart()
+	return n
+}
+
+func TestTheAppsComeAlongInTheFile(t *testing.T) {
+	r := &appRig{rig: realRig(t)}
+	r.with(r.real)
+	ctx := t.Context()
+	one := r.save("notes", "one", AppOrder{})
+	r.save("notes", "replaced", AppOrder{Trigger: triggerRestore, Days: 7})
+	n := r.follow(true)
+	n.pumped()
+	if got := n.ArrivingApps(ctx); len(got) != 1 || got["notes"] != one.ID {
+		t.Fatalf("%+v %+v", got, n.of("notes"))
+	}
+	if err := n.BringApp(ctx, "notes", one.ID, n.by(), nil); err != nil || n.text != "one" {
+		t.Fatal(n.text, err)
+	}
+	if err := n.AppArrived("notes"); err != nil || len(n.ArrivingApps(ctx)) != 0 {
+		t.Fatal(err)
+	}
+	if c := n.save("notes", "two", AppOrder{}); len(n.of("notes")) != 2 {
+		t.Fatal(c)
+	}
+}
+
+func TestTheAppsComeFromAPlaceThatIsAccepted(t *testing.T) {
+	r := withApps(t)
+	ctx := t.Context()
+	far := r.disk("far")
+	if err := r.SetAppPlan(ctx, "notes", presetLight, []string{far}); err != nil {
+		t.Fatal(err)
+	}
+	one := r.save("notes", "one", AppOrder{})
+	r.pumped()
+	if r.state(one.ID, far) != spotDone {
+		t.Fatal(r.state(one.ID, far))
+	}
+	n := r.follow(false)
+	if got := n.ArrivingApps(ctx); len(got) != 0 {
+		t.Fatal(got)
+	}
+	pl, err := n.Places(ctx)
+	if err != nil || len(pl.Suggested) != 1 {
+		t.Fatalf("%+v %v", pl, err)
+	}
+	if x, err := n.AcceptPlace(ctx, pl.Suggested[0].ID); err != nil || x.Place == nil {
+		t.Fatalf("%+v %v", x, err)
+	}
+	n.pumped()
+	if got := n.ArrivingApps(ctx); got["notes"] != one.ID {
+		t.Fatalf("%+v %+v", got, n.of("notes"))
+	}
+	if err := n.BringApp(ctx, "notes", one.ID, n.by(), nil); err != nil || n.text != "one" {
+		t.Fatal(n.text, err)
+	}
+}

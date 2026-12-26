@@ -1,0 +1,646 @@
+package backup
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/cron"
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const (
+	// appThing begins the thing of a server app in the tables. Its area is called app-<id>.
+	appThing = "app:"
+
+	tagPlan = "popcan.plan:"
+	tagDays = "popcan.days:"
+	tagWarm = "popcan.warm"
+
+	turnEvery = 500 * time.Millisecond
+)
+
+func isApp(thing string) bool { return strings.HasPrefix(thing, appThing) }
+
+// nameOf is the first name of an area. Names of apps have dashes, so what makes theirs new begins with two.
+func nameOf(thing string) string { return strings.Replace(thing, ":", "-", 1) }
+
+func ends(thing string) string {
+	if isApp(thing) {
+		return "--"
+	}
+	return "-"
+}
+
+// AppOrder is one copy of a server app.
+type AppOrder struct {
+	ID  string
+	App string
+	// Plan is the hash of what ran then, Images what that is.
+	Plan    string
+	Images  []string
+	Trigger string
+	// Days is how long it stays, 0 when the plan decides.
+	Days int
+}
+
+type AppCopy struct {
+	OwnBackup
+	Plan   string
+	Images []string
+	// Until is when it goes by itself, zero when the plan decides.
+	Until time.Time
+}
+
+// AppWish is what the file of an app says about its copies. It holds until the owner chooses a plan.
+type AppWish struct {
+	// When is daily, weekly, off or a cron line, empty when the file says nothing.
+	When   string
+	Keep   BackupKeep
+	Places []string
+}
+
+type AppState struct {
+	Copies  []AppCopy
+	Plan    BackupPlan
+	Problem string
+}
+
+// NewAppCopy names a copy before it is begun.
+func NewAppCopy() string { return ids.New(idPrefix) }
+
+// SetApps says what the files of the apps want.
+func (p *Popcan) SetApps(wish func(ctx context.Context, app string) AppWish) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.wish = wish
+}
+
+func (p *Popcan) wished(ctx context.Context, app string) AppWish {
+	p.mu.Lock()
+	wish := p.wish
+	p.mu.Unlock()
+	if wish == nil {
+		return AppWish{}
+	}
+	return wish(ctx, app)
+}
+
+// appPlan is the plan of an app the owner chose nothing for: the places and the hour of Popcan's own backups.
+func (p *Popcan) appPlan(ctx context.Context, app string) (BackupPlan, error) {
+	own, err := p.planOf(ctx, ThingPopcan)
+	if err != nil {
+		return BackupPlan{}, err
+	}
+	out := BackupPlan{Preset: presetLight, Schedule: own.Schedule, Places: withHere(own.Places), Light: RulesLight, Full: RulesFull, Rules: RulesLight}
+	w := p.wished(ctx, app)
+	if w.Keep != (BackupKeep{}) {
+		out.Preset, out.Rules.Keep = presetOwn, w.Keep
+	}
+	if w.When == presetOff {
+		out.Preset, out.Rules = presetOff, BackupRules{}
+	} else if _, err := cron.Parse(w.When); err == nil {
+		out.Schedule = w.When
+	}
+	if len(w.Places) > 0 {
+		out.Places = []string{places.Here}
+		for _, pl := range p.book.List() {
+			if pl.ID != places.Here && slices.ContainsFunc(w.Places, func(n string) bool { return n == pl.ID || n == placeWord(pl.Name) }) {
+				out.Places = append(out.Places, pl.ID)
+			}
+		}
+	}
+	return out, nil
+}
+
+func withHere(ids []string) []string {
+	return append([]string{places.Here}, slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == places.Here })...)
+}
+
+// placeWord is the name of a place the way a file can write it.
+func placeWord(name string) string {
+	return strings.Trim(strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '-'
+	}, strings.ToLower(name)), "-")
+}
+
+// SetAppPlan takes no places for those of Popcan itself. An app is always copied to this server first.
+func (p *Popcan) SetAppPlan(ctx context.Context, app, preset string, in []string) error {
+	if !spec.ValidApp(app) || !slices.Contains([]string{presetLight, presetFull, presetOff}, preset) {
+		return ErrInvalid
+	}
+	own, err := p.Plan(ctx)
+	if err != nil {
+		return err
+	}
+	x := BackupPlan{Preset: preset, Schedule: own.Schedule, Places: []string{}}
+	if len(in) > 0 {
+		x.Places = withHere(in)
+		for _, id := range x.Places {
+			if _, err := p.book.Get(id); err != nil {
+				return ErrInvalid
+			}
+		}
+	}
+	p.plans.Lock()
+	defer p.plans.Unlock()
+	if err := p.usePlaces(ctx, appThing+app, x); err != nil {
+		return err
+	}
+	p.kick()
+	return nil
+}
+
+// appsWithout takes a place that goes out of the plans of the apps.
+func (p *Popcan) appsWithout(ctx context.Context, id string) error {
+	all, err := p.things(ctx)
+	for _, thing := range all {
+		r, gone := p.q.BackupPlanGet(ctx, thing)
+		if !isApp(thing) || gone != nil {
+			continue
+		}
+		var in []string
+		_ = json.Unmarshal([]byte(r.Places), &in)
+		if !slices.Contains(in, id) {
+			continue
+		}
+		left, _ := json.Marshal(slices.DeleteFunc(in, func(x string) bool { return x == id }))
+		r.Places = string(left)
+		err = errors.Join(err, p.q.BackupPlanPut(ctx, db.BackupPlanPutParams(r)))
+	}
+	return err
+}
+
+// turnOfApp waits for other work on the backups: an app that stands still for its copy has to come first.
+func (p *Popcan) turnOfApp(ctx context.Context) error {
+	for {
+		err := p.s.turn(ctx)
+		if !errors.Is(err, ErrBusy) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-p.s.life.Done():
+			return engine.ErrInterrupted
+		case <-time.After(turnEvery):
+		}
+	}
+}
+
+func (p *Popcan) visits() (engine.Visits, error) {
+	v, ok := p.eng.(engine.Visits)
+	if !ok {
+		return nil, engine.ErrCannotRun
+	}
+	return v, nil
+}
+
+func appTags(o AppOrder) []string {
+	out := []string{tagFormat, tagWhy + o.Trigger, tagID + o.ID, tagPlan + o.Plan}
+	if o.Days > 0 {
+		out = append(out, tagDays+strconv.Itoa(o.Days))
+	}
+	for _, i := range o.Images {
+		if i != "" && !strings.ContainsAny(i, ", \x00") {
+			out = append(out, tagImage+i)
+		}
+	}
+	return out
+}
+
+// appItem is the row of a copy of an app, from what its tags say.
+func appItem(thing, id string, x engine.Snapshot) db.BackupItemPutParams {
+	it := db.BackupItemPutParams{
+		ID: id, Thing: thing, Trigger: triggerManual, Status: itemDone, CreatedAt: max(x.At.UnixMilli(), 0), FinishedAt: max(x.At.UnixMilli(), 0),
+		Size: max(x.Size, 0), Added: max(x.Added, 0), Unread: int64(max(x.Unread, 0)), Contents: "[]", Peer: noPeer,
+	}
+	parts := []string{}
+	for _, t := range x.Tags {
+		if v, ok := strings.CutPrefix(t, tagWhy); ok && slices.Contains([]string{triggerSchedule, triggerUpdate, triggerRestore}, v) {
+			it.Trigger = v
+		} else if v, ok := strings.CutPrefix(t, tagPlan); ok && len(v) <= 64 {
+			it.Label = v
+		} else if v, ok := strings.CutPrefix(t, tagDays); ok {
+			parts = append(parts, tagDays+v)
+		} else if v, ok := strings.CutPrefix(t, tagImage); ok && len(v) < 300 {
+			parts = append(parts, tagImage+v)
+		}
+	}
+	b, _ := json.Marshal(parts)
+	it.Parts = string(b)
+	return it
+}
+
+func toApp(x OwnBackup) AppCopy {
+	out := AppCopy{OwnBackup: x, Plan: x.Label, Images: []string{}}
+	days := 0
+	for _, part := range x.Parts {
+		if v, ok := strings.CutPrefix(part, tagImage); ok {
+			out.Images = append(out.Images, v)
+		} else if v, ok := strings.CutPrefix(part, tagDays); ok {
+			days, _ = strconv.Atoi(v)
+		}
+	}
+	if days == 0 && (x.Trigger == triggerUpdate || x.Trigger == triggerRestore) {
+		days = int(passingKeep / (24 * time.Hour))
+	}
+	if days > 0 && !x.Pinned {
+		out.Until = time.Unix(x.Created, 0).AddDate(0, 0, days)
+	}
+	return out
+}
+
+func (p *Popcan) App(ctx context.Context, app, id string) (AppCopy, error) {
+	if !ids.Valid(id, idPrefix) {
+		return AppCopy{}, ErrNotFound
+	}
+	if r, err := p.q.BackupItemGet(ctx, id); err != nil || r.Thing != appThing+app {
+		return AppCopy{}, ErrNotFound
+	}
+	x, err := p.Get(ctx, id)
+	return toApp(x), err
+}
+
+// SaveApp copies an app and is over when the copy lies on this server. The same ID goes on with a copy that was cut and
+// answers one that is whole.
+func (p *Popcan) SaveApp(ctx context.Context, o AppOrder, by engine.Visitor, said func(engine.Progress)) (AppCopy, error) {
+	if !spec.ValidApp(o.App) || !ids.Valid(o.ID, idPrefix) || engine.CheckTags(appTags(o)) != nil {
+		return AppCopy{}, ErrInvalid
+	}
+	thing := appThing + o.App
+	if err := p.turnOfApp(ctx); err != nil {
+		return AppCopy{}, err
+	}
+	defer p.kick()
+	defer p.end()
+	was, err := p.q.BackupItemGet(ctx, o.ID)
+	switch {
+	case err == nil && was.Thing != thing:
+		return AppCopy{}, ErrNotFound
+	case err == nil && was.Status == itemDone:
+		return p.App(ctx, o.App, o.ID)
+	case err == nil && was.Status == itemDeleting:
+		return AppCopy{}, ErrNotFound
+	}
+	at := p.s.now()
+	row := appItem(thing, o.ID, engine.Snapshot{At: at, Tags: appTags(o)})
+	row.Status, row.FinishedAt = itemRunning, 0
+	if err := p.q.BackupItemPut(ctx, row); err != nil {
+		return AppCopy{}, err
+	}
+	told := p.doing(ctx, BackupWork{Kind: "backup", Thing: thing, Backup: o.ID})
+	err = p.able(ctx)
+	if err == nil {
+		err = p.appRoom()
+	}
+	if err == nil {
+		err = p.saveApp(ctx, thing, o, row, by, func(x engine.Progress) {
+			told(x)
+			if said != nil {
+				said(x)
+			}
+		})
+	}
+	if err != nil {
+		p.failed(ctx, o.ID, o.Trigger, err)
+		return AppCopy{}, err
+	}
+	if p.o.Finished != nil {
+		p.o.Finished(context.WithoutCancel(ctx), o.ID)
+	}
+	if err := p.keepApp(context.WithoutCancel(ctx), thing); err != nil {
+		p.o.Log.WarnContext(ctx, "earlier copies of a server app stay longer than their plan says", "app", o.App, "err", err)
+	}
+	return p.App(context.WithoutCancel(ctx), o.App, o.ID)
+}
+
+func (p *Popcan) appRoom() error {
+	if free := p.s.freeBytes(); free > 0 && free < spare {
+		return errNoRoom
+	}
+	return nil
+}
+
+func (p *Popcan) saveApp(ctx context.Context, thing string, o AppOrder, row db.BackupItemPutParams, by engine.Visitor, said func(engine.Progress)) error {
+	v, err := p.visits()
+	if err != nil {
+		return err
+	}
+	area, err := p.areaIn(ctx, thing, places.Here)
+	if err != nil {
+		return err
+	}
+	var got engine.Snapshot
+	if err := p.with(ctx, &area, true, func(a engine.Area) error {
+		var err error
+		if got, err = v.SaveBy(ctx, a, by, appTags(o), said); err == nil || errors.Is(err, engine.ErrPartly) {
+			if warm, listed := p.warm(ctx, a); listed == nil && len(warm) > 0 {
+				_ = p.eng.Forget(ctx, a, warm)
+			}
+			fitted(&area)
+			p.measure(ctx, &area, a)
+		}
+		return err
+	}); err != nil && !errors.Is(err, engine.ErrPartly) {
+		return err
+	}
+	p.step("app read")
+	ctx = context.WithoutCancel(ctx)
+	got.Tags = appTags(o)
+	done := appItem(thing, o.ID, got)
+	done.CreatedAt, done.FinishedAt = row.CreatedAt, p.s.now().UnixMilli()
+	plan, err := p.planOf(ctx, thing)
+	if err != nil {
+		return err
+	}
+	return p.tx(ctx, func(q *db.Queries) error {
+		if err := errors.Join(q.BackupItemPut(ctx, done), q.BackupSpotPut(ctx, db.BackupSpotPutParams{BackupID: o.ID, AreaID: area.ID, Snapshot: got.ID, State: spotDone, At: done.FinishedAt})); err != nil {
+			return err
+		}
+		all, err := q.BackupAreasAll(ctx, thing)
+		if err != nil {
+			return err
+		}
+		for _, a := range all {
+			if a.Place != places.Here && a.Old == 0 && slices.Contains(plan.Places, a.Place) {
+				if err := q.BackupSpotPut(ctx, db.BackupSpotPutParams{BackupID: o.ID, AreaID: a.ID, State: spotWaiting}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func (p *Popcan) warm(ctx context.Context, a engine.Area) ([]string, error) {
+	all, err := p.eng.List(ctx, a)
+	var out []string
+	for _, s := range all {
+		if slices.Contains(s.Tags, tagWarm) {
+			out = append(out, s.ID)
+		}
+	}
+	return out, err
+}
+
+// WarmApp reads an app that runs, so that the copy made while it stands still finds nearly everything there already.
+func (p *Popcan) WarmApp(ctx context.Context, app string, by engine.Visitor, said func(engine.Progress)) error {
+	if !spec.ValidApp(app) {
+		return ErrInvalid
+	}
+	if err := p.turnOfApp(ctx); err != nil {
+		return err
+	}
+	defer p.end()
+	thing := appThing + app
+	told := p.doing(ctx, BackupWork{Kind: "backup", Thing: thing})
+	v, err := p.visits()
+	if err == nil {
+		err = p.able(ctx)
+	}
+	if err == nil {
+		err = p.appRoom()
+	}
+	if err != nil {
+		return err
+	}
+	area, err := p.areaIn(ctx, thing, places.Here)
+	if err != nil {
+		return err
+	}
+	err = p.with(ctx, &area, true, func(a engine.Area) error {
+		_, err := v.SaveBy(ctx, a, by, []string{tagFormat, tagWarm}, func(x engine.Progress) {
+			told(x)
+			if said != nil {
+				said(x)
+			}
+		})
+		return err
+	})
+	if errors.Is(err, engine.ErrPartly) {
+		return nil
+	}
+	return err
+}
+
+// BringApp lets by read a copy, from this server when it lies here.
+func (p *Popcan) BringApp(ctx context.Context, app, id string, by engine.Visitor, said func(engine.Progress)) error {
+	if _, err := p.App(ctx, app, id); err != nil {
+		return err
+	}
+	if err := p.turnOfApp(ctx); err != nil {
+		return err
+	}
+	defer p.kick()
+	defer p.end()
+	v, err := p.visits()
+	if err == nil {
+		err = p.able(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	it, spot, err := p.sourceOf(ctx, id, "")
+	if err != nil {
+		return err
+	}
+	told := p.doing(ctx, BackupWork{Kind: "restore", Thing: it.Thing, Backup: id, Place: spot.Place})
+	ctx, leave, err := p.claim(ctx, spot.Place)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	row, err := p.q.BackupAreaGet(ctx, spot.AreaID)
+	if err != nil {
+		return err
+	}
+	return p.with(ctx, &row, false, func(a engine.Area) error {
+		return v.BringBy(ctx, a, spot.Snapshot, by, func(x engine.Progress) {
+			told(x)
+			if said != nil {
+				said(x)
+			}
+		})
+	})
+}
+
+// keepApp marks what no rule keeps: those before a change by their day, the rest by the plan.
+func (p *Popcan) keepApp(ctx context.Context, thing string) error {
+	plan, err := p.planOf(ctx, thing)
+	if err != nil {
+		return err
+	}
+	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: thing, Limit: maxRows})
+	if err != nil {
+		return err
+	}
+	whole, free, err := p.lies(ctx, rows)
+	if err != nil {
+		return err
+	}
+	shown, err := p.shown(ctx, rows...)
+	if err != nil {
+		return err
+	}
+	now, last := p.s.now(), lastGood(plan, rows, whole)
+	var goes, counted []string
+	var times []time.Time
+	for i, r := range rows {
+		at, until := time.UnixMilli(r.CreatedAt).In(now.Location()), toApp(shown[i]).Until
+		switch {
+		case r.Pinned != 0 || at.After(now) || !free[r.ID] || r.ID == last:
+		case !until.IsZero():
+			if now.After(until) {
+				goes = append(goes, r.ID)
+			}
+		case plan.Preset == presetOff || !whole[r.ID] || r.Trigger == triggerManual && now.Before(endOfNextDay(at)):
+		default:
+			counted, times = append(counted, r.ID), append(times, at)
+		}
+	}
+	for i, stays := range keepers(times, plan.Rules.Keep) {
+		if !stays {
+			goes = append(goes, counted[i])
+		}
+	}
+	for _, id := range goes {
+		if _, err := p.q.BackupItemGo(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *Popcan) AppCopies(ctx context.Context, app string) (AppState, error) {
+	thing := appThing + app
+	plan, err := p.planOf(ctx, thing)
+	if err != nil {
+		return AppState{}, err
+	}
+	out := AppState{Copies: []AppCopy{}, Plan: plan}
+	l, err := p.listOf(ctx, thing, "", 100)
+	if err != nil {
+		return AppState{}, err
+	}
+	for _, x := range l.Items {
+		if x.Status != itemDeleting {
+			out.Copies = append(out.Copies, toApp(x))
+		}
+	}
+	p.mu.Lock()
+	cannot := p.cannot
+	p.mu.Unlock()
+	if _, err := p.keys.read(); err != nil || cannot {
+		out.Problem = presetOff
+	} else if p.appRoom() != nil {
+		out.Problem = "room"
+	}
+	return out, nil
+}
+
+// AppDue says that the plan wants a copy of the app now. began is when the app came here.
+func (p *Popcan) AppDue(ctx context.Context, app string, began time.Time) (bool, error) {
+	thing := appThing + app
+	plan, err := p.planOf(ctx, thing)
+	if err != nil || plan.Preset == presetOff {
+		return false, err
+	}
+	when, err := cron.Parse(plan.Schedule)
+	if err != nil {
+		return false, err
+	}
+	last, err := p.q.BackupItemLastPlanned(ctx, thing)
+	if err != nil {
+		return false, err
+	}
+	now := p.s.now()
+	if last > 0 {
+		began = time.UnixMilli(last)
+		if p.wished(ctx, app).When == "weekly" && now.Sub(began) < 6*24*time.Hour+12*time.Hour {
+			return false, nil
+		}
+	}
+	next := when.Next(began.In(now.Location()))
+	return !next.IsZero() && !now.Before(next), nil
+}
+
+func (p *Popcan) appHere(ctx context.Context, app string) (db.BackupArea, error) {
+	all, err := p.q.BackupAreasAll(ctx, appThing+app)
+	if err != nil {
+		return db.BackupArea{}, err
+	}
+	i := slices.IndexFunc(all, func(a db.BackupArea) bool { return a.Place == places.Here && a.Old == 0 })
+	if i < 0 {
+		return db.BackupArea{}, ErrNotFound
+	}
+	return all[i], nil
+}
+
+// AppTrial is the copy a trial should put back now, or nothing.
+func (p *Popcan) AppTrial(ctx context.Context, app string) string {
+	thing := appThing + app
+	row, err := p.appHere(ctx, app)
+	if err != nil || !due(everyMonth, row.TriedAt, p.s.now()) {
+		return ""
+	}
+	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: thing, Limit: 1})
+	if err != nil || len(rows) == 0 {
+		return ""
+	}
+	return rows[0].ID
+}
+
+func (p *Popcan) AppTried(ctx context.Context, app, id string, why error) error {
+	row, err := p.appHere(ctx, app)
+	if err != nil {
+		return err
+	}
+	row.TriedAt, row.TriedID, row.TriedError = p.s.now().UnixMilli(), id, ""
+	if why != nil {
+		row.TriedError = string(TroubleOf(why))
+	}
+	return p.put(ctx, &row)
+}
+
+func (p *Popcan) DeleteApp(ctx context.Context, app, id string) error {
+	if _, err := p.App(ctx, app, id); err != nil {
+		return err
+	}
+	_, err := p.Delete(ctx, id)
+	return err
+}
+
+// ForgetApp gives up every area of an app. Each goes as soon as its place answers.
+func (p *Popcan) ForgetApp(ctx context.Context, app string) error {
+	thing := appThing + app
+	err := p.tx(ctx, func(q *db.Queries) error {
+		all, err := q.BackupAreasAll(ctx, thing)
+		if err != nil {
+			return err
+		}
+		for _, a := range all {
+			a.Old = areaLeft
+			if err := q.BackupAreaPut(ctx, db.BackupAreaPutParams(a)); err != nil {
+				return err
+			}
+		}
+		if _, err := q.BackupItemsLeft(ctx, thing); err != nil {
+			return err
+		}
+		return q.BackupPlanDelete(ctx, thing)
+	})
+	p.kick()
+	return err
+}

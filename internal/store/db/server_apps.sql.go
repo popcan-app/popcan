@@ -254,6 +254,7 @@ func (q *Queries) ServerAppPlanNewest(ctx context.Context, app string) (ServerAp
 const serverAppPlanPrune = `-- name: ServerAppPlanPrune :execrows
 DELETE FROM server_app_plans WHERE app = ?1 AND server_app_plans.created_at < ?2
 AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app)
+AND NOT EXISTS (SELECT 1 FROM backup_items b WHERE b.thing = 'app:' || server_app_plans.app AND b.label = server_app_plans.hash)
 `
 
 type ServerAppPlanPruneParams struct {
@@ -296,6 +297,7 @@ func (q *Queries) ServerAppPlanPut(ctx context.Context, arg ServerAppPlanPutPara
 const serverAppPlanReplaced = `-- name: ServerAppPlanReplaced :execrows
 DELETE FROM server_app_plans WHERE app = ?1 AND hash != ?2 AND approved_at = 0
 AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app)
+AND NOT EXISTS (SELECT 1 FROM backup_items b WHERE b.thing = 'app:' || server_app_plans.app AND b.label = server_app_plans.hash)
 `
 
 type ServerAppPlanReplacedParams struct {

@@ -28,7 +28,7 @@ type BackupMove struct {
 	Name    string        `json:"name,omitempty" doc:"What the file is called"`
 	Bytes   int64         `json:"bytes,omitempty"`
 	Error   BackupTrouble `json:"error,omitempty"`
-	Things  []string      `json:"things" doc:"What is or will be in the file: popcan, also phone"`
+	Things  []string      `json:"things" doc:"What is or will be in the file: popcan, also phone and app:<id> for each app that has a copy"`
 	Offered []string      `json:"offered" doc:"What can go into a file now"`
 }
 
@@ -60,7 +60,9 @@ func (p *Popcan) Move(ctx context.Context) (BackupMove, error) {
 	if p.hasPhone(ctx) {
 		x.Offered = append(x.Offered, ThingPhone)
 	}
-	return x, nil
+	apps, err := p.copiedApps(ctx)
+	x.Offered = append(x.Offered, apps...)
+	return x, err
 }
 
 // hasPhone says whether there is a phone to take along: one that was on once, or a backup of one.
@@ -87,10 +89,15 @@ func (p *Popcan) StartMove(ctx context.Context, id string, phone bool) (BackupMo
 	if phone {
 		inside = append(inside, ThingPhone)
 	}
+	apps, err := p.copiedApps(ctx)
+	if err != nil {
+		return BackupMove{}, err
+	}
+	inside = append(inside, apps...)
 	if err := p.s.turn(ctx); err != nil {
 		return BackupMove{}, err
 	}
-	err := p.able(ctx)
+	err = p.able(ctx)
 	if err == nil {
 		err = os.RemoveAll(p.at(dirBackups, dirMove))
 	}
@@ -133,7 +140,7 @@ func (p *Popcan) moved(f func(*move)) {
 // phone that cannot be read goes with an earlier one.
 func (p *Popcan) newest(ctx context.Context, thing string) (string, error) {
 	if thing == ThingPhone && (p.phone() == nil || p.half()) {
-		return p.earlierPhone(ctx)
+		return p.earlier(ctx, ThingPhone)
 	}
 	id, err := p.record(ctx, thing, triggerManual, "")
 	if err != nil {
@@ -147,14 +154,14 @@ func (p *Popcan) newest(ctx context.Context, thing string) (string, error) {
 	case errors.Is(err, fleet.ErrNotRunning):
 		err = nil
 	case errors.Is(err, devices.ErrNotFound):
-		return p.earlierPhone(ctx)
+		return p.earlier(ctx, ThingPhone)
 	}
 	return id, err
 }
 
-// earlierPhone is the newest whole backup of the phone but those of what a restore replaced.
-func (p *Popcan) earlierPhone(ctx context.Context) (string, error) {
-	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPhone, Limit: maxRows})
+// earlier is the newest whole backup of a thing but those of what a restore replaced.
+func (p *Popcan) earlier(ctx context.Context, thing string) (string, error) {
+	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: thing, Limit: maxRows})
 	if err != nil {
 		return "", err
 	}
@@ -178,7 +185,10 @@ func (p *Popcan) pack(ctx context.Context, id string, inside []string) error {
 	// The phone comes first, so that a new backup of Popcan knows of its one.
 	for _, thing := range slices.Backward(inside) {
 		from, err := id, error(nil)
-		if from == "" || thing == ThingPhone {
+		switch {
+		case isApp(thing):
+			from, err = p.earlier(ctx, thing)
+		case from == "" || thing == ThingPhone:
 			from, err = p.newest(ctx, thing)
 		}
 		if err != nil {
@@ -216,12 +226,16 @@ func (p *Popcan) pack(ctx context.Context, id string, inside []string) error {
 		if err != nil {
 			return err
 		}
-		to := engine.Area{Name: x.thing + "-move", Reach: engine.Reach{Folder: p.at(dirBackups, dirMove, x.thing)}, Key: keys.secret()}
+		to := engine.Area{Name: nameOf(x.thing) + "-move", Reach: engine.Reach{Folder: p.at(dirBackups, dirMove, nameOf(x.thing))}, Key: keys.secret()}
 		if err := p.with(ctx, &row, false, func(a engine.Area) error { return p.copyOne(ctx, a, to, x.spot.Snapshot) }); err != nil {
 			return err
 		}
 	}
-	f, err := export.Pack(dir, inside...)
+	names := []string{}
+	for _, thing := range inside {
+		names = append(names, nameOf(thing))
+	}
+	f, err := export.Pack(dir, names...)
 	if err != nil {
 		return err
 	}

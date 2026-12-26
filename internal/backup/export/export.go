@@ -34,9 +34,9 @@ var (
 	// ErrCut is one whose end is missing.
 	ErrCut = errors.New("export: the end of the file is missing")
 
-	fileForm  = regexp.MustCompile(`^areas/([a-z0-9]{1,31})/(config|(keys|snapshots|index)/[0-9a-f]{64}|data/[0-9a-f]{2}/[0-9a-f]{64})$`)
-	dirForm   = regexp.MustCompile(`^areas(/[a-z0-9]{1,31}(/(keys|snapshots|index|locks|data(/[0-9a-f]{2})?))?)?/?$`)
-	thingForm = regexp.MustCompile(`^[a-z0-9]{1,31}$`)
+	fileForm  = regexp.MustCompile(`^areas/([a-z0-9][a-z0-9-]{0,62})/(config|(keys|snapshots|index)/[0-9a-f]{64}|data/[0-9a-f]{2}/[0-9a-f]{64})$`)
+	dirForm   = regexp.MustCompile(`^areas(/[a-z0-9][a-z0-9-]{0,62}(/(keys|snapshots|index|locks|data(/[0-9a-f]{2})?))?)?/?$`)
+	thingForm = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 )
 
 // NameOf is the name of a file made at that time.
