@@ -496,10 +496,12 @@ func TestLeavingEndsWhatRuns(t *testing.T) {
 	p := bonded(t)
 	run(t, p)
 	h := p.start(t)
-	begun := make(chan struct{})
+	begun, ends, end := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	p.phone.OnPullImage(func(ctx context.Context, _ func(devices.Fetched)) error {
 		close(begun)
 		<-ctx.Done()
+		close(ends)
+		<-end
 		return ctx.Err()
 	})
 	pull := order(t, wire.PhonePull, phone(wire.Phone{}))
@@ -507,7 +509,19 @@ func TestLeavingEndsWhatRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-begun
-	done(t, h, order(t, wire.MachineLeave, wire.Leave{}))
+	leave := order(t, wire.MachineLeave, wire.Leave{})
+	if _, err := h.Take(leave); err != nil {
+		t.Fatal(err)
+	}
+	<-ends
+	if _, err := h.Take(order(t, wire.MachineLeave, wire.Leave{})); !errors.Is(err, wire.ErrFull) {
+		t.Errorf("a machine that has not left yet says it did: %v", err)
+	}
+	close(end)
+	done(t, h, leave)
+	if _, err := h.Take(order(t, wire.MachineLeave, wire.Leave{})); !errors.Is(err, wire.ErrClosed) {
+		t.Errorf("a machine that left: %v", err)
+	}
 	if state(p) != devices.Stopped {
 		t.Errorf("without data the phone stops and stays, it is %s", state(p))
 	}

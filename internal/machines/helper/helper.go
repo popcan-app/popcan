@@ -153,6 +153,10 @@ func (h *Helper) Take(o wire.Order) (wire.Report, error) {
 		return wire.Report{}, err
 	}
 	if h.leaving {
+		if o.Kind == wire.MachineLeave && !h.orders.left() {
+			// It may still fail, and the main machine must not take it for done.
+			return wire.Report{}, wire.ErrFull
+		}
 		return wire.Report{}, wire.ErrClosed
 	}
 	if h.base.Err() != nil {
