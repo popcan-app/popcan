@@ -396,7 +396,7 @@ var asidePage = template.Must(template.New("aside").Parse(`<!doctype html>
 `))
 
 // ofServer are the labels of what only the main server runs, a container before the one whose network it shares.
-var ofServer = []string{"app.popcan.tunnel.role=helper", "app.popcan.tunnel", "app.popcan.voice", "app.popcan.agent", "app.popcan.runner"}
+var ofServer = []string{"app.popcan.tunnel.role=helper", "app.popcan.tunnel", "app.popcan.voice", "app.popcan.agent", "app.popcan.runner", "app.popcan.backup"}
 
 // serverOff stops the containers a server leaves when it does not end by itself.
 func serverOff(e *engine.Engine) func(context.Context) error {

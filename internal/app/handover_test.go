@@ -203,7 +203,7 @@ func TestWhatOnlyTheMainServerRunsIsStopped(t *testing.T) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/containers/json"):
 			list := "[]"
-			for _, label := range []string{"app.popcan.tunnel", "app.popcan.agent"} {
+			for _, label := range []string{"app.popcan.tunnel", "app.popcan.agent", "app.popcan.backup"} {
 				if strings.Contains(r.URL.Query().Get("filters"), `"`+label+`"`) {
 					list = `[{"Id":"` + label + `"}]`
 				}
@@ -225,7 +225,7 @@ func TestWhatOnlyTheMainServerRunsIsStopped(t *testing.T) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
 	})
 	off := serverOff(e)
-	if err := off(t.Context()); err != nil || strings.Join(stopped, " ") != "app.popcan.tunnel app.popcan.agent" {
+	if err := off(t.Context()); err != nil || strings.Join(stopped, " ") != "app.popcan.tunnel app.popcan.agent app.popcan.backup" {
 		t.Error(stopped, err)
 	}
 	refuse.Store(true)
