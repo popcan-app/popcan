@@ -124,10 +124,10 @@ func (h *house) serve(serve func(context.Context, net.Listener, http.Handler) er
 	ln, err := (&net.ListenConfig{}).Listen(h.t.Context(), "tcp", "127.0.0.1:0")
 	h.must(err)
 	ctx, stop := context.WithCancel(context.WithoutCancel(h.t.Context()))
-	done := make(chan struct{})
+	done, to := make(chan struct{}), h.door
 	go func() {
 		defer close(done)
-		_ = serve(ctx, ln, api.Forwarded(func(context.Context, netip.Addr) bool { return true }, func(context.Context) string { return "" }, h.door))
+		_ = serve(ctx, ln, api.Forwarded(func(context.Context, netip.Addr) bool { return true }, func(context.Context) string { return "" }, to))
 	}()
 	h.t.Cleanup(func() { stop(); <-done })
 	return ln.Addr().String()
