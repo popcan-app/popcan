@@ -31,6 +31,7 @@ const (
 	// updateLasts is how long an update may take. One that failed is tried again by itself after updateAgain.
 	updateLasts = 15 * time.Minute
 	updateAgain = 6 * time.Hour
+	digestAgain = 10 * time.Minute
 	orderLasts  = time.Minute
 )
 
@@ -94,6 +95,8 @@ func (s *Service) where() db.PhonePlacedRow {
 }
 
 func (s *Service) readPlace(ctx context.Context) error {
+	s.place.Lock()
+	defer s.place.Unlock()
 	at, err := s.o.Store.Q.PhonePlaced(ctx, s.o.Phone)
 	if errors.Is(err, sql.ErrNoRows) {
 		at, err = db.PhonePlacedRow{Placement: 1}, nil
@@ -422,6 +425,9 @@ func (s *Service) upgrade(ctx context.Context, f *far) error {
 	}
 	digest, err := s.o.Digest(ctx)
 	if err != nil {
+		f.mu.Lock()
+		f.tried = s.o.Now().Add(digestAgain - updateAgain)
+		f.mu.Unlock()
 		return err
 	}
 	if !s.claim(f) {

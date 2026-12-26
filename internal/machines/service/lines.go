@@ -89,7 +89,11 @@ func (s *Service) DialExit(ctx context.Context, machine string, to netip.AddrPor
 // Egress follows the tunnel: it goes on when the switch is turned off and on again.
 func (s *Service) Egress(context.Context) (net.Listener, error) {
 	e := &egress{come: make(chan net.Conn), done: make(chan struct{})}
-	s.works.Go(func() { s.takeIn(e) })
+	stop := context.AfterFunc(s.ctx, func() { _ = e.Close() })
+	s.works.Go(func() {
+		defer stop()
+		s.takeIn(e)
+	})
 	return e, nil
 }
 
@@ -108,9 +112,6 @@ func (s *Service) takeIn(e *egress) {
 		select {
 		case <-e.done:
 			t.Stop()
-			return
-		case <-s.ctx.Done():
-			_, _ = t.Stop(), e.Close()
 			return
 		case <-again:
 		case <-t.C:

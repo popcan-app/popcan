@@ -90,6 +90,7 @@ type Service struct {
 	making sync.RWMutex
 	join   sync.Mutex
 	raise  sync.Mutex
+	place  sync.Mutex
 	line   atomic.Pointer[line]
 	// newer is true once another main machine proved itself.
 	newer atomic.Bool

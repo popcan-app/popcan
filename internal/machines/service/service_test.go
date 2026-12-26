@@ -446,6 +446,33 @@ func TestOnlyWhoHoldsTheMainKeyCanReplaceThisServer(t *testing.T) {
 	if q.newer.Load() {
 		t.Error("the newer one gave up")
 	}
+
+	if err := m.end(); err != nil {
+		t.Fatal(err)
+	}
+	m.open = to(q)
+	m.run()
+	until(t, "the machine is back at the newer one", func() bool { return q.server(m.id).State == machines.Works })
+	ctx, spec := t.Context(), devices.Spec{ID: fleet.PhoneID, Name: "Phone", Kind: devices.Phone, SidecarToken: token}
+	if _, err := q.PlacePhone(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.placed.Create(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	if err := f().phone.Delete(ctx, fleet.PhoneID); err == nil {
+		t.Error("the old one deleted the phone of the newer one")
+	}
+	if _, err := m.phone.Get(ctx, fleet.PhoneID); err != nil {
+		t.Errorf("the phone is gone: %v", err)
+	}
+	if err := q.placed.Delete(ctx, fleet.PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Remove(ctx, m.id, false); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "it left the newer one", func() bool { _, err := q.Get(ctx, m.id); return errors.Is(err, machines.ErrNotFound) })
 }
 
 func TestARestartKeepsTheTermAndTheMachines(t *testing.T) {
@@ -498,8 +525,8 @@ func TestAMachineThatIsAwayIsToldOnce(t *testing.T) {
 	if silent() {
 		t.Error("the owner was told at once")
 	}
-	clock.Advance(tellAfter)
-	until(t, "the owner is told", silent)
+	// On a busy machine a packet from before the cut is read only now, and the time counts anew.
+	until(t, "the owner is told", func() bool { clock.Advance(tellAfter); return silent() })
 	n.Cut(helperAt, false)
 	until(t, "it is back", func() bool { return slices.Contains(p.said(), "Server 2 is back") })
 	if got := p.said(); len(got) != 3 {
@@ -755,6 +782,34 @@ func TestNames(t *testing.T) {
 		t.Error(err)
 	}
 	if _, err := p.Rename(t.Context(), "m_none", "x"); !errors.Is(err, machines.ErrNotFound) {
+		t.Error(err)
+	}
+}
+
+func TestTheServerEndsWhileAConnectionWaitsForTheWaysOut(t *testing.T) {
+	t.Parallel()
+	p := &Service{}
+	p.ctx, p.cancel = context.WithCancel(t.Context())
+	in, err := p.Egress(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	over := make(chan struct{})
+	go func() { defer close(over); in.(*egress).accept(ln) }()
+	c, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	<-over
+	if _, err := in.Accept(); !errors.Is(err, net.ErrClosed) {
 		t.Error(err)
 	}
 }
