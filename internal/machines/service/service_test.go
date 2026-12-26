@@ -468,9 +468,16 @@ func TestOnlyWhoHoldsTheMainKeyCanReplaceThisServer(t *testing.T) {
 	m.run()
 	clock.Advance(2 * factsEvery)
 	until(t, "the old one hears that it was replaced", func() bool { return p.newer.Load() })
-	if err := f().phone.Look(t.Context(), p.addresses(t.Context())); !errors.Is(err, wire.ErrTerm) {
+	if err := f().phone.Look(t.Context(), p.addresses(t.Context())); !errors.Is(err, remote.ErrNoTerm) {
+		t.Errorf("the old one still gives orders: %v", err)
+	}
+	unaware := remote.New(remote.Options{
+		Net: p, Address: f().address, Term: func() wire.Term { return p.me().term }, Placement: func() int64 { return 1 }, Settings: p.o.Settings, Log: p.o.Log,
+	})
+	if err := unaware.Look(t.Context(), p.addresses(t.Context())); !errors.Is(err, wire.ErrTerm) {
 		t.Errorf("the machine still takes orders of the old one: %v", err)
 	}
+	_ = unaware.Close()
 	if q.newer.Load() {
 		t.Error("the newer one gave up")
 	}
