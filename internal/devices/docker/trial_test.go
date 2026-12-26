@@ -177,6 +177,24 @@ func TestAPhoneThatDoesNotStartOnTrialIsOff(t *testing.T) {
 	}
 }
 
+func TestASidecarThatHangsDoesNotKeepThePhoneOnTrialGoing(t *testing.T) {
+	r := newTrial(t)
+	if err := r.p.StartOnTrial(t.Context(), "phone", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	r.passes(time.Minute)
+	r.f.stuck = "popcan-phone-sidecar"
+	look(t, r.p)
+	if r.f.containers["popcan-phone"].Status == "running" || !r.p.OnTrial("phone") {
+		t.Fatal("the phone runs on, or nobody tries again")
+	}
+	r.f.stuck = ""
+	look(t, r.p)
+	if r.f.containers["popcan-phone-sidecar"].Status == "running" || r.p.OnTrial("phone") {
+		t.Fatal("the sidecar runs on")
+	}
+}
+
 func TestTheWatchBeginsWithTheTrialsOfBefore(t *testing.T) {
 	r := newTrial(t)
 	if err := r.p.StartOnTrial(t.Context(), "phone", time.Minute); err != nil {

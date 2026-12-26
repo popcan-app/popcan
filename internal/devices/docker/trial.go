@@ -18,6 +18,7 @@ const (
 	trialPrefix = "trial-"
 	trialSuffix = ".json"
 	trialLook   = 2 * time.Second
+	trialStop   = time.Minute
 	maxTrial    = 24 * time.Hour
 
 	bootFile   = "/proc/sys/kernel/random/boot_id"
@@ -185,13 +186,11 @@ func (p *Provider) StartOnTrial(ctx context.Context, id string, most time.Durati
 	if err == nil || ctx.Err() == nil && within.Err() != nil {
 		err = devices.ErrState
 	}
-	off, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-	defer cancel()
 	// It is over from here on, so that WatchTrials goes on when this ends or fails.
 	if err := c.keepTrial(id, trial{}); err != nil {
 		c.Log.Warn("the end of a trial of the phone could not be written down", "device", id, "err", err)
 	}
-	return errors.Join(err, p.endTrial(off, c, e, id))
+	return errors.Join(err, p.endTrial(context.WithoutCancel(ctx), c, e, id))
 }
 
 // ConfirmTrial is ErrState for a phone that is off by now.
@@ -222,8 +221,11 @@ func (p *Provider) OnTrial(id string) bool {
 	return on
 }
 
+// endTrial stops the phone itself first: a sidecar that hangs must not keep it going.
 func (p *Provider) endTrial(ctx context.Context, c Config, e *engine, id string) error {
-	if err := p.stop(ctx, e, id); err != nil && !errors.Is(err, devices.ErrNotFound) {
+	ctx, cancel := context.WithTimeout(ctx, trialStop)
+	defer cancel()
+	if err := errors.Join(p.stopContainer(ctx, e, androidName(id), androidStop), p.stopContainer(ctx, e, sidecarName(id), 2)); err != nil {
 		return err
 	}
 	return c.dropTrial(id)

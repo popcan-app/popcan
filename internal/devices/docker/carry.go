@@ -186,8 +186,8 @@ func (p *Provider) dropCarry(ctx context.Context, c Config, e *engine, id string
 		return nil
 	}
 	if err := os.RemoveAll(c.carryDir(id)); err != nil {
+		// The container is gone and writes no more. What it left must not keep the phone from starting or going.
 		c.Log.Warn("the folder of a copy between machines stays", "device", id, "err", err)
-		return devices.ErrUnavailable
 	}
 	return nil
 }

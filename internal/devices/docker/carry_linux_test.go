@@ -115,3 +115,25 @@ func TestNoLinkOfAContainerIsFollowed(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWhatACopyLeavesKeepsNoPhoneFromStarting(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root removes everything")
+	}
+	r := newTrial(t)
+	carrying(t, r)
+	if _, err := r.p.StartCarry(t.Context(), "phone", devices.Carry{Job: "sjob_a", Side: devices.Take}); err != nil {
+		t.Fatal(err)
+	}
+	closed := filepath.Join(r.dir, "carry-phone", "closed")
+	if err := errors.Join(os.MkdirAll(filepath.Join(closed, "in"), 0o700), os.Chmod(closed, 0)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) })
+	if err := r.p.Start(t.Context(), "phone"); err != nil || r.f.containers["popcan-phone-carry"] != nil {
+		t.Fatal(err)
+	}
+	if err := r.p.Delete(t.Context(), "phone"); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -50,6 +50,7 @@ type fakeEngine struct {
 	failDMAHeapCreate bool
 	failCreate        string
 	stopping          string
+	stuck             string
 	started           func(c *fakeContainer)
 	copyStatus        int
 	seq               int
@@ -559,6 +560,10 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 		f.emit(c, "restart")
 		w.WriteHeader(http.StatusNoContent)
 	case "stop":
+		if f.stuck != "" && c.Name == f.stuck {
+			fail(w, 500, "container "+c.ID+" does not stop")
+			return
+		}
 		if c.Status != "running" {
 			w.WriteHeader(http.StatusNotModified)
 			return
