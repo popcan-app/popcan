@@ -5,6 +5,13 @@ services:
     restart: unless-stopped
     environment:
       JELLYFIN_PublishedServerUrl: $PopcanAddress
+    healthcheck:
+      # Its own /health answers 200 while the server still loads.
+      test: curl -fsS localhost:8096/System/Info/Public && curl -fsS localhost:8096/web/
+      interval: 30s
+      timeout: 30s
+      start_period: 10s
+      retries: 3
     volumes:
       - ./config:/config
       - ./cache:/cache
