@@ -48,7 +48,7 @@ func (q *Queries) ServerAppDelete(ctx context.Context, id string) (int64, error)
 }
 
 const serverAppGet = `-- name: ServerAppGet :one
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at FROM server_apps WHERE id = ?
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone FROM server_apps WHERE id = ?
 `
 
 func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error) {
@@ -65,12 +65,13 @@ func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error
 		&i.Code,
 		&i.Since,
 		&i.CreatedAt,
+		&i.UpdatesAlone,
 	)
 	return i, err
 }
 
 const serverAppList = `-- name: ServerAppList :many
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at FROM server_apps ORDER BY title COLLATE NOCASE, id
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone FROM server_apps ORDER BY title COLLATE NOCASE, id
 `
 
 func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
@@ -93,6 +94,7 @@ func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
 			&i.Code,
 			&i.Since,
 			&i.CreatedAt,
+			&i.UpdatesAlone,
 		); err != nil {
 			return nil, err
 		}
@@ -254,6 +256,7 @@ func (q *Queries) ServerAppPlanNewest(ctx context.Context, app string) (ServerAp
 const serverAppPlanPrune = `-- name: ServerAppPlanPrune :execrows
 DELETE FROM server_app_plans WHERE app = ?1 AND server_app_plans.created_at < ?2
 AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app)
+AND hash NOT IN (SELECT plan FROM ways_back w WHERE w.thing = 'app:' || server_app_plans.app)
 AND NOT EXISTS (SELECT 1 FROM backup_items b WHERE b.thing = 'app:' || server_app_plans.app AND b.label = server_app_plans.hash)
 `
 
@@ -297,6 +300,7 @@ func (q *Queries) ServerAppPlanPut(ctx context.Context, arg ServerAppPlanPutPara
 const serverAppPlanReplaced = `-- name: ServerAppPlanReplaced :execrows
 DELETE FROM server_app_plans WHERE app = ?1 AND hash != ?2 AND approved_at = 0
 AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app)
+AND hash NOT IN (SELECT plan FROM ways_back w WHERE w.thing = 'app:' || server_app_plans.app)
 AND NOT EXISTS (SELECT 1 FROM backup_items b WHERE b.thing = 'app:' || server_app_plans.app AND b.label = server_app_plans.hash)
 `
 
@@ -437,6 +441,23 @@ func (q *Queries) ServerAppStateSet(ctx context.Context, arg ServerAppStateSetPa
 		arg.Code,
 		arg.ID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppUpdatesAlone = `-- name: ServerAppUpdatesAlone :execrows
+UPDATE server_apps SET updates_alone = ? WHERE id = ?
+`
+
+type ServerAppUpdatesAloneParams struct {
+	UpdatesAlone int64
+	ID           string
+}
+
+func (q *Queries) ServerAppUpdatesAlone(ctx context.Context, arg ServerAppUpdatesAloneParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppUpdatesAlone, arg.UpdatesAlone, arg.ID)
 	if err != nil {
 		return 0, err
 	}

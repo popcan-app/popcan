@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -140,4 +141,71 @@ func TestRegistriesThatNeverAnswerHaveOneLimitTogether(t *testing.T) {
 			t.Fatal(err, time.Since(began), d.asked)
 		}
 	})
+}
+
+func TestTheTagsAndTheNotesOfAnImage(t *testing.T) {
+	t.Parallel()
+	sum := func(c string) string { return "sha256:" + strings.Repeat(c, 64) }
+	pages, busy := 0, 0
+	g := serverapps.NewRegistryOver(roundTrip(func(r *http.Request) (*http.Response, error) {
+		w := httptest.NewRecorder()
+		says := ""
+		switch at := r.URL.Path; {
+		case at == "/v2/web/tags/list" && r.URL.Query().Get("last") == "":
+			w.Header().Set("Link", `</v2/web/tags/list?last=2&n=1000>; rel="next"`)
+			says = `{"name":"web","tags":["1","2"]}`
+		case at == "/v2/web/tags/list" && r.URL.Query().Get("last") == "2":
+			says = `{"name":"web","tags":["3"]}`
+		case at == "/v2/endless/tags/list":
+			pages++
+			w.Header().Set("Link", `</v2/endless/tags/list?last=`+strconv.Itoa(pages)+`>; rel="next"`)
+			says = `{"tags":["` + strings.Repeat("1", pages) + `"]}`
+		case at == "/v2/busy/tags/list":
+			if busy++; busy < 3 {
+				w.WriteHeader(http.StatusTooManyRequests)
+			}
+			says = `{"tags":["7"]}`
+		case at == "/v2/odd/tags/list":
+			says = "<html>"
+		case at == "/v2/web/manifests/"+sum("a"):
+			says = `{"manifests":[{"digest":"` + sum("f") + `","platform":{"os":"unknown"}},{"digest":"` + sum("b") + `","platform":{"os":"linux"}}]}`
+		case at == "/v2/web/manifests/"+sum("b"):
+			says = `{"config":{"digest":"` + sum("c") + `"}}`
+		case at == "/v2/web/blobs/"+sum("c"):
+			says = `{"config":{"Labels":{"org.opencontainers.image.source":"https://github.com/example/web.git?x=1"}}}`
+		case at == "/v2/web/manifests/"+sum("d"):
+			says = `{"annotations":{"org.opencontainers.image.source":"javascript:alert(1)","org.opencontainers.image.url":"https://web.example/news"}}`
+		case at == "/v2/web/manifests/"+sum("e"):
+			says = `{"annotations":{"org.opencontainers.image.url":"https://10.0.0.1/"},"config":{"digest":"../../x"}}`
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+		_, _ = io.WriteString(w, says)
+		res := w.Result()
+		res.Request = r
+		return res, nil
+	}))
+	ask := func(name string) ([]string, error) {
+		return g.Tags(t.Context(), spec.Image{Source: "registry.example/" + name, Tag: "1"})
+	}
+	if got, err := ask("web"); err != nil || strings.Join(got, " ") != "1 2 3" {
+		t.Error(got, err)
+	}
+	if got, err := ask("endless"); err != nil || len(got) != pages || pages != 50 {
+		t.Error(len(got), pages, err)
+	}
+	if got, err := ask("busy"); err != nil || len(got) != 1 {
+		t.Error(got, err)
+	}
+	if _, err := ask("odd"); !errors.Is(err, serverapps.ErrUnavailable) {
+		t.Error(err)
+	}
+	if _, err := ask("none"); !errors.Is(err, serverapps.ErrNotFound) {
+		t.Error(err)
+	}
+	for c, want := range map[string]string{"a": "https://github.com/example/web/releases", "d": "https://web.example/news", "e": ""} {
+		if got, err := g.Notes(t.Context(), spec.Image{Source: "registry.example/web", Digest: sum(c)}); err != nil || got != want {
+			t.Errorf("%s: %q %v", c, got, err)
+		}
+	}
 }

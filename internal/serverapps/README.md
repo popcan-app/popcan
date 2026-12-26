@@ -59,6 +59,11 @@ The room beside the other apps is what their runtime counts (`AppState.Memory`);
 - `ways_back` has the way back of a move or an update for 7 days, one row for each job that opened one. After a move it is the old side with its data, after an update the plan and the copy of before. `GoBack` takes the newest.
 - Every move and every way back gets a new placement, in the transaction that writes the job. The app has it only from `switch` on (`ServerAppMove`).
 - `server_app_versions` has what the last look at the registries found. No request of the panel asks a registry by itself.
+- A change of any image is an `Update` as soon as there is a `Copier`, whichever way it comes (`Apply`). `Update` itself is `Apply` with a plan made from what the last look found.
+- An `Update` goes back in three stages that `updateData` keeps, since none may be done again once the old version ran: the copy is brought beside, put in place, and the app started. When that fails the app is `Stopped` with the code `copy` (`isBroken`): `Start` and a `Change` refuse it, and a job that goes back keeps the code.
+- `part.single` jobs wait for each other with the code `queued`. One that had begun when the server stopped does not wait, its app stands still.
+- `browse` looks for new versions once a day for each app, an hour after a registry did not answer, and soon after the plan that runs changed: `change` forgets what was found before, and whoever switches a plan elsewhere has to do the same. It begins the updates the owner lets happen alone, and closes ways back of updates that are over. A plan a way back needs is not pruned.
+- `compose.SetImages` writes other images into the files of an app and leaves the rest as it is.
 - `Copier`, `Tags`, `carry.Opener` and `LineSpeed` are what the parts stand on; `serverappstest` and `carry/carrytest` have fakes.
 
 ## Copies
@@ -97,4 +102,4 @@ The room beside the other apps is what their runtime counts (`AppState.Memory`);
 
 ## Rights
 
-Agents have five tools over the same rights (`internal/toolbox/serverapps.go`), which are never the owner to this service. `server.read` lists apps, jobs and logs, `server.draft` checks and keeps files, `server.run` applies, starts, stops and restarts; these four ask the owner by the answers for all agents. Removing, showing a password, agreeing, refusing a draft, giving passwords, bringing back and stopping a job are the owner's session's; deleting data and showing a password need a recent sign-in.
+Agents have six tools over the same rights (`internal/toolbox/serverapps.go`), which are never the owner to this service. `server.read` lists apps, jobs and logs, `server.draft` checks and keeps files, looks for new versions and asks the owner for them, `server.run` applies, starts, stops and restarts; these four ask the owner by the answers for all agents. Updating, removing, showing a password, agreeing, refusing a draft, giving passwords, bringing back and stopping a job are the owner's session's; deleting data and showing a password need a recent sign-in.

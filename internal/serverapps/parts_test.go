@@ -22,7 +22,9 @@ var partCalls = []struct {
 	{http.MethodPost, "/restore", `{"copy":"c1"}`, false, true},
 	{http.MethodGet, "/versions", "", true, false},
 	{http.MethodPost, "/versions/look", "", true, false},
-	{http.MethodPost, "/update", `{"plan":"` + strings.Repeat("a", 64) + `"}`, true, false},
+	{http.MethodPost, "/update", `{"plan":"` + strings.Repeat("a", 64) + `"}`, false, false},
+	{http.MethodPut, "/versions/alone", `{"alone":true}`, false, false},
+	{http.MethodPost, "/update/ask", `{"plan":"` + strings.Repeat("a", 64) + `"}`, true, false},
 	{http.MethodGet, "/targets", "", false, false},
 	{http.MethodPost, "/move", `{"machine":"attic"}`, false, false},
 	{http.MethodPost, "/back", "", false, true},
@@ -52,7 +54,15 @@ func (f *fakeService) Versions(context.Context, string) (serverapps.ServerAppVer
 	return serverapps.ServerAppVersions{}, serverapps.ErrNotBuilt
 }
 
-func (f *fakeService) LookForVersions(context.Context, string) (serverapps.ServerAppVersions, error) {
+func (f *fakeService) LookForVersions(context.Context, string, serverapps.By) (serverapps.ServerAppVersions, error) {
+	return serverapps.ServerAppVersions{}, serverapps.ErrNotBuilt
+}
+
+func (f *fakeService) UpdateAlone(context.Context, string, bool, serverapps.By) (serverapps.ServerAppVersions, error) {
+	return serverapps.ServerAppVersions{}, serverapps.ErrNotBuilt
+}
+
+func (f *fakeService) AskUpdate(context.Context, string, string, serverapps.By) (serverapps.ServerAppVersions, error) {
 	return serverapps.ServerAppVersions{}, serverapps.ErrNotBuilt
 }
 

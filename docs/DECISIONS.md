@@ -4754,11 +4754,26 @@ These details were decided by the agent and may be revisited. The frame is there
 - **One table for all ways back**, one row for each job that opened one, for 7 days. Rejected: a table for old sides alone, because an update needs the same row with a copy in place of a machine.
 - **A new number for every move and every way back**, taken when the job is written down and given to nobody else. Otherwise a side that was given up would hold the higher number and win when it comes back.
 - **Going back from a move is a move**, over the old folder, and loses nothing. Only when the other machine is lost the old side starts as it was.
-- **The owner alone moves an app or the phone, restores and goes back.** An agent may copy an app and update it, as the owner's answers for agents say.
+- **The owner alone moves an app or the phone, restores, updates and goes back.** An agent may copy an app, as the owner's answers for agents say, and ask for an update.
 - **A machine says what it holds** in its facts, with the numbers. It is compared, never written down.
 - `wire.Protocol` is 6.
 
-## NN. Copies of server apps (2026-12-26, amends 369, 387, 404)
+## 413. New versions of apps on the server (2026-12-26, amends 381, 382, 393, 406)
+
+These details were decided by the agent and may be revisited.
+
+- **Every change of an image is an update.** It copies the data first and has a way back for 7 days, whether it begins with the button, a draft or an agent's plan the owner agreed to. `before_update: false` in a file does not change that, because the way back depends on the copy. Rejected: copies only behind the button, since the same change through a draft would lose the data without a word.
+- **No good copy, no update.** The first copy is made while the app works, so a place that does not answer costs no standstill.
+- **A version that ran is never trusted with its data.** Once the new one was started, going back always brings the copy, also when it only failed its check. If the copy cannot be read for 15 minutes the app stays off: the old version on data of the new one may destroy it. It cannot be started then. A restore, an earlier way back or a newer version helps, and such an update opens no way back.
+- **An update needs free room for its copy** beside the data, or it ends before the new version starts. No copy of an app is deleted while a job works on it.
+- **A newer tag has the same shape** (`1.2.3-alpine` is followed by `1.3.0-alpine`, not by `1.3.0` or `1.3.0-rc1`). One with the same first number wins over one with another. For databases another first number is never offered, because they do not open older data by themselves. A tag without a number is compared by its digest alone.
+- **An update changes nothing but images.** Its plan is the one that runs with other images, and its file is the one of that plan with other tags, written into the same line. A file whose image stands behind an anchor has to be changed by hand.
+- **Popcan looks once a day and says so quietly:** a mark in the list, no notice. The notes are a link from the labels of the image, never fetched or shown as text, since they are a stranger's words.
+- **By itself only where the owner chose it for that app**, between 3 and 5 at night, never a big version, none while a draft waits, and none that was tried before.
+- **An agent never begins an update,** whatever the owner's answers for agents say. It finds versions and asks; the question waits in the panel like one for a plan, and so does its plan with another image.
+- **Updates run one after another on a machine**, to the end of each, so that one problem is seen before the next begins.
+
+## 414. Copies of server apps (2026-12-26, amends 369, 387, 404)
 
 These details were decided by the agent and may be revisited.
 

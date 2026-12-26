@@ -11,3 +11,7 @@ func (m *Manager) Hook(f func(step Step, when string)) { m.hook = f }
 func (m *Manager) Wait(f func(ctx context.Context, d time.Duration) error) { m.wait = f }
 
 func (m *Manager) Look(ctx context.Context) bool { return m.look(ctx) }
+
+func (m *Manager) Browse(ctx context.Context) { m.browse(ctx) }
+
+func NextTag(tags []string, now string, big bool) string { return nextTag(tags, now, big) }

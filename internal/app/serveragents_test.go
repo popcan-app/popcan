@@ -35,6 +35,14 @@ func (r talkingApp) Logs(ctx context.Context, app, service string, since time.Ti
 	return l, err
 }
 
+type registryFake struct {
+	*serverappstest.Digests
+}
+
+func (registryFake) Tags(ctx context.Context, i spec.Image) ([]string, error) {
+	return serverappstest.Tags(nil).Tags(ctx, i)
+}
+
 type serverAgent struct {
 	*signInEnv
 	s *sdk.ClientSession
@@ -44,7 +52,7 @@ func newServerAgent(t *testing.T, scopes ...string) *serverAgent {
 	t.Helper()
 	e := newSignInEnv(t, func(a *App) {
 		a.serverSide.ground = &serverAppGround{
-			runtimes: serverappstest.Runtimes{"": talkingApp{runtest.NewFake(time.Now)}}, digests: &serverappstest.Digests{}, dialer: doortest.Dialer{},
+			runtimes: serverappstest.Runtimes{"": talkingApp{runtest.NewFake(time.Now)}}, digests: registryFake{&serverappstest.Digests{}}, dialer: doortest.Dialer{},
 		}
 	})
 	e.set(serverapps.Setting, "true")
@@ -188,6 +196,27 @@ func TestAnAgentsAppSharesAFolderWithAnother(t *testing.T) {
 	is := e.ended("reader")
 	if is.State != serverapps.Running || is.Draft == nil || is.Draft.Hash != more.Hash {
 		t.Fatalf("removing one app changed the other: %+v", is)
+	}
+}
+
+func TestAnAgentAsksForANewerVersionAndNeverBeginsIt(t *testing.T) {
+	t.Parallel()
+	e := newServerAgent(t, serverScopes...)
+	first := e.draft("notes", notesFile)
+	if code, body := e.send(e.owner, http.MethodPost, "/api/v1/server-apps/notes/apply", `{"plan":"`+first.Hash+`","yes":true}`); code != http.StatusOK {
+		t.Fatal(code, body)
+	}
+	e.ended("notes")
+	var v serverapps.ServerAppVersions
+	if text := e.tool("server_app_update", map[string]any{"app": "notes", "look": true}, &v); v.Plan == nil || v.Versions[0].Tag != "3" {
+		t.Fatal(text)
+	}
+	before := e.asks()
+	if text := e.tool("server_app_update", map[string]any{"app": "notes", "plan": v.Plan.Hash}, &v); v.Plan.Asked == 0 || !strings.Contains(text, "owner is asked") {
+		t.Fatal(text)
+	}
+	if is := e.ended("notes"); !is.Asks || is.Plan != first.Hash || is.Job.Kind != serverapps.Install || e.asks() != before+1 {
+		t.Fatalf("%+v, %d questions", is, e.asks())
 	}
 }
 

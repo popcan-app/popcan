@@ -588,6 +588,20 @@ func TestPagesOfAnAppThatIsClosed(t *testing.T) {
 	_, err := h.store.Q.ServerJobStep(t.Context(), db.ServerJobStepParams{Step: "start", Data: "{}", ID: "j"})
 	h.must(err)
 	see("a change", "Notes is being updated")
+	for kind, steps := range map[string]map[string]bool{
+		"update":    {"warm": false, "prepare": false, "stop": true, "copy": true, "start": true, "switch": true, "sweep": false},
+		"downgrade": {"bring": false, "stop": true, "swap": true, "start": true, "switch": true, "sweep": false},
+	} {
+		for step, shut := range steps {
+			_, err = h.store.DB.ExecContext(t.Context(), "UPDATE server_jobs SET kind = ?, step = ?", kind, step)
+			h.must(err)
+			if shut {
+				see(kind+" "+step, "Notes is being updated")
+			} else if a := h.ask(http.MethodGet, notes, "/", cookie); a.StatusCode != http.StatusOK {
+				t.Errorf("closed at %s of %s: %d", step, kind, a.StatusCode)
+			}
+		}
+	}
 	_, err = h.store.DB.ExecContext(t.Context(), "UPDATE server_jobs SET kind = 'restart'")
 	h.must(err)
 	see("a restart", "Notes is starting")

@@ -71,8 +71,8 @@ func (q *Queries) ServerAppMove(ctx context.Context, arg ServerAppMoveParams) (i
 }
 
 const serverAppVersionPut = `-- name: ServerAppVersionPut :exec
-INSERT INTO server_app_versions (app, service, tag, digest, code, looked_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (app, service) DO UPDATE SET tag = excluded.tag, digest = excluded.digest, code = excluded.code, looked_at = excluded.looked_at
+INSERT INTO server_app_versions (app, service, tag, digest, notes, code, looked_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (app, service) DO UPDATE SET tag = excluded.tag, digest = excluded.digest, notes = excluded.notes, code = excluded.code, looked_at = excluded.looked_at
 `
 
 type ServerAppVersionPutParams struct {
@@ -80,6 +80,7 @@ type ServerAppVersionPutParams struct {
 	Service  string
 	Tag      string
 	Digest   string
+	Notes    string
 	Code     string
 	LookedAt int64
 }
@@ -90,6 +91,7 @@ func (q *Queries) ServerAppVersionPut(ctx context.Context, arg ServerAppVersionP
 		arg.Service,
 		arg.Tag,
 		arg.Digest,
+		arg.Notes,
 		arg.Code,
 		arg.LookedAt,
 	)
@@ -97,7 +99,7 @@ func (q *Queries) ServerAppVersionPut(ctx context.Context, arg ServerAppVersionP
 }
 
 const serverAppVersions = `-- name: ServerAppVersions :many
-SELECT app, service, tag, digest, code, looked_at FROM server_app_versions WHERE app = ? ORDER BY service
+SELECT app, service, tag, digest, code, looked_at, notes FROM server_app_versions WHERE app = ? ORDER BY service
 `
 
 func (q *Queries) ServerAppVersions(ctx context.Context, app string) ([]ServerAppVersion, error) {
@@ -116,6 +118,7 @@ func (q *Queries) ServerAppVersions(ctx context.Context, app string) ([]ServerAp
 			&i.Digest,
 			&i.Code,
 			&i.LookedAt,
+			&i.Notes,
 		); err != nil {
 			return nil, err
 		}
@@ -131,7 +134,7 @@ func (q *Queries) ServerAppVersions(ctx context.Context, app string) ([]ServerAp
 }
 
 const serverAppVersionsAll = `-- name: ServerAppVersionsAll :many
-SELECT app, service, tag, digest, code, looked_at FROM server_app_versions ORDER BY app, service
+SELECT app, service, tag, digest, code, looked_at, notes FROM server_app_versions ORDER BY app, service
 `
 
 func (q *Queries) ServerAppVersionsAll(ctx context.Context) ([]ServerAppVersion, error) {
@@ -150,6 +153,7 @@ func (q *Queries) ServerAppVersionsAll(ctx context.Context) ([]ServerAppVersion,
 			&i.Digest,
 			&i.Code,
 			&i.LookedAt,
+			&i.Notes,
 		); err != nil {
 			return nil, err
 		}

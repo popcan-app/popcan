@@ -249,10 +249,20 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 			if o.wanted {
 				wanted = 1
 			}
+			code := o.code
+			if status != JobDone && o.state == Stopped && code == "" {
+				was, err := q.ServerAppGet(ctx, w.app)
+				if err != nil {
+					return err
+				}
+				if isBroken(was) {
+					code = was.Code
+				}
+			}
 			if _, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: wanted, ID: w.app}); err != nil {
 				return err
 			}
-			if _, err := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(o.state), Code: o.code, Now: now, ID: w.app}); err != nil {
+			if _, err := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(o.state), Code: code, Now: now, ID: w.app}); err != nil {
 				return err
 			}
 			if o.state == Draft && w.d.Machine != "" {

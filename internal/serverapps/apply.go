@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -55,9 +56,16 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 	if err != nil {
 		return ServerAppApplied{}, err
 	}
+	kind := Change
+	switch {
+	case r.isNew():
+		kind = Install
+	case m.o.Copier != nil && !slices.Equal(images(r.runs.plan), images(p)):
+		kind = Update
+	}
 	yes := needsYes(r, p)
 	switch {
-	case !by.Owner && (yes || lacks || len(held(r, given)) > 0):
+	case !by.Owner && (kind == Update || yes || lacks || len(held(r, given)) > 0):
 		return m.ask(ctx, r, by)
 	case yes && !in.Yes:
 		return ServerAppApplied{}, ErrYes
@@ -67,13 +75,12 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 	if err := m.take(ctx, p, in.Secrets); err != nil {
 		return ServerAppApplied{}, err
 	}
-	kind := Change
-	if r.isNew() {
-		kind = Install
-	}
 	j, err := m.write(ctx, app, kind, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
 		if now.Plan != r.Plan || now.Placement != r.Placement || (State(now.State) == Removed) != removed {
 			return jobData{}, ErrChanged
+		}
+		if kind == Change && isBroken(now) {
+			return jobData{}, ErrState
 		}
 		if !by.Owner {
 			rows, err := q.ServerAppSecrets(ctx, app)
@@ -99,7 +106,10 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 			return jobData{}, firstOf(err, ErrChanged)
 		}
 		d := jobData{Plan: in.Plan, Old: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: State(now.State)}
-		if kind == Change {
+		if kind == Update {
+			d.Copy, d.Update = &copyData{Made: ids.New("bk_")}, &updateData{Broken: isBroken(now)}
+		}
+		if kind != Install {
 			return d, nil
 		}
 		if d.Was == Draft || d.Was == Removed || d.Placement == 0 {
@@ -193,7 +203,7 @@ func (m *Manager) write(ctx context.Context, app string, kind JobKind, by By, al
 // order is a job without a new plan, for an app in one of the states.
 func (m *Manager) order(ctx context.Context, app string, kind JobKind, by By, plan bool, states ...State) (ServerJob, error) {
 	return m.write(ctx, app, kind, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
-		if !slices.Contains(states, State(now.State)) || plan && now.Plan == "" {
+		if !slices.Contains(states, State(now.State)) || plan && now.Plan == "" || kind == Start && isBroken(now) {
 			return jobData{}, ErrState
 		}
 		if plan {

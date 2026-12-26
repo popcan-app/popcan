@@ -1277,16 +1277,17 @@ type ScheduleSeed struct {
 }
 
 type ServerApp struct {
-	ID        string
-	Title     string
-	Machine   string
-	Placement int64
-	Plan      string
-	Wanted    int64
-	State     string
-	Code      string
-	Since     int64
-	CreatedAt int64
+	ID           string
+	Title        string
+	Machine      string
+	Placement    int64
+	Plan         string
+	Wanted       int64
+	State        string
+	Code         string
+	Since        int64
+	CreatedAt    int64
+	UpdatesAlone int64
 }
 
 type ServerAppName struct {
@@ -1319,6 +1320,7 @@ type ServerAppVersion struct {
 	Digest   string
 	Code     string
 	LookedAt int64
+	Notes    string
 }
 
 type ServerJob struct {

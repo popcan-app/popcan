@@ -37,7 +37,9 @@ type machine struct {
 	fails map[string]error
 	lines []run.Line
 	calls []string
-	why   run.Why
+	// leaves is what a plan makes of the data when it starts.
+	leaves map[string]string
+	why    run.Why
 	// during is told of a call that begins.
 	during func(name string)
 	// slow answers how long a download goes on: until the channel closes or the caller gives up.
@@ -112,7 +114,16 @@ func (m *machine) Start(ctx context.Context, app string, placement int64, trial 
 	if err := m.called("start"); err != nil {
 		return err
 	}
-	return m.Fake.Start(ctx, app, placement, trial)
+	if err := m.Fake.Start(ctx, app, placement, trial); err != nil {
+		return err
+	}
+	all, err := m.Fake.State(ctx)
+	for _, a := range all {
+		if text, ok := m.leaves[a.Plan]; ok && a.App == app {
+			m.Write(app, text)
+		}
+	}
+	return err
 }
 
 func (m *machine) Stop(ctx context.Context, app string, placement int64) error {
@@ -164,8 +175,11 @@ type rig struct {
 	digests *serverappstest.Digests
 	files   *serverappstest.Files
 	copier  *serverappstest.Copier
+	saver   serverapps.Copier
 	stash   *memory.Store
 	room    serverapps.ServerAppRoom
+	// copier and tags are nil until a test needs them, server gives them to the manager.
+	tags serverapps.Tags
 	// far are other machines by their id, with an engine each.
 	far  serverappstest.Runtimes
 	list []machines.AppMachine
@@ -230,7 +244,7 @@ func (r *rig) server() {
 	maps.Copy(boxes, r.far)
 	r.m = serverapps.New(serverapps.Options{
 		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil },
-		Store:    r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.copier,
+		Store:    r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(),
 		On: func(context.Context) bool {
 			r.mu.Lock()
 			defer r.mu.Unlock()
@@ -247,7 +261,7 @@ func (r *rig) server() {
 			defer r.mu.Unlock()
 			r.decided = append(r.decided, app)
 		},
-		Now: r.clock, Log: store.NopLogger(),
+		Now: r.clock, Log: store.NopLogger(), Tags: r.tags,
 	})
 	r.m.Wait(func(ctx context.Context, d time.Duration) error {
 		r.advance(d)
@@ -405,3 +419,23 @@ func (r *rig) secret(name string) string {
 }
 
 var _ secrets.Store = (*memory.Store)(nil)
+
+func (r *rig) keeper() serverapps.Copier {
+	switch {
+	case r.saver != nil:
+		return r.saver
+	case r.copier == nil:
+		return nil
+	}
+	return r.copier
+}
+
+// uncopied is a server whose apps have no copies, so that another image is a plain change.
+func uncopied(t *testing.T) *rig {
+	t.Helper()
+	r := newRig(t)
+	r.copier = nil
+	r.server()
+	r.serve()
+	return r
+}

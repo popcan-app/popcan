@@ -32,8 +32,8 @@ UPDATE devices SET machine = sqlc.arg(machine), placement = sqlc.arg(placement)
 WHERE id = sqlc.arg(id) AND placement = sqlc.arg(was) AND sqlc.arg(placement) > placement;
 
 -- name: ServerAppVersionPut :exec
-INSERT INTO server_app_versions (app, service, tag, digest, code, looked_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (app, service) DO UPDATE SET tag = excluded.tag, digest = excluded.digest, code = excluded.code, looked_at = excluded.looked_at;
+INSERT INTO server_app_versions (app, service, tag, digest, notes, code, looked_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (app, service) DO UPDATE SET tag = excluded.tag, digest = excluded.digest, notes = excluded.notes, code = excluded.code, looked_at = excluded.looked_at;
 
 -- name: ServerAppVersions :many
 SELECT * FROM server_app_versions WHERE app = ? ORDER BY service;

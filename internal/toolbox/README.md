@@ -110,11 +110,12 @@ The tools exist when `Deps.Tasks` is set and need `tasks.write` (DECISIONS 101).
 
 ## Apps on the server
 
-`serverapps.go` (DECISIONS 393): `server_apps` and `server_app_log` (`server.read`), `server_app_check` and `server_app_draft` (`server.draft`), `server_app_apply` (`server.run`). `Tool.On` hides and refuses them while `Deps.ServerApps` answers nil.
+`serverapps.go` (DECISIONS 393): `server_apps` and `server_app_log` (`server.read`), `server_app_check`, `server_app_draft` and `server_app_update` (`server.draft`), `server_app_apply` (`server.run`). `Tool.On` hides and refuses them while `Deps.ServerApps` answers nil.
 
 - The caller is never the owner here, not even in the owner's own MCP session, so a plan that needs a yes is answered with `asks: true` and the panel asks. No tool takes a yes or a password, removes an app or shows a secret.
 - `server_app_draft` and `server_app_check` take the text of the file, or what the caller's draft of the workspace has in `server/<app>/`.
 - What an app wrote stands in a `<from-app>` frame nothing in it can close, 48 KiB of the newest lines at most. Its file comes framed as well.
+- `server_app_update` only finds newer versions and asks the owner for them. No tool begins an update.
 - `server_apps` waits up to 120 seconds for a job, `server_app_apply` for none.
 
 ## Ready tools

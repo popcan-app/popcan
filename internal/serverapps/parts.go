@@ -24,6 +24,8 @@ var ErrNotBuilt = errors.New("serverapps: this version of Popcan cannot do this 
 type part struct {
 	// heavy jobs share the two places of a machine with installations.
 	heavy bool
+	// single jobs run one after another on a machine. One that had begun when the server stopped waits for no other.
+	single bool
 	// perform does w.step. It can be repeated, and the server can end at any moment in it.
 	perform func(ctx context.Context, w *work) error
 	// failed says what a failure of w.step means: back to what was, with undo, or an end with what the app is then. Nil

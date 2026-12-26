@@ -146,11 +146,16 @@ func (w *work) place(ctx context.Context) (func(), error) {
 	if p, _ := partOf(w.kind); w.kind != Install && w.kind != Change && !p.heavy {
 		return func() {}, nil
 	}
+	return w.seat(ctx, w.d.Machine, heavyJobs)
+}
+
+// seat waits for one of most places of a name.
+func (w *work) seat(ctx context.Context, name string, most int) (func(), error) {
 	w.m.mu.Lock()
-	places := w.m.heavy[w.d.Machine]
+	places := w.m.heavy[name]
 	if places == nil {
-		places = make(chan struct{}, heavyJobs)
-		w.m.heavy[w.d.Machine] = places
+		places = make(chan struct{}, most)
+		w.m.heavy[name] = places
 	}
 	w.m.mu.Unlock()
 	inner, leave := w.stoppable(ctx)
@@ -180,6 +185,13 @@ func (w *work) place(ctx context.Context) (func(), error) {
 
 // run answers an error only when the job stays as it is and has to be taken up again.
 func (w *work) run(ctx context.Context) error {
+	if p, _ := partOf(w.kind); p.single && w.step == StepCheck {
+		free, err := w.seat(ctx, string(w.kind)+" "+w.d.Machine, 1)
+		if err != nil {
+			return err
+		}
+		defer free()
+	}
 	leave, err := w.place(ctx)
 	if err != nil {
 		return err
@@ -302,6 +314,11 @@ func (w *work) perform(ctx context.Context) error {
 	if p, ok := partOf(w.kind); ok {
 		return p.perform(ctx, w)
 	}
+	return w.usual(ctx)
+}
+
+// usual is a step as an installation or a change does it. The parts use it for what is not their own.
+func (w *work) usual(ctx context.Context) error {
 	switch w.step {
 	case StepCheck:
 		return w.check(ctx)
@@ -417,17 +434,20 @@ func (w *work) check(ctx context.Context) error {
 }
 
 func (w *work) fetch(ctx context.Context, p spec.Plan) error {
-	return w.call(ctx, func(rt run.Runtime) error {
-		return rt.Pull(ctx, images(p), func(f devices.Fetched) {
-			w.m.mu.Lock()
-			w.m.fetched[w.id] = f
-			w.m.mu.Unlock()
-			if err := w.waits(ctx, ""); err != nil {
-				w.m.warn(ctx, "a job still says that it waits", w.app, err)
-			}
-			w.m.ring()
-		})
-	})
+	return w.call(ctx, func(rt run.Runtime) error { return rt.Pull(ctx, images(p), w.said(ctx)) })
+}
+
+// said keeps how far a download or a copy is.
+func (w *work) said(ctx context.Context) func(devices.Fetched) {
+	return func(f devices.Fetched) {
+		w.m.mu.Lock()
+		w.m.fetched[w.id] = f
+		w.m.mu.Unlock()
+		if err := w.waits(ctx, ""); err != nil {
+			w.m.warn(ctx, "a job still says that it waits", w.app, err)
+		}
+		w.m.ring()
+	}
 }
 
 func (w *work) pull(ctx context.Context) error {
@@ -597,8 +617,8 @@ func why(st *run.AppState) error {
 }
 
 // change is the one point where the truth changes. The next step is written with it, so that a job that stopped here is
-// either before it or after it.
-func (w *work) change(ctx context.Context) error {
+// either before it or after it. also is what a part writes with it.
+func (w *work) change(ctx context.Context, also ...func(q *db.Queries) error) error {
 	p, err := w.plan(ctx, w.d.Plan)
 	if err != nil {
 		return err
@@ -622,6 +642,15 @@ func (w *work) change(ctx context.Context) error {
 		}
 		if _, err := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(Running), Now: w.m.o.Now().Unix(), ID: w.app}); err != nil {
 			return err
+		}
+		// What was found newer was about the images of before.
+		if _, err := q.ServerAppVersionsForget(ctx, w.app); err != nil {
+			return err
+		}
+		for _, f := range also {
+			if err := f(q); err != nil {
+				return err
+			}
 		}
 		_, err = q.ServerJobStep(ctx, db.ServerJobStepParams{Step: string(StepSweep), Data: w.d.encode(), ID: w.id})
 		return err

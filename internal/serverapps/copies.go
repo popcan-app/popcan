@@ -159,6 +159,13 @@ func (m *Manager) DeleteCopy(ctx context.Context, app, id string) error {
 	if m.o.Copier == nil {
 		return ErrNotBuilt
 	}
+	last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+app))
+	if err != nil {
+		return err
+	}
+	if last != nil && last.Status == string(JobRunning) {
+		return ErrBusy
+	}
 	return m.o.Copier.Delete(ctx, app, id)
 }
 

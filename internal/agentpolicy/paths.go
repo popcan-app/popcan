@@ -123,7 +123,6 @@ var steps = map[string]Act{
 	"server-apps-restart":        Step,
 	"server-apps-start":          Step,
 	"server-apps-stop":           Step,
-	"server-apps-update":         Step,
 	"skills-delete":              OwnerOnly,
 	"stash-clear":                OwnerOnly,
 	"stash-delete":               Delete,

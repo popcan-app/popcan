@@ -177,6 +177,9 @@ func (m *Manager) forget(ctx context.Context, app string) error {
 	if err := m.o.Files.Remove(ctx, app); err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
+	if err := m.forgetUpdates(ctx, app); err != nil {
+		return err
+	}
 	_, err = q.ServerAppDelete(ctx, app)
 	return err
 }

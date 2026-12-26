@@ -164,6 +164,14 @@ func (c appCopies) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOr
 	if err != nil {
 		return serverapps.ServerAppCopy{}, copyFault(ctx, err)
 	}
+	return whole(o, x)
+}
+
+// whole refuses the copy of an update that has not all of the data: going back would delete the rest.
+func whole(o serverapps.CopyOrder, x backup.AppCopy) (serverapps.ServerAppCopy, error) {
+	if o.Trigger == serverapps.CopyBeforeUpdate && x.Unread > 0 {
+		return serverapps.ServerAppCopy{}, serverapps.ErrCopy
+	}
 	return copyOf(x), nil
 }
 

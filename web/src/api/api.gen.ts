@@ -5805,6 +5805,15 @@ export type ServerAppsCheckRequest = {
   override?: string
 }
 
+export type ServerAppsUpdateAskRequest = {
+  /** The hash of the plan that was looked at */
+  plan: string
+}
+
+export type ServerAppsVersionsAloneRequest = {
+  alone: boolean
+}
+
 export type ServerApp = {
   /** Where its page opens; empty without a page or an address for apps */
   address: string
@@ -6096,7 +6105,7 @@ export type ServerAppTarget = {
 export type ServerAppUpdate = {
   /** The hash of the plan that was looked at */
   plan: string
-  /** The owner agrees to what the plan changes; only from the owner */
+  /** The owner agrees to what the plan changes */
   yes?: boolean
 }
 
@@ -6107,13 +6116,18 @@ export type ServerAppVersion = {
   /** The one that runs, as name:tag */
   image: string
   kind?: "same" | "small" | "big"
+  /** 0 when nobody looked since this version runs */
   looked: number
+  /** Where its maker says what is new, an https address on another site */
+  notes?: string
   service: string
   /** The newer tag, the same for a new image under it; empty when there is nothing newer */
   tag: string
 }
 
 export type ServerAppVersions = {
+  /** The app updates by itself at night, but for big versions */
+  alone: boolean
   /** The plan with everything that is newer; absent when nothing is */
   plan?: ServerAppPlan
   versions: ServerAppVersion[]
@@ -6140,7 +6154,7 @@ export type ServerAppWish = {
 
 export type ServerJob = {
   app: string
-  /** owner or token:<id> */
+  /** owner, token:<id>, or popcan for an update the owner lets happen by itself */
   by: string
   bytes: number
   /** Why it failed or went back; while it runs, what it waits for or why it goes back */
@@ -10675,14 +10689,24 @@ export function serverAppsTargets(params: { app: string }, options?: RequestOpti
   return request<ServerAppTarget[]>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/targets`, undefined, undefined, options)
 }
 
-/** Copy the data of an app and go to the newer versions that were looked at. A version that does not get well goes back by itself */
+/** Copy the data of an app and go to the newer versions that were looked at. A version that does not get well goes back by itself (owner only) */
 export function serverAppsUpdate(params: { app: string }, body: ServerAppUpdate, options?: RequestOptions): Promise<ServerJob> {
   return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/update`, undefined, body, options)
+}
+
+/** Ask the owner for the newer versions that were looked at. Nothing that runs changes */
+export function serverAppsUpdateAsk(params: { app: string }, body: ServerAppsUpdateAskRequest, options?: RequestOptions): Promise<ServerAppVersions> {
+  return request<ServerAppVersions>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/update/ask`, undefined, body, options)
 }
 
 /** What the last look found that is newer than an app */
 export function serverAppsVersions(params: { app: string }, options?: RequestOptions): Promise<ServerAppVersions> {
   return request<ServerAppVersions>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/versions`, undefined, undefined, options)
+}
+
+/** Let an app update by itself at night, or stop that (owner only) */
+export function serverAppsVersionsAlone(params: { app: string }, body: ServerAppsVersionsAloneRequest, options?: RequestOptions): Promise<ServerAppVersions> {
+  return request<ServerAppVersions>("PUT", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/versions/alone`, undefined, body, options)
 }
 
 /** Ask the registries for newer versions of an app now. Nothing is fetched */

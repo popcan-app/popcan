@@ -207,6 +207,14 @@ func (m *Manager) Run(ctx context.Context) {
 			}
 		}
 	})
+	wg.Go(func() {
+		for {
+			m.browse(ctx)
+			if err := pause(ctx, browseEvery); err != nil {
+				return
+			}
+		}
+	})
 	t := time.NewTicker(lookEvery)
 	defer t.Stop()
 	for {

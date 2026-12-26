@@ -34,8 +34,11 @@ func (r *rig) copies() []serverapps.ServerAppCopy {
 func (r *rig) restore(keep bool) serverapps.ServerJob {
 	r.t.Helper()
 	all := r.copies()
-	i := slices.IndexFunc(all, func(c serverapps.ServerAppCopy) bool { return c.Trigger == serverapps.CopyByHand })
-	return did[serverapps.ServerJob](r.t)(r.m.Restore(r.t.Context(), app, serverapps.ServerAppRestore{Copy: all[i].ID, Keep: keep}, owner))
+	return did[serverapps.ServerJob](r.t)(r.m.Restore(r.t.Context(), app, serverapps.ServerAppRestore{Copy: byHand(all).ID, Keep: keep}, owner))
+}
+
+func byHand(all []serverapps.ServerAppCopy) serverapps.ServerAppCopy {
+	return all[slices.IndexFunc(all, func(c serverapps.ServerAppCopy) bool { return c.Trigger == serverapps.CopyByHand })]
 }
 
 // A kind that is built leaves the list and gets a scene.
@@ -59,13 +62,13 @@ func TestARestoreBringsTheDataAndItsVersionBack(t *testing.T) {
 	t.Parallel()
 	r := started(t)
 	restores(r)
-	then := r.copies()[0].Plan
+	then := byHand(r.copies()).Plan
 	if j := r.ended(r.restore(true).ID); j.Status != serverapps.JobDone || j.Code != "" {
 		t.Fatalf("%+v", j)
 	}
 	r.sound()
 	all := r.copies()
-	if r.box.Text(app) != "then" || r.row().Plan != then || len(r.box.Beside()) != 0 || len(all) != 2 || all[0].Trigger != serverapps.CopyBeforeRestore || all[0].Until == 0 {
+	if r.box.Text(app) != "then" || r.row().Plan != then || len(r.box.Beside()) != 0 || len(all) != 3 || all[0].Trigger != serverapps.CopyBeforeRestore || all[0].Until == 0 {
 		t.Fatalf("%q %+v %v %+v", r.box.Text(app), r.row(), r.box.Beside(), all)
 	}
 	if _, err := r.m.Restore(t.Context(), app, serverapps.ServerAppRestore{Copy: "bk_none"}, owner); !errors.Is(err, serverapps.ErrNotFound) {
@@ -85,7 +88,7 @@ func TestARestoreThatFailsLeavesTheAppAsItWas(t *testing.T) {
 			r := started(t)
 			restores(r)
 			was := r.row()
-			r.box.ill(r.copies()[0].Plan, ends)
+			r.box.ill(byHand(r.copies()).Plan, ends)
 			begin := func(r *rig) serverapps.ServerJob { return r.restore(false) }
 			var j serverapps.ServerJob
 			if when == "" {
@@ -254,7 +257,7 @@ func TestAnAppItsMachineNoLongerHasComesBack(t *testing.T) {
 	for _, fails := range []bool{false, true} {
 		r := started(t)
 		restores(r)
-		id := r.copies()[0].Plan
+		id := byHand(r.copies()).Plan
 		if err := r.box.Erase(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -290,7 +293,7 @@ func TestAnAppFromAnotherServerStartsWithItsData(t *testing.T) {
 	if err := r.box.Erase(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	j := r.ended(did[serverapps.ServerJob](t)(r.m.BringBack(t.Context(), app, copies[0].ID)).ID)
+	j := r.ended(did[serverapps.ServerJob](t)(r.m.BringBack(t.Context(), app, byHand(copies).ID)).ID)
 	r.sound()
 	if j.Status != serverapps.JobDone || r.row().State != string(serverapps.Running) || r.box.Text(app) != "then" {
 		t.Errorf("%+v %+v %q", j, r.row(), r.box.Text(app))

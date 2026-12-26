@@ -20,8 +20,9 @@ import (
 )
 
 const (
-	registryTime = 30 * time.Second
-	maxToken     = 64 << 10
+	registryTime  = 30 * time.Second
+	registryTries = 5
+	maxToken      = 64 << 10
 	// maxManifest is what registries themselves take at most.
 	maxManifest = 4 << 20
 	manifests   = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, " +
@@ -38,7 +39,11 @@ var (
 // Registry asks the registry of an image what its tag means now. It signs in as nobody.
 type Registry struct{ client *http.Client }
 
-var _ Digests = (*Registry)(nil)
+var (
+	_ Digests = (*Registry)(nil)
+	_ Tags    = (*Registry)(nil)
+	_ Notes   = (*Registry)(nil)
+)
 
 // NewRegistry reaches the internet alone: agents name the images.
 func NewRegistry() *Registry {
@@ -62,39 +67,21 @@ func (g *Registry) Digest(ctx context.Context, i spec.Image) (string, error) {
 	if i.Digest != "" {
 		return i.Digest, nil
 	}
-	host, path, ok := strings.Cut(i.Source, "/")
-	if !ok {
-		return "", ErrNotFound
+	ask, err := g.of(i.Source)
+	if err != nil {
+		return "", err
 	}
-	if host == "docker.io" {
-		host = "registry-1.docker.io"
-	}
-	at := (&url.URL{Scheme: "https", Host: host, Path: "/v2/" + path + "/manifests/" + i.Tag}).String()
-	token := ""
-	ask := func(method string, most int64) (registryAnswer, error) {
-		res, err := g.ask(ctx, method, at, token, manifests, most)
-		if err != nil || res.code != http.StatusUnauthorized || token != "" {
-			return res, err
-		}
-		if token, err = g.token(ctx, res.head.Get("WWW-Authenticate"), path); err != nil {
-			return registryAnswer{}, err
-		}
-		return g.ask(ctx, method, at, token, manifests, most)
-	}
-	res, err := ask(http.MethodHead, 0)
+	at := "/manifests/" + i.Tag
+	res, err := ask(ctx, http.MethodHead, at, 0)
 	whole := err == nil && (res.code == http.StatusMethodNotAllowed || res.code == http.StatusOK && res.head.Get("Docker-Content-Digest") == "")
 	if whole {
-		res, err = ask(http.MethodGet, maxManifest+1)
+		res, err = ask(ctx, http.MethodGet, at, maxManifest+1)
 	}
 	if err != nil {
 		return "", err
 	}
-	switch res.code {
-	case http.StatusOK:
-	case http.StatusNotFound, http.StatusUnauthorized, http.StatusForbidden:
-		return "", ErrNotFound
-	default:
-		return "", ErrUnavailable
+	if err := res.refused(); err != nil {
+		return "", err
 	}
 	if whole {
 		if len(res.body) == 0 || len(res.body) > maxManifest {
@@ -114,6 +101,50 @@ type registryAnswer struct {
 	code int
 	head http.Header
 	body []byte
+}
+
+func (r registryAnswer) refused() error {
+	switch r.code {
+	case http.StatusOK:
+		return nil
+	case http.StatusNotFound, http.StatusUnauthorized, http.StatusForbidden:
+		return ErrNotFound
+	}
+	return ErrUnavailable
+}
+
+type registryAsk func(ctx context.Context, method, at string, most int64) (registryAnswer, error)
+
+// of asks about one image. What it is told to ask stands below the name of the image.
+func (g *Registry) of(source string) (registryAsk, error) {
+	host, path, ok := strings.Cut(source, "/")
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if host == "docker.io" {
+		host = "registry-1.docker.io"
+	}
+	token := ""
+	return func(ctx context.Context, method, at string, most int64) (registryAnswer, error) {
+		at, query, _ := strings.Cut(at, "?")
+		whole := (&url.URL{Scheme: "https", Host: host, Path: "/v2/" + path + at, RawQuery: query}).String()
+		for tries := 1; ; tries++ {
+			res, err := g.ask(ctx, method, whole, token, manifests, most)
+			switch {
+			case err == nil && res.code == http.StatusUnauthorized && token == "":
+				if token, err = g.token(ctx, res.head.Get("WWW-Authenticate"), path); err != nil {
+					return registryAnswer{}, err
+				}
+			case err == nil && res.code == http.StatusTooManyRequests && tries < registryTries:
+				// ghcr.io says so at any time and means a moment.
+				if err := pause(ctx, time.Second); err != nil {
+					return registryAnswer{}, err
+				}
+			default:
+				return res, err
+			}
+		}
+	}, nil
 }
 
 func (g *Registry) ask(ctx context.Context, method, at, token, accept string, most int64) (registryAnswer, error) {

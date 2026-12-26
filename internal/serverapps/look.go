@@ -220,7 +220,10 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 	case st == nil && wanted:
 		return Failing, CodeGone, true
 	case st == nil:
-		return Stopped, "", true
+		if isBroken(r) {
+			code = r.Code
+		}
+		return Stopped, code, true
 	case st.Placement != r.Placement:
 		return Failing, CodePlacement, true
 	case st.State == run.Healthy:

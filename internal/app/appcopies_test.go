@@ -61,3 +61,14 @@ func TestWhatAMachineSaysAboutACopy(t *testing.T) {
 		t.Error(s, err)
 	}
 }
+
+func TestAnUpdateTakesNoCopyWithAGap(t *testing.T) {
+	t.Parallel()
+	x := backup.AppCopy{ID: "bk_1", Unread: 1}
+	if _, err := whole(serverapps.CopyOrder{Trigger: serverapps.CopyBeforeUpdate}, x); !errors.Is(err, serverapps.ErrCopy) {
+		t.Error(err)
+	}
+	if c, err := whole(serverapps.CopyOrder{Trigger: serverapps.CopyPlanned}, x); err != nil || c.ID != "bk_1" {
+		t.Error(c, err)
+	}
+}

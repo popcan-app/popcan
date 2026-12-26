@@ -352,6 +352,9 @@ func (w *work) putBack(ctx context.Context) error {
 		if n, err := q.ServerAppPlanSwitch(ctx, db.ServerAppPlanSwitchParams{Plan: w.d.Plan, Title: p.Title, ID: w.app}); err != nil || n == 0 {
 			return firstOf(err, ErrYes)
 		}
+		if _, err := q.ServerAppVersionsForget(ctx, w.app); err != nil {
+			return err
+		}
 		if err := w.m.at(ctx, w.step, "during"); err != nil {
 			return err
 		}

@@ -151,7 +151,7 @@ type ServerJob struct {
 	// Missing goes with the code memory.
 	Missing  int64  `json:"missing" doc:"How many bytes of memory are missing, 0 when that is not known"`
 	Stopping bool   `json:"stopping"`
-	By       string `json:"by" doc:"owner or token:<id>"`
+	By       string `json:"by" doc:"owner, token:<id>, or popcan for an update the owner lets happen by itself"`
 	Started  int64  `json:"started"`
 	Ended    int64  `json:"ended"`
 	// Bytes and Total are of the images that are fetched now, or of the data that is copied.

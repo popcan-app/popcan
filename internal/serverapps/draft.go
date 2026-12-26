@@ -25,14 +25,7 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 	if len(f.Compose) > MaxText || len(f.Override) > MaxText || len(f.Answers) > MaxAnswers {
 		return nil, nil, ErrInvalid
 	}
-	zone := m.o.Zone(ctx)
-	if zone == "" {
-		zone = "UTC"
-	}
-	p, lines := compose.Read(
-		compose.Files{Compose: []byte(f.Compose), Override: []byte(f.Override)},
-		compose.Vars{App: app, TZ: zone, PUID: appUser, PGID: appUser, Answers: f.Answers},
-	)
+	p, lines := m.parse(ctx, app, f)
 	if p.App == "" {
 		return nil, lines, nil
 	}
@@ -77,6 +70,18 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 		return nil, lines, nil
 	}
 	return &p, lines, nil
+}
+
+// parse asks nobody: its images have the digests the file names.
+func (m *Manager) parse(ctx context.Context, app string, f ServerAppFiles) (spec.Plan, []spec.Line) {
+	zone := m.o.Zone(ctx)
+	if zone == "" {
+		zone = "UTC"
+	}
+	return compose.Read(
+		compose.Files{Compose: []byte(f.Compose), Override: []byte(f.Override)},
+		compose.Vars{App: app, TZ: zone, PUID: appUser, PGID: appUser, Answers: f.Answers},
+	)
 }
 
 // hasService says whether a connection leads somewhere. Whether both apps are on one machine is for elsewhere.

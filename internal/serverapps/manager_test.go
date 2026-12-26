@@ -98,7 +98,7 @@ func TestAnAppFromItsFileToItsEnd(t *testing.T) {
 
 func TestAnAgentAsksForWhatIsMore(t *testing.T) {
 	t.Parallel()
-	r := started(t)
+	r := uncopied(t)
 	by := func(hash string) (serverapps.ServerAppApplied, error) {
 		return r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: hash}, agent)
 	}
@@ -791,7 +791,7 @@ func TestADraftAndItsFilesBelongTogether(t *testing.T) {
 
 func TestImagesNoPlanNeedsGo(t *testing.T) {
 	t.Parallel()
-	r := started(t)
+	r := uncopied(t)
 	has := func(v string) bool {
 		i := spec.Image{Source: "example.org/notes", Tag: v}
 		i.Digest = did[string](t)(r.digests.Digest(t.Context(), i))

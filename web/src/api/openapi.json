@@ -21327,6 +21327,33 @@
         ],
         "type": "object"
       },
+      "Server-apps-update-askRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "plan": {
+            "description": "The hash of the plan that was looked at",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "type": "object"
+      },
+      "Server-apps-versions-aloneRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "alone": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "alone"
+        ],
+        "type": "object"
+      },
       "ServerApp": {
         "additionalProperties": false,
         "properties": {
@@ -22329,7 +22356,7 @@
             "type": "string"
           },
           "yes": {
-            "description": "The owner agrees to what the plan changes; only from the owner",
+            "description": "The owner agrees to what the plan changes",
             "type": "boolean"
           }
         },
@@ -22361,8 +22388,13 @@
             "type": "string"
           },
           "looked": {
+            "description": "0 when nobody looked since this version runs",
             "format": "int64",
             "type": "integer"
+          },
+          "notes": {
+            "description": "Where its maker says what is new, an https address on another site",
+            "type": "string"
           },
           "service": {
             "type": "string"
@@ -22384,6 +22416,10 @@
       "ServerAppVersions": {
         "additionalProperties": false,
         "properties": {
+          "alone": {
+            "description": "The app updates by itself at night, but for big versions",
+            "type": "boolean"
+          },
           "plan": {
             "$ref": "#/components/schemas/ServerAppPlan",
             "description": "The plan with everything that is newer; absent when nothing is"
@@ -22396,7 +22432,8 @@
           }
         },
         "required": [
-          "versions"
+          "versions",
+          "alone"
         ],
         "type": "object"
       },
@@ -22479,7 +22516,7 @@
             "type": "string"
           },
           "by": {
-            "description": "owner or token:\u003cid\u003e",
+            "description": "owner, token:\u003cid\u003e, or popcan for an update the owner lets happen by itself",
             "type": "string"
           },
           "bytes": {
@@ -53780,17 +53817,69 @@
             "description": "Error"
           }
         },
+        "summary": "Copy the data of an app and go to the newer versions that were looked at. A version that does not get well goes back by itself (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/update/ask": {
+      "post": {
+        "operationId": "server-apps-update-ask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Server-apps-update-askRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppVersions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
         "security": [
           {
             "session": []
           },
           {
             "bearer": [
-              "server.run"
+              "server.draft"
             ]
           }
         ],
-        "summary": "Copy the data of an app and go to the newer versions that were looked at. A version that does not get well goes back by itself",
+        "summary": "Ask the owner for the newer versions that were looked at. Nothing that runs changes",
         "tags": [
           "Server apps"
         ]
@@ -53843,6 +53932,58 @@
           }
         ],
         "summary": "What the last look found that is newer than an app",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/versions/alone": {
+      "put": {
+        "operationId": "server-apps-versions-alone",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Server-apps-versions-aloneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppVersions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Let an app update by itself at night, or stop that (owner only)",
         "tags": [
           "Server apps"
         ]
