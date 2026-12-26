@@ -74,9 +74,9 @@ type jobData struct {
 	Move   *moveData   `json:"move,omitempty"`
 	// Bytes and Total are what went over last, for a job that ended.
 	Bytes int64 `json:"bytes,omitempty"`
+	Total int64 `json:"total,omitempty"`
 	// Beside are the jobs of this app that may have left folders beside its own, this one too.
 	Beside []string `json:"beside,omitempty"`
-	Total  int64    `json:"total,omitempty"`
 }
 
 func (d jobData) encode() string {

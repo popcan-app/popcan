@@ -378,3 +378,38 @@ func TestATrialHoldsNoJobUpAndTheNextOneCutsIt(t *testing.T) {
 		t.Fatalf("%v %v", r.box.Beside(), r.copier.Trials())
 	}
 }
+
+func TestARestoreThatCannotGoBackKeepsTheDataOfNowBeside(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	restores(r)
+	bad := errors.New("the disk does not answer")
+	r.box.ill(byHand(r.copies()).Plan, run.ServiceState{State: run.Failing, Exit: 1})
+	swaps := 0
+	r.box.mu.Lock()
+	r.box.during = func(name string) {
+		if name == "swap" {
+			if swaps++; swaps == 2 {
+				r.box.fails["swap"] = bad
+			}
+		}
+	}
+	r.box.mu.Unlock()
+	if j := r.ended(r.restore(false).ID); j.Status != serverapps.JobFailed {
+		t.Fatalf("%+v", j)
+	}
+	beside := func(when string) {
+		t.Helper()
+		r.advance(time.Hour)
+		r.m.CleanUp(t.Context())
+		if len(r.box.Beside()) != 1 {
+			t.Fatalf("%s: the only data of now is gone, the app has %q", when, r.box.Text(app))
+		}
+	}
+	beside("after the restore")
+	if got := r.row(); got.Code != serverapps.CodeCopy {
+		t.Fatalf("%+v", got)
+	}
+	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID)
+	beside("after the removal")
+}

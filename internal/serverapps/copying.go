@@ -416,6 +416,9 @@ func restorePart() part {
 			if w.d.Copy.Again {
 				return nil, err
 			}
+			if err != nil && w.d.Copy.Swapped {
+				return w.broken(), err
+			}
 			return w.became(err, w.d.Wanted), err
 		},
 		canStop: func(step Step) bool {

@@ -41,8 +41,8 @@ func (m *Manager) beside(j db.ServerJob) []string {
 	return slices.DeleteFunc(decodeJob(j.Data).Beside, func(id string) bool { return m.cleared[id] })
 }
 
-// clearBeside drops what jobs left beside the folders of their app. What lies beside an app that is broken stays until it
-// is well again: it may be the better half.
+// clearBeside drops what jobs left beside the folders of their app. What lies beside an app that is broken or was
+// removed with its data kept stays until it is well again: it may be the better half.
 func (m *Manager) clearBeside(ctx context.Context, now time.Time) {
 	rows, err := m.o.Store.Q.ServerAppList(ctx)
 	if err != nil {
@@ -51,7 +51,7 @@ func (m *Manager) clearBeside(ctx context.Context, now time.Time) {
 	}
 	for _, r := range rows {
 		last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+r.ID))
-		if err != nil || last == nil || last.Status == string(JobRunning) || isBroken(r) {
+		if err != nil || last == nil || last.Status == string(JobRunning) || isBroken(r) || State(r.State) == Removed {
 			continue
 		}
 		for _, job := range m.beside(*last) {
