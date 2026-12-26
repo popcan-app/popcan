@@ -450,6 +450,11 @@ func (m *Manager) taken(ctx context.Context, app, machine string) (int64, error)
 	if err != nil {
 		return 0, err
 	}
+	// Before the machine is asked: a job that ends meanwhile would count nowhere.
+	claims, err := m.claims(ctx, machine)
+	if err != nil {
+		return 0, err
+	}
 	asked, stop := context.WithTimeout(ctx, logsIn)
 	defer stop()
 	var all []run.AppState
@@ -458,10 +463,6 @@ func (m *Manager) taken(ctx context.Context, app, machine string) (int64, error)
 		all, err = rt.State(asked)
 	}
 	known := err == nil
-	claims, err := m.claims(ctx, machine)
-	if err != nil {
-		return 0, err
-	}
 	var sum int64
 	for _, row := range rows {
 		if row.ID == app {

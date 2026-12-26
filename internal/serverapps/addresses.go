@@ -163,7 +163,7 @@ func (m *Manager) engineAt(ctx context.Context, machine string, rows []db.Server
 		m.warn(ctx, "the jobs of the server apps were not read", "", err)
 		return
 	}
-	runs = runs || slices.ContainsFunc(jobs, func(j db.ServerJob) bool { return decodeJob(j.Data).Machine == machine })
+	runs = runs || slices.ContainsFunc(jobs, func(j db.ServerJob) bool { return decodeJob(j.Data).uses(machine) })
 	m.mu.Lock()
 	e := m.engines[machine]
 	first := e == nil

@@ -25,6 +25,12 @@ func (w *work) claim(ctx context.Context, p spec.Plan) error {
 		return nil
 	}
 	w.d.Claim = &claim{Machine: w.d.Machine, Bytes: p.Memory()}
+	if w.d.Wanted && w.d.Old != "" {
+		// Going back needs the room of before.
+		if old, err := w.plan(ctx, w.d.Old); err == nil {
+			w.d.Claim.Bytes = max(w.d.Claim.Bytes, old.Memory())
+		}
+	}
 	return w.save(ctx)
 }
 

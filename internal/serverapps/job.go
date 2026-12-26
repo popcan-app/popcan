@@ -94,6 +94,11 @@ func decodeJob(s string) jobData {
 	return d
 }
 
+// uses says that the job works on a machine. A move works on both.
+func (d jobData) uses(machine string) bool {
+	return d.Machine == machine || d.Move != nil && (d.Move.From.Machine == machine || d.Move.To.Machine == machine)
+}
+
 func (d jobData) actor() secrets.Actor {
 	if !d.Agent {
 		return secrets.Actor{}

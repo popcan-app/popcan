@@ -1,7 +1,9 @@
 package serverapps_test
 
 import (
+	"context"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -56,6 +58,30 @@ func TestTwoInstallationsNeverTakeTheSameRoom(t *testing.T) {
 	}
 	if done != 1 || short != 1 {
 		t.Error(done, short)
+	}
+}
+
+func TestAJobKeepsTheRoomItMayGoBackTo(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.room = serverapps.ServerAppRoom{Memory: 1 << 30, Disk: 1 << 40}
+	r.server()
+	var left atomic.Int64
+	r.m.Hook(func(s serverapps.Step, when string) {
+		if s != serverapps.StepStop || when != "after" {
+			return
+		}
+		c, err := r.m.Check(context.Background(), "", serverapps.ServerAppFiles{Compose: named("other")}, owner)
+		if err != nil {
+			t.Error(err)
+		}
+		left.Store(c.Room.Memory)
+	})
+	r.serve()
+	r.installed(version("1"))
+	r.installed(strings.Replace(version("1"), "256M", "64M", 1))
+	if got := left.Load(); got != 768<<20 {
+		t.Errorf("%d MiB are free while the app may go back", got>>20)
 	}
 }
 
