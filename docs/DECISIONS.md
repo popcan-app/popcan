@@ -5092,4 +5092,5 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **A database counts by its image** for the warning about its version, also when the file gives its data no folder.
 - **Copies that failed go with their app** when it is removed with its data, and the log says what ended one, with the words of another machine too.
 - **The phone's copies may take 768 MiB**, and Go is asked to stay near 256 MiB, as for the apps (431).
+- **Nextcloud and FreshRSS are on the shelf**, since both faults 427 named are mended. Nextcloud takes any host name: the door of Popcan is its only way in, and a name fixed at the first start would lock the owner out at the next address. Its address cannot come as a file in its own `config` folder, because the engine makes that folder as root before the app does. Both have SQLite and were tried on amd64 alone.
 - **Not covered**: a file that later names a place which has such a folder begins with an empty one of its own, and so does a service with a new name. The old folder stays below the app.

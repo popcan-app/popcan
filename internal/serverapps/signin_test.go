@@ -237,7 +237,7 @@ func TestTheShelfSaysWhatFitsTheMemoryOfThisServer(t *testing.T) {
 		enough       int64
 	}{
 		"4 GB":  {memory: 4 * gb * 95 / 100, room: gb + gb/4, small: 2, big: []string{"Immich", "Karakeep"}, enough: 8 * gb},
-		"8 GB":  {memory: 8 * gb * 95 / 100, room: 4 * gb, small: 7},
+		"8 GB":  {memory: 8 * gb * 95 / 100, room: 4 * gb, small: 8},
 		"64 GB": {memory: 64 * gb, room: 56 * gb, small: len(real.Apps()), all: true},
 		"3 GB":  {memory: 3 * gb, room: gb / 3, small: 0, enough: 8 * gb},
 	} {
