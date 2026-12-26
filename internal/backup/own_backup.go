@@ -113,6 +113,7 @@ func (p *Popcan) failed(ctx context.Context, id, trigger string, err error) {
 	if ended == nil && n == 0 && erased(err) {
 		return
 	}
+	p.o.Log.WarnContext(ctx, "a backup was not made", "backup", id, "why", string(why), "err", err)
 	if err := ended; err != nil {
 		p.o.Log.WarnContext(ctx, "a failed backup is not in the list", "backup", id, "err", err)
 	}

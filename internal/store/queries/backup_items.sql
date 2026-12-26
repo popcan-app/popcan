@@ -20,6 +20,9 @@ DELETE FROM backup_items WHERE id = ?;
 -- name: BackupItemsForget :execrows
 DELETE FROM backup_items WHERE status = 'failed' AND pinned = 0 AND created_at < ?;
 
+-- name: BackupItemsFailedDelete :execrows
+DELETE FROM backup_items WHERE thing = ? AND status = 'failed';
+
 -- name: BackupItemsLost :execrows
 DELETE FROM backup_items WHERE thing = ? AND status IN ('done', 'deleting') AND NOT EXISTS (SELECT 1 FROM backup_spots s WHERE s.backup_id = backup_items.id);
 

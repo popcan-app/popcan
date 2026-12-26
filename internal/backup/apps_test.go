@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -376,5 +378,36 @@ func TestAnAppWhoseCopyCannotBeReadStaysOutOfTheFile(t *testing.T) {
 	}
 	if x, err := r.Move(t.Context()); err != nil || !slices.Equal(x.Things, []string{ThingPopcan, appThing + "notes"}) {
 		t.Fatalf("%+v %v", x, err)
+	}
+}
+
+func TestACopyThatFailedGoesWithItsAppAndSaysWhy(t *testing.T) {
+	r := withApps(t)
+	ctx := t.Context()
+	var log bytes.Buffer
+	r.o.Log = slog.New(slog.NewTextHandler(&log, nil))
+	order := func(app string) AppOrder {
+		return AppOrder{ID: NewAppCopy(), App: app, Plan: "h", Trigger: triggerSchedule}
+	}
+	by := engine.Visitor{Save: func(context.Context, engine.Visit, func(engine.Progress)) (engine.Snapshot, error) {
+		return engine.Snapshot{}, fmt.Errorf("%w: the cable was pulled", engine.ErrInterrupted)
+	}}
+	for _, app := range []string{"notes", "notes-2"} {
+		if _, err := r.SaveApp(ctx, order(app), by, nil); err == nil {
+			t.Fatal("it was made")
+		}
+	}
+	if !strings.Contains(log.String(), "the cable was pulled") {
+		t.Errorf("the log does not say what cut it: %s", log.String())
+	}
+	if len(r.of("notes")) != 1 {
+		t.Fatal(r.of("notes"))
+	}
+	if err := r.ForgetApp(ctx, "notes"); err != nil {
+		t.Fatal(err)
+	}
+	r.pumped()
+	if len(r.of("notes")) != 0 || len(r.of("notes-2")) != 1 {
+		t.Error(r.of("notes"), r.of("notes-2"))
 	}
 }

@@ -586,6 +586,18 @@ func (q *Queries) BackupItemsDone(ctx context.Context, arg BackupItemsDoneParams
 	return items, nil
 }
 
+const backupItemsFailedDelete = `-- name: BackupItemsFailedDelete :execrows
+DELETE FROM backup_items WHERE thing = ? AND status = 'failed'
+`
+
+func (q *Queries) BackupItemsFailedDelete(ctx context.Context, thing string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, backupItemsFailedDelete, thing)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const backupItemsForget = `-- name: BackupItemsForget :execrows
 DELETE FROM backup_items WHERE status = 'failed' AND pinned = 0 AND created_at < ?
 `

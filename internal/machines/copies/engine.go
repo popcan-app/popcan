@@ -61,9 +61,9 @@ func there(ctx context.Context, err error) error {
 	case errors.Is(err, engine.ErrSource):
 		return elsewhere(engine.ErrSource)
 	case errors.Is(err, wire.ErrAway), errors.Is(err, wire.ErrUnknown), errors.Is(err, engine.ErrInterrupted), errors.Is(err, engine.ErrPlaceGone):
-		return elsewhere(engine.ErrInterrupted)
+		return elsewhere(fmt.Errorf("%w: %v", engine.ErrInterrupted, err)) //nolint:errorlint // only its words
 	}
-	return elsewhere(engine.ErrFailed)
+	return elsewhere(fmt.Errorf("%w: %v", engine.ErrFailed, err)) //nolint:errorlint // only its words
 }
 
 func (e *Engine) machine(ctx context.Context, v remote.Volume) (Machine, error) {

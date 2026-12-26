@@ -682,6 +682,9 @@ func (p *Popcan) ForgetApp(ctx context.Context, app string) error {
 		if _, err := q.BackupItemsLeft(ctx, thing); err != nil {
 			return err
 		}
+		if _, err := q.BackupItemsFailedDelete(ctx, thing); err != nil {
+			return err
+		}
 		return q.BackupPlanDelete(ctx, thing)
 	})
 	p.kick()
