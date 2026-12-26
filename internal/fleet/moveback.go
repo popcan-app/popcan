@@ -30,13 +30,23 @@ func (gone) Delete(context.Context, string) error           { return machines.Er
 func (t *trip) undo(ctx context.Context) error {
 	silent := false
 	if t.d.Tried {
-		err := t.ask(ctx, func(ctx context.Context) error {
-			if err := t.to.Stop(ctx, PhoneID); err != nil {
+		var err error
+		if t.d.Off {
+			err = t.ask(ctx, func(ctx context.Context) error {
+				_, err := t.to.Get(ctx, PhoneID)
 				return err
-			}
-			return t.isOff(ctx, t.to)
-		})
-		silent = t.d.Off && dark(err)
+			})
+			// A machine that answers may still run the phone, and to stop it can take longer than the question.
+			t.d.Off = dark(err)
+		}
+		if silent = t.d.Off; !silent {
+			err = t.ask(ctx, func(ctx context.Context) error {
+				if err := t.to.Stop(ctx, PhoneID); err != nil {
+					return err
+				}
+				return t.isOff(ctx, t.to)
+			})
+		}
 		if ctx.Err() != nil || err != nil && !errors.Is(err, devices.ErrNotFound) && !silent {
 			return errors.Join(ctx.Err(), t.rest(ctx, codeOff))
 		}
@@ -177,7 +187,7 @@ func (t *trip) checkLost(ctx context.Context) error {
 	if err == nil || errors.Is(err, devices.ErrNotFound) {
 		return moveFails{code: codeReturned}
 	}
-	if !t.d.Off {
+	if t.d.Off = t.d.Off && dark(err); !t.d.Off {
 		return moveWaits{codeOff}
 	}
 	return nil

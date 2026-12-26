@@ -146,6 +146,55 @@ func TestAMachineThatAnswersIsNotOffWhateverTheOwnerSays(t *testing.T) {
 	w.onlyRuns("main")
 }
 
+// slowStop answers at once and needs longer than the question to stop its phone.
+type slowStop struct{ devices.Provider }
+
+func (s slowStop) Stop(ctx context.Context, id string) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(offAsk + time.Second):
+		return s.Provider.Stop(ctx, id)
+	}
+}
+
+type slowStops struct{ *world }
+
+func (s slowStops) PhoneAt(ctx context.Context, key string, n int64) (devices.Provider, func() error, error) {
+	p, free, err := s.world.PhoneAt(ctx, key, n)
+	if key == "m1" {
+		p = slowStop{p}
+	}
+	return p, free, err
+}
+
+func TestAPhoneThatStopsSlowlyIsNotTakenForOff(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.m.up = 50 * time.Millisecond
+	w.move("m1")
+	w.m.hook = func(s machines.PhoneStep, _ string) {
+		if s == machines.StepTrial {
+			w.sides["m1"].away.Store(true)
+		}
+	}
+	w.round()
+	if _, err := w.m.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, w.round(), "running", codeOff)
+	if _, err := w.m.Off(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.sides["m1"].away.Store(false)
+	if err := w.sides["m1"].Provider.Start(t.Context(), PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	w.m.o.Ground = slowStops{w}
+	ended(t, w.round(), statusBack, codeStopped)
+	w.onlyRuns("main")
+}
+
 func TestATrialThatIsOverIsNotWaitedFor(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -208,11 +257,13 @@ func TestTheOwnerTakesTheStateThatWasLeftElsewhere(t *testing.T) {
 	if slices.Contains(w.carry.Calls()[calls:], "warm") || slices.Contains(w.carry.Calls()[calls:], "last") {
 		t.Fatal("something was copied:", w.carry.Calls()[calls:])
 	}
-	if _, err := w.m.Back(t.Context()); err != nil {
-		t.Fatal(err)
+	for _, to := range []string{"main", "m1"} {
+		if _, err := w.m.Back(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		ended(t, w.round(), "done", "")
+		w.onlyRuns(to)
 	}
-	ended(t, w.round(), "done", "")
-	w.onlyRuns("main")
 }
 
 func TestAStateThatDoesNotStartIsLeftAsItWas(t *testing.T) {

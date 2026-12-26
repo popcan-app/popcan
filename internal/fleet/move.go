@@ -368,7 +368,9 @@ func (m *Mover) about(ctx context.Context, t *machines.PhoneTarget, from string,
 		return err
 	}
 	t.Way = slices.ContainsFunc(ways, func(w db.WaysBack) bool { return w.Machine == to && w.DeleteAt > 0 })
-	if o := m.other(t.Machine); o != nil && (!o.Known || !o.Same) {
+	// The list of others can be from before the last move.
+	left := slices.ContainsFunc(ways, func(w db.WaysBack) bool { return w.Machine == to })
+	if o := m.other(t.Machine); o != nil && (!o.Known && !left || !o.Same) {
 		t.Problems = append(slices.Clone(t.Problems), machines.Problem{Code: machines.ProblemTaken, Hard: true})
 	}
 	if m.o.LineSpeed == nil || from == "" {

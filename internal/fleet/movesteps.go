@@ -611,7 +611,7 @@ func (t *trip) stop(ctx context.Context) error {
 	}
 	t.d.Halted = true
 	if t.kind == machines.PhoneTakes && t.d.LastBy == 0 {
-		t.d.LastBy = t.o.Now().Add(moveLast).Unix()
+		t.d.LastBy = t.o.Now().Unix()
 	}
 	if err := t.save(ctx); err != nil {
 		return err
