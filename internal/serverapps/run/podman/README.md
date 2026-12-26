@@ -17,4 +17,4 @@
 
 Not here yet: `Dump`, which comes with the copies of apps, removing images nobody uses, and `Health.StartInterval`.
 
-`scripts/it-apps.sh` runs the tests with the tag `it` on a runner of CI, with the scripts of `host/`.
+`scripts/it-apps.sh` (`make it-apps`) runs the tests with the tag `it` in a container made like the machine: its Alpine, its packages and the scripts of `host/`. An older Podman, such as the 5.7 of Ubuntu 26.04, does not know the unreachable routes of the networks and refuses them.

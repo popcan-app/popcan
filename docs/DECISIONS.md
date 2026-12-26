@@ -4427,3 +4427,11 @@ These details were decided by the agent and may be revisited.
 - **Different uids on one UDP port mean an unknown asker.** Linux lets sockets that agree to it share a port, and nothing in a lookup says which of them sent it. All matching sockets of both families are read, not the first one, and an unknown asker is treated as in 375. Several sockets of one uid are still that uid, and an IPv6-only socket is no match for an IPv4 asker, since both may hold one port number by chance.
 - **Both families are always read.** The kernel is asked for the one port, so the second question is cheap. Rejected: preferring the most exact socket, because an app can open one as exact as another's.
 - **A lookup whose exit refused it follows the config of that moment.** It goes direct only if the config in force then says so for the same exit, or sends the app direct; with another exit it is refused and the app asks again. A lookup that was direct from the start still finishes that way, since its name is already on its way.
+
+## 386. The engine for server apps is tested on Alpine, not on the runner's system (2026-12-26, amends 381)
+
+- **`make it-apps` runs in a privileged container with Alpine 3.25, `host/packages` and the scripts of `host/`.** On the runner itself two things differ from Popcan's machine: Podman 5.7 does not know routes of the type `unreachable` and answers `route gateway nil`, and Ubuntu's AppArmor profile of `pasta` lets it write its files only below `/run/user`, `/tmp` and the home folder. Neither can happen on the machine, whose system `setup.sh` checks.
+- **Rejected:** a network without those routes for an older Podman, which would take one of two layers from the fence, and a virtual machine, because the arm64 runners have no KVM.
+- **The container gets an AppArmor profile that allows everything**, since Alpine has none and the host's profiles go by a program's path, in containers too. The fence, the user and the limits under test are the machine's own.
+- **It needs no runner of CI**, so it can be run on any Linux host with Docker before a push.
+- **Not covered:** Alpine's kernel, and the OpenRC services.

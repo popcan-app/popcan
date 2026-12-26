@@ -1,44 +1,73 @@
 #!/usr/bin/env bash
-# Runs the integration tests of the engine for server apps on this host: a runner of CI, after ci-podman.sh podman. It
-# uses the scripts and settings of host/ as they are. Usage: scripts/it-apps.sh [pattern of tests]
+# Runs the integration tests of the engine for server apps in a container that is made like Popcan's machine: its Alpine,
+# its packages, the scripts and settings of host/, no AppArmor. The host lends its kernel alone.
+# Needs Docker or rootful Podman. Usage: scripts/it-apps.sh [pattern of tests]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-[ "${GITHUB_ACTIONS:-}" = true ] || { echo "it-apps: only for a runner of CI: it adds a user, a fence and an engine" >&2; exit 1; }
 tests="${1:-^TestITServerApps}"
 work="$(mktemp -d)"
-chmod 0755 "$work"
+name="popcan-it-apps-$$"
+root=()
+docker info >/dev/null 2>&1 || root=(sudo)
+"${root[@]}" docker info >/dev/null
+profile="abi <abi/4.0>,
+profile $name flags=(attach_disconnected,mediate_deleted) { allow all, }"
+confined=()
+end() {
+	"${root[@]}" docker rm -f -v "$name" >/dev/null 2>&1 || true
+	"${root[@]}" docker rmi -f "$name" >/dev/null 2>&1 || true
+	[ ${#confined[@]} = 0 ] || sudo apparmor_parser -R <<<"$profile" || true
+	rm -rf "$work"
+}
+trap end EXIT
 
 CGO_ENABLED=0 "${GO:-go}" build -o "$work/popcan" ./cmd/popcan
 CGO_ENABLED=0 "${GO:-go}" test -c -o "$work/folders.test" ./internal/serverapps/folders
 CGO_ENABLED=0 "${GO:-go}" test -tags it -c -o "$work/apps.test" ./internal/serverapps/run/podman
-cat >"$work/Containerfile" <<'BOX'
+cp -R host/root "$work/root"
+grep -v '^linux-' host/packages >"$work/packages"
+cat >"$work/own" <<'BOX'
 FROM scratch
 COPY popcan /usr/local/bin/popcan
 ENTRYPOINT ["/usr/local/bin/popcan"]
 BOX
-cat >"$work/su-exec" <<'SH'
+cat >"$work/inside" <<'SH'
 #!/bin/sh
-user="$1"
-shift
-exec setpriv --reuid "$user" --regid "$user" --init-groups "$@"
-SH
-
-sudo apt-get install -y -qq crun passt uidmap nftables >/dev/null
-sudo install -m 0755 "$work/su-exec" /usr/local/sbin/su-exec
-sudo install -m 0755 host/root/usr/local/sbin/popcan-apps /usr/local/sbin/popcan-apps
-sudo install -D -m 0644 host/root/etc/popcan/apps.conf /etc/popcan/apps.conf
-echo "DATA=$work/data" | sudo tee /etc/conf.popcan >/dev/null
-sudo groupadd --system --gid 2100 popcan-apps
-sudo useradd --system --no-create-home --home-dir /var/lib/popcan-apps --shell /usr/sbin/nologin --uid 2100 --gid 2100 popcan-apps
-for step in ground fence memory; do sudo popcan-apps "$step" /etc/conf.popcan; done
-sudo systemd-run -q --unit=popcan-apps -p Delegate=yes /usr/local/sbin/popcan-apps engine /etc/conf.popcan
-for _ in $(seq 1 30); do [ "$(sudo stat -c %a /run/popcan-apps/podman.sock 2>/dev/null)" != 660 ] || break; sleep 1; done
-
-sudo podman build -q -t localhost/popcan-apps-it "$work"
-sudo podman save --format oci-archive -o "$work/image.tar" localhost/popcan-apps-it
-image="$(sudo podman image inspect -f '{{.Id}}' localhost/popcan-apps-it)"
-sudo "$work/folders.test" -test.v
-sudo env POPCAN_IT_APPS_IMAGE="$work/image.tar $image" "$work/apps.test" -test.v -test.timeout 20m -test.run "$tests" || {
-	sudo journalctl -u popcan-apps --no-pager | tail -50
+set -eu
+# A group with processes of its own hands no limits down, and here the first one holds this script.
+mkdir /sys/fs/cgroup/inside
+while read -r p; do echo "$p" >/sys/fs/cgroup/inside/cgroup.procs || true; done </sys/fs/cgroup/cgroup.procs
+mount --make-rshared /
+for step in ground fence memory; do popcan-apps "$step" /etc/conf.d/popcan; done
+popcan-apps engine /etc/conf.d/popcan >/tmp/engine.log 2>&1 &
+for _ in $(seq 1 30); do [ "$(stat -c %a /run/popcan-apps/podman.sock 2>/dev/null)" != 660 ] || break; sleep 1; done
+podman version -f 'Podman {{.Client.Version}}'
+podman build -q -t localhost/popcan-apps-it -f /it/own /it
+podman save -q --format oci-archive -o /tmp/image.tar localhost/popcan-apps-it
+image="$(podman image inspect -f '{{.Id}}' localhost/popcan-apps-it)"
+/it/folders.test -test.v
+POPCAN_IT_APPS_IMAGE="/tmp/image.tar $image" /it/apps.test -test.v -test.timeout 20m -test.run "$1" || {
+	tail -50 /tmp/engine.log
 	exit 1
 }
+SH
+chmod 0755 "$work/inside"
+cat >"$work/Containerfile" <<'BOX'
+FROM docker.io/library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+COPY packages /it/packages
+RUN xargs apk add --no-cache </it/packages
+COPY root /
+RUN echo DATA=/var/lib/popcan >/etc/conf.d/popcan
+COPY own popcan folders.test apps.test inside /it/
+BOX
+
+# The profiles of the host's AppArmor go by the path of a program and would hold those in the container too. Under a
+# profile that allows everything and is handed on, they do not.
+if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ] && command -v apparmor_parser >/dev/null; then
+	sudo apparmor_parser -r <<<"$profile"
+	confined=(--security-opt "apparmor=$name")
+fi
+
+"${root[@]}" docker build -q -t "$name" -f "$work/Containerfile" "$work"
+"${root[@]}" docker run --name "$name" --privileged --cgroupns private "${confined[@]}" --tmpfs /run:exec --tmpfs /tmp:exec --tmpfs /var/tmp \
+	-v /var/lib/containers -v /var/lib/popcan-apps "$name" /it/inside "$tests"

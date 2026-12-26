@@ -82,7 +82,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 - `make it`: the integration tests of a container engine at `POPCAN_IT_DOCKER_SOCKET`
 - `make it-podman`: the attacks on the shell and the workspace of external agents on this host's rootful Podman, as CI runs them
 - `make it-backup`: restic in its container on this host's rootful Podman, as CI runs it
-- `make it-apps`: the engine for server apps with the scripts of `host/`, only on a runner of CI
+- `make it-apps`: the engine for server apps in a privileged container with the Alpine, the packages and the scripts of `host/`, on a Linux host with Docker or rootful Podman, as CI runs it; run it before a push that changes `host/` or `internal/serverapps`
 - `make it-phone`: every test that boots a phone, on a Linux host with binder and Docker and without a Popcan of its own (never the Mac: the tests reach the phone at its address on Docker's network). Needs a checkout of `popcan-app/device` beside this one for the probe app. CI runs it nightly; run it before a release and after a change to `internal/devices`, `internal/sidecar` or `internal/fleet`
 - `make network`: tests against real services (block lists, the F-Droid index), all named `TestTheReal...`; CI runs them nightly, never on a push
 

@@ -238,6 +238,7 @@ jobs:
           name: podman
           tools: go ${{ matrix.tools }}
       - name: Podman as host/ sets it up
+        if: matrix.part != 'apps'
         run: bash scripts/ci-podman.sh podman
       - name: tests of the ${{ matrix.part }}
         env:
