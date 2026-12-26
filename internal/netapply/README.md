@@ -53,7 +53,8 @@ default and `net.state:newApps` when everything is direct and the phone still re
 `Status.Generation` is ahead of `Status.Applied` from the moment something is saved, the phone reconnects or the server
 starts until a plan that has it is applied, so equal numbers without an error mean that the phone follows what is saved.
 `Status.Downloads` says why downloads do not go on (DECISIONS 396): `waiting` when the phone holds the downloads provider
-(`held` of `net.state` and `net.changed`, feature `netHeld`), `refused` when the rules do.
+(`held` of `net.state` and `net.changed`, feature `netHeld`), `refused` when the rules do. A phone with `downloadsByApp`
+sends each download as the app that asked, so it has no `Downloads`: the rules of that app decide, as for its other connections.
 
 A `Force` (sidecar restart, availability change, reconnect) that lands while an apply runs is never lost: the apply
 remembers its plan only when no force happened since it started.

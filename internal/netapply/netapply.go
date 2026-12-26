@@ -663,7 +663,10 @@ func (d *device) setFetchers(held []deviceapi.NetHeld) {
 	d.dmu.Unlock()
 }
 
-func (a *Applier) downloads(ctx context.Context) *netplan.Downloads {
+func (a *Applier) downloads(ctx context.Context, features []string) *netplan.Downloads {
+	if !has(features, "netHeld") || has(features, "downloadsByApp") {
+		return nil
+	}
 	a.d.dmu.Lock()
 	held := slices.ContainsFunc(a.d.fetchers, func(h deviceapi.NetHeld) bool { return h.Package == netplan.DownloadsPackage })
 	a.d.dmu.Unlock()
@@ -785,7 +788,7 @@ func (a *Applier) Status(ctx context.Context) (Status, error) {
 	a.d.dmu.Lock()
 	st.Held = append(st.Held, a.d.held...)
 	a.d.dmu.Unlock()
-	st.Downloads = a.downloads(ctx)
+	st.Downloads = a.downloads(ctx, st.Features)
 	return st, nil
 }
 

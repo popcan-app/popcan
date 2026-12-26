@@ -17,9 +17,10 @@ import (
 const downloads = "com.android.providers.downloads"
 
 var (
-	heldFeatures = append(slices.Clone(storedFeatures), "netHeld")
-	mediaApp     = deviceapi.NetUID{UID: 10023, Packages: []string{downloads, "com.android.providers.media"}, SharedUserID: "android.media"}
-	mediaCopy    = deviceapi.NetUID{UID: 1010023, Packages: mediaApp.Packages, SharedUserID: "android.media"}
+	heldFeatures  = append(slices.Clone(storedFeatures), "netHeld")
+	byAppFeatures = append(slices.Clone(heldFeatures), "downloadsByApp")
+	mediaApp      = deviceapi.NetUID{UID: 10023, Packages: []string{downloads, "com.android.providers.media"}, SharedUserID: "android.media"}
+	mediaCopy     = deviceapi.NetUID{UID: 1010023, Packages: mediaApp.Packages, SharedUserID: "android.media"}
 )
 
 func (e *env) phone(t *testing.T) deviceapi.NetState {
@@ -222,5 +223,30 @@ func TestStatusFollowsWhatThePhoneTellsOfDownloads(t *testing.T) {
 	e.a.Available(json.RawMessage(`{"available":{"redirect":true,"dns":true},"held":[{"package":"com.android.systemui","uid":10050,"user":0}]}`))
 	if d := e.status(t).Downloads; d != nil {
 		t.Fatal(d)
+	}
+}
+
+func TestDownloadsOfAPhoneThatSendsThemAsTheAppFollowTheApp(t *testing.T) {
+	e := newEnv(t, byAppFeatures, []deviceapi.NetUID{tvApp, notesApp, mediaApp, tvCopy}, kernel)
+	home := e.exit(t)
+	e.choose(t, "com.example.tv", routing.ExitBlock)
+	e.choose(t, "com.example.tv@10", home)
+	e.choose(t, downloads, home)
+	e.apply(t)
+	st := e.phone(t)
+	if slices.ContainsFunc(st.Held, func(h deviceapi.NetHeld) bool { return h.Package == downloads }) {
+		t.Fatal(st.Held)
+	}
+	if s := e.status(t); s.Downloads != nil || s.Applied != s.Generation || s.Error != "" {
+		t.Fatalf("%+v", s)
+	}
+	for uid, want := range map[int]string{tvApp.UID: routing.ExitBlock, tvCopy.UID: home, notesApp.UID: routing.ExitDirect, notesApp.UID + 10000: routing.ExitDirect} {
+		if d, err := e.a.Test(context.Background(), netplan.Conn{UID: uid, Host: "files.example"}); err != nil || d.Exit != want {
+			t.Errorf("a download of %d: %+v %v, want %s", uid, d, err, want)
+		}
+	}
+	routes := e.net().Routes()
+	if routes[tvApp.UID] != netplan.RouteID || routes[tvCopy.UID] != netplan.RouteID || routes[notesApp.UID] != deviceapitest.RouteDirect {
+		t.Fatal(routes)
 	}
 }

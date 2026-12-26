@@ -319,6 +319,7 @@ func (st *State) held() []deviceapi.NetHeld {
 		return nil
 	}
 	out := []deviceapi.NetHeld{}
+	byApp := slices.Contains(st.Features, "downloadsByApp")
 	routes := st.netRoutes()
 	on := st.pending() && st.newApps() == deviceapi.NewAppsReject
 	for _, r := range routes {
@@ -326,7 +327,10 @@ func (st *State) held() []deviceapi.NetHeld {
 	}
 	for _, u := range st.NetUIDs {
 		i := slices.IndexFunc(u.Packages, func(p string) bool { return slices.Contains(netSenders, p) })
-		if on && i >= 0 && routes[u.UID] == RouteDirect {
+		if i < 0 || byApp && u.Packages[i] == netSenders[0] {
+			continue
+		}
+		if on && (byApp || routes[u.UID] == RouteDirect) {
 			out = append(out, deviceapi.NetHeld{Package: u.Packages[i], UID: u.UID, User: u.UID / perUser})
 		}
 	}

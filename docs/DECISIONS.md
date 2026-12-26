@@ -4568,6 +4568,7 @@ These details were decided by the agent and may be revisited.
 
 - **One system app fetches for all.** Android's downloads provider, and SystemUI for the sounds of notifications, connect and ask for names under their own uid. The sidecar cannot see for which app, so it decides each of their connections as strictly as for any app: blocked before an exit, an exit before direct. Two different exits are refused, because either would be the wrong way for one of the apps.
 - **Apps that are named but not installed count too**, as they do on the phone (`newApps: reject`). An app may start a download before the server has heard of it.
+- **A phone with `downloadsByApp` needs none of this for downloads** (device DECISIONS 153). Their connections and lookups have the uid of the app that asked, so the sidecar decides them as any other of that app, and the panel says nothing about waiting. The strictest rule stays for SystemUI and for an image without the feature, which a phone runs until its owner updates it.
 - **The provider's own choice only makes it stricter.** An exit of its own lets downloads go on beside apps on the same exit. Its own `direct` lets nothing out that another app's rule keeps in.
 - **While the provider is direct the phone holds it** (device DECISIONS 152). Rejected: putting it on the route whenever any app is. A refused download fails after some tries, one that is held goes on by itself.
 - **A profile that is gone leaves nothing on the phone.** Choices of its shared uids have no package, so all choices are cleared and sent again, once.
