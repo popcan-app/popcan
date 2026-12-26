@@ -2,11 +2,20 @@ package service
 
 import (
 	"context"
+	"maps"
 	"net"
+	"slices"
 
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/handover"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+)
+
+const (
+	mainSpare = 1 << 30
+	// mainPause is how long two restarts take, and sumRate how many bytes a second are read and summed while Popcan stands still.
+	mainPause = 30
+	sumRate   = 200 << 20
 )
 
 var _ handover.Ground = (*Service)(nil)
@@ -16,8 +25,91 @@ func (s *Service) MainSelf() (string, wire.Term) {
 	return me.id, me.term
 }
 
-func (s *Service) MainTargets(context.Context) ([]machines.MainTarget, error) {
-	return []machines.MainTarget{}, nil
+// MainTargets needs room for the data twice: what comes lies beside what is there until it takes its place.
+func (s *Service) MainTargets(ctx context.Context, bytes int64, tunnel bool) ([]machines.MainTarget, error) {
+	rows, err := s.rows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []machines.MainTarget{}
+	for _, r := range rows {
+		if r.ID == s.me().id {
+			continue
+		}
+		d, err := s.detail(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		t := machines.MainTarget{Machine: d.ID, Name: d.Name, Problems: []machines.Problem{}, Bytes: bytes}
+		no := func(p machines.Problem) {
+			p.Hard = true
+			t.Problems = append(t.Problems, p)
+		}
+		switch d.State {
+		case machines.Away:
+			no(machines.Problem{Code: machines.ProblemAway})
+		case machines.Leaving:
+			no(machines.Problem{Code: machines.ProblemLeaving})
+		case machines.Outdated, machines.Updating:
+			no(machines.Problem{Code: machines.ProblemOutdated})
+		default:
+			if d.Version != s.o.Version {
+				no(machines.Problem{Code: machines.ProblemOutdated})
+			}
+		}
+		if s.o.Digest == nil {
+			no(machines.Problem{Code: machines.ProblemMove})
+		}
+		if need := 2*bytes + mainSpare; d.Room.Disk > 0 && d.Room.DiskFree < need {
+			no(machines.Problem{Code: machines.ProblemDisk, Need: need, Have: d.Room.DiskFree})
+		}
+		if tunnel && d.Way == machines.WayPanel {
+			// The tunnel ends before the last part goes over.
+			no(machines.Problem{Code: machines.ProblemLine})
+		}
+		if t.Pause = mainPause + 2*bytes/sumRate; d.Speed > 0 {
+			t.Seconds = bytes*8/d.Speed + 1
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// MainNews tells every machine that answers now. One that is away hears it when it comes back.
+func (s *Service) MainNews(ctx context.Context, next *wire.Addresses) {
+	s.next.Store(next)
+	s.mu.Lock()
+	all := slices.Collect(maps.Values(s.far))
+	s.mu.Unlock()
+	for _, f := range all {
+		f.mu.Lock()
+		reached := !f.away && !f.outdated
+		f.mu.Unlock()
+		if !reached || s.newer.Load() {
+			continue
+		}
+		ctx, stop := context.WithTimeout(ctx, orderLasts)
+		s.tellAddresses(ctx, f)
+		stop()
+	}
+}
+
+// withNext adds where the next main machine will be, for all but that one.
+func (s *Service) withNext(machine string, a wire.Addresses) wire.Addresses {
+	next := s.next.Load()
+	if next == nil || s.isHeir(machine) {
+		return a
+	}
+	if next.Panel != "" {
+		a.Panel = next.Panel
+	}
+	a.UDP = slices.Clone(a.UDP)
+	for _, u := range next.UDP {
+		if len(a.UDP) < wire.MaxAddresses && !slices.Contains(a.UDP, u) {
+			a.UDP = append(a.UDP, u)
+		}
+	}
+	return a
 }
 
 func (s *Service) MainAt(ctx context.Context, machine string) (handover.Orders, error) {

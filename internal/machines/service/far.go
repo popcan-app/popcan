@@ -395,7 +395,7 @@ func (s *Service) believe(ctx context.Context, f *far, t wire.Term) {
 }
 
 func (s *Service) tellAddresses(ctx context.Context, f *far) {
-	a := s.addresses(ctx)
+	a := s.withNext(f.id, s.addresses(ctx))
 	f.mu.Lock()
 	same := f.hasLook && f.looked.Panel == a.Panel && slices.Equal(f.looked.UDP, a.UDP)
 	f.mu.Unlock()

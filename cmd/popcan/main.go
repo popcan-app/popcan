@@ -62,6 +62,8 @@ Usage:
   popcan doctor          check the host for what devices need
   popcan setup-link      print a new one-time link to create the owner
   popcan recover-link    print a one-time link to set a new password
+  popcan take-back --the-other-is-off
+                         make this server the main one again after a move, when the other one is lost
   popcan openapi         print the OpenAPI document
   popcan openapi-ts      print the typed TypeScript client
   popcan version         print the version
@@ -116,7 +118,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runSidecar(ctx, args[1:], stdout, stderr, log)
 	case "helper":
 		return runHelper(ctx, args[1:], stdout, log)
-	case "server", "doctor", "setup-link", "recover-link":
+	case "server", "doctor", "setup-link", "recover-link", "take-back":
 	default:
 		_, _ = fmt.Fprint(stderr, usage)
 		return fmt.Errorf("unknown command %q", cmd)
@@ -132,6 +134,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	switch cmd {
+	case "take-back":
+		if len(args) != 2 || args[1] != "--the-other-is-off" {
+			return errors.New("two main servers would work with one phone and the same accounts; turn the other server off for good, then run: popcan take-back --the-other-is-off")
+		}
+		return app.TakeBack(cfg, stdout)
 	case "setup-link":
 		return app.PrintLink(ctx, cfg, stdout, auth.PurposeSetup)
 	case "recover-link":

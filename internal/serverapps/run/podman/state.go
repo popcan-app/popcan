@@ -102,6 +102,18 @@ func (f files) load() (kept, error) {
 	return k, nil
 }
 
+// Adopt gives the apps in a machine's folder to the Popcan that calls it by this name now, and they go on: the main
+// machine becomes one that helps. No Runtime may be open meanwhile.
+func Adopt(dir, machine string) error {
+	f := files{dir}
+	k, err := f.load()
+	if err != nil || k.Owner == machine {
+		return err
+	}
+	k.Owner = machine
+	return f.save(k)
+}
+
 func (f files) save(k kept) error {
 	b, err := json.MarshalIndent(k, "", "\t")
 	if err != nil {

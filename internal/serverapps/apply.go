@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -169,6 +170,9 @@ func (m *Manager) write(ctx context.Context, app string, kind JobKind, by By, al
 	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		now, err := found(q.ServerAppGet(ctx, app))
 		if err != nil {
+			return err
+		}
+		if err := machines.MainBusy(ctx, q); err != nil {
 			return err
 		}
 		last, err := some(q.ServerJobLast(ctx, thingPrefix+app))

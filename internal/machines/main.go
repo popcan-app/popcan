@@ -2,8 +2,14 @@ package machines
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+
+	"github.com/popcan-app/popcan/internal/store/db"
 )
+
+// MainJobs is the thing of the jobs that move Popcan itself.
+const MainJobs = "popcan"
 
 var (
 	// ErrWord: the owner did not say that the other server is off.
@@ -170,4 +176,16 @@ type MainTaker interface {
 	GoWithout(ctx context.Context) (MainTaking, error)
 	// AnswerFinding says what becomes of one MainFinding.
 	AnswerFinding(ctx context.Context, machine, kind, id string, take bool) (MainTaking, error)
+}
+
+// MainBusy is ErrMainMoves while Popcan moves.
+func MainBusy(ctx context.Context, q *db.Queries) error {
+	j, err := q.ServerJobLast(ctx, MainJobs)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err == nil && j.Status == "running" {
+		return ErrMainMoves
+	}
+	return err
 }

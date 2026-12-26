@@ -138,8 +138,10 @@ func (s *MainSide) ok() bool {
 // MainFile is one file of the data of a main machine, named from its data folder on.
 type MainFile struct {
 	Name string `json:"name"`
-	Size int64  `json:"size"`
-	// Sum is empty while the main machine still runs and the file may change.
+	// Folder is there for a folder, also an empty one: a git repository is none without some of them.
+	Folder bool  `json:"folder"`
+	Size   int64 `json:"size"`
+	// Sum is empty for a folder, and while the main machine still runs and the file may change.
 	Sum string `json:"sum"`
 }
 
@@ -155,7 +157,7 @@ func (l MainList) Check() error {
 	}
 	last := ""
 	for _, f := range l.Files {
-		if !fileName(f.Name) || f.Name <= last || f.Size < 0 || f.Sum != "" && !hashed(f.Sum) {
+		if !fileName(f.Name) || f.Name <= last || f.Size < 0 || f.Sum != "" && !hashed(f.Sum) || f.Folder && (f.Size != 0 || f.Sum != "") {
 			return ErrMessage
 		}
 		last = f.Name

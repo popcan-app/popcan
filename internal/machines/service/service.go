@@ -114,6 +114,8 @@ type Service struct {
 	newer atomic.Bool
 	// heir is the machine that may fetch the data of this one.
 	heir atomic.Pointer[string]
+	// next is where that machine will be as the main one, for the others.
+	next atomic.Pointer[wire.Addresses]
 
 	mu     sync.Mutex
 	self   self

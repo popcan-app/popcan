@@ -9,7 +9,6 @@ import (
 
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
-	"github.com/popcan-app/popcan/internal/machines/role"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/store"
 )
@@ -95,26 +94,5 @@ func TestTheRowsTurnRoundOnce(t *testing.T) {
 	}
 	if got := rows(t, st, "SELECT id, machine FROM server_apps ORDER BY id"); !slices.Equal(got, []string{"draft=", "here=", "there=m_attic", "third=m_shed"}) {
 		t.Errorf("the way back: %v", got)
-	}
-}
-
-func TestWhatIsNotBuiltChangesNothing(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	m, s := New(Options{}), &Successor{Dir: dir}
-	if _, err := m.Move(t.Context(), "m_attic", true); !errors.Is(err, machines.ErrNotBuilt) {
-		t.Error(err)
-	}
-	if err := s.Begin(t.Context(), wire.MainBegins{}); !errors.Is(err, errors.ErrUnsupported) {
-		t.Error(err)
-	}
-	if s.Side() != nil {
-		t.Error("a machine says something of a role it never had")
-	}
-	if err := role.Change(dir, role.Role{State: role.Waits, Job: "sjob_aaaaaaaaaaaaaaaa"}, false, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if got := s.Side(); got == nil || got.State != "waits" || got.Keeps {
-		t.Errorf("%+v", got)
 	}
 }

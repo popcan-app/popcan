@@ -91,7 +91,7 @@ func (s *Service) PhoneMoved(ctx context.Context) error { return s.readPlace(ctx
 // phoneThing is how the jobs and the ways back of a move name the phone.
 const phoneThing = "phone"
 
-// moving is ErrMoving while the phone moves. id asks for a move from or to that machine alone, and only until the phone is
+// moving is ErrMoving while the phone moves, and ErrMainMoves while Popcan does. id asks for a move from or to that machine alone, and only until the phone is
 // at the other side: the move cannot be stopped from then on, and would wait for good for a machine that died.
 func (s *Service) moving(ctx context.Context, id string) error {
 	jobs, err := s.o.Store.Q.ServerJobsRunning(ctx)
@@ -99,6 +99,9 @@ func (s *Service) moving(ctx context.Context, id string) error {
 		return err
 	}
 	for _, j := range jobs {
+		if j.Thing == machines.MainJobs {
+			return machines.ErrMainMoves
+		}
 		var d struct {
 			From, To carry.Slot
 			Switched bool

@@ -590,6 +590,9 @@ func (m *Mover) write(ctx context.Context, kind machines.PhoneMoveKind, to strin
 		if err != nil {
 			return err
 		}
+		if err := machines.MainBusy(ctx, q); err != nil {
+			return err
+		}
 		if last, err := q.ServerJobLast(ctx, MoveThing); err == nil && last.Status == "running" {
 			return machines.ErrMoving
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {

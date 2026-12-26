@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
 
@@ -30,6 +31,8 @@ func errHTTP(err error) error {
 		return huma.Error422UnprocessableEntity("this cannot be used")
 	case errors.Is(err, ErrValue):
 		return api.Coded(http.StatusUnprocessableEntity, "value", "a password the file asks for is missing")
+	case errors.Is(err, machines.ErrMainMoves):
+		return api.Coded(http.StatusConflict, "main-moves", "Popcan moves to another server now; stop that or wait for its end")
 	case errors.Is(err, ErrBusy):
 		return api.Coded(http.StatusConflict, "busy", "the app is being worked on")
 	case errors.Is(err, ErrState):

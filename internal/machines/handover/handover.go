@@ -3,10 +3,8 @@ package handover
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net"
 	"time"
 
@@ -19,7 +17,7 @@ import (
 
 const (
 	// Thing and Kind are how a move of Popcan is written in server_jobs.
-	Thing = "popcan"
+	Thing = machines.MainJobs
 	Kind  = "main-move"
 	// KeepsFor is how long the old server keeps its data without a word of the owner.
 	KeepsFor = 7 * 24 * time.Hour
@@ -45,19 +43,25 @@ type Data struct {
 	Sum     string    `json:"sum,omitempty"`
 	Bytes   int64     `json:"bytes,omitempty"`
 	Total   int64     `json:"total,omitempty"`
+	// Back is why the move is undone, and BackAt since when.
+	Back   string `json:"back,omitempty"`
+	BackAt int64  `json:"backAt,omitempty"`
 }
 
 // Ground is what a move needs of the machines. internal/machines/service implements it.
 type Ground interface {
 	// MainSelf is this machine with its term.
 	MainSelf() (id string, term wire.Term)
-	// MainTargets are the other machines with what speaks against each as the main one.
-	MainTargets(ctx context.Context) ([]machines.MainTarget, error)
+	// MainTargets are the other machines with what speaks against each as the main one of that many bytes. tunnel says that
+	// the address of the panel goes along, and stops leading here while the last part goes over.
+	MainTargets(ctx context.Context, bytes int64, tunnel bool) ([]machines.MainTarget, error)
 	MainAt(ctx context.Context, machine string) (Orders, error)
 	// MainTerm is a term after that of this machine, made for another one with the main key.
 	MainTerm(machine string) (wire.Term, error)
 	// MainDoor takes connections of that one machine at wire.PortMain until it is closed.
 	MainDoor(machine string) net.Listener
+	// MainNews tells the other machines where the next main machine will be, beside where this one is. nil takes it back.
+	MainNews(ctx context.Context, next *wire.Addresses)
 }
 
 // Orders go to the machine that takes the place.
@@ -70,67 +74,6 @@ type Orders interface {
 	// MainSide is nil on a machine that has nothing to do with it.
 	MainSide(ctx context.Context) (*wire.MainSide, error)
 }
-
-type Options struct {
-	Store  *store.Store
-	Ground Ground
-	// Data is the data folder and Dir the machine's own one in it, with the role.
-	Data, Dir string
-	Digest    func(ctx context.Context) (string, error)
-	// Quiet is machines.ErrState while something runs that must come to its end before.
-	Quiet func(ctx context.Context) error
-	// Restart ends the process, which begins anew in the role that is on the disk.
-	Restart func()
-	// Saved is when the last good backup was made.
-	Saved func(ctx context.Context) (time.Time, error)
-	On    func(ctx context.Context) bool
-	Now   func() time.Time
-	Log   *slog.Logger
-}
-
-type Mover struct{ o Options }
-
-var _ machines.MainMover = (*Mover)(nil)
-
-func New(o Options) *Mover {
-	if o.Now == nil {
-		o.Now = time.Now
-	}
-	if o.Log == nil {
-		o.Log = slog.New(slog.DiscardHandler)
-	}
-	return &Mover{o}
-}
-
-// Run goes on with a move that this server began or got.
-func (m *Mover) Run(ctx context.Context) { <-ctx.Done() }
-
-func (m *Mover) State(ctx context.Context) (machines.MainMoveState, error) {
-	out := machines.MainMoveState{Targets: []machines.MainTarget{}, Changes: []machines.MainChange{}}
-	was, err := m.o.Store.Q.MachineMain(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return out, nil
-	}
-	if err != nil {
-		return out, err
-	}
-	out.Before = &machines.MainBefore{Machine: was.Was, Name: was.Name, Way: was.Way, Since: was.Since, ClearAt: was.ClearAt, Heard: was.ToldAt > 0}
-	return out, nil
-}
-
-func (m *Mover) Move(context.Context, string, bool) (machines.MainMove, error) {
-	return machines.MainMove{}, machines.ErrNotBuilt
-}
-
-func (m *Mover) Stop(context.Context) (machines.MainMove, error) {
-	return machines.MainMove{}, machines.ErrNoWay
-}
-
-func (m *Mover) Back(context.Context) (machines.MainMove, error) {
-	return machines.MainMove{}, machines.ErrNotBuilt
-}
-
-func (m *Mover) Clear(context.Context) error { return machines.ErrNotBuilt }
 
 // Turned is one change of the main machine, as its rows see it.
 type Turned struct {

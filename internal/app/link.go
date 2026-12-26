@@ -23,6 +23,9 @@ var hostName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*$`)
 
 // PrintLink opens nothing but the database, which a running server may be using.
 func PrintLink(ctx context.Context, cfg config.Config, out io.Writer, purpose string) error {
+	if err := mainOnly(cfg); err != nil {
+		return err
+	}
 	st, err := store.Open(ctx, cfg.DatabasePath())
 	if err != nil {
 		return err

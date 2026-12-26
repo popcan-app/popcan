@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/handover"
 	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/link"
+	"github.com/popcan-app/popcan/internal/machines/role"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
@@ -79,6 +81,17 @@ func wishesDir(cfg config.Config) string { return filepath.Join(cfg.DataDir, "ho
 
 // RunHelper is all of `popcan helper`. A machine without a bond waits, so that its container stays until it joins.
 func RunHelper(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	r, err := role.Read(machineDir(cfg))
+	if err != nil {
+		return err
+	}
+	if r.State != role.Main && r.State != role.Waits {
+		return fmt.Errorf("a machine with the role %q needs the container of a server: %w", r.State, role.ErrNext)
+	}
+	return runHelper(ctx, cfg, log, false)
+}
+
+func runHelper(ctx context.Context, cfg config.Config, log *slog.Logger, server bool) error {
 	phone, runner := helperPhone(cfg, log), docker.NewBackups("helper", helperConfig(cfg, log))
 	// Before anything else: a phone whose trial is over must not run beside the one of the other machine.
 	var watch sync.WaitGroup
@@ -92,7 +105,8 @@ func RunHelper(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	apps, lost := helperApps(cfg, log)
 	err := helper.Run(ctx, helper.Options{
 		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Apps: apps, AppsLost: lost, Backups: func(dial helper.Dial) engine.Engine { return restic.New(runner.Through(dial, helperAway)) }, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log}), Facts: helperFacts(cfg, phone.EgressAddr), HTTP: helperHTTP(), Public: wayOut(), Log: log,
-		Main: &handover.Successor{Data: cfg.DataDir, Dir: machineDir(cfg), Wishes: wishesDir(cfg), Digest: phone.OwnDigest},
+		Main:  &handover.Successor{Data: cfg.DataDir, Dir: machineDir(cfg), Wishes: wishesDir(cfg), Digest: phone.OwnDigest, Server: server, Addresses: standsAt, Look: looks},
+		Heard: func(t wire.Term) error { return handover.Heard(machineDir(cfg), t, time.Now()) },
 	})
 	if !errors.Is(err, helper.ErrNotJoined) && !errors.Is(err, helper.ErrLeft) {
 		return err

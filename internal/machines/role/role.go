@@ -137,7 +137,7 @@ func Change(dir string, to Role, owner bool, now time.Time) error {
 		if err := os.Remove(filepath.Join(dir, File)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		return settle(dir)
+		return Settle(dir)
 	}
 	b, err := json.Marshal(to)
 	if err != nil {
@@ -158,10 +158,11 @@ func Change(dir string, to Role, owner bool, now time.Time) error {
 		_ = os.Remove(t.Name())
 		return err
 	}
-	return settle(dir)
+	return Settle(dir)
 }
 
-func settle(dir string) error {
+// Settle brings to the disk what Change wrote, when nobody knows whether it did: a name may be there and not on the disk yet.
+func Settle(dir string) error {
 	d, err := os.Open(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

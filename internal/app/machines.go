@@ -49,6 +49,7 @@ type machineSide struct {
 	// move does the moves of the phone, crossed is told after one to another type of processor.
 	move    *fleet.Mover
 	main    *handover.Mover
+	digest  func(context.Context) (string, error)
 	crossed chan struct{}
 	// carry copies the phone in tests, nil for the containers.
 	carry carry.Opener
@@ -161,6 +162,7 @@ func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
 		OwnDigest(ctx context.Context) (string, error)
 	}); ok {
 		o.Digest = own.OwnDigest
+		a.machines.digest = own.OwnDigest
 	}
 	s, err := service.New(ctx, o)
 	if err != nil {

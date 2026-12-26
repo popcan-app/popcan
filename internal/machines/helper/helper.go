@@ -84,7 +84,9 @@ type Options struct {
 	Public *public.Way
 	// Main makes this machine the main one. Without it such orders are errors.ErrUnsupported.
 	Main Successor
-	Log  *slog.Logger
+	// Heard is told of the term of every order before anything is done for it, and refuses the order with an error.
+	Heard func(wire.Term) error
+	Log   *slog.Logger
 }
 
 type Helper struct {
@@ -205,6 +207,12 @@ func (h *Helper) Take(o wire.Order) (wire.Report, error) {
 	term := h.bond.Joined.Term
 	if o.Term.Number < term.Number {
 		return wire.Report{}, wire.ErrTerm
+	}
+	if h.o.Heard != nil {
+		if err := h.o.Heard(o.Term); err != nil {
+			h.o.Log.Error("an order cannot be taken yet", "order", o.ID, "err", err)
+			return wire.Report{}, errors.Join(devices.ErrUnavailable, err)
+		}
 	}
 	if e := h.orders.find(o.ID); e != nil {
 		if e.Order.Kind != o.Kind || e.Order.Placement != o.Placement {
