@@ -22,7 +22,7 @@ import (
 // processors a clean line should carry more than 400 Mbit/s over UDP and 200 over the WebSocket.
 func BenchmarkCopy(b *testing.B) {
 	for _, way := range []Way{UDP, Web} {
-		for _, streams := range []int{1, 4, CopyStreams} {
+		for _, streams := range []int{1, 8, 16} {
 			b.Run(fmt.Sprintf("%s/%d", way, streams), func(b *testing.B) {
 				m, h := overSockets(b, way)
 				copying(b, m, h, streams, 5*time.Second)
@@ -34,7 +34,7 @@ func BenchmarkCopy(b *testing.B) {
 // BenchmarkLossyLine does the same over a line in memory that takes 20 ms and loses 1 % of the packets each way. The
 // real clock runs, so the number depends little on the processor. One stream should carry 3 Mbit/s, eight 20.
 func BenchmarkLossyLine(b *testing.B) {
-	for _, streams := range []int{1, 4, CopyStreams} {
+	for _, streams := range []int{1, 8, 16} {
 		b.Run(strconv.Itoa(streams), func(b *testing.B) {
 			n := machinetest.NewNet(1)
 			main, helper := pair(b, MainOptions{Bind: n.Bind(mainAt)}, HelperOptions{Bind: n.Bind(helperAt), UDP: []string{mainAt.String()}})

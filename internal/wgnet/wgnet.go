@@ -31,6 +31,7 @@ const (
 	NIC      = 1
 	tunQueue = 1024
 	backlog  = 64
+	probing  = 32
 
 	retransmit  = 3 * time.Second
 	retransmits = 40
@@ -56,9 +57,13 @@ type Tun struct {
 	once    sync.Once
 	// order keeps the packets of the stack in their order between ep and packets.
 	order  sync.Mutex
+	probes chan []byte
 	mtu    int
 	addrs  []netip.Addr
 	steady bool
+
+	mu       sync.Mutex
+	measured map[netip.Addr]measured
 }
 
 func New(addrs []netip.Addr, mtu int) (*Tun, error) { return newTun(addrs, mtu, tcp.NewProtocol) }
@@ -72,6 +77,7 @@ func newTun(addrs []netip.Addr, mtu int, protocol stack.TransportProtocolFactory
 			HandleLocal:        true,
 		}),
 		events: make(chan tun.Event), packets: make(chan *stack.PacketBuffer, tunQueue), done: make(chan struct{}), mtu: mtu, addrs: slices.Clone(addrs),
+		probes: make(chan []byte, probing), measured: map[netip.Addr]measured{},
 	}
 	t.notify = t.ep.AddNotify(t)
 	if err := t.configure(addrs); err != nil {
@@ -213,6 +219,9 @@ func (t *Tun) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 	case pkt := <-t.packets:
 		sizes[0] = take(pkt, bufs[0][offset:])
 		return 1, nil
+	case probe := <-t.probes:
+		sizes[0] = copy(bufs[0][offset:], probe)
+		return 1, nil
 	}
 }
 
@@ -228,7 +237,7 @@ func take(pkt *stack.PacketBuffer, into []byte) int {
 func (t *Tun) Write(bufs [][]byte, offset int) (int, error) {
 	for _, b := range bufs {
 		packet := b[offset:]
-		if len(packet) == 0 {
+		if len(packet) == 0 || t.answer(packet) {
 			continue
 		}
 		var proto tcpip.NetworkProtocolNumber

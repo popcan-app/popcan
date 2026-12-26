@@ -118,3 +118,26 @@ func TestADialNobodyAnswersIsRefused(t *testing.T) {
 		t.Fatal(c, err)
 	}
 }
+
+func TestAnAnswerCountsOnlyForTheLastQuestion(t *testing.T) {
+	t.Parallel()
+	a, _ := pair(t)
+	a.Measure(right, 1)
+	for end := time.Now().Add(10 * time.Second); a.Measured(right).IsZero(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("no answer")
+		}
+	}
+	late := echo(right, left, 1, 1280)
+	late[20] = 0
+	a.Measure(left.Next().Next(), 2)
+	a.mu.Lock()
+	a.measured[right] = measured{id: 2}
+	a.mu.Unlock()
+	if !a.answer(late) || !a.Measured(right).IsZero() {
+		t.Fatal("an answer to an earlier question counts")
+	}
+	if a.answer(late[:1200]) || a.answer(echo(right, left, 2, 1280)) {
+		t.Fatal("a packet that is no answer is taken")
+	}
+}

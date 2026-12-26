@@ -23,8 +23,9 @@ const (
 	MaxMessage   = 1 << 20
 	MaxAnswer    = 4 << 20
 	MaxAddresses = 8
-	MTU          = 1280
-	SpeedBytes   = 64 << 20
+	// MTU leaves room for WireGuard, UDP and IPv6 in a packet of 1280 bytes, the smallest every line carries.
+	MTU        = 1200
+	SpeedBytes = 64 << 20
 )
 
 // Ports in the tunnel. Every port but these is closed.

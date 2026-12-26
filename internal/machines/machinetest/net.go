@@ -26,6 +26,7 @@ type Net struct {
 	lose   int
 	delay  time.Duration
 	rate   int
+	most   int
 	lost   int
 	passed int
 }
@@ -73,6 +74,13 @@ func (n *Net) Move(from, to netip.AddrPort) {
 	}
 }
 
+// Largest loses every packet with more bytes than this in UDP. Zero is no limit.
+func (n *Net) Largest(bytes int) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.most = bytes
+}
+
 func (n *Net) Count() (passed, lost int) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -85,7 +93,7 @@ func (n *Net) Bind(at netip.AddrPort) conn.Bind { return &bind{net: n, at: at} }
 func (n *Net) send(b *bind, to netip.AddrPort, packet []byte) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.binds[b.at] != b || n.cut[b.at] || n.cut[to] || n.random.IntN(100) < n.lose {
+	if n.binds[b.at] != b || n.cut[b.at] || n.cut[to] || n.most > 0 && len(packet) > n.most || n.random.IntN(100) < n.lose {
 		n.lost++
 		return
 	}

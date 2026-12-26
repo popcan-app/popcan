@@ -25,6 +25,11 @@ const (
 	// are lost, it would never look for another way as long as it hears this end.
 	deaf = 5
 
+	// A line is asked this often whether it still carries packets of the full size. After so many questions without an
+	// answer it carries only small ones.
+	measureEvery = 20 * time.Second
+	unanswered   = 5
+
 	// A machine that lies cannot fill the memory with connections.
 	maxConns   = 1024
 	maxJoining = 16
@@ -61,6 +66,7 @@ type Main struct {
 
 	mu    sync.Mutex
 	peers map[wire.Key]*peer
+	ids   uint16
 	up    bool
 	ended bool
 }
@@ -72,6 +78,10 @@ type peer struct {
 	conns map[*shared]struct{}
 	came  int
 	lost  bool
+	// id is that of the questions to this peer, asked how many of them in a row had no answer.
+	id    uint16
+	asked int
+	on    bool
 	// renewed is closed with every new handshake.
 	renewed chan struct{}
 }
@@ -160,9 +170,6 @@ func (m *Main) look(now time.Time) (total uint64) {
 			continue
 		}
 		if h.in != p.seen.in {
-			if p.heard.IsZero() || now.Sub(p.heard) >= Away {
-				m.o.Log.Info("a machine is connected", "machine", p.Machine, "way", h.way)
-			}
 			p.heard = now
 		}
 		if !h.handshake.Equal(p.seen.handshake) {
@@ -179,9 +186,34 @@ func (m *Main) look(now time.Time) (total uint64) {
 				wg.ExpireCurrentKeypairs()
 			}
 			p.lost = lost
+			m.measure(p, now)
 		}
 	}
 	return total
+}
+
+func (m *Main) measure(p *peer, now time.Time) {
+	if on := now.Sub(m.whole(p)) < Away; on != p.on {
+		if p.on = on; on {
+			m.o.Log.Info("a machine is connected", "machine", p.Machine, "way", p.seen.way)
+		}
+	}
+	if now.Sub(m.line.tun.Measured(p.Address)) < measureEvery || p.lost {
+		p.asked = 0
+		return
+	}
+	if p.asked++; p.asked == unanswered+1 {
+		m.o.Log.Warn("the line to a machine loses large packets", "machine", p.Machine, "way", p.seen.way)
+	}
+	m.line.tun.Measure(p.Address, p.id)
+}
+
+// whole is when a machine was heard, as long as packets of the full size come back from it.
+func (m *Main) whole(p *peer) time.Time {
+	if fit := m.line.tun.Measured(p.Address); p.heard.Sub(fit) >= Away {
+		return fit
+	}
+	return p.heard
 }
 
 func (m *Main) expired() bool {
@@ -223,7 +255,8 @@ func (m *Main) sync() error {
 			p.Until = w.Until
 			next[w.Key] = p
 		} else if w.Machine != "" || m.o.Now().Before(w.Until) {
-			next[w.Key] = &peer{Peer: w, conns: map[*shared]struct{}{}, renewed: make(chan struct{})}
+			m.ids++
+			next[w.Key] = &peer{Peer: w, id: m.ids, conns: map[*shared]struct{}{}, renewed: make(chan struct{})}
 		}
 	}
 	for k, p := range m.peers {
@@ -281,7 +314,7 @@ func (m *Main) at(a netip.Addr) *peer {
 func (m *Main) Dial(ctx context.Context, to netip.AddrPort) (net.Conn, error) {
 	m.mu.Lock()
 	p := m.at(to.Addr())
-	away := p == nil || p.Machine == "" || p.heard.IsZero() || time.Since(p.heard) >= Away
+	away := p == nil || p.Machine == "" || time.Since(m.whole(p)) >= Away
 	m.mu.Unlock()
 	if away {
 		return nil, wire.ErrAway
@@ -403,6 +436,8 @@ type State struct {
 	Heard   time.Time
 	Way     Way
 	In, Out uint64
+	// Small says that the line loses packets of the full size. It does not count as a line then.
+	Small bool
 }
 
 func (s State) Away(now time.Time) bool { return s.Heard.IsZero() || now.Sub(s.Heard) >= Away }
@@ -413,7 +448,7 @@ func (m *Main) State(machine string) (State, bool) {
 	defer m.mu.Unlock()
 	for _, p := range m.peers {
 		if p.Machine == machine && machine != "" {
-			return State{Machine: machine, Heard: p.heard, Way: p.seen.way, In: p.seen.in, Out: p.seen.out}, true
+			return State{Machine: machine, Heard: m.whole(p), Way: p.seen.way, In: p.seen.in, Out: p.seen.out, Small: p.asked > unanswered}, true
 		}
 	}
 	return State{}, false

@@ -8,7 +8,7 @@ Both ends of the tunnel between the machines of one Popcan. `Serve` is the main 
 - A machine that is removed loses its key first, then all its connections end, in both directions.
 - `Listen` looks who calls before the first byte. `wire.PortOrders` is for everybody; any other port is for a machine that `MainOptions.Allow` lets in, and never for somebody who has only a code. It is asked for each connection, not again while one lasts. WireGuard ties an address to a key, so nobody speaks for another machine.
 - `Orders` wraps the handler at `wire.PortOrders`: whoever has only a code reaches `POST wire.JoinPath` and gets 404 for the rest. `Caller` tells the handler who asks.
-- `Dial` is `wire.ErrAway` at once for a machine that was silent for `Away`, and `ErrRefused` where nobody listens. `State` is when a machine was heard and over which way.
+- `Dial` is `wire.ErrAway` at once for a machine that was silent for `Away`, and `ErrRefused` where nobody listens. `State` is when a machine was heard and over which way. A machine whose line loses packets of the full size counts as away, and `State.Small` is why.
 - A port that cannot be opened is a line in the log and is tried again every 30 s; the WebSocket works without it.
 - A machine may hold 1024 connections it opened, somebody who has only a code 16. What is more is closed.
 - An address of a machine that was removed should not go to the next one at once: a connection that waits to be accepted has only its address.
@@ -25,6 +25,8 @@ Both ends of the tunnel between the machines of one Popcan. `Serve` is the main 
 - On the WebSocket it asks over UDP every 5 minutes with a handshake of its own and changes when that is answered. Everything else stays on the WebSocket meanwhile.
 - The stack knows nothing of all this: connections outlive another way, another address and a cut of up to about two minutes. They end when one end restarts; a `Dial` that waits then asks again as soon as the line is back.
 - A way counts as working only when a handshake over it was answered. A machine that was silent for 5 s gets nothing from the main machine before a new handshake, so a way on which only the helper's packets are lost is left after about 13 s.
+- A handshake is small, so an answer to it says nothing about large packets. A way works only once a packet of the full size went over it and came back. Both ends ask for one, again every 20 s, and every second while no answer comes. UDP on which none comes back within 4 s is left for the WebSocket and asked again after an hour or at a new address; a connection waits 4 s at most for such a try, because the WebSocket stays open meanwhile. Without a panel's address the helper goes on asking over UDP and does not count as connected. A way that loses large packets later is left after 30 s.
+- `wire.MTU` is 1200, so that a packet with all its headers fits into 1280 bytes, over IPv6 too. A smaller line works only when the kernel learns of it and cuts packets, or over the WebSocket.
 - `SetAddresses` takes new addresses. For joining, `Key` and `Address` are those of the code.
 
 ## Copies

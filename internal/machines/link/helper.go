@@ -28,11 +28,15 @@ const (
 // pace is how long a helper waits. Everything runs on the real clock, as WireGuard does.
 type pace struct {
 	look, hello, quiet, knock, udp, web, better time.Duration
+	// fit is how long a way may take to bring back a packet of the full size, small when UDP that did not is asked again.
+	fit, small time.Duration
+	// again is after how long a way that works is asked anew, stale when it no longer works without an answer.
+	again, stale time.Duration
 }
 
 var usual = pace{
 	look: 250 * time.Millisecond, hello: time.Second, quiet: 3 * time.Second, knock: 1500 * time.Millisecond,
-	udp: 5 * time.Second, web: 10 * time.Second, better: 5 * time.Minute,
+	udp: 5 * time.Second, web: 10 * time.Second, better: 5 * time.Minute, fit: 4 * time.Second, small: time.Hour, again: measureEvery, stale: Away,
 }
 
 type HelperOptions struct {
@@ -73,6 +77,10 @@ type Helper struct {
 	dialling, asking              bool
 	before                        time.Time
 	tries                         int
+	id                            uint16
+	measuring                     time.Time
+	// trial says that the WebSocket waits until UDP has shown that it carries packets of the full size.
+	trial bool
 
 	mu    sync.Mutex
 	udp   []string
@@ -80,6 +88,9 @@ type Helper struct {
 	way   Way
 	seen  heard
 	heard time.Time
+	// good is when the main machine was heard over a way that works. small says that UDP loses packets of the full size.
+	good  time.Time
+	small bool
 	lost  bool
 	ended bool
 	// renewed is closed when the main machine is heard after a silence.
@@ -108,7 +119,7 @@ func Connect(o HelperOptions) (*Helper, error) {
 		o.pace = usual
 	}
 	h := &Helper{
-		o: o, card: newChosen(o.Bind), udp: o.UDP, panel: o.Panel, heard: time.Now(),
+		o: o, card: newChosen(o.Bind), udp: o.UDP, panel: o.Panel, heard: time.Now(), good: time.Now(),
 		moved: make(chan struct{}, 1), resolved: make(chan []conn.Endpoint), dialled: make(chan *socket), broken: make(chan *socket), renewed: make(chan struct{}),
 	}
 	var err error
@@ -141,9 +152,12 @@ func (h *Helper) run() {
 	h.take(h.after(None))
 	h.resolve()
 	for {
-		if now := time.Now(); h.quiet(now) {
+		switch now := time.Now(); {
+		case h.quiet(now):
 			h.search(now)
-		} else {
+		case now.Sub(h.line.tun.Measured(wire.Main)) >= h.o.pace.stale:
+			h.measure(now)
+		default:
 			h.stay(now)
 		}
 		select {
@@ -152,6 +166,7 @@ func (h *Helper) run() {
 			return
 		case <-tick.C:
 		case <-h.moved:
+			h.setSmall(false)
 			h.resolve()
 			if h.way == None {
 				h.take(h.after(None))
@@ -223,6 +238,20 @@ func (h *Helper) forget() {
 
 // stay says hello, so that the other end hears this one and routers on the way keep the line open.
 func (h *Helper) stay(now time.Time) {
+	h.mu.Lock()
+	h.good = h.heard
+	h.mu.Unlock()
+	h.measuring = time.Time{}
+	if h.trial {
+		h.trial = false
+		h.take(UDP)
+		h.greet()
+		h.hangUp(h.o.pace.quiet)
+		h.o.Log.Info("the main machine is connected", "way", UDP)
+	}
+	if h.way == UDP {
+		h.setSmall(false)
+	}
 	if !h.connected {
 		h.connected, h.tried, h.turn, h.tries = true, now, time.Time{}, 0
 		h.mu.Lock()
@@ -234,9 +263,51 @@ func (h *Helper) stay(now time.Time) {
 	if now.Sub(h.greeted) >= h.o.pace.hello {
 		h.greeted = now
 		h.greet()
+		if now.Sub(h.line.tun.Measured(wire.Main)) >= h.o.pace.again {
+			h.line.tun.Measure(wire.Main, h.id)
+		}
 	}
 	if h.way == Web {
 		h.better(now)
+	}
+}
+
+// measure waits for a packet of the full size to come back. A way on which none does is left like one without an answer.
+func (h *Helper) measure(now time.Time) {
+	if h.measuring.IsZero() {
+		h.measuring = now
+	}
+	if now.Sub(h.measuring) < h.o.pace.fit {
+		h.line.tun.Measure(wire.Main, h.id)
+		return
+	}
+	h.measuring = time.Time{}
+	if h.trial || h.way == UDP {
+		h.setSmall(true)
+	}
+	if h.trial {
+		h.trial, h.tried = false, now
+		h.card.overWeb(h.socket)
+		h.ask()
+		return
+	}
+	h.turn = now.Add(-h.o.pace.udp - h.o.pace.web)
+	h.forget()
+}
+
+// ask begins to measure anew: what comes back later from a way before does not count.
+func (h *Helper) ask() {
+	h.id++
+	h.line.tun.Measure(wire.Main, h.id)
+}
+
+func (h *Helper) setSmall(small bool) {
+	h.mu.Lock()
+	changed := h.small != small
+	h.small = small
+	h.mu.Unlock()
+	if changed && small {
+		h.o.Log.Warn("the line to the main machine loses large packets", "way", UDP)
 	}
 }
 
@@ -296,7 +367,9 @@ func (h *Helper) renew() {
 	h.seen = heard{}
 	h.mu.Unlock()
 	h.tries++
+	h.trial, h.measuring = false, time.Time{}
 	h.shake()
+	h.ask()
 }
 
 func (h *Helper) shake() {
@@ -308,22 +381,22 @@ func (h *Helper) shake() {
 // better asks over UDP from time to time while the WebSocket carries everything else.
 func (h *Helper) better(now time.Time) {
 	h.mu.Lock()
-	last, possible := h.seen.handshake, len(h.udp) > 0
+	last, possible, wait := h.seen.handshake, len(h.udp) > 0, h.o.pace.better
+	if h.small {
+		wait = h.o.pace.small
+	}
 	h.mu.Unlock()
 	switch asked, answered := h.card.answer(); {
-	case !possible || !h.asking && now.Sub(h.tried) < h.o.pace.better:
+	case !possible || !h.asking && now.Sub(h.tried) < wait:
 	case !h.asking:
 		h.asking, h.tried, h.before = true, now, last
 		h.resolve()
 		h.card.ask(true)
 		h.shake()
 	case answered && last.After(h.before):
-		h.asking = false
+		h.asking, h.trial = false, true
 		h.card.overUDP()
-		h.take(UDP)
-		h.greet()
-		h.hangUp(h.o.pace.quiet)
-		h.o.Log.Info("the main machine is connected", "way", UDP)
+		h.ask()
 	case now.Sub(h.tried) >= h.o.pace.udp:
 		h.asking = false
 		h.card.ask(false)
@@ -414,7 +487,7 @@ func (h *Helper) hangUp(after time.Duration) {
 // Dial is ErrAway when the main machine was silent for Away, and ErrRefused when nobody listens there.
 func (h *Helper) Dial(ctx context.Context, to netip.AddrPort) (net.Conn, error) {
 	h.mu.Lock()
-	away := h.ended || time.Since(h.heard) >= Away
+	away := h.ended || time.Since(h.good) >= Away
 	h.mu.Unlock()
 	if away || to.Addr() != wire.Main {
 		return nil, wire.ErrAway
@@ -433,7 +506,7 @@ func (h *Helper) Listen(at netip.AddrPort) (net.Listener, error) { return h.line
 func (h *Helper) State() State {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return State{Heard: h.heard, Way: h.way, In: h.seen.in, Out: h.seen.out}
+	return State{Heard: h.good, Way: h.way, In: h.seen.in, Out: h.seen.out, Small: h.small}
 }
 
 // Close ends the tunnel with every connection and listener in it.

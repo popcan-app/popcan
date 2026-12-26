@@ -32,7 +32,8 @@ var (
 	orders   = netip.AddrPortFrom(wire.Main, wire.PortOrders)
 	quick    = pace{
 		look: 20 * time.Millisecond, hello: 100 * time.Millisecond, quiet: slow * 800 * time.Millisecond, knock: slow * 500 * time.Millisecond,
-		udp: slow * 900 * time.Millisecond, web: slow * 5 * time.Second, better: 300 * time.Millisecond,
+		udp: slow * 900 * time.Millisecond, web: slow * 5 * time.Second, better: 300 * time.Millisecond, fit: slow * 500 * time.Millisecond, small: slow * 500 * time.Millisecond,
+		again: slow * 500 * time.Millisecond, stale: slow * 2 * time.Second,
 	}
 )
 
