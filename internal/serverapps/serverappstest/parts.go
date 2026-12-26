@@ -19,6 +19,8 @@ type Copier struct {
 	plans map[string]serverapps.ServerAppCopyPlan
 	fail  error
 	cold  error
+	due   bool
+	tried []error
 	saves []serverapps.CopyOrder
 }
 
@@ -27,7 +29,10 @@ type kept struct {
 	snapshot string
 }
 
-var _ serverapps.Copier = (*Copier)(nil)
+var (
+	_ serverapps.Copier = (*Copier)(nil)
+	_ serverapps.Trier  = (*Copier)(nil)
+)
 
 // Fail makes Save and Bring fail until it is told nil.
 func (c *Copier) Fail(err error) {
@@ -41,6 +46,36 @@ func (c *Copier) FailCold(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cold = err
+}
+
+// Due makes a trial of the newest copy due, once.
+func (c *Copier) Due() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.due = true
+}
+
+func (c *Copier) Trial(_ context.Context, app string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if all := c.kept[app]; c.due && len(all) > 0 {
+		return all[len(all)-1].ID
+	}
+	return ""
+}
+
+func (c *Copier) Tried(_ context.Context, _, _ string, err error) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.due, c.tried = false, append(c.tried, err)
+	return nil
+}
+
+// Trials is how each trial ended.
+func (c *Copier) Trials() []error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.tried)
 }
 
 // Saves are all copies that were asked for, warm ones too.

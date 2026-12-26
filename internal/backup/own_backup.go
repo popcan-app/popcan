@@ -122,6 +122,10 @@ func (p *Popcan) failed(ctx context.Context, id, trigger string, err error) {
 	if p.o.Failed != nil {
 		p.o.Failed(ctx, id, string(why))
 	}
+	if r, err := p.q.BackupItemGet(ctx, id); err == nil && isApp(r.Thing) {
+		// The job of the app says it.
+		return
+	}
 	if why == TroubleNoSpace || why == TroubleKey || trigger == triggerSchedule && p.missedBefore(ctx, id) {
 		p.tell(ctx, Notice{Backup: id, Why: why})
 	}

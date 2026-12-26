@@ -296,3 +296,36 @@ func TestAnAppFromAnotherServerStartsWithItsData(t *testing.T) {
 		t.Errorf("%+v %+v %q", j, r.row(), r.box.Text(app))
 	}
 }
+
+func TestAPlannedCopyTriesOneThatIsThere(t *testing.T) {
+	t.Parallel()
+	for _, when := range append([]string{""}, moments...) {
+		r := started(t)
+		r.installed(keeping("1"))
+		r.box.Write(app, "now")
+		r.copier.Due()
+		begin := func(r *rig) serverapps.ServerJob {
+			return did[serverapps.ServerJob](t)(r.m.CopyByPlan(t.Context(), app))
+		}
+		var j serverapps.ServerJob
+		if when == "" {
+			j = r.ended(begin(r).ID)
+		} else {
+			j = r.cut(serverapps.StepSweep, when, begin)
+		}
+		r.sound()
+		if j.Status != serverapps.JobDone || !slices.Equal(r.copier.Trials(), []error{nil}) || len(r.box.Beside()) != 0 || r.box.Text(app) != "now" || r.copies()[0].Trigger != serverapps.CopyPlanned {
+			t.Errorf("%s: %+v %v %v", when, j, r.copier.Trials(), r.box.Beside())
+		}
+	}
+}
+
+func TestTheCopiesGoWithTheData(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	restores(r)
+	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, true, owner)).ID)
+	if all := did[serverapps.ServerAppCopies](t)(r.copier.List(t.Context(), app)); len(all.Copies) != 0 {
+		t.Errorf("%+v", all)
+	}
+}

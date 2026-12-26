@@ -250,6 +250,15 @@ func apart(out, said io.Writer, in io.Reader) error {
 	}
 }
 
+// tail keeps the last words.
+type tail struct{ b []byte }
+
+func (t *tail) Write(b []byte) (int, error) {
+	t.b = append(t.b, b...)
+	t.b = t.b[max(0, len(t.b)-500):]
+	return len(b), nil
+}
+
 type streams struct {
 	io.Reader
 	io.Writer
@@ -264,7 +273,7 @@ func (r *Runtime) open(ctx context.Context, s container) (io.ReadWriteCloser, er
 	if err := r.create(ctx, s); err != nil {
 		return nil, err
 	}
-	rw, err := r.e.Duplex(ctx, "/containers/"+url.PathEscape(s.Name)+"/attach", url.Values{"stream": {"1"}, "stdin": {"1"}, "stdout": {"1"}})
+	rw, err := r.e.Duplex(ctx, "/containers/"+url.PathEscape(s.Name)+"/attach", url.Values{"stream": {"1"}, "stdin": {"1"}, "stdout": {"1"}, "stderr": {"1"}, "detachKeys": {""}})
 	if err != nil {
 		return nil, r.mapErr("attach", err)
 	}
@@ -277,7 +286,14 @@ func (r *Runtime) open(ctx context.Context, s container) (io.ReadWriteCloser, er
 		_ = both.Close()
 		return nil, err
 	}
-	go func() { _ = in.CloseWithError(apart(in, io.Discard, rw)) }()
+	go func() {
+		said := &tail{}
+		err := apart(in, said, rw)
+		if len(said.b) > 0 {
+			r.log.Warn("a container of the copies of server apps complains", "container", s.Name, "said", string(said.b))
+		}
+		_ = in.CloseWithError(err)
+	}()
 	return both, nil
 }
 

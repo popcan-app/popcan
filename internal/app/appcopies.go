@@ -23,7 +23,7 @@ import (
 const (
 	copiesEvery = time.Minute
 	// copyAgain is the rest after a planned copy that was not made.
-	copyAgain = time.Hour
+	copyAgain = 6 * time.Hour
 )
 
 func resticBy(r engine.Runner) engine.Engine { return restic.New(r) }

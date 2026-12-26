@@ -450,16 +450,17 @@ func (p *Popcan) read(ctx context.Context, row *db.BackupArea, a engine.Area) er
 		}
 		stranger := err != nil
 		var found db.BackupItemPutParams
-		if isApp(row.Thing) {
+		switch {
+		case isApp(row.Thing):
 			found, err = appItem(row.Thing, id, x), nil
-		} else if row.Thing == ThingPhone {
+		case row.Thing == ThingPhone:
 			found = phoneItem(id, x)
 			// The server ended while the phone was read, and nobody knows whether it stayed off until the end of that.
 			if !stranger {
 				found.Status = itemDeleting
 			}
 			err = nil
-		} else {
+		default:
 			found, err = p.itemOf(ctx, a, x, id)
 		}
 		if errors.Is(err, engine.ErrNotFound) || errors.Is(err, engine.ErrTooLarge) || errors.Is(err, ErrArchive) || errors.Is(err, ErrNewer) {

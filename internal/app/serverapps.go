@@ -91,6 +91,7 @@ var serverAppTroubles = map[string]string{
 	serverapps.CodeElsewhere:    "It wants to use an app or a shared folder on another server. Both have to be on the same one.",
 	serverapps.CodeAway:         "Its machine did not answer for too long.",
 	serverapps.CodeInterrupted:  "The server stopped while it began. Try again.",
+	serverapps.CodeCopy:         "The copy could not be made or read. Look at its copies and at the places of your backups.",
 	string(serverapps.StepPull): "Its images were not downloaded. Try again later.",
 }
 
@@ -135,10 +136,10 @@ func serverAppNotice(n serverapps.Notice) (title, body string) {
 	case serverapps.NoticeJob:
 		did := map[serverapps.JobKind]string{
 			serverapps.Install: "installed", serverapps.Change: "changed", serverapps.Start: "started",
-			serverapps.Stop: "stopped", serverapps.Restart: "restarted", serverapps.Remove: "removed",
+			serverapps.Stop: "stopped", serverapps.Restart: "restarted", serverapps.Remove: "removed", serverapps.Copy: "copied", serverapps.Restore: "restored",
 		}[n.Job]
 		body = why
-		if n.Back && n.Job == serverapps.Change {
+		if n.Back && (n.Job == serverapps.Change || n.Job == serverapps.Restore) {
 			body = textcap.Clean("It is again as it was before. "+body, 2000)
 		}
 		return "Server app " + name + " was not " + did, body

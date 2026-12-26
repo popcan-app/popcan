@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	backup "github.com/popcan-app/popcan/internal/backup/engine"
 	"log/slog"
 	"maps"
 	"net"
@@ -17,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	backup "github.com/popcan-app/popcan/internal/backup/engine"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/engine"
