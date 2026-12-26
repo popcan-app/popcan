@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/egress"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/home/host"
@@ -49,6 +50,9 @@ type machineSide struct {
 	crossed chan struct{}
 	// carry copies the phone in tests, nil for the containers.
 	carry carry.Opener
+	// around gives the fake phone containers in tests, and facts says there what this machine can do.
+	around func(*fake.Provider) devices.Provider
+	facts  func(context.Context) wire.Facts
 }
 
 // serveMachines lets the phone's sidecar on another machine come to the ways out.
@@ -113,7 +117,10 @@ func (a *App) machinesOn(ctx context.Context) bool {
 
 // wireMachines makes the service around the phone's provider on this machine.
 func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
-	facts := helperFacts(a.Config, devices.Fill(phone).EgressAddr)
+	facts := a.machines.facts
+	if facts == nil {
+		facts = helperFacts(a.Config, devices.Fill(phone).EgressAddr)
+	}
 	o := service.Options{
 		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Dir: filepath.Join(a.Config.DataDir, "machine"), Phone: fleet.PhoneID,
 		Here: remote.Place{Phone: phone, Free: func(context.Context) (int64, error) { return a.diskFree() }, Arch: runtime.GOARCH}, Facts: facts,

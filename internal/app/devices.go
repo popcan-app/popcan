@@ -41,6 +41,9 @@ func (a *App) wireDevices(ctx context.Context) error {
 		fp := fake.New(now)
 		fp.SetCA(a.deviceCA)
 		p, a.fakePhone = fp, fp
+		if a.machines.around != nil {
+			p = a.machines.around(fp)
+		}
 	default:
 		engine, dir := a.engineConfig(), phoneDir(a.Config)
 		dp := docker.New(func(ctx context.Context) docker.Config {
