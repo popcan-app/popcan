@@ -1,6 +1,7 @@
 package link
 
 import (
+	"encoding/binary"
 	"errors"
 	"net"
 	"net/netip"
@@ -13,6 +14,8 @@ import (
 const (
 	waiting = 1024
 	largest = 2048
+	// remembered is how many handshakes that came over UDP are known by their sender's number.
+	remembered = 64
 )
 
 var errNoWay = errors.New("link: no way to the other machine")
@@ -27,6 +30,15 @@ type ways struct {
 	mu     sync.Mutex
 	done   chan struct{}
 	udpErr error
+
+	askMu sync.Mutex
+	asks  [remembered]ask
+	next  int
+}
+
+type ask struct {
+	number uint32
+	from   conn.Endpoint
 }
 
 type inbound struct {
@@ -63,18 +75,47 @@ func (w *ways) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 }
 
 func (w *ways) fromUDP(f conn.ReceiveFunc) conn.ReceiveFunc {
-	if w.heard == nil {
-		return f
-	}
 	return func(bufs [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
 		n, err := f(bufs, sizes, eps)
 		for i := range n {
-			if k := kind(bufs[i][:sizes[i]]); k != 0 && k != device.MessageTransportType {
+			packet := bufs[i][:sizes[i]]
+			k := kind(packet)
+			if k == device.MessageInitiationType {
+				w.askedBy(packet, eps[i])
+			}
+			if w.heard != nil && k != 0 && k != device.MessageTransportType {
 				w.heard(k, eps[i])
 			}
 		}
 		return n, err
 	}
+}
+
+func (w *ways) askedBy(packet []byte, from conn.Endpoint) {
+	if len(packet) != device.MessageInitiationSize {
+		return
+	}
+	w.askMu.Lock()
+	defer w.askMu.Unlock()
+	w.asks[w.next] = ask{number: binary.LittleEndian.Uint32(packet[4:]), from: from}
+	w.next = (w.next + 1) % remembered
+}
+
+// asker is where the handshake came from that this packet answers. WireGuard sends to the way it heard last, which other
+// packets over the WebSocket may have changed since.
+func (w *ways) asker(packet []byte) conn.Endpoint {
+	if kind(packet) != device.MessageResponseType || len(packet) != device.MessageResponseSize {
+		return nil
+	}
+	number := binary.LittleEndian.Uint32(packet[8:])
+	w.askMu.Lock()
+	defer w.askMu.Unlock()
+	for _, a := range w.asks {
+		if a.from != nil && a.number == number {
+			return a.from
+		}
+	}
+	return nil
 }
 
 func (w *ways) fromWeb(done chan struct{}) conn.ReceiveFunc {
@@ -114,6 +155,11 @@ func (w *ways) Close() error {
 }
 
 func (w *ways) Send(bufs [][]byte, to conn.Endpoint) error {
+	if len(bufs) == 1 {
+		if from := w.asker(bufs[0]); from != nil {
+			to = from
+		}
+	}
 	if s, ok := to.(*socket); ok {
 		return s.send(bufs)
 	}
