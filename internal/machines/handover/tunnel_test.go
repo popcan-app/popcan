@@ -42,8 +42,10 @@ func TestTheRoleGoesOverThroughTheTunnel(t *testing.T) {
 	const job = "sjob_aaaaaaaaaaaaaaaa"
 	succ := &Successor{
 		Data: heir.data, Dir: heir.machine(), Wishes: heir.wishes(), Server: true, Digest: func(context.Context) (string, error) { return digest, nil },
-		Addresses: func() wire.Addresses { return wire.Addresses{Panel: "http://10.0.0.2:8080", UDP: []string{"10.0.0.2:20001"}} },
-		Look:      func(context.Context, string) error { return nil },
+		Addresses: func() wire.Addresses {
+			return wire.Addresses{Panel: "http://10.0.0.2:8080", UDP: []string{"10.0.0.2:20001"}}
+		},
+		Look: func(context.Context, string) error { return nil },
 	}
 	must(t, succ.Ground(t.Context(), wire.MainGrounds{Job: job, Digest: digest}))
 	ctx, stop := context.WithCancel(t.Context())
