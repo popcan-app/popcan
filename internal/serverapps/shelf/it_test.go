@@ -1,0 +1,498 @@
+//go:build it
+
+package shelf_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"maps"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf"
+)
+
+// scripts/it-shelf.sh runs this inside a machine that is made like Popcan's, with the whole server on it.
+
+var (
+	app    = flag.String("app", "", "the app to test")
+	before = flag.String("before", "", "an earlier file of ours to update from")
+	first  = flag.String("first", "", "an address of this machine")
+	second = flag.String("second", "", "another one")
+)
+
+const (
+	conf      = "/etc/conf.d/popcan"
+	ownerWord = "correct horse battery staple 1"
+	appWord   = "Shelf-test-0123456789"
+	notTested = 75
+)
+
+// limited says that a registry gave no more images, which tells nothing about the app.
+var limited bool
+
+func TestMain(m *testing.M) {
+	flag.Parse()
+	code := m.Run()
+	if code != 0 && limited {
+		code = notTested
+	}
+	os.Exit(code)
+}
+
+// place is where the panel and the app are opened.
+type place struct{ panel, appsPort string }
+
+type machine struct {
+	t     *testing.T
+	at    place
+	panel *http.Client
+}
+
+func client(t *testing.T) *http.Client {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d net.Dialer
+	return &http.Client{
+		Jar: jar, Timeout: 2 * time.Minute,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{DialContext: func(ctx context.Context, network, to string) (net.Conn, error) {
+			if host, port, err := net.SplitHostPort(to); err == nil && strings.HasSuffix(host, "localhost") {
+				to = net.JoinHostPort("127.0.0.1", port)
+			}
+			return d.DialContext(ctx, network, to)
+		}},
+	}
+}
+
+func (m *machine) run(name string, args ...string) string {
+	m.t.Helper()
+	out, err := exec.CommandContext(m.t.Context(), name, args...).CombinedOutput()
+	if err != nil {
+		m.t.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, out)
+	}
+	return string(out)
+}
+
+// open starts the server so that its panel is at this place, and signs in there.
+func (m *machine) open(at place) {
+	m.t.Helper()
+	settings, err := os.ReadFile(conf)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	was, _, _ := bytes.Cut(settings, []byte("\n# it\n"))
+	if err := os.WriteFile(conf, fmt.Appendf(was, "\n# it\nADDRESS=%s\nAPPS_PORT=%s\n", at.panel, at.appsPort), 0o644); err != nil {
+		m.t.Fatal(err)
+	}
+	m.run("popcan-server")
+	m.at, m.panel = at, client(m.t)
+	var state struct{ HasOwner bool }
+	m.call(http.MethodGet, "/session", nil, &state)
+	if state.HasOwner {
+		m.signIn()
+		return
+	}
+	links := regexp.MustCompile(`/setup#([A-Za-z0-9_-]+)`).FindAllStringSubmatch(m.run("podman", "logs", "popcan"), -1)
+	if len(links) == 0 {
+		m.t.Fatal("no setup link in the log")
+	}
+	m.call(http.MethodPost, "/session/setup", map[string]string{"token": links[len(links)-1][1], "name": "Owner", "password": ownerWord}, nil)
+	m.call(http.MethodPut, "/settings/"+serverapps.Setting, map[string]string{"value": "true"}, nil)
+}
+
+func (m *machine) signIn() {
+	m.t.Helper()
+	m.call(http.MethodPost, "/session/password", map[string]string{"password": ownerWord}, nil)
+}
+
+func (m *machine) ask(method, path string, in, out any) error {
+	b, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	base := "http://" + net.JoinHostPort(m.at.panel, "8080")
+	r, err := http.NewRequestWithContext(m.t.Context(), method, base+"/api/v1"+path, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Origin", base)
+	r.Header.Set(api.CSRFHeader, "1")
+	res, err := m.panel.Do(r)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	b, err = io.ReadAll(res.Body)
+	if err != nil {
+		return err
+	}
+	if res.StatusCode >= 300 {
+		limited = limited || strings.Contains(string(b), `"`+serverapps.CodeRegistryLimit+`"`)
+		return fmt.Errorf("%s %s: %d %s", method, path, res.StatusCode, b)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(b, out)
+}
+
+func (m *machine) call(method, path string, in, out any) {
+	m.t.Helper()
+	if err := m.ask(method, path, in, out); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+// until asks again while ready says no.
+func (m *machine) until(what string, most time.Duration, ready func() (bool, string)) {
+	m.t.Helper()
+	last := ""
+	for end := time.Now().Add(most); time.Now().Before(end); time.Sleep(time.Second) {
+		var ok bool
+		if ok, last = ready(); ok {
+			return
+		}
+	}
+	m.t.Fatalf("%s took more than %s: %s", what, most, last)
+}
+
+// job waits for the end of a job that an answer brought.
+func (m *machine) job(j serverapps.ServerJob) {
+	m.t.Helper()
+	began := time.Now()
+	m.until(string(j.Kind), 25*time.Minute, func() (bool, string) {
+		if err := m.ask(http.MethodGet, "/server-jobs/"+j.ID, nil, &j); err != nil {
+			return false, err.Error()
+		}
+		return j.Status != serverapps.JobRunning, string(j.Step) + " " + j.Code
+	})
+	if j.Status != serverapps.JobDone {
+		limited = limited || j.Code == serverapps.CodeRegistryLimit
+		m.t.Fatalf("%s: %s at %s: %s\n%s", j.Kind, j.Status, j.Step, j.Code, m.log())
+	}
+	m.t.Logf("%s: %s", j.Kind, time.Since(began).Round(time.Second))
+}
+
+func (m *machine) log() string {
+	var l serverapps.ServerAppLog
+	if err := m.ask(http.MethodGet, "/server-apps/"+*app+"/logs?most=60", nil, &l); err != nil {
+		return err.Error()
+	}
+	out := strings.Builder{}
+	for _, x := range l.Lines {
+		fmt.Fprintf(&out, "%s: %s\n", x.Service, x.Text)
+	}
+	return out.String()
+}
+
+func (m *machine) detail() (d serverapps.ServerAppDetail) {
+	m.t.Helper()
+	m.call(http.MethodGet, "/server-apps/"+*app, nil, &d)
+	return d
+}
+
+// visit is one browser at the app.
+type visit struct {
+	m     *machine
+	c     *http.Client
+	at    string
+	words map[string]string
+	// silent is a page that forbids its referrer, after which a browser sends a form as Origin: null.
+	silent bool
+}
+
+var forbids = regexp.MustCompile(`(?i)<meta[^>]+name="referrer"[^>]+content="no-referrer"`)
+
+// enter opens the app as somebody does who is signed in to the panel.
+func (m *machine) enter(words map[string]string) *visit {
+	m.t.Helper()
+	var d serverapps.ServerAppDetail
+	m.until("the app at its address", 5*time.Minute, func() (bool, string) {
+		d = m.detail()
+		return d.State == serverapps.Running && d.Code == "" && strings.Contains(d.Address, m.at.panel), fmt.Sprint(d.State, " ", d.Code, " ", d.Address)
+	})
+	v := &visit{m: m, c: client(m.t), at: d.Address, words: maps.Clone(words)}
+	v.words["address"] = d.Address
+	res, _ := v.do(http.MethodGet, d.Opens, nil, "")
+	to, err := url.Parse(res.Header.Get("Location"))
+	if err != nil || to.Query().Get("n") == "" {
+		m.t.Fatalf("the door answered %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	var in struct{ URL string }
+	m.call(http.MethodPost, "/door/"+*app+"/enter", map[string]string{"nonce": to.Query().Get("n")}, &in)
+	if res, b := v.do(http.MethodGet, in.URL, nil, ""); res.StatusCode != http.StatusSeeOther && res.StatusCode != http.StatusFound {
+		m.t.Fatalf("the way in answered %d %.300s", res.StatusCode, b)
+	}
+	return v
+}
+
+func (v *visit) do(method, to string, heads map[string]string, body string) (*http.Response, string) {
+	v.m.t.Helper()
+	r, err := http.NewRequestWithContext(v.m.t.Context(), method, to, strings.NewReader(body))
+	if err != nil {
+		v.m.t.Fatal(err)
+	}
+	r.Header.Set("Accept", "text/html,application/json;q=0.9,*/*;q=0.8")
+	r.Header.Set("Origin", v.at)
+	r.Header.Set("Referer", v.at+"/")
+	for k, x := range heads {
+		r.Header.Set(k, x)
+	}
+	res, err := v.c.Do(r)
+	if err != nil {
+		v.m.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		v.m.t.Fatal(err)
+	}
+	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+		v.silent = forbids.Match(b) || res.Header.Get("Referrer-Policy") == "no-referrer"
+	}
+	return res, string(b)
+}
+
+func (v *visit) fill(s string) string {
+	for k, x := range v.words {
+		s = strings.ReplaceAll(s, "{"+k+"}", x)
+	}
+	return s
+}
+
+// steps makes the requests of a test one after another and answers what the first wrong one was.
+func (v *visit) steps(list []shelf.Request) error {
+	v.m.t.Helper()
+	for _, q := range list {
+		heads, body := map[string]string{}, v.fill(q.Body)
+		if q.Form != nil {
+			form := url.Values{}
+			for k, x := range q.Form {
+				form.Set(k, v.fill(x))
+			}
+			heads["Content-Type"], body = "application/x-www-form-urlencoded", form.Encode()
+			if v.silent {
+				heads["Origin"], heads["Referer"] = "null", ""
+			}
+		} else if q.Body != "" {
+			heads["Content-Type"] = "application/json"
+		}
+		for k, x := range q.Heads {
+			heads[k] = v.fill(x)
+		}
+		res, b := v.do(q.Method, v.at+v.fill(q.Path), heads, body)
+		said := fmt.Sprintf("%s %s: %d %.600s", q.Method, q.Path, res.StatusCode, b)
+		if res.StatusCode != q.Status {
+			return errors.New(said)
+		}
+		for _, has := range q.Has {
+			if !strings.Contains(b, v.fill(has)) {
+				return fmt.Errorf("%q is not in %s", v.fill(has), said)
+			}
+		}
+		for name, is := range q.Keep {
+			found := regexp.MustCompile(is).FindStringSubmatch(b)
+			if len(found) < 2 {
+				return fmt.Errorf("no %s in %s", name, said)
+			}
+			v.words[name] = found[1]
+		}
+	}
+	return nil
+}
+
+func (v *visit) must(what string, list []shelf.Request) {
+	v.m.t.Helper()
+	if err := v.steps(list); err != nil {
+		v.m.t.Fatalf("%s: %v\n%s", what, err, v.m.log())
+	}
+}
+
+func TestITShelf(t *testing.T) {
+	s, err := shelf.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, ok := s.App(*app)
+	if !ok {
+		t.Fatalf("no app %q on the shelf", *app)
+	}
+	test, m := s.Test(a.Name), &machine{t: t}
+	home, moved := place{*first, ""}, place{*second, ""}
+	if strings.Contains(a.Compose, "secure: true") {
+		home, moved = place{"localhost", "8082"}, place{"localhost", "8092"}
+	}
+	m.open(home)
+	var offer serverapps.ServerAppOffered
+	m.call(http.MethodGet, "/server-shelf/"+a.Name, nil, &offer)
+	if offer.Files.Compose != a.Compose || offer.Broken {
+		t.Fatal("this server has another file on its shelf, or it is marked as broken")
+	}
+	for _, x := range offer.Missing {
+		// A processor joins the list only after this test passed on it.
+		if x != serverapps.MissingProcessor {
+			t.Fatalf("this machine lacks %v", offer.Missing)
+		}
+	}
+
+	files := serverapps.ServerAppFiles{Compose: a.Compose, Answers: test.Answers}
+	if *before != "" {
+		b, err := os.ReadFile(*before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if files.Compose = string(b); !slices.Contains(a.Earlier, shelf.Sum(files.Compose)) {
+			t.Fatal("this is no earlier file of ours")
+		}
+	}
+	var c serverapps.ServerAppCheck
+	m.call(http.MethodPut, "/server-apps/"+a.Name+"/draft", files, &c)
+	if c.Plan == nil {
+		t.Fatalf("no plan: %+v %v", c.Lines, c.Unanswered)
+	}
+	var done serverapps.ServerAppApplied
+	m.call(http.MethodPost, "/server-apps/"+a.Name+"/apply", serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true, Secrets: test.Secrets}, &done)
+	m.job(*done.Job)
+
+	d := m.detail()
+	words := map[string]string{"login": "owner", "password": appWord}
+	switch {
+	case d.Card == nil:
+		t.Fatal("nothing says how to sign in")
+	case d.Card.Kind == serverapps.CardPassword:
+		var shown serverapps.ServerAppShown
+		m.signIn()
+		m.call(http.MethodPost, "/server-apps/"+a.Name+"/secrets/"+d.Card.Secret+"/show", nil, &shown)
+		words["login"], words["password"] = d.Card.Login, shown.Value
+	}
+	v := m.enter(words)
+	v.must("first", test.First)
+	v.must("sign in", test.SignIn)
+	empty := m.copy()
+	v.must("write", test.Write)
+	v.must("read", test.Read)
+	words = v.words
+	still := func(when string) {
+		t.Helper()
+		v := m.enter(words)
+		v.must(when+": sign in", test.SignIn)
+		v.must(when+": read", test.Read)
+		t.Log("still there " + when)
+	}
+
+	var j serverapps.ServerJob
+	m.call(http.MethodPost, "/server-apps/"+a.Name+"/restart", nil, &j)
+	m.job(j)
+	still("after a restart")
+
+	since := time.Now().Unix()
+	m.open(moved)
+	if strings.Contains(files.Compose, "$Popcan") {
+		m.until("the restart for the new address", 5*time.Minute, func() (bool, string) {
+			d := m.detail()
+			return d.Job != nil && d.Job.Started >= since && d.Job.Status == serverapps.JobDone, fmt.Sprint(d.State, " ", d.Code)
+		})
+	}
+	still("at another address")
+
+	full := m.copy()
+	if *before == "" {
+		t.Log("no earlier file, so no update was tried")
+	} else {
+		var next serverapps.ServerAppVersions
+		m.call(http.MethodGet, "/server-apps/"+a.Name+"/versions", nil, &next)
+		if next.Plan == nil {
+			t.Fatalf("no update is offered: %+v", next)
+		}
+		m.call(http.MethodPost, "/server-apps/"+a.Name+"/update", serverapps.ServerAppUpdate{Plan: next.Plan.Hash, Yes: true}, &j)
+		m.job(j)
+		if d := m.detail(); d.Files.Compose != a.Compose || d.Checked != serverapps.CheckedAsIs {
+			t.Fatalf("after the update it is %q", d.Checked)
+		}
+		still("after the update")
+	}
+
+	m.restore(empty)
+	v = m.enter(words)
+	v.must("after the first copy: sign in", test.SignIn)
+	if v.steps(test.Read) == nil {
+		t.Fatal("what was written later is there after the first copy came back")
+	}
+	m.restore(full)
+	still("after the second copy")
+
+	m.signIn()
+	m.call(http.MethodDelete, "/server-apps/"+a.Name+"?data=true", nil, &j)
+	m.job(j)
+	if err := m.ask(http.MethodGet, "/server-apps/"+a.Name, nil, &d); err == nil {
+		t.Errorf("the app is still %s", d.State)
+	}
+	m.nothingLeft()
+}
+
+func (m *machine) copy() string {
+	m.t.Helper()
+	var j serverapps.ServerJob
+	m.call(http.MethodPost, "/server-apps/"+*app+"/copies", nil, &j)
+	m.job(j)
+	var c serverapps.ServerAppCopies
+	m.call(http.MethodGet, "/server-apps/"+*app+"/copies", nil, &c)
+	if len(c.Copies) == 0 || c.Copies[0].Status != "done" {
+		m.t.Fatalf("no copy: %+v", c)
+	}
+	return c.Copies[0].ID
+}
+
+func (m *machine) restore(id string) {
+	m.t.Helper()
+	m.signIn()
+	var j serverapps.ServerJob
+	m.call(http.MethodPost, "/server-apps/"+*app+"/restore", serverapps.ServerAppRestore{Copy: id}, &j)
+	m.job(j)
+}
+
+// nothingLeft looks at the machine itself. Shared folders stay on purpose.
+func (m *machine) nothingLeft() {
+	m.t.Helper()
+	const home = "/var/lib/popcan-apps"
+	engine := func(args ...string) string {
+		return m.run("podman", append([]string{"--url", "unix:///run/popcan-apps/podman.sock"}, args...)...)
+	}
+	for _, what := range []string{
+		engine("ps", "-a", "--format", "{{.Names}}"),
+		engine("network", "ls", "--format", "{{.Name}}"),
+		engine("volume", "ls", "--format", "{{.Name}}"),
+	} {
+		for line := range strings.Lines(what) {
+			if strings.Contains(line, *app) {
+				m.t.Errorf("left: %s", line)
+			}
+		}
+	}
+	left, err := filepath.Glob(filepath.Join(home, "data", *app+"*"))
+	if err != nil || len(left) > 0 {
+		m.t.Errorf("left: %v %v", left, err)
+	}
+}

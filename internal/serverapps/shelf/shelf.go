@@ -96,13 +96,15 @@ type Request struct {
 }
 
 // Test is what a machine does with an app: it signs in, writes, and reads that again after a restart, a new address, an
-// update and a restore. It can run no program.
+// update and a restore, each time as a new browser. It can run no program.
 type Test struct {
 	Answers map[string]string `json:"answers,omitempty"`
 	Secrets map[string]string `json:"secrets,omitempty"`
-	SignIn  []Request         `json:"signIn"`
-	Write   []Request         `json:"write"`
-	Read    []Request         `json:"read"`
+	// First is done once, before the first sign-in: somebody makes the account the app belongs to.
+	First  []Request `json:"first,omitempty"`
+	SignIn []Request `json:"signIn"`
+	Write  []Request `json:"write"`
+	Read   []Request `json:"read"`
 }
 
 // Source is the public list the other apps come from, at one commit. Path of an Other is below Files.

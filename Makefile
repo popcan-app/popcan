@@ -11,7 +11,7 @@ RACE_FLAGS = -gcflags=modernc.org/sqlite/lib=-race=false -gcflags=modernc.org/li
 SHARD ?= 1
 SHARDS ?= 5
 
-.PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula it-podman it-backup it-apps it-phone \
+.PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula it-podman it-backup it-apps it-shelf it-phone \
 	install fmt-check ts-lint typecheck ts-test vendor-check label translations agents gen gen-check web it network \
 	go-licences web-licences licence-check e2e load test-shard test-full race-proof files-check strings-check
 
@@ -100,6 +100,9 @@ it-backup:
 
 it-apps:
 	GO="$(GO)" bash scripts/it-apps.sh
+
+it-shelf:
+	GO="$(GO)" bash scripts/it-shelf.sh
 
 it-phone:
 	GO="$(GO)" bash scripts/it-phone.sh

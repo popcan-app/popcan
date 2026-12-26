@@ -15,3 +15,21 @@ What it guarantees:
 `app.json` holds one sentence in English of our own, never the text of a maker or a catalogue. `Purpose` is one of `Purposes`; its words are in the panel.
 
 `shelftest` has a shelf with one made-up app, one app of the list with a mend and one that is not offered.
+
+## The test of an app
+
+`scripts/it-shelf.sh <app>` runs `it_test.go` on a machine that is made like Popcan's, with the whole server, through the port of the app and with a cookie jar for each visit. An app is on the shelf only after it passed:
+
+1. It is installed with the answers of `test.json` alone, and the card says how to get in.
+2. `first` once, `signIn`, a copy, `write`, `read`.
+3. A restart, then another address of the machine. `signIn` and `read` as a new browser.
+4. A second copy, and the update from the newest of `earlier`. Git still has that file; without one this step is left out and said.
+5. The first copy comes back, and what was written later is gone. The second comes back, and it is there.
+6. It is removed with its data, and no container, network, volume or folder is left.
+
+An app with `web.secure` is opened as `<app>.apps.localhost`, and its address changes by the port.
+
+- **A new version** is a new `compose.yaml` whose checksum of before goes to the front of `earlier`, in a commit of its own that the history keeps. `--newer` tries the newest images without a change to the files here.
+- `processors` has those the test passed on. The test itself runs on any.
+- **The workflow `Shelf`** tests every app each night, and the newest images, and asks whether the images of `more.json` still exist. It only reports: it changes no file, opens no pull request and signs in nowhere. A registry that gives no more images makes an app "not tested", not red.
+- **Not covered:** no script of a page runs, so a page that breaks in a browser passes.
