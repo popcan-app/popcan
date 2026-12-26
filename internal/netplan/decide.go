@@ -48,11 +48,12 @@ type Index struct {
 	apps     map[string]string
 	ok       map[string]bool
 	strict   map[string]bool
+	named    []string
 	specific bool
 }
 
 func NewIndex(s *Sidecar) *Index {
-	ix := &Index{s: s, loc: time.UTC, uids: map[int][]string{}, apps: map[string]string{}, ok: map[string]bool{}, strict: map[string]bool{}}
+	ix := &Index{s: s, loc: time.UTC, uids: map[int][]string{}, apps: map[string]string{}, ok: map[string]bool{}, strict: map[string]bool{}, named: named(s)}
 	if loc, err := time.LoadLocation(s.Location); err == nil && s.Location != "" {
 		ix.loc = loc
 	}
@@ -97,47 +98,52 @@ func (ix *Index) Decide(c Conn) Decision {
 	if !known {
 		pkgs, known = ix.Packages(c.UID)
 	}
-	d := Decision{Index: -1, Packages: slices.Clone(pkgs)}
-	if d.Packages == nil {
-		d.Packages = []string{}
-	}
+	d := Decision{Index: -1}
 	if !known && ix.specific {
 		d.Exit, d.Wanted, d.Source, d.Reason = routing.ExitBlock, routing.ExitBlock, SourceUID, ReasonUID
-		return d
-	}
-	user := 0
-	if c.UID > 0 {
-		user = c.UID / 100000
-	}
-	apps := make([]string, len(pkgs))
-	for i, p := range pkgs {
-		if base, u, ok := deviceapi.ParseAppTarget(p); ok && u == 0 && user > 0 {
-			apps[i] = deviceapi.FormatAppTarget(base, user)
-		} else {
-			apps[i] = p
+	} else {
+		user := 0
+		if c.UID > 0 {
+			user = c.UID / 100000
+		}
+		apps := make([]string, len(pkgs))
+		for i, p := range pkgs {
+			if base, u, ok := deviceapi.ParseAppTarget(p); ok && u == 0 && user > 0 {
+				apps[i] = deviceapi.FormatAppTarget(base, user)
+			} else {
+				apps[i] = p
+			}
+		}
+		t := c.Time
+		if !t.IsZero() {
+			t = t.In(ix.loc)
+		}
+		d = ix.decide(apps, c, t)
+		if fetches(pkgs) {
+			d = ix.strictest(d, c, t)
 		}
 	}
-	if len(apps) == 0 {
-		apps = []string{""}
-	}
-	t := c.Time
-	if !t.IsZero() {
-		t = t.In(ix.loc)
+	d.Packages = append([]string{}, pkgs...)
+	return d
+}
+
+func (ix *Index) decide(apps []string, c Conn, t time.Time) Decision {
+	d := Decision{Index: -1}
+	match := apps
+	if len(match) == 0 {
+		match = []string{""}
 	}
 	best := -1
-	for _, p := range apps {
+	for _, p := range match {
 		q := routing.Request{App: p, Host: c.Host, Addr: c.Addr, Time: t}
 		if i := routing.Match(ix.s.Rules, q); i >= 0 && (best < 0 || i < best) {
 			best = i
 		}
 	}
-	switch {
-	case best >= 0:
+	if best >= 0 {
 		r := ix.s.Rules.Rules[best]
 		d.Wanted, d.Rule, d.Index, d.Source = r.Exit, r.ID, best, SourceRule
-	case len(pkgs) == 0:
-		d.Wanted, d.Source = ix.appDefault(nil)
-	default:
+	} else {
 		d.Wanted, d.Source = ix.appDefault(apps)
 	}
 	d.Strict = slices.ContainsFunc(apps, ix.isStrict)
