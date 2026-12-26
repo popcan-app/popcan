@@ -85,7 +85,7 @@ type Popcan struct {
 	mu       sync.Mutex
 	unlocked map[string]bool
 	looked   map[string]bool
-	// suspect are areas another place found damage in while it read them.
+	// suspect are areas another place or another machine found damage in while it read them.
 	suspect map[string]bool
 	found   bool
 

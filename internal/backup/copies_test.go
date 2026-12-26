@@ -193,6 +193,24 @@ func TestAFullDiskOfAnotherServerIsNoTroubleOfThisOne(t *testing.T) {
 	}
 }
 
+func TestDamageAnotherServerTellsOfIsLookedForHere(t *testing.T) {
+	t.Parallel()
+	r, _ := phoned(t)
+	r.phoneMade(r.beforeUpdate)
+	row, err := r.areaIn(t.Context(), ThingPhone, places.Here)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = r.with(t.Context(), &row, true, func(engine.Area) error { return errors.Join(engine.ErrElsewhere, engine.ErrDamaged) })
+	if !errors.Is(err, engine.ErrDamaged) || row.Error != "" || !r.marked(r.suspect, row.ID) {
+		t.Fatalf("%v, %q", err, row.Error)
+	}
+	r.pumped()
+	if r.marked(r.suspect, row.ID) {
+		t.Error("nobody looked")
+	}
+}
+
 func TestThePhoneComesBackAsItWas(t *testing.T) {
 	t.Parallel()
 	r, h := phoned(t)

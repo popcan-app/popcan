@@ -203,6 +203,10 @@ func (p *Popcan) note(ctx context.Context, row *db.BackupArea, err error) error 
 		}
 		return errors.Join(err, p.put(ctx, row))
 	}
+	if errors.Is(err, engine.ErrElsewhere) && errors.Is(err, engine.ErrDamaged) {
+		// It is only the word of the other machine, so this one looks for itself.
+		p.mark(p.suspect, row.ID, true)
+	}
 	t := TroubleOf(err)
 	if ctx.Err() != nil || passing(t) || errors.Is(err, engine.ErrElsewhere) || errors.Is(err, engine.ErrNotFound) || errors.Is(err, places.ErrNotFound) || string(t) == row.Error {
 		return err
