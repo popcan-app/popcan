@@ -532,6 +532,11 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 				return
 			}
 		}
+		if c.Config.Labels[labelRole] == roleHelper && len(c.Config.HostConfig.Mounts) == 1 {
+			c.Status = "exited"
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		if c.Config.Labels[labelRole] == roleHelper {
 			from, to := c.Config.HostConfig.Mounts[0].Source, c.Config.HostConfig.Mounts[1].Source
 			if slices.Contains(c.Config.Cmd, "-clean") {

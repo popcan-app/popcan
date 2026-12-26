@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/phonefit"
 	"github.com/popcan-app/popcan/internal/sidecar"
 )
 
@@ -51,6 +52,8 @@ type Provider struct {
 	onSwap  func()
 	onPull  func(context.Context, func(devices.Fetched)) error
 	trials  map[string]bool
+	fit     func(phonefit.Job) (phonefit.Report, error)
+	fits    []phonefit.Job
 }
 
 const (

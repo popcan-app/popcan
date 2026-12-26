@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/exits/openvpn"
 	"github.com/popcan-app/popcan/internal/home/host"
 	"github.com/popcan-app/popcan/internal/memlimit"
+	"github.com/popcan-app/popcan/internal/phonefit"
 	"github.com/popcan-app/popcan/internal/serverapps/folders"
 	"github.com/popcan-app/popcan/internal/serverlog"
 	"github.com/popcan-app/popcan/internal/sidecar"
@@ -46,6 +47,8 @@ Usage:
                          carry restic's SFTP over SSH (inside the same container)
   popcan sidecar folders JOB
                          work on the folders of server apps (inside their engine)
+  popcan sidecar fit JOB
+                         make a phone's data fit the other processor (inside a helper container)
   popcan sidecar carry give|take [-socket FILE] [DATABASE FOLDER...]
                          one side of a copy between machines (in its container)
   popcan sidecar carry compare [-contents] DIR DIR
@@ -195,6 +198,13 @@ func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, lo
 			return err
 		}
 		return json.NewEncoder(stdout).Encode(folders.Run(j))
+	}
+	if len(args) == 2 && args[0] == "fit" {
+		j, err := phonefit.Decode(args[1])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(phonefit.Run(phonefit.Data, j))
 	}
 	if len(args) > 1 && args[0] == "carry" {
 		return runCarry(ctx, args[1:], stdout, stderr, log)
