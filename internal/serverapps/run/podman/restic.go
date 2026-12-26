@@ -63,11 +63,14 @@ func (x runner) Run(ctx context.Context, c backup.Command) (int, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	code, err := x.run(ctx, cancel, c)
-	if ctx.Err() != nil {
-		return 0, context.Cause(ctx)
+	if why := context.Cause(ctx); why != nil && !errors.Is(why, errOver) {
+		return 0, why
 	}
 	return code, err
 }
+
+// errOver is the end of a run before its containers go, so that the end of the fence cuts nothing.
+var errOver = errors.New("podman: the run is over")
 
 func (x runner) run(ctx context.Context, cancel context.CancelCauseFunc, c backup.Command) (int, error) {
 	r := x.r
@@ -136,6 +139,7 @@ func (x runner) run(ctx context.Context, cancel context.CancelCauseFunc, c backu
 		s.Env["HTTPS_PROXY"], s.Env["HTTP_PROXY"] = fence.ProxyURL, fence.ProxyURL
 	}
 	defer r.dropLater(ctx, name)
+	defer cancel(errOver)
 	if err := r.create(ctx, s); err != nil {
 		return cannot("create", err)
 	}
