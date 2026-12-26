@@ -25,7 +25,7 @@ const database = "popcan.db"
 
 // stays are the names in a data folder that belong to the machine, can be made again, or are half of a restore.
 var stays = []string{
-	"machine", "host", "phone", "phone.update", "move-files", "apps.erase", "backups", Coming, Gone,
+	"machine", "host", Replaced, "phone", "phone.update", "move-files", "apps.erase", "backups", Coming, Gone,
 	"npm", "storepics", "blocklists", "catalogue", "logs", "tmp", "lost+found",
 }
 
@@ -208,8 +208,9 @@ func (g *giver) file(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	name := q.Get("name")
 	from, err := strconv.ParseInt(q.Get("from"), 10, 64)
+	most, merr := strconv.ParseInt(q.Get("most"), 10, 64)
 	list := wire.MainList{Files: []wire.MainFile{{Name: name}}}
-	if q.Get("job") != g.job || err != nil || from < 0 || list.Check() != nil || !goes(topOf(name)) || strings.HasSuffix(name, "-shm") {
+	if q.Get("job") != g.job || errors.Join(err, merr) != nil || from < 0 || most < 0 || list.Check() != nil || !goes(topOf(name)) || strings.HasSuffix(name, "-shm") {
 		http.NotFound(w, r)
 		return
 	}
@@ -235,8 +236,9 @@ func (g *giver) file(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Length", strconv.FormatInt(i.Size()-from, 10))
-	_, _ = io.Copy(w, io.LimitReader(f, i.Size()-from))
+	most = min(most, i.Size()-from)
+	w.Header().Set("Content-Length", strconv.FormatInt(most, 10))
+	_, _ = io.Copy(w, io.LimitReader(f, most))
 }
 
 func topOf(name string) string {

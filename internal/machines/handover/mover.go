@@ -38,6 +38,8 @@ const (
 	// warmMost passes are made while everything runs, fewer once a pass brought less than warmLittle.
 	warmMost   = 5
 	warmLittle = 64 << 20
+	// reachTries are for a container that has just been made.
+	reachTries = 3
 )
 
 type Options struct {
@@ -85,6 +87,9 @@ type Mover struct {
 	keeps bool
 	size  int64
 	sized time.Time
+	// speeds are the lines measured since this server runs, in bits a second, and measures the ones measured now.
+	speeds   map[string]int64
+	measures map[string]bool
 }
 
 var _ machines.MainMover = (*Mover)(nil)
@@ -111,7 +116,7 @@ func New(o Options) *Mover {
 	if o.Reach == nil {
 		o.Reach = func(context.Context, string) error { return nil }
 	}
-	return &Mover{o: o, pace: usual, wake: make(chan struct{}, 1), at: func(string) {}}
+	return &Mover{o: o, pace: usual, wake: make(chan struct{}, 1), at: func(string) {}, speeds: map[string]int64{}, measures: map[string]bool{}}
 }
 
 // Run goes on with a move that this server began or got.
@@ -255,12 +260,17 @@ func (m *Mover) steps(ctx context.Context, j *db.ServerJob, d *Data) error {
 	if err := m.patient(ctx, func() error { return to.MainGround(ctx, wire.MainGrounds{Job: j.ID, Digest: digest}) }); err != nil {
 		return err
 	}
-	if err := m.ready(ctx, to, j.ID); err != nil {
+	at, err := m.ready(ctx, to, j.ID)
+	if err != nil {
+		return err
+	}
+	if err := m.reached(ctx, d, at); err != nil {
 		return err
 	}
 	if err := m.note(ctx, j, machines.MainWarms, *d); err != nil {
 		return err
 	}
+	m.o.Ground.MainNews(ctx, &wire.Addresses{UDP: d.UDP, Panel: d.Panel})
 	if err := m.warm(ctx, to, j, d); err != nil {
 		return err
 	}
@@ -361,19 +371,40 @@ func (m *Mover) rest(ctx context.Context) error {
 }
 
 // ready waits until root gave the other machine the ports of a server.
-func (m *Mover) ready(ctx context.Context, to Orders, job string) error {
+func (m *Mover) ready(ctx context.Context, to Orders, job string) (wire.Addresses, error) {
 	until := time.Now().Add(m.pace.root)
 	for {
 		if side, err := to.MainSide(ctx); err == nil && side != nil && side.Job == job && side.Ready {
-			return nil
+			return side.Addresses, nil
 		}
 		if time.Now().After(until) {
-			return halted(codeRoot)
+			return wire.Addresses{}, halted(codeRoot)
+		}
+		if err := m.rest(ctx); err != nil {
+			return wire.Addresses{}, err
+		}
+	}
+}
+
+// reached asks for the panel where the owner will open it, before anything is copied for nothing.
+func (m *Mover) reached(ctx context.Context, d *Data, at wire.Addresses) error {
+	d.UDP = at.UDP
+	if m.o.Same(ctx) {
+		d.Panel = m.o.Origin(ctx)
+		return nil
+	}
+	if d.Panel = at.Panel; d.Panel == "" {
+		return halted(codeAddress)
+	}
+	for range reachTries {
+		if m.o.Reach(ctx, d.Panel) == nil {
+			return nil
 		}
 		if err := m.rest(ctx); err != nil {
 			return err
 		}
 	}
+	return halted(codeAddress)
 }
 
 func (m *Mover) warm(ctx context.Context, to Orders, j *db.ServerJob, d *Data) error {
@@ -388,7 +419,7 @@ func (m *Mover) warm(ctx context.Context, to Orders, j *db.ServerJob, d *Data) e
 		_, _ = l.Close(), srv.Close()
 		<-served
 	}()
-	for n := range warmMost {
+	for range warmMost {
 		var got wire.MainCopied
 		err := m.patient(ctx, func() (err error) {
 			got, err = to.MainFetch(ctx, wire.MainFetches{Job: j.ID}, func(f devices.Fetched) {
@@ -400,17 +431,6 @@ func (m *Mover) warm(ctx context.Context, to Orders, j *db.ServerJob, d *Data) e
 		})
 		if err != nil {
 			return err
-		}
-		if n == 0 {
-			if d.Panel, d.UDP = got.Addresses.Panel, got.Addresses.UDP; m.o.Same(ctx) {
-				d.Panel = m.o.Origin(ctx)
-			} else if d.Panel == "" || m.o.Reach(ctx, d.Panel) != nil {
-				return halted(codeAddress)
-			}
-			if err := m.note(ctx, j, machines.MainWarms, *d); err != nil {
-				return err
-			}
-			m.o.Ground.MainNews(ctx, &wire.Addresses{UDP: d.UDP, Panel: d.Panel})
 		}
 		if got.Bytes < warmLittle {
 			break
@@ -592,6 +612,7 @@ func (m *Mover) State(ctx context.Context) (machines.MainMoveState, error) {
 				list[i].Same, list[i].Panel = true, m.o.Origin(ctx)
 			}
 		}
+		m.estimate(ctx, list)
 		out.Targets = list
 	}
 	j, err := m.o.Store.Q.ServerJobLast(ctx, Thing)
@@ -616,6 +637,45 @@ func (m *Mover) State(ctx context.Context) (machines.MainMoveState, error) {
 		Machine: was.Was, Name: was.Name, Way: was.Way, Since: was.Since, Back: err == nil && was.Way == "move", Keeps: keeps, ClearAt: was.ClearAt, Heard: was.ToldAt > 0,
 	}
 	return out, nil
+}
+
+// estimate says how long the copy takes also where nobody measured the line yet. It answers without it and measures
+// meanwhile, for whoever looks again.
+func (m *Mover) estimate(ctx context.Context, list []machines.MainTarget) {
+	j, _, err := m.running(ctx)
+	quiet := err == nil && j.ID == ""
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range list {
+		t := &list[i]
+		if t.Seconds != 0 || hard(*t) != "" {
+			continue
+		}
+		if speed := m.speeds[t.Machine]; speed > 0 {
+			t.Seconds = t.Bytes*8/speed + 1
+			continue
+		}
+		if !quiet || m.measures[t.Machine] {
+			continue
+		}
+		to, err := m.o.Ground.MainAt(ctx, t.Machine)
+		line, ok := to.(interface {
+			Speed(ctx context.Context) (int64, error)
+		})
+		if err != nil || !ok {
+			continue
+		}
+		m.measures[t.Machine] = true
+		go func() {
+			speed, err := line.Speed(context.WithoutCancel(ctx))
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			delete(m.measures, t.Machine)
+			if err == nil {
+				m.speeds[t.Machine] = speed
+			}
+		}()
+	}
 }
 
 func (m *Mover) shown(j db.ServerJob) machines.MainMove {

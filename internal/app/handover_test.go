@@ -195,6 +195,40 @@ func TestOnlyTheMainServerMakesLinks(t *testing.T) {
 	}
 }
 
+func TestTakeBackSaysWhichDataThereIs(t *testing.T) {
+	t.Parallel()
+	for state, want := range map[role.State]string{role.Helps: "from before the move", role.Replaced: "when the other server took over"} {
+		key := machinetest.NewKey(t)
+		cfg := config.Config{DataDir: t.TempDir()}
+		dir := machineDir(cfg)
+		term, err := json.Marshal(key.Prove(6, "m_homehomehomehome"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(
+			os.MkdirAll(dir, 0o700), os.WriteFile(cfg.DatabasePath(), nil, 0o600), os.WriteFile(filepath.Join(dir, "main.key"), []byte(key.Open()), 0o600),
+			os.WriteFile(filepath.Join(dir, "term.json"), term, 0o600),
+		); err != nil {
+			t.Fatal(err)
+		}
+		now := role.Role{State: state, Term: key.Prove(7, "m_atticatticattica")}
+		steps := []role.State{role.Replaced}
+		if state == role.Helps {
+			steps = []role.State{role.Frozen, role.Given, role.Helps}
+		}
+		for _, s := range steps {
+			now.State = s
+			if err := role.Change(dir, now, false, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var out strings.Builder
+		if err := TakeBack(cfg, &out); err != nil || !strings.Contains(out.String(), want) {
+			t.Errorf("%s: %q %v", state, out.String(), err)
+		}
+	}
+}
+
 func TestWhatOnlyTheMainServerRunsIsStopped(t *testing.T) {
 	t.Parallel()
 	var stopped []string

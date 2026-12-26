@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/machines"
@@ -60,7 +61,7 @@ func place(ctx context.Context, data, dir, wishes string, now time.Time, hook fu
 				return err
 			}
 			for _, e := range top {
-				if goes(e.Name()) && e.Name() != partFile {
+				if goes(e.Name()) && !strings.HasPrefix(e.Name(), partFile) {
 					s.Names = append(s.Names, e.Name())
 				}
 			}

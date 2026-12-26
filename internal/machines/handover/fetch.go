@@ -16,17 +16,21 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines/helper"
+	"github.com/popcan-app/popcan/internal/machines/link"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
 const (
-	// partFile is the one file on its way. No name that goes begins with this one.
-	partFile   = ".part"
+	// partFile begins the names of the files on their way.
+	partFile   = ".part-"
+	pieceSize  = 8 << 20
 	mostFiles  = 2_000_000
 	fetchTries = 6
 	fetchPause = 2 * time.Second
@@ -45,6 +49,7 @@ type fetcher struct {
 	pause  time.Duration
 	said   func(devices.Fetched)
 
+	mu sync.Mutex
 	at devices.Fetched
 }
 
@@ -62,7 +67,7 @@ func (s *Successor) fetcher(dial helper.Dial, a wire.MainFetches, said func(devi
 		pause = fetchPause
 	}
 	return &fetcher{
-		client: &http.Client{Transport: &http.Transport{DisableCompression: true, MaxResponseHeaderBytes: 16 << 10, IdleConnTimeout: time.Minute, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		client: &http.Client{Transport: &http.Transport{DisableCompression: true, MaxResponseHeaderBytes: 16 << 10, MaxIdleConnsPerHost: link.CopyStreams, IdleConnTimeout: time.Minute, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return dial(ctx, netip.AddrPortFrom(wire.Main, wire.PortMain).String())
 		}}},
 		root: root, dir: dir, job: a.Job, last: a.Last, pause: pause, said: said,
@@ -148,38 +153,39 @@ func (f *fetcher) all(ctx context.Context, list []wire.MainFile) (int64, error) 
 		return 0, err
 	}
 	f.at.Total = size(list)
-	brought := int64(0)
+	var need []wire.MainFile
 	for _, x := range list {
 		if err := ctx.Err(); err != nil {
-			return brought, err
+			return 0, err
 		}
 		if x.Folder {
 			if err := f.root.MkdirAll(filepath.FromSlash(x.Name), 0o700); err != nil {
-				return brought, full(err)
+				return 0, full(err)
 			}
 			continue
 		}
 		have, err := f.have(ctx, x)
 		if err != nil {
-			return brought, err
+			return 0, err
 		}
-		if !have {
-			err := f.again(ctx, func() error { return f.bring(ctx, x) })
-			if errors.Is(err, devices.ErrNotFound) && !f.last {
-				err = nil
-			}
-			if err != nil {
-				return brought, full(err)
-			}
-			brought += x.Size
+		if have {
+			f.came(x.Size)
+		} else {
+			need = append(need, x)
 		}
-		f.at.Bytes += x.Size
-		f.said(f.at)
 	}
-	if !f.last {
-		return brought, nil
+	brought, err := f.bring(ctx, need)
+	if err != nil || !f.last {
+		return brought, err
 	}
 	return brought, f.settle(list)
+}
+
+func (f *fetcher) came(n int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.at.Bytes = min(f.at.Bytes+n, f.at.Total)
+	f.said(f.at)
 }
 
 func full(err error) error {
@@ -211,55 +217,121 @@ func (f *fetcher) have(ctx context.Context, x wire.MainFile) (bool, error) {
 	return true, errors.Join(f.dated(x), flush(h), h.Close())
 }
 
-func (f *fetcher) bring(ctx context.Context, x wire.MainFile) error {
-	to, err := f.root.OpenFile(partFile, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
+// incoming is a file on its way, which several connections may bring together.
+type incoming struct {
+	wire.MainFile
+	part string
+	to   *os.File
+	left atomic.Int64
+	gone atomic.Bool
+}
+
+type piece struct {
+	*incoming
+	from, size int64
+}
+
+// bring gets the files over several connections, since one is slow over a long line, and answers how much came.
+func (f *fetcher) bring(ctx context.Context, need []wire.MainFile) (int64, error) {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	work := make(chan piece)
+	var brought atomic.Int64
+	var wg sync.WaitGroup
+	for range link.CopyStreams {
+		wg.Go(func() {
+			for p := range work {
+				if err := f.piece(ctx, p); err != nil {
+					stop(full(err))
+				}
+				if p.left.Add(-1) > 0 {
+					continue
+				}
+				if err := f.whole(ctx, p.incoming); err != nil {
+					stop(full(err))
+				} else if !p.gone.Load() {
+					brought.Add(p.Size)
+				}
+			}
+		})
 	}
-	defer func() { _ = to.Close() }()
+	for i, x := range need {
+		if ctx.Err() != nil {
+			break
+		}
+		in := &incoming{MainFile: x, part: partFile + strconv.Itoa(i)}
+		var err error
+		if in.to, err = f.root.OpenFile(in.part, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600); err != nil {
+			stop(full(err))
+			break
+		}
+		in.left.Store(max((x.Size+pieceSize-1)/pieceSize, 1))
+		for from := int64(0); from == 0 || from < x.Size; from += pieceSize {
+			work <- piece{in, from, min(pieceSize, x.Size-from)}
+		}
+	}
+	close(work)
+	wg.Wait()
+	return brought.Load(), context.Cause(ctx)
+}
+
+func (f *fetcher) piece(ctx context.Context, p piece) error {
 	got := int64(0)
-	err = f.again(ctx, func() error {
-		res, err := f.get(ctx, wire.MainFilePath, url.Values{"name": {x.Name}, "from": {strconv.FormatInt(got, 10)}})
+	err := f.again(ctx, func() error {
+		res, err := f.get(ctx, wire.MainFilePath, url.Values{"name": {p.Name}, "from": {strconv.FormatInt(p.from+got, 10)}, "most": {strconv.FormatInt(p.size-got, 10)}})
 		if err != nil {
 			return err
 		}
 		defer func() { _ = res.Body.Close() }()
 		want := int64(-1)
-		if res.ContentLength >= 0 {
+		if res.ContentLength >= 0 && res.ContentLength <= p.size-got {
 			want = got + res.ContentLength
 		}
 		for {
-			n, err := io.CopyN(to, res.Body, 4<<20)
+			n, err := io.CopyN(io.NewOffsetWriter(p.to, p.from+got), res.Body, min(4<<20, p.size-got+1))
 			got += n
-			f.said(devices.Fetched{Bytes: f.at.Bytes + min(got, x.Size), Total: f.at.Total})
+			f.came(n)
 			if errors.Is(err, io.EOF) && got == want {
 				return nil
 			}
 			if werr, ok := errors.AsType[*fs.PathError](err); ok {
 				return werr
 			}
-			if err != nil {
+			if err != nil || got > p.size {
 				return devices.ErrUnavailable
 			}
 		}
 	})
-	if err != nil {
-		return err
+	if errors.Is(err, devices.ErrNotFound) && !f.last {
+		p.gone.Store(true)
+		return nil
+	}
+	return err
+}
+
+// whole puts a file in its place once all of it came.
+func (f *fetcher) whole(ctx context.Context, in *incoming) error {
+	defer func() { _ = in.to.Close() }()
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	if in.gone.Load() {
+		return errors.Join(in.to.Close(), f.root.Remove(in.part))
 	}
 	if f.last {
-		sum, err := sumFile(ctx, filepath.Join(f.dir, partFile))
+		sum, err := sumFile(ctx, filepath.Join(f.dir, in.part))
 		if err != nil {
 			return err
 		}
-		if sum != x.Sum {
+		if sum != in.Sum {
 			return errDiffers
 		}
-		if err := flush(to); err != nil {
+		if err := flush(in.to); err != nil {
 			return err
 		}
 	}
-	at := filepath.FromSlash(x.Name)
-	return errors.Join(to.Close(), f.root.MkdirAll(filepath.Dir(at), 0o700), f.root.Rename(partFile, at), f.dated(x))
+	at := filepath.FromSlash(in.Name)
+	return errors.Join(in.to.Close(), f.root.MkdirAll(filepath.Dir(at), 0o700), f.root.Rename(in.part, at), f.dated(in.MainFile))
 }
 
 // dated gives a file the time it had: files of skills show it, and old ones are cleaned by it.
