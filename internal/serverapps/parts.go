@@ -65,8 +65,6 @@ func partOf(kind JobKind) (part, bool) {
 	return part{}, false
 }
 
-func notBuilt(context.Context, *work) error { return ErrNotBuilt }
-
 // orderPart writes a job of a part down. What runs is not told to stop or start: the steps do that.
 func (m *Manager) orderPart(ctx context.Context, app string, kind JobKind, by By, fill func(q *db.Queries, now db.ServerApp, d *jobData) error, states ...State) (ServerJob, error) {
 	return m.write(ctx, app, kind, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {

@@ -221,7 +221,7 @@ func TestITServerAppsMoveWhileTheyWrite(t *testing.T) {
 			j, err = m.Job(ctx, j.ID)
 		}
 		if err != nil || j.Status != serverapps.JobDone {
-			t.Fatalf("%+v %v\nhere:\n%s\nfar:\n%s", j, err, tail(here, itApp), tail(far, itApp))
+			t.Fatalf("%+v %v\nhere:\n%s\nfar:\n%s", j, err, wrote(here, itApp), wrote(far, itApp))
 		}
 		t.Logf("%s took %s", j.Kind, time.Since(began).Round(100*time.Millisecond))
 	}
@@ -294,7 +294,7 @@ func TestITServerAppsMoveWhileTheyWrite(t *testing.T) {
 	}
 }
 
-func tail(b *bench, app string) string {
+func wrote(b *bench, app string) string {
 	lines, err := b.Logs(context.Background(), app, "", time.Time{}, 40)
 	if err != nil {
 		return err.Error()

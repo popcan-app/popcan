@@ -15,8 +15,12 @@ const movedUp = 10 * time.Minute
 // wirePhoneMove comes before the phone is started: a move that was cut off after it stopped the phone holds it.
 func (a *App) wirePhoneMove(ctx context.Context) error {
 	a.machines.crossed = make(chan struct{}, 1)
+	by := a.machines.carry
+	if by == nil {
+		by = a.carrier()
+	}
 	m := fleet.NewMover(fleet.MoverOptions{
-		Fleet: a.Fleet, Store: a.Store, Ground: a.machines.service, Carry: a.carrier(), Swaps: phoneSwaps{a}, On: a.machinesOn, Now: time.Now, Log: a.Log,
+		Fleet: a.Fleet, Store: a.Store, Ground: a.machines.service, Carry: by, Swaps: phoneSwaps{a}, On: a.machinesOn, Now: time.Now, Log: a.Log,
 		Moved: func(_ context.Context, crossed bool) {
 			if ap := a.netApply.Load(); ap != nil {
 				ap.Kick()

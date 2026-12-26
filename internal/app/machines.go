@@ -32,6 +32,7 @@ import (
 	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/carry"
 )
 
 const loginAsker = "phone-login:"
@@ -46,6 +47,8 @@ type machineSide struct {
 	// move does the moves of the phone, crossed is told after one to another type of processor.
 	move    *fleet.Mover
 	crossed chan struct{}
+	// carry copies the phone in tests, nil for the containers.
+	carry carry.Opener
 }
 
 // serveMachines lets the phone's sidecar on another machine come to the ways out.

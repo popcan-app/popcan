@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -36,6 +37,8 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/netplan"
+	"github.com/popcan-app/popcan/internal/serverapps/carry"
+	"github.com/popcan-app/popcan/internal/serverapps/carry/carrytest"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/storetest"
 )
@@ -94,7 +97,9 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a, err = Build(ctx, cfg, db, store.NopLogger(), withNetScan(50*time.Millisecond), WithBackupEngine(restic.New(enginetest.Local{Program: enginetest.Program(t, restic.Version), Cache: t.TempDir()}))); err != nil {
+	if a, err = Build(ctx, cfg, db, store.NopLogger(), withNetScan(50*time.Millisecond), func(a *App) {
+		a.machines.carry = &carrytest.Opener{From: carry.Size{Now: 1, Disk: 6}, To: carry.Size{Free: 50 << 30}, Bytes: 6}
+	}, WithBackupEngine(restic.New(enginetest.Local{Program: enginetest.Program(t, restic.Version), Cache: t.TempDir()}))); err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()
@@ -159,7 +164,7 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 	around := netip.MustParsePrefix("172.30.0.0/16")
 	facts := func(context.Context) wire.Facts {
 		return wire.Facts{
-			Protocol: wire.Protocol, Version: Version, Arch: "arm64", CPUs: 4, Binder: "binder", Memory: 8 << 30, MemoryFree: 4 << 30, Disk: 100 << 30, DiskFree: 50 << 30,
+			Protocol: wire.Protocol, Version: Version, Arch: runtime.GOARCH, CPUs: 4, Binder: "binder", Memory: 8 << 30, MemoryFree: 4 << 30, Disk: 100 << 30, DiskFree: 50 << 30,
 			Networks: wire.Networks{Guard: []netip.Prefix{around}, Home: []netip.Prefix{netip.MustParsePrefix("203.0.113.9/32")}},
 		}
 	}
@@ -176,7 +181,8 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 			devices.Full
 			devices.VolumeKeeper
 			devices.DataFitter
-		}{devices.Fill(there), there, there}, Open: open, Facts: facts, Backups: func(dial helper.Dial) engine.Engine { return there.Backups(dial) }})
+			devices.Trier
+		}{devices.Fill(there), there, there, there}, Open: open, Facts: facts, Backups: func(dial helper.Dial) engine.Engine { return there.Backups(dial) }})
 	}()
 	defer func() { stop(); <-ended }()
 
@@ -189,7 +195,6 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 		t.Fatalf("%+v", joined)
 	}
 
-	do(http.MethodPut, "/device/place", map[string]string{"machine": got.Machine}, nil)
 	do(http.MethodPost, "/device/start", nil, nil)
 	var phone fleet.Device
 	works := func() bool {
@@ -197,12 +202,24 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 		do(http.MethodGet, "/device", nil, &phone)
 		return phone.State == devices.Running && phone.Connected && phone.Ready && phone.Away == nil
 	}
+	until("the phone runs here", works)
+	var move machines.PhoneMove
+	do(http.MethodPost, "/device/move", map[string]string{"machine": got.Machine}, &move)
+	until("the phone moves", func() bool {
+		var all machines.PhoneMoveState
+		do(http.MethodGet, "/device/move", nil, &all)
+		move = *all.Job
+		return move.Status != "running"
+	})
+	if move.Status != "done" {
+		t.Fatalf("%+v", move)
+	}
 	until("the phone runs there", works)
 	if d, err := there.Get(ctx, fleet.PhoneID); err != nil || d.State != devices.Running {
 		t.Fatalf("%+v %v", d, err)
 	}
-	if _, err := a.fakePhone.Get(ctx, fleet.PhoneID); !errors.Is(err, devices.ErrNotFound) {
-		t.Fatal("a phone was made here:", err)
+	if d, err := a.fakePhone.Get(ctx, fleet.PhoneID); err != nil || d.State != devices.Stopped {
+		t.Fatalf("the phone runs twice: %+v %v", d, err)
 	}
 
 	var vpn struct {
