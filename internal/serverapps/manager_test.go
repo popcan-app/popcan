@@ -531,6 +531,22 @@ func TestNoDraftForAnAppThatIsRemoved(t *testing.T) {
 	want(t, err, serverapps.ErrBusy)
 }
 
+func TestTheCheckNamesThePartsAndThePage(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	c := r.draft(version("1"))
+	if len(c.Parts) != 1 || c.Parts[0].Name != "web" || c.Parts[0].Memory != 256<<20 || c.Parts[0].Memory != c.Plan.Memory {
+		t.Fatalf("%+v", c.Parts)
+	}
+	if c.Web == nil || c.Web.Service != "web" || c.Web.Port != 80 {
+		t.Fatalf("%+v", c.Web)
+	}
+	c = did[serverapps.ServerAppCheck](t)(r.m.Check(t.Context(), app, serverapps.ServerAppFiles{Compose: "name: notes\nservices: {web: {}}\n"}))
+	if c.Plan != nil || c.Parts == nil || len(c.Parts) > 0 || c.Web != nil {
+		t.Fatalf("%+v", c)
+	}
+}
+
 func TestDraftsNobodyAppliedDoNotPileUp(t *testing.T) {
 	t.Parallel()
 	r := started(t)
