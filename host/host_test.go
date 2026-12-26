@@ -2,6 +2,7 @@ package host
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -9,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/popcan-app/popcan/internal/config"
 )
 
 func read(t *testing.T, path string) string {
@@ -272,13 +275,20 @@ case "$1 $2" in
 	;;
 "container inspect") echo "${RUNS:-false}" ;;
 "stop -t") [ "${NEVER:-}" != 1 ] ;;
-"start popcan") [ "${BROKEN:-}" != 1 ] || grep -qx 'rename popcan-before popcan' "$CALLS" ;;
+"start popcan")
+	if [ -n "${TAKEN:-}" ] && [ -e "$CALLS.range" ]; then
+		echo "Error: unable to start container \"0123\": cannot bind tcp port 0.0.0.0:$TAKEN: address already in use" >&2
+		exit 126
+	fi
+	[ "${BROKEN:-}" != 1 ] || grep -qx 'rename popcan-before popcan' "$CALLS"
+	;;
 "logs popcan") printf 'time=x level=INFO msg=listening addr=:8080\n%s\n' "$LINK" ;;
 "pull -q") [ "${OFFLINE:-}" != 1 ] ;;
 "image exists") [ "${KEPT:-}" = 1 ] ;;
 "run --rm") [ "${NOJOIN:-}" != 1 ] ;;
 "create "*)
 	case "$*" in *"-p :"*) exit 125 ;; esac
+	case "$*" in *:8100-8163:*) echo 1 >"$CALLS.range" ;; *) rm -f "$CALLS.range" ;; esac
 	[ "${REFUSED:-}" != 1 ]
 	;;
 esac`
@@ -313,7 +323,7 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 	for _, want := range []string{
 		"pull -q ghcr.io/popcan-app/popcan:main\n",
 		"--cap-drop ALL --security-opt no-new-privileges --read-only",
-		"-p 0.0.0.0:8080:8080", "-p 0.0.0.0:8081:8081", "-p 0.0.0.0:20000:20000/udp",
+		"-p 0.0.0.0:8080:8080", "-p 0.0.0.0:8081:8081", "-p 0.0.0.0:8100-8163:8100-8163", "-p 0.0.0.0:20000:20000/udp",
 		"--group-add 101", "-v /run/podman:/run/podman", "/data-places:/var/lib/popcan-places ",
 		"--log-opt max-size=512k",
 		"rename popcan-new popcan\nstart popcan\n",
@@ -352,6 +362,69 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 	}
 	if st, err := os.Stat(strings.TrimSuffix(mounted[1], "conf.address") + "data-places"); err != nil || st.Mode().Perm() != 0o755 {
 		t.Errorf("the server cannot enter the folder of the disks: %v %v", st, err)
+	}
+}
+
+func appPorts(t *testing.T, calls string) config.AppPorts {
+	t.Helper()
+	file := regexp.MustCompile(`-v (\S+/conf\.app-ports):` + regexp.QuoteMeta(config.AppPortsFile) + ":ro ").FindStringSubmatch(calls)
+	if file == nil {
+		t.Fatalf("the server does not know its ports for apps: %s", calls)
+	}
+	return config.ReadAppPorts(file[1])
+}
+
+func TestThePortsOfServerAppsNeverKeepTheServerOff(t *testing.T) {
+	t.Parallel()
+	published := fmt.Sprintf(":%d-%d:%[1]d-%[2]d ", config.FirstAppPort, config.LastAppPort)
+	calls, out, err := server(t, "LISTEN=192.0.2.7:8080\n")
+	if err != nil || appPorts(t, calls) != (config.AppPorts{Open: true}) || !strings.Contains(calls, "-p 192.0.2.7"+published) {
+		t.Errorf("open: %v %s\n%s", err, out, calls)
+	}
+	for _, conf := range []string{"APP_PORTS=\n", "APP_PORTS=9000-9063\n"} {
+		calls, out, err := server(t, conf, "TAKEN=8101")
+		if err != nil || appPorts(t, calls) != (config.AppPorts{}) || strings.Contains(calls, "8100-") || strings.Contains(calls, "9000-") {
+			t.Errorf("%q: %v %s\n%s", conf, err, out, calls)
+		}
+	}
+	calls, out, err = server(t, "", "HERE=1", "TAKEN=8101")
+	if err != nil || appPorts(t, calls) != (config.AppPorts{Taken: 8101}) || !strings.Contains(out, "port 8101 is in use") || !strings.Contains(out, "/setup#abc_-1") {
+		t.Errorf("taken: %v %s\n%s", err, out, calls)
+	}
+	if !strings.HasSuffix(strings.Split(calls, "logs popcan")[0], "rm -f popcan\nrename popcan-new popcan\nstart popcan\nrm -f popcan-before\n") {
+		t.Errorf("the server did not start without them:\n%s", calls)
+	}
+	calls, _, err = server(t, "", "HERE=1", "TAKEN=8101", "BROKEN=1")
+	if err == nil || !strings.HasSuffix(calls, "rename popcan-before popcan\nstart popcan\n") || appPorts(t, calls) != (config.AppPorts{}) {
+		t.Errorf("the one before does not run again with what it had: %v\n%s", err, calls)
+	}
+}
+
+func TestATakenPortAtBootDoesNotKeepTheServerOff(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		ports, state string
+		want         bool
+	}{
+		{"open", "false unless-stopped", true},
+		{"open", "true unless-stopped", false},
+		{"open", "false no", false},
+		{"open", "", false},
+		{"taken 8101", "false unless-stopped", false},
+	} {
+		root := t.TempDir()
+		write(t, filepath.Join(root, "etc/conf.d/popcan.app-ports"), c.ports+"\n", 0o644)
+		write(t, filepath.Join(root, "usr/local/sbin/popcan-server"), "#!/bin/sh\necho started\n", 0o755)
+		log := filepath.Join(root, "var/log/popcan-setup.log")
+		write(t, log, "", 0o600)
+		cmd := exec.Command("sh", "root/etc/local.d/popcan-ports.start", root)
+		cmd.Env = programs(t, map[string]string{"podman": "echo '" + c.state + "'"})
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatal(string(out), err)
+		}
+		if got := read(t, log) == "started\n"; got != c.want {
+			t.Errorf("%+v: started %v", c, got)
+		}
 	}
 }
 
@@ -523,13 +596,13 @@ func TestTheMachineFiles(t *testing.T) {
 	}
 	for _, want := range []string{
 		"\nmounts: []\n", "/v3.25/", "aarch64-cloudinit-r0.qcow2", "sha512:",
-		"{ guestPort: 8080, hostPort: 8080 }", "{ guestPort: 8081, hostPort: 8081 }", "{ guestPort: 8082, hostPort: 8082 }", "{ guestPort: 20000, hostPort: 20000, proto: udp }",
+		"{ guestPort: 8080, hostPort: 8080 }", "{ guestPort: 8081, hostPort: 8081 }", "{ guestPort: 8082, hostPort: 8082 }", "{ guestPortRange: [8100, 8163], hostPortRange: [8100, 8163] }", "{ guestPort: 20000, hostPort: 20000, proto: udp }",
 	} {
 		if !strings.Contains(lima, want) {
 			t.Errorf("lima.yaml has no %q", want)
 		}
 	}
-	for _, want := range []string{"LISTEN=:8080\n", "PAGES_PORT=8081\n", "APPS_PORT=\n", "CALL_PORT=20000\n"} {
+	for _, want := range []string{"LISTEN=:8080\n", "PAGES_PORT=8081\n", "APPS_PORT=\n", "APP_PORTS=8100-8163\n", "CALL_PORT=20000\n"} {
 		if !strings.Contains(conf, want) {
 			t.Errorf("popcan.conf has no %q", want)
 		}
@@ -586,6 +659,7 @@ func TestTheServersUserReadsWhatTheMachineWrites(t *testing.T) {
 		if before != "" {
 			write(t, conf+".address", "192.0.2.9:8080\n", 0o600)
 			write(t, conf+".addresses", "192.0.2.9\n", 0o600)
+			write(t, conf+".app-ports", "closed\n", 0o600)
 		}
 		cmd := exec.Command("sh", "-c", `umask 077; exec sh root/usr/local/sbin/popcan-server "$1"`, "sh", conf)
 		cmd.Env = append(programs(t, map[string]string{
@@ -595,7 +669,7 @@ func TestTheServersUserReadsWhatTheMachineWrites(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatal(string(out), err)
 		}
-		for name, want := range map[string]fs.FileMode{"conf": 0o644, "conf.address": 0o644, "conf.addresses": 0o644, "data-places": 0o755, "data": 0o700} {
+		for name, want := range map[string]fs.FileMode{"conf": 0o644, "conf.address": 0o644, "conf.addresses": 0o644, "conf.app-ports": 0o644, "data-places": 0o755, "data": 0o700} {
 			st, err := os.Stat(filepath.Join(dir, name))
 			if err != nil {
 				t.Fatal(err)

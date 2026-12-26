@@ -97,20 +97,39 @@ as() {
 		CONTAINERS_CONF_OVERRIDE=/etc/popcan/apps.conf "$@"
 }
 
+# clean ends what an engine before left in its cgroup, and fails while a container runs, whose helpers are there too.
+clean() {
+	for g in "$cgroup"/*/; do
+		[ "$g" = "$cgroup/engine/" ] || ! grep -qx 'populated 1' "$g/cgroup.events" 2>/dev/null || return 1
+	done
+	[ -e "$cgroup/engine/cgroup.kill" ] || return 0
+	echo 1 >"$cgroup/engine/cgroup.kill"
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		grep -qx 'populated 1' "$cgroup/engine/cgroup.events" || return 0
+		sleep 0.2
+	done
+}
+
 engine() {
 	fenced || die "no fence, so no engine"
+	pause=
+	! clean || pause=user/libpod/tmp/pause.pid
 	ulimit -n 1048576 2>/dev/null || true
 	# shellcheck disable=SC2016
 	as sh -euc '
 		umask 077
 		mkdir -p "$XDG_RUNTIME_DIR" "$HOME/data" "$HOME/shared"
-		sock="${XDG_RUNTIME_DIR%/user}/podman.sock"
+		run="${XDG_RUNTIME_DIR%/user}"
+		sock="$run/podman.sock"
 		rm -f "$sock"
+		# A new engine joins the pause process of whoever ran Podman here last. One begun by hand may know a single user
+		# only, and then no app starts.
+		[ -z "$1" ] || ! pid="$(cat "$run/$1" 2>/dev/null)" || kill -9 "$pid" 2>/dev/null || true
 		(
 			until [ -S "$sock" ]; do sleep 0.2; done
 			chmod 0660 "$sock"
 		) &
-		exec podman --root "$HOME/storage" --runroot "$XDG_RUNTIME_DIR/containers" system service --time 0 "unix://$sock"'
+		exec podman --root "$HOME/storage" --runroot "$XDG_RUNTIME_DIR/containers" system service --time 0 "unix://$sock"' sh "$pause"
 }
 
 # rest stops the apps in peace. Without the number the server knows that they do not end by themselves.

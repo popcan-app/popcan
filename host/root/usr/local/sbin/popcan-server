@@ -70,8 +70,24 @@ if [ "$ROLE" != helper ]; then
 	[ -z "$GIT_PORT" ] || set -- "$@" -p "0.0.0.0:$GIT_PORT:$GIT_PORT"
 fi
 command=
-[ "$ROLE" != helper ] || command=helper
-podman create "$@" "$IMAGE" $command >/dev/null || die "the server could not be made; nothing changed"
+range=
+if [ "$ROLE" = helper ]; then
+	command=helper
+else
+	case "${APP_PORTS:-}" in
+	8100-8163) range="-p $address:$APP_PORTS:$APP_PORTS" ;;
+	"") ;;
+	*) say "APP_PORTS is 8100-8163 or empty; server apps get no ports now" ;;
+	esac
+	[ -e "$conf.app-ports" ] || echo closed >"$conf.app-ports"
+	chmod 0644 "$conf.app-ports"
+	ports="$(cat "$conf.app-ports")"
+	set -- "$@" -v "$conf.app-ports:/etc/conf.d/popcan.app-ports:ro"
+fi
+# shellcheck disable=SC2086
+make() { podman create "$@" "$IMAGE" $command >/dev/null; }
+# shellcheck disable=SC2086
+make "$@" $range || die "the server could not be made; nothing changed"
 
 # A run that was cut off leaves the last server that worked as popcan-before. A new helper has not shown yet that it works.
 if podman container exists popcan-before; then
@@ -102,10 +118,31 @@ ready() {
 }
 # Nobody may be near a helper to mend it, so it also goes back when the new one starts and says nothing.
 starts() { podman start popcan >/dev/null && { [ "$ROLE" != helper ] || ready; }; }
-if ! starts; then
+# The container has this very file, so it is written and never replaced.
+ports_are() { [ "$ROLE" = helper ] || echo "$1" >"$conf.app-ports"; }
+# A port of the apps that something else uses must not keep the server from starting, so then it starts without them.
+starts_with_ports() {
+	ports_are open
+	if trouble="$(podman start popcan 2>&1 >/dev/null)"; then return 0; fi
+	printf '%s\n' "$trouble" >&2
+	taken="$(printf '%s\n' "$trouble" | sed -n 's/.*:\(81[0-6][0-9]\): .*address already in use.*/\1/p' | head -n 1)"
+	make "$@" && podman rm -f popcan >/dev/null && podman rename popcan-new popcan || return 1
+	ports_are "${taken:+taken }${taken:-closed}"
+	starts || return 1
+	say "${taken:+port $taken is in use, so }server apps get no ports now; mend that and run popcan-server again"
+}
+started=1
+if [ -n "$range" ]; then
+	starts_with_ports "$@" || started=
+else
+	ports_are closed
+	starts || started=
+fi
+if [ -z "$started" ]; then
 	[ -n "$before" ] || die "the server did not start; mend $conf and run popcan-server again"
 	podman rm -f popcan >/dev/null
 	podman rename popcan-before popcan
+	ports_are "${ports:-}"
 	podman start popcan >/dev/null || die "neither the new server nor the one before it started; mend $conf and run popcan-server again"
 	die "the new server did not start, so the one before it runs again; mend $conf and run popcan-server again"
 fi

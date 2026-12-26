@@ -1,0 +1,8 @@
+#!/bin/sh
+# Podman does not start the server at boot when something else took a port of the server apps first. popcan-server then
+# starts it without them.
+root="${1:-}"
+[ "$(cat "$root/etc/conf.d/popcan.app-ports" 2>/dev/null)" = open ] || exit 0
+[ "$(podman container inspect -f '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}' popcan 2>/dev/null)" = "false unless-stopped" ] || exit 0
+umask 077
+exec "$root/usr/local/sbin/popcan-server" >>"$root/var/log/popcan-setup.log" 2>&1

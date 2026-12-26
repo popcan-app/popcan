@@ -39,6 +39,7 @@ func aMachine(t *testing.T) machine {
 	}
 	write(t, m.conf, read(t, "popcan.conf")+"DATA="+m.data+"\n", 0o644)
 	write(t, m.conf+".address", "127.0.0.1:8080\n", 0o644)
+	write(t, m.conf+".app-ports", "open\n", 0o644)
 	write(t, filepath.Join(m.data, "popcan.db"), "x", 0o600)
 	write(t, filepath.Join(root, "etc/local.d/popcan-first.start"), "", 0o755)
 	return m

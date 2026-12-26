@@ -46,10 +46,11 @@ mount --make-rshared /
 for step in ground fence memory; do popcan-apps "$step" /etc/conf.d/popcan; done
 popcan-apps engine /etc/conf.d/popcan >/tmp/engine.log 2>&1 &
 for _ in $(seq 1 30); do [ "$(stat -c %a /run/popcan-apps/podman.sock 2>/dev/null)" != 660 ] || break; sleep 1; done
-# The engine of a second machine: the same script with folders of its own.
-sed -e 's|^home=.*|home=/var/lib/popcan-apps/attic|' -e 's|^run=.*|run=/run/popcan-attic|' "$(command -v popcan-apps)" >/tmp/attic
-install -d -m 2750 -o 2100 -g 65532 /run/popcan-attic /run/popcan-attic-doors
-install -d -m 0711 -o 2100 -g 2100 /var/lib/popcan-apps/attic
+# The engine of a second machine: the same script with folders and a cgroup of its own.
+sed -e 's|^home=.*|home=/var/lib/popcan-apps/attic|' -e 's|^run=.*|run=/run/popcan-attic|' \
+	-e 's|^cgroup=.*|cgroup=/sys/fs/cgroup/popcan-attic|' "$(command -v popcan-apps)" >/tmp/attic
+sh /tmp/attic ground /etc/conf.d/popcan
+install -d -m 2750 -o 2100 -g 65532 /run/popcan-attic-doors
 sh /tmp/attic engine /etc/conf.d/popcan >/tmp/attic.log 2>&1 &
 for _ in $(seq 1 30); do [ "$(stat -c %a /run/popcan-attic/podman.sock 2>/dev/null)" != 660 ] || break; sleep 1; done
 for f in /usr/bin/rsync $(ldd /usr/bin/rsync | grep -o '/[^ ]*' | sort -u); do install -D "$f" "/it/rsync$f"; done
