@@ -1,0 +1,4 @@
+services:
+  wallabag:
+    volumes:
+      - ./data:/var/www/wallabag/data
