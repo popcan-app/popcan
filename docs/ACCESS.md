@@ -103,7 +103,7 @@ Do not set `httpHostHeader`: it changes the host name. TLS ends at the tunnel's 
 
 ## Names for the apps on your server
 
-Every app with a page has a host name of its own, so that no app can read what another one or the panel keeps in your browser. Settings → Address → Your apps says how yours are reached, what is missing, and checks the way to each from your browser. Whoever opens such an address signs in at the panel first, and only you get in until you let somebody else in. This part of Popcan is not turned on yet.
+With a domain, a tunnel or `localhost`, every app with a page has a host name of its own, so that no app can read what another one or the panel keeps in your browser. Settings → Address → Your apps says how yours are reached, what is missing, and checks the way to each from your browser. Whoever opens such an address signs in at the panel first, and only you get in until you let somebody else in. This part of Popcan is not turned on yet.
 
 | Way                            | Name of an app                     | What it needs                                                    |
 | ------------------------------ | ---------------------------------- | ---------------------------------------------------------------- |
@@ -113,7 +113,7 @@ Every app with a page has a host name of its own, so that no app can read what a
 
 - **Through the tunnel** Popcan makes one DNS record for each app when it is installed and deletes it when the app is removed. A name you use for something else is left alone: the app gets its own name in place of the one it asked for, or none, and the page says so. If you have a record for all names (`*.example.com`), Popcan cannot see which of them you use, and an app of that name takes it over. The names are beside the panel's, one part long, because Cloudflare's free certificate covers no more. An upload is limited to 100 MB there.
 - **With your own domain** set the address below which apps get their names, for example `https://apps.example.com`. Send every name below it to port 8082 with the `Host` header as it came. The port is closed at first: set `APPS_PORT=8082` in `/etc/conf.d/popcan` and run `popcan-server`.
-- **At home without a domain** apps open only in a browser on the computer Popcan runs on, or through an SSH tunnel to it. There is no way by address and port: all apps would share one name there, and with it their cookies.
+- **At home without a domain** each app has a number of its own at the address of the panel, for example `http://192.168.1.20:8101`, between 8100 and 8163. It works on every device in the home network and nowhere else: over a public address, or behind a proxy, these ports stay shut. Popcan keeps the hidden sign-ins of the apps apart there, but a hostile app can read what the pages of others keep in cookies for their scripts, and others in your network can read along, as they can with the panel itself. Do not put a proxy in front of these ports; give the apps names instead. `APP_PORTS=8100-8163` in `/etc/conf.d/popcan` opens them, and an empty value closes them.
 
 With Caddy, a certificate for all names needs a plugin for your DNS provider; without one, name each app:
 

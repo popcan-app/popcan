@@ -4876,12 +4876,12 @@ These details were decided by the agent and may be revisited.
 
 ## 422. Apps open at home by address and port, and Popcan checks some itself (2026-12-26, amends 380, 382, 383, 411, 417)
 
-These details were decided by the agent and may be revisited. This is the shape alone: the door does not listen there yet and the shelf is empty. Nothing of it runs while `serverapps.enabled` is off.
+These details were decided by the agent and may be revisited. The shelf is empty so far, and the panel has no screens for it. Nothing of it runs while `serverapps.enabled` is off.
 
-- **At home without a domain each app gets a port of its own at the address of the panel**, 8100 to 8163. This replaces "there is no way by address and port" of 417. Its reason, one jar of cookies for all apps of 383, is met by the door: it gives each cookie of an app a tag that only the server can make, and passes back to an app only its own. What scripts of the page set themselves stays shared between apps, which is why names are still better and win wherever there are any.
-- **Only in the home network.** A visitor from the internet over http gets nothing there, and the panel says so.
+- **At home without a domain each app gets a port of its own at the address of the panel**, 8100 to 8163. This replaces "there is no way by address and port" of 417. Its reason, one jar of cookies for all apps of 383, is met by the door: it gives each cookie of an app a tag that only the server can make, and passes back to an app only its own. A small script at the head of each page does the same for what scripts set. A name an app once set as hidden from scripts counts only with a tag no script ever sees, so a planted session is dropped even when it stands alone. What scripts may read stays readable for a hostile neighbour, which is why names are still better and win wherever there are any.
+- **Only in the home network.** A visitor from the internet over http gets nothing there, nor does a request that names a proxy, and the panel says so. On a machine whose panel has a public address the ports stay shut for everybody, also over a VPN: such a visitor writes any host name he likes, and an app without our sign-in would be his.
 - **The key of the tags is the server's alone.** An export has none, and on another server a restore drops it.
-- **A port is given once**, at the first installation, and goes when the row of the app does. Otherwise a bookmark would open another app. The machine publishes the whole range or none of it, and says which in a file; a taken number never keeps the server from starting.
+- **A port is given once**, at the first installation, and goes when the row of the app does. Otherwise a bookmark would open another app. The machine publishes the whole range or none of it, and says which in a file; a taken number, or a port of Popcan itself inside the range, never keeps the server from starting. A script at boot makes the server when another program was faster at one of the ports.
 - **Checked is worked out from the bytes of a file**, never read from it: a line that says "checked" could be copied by anybody. The apps are embedded in the server, so nothing is fetched and no key signs them.
 - **An app's own address is a part of a text in the plan, not its value.** The plan and its hash stay the same when the address changes; the runtime writes the value, and only containers of a plan that holds one are made anew.
 - **New fields of the plan are absent when they say nothing.** So a flag says the unusual: `unforwarded`, although the file says `forwarded: false`. A plan stored before keeps its bytes and its hash.
@@ -4890,4 +4890,10 @@ These details were decided by the agent and may be revisited. This is the shape 
 - **An engine that runs nothing is said once for the machine**, not as trouble of every app.
 - **The job that tests the checked apps only reports** which newer versions passed. It opens no pull request and signs in nowhere. Rejected: a robot account.
 - The protocol between machines is 7. There is no way for an older helper.
-- **Not verified**: anything beyond the types, their checks and the tables.
+- **An app that refuses the name it is asked by is asked as `localhost`**, and that answer is kept. For an app that lets people in by itself only 400 and 421 lead there: a 401 or 403 is its own lock, and some apps trust `localhost`.
+- **An app with a page is as well as the service of that page.** A service beside it that ends three times is left off alone. Before, it took the app with it.
+- **A running installation counts with the room it found**, and a change with the larger of its two plans, because it may have to go back.
+- **The engine ends what an earlier one left before it starts, and gets a cgroup of its own after each off.** The kernel refuses new processes of a container in a group that was killed once. While an app runs, nothing is ended.
+- **A file with a character nobody sees is not kept**, except in the block of a catalogue, where it is left out. An override is taken as it was written, so the owner can keep an address we would replace. A variable with `INTERNAL` in its name is never taken for the app's own address.
+- **The notice that the backup key is missing skips the daily digest**, is there once and goes with its cause.
+- **Not verified**: a real browser, the range on a real Mac, on arm64 and from a second device, a real limit of a registry, a sign-in to the foreign apps whose address is filled in.
