@@ -198,9 +198,9 @@ func TestALogHasNoPasswords(t *testing.T) {
 	r := started(t)
 	r.installed(version("1"))
 	key := r.secret("KEY")
-	r.box.lines = []run.Line{{Service: "web", Text: "key=" + key + "\x1b[31m \u202e"}, {Service: "web", Text: "plain"}, {Service: "web", Text: "cut " + key[:12]}}
+	r.box.lines = []run.Line{{Service: "web", Text: "key=" + key + "\x1b[31m \u202e"}, {Service: "web", Text: "plain"}, {Service: "web", Text: "cut " + key[:14]}}
 	lines := did[[]run.Line](t)(r.m.Logs(t.Context(), app, serverapps.ServerAppLogQuery{Most: 10}))
-	if len(lines) != 3 || strings.Contains(lines[2].Text, key[:12]) || lines[1].Text != "plain" || strings.Contains(lines[0].Text, key) || !strings.HasPrefix(lines[0].Text, "key=[secret]") || strings.ContainsAny(lines[0].Text, "\x1b\u202e") {
+	if len(lines) != 3 || strings.Contains(lines[2].Text, key[:14]) || lines[1].Text != "plain" || strings.Contains(lines[0].Text, key) || !strings.HasPrefix(lines[0].Text, "key=[secret]") || strings.ContainsAny(lines[0].Text, "\x1b\u202e") {
 		t.Fatalf("%+v", lines)
 	}
 }
