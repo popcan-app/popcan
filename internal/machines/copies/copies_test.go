@@ -231,6 +231,24 @@ func TestAnUploadThatIsCutLeavesNothing(t *testing.T) {
 	}
 }
 
+func TestAnUploadAfterTheEndBeginsNoFile(t *testing.T) {
+	t.Parallel()
+	e, dir := newDoor(t), folder(t)
+	var run *copies.Run
+	e.Door = copies.NewDoor(func(string) (int64, error) { run.Close(); return much, nil }, slog.New(slog.DiscardHandler))
+	e.at.Config.Handler = e.Door
+	run, err := e.Open(loopback, dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := e.ask(t, "POST", "/"+run.ID()+"/data/"+hashed("late"), "late"); code != http.StatusForbidden {
+		t.Error(code)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "unready")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("something was written after the end:", err)
+	}
+}
+
 // slow is an upload whose first byte has arrived and whose rest waits for more.
 func (e *entrance) slow(t *testing.T, run *copies.Run, name string, size int64) (more *io.PipeWriter, ended <-chan int) {
 	t.Helper()

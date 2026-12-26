@@ -379,11 +379,10 @@ func (r *Run) add(w http.ResponseWriter, q *http.Request, kind, name string) int
 		return r.noRoom()
 	}
 	defer done()
-	folder := filepath.Join(r.folder, unready)
-	if err := os.MkdirAll(folder, 0o700); err != nil {
-		return r.failed(err)
+	f, err := r.begin()
+	if errors.Is(err, errOver) {
+		return http.StatusForbidden
 	}
-	f, err := os.CreateTemp(folder, "")
 	if err != nil {
 		return r.failed(err)
 	}
@@ -405,6 +404,20 @@ func (r *Run) add(w http.ResponseWriter, q *http.Request, kind, name string) int
 		return http.StatusBadRequest
 	}
 	return r.keep(f.Name(), kind, name, n)
+}
+
+// begin makes the file an upload goes to, never after Close took them all away.
+func (r *Run) begin() (*os.File, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.over {
+		return nil, errOver
+	}
+	folder := filepath.Join(r.folder, unready)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return nil, err
+	}
+	return os.CreateTemp(folder, "")
 }
 
 func (r *Run) keep(from, kind, name string, size int64) int {
