@@ -1,0 +1,8 @@
+{
+  "purpose": "recipes",
+  "text": "Collects your recipes, plans the week and writes the shopping list.",
+  "download": 393216000,
+  "disk": 2147483648,
+  "processors": ["amd64"],
+  "earlier": []
+}

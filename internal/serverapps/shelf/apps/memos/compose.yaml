@@ -1,0 +1,22 @@
+name: memos
+services:
+  memos:
+    image: ghcr.io/usememos/memos:26.11.2@sha256:3c7bd779510403350465ecabb7e6fbc0887206f9d55b8decf51a205613fa5616
+    restart: unless-stopped
+    environment:
+      MEMOS_INSTANCE_URL: $PopcanAddress
+    volumes:
+      - ./data:/var/opt/memos
+x-popcan:
+  version: 1
+  web:
+    service: memos
+    port: 5230
+  first: signup
+  copies:
+    databases:
+      - service: memos
+        kind: sqlite
+x-casaos:
+  title:
+    en_us: Memos

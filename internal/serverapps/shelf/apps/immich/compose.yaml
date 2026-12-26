@@ -1,0 +1,55 @@
+name: immich
+services:
+  server:
+    image: ghcr.io/immich-app/immich-server:v4.0.0@sha256:88829492f94adbfd74200408039fb0be870ebeff1c374976a55a8bfdc7f90ed0
+    restart: unless-stopped
+    environment:
+      DB_HOSTNAME: database
+      DB_USERNAME: immich
+      DB_DATABASE_NAME: immich
+      DB_PASSWORD: $DB_PASSWORD
+      REDIS_HOSTNAME: redis
+      IMMICH_MACHINE_LEARNING_URL: http://recognition:3003
+      TZ: $TZ
+    volumes:
+      - ./photos:/data
+    depends_on:
+      - redis
+      - database
+  recognition:
+    image: ghcr.io/immich-app/immich-machine-learning:v4.0.0@sha256:bf48002b2d1a0e0a63fd4c9d9f43e554fc92c3f488bcf11952f3efe33fb5ca87
+    restart: unless-stopped
+    volumes:
+      - ./models:/cache
+  redis:
+    image: docker.io/valkey/valkey:9.2.1-alpine@sha256:89a978dab433c98ba6dfcd06cb94a8adb57ccc465306d35e4e03bd3ce5083b66
+    restart: unless-stopped
+  database:
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:a1c18549fff597b92a7b7dbe25aac3f0a284195b2ca49d89a5fb15a1a226e0c3
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: immich
+      POSTGRES_DB: immich
+      POSTGRES_PASSWORD: $DB_PASSWORD
+      POSTGRES_INITDB_ARGS: --data-checksums
+    volumes:
+      - ./database:/var/lib/postgresql
+    shm_size: 128mb
+x-popcan:
+  version: 1
+  web:
+    service: server
+    port: 2283
+  first: signup
+  secrets:
+    DB_PASSWORD:
+      make: password
+  copies:
+    databases:
+      - service: database
+        kind: postgres
+    folders:
+      models: skip
+x-casaos:
+  title:
+    en_us: Immich

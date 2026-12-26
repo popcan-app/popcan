@@ -1,0 +1,8 @@
+{
+  "purpose": "audiobooks",
+  "text": "Plays your audiobooks and podcasts, and remembers where you stopped.",
+  "download": 152043520,
+  "disk": 1073741824,
+  "processors": ["amd64"],
+  "earlier": []
+}

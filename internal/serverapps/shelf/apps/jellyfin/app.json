@@ -1,0 +1,8 @@
+{
+  "purpose": "films",
+  "text": "Plays your films and series on every screen you have.",
+  "download": 750780416,
+  "disk": 5368709120,
+  "processors": ["amd64"],
+  "earlier": []
+}

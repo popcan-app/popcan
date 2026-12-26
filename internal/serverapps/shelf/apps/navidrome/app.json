@@ -1,0 +1,8 @@
+{
+  "purpose": "music",
+  "text": "Plays your own music in the browser and in many music apps.",
+  "download": 95420416,
+  "disk": 1073741824,
+  "processors": ["amd64"],
+  "earlier": []
+}

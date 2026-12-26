@@ -1,0 +1,8 @@
+{
+  "purpose": "passwords",
+  "text": "Keeps your passwords for the Bitwarden apps and browser extensions.",
+  "download": 101711872,
+  "disk": 1073741824,
+  "processors": ["amd64"],
+  "earlier": []
+}

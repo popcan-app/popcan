@@ -1,0 +1,26 @@
+name: jellyfin
+services:
+  jellyfin:
+    image: ghcr.io/jellyfin/jellyfin:12.3@sha256:2038fe038ab3876a80f6e7b7e0aef6607b032c7dc0c9b3ad3296d0b2eba3bbb5
+    restart: unless-stopped
+    environment:
+      JELLYFIN_PublishedServerUrl: $PopcanAddress
+    volumes:
+      - ./config:/config
+      - ./cache:/cache
+      - /DATA/Media:/media
+x-popcan:
+  version: 1
+  web:
+    service: jellyfin
+    port: 8096
+  first: signup
+  copies:
+    databases:
+      - service: jellyfin
+        kind: sqlite
+    folders:
+      cache: skip
+x-casaos:
+  title:
+    en_us: Jellyfin
