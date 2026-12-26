@@ -9,7 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/coder/websocket"
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
@@ -103,6 +105,18 @@ func TestTheMachinesThroughTheDoor(t *testing.T) {
 	// It is the handler of the tunnel that answers, without a session, and not the panel's page.
 	if w := do(http.MethodGet, "panel.example.com", wire.LinkPath, ""); w.Code == http.StatusOK || w.Code == http.StatusUnauthorized || strings.Contains(w.Body.String(), "<html") {
 		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	srv := httptest.NewServer(a.Handler())
+	defer srv.Close()
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		c, _, err := websocket.Dial(ctx, srv.URL+wire.LinkPath, nil)
+		if err == nil {
+			_ = c.CloseNow()
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal(err)
+		}
 	}
 	if w := do(http.MethodGet, "panel.example.com", "/api/v1/machines", owner); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"main":true`) {
 		t.Error(w.Code, w.Body)
