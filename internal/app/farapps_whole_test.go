@@ -62,13 +62,11 @@ func (f *farCopies) Save(ctx context.Context, app string, _ int64, v run.Vault, 
 	if err := os.WriteFile(f.file(), []byte(f.Text(app)), 0o600); err != nil {
 		return run.Saved{}, err
 	}
-	defer func() { println("saved", time.Now().String()) }()
 	s, err := f.eng.Backup(ctx, f.area(v), engine.Source{Volume: f.disk.DataVolume("notes"), At: v.At}, v.Tags, func(engine.Progress) {})
 	return run.Saved{Snapshot: s.ID, Files: s.Files, Size: s.Size, Unread: s.Unread}, err
 }
 
 func (f *farCopies) Bring(ctx context.Context, app string, placement int64, job string, v run.Vault, said func(devices.Fetched)) error {
-	defer func() { println("brought", time.Now().String()) }()
 	if err := errors.Join(os.Remove(f.file()), f.eng.Restore(ctx, f.area(v), v.Snapshot, "", engine.Target{Volume: f.disk.DataVolume("notes")}, func(engine.Progress) {})); err != nil {
 		return err
 	}
