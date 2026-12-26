@@ -3,6 +3,7 @@ package serverapps_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
@@ -66,5 +67,31 @@ func TestAnAppNobodyDecidedAboutIsLeftAlone(t *testing.T) {
 	r.m.CleanUp(ctx)
 	if ways := did[[]db.WaysBack](t)(r.st.Q.WaysBackOf(ctx, "app:"+app)); len(ways) != 1 {
 		t.Error("an old side that may be the app was deleted")
+	}
+}
+
+func TestTheAppThatIsTakenIsTheOnlyOneThatRuns(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	r, far, _ := moving(t)
+	r.advance(time.Minute)
+	p, err := r.box.Plan(ctx, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]string{}
+	for _, x := range p.Secrets {
+		values[x.Ref] = "value"
+	}
+	if err := errors.Join(far.Fake.Pull(ctx, []spec.Image{p.Services[0].Image}, nil), far.Fake.Prepare(ctx, run.Slot{Plan: p, Placement: 7, Secrets: values}), far.Fake.Start(ctx, app, 7, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.m.Adopt(ctx, serverapps.Adopted{App: app, Machine: attic, Placement: 7, Runs: true, Plan: &p, Off: true}); err != nil {
+		t.Fatal(err)
+	}
+	r.until("the app to be seen", func() bool { r.m.Look(ctx); return r.row().State == string(serverapps.Running) })
+	r.settled(attic)
+	if !r.box.Data(app) {
+		t.Error("the data of the other one is gone")
 	}
 }

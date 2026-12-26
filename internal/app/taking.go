@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -24,6 +25,8 @@ const (
 // takesOver gives the service what it needs to take over the machines of a lost server, and to end when it was replaced.
 func (a *App) takesOver(o *service.Options) {
 	o.HTTP = helperHTTP()
+	// A stranger may have the old address by now.
+	o.HTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	o.Settled = func() {
 		if a.Fleet != nil {
 			a.Fleet.Arrived()
@@ -35,7 +38,7 @@ func (a *App) takesOver(o *service.Options) {
 		if m == nil {
 			return machines.ErrNotBuilt
 		}
-		return serverapps.AdoptedError(m.Adopt(ctx, serverapps.Adopted{App: x.App, Machine: x.Machine, Placement: x.Placement, Runs: x.Runs, Plan: x.Plan}))
+		return serverapps.AdoptedError(m.Adopt(ctx, serverapps.Adopted{App: x.App, Machine: x.Machine, Placement: x.Placement, Runs: x.Runs, Plan: x.Plan, Off: x.Off}))
 	}
 	o.Missing = a.bringMissing
 	o.Replaced = a.replaced

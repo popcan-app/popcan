@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -369,6 +370,79 @@ func TestComparing(t *testing.T) {
 	}
 }
 
+func TestAMachineThatComesLateDoesNotHaveWhatWasTakenElsewhere(t *testing.T) {
+	t.Parallel()
+	b := &taking{
+		Phone: thing{ID: "phone", Machine: "m_a", Placement: 3, Is: "d1"}, Apps: []thing{{ID: "a", Machine: "m_a", Placement: 2, Is: "p1"}},
+		Compared: map[string][]finding{"m_b": {{Kind: kindPhone, ID: "phone", Fate: fateElsewhere, Answer: answerTake}, {Kind: kindApp, ID: "a", Fate: fateElsewhere, Answer: answerTake}}},
+	}
+	late := wire.Held{
+		Phones: []wire.HeldPhone{{ID: "phone", Data: "d1", Placement: 3, State: devices.Running}},
+		Apps:   []wire.HeldApp{{App: "a", Plan: "p1", Placement: 2, State: run.Healthy}},
+	}
+	list := b.compare("m_a", late, "phone")
+	if len(list) != 2 || !list[0].open() || !list[1].open() || list[0].Fate != fateElsewhere || list[1].Fate != fateElsewhere {
+		t.Errorf("two would run and nobody is asked: %+v", list)
+	}
+}
+
+func TestThePhoneThatIsTakenIsTheOnlyOneThatRuns(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	dir := p.backup()
+	if _, err := p.PlacePhone(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	p.make()
+	if err := p.placed.Start(ctx, fleet.PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	_ = m.end()
+	clock.Advance(2 * time.Second)
+	q := begin(t, n, otherAt, dir, clock)
+	if _, err := q.here.Create(ctx, devices.Spec{ID: fleet.PhoneID, Name: "Phone", Kind: devices.Phone, SidecarToken: token}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.here.Start(ctx, fleet.PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.TakeOver(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	m.goesTo(q)
+	until(t, "the phone is found", func() bool { return q.taken().State == "taken" })
+	if _, err := q.AnswerFinding(ctx, m.id, kindPhone, fleet.PhoneID, true); err != nil {
+		t.Fatal(err)
+	}
+	here, err := q.here.Get(ctx, fleet.PhoneID)
+	there, err2 := m.phone.Get(ctx, fleet.PhoneID)
+	if err != nil || err2 != nil || here.State != devices.Stopped || there.State != devices.Running {
+		t.Errorf("here %+v, there %+v: %v %v", here, there, err, err2)
+	}
+}
+
+func TestAMachineCannotUseUpTheNumbers(t *testing.T) {
+	t.Parallel()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	_ = m.end()
+	q := begin(t, n, otherAt, p.backup(), clock)
+	if _, err := q.TakeOver(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	f := q.farFor(m.id)
+	f.mu.Lock()
+	f.said.Facts.Held = &wire.Held{Phones: []wire.HeldPhone{}, Apps: []wire.HeldApp{{App: "a", Placement: math.MaxInt64}}}
+	f.mu.Unlock()
+	if q.admit(t.Context(), f) || q.termFor(m.id) != (wire.Term{}) {
+		t.Error("the next placement would be no number")
+	}
+}
+
 func (p *popcan) hears(n wire.Newer) (int, wire.HeardNewer) {
 	p.t.Helper()
 	b, err := json.Marshal(n)
@@ -538,6 +612,9 @@ func TestAMachineThatFollowsAThirdServerMakesThisOneAskAgain(t *testing.T) {
 	q.believe(ctx, q.farFor(m.id), q.me().key.Prove(q.me().term.Number+5, q.me().id))
 	if r, err := role.Read(q.o.Dir); err != nil || r.State != role.Replaced || !q.newer.Load() {
 		t.Errorf("one that obeyed names a newer server: %+v %v", r, err)
+	}
+	if q.termFor(m.id) != (wire.Term{}) {
+		t.Error("a server that was replaced still orders until it ends")
 	}
 }
 

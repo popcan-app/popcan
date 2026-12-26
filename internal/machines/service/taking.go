@@ -43,6 +43,8 @@ const (
 	tellLostWait  = 20 * time.Second
 
 	maxNewer = 4 << 10
+	// mostPlacement leaves room for the next ones: a machine could name the last number there is.
+	mostPlacement = 1 << 62
 )
 
 // Adoption is what a machine has of an app, for the rows of server apps.
@@ -53,6 +55,8 @@ type Adoption struct {
 	Runs      bool
 	// Plan is nil when the rows keep theirs.
 	Plan *spec.Plan
+	// Off says that the app is turned off first where the rows have it.
+	Off bool
 }
 
 // taking is what this server, made from a backup, knows of the lost one. It lies beside the term, in no backup.
@@ -110,6 +114,8 @@ func (t *taking) compare(machine string, held wire.Held, phone string) []finding
 		switch side, kept := was.Sides[machine]; {
 		case was.Is == "":
 			f.Fate = fateUnknown
+		case t.takenElsewhere(machine, kind, id):
+			f.Fate = fateElsewhere
 		case was.Machine == machine && was.Placement == placement && was.Is == is:
 			f.Fate = fateKnown
 		case was.Machine == machine:
@@ -135,6 +141,16 @@ func (t *taking) compare(machine string, held wire.Held, phone string) []finding
 		add(kindApp, a.App, a.Plan, a.Placement, a.State == run.Healthy || a.State == run.Starting || a.State == run.Failing, was)
 	}
 	return out
+}
+
+// takenElsewhere says that the owner took this thing on another machine before this one came.
+func (t *taking) takenElsewhere(machine, kind, id string) bool {
+	for m, list := range t.Compared {
+		if m != machine && slices.ContainsFunc(list, func(f finding) bool { return f.Kind == kind && f.ID == id && f.Answer == answerTake }) {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *taking) things() []thing {
@@ -337,6 +353,10 @@ func (s *Service) mayOrder() error {
 func (s *Service) termFor(id string) wire.Term {
 	s.mu.Lock()
 	t, f := s.taking, s.far[id]
+	if s.newer.Load() {
+		s.mu.Unlock()
+		return wire.Term{}
+	}
 	term := s.self.term
 	waits := t != nil && t.Since != 0 && slices.Contains(t.Machines, id) && t.Compared[id] == nil
 	s.mu.Unlock()
@@ -646,6 +666,11 @@ func (s *Service) admit(ctx context.Context, f *far) bool {
 	if held == nil {
 		return false
 	}
+	if slices.ContainsFunc(held.Phones, func(p wire.HeldPhone) bool { return p.Placement > mostPlacement }) ||
+		slices.ContainsFunc(held.Apps, func(a wire.HeldApp) bool { return a.Placement > mostPlacement }) {
+		s.o.Log.Warn("a machine names a placement that cannot be, so it is not taken over", "machine", f.id)
+		return false
+	}
 	list := t.compare(f.id, *held, s.o.Phone)
 	if err := s.keepKnown(ctx, list); err != nil {
 		s.o.Log.Warn("what a machine has is compared later", "machine", f.id, "error", err)
@@ -692,12 +717,12 @@ func (s *Service) keepKnown(ctx context.Context, list []finding) error {
 }
 
 func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, take bool) (machines.MainTaking, error) {
+	s.answers.Lock()
+	defer s.answers.Unlock()
 	t, asks := s.took()
 	if t == nil || asks || t.Left {
 		return machines.MainTaking{}, machines.ErrTaking
 	}
-	s.answers.Lock()
-	defer s.answers.Unlock()
 	answer := answerLeave
 	if take {
 		answer = answerTake
@@ -726,8 +751,15 @@ func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, t
 		// The one that is taken is the only one from now on.
 		for m, list := range t.Compared {
 			for i := range list {
-				if x := &list[i]; take && m != machine && x.Kind == kind && x.ID == id && x.Answer == answerTake {
+				x := &list[i]
+				if !take || m == machine || x.Kind != kind || x.ID != id {
+					continue
+				}
+				if x.counts() {
 					x.Answer = answerLeave
+				}
+				if x.Fate != fateUnknown {
+					x.Fate = fateElsewhere
 				}
 			}
 		}
@@ -847,6 +879,12 @@ func (s *Service) forgetSide(ctx context.Context, q *db.Queries, name, machine s
 	return err
 }
 
+// mustLeave says that what the rows have on a machine is turned off before the same thing is taken on another one. A
+// machine that did not come yet shows it as a finding when it does.
+func (s *Service) mustLeave(ctx context.Context, t *taking, from, to string) bool {
+	return from != to && (from == "" || !s.gone(ctx, from) && (t.Compared[from] != nil || !slices.Contains(t.Machines, from)))
+}
+
 func (s *Service) answerPhone(ctx context.Context, t *taking, machine string, f finding, take bool) error {
 	// On its own machine the old one is gone, so what is there is the phone, on or off.
 	here := take || f.Fate == fateNewer
@@ -855,6 +893,11 @@ func (s *Service) answerPhone(ctx context.Context, t *taking, machine string, f 
 	}
 	if !take {
 		if err := s.offAt(ctx, machine, f.Placement); err != nil {
+			return err
+		}
+	}
+	if was := s.where(); take && s.mustLeave(ctx, t, was.Machine, machine) {
+		if err := s.offAt(ctx, was.Machine, was.Placement); err != nil && !errors.Is(err, wire.ErrPlacement) {
 			return err
 		}
 	}
@@ -932,6 +975,11 @@ func (s *Service) answerApp(ctx context.Context, t *taking, machine string, f fi
 				return machines.ErrState
 			}
 			a.Plan = &p
+			row, err := s.o.Store.Q.ServerAppGet(ctx, f.ID)
+			if ignoreNone(err) != nil {
+				return err
+			}
+			a.Off = err == nil && s.mustLeave(ctx, t, row.Machine, machine)
 		}
 		if err := s.o.Adopt(ctx, a); err != nil {
 			return err

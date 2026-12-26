@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -17,13 +19,21 @@ type Adopted struct {
 	Runs      bool
 	// Plan is what it runs there, nil when the plan of the rows stays.
 	Plan *spec.Plan
+	// Off turns the app off first where the rows have it.
+	Off bool
 }
 
-// Adopt is the owner's yes to an app that a machine has otherwise than the rows say, after a restore. It orders nothing.
+// Adopt is the owner's yes to an app that a machine has otherwise than the rows say, after a restore. It orders nothing but
+// the end of the one that runs elsewhere, when Off says so.
 // A plan has no value of a secret: one that Stash lacks is asked for at the next change.
 func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 	if !spec.ValidApp(a.App) || a.Placement <= 0 || a.Plan != nil && (a.Plan.App != a.App || spec.Check(*a.Plan) != nil) {
 		return ErrInvalid
+	}
+	if a.Off {
+		if err := m.offBefore(ctx, a); err != nil {
+			return err
+		}
 	}
 	now := m.o.Now().Unix()
 	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
@@ -68,6 +78,24 @@ func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 	return nil
 }
 
+func (m *Manager) offBefore(ctx context.Context, a Adopted) error {
+	if last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+a.App)); err != nil || last != nil && last.Status == string(JobRunning) {
+		return firstOf(err, ErrBusy)
+	}
+	row, err := some(m.o.Store.Q.ServerAppGet(ctx, a.App))
+	if err != nil || row == nil || row.Machine == a.Machine || row.Placement == 0 || row.Wanted == 0 && State(row.State) == Stopped {
+		return err
+	}
+	rt, err := m.o.Runtimes.Apps(ctx, row.Machine)
+	if err == nil {
+		err = rt.Stop(ctx, a.App, row.Placement)
+	}
+	if errors.Is(err, run.ErrNotFound) || errors.Is(err, run.ErrPlacement) || errors.Is(err, ErrLost) {
+		return nil
+	}
+	return err
+}
+
 func adoptPlan(ctx context.Context, q *db.Queries, p spec.Plan, now int64) error {
 	hash, err := spec.Hash(p)
 	if err != nil {
@@ -107,6 +135,8 @@ func AdoptedError(err error) error {
 		return machines.ErrState
 	case errors.Is(err, ErrNotFound):
 		return machines.ErrNotFound
+	case errors.Is(err, ErrUnavailable), errors.Is(err, run.ErrUnavailable):
+		return wire.ErrAway
 	}
 	return err
 }
