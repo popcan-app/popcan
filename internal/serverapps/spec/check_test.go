@@ -74,3 +74,15 @@ func TestAPlanAMachineMayRun(t *testing.T) {
 		}
 	}
 }
+
+func TestNamesThatFoldersOfTheEngineHave(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"containers", "docker"} {
+		if ValidApp(name) {
+			t.Error(name)
+		}
+	}
+	if !ValidApp("containers2") {
+		t.Error("a name like them is refused")
+	}
+}

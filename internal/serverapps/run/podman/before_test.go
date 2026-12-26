@@ -1,0 +1,68 @@
+package podman
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+)
+
+func TestTheAppsOfAnEarlierBondAreOffAndHoldNobodyBack(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	r := offline(t, dir)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(r.Belong("one"))
+	must(r.put("notes", func(x *record) { *x = record{Placement: 900, Next: "h", Runs: "h", Wanted: true, Until: time.Now()} }))
+	must(r.put("gone", func(x *record) { *x = record{Placement: 900, Removed: true, Empty: true} }))
+	must(r.put("left", func(x *record) { *x = record{Placement: 900, Removed: true} }))
+	must(r.Belong("one"))
+	if x := r.record("notes"); x.Before || !x.Wanted {
+		t.Fatalf("the same bond changed it: %+v", x)
+	}
+	must(r.Belong("two"))
+	for range 2 {
+		if x := r.record("notes"); !x.Before || x.Wanted || !x.Until.IsZero() {
+			t.Fatalf("%+v", x)
+		}
+		if x := r.record("left"); !x.Before {
+			t.Fatalf("its data is still there: %+v", x)
+		}
+		if _, ok := r.records()["gone"]; ok {
+			t.Fatal("an app that is gone with its data holds a number")
+		}
+		if _, err := r.find("notes", 900); !errors.Is(err, run.ErrNotFound) {
+			t.Fatal(err)
+		}
+		r = offline(t, dir)
+	}
+}
+
+func TestAListThatCannotBeReadIsKeptAndANewOneBegins(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	at := filepath.Join(dir, "apps.json")
+	if err := os.WriteFile(at, []byte(`{"apps": {"notes"`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		r := offline(t, dir)
+		if !r.Known() || !r.kept.Broken || r.kept.Salt == "" || len(r.records()) != 0 {
+			t.Fatalf("%+v", r.kept)
+		}
+		if err := r.Belong("one"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, err := os.ReadFile(at + ".broken"); err != nil || string(b) != `{"apps": {"notes"` {
+		t.Fatalf("%q %v", b, err)
+	}
+}

@@ -144,6 +144,7 @@ type machine struct {
 	t           *testing.T
 	dir, wishes string
 	phone       *fake.Provider
+	apps        helper.Apps
 	open        helper.Open
 	facts       atomic.Pointer[wire.Facts]
 	id          string
@@ -175,7 +176,7 @@ func (m *machine) run() {
 	ctx, stop := context.WithCancel(m.t.Context())
 	m.stop, m.over = stop, make(chan error, 1)
 	go func() {
-		m.over <- helper.Run(ctx, helper.Options{Dir: m.dir, Wishes: m.wishes, Phone: devices.Fill(m.phone), Open: m.open, Facts: m.read})
+		m.over <- helper.Run(ctx, helper.Options{Dir: m.dir, Wishes: m.wishes, Phone: devices.Fill(m.phone), Apps: m.apps, Open: m.open, Facts: m.read})
 	}()
 	m.t.Cleanup(func() { _ = m.end() })
 }

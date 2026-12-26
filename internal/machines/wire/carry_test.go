@@ -27,6 +27,10 @@ func TestTheOrdersOfAMoveOfThePhone(t *testing.T) {
 		"a stop on trial":         {PhoneStop, Phone{ID: "phone", Trial: time.Minute}, false},
 		"a trial without an end":  {PhoneStart, Phone{ID: "phone", Trial: run.MaxTrial + 1}, false},
 		"a trial that goes back":  {PhoneStart, Phone{ID: "phone", Trial: -1}, false},
+		"the second folder":       {PhoneCarryEnd, Phone{ID: "phone", Carry: &Carry{Job: side.Job, Side: devices.Take, Part: 1, Deep: []string{"."}, Drop: []string{"Media/films"}}}, true},
+		"a folder too many":       {PhoneCarry, Phone{ID: "phone", Carry: &Carry{Job: side.Job, Side: devices.Take, Part: maxDeep}}, false},
+		"all shared ones to drop": {PhoneCarryEnd, Phone{ID: "phone", Carry: &Carry{Job: side.Job, Side: devices.Take, Drop: []string{"."}}}, false},
+		"one outside to drop":     {PhoneCarryEnd, Phone{ID: "phone", Carry: &Carry{Job: side.Job, Side: devices.Take, Drop: []string{"../notes"}}}, false},
 		"a job that is a path":    {PhoneCarry, Phone{ID: "phone", Carry: &Carry{Job: "../x", Side: devices.Give}}, false},
 		"a confirmation of a job": {PhoneConfirm, Phone{ID: "phone", Carry: &side}, false},
 	} {
