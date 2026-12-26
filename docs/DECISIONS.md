@@ -4599,3 +4599,15 @@ The owner asked for these; the details are the agent's.
 - **The phone of the old server comes as soon as its Android is here.** A missing image is no failure and does not rest. Without room or without the engine the order stays, the owner hears of it once, and it ends when the owner went on with a new phone.
 - **A phone whose data is not whole says so**: a message once, 409 for a start and for a backup.
 - **A removal waits for the copies that read here, but holds new ones back for 10 minutes at most**, so that a place that hangs does not keep the others from theirs.
+
+## 399. gVisor's TCP is carried with one patch, and the line between servers fits 1280 bytes (2026-12-26, amends 372, 379)
+
+The copy was decided by the maintainer, the rest by the agent and may be revisited. The copy also serves the VPN exits, the rest counts only for `machines.enabled`.
+
+- **Why a copy.** When everything under way is lost at once, for which a cut of 40 ms is enough, gVisor's loss detection (RACK) begins a recovery of its own while the sender still recovers from its timeout. Two packets leave for each timeout then, and 16 MB took minutes. The patch is two conditions. Rejected: RACK off, which halves the speed on a line that changes the order of packets.
+- **Only the package `transport/tcp`, in `internal/wgnet/tcp`.** Everything else comes from the module, so updates and `govulncheck` see it as before. Rejected: a `replace` to a folder, which SEC-5 forbids and which hides the whole module from `govulncheck`; a fork in a repository of its own, one more thing to keep up to date for two conditions.
+- **`make gen` writes the copy** from the version in `go.mod` and the patch beside it, so `make check` fails when an update of gVisor leaves the copy behind.
+- **A test runs the same loss through gVisor's own package** and fails once that stands it. Then the copy goes.
+- **Packets in the tunnel have 1200 bytes instead of 1280.** With all headers that is 1280 over IPv6, which every line carries. It costs about 6 % more packets.
+- **A way counts as working only when a packet of the full size came back over it.** Handshakes and hellos are small and pass where a transfer never moves. The question is an echo that the other end's stack answers by itself, so no message was added. The main machine asks too, and a machine whose line loses large packets counts as away.
+- **UDP that loses large packets is left for the WebSocket** and asked again once an hour. A try cannot be seen before the change, so connections may wait up to 4 s for it.
