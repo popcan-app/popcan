@@ -7,6 +7,7 @@ import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { clock } from "../lib/format"
 import { navigate } from "../lib/router"
+import { MY_APPS } from "../pages/member/paths"
 import { dismissed, passkeysAvailable } from "../lib/webauthn"
 import {
   Actions,
@@ -163,10 +164,19 @@ export interface SignInProps {
   /** Something typed in the panel waits in this tab */
   kept?: boolean
   start?: "code"
+  /** People the owner invited come in here too */
+  members?: boolean
   onDone: () => void
 }
 
-export function SignIn({ passkeys, ended = false, kept = false, start, onDone }: SignInProps): ReactNode {
+export function SignIn({
+  passkeys,
+  ended = false,
+  kept = false,
+  start,
+  members = false,
+  onDone,
+}: SignInProps): ReactNode {
   const canPasskey = passkeys > 0 && passkeysAvailable()
   const insecure = passkeys > 0 && typeof window !== "undefined" && !window.isSecureContext
   const home: Step = canPasskey ? "passkey" : "password"
@@ -264,6 +274,12 @@ export function SignIn({ passkeys, ended = false, kept = false, start, onDone }:
     </Side>
   )
 
+  const invited = members ? (
+    <Side variant="quiet" onClick={() => navigate(MY_APPS)}>
+      {t("auth.signIn.invited")}
+    </Side>
+  ) : null
+
   switch (step) {
     case "passkey":
       return (
@@ -281,6 +297,7 @@ export function SignIn({ passkeys, ended = false, kept = false, start, onDone }:
               {t("auth.signIn.passkey")}
             </Big>
             <Side onClick={() => to("password")}>{t("auth.signIn.usePassword")}</Side>
+            {invited}
           </Actions>
         </Entry>
       )
@@ -331,6 +348,7 @@ export function SignIn({ passkeys, ended = false, kept = false, start, onDone }:
               <Side variant="quiet" onClick={() => to("code")}>
                 {t("auth.signIn.forgot")}
               </Side>
+              {invited}
             </Actions>
           </Form>
         </Entry>

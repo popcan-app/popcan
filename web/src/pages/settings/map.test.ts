@@ -3,6 +3,8 @@ import { t } from "../../i18n"
 import { parentOf, placeOf, SETTINGS_GROUPS, SETTINGS_PAGE_IDS, settingsPageOf } from "./map"
 import { findSettings, SEARCH_ROWS } from "./search"
 
+const pagesOfPeople = (apps: boolean) =>
+  ["invited", "somebody", "people"].flatMap((q) => findSettings(q, apps ? ["apps"] : [])).map((f) => f.page)
 const labels = (query: string) => findSettings(query).map((f) => f.label)
 
 test("every page stands in the map or inside a page of the map", () => {
@@ -28,7 +30,7 @@ test("the search finds pages and rows by their name and by other words, the name
 
 test("the pages of servers are found only while several are turned on", () => {
   expect(labels("add a server")).toEqual([])
-  const found = findSettings("server", true).map((f) => f.page)
+  const found = findSettings("server", ["machines"]).map((f) => f.page)
   expect(found).toContain("servers")
   expect(found).toContain("servers/add")
   expect(found).not.toContain("servers/lost")
@@ -37,4 +39,11 @@ test("the pages of servers are found only while several are turned on", () => {
 test("no row stands twice on one page", () => {
   const rows = SEARCH_ROWS.map((r) => `${r.page} ${r.label}`)
   expect(new Set(rows).size).toBe(rows.length)
+})
+
+test("pages for invited people are found only while server apps are on, and pages of one thing never", () => {
+  expect(pagesOfPeople(false).filter((id) => id.startsWith("people"))).toEqual([])
+  expect(new Set(pagesOfPeople(true).filter((id) => id.startsWith("people")))).toEqual(
+    new Set(["people", "people/invite"]),
+  )
 })

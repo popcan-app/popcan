@@ -20,6 +20,8 @@ function Here() {
 const realFetch = globalThis.fetch
 const realMedia = window.matchMedia
 let app: Mounted | undefined
+let serverApps = "false"
+let asked: string[] = []
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
@@ -30,14 +32,18 @@ let several = false
 
 beforeEach(() => {
   several = false
+  serverApps = "false"
+  asked = []
   globalThis.fetch = ((input: RequestInfo | URL) => {
     const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost")
+    asked.push(url.pathname)
     return Promise.resolve(
       url.pathname === "/api/v1/settings"
         ? json([
             setting("server.origin", "https://lab.example.net"),
             setting("panel.language", "en"),
             setting("machines.enabled", String(several)),
+            setting("serverapps.enabled", serverApps),
           ])
         : json({ detail: "not here" }, 404),
     )
@@ -80,11 +86,25 @@ test("every address of the settings draws its page beside the map", async () => 
   several = true
   await open("/settings")
   expect(pageTitle()).toBe(label("general"))
-  for (const id of SETTINGS_PAGE_IDS) {
+  for (const id of SETTINGS_PAGE_IDS.filter((p) => placeOf(p).needs !== "apps")) {
     navigate(settingsPath(id))
     await until(() => pageTitle() === label(id), id)
   }
 }, 30_000)
+
+test("the pages for invited people come with server apps and are not there without them", async () => {
+  await open("/settings/people")
+  await until(() => button(label("general")), "the map")
+  await settle()
+  expect(button(label("people"))).toBeUndefined()
+  expect(asked.filter((path) => path.startsWith("/api/v1/people"))).toEqual([])
+  app?.unmount()
+  serverApps = "true"
+  await open("/settings/people")
+  await until(() => pageTitle() === label("people"), "People")
+  navigate(settingsPath("people/invite"))
+  await until(() => pageTitle() === label("people/invite"), "the invitation")
+})
 
 test("a page inside a page takes the focus and has a way back", async () => {
   await open("/settings/system")

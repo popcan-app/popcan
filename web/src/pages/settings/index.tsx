@@ -11,6 +11,8 @@ import { PageShell } from "../../shell/page-shell"
 import { Address, CloudflareTunnel, Guide, OwnDomain, Programs } from "../address"
 import { AddServer, Checks, Lost, OneServer, RemoveServer, Servers } from "../machines"
 import { machinesOn } from "../machines/model"
+import { AppPeople, Invite, OnePerson, People } from "../people"
+import { peopleOn } from "../people/model"
 import { Services } from "../services"
 import { Accessibility } from "./accessibility"
 import { Account } from "./account"
@@ -26,8 +28,18 @@ import { Integrations } from "./integrations"
 import { KeyboardPage } from "./keyboard"
 import { Keys } from "./keys"
 import { Log } from "./log"
-import { parentOf, placeOf, SETTINGS_GROUPS, SETTINGS_PAGE_IDS, settingsPageOf, settingsPath, topOf } from "./map"
-import type { SettingsPageId } from "./map"
+import {
+  isThere,
+  parentOf,
+  partsOn,
+  placeOf,
+  SETTINGS_GROUPS,
+  SETTINGS_PAGE_IDS,
+  settingsPageOf,
+  settingsPath,
+  topOf,
+} from "./map"
+import type { SettingsPageId, SettingsPart } from "./map"
 import { Models } from "./models"
 import { Notifications } from "./notifications"
 import { PopcanLink } from "./popcan"
@@ -53,6 +65,10 @@ const BODIES: Readonly<Record<SettingsPageId, ComponentType<BodyProps>>> = {
   "accessibility/statement": Statement,
   account: Account,
   "account/keys": Keys,
+  people: People,
+  "people/invite": Invite,
+  "people/one": OnePerson,
+  "people/app": AppPeople,
   agents: Agents,
   "agents/services": Services,
   "agents/models": Models,
@@ -81,6 +97,10 @@ const BODIES: Readonly<Record<SettingsPageId, ComponentType<BodyProps>>> = {
 
 const LIST = "/settings"
 
+/** Until the settings are read nobody knows whether the page is there. */
+const pageThere = (id: SettingsPageId | undefined, ready: boolean, on: readonly SettingsPart[]) =>
+  id !== undefined && ready && !isThere(id, on) ? undefined : id
+
 export default function Page({ match }: RouteProps) {
   const now = useNow(60_000)
   const s = useSettings()
@@ -92,11 +112,9 @@ export default function Page({ match }: RouteProps) {
   const root = useRef<HTMLDivElement>(null)
 
   const { tab, part, item } = match.params
-  const several = machinesOn(s)
-  const known = (id: SettingsPageId | undefined) =>
-    id !== undefined && placeOf(id).machines && s.ready && !several ? undefined : id
-  const asked = known(settingsPageOf(tab, part))
-  const page = asked ?? known(settingsPageOf(tab)) ?? "general"
+  const on = partsOn(machinesOn(s), peopleOn(s))
+  const asked = pageThere(settingsPageOf(tab, part), s.ready, on)
+  const page = asked ?? pageThere(settingsPageOf(tab), s.ready, on) ?? "general"
   const list = narrow && !asked
   const above = parentOf(page)
   const title = head?.title ?? t(placeOf(page).label)
@@ -113,7 +131,7 @@ export default function Page({ match }: RouteProps) {
     if (!heading) return
     heading.tabIndex = -1
     heading.focus()
-  }, [at, narrow])
+  }, [at, before, narrow, root])
 
   useEffect(() => {
     if (!wanted || wanted.page !== page || !root.current) return undefined
@@ -121,10 +139,10 @@ export default function Page({ match }: RouteProps) {
       root.current.querySelector<HTMLElement>('[data-slot="settings-map-page"]') ?? root.current,
       wanted.label,
     )
-  }, [wanted, page])
+  }, [wanted, page, root])
 
   const Body = BODIES[page]
-  const found = query.trim() ? findSettings(query, several) : []
+  const found = query.trim() ? findSettings(query, on) : []
   return (
     <PageShell
       section="settings"
@@ -140,9 +158,7 @@ export default function Page({ match }: RouteProps) {
           groups={SETTINGS_GROUPS.map((group) => ({
             id: group,
             label: t(`settings.map.group.${group}`),
-            items: SETTINGS_PAGE_IDS.filter(
-              (id) => placeOf(id).group === group && (several || !placeOf(id).machines),
-            ).map((id) => ({
+            items: SETTINGS_PAGE_IDS.filter((id) => placeOf(id).group === group && isThere(id, on)).map((id) => ({
               id,
               label: t(placeOf(id).label),
               description: t(placeOf(id).about),
@@ -171,7 +187,7 @@ export default function Page({ match }: RouteProps) {
           parent={parent}
         >
           {s.error && !s.ready ? <LoadError {...kitProps.loadError} onRetry={s.reload} /> : null}
-          {placeOf(page).machines && !several ? null : <Body key={page} s={s} now={now} item={item} />}
+          {isThere(page, on) ? <Body key={page} s={s} now={now} item={item} /> : null}
         </SettingsMap>
       </HeadContext>
     </PageShell>

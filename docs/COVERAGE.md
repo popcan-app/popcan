@@ -257,6 +257,12 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Your own domain and the guide for a proxy (DECISIONS 346) | /settings/:tab/:part | address-get, settings-list, settings-put | done |
 | panel: Cloudflare tunnel: what Cloudflare can read, token, domain and names, state, disconnect (DECISIONS 296, 346) | /settings/:tab/:part | tunnel-get, tunnel-zones, tunnel-connect, tunnel-disconnect | done |
 | panel: Connect other programs: claude.ai or another, address, key and steps, the programs that have a key (DECISIONS 273, 346) | /settings/:tab/:part | address-get, tokens-list, tokens-create, tokens-revoke | done |
+| panel: People: who is invited, what each may open, a new link, sign out, the sign-ins kept for the apps, remove; hidden while server apps are off (not in the design) | /settings/:tab/:part/:item | people-list, people-update, people-apps-put, people-invite-again, people-sign-out, people-login-put, people-login-delete, people-remove | done |
+| panel: Invite somebody: the name, the apps they may open and a link shown once (not in the design) | /settings/:tab/:part | people-invite | done |
+| panel: An invited person accepts the link with a passkey (not in the design) | /invite | me-invite-check, me-invite-begin, me-invite-finish | done |
+| panel: Home of an invited person: the apps opened for them and the sign-in kept for one (not in the design) | /my-apps | me-get, me-apps, me-login-show, me-sign-in-begin, me-sign-in-finish | done |
+| panel: Account of an invited person: their passkeys and browsers (not in the design) | /my-apps/account | me-passkeys-list, me-passkeys-begin, me-passkeys-finish, me-passkeys-rename, me-passkeys-delete, me-sessions-list, me-sessions-end, me-sign-out | done |
+| panel: The way into an app from its own address, for the owner and for invited people (not in the design) | /open/:app | door-enter | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab/:part | link-status | done |
 | panel: popcan.app ID create with confirm step (not in the design) | /settings/:tab/:part | link-id-create | done |
 | panel: popcan.app ID restore from 12 words (not in the design) | /settings/:tab/:part | link-id-restore | done |

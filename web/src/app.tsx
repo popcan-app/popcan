@@ -13,6 +13,7 @@ import { hasKeptText, holdOpenText } from "./lib/kept-text"
 import { endRestart, useRestarting } from "./lib/restart"
 import { match, useLocation } from "./lib/router"
 import { useQuery } from "./lib/use-query"
+import { memberPlace } from "./pages/member/paths"
 import { MCP_SIGN_IN_PATH } from "./pages/mcp-sign-in-model"
 import { changedServices } from "./pages/agreements-model"
 import { ROUTES } from "./routes"
@@ -29,6 +30,7 @@ import { StatusProvider } from "./shell/status"
 const HelperPage = lazy(withWords(() => import("./pages/helper")))
 const SetupPage = lazy(withWords(() => import("./pages/setup")))
 const AgreementsGate = lazy(withWords(() => import("./pages/setup/changed")))
+const MemberPage = lazy(withWords(() => import("./pages/member")))
 const McpSignInPage = lazy(withWords(() => import("./pages/mcp-sign-in")))
 
 const SESSION_TIMEOUT_MS = 10_000
@@ -103,7 +105,18 @@ async function askSession() {
   return now
 }
 
+/** The pages of the people the owner invited stand apart and ask nothing about the owner's panel. */
 export function App() {
+  const place = memberPlace(useLocation())
+  if (!place) return <OwnerApp />
+  return (
+    <LazyPage>
+      <MemberPage place={place} />
+    </LazyPage>
+  )
+}
+
+function OwnerApp() {
   const location = useLocation()
   const s = useQuery("session", askSession)
   const { reload } = s
@@ -158,7 +171,10 @@ export function App() {
     )
   if (path === "/recover") return <RecoverLink passkeys={s.data.passkeys} signedIn={signedIn} onDone={reload} />
   if (!s.data.hasOwner) return <NoOwner />
-  if (!s.data.signedIn) return <SignIn passkeys={s.data.passkeys} ended={wasIn} kept={hasKeptText()} onDone={reload} />
+  if (!s.data.signedIn)
+    return (
+      <SignIn passkeys={s.data.passkeys} members={s.data.members} ended={wasIn} kept={hasKeptText()} onDone={reload} />
+    )
   if (agreements.loading && !agreements.data && !agreements.error) return <Loading />
   if (agreements.data && changedServices(agreements.data).length > 0)
     return (

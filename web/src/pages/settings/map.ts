@@ -3,13 +3,16 @@ import type { MessageKey } from "../../i18n"
 export const SETTINGS_GROUPS = ["panel", "access", "server"] as const
 export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]
 
+/** Parts of Popcan that are off until the owner turns them on. */
+export type SettingsPart = "machines" | "apps"
+
 interface Place {
   /** Where the page stands in the map. A page inside a page has none. */
   group?: SettingsGroupId
   label: MessageKey
   about: MessageKey
-  /** Only with several servers turned on. */
-  machines?: true
+  /** The part of Popcan that has to be on for the page to be there. */
+  needs?: SettingsPart
   /** It is about one thing its address names, so a search does not offer it. */
   item?: true
 }
@@ -34,6 +37,24 @@ export const SETTINGS_PAGES = {
   "accessibility/statement": { label: "settings.map.statement.label", about: "settings.map.statement.about" },
   account: { group: "access", label: "settings.map.account.label", about: "settings.map.account.about" },
   "account/keys": { label: "settings.map.keys.label", about: "settings.map.keys.about" },
+  people: { group: "access", label: "settings.map.people.label", about: "settings.map.people.about", needs: "apps" },
+  "people/invite": {
+    label: "settings.map.personInvite.label",
+    about: "settings.map.personInvite.about",
+    needs: "apps",
+  },
+  "people/one": {
+    label: "settings.map.personOne.label",
+    about: "settings.map.personOne.about",
+    needs: "apps",
+    item: true,
+  },
+  "people/app": {
+    label: "settings.map.personApp.label",
+    about: "settings.map.personApp.about",
+    needs: "apps",
+    item: true,
+  },
   agents: { group: "access", label: "settings.map.agents.label", about: "settings.map.agents.about" },
   "agents/services": { label: "settings.map.services.label", about: "settings.map.services.about" },
   "agents/models": { label: "settings.map.models.label", about: "settings.map.models.about" },
@@ -51,31 +72,31 @@ export const SETTINGS_PAGES = {
     group: "server",
     label: "settings.map.servers.label",
     about: "settings.map.servers.about",
-    machines: true,
+    needs: "machines",
   },
-  "servers/add": { label: "settings.map.serverAdd.label", about: "settings.map.serverAdd.about", machines: true },
+  "servers/add": { label: "settings.map.serverAdd.label", about: "settings.map.serverAdd.about", needs: "machines" },
   "servers/one": {
     label: "settings.map.serverOne.label",
     about: "settings.map.serverOne.about",
-    machines: true,
+    needs: "machines",
     item: true,
   },
   "servers/checks": {
     label: "settings.map.serverChecks.label",
     about: "settings.map.serverChecks.about",
-    machines: true,
+    needs: "machines",
     item: true,
   },
   "servers/remove": {
     label: "settings.map.serverRemove.label",
     about: "settings.map.serverRemove.about",
-    machines: true,
+    needs: "machines",
     item: true,
   },
   "servers/lost": {
     label: "settings.map.serverLost.label",
     about: "settings.map.serverLost.about",
-    machines: true,
+    needs: "machines",
     item: true,
   },
   advanced: { group: "server", label: "settings.map.advanced.label", about: "settings.map.advanced.about" },
@@ -90,6 +111,16 @@ export type SettingsPageId = keyof typeof SETTINGS_PAGES
 export const SETTINGS_PAGE_IDS = Object.keys(SETTINGS_PAGES) as SettingsPageId[]
 
 export const placeOf = (id: SettingsPageId): Place => SETTINGS_PAGES[id]
+
+export const partsOn = (machines: boolean, apps: boolean): readonly SettingsPart[] => [
+  ...(machines ? (["machines"] as const) : []),
+  ...(apps ? (["apps"] as const) : []),
+]
+
+export function isThere(id: SettingsPageId, on: readonly SettingsPart[]): boolean {
+  const { needs } = placeOf(id)
+  return needs === undefined || on.includes(needs)
+}
 
 export const settingsPath = (id: SettingsPageId): string => `/settings/${id}`
 
