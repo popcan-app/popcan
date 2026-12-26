@@ -39,6 +39,7 @@ func (a *App) wirePhoneMove(ctx context.Context) error {
 	}
 	machines.RegisterMoves(a.API, m, a.machinesOn, a.recentOwner)
 	a.machines.move = m
+	a.wireMain()
 	return nil
 }
 

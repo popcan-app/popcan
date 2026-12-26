@@ -29,6 +29,8 @@ type Facts struct {
 	Held *Held `json:"held"`
 	// Term is the newest one this machine was given. It is empty before it joined.
 	Term Term `json:"term"`
+	// Main is there on a machine that is to be the main one, or was it.
+	Main *MainSide `json:"main"`
 }
 
 // Networks are those a phone on this machine must be kept from, or be let into by the owner's rule alone.
@@ -46,7 +48,7 @@ type Found struct {
 
 func (f Facts) Check() error {
 	if f.Protocol <= 0 || !word(f.Version, 64) || !word(f.Arch, 16) || !word(f.Binder, 64) || f.CPUs < 0 || f.CPUs > 1<<16 ||
-		!room(f.Memory, f.MemoryFree) || !room(f.Disk, f.DiskFree) || f.Apps.Memory < 0 || f.Apps.Disk < 0 || !f.Held.ok() || len(f.Networks.Guard) > maxPrefixes || len(f.Networks.Home) > maxPrefixes || len(f.Checks) > maxChecks {
+		!room(f.Memory, f.MemoryFree) || !room(f.Disk, f.DiskFree) || f.Apps.Memory < 0 || f.Apps.Disk < 0 || !f.Held.ok() || !f.Main.ok() || len(f.Networks.Guard) > maxPrefixes || len(f.Networks.Home) > maxPrefixes || len(f.Checks) > maxChecks {
 		return ErrMessage
 	}
 	if f.Term != (Term{}) && f.Term.Check() != nil {

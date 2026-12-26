@@ -40,7 +40,9 @@ func newShare(now func() time.Time) *share {
 	return &share{now: now, limiter: rate.NewLimiter(rate.Inf, piece)}
 }
 
-func copies(port uint16) bool { return port == wire.PortCopies || port == wire.PortBackups }
+func copies(port uint16) bool {
+	return port == wire.PortCopies || port == wire.PortBackups || port == wire.PortMain
+}
 
 func (s *share) sawPicture(n int) {
 	if s.moved.Add(int64(n)) < pictureLeast {

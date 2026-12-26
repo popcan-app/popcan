@@ -24,6 +24,8 @@ func (s *Service) allow(machine string, port uint16) bool {
 	switch port {
 	case wire.PortCopies:
 		return f != nil && s.copies.Expects(f.address)
+	case wire.PortMain:
+		return s.isHeir(machine)
 	case wire.PortEgress:
 		return s.where().Machine == machine
 	case wire.PortBackups:

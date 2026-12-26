@@ -270,6 +270,10 @@ func (a *App) Handler() http.Handler {
 			a.machines.service.ServeRemoved(w, r)
 			return
 		}
+		if r.URL.Path == wire.NewerPath {
+			a.machines.service.ServeNewer(w, r)
+			return
+		}
 		ui.ServeHTTP(w, r)
 	})))))
 }

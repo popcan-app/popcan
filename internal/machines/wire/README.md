@@ -23,6 +23,7 @@ What the machines of one Popcan say to each other: messages, codes, limits, port
 | 7320 | main   | ways out for the phone               | the machine that has the phone     |
 | 7420 | main   | backups of the phone, during a run   | the machine that has the phone     |
 | 7430 | main   | copies between machines              | the two machines of a running move |
+| 7440 | main   | the data of the main machine         | the machine that takes its place   |
 
 At 7330 a connection begins with one line that names a public address (`internal/machines/public`). `Names` (`10.77.1.53:53`) is no machine: named there, it is the resolver of the machine that is asked.
 
@@ -38,6 +39,8 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 `Desk` is the main machine's side: the service implements it over the database, the end of the tunnel asks it. `Join` stores the machine and uses up the code in one transaction, answers the same key again until the code runs out or the machine is removed, and any other `ErrClosed`. It refuses the main key and the temporary key as the key of a machine.
 
 `POST RemovedPath` of the panel's address takes `AskRemoved` and answers `Removed` to a machine that was removed and may have no way through the tunnel any more. Both are sealed with what only the two keys share, for one nonce, so an answer cannot be made by anybody else, repeated or used for another machine.
+
+`POST NewerPath` of the panel's address takes a `Newer`: another server is the main one now. Only the main key makes one (`SayNewer`, `ProvesNewer`), the address of the panel in it included.
 
 ## Orders and questions
 
@@ -77,6 +80,8 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 | `phone.carry`, `phone.carry-end`                   | one side of a copy between machines | `id`, `carry`              | none                                 |
 | `phone.fit`                                        | the data fits another processor     | `id`, `fit`                | `phonefit.Report`                    |
 | `machine.addresses`, `.wants`, `.update`, `.leave` |                                     | their own message          | none                                 |
+| `main.ground`, `.drop`, `.begin`, `.clear`         | `helper.Successor`                  | their own message          | none                                 |
+| `main.fetch`                                       | `helper.Successor`                  | `job`, `last`              | `MainCopied`, with progress          |
 
 | Question          | Method of the provider | Needs  | Result               |
 | ----------------- | ---------------------- | ------ | -------------------- |

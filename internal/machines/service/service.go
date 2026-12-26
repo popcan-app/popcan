@@ -112,6 +112,8 @@ type Service struct {
 	moves bool
 	// newer is true once another main machine proved itself.
 	newer atomic.Bool
+	// heir is the machine that may fetch the data of this one.
+	heir atomic.Pointer[string]
 
 	mu     sync.Mutex
 	self   self

@@ -793,6 +793,19 @@ type MachineCode struct {
 	UsedAt    int64
 }
 
+type MachineMain struct {
+	ID        int64
+	Way       string
+	Was       string
+	Name      string
+	Since     int64
+	BackupAt  int64
+	Addresses string
+	TellUntil int64
+	ToldAt    int64
+	ClearAt   int64
+}
+
 type MachineSelf struct {
 	ID        int64
 	Machine   string

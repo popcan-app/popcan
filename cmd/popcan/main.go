@@ -137,6 +137,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "recover-link":
 		return app.PrintLink(ctx, cfg, stdout, auth.PurposeRecover)
 	}
+	if aside, err := app.Aside(ctx, cfg, log); aside {
+		return err
+	}
 	written, err := serverlog.Open(cfg.DataDir)
 	if err != nil {
 		log.Warn("the log is not kept for the panel", "err", err)

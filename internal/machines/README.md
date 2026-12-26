@@ -28,6 +28,12 @@ The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting
 - A machine is away after 30 seconds. The owner is told once after 10 minutes, and once when it is back.
 - The machines follow the version of this one by themselves, one at a time. A server whose image was built here has no digest to name, so it updates nobody.
 
+## The main machine
+
+- `MainMover` (`main-move*`, `internal/machines/handover`) moves Popcan itself while both servers run; `MainTaker` (`main-taking*`, `internal/machines/service/taking.go`) takes over the machines of a lost server after a restore. Neither begins without the owner. **Both are not built yet** and answer `not-built`.
+- Which machine is the main one is a file on each of them ([role](role/README.md)). `main-aside` says it to anybody, also on a server that stands still.
+- `ErrMainMoves` is for whatever would begin while Popcan moves, `ErrTaking` for what needs the machines before the owner took them over.
+
 ## Logins
 
 `Open`, `May`, `Sent` and `Filled` are the rule `internal/autofill` asks before a login goes to a phone elsewhere. The first time the owner is asked, and the login does not go; after a yes it does, for that machine, login and app or site. A no holds for an hour. More than 5 different logins wanted within an hour stop all of them until the owner says otherwise.
@@ -39,4 +45,4 @@ The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting
 
 ## Rights
 
-`server.read` lists machines and shows one, without the address it joined from and without the words of its checks. Everything else is the owner's session's; a code, an exit, a removal, the place of the phone and letting logins go on need a recent sign-in. `machines-hello` is open to anybody while a code is.
+`server.read` lists machines and shows one, without the address it joined from and without the words of its checks. Everything else is the owner's session's; a code, an exit, a removal, the place of the phone and letting logins go on need a recent sign-in, as do a move of Popcan, its way back, the end of that way, and all that is said about the servers of a lost one. `main-aside` is open to anybody. `machines-hello` is open to anybody while a code is.

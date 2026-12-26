@@ -983,6 +983,13 @@ func TestTheLinesOfAPhoneElsewhere(t *testing.T) {
 	if !p.allow(m.id, wire.PortEgress) || p.allow(m.id, wire.PortOrders) || !p.allow(m.id, wire.PortBackups) || p.allow(m.id, wire.PortCopies) {
 		t.Error("the phone's machine reaches the wrong ports")
 	}
+	door := p.MainDoor(m.id)
+	if !p.allow(m.id, wire.PortMain) || p.allow("", wire.PortMain) || p.allow("m_other", wire.PortMain) {
+		t.Error("the data of this machine is open to the wrong one")
+	}
+	if err := door.Close(); err != nil || p.allow(m.id, wire.PortMain) {
+		t.Error("the data stays open", err)
+	}
 	if s, err := p.Site(ctx); !errors.Is(err, machines.ErrNetworks) || s.Machine != m.id {
 		t.Errorf("%+v %v", s, err)
 	}

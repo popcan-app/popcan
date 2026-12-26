@@ -4055,6 +4055,127 @@ export type MachineHello = {
   udp: string[]
 }
 
+export type MachineMainAside = {
+  /** What it waits for */
+  code: string
+  /** Where the panel is now, empty when that is not known */
+  panel: string
+  since: number
+  state: "main" | "waits" | "frozen" | "given" | "begun" | "helps" | "replaced"
+  step: "" | "freeze" | "last" | "switch" | "begin" | "follow"
+}
+
+export type MachineMainBefore = {
+  /** Popcan can go back to it with everything written since */
+  back: boolean
+  /** When that data is deleted by itself, 0 when it waits for the owner */
+  clearAt: number
+  /** It knows that this server is the main one */
+  heard: boolean
+  /** The data of its time as the main server still lies there */
+  keeps: boolean
+  machine: string
+  name: string
+  /** Since when this server is the main one */
+  since: number
+  way: "move" | "loss"
+}
+
+export type MachineMainChange = {
+  /** goes along by itself, has to be set up again at the new address, or stays on the old server */
+  fate: "goes" | "again" | "stays"
+  /** clients are agents and apps with a token, hooks what other services send here, backups those on the disk of this server */
+  thing: "address" | "passkeys" | "sign-ins" | "clients" | "hooks" | "git" | "calls" | "backups"
+}
+
+export type MachineMainFinding = {
+  /** Empty while the owner has to say. What is known needs no answer. What is left is kept off and never deleted */
+  answer: "" | "take" | "leave"
+  /** known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone */
+  fate: "known" | "newer" | "elsewhere" | "unknown" | "missing"
+  id: string
+  kind: "phone" | "app"
+  /** Where it lies, or where the backup has it when it is missing */
+  machine: string
+  /** Display text, empty for one the backup does not know */
+  title: string
+}
+
+export type MachineMainFound = {
+  /** Why it refuses */
+  code: "" | "outdated" | "term" | "removed"
+  machine: string
+  name: string
+  /** away: it has not come yet; here: it came and waits for the owner */
+  state: "away" | "here" | "taken" | "refuses"
+}
+
+export type MachineMainMove = {
+  /** What went over */
+  bytes: number
+  /** Why it failed or went back; while it runs, what it waits for */
+  code: string
+  ended: number
+  from: string
+  id: string
+  /** The old server keeps its data for a way back */
+  keep: boolean
+  started: number
+  /** back undid what it had begun */
+  status: "running" | "done" | "failed" | "back"
+  step: "check" | "prepare" | "warm" | "freeze" | "last" | "switch" | "begin" | "follow"
+  /** All steps in their order */
+  steps: string[]
+  stopping: boolean
+  to: string
+  /** What has to go over, 0 when that is not known */
+  total: number
+}
+
+export type MachineMainMoveState = {
+  /** The server that was the main one before */
+  before?: MachineMainBefore
+  /** What of the owner's life hangs on the address, when it changes */
+  changes: MachineMainChange[]
+  /** The move that runs, else the last one */
+  job?: MachineMainMove
+  targets: MachineMainTarget[]
+}
+
+export type MachineMainTaking = {
+  /** When the backup was made */
+  backupAt: number
+  /** For a server that does not come by itself: what to run there */
+  command: string
+  /** The lost server came back, heard of this one and turned itself off */
+  heard: boolean
+  /** The lost server */
+  machine: string
+  machines: MachineMainFound[]
+  name: string
+  /** none: there is nothing to take over; asks: it waits for the owner and gives no orders */
+  state: "none" | "asks" | "takes" | "taken" | "left"
+  things: MachineMainFinding[]
+}
+
+export type MachineMainTarget = {
+  /** What has to go over, 0 when that is not known */
+  bytes: number
+  machine: string
+  /** The owner's word for it */
+  name: string
+  /** The address of the panel afterwards, empty when that is not known */
+  panel: string
+  /** How long Popcan stands still, in seconds, 0 when that is not known */
+  pause: number
+  /** What speaks against it */
+  problems: MachineProblem[]
+  /** The panel keeps its address, because it goes along with a tunnel */
+  same: boolean
+  /** How long the copy takes while everything runs, 0 when the line was never measured */
+  seconds: number
+}
+
 export type MachineNewCode = {
   /** The line to type on the other machine, with the code in it. It is shown this once */
   command: string
@@ -4433,6 +4554,24 @@ export type MailServerConfig = {
   port: number
   security: "tls" | "starttls" | "none"
   username?: string
+}
+
+export type MainMoveStartRequest = {
+  /** Leave the old data on this server for a way back */
+  keep: boolean
+  machine: string
+}
+
+export type MainTakingAnswerRequest = {
+  id: string
+  kind: "phone" | "app"
+  machine: string
+  take: boolean
+}
+
+export type MainTakingStartRequest = {
+  /** The owner says that the lost server is off and stays off */
+  off: boolean
 }
 
 export type McpServerAddRequest = {
@@ -10152,6 +10291,56 @@ export function mailMessagesList(params: { account?: string; codes?: boolean; q?
 /** Open the sign-in or confirm link of a message on the phone (owner session only) */
 export function mailMessagesOpenLink(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/mail/messages/${encodeURIComponent(String(params.id))}/open-link`, undefined, undefined, options)
+}
+
+/** Whether this server is the main one, for a page that waits for the end of a move */
+export function mainAside(options?: RequestOptions): Promise<MachineMainAside> {
+  return request<MachineMainAside>("GET", `/api/v1/main-server/aside`, undefined, undefined, options)
+}
+
+/** Where Popcan itself can move, how far that is, and the server it was on before (owner only) */
+export function mainMove(options?: RequestOptions): Promise<MachineMainMoveState> {
+  return request<MachineMainMoveState>("GET", `/api/v1/main-server/move`, undefined, undefined, options)
+}
+
+/** Move Popcan back to the server it was on, with everything written since (owner only, recent sign-in) */
+export function mainMoveBack(options?: RequestOptions): Promise<MachineMainMove> {
+  return request<MachineMainMove>("POST", `/api/v1/main-server/move/back`, undefined, undefined, options)
+}
+
+/** Delete what the server before still keeps of its time as the main one. There is no way back then (owner only, recent sign-in) */
+export function mainMoveClear(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/main-server/move/clear`, undefined, undefined, options)
+}
+
+/** Make another server the main one, with the panel and all data. Popcan stands still while the last part goes over (owner only, recent sign-in) */
+export function mainMoveStart(body: MainMoveStartRequest, options?: RequestOptions): Promise<MachineMainMove> {
+  return request<MachineMainMove>("POST", `/api/v1/main-server/move`, undefined, body, options)
+}
+
+/** Ask the move of Popcan to undo what it began; 409 with the code way once the other server has the role (owner only) */
+export function mainMoveStop(options?: RequestOptions): Promise<MachineMainMove> {
+  return request<MachineMainMove>("POST", `/api/v1/main-server/move/stop`, undefined, undefined, options)
+}
+
+/** What this server, made from a backup, found on the servers of the lost one (owner only) */
+export function mainTaking(options?: RequestOptions): Promise<MachineMainTaking> {
+  return request<MachineMainTaking>("GET", `/api/v1/main-server/taking`, undefined, undefined, options)
+}
+
+/** Take a phone or an app that was found as it is there, or leave it switched off (owner only, recent sign-in) */
+export function mainTakingAnswer(body: MainTakingAnswerRequest, options?: RequestOptions): Promise<MachineMainTaking> {
+  return request<MachineMainTaking>("POST", `/api/v1/main-server/taking/things`, undefined, body, options)
+}
+
+/** Go on without the servers of the lost one (owner only, recent sign-in) */
+export function mainTakingLeave(options?: RequestOptions): Promise<MachineMainTaking> {
+  return request<MachineMainTaking>("POST", `/api/v1/main-server/taking/leave`, undefined, undefined, options)
+}
+
+/** Take over the servers of the lost one. If that still runs, two servers give orders until it hears of this; 422 with the code word without off (owner only, recent sign-in) */
+export function mainTakingStart(body: MainTakingStartRequest, options?: RequestOptions): Promise<MachineMainTaking> {
+  return request<MachineMainTaking>("POST", `/api/v1/main-server/taking`, undefined, body, options)
 }
 
 /** Add an MCP server over streamable HTTP; its token goes to Stash; with auth oauth the owner signs in next, through mcp-server-sign-in (owner only) */

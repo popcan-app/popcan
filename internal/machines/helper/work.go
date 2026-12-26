@@ -16,6 +16,7 @@ const (
 	wishApps      = "apps"
 	wishAddresses = "addresses"
 	wishImage     = "image"
+	wishRole      = "role"
 )
 
 type settingsKey struct{}
@@ -58,6 +59,13 @@ func (h *Helper) do(ctx context.Context, e *entry, args any) (v any, err error) 
 		return nil, files(h.o.Wishes).put(wishImage, []byte(a.Digest+"\n"))
 	case wire.Leave:
 		return nil, h.leave(ctx, e, a.Data)
+	}
+	if h.o.Main != nil {
+		return h.main(ctx, e, args)
+	}
+	switch args.(type) {
+	case wire.MainGrounds, wire.MainFetches, wire.MainDrops, wire.MainBegins, wire.MainClears:
+		return nil, errors.ErrUnsupported
 	}
 	return nil, wire.ErrMessage
 }
@@ -169,7 +177,7 @@ func (h *Helper) Ask(ctx context.Context, q wire.Question) (v any, err error) {
 	if q.Protocol != wire.Protocol {
 		return nil, wire.ErrProtocol
 	}
-	if q.Kind == wire.AskApps || q.Kind == wire.AskAppLogs {
+	if q.Kind == wire.AskApps || q.Kind == wire.AskAppLogs || q.Kind == wire.AskAppPlan {
 		return h.askApps(ctx, q)
 	}
 	ctx = withSettings(ctx, q.Phone.Settings)

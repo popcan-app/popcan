@@ -26,6 +26,7 @@ import (
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/copies"
+	"github.com/popcan-app/popcan/internal/machines/handover"
 	"github.com/popcan-app/popcan/internal/machines/public"
 	"github.com/popcan-app/popcan/internal/machines/remote"
 	"github.com/popcan-app/popcan/internal/machines/service"
@@ -47,6 +48,7 @@ type machineSide struct {
 	door  *copies.Door
 	// move does the moves of the phone, crossed is told after one to another type of processor.
 	move    *fleet.Mover
+	main    *handover.Mover
 	crossed chan struct{}
 	// carry copies the phone in tests, nil for the containers.
 	carry carry.Opener
@@ -190,6 +192,7 @@ func (a *App) startMachines(ctx context.Context) {
 	})
 	a.background(ctx, a.machines.service.Run)
 	a.background(ctx, a.machines.move.Run)
+	a.background(ctx, a.machines.main.Run)
 	a.background(ctx, a.compileCrossed)
 	a.background(ctx, func(ctx context.Context) {
 		for {

@@ -72,6 +72,13 @@ func (h *Helper) askApps(ctx context.Context, q wire.Question) (any, error) {
 	if h.o.Apps == nil {
 		return nil, apprun.ErrUnavailable
 	}
+	if q.Kind == wire.AskAppPlan {
+		p, ok := h.o.Apps.(AppPlans)
+		if !ok {
+			return nil, errors.ErrUnsupported
+		}
+		return p.Plan(ctx, q.App)
+	}
 	if q.Kind == wire.AskApps {
 		return h.o.Apps.State(ctx)
 	}

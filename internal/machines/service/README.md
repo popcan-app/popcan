@@ -24,6 +24,10 @@ The machines of one Popcan on the main one (MOD-1): `machines.Service` for the p
 - The machine of the phone reaches `wire.PortEgress`, and nobody reaches another port but the one for orders.
 - What a machine said last is kept in its row and shown while it is away, and the networks around it stay known.
 
+## The main machine
+
+`main.go` is the `handover.Ground`: orders for the machine that takes the place, a term for it, and port 7440, open for that machine alone until the door is closed. `taking.go` is the `machines.MainTaker` and `ServeNewer`; both are not built yet.
+
 ## Apps
 
 `AppMachines`, `Apps`, `DialApp` and `AppsRoom` are what `internal/serverapps` needs of the machines. A machine is told whether it runs apps and which address of its own they must be kept from (`wire.Wants`) when it joined, when the switch of apps changes and after each new connection. A machine an app is on, or its kept data, is removed only as a lost one; the transaction that removes it looks again.

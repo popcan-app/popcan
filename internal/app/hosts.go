@@ -16,7 +16,7 @@ import (
 func (a *App) origin(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") }
 
 func machinePath(path string) bool {
-	return strings.HasPrefix(path, numbers.HookPath) || path == wire.LinkPath || path == wire.RemovedPath
+	return strings.HasPrefix(path, numbers.HookPath) || path == wire.LinkPath || path == wire.RemovedPath || path == wire.NewerPath
 }
 
 // ownName takes any name until there is an owner: the setup link's token is all that opens anything then.

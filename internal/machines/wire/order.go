@@ -251,7 +251,7 @@ func (o Order) Check() error {
 	return err
 }
 
-// Read answers Phone, App, Addresses, Wants, Update or Leave, checked for the kind.
+// Read answers Phone, App, Addresses, Wants, Update, Leave or one of those of the main machine, checked for the kind.
 func (o Order) Read() (any, error) {
 	if n, ok := phoneOrders[o.Kind]; ok {
 		return readPhone(o.Args, n)
@@ -268,6 +268,16 @@ func (o Order) Read() (any, error) {
 		return read[Update](o.Args)
 	case MachineLeave:
 		return read[Leave](o.Args)
+	case MainGround:
+		return read[MainGrounds](o.Args)
+	case MainFetch:
+		return read[MainFetches](o.Args)
+	case MainDrop:
+		return read[MainDrops](o.Args)
+	case MainBegin:
+		return read[MainBegins](o.Args)
+	case MainClear:
+		return read[MainClears](o.Args)
 	}
 	return nil, ErrMessage
 }
@@ -307,10 +317,18 @@ type Question struct {
 	Phone    Phone `json:"phone"`
 	// Logs is there for AskAppLogs alone.
 	Logs *AppLogs `json:"logs"`
+	// App is there for AskAppPlan alone.
+	App string `json:"app"`
 }
 
 func (q Question) Check() error {
 	if q.Protocol <= 0 {
+		return ErrMessage
+	}
+	if q.Kind == AskAppPlan {
+		return q.checkPlan()
+	}
+	if q.App != "" {
 		return ErrMessage
 	}
 	if q.Kind == AskApps || q.Kind == AskAppLogs {

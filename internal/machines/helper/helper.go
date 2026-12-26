@@ -82,7 +82,9 @@ type Options struct {
 	Facts   func(ctx context.Context) wire.Facts
 	// Public opens public addresses for apps of a phone elsewhere. Without one it is public.New.
 	Public *public.Way
-	Log    *slog.Logger
+	// Main makes this machine the main one. Without it such orders are errors.ErrUnsupported.
+	Main Successor
+	Log  *slog.Logger
 }
 
 type Helper struct {

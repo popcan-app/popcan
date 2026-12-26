@@ -4912,3 +4912,16 @@ These details were decided by the agent and may be revisited.
 - **A clock that jumps takes no way back.** The week has to be over by the clock and stay over for an hour of this process.
 - **A move that is undone ends the way back on that server**, since it wrote over it, and the page says so before the order. Rejected: a second copy beside the old one, which needs the room twice.
 - **Not verified**: a real phone, a real disk that fails, SELinux on a machine whose containers may not reach the engine's socket.
+
+## 423. Which server is the main one is one file on each (2026-12-26, amends 389, 408, 421)
+
+These details were decided by the agent and may be revisited. Only the frame is there: tables, messages, operations and seams. Every step answers `not-built`, and nothing of it runs while `machines.enabled` is off.
+
+- **The old server decides, with one write on its own disk.** Before it writes `given` it can go on by itself, after that only once the new one promised on its own disk that it will not begin. So there is no moment with two servers that give orders, whatever the line does. Rejected: a lease with a time limit, because clocks differ and a server that was asleep does not know how late it is; a vote of the servers, because most homes have two.
+- **The old server makes the new term**, proven with the main key, so every helper obeys the new one and refuses the old one.
+- **The new server gets the ports of a server before anything stops.** Root does that, from a wish with one word, with the same image: another one could change the database and so end the way back.
+- **Popcan goes over as its files**, first while it runs and then the rest while it stands still, as the phone does. Rejected: a backup and a restore, which makes Popcan stand still for the whole copy and leaves out the recordings of calls and the history of the backups.
+- **The rows turn round in one transaction**, since the main server has the empty name in them.
+- **A server that is not the main one opens no database.** One whose role cannot be read does not begin.
+- **After a loss nothing is taken over without the owner**, who says that the lost server is off. Until then a restored server asks its helpers and orders nothing. If the lost one comes back, it hears of the new one with a proof and stops.
+- **The way back is the same move in the other direction.** The old data on the old server is only for the case that the new server is lost soon after, and is deleted after 7 days or by the owner's word.

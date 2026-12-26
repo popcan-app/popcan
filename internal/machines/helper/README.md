@@ -13,6 +13,7 @@ A machine that works for the main machine of a Popcan elsewhere: `popcan helper`
 - A start of this process starts no phone. The main machine says when, since the phone may run elsewhere by then.
 - `phone.save` and `phone.bring` run the engine of `Options.Backups` on a copy of the phone, through the tunnel to the door of the main machine ([copies](../copies/README.md)). One runs at a time: a new one ends the one before. `phone.copy-remove` of its copy, `phone.delete` and `machine.leave` end it first.
 - `phone.carry` brings one side of a copy of the phone up and lends its socket to the main machine at 7430, until `phone.carry-end` or 26 hours. `phone.start` with a time starts it on trial: the engine stops it when no `phone.confirm` came ([devices/docker](../../devices/docker/README.md)). An engine that cannot answers `unsupported`.
+- `main.*` go to `Options.Main`, a `Successor`, which makes this machine the main one or clears what is left of its time as one. Without it they are `unsupported`. `WishRole` asks root for the container of a server or of a helper.
 - The facts name what lies here (`wire.Held`): the phone with its data, placement and trial, and the apps. When a part of it is not known, nothing is named.
 - `Settings` gives a provider the image and the certificate of the order its call belongs to. Nothing of them is kept.
 
