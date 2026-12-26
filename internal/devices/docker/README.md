@@ -67,6 +67,16 @@ An agent's container gets three eighths of the host's RAM, between 768 MiB and 2
 - **The end**: TERM, KILL after 10 seconds, and both containers are removed before `Run` returns. `Sweep` removes what an earlier server left, and every run that is still alive.
 - A phone's files come back with owners, modes, times, links, holes, `user.*`, `security.capability`, device files and pipes. Lost: sockets, `trusted.*` and `security.selinux`, as with the copy helper; restic does not complain about the last two when it is not root. The owner and mode of the volume's own folder are not in a snapshot either. In a rootless Podman device files and owners outside its range fail, and restic ends with 1.
 
+## The phone moves to another machine
+
+- `StartCarry` runs `popcan sidecar carry` ([serverapps/carry](../../serverapps/carry/README.md)) in `popcan-<id>-carry`: the data volume, read-only at the side that gives, one folder for its socket, no network, uid 0 with `carry.GiveRights` or `carry.TakeRights` alone. The side that gives runs beside the phone. The side that takes needs a phone that is made and off (`ErrState`), and goes before anything else writes into the data: `Start`, `RestoreSnapshot`, `FitData`, `Delete`.
+- There is one such container for each phone. The same job and side finds it, another one replaces it, and `EndCarry` of another job leaves it. It ends by itself after 26 hours.
+- The socket is in `Config.Dir/carry-<id>`, a folder of the server or the helper that the container has too. Its group is that of the server, which is not root. No link in it is followed: a container that was taken over could otherwise lead the server to the engine's own socket. Without `Dir`, and on another system than Linux, a copy is `errors.ErrUnsupported`.
+- `StartOnTrial` writes `Config.Dir/trial-<id>.json` to the disk and then starts the phone. `WatchTrials` stops it when nobody confirmed. It runs in the server and in the helper from their start, before the line to the other machine is up, and without it there is no trial (`ErrUnavailable`).
+- **The end of a trial** is measured with the uptime of the kernel, which goes on during sleep and cannot be set, and holds for one boot: after a power cut every trial is over. The machine's own clock ends it too, so that a virtual machine that was paused does not go on. A clock set forward therefore ends a trial early, and one set back does not make it longer. A file that cannot be read is a trial that is over.
+- Any other `Start` or `Stop` ends the trial. `ConfirmTrial` after the end, or for a phone that is off, is `ErrState`.
+- **Not covered**: the server or the helper is dead and the machine goes on. Podman starts both again, and they look at the trials first.
+
 ## Tests
 
 `go test` runs the conformance suite against an in-process fake Engine API (`engine_test.go`) and checks the container spec, the token handling, the sidecar replacement, the dma_heap fallback and the snapshot helper.
@@ -79,6 +89,8 @@ POPCAN_IT_SIDECAR_IMAGE=popcan:it go test -tags it -count=1 -run IT -v ./interna
 ```
 
 `it_backup_test.go` runs through `scripts/it-backup.sh` (`make it-backup`) on a host with rootful Podman: restic and its container, a made-up phone, a place over plain HTTP, TLS and SFTP, and attempts to reach anything else.
+
+`it_move_test.go` runs there too: a phone of an image made up by the script is copied while it writes, copied again when it is off and compared with owners, modes, times, links, holes and attributes; its data is fitted to the other type of processor; and trials end by themselves, also after the process that began them.
 
 `it_runners_test.go` needs only an engine and `POPCAN_IT_AGENTS_IMAGE`, an image built from `agents/images/agents/Dockerfile` of popcan-app/agents.
 

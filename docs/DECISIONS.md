@@ -4835,3 +4835,13 @@ These details were decided by the agent and may be revisited.
 - **What was read from the phone before says from when it is**, in the header `X-Popcan-Read-At`, so that no operation needs a field for it.
 - **A Mac has port 8082 for server apps from the start.** The machine is Popcan's own, and nobody listens there while server apps are off.
 - **A command for the server comes with the way into the virtual machine** when the panel is open at `localhost` in a browser on a Mac. The server does not know where it runs, and through a tunnel to a rented server the words still hold.
+
+## NN. The engine copies the phone and ends its trial (2026-12-26, amends 389, 405, 415, 416)
+
+These details were decided by the agent and may be revisited.
+
+- **The copy is reached through a socket in a folder of the server.** Rejected: an `exec` of the engine for each connection, because every byte of the phone would then go through the engine twice.
+- **The end of a trial is measured with the uptime of one boot, and with the machine's clock beside it.** Whichever comes first ends it. A trial that ends too early costs another try, one that ends too late can cost two phones with one identity. Rejected: the machine's clock alone, because a clock that is set back makes the trial longer.
+- **After a power cut a trial is over**, although the phone could go on: the main machine cannot know how long the machine was off.
+- **A trial begins only while somebody watches it.** Rejected: a time limit in Podman, which cannot be taken away without a restart of the phone.
+- **A machine names the phone that lies on it** with its data, placement and trial, also while its engine for server apps is off.

@@ -12,6 +12,8 @@ A machine that works for the main machine of a Popcan elsewhere: `popcan helper`
 - A machine that speaks another version takes `machine.update` and `machine.leave` only, and answers facts.
 - A start of this process starts no phone. The main machine says when, since the phone may run elsewhere by then.
 - `phone.save` and `phone.bring` run the engine of `Options.Backups` on a copy of the phone, through the tunnel to the door of the main machine ([copies](../copies/README.md)). One runs at a time: a new one ends the one before. `phone.copy-remove` of its copy, `phone.delete` and `machine.leave` end it first.
+- `phone.carry` brings one side of a copy of the phone up and lends its socket to the main machine at 7430, until `phone.carry-end` or 26 hours. `phone.start` with a time starts it on trial: the engine stops it when no `phone.confirm` came ([devices/docker](../../devices/docker/README.md)). An engine that cannot answers `unsupported`.
+- The facts name what lies here (`wire.Held`): the phone with its data, placement and trial, and the apps. When a part of it is not known, nothing is named.
 - `Settings` gives a provider the image and the certificate of the order its call belongs to. Nothing of them is kept.
 
 ## Apps
@@ -54,6 +56,8 @@ After 30 days without a word from the main machine the phone stops, and its data
 ## Files
 
 In `machine/` of the data directory: `main.json` (the key and all of `wire.Joined`, mode 0600), `placed.json`, `orders.json`, `joining.json` while it joins, and `heard.json`, when the main machine was heard last. Each is replaced as a whole and synced. A broken `orders.json` begins anew; the others stop the start.
+
+In `phone/`: the end of a trial and the socket of a copy, both of the engine. `popcan helper` looks at the trials before it does anything else.
 
 In `host/`: the wishes `apps`, `addresses` and `image`, which root's `popcan-wishes` reads ([host/README.md](../../../host/README.md)).
 
