@@ -2,6 +2,7 @@ import { AppTabs, AppUpdateLink, Button, Callout, Empty, LoadError, Skeleton } f
 import { appsJobs, devicesPackagesList, type AppOverview, type AppRow } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
+import { useReadAt } from "../../lib/read-at"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
@@ -84,6 +85,7 @@ function Bare({
   const live = phoneTrouble(overview.phone) === undefined
   const packages = useQuery(`apps:package:${live}`, () => (live ? devicesPackagesList() : Promise.resolve([])))
   useReloadOn(overview, packages.reload)
+  const old = useReadAt("/api/v1/device/packages") !== undefined
   const found = packages.data?.find((p) => p.package === app)
   const again = () => {
     packages.reload()
@@ -97,7 +99,7 @@ function Bare({
           <PhoneNotice phone={overview.phone} reload={reload} />
           {live && <ReadBefore what="packages" />}
           {packages.data ? (
-            <Gone app={app} stamp={overview} sure={live} />
+            <Gone app={app} stamp={overview} sure={live && !old} />
           ) : packages.error ? (
             <LoadError {...kitProps.loadError} onRetry={packages.reload} />
           ) : (
