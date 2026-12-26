@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -22,7 +23,7 @@ import (
 
 const (
 	codeID = "mc_"
-	// openCodes is how many codes may wait at once.
+	// openCodes is how many codes may wait at once. One more ends the oldest: each time the page is opened anew one is left.
 	openCodes = 8
 	// addressRests is how long nobody gets the address of a machine that left.
 	addressRests = 24 * time.Hour
@@ -237,8 +238,16 @@ func (s *Service) NewCode(ctx context.Context) (machines.NewCode, error) {
 		return machines.NewCode{}, err
 	}
 	live = slices.DeleteFunc(live, func(c db.MachineCode) bool { return c.Machine != "" })
-	if len(rows) >= wire.MaxMachines || len(live) >= openCodes {
+	if len(rows) >= wire.MaxMachines {
 		return machines.NewCode{}, machines.ErrFull
+	}
+	if len(live) >= openCodes {
+		old := slices.MinFunc(live, func(x, y db.MachineCode) int {
+			return cmp.Or(cmp.Compare(x.CreatedAt, y.CreatedAt), cmp.Compare(x.ID, y.ID))
+		})
+		if _, err := s.o.Store.Q.MachineCodeDrop(ctx, old.ID); err != nil {
+			return machines.NewCode{}, err
+		}
 	}
 	main := s.me().key.Public()
 	for range 5 {

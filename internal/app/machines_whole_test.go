@@ -226,6 +226,8 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 		t.Fatalf("%+v %v", plan, err)
 	}
 	waysOut := func() string {
+		ctx, stop := context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
 		c, err := (*end.Load()).Dial(ctx, netip.AddrPortFrom(wire.Main, wire.PortEgress))
 		if err != nil {
 			return ""

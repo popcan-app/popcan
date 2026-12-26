@@ -364,11 +364,16 @@ func TestJoining(t *testing.T) {
 	if _, err := ask(late, machinetest.NewKey(t).Public()); !errors.Is(err, wire.ErrClosed) {
 		t.Errorf("a code that ran out: %v", err)
 	}
+	oldest := p.code()
+	clock.Advance(time.Second)
 	for range openCodes {
 		p.code()
 	}
-	if _, err := p.NewCode(ctx); !errors.Is(err, machines.ErrFull) {
-		t.Errorf("too many codes: %v", err)
+	if _, err := p.Code(ctx, oldest.ID); !errors.Is(err, machines.ErrNotFound) {
+		t.Errorf("one code too many leaves the oldest: %v", err)
+	}
+	if live, err := p.st.Q.MachineCodesLive(ctx, clock.Now().Unix()); err != nil || len(live) != openCodes {
+		t.Errorf("%d codes wait: %v", len(live), err)
 	}
 }
 
