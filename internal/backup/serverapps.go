@@ -45,12 +45,12 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 	}
 	defer conn.Close()
 	prev := filepath.Join(dataDir, dirPrevious)
-	attached, before, same := false, false, false
+	before, same, wasOn := false, false, sql.NullString{}
 	if _, err := os.Stat(filepath.Join(prev, nameDB)); err == nil {
 		if _, err := conn.ExecContext(ctx, "ATTACH ? AS before", "file:"+(&url.URL{Path: filepath.Join(prev, nameDB)}).EscapedPath()+"?mode=ro"); err == nil {
 			defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), "DETACH before") }()
-			attached = true
 			before, same = known(ctx, conn)
+			_ = conn.QueryRowContext(ctx, "SELECT value FROM before.settings WHERE key = ?", serverapps.Setting).Scan(&wasOn)
 		}
 	}
 	tx, err := conn.BeginTx(ctx, nil)
@@ -59,9 +59,6 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 	}
 	defer func() { _ = tx.Rollback() }()
 	run := []string{"PRAGMA defer_foreign_keys = ON", "DELETE FROM door_sessions", "DELETE FROM main.settings WHERE key = '" + serverapps.Setting + "'"}
-	if attached {
-		run = append(run, "INSERT INTO main.settings SELECT * FROM before.settings WHERE key = '"+serverapps.Setting+"'")
-	}
 	if same {
 		run = append(run, "DELETE FROM sessions WHERE token_hash NOT IN (SELECT token_hash FROM before.sessions)")
 	}
@@ -81,6 +78,11 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 	}
 	for _, s := range run {
 		if _, err := tx.ExecContext(ctx, s); err != nil {
+			return err
+		}
+	}
+	if wasOn.Valid {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO main.settings (key, value, updated_at) VALUES (?, ?, unixepoch())", serverapps.Setting, wasOn.String); err != nil {
 			return err
 		}
 	}

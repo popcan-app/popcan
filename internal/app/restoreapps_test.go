@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -189,5 +190,31 @@ func TestARestoreOnAnotherServerStartsNoApps(t *testing.T) {
 		if got := rows(t, a, query); got != want {
 			t.Errorf("%s: %q, want %q", query, got, want)
 		}
+	}
+}
+
+func TestADatabaseThatIsBrokenDoesNotKeepARestoreFromStarting(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	a := atBackup(t, data)
+	do(t, a, turnedOn)
+	putBack(t, a, backedUp(t, a).ID)
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backup.ApplyPending(data); err != nil {
+		t.Fatal(err)
+	}
+	before, err := filepath.Glob(filepath.Join(data, "*", "popcan.db"))
+	if err != nil || len(before) != 1 {
+		t.Fatal(before, err)
+	}
+	if err := os.WriteFile(before[0], nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a = builtAt(t, data)
+	defer a.Close()
+	if got := rows(t, a, "SELECT value FROM settings WHERE key = 'serverapps.enabled'"); got != "" {
+		t.Error("the backup turned server apps on:", got)
 	}
 }
