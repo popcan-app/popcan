@@ -593,13 +593,17 @@ func (m *Mover) after(ctx context.Context, self string) error {
 }
 
 // sweep ends what a machine that was away did not hear of: the copy of a move that was undone, and once this server has
-// a backup of its own the data of one that was the main machine before the last one. Of a job that is in no row here
-// nothing is known, so its copy may be the only one and stays.
+// a backup of its own the data of one that was the main machine before the last one. Of a job that is in no row here,
+// or that a lost server began, nothing is known, so its copy may be the only one and stays.
 func (m *Mover) sweep(ctx context.Context, self, before string, saved bool) error {
 	if time.Since(m.swept) < sweepRests*m.pace.look {
 		return nil
 	}
 	m.swept = time.Now()
+	lost, err := m.o.Store.Q.MachineMain(ctx)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	rows, err := m.o.Store.Q.MachineList(ctx)
 	if err != nil {
 		return err
@@ -628,7 +632,8 @@ func (m *Mover) sweep(ctx context.Context, self, before string, saved bool) erro
 		}
 		if side.State == string(role.Waits) && side.Job != "" && side.Code == "" {
 			j, err := m.o.Store.Q.ServerJobGet(ctx, side.Job)
-			if errors.Is(err, sql.ErrNoRows) {
+			// The server that was lost may have stood still for this copy, which is newer than the backup then.
+			if errors.Is(err, sql.ErrNoRows) || err == nil && lost.Way == "loss" && j.StartedAt <= lost.Since {
 				continue
 			}
 			if err != nil || j.Status == statusRunning {

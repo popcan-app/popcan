@@ -4274,7 +4274,7 @@ const messages: Messages = {
   "machines.remove.busy.text": "Move or delete these first. Then this server can go.",
   "machines.remove.busy.title": "{name} is still in use",
   "machines.remove.done.rented": "Do you still rent it? Cancel it at the company, or it goes on costing money.",
-  "machines.remove.done.text": "Popcan's data there is deleted, and it cannot come back without a new command.",
+  "machines.remove.done.text": "Popcan's data there is deleted, and it cannot come back without a new command. If Popcan itself ran there before, data of that time and backups may stay on its disk.",
   "machines.remove.done.title": "The server is removed",
   "machines.remove.kept.copies": "{count, plural, one {# copy of your phone beside it goes too} other {# copies of your phone beside it go too}}",
   "machines.remove.kept.copiesUnknown": "Copies of your phone may lie beside it and go too",

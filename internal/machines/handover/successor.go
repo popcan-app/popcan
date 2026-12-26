@@ -241,6 +241,9 @@ func (s *Successor) Side() *wire.MainSide {
 	}
 	_, err = os.Stat(filepath.Join(s.Data, database))
 	side := &wire.MainSide{State: string(r.State), Job: r.Job, Ready: s.Server, Code: r.Code, Keeps: err == nil && (r.State == role.Helps || r.State == role.Waits)}
+	if r.State == role.Helps {
+		side.After = r.Term.Machine()
+	}
 	if s.Server && s.Addresses != nil {
 		side.Addresses = s.Addresses()
 	}

@@ -10,10 +10,12 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
 type heir struct {
+	side wire.MainSide
 	Successor
 	did []string
 }
@@ -34,7 +36,12 @@ func (h *heir) Clear(context.Context) error {
 	return nil
 }
 
-func (h *heir) Side() *wire.MainSide { return &wire.MainSide{State: "waits"} }
+func (h *heir) Side() *wire.MainSide {
+	if h.side.State == "" {
+		return &wire.MainSide{State: "waits"}
+	}
+	return &h.side
+}
 
 func TestTheOrdersOfTheMainMachineReachTheSuccessor(t *testing.T) {
 	t.Parallel()
@@ -63,13 +70,33 @@ func TestTheOrdersOfTheMainMachineReachTheSuccessor(t *testing.T) {
 
 func TestARemovedMachineForgetsItsTimeAsTheMainOne(t *testing.T) {
 	t.Parallel()
-	for data, want := range map[bool]string{true: "clear", false: ""} {
+	main, other := ids.New(wire.MachineID), ids.New(wire.MachineID)
+	for what, c := range map[string]struct {
+		side  wire.MainSide
+		keeps bool
+		want  string
+	}{
+		"a copy of a move":                       {want: "clear"},
+		"without its data":                       {keeps: true},
+		"the one that got the role":              {side: wire.MainSide{State: "helps", Keeps: true, After: main}, want: "clear"},
+		"one made from a backup of before":       {side: wire.MainSide{State: "helps", Keeps: true, After: other}},
+		"after a way back that failed":           {side: wire.MainSide{State: "waits", Keeps: true}},
+		"the one that got the role, all is gone": {side: wire.MainSide{State: "helps", After: other}, want: "clear"},
+	} {
 		p := bonded(t)
-		x := &heir{}
+		var b bond
+		if err := files(p.o.Dir).read(bondFile, &b); err != nil {
+			t.Fatal(err)
+		}
+		b.Joined.Term.Proof = main + ".x"
+		if err := files(p.o.Dir).write(bondFile, b); err != nil {
+			t.Fatal(err)
+		}
+		x := &heir{side: c.side}
 		p.o.Main = x
 		h := p.start(t)
-		if r := done(t, h, order(t, wire.MachineLeave, wire.Leave{Data: data})); r.Answer.Refusal != nil || strings.Join(x.did, " ") != want {
-			t.Errorf("data %t: %+v %v", data, r, x.did)
+		if r := done(t, h, order(t, wire.MachineLeave, wire.Leave{Data: !c.keeps})); r.Answer.Refusal != nil || strings.Join(x.did, " ") != c.want {
+			t.Errorf("%s: %+v %v", what, r, x.did)
 		}
 	}
 }

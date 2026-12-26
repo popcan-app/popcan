@@ -283,10 +283,20 @@ func (h *Helper) leave(ctx context.Context, self *entry, data bool) error {
 	if err := h.endApps(ctx, data); err != nil {
 		return err
 	}
-	if err := emptied(ctx, h.o.Phone, phone, data); err != nil || !data || h.o.Main == nil || h.o.Main.Side() == nil {
+	if err := emptied(ctx, h.o.Phone, phone, data); err != nil || !data || h.o.Main == nil {
 		return err
 	}
-	// It was the main machine once. The one that removes it now has the data and goes on with it.
+	side := h.o.Main.Side()
+	if side == nil {
+		return nil
+	}
+	h.mu.Lock()
+	main := h.bond.Joined.Term.Machine()
+	h.mu.Unlock()
+	if side.Keeps && (side.After == "" || side.After != main) {
+		h.o.Log.Warn("the database of the time as the main machine stays, since the one that removes this machine did not get it from here")
+		return nil
+	}
 	h.o.Log.Warn("the database and the key of the time as the main machine are deleted; backups and what lies in replaced/ stay")
 	return h.o.Main.Clear(ctx)
 }

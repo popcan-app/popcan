@@ -129,12 +129,14 @@ type MainSide struct {
 	Code string `json:"code"`
 	// Keeps says that the data of its time as the main one still lies there.
 	Keeps bool `json:"keeps"`
+	// After is the machine that got the role from this one in a move.
+	After string `json:"after,omitempty"`
 	// Addresses are where the machine is found once it is the main one, as far as it is Ready.
 	Addresses Addresses `json:"addresses,omitzero"`
 }
 
 func (s *MainSide) ok() bool {
-	return s == nil || word(s.State, 16) && word(s.Code, 32) && (s.Job == "" || ids.Valid(s.Job, JobID)) && s.Addresses.Check() == nil
+	return s == nil || word(s.State, 16) && word(s.Code, 32) && (s.Job == "" || ids.Valid(s.Job, JobID)) && (s.After == "" || ValidMachine(s.After)) && s.Addresses.Check() == nil
 }
 
 // MainFile is one file of the data of a main machine, named from its data folder on.

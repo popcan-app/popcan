@@ -3,10 +3,12 @@ package handover
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/machines/role"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 const shed = "m_shedshedshedshed"
@@ -42,8 +44,9 @@ func TestTheServerBeforeTheLastOneForgets(t *testing.T) {
 
 func TestACopyOfAMoveThatWasUndoneGoesLater(t *testing.T) {
 	t.Parallel()
-	for known, name := range map[bool]string{true: "of a job that ended here", false: "of a job nobody knows here"} {
+	for _, name := range []string{"of a job that ended here", "of a job nobody knows here", "of a job of a server that was lost"} {
 		t.Run(name, func(t *testing.T) {
+			lost, known := strings.HasSuffix(name, "lost"), !strings.HasSuffix(name, "nobody knows here")
 			t.Parallel()
 			w := newWorld(t)
 			w.start()
@@ -57,11 +60,16 @@ func TestACopyOfAMoveThatWasUndoneGoesLater(t *testing.T) {
 			if known {
 				job = w.job().ID
 			}
+			if lost {
+				w.ask(func(_ *box, m *Mover) {
+					must(t, m.o.Store.Q.MachineMainPut(w.ctx, db.MachineMainPutParams{Way: "loss", Since: time.Now().Add(time.Hour).Unix(), Addresses: "{}"}))
+				})
+			}
 			b := w.boxes[shed]
 			must(t, os.MkdirAll(filepath.Join(b.data, Coming), 0o700))
 			must(t, os.WriteFile(filepath.Join(b.data, Coming, "vault.key"), []byte("key"), 0o600))
 			must(t, role.Change(b.machine(), role.Role{State: role.Waits, Job: job}, false, time.Now()))
-			if known {
+			if known && !lost {
 				w.until("the end of the copy", func() bool {
 					r, err := role.Read(b.machine())
 					return err == nil && r.Code == codeDropped && !there(b, Coming)
