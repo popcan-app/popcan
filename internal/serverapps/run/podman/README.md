@@ -14,7 +14,7 @@
 - **Connections:** a network for each, `popcan-link-*`, with the two services in it and no way out. The other one has the name `<service>.<app>` there, and every container has that as its host name too, since the engine puts host names into each network: a short one would mix up the `db` of two apps. The two reach every port of each other, in both directions. A network goes with the app that asked for it.
 - **Images** go with `Sweep`, which gives way to a download or a preparation.
 - **Pipes** (`internal/serverapps/pipe`) are the only way in. `Dial` opens one; the first byte written goes to the app.
-- **Disk:** below a tenth or 5 GiB nothing is pulled or prepared. Below 2 GiB the app that grew most since the last look is stopped, every 30 seconds the next. What the file system keeps for root does not count as free, although the engine says so. Measuring has a loop of its own, since very many files take minutes.
+- **Disk:** below a tenth or 5 GiB nothing is pulled, below 2 GiB nothing is prepared either, so an app can still be started to delete its files. Below 2 GiB, while the room still shrinks, the app that grew most since the last look is stopped, and none that did not grow by 64 MiB. A look comes every 30 seconds, every 5 while the disk is low. What the file system keeps for root does not count as free, although the engine says so. Measuring has a loop of its own, since very many files take minutes.
 - **Stops that were cut off** by a crash of the server are finished by `Run`. An app that cannot be brought up after a restart is tried again every 30 seconds.
 
 Not here yet: `Dump`, which comes with the copies of apps, and `Health.StartInterval`.

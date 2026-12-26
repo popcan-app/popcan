@@ -35,6 +35,7 @@ type machine struct {
 	fails map[string]error
 	lines []run.Line
 	calls []string
+	why   run.Why
 	// during is told of a call that begins.
 	during func(name string)
 	// slow answers how long a download goes on: until the channel closes or the caller gives up.
@@ -86,6 +87,7 @@ func (m *machine) Pull(ctx context.Context, i []spec.Image, said func(devices.Fe
 		m.busy++
 		m.most = max(m.most, m.busy)
 		m.mu.Unlock()
+		said(devices.Fetched{Bytes: 1, Total: 2})
 		select {
 		case <-m.slow:
 		case <-ctx.Done():
@@ -127,7 +129,7 @@ func (m *machine) State(ctx context.Context) ([]run.AppState, error) {
 		if !bad || all[i].State != run.Healthy {
 			continue
 		}
-		all[i].State = s.State
+		all[i].State, all[i].Why = s.State, m.why
 		for j := range all[i].Services {
 			s.Service = all[i].Services[j].Service
 			all[i].Services[j] = s
@@ -265,6 +267,12 @@ func (r *rig) ended(id string) serverapps.ServerJob {
 		return j.Status != serverapps.JobRunning
 	})
 	return j
+}
+
+func (r *rig) job() serverapps.ServerJob {
+	r.t.Helper()
+	row := did[db.ServerJob](r.t)(r.st.Q.ServerJobLast(r.t.Context(), "app:"+app))
+	return did[serverapps.ServerJob](r.t)(r.m.Job(r.t.Context(), row.ID))
 }
 
 func did[T any](t *testing.T) func(T, error) T {

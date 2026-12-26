@@ -116,7 +116,7 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	}
 	out.App, out.Title, out.Web, out.Room = p.App, p.Title, p.Web, m.room(ctx, p.App, r.Machine)
 	for _, s := range p.Services {
-		out.Parts = append(out.Parts, ServerAppPart{Name: s.Name, Image: s.Image.String(), Memory: s.Limits.Memory, Ports: append([]spec.Port{}, s.Ports...)})
+		out.Parts = append(out.Parts, ServerAppPart{Name: s.Name, Image: s.Image.String(), Memory: s.Limits.Memory, MemoryFrom: s.Limits.MemoryFrom, Ports: append([]spec.Port{}, s.Ports...)})
 	}
 	if out.Secrets, err = m.secretsOf(ctx, p.App, *p); err != nil {
 		return out, nil, err
@@ -358,6 +358,9 @@ func (m *Manager) short(ctx context.Context, app, machine string, p spec.Plan) i
 	room := m.room(ctx, app, machine)
 	if room.Memory <= 0 {
 		return 0
+	}
+	if room.Memory == 1 {
+		return p.Memory()
 	}
 	return max(p.Memory()-room.Memory, 0)
 }

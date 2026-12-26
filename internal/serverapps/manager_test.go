@@ -217,6 +217,10 @@ func TestMemoryThatDoesNotFit(t *testing.T) {
 		t.Fatalf("%+v %v", j, r.box.calls)
 	}
 	r.sound()
+	r.room.Memory = 1
+	if j := r.ended(r.apply(version("1")).ID); j.Missing != 256<<20 {
+		t.Fatalf("%+v", j)
+	}
 	r.room.Memory = 300 << 20
 	r.installed(version("1"))
 	other := did[serverapps.ServerAppCheck](t)(r.m.Check(t.Context(), "", serverapps.ServerAppFiles{Compose: strings.Replace(version("1"), "name: notes", "name: other", 1)}))
@@ -374,6 +378,44 @@ func TestAnAppThatEndsAgainAndAgain(t *testing.T) {
 	}
 }
 
+func TestAnAppItsMachineEndedSaysWhy(t *testing.T) {
+	t.Parallel()
+	for reason, code := range map[run.Why]string{run.WhyDisk: serverapps.CodeDisk, run.WhyRoom: serverapps.CodeMemory} {
+		r := started(t)
+		r.installed(version("1"))
+		r.advance(time.Minute)
+		r.box.ill(r.row().Plan, run.ServiceState{State: run.Failing})
+		r.box.mu.Lock()
+		r.box.why = reason
+		r.box.mu.Unlock()
+		r.m.Look(t.Context())
+		if n := r.notices(); r.row().Code != code || len(n) != 1 || n[0].Code != code {
+			t.Errorf("%s: %+v %+v", reason, r.row(), n)
+		}
+	}
+}
+
+func TestADownloadThatBeginsWaitsForNobody(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.box.slow = make(chan struct{})
+	r.box.fail("pull", run.ErrUnavailable)
+	said := make(chan string, 1)
+	r.box.during = func(string) {
+		if tries := len(r.box.calls); tries == 2 {
+			delete(r.box.fails, "pull")
+			said <- r.job().Code
+		}
+	}
+	j := r.apply(version("1"))
+	if code := <-said; code != serverapps.CodeAway {
+		t.Fatal(code)
+	}
+	r.until("the download", func() bool { return r.box.downloads() == 1 && r.job().Code == "" })
+	close(r.box.slow)
+	r.ended(j.ID)
+}
+
 func TestOffNothingIsDone(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -453,6 +495,15 @@ func TestDownloadsWaitForEachOtherAndEndWhenAsked(t *testing.T) {
 		jobs = append(jobs, a.Job.ID)
 	}
 	r.until("two downloads", func() bool { return r.box.downloads() == 2 })
+	r.until("two jobs that say why nothing happens", func() bool {
+		waiting := 0
+		for _, id := range jobs {
+			if j := did[serverapps.ServerJob](t)(r.m.Job(t.Context(), id)); j.Step == serverapps.StepCheck && j.Code == serverapps.CodeQueued {
+				waiting++
+			}
+		}
+		return waiting == 2
+	})
 	for _, id := range jobs[:3] {
 		did[serverapps.ServerJob](t)(r.m.StopJob(t.Context(), id))
 	}
@@ -462,7 +513,7 @@ func TestDownloadsWaitForEachOtherAndEndWhenAsked(t *testing.T) {
 		}
 	}
 	close(r.box.slow)
-	if j := r.ended(jobs[3]); j.Status != serverapps.JobDone || r.box.most != 2 {
+	if j := r.ended(jobs[3]); j.Status != serverapps.JobDone || j.Code != "" || r.box.most != 2 {
 		t.Fatalf("%+v, %d downloads at once", j, r.box.most)
 	}
 }

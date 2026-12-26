@@ -28,7 +28,7 @@ const (
 	maxDetail   = 200
 	maxPath     = 1000
 
-	DefaultMemory    int64 = 512 << 20
+	DefaultMemory    int64 = 2 << 30
 	DefaultProcesses int64 = 512
 
 	minMemory    int64 = 6 << 20

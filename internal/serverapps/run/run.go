@@ -76,6 +76,16 @@ const (
 	Stopped State = "stopped"
 )
 
+// Why is empty for an app that nobody ended, or that ended too often.
+type Why string
+
+const (
+	// WhyDisk: the disk was nearly full and the app had grown.
+	WhyDisk Why = "disk"
+	// WhyRoom: after a restart of the machine the limits of all apps were more than there is.
+	WhyRoom Why = "memory"
+)
+
 type AppState struct {
 	App       string `json:"app"`
 	Placement int64  `json:"placement"`
@@ -84,6 +94,8 @@ type AppState struct {
 	Plan  string `json:"plan"`
 	Next  string `json:"next"`
 	State State  `json:"state"`
+	// Why says what ended the app when the runtime did it itself.
+	Why Why `json:"why"`
 	// Trial says that the app stops by itself unless Confirm comes.
 	Trial    bool           `json:"trial"`
 	Services []ServiceState `json:"services"`

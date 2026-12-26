@@ -39,8 +39,8 @@ dropped mount-option compose.yaml:6:21 services.web.tmpfs[1] "mode=1777"
    },
    "init": true,
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "openFiles": 65535,
     "openFilesFirst": 1024,

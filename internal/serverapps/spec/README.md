@@ -23,7 +23,7 @@ What a server app is after its file was read. Later parts see this and never the
 | `Folder.User`                                                | The owner by the file. Empty: the user of the image of the service `From`                                  |
 | `Folder.Name`, `Mount.Name`                                  | A path below the app's own folder, or below the shared ones, never with `..`. `.` is the whole             |
 | `Limits.MemoryAndSwap`                                       | Always equal to `Memory`: no swap                                                                          |
-| `Limits.MemoryFrom`                                          | `limit` and `hint` come from the file, `default` is 512 MiB                                                |
+| `Limits.MemoryFrom`                                          | `limit` and `hint` come from the file, `default` is 2 GiB                                                  |
 | `Limits.MilliCPU`, `SharedMemory`, `OpenFiles`, `Mount.Size` | 0 is what the engine does by itself                                                                        |
 | `Health`                                                     | `null` is the check of the image as it is; without `Test` it is that check with other times; `Off` is none |
 | `Order`                                                      | Every service after those it needs                                                                         |

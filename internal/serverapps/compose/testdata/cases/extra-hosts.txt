@@ -34,8 +34,8 @@ dropped host-gateway compose.yaml:8:36 services.db.extra_hosts[1] "host.docker.i
     "tag": "16"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },
@@ -63,8 +63,8 @@ dropped host-gateway compose.yaml:8:36 services.db.extra_hosts[1] "host.docker.i
     "tag": "1.2"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },

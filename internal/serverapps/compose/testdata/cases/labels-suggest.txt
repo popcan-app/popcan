@@ -31,8 +31,8 @@ said suggest-icon compose.yaml:8:9 services.web.labels.homepage.icon "demo.png"
     "tag": "1.2"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },

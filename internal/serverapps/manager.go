@@ -393,7 +393,7 @@ func (m *Manager) services(ctx context.Context, r record) []ServerAppService {
 	state := State(r.State)
 	st, err := m.stateOf(ctx, r.Machine, r.ID)
 	for _, s := range p.Services {
-		x := ServerAppService{Name: s.Name, Image: s.Image.String(), State: "stopped", Memory: s.Limits.Memory}
+		x := ServerAppService{Name: s.Name, Image: s.Image.String(), State: "stopped", Memory: s.Limits.Memory, MemoryFrom: s.Limits.MemoryFrom}
 		if err != nil && state != Draft && state != Removed {
 			x.State = "unknown"
 		}

@@ -174,3 +174,59 @@ func TestAConnectionBringsNoShortNameAlong(t *testing.T) {
 		t.Error("two connections share a network")
 	}
 }
+
+func TestAMachineWithLessMemoryLeavesTheLastAppsOff(t *testing.T) {
+	t.Parallel()
+	r := offline(t, t.TempDir())
+	if err := os.WriteFile(r.c.Memory, []byte("memory=150000000"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Unix(1_800_000_000, 0)
+	for i, name := range []string{"first", "second", "third", "runs"} {
+		p := runtest.Bench{}.Plan(name, "1")
+		hash, err := spec.Hash(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		since := began.Add(time.Duration(i) * time.Hour)
+		if err := errors.Join(r.f.putPlan(p, hash), r.put(name, func(x *record) {
+			x.Next, x.Runs, x.NextMark, x.RunsMark, x.Wanted, x.Since = hash, hash, "m", "m", true, since
+		})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := map[string]found{"c": {State: "running", Labels: map[string]string{labelApp: "runs", labelMark: "m", labelRole: roleService}}}
+	if err := r.fit(there); err != nil {
+		t.Fatal(err)
+	}
+	for name, stays := range map[string]bool{"first": true, "second": false, "third": false, "runs": true} {
+		x := r.record(name)
+		if x.Wanted != stays {
+			t.Errorf("%s: %+v", name, x)
+		}
+		if s := r.state(name, x, there); !stays && (s.State != run.Failing || s.Why != run.WhyRoom) {
+			t.Errorf("%s: %+v", name, s)
+		}
+	}
+}
+
+func TestOnlyAnAppThatGrewIsStoppedForTheDisk(t *testing.T) {
+	t.Parallel()
+	before := map[string]int64{"photos": 80 << 30, "notes": 1 << 20, "probe": 1 << 20}
+	all := []string{"notes", "photos", "probe"}
+	for name, x := range map[string]struct {
+		now  map[string]int64
+		want string
+	}{
+		"the one that grew":     {map[string]int64{"photos": 80<<30 + 100<<20, "notes": 2 << 20, "probe": 9 << 30}, "probe"},
+		"nobody grew by much":   {map[string]int64{"photos": 80 << 30, "notes": 3 << 20, "probe": 1 << 20}, ""},
+		"no measurement of now": {nil, "photos"},
+	} {
+		if got := largest(all, before, x.now); got != x.want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if got := largest(all[:1], before, map[string]int64{"probe": 9 << 30}); got != "" {
+		t.Error("an app that does not run", got)
+	}
+}

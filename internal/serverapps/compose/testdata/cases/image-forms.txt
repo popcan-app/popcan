@@ -31,8 +31,8 @@ said moving-tag compose.yaml:6:8 services.d.image "latest"
     "tag": "latest"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },
@@ -50,8 +50,8 @@ said moving-tag compose.yaml:6:8 services.d.image "latest"
     "tag": "1.27"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },
@@ -70,8 +70,8 @@ said moving-tag compose.yaml:6:8 services.d.image "latest"
     "tag": "v2"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },
@@ -89,8 +89,8 @@ said moving-tag compose.yaml:6:8 services.d.image "latest"
     "tag": "latest"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },
@@ -108,8 +108,8 @@ said moving-tag compose.yaml:6:8 services.d.image "latest"
     "source": "registry.example.com:5000/team/app"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },

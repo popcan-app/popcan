@@ -30,8 +30,8 @@ dropped other-block compose.yaml:8:1 x-casaos "x-casaos"
     "tag": "1.2"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },

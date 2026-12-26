@@ -28,8 +28,8 @@ dropped other-block compose.yaml:3:1 x-more "x-more"
    },
    "init": true,
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },
@@ -48,8 +48,8 @@ dropped other-block compose.yaml:3:1 x-more "x-more"
    },
    "init": true,
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },

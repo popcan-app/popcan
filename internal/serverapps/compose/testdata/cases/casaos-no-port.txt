@@ -34,8 +34,8 @@ said no-page compose.yaml:8:13 x-casaos.port_map "8090"
     "tag": "1.2"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },

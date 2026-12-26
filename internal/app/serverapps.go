@@ -65,7 +65,7 @@ var serverAppTroubles = map[string]string{
 	serverapps.CodePlacement:    "Its machine has another copy of it than Popcan knows about.",
 	serverapps.CodeOtherPlan:    "It runs with other settings than Popcan knows about. Restart it.",
 	serverapps.CodeMemory:       "There is not enough memory for it beside the other apps.",
-	serverapps.CodeDisk:         "There is not enough room on the disk.",
+	serverapps.CodeDisk:         "The disk is nearly full. Make room, then start it again.",
 	serverapps.CodeValue:        "One of its passwords is missing in Stash.",
 	serverapps.CodeAway:         "Its machine did not answer for too long.",
 	serverapps.CodeInterrupted:  "The server stopped while it began. Try again.",

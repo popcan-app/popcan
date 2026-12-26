@@ -2,6 +2,7 @@ package podman
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -27,11 +29,13 @@ const (
 	manyEnds  = 3
 	endsIn    = 10 * time.Minute
 	diskEvery = 30 * time.Second
+	lowEvery  = 5 * time.Second
 	sizeEvery = time.Hour
 	pause     = 30 * time.Second
 
 	diskFloor = 5 << 30
 	diskEmpty = 2 << 30
+	grew      = 64 << 20
 )
 
 // Run keeps the apps as they should be until ctx ends: it starts them after a restart of the machine, asks for their
@@ -50,6 +54,9 @@ func (r *Runtime) Run(ctx context.Context) {
 		} else {
 			if r.setAway(false) {
 				r.tidy(ctx, there)
+				if err := r.fit(there); err != nil {
+					r.log.Warn("the server apps that do not fit any more could not be left off", "err", err)
+				}
 			}
 			for name, x := range r.records() {
 				if x.Wanted || leftover(there, name, x) {
@@ -95,6 +102,47 @@ func (r *Runtime) setAway(away bool) (changed bool) {
 		}
 	}
 	return changed
+}
+
+// fit leaves off what would not have room beside the others when the machine comes back with less memory. What runs
+// already goes on.
+func (r *Runtime) fit(there map[string]found) error {
+	r.admit.Lock()
+	defer r.admit.Unlock()
+	most, ok := r.memory()
+	if !ok {
+		return nil
+	}
+	records := r.records()
+	wanted := []string{}
+	for name, x := range records {
+		if x.Wanted {
+			wanted = append(wanted, name)
+		}
+	}
+	slices.SortFunc(wanted, func(a, b string) int {
+		x, y := r.running(there, a, records[a].RunsMark), r.running(there, b, records[b].RunsMark)
+		if x != y {
+			return map[bool]int{true: -1, false: 1}[x]
+		}
+		return cmp.Or(records[a].Since.Compare(records[b].Since), strings.Compare(a, b))
+	})
+	var sum int64
+	for _, name := range wanted {
+		x := records[name]
+		p, err := r.f.plan(name, x.Runs)
+		if err != nil {
+			continue
+		}
+		if sum+p.Memory() <= most || r.running(there, name, x.RunsMark) {
+			sum += p.Memory()
+			continue
+		}
+		if err := r.put(name, func(x *record) { x.Wanted, x.Until, x.GaveUp, x.Since = false, time.Time{}, NoRoom, r.c.Now() }); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *Runtime) tidy(ctx context.Context, there map[string]found) {
@@ -475,6 +523,11 @@ func (r *Runtime) watchDisks(ctx context.Context) {
 			}
 			r.watchDisk(ctx)
 		}
+		if r.full() {
+			t.Reset(lowEvery)
+		} else {
+			t.Reset(diskEvery)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -517,13 +570,13 @@ func (r *Runtime) watchDisk(ctx context.Context) {
 	}
 	low := free < min(all/10, diskFloor)
 	r.mu.Lock()
-	was := r.low
-	r.low = low
+	was, before := r.low, r.free
+	r.low, r.empty, r.free = low, free < diskEmpty, free
 	r.mu.Unlock()
 	if low && !was {
 		r.c.Said(Event{Code: DiskLow, Bytes: free})
 	}
-	if free < diskEmpty {
+	if free < diskEmpty && (free < before || !was) {
 		r.stopLargest(ctx, free)
 	}
 }
@@ -565,6 +618,21 @@ func (r *Runtime) measure(ctx context.Context) {
 	r.mu.Unlock()
 }
 
+// largest is the wanted app that grew most, "" when none grew by much. Without a measurement of now it is the largest.
+func largest(wanted []string, before, now map[string]int64) string {
+	name, most := "", int64(grew)
+	for _, n := range slices.Sorted(slices.Values(wanted)) {
+		size := now[n] - before[n]
+		if now == nil {
+			size = before[n]
+		}
+		if size >= most {
+			name, most = n, size
+		}
+	}
+	return name
+}
+
 // stopLargest stops the running app that grew most since the last look. The disk is the phone's and the database's too.
 func (r *Runtime) stopLargest(ctx context.Context, free int64) {
 	got, err := r.measured(ctx)
@@ -572,13 +640,22 @@ func (r *Runtime) stopLargest(ctx context.Context, free int64) {
 	before := r.sizes
 	r.mu.Unlock()
 	if err != nil {
-		got = before
+		got = nil
 	}
-	name, most := "", int64(-1)
+	wanted := []string{}
 	for n, x := range r.records() {
-		if grown := got[n] - before[n]; x.Wanted && (grown > most || grown == most && got[n] > got[name]) {
-			name, most = n, grown
+		if x.Wanted {
+			wanted = append(wanted, n)
 		}
+	}
+	name := ""
+	if before != nil {
+		name = largest(wanted, before, got)
+	}
+	if got != nil && (before == nil || name != "") {
+		r.mu.Lock()
+		r.sizes = got
+		r.mu.Unlock()
 	}
 	if name == "" {
 		return

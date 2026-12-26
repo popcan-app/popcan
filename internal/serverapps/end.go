@@ -44,6 +44,7 @@ func (w *work) codeOf(err error) string {
 		{errMemory, CodeMemory},
 		{run.ErrMemory, CodeMemory},
 		{run.ErrDisk, CodeDisk},
+		{errDisk, CodeDisk},
 		{ErrValue, CodeValue},
 		{run.ErrPlacement, CodePlacement},
 		{errLimit, CodeLimit},

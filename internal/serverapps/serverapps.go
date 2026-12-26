@@ -151,6 +151,8 @@ type ServerAppService struct {
 	Since  int64     `json:"since"`
 	Exit   int       `json:"exit"`
 	Memory int64     `json:"memory" doc:"The most it may take, in bytes"`
+	// MemoryFrom is where that limit comes from.
+	MemoryFrom spec.MemoryFrom `json:"memoryFrom" enum:"limit,hint,default" doc:"default is a guess of Popcan: the file names no limit"`
 	// OutOfMemory says that the engine ended it for that.
 	OutOfMemory bool `json:"outOfMemory"`
 }
@@ -179,7 +181,7 @@ type ServerAppPlan struct {
 	Wishes  []spec.Wish   `json:"wishes"`
 	Changes []spec.Change `json:"changes"`
 	NeedsMe bool          `json:"needsOwner" doc:"Only the owner can apply it"`
-	Memory  int64         `json:"memory" doc:"What all its services may take, in bytes"`
+	Memory  int64         `json:"memory" doc:"The room it needs beside the other apps, in bytes. A guessed limit counts for less than it allows"`
 }
 
 type ServerAppDetail struct {
@@ -209,10 +211,11 @@ type ServerAppCheck struct {
 }
 
 type ServerAppPart struct {
-	Name   string      `json:"name"`
-	Image  string      `json:"image"`
-	Memory int64       `json:"memory" doc:"The most it may take, in bytes"`
-	Ports  []spec.Port `json:"ports" doc:"What exists inside; one of them can be the page"`
+	Name       string          `json:"name"`
+	Image      string          `json:"image"`
+	Memory     int64           `json:"memory" doc:"The most it may take, in bytes"`
+	MemoryFrom spec.MemoryFrom `json:"memoryFrom" enum:"limit,hint,default" doc:"default is a guess of Popcan: the file names no limit"`
+	Ports      []spec.Port     `json:"ports" doc:"What exists inside; one of them can be the page"`
 }
 
 // ServerAppRoom is what the machine has left for apps, 0 when it is not known. No memory left is 1.

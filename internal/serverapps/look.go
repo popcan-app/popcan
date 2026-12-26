@@ -110,6 +110,10 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 		return Stopped, code, true
 	}
 	switch err := why(st); {
+	case errors.Is(err, errDisk):
+		code = CodeDisk
+	case errors.Is(err, errMemory):
+		code = CodeMemory
 	case errors.Is(err, errLimit):
 		code = CodeLimit
 	case errors.Is(err, errEnded), st.State == run.Prepared:

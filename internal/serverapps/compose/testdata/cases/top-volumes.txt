@@ -39,8 +39,8 @@ asks shared-folder compose.yaml:5:29 services.web.volumes[1] "Photos/Family"
     "tag": "1.2"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },

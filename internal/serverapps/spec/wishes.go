@@ -51,10 +51,17 @@ func (p Plan) Service(name string) (Service, bool) {
 	return Service{}, false
 }
 
-// Memory is what all services together may take.
+// GuessedMemory is what a service counts for that names no limit. It may take more, since the limit is a guess too.
+const GuessedMemory int64 = 512 << 20
+
+// Memory is the room all services together are given beside the other apps.
 func (p Plan) Memory() int64 {
 	var sum int64
 	for _, s := range p.Services {
+		if s.Limits.MemoryFrom == MemoryDefault {
+			sum += min(s.Limits.Memory, GuessedMemory)
+			continue
+		}
 		sum += s.Limits.Memory
 	}
 	return sum

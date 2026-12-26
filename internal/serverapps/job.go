@@ -21,10 +21,12 @@ const (
 	CodeInterrupted = "interrupted"
 	CodeStopped     = "stopped"
 	CodeAway        = "away"
-	CodeMemory      = "memory"
-	CodeDisk        = "disk"
-	CodeValue       = "value"
-	CodePlacement   = "placement"
+	// CodeQueued is a job that waits for others to end, two at a time work on a machine.
+	CodeQueued    = "queued"
+	CodeMemory    = "memory"
+	CodeDisk      = "disk"
+	CodeValue     = "value"
+	CodePlacement = "placement"
 	// CodeLimit is a service that was ended because it reached its memory limit.
 	CodeLimit = "memory-limit"
 	// CodeEnded is an app that ended again and again.
@@ -40,6 +42,7 @@ var (
 	errAway      = errors.New("serverapps: the machine did not answer for too long")
 	errMemory    = errors.New("serverapps: not enough memory")
 	errLimit     = errors.New("serverapps: a service reached its memory limit")
+	errDisk      = errors.New("serverapps: ended because the disk was nearly full")
 	errEnded     = errors.New("serverapps: a service ended")
 	errUnhealthy = errors.New("serverapps: not healthy in time")
 )
@@ -144,10 +147,22 @@ func (w *work) place(ctx context.Context) (func(), error) {
 	}
 	select {
 	case places <- struct{}{}:
-		return func() { <-places }, nil
-	case <-inner.Done():
-		return func() {}, ctx.Err()
+	default:
+		if err := w.waits(ctx, CodeQueued); err != nil {
+			return nil, err
+		}
+		select {
+		case places <- struct{}{}:
+		case <-inner.Done():
+			return func() {}, ctx.Err()
+		}
 	}
+	free := func() { <-places }
+	if err := w.waits(ctx, ""); err != nil {
+		free()
+		return nil, err
+	}
+	return free, nil
 }
 
 // run answers an error only when the job stays as it is and has to be taken up again.
@@ -209,6 +224,15 @@ func (w *work) save(ctx context.Context) error {
 	_, err := w.m.o.Store.Q.ServerJobStep(ctx, db.ServerJobStepParams{Step: string(w.step), Data: w.d.encode(), ID: w.id})
 	w.m.ring()
 	return err
+}
+
+// waits says what the job waits for, "" for nothing.
+func (w *work) waits(ctx context.Context, code string) error {
+	if w.d.Waits == code {
+		return nil
+	}
+	w.d.Waits = code
+	return w.save(ctx)
 }
 
 // stoppable is a context that StopJob ends too.
@@ -303,9 +327,8 @@ func (w *work) call(ctx context.Context, f func(rt run.Runtime) error) error {
 			err = f(rt)
 		}
 		gone := errors.Is(err, run.ErrUnavailable) || errors.Is(err, ErrUnavailable)
-		if waits := map[bool]string{true: CodeAway}[gone]; waits != w.d.Waits && ctx.Err() == nil {
-			w.d.Waits = waits
-			if err := w.save(ctx); err != nil {
+		if ctx.Err() == nil {
+			if err := w.waits(ctx, map[bool]string{true: CodeAway}[gone]); err != nil {
 				return err
 			}
 		}
@@ -379,6 +402,9 @@ func (w *work) fetch(ctx context.Context, p spec.Plan) error {
 			w.m.mu.Lock()
 			w.m.fetched[w.id] = f
 			w.m.mu.Unlock()
+			if err := w.waits(ctx, ""); err != nil {
+				w.m.warn(ctx, "a job still says that it waits", w.app, err)
+			}
 			w.m.ring()
 		})
 	})
@@ -517,6 +543,12 @@ func (w *work) healthy(ctx context.Context, hash string) error {
 
 // why an app does not run as it should.
 func why(st *run.AppState) error {
+	switch st.Why {
+	case run.WhyDisk:
+		return errDisk
+	case run.WhyRoom:
+		return errMemory
+	}
 	out := errUnhealthy
 	if st.State == run.Stopped {
 		out = errEnded

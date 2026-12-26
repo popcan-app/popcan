@@ -51,6 +51,8 @@ const (
 	DiskLow Code = "disk-low"
 	// DiskFull: the app that grew most was stopped.
 	DiskFull Code = "disk-full"
+	// NoRoom: the app did not come back with the machine, because the limits of all are more than there is.
+	NoRoom Code = "no-room"
 )
 
 type Event struct {
@@ -87,11 +89,14 @@ type Runtime struct {
 	// images is held for reading while images are fetched and containers made, for writing while images go.
 	images sync.RWMutex
 
-	mu    sync.Mutex
-	kept  kept
-	apps  map[string]*app
-	away  bool
-	low   bool
+	mu   sync.Mutex
+	kept kept
+	apps map[string]*app
+	away bool
+	low  bool
+	// empty is true while not even a start is allowed.
+	empty bool
+	free  int64
 	sizes map[string]int64
 	pulls map[int]context.CancelFunc
 	last  int
@@ -391,7 +396,10 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 			return err
 		}
 	}
-	if r.full() {
+	r.mu.Lock()
+	empty := r.empty
+	r.mu.Unlock()
+	if empty {
 		return run.ErrDisk
 	}
 	m := mark(r.kept.Salt, hash, s)
@@ -686,7 +694,7 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 	}
 	switch {
 	case x.GaveUp != "":
-		s.State = run.Failing
+		s.State, s.Why = run.Failing, map[Code]run.Why{DiskFull: run.WhyDisk, NoRoom: run.WhyRoom}[x.GaveUp]
 	case x.Wanted:
 		s.State = run.Healthy
 	case x.Runs != "":

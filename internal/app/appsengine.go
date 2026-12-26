@@ -19,7 +19,6 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/run/podman"
-	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 // appsEngine is the engine for server apps on this machine. Until the part is on for the first time there is none.
@@ -248,16 +247,13 @@ func (e *appsEngine) serve(ctx context.Context) {
 	}
 }
 
-// tell is about the disk alone: what else ends an app the service finds by itself.
+// tell is about the disk alone: what ends an app the service finds by itself.
 func (e *appsEngine) tell(ctx context.Context, v podman.Event) {
 	m := inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Server apps", SenderKey: "server-apps:disk"}
 	switch v.Code {
 	case podman.DiskLow:
 		m.Title = "The disk for your server apps is getting full"
 		m.Body = "No app can be installed or changed until there is room. If it gets worse, Popcan stops the app that grows most."
-	case podman.DiskFull:
-		m.Title = "Server app " + textcap.Quote(v.App, 80) + " was stopped because the disk is full"
-		m.Body = "It had grown most. Make room, then start it again."
 	default:
 		return
 	}

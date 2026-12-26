@@ -3,7 +3,7 @@ name: demo
 services:
   web:
     image: example.com/demo/web:1.2
-    deploy: { resources: { reservations: { memory: 1024M } } }
+    deploy: { resources: { reservations: { memory: 3G } } }
   db:
     image: postgres:16
     deploy: { resources: { reservations: { memory: 64M } } }
@@ -27,8 +27,8 @@ services:
     "tag": "16"
    },
    "limits": {
-    "memory": 536870912,
-    "memoryAndSwap": 536870912,
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
     "memoryFrom": "default",
     "processes": 512
    },
@@ -46,8 +46,8 @@ services:
     "tag": "1.2"
    },
    "limits": {
-    "memory": 1073741824,
-    "memoryAndSwap": 1073741824,
+    "memory": 3221225472,
+    "memoryAndSwap": 3221225472,
     "memoryFrom": "hint",
     "processes": 512
    },
