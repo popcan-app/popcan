@@ -111,9 +111,18 @@ func TestTheAddressIsWrittenWhileTheHelperStandsStill(t *testing.T) {
 			t.Errorf("%s: %s", fails, calls)
 		}
 	}
-	write(t, h.conf, read(t, "popcan.conf"), 0o644)
+	write(t, h.conf, read(t, "popcan.conf")+"DATA="+h.data+"\n", 0o644)
 	if calls, out, err := h.run(t, "popcan-address", []string{"https://panel.example.com", h.conf}); err == nil || calls != "" {
 		t.Errorf("a server was given another address: %v %s %s", err, out, calls)
+	}
+	for kept, file := range map[string]string{"helper\n": h.conf + ".role", "{}": filepath.Join(h.data, "machine/role.json")} {
+		write(t, file, kept, 0o644)
+		if calls, out, err := h.run(t, "popcan-address", []string{"https://panel.example.com", h.conf}, "HERE=1", "NOJOIN=0"); err != nil || !strings.Contains(calls, " helper address https://panel.example.com\n") {
+			t.Errorf("%s: %v %s %s", file, err, out, calls)
+		}
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

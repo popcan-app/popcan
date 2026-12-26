@@ -11,7 +11,9 @@ die() { say "$*" >&2; exit 1; }
 ROLE=
 # shellcheck disable=SC1090
 . "$conf"
-[ "$ROLE" = helper ] || die "this machine runs a Popcan of its own; its address is set in the panel"
+case "$(cat "$conf.role" 2>/dev/null || true)" in server) ROLE= ;; helper) ROLE=helper ;; esac
+# A server that stands aside for another one looks for that one too.
+[ "$ROLE" = helper ] || [ -f "$DATA/machine/role.json" ] || die "this machine runs a Popcan of its own; its address is set in the panel"
 [ ! -s "$conf.image" ] || IMAGE="ghcr.io/popcan-app/popcan@$(cat "$conf.image")"
 
 # A helper that runs would write its old address over the new one. The phone and the apps are other containers and go on.
