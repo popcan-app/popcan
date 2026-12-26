@@ -562,3 +562,16 @@ func TestAnUpdateThatCouldNotGoBackIsToldAndKeepsItsCopy(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 }
+
+func TestAHalfPhoneOnAFullDiskIsToldOnceWithTheReason(t *testing.T) {
+	t.Parallel()
+	r, _ := phoned(t)
+	r.svc.free = func() (int64, error) { return spare - 1, nil }
+	for range 2 {
+		r.RestoreEnded(t.Context(), "upd", errors.Join(fleet.ErrHalf, fleet.ErrGivenUp))
+	}
+	r.svc.Wait()
+	if told := r.told.take(); len(told) != 1 || !told[0].Half || told[0].Why != TroubleNoSpace {
+		t.Fatalf("%+v", told)
+	}
+}
