@@ -203,7 +203,16 @@ type ServerAppCheck struct {
 	Unanswered []string          `json:"unanswered" doc:"Variables that need a value"`
 	Secrets    []ServerAppSecret `json:"secrets"`
 	Plan       *ServerAppPlan    `json:"plan,omitempty"`
+	Parts      []ServerAppPart   `json:"parts" doc:"The services of the plan; empty without one"`
+	Web        *spec.Web         `json:"web,omitempty" doc:"The page the plan opens"`
 	Room       ServerAppRoom     `json:"room"`
+}
+
+type ServerAppPart struct {
+	Name   string      `json:"name"`
+	Image  string      `json:"image"`
+	Memory int64       `json:"memory" doc:"The most it may take, in bytes"`
+	Ports  []spec.Port `json:"ports" doc:"What exists inside; one of them can be the page"`
 }
 
 // ServerAppRoom is what the machine has left for apps, 0 when it is not known. No memory left is 1.

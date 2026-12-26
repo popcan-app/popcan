@@ -74,7 +74,7 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	if err != nil {
 		return ServerAppCheck{}, nil, err
 	}
-	out := ServerAppCheck{App: r.ID, Lines: lines, Unanswered: spec.Unanswered(lines), Secrets: []ServerAppSecret{}}
+	out := ServerAppCheck{App: r.ID, Lines: lines, Unanswered: spec.Unanswered(lines), Secrets: []ServerAppSecret{}, Parts: []ServerAppPart{}}
 	if p == nil {
 		out.Room = m.room(ctx, r.ID, r.Machine)
 		return out, nil, nil
@@ -93,7 +93,10 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	if State(r.State) == Removed {
 		return out, nil, ErrTaken
 	}
-	out.App, out.Title, out.Room = p.App, p.Title, m.room(ctx, p.App, r.Machine)
+	out.App, out.Title, out.Web, out.Room = p.App, p.Title, p.Web, m.room(ctx, p.App, r.Machine)
+	for _, s := range p.Services {
+		out.Parts = append(out.Parts, ServerAppPart{Name: s.Name, Image: s.Image.String(), Memory: s.Limits.Memory, Ports: append([]spec.Port{}, s.Ports...)})
+	}
 	if out.Secrets, err = m.secretsOf(ctx, p.App, *p); err != nil {
 		return out, nil, err
 	}

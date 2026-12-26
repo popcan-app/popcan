@@ -21173,6 +21173,13 @@
             },
             "type": "array"
           },
+          "parts": {
+            "description": "The services of the plan; empty without one",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppPart"
+            },
+            "type": "array"
+          },
           "plan": {
             "$ref": "#/components/schemas/ServerAppPlan"
           },
@@ -21194,6 +21201,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "web": {
+            "$ref": "#/components/schemas/ServerAppWeb",
+            "description": "The page the plan opens"
           }
         },
         "required": [
@@ -21202,6 +21213,7 @@
           "lines",
           "unanswered",
           "secrets",
+          "parts",
           "room"
         ],
         "type": "object"
@@ -21419,6 +21431,36 @@
         ],
         "type": "object"
       },
+      "ServerAppPart": {
+        "additionalProperties": false,
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "memory": {
+            "description": "The most it may take, in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ports": {
+            "description": "What exists inside; one of them can be the page",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppPort"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "image",
+          "memory",
+          "ports"
+        ],
+        "type": "object"
+      },
       "ServerAppPlan": {
         "additionalProperties": false,
         "properties": {
@@ -21472,6 +21514,28 @@
           "changes",
           "needsOwner",
           "memory"
+        ],
+        "type": "object"
+      },
+      "ServerAppPort": {
+        "additionalProperties": false,
+        "properties": {
+          "first": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "protocol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "first",
+          "last",
+          "protocol"
         ],
         "type": "object"
       },

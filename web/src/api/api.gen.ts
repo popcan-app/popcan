@@ -5762,12 +5762,16 @@ export type ServerAppChange = {
 export type ServerAppCheck = {
   app: string
   lines: ServerAppLine[]
+  /** The services of the plan; empty without one */
+  parts: ServerAppPart[]
   plan?: ServerAppPlan
   room: ServerAppRoom
   secrets: ServerAppSecret[]
   title: string
   /** Variables that need a value */
   unanswered: string[]
+  /** The page the plan opens */
+  web?: ServerAppWeb
 }
 
 export type ServerAppDetail = {
@@ -5831,6 +5835,15 @@ export type ServerAppLogLine = {
   text: string
 }
 
+export type ServerAppPart = {
+  image: string
+  /** The most it may take, in bytes */
+  memory: number
+  name: string
+  /** What exists inside; one of them can be the page */
+  ports: ServerAppPort[]
+}
+
 export type ServerAppPlan = {
   approved: number
   asked: number
@@ -5843,6 +5856,12 @@ export type ServerAppPlan = {
   /** Only the owner can apply it */
   needsOwner: boolean
   wishes: ServerAppWish[]
+}
+
+export type ServerAppPort = {
+  first: number
+  last: number
+  protocol: string
 }
 
 export type ServerAppRoom = {
