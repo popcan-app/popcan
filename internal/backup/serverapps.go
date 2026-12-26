@@ -29,7 +29,8 @@ var appTables = []string{
 // KeepApps settles the server apps and people after a restore, before anything reads them. A backup holds neither the
 // containers nor the data of an app, so on the server it was made on both stay as they were: a job of that time does not go
 // on, and who was removed since stays away. On another server its apps are there but do not run, and nobody is signed in.
-func KeepApps(ctx context.Context, st *store.Store, dataDir string) error {
+// files gets the folders with the workspace of before and of now when the apps stay.
+func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(before, now string)) error {
 	file := filepath.Join(dataDir, keptApps)
 	if _, err := os.Stat(file); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -80,6 +81,9 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return err
+	}
+	if before {
+		files(filepath.Join(prev, dirSkills), filepath.Join(dataDir, dirSkills))
 	}
 	return os.Remove(file)
 }

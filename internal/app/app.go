@@ -57,6 +57,7 @@ import (
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/signals"
+	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/speech"
 	"github.com/popcan-app/popcan/internal/store"
@@ -176,7 +177,11 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	if err := errors.Join(backup.KeepPhone(ctx, st, cfg.DataDir), backup.KeepApps(ctx, st, cfg.DataDir)); err != nil {
+	if err := errors.Join(backup.KeepPhone(ctx, st, cfg.DataDir), backup.KeepApps(ctx, st, cfg.DataDir, func(before, now string) {
+		if err := skills.KeepServerFiles(before, now, time.Now); err != nil {
+			log.Warn("the files of the server apps are those of the backup", "err", err)
+		}
+	})); err != nil {
 		_ = st.Close()
 		return nil, err
 	}

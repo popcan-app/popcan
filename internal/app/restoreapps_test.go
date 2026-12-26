@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/storetest"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 func builtAt(t *testing.T, data string) *App {
@@ -107,7 +108,18 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()
 	a := atBackup(t, data)
+	put := func(text string) string {
+		t.Helper()
+		tree, err := a.Agents.Skills.PutServerFiles(t.Context(), "notes", map[string]string{workspace.ComposeFile: text}, "Owner")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tree
+	}
+	put("one")
 	id := backedUp(t, a).ID
+	runs := put("two")
+	put("three")
 	do(t, a,
 		"UPDATE server_jobs SET status = 'done', ended_at = 5",
 		"UPDATE server_apps SET plan = 'h2' WHERE id = 'notes'",
@@ -137,6 +149,11 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 	} {
 		if got := rows(t, a, query); got != want {
 			t.Errorf("%s: %q, want %q", query, got, want)
+		}
+	}
+	for tree, want := range map[string]string{runs: "two", "": "three"} {
+		if f, err := a.Agents.Skills.ServerFiles("notes", tree); err != nil || f[workspace.ComposeFile] != want {
+			t.Errorf("%q: %v %v, want %q", tree, f, err, want)
 		}
 	}
 	do(t, a, addPerson+"('cleo', 'Cleo', X'05', 1)")
