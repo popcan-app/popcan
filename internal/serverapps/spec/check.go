@@ -18,6 +18,8 @@ var (
 // MaxGrace is the longest a service may take to end.
 const MaxGrace = 10 * time.Minute
 
+const MaxConnections = 20
+
 // Check says whether a machine may run the plan, whoever sends it. It is a second lock behind the reader of the file:
 // an image without a digest, a path out of the app's folders or a service without limits never runs.
 func Check(p Plan) error {
@@ -44,6 +46,14 @@ func Check(p Plan) error {
 		}
 		started[name] = true
 		if !s.runs(p, folders) {
+			return ErrPlan
+		}
+	}
+	if len(p.Connect) > MaxConnections {
+		return ErrPlan
+	}
+	for i, c := range p.Connect {
+		if !started[c.From] || !appForm.MatchString(c.App) || c.App == p.App || !serviceForm.MatchString(c.Service) || slices.Contains(p.Connect[:i], c) {
 			return ErrPlan
 		}
 	}

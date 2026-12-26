@@ -37,6 +37,7 @@ const (
 	OpenFiles      What = "open-files"
 	Internet       What = "internet"
 	PageChanged    What = "page"
+	OtherAppAccess What = "other-app"
 	OutsideAccess  What = "outside"
 	SignInChanged  What = "sign-in"
 	OpenPaths      What = "open-path"
@@ -108,6 +109,24 @@ func Diff(old, new Plan) []Change {
 			w = Less
 		}
 		add(Change{What: Internet, Weight: w, Old: string(old.Network.Exit), New: string(new.Network.Exit)})
+	}
+	links := func(p Plan) map[string]Connection {
+		m := map[string]Connection{}
+		for _, c := range p.Connect {
+			m[c.From+"\x00"+c.String()] = c
+		}
+		return m
+	}
+	had, has := links(old), links(new)
+	for _, key := range union(had, has) {
+		o, was := had[key]
+		n, is := has[key]
+		switch {
+		case !was:
+			add(Change{What: OtherAppAccess, Weight: More, Service: n.From, Subject: n.String(), New: n.String()})
+		case !is:
+			add(Change{What: OtherAppAccess, Weight: Less, Service: o.From, Subject: o.String(), Old: o.String()})
+		}
 	}
 	web(old.Web, new.Web, add)
 	if !equal(old.Copies, new.Copies) {

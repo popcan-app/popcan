@@ -83,6 +83,13 @@ func (t tree) do(j Job, r *Result) error {
 			}
 		}
 	}
+	if j.Erase {
+		for _, base := range []string{t.apps, t.shared, t.doors} {
+			if err := empty(base); err != nil {
+				return err
+			}
+		}
+	}
 	if j.Measure {
 		var err error
 		if r.Apps, err = sizes(t.apps); err != nil {
@@ -93,6 +100,24 @@ func (t tree) do(j Job, r *Result) error {
 		}
 	}
 	return nil
+}
+
+func empty(base string) error {
+	root, err := os.OpenRoot(base)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	d, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	names, err := d.Readdirnames(-1)
+	_ = d.Close()
+	for _, n := range names {
+		err = errors.Join(err, root.RemoveAll(n))
+	}
+	return err
 }
 
 func fault(err error) error {
@@ -344,11 +369,22 @@ func (a acl) lets(uid uint32, perm uint16) bool {
 	return slices.ContainsFunc(a, func(e entry) bool { return e.Tag == aclUser && e.ID == uid && e.Perm&perm == perm })
 }
 
-// with lets one more user in. The mask is what named users and the group can have at most.
+func (a acl) letsAll(perm uint16) bool {
+	return slices.ContainsFunc(a, func(e entry) bool { return e.Tag == aclOther && e.Perm&perm == perm })
+}
+
+// with lets one more user in, and everybody else as far: many images begin as root and go on as a user nobody can know
+// before. The apps' folders are closed to the machine, and an app has only those that are mounted, read-only where it may
+// only look. The mask is what named users and the group can have at most.
 func (a acl) with(uid uint32, perm uint16) acl {
-	out, mask := acl{{aclUser, perm, uid}}, perm
+	out, mask := acl{}, perm
+	if uid != 0 {
+		out = append(out, entry{aclUser, perm, uid})
+	}
 	for _, e := range a {
 		switch {
+		case e.Tag == aclOther:
+			e.Perm |= perm
 		case e.Tag == aclMask || e.Tag == aclUser && e.ID == uid:
 			continue
 		case e.Tag == aclUser || e.Tag == aclGroupObj || e.Tag == aclGroup:
@@ -389,9 +425,6 @@ func (t tree) share(s Share) error {
 	if err != nil {
 		return err
 	}
-	if uid == 0 {
-		return nil
-	}
 	fd, _, err := walk(t.shared, s.Path, 0)
 	if err != nil {
 		return err
@@ -406,7 +439,7 @@ func (t tree) share(s Share) error {
 	if err := unix.Fstat(fd, &st); err != nil {
 		return err
 	}
-	if a, err := getACL(handle(fd), aclDefault, st.Mode); err != nil || a.lets(uint32(uid), perm) {
+	if a, err := getACL(handle(fd), aclDefault, st.Mode); err != nil || (uid == 0 || a.lets(uint32(uid), perm)) && a.letsAll(perm) {
 		return err
 	}
 	set := func(fd int, st *unix.Stat_t) error {

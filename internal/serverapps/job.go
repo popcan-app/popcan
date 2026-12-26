@@ -573,8 +573,11 @@ func (w *work) sweep(ctx context.Context) error {
 	if err := w.m.at(ctx, w.step, "during"); err != nil {
 		return err
 	}
-	_, err := w.m.o.Store.Q.ServerJobPrune(ctx, before)
-	return err
+	if _, err := w.m.o.Store.Q.ServerJobPrune(ctx, before); err != nil {
+		return err
+	}
+	w.m.tidy(ctx, w.d.Machine)
+	return nil
 }
 
 func (w *work) drop(ctx context.Context) error {
@@ -608,8 +611,43 @@ func (w *work) remove(ctx context.Context) error {
 	if err := drop(ctx); err != nil {
 		return err
 	}
-	if err := w.m.at(ctx, w.step, "during"); err != nil || !w.d.Data {
+	if err := w.m.at(ctx, w.step, "during"); err != nil {
 		return err
 	}
-	return w.m.forget(ctx, w.app)
+	if w.d.Data {
+		if err := w.m.forget(ctx, w.app); err != nil {
+			return err
+		}
+	}
+	w.m.tidy(ctx, w.d.Machine)
+	return nil
+}
+
+// tidy removes the images of a machine that no kept plan needs. What stays goes with the next time.
+func (m *Manager) tidy(ctx context.Context, machine string) {
+	if err := m.sweepImages(ctx, machine); err != nil {
+		m.warn(ctx, "unused images were not removed", "", err)
+	}
+}
+
+func (m *Manager) sweepImages(ctx context.Context, machine string) error {
+	rt, err := m.o.Runtimes.Apps(ctx, machine)
+	if err != nil {
+		return err
+	}
+	plans, err := m.o.Store.Q.ServerAppPlansOf(ctx, machine)
+	if err != nil {
+		return err
+	}
+	keep := []spec.Image{}
+	for _, b := range plans {
+		p, err := spec.Decode([]byte(b))
+		if err != nil {
+			return err
+		}
+		for _, s := range p.Services {
+			keep = append(keep, s.Image)
+		}
+	}
+	return rt.Sweep(ctx, keep)
 }

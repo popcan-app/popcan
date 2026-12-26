@@ -99,12 +99,75 @@ func (r *reader) popcan(n *node) {
 		},
 		"signin":  later("signin"),
 		"api":     later("api"),
-		"connect": later("connect"),
+		"connect": r.connect,
 		"embed":   later("embed"),
 	})
 	if !version {
 		r.refuse(n, spec.Missing, "version")
 	}
+}
+
+// connect reads the other apps a service may reach. Whether they are there is for the service to say.
+func (r *reader) connect(n *node) {
+	for _, item := range r.items(n) {
+		c, good := spec.Connection{}, true
+		read := func(to *string, ok func(v string) spec.Code) func(*node) {
+			return func(n *node) {
+				v, fine := r.word(n)
+				if fine {
+					if code := ok(v); code != "" {
+						r.refuse(n, code, v)
+						fine = false
+					}
+				}
+				*to, good = v, good && fine
+			}
+		}
+		name := func(v string) spec.Code {
+			switch {
+			case v == r.plan.App:
+				return spec.OwnApp
+			case !appName.MatchString(v):
+				return spec.BadName
+			}
+			return ""
+		}
+		r.strict(item, map[string]func(*node){
+			"from": read(&c.From, func(v string) spec.Code {
+				if _, ok := r.plan.Service(v); !ok {
+					return spec.UnknownService
+				}
+				return ""
+			}),
+			"app": read(&c.App, name),
+			"service": read(&c.Service, func(v string) spec.Code {
+				if !serviceName.MatchString(v) {
+					return spec.BadName
+				}
+				return ""
+			}),
+		})
+		if item.kind != mapping || !good {
+			continue
+		}
+		missing := ""
+		for _, f := range [][2]string{{"from", c.From}, {"app", c.App}, {"service", c.Service}} {
+			if f[1] == "" && missing == "" {
+				missing = f[0]
+			}
+		}
+		switch {
+		case missing != "":
+			r.refuse(item, spec.Missing, missing)
+		case slices.Contains(r.plan.Connect, c):
+		case len(r.plan.Connect) == spec.MaxConnections:
+			r.refuse(item, spec.TooMuch, strconv.Itoa(spec.MaxConnections))
+		default:
+			r.say(spec.Asks, item, spec.OtherApp, c.String())
+			r.plan.Connect = append(r.plan.Connect, c)
+		}
+	}
+	sortBy(r.plan.Connect, func(c spec.Connection) string { return c.From + "\x00" + c.String() })
 }
 
 func (r *reader) web(n *node) {

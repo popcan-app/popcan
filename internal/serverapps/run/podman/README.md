@@ -11,10 +11,12 @@
 - **Restarts:** at once, then 5 seconds later each time. Three ends within 10 minutes stop the app: `failing`, and it stays so after a restart of the machine.
 - **Health:** the check of the file or the image, asked by `Run`. Without one a service is healthy after 10 seconds, the one with the page when it answers HTTP too. A failed check stops and restarts nothing. A service others wait for has 5 minutes, then `ErrNeeds`.
 - **Networks:** one per app, apart from the others, with the private ranges unreachable; `closed` without a way out. Nothing is published.
+- **Connections:** a network for each, `popcan-link-*`, with the two services in it and no way out. The other one has the name `<service>.<app>` there. The two reach every port of each other, in both directions. A network goes with the app that asked for it.
+- **Images** go with `Sweep`, which gives way to a download or a preparation.
 - **Pipes** (`internal/serverapps/pipe`) are the only way in. `Dial` opens one; the first byte written goes to the app.
 - **Disk:** below a tenth or 5 GiB nothing is pulled or prepared. Below 2 GiB the app that grew most since the last look is stopped, every 30 seconds the next. What the file system keeps for root does not count as free, although the engine says so. Measuring has a loop of its own, since very many files take minutes.
 - **Stops that were cut off** by a crash of the server are finished by `Run`. An app that cannot be brought up after a restart is tried again every 30 seconds.
 
-Not here yet: `Dump`, which comes with the copies of apps, removing images nobody uses, and `Health.StartInterval`.
+Not here yet: `Dump`, which comes with the copies of apps, and `Health.StartInterval`.
 
 `scripts/it-apps.sh` (`make it-apps`) runs the tests with the tag `it` in a container made like the machine: its Alpine, its packages and the scripts of `host/`. An older Podman, such as the 5.7 of Ubuntu 26.04, does not know the unreachable routes of the networks and refuses them.

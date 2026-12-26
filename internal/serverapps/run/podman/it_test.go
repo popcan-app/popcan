@@ -79,6 +79,9 @@ func (b *bench) clean(t *testing.T) {
 		if err := b.sweep(ctx, app, there); err != nil {
 			t.Fatal(err)
 		}
+		if err := b.part(ctx, app); err != nil {
+			t.Fatal(err)
+		}
 		for _, n := range networks(app) {
 			_ = b.e.Do(ctx, http.MethodDelete, "/libpod/networks/"+n, url.Values{"force": {"true"}}, nil, nil)
 		}
@@ -105,7 +108,7 @@ func TestITServerAppsSuite(t *testing.T) {
 
 func (b *bench) shell(app, script string, change func(*spec.Plan)) run.Slot {
 	p := runtest.Bench{Image: busybox}.Plan(app, "1")
-	p.Services[0].Command = []spec.Text{spec.Plain("sh"), spec.Plain("-c"), spec.Plain(script)}
+	p.Services[0].Command = shellWords(script)
 	p.Network.Exit = spec.Direct
 	if change != nil {
 		change(&p)
@@ -361,6 +364,182 @@ func TestITServerAppsStopAfterACrashOfTheServer(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatal("it runs on")
 		}
+	}
+}
+
+func shellWords(script string) []spec.Text {
+	return []spec.Text{spec.Plain("sh"), spec.Plain("-c"), spec.Plain(script)}
+}
+
+// as33 is an image that begins as root and goes on as somebody the plan does not name.
+func as33(script string) string { return "exec su -s /bin/sh www-data -c '" + script + "'" }
+
+func TestITServerAppsShareAFolder(t *testing.T) {
+	b := itRuntime(t)
+	share := func(app, user, script string, readOnly bool) run.Slot {
+		return b.shell(app, script, func(p *spec.Plan) {
+			p.Folders = append(p.Folders, spec.Folder{Kind: spec.Shared, Name: "it/media", From: "web"})
+			p.Folders[0].User, p.Services[0].User = user, user
+			p.Services[0].Mounts = append(p.Services[0].Mounts, spec.Mount{Kind: spec.FromShared, Name: "it/media", Target: "/media", ReadOnly: readOnly})
+		})
+	}
+	wait := func(file string) string { return "until [ -s " + file + " ]; do sleep 0.2; done; " }
+	one := "id -u; echo one >/data/own; mkdir /media/dir; echo 1000 >/media/dir/a; " + wait("/media/b") + "echo 1000 >>/media/b; mv /media/b /media/dir/b; " + wait("/media/dir/c") + "cat /media/dir/a; echo end; sleep 1000"
+	two := "id -u; " + wait("/media/dir/a") + "echo 33 >>/media/dir/a; echo 33 >/media/b; " + wait("/media/dir/b") + "cat /media/dir/b; echo 33 >/media/dir/c; echo end; sleep 1000"
+	if err := b.start(t, share("one", "1000", one, false)); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.start(t, share("two", "", as33(two), false)); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.saying(t, "two", "end\n"); got != "33\n33\n1000\nend\n" {
+		t.Errorf("33 says %q", got)
+	}
+	if got := b.saying(t, "one", "end\n"); got != "1000\n1000\n33\nend\n" {
+		t.Errorf("1000 says %q", got)
+	}
+	if err := errors.Join(b.Stop(t.Context(), "one", 1), b.Remove(t.Context(), "one", 1, true)); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.start(t, share("suite", "4711", "cat /media/dir/a /media/dir/c; echo x 2>&1 >/media/dir/a; echo x 2>&1 >/media/x; echo end; sleep 1000", true)); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.saying(t, "suite", "end\n"); !strings.HasPrefix(got, "1000\n33\n33\n") || strings.Count(got, "Read-only file system") != 2 {
+		t.Errorf("a guest after one is gone: %q", got)
+	}
+	b.until(t, "two", "running", func(s run.AppState) bool { return s.State == run.Healthy })
+}
+
+func TestITServerAppsAreConnected(t *testing.T) {
+	b := itRuntime(t)
+	serves := func(app string) run.Slot {
+		return b.shell(app, "mkdir /www; echo "+app+" >/www/index.html; exec httpd -f -p 8080 -h /www", func(p *spec.Plan) {
+			db := p.Services[0]
+			db.Name, db.Mounts = "db", nil
+			p.Services = append(p.Services, db)
+			p.Order = append(p.Order, "db")
+		})
+	}
+	get := func(url string) string { return "wget -q -T 3 -O - " + url + " 2>/dev/null" }
+	asks := func(connect bool) run.Slot {
+		script := "n=0; until " + get("http://web.two:8080") + "; do n=$((n+1)); [ $n -lt 15 ] || { echo closed; break; }; sleep 1; done; " +
+			"nslookup web 2>&1; ip -4 addr | grep inet; cat /etc/resolv.conf; nslookup web 2>/dev/null | grep '^Address' | grep -v ':53$' | sort -u | wc -l; " + get("http://db:8080") + " || echo no db; " +
+			"for i in 1 2 3 4 5; do wget -q -T 5 -O /dev/null http://example.com && echo internet; done; echo end; sleep 1000"
+		return b.shell("one", script, func(p *spec.Plan) {
+			if connect {
+				p.Connect = []spec.Connection{{From: "web", App: "two", Service: "web"}}
+			}
+		})
+	}
+	open := "two\n1\nno db\n" + strings.Repeat("internet\n", 5) + "end\n"
+	if err := b.start(t, asks(true)); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.start(t, serves("two")); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.saying(t, "one", "end\n"); got != open {
+		t.Errorf("the other came later: %q", got)
+	}
+	again := func(s run.Slot) string {
+		t.Helper()
+		if err := errors.Join(b.Stop(t.Context(), "one", 1), b.Remove(t.Context(), "one", 1, false)); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.start(t, s); err != nil {
+			t.Fatal(err)
+		}
+		return b.saying(t, "one", "end\n")
+	}
+	if got := again(asks(true)); got != open {
+		t.Errorf("the other was there: %q", got)
+	}
+	if err := errors.Join(b.Stop(t.Context(), "two", 1), b.Start(t.Context(), "two", 1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if got := again(asks(true)); got != open {
+		t.Errorf("the other was started again: %q", got)
+	}
+	if got := again(asks(false)); !strings.HasPrefix(got, "closed\n1\nno db\ninternet\n") {
+		t.Errorf("without a connection: %q", got)
+	}
+	for _, s := range []string{"one", "two"} {
+		if err := errors.Join(b.Stop(t.Context(), s, 1), b.Remove(t.Context(), s, 1, true)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func (b *bench) has(t *testing.T, i spec.Image) bool {
+	t.Helper()
+	_, err := b.image(t.Context(), i)
+	if err != nil && !errors.Is(err, run.ErrMissing) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+func TestITServerAppsLeaveNoImages(t *testing.T) {
+	b := itRuntime(t)
+	pull := func() {
+		t.Helper()
+		if err := b.Pull(t.Context(), []spec.Image{whoami, busybox}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pull()
+	if err := b.start(t, b.shell("one", "echo one >/data/x; sleep 1000", nil)); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Sweep(t.Context(), []spec.Image{whoami}); err != nil || !b.has(t, whoami) || !b.has(t, busybox) {
+		t.Fatalf("%v, or an image went that is needed", err)
+	}
+	if err := b.Sweep(t.Context(), nil); err != nil || b.has(t, whoami) || !b.has(t, busybox) {
+		t.Fatalf("%v, or the wrong image went", err)
+	}
+	if err := errors.Join(b.Stop(t.Context(), "one", 1), b.Remove(t.Context(), "one", 1, false), b.Sweep(t.Context(), nil)); err != nil || b.has(t, busybox) {
+		t.Fatalf("%v, or the image of a removed app stays", err)
+	}
+	pull()
+	s := b.shell("one", "cat /data/x; echo two >/media/y; echo end; sleep 1000", func(p *spec.Plan) {
+		p.Folders = append(p.Folders, spec.Folder{Kind: spec.Shared, Name: "it", From: "web"})
+		p.Services[0].Mounts = append(p.Services[0].Mounts, spec.Mount{Kind: spec.FromShared, Name: "it", Target: "/media"})
+		p.Connect = []spec.Connection{{From: "web", App: "two", Service: "web"}}
+		p.Secrets = []spec.Secret{{Name: "KEY", Ref: "stash:one/KEY"}}
+		p.Services[0].Env = append(p.Services[0].Env, spec.Var{Name: "KEY", Value: spec.Text{{Secret: "stash:one/KEY"}}})
+	})
+	s.Secrets = map[string]string{"stash:one/KEY": "s3cret"}
+	if err := b.start(t, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.saying(t, "one", "end\n"); got != "one\nend\n" {
+		t.Fatalf("%q", got)
+	}
+	for range 2 {
+		if err := b.Erase(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := b.containers(t.Context())
+	left, stateErr := b.State(t.Context())
+	if err != nil || stateErr != nil || len(all)+len(left) != 0 || b.has(t, busybox) {
+		t.Fatalf("%v %v %+v %+v", err, stateErr, all, left)
+	}
+	for what, path := range map[string]string{"networks": "/libpod/networks/json", "secrets": "/libpod/secrets/json", "images": "/libpod/images/json"} {
+		var got []any
+		if err := b.e.Do(t.Context(), http.MethodGet, path, nil, nil, &got); err != nil || strings.Contains(fmt.Sprint(got), "popcan-") {
+			t.Errorf("%s: %v %+v", what, err, got)
+		}
+	}
+	sizes, err := b.folders(t.Context(), folders.Job{Measure: true}, nil, 0)
+	if err != nil || len(sizes.Apps)+len(sizes.Shared) != 0 {
+		t.Errorf("%v %+v", err, sizes)
+	}
+	if err := b.start(t, b.shell("one", "ls /data; echo end; sleep 1000", nil)); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.saying(t, "one", "end\n"); got != "end\n" {
+		t.Errorf("a new app of the name finds %q", got)
 	}
 }
 

@@ -30,6 +30,7 @@ const (
 	roleService = "service"
 	rolePipe    = "pipe"
 	roleHelper  = "helper"
+	roleLink    = "link"
 
 	pipeDir = "/run/popcan"
 
@@ -530,6 +531,12 @@ func (r *Runtime) sweep(ctx context.Context, app string, there map[string]found,
 			}
 		}
 	}
+	return r.dropSecrets(ctx, func(labels map[string]string) bool {
+		return labels[labelApp] == app && !slices.Contains(keep, labels[labelMark])
+	})
+}
+
+func (r *Runtime) dropSecrets(ctx context.Context, which func(labels map[string]string) bool) error {
 	var secrets []struct {
 		ID   string
 		Spec struct {
@@ -541,7 +548,7 @@ func (r *Runtime) sweep(ctx context.Context, app string, there map[string]found,
 		return r.mapErr("sweep", err)
 	}
 	for _, s := range secrets {
-		if s.Spec.Labels[labelApp] == app && !slices.Contains(keep, s.Spec.Labels[labelMark]) {
+		if which(s.Spec.Labels) {
 			if err := r.e.Do(ctx, http.MethodDelete, "/libpod/secrets/"+url.PathEscape(s.ID), nil, nil, nil); err != nil && !errors.Is(err, engine.ErrMissing) {
 				return r.mapErr("sweep", err)
 			}

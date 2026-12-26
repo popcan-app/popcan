@@ -36,6 +36,9 @@ ON CONFLICT (app, hash) DO UPDATE SET tree = excluded.tree, created_at = exclude
 -- name: ServerAppPlanGet :one
 SELECT * FROM server_app_plans WHERE app = ? AND hash = ?;
 
+-- name: ServerAppPlansOf :many
+SELECT p.plan FROM server_app_plans p JOIN server_apps a ON a.id = p.app WHERE a.machine = ?;
+
 -- name: ServerAppPlanNewest :one
 SELECT * FROM server_app_plans WHERE app = ? ORDER BY created_at DESC, rowid DESC LIMIT 1;
 

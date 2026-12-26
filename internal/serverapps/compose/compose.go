@@ -166,6 +166,7 @@ func (r *reader) top(root *node) {
 	r.plan.Network.Exit = spec.Direct
 	r.plan.Folders, r.plan.Configs, r.plan.Secrets = []spec.Folder{}, []spec.Config{}, []spec.Secret{}
 	r.plan.Copies = noCopies()
+	r.plan.Connect = []spec.Connection{}
 	var services, popcan, page *node
 	r.each(root, map[string]func(*node){
 		"name":     func(*node) {},

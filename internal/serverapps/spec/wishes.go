@@ -17,6 +17,9 @@ func (p Plan) Wishes() []Wish {
 			}
 		}
 	}
+	for _, c := range p.Connect {
+		out = append(out, Wish{Code: OtherApp, Service: c.From, Subject: c.String(), Write: true})
+	}
 	if w := p.Web; w != nil {
 		if w.Outside {
 			out = append(out, Wish{Code: OutsideOpen, Service: w.Service})

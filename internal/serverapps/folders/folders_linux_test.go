@@ -105,3 +105,28 @@ func TestASharedFolderLetsBothIn(t *testing.T) {
 		}
 	}
 }
+
+func TestErasingLeavesOnlyWhatIsOutside(t *testing.T) {
+	t.Parallel()
+	tr := ground(t)
+	outside := filepath.Join(t.TempDir(), "kept")
+	for _, dir := range []string{filepath.Join(tr.apps, "one/data"), filepath.Join(tr.shared, "media"), outside} {
+		if err := errors.Join(os.MkdirAll(dir, 0o755), os.WriteFile(filepath.Join(dir, "x"), nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside, filepath.Join(tr.shared, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if r := tr.run(Job{Erase: true}); r.Fault() != nil {
+		t.Fatal(r)
+	}
+	for _, dir := range []string{tr.apps, tr.shared} {
+		if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+			t.Error(dir, left, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(outside, "x")); err != nil {
+		t.Error("a link was followed", err)
+	}
+}

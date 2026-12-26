@@ -4,18 +4,19 @@ package spec
 import "time"
 
 type Plan struct {
-	App      string    `json:"app"`
-	Title    string    `json:"title"`
-	Icon     string    `json:"icon"`
-	Services []Service `json:"services"`
-	Order    []string  `json:"order"`
-	Folders  []Folder  `json:"folders"`
-	Configs  []Config  `json:"configs"`
-	Secrets  []Secret  `json:"secrets"`
-	Network  Network   `json:"network"`
-	Web      *Web      `json:"web"`
-	Admin    *Admin    `json:"admin"`
-	Copies   Copies    `json:"copies"`
+	App      string       `json:"app"`
+	Title    string       `json:"title"`
+	Icon     string       `json:"icon"`
+	Services []Service    `json:"services"`
+	Order    []string     `json:"order"`
+	Folders  []Folder     `json:"folders"`
+	Configs  []Config     `json:"configs"`
+	Secrets  []Secret     `json:"secrets"`
+	Network  Network      `json:"network"`
+	Connect  []Connection `json:"connect"`
+	Web      *Web         `json:"web"`
+	Admin    *Admin       `json:"admin"`
+	Copies   Copies       `json:"copies"`
 }
 
 type Service struct {
@@ -192,6 +193,16 @@ const (
 type Network struct {
 	Exit Exit `json:"exit"`
 }
+
+// Connection puts a service of the app and one of another app of the machine into a network of their own. Either reaches
+// every port of the other.
+type Connection struct {
+	From    string `json:"from"`
+	App     string `json:"app"`
+	Service string `json:"service"`
+}
+
+func (c Connection) String() string { return c.App + "/" + c.Service }
 
 type SignIn string
 

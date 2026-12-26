@@ -1,0 +1,28 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+  jobs:
+    image: example.com/demo/web:1.2
+x-popcan:
+  version: 1
+  connect:
+    - { app: photos, service: immich-server }
+    - { from: other, app: photos, service: immich-server }
+    - { from: web, app: demo, service: jobs }
+    - { from: web, app: ../photos, service: immich-server }
+    - { from: web, app: photos, service: "a b" }
+    - { from: web, app: photos }
+    - { from: web, app: photos, service: x, port: 80 }
+    - photos
+-- want --
+refused missing compose.yaml:10:7 x-popcan.connect[0] "from"
+refused unknown-service compose.yaml:11:9 x-popcan.connect[1].from "other"
+refused own-app compose.yaml:12:20 x-popcan.connect[2].app "demo"
+refused bad-name compose.yaml:13:20 x-popcan.connect[3].app "../photos"
+refused bad-name compose.yaml:14:33 x-popcan.connect[4].service "a b"
+refused missing compose.yaml:15:7 x-popcan.connect[5] "service"
+asks other-app compose.yaml:16:7 x-popcan.connect[6] "photos/x"
+refused unknown-line compose.yaml:16:45 x-popcan.connect[6].port "port"
+refused wrong-form compose.yaml:17:7 x-popcan.connect[7] ""

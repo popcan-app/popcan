@@ -737,3 +737,50 @@ func TestADraftAndItsFilesBelongTogether(t *testing.T) {
 		t.Fatal("a refused draft replaced the files")
 	}
 }
+
+func TestImagesNoPlanNeedsGo(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	has := func(v string) bool {
+		i := spec.Image{Source: "example.org/notes", Tag: v}
+		i.Digest = did[string](t)(r.digests.Digest(t.Context(), i))
+		return r.box.Has(i)
+	}
+	r.installed(version("1"))
+	r.installed(version("2"))
+	if !has("1") || !has("2") {
+		t.Fatal("an image that a kept plan needs is gone")
+	}
+	r.advance(40 * 24 * time.Hour)
+	r.installed(version("3"))
+	if has("1") || !has("3") {
+		t.Fatalf("1: %v, 3: %v", has("1"), has("3"))
+	}
+	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, true, owner)).ID)
+	if has("2") || has("3") {
+		t.Fatal("images of a removed app stay")
+	}
+}
+
+func TestAConnectionToAnAppThatIsNotThereIsSaid(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(version("1"))
+	read := func(service string) []spec.Code {
+		c := did[serverapps.ServerAppCheck](t)(r.m.PutDraft(t.Context(), "reader", serverapps.ServerAppFiles{Compose: strings.Replace(version("1"), "name: notes", "name: reader", 1) + "  connect: [{from: web, app: notes, service: " + service + "}]\n"}, owner))
+		if c.Plan == nil {
+			t.Fatalf("%+v", c.Lines)
+		}
+		codes := []spec.Code{}
+		for _, l := range c.Lines {
+			codes = append(codes, l.Code)
+		}
+		return codes
+	}
+	if c := read("web"); !slices.Contains(c, spec.OtherApp) || slices.Contains(c, spec.NotThere) {
+		t.Error(c)
+	}
+	if c := read("db"); !slices.Contains(c, spec.NotThere) {
+		t.Error(c)
+	}
+}

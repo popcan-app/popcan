@@ -1,0 +1,149 @@
+package podman
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/engine"
+	"github.com/popcan-app/popcan/internal/serverapps/folders"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+func plainID(id string) string { return strings.TrimPrefix(id, "sha256:") }
+
+func (r *Runtime) Sweep(ctx context.Context, keep []spec.Image) error {
+	if err := r.ready(); err != nil {
+		return err
+	}
+	if !r.images.TryLock() {
+		return nil
+	}
+	defer r.images.Unlock()
+	own, err := r.c.Image.ID(ctx)
+	if err != nil {
+		return run.ErrUnavailable
+	}
+	ids := map[string]bool{plainID(own): true}
+	for name, x := range r.records() {
+		for _, hash := range []string{x.Next, x.Runs} {
+			if hash == "" || x.Removed {
+				continue
+			}
+			p, err := r.f.plan(name, hash)
+			if err != nil {
+				return run.ErrUnavailable
+			}
+			for _, s := range p.Services {
+				keep = append(keep[:len(keep):len(keep)], s.Image)
+			}
+		}
+	}
+	for _, i := range keep {
+		if i.Digest == "" {
+			continue
+		}
+		switch c, err := r.image(ctx, i); {
+		case err == nil:
+			ids[plainID(c.ID)] = true
+		case !errors.Is(err, run.ErrMissing):
+			return err
+		}
+	}
+	return r.dropImages(ctx, ids)
+}
+
+// dropImages leaves those with an id of keep and those a container was made from.
+func (r *Runtime) dropImages(ctx context.Context, keep map[string]bool) error {
+	all, err := r.containers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range all {
+		keep[plainID(c.ImageID)] = true
+	}
+	var images []struct {
+		ID string `json:"Id"`
+	}
+	if err := r.e.Do(ctx, http.MethodGet, "/libpod/images/json", nil, nil, &images); err != nil {
+		return r.mapErr("images", err)
+	}
+	for _, i := range images {
+		if keep[plainID(i.ID)] {
+			continue
+		}
+		err := r.e.Do(ctx, http.MethodDelete, "/libpod/images/"+plainID(i.ID), url.Values{"force": {"true"}}, nil, nil)
+		if err != nil && !errors.Is(err, engine.ErrMissing) && !errors.Is(err, engine.ErrConflict) {
+			return r.mapErr("image", err)
+		}
+	}
+	return nil
+}
+
+// containers are all of the engine, also those nobody knows.
+func (r *Runtime) containers(ctx context.Context) ([]found, error) {
+	var all []found
+	err := r.e.Do(ctx, http.MethodGet, "/libpod/containers/json", url.Values{"all": {"true"}}, nil, &all)
+	return all, r.mapErr("containers", err)
+}
+
+// Erase can be repeated until it ends: what is known of the apps goes last.
+func (r *Runtime) Erase(ctx context.Context) error {
+	if err := r.ready(); err != nil {
+		return err
+	}
+	for name, x := range r.records() {
+		if err := r.Remove(ctx, name, x.Placement, false); err != nil && !errors.Is(err, run.ErrNotFound) {
+			return err
+		}
+	}
+	r.images.Lock()
+	defer r.images.Unlock()
+	all, err := r.containers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range all {
+		if len(c.Names) > 0 {
+			if err := r.drop(ctx, c.Names[0]); err != nil {
+				return err
+			}
+		}
+	}
+	var networks []struct {
+		Name   string            `json:"name"`
+		Labels map[string]string `json:"labels"`
+	}
+	if err := r.e.Do(ctx, http.MethodGet, "/libpod/networks/json", nil, nil, &networks); err != nil {
+		return r.mapErr("networks", err)
+	}
+	for _, n := range networks {
+		if n.Labels[labelApp] != "" {
+			if err := r.dropNetwork(ctx, n.Name, url.Values{"force": {"true"}}); err != nil {
+				return err
+			}
+		}
+	}
+	if err := r.dropSecrets(ctx, func(map[string]string) bool { return true }); err != nil {
+		return err
+	}
+	if _, err := r.folders(ctx, folders.Job{Erase: true}, nil, 0); err != nil {
+		return folderErr(err)
+	}
+	if err := r.dropImages(ctx, map[string]bool{}); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	next := kept{Salt: rand.Text(), Apps: map[string]record{}}
+	if err := r.f.erase(next); err != nil {
+		return err
+	}
+	r.kept, r.sizes = next, nil
+	clear(r.apps)
+	return nil
+}

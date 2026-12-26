@@ -57,6 +57,9 @@ func TestDiffWeighsWhatChanged(t *testing.T) {
 		"closed path":   {func(p *spec.Plan) { p.Web.Open = nil }, []string{"open-path less"}},
 		"same, no page": {func(p *spec.Plan) { p.Web = nil }, []string{"page same", "open-path less"}},
 		"port":          {func(p *spec.Plan) { p.Web.Port = 81 }, []string{"page same", "open-path more"}},
+		"connection": {func(p *spec.Plan) {
+			p.Connect = []spec.Connection{{From: "web", App: "two", Service: "db"}}
+		}, []string{"other-app more"}},
 		"service": {func(p *spec.Plan) {
 			p.Services = append(p.Services, spec.Service{Name: "db", Image: spec.Image{Source: "docker.io/library/postgres"}, Limits: spec.Limits{Memory: 1}})
 		}, []string{"service-added more", "memory more"}},
@@ -164,9 +167,11 @@ func TestWishes(t *testing.T) {
 	p := demo()
 	p.Web.Outside, p.Web.SignIn = true, spec.SignInApp
 	p.Services[0].Mounts = append(p.Services[0].Mounts, spec.Mount{Kind: spec.FromShared, Name: ".", Target: "/all"})
+	p.Connect = []spec.Connection{{From: "web", App: "two", Service: "db"}}
 	want := []spec.Wish{
 		{Code: spec.SharedFolder, Service: "web", Subject: "Photos"},
 		{Code: spec.AllShared, Service: "web", Subject: ".", Write: true},
+		{Code: spec.OtherApp, Service: "web", Subject: "two/db", Write: true},
 		{Code: spec.OutsideOpen, Service: "web"},
 		{Code: spec.AppSignIn, Service: "web"},
 		{Code: spec.OpenPath, Service: "web", Subject: "/api/"},

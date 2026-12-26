@@ -102,6 +102,11 @@ func (f files) putPlan(p spec.Plan, hash string) error {
 	return f.write(filepath.Join("apps", p.App, hash+".json"), b)
 }
 
+// erase forgets every app and every plan.
+func (f files) erase(k kept) error {
+	return errors.Join(f.save(k), os.RemoveAll(filepath.Join(f.dir, "apps")))
+}
+
 // keepPlans removes every plan of the app but these.
 func (f files) keepPlans(app string, hashes ...string) {
 	dir := filepath.Join(f.dir, "apps", app)

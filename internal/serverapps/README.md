@@ -27,6 +27,8 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 ## The jobs
 
+`tidy` removes the images of a machine that no kept plan needs: after a job that swept or removed, and once a day. Plans are kept for 30 days, those of a removed app as long as the app is. An error is only logged, since the next time does it too.
+
 `Manager.Run` takes up every job that is written down, one worker for each, at most two installations or changes on a machine at once. While the setting is off it does nothing, and a job at work rests at its next call of the machine, also when the engine ended under it: that is no failure.
 
 - A server that stopped takes the job up at its step and does that step again; every step can be repeated. Only `check` ends as `interrupted`, since nothing had happened. `switch` writes the plan and the next step in one transaction.
@@ -39,6 +41,17 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 `look` writes down how the apps are every 30 seconds. It starts and stops nothing: an app that ended too often is left off by its runtime, and becomes `failing` here. The owner is told through `Options.Tell` once for each trouble, of an app that fails its check after 10 minutes, of a machine that is away after 10 minutes.
 
 `stops_test.go` cuts the server before, during and after each step in `Steps`, and of going back. A new step has to call `Manager.at` with `during` after its first effect, or that test fails.
+
+## Two apps
+
+- `x-popcan.connect` lets a service talk to one of another app. The owner says yes to it with the plan, there is no list beside it. The app that is not there, or has no such service, is only said (`other-app-missing`): the connection begins when it comes.
+- It goes around the rights of people: who may open the one app reaches the other as far as the one lets them.
+- A new app under the name of a removed one gets the connections others have to that name.
+
+## The end of everything
+
+- "Erase everything" writes `apps.erase` beside the database. `internal/app/appsengine.go` then has `Runtime.Erase` take every app, its data, the shared folders and the images, also when the setting was off or the server stopped meanwhile. Until that is done the apps are unavailable.
+- A restore puts neither containers nor data of an app back, so `backup.KeepApps` leaves apps and people as they are on this server. On another one the apps of the backup are there as stopped, their running jobs have failed as `restored`, and nobody is signed in.
 
 ## Passwords
 

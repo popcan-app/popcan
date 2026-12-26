@@ -313,6 +313,33 @@ func (q *Queries) ServerAppPlanSwitch(ctx context.Context, arg ServerAppPlanSwit
 	return result.RowsAffected()
 }
 
+const serverAppPlansOf = `-- name: ServerAppPlansOf :many
+SELECT p.plan FROM server_app_plans p JOIN server_apps a ON a.id = p.app WHERE a.machine = ?
+`
+
+func (q *Queries) ServerAppPlansOf(ctx context.Context, machine string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, serverAppPlansOf, machine)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var plan string
+		if err := rows.Scan(&plan); err != nil {
+			return nil, err
+		}
+		items = append(items, plan)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const serverAppSecretDelete = `-- name: ServerAppSecretDelete :execrows
 DELETE FROM server_app_secrets WHERE app = ? AND name = ?
 `

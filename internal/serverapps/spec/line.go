@@ -94,6 +94,9 @@ const (
 
 	SharedFolder Code = "shared-folder"
 	AllShared    Code = "all-shared"
+	OtherApp     Code = "other-app"
+	OwnApp       Code = "own-app"
+	NotThere     Code = "other-app-missing"
 	OutsideOpen  Code = "outside"
 	AppSignIn    Code = "app-sign-in"
 	OpenPath     Code = "open-path"

@@ -7,7 +7,9 @@ What a server app is after its file was read. Later parts see this and never the
 - `Decode` takes only the very bytes `Encode` writes, up to 4 MiB, and answers `ErrPlan` without a reason.
 - `Check` says whether a machine may run a plan, whoever sends it: digests, limits, names, paths and targets once more.
 - `Plan.Wishes` is what the owner has to say yes to. `all-shared` is the wish for all shared folders at once, `shared-folder` for one. It is worked out from the plan, so it cannot disagree with it.
+- `Connect` are the services of other apps this one talks to, each a wish (`other-app`) and a change that is `more`.
 - `Line` is what became of a line of the file that is not simply used: `refused`, `asks`, `dropped` or `said`, with file, line, column, path, a code and the name it is about. There is no sentence in it. `Detail` is text of the file, cleaned and cut to 200 characters, never the value of a variable, except in a question about a folder.
+- `other-app-missing` comes from there too: it is said, and refuses nothing.
 - `no-image` comes from `internal/serverapps`, which asks the registry: an image or tag that does not exist. It stands at the first line of the file.
 - `Unanswered` are the names of the variables the owner still has to give a value for. There is no plan before.
 
@@ -33,6 +35,6 @@ A path here never climbs, but a folder is written by the app, and the app may le
 
 ## Differences
 
-`Diff` compares two plans by meaning. Each `Change` is `same`, `less` or `more`, and `NeedsOwner` is true when one is `more`: another source of an image, a new service from one, a new shared folder or write instead of read, a larger limit, a protection taken away, the internet, the page outside, the app's own sign-in, a path without sign-in, or another page behind either of these two. A changed variable is named without its value.
+`Diff` compares two plans by meaning. Each `Change` is `same`, `less` or `more`, and `NeedsOwner` is true when one is `more`: another source of an image, a new service from one, a new shared folder or write instead of read, a connection to another app, a larger limit, a protection taken away, the internet, the page outside, the app's own sign-in, a path without sign-in, or another page behind either of these two. A changed variable is named without its value.
 
 Once the plan that runs has a password, a shared folder or a folder of its own, whatever steers the program is `more` too: its command, entrypoint and working folder, variables, configs, mounts, health test, extra hosts, names, and a new service even from the same source. Without that, whoever may write a file could have the app hand over what is in it. Losing the last of these is `more` too, or two changes in a row would do the same. The tag, the user and the port of the page stay `same`: the program is still the one of that source.

@@ -250,6 +250,9 @@ func (r *Runtime) up(ctx context.Context, a *app, p spec.Plan, mark string, resu
 			return err
 		}
 	}
+	if err := r.reach(ctx, p, there); err != nil {
+		return err
+	}
 	for _, name := range p.Order {
 		v, _ := p.Service(name)
 		c := there[named(p.App, mark, name)]
@@ -316,6 +319,9 @@ func (r *Runtime) await(ctx context.Context, a *app, p spec.Plan, mark string, n
 // before would not do: another service can put a link into one at any moment.
 func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string, v spec.Service) error {
 	name := named(p.App, mark, v.Name)
+	if err := r.join(ctx, p, v.Name, name); err != nil {
+		return err
+	}
 	if err := r.act(ctx, name, "init", nil); err != nil {
 		return err
 	}

@@ -84,6 +84,8 @@ type Runtime struct {
 	carry sync.Mutex
 	// admit lets one app at a time ask for room and take it.
 	admit sync.Mutex
+	// images is held for reading while images are fetched and containers made, for writing while images go.
+	images sync.RWMutex
 
 	mu    sync.Mutex
 	kept  kept
@@ -122,6 +124,8 @@ type found struct {
 	ExitCode  int
 	StartedAt int64
 	Pid       int
+	ImageID   string
+	Networks  []string
 	Labels    map[string]string
 }
 
@@ -312,6 +316,8 @@ func (r *Runtime) Pull(ctx context.Context, images []spec.Image, said func(devic
 	if err := r.ready(); err != nil {
 		return err
 	}
+	r.images.RLock()
+	defer r.images.RUnlock()
 	var before devices.Fetched
 	for _, i := range images {
 		if _, err := r.image(ctx, i); err == nil {
@@ -365,6 +371,8 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 		return err
 	}
 	defer done()
+	r.images.RLock()
+	defer r.images.RUnlock()
 	was := r.record(name)
 	if s.Placement < was.Placement {
 		return run.ErrPlacement
@@ -457,6 +465,9 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 		clear(a.services)
 		a.later = time.Time{}
 		r.mu.Unlock()
+		if err := r.part(ctx, name, p.Connect...); err != nil {
+			return errors.Join(err, r.off(ctx, a, name, p, x.NextMark, ""))
+		}
 	}
 	if err := r.up(ctx, a, p, x.NextMark, x.Wanted); err != nil {
 		if x.Wanted {
@@ -603,9 +614,12 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 	if err := r.sweep(ctx, name, there); err != nil {
 		return err
 	}
+	if err := r.part(ctx, name); err != nil {
+		return err
+	}
 	for _, n := range networks(name) {
-		if err := r.e.Do(ctx, http.MethodDelete, "/libpod/networks/"+n, url.Values{"force": {"true"}}, nil, nil); err != nil && !errors.Is(err, engine.ErrMissing) {
-			return r.mapErr("remove", err)
+		if err := r.dropNetwork(ctx, n, url.Values{"force": {"true"}}); err != nil {
+			return err
 		}
 	}
 	if data {

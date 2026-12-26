@@ -38,6 +38,15 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 	if p.Title == "" {
 		p.Title = p.App
 	}
+	for _, c := range p.Connect {
+		ok, err := m.hasService(ctx, c)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !ok {
+			lines = append(lines, spec.Line{Answer: spec.Said, Code: spec.NotThere, File: compose.File, Line: 1, Column: 1, Service: c.From, Detail: c.String()})
+		}
+	}
 	fixed := map[spec.Image]string{}
 	asks, done := context.WithTimeout(ctx, digestsIn)
 	defer done()
@@ -67,6 +76,18 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 		return nil, lines, nil
 	}
 	return &p, lines, nil
+}
+
+func (m *Manager) hasService(ctx context.Context, c spec.Connection) (bool, error) {
+	row, err := some(m.o.Store.Q.ServerAppGet(ctx, c.App))
+	if err != nil || row == nil || State(row.State) == Removed || row.Plan == "" {
+		return false, err
+	}
+	other, err := m.record(ctx, *row)
+	if err != nil || other.runs == nil {
+		return false, err
+	}
+	return slices.ContainsFunc(other.runs.plan.Services, func(s spec.Service) bool { return s.Name == c.Service }), nil
 }
 
 func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (ServerAppCheck, *spec.Plan, error) {

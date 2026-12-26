@@ -49,6 +49,11 @@ func (m *Manager) look(ctx context.Context) {
 				m.warn(ctx, "the state of a server app was not kept", r.ID, err)
 			}
 		}
+		// An update of Popcan leaves its old image behind, whatever the apps do.
+		if now := m.o.Now(); now.Sub(m.swept[machine]) >= sweepEvery {
+			m.swept[machine] = now
+			m.tidy(ctx, machine)
+		}
 	}
 }
 

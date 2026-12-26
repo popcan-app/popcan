@@ -1,0 +1,81 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+  jobs:
+    image: example.com/demo/web:1.2
+x-popcan:
+  version: 1
+  connect:
+    - { from: web, app: photos, service: immich-server }
+    - { from: jobs, app: mail, service: smtp }
+    - { from: web, app: photos, service: immich-server }
+-- want --
+asks other-app compose.yaml:10:7 x-popcan.connect[0] "photos/immich-server"
+asks other-app compose.yaml:11:7 x-popcan.connect[1] "mail/smtp"
+{
+ "app": "demo",
+ "connect": [
+  {
+   "app": "mail",
+   "from": "jobs",
+   "service": "smtp"
+  },
+  {
+   "app": "photos",
+   "from": "web",
+   "service": "immich-server"
+  }
+ ],
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "jobs",
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "jobs",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  },
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 536870912,
+    "memoryAndSwap": 536870912,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

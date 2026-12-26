@@ -24,6 +24,7 @@ const (
 	reader      = "server-apps"
 
 	lookEvery   = 30 * time.Second
+	sweepEvery  = 24 * time.Hour
 	pollEvery   = 2 * time.Second
 	retryEvery  = 10 * time.Second
 	patience    = 15 * time.Minute
@@ -94,6 +95,8 @@ type Manager struct {
 	heavy    map[string]chan struct{}
 	away     map[string]*absence
 	troubled map[string]time.Time
+	// swept belongs to look alone.
+	swept map[string]time.Time
 }
 
 type absence struct {
@@ -125,7 +128,7 @@ func New(o Options) *Manager {
 	return &Manager{
 		o: o, wake: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{},
-		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{},
+		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, swept: map[string]time.Time{},
 	}
 }
 

@@ -122,6 +122,11 @@ type Runtime interface {
 	State(ctx context.Context) ([]AppState, error)
 	// Logs answers the last most lines, the oldest first. An empty service is all of them.
 	Logs(ctx context.Context, app, service string, since time.Time, most int) ([]Line, error)
+	// Sweep removes every image but those of keep and of what is prepared or runs here. While an image is fetched or
+	// containers are made it does nothing.
+	Sweep(ctx context.Context, keep []spec.Image) error
+	// Erase removes all apps, known or not, with their data, the shared folders and the images, and forgets the placements.
+	Erase(ctx context.Context) error
 	// Dump writes the database of a service beside the app's folders, for a copy. The command is fixed for each kind.
 	Dump(ctx context.Context, app string, placement int64, d spec.Database) error
 }

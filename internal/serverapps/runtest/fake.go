@@ -309,3 +309,47 @@ func hash(p spec.Plan) string {
 	h, _ := spec.Hash(p)
 	return h
 }
+
+// Has says whether an image is here.
+func (f *Fake) Has(i spec.Image) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.images[i.String()]
+}
+
+func (f *Fake) Sweep(ctx context.Context, keep []spec.Image) error {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	used := map[string]bool{}
+	for _, i := range keep {
+		used[i.String()] = true
+	}
+	for _, a := range f.apps {
+		for _, x := range a.next.Services {
+			used[x.Image.String()] = true
+		}
+		if a.runs != nil {
+			for _, x := range a.runs.Services {
+				used[x.Image.String()] = true
+			}
+		}
+	}
+	maps.DeleteFunc(f.images, func(i string, _ bool) bool { return !used[i] })
+	return nil
+}
+
+func (f *Fake) Erase(ctx context.Context) error {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	clear(f.images)
+	clear(f.last)
+	clear(f.apps)
+	clear(f.data)
+	return nil
+}

@@ -58,6 +58,8 @@ type Job struct {
 	Mounted []Mounted `json:"mounted,omitempty"`
 	Remove  string    `json:"remove,omitempty"`
 	Measure bool      `json:"measure,omitempty"`
+	// Erase empties all three places.
+	Erase bool `json:"erase,omitempty"`
 }
 
 type Result struct {
