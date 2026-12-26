@@ -373,7 +373,8 @@ func join(dir, name string) string {
 func (r *Runtime) pipe(p spec.Plan, m, image string) container {
 	c := box(named(p.App, m, "-pipe"), image, rolePipe, pipeMemory)
 	c.Labels[labelApp], c.Labels[labelMark] = p.App, m
-	c.Command = []string{"sidecar", "pipe", pipeDir + "/pipe", target(*p.Web)}
+	c.Entrypoint = []string{pipeProgram}
+	c.Command = []string{pipeDir + "/pipe", target(*p.Web)}
 	c.NetNS, c.Networks = &namespace{Mode: "bridge"}, map[string]joined{network(p): {}}
 	c.Limits.Pids.Limit = 128
 	c.Mounts = []mount{bind(r.c.Doors+"/"+p.App, pipeDir, false)}

@@ -22,6 +22,7 @@ const (
 	pipeMemory   = 64 << 20
 	helperTime   = 5 * time.Minute
 	program      = "/usr/local/bin/popcan"
+	pipeProgram  = "/usr/local/bin/popcan-pipe"
 )
 
 // Image is the image with Popcan's own program, for the pipes and the work on folders. The apps' engine keeps its images

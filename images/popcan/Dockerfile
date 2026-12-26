@@ -58,7 +58,8 @@ RUN install -D -m 0644 "$(go env GOROOT)/LICENSE" /out/licenses/go/LICENSE \
 ARG VERSION=dev
 RUN printf '%s\n' "$VERSION" | grep -qxE '[A-Za-z0-9._+-]{1,64}' \
  && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
-      -ldflags="-s -w -X github.com/popcan-app/popcan/internal/app.Version=$VERSION" -o /out/popcan ./cmd/popcan
+      -ldflags="-s -w -X github.com/popcan-app/popcan/internal/app.Version=$VERSION" -o /out/popcan ./cmd/popcan \
+ && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/popcan-pipe ./cmd/popcan-pipe
 
 FROM ${ALPINE_IMAGE} AS openvpn
 ARG OPENVPN_VERSION=2.7.10
@@ -135,7 +136,7 @@ LABEL org.opencontainers.image.source=https://github.com/popcan-app/popcan \
       org.opencontainers.image.licenses=LicenseRef-PolyForm-Shield-1.0.0 \
       org.opencontainers.image.title=Popcan \
       org.opencontainers.image.description="A virtual phone on your own server. Runs Android apps."
-COPY --from=go /out/popcan /usr/local/bin/popcan
+COPY --from=go /out/popcan /out/popcan-pipe /usr/local/bin/
 COPY --from=typescript /out/typescript /usr/local/lib/popcan/typescript
 COPY --from=typescript /out/licenses /usr/share/doc/popcan/licenses/typescript
 COPY --from=typescript /out/types /usr/local/lib/popcan/types

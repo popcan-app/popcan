@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -382,6 +383,28 @@ func TestITServerAppsHaveAPage(t *testing.T) {
 	}
 	if _, err := b.Dial(t.Context(), "one", "web", 81); err == nil {
 		t.Error("a port that is not the page's")
+	}
+	there, err := b.list(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, x := range there {
+		if x.Labels[labelRole] != rolePipe {
+			continue
+		}
+		var i struct{ State struct{ CgroupPath string } }
+		if err := b.e.Do(t.Context(), http.MethodGet, at(name, "json"), nil, nil, &i); err != nil {
+			t.Fatal(err)
+		}
+		n, err := os.ReadFile("/sys/fs/cgroup/" + i.State.CgroupPath + "/memory.current")
+		if err != nil {
+			t.Fatal(err)
+		}
+		takes, _ := strconv.ParseInt(strings.TrimSpace(string(n)), 10, 64)
+		t.Logf("the pipe takes %d KiB", takes>>10)
+		if takes <= 0 || takes > 12<<20 {
+			t.Error("a pipe should take a few MB")
+		}
 	}
 }
 

@@ -25,7 +25,6 @@ import (
 	"github.com/popcan-app/popcan/internal/home/host"
 	"github.com/popcan-app/popcan/internal/memlimit"
 	"github.com/popcan-app/popcan/internal/serverapps/folders"
-	"github.com/popcan-app/popcan/internal/serverapps/pipe"
 	"github.com/popcan-app/popcan/internal/serverlog"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/store"
@@ -47,8 +46,6 @@ Usage:
                          carry restic's SFTP over SSH (inside the same container)
   popcan sidecar folders JOB
                          work on the folders of server apps (inside their engine)
-  popcan sidecar pipe SOCKET SERVICE:PORT...
-                         join a socket with ports of a server app (in its network)
   popcan helper          serve the main machine of a Popcan elsewhere
   popcan helper join ADDRESS CODE
                          make this machine one of the Popcan at ADDRESS
@@ -194,13 +191,6 @@ func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, lo
 			return err
 		}
 		return json.NewEncoder(stdout).Encode(folders.Run(j))
-	}
-	if len(args) > 2 && args[0] == "pipe" {
-		l, err := pipe.Listen(ctx, args[1])
-		if err != nil {
-			return err
-		}
-		return pipe.Serve(ctx, l, args[2:])
 	}
 	cfg, err := sidecar.ParseFlags(args, stderr)
 	if err != nil {

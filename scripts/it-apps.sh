@@ -21,14 +21,14 @@ end() {
 }
 trap end EXIT
 
-CGO_ENABLED=0 "${GO:-go}" build -o "$work/popcan" ./cmd/popcan
+CGO_ENABLED=0 "${GO:-go}" build -o "$work/" ./cmd/popcan ./cmd/popcan-pipe
 CGO_ENABLED=0 "${GO:-go}" test -c -o "$work/folders.test" ./internal/serverapps/folders
 CGO_ENABLED=0 "${GO:-go}" test -tags it -c -o "$work/apps.test" ./internal/serverapps/run/podman
 cp -R host/root "$work/root"
 grep -v '^linux-' host/packages >"$work/packages"
 cat >"$work/own" <<'BOX'
 FROM scratch
-COPY popcan /usr/local/bin/popcan
+COPY popcan popcan-pipe /usr/local/bin/
 ENTRYPOINT ["/usr/local/bin/popcan"]
 BOX
 cat >"$work/inside" <<'SH'
@@ -58,7 +58,7 @@ COPY packages /it/packages
 RUN xargs apk add --no-cache </it/packages
 COPY root /
 RUN echo DATA=/var/lib/popcan >/etc/conf.d/popcan
-COPY own popcan folders.test apps.test inside /it/
+COPY own popcan popcan-pipe folders.test apps.test inside /it/
 BOX
 
 # The profiles of the host's AppArmor go by the path of a program and would hold those in the container too. Under a

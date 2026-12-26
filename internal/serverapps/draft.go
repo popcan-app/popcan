@@ -351,7 +351,7 @@ func (m *Manager) RefuseDraft(ctx context.Context, app string, by By) (ServerApp
 		if newest.Hash != r.Plan {
 			at = max(m.o.Now().Unix(), at+1)
 		}
-		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: r.Plan, Plan: r.runs.ServerAppPlan.Plan, Tree: tree, CreatedAt: at}); err != nil {
+		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: r.Plan, Plan: r.runs.Plan, Tree: tree, CreatedAt: at}); err != nil {
 			return err
 		}
 		_, err = q.ServerAppPlanReplaced(ctx, db.ServerAppPlanReplacedParams{App: app, Newest: r.Plan})
