@@ -31,7 +31,7 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-var errNoKey = errors.New("service: the main key is not the one of this Popcan")
+var errNoKey = errors.New("machines: the main key is not the one of this Popcan")
 
 const (
 	// Port is the UDP port of the tunnel.

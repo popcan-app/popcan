@@ -343,7 +343,7 @@ func (p *popcan) helps(ctx context.Context, panel *httptest.Server, at netip.Add
 	open := helper.Through(link.HelperOptions{Bind: p.net.Bind(at)})
 	facts := func(context.Context) wire.Facts { return wire.Facts{Protocol: wire.Protocol} }
 	dir, wishes := filepath.Join(p.t.TempDir(), "machine"), filepath.Join(p.t.TempDir(), "host")
-	got, err := helper.Join(ctx, helper.Joining{Dir: dir, Wishes: wishes, Open: open, Facts: facts, HTTP: panel.Client()}, panel.URL, p.desk.NewCode(p.t).Open())
+	got, err := helper.Join(ctx, helper.Joining{Dir: dir, Wishes: wishes, Open: open, Facts: facts, HTTP: panel.Client(), Phone: devices.Fill(phone)}, panel.URL, p.desk.NewCode(p.t).Open())
 	if err != nil {
 		p.t.Fatal(err)
 	}
