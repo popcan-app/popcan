@@ -24,6 +24,8 @@ const (
 	reader      = "server-apps"
 
 	lookEvery   = 30 * time.Second
+	lookSoon    = 3 * time.Second
+	settleEvery = time.Minute
 	sweepEvery  = 24 * time.Hour
 	pollEvery   = 2 * time.Second
 	retryEvery  = 10 * time.Second
@@ -33,6 +35,8 @@ const (
 	tellAfter   = 10 * time.Minute
 	keepRecords = 30 * 24 * time.Hour
 	heavyJobs   = 2
+	// starvedFor is how long an app may take to get well after it reached its memory limit.
+	starvedFor = time.Minute
 )
 
 // Options is what a Manager stands on. Shown, Zone, Room, Address, Hide and Tell may be left out.
@@ -82,11 +86,14 @@ type Manager struct {
 	o    Options
 	bell bell.Bell
 	wake chan struct{}
-	wait func(ctx context.Context, d time.Duration) error
-	hook func(step Step, when string)
+	// asked wakes the look when somebody wants to know how the apps are before the first one.
+	asked chan struct{}
+	wait  func(ctx context.Context, d time.Duration) error
+	hook  func(step Step, when string)
 
 	drafting sync.Mutex
 	drafted  []time.Time
+	checked  []time.Time
 
 	mu       sync.Mutex
 	working  map[string]bool
@@ -95,6 +102,10 @@ type Manager struct {
 	heavy    map[string]chan struct{}
 	away     map[string]*absence
 	troubled map[string]time.Time
+	sizes    map[string]int64
+	// looked says that the machines were asked since began, the start of the server or the last look while the part was off.
+	looked bool
+	began  time.Time
 	// swept belongs to look alone.
 	swept map[string]time.Time
 }
@@ -126,9 +137,9 @@ func New(o Options) *Manager {
 		o.Tell = func(context.Context, Notice) {}
 	}
 	return &Manager{
-		o: o, wake: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
+		o: o, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{},
-		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, swept: map[string]time.Time{},
+		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]int64{}, swept: map[string]time.Time{},
 	}
 }
 
@@ -148,14 +159,26 @@ func (m *Manager) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	wg.Go(func() {
-		t := time.NewTicker(lookEvery)
-		defer t.Stop()
 		for {
-			m.look(ctx)
+			next := lookEvery
+			if m.look(ctx) {
+				next = lookSoon
+			}
+			t := time.NewTimer(next)
 			select {
 			case <-ctx.Done():
+				t.Stop()
 				return
+			case <-m.asked:
+				t.Stop()
 			case <-t.C:
+			}
+		}
+	})
+	wg.Go(func() {
+		for !m.settle(ctx) {
+			if err := pause(ctx, settleEvery); err != nil {
+				return
 			}
 		}
 	})
@@ -287,11 +310,30 @@ func (m *Manager) isAway(machine string) bool {
 	return a != nil && m.o.Now().Sub(a.since) >= awayShown
 }
 
+// now is the state of an app with what is not written down yet: after a start of the server or of the machine nobody
+// knows whether its pages answer.
+func (m *Manager) now(r record) (state State, disk int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	state, disk = State(r.State), m.sizes[r.ID]
+	if !m.looked {
+		select {
+		case m.asked <- struct{}{}:
+		default:
+		}
+	}
+	if a := m.away[r.Machine]; state == Running && (!m.looked && r.Since < m.began.Unix() || a != nil && m.o.Now().Sub(a.since) < awayShown) {
+		state = Starting
+	}
+	return state, disk
+}
+
 func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	p := r.shown()
+	state, disk := m.now(r)
 	out := ServerApp{
-		ID: r.ID, Title: r.Title, Icon: p.Icon, Machine: r.Machine, State: State(r.State), Code: r.Code, Since: r.Since,
-		Page: p.Web != nil, Asks: r.asks(),
+		ID: r.ID, Title: r.Title, Icon: p.Icon, Machine: r.Machine, State: state, Code: r.Code, Since: r.Since,
+		Page: p.Web != nil, Asks: r.asks(), Disk: disk,
 	}
 	if r.runs == nil && r.newest != nil {
 		out.Title = p.Title

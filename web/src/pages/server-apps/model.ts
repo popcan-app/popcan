@@ -106,6 +106,7 @@ export function saidError(e: unknown): string {
 const DOTS: Readonly<Record<ServerApp["state"], Status>> = {
   draft: "off",
   installing: "busy",
+  starting: "busy",
   running: "ok",
   stopped: "off",
   failing: "error",
@@ -130,6 +131,8 @@ export const partMemory = (p: Pick<ServerAppPart, "memory" | "memoryFrom">): str
     memory: bytes(p.memory),
   })
 
+const ON: ReadonlySet<ServerApp["state"]> = new Set(["running", "starting", "failing"])
+
 export const canOpen = (a: Pick<ServerApp, "state" | "address">) => a.state === "running" && a.address !== ""
 
 /** What can be done with the app itself now. Without a plan there is nothing to start: its file is looked at again. */
@@ -139,8 +142,8 @@ export function doable(a: Pick<ServerApp, "state" | "job"> & { plan: string }) {
   return {
     start: free && installed && (a.state === "stopped" || a.state === "failing"),
     again: free && !installed && (a.state === "stopped" || a.state === "failing"),
-    stop: free && (a.state === "running" || a.state === "failing"),
-    restart: free && installed && (a.state === "running" || a.state === "failing"),
+    stop: free && ON.has(a.state),
+    restart: free && installed && ON.has(a.state),
   }
 }
 

@@ -49,8 +49,10 @@ func (d *Door) newProxy() *httputil.ReverseProxy {
 		ErrorLog:       log.New(io.Discard, "", 0),
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			p := gateOf(r).page
-			p.State = Failing
-			if errors.Is(err, ErrAway) {
+			switch p.State = Failing; {
+			case p.Young:
+				p.State = Starting
+			case errors.Is(err, ErrAway):
 				p.State = Away
 			}
 			closed(w, p)

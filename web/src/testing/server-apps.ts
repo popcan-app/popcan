@@ -77,6 +77,7 @@ export const serverApp = (more: Partial<ServerApp> = {}): ServerApp => ({
   address: "https://notes.apps.example.org",
   asks: false,
   code: "",
+  disk: 0,
   icon: "",
   id: "notes",
   machine: "",

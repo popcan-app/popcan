@@ -46,6 +46,8 @@ type Page struct {
 	Title string
 	Web   spec.Web
 	State State
+	// Young is an app that began and may not listen yet. Its page is open: who gets no answer is told that it starts.
+	Young bool
 }
 
 // Apps answers the page of the plan that runs, or ErrNoApp.

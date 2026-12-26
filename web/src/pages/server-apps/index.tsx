@@ -114,7 +114,11 @@ function AppPage({ app, part }: { app: string; part: Part | undefined }) {
     return (
       <Loaded q={q}>
         {(detail) =>
-          part ? <AppPart key={part} detail={detail} part={part} /> : <AppHome detail={detail} reload={q.reload} />
+          part ? (
+            <AppPart key={part} detail={detail} part={part} reload={q.reload} />
+          ) : (
+            <AppHome detail={detail} reload={q.reload} />
+          )
         }
       </Loaded>
     )

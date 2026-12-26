@@ -39,7 +39,7 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 		p.Title = p.App
 	}
 	for _, c := range p.Connect {
-		ok, err := m.hasService(ctx, c)
+		ok, err := m.hasService(ctx, p.App, c)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -78,9 +78,18 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 	return &p, lines, nil
 }
 
-func (m *Manager) hasService(ctx context.Context, c spec.Connection) (bool, error) {
+// hasService says whether a connection leads somewhere: apps on two machines have no network together.
+func (m *Manager) hasService(ctx context.Context, app string, c spec.Connection) (bool, error) {
+	from, err := some(m.o.Store.Q.ServerAppGet(ctx, app))
+	if err != nil {
+		return false, err
+	}
+	machine := ""
+	if from != nil {
+		machine = from.Machine
+	}
 	row, err := some(m.o.Store.Q.ServerAppGet(ctx, c.App))
-	if err != nil || row == nil || State(row.State) == Removed || row.Plan == "" {
+	if err != nil || row == nil || State(row.State) == Removed || row.Plan == "" || row.Machine != machine {
 		return false, err
 	}
 	other, err := m.record(ctx, *row)
@@ -130,7 +139,15 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	return out, p, nil
 }
 
-func (m *Manager) Check(ctx context.Context, app string, f ServerAppFiles) (ServerAppCheck, error) {
+func (m *Manager) Check(ctx context.Context, app string, f ServerAppFiles, by By) (ServerAppCheck, error) {
+	if !by.Owner {
+		m.drafting.Lock()
+		err := m.often(&m.checked, MaxChecksAnHour)
+		m.drafting.Unlock()
+		if err != nil {
+			return ServerAppCheck{}, err
+		}
+	}
 	r := record{ID: app}
 	if app != "" {
 		row, err := some(m.o.Store.Q.ServerAppGet(ctx, app))
@@ -148,6 +165,11 @@ func (m *Manager) Check(ctx context.Context, app string, f ServerAppFiles) (Serv
 }
 
 func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by By) (ServerAppCheck, error) {
+	return m.putDraft(ctx, app, f, by, "")
+}
+
+// putDraft is ErrChanged when only is a tree and no longer the newest one.
+func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by By, only string) (ServerAppCheck, error) {
 	if !compose.ValidName(app) {
 		return ServerAppCheck{}, ErrInvalid
 	}
@@ -161,6 +183,17 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 			return ServerAppCheck{}, err
 		}
 	}
+	if !by.Owner {
+		m.drafting.Lock()
+		err := m.fits(ctx, app)
+		if err == nil {
+			err = m.often(&m.drafted, MaxDraftsAnHour)
+		}
+		m.drafting.Unlock()
+		if err != nil {
+			return ServerAppCheck{}, err
+		}
+	}
 	out, p, err := m.check(ctx, r, f)
 	if err != nil {
 		return ServerAppCheck{}, err
@@ -171,8 +204,13 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 		return ServerAppCheck{}, err
 	}
 	if !by.Owner {
-		if err := m.mayDraft(ctx, app); err != nil {
+		if err := m.fits(ctx, app); err != nil {
 			return ServerAppCheck{}, err
+		}
+	}
+	if only != "" {
+		if trees, err := m.o.Files.Newest(ctx); err != nil || trees[app] != only {
+			return ServerAppCheck{}, firstOf(err, ErrChanged)
 		}
 	}
 	tree, err := m.o.Files.Put(ctx, app, f, by)
@@ -230,8 +268,8 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 	return out, nil
 }
 
-// mayDraft holds everybody but the owner to MaxDrafts apps that never ran and MaxDraftsAnHour files kept.
-func (m *Manager) mayDraft(ctx context.Context, app string) error {
+// fits holds everybody but the owner to MaxDrafts apps that never ran.
+func (m *Manager) fits(ctx context.Context, app string) error {
 	rows, err := m.o.Store.Q.ServerAppList(ctx)
 	if err != nil {
 		return err
@@ -246,13 +284,84 @@ func (m *Manager) mayDraft(ctx context.Context, app string) error {
 	if !known && waiting >= MaxDrafts {
 		return ErrFull
 	}
+	return nil
+}
+
+// often counts what was asked of registries within the last hour.
+func (m *Manager) often(times *[]time.Time, most int) error {
 	now := m.o.Now()
-	m.drafted = slices.DeleteFunc(m.drafted, func(at time.Time) bool { return now.Sub(at) >= time.Hour })
-	if len(m.drafted) >= MaxDraftsAnHour {
+	*times = slices.DeleteFunc(*times, func(at time.Time) bool { return now.Sub(at) >= time.Hour })
+	if len(*times) >= most {
 		return ErrOften
 	}
-	m.drafted = append(m.drafted, now)
+	*times = append(*times, now)
 	return nil
+}
+
+// RefuseDraft keeps the history of the files: the ones of the plan that runs are written as the newest.
+func (m *Manager) RefuseDraft(ctx context.Context, app string, by By) (ServerAppDetail, error) {
+	if !by.Owner {
+		return ServerAppDetail{}, ErrYes
+	}
+	m.drafting.Lock()
+	defer m.drafting.Unlock()
+	r, err := m.find(ctx, app)
+	if err != nil {
+		return ServerAppDetail{}, err
+	}
+	resting := func(q *db.Queries) error {
+		now, err := found(q.ServerAppGet(ctx, app))
+		if err != nil {
+			return err
+		}
+		if r.runs == nil || State(now.State) == Removed {
+			return ErrState
+		}
+		last, err := some(q.ServerJobLast(ctx, thingPrefix+app))
+		switch {
+		case err != nil:
+			return err
+		case last != nil && last.Status == string(JobRunning):
+			return ErrBusy
+		case now.Plan != r.Plan:
+			return ErrChanged
+		}
+		return nil
+	}
+	if err := resting(m.o.Store.Q); err != nil {
+		return ServerAppDetail{}, err
+	}
+	f, err := m.o.Files.Get(ctx, app, r.runs.Tree)
+	if err != nil {
+		return ServerAppDetail{}, err
+	}
+	tree, err := m.o.Files.Put(ctx, app, f, by)
+	if err != nil {
+		return ServerAppDetail{}, err
+	}
+	err = m.o.Store.Tx(ctx, func(q *db.Queries) error {
+		if err := resting(q); err != nil {
+			return err
+		}
+		newest, err := q.ServerAppPlanNewest(ctx, app)
+		if err != nil {
+			return err
+		}
+		at := newest.CreatedAt
+		if newest.Hash != r.Plan {
+			at = max(m.o.Now().Unix(), at+1)
+		}
+		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: r.Plan, Plan: r.runs.ServerAppPlan.Plan, Tree: tree, CreatedAt: at}); err != nil {
+			return err
+		}
+		_, err = q.ServerAppPlanReplaced(ctx, db.ServerAppPlanReplacedParams{App: app, Newest: r.Plan})
+		return err
+	})
+	if err != nil {
+		return ServerAppDetail{}, err
+	}
+	m.ring()
+	return m.Get(ctx, app)
 }
 
 // takesDraft is the row of the app, nil for a new one, and an error when no draft may be kept for it.

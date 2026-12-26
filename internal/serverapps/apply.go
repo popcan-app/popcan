@@ -185,11 +185,11 @@ func (m *Manager) Start(ctx context.Context, app string, by By) (ServerJob, erro
 }
 
 func (m *Manager) Stop(ctx context.Context, app string, by By) (ServerJob, error) {
-	return m.order(ctx, app, Stop, by, false, Running, Failing)
+	return m.order(ctx, app, Stop, by, false, Running, Starting, Failing)
 }
 
 func (m *Manager) Restart(ctx context.Context, app string, by By) (ServerJob, error) {
-	return m.order(ctx, app, Restart, by, true, Running, Failing)
+	return m.order(ctx, app, Restart, by, true, Running, Starting, Failing)
 }
 
 // Remove of an app that never ran takes all of it: it has no data.

@@ -2,6 +2,7 @@ import { RadioGroup, RadioGroupItem } from "@popcan/ui"
 import { useState } from "react"
 import {
   serverAppsCheck,
+  serverAppsDraftRefuse,
   serverAppsRemove,
   serverAppsRestart,
   serverAppsSecretShow,
@@ -268,12 +269,13 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
                   label={s.name}
                   hint={
                     s.outOfMemory
-                      ? t("serverapps.app.partKilled")
+                      ? t(s.state === "healthy" ? "serverapps.app.partStarved" : "serverapps.app.partKilled")
                       : s.memory > 0 && t("serverapps.app.partMemory", { memory: bytes(s.memory) })
                   }
                   value={t(`serverapps.app.part.${s.state}`)}
                 />
               ))}
+              {detail.disk > 0 && <Row label={t("serverapps.app.disk")} value={bytes(detail.disk)} />}
             </Group>
           )}
           <Group title={t("serverapps.app.care")}>
@@ -322,8 +324,40 @@ function SettingsPart({ detail }: { detail: ServerAppDetail }) {
   )
 }
 
-export function AppPart({ detail, part }: { detail: ServerAppDetail; part: Part }) {
+function RefuseDialog({
+  detail,
+  onClose,
+  reload,
+}: {
+  detail: ServerAppDetail
+  onClose: () => void
+  reload: () => void
+}) {
+  const refuse = () => {
+    onClose()
+    void tried(() =>
+      serverAppsDraftRefuse({ app: detail.id }).then(() => {
+        reload()
+        navigate(serverAppPath(detail.id), true)
+      }),
+    )
+  }
+  return (
+    <Ask
+      open
+      onClose={onClose}
+      title={t("serverapps.refuse.title", { title: detail.title || detail.id })}
+      description={t("serverapps.refuse.text")}
+      confirm={t("serverapps.review.refuse")}
+      onConfirm={refuse}
+    />
+  )
+}
+
+export function AppPart({ detail, part, reload }: { detail: ServerAppDetail; part: Part; reload: () => void }) {
   const [discarding, setDiscarding] = useState(false)
+  const draft = detail.state === "draft"
+  const waits = detail.state !== "removed" && detail.plan !== "" && detail.draft !== undefined
   if (part === "log") return <AppLog detail={detail} />
   if (part === "settings") return <SettingsPart detail={detail} />
   return (
@@ -332,9 +366,10 @@ export function AppPart({ detail, part }: { detail: ServerAppDetail; part: Part 
         first={detail.files}
         detail={detail}
         at={part === "file" ? "file" : "review"}
-        onDiscard={part === "change" && detail.state === "draft" ? () => setDiscarding(true) : undefined}
+        onDiscard={part === "change" && (draft || waits) ? () => setDiscarding(true) : undefined}
       />
-      {discarding && <RemoveDialog detail={detail} onClose={() => setDiscarding(false)} />}
+      {discarding && draft && <RemoveDialog detail={detail} onClose={() => setDiscarding(false)} />}
+      {discarding && !draft && <RefuseDialog detail={detail} reload={reload} onClose={() => setDiscarding(false)} />}
     </>
   )
 }

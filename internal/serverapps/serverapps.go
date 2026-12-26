@@ -21,6 +21,8 @@ const (
 	// MaxDrafts and MaxDraftsAnHour hold everybody but the owner: apps that never ran, and files kept.
 	MaxDrafts       = 10
 	MaxDraftsAnHour = 60
+	// MaxChecksAnHour holds them too: a check asks registries.
+	MaxChecksAnHour = 120
 )
 
 var (
@@ -40,8 +42,8 @@ var (
 	ErrValue = errors.New("serverapps: a value is missing")
 	// ErrFull: MaxDrafts apps wait to be installed.
 	ErrFull = errors.New("serverapps: too many apps wait to be installed; the owner has to install or remove one first")
-	// ErrOften: MaxDraftsAnHour files were kept.
-	ErrOften = errors.New("serverapps: too many files were kept in the last hour; go on later")
+	// ErrOften: MaxDraftsAnHour files were kept, or MaxChecksAnHour checked.
+	ErrOften = errors.New("serverapps: too many files were kept or checked in the last hour; go on later")
 	// ErrUnavailable: the machine or its engine does not answer.
 	ErrUnavailable = errors.New("serverapps: the machine of the app does not answer")
 )
@@ -59,9 +61,11 @@ const (
 	// Draft has a file and never ran.
 	Draft      State = "draft"
 	Installing State = "installing"
-	Running    State = "running"
-	Stopped    State = "stopped"
-	Failing    State = "failing"
+	// Starting should run, and its pages do not answer yet.
+	Starting State = "starting"
+	Running  State = "running"
+	Stopped  State = "stopped"
+	Failing  State = "failing"
 	// Removed keeps its name, data and secrets until they are deleted too.
 	Removed State = "removed"
 )
@@ -134,12 +138,13 @@ type ServerApp struct {
 	Title   string `json:"title"`
 	Icon    string `json:"icon"`
 	Machine string `json:"machine" doc:"Empty is the machine of the server"`
-	State   State  `json:"state" enum:"draft,installing,running,stopped,failing,removed"`
+	State   State  `json:"state" enum:"draft,installing,starting,running,stopped,failing,removed"`
 	Code    string `json:"code" doc:"Why it is in this state, when there is more to say"`
 	Since   int64  `json:"since"`
 	Page    bool   `json:"page" doc:"The app has a page to open"`
 	Address string `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
 	Asks    bool   `json:"asks" doc:"A plan waits for the owner's yes"`
+	Disk    int64  `json:"disk" doc:"What it takes on the disk, in bytes; 0 when that is not known yet"`
 	// Job is the one that runs, else the last one.
 	Job *ServerJob `json:"job,omitempty"`
 }
@@ -253,9 +258,11 @@ type Service interface {
 	Get(ctx context.Context, app string) (ServerAppDetail, error)
 	Logs(ctx context.Context, app string, q ServerAppLogQuery) ([]run.Line, error)
 	// Check reads a file and keeps nothing.
-	Check(ctx context.Context, app string, f ServerAppFiles) (ServerAppCheck, error)
+	Check(ctx context.Context, app string, f ServerAppFiles, by By) (ServerAppCheck, error)
 	// PutDraft keeps the file, and its plan when there is one. A name nobody has yet becomes an app that is a draft.
 	PutDraft(ctx context.Context, app string, f ServerAppFiles, by By) (ServerAppCheck, error)
+	// RefuseDraft makes the plan that runs the newest one again, with its files.
+	RefuseDraft(ctx context.Context, app string, by By) (ServerAppDetail, error)
 	Apply(ctx context.Context, app string, in ServerAppApply, by By) (ServerAppApplied, error)
 	Start(ctx context.Context, app string, by By) (ServerJob, error)
 	Stop(ctx context.Context, app string, by By) (ServerJob, error)
@@ -285,4 +292,6 @@ type Files interface {
 	// Get answers the newest version for an empty tree, and ErrNotFound for one that is not there.
 	Get(ctx context.Context, app, tree string) (ServerAppFiles, error)
 	Remove(ctx context.Context, app string) error
+	// Newest answers the newest tree of every app that has files.
+	Newest(ctx context.Context) (map[string]string, error)
 }

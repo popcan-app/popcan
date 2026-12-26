@@ -4,26 +4,29 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-// look writes down how the apps are and tells the owner what changed for the worse. It starts and stops nothing.
-func (m *Manager) look(ctx context.Context) {
+// look writes down how the apps are and tells the owner what changed for the worse. It starts and stops nothing. The
+// answer says that an app or a machine is on its way, so that the next look should come soon.
+func (m *Manager) look(ctx context.Context) (soon bool) {
 	if ctx.Err() != nil {
-		return
+		return false
 	}
 	if !m.o.On(ctx) {
 		m.mu.Lock()
 		clear(m.away)
+		m.looked, m.began = false, m.o.Now()
 		m.mu.Unlock()
-		return
+		return false
 	}
 	rows, err := m.o.Store.Q.ServerAppList(ctx)
 	if err != nil {
 		m.warn(ctx, "the server apps were not read", "", err)
-		return
+		return false
 	}
 	apps := map[string][]db.ServerApp{}
 	for _, r := range rows {
@@ -39,21 +42,89 @@ func (m *Manager) look(ctx context.Context) {
 			all, err = rt.State(ctx)
 		}
 		if ctx.Err() != nil || !m.o.On(ctx) {
-			return
+			return false
 		}
 		if m.answered(ctx, machine, err); err != nil {
+			soon = soon || m.absent(machine) < tellAfter
 			continue
 		}
+		m.measured(all)
 		for _, r := range rows {
-			if err := m.note(ctx, r.ID, pick(all, r.ID), began); err != nil {
+			state, err := m.note(ctx, r.ID, pick(all, r.ID), began)
+			if err != nil {
 				m.warn(ctx, "the state of a server app was not kept", r.ID, err)
 			}
+			soon = soon || state == Starting
 		}
 		// An update of Popcan leaves its old image behind, whatever the apps do.
 		if now := m.o.Now(); now.Sub(m.swept[machine]) >= sweepEvery {
 			m.swept[machine] = now
 			m.tidy(ctx, machine)
 		}
+	}
+	m.mu.Lock()
+	first := !m.looked
+	m.looked = true
+	m.mu.Unlock()
+	if first {
+		m.ring()
+	}
+	return soon
+}
+
+// settle makes the plans that a stop of the server between the files and their plan left out. A file that is refused has
+// none and is read once more. It answers false when it has to come again.
+func (m *Manager) settle(ctx context.Context) bool {
+	if !m.o.On(ctx) {
+		return false
+	}
+	trees, err := m.o.Files.Newest(ctx)
+	if err != nil {
+		m.warn(ctx, "the files of the server apps were not read", "", err)
+		return false
+	}
+	done := true
+	for app, tree := range trees {
+		row, err := some(m.o.Store.Q.ServerAppGet(ctx, app))
+		if err != nil || row != nil && State(row.State) == Removed {
+			continue
+		}
+		newest, err := some(m.o.Store.Q.ServerAppPlanNewest(ctx, app))
+		if err != nil || newest != nil && newest.Tree == tree {
+			continue
+		}
+		f, err := m.o.Files.Get(ctx, app, tree)
+		if err == nil {
+			_, err = m.putDraft(ctx, app, f, By{Key: "owner", Owner: true}, tree)
+		}
+		if errors.Is(err, ErrUnavailable) {
+			done = false
+		} else if err != nil && !errors.Is(err, ErrChanged) {
+			m.warn(ctx, "a file of a server app without a plan got none", app, err)
+		}
+	}
+	return done
+}
+
+func (m *Manager) absent(machine string) time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if a := m.away[machine]; a != nil {
+		return m.o.Now().Sub(a.since)
+	}
+	return 0
+}
+
+func (m *Manager) measured(all []run.AppState) {
+	m.mu.Lock()
+	news := false
+	for _, a := range all {
+		news = news || (m.sizes[a.App] == 0) != (a.Disk == 0)
+		m.sizes[a.App] = a.Disk
+	}
+	m.mu.Unlock()
+	if news {
+		m.ring()
 	}
 }
 
@@ -101,6 +172,8 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 			code = CodeLimit
 		}
 		return Running, code, true
+	case st.State == run.Starting && wanted && r.State == string(Running):
+		return Starting, "", true
 	case st.State == run.Starting:
 		return "", "", false
 	case !wanted && st.State != run.Failing:
@@ -125,7 +198,7 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 }
 
 // note leaves out an app a job worked on since the machine was asked: what it said then may be over.
-func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked int64) error {
+func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked int64) (State, error) {
 	var was, is db.ServerApp
 	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		row, err := some(q.ServerAppGet(ctx, app))
@@ -157,13 +230,13 @@ func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked 
 		return err
 	})
 	if err != nil || is.ID == "" {
-		return err
+		return "", err
 	}
 	if was != is {
 		m.ring()
 	}
 	m.tellTrouble(ctx, was, is)
-	return nil
+	return State(is.State), nil
 }
 
 // late is an app that became healthy after its installation had given up waiting.

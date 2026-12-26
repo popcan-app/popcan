@@ -5299,6 +5299,7 @@ export type MessageKey =
   | "serverapps.answers.hint"
   | "serverapps.answers.title"
   | "serverapps.app.care"
+  | "serverapps.app.disk"
   | "serverapps.app.draftText"
   | "serverapps.app.file"
   | "serverapps.app.fileHint"
@@ -5319,6 +5320,7 @@ export type MessageKey =
   | "serverapps.app.part.unknown"
   | "serverapps.app.partKilled"
   | "serverapps.app.partMemory"
+  | "serverapps.app.partStarved"
   | "serverapps.app.parts"
   | "serverapps.app.password"
   | "serverapps.app.passwordMissing"
@@ -5511,6 +5513,8 @@ export type MessageKey =
   | "serverapps.name.title"
   | "serverapps.notes.dropped"
   | "serverapps.notes.said"
+  | "serverapps.refuse.text"
+  | "serverapps.refuse.title"
   | "serverapps.refused.hint"
   | "serverapps.refused.list"
   | "serverapps.refused.title"
@@ -5559,6 +5563,7 @@ export type MessageKey =
   | "serverapps.review.passwords"
   | "serverapps.review.passwordsMade"
   | "serverapps.review.ready"
+  | "serverapps.review.refuse"
   | "serverapps.review.restarts"
   | "serverapps.review.title"
   | "serverapps.review.titleBlocked"
@@ -5588,6 +5593,7 @@ export type MessageKey =
   | "serverapps.state.installing"
   | "serverapps.state.removed"
   | "serverapps.state.running"
+  | "serverapps.state.starting"
   | "serverapps.state.stopped"
   | "serverapps.step.check"
   | "serverapps.step.prepare"
@@ -11041,6 +11047,7 @@ export interface MessageArgs {
   "serverapps.line.unknownTag": { name: string | number }
   "serverapps.line.unknownVariable": { name: string | number }
   "serverapps.list.status": { count: number }
+  "serverapps.refuse.title": { title: string | number }
   "serverapps.refused.title": { count: number }
   "serverapps.remove.dataOnlyTitle": { title: string | number }
   "serverapps.remove.title": { title: string | number }

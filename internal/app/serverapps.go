@@ -58,7 +58,7 @@ func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
 }
 
 var serverAppTroubles = map[string]string{
-	serverapps.CodeLimit:        "It reached its memory limit and was ended. Give it a larger limit in its file, or look at its log.",
+	serverapps.CodeLimit:        "A part of it reached its memory limit and was ended. Give it a larger limit in its file, or look at its log.",
 	serverapps.CodeEnded:        "It stopped by itself and is left off. Its log may say why.",
 	serverapps.CodeUnhealthy:    "It runs but does not answer its own check. Its log may say why.",
 	serverapps.CodeGone:         "It should run, and its machine no longer has it. Start it again.",

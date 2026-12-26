@@ -598,6 +598,12 @@ func TestPagesOfAnAppThatIsClosed(t *testing.T) {
 		host, cookie = app+".apps.example", h.in(door.Visitor{Session: h.owner}, app)
 		see(app, title)
 	}
+	h.state("deaf", "starting")
+	see("a young app that does not listen", "Deaf is starting")
+	h.state("notes", "starting")
+	if a := h.ask(http.MethodGet, notes, "/", h.in(door.Visitor{Session: h.owner}, "notes")); a.StatusCode != http.StatusOK {
+		t.Error("an app that listens is closed after a restart of the server", a.StatusCode)
+	}
 }
 
 func (h *house) socket(cookie string) *websocket.Conn {

@@ -22,6 +22,7 @@ const app = (id: string, over: Partial<ServerApp> = {}): ServerApp => ({
   asks: false,
   code: "",
   icon: "",
+  disk: 0,
   machine: "",
   page: true,
   since: 0,

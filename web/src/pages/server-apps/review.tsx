@@ -247,7 +247,7 @@ export function Review({
         {onFile && <Act onClick={onFile}>{t("serverapps.file.edit")}</Act>}
         {onDiscard && (
           <Act variant="danger-ghost" className="ms-2" onClick={onDiscard}>
-            {t("serverapps.review.discard")}
+            {t(installed ? "serverapps.review.refuse" : "serverapps.review.discard")}
           </Act>
         )}
       </div>

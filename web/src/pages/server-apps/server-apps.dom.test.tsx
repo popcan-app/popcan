@@ -313,6 +313,30 @@ test("a change an agent prepared is shown with what grows", async () => {
   })
 })
 
+test("a change can be refused, and the app keeps the file it runs from", async () => {
+  const next = plan({ hash: "h2", needsOwner: true, asked: 1, by: "token:t1" })
+  const sent = await app(
+    { asks: true, draft: next },
+    { "POST /server-apps/check": check({ plan: next }), "DELETE /server-apps/notes/draft": detail() },
+    "/apps/server/app/notes/change",
+  )
+  await click(await button("Refuse the change"))
+  await says("Keep Notes as it is?")
+  expect(sent.some((s) => s.method === "DELETE")).toBe(false)
+  await click(await until(() => byText('[role$="dialog"] button', "Refuse the change"), "the confirmation"))
+  await until(() => sent.some((s) => s.method === "DELETE"), "the refusal")
+})
+
+test("an app that starts, its size and a part that ran out of memory are said", async () => {
+  const [web] = detail().services
+  if (!web) throw new Error("no part")
+  await app({ state: "starting", disk: 3 * 2 ** 20, services: [{ ...web, outOfMemory: true }] })
+  await says("Starts")
+  await says("On the disk")
+  await says("a process in it was ended")
+  await button("Stop")
+})
+
 test("the log is read by part", async () => {
   const asked: string[] = []
   await app(

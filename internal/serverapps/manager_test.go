@@ -223,7 +223,7 @@ func TestMemoryThatDoesNotFit(t *testing.T) {
 	}
 	r.room.Memory = 300 << 20
 	r.installed(version("1"))
-	other := did[serverapps.ServerAppCheck](t)(r.m.Check(t.Context(), "", serverapps.ServerAppFiles{Compose: strings.Replace(version("1"), "name: notes", "name: other", 1)}))
+	other := did[serverapps.ServerAppCheck](t)(r.m.Check(t.Context(), "", serverapps.ServerAppFiles{Compose: strings.Replace(version("1"), "name: notes", "name: other", 1)}, owner))
 	if other.App != "other" || other.Room.Memory != 44<<20 {
 		t.Fatalf("%+v", other)
 	}
@@ -612,7 +612,7 @@ func TestTheCheckNamesThePartsAndThePage(t *testing.T) {
 	if c.Web == nil || c.Web.Service != "web" || c.Web.Port != 80 {
 		t.Fatalf("%+v", c.Web)
 	}
-	c = did[serverapps.ServerAppCheck](t)(r.m.Check(t.Context(), app, serverapps.ServerAppFiles{Compose: "name: notes\nservices: {web: {}}\n"}))
+	c = did[serverapps.ServerAppCheck](t)(r.m.Check(t.Context(), app, serverapps.ServerAppFiles{Compose: "name: notes\nservices: {web: {}}\n"}, owner))
 	if c.Plan != nil || c.Parts == nil || len(c.Parts) > 0 || c.Web != nil {
 		t.Fatalf("%+v", c)
 	}
@@ -660,7 +660,7 @@ func TestNobodyButTheOwnerFillsTheServerWithDrafts(t *testing.T) {
 		err = put(name, strconv.Itoa(kept), agent)
 	}
 	want(t, err, serverapps.ErrOften)
-	if kept-1 != serverapps.MaxDraftsAnHour {
+	if kept--; kept > serverapps.MaxDraftsAnHour || kept < serverapps.MaxDraftsAnHour-int(full.Load()) {
 		t.Fatal(kept)
 	}
 	want(t, put(name, "x", owner), nil)

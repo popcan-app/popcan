@@ -6,8 +6,8 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 - `Runtimes`: the `run.Runtime` of a machine, `ErrUnavailable` when it is away. Empty is the machine of the server.
 - `secrets.Store`: the Stash. `server_app_secrets` has the ids of the entries and never a value.
-- `Digests`: what a tag means now. `Registry` asks the registry, on the internet alone and as nobody. A plan is kept with digests, so its hash, which the owner says yes to, names the very images. All registries of a file have 2 minutes together.
-- `Files`: the files of an app. They live in the workspace, `server/<app>/` on main (`internal/app/serverfiles.go` over `internal/skills`); the tree of a plan names the version it was made from. They are written before the plan, one draft at a time.
+- `Digests`: what a tag means now. `Registry` asks the registry, on the internet alone and as nobody. One that names no digest in its answer is asked for the manifest, whose sum is the digest. A plan is kept with digests, so its hash, which the owner says yes to, names the very images. All registries of a file have 2 minutes together.
+- `Files`: the files of an app. They live in the workspace, `server/<app>/` on main (`internal/app/serverfiles.go` over `internal/skills`); the tree of a plan names the version it was made from. They are written before the plan, one draft at a time. When the server stopped between the two, `settle` makes the plan at the next start.
 - The tables `server_apps`, `server_app_plans`, `server_app_secrets`, `server_app_names`, `server_jobs`.
 
 `serverappstest` has fakes of the first, third and fourth, `runtest.NewFake` is a runtime, `internal/secrets/memory` a Stash.
@@ -16,11 +16,11 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 - Whatever changes something writes a job and answers with it. One job runs for a thing (`app:<id>`), a second is `ErrBusy`. A job outlives the server: its step is written before it begins, and what it left behind is looked up at the machine.
 - `Steps` are the steps of a job in their order. Before `switch` the old plan is the truth, after it the new one.
-- `PutDraft` changes nothing that runs, and is `ErrBusy` while the app is removed. A draft nobody applied goes when the next one comes. Its plan is there only when no line was refused and every variable has a value.
+- `PutDraft` changes nothing that runs, and is `ErrBusy` while the app is removed. A draft nobody applied goes when the next one comes. `RefuseDraft`, for the owner alone, makes the plan that runs the newest one again and writes its files as the newest version; an app that never ran is removed instead. Its plan is there only when no line was refused and every variable has a value.
 - The answer of `Check` and `PutDraft` names the parts of the plan and its page. The panel builds its form for memory and address from them and writes what the owner chose into `compose.override.yaml` as JSON, which the reader takes like any YAML; changes written by hand are left alone.
 - `Apply` takes the newest plan alone, else `ErrChanged`. What `spec.Wishes` names at an install and `spec.NeedsOwner` at a change needs `Yes` from the owner: without it the owner gets `ErrYes`, and a token's request is kept as `asked_at` and answered with `asks`, as is one for a plan that lacks a password only the owner has. This is worked out against what runs now, so a yes the plan got earlier does not count, and a new request takes that yes away.
 - Nobody but the owner starts a plan that takes a password the app was given earlier and does not run with now (`held`): it may be another program than the one the password was given to. The plan says so with the wish `held-secret` or a change of a secret. A failed installation leaves its passwords, so an agent asks again after one.
-- Everybody but the owner is held to `MaxDrafts` apps that never ran (`ErrFull`) and `MaxDraftsAnHour` files kept (`ErrOften`), counted for all of them together and forgotten at a restart. A check keeps nothing and is not counted. Requests for one app are one notice in the Inbox, which the next one rewrites.
+- Everybody but the owner is held to `MaxDrafts` apps that never ran (`ErrFull`), `MaxDraftsAnHour` files kept and `MaxChecksAnHour` files checked (`ErrOften`), counted for all of them together, before a registry is asked, and forgotten at a restart. Requests for one app are one notice in the Inbox, which the next one rewrites.
 - A removed app keeps its row, name, data and secrets. Another app of that name is `ErrTaken`; `Again` brings it back with the plan that ran, never with a draft that came after it. With its data the row goes, after its secrets, which the database insists on.
 - A placement comes from `ServerAppPlacementNext`, which never gives one twice for a name, so that a late order hits nothing that came back. A machine may not know the newest one, so a removal with data goes down from it until the machine knows it.
 - Log lines and names of an app are untrusted, and its secrets are taken out of its log.
@@ -29,16 +29,18 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 `tidy` removes the images of a machine that no kept plan needs: after a job that swept or removed, and once a day. Plans are kept for 30 days, those of a removed app as long as the app is. An error is only logged, since the next time does it too.
 
-`Manager.Run` takes up every job that is written down, one worker for each, at most two installations or changes on a machine at once. While the setting is off it does nothing, and a job at work rests at its next call of the machine, also when the engine ended under it: that is no failure.
+`Manager.Run` takes up every job that is written down, one worker for each, at most two installations or changes on a machine at once. A job gives its place away before it starts the app, so one that waits for health holds up nobody. While the setting is off it does nothing, and a job at work rests at its next call of the machine, also when the engine ended under it: that is no failure.
 
 - A server that stopped takes the job up at its step and does that step again; every step can be repeated. Only `check` ends as `interrupted`, since nothing had happened. `switch` writes the plan and the next step in one transaction.
 - What fails before `switch`, or is stopped by the owner, goes back: `back` in the data of the job says why and is written before anything is undone. A change prepares and starts the old plan again, and leaves an old app alone that was never stopped. An installation takes its containers away and is a draft again, or removed, or stopped when an earlier one had left the app `failing`: such an app has data, which only a removal with data deletes.
 - An installation whose app runs and does not get well stays as `failing` with its log. When it gets well later, `look` makes its plan the one that runs.
-- Healthy may take 5 minutes. A machine that does not answer is waited for 15 minutes, then the job goes back; going back waits without an end. Meanwhile the code of the job is `away`.
+- Healthy may take 5 minutes, and 1 minute after a part reached its memory limit. A machine that does not answer is waited for 15 minutes, then the job goes back; going back waits without an end. Meanwhile the code of the job is `away`.
 - A change starts an app that was stopped. If it goes back, the app is stopped again.
 - Codes of jobs and apps are the constants in `job.go`; any other code is the name of the step that failed.
 
-`look` writes down how the apps are every 30 seconds. It starts and stops nothing: an app that ended too often is left off by its runtime, and becomes `failing` here. The owner is told through `Options.Tell` once for each trouble, of an app that fails its check after 10 minutes, of a machine that is away after 10 minutes.
+`running` is an app whose runtime says healthy, so its page answers. Until then, after a restart of the machine too, it is `starting`; so it is for anybody who asks before the first look after a start of the server. The door lets visitors through to a starting app and tells those who get no answer that it starts.
+
+`look` writes down how the apps are every 30 seconds, and every 3 while an app is starting or its machine went away less than 10 minutes ago. It starts and stops nothing: an app that ended too often is left off by its runtime, and becomes `failing` here. The owner is told through `Options.Tell` once for each trouble, of an app that fails its check after 10 minutes, of a machine that is away after 10 minutes.
 
 `stops_test.go` cuts the server before, during and after each step in `Steps`, and of going back. A new step has to call `Manager.at` with `during` after its first effect, or that test fails.
 
@@ -46,6 +48,7 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 - `x-popcan.connect` lets a service talk to one of another app. The owner says yes to it with the plan, there is no list beside it. The app that is not there, or has no such service, is only said (`other-app-missing`): the connection begins when it comes.
 - It goes around the rights of people: who may open the one app reaches the other as far as the one lets them.
+- An app of another machine is as good as not there.
 - A new app under the name of a removed one gets the connections others have to that name.
 
 ## The end of everything
@@ -59,4 +62,4 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 
 ## Rights
 
-Agents have five tools over the same rights (`internal/toolbox/serverapps.go`), which are never the owner to this service. `server.read` lists apps, jobs and logs, `server.draft` checks and keeps files, `server.run` applies, starts, stops and restarts; these four ask the owner by the answers for all agents. Removing, showing a password, agreeing, giving passwords, bringing back and stopping a job are the owner's session's; deleting data and showing a password need a recent sign-in.
+Agents have five tools over the same rights (`internal/toolbox/serverapps.go`), which are never the owner to this service. `server.read` lists apps, jobs and logs, `server.draft` checks and keeps files, `server.run` applies, starts, stops and restarts; these four ask the owner by the answers for all agents. Removing, showing a password, agreeing, refusing a draft, giving passwords, bringing back and stopping a job are the owner's session's; deleting data and showing a password need a recent sign-in.

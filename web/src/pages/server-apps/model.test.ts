@@ -142,6 +142,7 @@ test("the form says only what was changed", () => {
 
 test("what can be done depends on the state, the plan and the work", () => {
   expect(doable({ state: "running", plan: "h" })).toEqual({ start: false, again: false, stop: true, restart: true })
+  expect(doable({ state: "starting", plan: "h" })).toEqual({ start: false, again: false, stop: true, restart: true })
   expect(doable({ state: "stopped", plan: "" })).toEqual({ start: false, again: true, stop: false, restart: false })
   expect(doable({ state: "stopped", plan: "h" }).start).toBe(true)
   expect(Object.values(doable({ state: "running", plan: "h", job: job() })).some(Boolean)).toBe(false)

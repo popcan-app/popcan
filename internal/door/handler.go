@@ -67,7 +67,7 @@ func New(o Options) *Door {
 // Works says whether somebody with the right to an app gets to its page now.
 func (d *Door) Works(ctx context.Context, app string) bool {
 	p, err := d.o.Apps.Page(ctx, app)
-	return err == nil && p.State == Open
+	return err == nil && p.State == Open && !p.Young
 }
 
 // Recheck asks at once whether what is open may go on, not only at the next turn.

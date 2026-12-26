@@ -5746,6 +5746,8 @@ export type ServerApp = {
   asks: boolean
   /** Why it is in this state, when there is more to say */
   code: string
+  /** What it takes on the disk, in bytes; 0 when that is not known yet */
+  disk: number
   icon: string
   /** The name in the file, and in the address */
   id: string
@@ -5755,7 +5757,7 @@ export type ServerApp = {
   /** The app has a page to open */
   page: boolean
   since: number
-  state: "draft" | "installing" | "running" | "stopped" | "failing" | "removed"
+  state: "draft" | "installing" | "starting" | "running" | "stopped" | "failing" | "removed"
   title: string
 }
 
@@ -5807,6 +5809,8 @@ export type ServerAppDetail = {
   /** Why it is in this state, when there is more to say */
   code: string
   created: number
+  /** What it takes on the disk, in bytes; 0 when that is not known yet */
+  disk: number
   draft?: ServerAppPlan
   /** The newest draft */
   files: ServerAppFiles
@@ -5825,7 +5829,7 @@ export type ServerAppDetail = {
   secrets: ServerAppSecret[]
   services: ServerAppService[]
   since: number
-  state: "draft" | "installing" | "running" | "stopped" | "failing" | "removed"
+  state: "draft" | "installing" | "starting" | "running" | "stopped" | "failing" | "removed"
   title: string
   web?: ServerAppWeb
 }
@@ -10358,6 +10362,11 @@ export function serverAppsCheck(body: ServerAppsCheckRequest, options?: RequestO
 /** Keep a file for an app, new or not. Nothing that runs changes */
 export function serverAppsDraftPut(params: { app: string }, body: ServerAppFiles, options?: RequestOptions): Promise<ServerAppCheck> {
   return request<ServerAppCheck>("PUT", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/draft`, undefined, body, options)
+}
+
+/** Refuse the plan that waits and bring back the file of the one that runs (owner only) */
+export function serverAppsDraftRefuse(params: { app: string }, options?: RequestOptions): Promise<ServerAppDetail> {
+  return request<ServerAppDetail>("DELETE", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/draft`, undefined, undefined, options)
 }
 
 /** One app with its parts, its file and a plan that waits */

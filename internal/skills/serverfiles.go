@@ -136,6 +136,30 @@ func (s *Service) DeleteServerFiles(ctx context.Context, app, author string) err
 	return err
 }
 
+// ServerTrees answers the newest tree of every server app that has a compose file.
+func (s *Service) ServerTrees() (map[string]string, error) {
+	r := s.repo
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	main, err := r.main()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for p := range main {
+		app, _, _ := workspace.ServerFile(p)
+		if app == "" || p != workspace.Server+"/"+app+"/"+workspace.ComposeFile {
+			continue
+		}
+		h, err := r.writeTree(planTree(main, app))
+		if err != nil {
+			return nil, err
+		}
+		out[app] = h.String()
+	}
+	return out, nil
+}
+
 // planTree has the plan files of an app alone.
 func planTree(t workspace.Tree, app string) workspace.Tree {
 	out := workspace.Tree{}

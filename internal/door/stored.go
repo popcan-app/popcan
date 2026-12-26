@@ -194,6 +194,8 @@ func (s *Stored) Page(ctx context.Context, app string) (Page, error) {
 	switch serverapps.State(a.State) {
 	case serverapps.Running:
 		out.State = Open
+	case serverapps.Starting:
+		out.State, out.Young = Open, true
 	case serverapps.Installing:
 		out.State = Starting
 	case serverapps.Stopped:

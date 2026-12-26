@@ -179,7 +179,7 @@ func serverTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				out, err := s.Check(ctx, in.App, f)
+				out, err := s.Check(ctx, in.App, f, serverBy(c))
 				if err != nil {
 					return Result{}, err
 				}

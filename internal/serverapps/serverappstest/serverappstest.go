@@ -96,6 +96,16 @@ func (f *Files) Remove(_ context.Context, app string) error {
 	return nil
 }
 
+func (f *Files) Newest(context.Context) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]string{}
+	for app, all := range f.apps {
+		out[app] = strconv.Itoa(len(all))
+	}
+	return out, nil
+}
+
 // Apps are the names that have files.
 func (f *Files) Apps() []string {
 	f.mu.Lock()

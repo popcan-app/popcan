@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/secrets"
@@ -90,6 +91,8 @@ type work struct {
 	kind    JobKind
 	step    Step
 	d       jobData
+	// leave gives the place among the heavy jobs back, once.
+	leave func()
 }
 
 func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
@@ -171,7 +174,8 @@ func (w *work) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer leave()
+	w.leave = sync.OnceFunc(leave)
+	defer w.leave()
 	steps := Steps[w.kind]
 	i := slices.Index(steps, w.step)
 	if i < 0 {
@@ -500,6 +504,7 @@ func (w *work) start(ctx context.Context, hash string) error {
 			return err
 		}
 	}
+	w.leave()
 	err = w.call(ctx, func(rt run.Runtime) error { return rt.Start(ctx, w.app, w.d.Placement, 0) })
 	if errors.Is(err, run.ErrMemory) {
 		w.d.Missing = w.m.short(ctx, w.app, w.d.Machine, p)
@@ -515,9 +520,10 @@ func (w *work) start(ctx context.Context, hash string) error {
 	return w.healthy(ctx, hash)
 }
 
-// healthy waits long: a busy machine is no fault of the app.
+// healthy waits long: a busy machine is no fault of the app. One that lacks memory gets well by no waiting.
 func (w *work) healthy(ctx context.Context, hash string) error {
 	until := w.m.o.Now().Add(healthyIn)
+	var starved time.Time
 	for {
 		st, err := w.look(ctx)
 		switch {
@@ -530,6 +536,13 @@ func (w *work) healthy(ctx context.Context, hash string) error {
 		case st.State == run.Failing || st.State == run.Stopped:
 			if err := why(st); !errors.Is(err, errUnhealthy) {
 				return err
+			}
+		case slices.ContainsFunc(st.Services, func(s run.ServiceState) bool { return s.Memory }):
+			if starved.IsZero() {
+				starved = w.m.o.Now()
+			}
+			if w.m.o.Now().Sub(starved) >= starvedFor {
+				return errLimit
 			}
 		}
 		if !w.m.o.Now().Before(until) {

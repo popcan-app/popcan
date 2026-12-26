@@ -10,4 +10,4 @@ func (m *Manager) Hook(f func(step Step, when string)) { m.hook = f }
 
 func (m *Manager) Wait(f func(ctx context.Context, d time.Duration) error) { m.wait = f }
 
-func (m *Manager) Look(ctx context.Context) { m.look(ctx) }
+func (m *Manager) Look(ctx context.Context) bool { return m.look(ctx) }

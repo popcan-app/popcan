@@ -170,3 +170,21 @@ func TestThereIsNoServerFolderWhileThePartIsOff(t *testing.T) {
 		t.Fatal("the guide names a folder that is not there")
 	}
 }
+
+func TestTheNewestTreesOfServerApps(t *testing.T) {
+	t.Parallel()
+	e, _ := withServer(t)
+	s := e.svc
+	first, err := s.PutServerFiles(t.Context(), "notes", map[string]string{"compose.yaml": notesText}, "Owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.PutServerFiles(t.Context(), "notes", map[string]string{"compose.yaml": notesText + "# two\n"}, "Owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ServerTrees()
+	if err != nil || len(got) != 1 || got["notes"] != second || first == second {
+		t.Fatal(got, err)
+	}
+}

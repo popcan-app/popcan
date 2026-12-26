@@ -42,7 +42,7 @@ func errHTTP(err error) error {
 	case errors.Is(err, ErrFull):
 		return api.Coded(http.StatusConflict, "full", "too many apps wait to be installed")
 	case errors.Is(err, ErrOften):
-		return api.Coded(http.StatusTooManyRequests, "often", "too many files were kept in the last hour")
+		return api.Coded(http.StatusTooManyRequests, "often", "too many files were kept or checked in the last hour")
 	case errors.Is(err, ErrUnavailable):
 		return api.Coded(http.StatusServiceUnavailable, "away", "the machine of the app does not answer")
 	}
@@ -118,7 +118,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 			}
 		},
 		) (*body[ServerAppCheck], error) {
-			return answer(svc.Check(ctx, in.Body.App, in.Body.ServerAppFiles))
+			return answer(svc.Check(ctx, in.Body.App, in.Body.ServerAppFiles, byOf(ctx)))
 		})
 	api.Register(s, op("server-apps-draft-put", http.MethodPut, "/{app}/draft", "Keep a file for an app, new or not. Nothing that runs changes", ScopeDraft),
 		func(ctx context.Context, in *struct {
@@ -127,6 +127,10 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		},
 		) (*body[ServerAppCheck], error) {
 			return answer(svc.PutDraft(ctx, in.App, in.Body, byOf(ctx)))
+		})
+	api.Register(s, op("server-apps-draft-refuse", http.MethodDelete, "/{app}/draft", "Refuse the plan that waits and bring back the file of the one that runs (owner only)", ""),
+		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
+			return answer(svc.RefuseDraft(ctx, in.App, byOf(ctx)))
 		})
 	api.Register(s, op("server-apps-apply", http.MethodPost, "/{app}/apply", "Install an app or change it to its newest plan. 409 with the code yes when the owner did not agree to what it wants; a token asks them instead", ScopeRun),
 		func(ctx context.Context, in *struct {

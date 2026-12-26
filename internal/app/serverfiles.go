@@ -63,6 +63,8 @@ func (s serverFiles) Remove(ctx context.Context, app string) error {
 	return s.sk.DeleteServerFiles(ctx, app, "Owner")
 }
 
+func (s serverFiles) Newest(context.Context) (map[string]string, error) { return s.sk.ServerTrees() }
+
 // serverWorkspace tells server apps what the owner changed in server/ of the workspace.
 type serverWorkspace struct {
 	a     *App

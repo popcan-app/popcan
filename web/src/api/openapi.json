@@ -21097,6 +21097,11 @@
             "description": "Why it is in this state, when there is more to say",
             "type": "string"
           },
+          "disk": {
+            "description": "What it takes on the disk, in bytes; 0 when that is not known yet",
+            "format": "int64",
+            "type": "integer"
+          },
           "icon": {
             "type": "string"
           },
@@ -21123,6 +21128,7 @@
             "enum": [
               "draft",
               "installing",
+              "starting",
               "running",
               "stopped",
               "failing",
@@ -21144,7 +21150,8 @@
           "since",
           "page",
           "address",
-          "asks"
+          "asks",
+          "disk"
         ],
         "type": "object"
       },
@@ -21301,6 +21308,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "disk": {
+            "description": "What it takes on the disk, in bytes; 0 when that is not known yet",
+            "format": "int64",
+            "type": "integer"
+          },
           "draft": {
             "$ref": "#/components/schemas/ServerAppPlan"
           },
@@ -21354,6 +21366,7 @@
             "enum": [
               "draft",
               "installing",
+              "starting",
               "running",
               "stopped",
               "failing",
@@ -21384,7 +21397,8 @@
           "since",
           "page",
           "address",
-          "asks"
+          "asks",
+          "disk"
         ],
         "type": "object"
       },
@@ -52077,6 +52091,46 @@
       }
     },
     "/api/v1/server-apps/{app}/draft": {
+      "delete": {
+        "operationId": "server-apps-draft-refuse",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Refuse the plan that waits and bring back the file of the one that runs (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      },
       "put": {
         "operationId": "server-apps-draft-put",
         "parameters": [
