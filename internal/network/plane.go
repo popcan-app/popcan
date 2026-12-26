@@ -32,6 +32,8 @@ var (
 	ErrDuplicateKey = errors.New("network: private key used by another exit")
 	ErrExit         = errors.New("network: invalid exit")
 	ErrLimit        = errors.New("network: limit reached")
+	// ErrFull: one more exit, and exits.Check would refuse all of them.
+	ErrFull = errors.New("network: there cannot be more ways out")
 )
 
 const (

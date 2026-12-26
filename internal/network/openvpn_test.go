@@ -22,6 +22,8 @@ import (
 	"github.com/popcan-app/popcan/internal/exits/fake"
 	"github.com/popcan-app/popcan/internal/exits/mux"
 	"github.com/popcan-app/popcan/internal/exits/openvpn"
+	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/routing"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
@@ -245,5 +247,42 @@ func TestPlaceOfAnExit(t *testing.T) {
 	}
 	if e, err = s.ChangeExit(ctx, e.ID, ExitChange{Country: new(""), Tags: &[]string{}}); err != nil || e.Country != "" || len(e.Tags) != 0 {
 		t.Fatalf("%+v %v", e, err)
+	}
+}
+
+func TestOneVPNMoreIsRefusedBeforeAllStop(t *testing.T) {
+	s, _ := newService(t)
+	ctx := t.Context()
+	l := machinetest.NewLines()
+	l.SetExits(machines.Exit{Machine: "m_attic", Name: "Attic"})
+	s.SetMachines(l)
+	conf := func(n int) string {
+		key := make([]byte, 32)
+		key[0], key[31] = byte(n+1), 64
+		k := base64.StdEncoding.EncodeToString(key)
+		return "[Interface]\nPrivateKey = " + k + "\nAddress = 10.64.0.2/32\n[Peer]\nPublicKey = " + testKey + "\nEndpoint = 192.0.2.80:51820\nAllowedIPs = 0.0.0.0/0\n"
+	}
+	last := ""
+	for n := range exits.MaxExits - 1 {
+		e, err := s.ImportWireGuard(ctx, "VPN", conf(n))
+		if err != nil {
+			t.Fatal(n, err)
+		}
+		last = e.ID
+	}
+	if specs, err := s.ExitSpecs(ctx); err != nil || len(specs) != exits.MaxExits || exits.Check(specs) != nil {
+		t.Fatal(len(specs), err)
+	}
+	if _, err := s.ImportWireGuard(ctx, "VPN", conf(100)); !errors.Is(err, ErrFull) {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateExit(ctx, last, nil, new(false), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ImportWireGuard(ctx, "VPN", conf(100)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateExit(ctx, last, nil, new(true), nil); !errors.Is(err, ErrFull) {
+		t.Fatal(err)
 	}
 }

@@ -369,7 +369,7 @@ func (s *Service) ImportWireGuard(ctx context.Context, name, conf string) (Exit,
 	}
 	s.np.exitsMu.Lock()
 	defer s.np.exitsMu.Unlock()
-	if err := s.keyInUse(ctx, w.PrivateKey, ""); err != nil {
+	if err := errors.Join(s.keyInUse(ctx, w.PrivateKey, ""), s.oneMoreExit(ctx)); err != nil {
 		return Exit{}, err
 	}
 	b, _ := json.Marshal(w)
@@ -445,6 +445,11 @@ func (s *Service) ChangeExit(ctx context.Context, id string, ch ExitChange) (Exi
 		r.Config = string(b)
 	}
 	if ch.Enabled != nil {
+		if *ch.Enabled && r.Enabled == 0 {
+			if err := s.oneMoreExit(ctx); err != nil {
+				return Exit{}, err
+			}
+		}
 		r.Enabled = 0
 		if *ch.Enabled {
 			r.Enabled = 1

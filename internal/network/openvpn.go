@@ -123,6 +123,11 @@ func (s *Service) ImportOpenVPN(ctx context.Context, name, profile, user, pass s
 	if !s.validExit(exits.Spec{ID: id, Kind: exits.KindOpenVPN, OpenVPN: o}) {
 		return Exit{}, routing.ErrOpenVPN
 	}
+	s.np.exitsMu.Lock()
+	defer s.np.exitsMu.Unlock()
+	if err := s.oneMoreExit(ctx); err != nil {
+		return Exit{}, err
+	}
 	c := openvpnConfig{OpenVPN: o}
 	if o.AuthUserPass {
 		u, p, ok := loginFrom(o, &user, &pass)

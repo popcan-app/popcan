@@ -46,6 +46,8 @@ func invalid(err error) error {
 		return huma.Error409Conflict("stale")
 	case errors.Is(err, network.ErrDuplicateKey):
 		return huma.Error409Conflict("duplicate-key")
+	case errors.Is(err, network.ErrFull):
+		return huma.Error409Conflict("exits-full")
 	case errors.Is(err, network.ErrSecrets):
 		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, routing.ErrDNS), errors.Is(err, routing.ErrRule), errors.Is(err, routing.ErrConfig), errors.Is(err, network.ErrName), errors.Is(err, network.ErrPlace),

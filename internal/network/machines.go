@@ -41,6 +41,33 @@ func (s *Service) PhoneMachine(ctx context.Context) (string, error) {
 	return self.Machine, err
 }
 
+// ExitRoom is how many more exits may be on. A machine that lets apps out counts wherever the phone is.
+func (s *Service) ExitRoom(ctx context.Context) (int, error) {
+	rows, err := s.q.ListVPNExits(ctx)
+	if err != nil {
+		return 0, err
+	}
+	own, err := s.machineExits(ctx)
+	if err != nil {
+		return 0, err
+	}
+	left := exits.MaxExits - len(own)
+	for _, r := range rows {
+		if r.Enabled != 0 {
+			left--
+		}
+	}
+	return left, nil
+}
+
+func (s *Service) oneMoreExit(ctx context.Context) error {
+	left, err := s.ExitRoom(ctx)
+	if err == nil && left <= 0 {
+		err = ErrFull
+	}
+	return err
+}
+
 func (s *Service) machineExits(ctx context.Context) ([]Exit, error) {
 	if s.lines == nil {
 		return nil, nil
