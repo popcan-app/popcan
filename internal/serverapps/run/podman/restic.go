@@ -70,7 +70,7 @@ func (x runner) Run(ctx context.Context, c backup.Command) (int, error) {
 }
 
 // errOver is the end of a run before its containers go, so that the end of the fence cuts nothing.
-var errOver = errors.New("podman: the run is over")
+var errOver = errors.New("run: the copy is over")
 
 func (x runner) run(ctx context.Context, cancel context.CancelCauseFunc, c backup.Command) (int, error) {
 	r := x.r
