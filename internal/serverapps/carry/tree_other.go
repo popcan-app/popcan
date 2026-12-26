@@ -16,6 +16,6 @@ func unlink(context.Context, string) error { return errors.ErrUnsupported }
 
 func flush(string) error { return errors.ErrUnsupported }
 
-func each(context.Context, string, bool, bool, func(entry) error) (int64, error) {
+func each(context.Context, string, inFiles, bool, func(entry) error) (int64, error) {
 	return 0, errors.ErrUnsupported
 }

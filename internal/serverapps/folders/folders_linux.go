@@ -90,6 +90,20 @@ func (t tree) do(j Job, r *Result) error {
 	if err := t.copies(j, r); err != nil {
 		return err
 	}
+	for _, name := range j.Unshare {
+		if _, err := parts(name); err != nil || name == "." {
+			return ErrJob
+		}
+		root, err := os.OpenRoot(t.shared)
+		if err != nil {
+			return err
+		}
+		err = root.RemoveAll(name)
+		_ = root.Close()
+		if err != nil {
+			return err
+		}
+	}
 	if j.Erase {
 		for _, base := range []string{t.apps, t.shared, t.doors} {
 			if err := empty(base); err != nil {

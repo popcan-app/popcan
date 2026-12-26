@@ -13,6 +13,7 @@ import (
 var (
 	_ devices.Trier = (*Provider)(nil)
 	_ run.Copies    = Apps{}
+	_ run.EndsCarry = Apps{}
 )
 
 func (p *Provider) StartOnTrial(ctx context.Context, id string, trial time.Duration) error {
@@ -41,8 +42,9 @@ func (a Apps) StartCarry(ctx context.Context, app string, placement int64, c wir
 	return a.one(ctx, wire.AppCarry, app, placement, wire.App{Carry: &c})
 }
 
-func (a Apps) EndCarry(ctx context.Context, app string, placement int64, c wire.Carry) error {
-	return a.one(ctx, wire.AppCarryEnd, app, placement, wire.App{Carry: &c})
+func (a Apps) EndCarry(ctx context.Context, app string, placement int64, c run.Carry) error {
+	x := wire.Carry(c)
+	return a.one(ctx, wire.AppCarryEnd, app, placement, wire.App{Carry: &x})
 }
 
 func (a Apps) Save(ctx context.Context, app string, placement int64, v run.Vault, said func(devices.Fetched)) (run.Saved, error) {

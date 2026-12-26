@@ -88,6 +88,9 @@ func (h *Helper) serve(ctx context.Context) error {
 	wg.Go(func() { h.quiet(ctx) })
 	wg.Go(func() { spliceMost(ctx, fromMain{doors}, maxDoors, h.dialApp) })
 	if h.o.Apps != nil {
+		if err := h.o.Apps.Belong(machine); err != nil {
+			return err
+		}
 		if a, ok := h.o.Apps.(interface {
 			Through(dial func(ctx context.Context, address string) (net.Conn, error))
 		}); ok {

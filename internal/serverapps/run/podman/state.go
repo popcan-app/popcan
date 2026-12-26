@@ -17,6 +17,9 @@ import (
 type record struct {
 	Placement int64 `json:"placement"`
 	Removed   bool  `json:"removed"`
+	// Empty says that a removal took the data too, Before that the app is from before this machine joined.
+	Empty  bool `json:"empty,omitempty"`
+	Before bool `json:"before,omitempty"`
 	// Next is the plan prepared last, Runs the one started last. A mark also tells other secrets for the same plan.
 	Next     string `json:"next"`
 	NextMark string `json:"nextMark"`
@@ -52,6 +55,10 @@ func (x *record) setDone(service string, done bool) {
 }
 
 type kept struct {
+	// Owner is what the machine was called by the Popcan these apps belong to.
+	Owner string `json:"owner,omitempty"`
+	// Broken says that an earlier list could not be read, so apps may be here that nobody knows.
+	Broken bool `json:"broken,omitempty"`
 	// Salt keeps the marks from telling anything about a secret.
 	Salt string            `json:"salt"`
 	Apps map[string]record `json:"apps"`
@@ -69,8 +76,13 @@ func (f files) load() (kept, error) {
 	if err != nil {
 		return k, err
 	}
-	if err := json.Unmarshal(b, &k); err != nil {
-		return k, err
+	if json.Unmarshal(b, &k) != nil {
+		at := filepath.Join(f.dir, "apps.json")
+		if err := os.Rename(at, at+".broken"); err != nil {
+			return k, err
+		}
+		k = kept{Apps: map[string]record{}, Broken: true}
+		return k, f.save(k)
 	}
 	if k.Apps == nil {
 		k.Apps = map[string]record{}

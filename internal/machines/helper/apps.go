@@ -31,6 +31,8 @@ type Apps interface {
 	// Here says that the engine may be used now, Known that something of an app may be on this machine.
 	Here() bool
 	Known() bool
+	// Belong comes before Run, with what the main machine calls this one. Apps of an earlier bond never run again.
+	Belong(machine string) error
 	Room(ctx context.Context) (memory, disk int64)
 }
 
@@ -125,7 +127,10 @@ func (h *Helper) dialApp(ctx context.Context, c net.Conn) (net.Conn, error) {
 // endApps stops the apps and with data erases them. An engine that is off comes for that once more.
 func (h *Helper) endApps(ctx context.Context, data bool) error {
 	r := h.o.Apps
-	if r == nil || !r.Known() && !r.Here() {
+	if r == nil {
+		return h.o.AppsLost
+	}
+	if !r.Known() && !r.Here() {
 		return nil
 	}
 	if !data {

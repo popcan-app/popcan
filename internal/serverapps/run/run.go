@@ -29,6 +29,8 @@ var (
 	ErrDisk    = errors.New("run: not enough room on the disk")
 	// ErrFolder is a folder that cannot be used: a link is in its way, or its user is not in the image.
 	ErrFolder = errors.New("run: a folder of the app cannot be used")
+	// ErrBefore is an app of this name from before the machine joined. Only Remove with its data makes room for a new one.
+	ErrBefore = errors.New("run: an app of this name from before is still here")
 	// ErrNeeds is a Start that gave up on a service others wait for. The machine may only be busy.
 	ErrNeeds = errors.New("run: a service others wait for did not become ready")
 	// ErrDatabase is a database that did not write or read its dump.
@@ -104,6 +106,8 @@ type AppState struct {
 	Why Why `json:"why"`
 	// Trial says that the app stops by itself unless Confirm comes.
 	Trial bool `json:"trial"`
+	// Before says that it is from before the machine joined: it does not run, and its placement means nothing.
+	Before bool `json:"before"`
 	// Disk is what its data and containers took when they were last measured, 0 when they were not.
 	Disk int64 `json:"disk"`
 	// Memory is the room it takes beside the other apps now, 0 while it should not run.

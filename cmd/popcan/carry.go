@@ -16,18 +16,21 @@ import (
 func runCarry(ctx context.Context, args []string, stdout, stderr io.Writer, log *slog.Logger) error {
 	switch args[0] {
 	case carry.Give, carry.Take:
-		if len(args) > 1 {
-			break
+		fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		socket := fs.String("socket", carry.Socket, "where it answers")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
 		}
 		self, err := os.Executable()
 		if err != nil {
 			return err
 		}
-		l, err := pipe.Listen(ctx, carry.Socket)
+		l, err := pipe.Listen(ctx, *socket)
 		if err != nil {
 			return err
 		}
-		e := &carry.End{Gives: args[0] == carry.Give, Dir: carry.Data, Join: self + " sidecar carry join", Log: log}
+		e := &carry.End{Gives: args[0] == carry.Give, Dir: carry.Data, Deep: fs.Args(), Join: self + " sidecar carry join", Log: log}
 		return e.Serve(ctx, l)
 	case "join":
 		return carry.Join(args[1:], os.Stdin, os.Stdout)
@@ -53,5 +56,5 @@ func runCarry(ctx context.Context, args []string, stdout, stderr io.Writer, log 
 		}
 		return nil
 	}
-	return errors.New("usage: popcan sidecar carry give|take, or compare [-contents] DIR DIR")
+	return errors.New("usage: popcan sidecar carry give|take [-socket FILE] [DATABASE FOLDER...], or compare [-contents] DIR DIR")
 }

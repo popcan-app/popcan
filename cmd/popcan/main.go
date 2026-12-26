@@ -46,7 +46,7 @@ Usage:
                          carry restic's SFTP over SSH (inside the same container)
   popcan sidecar folders JOB
                          work on the folders of server apps (inside their engine)
-  popcan sidecar carry give|take
+  popcan sidecar carry give|take [-socket FILE] [DATABASE FOLDER...]
                          one side of a copy between machines (in its container)
   popcan sidecar carry compare [-contents] DIR DIR
                          say what differs between two folders

@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 const (
@@ -37,7 +39,7 @@ const (
 )
 
 // list writes every entry of a folder as a line, each in one piece, and a last line that says it is whole.
-func list(ctx context.Context, dir string, contents bool, to io.Writer) error {
+func list(ctx context.Context, dir string, contents inFiles, to io.Writer) error {
 	if _, err := each(ctx, dir, contents, true, func(e entry) error { return writeLine(to, e) }); err != nil {
 		return err
 	}
@@ -140,8 +142,8 @@ func what(a, b *entry) string {
 }
 
 // compare holds the folder against the list of the other side.
-func compare(ctx context.Context, dir string, contents bool, other io.Reader) (Report, error) {
-	r := Report{Deep: contents}
+func compare(ctx context.Context, dir string, contents inFiles, other io.Reader) (Report, error) {
+	r := Report{Deep: contents != nil}
 	in := newReader(other)
 	theirs, err := in.next()
 	if err != nil {
@@ -175,15 +177,34 @@ func compare(ctx context.Context, dir string, contents bool, other io.Reader) (R
 	return r, err
 }
 
+// inFiles says of which files the contents are compared too. Nil is of none.
+type inFiles func(path string) bool
+
+func everywhere(string) bool { return true }
+
+// below is every file for no folders at all.
+func below(folders []string) inFiles {
+	if len(folders) == 0 || slices.Contains(folders, ".") {
+		return everywhere
+	}
+	return func(path string) bool {
+		return slices.ContainsFunc(folders, func(f string) bool { return path == f || strings.HasPrefix(path, f+"/") })
+	}
+}
+
 // Compare holds one folder of this machine against another.
 func Compare(ctx context.Context, a, b string, contents bool) (Report, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	var deep inFiles
+	if contents {
+		deep = everywhere
+	}
 	in, out := io.Pipe()
 	defer in.Close()
 	go func() {
 		w := bufio.NewWriter(out)
-		out.CloseWithError(errors.Join(list(ctx, b, contents, w), w.Flush()))
+		out.CloseWithError(errors.Join(list(ctx, b, deep, w), w.Flush()))
 	}()
-	return compare(ctx, a, contents, in)
+	return compare(ctx, a, deep, in)
 }

@@ -18,6 +18,8 @@ const maxOpen = 64
 type End struct {
 	Gives bool
 	Dir   string
+	// Deep are the folders whose files a deep comparison reads, all of them when there is none. Both sides have the same.
+	Deep []string
 	// Join is the command rsync starts for the other side, Join of this package.
 	Join string
 	Log  *slog.Logger
@@ -170,6 +172,13 @@ func tell(ctx context.Context, c net.Conn, end chan told) {
 	}
 }
 
+func (e *End) contents(k kind) inFiles {
+	if k != deep {
+		return nil
+	}
+	return below(e.Deep)
+}
+
 func file(c net.Conn) (*os.File, error) {
 	f, ok := c.(interface{ File() (*os.File, error) })
 	if !ok {
@@ -186,7 +195,7 @@ func (e *End) take(ctx context.Context, c net.Conn, a ask) (int, error) {
 		if err := flush(e.Dir); err != nil {
 			return 0, err
 		}
-		return 0, errors.Join(list(ctx, e.Dir, a.Kind == deep, w), w.flush())
+		return 0, errors.Join(list(ctx, e.Dir, e.contents(a.Kind), w), w.flush())
 	}
 	if a.Kind == fresh {
 		if err := unlink(ctx, e.Dir); err != nil {
@@ -210,7 +219,7 @@ func (e *End) give(ctx context.Context, c net.Conn, a ask) (told, error) {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		defer context.AfterFunc(ctx, func() { _ = c.Close() })()
-		r, err := compare(ctx, e.Dir, a.Kind == deep, silence{c})
+		r, err := compare(ctx, e.Dir, e.contents(a.Kind), silence{c})
 		return told{Report: &r}, err
 	}
 	f, err := file(c)

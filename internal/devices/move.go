@@ -20,6 +20,10 @@ type Carry struct {
 	Job  string   `json:"job"`
 	Side Side     `json:"side"`
 	Deep []string `json:"deep"`
+	// Part is which folder of an app, in the order of run.Parts. The phone has one.
+	Part int `json:"part"`
+	// Drop are the shared folders of an app the end of a copy deletes, none for the phone.
+	Drop []string `json:"drop"`
 }
 
 type Dial func(ctx context.Context) (net.Conn, error)

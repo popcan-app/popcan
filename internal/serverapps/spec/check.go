@@ -15,7 +15,10 @@ var (
 	sourceForm  = regexp.MustCompile(`^[a-z0-9][a-zA-Z0-9._:/-]{0,254}$`)
 )
 
-func ValidApp(name string) bool { return appForm.MatchString(name) }
+// ValidApp leaves out the names whose inner names the engine uses for the machine itself.
+func ValidApp(name string) bool {
+	return appForm.MatchString(name) && name != "containers" && name != "docker"
+}
 
 func ValidService(name string) bool { return serviceForm.MatchString(name) }
 

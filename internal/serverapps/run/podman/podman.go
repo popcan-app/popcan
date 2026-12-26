@@ -187,6 +187,9 @@ func New(c Config) (*Runtime, error) {
 	if r.kept, err = r.f.load(); err != nil {
 		return nil, err
 	}
+	if r.kept.Broken {
+		r.log.Error("the list of server apps could not be read and began anew")
+	}
 	if r.kept.Salt == "" {
 		r.kept.Salt = rand.Text()
 		if err := r.f.save(r.kept); err != nil {
@@ -242,7 +245,8 @@ func (r *Runtime) put(name string, change func(*record)) error {
 	defer r.mu.Unlock()
 	x := r.kept.Apps[name]
 	change(&x)
-	next := kept{Salt: r.kept.Salt, Apps: maps.Clone(r.kept.Apps)}
+	next := r.kept
+	next.Apps = maps.Clone(r.kept.Apps)
 	next.Apps[name] = x
 	if err := r.f.save(next); err != nil {
 		return err
@@ -321,7 +325,7 @@ func (r *Runtime) find(name string, placement int64) (record, error) {
 	if placement < x.Placement {
 		return x, run.ErrPlacement
 	}
-	if x.Removed || x.Placement != placement || x.Next == "" {
+	if x.Removed || x.Before || x.Placement != placement || x.Next == "" {
 		return x, run.ErrNotFound
 	}
 	return x, nil
@@ -415,6 +419,9 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	r.images.RLock()
 	defer r.images.RUnlock()
 	was := r.record(name)
+	if was.Before {
+		return run.ErrBefore
+	}
 	if s.Placement < was.Placement {
 		return run.ErrPlacement
 	}
@@ -501,6 +508,10 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 	if err != nil {
 		return run.ErrNotFound
 	}
+	// Nothing may still write into the folders of an app that runs.
+	if err := r.dropCarries(ctx, there, func(app, side string) bool { return app == name && side == string(run.Take) }); err != nil {
+		return err
+	}
 	if err := r.want(name, p, x.Wanted, trial); err != nil {
 		return err
 	}
@@ -544,7 +555,8 @@ func (r *Runtime) want(name string, p spec.Plan, already bool, trial time.Durati
 		x.Memory = p.Memory()
 		x.Runs, x.RunsMark, x.Wanted, x.GaveUp, x.Until = x.Next, x.NextMark, true, "", time.Time{}
 		if trial > 0 {
-			x.Until = r.c.Now().Add(trial)
+			// Without the reading of the clock that stands still while the machine sleeps.
+			x.Until = r.c.Now().Round(0).Add(trial)
 		}
 	})
 }
@@ -598,7 +610,10 @@ func (r *Runtime) Confirm(ctx context.Context, name string, placement int64) err
 func (r *Runtime) expired(x record) bool { return !x.Until.IsZero() && !r.c.Now().Before(x.Until) }
 
 func (r *Runtime) Stop(ctx context.Context, name string, placement int64) error {
-	if _, err := r.find(name, placement); err != nil {
+	if x, err := r.find(name, placement); err != nil {
+		if errors.Is(err, run.ErrNotFound) && x == (record{}) {
+			return r.stray(ctx, name)
+		}
 		return err
 	}
 	ctx, a, done, err := r.take(ctx, name, true)
@@ -643,6 +658,47 @@ func rough(there map[string]found, name, mark string) spec.Plan {
 		}
 	}
 	return p
+}
+
+// stray stops what runs of an app nobody here knows, after its list was lost.
+func (r *Runtime) stray(ctx context.Context, name string) error {
+	there, err := r.list(ctx)
+	if err != nil {
+		return err
+	}
+	err = run.ErrNotFound
+	for n, c := range there {
+		if c.Labels[labelApp] == name && c.runs() {
+			if err = r.act(ctx, n, "stop", nil); err != nil {
+				return err
+			}
+		}
+	}
+	return err
+}
+
+// Belong says what this machine is called by the Popcan it works for. What was here for another one runs no more: it stays
+// until somebody removes it, and its placements hold back nobody.
+func (r *Runtime) Belong(machine string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.kept.Owner == machine {
+		return nil
+	}
+	next := r.kept
+	next.Owner, next.Apps = machine, map[string]record{}
+	for name, x := range r.kept.Apps {
+		if x.Removed && x.Empty {
+			continue
+		}
+		x.Before, x.Wanted, x.Until = true, false, time.Time{}
+		next.Apps[name] = x
+	}
+	if err := r.f.save(next); err != nil {
+		return err
+	}
+	r.kept = next
+	return nil
 }
 
 // off notes first that the app should not run, so that nothing starts it again, and then stops it.
@@ -695,6 +751,9 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 			return err
 		}
 	}
+	if err := r.dropCarries(ctx, there, func(app, _ string) bool { return app == name }); err != nil {
+		return err
+	}
 	if err := r.sweep(ctx, name, there); err != nil {
 		return err
 	}
@@ -711,7 +770,12 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 			return folderErr(err)
 		}
 	}
-	if err := r.put(name, func(x *record) { *x = record{Placement: placement, Removed: true} }); err != nil {
+	if x.Before && data {
+		err = r.forget(name)
+	} else {
+		err = r.put(name, func(x *record) { *x = record{Placement: placement, Removed: true, Empty: data, Before: x.Before} })
+	}
+	if err != nil {
 		return err
 	}
 	r.mu.Lock()
@@ -719,6 +783,19 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 	delete(r.sizes, name)
 	r.mu.Unlock()
 	r.f.keepPlans(name)
+	return nil
+}
+
+func (r *Runtime) forget(name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	next := r.kept
+	next.Apps = maps.Clone(r.kept.Apps)
+	delete(next.Apps, name)
+	if err := r.f.save(next); err != nil {
+		return err
+	}
+	r.kept = next
 	return nil
 }
 
@@ -732,7 +809,7 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 	r.mu.Unlock()
 	names := map[string]bool{}
 	for n, x := range records {
-		names[n] = !x.Removed && x.Next != ""
+		names[n] = !x.Removed && x.Next != "" || x.Before
 	}
 	for _, c := range there {
 		if n := c.Labels[labelApp]; n != "" {
@@ -754,7 +831,7 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 }
 
 func (r *Runtime) state(name string, x record, there map[string]found) run.AppState {
-	s := run.AppState{App: name, Placement: x.Placement, Plan: or(x.Runs, x.Next), State: run.Prepared, Trial: !x.Until.IsZero(), Services: []run.ServiceState{}}
+	s := run.AppState{App: name, Placement: x.Placement, Plan: or(x.Runs, x.Next), State: run.Prepared, Trial: !x.Until.IsZero(), Before: x.Before, Services: []run.ServiceState{}}
 	if x.Next != s.Plan {
 		s.Next = x.Next
 	}
@@ -897,7 +974,11 @@ func (r *Runtime) logs(ctx context.Context, container string, v spec.Service, q 
 func (r *Runtime) Here() bool { return r.ready() == nil }
 
 // Known says whether any app was ever here since the last Erase.
-func (r *Runtime) Known() bool { return len(r.records()) > 0 }
+func (r *Runtime) Known() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.kept.Apps) > 0 || r.kept.Broken
+}
 
 // Room is the memory all apps together may take and the free disk, zeros when the engine is away.
 func (r *Runtime) Room(ctx context.Context) (memory, disk int64) {

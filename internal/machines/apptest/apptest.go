@@ -33,6 +33,7 @@ type Fake struct {
 }
 
 func (f *Fake) Run(ctx context.Context) { <-ctx.Done() }
+func (f *Fake) Belong(string) error     { return nil }
 func (f *Fake) Here() bool              { return !f.Off }
 
 func (f *Fake) Known() bool {

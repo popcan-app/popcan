@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/serverapps/carry"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
 
@@ -23,6 +24,7 @@ type folders struct {
 	beside  map[string]string
 	swapped map[string]bool
 	sides   map[string]run.Carry
+	dropped []string
 	shelf   *shelf
 }
 
@@ -63,6 +65,13 @@ func (f *Fake) Beside() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// Dropped are the shared folders that were deleted.
+func (f *Fake) Dropped() []string {
+	f.folders.mu.Lock()
+	defer f.folders.mu.Unlock()
+	return slices.Clone(f.folders.dropped)
 }
 
 func (f *Fake) Sides() map[string]run.Carry {
@@ -170,11 +179,11 @@ func (f *Fake) StartCarry(ctx context.Context, app string, placement int64, c ru
 	}
 	f.folders.mu.Lock()
 	defer f.folders.mu.Unlock()
-	f.folders.sides[app+" "+c.Job] = c
+	f.folders.sides[app+" "+carry.PartOf(c.Job, c.Part)] = c
 	return func(context.Context) (net.Conn, error) { return nil, errors.Join(run.ErrUnavailable, io.EOF) }, nil
 }
 
-func (f *Fake) EndCarry(ctx context.Context, app string, _ int64, job string) error {
+func (f *Fake) EndCarry(ctx context.Context, app string, _ int64, c run.Carry) error {
 	leave, err := f.enter(ctx)
 	if err != nil {
 		return err
@@ -182,6 +191,7 @@ func (f *Fake) EndCarry(ctx context.Context, app string, _ int64, job string) er
 	defer leave()
 	f.folders.mu.Lock()
 	defer f.folders.mu.Unlock()
-	delete(f.folders.sides, app+" "+job)
+	delete(f.folders.sides, app+" "+carry.PartOf(c.Job, c.Part))
+	f.folders.dropped = append(f.folders.dropped, c.Drop...)
 	return nil
 }

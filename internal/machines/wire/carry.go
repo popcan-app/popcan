@@ -27,10 +27,15 @@ func (c *Carry) ok() bool {
 	if c == nil {
 		return true
 	}
-	if !ids.Valid(c.Job, JobID) || c.Side != devices.Give && c.Side != devices.Take || len(c.Deep) > maxDeep {
+	if !ids.Valid(c.Job, JobID) || c.Side != devices.Give && c.Side != devices.Take || len(c.Deep) > maxDeep || c.Part < 0 || c.Part >= maxDeep || len(c.Drop) > maxDeep {
 		return false
 	}
 	for _, d := range c.Deep {
+		if d != "." && !inside(d) {
+			return false
+		}
+	}
+	for _, d := range c.Drop {
 		if !inside(d) {
 			return false
 		}

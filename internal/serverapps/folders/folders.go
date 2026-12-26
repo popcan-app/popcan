@@ -59,7 +59,9 @@ type Job struct {
 	Door    string    `json:"door,omitempty"`
 	Mounted []Mounted `json:"mounted,omitempty"`
 	Remove  string    `json:"remove,omitempty"`
-	Measure bool      `json:"measure,omitempty"`
+	// Unshare deletes shared folders with what is in them.
+	Unshare []string `json:"unshare,omitempty"`
+	Measure bool     `json:"measure,omitempty"`
 	// Erase empties all three places.
 	Erase bool `json:"erase,omitempty"`
 

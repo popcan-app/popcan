@@ -262,10 +262,10 @@ func (f found) contents(ctx context.Context, buf []byte) (string, error) {
 }
 
 // each makes the entry of every name in the order of a list. Without devices it counts them instead.
-func each(ctx context.Context, dir string, contents, devices bool, visit func(entry) error) (leftOut int64, err error) {
+func each(ctx context.Context, dir string, contents inFiles, devices bool, visit func(entry) error) (leftOut int64, err error) {
 	first := map[inode]string{}
 	var buf []byte
-	if contents {
+	if contents != nil {
 		buf = make([]byte, 1<<20)
 	}
 	err = walk(ctx, dir, func(f found) error {
@@ -291,7 +291,7 @@ func each(ctx context.Context, dir string, contents, devices bool, visit func(en
 			e.Text, err = f.target()
 		case unix.S_IFREG:
 			e.Size = f.st.Size
-			if contents && e.Link == "" {
+			if contents != nil && e.Link == "" && contents(f.path) {
 				e.Text, err = f.contents(ctx, buf)
 			}
 		}

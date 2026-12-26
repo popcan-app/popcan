@@ -25,8 +25,14 @@ type Carries interface {
 	// StartCarry makes the container of one side, or finds it, and answers what opens a connection to its socket. The side
 	// that takes makes the folder. A placement that is not the newest one here is ErrPlacement.
 	StartCarry(ctx context.Context, app string, placement int64, c Carry) (Dial, error)
-	// EndCarry removes the container. One that is not there is no error.
-	EndCarry(ctx context.Context, app string, placement int64, job string) error
+	// EndCarry of EndsCarry removes the container. One that is not there is no error.
+	// Shared folders of Drop that no other app here has are deleted then.
+	EndsCarry
+}
+
+// EndsCarry is all of it a runtime on another machine has: its sides come up through carry.Opener.
+type EndsCarry interface {
+	EndCarry(ctx context.Context, app string, placement int64, c Carry) error
 }
 
 // Vault is one run on the backups: where they are open for it and with what. The fields are those of wire.Backup.

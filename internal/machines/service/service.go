@@ -27,6 +27,7 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/remote"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/serverapps/carry"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -103,6 +104,10 @@ type Service struct {
 	raise  sync.Mutex
 	place  sync.Mutex
 	line   atomic.Pointer[line]
+	// copies takes the connections other machines lend to a copy between two of them.
+	copies carry.Hub
+	// carrier copies the phone of this machine, nil when its engine cannot.
+	carrier devices.DataCarrier
 	// newer is true once another main machine proved itself.
 	newer atomic.Bool
 
@@ -165,6 +170,7 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	s := &Service{o: o, wake: make(chan struct{}, 1), far: map[string]*far{}, denied: map[Login]time.Time{}}
 	s.here = &maker{Full: devices.Fill(o.Here.Phone), s: s}
 	s.o.Here.Volumes, _ = o.Here.Phone.(devices.VolumeKeeper)
+	s.carrier, _ = o.Here.Phone.(devices.DataCarrier)
 	s.o.Here.Phone = s.here
 	s.ctx, s.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	return s, s.readPlace(ctx)

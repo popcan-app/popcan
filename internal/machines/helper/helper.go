@@ -63,7 +63,9 @@ type Options struct {
 	Phone devices.Provider
 	// Apps runs the server apps of this machine. Without one it takes none.
 	Apps Apps
-	Open Open
+	// AppsLost says why there is no Apps on a machine that may have some. It cannot leave then.
+	AppsLost error
+	Open     Open
 	// Backups makes the engine of the backups, whose runs reach the main machine through dial.
 	Backups func(dial Dial) engine.Engine
 	Facts   func(ctx context.Context) wire.Facts
@@ -98,6 +100,7 @@ type Helper struct {
 	orders  ledger
 	leaving bool
 	tunnel  Tunnel
+	lends   map[string]*lending
 }
 
 // Load reads what the machine knows. It touches no phone: a phone starts when the main machine says so.

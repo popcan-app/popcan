@@ -15,18 +15,21 @@ const listenAgain = time.Second
 
 // allow is asked by the tunnel for every connection to this machine.
 func (s *Service) allow(machine string, port uint16) bool {
-	switch {
-	case machine == "":
-		return false
-	case port == wire.PortEgress, port == wire.PortBackups && s.o.Copies == nil:
-		return s.where().Machine == machine
-	case port != wire.PortBackups:
+	if machine == "" {
 		return false
 	}
 	s.mu.Lock()
 	f := s.far[machine]
 	s.mu.Unlock()
-	return s.where().Machine == machine || f != nil && s.o.Copies(f.address)
+	switch port {
+	case wire.PortCopies:
+		return f != nil && s.copies.Expects(f.address)
+	case wire.PortEgress:
+		return s.where().Machine == machine
+	case wire.PortBackups:
+		return s.where().Machine == machine || f != nil && s.o.Copies != nil && s.o.Copies(f.address)
+	}
+	return false
 }
 
 func (s *Service) Site(context.Context) (machines.Site, error) {

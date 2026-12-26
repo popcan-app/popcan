@@ -14,8 +14,9 @@ import (
 const (
 	// Data is where the container has the folder: read-only at the side that gives.
 	Data = "/carry/data"
-	// Socket is where it answers.
-	Socket = "/carry/run/carry.sock"
+	// Sockets is the folder where it answers, Socket the name of one that is told no other.
+	Sockets = "/carry/run"
+	Socket  = Sockets + "/carry.sock"
 
 	Give = "give"
 	Take = "take"
@@ -106,6 +107,8 @@ type Size struct {
 	Inodes int64 `json:"inodes"`
 	// Now is the clock there.
 	Now int64 `json:"now"`
+	// Taken says of the side that takes that a shared folder there is not a new one. Only Sizes of a Carrying says it.
+	Taken bool `json:"-"`
 }
 
 // Difference is one name that is not the same on both sides. The name is quoted: it can have any bytes.

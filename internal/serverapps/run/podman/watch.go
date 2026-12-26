@@ -262,6 +262,9 @@ func (r *Runtime) tidy(ctx context.Context, there map[string]found) {
 		if c.Labels[labelRole] == roleHelper && time.Since(time.Unix(c.StartedAt, 0)) > helperTime {
 			_ = r.drop(ctx, name)
 		}
+		if c.Labels[labelRole] == roleCarry && time.Since(time.Unix(c.StartedAt, 0)) > carryMost {
+			_ = r.drop(ctx, name)
+		}
 	}
 }
 

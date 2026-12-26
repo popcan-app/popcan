@@ -172,7 +172,7 @@ func (r *Runtime) Erase(ctx context.Context) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	next := kept{Salt: rand.Text(), Apps: map[string]record{}}
+	next := kept{Owner: r.kept.Owner, Salt: rand.Text(), Apps: map[string]record{}}
 	if err := r.f.erase(next); err != nil {
 		return err
 	}

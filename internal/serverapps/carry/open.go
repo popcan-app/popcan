@@ -1,6 +1,9 @@
 package carry
 
-import "context"
+import (
+	"context"
+	"strconv"
+)
 
 // Slot is one placement of an app or of the phone. Machine is empty for the main one.
 type Slot struct {
@@ -14,9 +17,22 @@ type Job struct {
 	App string
 	From,
 	To Slot
-	// Deep are the folders with databases, whose contents Compare compares too.
+	// Deep are the folders with databases of the phone, whose contents Compare compares too.
 	Deep []string
+	// Parts are the folders of an app, in the order of run.Parts.
+	Parts []Part
 }
+
+type Part struct {
+	// Deep are the folders with databases in it.
+	Deep []string
+	// Shared is a folder other apps may have used at the other side, Made how many names a new one has there.
+	Shared bool
+	Made   int64
+}
+
+// PartOf names one folder of a job to a Hub.
+func PartOf(job string, part int) string { return job + "." + strconv.Itoa(part) }
 
 // Carrying is a copy with both sides open. Every call can be repeated, also by another Carrying of the same job.
 type Carrying interface {

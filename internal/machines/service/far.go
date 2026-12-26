@@ -176,6 +176,8 @@ func (s *Service) heard(id string) (link.State, bool) {
 func (s *Service) Run(ctx context.Context) {
 	stop := context.AfterFunc(ctx, s.cancel)
 	defer stop()
+	lent := s.follows(wire.PortCopies)
+	s.works.Go(func() { _ = s.copies.Serve(s.ctx, lent) })
 	t := time.NewTicker(s.o.tick)
 	defer t.Stop()
 	for {
