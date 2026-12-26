@@ -81,7 +81,14 @@ func powered(t *testing.T, way string) (*world, *disk, func() error) {
 	t.Helper()
 	w := newWorld(t)
 	order := func() error { _, err := w.m.Move(context.Background(), "m1"); return err }
-	if way != "there" {
+	if way == "take" {
+		w = reclaimed(t)
+		order = func() error { _, err := w.m.Take(context.Background(), "m1"); return err }
+	}
+	if way == "across" || way == "across and back" {
+		w.sides["m1"].arch = "arm64"
+	}
+	if way == "back" || way == "reclaim" || way == "across and back" {
 		w.move("m1")
 		ended(t, w.round(), "done", "")
 		order = func() error { _, err := w.m.Back(context.Background()); return err }
@@ -124,7 +131,7 @@ func (w *world) toTheEnd(order func() error) error {
 
 func TestAPowerCutAtAnyPointOfAMove(t *testing.T) {
 	t.Parallel()
-	for _, way := range []string{"there", "back", "reclaim"} {
+	for _, way := range []string{"there", "back", "reclaim", "take", "across", "across and back"} {
 		w, _, order := powered(t, way)
 		points := []string{}
 		w.point = func(what string) { points = append(points, what) }
@@ -208,7 +215,7 @@ func cutAt(t *testing.T, way, disk string, at int) {
 	}
 	for key, s := range w.sides {
 		id, _ := w.IDOf(t.Context(), key)
-		if _, err := s.Provider.DataID(t.Context(), PhoneID); err == nil && id != place && !slices.Contains(w.ways(), id) && way != "reclaim" {
+		if _, err := s.Provider.DataID(t.Context(), PhoneID); err == nil && id != place && !slices.Contains(w.ways(), id) && way != "reclaim" && (way != "take" || taken) {
 			t.Errorf("nobody knows of the phone on %s", id)
 		}
 	}
