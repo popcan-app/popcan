@@ -1,6 +1,7 @@
-import { RadioGroup, RadioGroupItem, WidgetCode } from "@popcan/ui"
+import { Field, Input, RadioGroup, RadioGroupItem, WidgetCode } from "@popcan/ui"
 import { useState } from "react"
 import {
+  serverAppsApply,
   serverAppsCheck,
   serverAppsCopies,
   serverAppsDraftRefuse,
@@ -18,7 +19,6 @@ import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { moduleMatrix } from "../wallet-model"
-import { settingsPath } from "../settings/map"
 import { Act, Ask, Dlg, DlgActions, Group, OpenRow, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { Lead, Notice, StateLine, tried } from "./bits"
@@ -28,27 +28,46 @@ import { AppCopies } from "./copies"
 import { Flow } from "./flow"
 import { JobSteps } from "./job"
 import { AppLog } from "./log"
-import { doable, opensAt, pageOf, readOverride, remedyOf, whyText, works, type Remedy } from "./model"
+import {
+  askedOf,
+  askText,
+  doable,
+  opensAt,
+  pageOf,
+  readOverride,
+  remedyOf,
+  replaceable,
+  whyText,
+  works,
+  type Remedy,
+} from "./model"
 import { MoveApp } from "./move"
 import { OfferPage } from "./offer"
 import { OpenApp } from "./open"
 import { SecureAct } from "./opens"
-import { AREA_PATH, SERVER_PATH, serverAppPath, type Part } from "./paths"
+import { ADD_PATH, AREA_PATH, SERVER_PATH, serverAppPath, type Part } from "./paths"
 import { useServerNames } from "./servers"
 import { SettingsForm } from "./settings"
 import { AppVersions } from "./versions"
 
 const MINUTE = 60_000
 
-export function RemoveDialog({ detail, onClose }: { detail: ServerAppDetail; onClose: () => void }) {
+export function RemoveDialog({
+  detail,
+  then = SERVER_PATH,
+  onClose,
+}: {
+  detail: ServerAppDetail
+  /** Where it goes on afterwards */
+  then?: string
+  onClose: () => void
+}) {
   const gone = detail.state === "removed"
   const [data, setData] = useState(gone)
   const title = detail.title || detail.id
   const remove = () => {
     onClose()
-    void tried(() =>
-      serverAppsRemove({ app: detail.id, ...(data && { data }) }).then(() => navigate(SERVER_PATH, true)),
-    )
+    void tried(() => serverAppsRemove({ app: detail.id, ...(data && { data }) }).then(() => navigate(then, true)))
   }
   if (gone || detail.state === "draft")
     return (
@@ -106,11 +125,69 @@ const isUndone = (kind: string): kind is Undone => UNDONE.has(kind)
 const REMEDY: Readonly<Record<Remedy, MessageKey>> = {
   memory: "serverapps.action.limits",
   secure: "serverapps.action.secure",
+  address: "serverapps.action.address",
+  password: "serverapps.action.enterPassword",
   switch: "serverapps.action.offOn",
   look: "settings.address.apps.again",
   file: "serverapps.settings.toFile",
   page: "serverapps.job.again",
   start: "serverapps.action.startAgain",
+  again: "serverapps.job.again",
+}
+
+const PASSWORDS = "app-passwords"
+
+/** The passwords that are gone from the Stash, from somebody who still has them. */
+function PasswordDialog({
+  detail,
+  onClose,
+  reload,
+}: {
+  detail: ServerAppDetail
+  onClose: () => void
+  reload: () => void
+}) {
+  const asked = askedOf(detail.secrets)
+  const [secrets, setSecrets] = useState<Record<string, string>>({})
+  const save = () => {
+    onClose()
+    void tried(() => serverAppsApply({ app: detail.id }, { plan: detail.plan, secrets }).finally(reload))
+  }
+  return (
+    <Dlg
+      onClose={onClose}
+      title={t("serverapps.gone.title")}
+      description={t("serverapps.gone.text")}
+      footer={
+        <DlgActions
+          onCancel={onClose}
+          form={PASSWORDS}
+          label={t("common.action.save")}
+          disabled={asked.some((s) => !secrets[s.name])}
+        />
+      }
+    >
+      <form
+        id={PASSWORDS}
+        className="grid min-w-0 gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save()
+        }}
+      >
+        {asked.map((s) => (
+          <Field key={s.name} label={askText(s)}>
+            <Input
+              type="password"
+              autoComplete="off"
+              value={secrets[s.name] ?? ""}
+              onChange={(e) => setSecrets({ ...secrets, [s.name]: e.target.value })}
+            />
+          </Field>
+        ))}
+      </form>
+    </Dlg>
+  )
 }
 
 function Trouble({
@@ -123,6 +200,7 @@ function Trouble({
   reload: () => void
 }) {
   const { job, back: way } = detail
+  const [asking, setAsking] = useState<"remove" | "password">()
   const now = useNow(MINUTE)
   const away = detail.code === "away"
   const running = detail.state === "running"
@@ -135,17 +213,20 @@ function Trouble({
   const undone = failed?.status === "back"
   const back = failed && isUndone(failed.kind) ? failed.kind : "other"
   const remedy = remedyOf(code, detail, failed)
-  const go: Record<Remedy, () => void> = {
+  const other = replaceable(code, detail, failed)
+  const again = () =>
+    void tried(() =>
+      (detail.state === "stopped" ? serverAppsStart : serverAppsRestart)({ app: detail.id }).finally(reload),
+    )
+  const go: Record<Exclude<Remedy, "secure" | "address">, () => void> = {
     memory: () => navigate(serverAppPath(detail.id, "settings")),
-    secure: () => navigate(settingsPath("address")),
+    password: () => setAsking("password"),
     switch: () => navigate(AREA_PATH),
     look: reload,
     file: () => navigate(serverAppPath(detail.id, "file")),
     page: () => navigate(serverAppPath(detail.id, failed && pageOf(failed))),
-    start: () =>
-      void tried(() =>
-        (detail.state === "stopped" ? serverAppsStart : serverAppsRestart)({ app: detail.id }).finally(reload),
-      ),
+    start: again,
+    again,
   }
   const title = undone
     ? t(`serverapps.job.back.${back}`)
@@ -153,13 +234,34 @@ function Trouble({
       ? t(`serverapps.job.failed.${failed.kind}`)
       : t("serverapps.state.failing")
   return (
-    <Notice title={title} end={remedy && <Act onClick={go[remedy]}>{t(REMEDY[remedy])}</Act>}>
+    <Notice
+      title={title}
+      end={
+        (remedy || other) && (
+          <>
+            {remedy &&
+              (remedy === "secure" || remedy === "address" ? (
+                <SecureAct label={REMEDY[remedy]} />
+              ) : (
+                <Act onClick={go[remedy]}>{t(REMEDY[remedy])}</Act>
+              ))}
+            {other && (
+              <Act onClick={() => setAsking("remove")}>
+                {t(detail.checked ? "serverapps.action.removeOther" : "serverapps.action.removeChecked")}
+              </Act>
+            )}
+          </>
+        )
+      }
+    >
       <p>
         {code === "lost" && way
           ? t("serverapps.why.lostBack", { name: nameOf(way.machine), when: saidWhen(way.since, now) })
           : whyText(code, failed?.missing, detail.server)}
       </p>
       {undone && <p>{t("serverapps.job.backHint")}</p>}
+      {asking === "remove" && <RemoveDialog detail={detail} then={ADD_PATH} onClose={() => setAsking(undefined)} />}
+      {asking === "password" && <PasswordDialog detail={detail} reload={reload} onClose={() => setAsking(undefined)} />}
     </Notice>
   )
 }
@@ -401,6 +503,14 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
         />
       )}
       <Trouble detail={detail} nameOf={nameOf} reload={reload} />
+      {detail.card?.refused && detail.state === "running" && !busy && (
+        <Notice
+          title={t("serverapps.card.refused")}
+          end={<Act onClick={act(serverAppsRestart)}>{t("serverapps.action.restart")}</Act>}
+        >
+          {t("serverapps.card.refusedText")}
+        </Notice>
+      )}
       {detail.back && !busy && !removed && (
         <WayBack detail={detail} back={detail.back} name={nameOf(detail.back.machine)} reload={reload} />
       )}

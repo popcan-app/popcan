@@ -8,6 +8,7 @@ import {
   byState,
   canCancel,
   canOpen,
+  fitsText,
   changeText,
   doable,
   faultsOf,
@@ -18,6 +19,7 @@ import {
   phasesOf,
   readOverride,
   remedyOf,
+  replaceable,
   roomFor,
   tagOf,
   versionText,
@@ -28,6 +30,8 @@ import {
   withSettings,
 } from "./model"
 import { serverAppPath, serverViewOf } from "./paths"
+
+const GB = 2 ** 30
 
 const spec = (file: string) => readFileSync(join(import.meta.dir, "../../../../internal/serverapps/spec", file), "utf8")
 const camel = (code: string) => code.replaceAll(/-([a-z])/g, (_, c: string) => c.toUpperCase())
@@ -88,9 +92,9 @@ test("wishes say who reads and who writes", () => {
 
 test("a reason is said plainly, with what is missing", () => {
   expect(whyText("memory", 300 * MB)).toContain("more is needed")
-  expect(whyText("memory")).toBe("There is not enough memory.")
+  expect(whyText("memory")).toContain("beside your other apps")
   expect(whyText("disk")).toContain("disk is nearly full")
-  expect(whyText("sweep")).toBe("Something went wrong. The log may say why.")
+  expect(whyText("sweep")).toContain("Most likely the fault is in the app")
 })
 
 test("a missing name is a question, not a fault", () => {
@@ -161,7 +165,39 @@ test("a change that did not work is looked at again, not started again", () => {
   const app = { state: "running" as const, plan: "h" }
   expect(remedyOf("registry", app, { kind: "change" })).toBe("page")
   expect(remedyOf("memory", app, { kind: "change" })).toBe("memory")
-  expect(remedyOf("unhealthy", { ...app, state: "failing" }, { kind: "change" })).toBe("start")
+  expect(remedyOf("unhealthy", { ...app, state: "failing" }, { kind: "change" })).toBe("again")
+})
+
+test("another app is offered only for one that does not run by its own fault", () => {
+  const failing = { state: "failing" as const }
+  for (const code of ["ended", "unhealthy", "prepare", "value"])
+    expect(replaceable(code, failing, undefined)).toBe(true)
+  for (const code of ["memory", "engine", "away", "secure", "disk"])
+    expect(replaceable(code, failing, undefined)).toBe(false)
+  expect(replaceable("ended", { state: "running" }, undefined)).toBe(false)
+  expect(replaceable("ended", failing, { kind: "update" })).toBe(false)
+  expect(replaceable("stop", failing, { kind: "stop" })).toBe(false)
+})
+
+test("no sentence about trouble leaves out what to do, or names what only a terminal knows", () => {
+  const file = readFileSync(join(import.meta.dir, "../../../vendor/translations/locales/en.ts"), "utf8")
+  const texts = file
+    .split("\n")
+    .filter((l) => /^ {2}"(serverapps\.(why|card|offer|shelf)|settings\.address\.apps)\./.test(l))
+  expect(texts.length).toBeGreaterThan(80)
+  expect(texts.filter((l) => /_PORTS?\b|popcan-server|\/etc\//.test(l))).toEqual([])
+  for (const code of ["ended", "unhealthy", "other"])
+    expect(whyText(code)).toMatch(/Try again\. If it happens again, remove the app and take another one\.$/)
+})
+
+test("what fits is said from the memory of this server", () => {
+  const fits = { memory: 3.8 * GB, small: 2, all: false, tooBig: ["Immich", "Paperless"], enough: 8 * GB }
+  expect(fitsText(fits, "en")).toBe(
+    "This server has 4 GB of memory, enough for your phone and 2 small apps at once. For Immich and Paperless it should have 8 GB or more.",
+  )
+  expect(fitsText({ ...fits, small: 1, tooBig: [], enough: 0 }, "en")).toContain("your phone and 1 small app at once.")
+  expect(fitsText({ ...fits, small: 0 }, "en")).toContain("your phone needs most of it")
+  expect(fitsText({ ...fits, memory: 31.2 * GB, all: true }, "en")).toContain("32 GB of memory. All of these apps fit")
 })
 
 test("the list has what waits, what is here and what was kept", () => {

@@ -1,14 +1,16 @@
 import { AppIcon } from "@popcan/ui"
 import { serverShelfList, type ServerAppOffer } from "../../api/api.gen"
-import { t } from "../../i18n"
+import { locale, t } from "../../i18n"
 import { Loaded } from "../../lib/loaded"
 import { followLink } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { OpenRow } from "../settings/quiet"
 import { Lead } from "./bits"
+import { fitsText } from "./model"
 import { FILE_PATH, offerPath, serverAppPath } from "./paths"
 
 function standing(o: ServerAppOffer): string {
+  if (o.kept) return t("serverapps.offer.kept")
   if (o.installed) return t("serverapps.offer.installed")
   if (o.broken) return t("serverapps.offer.broken")
   const [lacks] = o.missing
@@ -16,11 +18,12 @@ function standing(o: ServerAppOffer): string {
 }
 
 function Offer({ offer }: { offer: ServerAppOffer }) {
-  const well = offer.installed || (!offer.broken && offer.missing.length === 0)
+  const here = offer.installed || offer.kept
+  const well = here || (!offer.broken && offer.missing.length === 0)
   return (
     <li>
       <a
-        href={offer.installed ? serverAppPath(offer.app) : offerPath(offer.app)}
+        href={here ? serverAppPath(offer.app) : offerPath(offer.app)}
         onClick={followLink}
         className="flex min-h-16 min-w-0 items-center gap-3 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
@@ -50,9 +53,12 @@ export function Shelf() {
   const q = useQuery("server-shelf", () => serverShelfList())
   return (
     <>
-      <Lead title={t("serverapps.shelf.title")}>{t("serverapps.shelf.about")}</Lead>
+      <Lead title={t("serverapps.shelf.title")}>
+        <p>{t("serverapps.shelf.about")}</p>
+        {q.data?.fits && <p className="text-foreground">{fitsText(q.data.fits, locale)}</p>}
+      </Lead>
       <Loaded q={q}>
-        {(offers) =>
+        {({ apps: offers }) =>
           offers.length > 0 && (
             <ul
               aria-label={t("serverapps.shelf.list")}

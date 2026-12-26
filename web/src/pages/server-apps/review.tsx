@@ -16,7 +16,7 @@ import { Act, Group, Row } from "../settings/quiet"
 import { Lead, Notice } from "./bits"
 import { Changes, Wishes } from "./changes"
 import { Notes } from "./file"
-import { firstPlace, linesOf, needsTick, partMemory, placeText, roomFor } from "./model"
+import { askedOf, askText, firstPlace, linesOf, needsTick, partMemory, placeText, roomFor } from "./model"
 import { Opens } from "./opens"
 import { Says } from "./card"
 
@@ -174,7 +174,7 @@ export function Review({
   const changes = installed ? plan.changes : []
   const more = changes.some(needsTick)
   const needsWord = installed ? more : plan.wishes.length > 0
-  const asked = check.secrets.filter((s) => s.ask !== "" && !s.given)
+  const asked = askedOf(check.secrets)
   const room = roomFor(plan.memory, free.memory)
   const blocked = room === "full" || room === "none" || (place !== undefined && hard(place.problems) !== undefined)
   const waits = detail?.draft
@@ -224,7 +224,7 @@ export function Review({
         <section aria-label={t("serverapps.review.passwords")} className="grid min-w-0 gap-4">
           <h2 className="text-title font-medium">{t("serverapps.review.passwords")}</h2>
           {asked.map((s) => (
-            <Field key={s.name} label={s.ask || s.name} description={t("serverapps.review.passwordHint")}>
+            <Field key={s.name} label={askText(s)} description={t("serverapps.review.passwordHint")}>
               <Input
                 type="password"
                 autoComplete="off"

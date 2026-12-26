@@ -5,7 +5,7 @@ import { t } from "../../i18n"
 import { Loaded } from "../../lib/loaded"
 import { useQuery } from "../../lib/use-query"
 import { Act, Dlg } from "../settings/quiet"
-import { tried } from "./bits"
+import { Notice, tried } from "./bits"
 import { FirstSignIn, Says } from "./card"
 import { canOpen, opensAt } from "./model"
 
@@ -21,7 +21,11 @@ function CardText({ detail }: { detail: ServerAppDetail }) {
   if (card.kind === "signup") return <p>{t("serverapps.card.signup")}</p>
   return (
     <>
-      <p className="text-sm text-muted-foreground">{t("serverapps.card.passwordText")}</p>
+      {card.refused ? (
+        <Notice title={t("serverapps.card.refused")}>{t("serverapps.card.refusedText")}</Notice>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("serverapps.card.passwordText")}</p>
+      )}
       <div className="grid min-w-0 divide-y divide-border border-y border-border">
         <FirstSignIn app={app} card={card} shown />
       </div>

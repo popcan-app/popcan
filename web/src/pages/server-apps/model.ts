@@ -8,10 +8,12 @@ import type {
   ServerAppLine,
   ServerAppPart,
   ServerAppPlace,
+  ServerAppSecret,
   ServerAppVersion,
   ServerAppWeb,
   ServerAppWish,
   ServerJob,
+  ShelfFits,
 } from "../../api/api.gen"
 import { codeOf } from "../../api/problem"
 import { has, t, type MessageKey } from "../../i18n"
@@ -162,13 +164,24 @@ export const canOpen = (a: Pick<ServerApp, "state" | "address">) => a.state === 
 /** Where a press on Open leads: the first page of the app. */
 export const opensAt = (a: Pick<ServerApp, "address" | "opens">) => a.opens || a.address
 
-export type Remedy = "memory" | "secure" | "switch" | "look" | "file" | "page" | "start"
+export type Remedy =
+  | "memory"
+  | "secure"
+  | "address"
+  | "password"
+  | "switch"
+  | "look"
+  | "file"
+  | "page"
+  | "start"
+  | "again"
 
 const REMEDIES: Readonly<Record<string, Remedy | "none">> = {
   memory: "memory",
   "memory-limit": "memory",
   secure: "secure",
-  address: "secure",
+  address: "address",
+  value: "password",
   engine: "switch",
   away: "look",
   unreadable: "file",
@@ -184,9 +197,42 @@ export function remedyOf(
 ): Remedy | undefined {
   const known = REMEDIES[code]
   if (known === "none" || app.state === "removed") return undefined
-  if (known) return known
+  if (known && (known !== "password" || app.plan !== "")) return known
   if (failed && pageOf(failed) && (failed.kind !== "change" || app.state === "running")) return "page"
-  return app.plan === "" || failed?.kind === "stop" || failed?.kind === "remove" ? undefined : "start"
+  if (app.plan === "" || failed?.kind === "stop" || failed?.kind === "remove") return undefined
+  return isFault(code) ? "again" : "start"
+}
+
+/** Trouble that most likely lies in the app itself, or that nobody knows more about. */
+const isFault = (code: string) => code === "ended" || code === "unhealthy" || !has(`serverapps.why.${camel(code)}`)
+
+/** Whether another app is the better way out: this one does not run, and nothing the owner did is the reason. */
+export function replaceable(
+  code: string,
+  app: Pick<ServerApp, "state">,
+  failed: Pick<ServerJob, "kind"> | undefined,
+): boolean {
+  const over = failed?.kind === "stop" || failed?.kind === "remove" || (failed && pageOf(failed) !== undefined)
+  return (isFault(code) || code === "value") && !over && app.state !== "running" && app.state !== "removed"
+}
+
+/** Passwords only the owner can give: those the file asks for, and those that were there and are gone. */
+export const askedOf = (secrets: readonly ServerAppSecret[]) =>
+  secrets.filter((s) => !s.given && (s.ask !== "" || s.gone === true))
+
+export const askText = (s: ServerAppSecret) => s.ask || t("serverapps.app.password", { name: s.name })
+
+const GB = 1 << 30
+const inGB = (n: number) => `${Math.ceil(n / GB)} GB`
+
+/** What fits this server, in one sentence. A server with 4 GB says 3.8 of itself. */
+export function fitsText({ memory, small, all, tooBig, enough }: ShelfFits, locale: string): string {
+  const own = inGB(memory)
+  if (all) return t("serverapps.shelf.fits.all", { memory: own })
+  if (small === 0) return t("serverapps.shelf.fits.none", { memory: own, enough: inGB(enough) })
+  if (tooBig.length === 0) return t("serverapps.shelf.fits.some", { memory: own, count: small })
+  const names = new Intl.ListFormat(locale, { type: "conjunction" }).format(tooBig)
+  return t("serverapps.shelf.fits.big", { memory: own, count: small, names, enough: inGB(enough) })
 }
 
 /** Where the page of an app that is installed now opens, or why nowhere. */

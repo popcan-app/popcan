@@ -5,6 +5,7 @@ import {
   serverShelfGet,
   type ServerAppCheck,
   type ServerAppDetail,
+  type ServerAppFiles,
   type ServerAppOffered,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
@@ -17,7 +18,7 @@ import { Lead, Notice, tried } from "./bits"
 import { Wishes } from "./changes"
 import { Read } from "./failed"
 import { install } from "./install"
-import { firstPlace, refusal, roomFor } from "./model"
+import { askedOf, askText, firstPlace, refusal, roomFor } from "./model"
 import { Opens, SecureAct } from "./opens"
 import { serverAppPath } from "./paths"
 import { Insides, Places } from "./review"
@@ -43,13 +44,13 @@ function Lacks({ offer, lacks }: { offer: ServerAppOffered; lacks: keyof typeof 
 
 /** What has to be known before the button, and the button. */
 function Install({
-  offer,
+  files,
   detail,
   check,
   moved,
   onOther,
 }: {
-  offer: ServerAppOffered
+  files: ServerAppFiles
   detail?: ServerAppDetail
   check: ServerAppCheck
   moved: boolean
@@ -67,7 +68,7 @@ function Install({
   const free = place?.room ?? check.room
   const room = roomFor(plan.memory, free.memory)
   const full = room === "full" || room === "none" || (place !== undefined && hard(place.problems) !== undefined)
-  const asked = check.secrets.filter((s) => s.ask !== "" && !s.given)
+  const asked = askedOf(check.secrets)
   const wants = plan.wishes.length > 0
   const start = () => {
     if (wants && !agreed) {
@@ -77,7 +78,7 @@ function Install({
     }
     setBusy(true)
     void tried(async () => {
-      const other = await install({ check, files: offer.files, detail, secrets, yes: wants && agreed, machine })
+      const other = await install({ check, files, detail, secrets, yes: wants && agreed, machine })
       if (other) onOther(other)
       else navigate(serverAppPath(check.app), true)
     }).then(() => setBusy(false))
@@ -103,7 +104,7 @@ function Install({
         <section aria-label={t("serverapps.offer.asks")} className="grid min-w-0 gap-4">
           <h2 className="text-title font-medium">{t("serverapps.offer.asks")}</h2>
           {asked.map((s) => (
-            <Field key={s.name} label={s.ask} description={t("serverapps.offer.asksHint")}>
+            <Field key={s.name} label={askText(s)} description={t("serverapps.offer.asksHint")}>
               <Input
                 type="password"
                 autoComplete="off"
@@ -134,7 +135,7 @@ function Install({
           {t("serverapps.offer.details")}
         </summary>
         <div className="grid min-w-0 gap-6 pt-4">
-          <Insides check={check} plan={plan} files={offer.files} free={free} />
+          <Insides check={check} plan={plan} files={files} free={free} />
         </div>
       </details>
     </form>
@@ -143,13 +144,16 @@ function Install({
 
 function Ready({ offer, detail }: { offer: ServerAppOffered; detail?: ServerAppDetail }) {
   const [other, setOther] = useState<ServerAppCheck>()
-  const q = useQuery(`server-offer-check:${offer.app}`, () => serverAppsCheck({ ...offer.files, app: detail?.id }))
+  // What the owner chose before a first try that did not work.
+  const own = detail && { override: detail.files.override, answers: detail.files.answers }
+  const files = { ...offer.files, ...own }
+  const q = useQuery(`server-offer-check:${offer.app}`, () => serverAppsCheck({ ...files, app: detail?.id }))
   const check = other ?? q.data
   if (check?.plan)
     return (
       <Install
         key={check.plan.hash}
-        offer={offer}
+        files={files}
         detail={detail}
         check={check}
         moved={other !== undefined}
@@ -220,7 +224,14 @@ export function OfferPage({ app, detail }: { app: string; detail?: ServerAppDeta
   return (
     <Read q={q}>
       {(offer) =>
-        offer.installed && !detail ? (
+        offer.kept ? (
+          <Notice
+            title={t("serverapps.offer.keptTitle")}
+            end={<Act onClick={() => navigate(serverAppPath(app, "change"), true)}>{t("serverapps.review.again")}</Act>}
+          >
+            {t("serverapps.offer.keptText")}
+          </Notice>
+        ) : offer.installed && !detail ? (
           <Notice
             title={t("serverapps.offer.have")}
             end={<Act onClick={() => navigate(serverAppPath(app), true)}>{t("serverapps.offer.toApp")}</Act>}
