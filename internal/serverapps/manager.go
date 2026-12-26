@@ -115,6 +115,8 @@ const (
 	// NoticeEngine is a machine whose engine runs nothing, NoticeMoved apps whose own address changed: Apps are their titles.
 	NoticeEngine = "engine"
 	NoticeMoved  = "moved"
+	// NoticeReady is an app whose installation is done.
+	NoticeReady = "ready"
 )
 
 // Manager is the Service. Nothing it wrote down is done before Run.
@@ -488,6 +490,13 @@ func (m *Manager) List(ctx context.Context) ([]ServerApp, error) {
 			return nil, err
 		}
 		a.Server = names[row.Machine]
+		if a.State == Running && a.Opens != "" && row.CardSeenAt == 0 {
+			card, err := m.cardOfRunning(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			a.First = card != nil
+		}
 		out = append(out, a)
 	}
 	return out, nil
@@ -537,14 +546,13 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	if out.Files, err = m.o.Files.Get(ctx, app, tree); err != nil && !errors.Is(err, ErrNotFound) {
 		return ServerAppDetail{}, err
 	}
-	said := out.Files
-	if r.runs != nil {
-		// A draft of somebody else does not speak for the app that runs.
-		if said, err = m.o.Files.Get(ctx, app, r.runs.Tree); err != nil && !errors.Is(err, ErrNotFound) {
-			return ServerAppDetail{}, err
-		}
+	if r.runs == nil {
+		out.Card = cardOf(p, out.Files, r.ServerApp)
+	} else if out.Card, err = m.cardOfRunning(ctx, r); err != nil {
+		return ServerAppDetail{}, err
 	}
-	out.Card = cardOf(p, said, r.ServerApp)
+	out.First = out.Card != nil && out.Card.Seen == 0
+	out.QR = qrOf(out.Opens)
 	if r.newest != nil && (r.newest.Hash != r.Plan || a.State == Removed) {
 		d := describe(r, r.newest.plan, r.newest.ServerAppPlan, out.Secrets)
 		out.Draft = &d

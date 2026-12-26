@@ -25,7 +25,7 @@ func (f *fakeService) said(call string, by serverapps.By) (serverapps.ServerJob,
 }
 
 func (f *fakeService) List(context.Context) ([]serverapps.ServerApp, error) {
-	return []serverapps.ServerApp{}, f.err
+	return []serverapps.ServerApp{{ID: "notes", First: true}}, f.err
 }
 
 func (f *fakeService) Logs(_ context.Context, app string, q serverapps.ServerAppLogQuery) ([]run.Line, error) {
@@ -84,8 +84,8 @@ func TestTheRightsOfServerApps(t *testing.T) {
 	do(owner, http.MethodGet, at, "", http.StatusConflict, `"code":"off"`)
 	do(owner, http.MethodGet, serverapps.EventsPath, "", http.StatusConflict, "off")
 	on = true
-	do(owner, http.MethodGet, at, "", http.StatusOK, "[]")
-	do(token, http.MethodGet, at, "", http.StatusOK, "[]")
+	do(owner, http.MethodGet, at, "", http.StatusOK, `"notes"`)
+	do(token, http.MethodGet, at, "", http.StatusOK, `"notes"`)
 	do(token, http.MethodGet, serverapps.EventsPath, "", http.StatusNoContent, "")
 	do(token, http.MethodGet, at+"/notes/logs", "", http.StatusOK, "hello")
 	do(token, http.MethodPost, at+"/notes/start", "", http.StatusOK, "j1")

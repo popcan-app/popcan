@@ -22135,6 +22135,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "first": {
+            "description": "The owner has not seen yet how to sign in to it for the first time; only for the owner",
+            "type": "boolean"
+          },
           "icon": {
             "type": "string"
           },
@@ -22608,6 +22612,10 @@
             "$ref": "#/components/schemas/ServerAppFiles",
             "description": "The newest draft"
           },
+          "first": {
+            "description": "The owner has not seen yet how to sign in to it for the first time; only for the owner",
+            "type": "boolean"
+          },
           "icon": {
             "type": "string"
           },
@@ -22648,6 +22656,13 @@
           "plan": {
             "description": "The hash of the plan that runs",
             "type": "string"
+          },
+          "qr": {
+            "description": "Opens as a QR code, a row of 0 and 1 for each line; absent when another device cannot open it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "secrets": {
             "items": {

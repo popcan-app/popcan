@@ -137,7 +137,7 @@ func serverTools(d Deps) []Tool {
 						return Result{}, err
 					}
 					for i := range list {
-						list[i].Icon = ""
+						list[i].Icon, list[i].First = "", false
 					}
 					return jsonText(list)
 				}
@@ -147,6 +147,7 @@ func serverTools(d Deps) []Tool {
 				}
 				files := a.Files
 				a.Files, a.Icon, a.Places = serverapps.ServerAppFiles{}, "", []serverapps.ServerAppPlace{}
+				a.Card, a.First, a.QR = nil, false, nil
 				res, err := jsonText(struct {
 					serverapps.ServerAppDetail
 					Files any `json:"files,omitempty"`

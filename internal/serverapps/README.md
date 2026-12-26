@@ -118,7 +118,7 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 
 - `shelf.go` answers `server-shelf-*` from the package `shelf`: what each checked app needs and what this server lacks for it. Its file is installed as any other, through a draft.
 - `ServerApp.Opens` is the link to press, `Address` with the path of the page.
-- `ServerAppDetail.Card` tells the owner alone how to get in the first time: with the password Popcan made, by signing up first, or by what the file says. `server-apps-card-seen` keeps when it was seen.
+- `ServerAppDetail.Card` tells the owner alone how to get in the first time: with the password Popcan made, by signing up first, or by what the file says. `server-apps-card-seen` keeps when it was seen, and until then `ServerApp.First` says so for an app that can be opened. `ServerAppDetail.QR` is its address for a phone, absent when only this computer opens it. `NoticeReady` tells the owner that an installation is done.
 - The mark (`Checked`) is worked out from the bytes of the file with `Shelf.Of`; memory and the name of the page in the override do not count as a change.
 - An app whose file is from the shelf updates to the newest file there and to nothing else (`fromshelf.go`): no registry is asked, the override stays. A version with `person`, or one that wants a new yes, never comes by itself. A `broken` app is neither installed nor updated (`ErrBroken`); one that was removed may come back to its data.
 - An app that needs a secure address is refused without one (`ErrSecure`), unless it runs already.

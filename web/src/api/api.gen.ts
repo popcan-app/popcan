@@ -6032,6 +6032,8 @@ export type ServerApp = {
   code: string
   /** What it takes on the disk, in bytes; 0 when that is not known yet */
   disk: number
+  /** The owner has not seen yet how to sign in to it for the first time; only for the owner */
+  first?: boolean
   icon: string
   /** The name in the file, and in the address */
   id: string
@@ -6174,6 +6176,8 @@ export type ServerAppDetail = {
   draft?: ServerAppPlan
   /** The newest draft */
   files: ServerAppFiles
+  /** The owner has not seen yet how to sign in to it for the first time; only for the owner */
+  first?: boolean
   icon: string
   /** The name in the file, and in the address */
   id: string
@@ -6192,6 +6196,8 @@ export type ServerAppDetail = {
   places: ServerAppPlace[]
   /** The hash of the plan that runs */
   plan: string
+  /** Opens as a QR code, a row of 0 and 1 for each line; absent when another device cannot open it */
+  qr?: string[]
   secrets: ServerAppSecret[]
   /** The owner's word for the machine; absent while all apps are on the one of the server */
   server?: string

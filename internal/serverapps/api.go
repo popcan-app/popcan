@@ -120,12 +120,20 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 	}
 
 	api.Register(s, op("server-apps-list", http.MethodGet, "", "The apps on the server and what each is doing", ScopeRead),
-		func(ctx context.Context, _ *none) (*body[[]ServerApp], error) { return answer(svc.List(ctx)) })
+		func(ctx context.Context, _ *none) (*body[[]ServerApp], error) {
+			apps, err := svc.List(ctx)
+			if !byOf(ctx).Owner {
+				for i := range apps {
+					apps[i].First = false
+				}
+			}
+			return answer(apps, err)
+		})
 	api.Register(s, op("server-apps-get", http.MethodGet, "/{app}", "One app with its parts, its file and a plan that waits", ScopeRead),
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
 			d, err := svc.Get(ctx, in.App)
 			if !byOf(ctx).Owner {
-				d.Places, d.Back, d.Card = []ServerAppPlace{}, nil, nil
+				d.Places, d.Back, d.Card, d.First = []ServerAppPlace{}, nil, nil, false
 			}
 			return answer(d, err)
 		})

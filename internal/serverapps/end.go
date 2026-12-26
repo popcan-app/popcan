@@ -290,6 +290,9 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 	if status != JobDone && code != CodeStopped {
 		w.m.o.Tell(ctx, Notice{App: w.app, Title: title, Kind: NoticeJob, Code: code, Job: w.kind, Back: status == JobBack, Log: w.log})
 	}
+	if status == JobDone && w.kind == Install && title != "" {
+		w.m.o.Tell(ctx, Notice{App: w.app, Title: title, Kind: NoticeReady})
+	}
 	w.m.ring()
 	return nil
 }

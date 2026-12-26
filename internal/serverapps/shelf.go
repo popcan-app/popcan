@@ -3,9 +3,12 @@ package serverapps
 import (
 	"context"
 	"errors"
+	"net/url"
 	"runtime"
 	"slices"
+	"strings"
 
+	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
@@ -184,6 +187,31 @@ func cardOf(p spec.Plan, f ServerAppFiles, row db.ServerApp) *ServerAppCard {
 		}
 	}
 	return &c
+}
+
+// cardOfRunning reads the file of the plan that runs: a draft of somebody else does not speak for the app.
+func (m *Manager) cardOfRunning(ctx context.Context, r record) (*ServerAppCard, error) {
+	var said ServerAppFiles
+	if p := r.runs.plan; p.Admin == nil && p.First == "" {
+		var err error
+		if said, err = m.o.Files.Get(ctx, r.ID, r.runs.Tree); err != nil && !errors.Is(err, ErrNotFound) {
+			return nil, err
+		}
+	}
+	return cardOf(r.runs.plan, said, r.ServerApp), nil
+}
+
+// qrOf is empty for an address that only the computer it opens on can use.
+func qrOf(opens string) []string {
+	u, err := url.Parse(opens)
+	if err != nil || u.Hostname() == "" || u.Hostname() == "localhost" || strings.HasSuffix(u.Hostname(), ".localhost") {
+		return nil
+	}
+	code, err := barcode.Encode(barcode.QR, opens, barcode.Options{})
+	if err != nil {
+		return nil
+	}
+	return code.Modules
 }
 
 func (m *Manager) SeeCard(ctx context.Context, app string) (ServerAppDetail, error) {

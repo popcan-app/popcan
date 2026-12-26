@@ -148,6 +148,8 @@ func serverAppNotice(n serverapps.Notice) (title, body string) {
 		return "The machine of your server apps is back", ""
 	case serverapps.NoticeEngine:
 		return "Server apps cannot start", serverAppTroubles[serverapps.CodeEngine]
+	case serverapps.NoticeReady:
+		return "Server app " + name + " is ready", "You find it in Apps, On the server."
 	case serverapps.NoticeMoved:
 		names := []string{}
 		for _, t := range n.Apps {

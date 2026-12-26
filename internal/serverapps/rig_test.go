@@ -220,6 +220,8 @@ type rig struct {
 	now  time.Time
 	off  bool
 	told []serverapps.Notice
+	// ready are the apps the owner was told to open.
+	ready []string
 	// decided are the apps the owner chose something for.
 	decided []string
 	// restarts are the machines whose engine was restarted.
@@ -253,6 +255,12 @@ func (r *rig) notices() []serverapps.Notice {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Clone(r.told)
+}
+
+func (r *rig) readied() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.ready)
 }
 
 func newRig(t *testing.T) *rig {
@@ -295,6 +303,10 @@ func (r *rig) server() {
 		Tell: func(_ context.Context, n serverapps.Notice) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
+			if n.Kind == serverapps.NoticeReady {
+				r.ready = append(r.ready, n.App)
+				return
+			}
 			r.told = append(r.told, n)
 		},
 		Decided: func(_ context.Context, app string) {

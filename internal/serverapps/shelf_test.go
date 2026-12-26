@@ -23,7 +23,7 @@ func (f *fakeService) Offered(context.Context, string) (serverapps.ServerAppOffe
 }
 
 func (f *fakeService) SeeCard(context.Context, string) (serverapps.ServerAppDetail, error) {
-	return serverapps.ServerAppDetail{Card: &serverapps.ServerAppCard{Kind: serverapps.CardPassword, Login: "the-owner"}}, nil
+	return serverapps.ServerAppDetail{First: true, Card: &serverapps.ServerAppCard{Kind: serverapps.CardPassword, Login: "the-owner"}}, nil
 }
 
 func (f *fakeService) Get(ctx context.Context, app string) (serverapps.ServerAppDetail, error) {
@@ -70,13 +70,42 @@ func TestTheCardOfTheFirstSignInIsSeenOnce(t *testing.T) {
 	if d.Card == nil || *d.Card != (serverapps.ServerAppCard{Kind: serverapps.CardPassword, Login: "me", Secret: "KEY"}) {
 		t.Fatalf("%+v", d.Card)
 	}
+	first := func() bool { return did[[]serverapps.ServerApp](t)(r.m.List(ctx))[0].First }
+	if !d.First || first() {
+		t.Error("an app without an address has nothing to open in the list")
+	}
+	r.opensAt("http://192.0.2.1:8101")
+	if !first() {
+		t.Error("the list does not say that the owner has not signed in yet")
+	}
 	seen := did[serverapps.ServerAppDetail](t)(r.m.SeeCard(ctx, app)).Card.Seen
+	if first() || did[serverapps.ServerAppDetail](t)(r.m.Get(ctx, app)).First {
+		t.Error("the card was seen")
+	}
 	r.advance(1e12)
 	if again := did[serverapps.ServerAppDetail](t)(r.m.SeeCard(ctx, app)).Card.Seen; seen == 0 || again != seen {
 		t.Error(seen, again)
 	}
 	if _, err := r.m.SeeCard(ctx, "nobody"); !errors.Is(err, serverapps.ErrNotFound) {
 		t.Error(err)
+	}
+}
+
+func TestTheAddressIsAPictureForThePhone(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(version("1"))
+	r.until("the word that it is ready", func() bool { return slices.Equal(r.readied(), []string{app}) })
+	for address, there := range map[string]bool{"": false, "http://notes.apps.localhost:8082": false, "http://localhost:8101": false, "http://192.0.2.1:8101": true} {
+		r.opensAt(address)
+		rows := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), app)).QR
+		if (len(rows) > 0) != there || there && len(rows[0]) != len(rows) {
+			t.Errorf("%q: %d rows", address, len(rows))
+		}
+	}
+	r.installed(version("2"))
+	if ready := r.readied(); len(ready) != 1 {
+		t.Error("a change is told as an installation", ready)
 	}
 }
 
@@ -123,7 +152,7 @@ func TestAnAppThatHoldsItsAddressWaitsForOne(t *testing.T) {
 	if j := r.ended(put()); j.Status == serverapps.JobDone || j.Code != serverapps.CodeAddress {
 		t.Fatalf("%+v", j)
 	}
-	r.address = "http://192.0.2.1:8101"
+	r.opensAt("http://192.0.2.1:8101")
 	if j := r.ended(put()); j.Status != serverapps.JobDone {
 		t.Fatalf("%+v", j)
 	}
@@ -143,6 +172,9 @@ func TestOnlyTheOwnerGetsTheCard(t *testing.T) {
 	}{
 		{e.owner, http.MethodGet, "/api/v1/server-apps/notes", "", "the-owner", http.StatusOK, true},
 		{e.token, http.MethodGet, "/api/v1/server-apps/notes", "", "the-owner", http.StatusOK, false},
+		{e.token, http.MethodGet, "/api/v1/server-apps/notes", "", `"first"`, http.StatusOK, false},
+		{e.owner, http.MethodGet, "/api/v1/server-apps", "", `"first"`, http.StatusOK, true},
+		{e.token, http.MethodGet, "/api/v1/server-apps", "", `"first"`, http.StatusOK, false},
 		{e.owner, http.MethodPost, "/api/v1/server-apps/check", `{"compose":"x"}`, "words-of-the-file", http.StatusOK, true},
 		{e.token, http.MethodPost, "/api/v1/server-apps/check", `{"compose":"x"}`, "words-of-the-file", http.StatusOK, false},
 		{e.owner, http.MethodPost, "/api/v1/server-apps/notes/card/seen", "", "the-owner", http.StatusOK, true},

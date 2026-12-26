@@ -174,6 +174,7 @@ type ServerApp struct {
 	Page    bool    `json:"page" doc:"The app has a page to open"`
 	Address string  `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
 	Opens   string  `json:"opens,omitempty" doc:"The address with the path of its first page, for a link to press"`
+	First   bool    `json:"first,omitempty" doc:"The owner has not seen yet how to sign in to it for the first time; only for the owner"`
 	Checked Checked `json:"checked,omitempty" enum:"checked,changed" doc:"checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file"`
 	Asks    bool    `json:"asks" doc:"A plan waits for the owner's yes"`
 	Newer   bool    `json:"newer" doc:"The last look found a newer version of a service"`
@@ -230,6 +231,7 @@ type ServerAppDetail struct {
 	Web      *spec.Web          `json:"web,omitempty"`
 	Login    string             `json:"login" doc:"The name of the first sign-in of the app"`
 	Card     *ServerAppCard     `json:"card,omitempty" doc:"How somebody gets in for the first time; only for the owner, absent when there is nothing to say"`
+	QR       []string           `json:"qr,omitempty" doc:"Opens as a QR code, a row of 0 and 1 for each line; absent when another device cannot open it"`
 	Secrets  []ServerAppSecret  `json:"secrets"`
 	Files    ServerAppFiles     `json:"files" doc:"The newest draft"`
 	// Draft is there when the newest plan is not the one that runs.
