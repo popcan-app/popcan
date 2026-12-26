@@ -43,6 +43,9 @@ type machineSide struct {
 	lines machines.Lines
 	phone egress.AddrSource
 	door  *copies.Door
+	// move does the moves of the phone, crossed is told after one to another type of processor.
+	move    *fleet.Mover
+	crossed chan struct{}
 }
 
 // serveMachines lets the phone's sidecar on another machine come to the ways out.
@@ -174,6 +177,8 @@ func (a *App) startMachines(ctx context.Context) {
 		}
 	})
 	a.background(ctx, a.machines.service.Run)
+	a.background(ctx, a.machines.move.Run)
+	a.background(ctx, a.compileCrossed)
 	a.background(ctx, func(ctx context.Context) {
 		for {
 			select {

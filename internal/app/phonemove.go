@@ -14,7 +14,7 @@ const movedUp = 10 * time.Minute
 
 // wirePhoneMove comes before the phone is started: a move that was cut off after it stopped the phone holds it.
 func (a *App) wirePhoneMove(ctx context.Context) error {
-	crossings := make(chan struct{}, 1)
+	a.machines.crossed = make(chan struct{}, 1)
 	m := fleet.NewMover(fleet.MoverOptions{
 		Fleet: a.Fleet, Store: a.Store, Ground: a.machines.service, Carry: a.carrier(), Swaps: phoneSwaps{a}, On: a.machinesOn, Now: time.Now, Log: a.Log,
 		Moved: func(_ context.Context, crossed bool) {
@@ -23,7 +23,7 @@ func (a *App) wirePhoneMove(ctx context.Context) error {
 			}
 			if crossed {
 				select {
-				case crossings <- struct{}{}:
+				case a.machines.crossed <- struct{}{}:
 				default:
 				}
 			}
@@ -33,18 +33,19 @@ func (a *App) wirePhoneMove(ctx context.Context) error {
 		return err
 	}
 	machines.RegisterMoves(a.API, m, a.machinesOn, a.recentOwner)
-	a.background(ctx, m.Run)
-	a.background(ctx, func(ctx context.Context) {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-crossings:
-				a.compileApps(ctx)
-			}
-		}
-	})
+	a.machines.move = m
 	return nil
+}
+
+func (a *App) compileCrossed(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.machines.crossed:
+			a.compileApps(ctx)
+		}
+	}
 }
 
 // compileApps is done once after a change of the processor. What it misses the nightly upkeep makes up for.
