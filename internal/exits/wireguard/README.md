@@ -28,6 +28,10 @@ system resolver, used only for the peer's endpoint, never for an app's target), 
   `connecting` before the first handshake (for at most `DownAfter` after a start), `down` otherwise (error
   `handshake`, or `resolve` / `bind` / `probe`), `off` when the device could not be built from the config (`setup`).
   `RX` and `TX` are bytes since the device started.
+- An exit apps use is `down` once packets of theirs got nothing back for `SilentAfter` (25 s, seen at the next tick at the
+  latest, so within about 30 s): a live peer answers data within 10 s by the protocol, if only with a keepalive. Any
+  byte from the peer makes it `up` again, and while it is silent the pool asks for a handshake at each tick. An idle
+  exit sends nothing more for this and is noticed after `DownAfter` as before.
 - `Dial` accepts only `tcp`, `tcp4`, `tcp6` to an IP literal inside the exit's allowed IPs (`ErrNetwork`,
   `ErrNoRoute`), returns `ErrUnknown` for an exit not applied and `ErrDown` unless it is `up`. `Dial` decides from
   counters at most 1 s old instead of reading the device's IPC (which renders the whole device state, key included)

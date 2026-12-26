@@ -25,9 +25,11 @@ const (
 	DownAfter    = 120 * time.Second
 	defaultTick  = 5 * time.Second
 	probeTimeout = 5 * time.Second
-	retryMax     = 5 * time.Minute
-	stopGrace    = 5 * time.Second
-	maxLine      = 4096
+	// silentAfter is how long packets of the apps may get no answer before the exit is probed.
+	silentAfter = 15 * time.Second
+	retryMax    = 5 * time.Minute
+	stopGrace   = 5 * time.Second
+	maxLine     = 4096
 )
 
 var (
@@ -78,12 +80,19 @@ type tunnel struct {
 	downAt   time.Time
 	retryAt  time.Time
 	failures int
+	heard    uint64
+	sent     uint64
+	asked    time.Time
+	greeted  bool
+	probing  bool
+	silent   bool
 }
 
 type run struct {
 	dir    string
 	ln     *net.UnixListener
 	cancel context.CancelFunc
+	pid    int
 }
 
 func New(o Options) *Pool {
@@ -210,7 +219,7 @@ func (p *Pool) start(t *tunnel) {
 	defer t.mu.Unlock()
 	t.started = p.o.Now()
 	t.downAt, t.retryAt = time.Time{}, time.Time{}
-	t.err, t.setupErr, t.exited = "", false, false
+	t.err, t.setupErr, t.exited, t.silent = "", false, false, false
 	t.latency = 0
 	if code := p.setup(t); code != "" {
 		t.err, t.setupErr = code, true
@@ -275,7 +284,7 @@ func (p *Pool) launch(s exits.Spec) (*run, *exec.Cmd, *os.File, error) {
 		_ = ln.Close()
 		return fail(err)
 	}
-	return &run{dir: dir, ln: ln, cancel: cancel}, cmd, pr, nil
+	return &run{dir: dir, ln: ln, cancel: cancel, pid: cmd.Process.Pid}, cmd, pr, nil
 }
 
 func (p *Pool) watch(t *tunnel, r *run, cmd *exec.Cmd, out io.ReadCloser) {
@@ -368,6 +377,8 @@ func (t *tunnel) attach(r *run, l *link, ctrl net.Conn, now time.Time) bool {
 	t.dropLinkLocked()
 	t.link, t.ctrl, t.linkAt, t.dns = l, ctrl, now, l.cfg.dns
 	t.err, t.failures = "", 0
+	t.latency, t.heard, t.sent, t.asked = 0, 0, 0, time.Time{}
+	t.greeted, t.probing, t.silent = false, false, false
 	return true
 }
 
@@ -409,12 +420,12 @@ func (p *Pool) healthLocked(id string, t *tunnel, now time.Time) exits.Health {
 	switch {
 	case t.setupErr:
 		h.State = exits.Off
-	case t.link != nil && !t.link.closed():
+	case t.link != nil && !t.link.closed() && !t.silent:
 		h.State, h.LastHandshake = exits.Up, t.linkAt
 		if h.Error != "probe" {
 			h.Error = ""
 		}
-	case !t.exited && t.err == "" && now.Sub(t.started) < p.o.DownAfter:
+	case !t.exited && !t.silent && t.err == "" && now.Sub(t.started) < p.o.DownAfter:
 		h.State = exits.Connecting
 	default:
 		h.State = exits.Down
@@ -452,6 +463,42 @@ func (p *Pool) Health() []exits.Health {
 	return out
 }
 
+// listen probes an exit whose apps get no answer, and says it is silent when a target that answered before does not either.
+// OpenVPN itself needs a minute or what the server says, and its protocol answers no packet by itself.
+func (p *Pool) listen(t *tunnel, now time.Time) {
+	l := t.link
+	if l == nil || l.closed() {
+		return
+	}
+	rx, tx := l.rx.Load(), l.tx.Load()
+	switch {
+	case rx != t.heard:
+		t.heard, t.sent, t.asked, t.silent = rx, tx, time.Time{}, false
+	case t.asked.IsZero() && tx != t.sent:
+		t.asked = now
+	}
+	waits := !t.asked.IsZero() && now.Sub(t.asked) >= silentAfter && t.latency > 0
+	target, ok := probeTarget(l, t.dns, t.spec.OpenVPN.DNS)
+	if !ok || t.probing || t.greeted && !waits && !t.silent {
+		return
+	}
+	t.greeted, t.probing = true, true
+	p.wg.Go(func() {
+		d, err := probe(context.Background(), l, target)
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if t.link != l {
+			return
+		}
+		t.probing = false
+		if err == nil {
+			t.latency, t.silent = d, false
+		} else if waits && l.rx.Load() == rx {
+			t.silent = true
+		}
+	})
+}
+
 func (p *Pool) tick() {
 	var stale []func()
 	defer func() { closeAll(stale) }()
@@ -463,6 +510,7 @@ func (p *Pool) tick() {
 	now := p.o.Now()
 	for id, t := range p.tunnels {
 		t.mu.Lock()
+		p.listen(t, now)
 		h := p.healthLocked(id, t, now)
 		restart := false
 		switch {
@@ -547,14 +595,8 @@ func (p *Pool) Probe(ctx context.Context, exit string) (time.Duration, error) {
 	if !ok {
 		return 0, ErrNoProbe
 	}
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
-	defer cancel()
-	begin := time.Now()
-	c, err := l.dial(ctx, target)
-	d := max(time.Since(begin), time.Microsecond)
-	if err == nil {
-		_ = c.Close()
-	} else if !strings.Contains(err.Error(), "refused") {
+	d, err := probe(ctx, l, target)
+	if err != nil {
 		t.mu.Lock()
 		t.err = "probe"
 		t.mu.Unlock()
@@ -567,6 +609,26 @@ func (p *Pool) Probe(ctx context.Context, exit string) (time.Duration, error) {
 	}
 	t.mu.Unlock()
 	return d, nil
+}
+
+func probe(ctx context.Context, l *link, target netip.AddrPort) (time.Duration, error) {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	go func() {
+		select {
+		case <-l.done:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	begin := time.Now()
+	c, err := l.dial(ctx, target)
+	if err == nil {
+		_ = c.Close()
+	} else if !strings.Contains(err.Error(), "refused") {
+		return 0, err
+	}
+	return max(time.Since(begin), time.Microsecond), nil
 }
 
 func probeTarget(l *link, pushed []netip.Addr, profile []string) (netip.AddrPort, bool) {

@@ -42,6 +42,10 @@ contain spaces, quotes or backslashes), `Self` (the program the symlink points a
   is valid) or `openvpn-missing` (no binary), which are not retried until the spec changes. `RX` and `TX` are IP bytes
   through the link since the exit was applied. OpenVPN's output is read only for those two markers, line by line with
   a 4 KiB cap, and never logged.
+- An exit whose apps get no answer for 15 s is probed as `Probe` does, and is `down` (`connect`) when a target that
+  answered on this link before gives none within 5 s, so within about 30 s. It is probed at each tick until something
+  comes back. A server whose name server takes no TCP cannot be told apart from a slow one: there OpenVPN's
+  `ping-restart` decides, a minute or what the server says. An idle exit gets one probe when its link arrives and no more.
 - `Dial` accepts only `tcp`, `tcp4`, `tcp6` to an IP literal of a family the link has, never loopback, unspecified or
   multicast (`ErrNetwork`, `ErrNoRoute`), and returns `ErrDown` unless the exit is `up`.
 - `Probe` measures a TCP connect through the tunnel to port 53 of the first pushed DNS server, then the profile's

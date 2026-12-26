@@ -108,6 +108,19 @@ func fakeOpenVPN(path string) int {
 		<-stop
 		return 0
 	}
+	if c.remotes[0] == "silent.example" {
+		mute, heard := make(chan os.Signal, 1), make(chan os.Signal, 1)
+		signal.Notify(mute, syscall.SIGUSR1)
+		signal.Notify(heard, syscall.SIGUSR2)
+		go func() {
+			for {
+				<-mute
+				_ = tun.stack.DisableNIC(nicID)
+				<-heard
+				_ = tun.stack.EnableNIC(nicID)
+			}
+		}()
+	}
 	<-stop
 	_ = child.Process.Signal(syscall.SIGINT)
 	_ = child.Wait()

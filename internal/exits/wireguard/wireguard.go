@@ -3,6 +3,7 @@ package wireguard
 import (
 	"bufio"
 	"context"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net"
@@ -20,7 +21,10 @@ import (
 )
 
 const (
-	DownAfter      = 180 * time.Second
+	DownAfter = 180 * time.Second
+	// SilentAfter is how long a peer may leave packets unanswered. A live one answers within 10 s, with a keepalive if
+	// nothing else, and the device tries a new handshake after 15 s.
+	SilentAfter    = 25 * time.Second
 	defaultTick    = 5 * time.Second
 	resolveTimeout = 10 * time.Second
 	probeTimeout   = 5 * time.Second
@@ -72,6 +76,8 @@ type tunnel struct {
 	retryAt  time.Time
 	cached   stats
 	statsAt  time.Time
+	heard    uint64
+	asked    time.Time
 }
 
 func New(o Options) *Pool {
@@ -175,6 +181,7 @@ func (p *Pool) start(t *tunnel) {
 	t.downAt, t.retryAt = time.Time{}, time.Time{}
 	t.err, t.setupErr = "", false
 	t.cached, t.statsAt = stats{}, time.Time{}
+	t.heard, t.asked = 0, time.Time{}
 	t.mu.Unlock()
 	p.wg.Go(func() { p.connect(ctx, t) })
 }
@@ -313,13 +320,41 @@ func (t *tunnel) readStats() stats {
 	return s
 }
 
+// listen notes since when packets of the apps get no answer. The device's own keepalives do not count: nobody answers them.
+func (t *tunnel) listen(now time.Time, rx uint64) {
+	switch {
+	case t.tnet == nil:
+	case rx != t.heard:
+		t.heard, t.asked = rx, time.Time{}
+		t.tnet.sent.Store(false)
+	case t.asked.IsZero() && t.tnet.sent.Load():
+		t.asked = now
+	}
+}
+
+func (t *tunnel) silent(now time.Time) bool {
+	return !t.asked.IsZero() && now.Sub(t.asked) >= SilentAfter
+}
+
+// call asks a silent peer for a handshake, at most every 5 s. The device itself gives up after 90 s, until its key is old.
+func (t *tunnel) call() {
+	key, err := hex.DecodeString(t.cfg.peer)
+	if err != nil || t.dev == nil {
+		return
+	}
+	if peer := t.dev.LookupPeer(device.NoisePublicKey(key)); peer != nil {
+		_ = peer.SendHandshakeInitiation(true)
+	}
+}
+
 func (p *Pool) healthLocked(id string, t *tunnel, now time.Time, maxAge time.Duration) exits.Health {
 	st := t.stats(maxAge)
+	t.listen(now, st.rx)
 	h := exits.Health{ID: id, LastHandshake: st.handshake, RX: st.rx, TX: st.tx, Latency: t.latency, Error: t.err}
 	switch {
 	case t.setupErr:
 		h.State = exits.Off
-	case !st.handshake.IsZero() && now.Sub(st.handshake) < p.o.DownAfter:
+	case !st.handshake.IsZero() && now.Sub(st.handshake) < p.o.DownAfter && !t.silent(now):
 		h.State, h.Error = exits.Up, ""
 	case st.handshake.IsZero() && t.err == "" && now.Sub(t.started) < p.o.DownAfter:
 		h.State = exits.Connecting
@@ -390,6 +425,8 @@ func (p *Pool) tick() {
 		}
 		if restart {
 			t.restarts++
+		} else if t.silent(now) {
+			t.call()
 		}
 		t.mu.Unlock()
 		if restart {
