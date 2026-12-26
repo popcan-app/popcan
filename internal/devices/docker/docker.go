@@ -1066,8 +1066,10 @@ func (p *Provider) Delete(ctx context.Context, id string) error {
 			return err
 		}
 	}
-	if err := p.removeVolume(ctx, e, dataVolume(id)); err != nil {
-		return err
+	for _, v := range []string{keptVolume(id), dataVolume(id)} {
+		if err := p.removeVolume(ctx, e, v); err != nil {
+			return err
+		}
 	}
 	return p.removeVolume(ctx, e, runVolume(id))
 }

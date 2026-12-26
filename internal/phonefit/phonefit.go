@@ -14,6 +14,8 @@ const (
 	Data = "/data"
 	// Drop is where files for Swap wait, in the shared storage of the phone and named by File.
 	Drop = ".popcan-move"
+	// Kept is where the container has the files that a job with Save put aside, outside the data.
+	Kept = "/kept"
 
 	// MaxSwaps is how many files one job may bring.
 	MaxSwaps = 500
@@ -68,6 +70,10 @@ type Job struct {
 	// Arch is the processor to fit, amd64 or arm64.
 	Arch  string `json:"arch"`
 	Swaps []Swap `json:"swaps,omitempty"`
+	// Save changes nothing in the data and puts the files of the apps in Kept aside. The job that fits the data then gives
+	// them back to these apps in place of others of the same version and signer.
+	Save bool     `json:"save,omitempty"`
+	Kept []string `json:"kept,omitempty"`
 }
 
 type Report struct {
@@ -138,7 +144,7 @@ func (j Job) Check() error {
 	if abiOf(j.Arch) == "" {
 		return ErrArch
 	}
-	if len(j.Swaps) > MaxSwaps {
+	if len(j.Swaps) > MaxSwaps || len(j.Kept) > MaxSwaps || j.Save && (j.Look || len(j.Swaps) > 0) {
 		return ErrJob
 	}
 	seen := map[string]bool{}
@@ -147,6 +153,12 @@ func (j Job) Check() error {
 			return ErrJob
 		}
 		seen[s.Package] = true
+	}
+	for _, p := range j.Kept {
+		if seen[p] || !name(p) {
+			return ErrJob
+		}
+		seen[p] = true
 	}
 	return nil
 }
@@ -198,8 +210,8 @@ func abi(s string) bool {
 }
 
 // Run is what the container does. Its answer is always a report.
-func Run(dir string, j Job) Report {
-	r, err := run(dir, j)
+func Run(dir, kept string, j Job) Report {
+	r, err := run(dir, kept, j)
 	if err != nil {
 		r.Error = word(err)
 	}

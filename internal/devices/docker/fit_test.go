@@ -2,6 +2,7 @@ package docker
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -57,9 +58,57 @@ func TestTheDataOfAPhoneIsFittedInAContainerWithNothingElse(t *testing.T) {
 	if _, err := p.FitData(t.Context(), "dfit", job); err != nil {
 		t.Fatal("a look at a phone that runs:", err)
 	}
-	said = frame(1, `{"was":"","changed":false,"apps":[],"error":"swap"}`)
-	if _, err := p.FitData(t.Context(), "dfit", job); !errors.Is(err, phonefit.ErrSwap) {
+	job = phonefit.Job{Arch: "arm64", Save: true, Kept: []string{"org.example.game"}}
+	if _, err := p.FitData(t.Context(), "dfit", job); !errors.Is(err, devices.ErrState) {
+		t.Fatal("files of a phone that runs were put aside:", err)
+	}
+	if err := p.Stop(t.Context(), "dfit"); err != nil {
 		t.Fatal(err)
+	}
+	mounts := func() (data, kept mount) {
+		var c containerConfig
+		if err := json.Unmarshal(made, &c); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range c.HostConfig.Mounts {
+			if m.Source == dataVolume("dfit") {
+				data = m
+			} else {
+				kept = m
+			}
+		}
+		return data, kept
+	}
+	volume := func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		_, ok := f.volumes[keptVolume("dfit")]
+		return ok
+	}
+	if _, err := p.FitData(t.Context(), "dfit", job); err != nil || !volume() {
+		t.Fatal(volume(), err)
+	}
+	if data, kept := mounts(); !data.ReadOnly || kept.ReadOnly || kept.Target != phonefit.Kept || kept.Source != keptVolume("dfit") {
+		t.Fatalf("%+v %+v", data, kept)
+	}
+	job.Save = false
+	if _, err := p.FitData(t.Context(), "dfit", job); err != nil || volume() {
+		t.Fatal("the files stay after they are back:", volume(), err)
+	}
+	if data, kept := mounts(); data.ReadOnly || !kept.ReadOnly {
+		t.Fatalf("%+v %+v", data, kept)
+	}
+	job.Save = true
+	if _, err := p.FitData(t.Context(), "dfit", job); err != nil {
+		t.Fatal(err)
+	}
+	job.Save = false
+	said = frame(1, `{"was":"","changed":false,"apps":[],"error":"swap"}`)
+	if _, err := p.FitData(t.Context(), "dfit", job); !errors.Is(err, phonefit.ErrSwap) || !volume() {
+		t.Fatal("they are gone before they are back:", volume(), err)
+	}
+	if err := p.Delete(t.Context(), "dfit"); err != nil || volume() {
+		t.Fatal(volume(), err)
 	}
 }
 

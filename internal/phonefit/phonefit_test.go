@@ -170,7 +170,7 @@ func fates(r Report) map[string]Fate {
 func TestALookSaysWhatHappensAndChangesNothing(t *testing.T) {
 	m := phone(t)
 	before := m.read("system/packages.xml")
-	r := Run(m.dir, Job{Look: true, Arch: "arm64"})
+	r := Run(m.dir, "", Job{Look: true, Arch: "arm64"})
 	if r.Fault() != nil || !r.Changed || r.Was != "amd64" || len(r.Apps) != 4 {
 		t.Fatalf("%+v", r)
 	}
@@ -195,7 +195,7 @@ func TestTheDataFitsTheOtherProcessor(t *testing.T) {
 	file := apk(t, "lib/arm64-v8a/libb.so")
 	m.put(dropDir+"/"+sum(file)+".apk", file)
 	job := Job{Arch: "arm64", Swaps: []Swap{{"org.swap", 12, sum(file)}}}
-	r := Run(m.dir, job)
+	r := Run(m.dir, "", job)
 	if r.Fault() != nil || !r.Changed || fates(r)["org.swap"] != Swapped {
 		t.Fatalf("%+v", r)
 	}
@@ -233,13 +233,13 @@ func TestTheDataFitsTheOtherProcessor(t *testing.T) {
 	if string(m.read("data/org.grey/files/note")) != "kept" || !m.has("app/~~x==/org.grey/base.apk") {
 		t.Fatal("a switched off app lost something")
 	}
-	if again := Run(m.dir, job); again.Fault() != nil || !bytes.Equal(m.read("app/~~x==/org.swap/base.apk"), file) || !m.has("app/~~x==/org.both/lib/arm64/liba.so") {
+	if again := Run(m.dir, "", job); again.Fault() != nil || !bytes.Equal(m.read("app/~~x==/org.swap/base.apk"), file) || !m.has("app/~~x==/org.both/lib/arm64/liba.so") {
 		t.Fatalf("the answer was lost and the job comes again: %+v", again)
 	}
-	if again := Run(m.dir, Job{Arch: "arm64"}); again.Fault() != nil || m.enabled()["org.grey"] != 3 {
+	if again := Run(m.dir, "", Job{Arch: "arm64"}); again.Fault() != nil || m.enabled()["org.grey"] != 3 {
 		t.Fatalf("%+v", again)
 	}
-	if back := Run(m.dir, Job{Arch: "amd64"}); back.Fault() != nil || fates(back)["org.swap"] != Off {
+	if back := Run(m.dir, "", Job{Arch: "amd64"}); back.Fault() != nil || fates(back)["org.swap"] != Off {
 		t.Fatalf("%+v", back)
 	}
 	if got := m.enabled(); got["org.grey"] != 1 || got["org.swap"] != 3 {
@@ -259,14 +259,14 @@ func TestAWrongFileChangesNoApp(t *testing.T) {
 			m.put(dropDir+"/"+want+".apk", file)
 		}
 		before := m.read("app/~~x==/org.swap/base.apk")
-		r := Run(m.dir, Job{Arch: "arm64", Swaps: []Swap{{"org.swap", 12, want}}})
+		r := Run(m.dir, "", Job{Arch: "arm64", Swaps: []Swap{{"org.swap", 12, want}}})
 		if !errors.Is(r.Fault(), ErrSwap) || r.Changed {
 			t.Errorf("%s: %+v", name, r)
 		}
 		if !bytes.Equal(before, m.read("app/~~x==/org.swap/base.apk")) || m.has("app/~~x==/org.swap/base.apk.new") {
 			t.Errorf("%s: the app was touched", name)
 		}
-		if again := Run(m.dir, Job{Arch: "arm64"}); again.Fault() != nil || !again.Changed {
+		if again := Run(m.dir, "", Job{Arch: "arm64"}); again.Fault() != nil || !again.Changed {
 			t.Errorf("%s: a run after it: %+v", name, again)
 		}
 	}
@@ -277,7 +277,7 @@ func TestAnAppThatWasUpdatedMeanwhileGetsNoOlderFile(t *testing.T) {
 	file := apk(t, "lib/arm64-v8a/libb.so")
 	m.put(dropDir+"/"+sum(file)+".apk", file)
 	before := m.read("app/~~x==/org.swap/base.apk")
-	r := Run(m.dir, Job{Arch: "arm64", Swaps: []Swap{{"org.swap", 10, sum(file)}}})
+	r := Run(m.dir, "", Job{Arch: "arm64", Swaps: []Swap{{"org.swap", 10, sum(file)}}})
 	if r.Fault() != nil || fates(r)["org.swap"] != Off || !bytes.Equal(before, m.read("app/~~x==/org.swap/base.apk")) {
 		t.Fatalf("%+v", r)
 	}
@@ -286,7 +286,7 @@ func TestAnAppThatWasUpdatedMeanwhileGetsNoOlderFile(t *testing.T) {
 func TestAListOfAUserThatCannotBeReadChangesNothing(t *testing.T) {
 	m := phone(t)
 	m.put("system/users/10/package-restrictions.xml", []byte("<package-restrictions/>"))
-	if r := Run(m.dir, Job{Arch: "arm64"}); !errors.Is(r.Fault(), ErrFormat) || !m.has("app/~~x==/org.both/lib/x86_64/liba.so") || m.enabled()["org.grey"] != 1 {
+	if r := Run(m.dir, "", Job{Arch: "arm64"}); !errors.Is(r.Fault(), ErrFormat) || !m.has("app/~~x==/org.both/lib/x86_64/liba.so") || m.enabled()["org.grey"] != 1 {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -303,7 +303,7 @@ func TestALinkLeadsNowhere(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if r := Run(m.dir, Job{Arch: "arm64"}); r.Fault() != nil {
+	if r := Run(m.dir, "", Job{Arch: "arm64"}); r.Fault() != nil {
 		t.Fatalf("%+v", r)
 	}
 	if _, err := os.Stat(filepath.Join(out, "mine")); err != nil {
@@ -315,7 +315,7 @@ func TestALinkLeadsNowhere(t *testing.T) {
 	if err := os.Symlink(out, filepath.Join(m.dir, "app/~~x==/org.both/lib")); err != nil {
 		t.Fatal(err)
 	}
-	if r := Run(m.dir, Job{Arch: "amd64"}); r.Fault() == nil {
+	if r := Run(m.dir, "", Job{Arch: "amd64"}); r.Fault() == nil {
 		t.Fatal("libraries were unpacked behind a link")
 	}
 	if list, err := os.ReadDir(out); err != nil || len(list) != 1 {
@@ -326,7 +326,7 @@ func TestALinkLeadsNowhere(t *testing.T) {
 func TestADamagedListChangesNothing(t *testing.T) {
 	m := phone(t)
 	m.put("system/packages.xml", []byte("<packages/>"))
-	if r := Run(m.dir, Job{Arch: "arm64"}); !errors.Is(r.Fault(), ErrFormat) || !m.has("dalvik-cache/x86_64/boot") {
+	if r := Run(m.dir, "", Job{Arch: "arm64"}); !errors.Is(r.Fault(), ErrFormat) || !m.has("dalvik-cache/x86_64/boot") {
 		t.Fatalf("%+v", r)
 	}
 }

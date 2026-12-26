@@ -45,9 +45,12 @@ type tree struct {
 	*os.Root
 	job Job
 	abi string
+	// kept is where files that were put aside lie, had what lies there.
+	kept string
+	had  []saved
 }
 
-func run(dir string, j Job) (Report, error) {
+func run(dir, kept string, j Job) (Report, error) {
 	if err := j.Check(); err != nil {
 		return Report{}, err
 	}
@@ -56,7 +59,10 @@ func run(dir string, j Job) (Report, error) {
 		return Report{}, err
 	}
 	defer func() { _ = root.Close() }()
-	t := &tree{Root: root, job: j, abi: abiOf(j.Arch)}
+	t := &tree{Root: root, job: j, abi: abiOf(j.Arch), kept: kept}
+	if len(j.Kept) > 0 && !j.Save {
+		t.had = readKept(kept)
+	}
 	list, err := t.xml(packages)
 	if errors.Is(err, fs.ErrNotExist) {
 		// A phone that never started has nothing that must fit.
@@ -72,6 +78,9 @@ func run(dir string, j Job) (Report, error) {
 	r := Report{Was: was}
 	for _, a := range apps {
 		r.Apps = append(r.Apps, a.App)
+	}
+	if j.Save {
+		return r, t.save(apps)
 	}
 	marks, err := t.marks()
 	if err != nil {
@@ -97,7 +106,7 @@ func (t *tree) fit(r *Report, list []token, apps []installed, marks map[string]m
 			return err
 		}
 	}
-	if err := t.tidy(); err != nil {
+	if err := errors.Join(t.tidy(), t.sync()); err != nil {
 		return err
 	}
 	for i := range list {
@@ -109,7 +118,7 @@ func (t *tree) fit(r *Report, list []token, apps []installed, marks map[string]m
 		return err
 	}
 	r.Changed = true
-	return errors.Join(t.drop(packages+".reservecopy", "system/packages-backup.xml"), t.RemoveAll(dropDir), t.flush("system"))
+	return errors.Join(t.drop(packages+".reservecopy", "system/packages-backup.xml"), t.RemoveAll(dropDir), t.sync())
 }
 
 func (t *tree) apps(list []token) (apps []installed, was string, other bool, err error) {
@@ -216,7 +225,20 @@ func (t *tree) look(a *installed) error {
 	if slices.ContainsFunc(t.job.Swaps, func(s Swap) bool { return s.Package == a.Package && s.Code == a.Code }) {
 		a.Fate = Swapped
 	}
+	if t.saved(*a) != nil {
+		a.Fate = Swapped
+	}
 	return nil
+}
+
+// point is told before each change, and in the tests ends the run there.
+var point = func() {}
+
+func (t *tree) Remove(name string) error    { point(); return t.Root.Remove(name) }
+func (t *tree) RemoveAll(name string) error { point(); return t.Root.RemoveAll(name) }
+func (t *tree) Rename(from, to string) error {
+	point()
+	return t.Root.Rename(from, to)
 }
 
 func (t *tree) names(dir string) ([]string, error) {
@@ -294,6 +316,9 @@ func (t *tree) app(a installed) error {
 
 func (t *tree) swap(a installed) ([]string, error) {
 	i := slices.IndexFunc(t.job.Swaps, func(s Swap) bool { return s.Package == a.Package })
+	if i < 0 {
+		return t.restore(a)
+	}
 	const fresh = "base.apk.new"
 	// An app can write there too, and a pipe must not hold the job up.
 	from, err := t.OpenFile(dropDir+"/"+t.job.Swaps[i].File(), os.O_RDONLY|syscall.O_NONBLOCK, 0)
@@ -582,6 +607,7 @@ func (t *tree) put(name string, b []byte) error {
 }
 
 func (t *tree) write(name string, from io.Reader, like fs.FileInfo, mode fs.FileMode) error {
+	point()
 	if err := t.drop(name); err != nil {
 		return err
 	}
@@ -611,10 +637,10 @@ func (t *tree) drop(names ...string) error {
 	return nil
 }
 
-func (t *tree) flush(dir string) error {
-	f, err := t.Open(dir)
+func (t *tree) sync() error {
+	f, err := t.Open("system")
 	if err != nil {
 		return err
 	}
-	return errors.Join(f.Sync(), f.Close())
+	return errors.Join(syncAll(f), f.Close())
 }

@@ -22,6 +22,11 @@ var fitCaps = []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID"}
 // fitAnswer is how long a container that ended may take to hand over its last words.
 const fitAnswer = 10 * time.Second
 
+// roleKept is a volume with the files of apps that were put aside while a copy writes over the data.
+const roleKept = "kept"
+
+func keptVolume(id string) string { return "popcan-" + id + "-kept" }
+
 // FitData runs in a container of Popcan's own with nothing but the data. A look works while the phone runs.
 func (p *Provider) FitData(ctx context.Context, id string, j phonefit.Job) (phonefit.Report, error) {
 	if !devices.ValidID(id) {
@@ -43,6 +48,16 @@ func (p *Provider) FitData(ctx context.Context, id string, j phonefit.Job) (phon
 			return phonefit.Report{}, err
 		}
 	}
+	if j.Save {
+		if err := p.removeVolume(ctx, e, keptVolume(id)); err != nil {
+			return phonefit.Report{}, err
+		}
+	}
+	if !j.Look && len(j.Kept) > 0 && (j.Save || !p.hasVolume(ctx, e, keptVolume(id))) {
+		if err := p.createVolume(ctx, e, keptVolume(id), map[string]string{labelDevice: id, labelRole: roleKept}); err != nil {
+			return phonefit.Report{}, err
+		}
+	}
 	image, err := p.availableSidecar(ctx, c, e, id)
 	if err != nil {
 		return phonefit.Report{}, err
@@ -59,7 +74,10 @@ func (p *Provider) FitData(ctx context.Context, id string, j phonefit.Job) (phon
 	hc.SecurityOpt = []string{"no-new-privileges"}
 	hc.ReadonlyRootfs = true
 	hc.PidsLimit = 64
-	hc.Mounts = []mount{{Type: "volume", Source: dataVolume(id), Target: phonefit.Data, ReadOnly: j.Look}}
+	hc.Mounts = []mount{{Type: "volume", Source: dataVolume(id), Target: phonefit.Data, ReadOnly: j.Look || j.Save}}
+	if !j.Look && len(j.Kept) > 0 {
+		hc.Mounts = append(hc.Mounts, mount{Type: "volume", Source: keptVolume(id), Target: phonefit.Kept, ReadOnly: !j.Save})
+	}
 	hc.LogConfig = &logConfig{Type: "none"}
 	hc.RestartPolicy.Name = "no"
 	name := helperName(id)
@@ -93,7 +111,14 @@ func (p *Provider) FitData(ctx context.Context, id string, j phonefit.Job) (phon
 	}
 	select {
 	case b := <-answer:
-		return phonefit.Read(b)
+		r, err := phonefit.Read(b)
+		if j.Save == (err != nil) && !j.Look && len(j.Kept) > 0 {
+			// What was put aside is needed until it is back in its place.
+			if rerr := errors.Join(p.removeContainer(ctx, e, name), p.removeVolume(ctx, e, keptVolume(id))); rerr != nil {
+				c.Log.Warn("the files of apps that were put aside stay for now", "device", id, "err", rerr)
+			}
+		}
+		return r, err
 	case <-time.After(fitAnswer):
 		return phonefit.Report{}, devices.ErrUnavailable
 	case <-ctx.Done():

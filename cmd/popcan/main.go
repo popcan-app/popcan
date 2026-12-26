@@ -204,7 +204,7 @@ func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, lo
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(stdout).Encode(phonefit.Run(phonefit.Data, j))
+		return json.NewEncoder(stdout).Encode(phonefit.Run(phonefit.Data, phonefit.Kept, j))
 	}
 	if len(args) > 1 && args[0] == "carry" {
 		return runCarry(ctx, args[1:], stdout, stderr, log)
