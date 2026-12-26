@@ -156,6 +156,12 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 			}
 		}
 		a.earlier.forget()
+		if e := a.serverSide.engine; e != nil {
+			if err := e.reset(); err != nil {
+				a.Log.Error("the server apps stay", "err", err)
+				return err
+			}
+		}
 		if a.tunnel != nil {
 			a.tunnel.Forget()
 		}

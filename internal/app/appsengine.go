@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/calls"
 	appdoor "github.com/popcan-app/popcan/internal/door"
@@ -24,14 +26,112 @@ import (
 type appsEngine struct {
 	a      *App
 	events chan podman.Event
-	mu     sync.Mutex
-	rt     *podman.Runtime
+	// resets has one value after the server was erased.
+	resets chan struct{}
+	// open answers what erases the apps, the engine itself when it is nil.
+	open func(ctx context.Context) (appsEraser, error)
+	mu   sync.Mutex
+	rt   *podman.Runtime
+	// erasing is true from a reset until nothing of the apps is left.
+	erasing bool
 }
+
+type appsEraser interface {
+	Here() bool
+	Erase(ctx context.Context) error
+}
+
+const (
+	eraseEvery = 2 * time.Second
+	eraseTell  = 10 * time.Minute
+)
+
+func newAppsEngine(a *App) *appsEngine {
+	return &appsEngine{a: a, events: make(chan podman.Event, 16), resets: make(chan struct{}, 1)}
+}
+
+func (e *appsEngine) eraseFile() string { return filepath.Join(e.a.Config.DataDir, "apps.erase") }
 
 func (e *appsEngine) runtime() *podman.Runtime {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.erasing {
+		return nil
+	}
 	return e.rt
+}
+
+// reset asks for the end of every app with its data and images. The file outlives a restart of the server.
+func (e *appsEngine) reset() error {
+	if _, err := os.Stat(filepath.Join(wishesDir(e.a.Config), "apps")); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if err := os.WriteFile(e.eraseFile(), nil, 0o600); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	e.erasing = true
+	e.mu.Unlock()
+	select {
+	case e.resets <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+// erase waits for the engine as long as it takes, since an app of the former owner would go on otherwise.
+func (e *appsEngine) erase(ctx context.Context) {
+	if _, err := os.Stat(e.eraseFile()); err != nil {
+		return
+	}
+	e.mu.Lock()
+	e.erasing = true
+	e.mu.Unlock()
+	e.wish(true)
+	t := time.NewTicker(eraseEvery)
+	defer t.Stop()
+	var told time.Time
+	for {
+		err := e.eraseOnce(ctx)
+		if err == nil {
+			break
+		}
+		if ctx.Err() == nil && time.Since(told) >= eraseTell {
+			told = time.Now()
+			e.a.Log.Warn("the server apps are not erased yet", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+	if err := os.Remove(e.eraseFile()); err != nil {
+		e.a.Log.Error("the server apps are erased again at the next start", "err", err)
+	}
+	e.mu.Lock()
+	e.erasing = false
+	e.mu.Unlock()
+	e.a.Log.Info("the server apps, their data and images are erased")
+}
+
+func (e *appsEngine) eraseOnce(ctx context.Context) error {
+	e.mu.Lock()
+	open := e.open
+	e.mu.Unlock()
+	if open == nil {
+		open = func(ctx context.Context) (appsEraser, error) { return e.engine(ctx) }
+	}
+	x, err := open(ctx)
+	if err != nil {
+		return err
+	}
+	if !x.Here() {
+		return run.ErrUnavailable
+	}
+	return x.Erase(ctx)
 }
 
 func (e *appsEngine) Apps(_ context.Context, machine string) (run.Runtime, error) {
@@ -60,17 +160,34 @@ func (e *appsEngine) Dial(ctx context.Context, app, service string, port int) (n
 
 // run asks root for the engine while the part is on. When the server ends the apps go on.
 func (e *appsEngine) run(ctx context.Context) {
-	if _, err := os.Stat(filepath.Join(wishesDir(e.a.Config), "apps")); err == nil && !e.a.serverAppsOn(context.WithoutCancel(ctx)) {
-		e.wish(false)
-	}
-	e.a.whileServerApps(ctx, func(ctx context.Context) {
-		e.wish(true)
-		e.serve(ctx)
-		<-ctx.Done()
-		if !e.a.serverAppsOn(context.WithoutCancel(ctx)) {
+	for ctx.Err() == nil {
+		if e.erase(ctx); ctx.Err() != nil {
+			return
+		}
+		if _, err := os.Stat(filepath.Join(wishesDir(e.a.Config), "apps")); err == nil && !e.a.serverAppsOn(context.WithoutCancel(ctx)) {
 			e.wish(false)
 		}
-	})
+		at, stop := context.WithCancel(ctx)
+		gone := make(chan struct{})
+		go func() {
+			defer close(gone)
+			defer stop()
+			select {
+			case <-e.resets:
+			case <-at.Done():
+			}
+		}()
+		e.a.whileServerApps(at, func(ctx context.Context) {
+			e.wish(true)
+			e.serve(ctx)
+			<-ctx.Done()
+			if !e.a.serverAppsOn(context.WithoutCancel(ctx)) {
+				e.wish(false)
+			}
+		})
+		stop()
+		<-gone
+	}
 }
 
 func (e *appsEngine) wish(on bool) {
@@ -83,27 +200,38 @@ func (e *appsEngine) wish(on bool) {
 	}
 }
 
+// engine makes the runtime with the first call.
+func (e *appsEngine) engine(ctx context.Context) (*podman.Runtime, error) {
+	e.mu.Lock()
+	rt := e.rt
+	e.mu.Unlock()
+	if rt != nil {
+		return rt, nil
+	}
+	c := e.a.engineConfig()(ctx)
+	rt, err := podman.New(podman.Config{
+		Dir: machineDir(e.a.Config), Image: podman.Own(engine.New(c.Socket), c.Self), Log: e.a.Log,
+		Said: func(v podman.Event) {
+			select {
+			case e.events <- v:
+			default:
+			}
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	e.mu.Lock()
+	e.rt = rt
+	e.mu.Unlock()
+	return rt, nil
+}
+
 func (e *appsEngine) serve(ctx context.Context) {
-	rt := e.runtime()
-	if rt == nil {
-		c := e.a.engineConfig()(ctx)
-		var err error
-		rt, err = podman.New(podman.Config{
-			Dir: machineDir(e.a.Config), Image: podman.Own(engine.New(c.Socket), c.Self), Log: e.a.Log,
-			Said: func(v podman.Event) {
-				select {
-				case e.events <- v:
-				default:
-				}
-			},
-		})
-		if err != nil {
-			e.a.Log.Error("the engine for server apps cannot be used", "err", err)
-			return
-		}
-		e.mu.Lock()
-		e.rt = rt
-		e.mu.Unlock()
+	rt, err := e.engine(ctx)
+	if err != nil {
+		e.a.Log.Error("the engine for server apps cannot be used", "err", err)
+		return
 	}
 	ended := make(chan struct{})
 	go func() {

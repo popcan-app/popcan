@@ -13,7 +13,6 @@ import (
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/people"
 	"github.com/popcan-app/popcan/internal/serverapps"
-	"github.com/popcan-app/popcan/internal/serverapps/run/podman"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -36,7 +35,7 @@ type serverSide struct {
 func (a *App) wireServerSide(ctx context.Context) {
 	s := &a.serverSide
 	if s.ground == nil {
-		s.engine = &appsEngine{a: a, events: make(chan podman.Event, 16)}
+		s.engine = newAppsEngine(a)
 		s.ground = &serverAppGround{
 			runtimes: s.engine, digests: serverapps.NewRegistry(), room: s.engine.room, dialer: s.engine,
 		}
