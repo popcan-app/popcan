@@ -66,6 +66,8 @@ type AppMachine struct {
 	State    State
 	// Disk is all of it, 0 while it is not known.
 	Disk int64
+	// Starting says that its engine for server apps was asked for a moment ago and has not answered yet.
+	Starting bool
 }
 
 // FitApp is what speaks against a server app that needs so much memory on a machine whose apps have this left. No memory
@@ -77,6 +79,8 @@ func FitApp(m AppMachine, need, memory, disk int64) []Problem {
 	}
 	switch {
 	case memory <= 0 && len(out) > 0:
+	case memory <= 0 && m.Starting:
+		out = append(out, Problem{Code: ProblemStarting, Hard: true})
 	case memory <= 0:
 		out = append(out, Problem{Code: ProblemEngine, Hard: true})
 	case memory < need:

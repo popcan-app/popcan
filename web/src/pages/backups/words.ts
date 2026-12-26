@@ -29,6 +29,7 @@ export const TROUBLE: Record<Trouble, MessageKey> = {
   key: "backups.trouble.key",
   begun: "backups.trouble.begun",
   taken: "backups.trouble.taken",
+  locked: "backups.trouble.locked",
   damaged: "backups.trouble.damaged",
   gone: "backups.trouble.gone",
   engine: "backups.trouble.engine",

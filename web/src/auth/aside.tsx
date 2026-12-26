@@ -46,7 +46,7 @@ function TakeBack({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function shown(aside: Aside, now: number): Shown {
-  const { state, since } = aside
+  const { state, since, code, until } = aside
   const panel = panelAt(aside.panel)
   const here = window.location
   const lost = (
@@ -96,12 +96,24 @@ function shown(aside: Aside, now: number): Shown {
         ),
       }
     case "given":
-      if (since > 0 && now / 1000 - since > LATE_S)
+      if (code === "silent")
+        return {
+          step: code,
+          art: "turning",
+          title: t("auth.aside.silent.title"),
+          text: t("auth.aside.silent.text"),
+          body: (
+            <Note>
+              {t("auth.aside.silent.back", { minutes: Math.max(1, Math.ceil(((until ?? 0) - now / 1000) / 60)) })}
+            </Note>
+          ),
+        }
+      if (code === "asked" || (since > 0 && now / 1000 - since > LATE_S))
         return {
           step: "late",
           art: "apart",
-          title: t("auth.aside.late.title"),
-          text: t("auth.aside.late.text"),
+          title: t(code === "asked" ? "auth.aside.silent.title" : "auth.aside.late.title"),
+          text: t(code === "asked" ? "auth.aside.asked.text" : "auth.aside.late.text"),
           body: (
             <div className="grid min-w-0 gap-4">
               <p className="text-base text-pretty">{t("auth.aside.late.look")}</p>

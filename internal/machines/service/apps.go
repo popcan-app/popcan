@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/machines"
@@ -12,6 +13,12 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const (
+	// startsFor is how long a machine may take until its engine for server apps answers.
+	startsFor = 2 * time.Minute
+	readyLook = 200 * time.Millisecond
 )
 
 // AppMachines are the machines a server app can be on, this one first.
@@ -25,9 +32,43 @@ func (s *Service) AppMachines(ctx context.Context) ([]machines.AppMachine, error
 	}
 	out := make([]machines.AppMachine, 0, len(list))
 	for _, v := range list {
-		out = append(out, machines.AppMachine{ID: v.ID, Name: v.Name, Main: v.Main, State: v.State, Disk: v.Room.Disk})
+		x := machines.AppMachine{ID: v.ID, Name: v.Name, Main: v.Main, State: v.State, Disk: v.Room.Disk}
+		s.mu.Lock()
+		f := s.far[v.ID]
+		s.mu.Unlock()
+		x.Starting = !v.Main && f != nil && f.starting()
+		out = append(out, x)
 	}
 	return out, nil
+}
+
+// starting says that the machine was told a moment ago to run server apps and has no room for them yet.
+func (f *far) starting() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.away && f.said.Facts.Apps == wire.AppsRoom{} && time.Now().Before(f.starts)
+}
+
+// AppsReady waits for a machine that still makes its engine for server apps ready. It is for work, never for a page.
+func (s *Service) AppsReady(ctx context.Context, id string) error {
+	row, err := s.o.Store.Q.MachineGet(ctx, id)
+	if err != nil {
+		return missing(err)
+	}
+	f, err := s.farOf(row)
+	if err != nil {
+		return err
+	}
+	t := time.NewTicker(readyLook)
+	defer t.Stop()
+	for f.starting() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-t.C:
+		}
+	}
+	return nil
 }
 
 // Apps runs server apps on a machine that is not this one. It is ErrNotFound for one that was removed or lost.
@@ -92,6 +133,9 @@ func (s *Service) tellWants(ctx context.Context, row db.Machine, f *far) {
 		return
 	}
 	f.mu.Lock()
+	if w.Apps && !was.Apps {
+		f.starts = time.Now().Add(startsFor)
+	}
 	f.wants, f.hasWants = w, true
 	f.said.CheckedAt = 0
 	f.mu.Unlock()

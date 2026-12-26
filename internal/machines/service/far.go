@@ -63,6 +63,8 @@ type far struct {
 	hasLook  bool
 	wants    wire.Wants
 	hasWants bool
+	// starts is until when its engine for server apps is waited for.
+	starts   time.Time
 	updating time.Time
 	tried    time.Time
 }
@@ -229,6 +231,7 @@ func (s *Service) round(ctx context.Context) {
 		})
 	}
 	s.tellLost(ctx)
+	s.tellOther(ctx)
 	s.afterTaking()
 }
 
@@ -245,7 +248,8 @@ func (s *Service) look(ctx context.Context, row db.Machine, f *far) {
 	if seen {
 		f.noted = now
 	}
-	fresh := !turned && now.Unix()-f.said.CheckedAt < int64(factsEvery/time.Second)
+	starting := f.said.Facts.Apps == wire.AppsRoom{} && time.Now().Before(f.starts)
+	fresh := !turned && !starting && now.Unix()-f.said.CheckedAt < int64(factsEvery/time.Second)
 	f.mu.Unlock()
 	if turned {
 		f.mu.Lock()

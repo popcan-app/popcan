@@ -40,6 +40,8 @@ const (
 	warmLittle = 64 << 20
 	// reachTries are for a container that has just been made.
 	reachTries = 3
+	// firstLook is how long a look waits for a line that nobody measured yet, a little more than that takes.
+	firstLook = 5 * time.Second
 	// sweepRests is how many rounds lie between two looks for leftovers.
 	sweepRests = 6
 )
@@ -91,7 +93,7 @@ type Mover struct {
 	sized time.Time
 	// speeds are the lines measured since this server runs, in bits a second, and measures the ones measured now.
 	speeds   map[string]int64
-	measures map[string]bool
+	measures map[string]chan struct{}
 	// swept is when leftovers were looked for. Only Run uses it.
 	swept time.Time
 }
@@ -120,7 +122,7 @@ func New(o Options) *Mover {
 	if o.Reach == nil {
 		o.Reach = func(context.Context, string) error { return nil }
 	}
-	return &Mover{o: o, pace: usual, wake: make(chan struct{}, 1), at: func(string) {}, speeds: map[string]int64{}, measures: map[string]bool{}}
+	return &Mover{o: o, pace: usual, wake: make(chan struct{}, 1), at: func(string) {}, speeds: map[string]int64{}, measures: map[string]chan struct{}{}}
 }
 
 // Run goes on with a move that this server began or got.
@@ -392,7 +394,7 @@ func (m *Mover) ready(ctx context.Context, to Orders, job string) (wire.Addresse
 
 // reached asks for the panel where the owner will open it, before anything is copied for nothing.
 func (m *Mover) reached(ctx context.Context, d *Data, at wire.Addresses) error {
-	d.UDP = at.UDP
+	d.UDP, d.At = at.UDP, at.Panel
 	if m.o.Same(ctx) {
 		d.Panel = m.o.Origin(ctx)
 		return nil
@@ -713,11 +715,24 @@ func (m *Mover) State(ctx context.Context) (machines.MainMoveState, error) {
 	return out, nil
 }
 
-// estimate says how long the copy takes also where nobody measured the line yet. It answers without it and measures
-// meanwhile, for whoever looks again.
+// estimate says how long the copy takes also where nobody measured the line yet. The first look waits a moment for that; a
+// line that needs longer is shown to whoever looks again.
 func (m *Mover) estimate(ctx context.Context, list []machines.MainTarget) {
 	j, _, err := m.running(ctx)
-	quiet := err == nil && j.ID == ""
+	wait, stop := context.WithTimeout(ctx, firstLook)
+	defer stop()
+	for _, over := range m.speedsOf(ctx, list, err == nil && j.ID == "") {
+		select {
+		case <-over:
+		case <-wait.Done():
+			return
+		}
+	}
+	m.speedsOf(ctx, list, false)
+}
+
+// speedsOf fills in what is known and answers what is still measured.
+func (m *Mover) speedsOf(ctx context.Context, list []machines.MainTarget, quiet bool) (waits []<-chan struct{}) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range list {
@@ -729,7 +744,11 @@ func (m *Mover) estimate(ctx context.Context, list []machines.MainTarget) {
 			t.Seconds = t.Bytes*8/speed + 1
 			continue
 		}
-		if !quiet || m.measures[t.Machine] {
+		if !quiet {
+			continue
+		}
+		if over := m.measures[t.Machine]; over != nil {
+			waits = append(waits, over)
 			continue
 		}
 		to, err := m.o.Ground.MainAt(ctx, t.Machine)
@@ -739,8 +758,10 @@ func (m *Mover) estimate(ctx context.Context, list []machines.MainTarget) {
 		if err != nil || !ok {
 			continue
 		}
-		m.measures[t.Machine] = true
+		over := make(chan struct{})
+		m.measures[t.Machine], waits = over, append(waits, over)
 		go func() {
+			defer close(over)
 			speed, err := line.Speed(context.WithoutCancel(ctx))
 			m.mu.Lock()
 			defer m.mu.Unlock()
@@ -750,6 +771,7 @@ func (m *Mover) estimate(ctx context.Context, list []machines.MainTarget) {
 			}
 		}()
 	}
+	return waits
 }
 
 func (m *Mover) shown(j db.ServerJob) machines.MainMove {

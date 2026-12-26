@@ -65,6 +65,7 @@ func helperFacts(cfg config.Config, egress func(context.Context) (netip.Addr, er
 	return helper.Machine{
 		Version: Version, Data: cfg.DataDir, Probe: host.OS{},
 		Checks: func() []doctor.Result { return doctor.Evaluate(doctor.Host()) },
+		Port:   func() int { return portOf(standsAt().Panel) },
 		Networks: func(ctx context.Context) wire.Networks {
 			// Half an answer would replace the whole one the main machine keeps.
 			g := guard(ctx)

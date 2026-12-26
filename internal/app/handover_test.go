@@ -299,18 +299,32 @@ func TestWhatAServerThatStandsAsideSays(t *testing.T) {
 		says  string
 	}{
 		{role.Frozen, time.Hour, false, "Popcan is moving"},
-		{role.Given, time.Minute, false, "Popcan moved to Attic"},
+		{role.Given, time.Minute, false, "Popcan is moving"},
 		{role.Given, time.Hour, true, "Nobody took over yet"},
 		{role.Helps, time.Minute, true, "Popcan moved to Attic"},
 		{role.Replaced, time.Minute, true, "Another server took over"},
 		{role.Waits, time.Hour, false, "This server helps your Popcan"},
 	} {
-		got := standing(role.Role{State: x.state, Name: "Attic", Since: now.Add(-x.ago).Unix(), Panel: "http://192.168.1.30:8080"}, now)
+		got := standing(role.Role{State: x.state, Name: "Attic", Since: now.Add(-x.ago).Unix(), Panel: "http://192.168.1.30:8080"}, nil, now)
 		if got.Title != x.says || strings.Contains(got.Back, takeBackCommand) != x.back {
 			t.Errorf("%s: %+v", x.state, got)
 		}
 	}
-	if got := standing(role.Role{State: role.Replaced}, now); !strings.Contains(got.Text, "do not sign in there") || !strings.Contains(got.Join, "popcan-join <address of the panel> <code>") {
+	if got := standing(role.Role{State: role.Replaced}, nil, now); !strings.Contains(got.Text, "do not sign in there") || !strings.Contains(got.Join, "popcan-join <address of the panel> <code>") {
 		t.Error(got.Text)
+	}
+}
+
+func TestTheOldServerSaysWhatHappensWhenTheOtherOneIsSilent(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1_800_000_000, 0)
+	r := role.Role{State: role.Given, Name: "Attic", Since: now.Add(-time.Minute).Unix(), Panel: "http://192.168.1.30:8080"}
+	got := standing(r, &handover.Waiting{Back: now.Add(110 * time.Second)}, now)
+	if !strings.Contains(got.Text, "in about 2 minutes") || got.Back != "" || got.Panel != "" || !got.Again {
+		t.Errorf("%+v", got)
+	}
+	got = standing(r, &handover.Waiting{Asked: true}, now)
+	if !strings.Contains(got.Text, "does not take over by itself") || !strings.Contains(got.Back, takeBackCommand) || !got.Again {
+		t.Errorf("%+v", got)
 	}
 }

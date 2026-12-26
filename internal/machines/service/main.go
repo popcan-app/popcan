@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/machines"
@@ -102,6 +103,13 @@ func (s *Service) panelOn(ctx context.Context, row db.Machine) string {
 		return ""
 	}
 	_, port, _ := net.SplitHostPort(config.DefaultListen)
+	if f, err := s.farOf(row); err == nil {
+		f.mu.Lock()
+		if n := f.said.Facts.Port; n != 0 {
+			port = strconv.Itoa(n)
+		}
+		f.mu.Unlock()
+	}
 	return "http://" + net.JoinHostPort(to.Unmap().String(), port)
 }
 

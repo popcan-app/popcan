@@ -88,6 +88,20 @@ test("when nobody took over the way back is shown only after a while", async () 
   expect(text()).toContain("popcan take-back")
 })
 
+test("a new server that is silent before it was asked is no reason to act", async () => {
+  open(() => aside({ state: "given", step: "begin", code: "silent", until: NOW + 150 }))
+  await heading("The other server does not answer")
+  expect(text()).toContain("back here in about 3 minutes")
+  expect(text()).not.toContain("take-back")
+})
+
+test("a new server that is silent after it was asked is for the owner to look at", async () => {
+  open(() => aside({ state: "given", step: "begin", code: "asked" }))
+  await heading("The other server does not answer")
+  expect(text()).toContain("does not take over by itself")
+  expect(text()).toContain("popcan take-back")
+})
+
 test("the panel opens again once Popcan answers at the same address", async () => {
   let back = false
   open(

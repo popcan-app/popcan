@@ -139,6 +139,16 @@ func standsAt() wire.Addresses {
 	return wire.Addresses{Panel: panel, UDP: []string{net.JoinHostPort(u.Hostname(), strconv.Itoa(service.Port))}}
 }
 
+// portOf is the port of an address, 0 when it names none.
+func portOf(at string) int {
+	u, err := url.Parse(at)
+	if err != nil {
+		return 0
+	}
+	port, _ := strconv.Atoi(u.Port())
+	return port
+}
+
 // looks opens the copy of a database and its Stash without a trace beside them.
 func looks(ctx context.Context, dir string) error {
 	name := (&url.URL{Scheme: "file", Opaque: filepath.Join(dir, "popcan.db"), RawQuery: "mode=ro&immutable=1"}).String()
@@ -169,7 +179,11 @@ func Aside(ctx context.Context, cfg config.Config, log *slog.Logger) (bool, erro
 	return s.run(ctx)
 }
 
-const asideLook = time.Second
+const (
+	asideLook = time.Second
+	// begunLong is how old an order to begin is that a cut kept this server from: the other one may be the main one again.
+	begunLong = 2 * time.Minute
+)
 
 type aside struct {
 	cfg        config.Config
@@ -225,6 +239,7 @@ func (s *aside) run(ctx context.Context) (bool, error) {
 		<-served
 	}()
 	s.log.Info("listening", "addr", l.Addr().String(), "role", r.State)
+	asks := r.State == role.Begun && time.Since(time.Unix(r.Since, 0)) > begunLong
 	for ctx.Err() == nil {
 		// What was read may still be only in the memory of this machine.
 		if err := role.Settle(dir); err != nil {
@@ -232,6 +247,11 @@ func (s *aside) run(ctx context.Context) (bool, error) {
 		}
 		if r, err = role.Read(dir); err != nil {
 			return true, err
+		}
+		if r.Orders() && asks {
+			_ = srv.Close()
+			<-served
+			return s.run(ctx)
 		}
 		if r.Orders() {
 			s.log.Info("this server is the main one now")
@@ -355,7 +375,13 @@ func (s *aside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			state = "main"
 		}
 		h.Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(machines.MainAside{State: state, Step: string(asideSteps[at.State]), Since: at.Since, Panel: at.Panel, Code: at.Code})
+		said := machines.MainAside{State: state, Step: string(asideSteps[at.State]), Since: at.Since, Panel: at.Panel, Code: at.Code}
+		if w := s.silent(at, time.Now()); w != nil {
+			if said.Code = "asked"; !w.Asked {
+				said.Code, said.Until = "silent", w.Back.Unix()
+			}
+		}
+		_ = json.NewEncoder(w).Encode(said)
 		return
 	}
 	if r.URL.Path == wire.NewerPath {
@@ -373,7 +399,17 @@ func (s *aside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(heard)
 		return
 	}
-	showAside(w, r, standing(at, time.Now()))
+	now := time.Now()
+	showAside(w, r, standing(at, s.silent(at, now), now))
+}
+
+// silent is what is known of a server that has to begin and has said nothing for a while.
+func (s *aside) silent(r role.Role, now time.Time) *handover.Waiting {
+	w := s.old.Waits()
+	if r.State != role.Given || w == nil || now.Sub(w.Heard) < asideSilent {
+		return nil
+	}
+	return w
 }
 
 type asideSaid struct {
@@ -385,9 +421,11 @@ const (
 	takeBackCommand = "podman exec popcan popcan take-back --the-other-is-off"
 	// asideLate is when a server that gave the role away says that nobody took it, as the panel does.
 	asideLate = 10 * time.Minute
+	// asideSilent is when it says that the other one does not answer.
+	asideSilent = 30 * time.Second
 )
 
-func standing(r role.Role, now time.Time) asideSaid {
+func standing(r role.Role, silent *handover.Waiting, now time.Time) asideSaid {
 	name := r.Name
 	if name == "" {
 		name = "another server"
@@ -396,25 +434,43 @@ func standing(r role.Role, now time.Time) asideSaid {
 	case role.Frozen, role.Begun:
 		return asideSaid{Title: "Popcan is moving", Text: "The last part of your data goes over now. This takes a few minutes.", Again: true}
 	case role.Given, role.Helps:
+		switch {
+		case silent != nil && !silent.Asked:
+			return asideSaid{Title: "The other server does not answer", Again: true, Text: "Popcan was to go on on " + name + ", which was not asked to begin yet, so nothing runs twice. If it says nothing, Popcan is back here " + inAbout(silent.Back.Sub(now)) + ", with everything."}
+		case silent != nil:
+			return asideSaid{
+				Title: "The other server does not answer", Again: true, Panel: panelLink(r.Panel),
+				Text: "Popcan was to go on on " + name + ". It was asked to begin and may have done so, so this server waits for it and does not take over by itself. Look whether that server runs. A restart takes a few minutes.",
+				Back: "Only if it stays off for good, run this here: " + takeBackCommand,
+			}
+		}
 		if r.State == role.Given && now.Sub(time.Unix(r.Since, 0)) > asideLate {
 			return asideSaid{
 				Title: "Nobody took over yet", Text: "This server gave Popcan to " + name + " and has not heard of it since. Look whether that server runs.", Panel: panelLink(r.Panel), Again: true,
 				Back: "Only if it stays off for good, run this here: " + takeBackCommand,
 			}
 		}
-		p := asideSaid{Title: "Popcan moved to " + name, Text: "This server helps it now. Your phone and apps stay where they are.", Panel: panelLink(r.Panel), Again: r.State == role.Given}
-		if r.State == role.Helps {
-			p.Back = "If the other server is lost, a new server made from your newest backup keeps more. To go on here with the data from before the move, turn the other one off and run: " + takeBackCommand
+		if r.State == role.Given {
+			return asideSaid{Title: "Popcan is moving", Text: "It starts on " + name + " now.", Panel: panelLink(r.Panel), Again: true}
 		}
+		p := asideSaid{Title: "Popcan moved to " + name, Text: "This server helps it now. Your phone and apps stay where they are.", Panel: panelLink(r.Panel)}
+		p.Back = "If the other server is lost, a new server made from your newest backup keeps more. To go on here with the data from before the move, turn the other one off and run: " + takeBackCommand
 		return p
 	case role.Replaced:
 		return asideSaid{
 			Join:  "To let this server help the new one, make a code for a machine in the panel there and run here: popcan-join <address of the panel> <code>. It asks before it changes anything, and the data here is kept.",
-			Title: "Another server took over", Text: "This Popcan was restored on " + name + ", so this server stopped its phone and apps. Its data is still here. If that was not you, do not sign in there.", Panel: panelLink(r.Panel),
+			Title: "Another server took over", Text: "This Popcan runs on " + name + " now, so this server stopped its phone and apps. Its data is still here. If that was not you, do not sign in there.", Panel: panelLink(r.Panel),
 			Back: "To use this server again, turn the other one off and run: " + takeBackCommand,
 		}
 	}
 	return asideSaid{Title: "This server helps your Popcan", Text: "The panel is on another server.", Panel: panelLink(r.Panel)}
+}
+
+func inAbout(d time.Duration) string {
+	if d <= time.Minute {
+		return "in a minute"
+	}
+	return fmt.Sprintf("in about %d minutes", int((d+time.Minute-1)/time.Minute))
 }
 
 func panelLink(at string) string {
@@ -511,7 +567,7 @@ func TakeBack(cfg config.Config, out io.Writer) error {
 	if was.State == role.Replaced {
 		data = "as it was when the other server took over"
 	}
-	_, err = fmt.Fprintf(out, "this server is the main one again, with its data %s; never turn the other one on again as it is\n", data)
+	_, err = fmt.Fprintf(out, "this server is the main one again, with its data %s; the other one stops when it comes on again and this one reaches it, so leave it off until you need it\n", data)
 	return err
 }
 

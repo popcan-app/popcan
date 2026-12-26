@@ -26,6 +26,12 @@ const (
 	// GivesFor is how long a server that gave its role away waits for one that did not begin.
 	GivesFor = 10 * time.Minute
 
+	// AsksFor is that wait while the new server says nothing and was never asked to begin. It is long enough for a restart.
+	AsksFor = 3 * time.Minute
+
+	// TellsFor is how long the other server is looked for after the role was taken back from it.
+	TellsFor = 30 * 24 * time.Hour
+
 	// Coming holds what was brought to the new server until it begins, Gone what was in its place.
 	Coming = "coming"
 	Gone   = "gone"
@@ -40,13 +46,15 @@ type Data struct {
 	To   string `json:"to"`
 	Keep bool   `json:"keep"`
 	// Address is the one To had as a helper. The old server has it afterwards.
-	Address string    `json:"address"`
-	Panel   string    `json:"panel,omitempty"`
-	UDP     []string  `json:"udp,omitempty"`
-	Term    wire.Term `json:"term"`
-	Sum     string    `json:"sum,omitempty"`
-	Bytes   int64     `json:"bytes,omitempty"`
-	Total   int64     `json:"total,omitempty"`
+	Address string   `json:"address"`
+	Panel   string   `json:"panel,omitempty"`
+	UDP     []string `json:"udp,omitempty"`
+	// At is where the panel of To stands by its own word, also when Panel is a name that leads there only later.
+	At    string    `json:"at,omitempty"`
+	Term  wire.Term `json:"term"`
+	Sum   string    `json:"sum,omitempty"`
+	Bytes int64     `json:"bytes,omitempty"`
+	Total int64     `json:"total,omitempty"`
 	// Back is why the move is undone, and BackAt since when.
 	Back   string `json:"back,omitempty"`
 	BackAt int64  `json:"backAt,omitempty"`

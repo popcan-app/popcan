@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/apptest"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/serverapps/runtest"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -79,6 +83,75 @@ func TestWhatSpeaksAgainstAMainMachine(t *testing.T) {
 	if got := codes(1 << 50); !slices.Equal(got, []machines.ProblemCode{machines.ProblemDisk}) {
 		t.Error(got)
 	}
+}
+
+func TestTheAddressOfAnotherPanelHasThePortOfThatMachine(t *testing.T) {
+	t.Parallel()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := newMachine(t, n)
+	facts := fits
+	facts.Port = 9090
+	m.facts.Store(&facts)
+	if _, err := m.join(p.code().Command); err != nil {
+		t.Fatal(err)
+	}
+	m.run()
+	want := "http://" + helperAt.Addr().String() + ":9090"
+	until(t, "the address with that port", func() bool {
+		list, err := p.MainTargets(t.Context(), 1, false)
+		return err == nil && len(list) == 1 && list[0].Panel == want
+	})
+}
+
+func TestAMachineThatJustJoinedIsWaitedForAndNotRefused(t *testing.T) {
+	t.Parallel()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	p.appsOn.Store(true)
+	m := newMachine(t, n)
+	made := &late{Fake: &apptest.Fake{Fake: runtest.NewFake(time.Now)}}
+	m.apps = made
+	if _, err := m.join(p.code().Command); err != nil {
+		t.Fatal(err)
+	}
+	m.run()
+	fit := func() []machines.Problem {
+		all, err := p.AppMachines(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(all, func(x machines.AppMachine) bool { return x.ID == m.id })
+		room, err := p.AppsRoom(t.Context(), m.id)
+		if i < 0 || err != nil {
+			t.Fatal(all, err)
+		}
+		return machines.FitApp(all[i], 1<<30, room.Memory, room.Disk)
+	}
+	until(t, "a machine that gets ready", func() bool {
+		got := fit()
+		return len(got) == 1 && got[0].Code == machines.ProblemStarting && got[0].Hard
+	})
+	made.ready.Store(true)
+	if err := p.AppsReady(t.Context(), m.id); err != nil {
+		t.Fatal(err)
+	}
+	if got := fit(); len(got) != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// late is an engine for server apps that needs a while after it was asked for.
+type late struct {
+	*apptest.Fake
+	ready atomic.Bool
+}
+
+func (l *late) Room(context.Context) (memory, disk int64) {
+	if !l.ready.Load() {
+		return 0, 0
+	}
+	return 4 << 30, 50 << 30
 }
 
 func TestTheOthersHearWhereTheNextMainMachineIs(t *testing.T) {

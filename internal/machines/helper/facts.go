@@ -19,6 +19,8 @@ type Machine struct {
 	Probe    host.Probe
 	Checks   func() []doctor.Result
 	Networks func(ctx context.Context) wire.Networks
+	// Port is where the panel would listen.
+	Port func() int
 }
 
 // Facts leaves out what it cannot read. What it answers always passes its own Check.
@@ -32,6 +34,9 @@ func (m Machine) Facts(ctx context.Context) wire.Facts {
 	}
 	if d, err := binder.Detect(m.Probe.ReadFile); err == nil {
 		f.Binder = d.ID()
+	}
+	if m.Port != nil {
+		f.Port = m.Port()
 	}
 	bare := f
 	if m.Networks != nil {

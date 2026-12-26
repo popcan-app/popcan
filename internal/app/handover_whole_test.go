@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -175,22 +177,118 @@ func (s *wholeServer) state() role.State {
 	return r.State
 }
 
-// TestPopcanMovesThereAndBackAndIsTakenOver has a phone and an app at home and an app on a third machine. Popcan moves to
-// the attic and back, then home is lost and a server from its backup takes over, and at last home comes back.
-func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
-	t.Parallel()
-	ctx, stop := context.WithCancel(t.Context())
-	server := func(udp string) *wholeServer {
-		l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = l.Close() }()
-		s := &wholeServer{t: t, cfg: config.Config{DataDir: t.TempDir(), Listen: l.Addr().String()}, client: wholeNet(), udp: netip.MustParseAddrPort(udp), phone: fake.New(nil), apps: &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 6 << 30, Disk: 50 << 30}}
-		t.Cleanup(func() { _ = s.phone.Close() })
-		return s
+// wholes are the servers of a test on one made-up network, and the owner of the Popcan that all of them get.
+type wholes struct {
+	t     *testing.T
+	ctx   context.Context
+	stop  context.CancelFunc
+	all   sync.WaitGroup
+	owner string
+	each  []*wholeServer
+}
+
+func (w *wholes) end() {
+	w.stop()
+	w.all.Wait()
+}
+
+func (w *wholes) server() *wholeServer {
+	w.t.Helper()
+	l, err := (&net.ListenConfig{}).Listen(w.ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		w.t.Fatal(err)
 	}
-	home, attic, shed, cellar := server("198.51.100.1:20001"), server("198.51.100.2:20001"), server("198.51.100.3:20001"), server("198.51.100.4:20001")
+	defer func() { _ = l.Close() }()
+	udp := netip.AddrPortFrom(netip.AddrFrom4([4]byte{198, 51, 100, byte(len(w.each) + 1)}), 20001)
+	s := &wholeServer{t: w.t, cfg: config.Config{DataDir: w.t.TempDir(), Listen: l.Addr().String()}, client: wholeNet(), udp: udp, phone: fake.New(nil), apps: &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 6 << 30, Disk: 50 << 30}}
+	w.t.Cleanup(func() { _ = s.phone.Close() })
+	w.each = append(w.each, s)
+	return s
+}
+
+func (w *wholes) begin(work func(context.Context)) (end func()) {
+	at, stop := context.WithCancel(w.ctx)
+	over := make(chan struct{})
+	w.all.Go(func() { defer close(over); work(at) })
+	return func() { stop(); <-over }
+}
+
+func (w *wholes) until(what string, ok func() bool) {
+	w.t.Helper()
+	for end := time.Now().Add(90 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	states := make([]role.State, len(w.each))
+	for i, s := range w.each {
+		states[i] = s.state()
+	}
+	w.t.Fatalf("never: %s; the servers are %q", what, states)
+}
+
+func (w *wholes) ask(s *wholeServer, method, path string, in, out any) int {
+	w.t.Helper()
+	b, err := json.Marshal(in)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	a := s.app.Load()
+	if a == nil {
+		return 0
+	}
+	r := httptest.NewRequest(method, "http://"+s.cfg.Listen+"/api/v1"+path, strings.NewReader(string(b)))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set(api.CSRFHeader, "1")
+	r.AddCookie(&http.Cookie{Name: api.SessionCookie, Value: w.owner})
+	got := httptest.NewRecorder()
+	a.Handler().ServeHTTP(got, r)
+	if got.Code >= http.StatusBadRequest {
+		w.t.Logf("%s %s: %d %s", method, path, got.Code, got.Body)
+	} else if out != nil {
+		if err := json.Unmarshal(got.Body.Bytes(), out); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+	return got.Code
+}
+
+func (w *wholes) joins(home, s *wholeServer) string {
+	w.t.Helper()
+	var code machines.NewCode
+	if got := w.ask(home, http.MethodPost, "/machine-codes", nil, &code); got != http.StatusOK && got != http.StatusCreated {
+		w.t.Fatal(got)
+	}
+	word := strings.Fields(code.Command)
+	got, err := helper.Join(w.ctx, helper.Joining{Dir: machineDir(s.cfg), Wishes: wishesDir(s.cfg), Open: s.open(), Facts: s.facts, HTTP: s.client, Phone: devices.Fill(s.phone)}, word[1], word[2])
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return got.Machine
+}
+
+// helpsFirst has the container of a helper until Popcan comes to it.
+func (w *wholes) helpsFirst(s *wholeServer) func(context.Context) {
+	return func(ctx context.Context) {
+		helps, turned := context.WithCancel(ctx)
+		defer turned()
+		w.all.Go(func() {
+			for helps.Err() == nil && s.state() == role.Main {
+				time.Sleep(20 * time.Millisecond)
+			}
+			turned()
+		})
+		_ = s.help(helps)
+		s.run(ctx)
+	}
+}
+
+// newWholes has the main server with an owner, which is not on yet.
+func newWholes(t *testing.T) (*wholes, *wholeServer) {
+	t.Helper()
+	ctx, stop := context.WithCancel(t.Context())
+	w := &wholes{t: t, ctx: ctx, stop: stop}
+	home := w.server()
 	db := storetest.In(t, home.cfg.DataDir)
 	if db != home.cfg.DatabasePath() {
 		if err := os.Rename(db, home.cfg.DatabasePath()); err != nil {
@@ -201,89 +299,32 @@ func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer a.Close()
 	for k, v := range map[string]string{"devices.provider": "fake", machines.Setting: "true", serverapps.Setting: "true", "server.origin": "http://" + home.cfg.Listen, "server.name": "Home"} {
 		if err := a.Settings.Set(ctx, k, v); err != nil {
 			t.Fatal(k, err)
 		}
 	}
-	owner := apitest.SetUp(t, a.Store)
-	a.Close()
+	w.owner = apitest.SetUp(t, a.Store)
+	return w, home
+}
+
+// TestPopcanMovesThereAndBackAndIsTakenOver has a phone and an app at home and an app on a third machine. Popcan moves to
+// the attic and back, then home is lost and a server from its backup takes over, and at last home comes back.
+func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
+	t.Parallel()
+	w, home := newWholes(t)
+	defer w.end()
+	attic, shed, cellar := w.server(), w.server(), w.server()
+	ctx, begin, until, ask := w.ctx, w.begin, w.until, w.ask
 	if err := os.WriteFile(filepath.Join(home.cfg.DataDir, "a-note"), []byte("mine"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-
-	var all sync.WaitGroup
-	defer func() { stop(); all.Wait() }()
-	begin := func(work func(context.Context)) (end func()) {
-		at, stop := context.WithCancel(ctx)
-		over := make(chan struct{})
-		all.Go(func() { defer close(over); work(at) })
-		return func() { stop(); <-over }
-	}
 	homeEnds := begin(home.run)
-	until := func(what string, ok func() bool) {
-		t.Helper()
-		for end := time.Now().Add(90 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
-			if ok() {
-				return
-			}
-		}
-		t.Fatalf("never: %s; home is %q, attic is %q", what, home.state(), attic.state())
-	}
-	ask := func(s *wholeServer, method, path string, in, out any) int {
-		t.Helper()
-		b, err := json.Marshal(in)
-		if err != nil {
-			t.Fatal(err)
-		}
-		a := s.app.Load()
-		if a == nil {
-			return 0
-		}
-		r := httptest.NewRequest(method, "http://"+s.cfg.Listen+"/api/v1"+path, strings.NewReader(string(b)))
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set(api.CSRFHeader, "1")
-		r.AddCookie(&http.Cookie{Name: api.SessionCookie, Value: owner})
-		w := httptest.NewRecorder()
-		a.Handler().ServeHTTP(w, r)
-		if w.Code >= http.StatusBadRequest {
-			t.Logf("%s %s: %d %s", method, path, w.Code, w.Body)
-		} else if out != nil {
-			if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return w.Code
-	}
 	until("the panel", func() bool { return home.app.Load() != nil })
-	joins := func(s *wholeServer) string {
-		t.Helper()
-		var code machines.NewCode
-		if got := ask(home, http.MethodPost, "/machine-codes", nil, &code); got != http.StatusOK && got != http.StatusCreated {
-			t.Fatal(got)
-		}
-		word := strings.Fields(code.Command)
-		got, err := helper.Join(ctx, helper.Joining{Dir: machineDir(s.cfg), Wishes: wishesDir(s.cfg), Open: s.open(), Facts: s.facts, HTTP: s.client, Phone: devices.Fill(s.phone)}, word[1], word[2])
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got.Machine
-	}
-	inAttic, inShed := joins(attic), joins(shed)
+	inAttic, inShed := w.joins(home, attic), w.joins(home, shed)
 	shedEnds := begin(func(ctx context.Context) { _ = shed.help(ctx) })
-	atticEnds := begin(func(ctx context.Context) {
-		// Until the first move it has the container of a helper.
-		helps, turned := context.WithCancel(ctx)
-		defer turned()
-		all.Go(func() {
-			for helps.Err() == nil && attic.state() == role.Main {
-				time.Sleep(20 * time.Millisecond)
-			}
-			turned()
-		})
-		_ = attic.help(helps)
-		attic.run(ctx)
-	})
+	atticEnds := begin(w.helpsFirst(attic))
 	install := func(name, machine string) {
 		t.Helper()
 		var c serverapps.ServerAppCheck
@@ -464,6 +505,70 @@ func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
 	}
 	if cellar.state() != role.Main || !shed.appRuns("feeds") || !home.apps.Data("notes") {
 		t.Error("the new server or what it has is gone")
+	}
+}
+
+// TestTheOtherServerComesToLifeAfterTheRoleWasTakenBack has Popcan go to the attic, which dies as soon as it began. The
+// owner takes the role back at home, and only then the attic comes on again.
+func TestTheOtherServerComesToLifeAfterTheRoleWasTakenBack(t *testing.T) {
+	t.Parallel()
+	w, home := newWholes(t)
+	defer w.end()
+	attic, shed := w.server(), w.server()
+	w.begin(home.run)
+	w.until("the panel", func() bool { return home.app.Load() != nil })
+	inAttic := w.joins(home, attic)
+	w.joins(home, shed)
+	w.begin(func(ctx context.Context) { _ = shed.help(ctx) })
+	atticEnds := w.begin(w.helpsFirst(attic))
+	w.until("the attic can take Popcan", func() bool {
+		var s machines.MainMoveState
+		w.ask(home, http.MethodGet, "/main-server/move", nil, &s)
+		return slices.ContainsFunc(s.Targets, func(x machines.MainTarget) bool { return x.Machine == inAttic && len(x.Problems) == 0 })
+	})
+	if got := w.ask(home, http.MethodPost, "/main-server/move", map[string]any{"machine": inAttic, "keep": true}, nil); got != http.StatusOK {
+		t.Fatal(got)
+	}
+	w.until("the attic is the main one", func() bool { return attic.app.Load() != nil && home.state() == role.Helps })
+	atticEnds()
+	if err := TakeBack(home.cfg, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	w.until("home is the main one again", func() bool { return home.app.Load() != nil })
+	term := func(s *wholeServer) wire.Term {
+		t.Helper()
+		var kept struct {
+			wire.Term
+			Joined wire.Joined `json:"joined"`
+		}
+		name := map[*wholeServer]string{home: "term.json", attic: "role.json", shed: "main.json"}[s]
+		b, err := os.ReadFile(filepath.Join(machineDir(s.cfg), name))
+		if err := errors.Join(err, json.Unmarshal(b, &kept)); err != nil {
+			t.Fatal(err)
+		}
+		if s == attic {
+			r, err := role.Read(machineDir(s.cfg))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r.Term
+		}
+		if s == shed {
+			return kept.Joined.Term
+		}
+		return kept.Term
+	}
+	w.until("the shed obeys home", func() bool { return term(shed) == term(home) })
+	w.begin(attic.run)
+	w.until("the attic heard of it and stands aside", func() bool {
+		_, tells := handover.TellOther(machineDir(home.cfg), time.Now())
+		return attic.state() == role.Replaced && attic.app.Load() == nil && !tells
+	})
+	if now := term(home); term(attic) != now || term(shed) != now {
+		t.Errorf("home has %+v, the attic %+v and the shed %+v", now, term(attic), term(shed))
+	}
+	if home.state() != role.Main || home.app.Load() == nil {
+		t.Error("home is not the main one any more")
 	}
 }
 

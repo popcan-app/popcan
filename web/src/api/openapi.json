@@ -2996,6 +2996,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -3344,6 +3345,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -3400,6 +3402,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -3605,6 +3608,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -3799,6 +3803,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -3952,6 +3957,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -4175,6 +4181,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -4345,6 +4352,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -4377,6 +4385,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -4480,6 +4489,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -4628,6 +4638,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -15051,7 +15062,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "What it waits for",
+            "description": "What it waits for. silent: the other server says nothing and was not asked to begin; asked: it was, and may be the main one already",
             "type": "string"
           },
           "panel": {
@@ -15084,6 +15095,11 @@
               "follow"
             ],
             "type": "string"
+          },
+          "until": {
+            "description": "With silent: when this server is the main one again by itself, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -15985,7 +16001,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps; shared and connected are about an app on another machine",
+            "description": "line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps, starting that this is still made ready and works in a moment; shared and connected are about an app on another machine",
             "enum": [
               "away",
               "outdated",
@@ -15998,6 +16014,7 @@
               "move",
               "taken",
               "engine",
+              "starting",
               "shared",
               "connected"
             ],
@@ -18987,6 +19004,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -19093,6 +19111,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -19237,6 +19256,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",
@@ -19268,6 +19288,7 @@
               "key",
               "begun",
               "taken",
+              "locked",
               "damaged",
               "gone",
               "engine",

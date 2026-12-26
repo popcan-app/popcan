@@ -63,6 +63,13 @@ func TestAHelperHasNoPortAndNoPanel(t *testing.T) {
 	if strings.Contains(calls, " -p ") || strings.Contains(calls, "doctor") {
 		t.Error(calls)
 	}
+	if at := read(t, h.conf+".address"); !strings.HasSuffix(at, ":8080\n") || !strings.Contains(calls, "-v "+h.conf+".address:/etc/conf.d/popcan.address:ro") {
+		t.Errorf("it does not know where its panel would be: %q", at)
+	}
+	write(t, h.conf, read(t, h.conf)+"LISTEN=:9090\n", 0o644)
+	if _, out, err := h.run(t, "popcan-server", []string{h.conf}); err != nil || !strings.HasSuffix(read(t, h.conf+".address"), ":9090\n") {
+		t.Error(err, out, read(t, h.conf+".address"))
+	}
 	if !strings.Contains(out, "popcan-join") {
 		t.Errorf("it does not say what comes next: %s", out)
 	}

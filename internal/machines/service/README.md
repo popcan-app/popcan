@@ -36,7 +36,7 @@ The machines of one Popcan on the main one (MOD-1): `machines.Service` for the p
 - What is taken gets the placement the machine has, and the counters go above the highest one heard. What is left is stopped there and never deleted by itself.
 - Taking one turns off the one the rows have elsewhere first, also on this server. Every other one is `leave` from then on and turned off, also on a machine that comes later and whatever the backup says. The owner can still take it instead.
 - A machine that never obeyed this server and names a higher term with a proof brings it back to the question. One that did obey means that another server took over: `giveUp` writes `replaced` into the role file, tells the owner and calls `Options.Replaced`, which ends the server.
-- The lost server is told at its old address every 15 seconds for 30 days. Only a sealed answer counts as heard. Once it is `replaced`, `handover.HearNewer` answers for it.
+- The lost server is told at its old address every 15 seconds for 30 days. Only a sealed answer counts as heard. Once it is `replaced`, `handover.HearNewer` answers for it. The server the role was taken back from is told in the same way (`tellOther`), at every address it can have. One that is here as a helper needs no word.
 - `Meet` (`meet.go`) is the other half: a server that gave orders before asks the machines whom they obey, before anything else of it begins, and orders nothing meanwhile. One that knows of no later server ends it, one that proves a later one replaces this server at once, and after the given time it goes on alone. `internal/app/meets.go` runs it.
 - While a machine proves a later main server, `TakeOver` answers `ErrLater` until it is told `again`.
 - `GoWithout` after the take-over keeps the machines that are there and only did not obey yet.
@@ -45,7 +45,7 @@ The machines of one Popcan on the main one (MOD-1): `machines.Service` for the p
 
 ## Apps
 
-`AppMachines`, `Apps`, `DialApp` and `AppsRoom` are what `internal/serverapps` needs of the machines. A machine is told whether it runs apps and which address of its own they must be kept from (`wire.Wants`) when it joined, when the switch of apps changes and after each new connection. A machine an app is on, or its kept data, is removed only as a lost one; the transaction that removes it looks again.
+`AppMachines`, `Apps`, `DialApp` and `AppsRoom` are what `internal/serverapps` needs of the machines. A machine is told whether it runs apps and which address of its own they must be kept from (`wire.Wants`) when it joined, when the switch of apps changes and after each new connection. A machine that was told so and has no engine yet is `Starting` for up to 2 minutes: its facts are asked each second, its problem is `starting` instead of a lack of room, and `AppsReady` waits for it. A machine an app is on, or its kept data, is removed only as a lost one; the transaction that removes it looks again.
 
 ## Clocks
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/handover"
 	"github.com/popcan-app/popcan/internal/machines/role"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
@@ -1263,4 +1264,44 @@ func (s *Service) tellLost(ctx context.Context) {
 			s.o.Tell(ctx, "The lost server came back", "It heard that this server is the main one now, and turned itself off.")
 		}
 	})
+}
+
+// tellOther looks for the server this one took the role back from, which begins as the main one when it comes to life. One
+// that is here as a helper needs no word: nobody orders it to begin any more.
+func (s *Service) tellOther(ctx context.Context) {
+	now := s.o.Now()
+	if s.o.HTTP == nil || now.Sub(s.otherTold) < tellLostEvery || s.asking() || s.newer.Load() {
+		return
+	}
+	s.otherTold = now
+	x, ok := handover.TellOther(s.o.Dir, now)
+	if !ok {
+		return
+	}
+	heard := func() {
+		if err := handover.ToldOther(s.o.Dir); err != nil {
+			s.o.Log.Warn("the other server is told again", "error", err)
+		}
+	}
+	if _, away := s.heard(x.Machine); !away {
+		heard()
+		return
+	}
+	me, own := s.me(), strings.TrimRight(s.addresses(ctx).Panel, "/")
+	n := me.key.SayNewer(me.term, own)
+	for _, to := range x.Panels {
+		if to == own {
+			continue
+		}
+		s.works.Go(func() {
+			ctx, stop := context.WithTimeout(ctx, tellLostWait)
+			defer stop()
+			if err := sayNewer(ctx, s.o.HTTP, me.key, to, n); err != nil {
+				s.o.Log.Debug("the other server was not told", "error", err)
+				return
+			}
+			heard()
+			s.o.Tell(ctx, "The other server came back", "It heard that this server is the main one again, and turned itself off.")
+		})
+	}
 }

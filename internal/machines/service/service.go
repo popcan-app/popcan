@@ -137,6 +137,8 @@ type Service struct {
 	takes, answers, places sync.Mutex
 	// lostTold is when the lost server was looked for last.
 	lostTold time.Time
+	// otherTold is the same for the server this one took the role back from.
+	otherTold time.Time
 	// heir is the machine that may fetch the data of this one.
 	heir atomic.Pointer[string]
 	// next is where that machine will be as the main one, for the others.

@@ -23,6 +23,8 @@ type Facts struct {
 	Networks Networks `json:"networks"`
 	Checks   []Found  `json:"checks"`
 	Apps     AppsRoom `json:"apps"`
+	// Port is the one the panel has when this machine is the main one, 0 when that is not known.
+	Port int `json:"port,omitempty"`
 	// Moves says that the engine of phones here can copy one and start one on trial.
 	Moves bool `json:"moves"`
 	// Held is what lies here for the main machine. It is nil while that is not known. A machine that joins again tells it too.
@@ -47,7 +49,7 @@ type Found struct {
 }
 
 func (f Facts) Check() error {
-	if f.Protocol <= 0 || !word(f.Version, 64) || !word(f.Arch, 16) || !word(f.Binder, 64) || f.CPUs < 0 || f.CPUs > 1<<16 ||
+	if f.Protocol <= 0 || !word(f.Version, 64) || !word(f.Arch, 16) || !word(f.Binder, 64) || f.CPUs < 0 || f.CPUs > 1<<16 || f.Port < 0 || f.Port > 1<<16-1 ||
 		!room(f.Memory, f.MemoryFree) || !room(f.Disk, f.DiskFree) || f.Apps.Memory < 0 || f.Apps.Disk < 0 || !f.Held.ok() || !f.Main.ok() || len(f.Networks.Guard) > maxPrefixes || len(f.Networks.Home) > maxPrefixes || len(f.Checks) > maxChecks {
 		return ErrMessage
 	}

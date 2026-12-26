@@ -131,13 +131,15 @@ func TestTheEstimateIsThereBeforeTheFirstMove(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.start()
-	w.until("the estimate", func() bool {
+	w.until("two servers", func() bool {
 		ok := false
 		w.ask(func(_ *box, m *Mover) {
 			s, err := m.State(w.ctx)
 			ok = err == nil && len(s.Targets) == 2
 			for _, x := range s.Targets {
-				ok = ok && x.Seconds == x.Bytes*8/8_000_000+1
+				if ok && x.Seconds != x.Bytes*8/8_000_000+1 {
+					t.Errorf("the first look says %+v", x)
+				}
 			}
 		})
 		return ok

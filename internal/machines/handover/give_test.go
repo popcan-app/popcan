@@ -104,6 +104,30 @@ func TestTheRoleComesBackOnlyWhenTheOtherServerCannotBegin(t *testing.T) {
 	}
 }
 
+func TestAServerThatWasNeverAskedIsWaitedForOnlyAShortWhile(t *testing.T) {
+	t.Parallel()
+	for asked, over := range map[bool]bool{false: true, true: false} {
+		dir := t.TempDir()
+		key := machinetest.NewKey(t)
+		own, err := newOwn()
+		must(t, err)
+		must(t, put(filepath.Join(dir, "main.key"), []byte(key.Open())))
+		must(t, writePlan(dir, plan{Own: own, Asked: asked, Data: Data{Was: home, To: attic, Address: "10.77.0.2", Term: key.Prove(5, home)}}))
+		must(t, role.Change(dir, role.Role{State: role.Frozen}, false, time.Now()))
+		must(t, role.Change(dir, role.Role{State: role.Given, Term: key.Prove(6, attic), To: attic}, false, time.Now()))
+		ctx, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer stop()
+		o := &Old{Data: dir, Dir: dir, gave: time.Now().Add(-AsksFor), pause: time.Millisecond, open: func(plan) (standing, error) { return &other{}, nil }}
+		_ = o.Give(ctx)
+		r, err := role.Read(dir)
+		must(t, err)
+		w := o.Waits()
+		if r.Orders() != over || w == nil || w.Asked != asked || w.Back.IsZero() != asked || time.Since(w.Heard) < AsksFor {
+			t.Errorf("asked %v: %+v %+v", asked, r, w)
+		}
+	}
+}
+
 func TestADeadlineNeverMakesTwoMainServers(t *testing.T) {
 	t.Parallel()
 	cuts(t, func(t *testing.T, w *world) {
