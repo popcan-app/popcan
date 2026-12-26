@@ -36,6 +36,7 @@
 - Containers and secrets of copies carry the start of the server they belong to; `Run` removes those of an earlier one.
 
 `Health.StartInterval` is not here yet.
+
 ## Records of before
 
 - A helper that joins again begins with the apps of its earlier bond. `Belong` marks them: they are off, their placements bind nobody, and `Prepare` of the same name is `ErrBefore` until they are removed, so that no data is taken over in silence.

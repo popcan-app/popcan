@@ -3,6 +3,7 @@ import { useState } from "react"
 import {
   phoneMove,
   phoneMoveBack,
+  phoneMoveOff,
   phoneMoveStart,
   phoneMoveStop,
   type MachinePhoneBack,
@@ -10,7 +11,6 @@ import {
   type MachinePhoneMoveState,
   type MachinePhoneTarget,
 } from "../../api/api.gen"
-import { crosses, phoneMoveOff } from "../../api/phone-move"
 import { t } from "../../i18n"
 import { attempt } from "../../lib/act"
 import { bytes, shortDate } from "../../lib/format"
@@ -283,7 +283,7 @@ function Choose({ targets, reload }: { targets: readonly MachinePhoneTarget[]; r
         </RadioGroup>
       )}
       {target && <Facts target={target} from={from} />}
-      {target && crosses(target) && <AppsThere key={target.machine} machine={target.machine} />}
+      {target?.crosses && <AppsThere key={target.machine} machine={target.machine} />}
       <div className="flex flex-wrap items-center gap-2">
         {target ? (
           <Act variant="neutral" loading={busy} onClick={move}>

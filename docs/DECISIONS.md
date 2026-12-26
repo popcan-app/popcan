@@ -4749,7 +4749,7 @@ These details were decided by the agent and may be revisited.
 
 ## 412. Moves, copies and new versions share one frame (2026-12-26, amends 381, 389, 404, 405)
 
-These details were decided by the agent and may be revisited. The frame is there and its steps are empty: such a job fails as `not-built` and changes nothing.
+These details were decided by the agent and may be revisited.
 
 - **One table for all ways back**, one row for each job that opened one, for 7 days. Rejected: a table for old sides alone, because an update needs the same row with a copy in place of a machine.
 - **A new number for every move and every way back**, taken when the job is written down and given to nobody else. Otherwise a side that was given up would hold the higher number and win when it comes back.
@@ -4757,6 +4757,7 @@ These details were decided by the agent and may be revisited. The frame is there
 - **The owner alone moves an app or the phone, restores, updates and goes back.** An agent may copy an app, as the owner's answers for agents say, and ask for an update.
 - **A machine says what it holds** in its facts, with the numbers. It is compared, never written down.
 - `wire.Protocol` is 6.
+- **A move takes no app whose data is not that of its plan** after an update that failed, or the other machine would start it. **A restore on the machine an app once moved away from** can keep what lies there first, and takes its way back away.
 
 ## 413. New versions of apps on the server (2026-12-26, amends 381, 382, 393, 406)
 

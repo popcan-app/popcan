@@ -2,12 +2,12 @@ import { useId, useState } from "react"
 import {
   serverAppsUpdate,
   serverAppsVersions,
+  serverAppsVersionsAlone,
   serverAppsVersionsLook,
   type ServerAppDetail,
   type ServerAppPlan,
   type ServerAppVersions,
 } from "../../api/api.gen"
-import { aloneOf, notesOf, serverAppsVersionsAlone } from "../../api/app-versions"
 import { codeOf } from "../../api/problem"
 import { t } from "../../i18n"
 import { navigate } from "../../lib/router"
@@ -103,7 +103,7 @@ function Found({
   const now = useNow(60_000)
   const [busy, setBusy] = useState(false)
   const { versions, plan } = found
-  const alone = aloneOf(found)
+  const { alone } = found
   const looked = Math.max(0, ...versions.map((v) => v.looked))
   const known = versions.length > 0 && versions.every((v) => !v.code)
   const title = detail.title || detail.id
@@ -135,10 +135,10 @@ function Found({
         <Group title={t("serverapps.version.parts")}>
           {versions.map((v) => (
             <Row key={v.service} label={v.service} hint={versionText(v)}>
-              {notesOf(v) && (
+              {v.notes && (
                 <Act asChild>
                   <a
-                    href={notesOf(v)}
+                    href={v.notes}
                     target="_blank"
                     rel="noreferrer"
                     aria-label={t("serverapps.version.notesFor", { name: v.service })}
@@ -152,16 +152,14 @@ function Found({
         </Group>
       )}
       {plan && <Update key={plan.hash} detail={detail} plan={plan} reload={reload} onStale={look} />}
-      {alone !== undefined && (
-        <Group>
-          <Flip
-            label={t("serverapps.version.alone.label")}
-            hint={t("serverapps.version.alone.hint")}
-            checked={alone}
-            onChange={(on) => void tried(() => serverAppsVersionsAlone(detail.id, on).then(onFound))}
-          />
-        </Group>
-      )}
+      <Group>
+        <Flip
+          label={t("serverapps.version.alone.label")}
+          hint={t("serverapps.version.alone.hint")}
+          checked={alone}
+          onChange={(on) => void tried(() => serverAppsVersionsAlone({ app: detail.id }, { alone: on }).then(onFound))}
+        />
+      </Group>
     </>
   )
 }

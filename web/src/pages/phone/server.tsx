@@ -9,7 +9,6 @@ import {
   type MachinePhoneLogins,
   type MachinePhonePlace,
 } from "../../api/api.gen"
-import { othersOf } from "../../api/phone-move"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
@@ -243,7 +242,7 @@ export function ServerPage() {
             <Choose key={data.machine} place={data} reload={place.reload} />
           </>
         )}
-        {data && !phoneMoves(job) && <OtherPhones others={othersOf(move.data)} nameOf={nameOf} reload={reload} />}
+        {data && !phoneMoves(job) && <OtherPhones others={move.data?.others ?? []} nameOf={nameOf} reload={reload} />}
         {logins.data?.machine ? <Logins logins={logins.data} name={name} now={now} reload={logins.reload} /> : null}
       </Page>
     </>

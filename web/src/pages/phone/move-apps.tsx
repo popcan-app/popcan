@@ -1,6 +1,7 @@
 import { LoadError, Skeleton } from "@popcan/ui"
 import { useId, useState } from "react"
-import { phoneMoveApps, phoneMoveFile, type MovedApp } from "../../api/phone-move"
+import { phoneMoveApps, type MachinePhoneApp } from "../../api/api.gen"
+import { phoneMoveFile } from "../../api/phone-move"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
@@ -55,7 +56,7 @@ function SwitchedOff({
 
 /** What becomes of each app on a server with another type of processor. */
 export function AppsThere({ machine }: { machine: string }) {
-  const q = useQuery(`phone-move-apps:${machine}`, () => phoneMoveApps(machine))
+  const q = useQuery(`phone-move-apps:${machine}`, () => phoneMoveApps({ machine }))
   const { nameOf } = usePhoneApps()
   if (!q.data)
     return q.error ? (
@@ -63,7 +64,7 @@ export function AppsThere({ machine }: { machine: string }) {
     ) : (
       <Skeleton className="h-24 w-full rounded-xl" />
     )
-  const of = (fate: MovedApp["fate"]) => q.data?.filter((a) => a.fate === fate) ?? []
+  const of = (fate: MachinePhoneApp["fate"]) => q.data?.filter((a) => a.fate === fate) ?? []
   const off = of("off")
   return (
     <>
