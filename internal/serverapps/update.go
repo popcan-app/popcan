@@ -274,6 +274,9 @@ func downgradePart() part {
 				if err != nil {
 					return err
 				}
+				if err := w.lies(ctx); err != nil {
+					return err
+				}
 				if err := w.data(ctx, w.bring(ctx, w.d.Copy.ID)); err != nil {
 					return err
 				}
@@ -386,6 +389,9 @@ func (w *work) dataBack(ctx context.Context) error {
 		if err := w.old(ctx); err != nil {
 			return err
 		}
+		if err := w.lies(ctx); err != nil {
+			return err
+		}
 		// Tries are counted: a machine that was away for hours has all of them left.
 		for left := patience / retryEvery; ; left-- {
 			err := w.data(ctx, w.bring(ctx, w.d.Copy.Made))
@@ -393,6 +399,10 @@ func (w *work) dataBack(ctx context.Context) error {
 				break
 			}
 			if ctx.Err() != nil || errors.Is(err, errOff) || left <= 0 {
+				if ctx.Err() == nil {
+					// Nothing of it was swapped, so what came is no data of the app.
+					w.dropCopy(ctx)
+				}
 				return err
 			}
 			if err := w.m.wait(ctx, retryEvery); err != nil {
@@ -455,7 +465,9 @@ func (w *work) dropCopy(ctx context.Context) {
 		}
 		return f.DropBeside(ctx, w.app, w.d.Placement, w.id)
 	})
-	if err != nil && !errors.Is(err, errOff) {
+	if err == nil {
+		w.m.clearedOf(w.id)
+	} else if !errors.Is(err, errOff) {
 		w.m.warn(ctx, "folders of a copy are left beside those of a server app", w.app, err)
 	}
 }

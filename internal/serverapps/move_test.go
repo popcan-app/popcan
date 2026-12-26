@@ -251,6 +251,24 @@ func TestTheOldSideGoesAfterAWeekAndOnlyWhenTheNewOneIsWell(t *testing.T) {
 	}
 }
 
+func TestTheOldSideOfAStoppedAppGoesToo(t *testing.T) {
+	t.Parallel()
+	r, far, _ := moving(t)
+	r.ended(order((*serverapps.Manager).Stop)(r).ID)
+	r.ended(moveTo(attic)(r).ID)
+	r.advance(serverapps.KeepsBack - time.Hour)
+	r.m.CleanUp(t.Context())
+	if !r.box.Data(app) {
+		t.Fatal("it went before its time")
+	}
+	r.advance(2 * time.Hour)
+	r.m.CleanUp(t.Context())
+	if r.box.Data(app) || !far.Data(app) || len(r.ways()) != 0 {
+		t.Fatal("it stayed")
+	}
+	r.settled(attic)
+}
+
 func TestAMoveThatFailsLeavesTheAppWhereItWas(t *testing.T) {
 	t.Parallel()
 	for _, x := range []struct {

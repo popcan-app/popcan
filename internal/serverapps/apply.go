@@ -177,6 +177,9 @@ func (m *Manager) write(ctx context.Context, app string, kind JobKind, by By, al
 		if now, err = q.ServerAppGet(ctx, app); err != nil {
 			return err
 		}
+		if last != nil {
+			d.Beside = m.beside(*last)
+		}
 		d.Machine = now.Machine
 		if d.Copy != nil && d.Copy.Again {
 			d.Machine = d.Copy.At

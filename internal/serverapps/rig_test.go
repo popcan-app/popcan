@@ -141,6 +141,20 @@ func (m *machine) Dump(ctx context.Context, app string, placement int64, d spec.
 	return m.Fake.Dump(ctx, app, placement, d)
 }
 
+func (m *machine) Swap(ctx context.Context, app string, placement int64, job string, back bool) error {
+	if err := m.called("swap"); err != nil {
+		return err
+	}
+	return m.Fake.Swap(ctx, app, placement, job, back)
+}
+
+func (m *machine) DropBeside(ctx context.Context, app string, placement int64, job string) error {
+	if err := m.called("drop"); err != nil {
+		return err
+	}
+	return m.Fake.DropBeside(ctx, app, placement, job)
+}
+
 func (m *machine) State(ctx context.Context) ([]run.AppState, error) {
 	all, err := m.Fake.State(ctx)
 	m.mu.Lock()

@@ -14,6 +14,9 @@ import (
 
 // Copier keeps the copies in memory and their data where the runtime of the app keeps its backups. The zero value works.
 type Copier struct {
+	// Trying goes on in a trial after the copy came back.
+	Trying func(ctx context.Context) error
+
 	mu    sync.Mutex
 	kept  map[string][]kept
 	plans map[string]serverapps.ServerAppCopyPlan
@@ -62,6 +65,14 @@ func (c *Copier) Trial(_ context.Context, app string) string {
 		return all[len(all)-1].ID
 	}
 	return ""
+}
+
+func (c *Copier) Try(ctx context.Context, rt run.Runtime, app string, placement int64, job, id string) error {
+	err := c.Bring(ctx, rt, app, placement, job, id, func(devices.Fetched) {})
+	if c.Trying != nil {
+		return c.Trying(ctx)
+	}
+	return err
 }
 
 func (c *Copier) Tried(_ context.Context, _, _ string, err error) error {

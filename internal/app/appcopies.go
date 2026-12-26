@@ -77,6 +77,14 @@ func (a *App) tellAppTrial(ctx context.Context, app string) {
 
 func (c appCopies) Trial(ctx context.Context, app string) string { return c.own.AppTrial(ctx, app) }
 
+func (c appCopies) Try(ctx context.Context, rt run.Runtime, app string, placement int64, job, id string) error {
+	by, err := c.bringer(ctx, rt, app, placement, job, id)
+	if err != nil {
+		return err
+	}
+	return copyFault(ctx, c.own.TryApp(ctx, app, id, by))
+}
+
 func (c appCopies) Tried(ctx context.Context, app, id string, err error) error {
 	if err != nil && backup.TroubleOf(err) == backup.TroubleInterrupted {
 		return nil
@@ -183,15 +191,19 @@ func fetched(said func(devices.Fetched)) func(engine.Progress) {
 }
 
 func (c appCopies) Bring(ctx context.Context, rt run.Runtime, app string, placement int64, job, id string, said func(devices.Fetched)) error {
-	x, err := c.own.App(ctx, app, id)
-	if err != nil {
-		return copyFault(ctx, err)
-	}
-	by, err := visitor(rt, app, placement, job, false, x.Size)
+	by, err := c.bringer(ctx, rt, app, placement, job, id)
 	if err != nil {
 		return err
 	}
 	return copyFault(ctx, c.own.BringApp(ctx, app, id, by, fetched(said)))
+}
+
+func (c appCopies) bringer(ctx context.Context, rt run.Runtime, app string, placement int64, job, id string) (engine.Visitor, error) {
+	x, err := c.own.App(ctx, app, id)
+	if err != nil {
+		return engine.Visitor{}, copyFault(ctx, err)
+	}
+	return visitor(rt, app, placement, job, false, x.Size)
 }
 
 func copyOf(x backup.AppCopy) serverapps.ServerAppCopy {

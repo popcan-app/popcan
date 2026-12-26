@@ -74,7 +74,9 @@ type jobData struct {
 	Move   *moveData   `json:"move,omitempty"`
 	// Bytes and Total are what went over last, for a job that ended.
 	Bytes int64 `json:"bytes,omitempty"`
-	Total int64 `json:"total,omitempty"`
+	// Beside are the jobs of this app that may have left folders beside its own, this one too.
+	Beside []string `json:"beside,omitempty"`
+	Total  int64    `json:"total,omitempty"`
 }
 
 func (d jobData) encode() string {
@@ -137,6 +139,7 @@ func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
 			m.mu.Unlock()
 			m.ring()
 			m.clean()
+			m.try(ctx, w)
 		})
 	}
 }
@@ -189,6 +192,9 @@ func (w *work) seat(ctx context.Context, name string, most int) (func(), error) 
 
 // run answers an error only when the job stays as it is and has to be taken up again.
 func (w *work) run(ctx context.Context) error {
+	if err := w.m.endTrial(ctx, w.app); err != nil {
+		return err
+	}
 	if p, _ := partOf(w.kind); p.single && w.step == StepCheck {
 		free, err := w.seat(ctx, string(w.kind)+" "+w.d.Machine, 1)
 		if err != nil {

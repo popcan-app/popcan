@@ -112,6 +112,8 @@ type Copier interface {
 type Trier interface {
 	// Trial names the copy, or nothing while none is due.
 	Trial(ctx context.Context, app string) string
+	// Try is Bring for the trial. It holds up no other work, and whatever needs the copy more cuts it.
+	Try(ctx context.Context, rt run.Runtime, app string, placement int64, job, id string) error
 	Tried(ctx context.Context, app, id string, err error) error
 }
 
@@ -123,6 +125,8 @@ type copyData struct {
 	Made    string      `json:"made,omitempty"`
 	Trigger CopyTrigger `json:"trigger,omitempty"`
 	Keep    bool        `json:"keep,omitempty"`
+	// Try is the copy to put back once this job is over, only to see whether it works.
+	Try string `json:"try,omitempty"`
 	// Again says that the app is nowhere now and comes to At. With Fresh At has no data of it either.
 	Again bool   `json:"again,omitempty"`
 	Fresh bool   `json:"fresh,omitempty"`

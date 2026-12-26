@@ -203,36 +203,24 @@ func (w *work) copyNow(ctx context.Context) error {
 	return w.save(ctx)
 }
 
-// tryCopy puts a copy back beside the app, its databases into a container of their own without a network, and drops it again.
-func (w *work) tryCopy(ctx context.Context) error {
+// chooseTrial notes the copy that is put back once this job is over.
+func (w *work) chooseTrial(ctx context.Context) error {
 	t, ok := w.m.o.Copier.(Trier)
 	if !ok {
 		return nil
 	}
-	id := t.Trial(ctx, w.app)
-	if id == "" {
+	if w.d.Copy.Try = t.Trial(ctx, w.app); w.d.Copy.Try == "" {
 		return nil
 	}
 	p, err := w.plan(ctx, w.d.Plan)
+	if err == nil {
+		err = w.ready(ctx, p)
+	}
 	if err != nil {
+		w.d.Copy.Try = ""
 		return err
 	}
-	err = w.ready(ctx, p)
-	if err == nil {
-		err = w.call(ctx, func(rt run.Runtime) error {
-			return w.m.o.Copier.Bring(ctx, rt, w.app, w.d.Placement, w.beside(), id, w.moved)
-		})
-	}
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	if left := w.dropBeside(ctx); left != nil {
-		w.m.warn(ctx, "what a trial brought stays beside the app", w.app, left)
-	}
-	if errors.Is(err, errOff) || errors.Is(err, errAway) {
-		return nil
-	}
-	return t.Tried(ctx, w.app, id, err)
+	return w.lies(ctx)
 }
 
 func copyPart() part {
@@ -240,7 +228,7 @@ func copyPart() part {
 		perform: func(ctx context.Context, w *work) error {
 			if w.step == StepSweep {
 				if w.d.Copy.Trigger == CopyPlanned {
-					if err := w.tryCopy(ctx); err != nil {
+					if err := w.chooseTrial(ctx); err != nil {
 						return err
 					}
 				}
@@ -298,6 +286,9 @@ func (w *work) restore(ctx context.Context) error {
 		}
 		return w.ready(ctx, p)
 	case StepBring:
+		if err := w.lies(ctx); err != nil {
+			return err
+		}
 		err := w.call(ctx, func(rt run.Runtime) error {
 			return w.m.o.Copier.Bring(ctx, rt, w.app, w.d.Placement, w.beside(), w.d.Copy.ID, w.moved)
 		})
@@ -347,7 +338,10 @@ func (w *work) restore(ctx context.Context) error {
 func (w *work) dropBeside(ctx context.Context) error {
 	err := w.folders(ctx, func(c run.Copies) error { return c.DropBeside(ctx, w.app, w.d.Placement, w.beside()) })
 	if errors.Is(err, run.ErrNotFound) {
-		return nil
+		err = nil
+	}
+	if err == nil {
+		w.m.clearedOf(w.id)
 	}
 	return err
 }

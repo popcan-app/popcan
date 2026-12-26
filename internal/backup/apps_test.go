@@ -322,3 +322,35 @@ func TestTheAppsComeFromAPlaceThatIsAccepted(t *testing.T) {
 		t.Fatal(n.text, err)
 	}
 }
+
+func TestATrialTakesNoTurnAndIsCut(t *testing.T) {
+	r := withApps(t)
+	ctx := t.Context()
+	one := r.save("notes", "one", AppOrder{})
+	if err := r.s.turn(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.text = ""
+	if err := r.TryApp(ctx, "notes", one.ID, r.by()); err != nil || r.text != "one" {
+		t.Fatalf("it waits for other copies: %q %v", r.text, err)
+	}
+	r.end()
+
+	spots, err := r.q.BackupSpotsOf(ctx, []string{one.ID})
+	if err != nil || len(spots) != 1 {
+		t.Fatal(spots, err)
+	}
+	by := r.by()
+	by.Bring = func(ctx context.Context, _ engine.Visit, _ func(engine.Progress)) error {
+		go func() {
+			if _, leave, err := r.sole(t.Context(), spots[0].AreaID, true); err == nil {
+				leave()
+			}
+		}()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if err := r.TryApp(ctx, "notes", one.ID, by); TroubleOf(err) != TroubleInterrupted {
+		t.Fatal(err)
+	}
+}

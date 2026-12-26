@@ -127,6 +127,10 @@ type Manager struct {
 	looked bool
 	began  time.Time
 	swept  map[string]time.Time
+	// trials are the copies that are put back now to see whether they work, by app.
+	trials map[string]*trial
+	// cleared are the jobs that have nothing beside the folders of their app any more.
+	cleared map[string]bool
 
 	left leftSides
 }
@@ -167,6 +171,7 @@ func New(o Options) *Manager {
 		o: o, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{},
 		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]int64{}, swept: map[string]time.Time{},
+		trials: map[string]*trial{}, cleared: map[string]bool{},
 		left: leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},
 	}
 }

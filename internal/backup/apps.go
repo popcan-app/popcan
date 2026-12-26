@@ -476,6 +476,49 @@ func (p *Popcan) BringApp(ctx context.Context, app, id string, by engine.Visitor
 	})
 }
 
+// TryApp is BringApp for a trial. It takes no turn, so other copies go on meanwhile, and whatever has to change the area
+// cuts it. Cut, or not begun because the area is not free, it is engine.ErrInterrupted.
+func (p *Popcan) TryApp(ctx context.Context, app, id string, by engine.Visitor) error {
+	if _, err := p.App(ctx, app, id); err != nil {
+		return err
+	}
+	v, err := p.visits()
+	if err != nil {
+		return err
+	}
+	_, spot, err := p.sourceOf(ctx, id, "")
+	if err != nil {
+		return err
+	}
+	h := heldBy(ctx)
+	inner, cut := context.WithCancel(ctx)
+	defer cut()
+	stop := context.AfterFunc(p.s.life, cut)
+	defer stop()
+	h.cut = cut
+	inner = context.WithValue(inner, heldKey{}, h)
+	done, err := p.reading(inner, spot.AreaID)
+	if err != nil || !p.isReady() || !p.marked(p.unlocked, spot.AreaID) {
+		if err == nil {
+			done()
+		}
+		return engine.ErrInterrupted
+	}
+	defer done()
+	row, err := p.q.BackupAreaGet(inner, spot.AreaID)
+	if err != nil {
+		return err
+	}
+	a, err := p.peek(inner, &row)
+	if err == nil {
+		err = v.BringBy(inner, a, spot.Snapshot, by, func(engine.Progress) {})
+	}
+	if inner.Err() != nil || errors.Is(err, errLater) {
+		return engine.ErrInterrupted
+	}
+	return err
+}
+
 // keepApp marks what no rule keeps: those before a change by their day, the rest by the plan.
 func (p *Popcan) keepApp(ctx context.Context, thing string) error {
 	plan, err := p.planOf(ctx, thing)

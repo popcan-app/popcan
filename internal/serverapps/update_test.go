@@ -508,6 +508,8 @@ func TestWhatIsNewer(t *testing.T) {
 
 func (m *machine) Bring(ctx context.Context, app string, placement int64, job string, v run.Vault, said func(devices.Fetched)) error {
 	if err := m.called("bring"); err != nil {
+		// A part of it came.
+		_ = m.Fake.Bring(ctx, app, placement, job, v, said)
 		return err
 	}
 	return m.Fake.Bring(ctx, app, placement, job, v, said)
@@ -539,5 +541,54 @@ func TestAMachineThatComesBackLateGetsItsDataBack(t *testing.T) {
 	if j := r.ended(r.update().ID); j.Status != serverapps.JobBack || r.row() != was || r.box.Text(app) != "old" || calls != 3 {
 		t.Fatalf("%+v %+v %q %d", j, r.row(), r.box.Text(app), calls)
 	}
+	r.sound()
+}
+
+func TestWhatAFailedWayBackLeftBesideTheAppIsCleared(t *testing.T) {
+	t.Parallel()
+	bad := errors.New("the disk does not answer")
+	fails := func(what ...string) (*rig, string) {
+		r := started(t)
+		v := r.offered()
+		r.box.ill(v.Plan.Hash, run.ServiceState{State: run.Failing, Exit: 1})
+		for _, w := range what {
+			r.box.fail(w, bad)
+		}
+		if j := r.ended(r.update().ID); j.Status != serverapps.JobFailed && len(what) == 1 && what[0] != "drop" {
+			t.Fatalf("%+v", j)
+		}
+		return r, v.Plan.Hash
+	}
+
+	r, _ := fails("bring")
+	if len(r.box.Beside()) != 0 || r.row().Code != serverapps.CodeCopy {
+		t.Fatalf("a copy that came in part stays: %v %+v", r.box.Beside(), r.row())
+	}
+
+	r, _ = fails("drop")
+	if len(r.box.Beside()) != 1 {
+		t.Fatal(r.box.Beside())
+	}
+	r.box.fail("drop", nil)
+	r.ended(order((*serverapps.Manager).Restart)(r).ID)
+	r.stop()
+	r.server()
+	r.m.CleanUp(t.Context())
+	if len(r.box.Beside()) != 0 {
+		t.Fatalf("after a job and a restart it is still there: %v", r.box.Beside())
+	}
+
+	r, hash := fails("swap")
+	r.advance(time.Hour)
+	r.m.CleanUp(t.Context())
+	if len(r.box.Beside()) != 1 || r.row().Code != serverapps.CodeCopy {
+		t.Fatalf("what a broken app may need is gone: %v %+v", r.box.Beside(), r.row())
+	}
+	r.box.fail("swap", nil)
+	r.box.well(hash)
+	if j := r.ended(r.update().ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	r.until("it is cleared", func() bool { r.m.CleanUp(t.Context()); return len(r.box.Beside()) == 0 })
 	r.sound()
 }

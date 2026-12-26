@@ -322,6 +322,7 @@ func TestAPlannedCopyTriesOneThatIsThere(t *testing.T) {
 		} else {
 			j = r.cut(serverapps.StepSweep, when, begin)
 		}
+		r.until("the trial ended", func() bool { return len(r.copier.Trials()) == 1 && len(r.box.Beside()) == 0 })
 		r.sound()
 		if j.Status != serverapps.JobDone || !slices.Equal(r.copier.Trials(), []error{nil}) || len(r.box.Beside()) != 0 || r.box.Text(app) != "now" || r.copies()[0].Trigger != serverapps.CopyPlanned {
 			t.Errorf("%s: %+v %v %v", when, j, r.copier.Trials(), r.box.Beside())
@@ -347,5 +348,33 @@ func TestADatabaseWithoutADumpStandsStillBesideAKnownOne(t *testing.T) {
 	r.sound()
 	if all := r.copier.Saves(); j.Status != serverapps.JobDone || len(all) != 2 || all[1].Mode != serverapps.CopyCold {
 		t.Fatalf("%+v %+v", j, all)
+	}
+}
+
+func TestATrialHoldsNoJobUpAndTheNextOneCutsIt(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(keeping("1"))
+	r.box.Write(app, "now")
+	begun := make(chan struct{})
+	r.copier.Trying = func(ctx context.Context) error {
+		close(begun)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	r.copier.Due()
+	if j := r.ended(did[serverapps.ServerJob](t)(r.m.CopyByPlan(t.Context(), app)).ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	<-begun
+	if len(r.box.Beside()) != 1 {
+		t.Fatal("nothing was put back")
+	}
+	if j := r.ended(order((*serverapps.Manager).Restart)(r).ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	r.sound()
+	if len(r.box.Beside()) != 0 || len(r.copier.Trials()) != 0 || r.box.Text(app) != "now" {
+		t.Fatalf("%v %v", r.box.Beside(), r.copier.Trials())
 	}
 }
