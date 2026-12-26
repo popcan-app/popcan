@@ -423,7 +423,7 @@ func TestITServerAppsAreConnected(t *testing.T) {
 	get := func(url string) string { return "wget -q -T 3 -O - " + url + " 2>/dev/null" }
 	asks := func(connect bool) run.Slot {
 		script := "n=0; until " + get("http://web.two:8080") + "; do n=$((n+1)); [ $n -lt 15 ] || { echo closed; break; }; sleep 1; done; " +
-			"nslookup web 2>&1; ip -4 addr | grep inet; cat /etc/resolv.conf; nslookup web 2>/dev/null | grep '^Address' | grep -v ':53$' | sort -u | wc -l; " + get("http://db:8080") + " || echo no db; " +
+			"nslookup web 2>/dev/null | grep '^Address' | grep -v ':53$' | sort -u | wc -l; " + get("http://db:8080") + " || echo no db; " +
 			"for i in 1 2 3 4 5; do wget -q -T 5 -O /dev/null http://example.com && echo internet; done; echo end; sleep 1000"
 		return b.shell("one", script, func(p *spec.Plan) {
 			if connect {

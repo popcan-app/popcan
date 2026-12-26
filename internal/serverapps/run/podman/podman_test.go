@@ -160,3 +160,17 @@ func TestAStopThatWasCutOffIsFinished(t *testing.T) {
 		}
 	}
 }
+
+func TestAConnectionBringsNoShortNameAlong(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("a", 60)
+	for service, want := range map[string]string{"db": "db.two", "My_db.1": "my-db-1.two", "_": "app.two", long: long + ".two", long + "a": ""} {
+		if got := hostname("two", service); got != want {
+			t.Errorf("%s: %q, want %q", service, got, want)
+		}
+	}
+	one, other := spec.Connection{From: "web", App: "two", Service: "db"}, spec.Connection{From: "web", App: "two", Service: "web"}
+	if link("one", one) == link("one", other) || link("one", one) == link("three", one) || known(one) != "db.two" {
+		t.Error("two connections share a network")
+	}
+}

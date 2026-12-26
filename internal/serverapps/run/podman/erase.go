@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/engine"
@@ -39,7 +40,7 @@ func (r *Runtime) Sweep(ctx context.Context, keep []spec.Image) error {
 				return run.ErrUnavailable
 			}
 			for _, s := range p.Services {
-				keep = append(keep[:len(keep):len(keep)], s.Image)
+				keep = append(slices.Clip(keep), s.Image)
 			}
 		}
 	}

@@ -303,7 +303,7 @@ func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, s
 		Name: named(s.Plan.App, m, x.Name), Image: i.ID, Entrypoint: words(x, i, s.Secrets), Env: map[string]string{}, SecretEnv: map[string]string{},
 		Labels: map[string]string{labelApp: s.Plan.App, labelMark: m, labelService: x.Name, labelRole: roleService},
 		User:   x.User, Groups: x.Groups, WorkDir: x.WorkingDir, Terminal: x.TTY, Stdin: x.Stdin, ReadOnly: x.ReadOnly, Locked: x.Locked,
-		CapDrop: x.DropCaps, Init: x.Init, Hostname: hostname(x.Name), NetNS: &namespace{Mode: "bridge"},
+		CapDrop: x.DropCaps, Init: x.Init, Hostname: hostname(s.Plan.App, x.Name), NetNS: &namespace{Mode: "bridge"},
 		Networks: map[string]joined{network(s.Plan): {Aliases: append([]string{x.Name}, x.Names...)}},
 		Limits: limits{
 			Memory: memoryLimit{x.Limits.Memory, x.Limits.MemoryAndSwap}, Pids: pidsLimit{x.Limits.Processes},
@@ -353,9 +353,14 @@ func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, s
 	return c
 }
 
-func hostname(service string) string {
+// hostname has the app in it, because the engine makes it a name in every network of the container: with the service alone
+// an app that is connected to another one could take the other's db for its own.
+func hostname(app, service string) string {
 	h := strings.Trim(strings.NewReplacer("_", "-", ".", "-").Replace(strings.ToLower(service)), "-")
-	return or(h, "app")
+	if h = or(h, "app") + "." + app; len(h) > 64 {
+		return ""
+	}
+	return h
 }
 
 func join(dir, name string) string {
