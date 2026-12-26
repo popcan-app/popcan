@@ -75,7 +75,7 @@ export function RemoveServer({ item = "" }: BodyProps) {
         <Group title={t("machines.one.runs.title")}>
           {busy.map((u) =>
             u.kind === "phone" ? (
-              <OpenRow key="phone" label={t("machines.one.runs.phone")} href="/phone" />
+              <OpenRow key="phone" label={t("machines.one.runs.phone")} href="/phone/server" />
             ) : (
               <Row key={u.id} label={<bdi>{usedName(u)}</bdi>} />
             ),
@@ -150,6 +150,7 @@ export function Lost({ item = "" }: BodyProps) {
         {!m.phone && m.apps.length === 0 && <NoRows>{t("machines.lost.was.nothing")}</NoRows>}
       </Group>
       <Quiet>{t("machines.lost.was.not")}</Quiet>
+      <Quiet>{t("machines.lost.later")}</Quiet>
     </>
   )
 }

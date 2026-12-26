@@ -6,6 +6,7 @@ import { hasOpenText, noteText } from "../../lib/kept-text"
 import { endRestart, useRestarting } from "../../lib/restart"
 import { ownBackup } from "../../testing/backups"
 import { click, until } from "../../testing/dom"
+import { main, server } from "../../testing/machines"
 import { control, field, openPage, Refusal, says, there, type } from "../../testing/settings-page"
 import { Log } from "./log"
 import { Storage } from "./storage"
@@ -191,6 +192,22 @@ test("erasing waits for the word, and for the tunnel to end", async () => {
   await click(await there("Erase"))
   await says("lab.example.net")
   expect(control("Erase everything")).toBeUndefined()
+})
+
+test("erasing waits until the other servers are removed", async () => {
+  page = openPage(
+    Storage,
+    {
+      "GET /api/v1/storage": usage,
+      "GET /api/v1/tunnel": { state: "off", tokenUrl: "" },
+      "GET /api/v1/machines": [main(), server()],
+    },
+    { settings: { "machines.enabled": "true" } },
+  )
+  await click(await there("Erase"))
+  await says(t("settings.erase.servers", { names: "Attic", count: 1 }))
+  expect(control("Erase everything")).toBeUndefined()
+  expect(control(t("settings.erase.openServers"))).toBeDefined()
 })
 
 test("a new Android on its way stands at the phone's software", async () => {

@@ -15126,7 +15126,7 @@
             "type": "string"
           },
           "phone": {
-            "description": "The phone is on it, or will be made there",
+            "description": "The phone is on it",
             "type": "boolean"
           },
           "room": {
@@ -15251,7 +15251,7 @@
             "type": "string"
           },
           "phone": {
-            "description": "The phone is on it, or will be made there",
+            "description": "The phone is on it",
             "type": "boolean"
           },
           "problems": {
@@ -19591,7 +19591,8 @@
               "copy",
               "restore",
               "update",
-              "restart"
+              "restart",
+              "remove"
             ],
             "type": "string"
           },
@@ -42329,6 +42330,35 @@
       }
     },
     "/api/v1/device/place": {
+      "delete": {
+        "operationId": "phone-delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinePhonePlace"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete the phone with its apps, its data and the copies on its machine; it stays off, and a new one can be placed anywhere (owner only, recent sign-in)",
+        "tags": [
+          "Servers"
+        ]
+      },
       "get": {
         "operationId": "phone-place",
         "responses": {

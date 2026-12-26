@@ -1,11 +1,14 @@
 import { Button, Field, Input } from "@popcan/ui"
 import { useId, useState } from "react"
-import { backupsOwnStatus, tunnelGet } from "../../api/api.gen"
+import { backupsOwnStatus, machinesList, tunnelGet } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { attempt } from "../../lib/act"
 import { erasePopcan } from "../../lib/erased"
 import { navigate } from "../../lib/router"
+import { useSettings } from "../../lib/settings"
 import { useQuery } from "../../lib/use-query"
+import { listed, machinesOn } from "../machines/model"
+import { SERVERS } from "../machines/paths"
 import { settingsPath } from "./map"
 import { Act, Dlg, DlgActions, Group, Row } from "./quiet"
 import { saidWhen } from "./said"
@@ -32,9 +35,12 @@ function EraseDialog({ now, onClose }: { now: number; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const tunnel = useQuery("tunnel", () => tunnelGet())
   const last = useQuery("backups-own-status", () => backupsOwnStatus()).data?.last
+  const several = machinesOn(useSettings())
+  const list = useQuery(`machines:${several}`, () => (several ? machinesList() : Promise.resolve([])))
   const panel = tunnel.data?.panel
+  const servers = (list.data ?? []).filter((m) => !m.main)
   const title = t("settings.erase.title")
-  if (panel)
+  if (panel || servers.length > 0)
     return (
       <Dlg
         onClose={onClose}
@@ -42,18 +48,20 @@ function EraseDialog({ now, onClose }: { now: number; onClose: () => void }) {
         footer={
           <>
             <Button onClick={onClose}>{t("common.action.cancel")}</Button>
-            <Button variant="neutral" onClick={() => navigate(settingsPath("address"))}>
-              {t("settings.erase.openAddress")}
+            <Button variant="neutral" onClick={() => navigate(panel ? settingsPath("address") : SERVERS)}>
+              {t(panel ? "settings.erase.openAddress" : "settings.erase.openServers")}
             </Button>
           </>
         }
       >
         <p role="status" className="text-sm">
-          {t("settings.erase.tunnel", { panel })}
+          {panel
+            ? t("settings.erase.tunnel", { panel })
+            : t("settings.erase.servers", { names: listed(servers.map((m) => m.name)), count: servers.length })}
         </p>
       </Dlg>
     )
-  const ready = word.trim().toLowerCase() === WORD && !tunnel.loading
+  const ready = word.trim().toLowerCase() === WORD && !tunnel.loading && !list.loading
   return (
     <Dlg
       onClose={onClose}

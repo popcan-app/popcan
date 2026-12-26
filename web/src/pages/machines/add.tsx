@@ -27,7 +27,7 @@ type Kind = "own" | "rented"
 
 const WAIT_MS = 3_000
 const TICK_MS = 5_000
-const HELP = ["notFound", "system", "busy", "code", "stranger", "tunnel", "nothing", "other"] as const
+const HELP = ["notFound", "system", "busy", "phone", "code", "stranger", "tunnel", "nothing", "other"] as const
 const KNOW = ["stash", "only", "off"] as const
 const STICK = ["download", "write", "start", "setup", "out"] as const
 

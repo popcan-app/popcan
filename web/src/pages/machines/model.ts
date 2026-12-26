@@ -167,6 +167,8 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   full: "machines.error.full",
   address: "machines.error.address",
   phone: "machines.error.phone",
+  exits: "machines.error.exits",
+  busy: "machines.error.busy",
   fit: "machines.error.fit",
   state: "machines.error.state",
   outdated: "machines.error.outdated",

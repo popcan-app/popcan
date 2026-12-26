@@ -2070,6 +2070,8 @@ export type MessageKey =
   | "backups.restore.missing"
   | "backups.restore.phone"
   | "backups.restore.phoneText"
+  | "backups.restore.servers"
+  | "backups.restore.serversText"
   | "backups.restore.sound"
   | "backups.restore.stays"
   | "backups.restore.text"
@@ -3531,6 +3533,7 @@ export type MessageKey =
   | "internetp.error.dns"
   | "internetp.error.duplicateKey"
   | "internetp.error.exitUnavailable"
+  | "internetp.error.exitsFull"
   | "internetp.error.generic"
   | "internetp.error.limit"
   | "internetp.error.name"
@@ -3829,6 +3832,8 @@ export type MessageKey =
   | "machines.checks.title"
   | "machines.error.address"
   | "machines.error.away"
+  | "machines.error.busy"
+  | "machines.error.exits"
   | "machines.error.fit"
   | "machines.error.full"
   | "machines.error.main"
@@ -3859,6 +3864,8 @@ export type MessageKey =
   | "machines.help.nothing.text"
   | "machines.help.other.label"
   | "machines.help.other.text"
+  | "machines.help.phone.label"
+  | "machines.help.phone.text"
   | "machines.help.stranger.label"
   | "machines.help.stranger.text"
   | "machines.help.system.label"
@@ -3880,6 +3887,7 @@ export type MessageKey =
   | "machines.lost.cancel"
   | "machines.lost.confirm"
   | "machines.lost.done"
+  | "machines.lost.later"
   | "machines.lost.text"
   | "machines.lost.title"
   | "machines.lost.was.app"
@@ -3971,6 +3979,12 @@ export type MessageKey =
   | "machines.phone.away.version.text"
   | "machines.phone.away.version.title"
   | "machines.phone.away.wait"
+  | "machines.phone.delete.away"
+  | "machines.phone.delete.hint"
+  | "machines.phone.delete.label"
+  | "machines.phone.delete.noBackup"
+  | "machines.phone.delete.text"
+  | "machines.phone.delete.title"
   | "machines.phone.logins.filled"
   | "machines.phone.logins.none"
   | "machines.phone.logins.notFilled"
@@ -6551,6 +6565,8 @@ export type MessageKey =
   | "settings.erase.goes.title"
   | "settings.erase.noBackup"
   | "settings.erase.openAddress"
+  | "settings.erase.openServers"
+  | "settings.erase.servers"
   | "settings.erase.stays.backups"
   | "settings.erase.stays.downloads"
   | "settings.erase.stays.elsewhere"
@@ -10678,6 +10694,7 @@ export interface MessageArgs {
   "machines.phone.away.replaced.text": { name: string | number; when: string | number }
   "machines.phone.away.tasks.label": { count: number }
   "machines.phone.away.version.text": { name: string | number; when: string | number }
+  "machines.phone.delete.title": { name: string | number }
   "machines.phone.logins.filled": { when: string | number }
   "machines.phone.logins.notFilled": { when: string | number }
   "machines.phone.logins.stopped.text": { name: string | number; when: string | number }
@@ -11192,6 +11209,7 @@ export interface MessageArgs {
   "settings.appearance.sidebarWidth.value": { width: string | number }
   "settings.appearance.unit.px": { value: string | number }
   "settings.erase.backup": { when: string | number }
+  "settings.erase.servers": { count: number; names: string | number }
   "settings.erase.tunnel": { panel: string | number }
   "settings.erase.type": { word: string | number }
   "settings.general.changeOf": { name: string | number }

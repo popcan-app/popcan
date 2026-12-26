@@ -4093,7 +4093,7 @@ export type MachineServer = {
   main: boolean
   /** The owner's word for it */
   name: string
-  /** The phone is on it, or will be made there */
+  /** The phone is on it */
   phone: boolean
   room: MachineRoom
   /** When it answered last, in Unix seconds */
@@ -4129,7 +4129,7 @@ export type MachineServerDetail = {
   main: boolean
   /** The owner's word for it */
   name: string
-  /** The phone is on it, or will be made there */
+  /** The phone is on it */
   phone: boolean
   /** What speaks against the phone on this machine */
   problems: MachineProblem[]
@@ -5331,7 +5331,7 @@ export type PhoneSnapshot = {
 }
 
 export type PhoneWork = {
-  kind: "copy" | "restore" | "update" | "restart"
+  kind: "copy" | "restore" | "update" | "restart" | "remove"
   started: string
 }
 
@@ -10251,6 +10251,11 @@ export function peopleSignOut(params: { id: string }, options?: RequestOptions):
 /** Change a person's name and address (owner only) */
 export function peopleUpdate(params: { id: string }, body: PersonInput, options?: RequestOptions): Promise<Person> {
   return request<Person>("PATCH", `/api/v1/people/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Delete the phone with its apps, its data and the copies on its machine; it stays off, and a new one can be placed anywhere (owner only, recent sign-in) */
+export function phoneDelete(options?: RequestOptions): Promise<MachinePhonePlace> {
+  return request<MachinePhonePlace>("DELETE", `/api/v1/device/place`, undefined, undefined, options)
 }
 
 /** The logins a phone on another machine asked for, and whether they are stopped (owner only) */

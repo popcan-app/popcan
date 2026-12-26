@@ -190,3 +190,23 @@ test("with several servers turned off nothing speaks of them", async () => {
   await says(t("internetp.vpn.empty.title"))
   expect(document.body.textContent).not.toContain(t("internetp.servers.title"))
 })
+
+test("a phone elsewhere cannot be moved, and is deleted after a question", async () => {
+  const sent = phone(
+    {
+      "/device/place": place(true, "m_attic"),
+      "/device/logins": { machine: "m_attic", asked: [] },
+      "DELETE /device/place": place(false, "m_attic"),
+    },
+    {},
+  )
+  app = await openPage("/phone/server", Phone)
+  await says(t("machines.phone.place.onText"))
+  await click(named(t("common.action.delete"))!)
+  await says(t("machines.phone.delete.title", { name: "Attic" }))
+  await says(t("machines.phone.delete.noBackup"))
+  expect(sent).toEqual([])
+  await click(named(t("machines.phone.delete.label"))!)
+  await until(() => sent.length === 1, "the deletion")
+  expect(sent[0]).toMatchObject({ path: "/device/place" })
+})

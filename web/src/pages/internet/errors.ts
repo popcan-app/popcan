@@ -10,6 +10,7 @@ const known: Record<string, MessageKey> = {
   "invalid DNS settings": "internetp.error.dns",
   "invalid name": "internetp.error.name",
   "invalid exit": "internetp.error.noExit",
+  "exits-full": "internetp.error.exitsFull",
   "limit reached": "internetp.error.limit",
   "invalid rules": "internetp.error.rules",
   "internal error": "internetp.error.generic",

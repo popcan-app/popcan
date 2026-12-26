@@ -1,6 +1,7 @@
 import { Callout, LoadError, RadioGroup, RadioGroupItem, Skeleton } from "@popcan/ui"
 import { useState } from "react"
 import {
+  phoneDelete,
   phoneLogins,
   phoneLoginsPut,
   phonePlace,
@@ -19,7 +20,7 @@ import { Page } from "../apps/parts"
 import { Headline } from "../machines/bits"
 import { hard, machinesOn, placeName, problemText, said } from "../machines/model"
 import { serverPath } from "../machines/paths"
-import { Act, Group, NoRows, Quiet, Row } from "../settings/quiet"
+import { Act, Ask, Group, NoRows, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { phonePath } from "../phone-view"
 import { PhoneHead } from "./parts"
@@ -148,6 +149,41 @@ function Choose({ place, reload }: { place: MachinePhonePlace; reload: () => voi
   )
 }
 
+function Remove({ name, main, away, reload }: { name: string; main: boolean; away: boolean; reload: () => void }) {
+  const [asked, setAsked] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const remove = () => {
+    setBusy(true)
+    void attempt(async () => {
+      await said(() => phoneDelete())
+      reload()
+    }).then(() => setBusy(false))
+  }
+  return (
+    <Group>
+      <Row
+        label={t("machines.phone.delete.label")}
+        hint={t(away ? "machines.phone.delete.away" : "machines.phone.delete.hint")}
+      >
+        <Act variant="danger-ghost" loading={busy} disabled={away} onClick={() => setAsked(true)}>
+          {t("common.action.delete")}
+        </Act>
+      </Row>
+      <Ask
+        open={asked}
+        onClose={() => setAsked(false)}
+        title={t("machines.phone.delete.title", { name })}
+        description={[...(main ? [] : [t("machines.phone.delete.noBackup")]), t("machines.phone.delete.text")].join(
+          " ",
+        )}
+        confirm={t("machines.phone.delete.label")}
+        tone="danger"
+        onConfirm={remove}
+      />
+    </Group>
+  )
+}
+
 export function ServerPage() {
   const now = useNow(60_000)
   const settings = useSettings()
@@ -156,7 +192,8 @@ export function ServerPage() {
   const logins = usePhoneLogins(on)
   const { data } = place
   const name = data ? (placeName(data) ?? "") : ""
-  const main = data?.places.find((p) => p.machine === data.machine)?.main
+  const at = data?.places.find((p) => p.machine === data.machine)
+  const main = at?.main === true
   return (
     <>
       <PhoneHead title={t("machines.phone.place.title")} />
@@ -170,12 +207,20 @@ export function ServerPage() {
             <Skeleton className="h-40 w-full rounded-xl" />
           )
         ) : data.made ? (
-          <Headline
-            title={t("machines.phone.place.on", { name })}
-            text={t(main ? "machines.phone.place.onHere" : "machines.phone.place.onText")}
-          >
-            <Act onClick={() => navigate(serverPath(data.machine))}>{t("machines.phone.away.look")}</Act>
-          </Headline>
+          <>
+            <Headline
+              title={t("machines.phone.place.on", { name })}
+              text={t(main ? "machines.phone.place.onHere" : "machines.phone.place.onText")}
+            >
+              <Act onClick={() => navigate(serverPath(data.machine))}>{t("machines.phone.away.look")}</Act>
+            </Headline>
+            <Remove
+              name={name}
+              main={main}
+              away={at?.problems.some((p) => p.code === "away") === true}
+              reload={place.reload}
+            />
+          </>
         ) : (
           <Choose key={data.machine} place={data} reload={place.reload} />
         )}

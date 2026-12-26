@@ -3,6 +3,8 @@ import { useState } from "react"
 import { backupsOwnRestore, type BackupPlace, type OwnBackup } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { wholeIn } from "../backups-model"
+import { useSettings } from "../../lib/settings"
+import { machinesOn } from "../machines/model"
 import { ask } from "./ask"
 import { Act, Dlg, momentOf, Pair, pick, Row, Rows } from "./bits"
 import { nameIn } from "./words"
@@ -24,6 +26,7 @@ export function RestoreDialog({
   onContents: () => void
   onClose: () => void
 }) {
+  const servers = machinesOn(useSettings())
   const [busy, setBusy] = useState(false)
   const [from, setFrom] = useState(NEAREST)
   const missing = of.contents.filter((c) => c.missing).length
@@ -76,6 +79,9 @@ export function RestoreDialog({
             items={[
               [t("backups.restore.phone"), t("backups.restore.phoneText")],
               [t("backups.restore.backups"), t("backups.restore.backupsText")],
+              ...(servers
+                ? [[t("backups.restore.servers"), t("backups.restore.serversText")] as [string, string]]
+                : []),
             ]}
           />
         </section>
