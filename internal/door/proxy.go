@@ -132,6 +132,7 @@ func (d *Door) back(res *http.Response) error {
 	}
 	h.Del("Clear-Site-Data")
 	h.Del("Alt-Svc")
+	keepPrivate(h)
 	set := h.Values("Set-Cookie")
 	h.Del("Set-Cookie")
 	for _, line := range set {
@@ -141,6 +142,23 @@ func (d *Door) back(res *http.Response) error {
 		}
 	}
 	return nil
+}
+
+// keepPrivate lets the visitor's browser alone keep an answer. Cloudflare and others would hand a picture or a script they
+// kept to anybody who knows its address, without asking the door.
+func keepPrivate(h http.Header) {
+	rules := []string{"private"}
+	for rule := range strings.SplitSeq(strings.Join(h.Values("Cache-Control"), ","), ",") {
+		rule = strings.TrimSpace(rule)
+		name, _, _ := strings.Cut(strings.ToLower(rule), "=")
+		if name = strings.TrimSpace(name); name != "" && name != "private" && name != "public" && name != "s-maxage" {
+			rules = append(rules, rule)
+		}
+	}
+	h.Set("Cache-Control", strings.Join(rules, ", "))
+	h.Del("Surrogate-Control")
+	h.Set("CDN-Cache-Control", "no-store")
+	h.Set("Cloudflare-CDN-Cache-Control", "no-store")
 }
 
 // browserOf is one browser in one app, or nothing when nobody signed in.

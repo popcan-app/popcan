@@ -25,6 +25,8 @@ The way from a browser to the page of a server app: the port 8082, which knows n
 
 `Serve` gives heads 30 seconds and 64 KiB, and ends a connection after 5 minutes in which nothing went either way. The port takes 1024 connections.
 
+Every answer of an app is for the browser alone (`Cache-Control: private`, `CDN-Cache-Control: no-store`): a proxy or Cloudflare that kept one would give it to people the door never saw.
+
 `Stored.Labels` are the names all apps should have, for the tunnel, which makes them. `Leads` keeps an app without an address until its name is there.
 
 `doortest` has fakes of all four seams.

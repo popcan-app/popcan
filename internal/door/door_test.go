@@ -561,6 +561,29 @@ func TestWhatTheBrowserGets(t *testing.T) {
 	}
 }
 
+func TestNobodyOnTheWayKeepsAnAnswer(t *testing.T) {
+	t.Parallel()
+	h := build(t)
+	cookie := h.in(door.Visitor{Session: h.owner}, "notes")
+	for from, want := range map[string]string{
+		"": "private", "public, max-age=60, s-maxage=600": "private, max-age=60", "no-store": "private, no-store", "Private, immutable": "private, immutable",
+	} {
+		h.mu.Lock()
+		h.app = func(w http.ResponseWriter, _ *http.Request) {
+			if from != "" {
+				w.Header().Set("Cache-Control", from)
+			}
+			w.Header().Set("CDN-Cache-Control", "max-age=600")
+			w.Header().Set("Content-Type", "image/jpeg")
+		}
+		h.mu.Unlock()
+		a := h.ask(http.MethodGet, notes, "/photo.jpg", cookie)
+		if a.StatusCode != http.StatusOK || a.Header.Get("Cache-Control") != want || a.Header.Get("CDN-Cache-Control") != "no-store" || a.Header.Get("Cloudflare-CDN-Cache-Control") != "no-store" {
+			t.Errorf("%q: %d %v", from, a.StatusCode, a.Header)
+		}
+	}
+}
+
 func TestPagesOfAnAppThatIsClosed(t *testing.T) {
 	t.Parallel()
 	h := build(t)
