@@ -70,6 +70,8 @@ type Job struct {
 	Put  *Text  `json:"put,omitempty"`
 	Fill string `json:"fill,omitempty"`
 	Get  string `json:"get,omitempty"`
+	// Plain are files that have to be there and to be no links.
+	Plain []string `json:"plain,omitempty"`
 	// Lite copies the SQLite databases of folders, Place puts such copies where they came from.
 	Lite  *Lite   `json:"lite,omitempty"`
 	Place *Placed `json:"place,omitempty"`
@@ -88,6 +90,8 @@ type Lite struct {
 	App     string   `json:"app"`
 	Folders []string `json:"folders"`
 	Into    string   `json:"into"`
+	// Skip are folders below those that are not looked through.
+	Skip []string `json:"skip,omitempty"`
 }
 
 // LiteFile is a database by its path in the app's folder and the number of its copy.
@@ -155,6 +159,11 @@ func Decode(s string) (Job, error) {
 		return Job{}, ErrJob
 	}
 	return j, nil
+}
+
+// Within says that a folder is one of others or lies below one.
+func Within(name string, others []string) bool {
+	return slices.ContainsFunc(others, func(o string) bool { return o == "." || name == o || strings.HasPrefix(name, o+"/") })
 }
 
 // Chunk frames a part of what Fill reads. An empty one is the end: without it the file is not whole.

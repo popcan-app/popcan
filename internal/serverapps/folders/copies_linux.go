@@ -70,6 +70,11 @@ func (t tree) copies(j Job, r *Result) error {
 		}
 		r.Text = string(b)
 	}
+	for _, name := range j.Plain {
+		if err := t.plain(name); err != nil {
+			return err
+		}
+	}
 	if j.Lite != nil {
 		var err error
 		if r.Lite, err = t.lite(*j.Lite); err != nil {
@@ -152,6 +157,27 @@ func (t tree) write(name string, from io.Reader) error {
 	return err
 }
 
+func (t tree) plain(name string) error {
+	fd, base, err := t.at(name)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	n, err := below(fd, base, unix.O_PATH)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(n) }()
+	var st unix.Stat_t
+	if err := unix.Fstat(n, &st); err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG {
+		return ErrLink
+	}
+	return nil
+}
+
 func (t tree) read(name string) ([]byte, error) {
 	fd, base, err := t.at(name)
 	if errors.Is(err, unix.ENOENT) {
@@ -208,7 +234,7 @@ func (t tree) lite(l Lite) ([]LiteFile, error) {
 		}
 		for _, n := range names {
 			at := path.Join(folder, n)
-			if seen[at] {
+			if seen[at] || Within(at, l.Skip) {
 				continue
 			}
 			if seen[at] = true; len(out) == maxLite {
@@ -300,7 +326,8 @@ func liteCopy(from, to string) error {
 	})
 }
 
-// place gives each copy the owner and the rights of the file it takes the place of.
+// place gives each copy the owner and the rights of the file it takes the place of. The app may have moved that file away
+// before the rest was read: then the copy is its folder's.
 func (t tree) place(p Placed) error {
 	from, _, err := walk(t.apps, p.From, 0)
 	if err != nil {
@@ -311,13 +338,24 @@ func (t tree) place(p Placed) error {
 		if x, err := parts(f.Copy); err != nil || len(x) != 1 {
 			return ErrJob
 		}
+		if _, err := parts(f.Path); err != nil {
+			return err
+		}
 		fd, base, err := t.at(path.Join(p.App, f.Path))
+		if errors.Is(err, unix.ENOENT) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
 		defer func() { _ = unix.Close(fd) }()
 		var st unix.Stat_t
-		if err := unix.Fstatat(fd, base, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		err = unix.Fstatat(fd, base, &st, unix.AT_SYMLINK_NOFOLLOW)
+		if errors.Is(err, unix.ENOENT) {
+			err = unix.Fstat(fd, &st)
+			st.Mode = 0o600
+		}
+		if err != nil {
 			return err
 		}
 		n, err := below(from, f.Copy, unix.O_RDWR)
@@ -366,6 +404,9 @@ func (t tree) mark(s Swap) error {
 		return errors.Join(err, ErrNone)
 	}
 	for _, name := range s.Left {
+		if p, err := parts(name); err != nil || len(p) == 0 {
+			return ErrJob
+		}
 		n, err := t.number(path.Join(s.fresh(), name))
 		if err != nil {
 			return err

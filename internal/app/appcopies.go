@@ -78,13 +78,16 @@ func (a *App) tellAppTrial(ctx context.Context, app string) {
 func (c appCopies) Trial(ctx context.Context, app string) string { return c.own.AppTrial(ctx, app) }
 
 func (c appCopies) Tried(ctx context.Context, app, id string, err error) error {
+	if err != nil && backup.TroubleOf(err) == backup.TroubleInterrupted {
+		return nil
+	}
 	if err != nil && !errors.Is(err, run.ErrDisk) {
 		c.tell(ctx, app)
 	}
 	return c.own.AppTried(ctx, app, id, err)
 }
 
-func visitor(rt run.Runtime, app string, placement int64, job string) (engine.Visitor, error) {
+func visitor(rt run.Runtime, app string, placement int64, job string, dumped bool, size int64) (engine.Visitor, error) {
 	c, err := run.CopiesOf(rt)
 	if err != nil {
 		return engine.Visitor{}, err
@@ -94,7 +97,7 @@ func visitor(rt run.Runtime, app string, placement int64, job string) (engine.Vi
 		at, far = x.Address(), true
 	}
 	open := func(v engine.Visit) run.Vault {
-		return run.Vault{Run: v.Run, Password: v.Password.Open(), Hint: v.Hint, Tags: v.Tags, At: v.At, Snapshot: v.Snapshot}
+		return run.Vault{Run: v.Run, Password: v.Password.Open(), Hint: v.Hint, Tags: v.Tags, At: v.At, Snapshot: v.Snapshot, Dumped: dumped, Size: max(size, 0)}
 	}
 	heard := func(said func(engine.Progress)) func(devices.Fetched) {
 		return func(f devices.Fetched) {
@@ -153,7 +156,7 @@ func copyFault(ctx context.Context, err error) error {
 }
 
 func (c appCopies) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOrder, said func(devices.Fetched)) (serverapps.ServerAppCopy, error) {
-	by, err := visitor(rt, o.App, o.Placement, "")
+	by, err := visitor(rt, o.App, o.Placement, "", o.Mode == serverapps.CopyLive, 0)
 	if err != nil {
 		return serverapps.ServerAppCopy{}, err
 	}
@@ -180,7 +183,11 @@ func fetched(said func(devices.Fetched)) func(engine.Progress) {
 }
 
 func (c appCopies) Bring(ctx context.Context, rt run.Runtime, app string, placement int64, job, id string, said func(devices.Fetched)) error {
-	by, err := visitor(rt, app, placement, job)
+	x, err := c.own.App(ctx, app, id)
+	if err != nil {
+		return copyFault(ctx, err)
+	}
+	by, err := visitor(rt, app, placement, job, false, x.Size)
 	if err != nil {
 		return err
 	}
@@ -264,8 +271,10 @@ func (a *App) bringAppsOnce(ctx context.Context, m *serverapps.Manager, tried ma
 		case waits && row.Code != serverapps.CodeGone && serverapps.State(row.State) != serverapps.Stopped:
 			continue
 		case waits:
-			if _, err := m.BringBack(ctx, app, id); err != nil {
-				tried[app] = time.Now()
+			if _, err := m.BringBack(ctx, app, id); err != nil && !errors.Is(err, serverapps.ErrThere) {
+				if !errors.Is(err, run.ErrUnavailable) {
+					tried[app] = time.Now()
+				}
 				a.Log.Warn("a server app of the other server is not brought back yet", "app", app, "err", err)
 				continue
 			}

@@ -119,6 +119,8 @@ type Runtime struct {
 // app is what is known while the server runs.
 type app struct {
 	turn chan struct{}
+	// copying is held by whoever works on the dumps of the app or on what lies beside it.
+	copying chan struct{}
 	// cancel ends the work that has the turn.
 	cancel   context.CancelFunc
 	services map[string]*service
@@ -254,7 +256,7 @@ func (r *Runtime) live(name string) *app {
 	defer r.mu.Unlock()
 	a := r.apps[name]
 	if a == nil {
-		a = &app{turn: make(chan struct{}, 1), services: map[string]*service{}}
+		a = &app{turn: make(chan struct{}, 1), copying: make(chan struct{}, 1), services: map[string]*service{}}
 		r.apps[name] = a
 	}
 	return a

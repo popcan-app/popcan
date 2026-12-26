@@ -132,7 +132,6 @@ func (r *Run) left() left {
 	return left{r.snapshot, r.added, r.full}
 }
 
-// Serve answers on l until it is closed.
 // Expects says whether a machine has a run now.
 func (d *Door) Expects(machine netip.Addr) bool {
 	d.mu.Lock()
@@ -145,6 +144,7 @@ func (d *Door) Expects(machine netip.Addr) bool {
 	return false
 }
 
+// Serve answers on l until it is closed.
 func (d *Door) Serve(l net.Listener) error {
 	s := &http.Server{
 		Handler: d, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 8 << 10,

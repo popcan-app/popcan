@@ -40,7 +40,7 @@ func TestWhatAMachineSaysAboutACopy(t *testing.T) {
 		"damaged":   {engine.ErrDamaged, serverapps.ErrCopy, backup.TroubleDamaged},
 	} {
 		c := &illCopies{Fake: runtest.NewFake(time.Now), err: x.err}
-		by, err := visitor(c, "notes", 1, "")
+		by, err := visitor(c, "notes", 1, "", false, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +56,7 @@ func TestWhatAMachineSaysAboutACopy(t *testing.T) {
 		}
 	}
 	c := &illCopies{Fake: runtest.NewFake(time.Now), saved: run.Saved{Snapshot: "s", Unread: 1}}
-	by, _ := visitor(c, "notes", 1, "")
+	by, _ := visitor(c, "notes", 1, "", false, 0)
 	if s, err := by.Save(t.Context(), engine.Visit{}, nil); !errors.Is(err, engine.ErrPartly) || s.ID != "s" || s.Unread != 1 {
 		t.Error(s, err)
 	}
@@ -70,5 +70,13 @@ func TestAnUpdateTakesNoCopyWithAGap(t *testing.T) {
 	}
 	if c, err := whole(serverapps.CopyOrder{Trigger: serverapps.CopyPlanned}, x); err != nil || c.ID != "bk_1" {
 		t.Error(c, err)
+	}
+}
+
+func TestATrialThatWasCutSaysNothing(t *testing.T) {
+	t.Parallel()
+	c := appCopies{tell: func(context.Context, string) { t.Error("the owner is told that a copy is bad") }}
+	if err := c.Tried(t.Context(), "notes", "bk_x", copyFault(t.Context(), errors.Join(engine.ErrElsewhere, engine.ErrInterrupted))); err != nil {
+		t.Error(err)
 	}
 }

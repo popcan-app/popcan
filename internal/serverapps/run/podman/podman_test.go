@@ -328,3 +328,42 @@ func TestAfterARestartAppsComeUpAFewAtATime(t *testing.T) {
 	r.live("first").later = now.Add(pause)
 	next("second", "third", "fourth")
 }
+
+func TestWhatACopyLeavesOut(t *testing.T) {
+	t.Parallel()
+	plan := func(names ...string) spec.Plan {
+		p := spec.Plan{}
+		for _, n := range names {
+			name, skip := strings.CutPrefix(n, "-")
+			p.Folders = append(p.Folders, spec.Folder{Kind: spec.Own, Name: name})
+			if skip {
+				p.Copies.Folders = append(p.Copies.Folders, spec.FolderCopy{Folder: name, Take: "skip"})
+			}
+		}
+		return p
+	}
+	for _, x := range []struct {
+		p    spec.Plan
+		want []string
+	}{
+		{plan("data", "-media"), []string{"media"}},
+		{plan("-data/thumbs", "-data", "-database"), []string{"data", "database"}},
+		{plan("-data", "data/db"), nil},
+		{plan("-."), nil},
+	} {
+		if got := leftOut(x.p); !slices.Equal(got, x.want) {
+			t.Errorf("%v, want %v", got, x.want)
+		}
+	}
+	mounts := func(name string, ro bool) []spec.Mount {
+		return []spec.Mount{{Kind: spec.FromOwn, Name: name, ReadOnly: ro}}
+	}
+	p := plan("db", "files")
+	p.Services = []spec.Service{{Name: "db", Mounts: mounts("db", false)}, {Name: "web", Mounts: mounts("db", true)}}
+	if shares(p, "db", "db") {
+		t.Error("a reader keeps nothing there")
+	}
+	if p.Services[1].Mounts = mounts("db", false); !shares(p, "db", "db") || !shares(plan("db", "db/files"), "db", "db") {
+		t.Error("files beside a database would be lost")
+	}
+}

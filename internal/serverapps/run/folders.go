@@ -38,6 +38,10 @@ type Vault struct {
 	At       time.Time
 	// Snapshot is the one Bring reads.
 	Snapshot string
+	// Dumped refuses to save an app that has folders but no dump, because the machine lost it meanwhile.
+	Dumped bool
+	// Size is how much Bring needs.
+	Size int64
 }
 
 func (Vault) String() string   { return "[secret]" }

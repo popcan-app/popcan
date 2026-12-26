@@ -125,6 +125,9 @@ type Backup struct {
 	At   time.Time `json:"at"`
 	// Snapshot is the one PhoneBring reads.
 	Snapshot string `json:"snapshot"`
+	// Dumped and Size are for apps: the databases were written out before, and how much AppBring needs.
+	Dumped bool  `json:"dumped"`
+	Size   int64 `json:"size"`
 }
 
 // Saved is what PhoneSave answers. The main machine looks for itself whether it is there.
@@ -139,7 +142,7 @@ func (b *Backup) check(n need) bool {
 	if b == nil {
 		return n&(needSave|needBring) == 0
 	}
-	ok := ids.Valid(b.Run, RunID) && len(b.Password) >= 32 && word(b.Password, 128) && hashed(b.Hint) && len(b.Tags) <= 16
+	ok := ids.Valid(b.Run, RunID) && len(b.Password) >= 32 && word(b.Password, 128) && hashed(b.Hint) && len(b.Tags) <= 16 && b.Size >= 0
 	for _, t := range b.Tags {
 		ok = ok && word(t, 512)
 	}

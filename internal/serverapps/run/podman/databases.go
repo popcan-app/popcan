@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/serverapps/folders"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
@@ -112,6 +113,9 @@ func (r *Runtime) load(ctx context.Context, p spec.Plan, x record, to string, d 
 	k, known := kinds[d.Kind]
 	if !ok || !known || k.folder(v) != d.Folder {
 		return run.ErrDatabase
+	}
+	if _, err := r.work(ctx, folders.Job{Plain: []string{to + "/copy/" + d.Service + ".dump"}}, nil, nil); err != nil {
+		return err
 	}
 	image, err := r.image(ctx, v.Image)
 	if err != nil {

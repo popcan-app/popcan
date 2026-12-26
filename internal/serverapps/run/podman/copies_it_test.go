@@ -216,6 +216,12 @@ func TestITServerAppsPutSQLiteBack(t *testing.T) {
 	if err := b.Dump(ctx, "one", 1, d); !errors.Is(err, errors.ErrUnsupported) {
 		t.Errorf("no database: %v", err)
 	}
+	lost, over := v.open(t, true, "")
+	lost.Dumped = true
+	if _, err := b.Save(ctx, "one", 1, lost, nil); !errors.Is(err, run.ErrState) {
+		t.Errorf("an app that runs was saved without the dumps it should have: %v", err)
+	}
+	over()
 	b.ran(t, "one", "web", "touch /data/app.db && chown 1000:1000 /data/app.db && chmod 640 /data/app.db && ln -s /etc/passwd /data/link.db")
 	at := filepath.Join(b.c.Folders, "data/one/data/app.db")
 	db, err := sql.Open("sqlite", at)
@@ -262,6 +268,11 @@ func TestITServerAppsPutSQLiteBack(t *testing.T) {
 	}
 	cold := v.save(t, "one")
 	x, end := v.open(t, false, cold)
+	x.Size = 1 << 60
+	if err := b.Bring(ctx, "one", 1, "j2", x, nil); !errors.Is(err, run.ErrDisk) {
+		t.Errorf("a copy larger than the disk: %v", err)
+	}
+	x.Size = 0
 	defer end()
 	cut, stop := context.WithCancel(ctx)
 	stop()

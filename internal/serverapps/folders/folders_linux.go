@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
@@ -77,6 +78,9 @@ func (t tree) do(j Job, r *Result) error {
 				return err
 			}
 			err = root.RemoveAll(j.Remove)
+			if err == nil && base == t.apps {
+				err = besides(root, j.Remove)
+			}
 			_ = root.Close()
 			if err != nil {
 				return err
@@ -103,6 +107,22 @@ func (t tree) do(j Job, r *Result) error {
 		}
 	}
 	return nil
+}
+
+// besides removes what copies left beside the folder of an app.
+func besides(root *os.Root, app string) error {
+	d, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	names, err := d.Readdirnames(-1)
+	_ = d.Close()
+	for _, n := range names {
+		if strings.HasPrefix(n, app+".") {
+			err = errors.Join(err, root.RemoveAll(n))
+		}
+	}
+	return err
 }
 
 func empty(base string) error {

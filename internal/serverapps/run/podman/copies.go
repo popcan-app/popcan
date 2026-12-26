@@ -132,12 +132,68 @@ func (r *Runtime) serving(ctx context.Context, x record, app, service string) (s
 	return p, v, name, nil
 }
 
+// alone waits for a run on the same app that was cut and is not over yet.
+func (r *Runtime) alone(ctx context.Context, app string) (func(), error) {
+	a := r.live(app)
+	select {
+	case a.copying <- struct{}{}:
+		return func() { <-a.copying }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// leftOut are the folders the plan keeps out of the copies. One that holds a folder which belongs into them is not left out.
+func leftOut(p spec.Plan) []string {
+	var out, in []string
+	for _, f := range p.Folders {
+		if f.Kind != spec.Own {
+			continue
+		}
+		i := slices.IndexFunc(p.Copies.Folders, func(c spec.FolderCopy) bool { return c.Folder == f.Name })
+		if i >= 0 && p.Copies.Folders[i].Take != "include" && f.Name != "." {
+			out = append(out, f.Name)
+		} else {
+			in = append(in, f.Name)
+		}
+	}
+	return tops(slices.DeleteFunc(out, func(name string) bool {
+		return slices.ContainsFunc(in, func(f string) bool { return folders.Within(f, []string{name}) })
+	}))
+}
+
+// shares says that something else keeps its files in the folder of a database too, which its dump does not have.
+func shares(p spec.Plan, service, folder string) bool {
+	return slices.ContainsFunc(p.Folders, func(f spec.Folder) bool {
+		return f.Kind == spec.Own && f.Name != folder && folders.Within(f.Name, []string{folder})
+	}) || slices.ContainsFunc(p.Services, func(s spec.Service) bool {
+		return s.Name != service && slices.ContainsFunc(s.Mounts, func(m spec.Mount) bool { return m.Kind == spec.FromOwn && !m.ReadOnly && m.Name == folder })
+	})
+}
+
+// tops drops the folders that lie below another one.
+func tops(names []string) []string {
+	slices.Sort(names)
+	var out []string
+	for _, n := range names {
+		if !folders.Within(n, out) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 func (r *Runtime) Dump(ctx context.Context, app string, placement int64, d spec.Database) error {
+	done, err := r.alone(ctx, app)
+	if err != nil {
+		return err
+	}
+	defer done()
 	x, err := r.find(app, placement)
 	if err != nil {
 		return err
 	}
-	_, v, name, err := r.serving(ctx, x, app, d.Service)
+	p, v, name, err := r.serving(ctx, x, app, d.Service)
 	if err != nil {
 		return err
 	}
@@ -147,15 +203,19 @@ func (r *Runtime) Dump(ctx context.Context, app string, placement int64, d spec.
 	if err := r.fresh(ctx, app); err != nil {
 		return err
 	}
+	r.noted(app, func(n *note) {
+		n.Databases = slices.DeleteFunc(n.Databases, func(x saved) bool { return x.Service == d.Service })
+		n.Lite = slices.DeleteFunc(n.Lite, func(f folders.LiteFile) bool { return strings.HasPrefix(f.Copy, d.Service+".sqlite/") })
+	})
 	if d.Kind == "sqlite" {
-		return r.dumpLite(ctx, app, v)
+		return r.dumpLite(ctx, app, v, leftOut(p))
 	}
 	k, ok := kinds[d.Kind]
 	if !ok {
 		return errors.ErrUnsupported
 	}
 	folder := k.folder(v)
-	if folder == "" {
+	if folder == "" || shares(p, d.Service, folder) {
 		return errors.ErrUnsupported
 	}
 	out, in := io.Pipe()
@@ -174,12 +234,12 @@ func (r *Runtime) Dump(ctx context.Context, app string, placement int64, d spec.
 		return err
 	}
 	r.noted(app, func(n *note) {
-		n.Databases = append(slices.DeleteFunc(n.Databases, func(x saved) bool { return x.Service == d.Service }), saved{d.Service, d.Kind, folder})
+		n.Databases = append(n.Databases, saved{d.Service, d.Kind, folder})
 	})
 	return nil
 }
 
-func (r *Runtime) dumpLite(ctx context.Context, app string, v spec.Service) error {
+func (r *Runtime) dumpLite(ctx context.Context, app string, v spec.Service, skip []string) error {
 	var in []string
 	for _, m := range v.Mounts {
 		if m.Kind == spec.FromOwn && !m.ReadOnly {
@@ -190,7 +250,7 @@ func (r *Runtime) dumpLite(ctx context.Context, app string, v spec.Service) erro
 		return errors.ErrUnsupported
 	}
 	into := dumps(app) + "/" + v.Name + ".sqlite"
-	got, err := r.work(ctx, folders.Job{Lite: &folders.Lite{App: app, Folders: in, Into: into}}, []mount{
+	got, err := r.work(ctx, folders.Job{Lite: &folders.Lite{App: app, Folders: in, Into: into, Skip: skip}}, []mount{
 		bind(r.c.Folders+"/data/"+app, folders.Apps+"/"+app, false), bind(r.c.Folders+"/data/"+dumps(app), folders.Apps+"/"+dumps(app), false),
 	}, nil)
 	if err != nil {
@@ -203,7 +263,7 @@ func (r *Runtime) dumpLite(ctx context.Context, app string, v spec.Service) erro
 		got.Lite[i].Copy = v.Name + ".sqlite/" + got.Lite[i].Copy
 	}
 	r.noted(app, func(n *note) {
-		n.Lite = append(slices.DeleteFunc(n.Lite, func(f folders.LiteFile) bool { return strings.HasPrefix(f.Copy, v.Name+".sqlite/") }), got.Lite...)
+		n.Lite = append(n.Lite, got.Lite...)
 	})
 	return nil
 }
@@ -260,6 +320,11 @@ func far(said func(devices.Fetched)) func(backup.Progress) {
 
 // Save puts an empty folder over each one that does not belong into the copy.
 func (r *Runtime) Save(ctx context.Context, app string, placement int64, v run.Vault, said func(devices.Fetched)) (run.Saved, error) {
+	done, err := r.alone(ctx, app)
+	if err != nil {
+		return run.Saved{}, err
+	}
+	defer done()
 	x, err := r.find(app, placement)
 	if err != nil {
 		return run.Saved{}, err
@@ -284,17 +349,12 @@ func (r *Runtime) Save(ctx context.Context, app string, placement int64, v run.V
 	r.mu.Lock()
 	n := r.dumps[app]
 	r.mu.Unlock()
-	top := bind(r.c.Folders+"/data/"+app, "/app", true)
-	own := false
-	for _, f := range p.Folders {
-		if f.Kind != spec.Own {
-			continue
-		}
-		own = true
-		if i := slices.IndexFunc(p.Copies.Folders, func(c spec.FolderCopy) bool { return c.Folder == f.Name }); i >= 0 && p.Copies.Folders[i].Take != "include" {
-			n.Left = append(n.Left, f.Name)
-		}
+	n.Left = leftOut(p)
+	own := slices.ContainsFunc(p.Folders, func(f spec.Folder) bool { return f.Kind == spec.Own })
+	if v.Dumped && own && len(n.Databases)+len(n.Lite) == 0 {
+		return run.Saved{}, run.ErrState
 	}
+	top := bind(r.c.Folders+"/data/"+app, "/app", true)
 	mounts := []mount{bind(r.c.Folders+"/data/"+dumps(app), "/copy", true)}
 	if own {
 		mounts = append(mounts, top)
@@ -303,8 +363,7 @@ func (r *Runtime) Save(ctx context.Context, app string, placement int64, v run.V
 	for _, d := range n.Databases {
 		hidden = append(hidden, d.Folder)
 	}
-	slices.Sort(hidden)
-	for _, name := range slices.Compact(hidden) {
+	for _, name := range tops(hidden) {
 		mounts = append(mounts, mount{Destination: path.Join("/app", name), Type: "tmpfs", Source: "tmpfs", Options: []string{"ro", "nosuid", "nodev", "mode=0755", "size=4k", "notmpcopyup"}})
 	}
 	b, err := json.Marshal(n)
@@ -330,6 +389,11 @@ func (r *Runtime) Bring(ctx context.Context, app string, placement int64, job st
 	if err != nil {
 		return err
 	}
+	done, err := r.alone(ctx, app)
+	if err != nil {
+		return err
+	}
+	defer done()
 	x, err := r.find(app, placement)
 	if err != nil {
 		return err
@@ -338,7 +402,7 @@ func (r *Runtime) Bring(ctx context.Context, app string, placement int64, job st
 	if err != nil {
 		return run.ErrNotFound
 	}
-	if r.full() {
+	if free, all, ok := r.disk(ctx); r.full() || ok && free-v.Size < min(all/10, diskFloor) {
 		return run.ErrDisk
 	}
 	if _, err := r.swap(ctx, folders.Swap{App: app, Beside: to}, true); err != nil {
@@ -385,7 +449,7 @@ func (r *Runtime) Bring(ctx context.Context, app string, placement int64, job st
 			return err
 		}
 	}
-	_, err = r.work(ctx, folders.Job{Mark: &folders.Swap{App: app, Beside: to, Left: n.Left}}, nil, nil)
+	_, err = r.work(ctx, folders.Job{Mark: &folders.Swap{App: app, Beside: to, Left: tops(n.Left)}}, nil, nil)
 	return err
 }
 
@@ -462,6 +526,11 @@ func (r *Runtime) DropBeside(ctx context.Context, app string, placement int64, j
 	if err != nil {
 		return err
 	}
+	done, err := r.alone(ctx, app)
+	if err != nil {
+		return err
+	}
+	defer done()
 	if x := r.record(app); placement < x.Placement {
 		return run.ErrPlacement
 	}

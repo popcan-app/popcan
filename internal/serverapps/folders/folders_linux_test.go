@@ -130,3 +130,54 @@ func TestErasingLeavesOnlyWhatIsOutside(t *testing.T) {
 		t.Error("a link was followed", err)
 	}
 }
+
+func TestACopyFromElsewhereStaysInItsApp(t *testing.T) {
+	t.Parallel()
+	tr := ground(t)
+	put := func(name, text string) {
+		t.Helper()
+		at := filepath.Join(tr.apps, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o755), os.WriteFile(at, []byte(text), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text := func(name string) string {
+		b, _ := os.ReadFile(filepath.Join(tr.apps, name))
+		return string(b)
+	}
+	put("one.j/app/data/x", "new")
+	put("one.j/copy/0.sqlite", "bad")
+	put("two/data/db", "theirs")
+	put("one/data/x", "old")
+	for name, j := range map[string]Job{
+		"a file":   {Place: &Placed{App: "one.j/app", From: "one.j/copy", Files: []LiteFile{{Path: "../../two/data/db", Copy: "0.sqlite"}}}},
+		"a source": {Place: &Placed{App: "one.j/app", From: "one.j/copy/../../two", Files: []LiteFile{{Path: "data/x", Copy: "db"}}}},
+		"a folder": {Mark: &Swap{App: "one", Beside: "one.j", Left: []string{"../two"}}},
+		"itself":   {Mark: &Swap{App: "one", Beside: "one.j", Left: []string{"."}}},
+	} {
+		if r := tr.run(j); !errors.Is(r.Fault(), ErrJob) {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+	if err := os.Symlink("../../two/data/db", filepath.Join(tr.apps, "one.j/copy/db.dump")); err != nil {
+		t.Fatal(err)
+	}
+	if r := tr.run(Job{Plain: []string{"one.j/copy/db.dump"}}); !errors.Is(r.Fault(), ErrLink) {
+		t.Errorf("a dump that is a link: %+v", r)
+	}
+	if r := tr.run(Job{Plain: []string{"one.j/copy/0.sqlite"}}); r.Fault() != nil {
+		t.Error(r)
+	}
+	if text("two/data/db") != "theirs" {
+		t.Error("the other app's file changed")
+	}
+	// The app had moved the file away when the rest was read.
+	r := tr.run(Job{Place: &Placed{App: "one.j/app", From: "one.j/copy", Files: []LiteFile{{Path: "data/gone.db", Copy: "0.sqlite"}, {Path: "no/such.db", Copy: "1.sqlite"}}}})
+	if r.Fault() != nil || text("one.j/app/data/gone.db") != "bad" {
+		t.Errorf("%+v %q", r, text("one.j/app/data/gone.db"))
+	}
+	put("one-more/x", "stays")
+	if r := tr.run(Job{Remove: "one"}); r.Fault() != nil || text("one.j/app/data/x") != "" || text("one-more/x") != "stays" {
+		t.Errorf("%+v", r)
+	}
+}
