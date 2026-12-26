@@ -262,7 +262,7 @@ func (p *Popcan) pack(ctx context.Context, id string, inside []string) error {
 
 // stays leaves an app whose copy cannot be read out of the file. The panel names what is not in it.
 func (p *Popcan) stays(ctx context.Context, thing string, err error) bool {
-	if !isApp(thing) || ctx.Err() != nil || TroubleOf(err) == TroubleNoSpace || errors.Is(err, engine.ErrInterrupted) {
+	if !isApp(thing) || ctx.Err() != nil || TroubleOf(err) == TroubleNoSpace || errors.Is(err, engine.ErrInterrupted) || errors.Is(err, ErrBusy) {
 		return false
 	}
 	p.o.Log.WarnContext(ctx, "an app is not in the file for another server: its copy cannot be read", "app", thing, "err", err)
