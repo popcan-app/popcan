@@ -635,3 +635,20 @@ func TestNothingMovesWhatIsNotThereOrNotBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAMoveOfAnOlderBackupTouchesNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.move("m1")
+	old := w.last()
+	ended(t, w.round(), "done", "")
+	if _, err := w.st.DB.ExecContext(t.Context(), "UPDATE server_jobs SET status = 'running', step = 'warm', data = json_set(data, '$.switched', json('false')), ended_at = 0 WHERE id = ?", old.ID); err != nil {
+		t.Fatal(err)
+	}
+	before := len(w.carry.Calls())
+	ended(t, w.round(), statusFailed, codeInterrupted)
+	w.onlyRuns("m1")
+	if w.at().Machine != "m1" || len(w.carry.Calls()) != before {
+		t.Fatal(w.at(), w.carry.Calls())
+	}
+}

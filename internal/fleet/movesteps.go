@@ -46,6 +46,16 @@ type trip struct {
 	from, to devices.Provider
 }
 
+// ours says that the phone is where this move has it. After a restore of Popcan the job can be one of long ago.
+func (t *trip) ours(ctx context.Context) (bool, error) {
+	at, err := t.o.Store.Q.PhonePlaced(ctx, PhoneID)
+	want := t.d.From
+	if t.d.Switched {
+		want = t.d.To
+	}
+	return at.Machine == want.Machine && at.Placement == want.Placement, err
+}
+
 func (t *trip) save(ctx context.Context) error { return t.note(ctx, t.id, t.at, t.d) }
 
 func (m *Mover) work(ctx context.Context, j db.ServerJob, d moveData) error {
@@ -53,6 +63,12 @@ func (m *Mover) work(ctx context.Context, j db.ServerJob, d moveData) error {
 	steps := machines.PhoneMoveSteps[t.kind]
 	i := slices.Index(steps, t.at)
 	if i < 0 {
+		return m.end(ctx, j.ID, statusFailed, codeInterrupted)
+	}
+	if ours, err := t.ours(ctx); err != nil {
+		return err
+	} else if !ours {
+		m.letGo()
 		return m.end(ctx, j.ID, statusFailed, codeInterrupted)
 	}
 	if d.Halted {

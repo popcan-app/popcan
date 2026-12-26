@@ -197,7 +197,6 @@ func (m *Mover) running(ctx context.Context) (j db.ServerJob, d moveData, err er
 func (m *Mover) Run(ctx context.Context) {
 	t := time.NewTicker(moveAgain)
 	defer t.Stop()
-	defer m.letGo()
 	for {
 		if err := m.round(ctx); err != nil && ctx.Err() == nil {
 			m.o.Log.Warn("a move of the phone rests and will be tried again", "error", err)
