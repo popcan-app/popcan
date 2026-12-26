@@ -168,7 +168,7 @@ func TestITServerAppsKeepWhatTheirImagesPutOutsideTheirFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Plan.Services[0].Command = shellWords("sleep 1001")
-	if err := errors.Join(b.Stop(ctx, "two", 1), b.Prepare(ctx, s)); err != nil {
+	if err := errors.Join(b.Stop(ctx, "two", 1), b.Prepare(ctx, s), b.Remove(ctx, "two", 1, false)); err != nil {
 		t.Fatal(err)
 	}
 	if now := names(); !slices.Equal(now, was) || b.record("two").Volumes != "" {
