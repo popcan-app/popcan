@@ -4854,6 +4854,8 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **"Cannot be moved" is said before the order**, as the problem `move` of a server, also for a helper that does not say that it can.
 - **The last address that worked stays beside a new one** until the new one answered.
 - **A phone on a server that was removed as lost keeps its row while an old side is there.** Popcan starts neither the old one nor a new one before the owner goes back or deletes it.
-- **Copies beside an old side are the owner's.** With any there, the old side stays after its week until the owner deletes it. A copy made for an update counts only when the owner kept it.
+- **Copies beside an old side are the owner's.** With any there, the old side stays after its week until the owner deletes it. The copy an update made for its own way back does not count.
+- **A move that is undone deletes the other side only once the side that gave says that it has the phone.** Without that word a copy that was compared stays as a way back, since it may be all that is left.
+- **A server can be removed as lost once the phone is on it, also before the move ended.** Such a move cannot be stopped and would wait for good.
 - **A file given for an app waits 7 days**, for the version it was given for.
 - **Not verified**: a real power cut, a real phone.

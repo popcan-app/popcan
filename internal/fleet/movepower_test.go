@@ -430,3 +430,84 @@ func TestTheOwnersFilesWaitForTheNextTry(t *testing.T) {
 		t.Fatal("files stay after the move")
 	}
 }
+
+func TestAWholeCopyStaysWhenTheSideThatGaveItDied(t *testing.T) {
+	t.Parallel()
+	for step, whole := range map[machines.PhoneStep]bool{machines.StepLast: false, machines.StepTrial: true} {
+		t.Run(string(step), func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.move("m1")
+			ended(t, w.round(), "done", "")
+			w.move("m2")
+			w.m.hook = func(s machines.PhoneStep, _ string) {
+				if s == step {
+					w.sides["m1"].away.Store(true)
+					if err := w.sides["m1"].Provider.Stop(context.Background(), PhoneID); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+			ended(t, w.round(), "running", codeAway)
+			if _, err := w.m.Stop(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			ended(t, w.round(), statusBack, codeStopped)
+			w.round()
+			if _, err := w.sides["m2"].Provider.DataID(t.Context(), PhoneID); err != nil {
+				t.Fatal("the copy is gone:", err)
+			}
+			s, err := w.m.State(t.Context())
+			if err != nil || s.Back == nil || (s.Back.Machine == "m2") != whole {
+				t.Fatalf("%+v %v", s.Back, err)
+			}
+			if !whole {
+				return
+			}
+			w.lose("m1")
+			if j, err := w.m.Back(t.Context()); err != nil || j.Kind != machines.PhoneReclaims {
+				t.Fatal(j, err)
+			}
+			ended(t, w.round(), "done", "")
+			w.onlyRuns("m2")
+		})
+	}
+}
+
+func TestAMachineThatDiedRightAfterTheSwitchCanBeRemoved(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.move("m1")
+	w.m.hook = func(s machines.PhoneStep, _ string) {
+		if s == machines.StepConfirm {
+			w.sides["m1"].away.Store(true)
+			if err := w.sides["m1"].Provider.Stop(context.Background(), PhoneID); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	ended(t, w.round(), "running", codeAway)
+	w.lose("m1")
+	ended(t, w.round(), "done", "")
+	w.onlyRuns()
+	if _, err := w.m.Back(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, w.round(), "done", "")
+	w.onlyRuns("main")
+}
+
+func TestANewPhoneCanBeMadeWhenTheOldSideIsGoneByItself(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.move("m1")
+	ended(t, w.round(), "done", "")
+	w.lose("m1")
+	if err := w.sides[""].Provider.Delete(t.Context(), PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	w.round()
+	if at, err := w.st.Q.GetDevice(t.Context(), PhoneID); err != nil || at.Machine != "" || at.DataID != "" {
+		t.Fatalf("%+v %v", at, err)
+	}
+}

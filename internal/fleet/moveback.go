@@ -106,6 +106,19 @@ func (t *trip) renumber(ctx context.Context) error {
 // copies of the phone beside it.
 func (t *trip) discard(ctx context.Context) error {
 	has, err := t.to.DataID(ctx, PhoneID)
+	if errors.Is(err, devices.ErrNotFound) || errors.Is(err, machines.ErrNotFound) {
+		return nil
+	}
+	left := db.WayBackPutParams{
+		Job: t.id, Thing: MoveThing, Kind: "move", Machine: t.d.To.Machine, Placement: t.d.To.Placement, LeftAt: t.o.Now().Unix(),
+	}
+	// The side that gave may have died meanwhile, and then this copy is all that is left.
+	if here, herr := t.from.DataID(ctx, PhoneID); herr != nil || here != t.d.Data {
+		if t.whole() {
+			left.DeleteAt = t.o.Now().Add(moveKeeps).Unix()
+		}
+		return errors.Join(t.o.Store.Q.WayBackPut(ctx, left), t.secure())
+	}
 	copies := 0
 	if err == nil && has == t.d.Data {
 		if copies, err = t.copies(ctx, t.to); err == nil && copies == 0 {
@@ -116,9 +129,13 @@ func (t *trip) discard(ctx context.Context) error {
 		return nil
 	}
 	// A time of 0 is due at once and is no way back: the data there may be half a copy.
-	return t.o.Store.Q.WayBackPut(ctx, db.WayBackPutParams{
-		Job: t.id, Thing: MoveThing, Kind: "move", Machine: t.d.To.Machine, Placement: t.d.To.Placement, LeftAt: t.o.Now().Unix(),
-	})
+	return t.o.Store.Q.WayBackPut(ctx, left)
+}
+
+// whole says that the copy at the other side was compared, and that nothing changed half of it since.
+func (t *trip) whole() bool {
+	steps := machines.PhoneMoveSteps[t.kind]
+	return t.at != machines.StepFit && slices.Index(steps, t.at) > slices.Index(steps, machines.StepCompare)
 }
 
 // checkLost never takes silence for "stopped": a machine that is only cut off still has the phone running.
@@ -232,7 +249,19 @@ func (m *Mover) watch(ctx context.Context) error {
 	m.mu.Lock()
 	m.others = others
 	m.mu.Unlock()
-	return nil
+	return m.free(ctx)
+}
+
+// free lets a new phone be made once nothing is left to go back to from a machine that was removed.
+func (m *Mover) free(ctx context.Context) error {
+	n, err := m.o.Store.Q.PhoneFree(ctx)
+	if err != nil || n == 0 {
+		return err
+	}
+	if err := m.secure(); err != nil {
+		return err
+	}
+	return m.o.Ground.PhoneMoved(ctx)
 }
 
 func (m *Mover) other(machine string) *machines.PhoneOther {
@@ -372,12 +401,7 @@ func (m *Mover) Discard(ctx context.Context, machine string) error {
 	m.mu.Lock()
 	m.others = slices.DeleteFunc(m.others, func(o machines.PhoneOther) bool { return o.Machine == machine })
 	m.mu.Unlock()
-	// The last way back of a phone whose machine is gone was this one: a new phone can be made now.
-	freed, err := m.o.Store.Q.PhoneFree(ctx)
-	if err = errors.Join(err, m.secure()); err != nil || freed == 0 {
-		return err
-	}
-	return m.o.Ground.PhoneMoved(ctx)
+	return errors.Join(m.free(ctx), m.secure())
 }
 
 // Apps looks at the data as it is now. It is empty for a machine with the same type of processor.
