@@ -67,7 +67,7 @@ func TestFilesOfAServerAppStayWithTheirTree(t *testing.T) {
 	if len(a.landed) != 0 {
 		t.Fatal("what the server keeps itself or a note made a plan", a.landed)
 	}
-	for _, bad := range []map[string]string{{}, {"compose.yaml": notesText, "../x": "y"}, {"compose.yaml": strings.Repeat("x", skills.MaxFileBytes+1)}} {
+	for _, bad := range []map[string]string{{}, {"compose.yaml": notesText, "../x": "y"}, {"compose.yaml": strings.Repeat("x", skills.MaxFileBytes+1)}, {"compose.yaml": notesText + "# \u202eread me\n"}} {
 		if _, err := e.svc.PutServerFiles(ctx, "notes", bad, "Agent"); !errors.Is(err, skills.ErrInvalid) {
 			t.Error(err)
 		}

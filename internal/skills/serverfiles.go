@@ -109,8 +109,11 @@ func (s *Service) DraftServerFiles(c Caller, app string) (map[string]string, err
 }
 
 // PutServerFiles makes these the files of an app on main and answers the tree that names this version of them. A file
-// without text goes; the notes beside them stay.
+// without text goes; the notes beside them stay. Characters nobody sees are refused as in every file agents write.
 func (s *Service) PutServerFiles(ctx context.Context, app string, files map[string]string, author string) (string, error) {
+	if err := hiddenIn(files); err != nil {
+		return "", err
+	}
 	tree, changed, err := s.repo.putServerFiles(app, files, author)
 	if len(changed) > 0 {
 		s.outdate(ctx, changed, nil)
