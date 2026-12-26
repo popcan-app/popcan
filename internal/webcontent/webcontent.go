@@ -37,10 +37,19 @@ type Service struct {
 	d        Doer
 	OpenWait time.Duration
 	poll     time.Duration
+
+	// slots has the page of each slot, for a Chromium that does not name the slot of a page. Whoever holds turn has it.
+	turn  chan struct{}
+	slots map[slotKey]string
+}
+
+type slotKey struct {
+	display int
+	slot    string
 }
 
 func New(d Doer) *Service {
-	return &Service{d: d, OpenWait: 20 * time.Second, poll: 250 * time.Millisecond}
+	return &Service{d: d, OpenWait: 20 * time.Second, poll: 250 * time.Millisecond, turn: make(chan struct{}, 1), slots: map[slotKey]string{}}
 }
 
 func (s *Service) do(ctx context.Context, f func(*deviceapi.Client) error) error {
@@ -230,6 +239,14 @@ func (s *Service) OpenBrowser(ctx context.Context, display int, slot ...string) 
 		}
 	}
 	var page string
+	if wantSlot != "" {
+		select {
+		case s.turn <- struct{}{}:
+			defer func() { <-s.turn }()
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
 	err := s.do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		page, err = s.open(ctx, c, display, wantSlot)
@@ -238,8 +255,40 @@ func (s *Service) OpenBrowser(ctx context.Context, display int, slot ...string) 
 	return page, err
 }
 
+// ofSlot is the page the slot has already, and all pages of Chromium there.
+func (s *Service) ofSlot(ctx context.Context, c *deviceapi.Client, k slotKey) (string, map[string]bool) {
+	open, page := map[string]bool{}, ""
+	ps, err := c.WebPages(ctx, &k.display)
+	if err != nil {
+		return "", open
+	}
+	for _, p := range ps.Pages {
+		if p.Kind != "chromium" {
+			continue
+		}
+		open[p.Page] = true
+		if p.Slot == k.slot || p.Slot == "" && p.Page == s.slots[k] {
+			page = p.Page
+		}
+	}
+	for other, id := range s.slots {
+		if other.display == k.display && !open[id] {
+			delete(s.slots, other)
+		}
+	}
+	return page, open
+}
+
 func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int, wantSlot string) (string, error) {
-	if _, err := c.OpenBrowser(ctx, display, "about:blank", wantSlot != "", wantSlot); err != nil {
+	key, before := slotKey{display, wantSlot}, map[string]bool{}
+	if wantSlot != "" {
+		var page string
+		if page, before = s.ofSlot(ctx, c, key); page != "" {
+			return page, nil
+		}
+	}
+	window, err := c.OpenBrowser(ctx, display, "about:blank", wantSlot != "", wantSlot)
+	if err != nil {
 		if errors.Is(deviceerr.Map(err), agenttools.ErrNotFound) {
 			return "", fmt.Errorf("%w: display %d is not there, so Chromium could not be opened on it", agenttools.ErrNotFound, display)
 		}
@@ -254,7 +303,14 @@ func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int, wa
 		ps, err := c.WebPages(ctx, &display)
 		if err == nil {
 			for _, p := range ps.Pages {
-				if p.Kind == "chromium" && (wantSlot == "" || p.Slot == "" || p.Slot == wantSlot) {
+				if p.Kind != "chromium" {
+					continue
+				}
+				if wantSlot == "" || p.Slot == wantSlot {
+					return p.Page, nil
+				}
+				if p.Slot == "" && (!before[p.Page] || !window.Created) {
+					s.slots[key] = p.Page
 					return p.Page, nil
 				}
 			}

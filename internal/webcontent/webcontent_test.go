@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -242,6 +243,61 @@ func TestOpenBrowser(t *testing.T) {
 	n, err := s.Navigate(t.Context(), 0, page, "https://shop.example.com/search?q=rack")
 	if err != nil || !n.Loaded || n.ID != "chrome_devtools_remote/T1" || n.URL != "https://shop.example.com/search?q=rack" || len(opened) != 1 {
 		t.Fatal(err, n)
+	}
+}
+
+func TestASlotKeepsItsWindow(t *testing.T) {
+	for _, named := range []bool{true, false} {
+		s, srv := setup(t, "web")
+		var mu sync.Mutex
+		pages := []map[string]any{{"page": "chrome_devtools_remote/OWN", "kind": "chromium", "display": 0}}
+		opened := 0
+		full := false
+		srv.Handle("browser.open", func(c *deviceapitest.Call) (any, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			opened++
+			if full {
+				return deviceapi.BrowserWindow{TaskID: 1}, nil
+			}
+			var p struct{ Slot string }
+			_ = json.Unmarshal(c.Params, &p)
+			page := map[string]any{"page": fmt.Sprintf("chrome_devtools_remote/T%d", opened), "kind": "chromium", "display": 0}
+			if named {
+				page["slot"] = p.Slot
+			}
+			pages = append(pages, page)
+			return deviceapi.BrowserWindow{TaskID: 1 + opened, Created: true}, nil
+		})
+		srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return map[string]any{"pages": slices.Clone(pages)}, nil
+		})
+		open := func(slot, want string, windows int) {
+			t.Helper()
+			page, err := s.OpenBrowser(t.Context(), 0, slot)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil || page != "chrome_devtools_remote/"+want || opened != windows {
+				t.Fatalf("named %v, slot %s: %q after %d windows, %v", named, slot, page, opened, err)
+			}
+		}
+		open("work", "T1", 1)
+		open("work", "T1", 1)
+		open("home", "T2", 2)
+		open("work", "T1", 2)
+		mu.Lock()
+		pages = slices.Delete(pages, 1, 2)
+		mu.Unlock()
+		open("work", "T3", 3)
+		open("home", "T2", 3)
+		if !named {
+			mu.Lock()
+			full = true
+			mu.Unlock()
+			open("more", "OWN", 4)
+		}
 	}
 }
 
