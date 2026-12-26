@@ -4,10 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/machines/role"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -44,7 +46,7 @@ func TestTheServerBeforeTheLastOneForgets(t *testing.T) {
 
 func TestACopyOfAMoveThatWasUndoneGoesLater(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"of a job that ended here", "of a job nobody knows here", "of a job of a server that was lost"} {
+	for _, name := range []string{"of a job that ended here", "of a job nobody knows here", "of a job of a server that was lost", "of a job of a server that is just lost"} {
 		t.Run(name, func(t *testing.T) {
 			lost, known := strings.HasSuffix(name, "lost"), !strings.HasSuffix(name, "nobody knows here")
 			t.Parallel()
@@ -62,7 +64,22 @@ func TestACopyOfAMoveThatWasUndoneGoesLater(t *testing.T) {
 			}
 			if lost {
 				w.ask(func(_ *box, m *Mover) {
-					must(t, m.o.Store.Q.MachineMainPut(w.ctx, db.MachineMainPutParams{Way: "loss", Since: time.Now().Add(time.Hour).Unix(), Addresses: "{}"}))
+					q := m.o.Store.Q
+					lose := func() {
+						must(t, q.MachineMainPut(w.ctx, db.MachineMainPutParams{Way: "loss", Since: time.Now().Add(time.Hour).Unix(), Addresses: "{}"}))
+					}
+					if !strings.HasSuffix(name, "just lost") {
+						lose()
+						return
+					}
+					var once sync.Once
+					w.mu.Lock()
+					defer w.mu.Unlock()
+					w.sided = func(side *wire.MainSide) {
+						if side.State == string(role.Waits) && side.Job == job && side.Code == "" {
+							once.Do(lose)
+						}
+					}
 				})
 			}
 			b := w.boxes[shed]

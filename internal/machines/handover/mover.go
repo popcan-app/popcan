@@ -600,10 +600,6 @@ func (m *Mover) sweep(ctx context.Context, self, before string, saved bool) erro
 		return nil
 	}
 	m.swept = time.Now()
-	lost, err := m.o.Store.Q.MachineMain(ctx)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
 	rows, err := m.o.Store.Q.MachineList(ctx)
 	if err != nil {
 		return err
@@ -625,6 +621,11 @@ func (m *Mover) sweep(ctx context.Context, self, before string, saved bool) erro
 		})
 	}
 	wg.Wait()
+	// After the answers: a server that was lost meanwhile may have left the copy one of them tells of.
+	lost, err := m.o.Store.Q.MachineMain(ctx)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	var errs []error
 	for i, side := range sides {
 		if side == nil {

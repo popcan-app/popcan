@@ -51,7 +51,9 @@ type world struct {
 	// deaf loses the first answer to an order of this kind after it was done.
 	deaf wire.Kind
 	// hidden says that nobody reaches the panel of another machine, fetches counts the copies, and gives is Old.gives.
-	hidden  bool
+	hidden bool
+	// sided hears what a machine said of itself before the server does.
+	sided   func(side *wire.MainSide)
 	fetches int
 	gives   time.Duration
 	// saved is when the last good backup was made.
@@ -596,6 +598,12 @@ func (o *way) MainSide(ctx context.Context) (side *wire.MainSide, err error) {
 		return nil
 	}); err != nil {
 		return nil, err
+	}
+	o.w.mu.Lock()
+	sided := o.w.sided
+	o.w.mu.Unlock()
+	if sided != nil && got != nil {
+		sided(got)
 	}
 	return got, nil
 }
