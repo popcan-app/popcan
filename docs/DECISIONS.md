@@ -4669,3 +4669,17 @@ These details were decided by the agent and may be revisited. They wait behind `
 - `wire.Protocol` is 5, with the orders and questions about apps.
 - **Not here**: whether an image fits the processor of a machine is said only when it is pulled; copies of the data of an app elsewhere.
 - **Not verified**: two real servers. The suite passes over the line with a real engine, both ends on one computer.
+
+## 405. Folders go between machines with rsync (2026-12-26, amends 381, 389)
+
+These details were decided by the agent and may be revisited. No job moves an app or the phone yet.
+
+- **rsync, a separate program in the image, built from its source like OpenVPN.** Rejected: restic, which needs room for a second copy, and a copy of our own, which would need the same care for links, holes and attributes.
+- **No daemon and no address.** Each side is a container with one folder and one socket. The other machine lends connections to port 7430 of the main one, which joins the two sides, so neither learns where the other is.
+- **The side that gives leads.** It has the folder read-only; the side that takes runs fixed options, whatever is asked.
+- **Files are written in place.** A cut in a large file costs only the rest, and no room for a second copy is needed. The copy is of no use until the last round ended, which is so anyway.
+- **Times are compared to the nanosecond.** rsync looks at seconds alone unless told, and would miss a change within one second that keeps the size.
+- **What changed shortly before or during the first copy is compared by content in the last round**, by the time of the last change of the file's record, which no program can set back.
+- **Device files are left out** and counted: a machine that was taken over must not hand one to the other.
+- **`security.selinux` is not carried**, all other attributes that a container may see are.
+- **Not verified**: the data of a real phone, the rootless engine with other ranges on both sides, folders of 100 GB or millions of files.

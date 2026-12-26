@@ -138,7 +138,7 @@ func start(ctx context.Context, args []string, in io.Reader, out io.Writer, file
 	cmd.Stdin, cmd.Stdout, cmd.ExtraFiles = in, out, files
 	said := &words{}
 	cmd.Stderr = said
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C"}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C", "GOMAXPROCS=1"}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second

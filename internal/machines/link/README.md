@@ -31,7 +31,7 @@ Both ends of the tunnel between the machines of one Popcan. `Serve` is the main 
 
 ## Copies
 
-- A line that loses packets gives each connection a speed of its own, so a large copy should use `CopyStreams` of them. With 1 % lost and 40 ms, 16 carry twice as much as 8, on a clean line up to a quarter more. A home uplink of 20 Mbit/s is full with 8 already: 16 are about 5 % slower there and send a fifth of the packets again. Over the WebSocket more than one gains nothing.
+- A line that loses packets gives each connection a speed of its own, so a large copy should use `CopyStreams` of them (`internal/serverapps/carry`). With 1 % lost and 40 ms, 16 carry twice as much as 8, on a clean line up to a quarter more. A home uplink of 20 Mbit/s is full with 8 already: 16 are about 5 % slower there and send a fifth of the packets again. Over the WebSocket more than one gains nothing.
 - While a picture of the phone moves on any line, which is 32 KiB in a second at `wire.PortPhone` and not the small things the server asks all the time, and for 10 s after, all connections of `wire.PortCopies` and `wire.PortBackups` together get a quarter of the best second of the last minute before, at least 2 Mbit/s. The main machine does this alone, also for what comes in, because every byte passes it.
 
 Tests run on `machinetest.Net`. Under the race detector all waiting times are doubled and fewer tests run side by side. `make load` measures copies over real sockets. Fuzzed: `FuzzNext`.
