@@ -11121,6 +11121,11 @@ export function serverAppsStart(params: { app: string }, options?: RequestOption
   return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/start`, undefined, undefined, options)
 }
 
+/** Start an app whose data is missing without that data. No copy is brought back by itself any more (owner only) */
+export function serverAppsStartEmpty(params: { app: string }, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/start-empty`, undefined, undefined, options)
+}
+
 /** Stop an app until it is started again */
 export function serverAppsStop(params: { app: string }, options?: RequestOptions): Promise<ServerJob> {
   return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/stop`, undefined, undefined, options)

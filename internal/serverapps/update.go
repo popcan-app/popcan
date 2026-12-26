@@ -188,6 +188,9 @@ func (m *Manager) downgrade(ctx context.Context, app string, r db.WaysBack, by B
 	if !slices.Contains(states, State(row.State)) {
 		return ServerJob{}, ErrState
 	}
+	if err := m.presentNow(ctx, app); err != nil {
+		return ServerJob{}, err
+	}
 	if err := m.renew(ctx, app, k.Hash, k.Plan, f, by); err != nil {
 		return ServerJob{}, err
 	}

@@ -71,6 +71,8 @@ type jobData struct {
 	Claim *claim `json:"claim,omitempty"`
 	// Moved is a restart because the address of the app changed.
 	Moved bool `json:"moved,omitempty"`
+	// Empty is a start without the data that is missing, as the owner said.
+	Empty bool `json:"empty,omitempty"`
 	// Again is an installation that restarted its app because it refused the sign-in Popcan made. It does so once.
 	Again bool `json:"again,omitempty"`
 	// Way is the job whose way back this one takes.
@@ -354,6 +356,11 @@ func (w *work) off(ctx context.Context, err error) error {
 }
 
 func (w *work) perform(ctx context.Context) error {
+	if w.step == Steps[w.kind][0] {
+		if err := w.present(ctx); err != nil {
+			return err
+		}
+	}
 	if p, ok := partOf(w.kind); ok {
 		return p.perform(ctx, w)
 	}

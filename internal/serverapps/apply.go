@@ -11,6 +11,10 @@ import (
 )
 
 func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by By) (ServerAppApplied, error) {
+	return m.apply(ctx, app, in, by, false)
+}
+
+func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by By, empty bool) (ServerAppApplied, error) {
 	if !by.Owner && (in.Yes || in.Again || in.Machine != "" || len(in.Secrets) > 0) {
 		return ServerAppApplied{}, ErrYes
 	}
@@ -67,6 +71,11 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 	}
 	if err := m.allowed(ctx, r, p, kind, in.Again); err != nil {
 		return ServerAppApplied{}, err
+	}
+	if kind != Install || removed && !empty {
+		if err := m.present(ctx, r); err != nil {
+			return ServerAppApplied{}, err
+		}
 	}
 	yes := needsYes(r, p)
 	switch {
@@ -251,7 +260,12 @@ func (m *Manager) write(ctx context.Context, app string, kind JobKind, by By, al
 }
 
 // order is a job without a new plan, for an app in one of the states.
-func (m *Manager) order(ctx context.Context, app string, kind JobKind, by By, plan bool, states ...State) (ServerJob, error) {
+func (m *Manager) order(ctx context.Context, app string, kind JobKind, by By, plan, empty bool, states ...State) (ServerJob, error) {
+	if plan && !empty {
+		if err := m.presentNow(ctx, app); err != nil {
+			return ServerJob{}, err
+		}
+	}
 	return m.write(ctx, app, kind, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
 		if !slices.Contains(states, State(now.State)) || plan && now.Plan == "" || kind == Start && isBroken(now) {
 			return jobData{}, ErrState
@@ -261,7 +275,7 @@ func (m *Manager) order(ctx context.Context, app string, kind JobKind, by By, pl
 				return jobData{}, firstOf(err, ErrState)
 			}
 		}
-		d := jobData{Plan: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: State(now.State)}
+		d := jobData{Plan: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: State(now.State), Empty: empty}
 		wanted := int64(0)
 		if kind == Start || kind == Restart {
 			wanted = 1
@@ -272,15 +286,15 @@ func (m *Manager) order(ctx context.Context, app string, kind JobKind, by By, pl
 }
 
 func (m *Manager) Start(ctx context.Context, app string, by By) (ServerJob, error) {
-	return m.order(ctx, app, Start, by, true, Stopped, Failing)
+	return m.order(ctx, app, Start, by, true, false, Stopped, Failing)
 }
 
 func (m *Manager) Stop(ctx context.Context, app string, by By) (ServerJob, error) {
-	return m.order(ctx, app, Stop, by, false, Running, Starting, Failing)
+	return m.order(ctx, app, Stop, by, false, false, Running, Starting, Failing)
 }
 
 func (m *Manager) Restart(ctx context.Context, app string, by By) (ServerJob, error) {
-	return m.order(ctx, app, Restart, by, true, Running, Starting, Failing)
+	return m.order(ctx, app, Restart, by, true, false, Running, Starting, Failing)
 }
 
 // Remove of an app that never ran takes all of it: it has no data.

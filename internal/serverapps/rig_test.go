@@ -234,6 +234,9 @@ type rig struct {
 	restarts []string
 	// held is an app nobody decided about after a restore.
 	held bool
+	// waits is an app whose copy is still to come, emptied those the owner started without.
+	waits   bool
+	emptied []string
 
 	m    *serverapps.Manager
 	stop func()
@@ -323,8 +326,10 @@ func (r *rig) server() {
 			defer r.mu.Unlock()
 			r.decided = append(r.decided, app)
 		},
-		Held: func(context.Context, string) bool { return r.held },
-		Now:  r.clock, Log: store.NopLogger(), Tags: r.tags, Shelf: r.shelf,
+		Held:  func(context.Context, string) bool { return r.held },
+		Waits: func(context.Context, string) bool { return r.waits },
+		Empty: func(_ context.Context, app string) { r.emptied = append(r.emptied, app) },
+		Now:   r.clock, Log: store.NopLogger(), Tags: r.tags, Shelf: r.shelf,
 		Address: func(context.Context, string) string {
 			r.mu.Lock()
 			defer r.mu.Unlock()

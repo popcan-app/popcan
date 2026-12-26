@@ -110,7 +110,7 @@ func (w *work) failed(ctx context.Context, err error) (over bool, _ error) {
 		return true, w.end(ctx, JobFailed, code, w.before())
 	case w.kind == Start && code == CodeMemory && w.d.Was == Failing && w.waiting(ctx):
 		return true, w.end(ctx, JobFailed, code, &outcome{state: Failing, code: code, wanted: true})
-	case (w.kind == Start || w.kind == Restart) && code == CodeMemory:
+	case (w.kind == Start || w.kind == Restart) && (code == CodeMemory || code == CodeNoData):
 		return true, w.end(ctx, JobFailed, code, &outcome{state: Stopped, code: code})
 	case w.kind == Start || w.kind == Restart:
 		return true, w.end(ctx, JobFailed, code, &outcome{state: Failing, code: code, wanted: true})

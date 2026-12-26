@@ -267,7 +267,7 @@ func TestAnAppItsMachineNoLongerHasComesBack(t *testing.T) {
 		r.until("the machine to say so", func() bool {
 			r.advance(time.Minute)
 			r.m.Look(t.Context())
-			return r.row().Code == serverapps.CodeGone
+			return r.row().Code == serverapps.CodeNoData
 		})
 		was := r.row()
 		if fails {

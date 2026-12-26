@@ -308,6 +308,8 @@ type Service interface {
 	RefuseDraft(ctx context.Context, app string, by By) (ServerAppDetail, error)
 	Apply(ctx context.Context, app string, in ServerAppApply, by By) (ServerAppApplied, error)
 	Start(ctx context.Context, app string, by By) (ServerJob, error)
+	// StartEmpty is Start for an app whose data is missing, without that data.
+	StartEmpty(ctx context.Context, app string, by By) (ServerJob, error)
 	Stop(ctx context.Context, app string, by By) (ServerJob, error)
 	Restart(ctx context.Context, app string, by By) (ServerJob, error)
 	Remove(ctx context.Context, app string, data bool, by By) (ServerJob, error)

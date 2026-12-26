@@ -155,6 +155,9 @@ func (m *Manager) Move(ctx context.Context, app string, in ServerAppMove, by By)
 	if !by.Owner {
 		return ServerJob{}, ErrYes
 	}
+	if err := m.presentNow(ctx, app); err != nil {
+		return ServerJob{}, err
+	}
 	to, err := m.target(ctx, app, in.Machine)
 	if err != nil {
 		return ServerJob{}, err

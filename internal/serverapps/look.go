@@ -229,9 +229,11 @@ func givenUp(s run.ServiceState) bool {
 }
 
 // seen is what an app is by what its machine says. ok is false when that says nothing new.
-func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) {
+func seen(r db.ServerApp, st *run.AppState, data bool) (state State, code string, ok bool) {
 	wanted := r.Wanted == 1
 	switch {
+	case st == nil && data && !isBroken(r):
+		return map[bool]State{true: Failing, false: Stopped}[wanted], CodeNoData, true
 	case st == nil && wanted:
 		return Failing, CodeGone, true
 	case st == nil:
@@ -258,7 +260,7 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 	case st.State == run.Starting:
 		return "", "", false
 	case !wanted && st.State != run.Failing:
-		if State(r.State) == Stopped {
+		if State(r.State) == Stopped && r.Code != CodeNoData {
 			code = r.Code
 		}
 		return Stopped, code, true
@@ -314,11 +316,11 @@ func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked 
 				return err
 			}
 		}
-		state, code, ok := seen(is, st)
 		rec, err := recordOf(ctx, q, is)
 		if err != nil {
 			return err
 		}
+		state, code, ok := seen(is, st, rec.hasFolders())
 		if rec.unread {
 			if !ok {
 				state, code = State(is.State), is.Code
@@ -359,7 +361,8 @@ func (m *Manager) late(ctx context.Context, q *db.Queries, r db.ServerApp, hash 
 // trouble is what to tell the owner, nil for nothing. It waits before it speaks of a check that is not answered, by the app or
 // by a part of it: that may be over in a moment.
 func (m *Manager) trouble(was, is db.ServerApp) *Notice {
-	changed := was.Code != is.Code && is.Code != ""
+	// An app that was off before its data was missed came with a backup, and the owner knows of that.
+	changed := was.Code != is.Code && is.Code != "" && (is.Code != CodeNoData || State(is.State) != Stopped)
 	m.mu.Lock()
 	switch {
 	case is.Code != CodeUnhealthy && is.Code != CodePart:

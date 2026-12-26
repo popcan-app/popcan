@@ -79,8 +79,12 @@ type Options struct {
 	Decided func(ctx context.Context, app string)
 	// Held says that nobody knows yet which of several of this name is the app. No job begins for it, and nothing of it goes.
 	Held func(ctx context.Context, app string) bool
-	Now  func() time.Time
-	Log  *slog.Logger
+	// Waits says that the data of an app of another server is still to be brought from a copy, Empty hears that the owner
+	// starts it without.
+	Waits func(ctx context.Context, app string) bool
+	Empty func(ctx context.Context, app string)
+	Now   func() time.Time
+	Log   *slog.Logger
 
 	Copier Copier
 	Tags   Tags
@@ -215,6 +219,12 @@ func New(o Options) *Manager {
 	}
 	if o.Decided == nil {
 		o.Decided = func(context.Context, string) {}
+	}
+	if o.Waits == nil {
+		o.Waits = func(context.Context, string) bool { return false }
+	}
+	if o.Empty == nil {
+		o.Empty = func(context.Context, string) {}
 	}
 	return &Manager{
 		o: o, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
@@ -455,6 +465,9 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 		out.Title = p.Title
 	}
 	out.State, out.Code = r.told(out.State, out.Code)
+	if out.State == Removed && m.o.Waits(ctx, r.ID) {
+		out.Code = CodeNoData
+	}
 	if out.State != Draft && out.State != Removed && m.isAway(r.Machine) {
 		out.Code = CodeAway
 	}

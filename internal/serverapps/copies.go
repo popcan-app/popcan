@@ -190,6 +190,9 @@ func (m *Manager) copyFor(ctx context.Context, app string, why CopyTrigger, by B
 	if m.o.Copier == nil {
 		return ServerJob{}, ErrNotBuilt
 	}
+	if err := m.presentNow(ctx, app); err != nil {
+		return ServerJob{}, err
+	}
 	return m.orderPart(ctx, app, Copy, by, func(_ *db.Queries, _ db.ServerApp, d *jobData) error {
 		d.Copy = &copyData{Trigger: why}
 		return nil
@@ -199,14 +202,24 @@ func (m *Manager) copyFor(ctx context.Context, app string, why CopyTrigger, by B
 // Restore puts the data back with the plan it was made with, or with the present one when that plan is gone. An app that
 // is nowhere, removed or lost with its machine, comes to the machine the owner names.
 func (m *Manager) Restore(ctx context.Context, app string, in ServerAppRestore, by By) (ServerJob, error) {
-	return m.restore(ctx, app, in, by, false)
+	r, err := m.find(ctx, app)
+	if err != nil {
+		return ServerJob{}, err
+	}
+	missing := errors.Is(m.present(ctx, r), ErrNoData)
+	in.Keep = in.Keep && !missing
+	return m.restore(ctx, app, in, by, missing)
 }
 
-// BringBack restores an app that came from another server without its data, and starts it.
+// BringBack restores an app that came from another server without its data, and starts it. It is ErrBusy while a job works
+// on the app, and ErrThere only when none does.
 func (m *Manager) BringBack(ctx context.Context, app, copyID string) (ServerJob, error) {
 	r, err := m.find(ctx, app)
 	if err != nil {
 		return ServerJob{}, err
+	}
+	if last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+app)); err != nil || last != nil && last.Status == string(JobRunning) {
+		return ServerJob{}, firstOf(err, ErrBusy)
 	}
 	if st, err := m.stateOf(ctx, r.Machine, app); err != nil || st != nil {
 		return ServerJob{}, firstOf(err, ErrThere)

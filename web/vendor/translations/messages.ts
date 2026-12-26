@@ -1644,6 +1644,7 @@ export type MessageKey =
   | "auth.action.continue"
   | "auth.action.copyCommand"
   | "auth.action.home"
+  | "auth.aside.asked.text"
   | "auth.aside.late.back"
   | "auth.aside.late.look"
   | "auth.aside.late.text"
@@ -1665,6 +1666,9 @@ export type MessageKey =
   | "auth.aside.replaced.other"
   | "auth.aside.replaced.text"
   | "auth.aside.replaced.title"
+  | "auth.aside.silent.back"
+  | "auth.aside.silent.text"
+  | "auth.aside.silent.title"
   | "auth.aside.starting.text"
   | "auth.aside.waits.text"
   | "auth.aside.waits.title"
@@ -2156,6 +2160,7 @@ export type MessageKey =
   | "backups.trouble.hostKey"
   | "backups.trouble.interrupted"
   | "backups.trouble.key"
+  | "backups.trouble.locked"
   | "backups.trouble.newer"
   | "backups.trouble.noSftp"
   | "backups.trouble.noSpace"
@@ -4283,6 +4288,7 @@ export type MessageKey =
   | "machines.problem.outdated"
   | "machines.problem.processor"
   | "machines.problem.shared"
+  | "machines.problem.starting"
   | "machines.problem.taken"
   | "machines.progress.done"
   | "machines.progress.now"
@@ -5605,6 +5611,7 @@ export type MessageKey =
   | "requests.voice"
   | "requests.writes"
   | "serverapps.action.address"
+  | "serverapps.action.bringBack"
   | "serverapps.action.continue"
   | "serverapps.action.enterPassword"
   | "serverapps.action.limits"
@@ -5616,6 +5623,7 @@ export type MessageKey =
   | "serverapps.action.secure"
   | "serverapps.action.start"
   | "serverapps.action.startAgain"
+  | "serverapps.action.startEmpty"
   | "serverapps.action.stop"
   | "serverapps.add.check"
   | "serverapps.add.checking"
@@ -5787,6 +5795,7 @@ export type MessageKey =
   | "serverapps.error.copy"
   | "serverapps.error.fit"
   | "serverapps.error.lost"
+  | "serverapps.error.noData"
   | "serverapps.error.notBuilt"
   | "serverapps.error.off"
   | "serverapps.error.registry"
@@ -5933,6 +5942,11 @@ export type MessageKey =
   | "serverapps.log.error"
   | "serverapps.log.part"
   | "serverapps.log.title"
+  | "serverapps.missing.copy"
+  | "serverapps.missing.emptyText"
+  | "serverapps.missing.emptyTitle"
+  | "serverapps.missing.none"
+  | "serverapps.missing.title"
   | "serverapps.move.bytes"
   | "serverapps.move.closed.text"
   | "serverapps.move.closed.title"
@@ -6190,6 +6204,7 @@ export type MessageKey =
   | "serverapps.why.memory"
   | "serverapps.why.memoryLimit"
   | "serverapps.why.memoryMissing"
+  | "serverapps.why.noData"
   | "serverapps.why.notBuilt"
   | "serverapps.why.other"
   | "serverapps.why.otherPlan"
@@ -10965,6 +10980,7 @@ export interface MessageArgs {
   "auth.aside.moved.point": { address: string | number }
   "auth.aside.open": { address: string | number }
   "auth.aside.point.text": { address: string | number }
+  "auth.aside.silent.back": { minutes: number }
   "auth.back.left": { count: number }
   "auth.confirm.paused": { minutes: number }
   "auth.confirm.pausedPasskey": { minutes: number }
@@ -11774,6 +11790,8 @@ export interface MessageArgs {
   "serverapps.line.unknownTag": { name: string | number }
   "serverapps.line.unknownVariable": { name: string | number }
   "serverapps.list.status": { count: number }
+  "serverapps.missing.copy": { when: string | number }
+  "serverapps.missing.emptyTitle": { title: string | number }
   "serverapps.move.closed.text": { time: string | number }
   "serverapps.move.keep": { name: string | number }
   "serverapps.move.none": { name: string | number }

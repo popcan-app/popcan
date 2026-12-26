@@ -55581,6 +55581,48 @@
         ]
       }
     },
+    "/api/v1/server-apps/{app}/start-empty": {
+      "post": {
+        "operationId": "server-apps-start-empty",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start an app whose data is missing without that data. No copy is brought back by itself any more (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
     "/api/v1/server-apps/{app}/stop": {
       "post": {
         "operationId": "server-apps-stop",

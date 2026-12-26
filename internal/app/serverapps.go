@@ -49,7 +49,7 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		Secrets:  stash.New(a.Surfaces.Stash), Shown: stash.NewShown(a.Surfaces.Stash),
 		On:   a.serverAppsOn,
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
-		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Held: a.serverAppHeld, Now: time.Now, Log: a.Log,
+		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Held: a.serverAppHeld, Waits: a.serverAppWaits, Empty: a.serverAppEmpty, Now: time.Now, Log: a.Log,
 		Copier: a.appCopier(), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again,
 	})
 	a.background(ctx, m.Run)
@@ -69,6 +69,23 @@ func (a *App) appShelf() *shelf.Shelf {
 
 func (a *App) serverAppHeld(ctx context.Context, app string) bool {
 	return a.machines.service != nil && a.machines.service.Held(ctx, thingOfApp, app)
+}
+
+func (a *App) serverAppWaits(ctx context.Context, app string) bool {
+	if a.Surfaces.Own == nil {
+		return false
+	}
+	_, waits := a.Surfaces.Own.ArrivingApps(ctx)[app]
+	return waits
+}
+
+func (a *App) serverAppEmpty(_ context.Context, app string) {
+	if a.Surfaces.Own == nil {
+		return
+	}
+	if err := a.Surfaces.Own.AppArrived(app); err != nil {
+		a.Log.Warn("a server app the owner started empty may still be brought back", "app", app, "err", err)
+	}
 }
 
 // serverAppDecided closes what agents still ask about installing or changing an app.
@@ -111,6 +128,7 @@ var serverAppTroubles = map[string]string{
 	serverapps.CodeEnded:         "A part of the app ended by itself and is left off. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
 	serverapps.CodeUnhealthy:     "It started, but its page does not answer. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
 	serverapps.CodeGone:          "A part of the app is no longer there. Start the app again, and Popcan makes that part anew.",
+	serverapps.CodeNoData:        "Its data is not on this server. Bring it back from a copy. Popcan does not start it empty by itself.",
 	serverapps.CodePlacement:     "The server has another copy of this app than the one Popcan knows. Try again in a few minutes. If it stays so, restart the server.",
 	serverapps.CodeOtherPlan:     "The app runs with other settings than the ones Popcan keeps. Restart it, and it runs with those.",
 	serverapps.CodeMemory:        "There is not enough memory for it beside your other apps. Stop another app or give this one less.",

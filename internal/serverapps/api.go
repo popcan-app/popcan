@@ -37,6 +37,8 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "busy", "the app is being worked on")
 	case errors.Is(err, ErrState):
 		return api.Coded(http.StatusConflict, "state", "this is not possible in the state the app is in")
+	case errors.Is(err, ErrNoData):
+		return api.Coded(http.StatusConflict, CodeNoData, "the data of the app is not on this server; bring it back from a copy first")
 	case errors.Is(err, ErrTaken):
 		return api.Coded(http.StatusConflict, "taken", "a removed app of this name still has its data here")
 	case errors.Is(err, ErrChanged):
@@ -199,6 +201,10 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 				return answer(x.do(ctx, in.App, byOf(ctx)))
 			})
 	}
+	api.Register(s, op("server-apps-start-empty", http.MethodPost, "/{app}/start-empty", "Start an app whose data is missing without that data. No copy is brought back by itself any more (owner only)", ""),
+		func(ctx context.Context, in *AppPath) (*body[ServerJob], error) {
+			return answer(svc.StartEmpty(ctx, in.App, byOf(ctx)))
+		})
 	api.Register(s, op("server-apps-remove", http.MethodDelete, "/{app}", "Remove an app. Its data and passwords stay unless data is set, which needs a recent sign-in (owner only)", ""),
 		func(ctx context.Context, in *struct {
 			AppPath

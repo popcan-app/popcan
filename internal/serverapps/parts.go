@@ -86,6 +86,7 @@ var partCodes = []struct {
 }{
 	{ErrNotBuilt, CodeNotBuilt},
 	{ErrCopy, CodeCopy},
+	{ErrNoData, CodeNoData},
 	{carry.ErrRoom, CodeDisk},
 	{carry.ErrDiffers, CodeDiffers},
 	{run.ErrBefore, CodeBefore},
