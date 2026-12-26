@@ -441,7 +441,7 @@ func (t *trip) warm(ctx context.Context) error {
 				return err
 			}
 			t.d.Since, t.d.All = from.Now, from.Disk
-			if to.Free > 0 && from.Disk > to.Disk+to.Free {
+			if to.Free > 0 && from.Disk+copySpare > to.Disk+to.Free {
 				return carry.ErrRoom
 			}
 			if err := t.save(ctx); err != nil {

@@ -165,7 +165,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	w := &world{t: t, st: st, sides: map[string]*side{}, carry: &carrytest.Opener{From: carry.Size{Now: 7, Disk: 10}, To: carry.Size{Free: 100}, Bytes: 5}, swaps: &swaps{}}
+	w := &world{t: t, st: st, sides: map[string]*side{}, carry: &carrytest.Opener{From: carry.Size{Now: 7, Disk: 10}, To: carry.Size{Free: 2 << 30}, Bytes: 5}, swaps: &swaps{}}
 	w.on.Store(true)
 	for _, key := range []string{"", "m1", "m2"} {
 		p := fake.New(w.now)
@@ -393,7 +393,7 @@ func TestWhatFailsIsUndone(t *testing.T) {
 		code string
 	}{
 		"differs": {func(w *world) { w.carry.Fail("compare", carry.ErrDiffers) }, codeDiffers},
-		"room":    {func(w *world) { w.carry.From.Disk = 1000 }, codeDisk},
+		"room":    {func(w *world) { w.carry.From.Disk = 3 << 29 }, codeDisk},
 		"sick":    {func(w *world) { w.sides["m1"].PublishImage(fake.DefaultImage, "sha256:sick", false) }, string(machines.StepTrial)},
 		"taken": {func(w *world) {
 			if _, err := w.sides["m1"].Create(context.Background(), devices.Spec{ID: PhoneID, Name: "Phone", Kind: devices.Phone, SidecarToken: "pcs_0123456789abcdef0123456789abcdef", DataID: "d0123456789abcdef"}); err != nil {
