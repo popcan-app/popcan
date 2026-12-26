@@ -109,7 +109,7 @@ func TestAChangeOfWhatRunsBesideATrustedThing(t *testing.T) {
 		"config":        func(p *spec.Plan) { p.Configs = []spec.Config{{Name: "run", Content: spec.Plain("env")}} },
 		"other service": func(p *spec.Plan) { p.Services = append(p.Services, shell) },
 	} {
-		for _, trusted := range []string{"password", "shared folder", "own folder", ""} {
+		for _, trusted := range []string{"password", "shared folder", "own folder", "other app", ""} {
 			old, now := demo(), demo()
 			for _, p := range []*spec.Plan{&old, &now} {
 				switch trusted {
@@ -119,6 +119,9 @@ func TestAChangeOfWhatRunsBesideATrustedThing(t *testing.T) {
 					p.Services[0].Mounts = p.Services[0].Mounts[1:]
 				default:
 					p.Services[0].Mounts = []spec.Mount{{Kind: spec.FromMemory, Target: "/tmp"}}
+				}
+				if trusted == "other app" {
+					p.Connect = []spec.Connection{{From: "web", App: "wiki", Service: "db"}}
 				}
 				if trusted == "password" {
 					p.Secrets = []spec.Secret{{Name: "KEY", Ref: "stash:demo/KEY", Make: "password"}}
