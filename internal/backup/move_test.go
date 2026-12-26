@@ -557,7 +557,7 @@ func TestABrokenBackupHidesNoOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.wants("locked")
-	if x := n.opened(r.keyText()); len(x.Found) != 1 || x.Found[0].ID != first.ID {
+	if x := n.opened(r.keyText()); len(x.Found) != 1 || x.Found[0].ID != first.ID || !x.Partly {
 		t.Fatalf("%+v", x)
 	}
 	if err := r.Check(t.Context(), usb, true); err != nil {
@@ -568,7 +568,7 @@ func TestABrokenBackupHidesNoOther(t *testing.T) {
 	if r.errorOf(usb) != "" || r.state(lost.ID, usb) != spotDone || r.state(first.ID, usb) != spotDone {
 		t.Fatalf("%q %+v", r.errorOf(usb), r.items())
 	}
-	if x := n.opened(r.keyText()); len(x.Found) != 2 {
+	if x := n.opened(r.keyText()); len(x.Found) != 2 || x.Partly {
 		t.Fatalf("%+v", x)
 	}
 }
@@ -593,5 +593,12 @@ func TestAnUploadIsOnTheDiskNowAndThen(t *testing.T) {
 		if _, err := r.Upload(t.Context(), int64(syncEach-10+i*6), strings.NewReader("123456")); err != nil || synced != want {
 			t.Fatal(i, synced, err)
 		}
+	}
+}
+
+func TestOtherWorkIsNamedInTheAnswer(t *testing.T) {
+	t.Parallel()
+	if c, ok := errors.AsType[*api.CodedError](apiErr(ErrBusy)); !ok || c.Code != "busy" || c.Status != http.StatusConflict {
+		t.Fatalf("%+v", c)
 	}
 }

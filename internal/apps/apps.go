@@ -33,7 +33,7 @@ var ErrNotFound = errors.New("apps: no such app")
 type Phone interface {
 	Running() bool
 	Off(ctx context.Context) bool
-	Get(ctx context.Context) (fleet.Device, error)
+	Glance(ctx context.Context) (fleet.Device, error)
 	Do(ctx context.Context, f func(*deviceapi.Client) error) error
 }
 
@@ -484,7 +484,7 @@ func (s *Service) Overview(ctx context.Context, inbox bool) (AppOverview, error)
 	if err != nil {
 		return AppOverview{}, err
 	}
-	d, err := s.o.Phone.Get(ctx)
+	d, err := s.o.Phone.Glance(ctx)
 	if err != nil {
 		return AppOverview{}, err
 	}

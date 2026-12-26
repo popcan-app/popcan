@@ -48,7 +48,7 @@ function arrivals(over: Record<string, Route> = {}, start: Partial<ArrivalView> 
     [`POST ${base}/place`]: () => works("looking", { state: "locked", from: "place" }),
     [`POST ${base}/key`]: (body) =>
       (body as { key: string }).key === KEY
-        ? works("opening", { state: "found", found: FOUND })
+        ? works("opening", { state: "found", found: FOUND, partly: true })
         : works("opening", { state: "locked", error: "key" }),
     [`POST ${base}/show`]: (body) => ({
       ...FOUND.find((b) => b.id === (body as { id: string }).id),
@@ -116,6 +116,7 @@ test(
     await type("[name=key]", KEY)
     await click(await button("Open the backup"))
     await heading("Which day?")
+    expect(document.body.textContent).toContain("Some backups there are damaged")
     await click(await button("Continue"))
     await heading("Is this the one?")
     expect(document.body.textContent).toContain("Alex")

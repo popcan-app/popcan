@@ -2912,6 +2912,10 @@
             ],
             "type": "string"
           },
+          "partly": {
+            "description": "Some backups there are damaged and not in found; the newest may be among them",
+            "type": "boolean"
+          },
           "progress": {
             "format": "int64",
             "type": "integer"

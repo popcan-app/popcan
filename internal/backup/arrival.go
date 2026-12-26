@@ -47,6 +47,7 @@ type BackupArrival struct {
 	Upload   *BackupUpload  `json:"upload,omitempty" doc:"A file that is not here whole"`
 	Files    []BackupUpload `json:"files" doc:"Files somebody put into the folder backups by hand"`
 	Found    []BackupLeft   `json:"found" doc:"Newest first"`
+	Partly   bool           `json:"partly,omitempty" doc:"Some backups there are damaged and not in found; the newest may be among them"`
 	Chosen   string         `json:"chosen,omitempty"`
 	Free     int64          `json:"free,omitempty"`
 }
@@ -316,7 +317,9 @@ func (p *Popcan) arrive(state, back string, change func(*arrival), f func(ctx co
 }
 
 func (p *Popcan) takeFile(at string, own bool) error {
-	return p.arrive("unpacking", "none", func(a *arrival) { a.at.From, a.left, a.found, a.phones, a.at.Found = "file", nil, nil, nil, nil }, func(ctx context.Context, set func(func(*arrival))) error {
+	return p.arrive("unpacking", "none", func(a *arrival) {
+		a.at.From, a.left, a.found, a.phones, a.at.Found, a.at.Partly = "file", nil, nil, nil, nil, false
+	}, func(ctx context.Context, set func(func(*arrival))) error {
 		err := p.unpackFile(ctx, at, func(done, size int64) {
 			pct := int(min(done*100/max(size, 1), 99))
 			set(func(a *arrival) { a.at.Progress = &pct })
@@ -400,16 +403,16 @@ func (p *Popcan) OpenArrival(ctx context.Context, typed string) (BackupArrival, 
 	if s := p.Arrival(ctx).State; s != "locked" && s != "found" {
 		return BackupArrival{}, ErrNotFound
 	}
-	err = p.arrive("opening", "locked", func(a *arrival) { a.found, a.phones, a.at.Found = nil, nil, nil }, func(ctx context.Context, set func(func(*arrival))) error {
+	err = p.arrive("opening", "locked", func(a *arrival) { a.found, a.phones, a.at.Found, a.at.Partly = nil, nil, nil, false }, func(ctx context.Context, set func(func(*arrival))) error {
 		if err := p.whenSwept(ctx); err != nil {
 			return err
 		}
-		found, phones, err := p.openAll(ctx, engine.NewSecret(key))
+		found, phones, partly, err := p.openAll(ctx, engine.NewSecret(key))
 		if err != nil {
 			return err
 		}
 		set(func(a *arrival) {
-			a.key, a.found, a.phones, a.at.State = key, found, phones, "found"
+			a.key, a.found, a.phones, a.at.State, a.at.Partly = key, found, phones, "found", partly
 			for _, x := range found {
 				a.at.Found = append(a.at.Found, x.BackupLeft)
 			}
@@ -432,8 +435,9 @@ func (p *Popcan) whenSwept(ctx context.Context) error {
 	return p.prepare(ctx)
 }
 
-// openAll lists the backups of Popcan the key opens, and those of the phone beside them.
-func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones []leftIn, err error) {
+// openAll lists the backups of Popcan the key opens, and those of the phone beside them. partly says that others there are
+// broken.
+func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones []leftIn, partly bool, err error) {
 	p.mu.Lock()
 	left := p.arrival.left
 	p.mu.Unlock()
@@ -451,7 +455,7 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 			}
 			a, err := p.book.AreaLeft(ctx, l.Place, name, key)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, false, err
 			}
 			doors = append(doors, door{a, thing, l.Place.Server})
 		}
@@ -477,14 +481,15 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 		}
 		if err != nil && len(snaps) == 0 && x.thing == ThingPhone && ctx.Err() == nil {
 			p.o.Log.WarnContext(ctx, "the backups of the phone there cannot be read", "err", err)
+			partly = true
 			continue
 		}
 		if errors.Is(err, engine.ErrDamaged) && ctx.Err() == nil {
 			p.o.Log.WarnContext(ctx, "a part of the backups there cannot be read", "left", len(snaps), "err", err)
-			broken, err = err, nil
+			broken, partly, err = err, true, nil
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 		for _, s := range snaps {
 			id, ok := backupOf(s)
@@ -507,13 +512,13 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 	}
 	switch {
 	case len(found) > 0:
-		return found[:min(len(found), mostLeft)], phones, nil
+		return found[:min(len(found), mostLeft)], phones, partly, nil
 	case broken != nil:
-		return nil, nil, broken
+		return nil, nil, false, broken
 	case locked:
-		return nil, nil, engine.ErrKey
+		return nil, nil, false, engine.ErrKey
 	}
-	return nil, nil, errNoneThere
+	return nil, nil, false, errNoneThere
 }
 
 // phoneBeside is the newest backup of the phone of the same server. What a restore replaced comes only when nothing else

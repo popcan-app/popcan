@@ -4712,3 +4712,6 @@ These details were decided by the agent and may be revisited.
 - **A restore brings everything while the phone goes on**, then stops it once for the backup of now and for what comes back. Before, the phone ran in between, and what it got then was in no backup. A phone on another server still stops twice: its backup travels first, and it does not stay off for the time of the line.
 - **A half phone on another server is said to lack room by the disk there**, and a backup names the processor of the server the phone is on.
 - **A given up area with broken files is mended and emptied.** One that cannot be mended stays in its place, and Popcan forgets it and says so.
+- **A server with a phone Popcan does not know of is not removed.** After a move from an older backup such a phone may still run there, and removing the server would delete it. Popcan asks that server and refuses. The owner deletes the phone there with a new command, or gives the server up. Not here: taking such a phone over.
+- **A new server says when some of the backups in a place are damaged**, since the newest may be among them.
+- **What waits for a phone's server waits until it is applied there**, not only until that server answers.

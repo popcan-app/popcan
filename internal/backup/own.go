@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/export"
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
 // ThingPopcan names Popcan's own backups in the tables and the areas.
@@ -99,6 +100,8 @@ func TroubleOf(err error) BackupTrouble {
 		{export.ErrOther, TroubleOther},
 		{export.ErrCut, TroubleCut},
 		{errNoneThere, TroubleNone},
+		{wire.ErrUnknown, TroubleInterrupted},
+		{wire.ErrAway, TroubleInterrupted},
 	} {
 		if errors.Is(err, k.err) {
 			return k.is

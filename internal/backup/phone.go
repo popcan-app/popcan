@@ -12,6 +12,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -133,6 +134,8 @@ type phoneState struct {
 	order  *lastRestore
 	handed bool
 	tidied time.Time
+	// listed are the volumes of the last look, for the panel while the phone's machine says nothing.
+	listed []PhoneVolume
 }
 
 // SetPhone says how the phone is reached. The restore the last server began is taken up with ResumePhone.
@@ -575,7 +578,7 @@ func (p *Popcan) PhoneStatus(ctx context.Context) BackupStatus {
 			needed = p.ph.last.Ref
 		}
 		p.mu.Unlock()
-		if list, err := x.Volumes(ctx); err == nil {
+		if list, err := p.volumesNow(ctx, x, st.PhoneThere); err == nil {
 			for _, v := range list {
 				if v.Update && (p.s.now().Sub(v.Created) < passingKeep || v.Ref == needed) && (st.WayBack == nil || v.Created.Unix() > st.WayBack.Created) {
 					st.WayBack = &BackupWayBack{ID: v.Ref, Created: v.Created.Unix(), Until: max(v.Created.Add(passingKeep).Unix(), p.s.now().Unix())}
@@ -594,6 +597,25 @@ func (p *Popcan) PhoneStatus(ctx context.Context) BackupStatus {
 		st.LastRestore = &l
 	}
 	return st
+}
+
+// volumesNow answers for a phone on another machine with what was there last when that machine says nothing.
+func (p *Popcan) volumesNow(ctx context.Context, x Phone, away bool) ([]PhoneVolume, error) {
+	short := ctx
+	if away {
+		var stop context.CancelFunc
+		short, stop = context.WithTimeout(ctx, p.glance)
+		defer stop()
+	}
+	list, err := x.Volumes(short)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err == nil {
+		p.ph.listed = list
+	} else if away && ctx.Err() == nil {
+		return p.ph.listed, nil
+	}
+	return list, err
 }
 
 func (p *Popcan) lastFile() string { return filepath.Join(p.s.data, lastFile) }
@@ -721,6 +743,7 @@ func (p *Popcan) fetchPhone(ctx context.Context, l *lastRestore, it db.BackupIte
 	if err != nil {
 		now = 0
 	}
+	none := errors.Is(err, devices.ErrNotFound)
 	more := max(it.Size-now, 0)
 	if l.Ref == "" {
 		more += it.Size
@@ -732,9 +755,9 @@ func (p *Popcan) fetchPhone(ctx context.Context, l *lastRestore, it db.BackupIte
 	if free := p.s.freeBytes(); more > 0 && free > 0 && free < more+spare {
 		return nil, errNoRoom
 	}
-	// A phone whose data is not whole has nothing worth a backup.
+	// A phone that was not made yet has nothing to back up, and one whose data is not whole nothing worth it.
 	copies, away := false, p.there(ctx)
-	if l.CopySkipped = TroubleDamaged; p.blank(l.ID, now) {
+	if l.CopySkipped = TroubleDamaged; none || p.blank(l.ID, now) {
 		l.CopySkipped = ""
 	} else if !l.Half {
 		copies = true

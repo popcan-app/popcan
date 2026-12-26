@@ -17,7 +17,7 @@ The backups of a phone on another machine. They lie where those of a phone here 
 `Engine` is another `engine.Engine` for everything but volumes named by `remote.Volume`.
 
 - **A run** gets a key of its own with a password that is made for it. The key goes after the run; one that a stop left behind goes before the next.
-- **Backup** believes nothing the machine says: the snapshot is the one the door saw, it has to carry the ordered tags and time, and what the area grew by is counted here. Only files, size and unread files are the machine's word. When the order fails, or its end is not known, the snapshot is removed. The data it brought stays until the next prune and makes the next try shorter.
+- **Backup** believes nothing the machine says: the snapshot is the one the door saw, it has to carry the ordered tags and time, and what the area grew by is counted here. Only files, size and unread files are the machine's word. When the order fails, or its end is not known, the snapshot is removed. The data it brought stays until the next prune. The next try sends most of it again, since restic finds only what an index names, and writes that late.
 - **Restore** opens the area to read. A backup in a place elsewhere is copied into `Scratch` first, so the machine never gets the keys of a place.
 - An error of the machine is `engine.ErrElsewhere` beside what it was: it says nothing about the area, so its place is not marked. A full disk here is a plain `ErrNoSpace`.
 

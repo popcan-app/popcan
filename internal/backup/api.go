@@ -20,7 +20,7 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrBusy):
-		return huma.Error409Conflict("another backup or restore is running")
+		return api.Coded(http.StatusConflict, "busy", "another backup or restore is running")
 	case errors.Is(err, ErrNotDone):
 		return huma.Error409Conflict("the backup did not finish")
 	case errors.Is(err, ErrPinned):

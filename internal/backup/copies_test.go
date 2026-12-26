@@ -14,7 +14,9 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -199,6 +201,65 @@ func (h farHandset) Read(ctx context.Context, f func(PhoneData) error) error {
 		return h.full
 	}
 	return h.handset.Read(ctx, f)
+}
+
+// mute is a phone whose machine says nothing.
+type mute struct {
+	farHandset
+	silent *bool
+}
+
+func (h mute) Volumes(ctx context.Context) ([]PhoneVolume, error) {
+	if *h.silent {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return h.farHandset.Volumes(ctx)
+}
+
+func TestThePageOfTheCopiesDoesNotWaitForASilentMachine(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	h.volumes = []PhoneVolume{{Ref: "upd", Created: r.c.now(), Update: true}}
+	silent := false
+	r.SetPhone(mute{farHandset{handset: h}, &silent})
+	r.glance = 20 * time.Millisecond
+	for _, silent = range []bool{false, true} {
+		ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+		st := r.PhoneStatus(ctx)
+		if st.WayBack == nil || st.WayBack.ID != "upd" || ctx.Err() != nil {
+			t.Errorf("silent %v: %+v %v", silent, st.WayBack, ctx.Err())
+		}
+		stop()
+	}
+}
+
+func TestAMachineThatWentAwayInterrupts(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	for _, away := range []error{wire.ErrAway, fmt.Errorf("the copy: %w", wire.ErrUnknown)} {
+		r.SetPhone(farHandset{handset: h, full: away})
+		if _, err := r.beforeUpdate(t.Context()); TroubleOf(err) != TroubleInterrupted {
+			t.Error(err)
+		}
+	}
+}
+
+// unmade is a phone that was placed and never started.
+type unmade struct{ farHandset }
+
+func (unmade) Size(context.Context) (int64, error) { return 0, devices.ErrNotFound }
+
+func (unmade) Read(context.Context, func(PhoneData) error) error { return devices.ErrNotFound }
+
+func TestThereIsNothingToCopyOfAPhoneThatWasNotMade(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	it := r.phoneMade(r.beforeUpdate)
+	r.SetPhone(unmade{farHandset{handset: h}})
+	if res := r.phoneBack(it.ID); res.Error != "" || res.Copy != "" || res.CopySkipped != "" {
+		t.Fatalf("%+v", res)
+	}
 }
 
 func TestAFullDiskOfAnotherServerIsNoTroubleOfThisOne(t *testing.T) {

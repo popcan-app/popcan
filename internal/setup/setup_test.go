@@ -20,7 +20,7 @@ type phone struct {
 	fault string
 }
 
-func (p *phone) Get(context.Context) (fleet.Device, error) { return p.d, p.err }
+func (p *phone) Glance(context.Context) (fleet.Device, error) { return p.d, p.err }
 
 func (p *phone) Fault(context.Context) (fleet.PhoneFault, error) {
 	return fleet.PhoneFault{Code: p.fault}, nil

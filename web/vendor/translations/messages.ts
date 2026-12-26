@@ -7442,6 +7442,7 @@ export type MessageKey =
   | "setup.restore.cutText"
   | "setup.restore.cutTitle"
   | "setup.restore.day"
+  | "setup.restore.dayPartly"
   | "setup.restore.dayText"
   | "setup.restore.dayTitle"
   | "setup.restore.do"

@@ -99,6 +99,8 @@ type Popcan struct {
 	ph        phoneState
 	move      move
 	arrival   arrival
+	// glance is how long the panel waits for the machine of a phone elsewhere.
+	glance time.Duration
 }
 
 type rest struct {
@@ -114,7 +116,7 @@ func (s *Service) Own(o Options) *Popcan {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	p := &Popcan{
-		s: s, o: o, q: s.q, book: o.Places, eng: o.Engine, lim: DefaultLimits, began: s.now(), wake: make(chan struct{}, 1), step: func(string) {},
+		s: s, o: o, q: s.q, book: o.Places, eng: o.Engine, lim: DefaultLimits, began: s.now(), wake: make(chan struct{}, 1), step: func(string) {}, glance: 2 * time.Second,
 		keys:     &keyring{dir: KeysDir(s.data), rand: rand.Reader, now: s.now},
 		unlocked: map[string]bool{}, looked: map[string]bool{}, suspect: map[string]bool{}, rests: map[string]rest{},
 	}

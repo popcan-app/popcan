@@ -810,6 +810,8 @@ export type ArrivalView = {
   found: BackupLeft[]
   free?: number
   from?: "file" | "place"
+  /** Some backups there are damaged and not in found; the newest may be among them */
+  partly?: boolean
   progress?: number
   /** none: nothing was chosen. unpacking: a file is looked at whole. looking: a place is asked. locked: the key is needed. found: choose one. ready: it takes its place at the restart */
   state: "none" | "unpacking" | "looking" | "locked" | "opening" | "found" | "restoring" | "ready"

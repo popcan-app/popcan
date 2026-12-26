@@ -1,5 +1,5 @@
 import { PopcanLogo } from "@popcan/brand"
-import { Button, cn, Field, Input, Progress, SplitFrame } from "@popcan/ui"
+import { Button, Callout, cn, Field, Input, Progress, SplitFrame } from "@popcan/ui"
 import { useEffect, useState, type ReactNode } from "react"
 import {
   sessionState,
@@ -508,20 +508,23 @@ export function Restore({
           title: t("setup.restore.dayTitle"),
           text: t("setup.restore.dayText"),
           body: (
-            <Group label={t("setup.restore.day")} hide>
-              {found.map((b) => (
-                <Answer
-                  key={b.id}
-                  type="radio"
-                  name="day"
-                  title={momentOf(b.made, now)}
-                  checked={chosen === b.id}
-                  onChange={() => setDay(b.id)}
-                >
-                  {[bytes(b.size), b.server].filter(Boolean).join(", ")}
-                </Answer>
-              ))}
-            </Group>
+            <>
+              {seen?.partly ? <Callout tone="warn" role="status" title={t("setup.restore.dayPartly")} /> : null}
+              <Group label={t("setup.restore.day")} hide>
+                {found.map((b) => (
+                  <Answer
+                    key={b.id}
+                    type="radio"
+                    name="day"
+                    title={momentOf(b.made, now)}
+                    checked={chosen === b.id}
+                    onChange={() => setDay(b.id)}
+                  >
+                    {[bytes(b.size), b.server].filter(Boolean).join(", ")}
+                  </Answer>
+                ))}
+              </Group>
+            </>
           ),
           main: {
             label: t("auth.action.continue"),

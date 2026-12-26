@@ -57,7 +57,7 @@ type Progress struct {
 }
 
 type Fleet interface {
-	Get(ctx context.Context) (fleet.Device, error)
+	Glance(ctx context.Context) (fleet.Device, error)
 	Fault(ctx context.Context) (fleet.PhoneFault, error)
 }
 
@@ -155,7 +155,7 @@ func (s *Service) asks(ctx context.Context) (map[Step]bool, error) {
 
 // phone never fails: an engine that does not answer is itself the reason.
 func (s *Service) phone(ctx context.Context) Phone {
-	d, err := s.o.Fleet.Get(ctx)
+	d, err := s.o.Fleet.Glance(ctx)
 	if err != nil {
 		return Phone{Code: "engine"}
 	}
