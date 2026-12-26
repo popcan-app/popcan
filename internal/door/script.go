@@ -20,12 +20,21 @@ const (
 )
 
 // script makes a page see and set the cookies of its own app alone, under the names it knows. Its tag stands in the page,
-// where no neighbour can read it, and not here.
+// where no neighbour can read it, and not here. A page that forbids its referrer in a <meta> would send its forms with
+// Origin: null, so that becomes same-origin, as in the head of an answer (sameOriginReferrer).
 const script = `(() => {
   const own = document.currentScript, tag = own && own.dataset.tag, done = Symbol.for("popcan.cookies")
   if (own) own.remove()
   if (!tag || window[done]) return
   window[done] = true
+  const named = (all) => {
+    for (const m of all) {
+      if (m.name.toLowerCase() === "referrer" && /^\s*(?:no-referrer|never)\s*$/i.test(m.content)) m.content = "same-origin"
+    }
+  }
+  const metas = document.getElementsByTagName("meta")
+  named(metas)
+  new MutationObserver(() => named(metas)).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["name", "content"] })
   const all = Object.getOwnPropertyDescriptor(Document.prototype, "cookie")
   const foreign = /;\s*(?:domain(?:\s*=[^;]*)?|secure(?:\s*=[^;]*)?|partitioned(?:\s*=[^;]*)?|samesite\s*=\s*none)\s*(?=;|$)/gi
   Object.defineProperty(Document.prototype, "cookie", {

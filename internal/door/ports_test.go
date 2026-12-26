@@ -497,23 +497,46 @@ func TestAPageThatComesInPiecesStaysOne(t *testing.T) {
 	}
 }
 
-func TestTheScriptKeepsToItsOwnCookies(t *testing.T) {
-	t.Parallel()
+// inPage runs the script of the pages and then code, which looks at set and metas.
+func inPage(t *testing.T, code string) string {
+	t.Helper()
 	bun, err := exec.LookPath("bun")
 	if err != nil {
 		t.Fatal("bun is missing: ", err)
 	}
 	h := atHome(t)
-	code := `const set = [];
+	code = `const set = [], metas = [];
+let changed
 globalThis.window = globalThis
+globalThis.MutationObserver = class { constructor(f) { changed = f } observe() {} }
 globalThis.Document = class { get cookie() { return "pa-T.a=1; b=2; pa-U.c=3; pa-T.d=4=5" } set cookie(v) { set.push(v) } }
-globalThis.document = Object.assign(new Document(), { currentScript: { dataset: { tag: "pa-T." }, remove() {} } });
-` + h.browser().ask(http.MethodGet, notesAt+"/.popcan/c.js").body + `
+globalThis.document = Object.assign(new Document(), { currentScript: { dataset: { tag: "pa-T." }, remove() {} }, getElementsByTagName: () => metas });
+` + h.browser().ask(http.MethodGet, notesAt+"/.popcan/c.js").body + code
+	out, err := exec.CommandContext(t.Context(), bun, "-e", code).CombinedOutput()
+	if err != nil {
+		t.Fatal(err, string(out))
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func TestAPageThatForbidsItsReferrerCanStillSendItsForms(t *testing.T) {
+	t.Parallel()
+	got := inPage(t, `
+for (const [name, content] of [["referrer", "never"], ["Referrer", " No-Referrer "], ["referrer", "origin"], ["robots", "never"]]) metas.push({ name, content })
+changed()
+console.log(metas.map((m) => m.content).join())`)
+	if want := "same-origin,same-origin,origin,never"; got != want {
+		t.Fatalf("%q, want %q", got, want)
+	}
+}
+
+func TestTheScriptKeepsToItsOwnCookies(t *testing.T) {
+	t.Parallel()
+	got := inPage(t, `
 document.cookie = " a=1; Path=/x; Secure; domain=.x; SameSite=None;partitioned; max-age=5"
 document.cookie = "securely=domain; samesite=lax"
-console.log(JSON.stringify([document.cookie, set]))`
-	out, err := exec.CommandContext(t.Context(), bun, "-e", code).CombinedOutput()
-	if want := `["a=1; d=4=5",["pa-T.a=1; Path=/x; max-age=5","pa-T.securely=domain; samesite=lax"]]`; err != nil || strings.TrimSpace(string(out)) != want {
-		t.Fatal(err, string(out))
+console.log(JSON.stringify([document.cookie, set]))`)
+	if want := `["a=1; d=4=5",["pa-T.a=1; Path=/x; max-age=5","pa-T.securely=domain; samesite=lax"]]`; got != want {
+		t.Fatal(got)
 	}
 }
