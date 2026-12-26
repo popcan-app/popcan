@@ -66,10 +66,11 @@ var next = map[State][]struct {
 	Frozen: {{Main, false}, {Given, false}},
 	// From Given to Main only when the other machine was never asked to begin, or answered wire.MainDrop: it never begins
 	// this job then.
-	Given:    {{Helps, false}, {Main, false}},
-	Begun:    {{Main, false}, {Waits, false}},
-	Helps:    {{Main, true}, {Waits, false}},
-	Replaced: {{Main, true}},
+	Given: {{Helps, false}, {Main, false}},
+	Begun: {{Main, false}, {Waits, false}},
+	Helps: {{Main, true}, {Waits, false}},
+	// A server that another one took over from may join that one, once its own data lies aside.
+	Replaced: {{Main, true}, {Waits, true}},
 }
 
 // Next says whether a machine may go from one state to another. owner is the owner's word that the other server is off.

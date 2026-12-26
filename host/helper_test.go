@@ -97,6 +97,44 @@ func TestJoinRunsOnceAndThenStartsTheHelper(t *testing.T) {
 	}
 }
 
+func TestAServerThatWasReplacedJoinsAfterAQuestion(t *testing.T) {
+	t.Parallel()
+	h := helperMachine(t)
+	write(t, h.conf, read(t, "popcan.conf")+"DATA="+h.data+"\n", 0o644)
+	at := filepath.Join(h.data, "machine/role.json")
+	join := func(more ...string) (string, string, error) {
+		return h.run(t, "popcan-join", append([]string{"https://panel.example.com", "PCJ1-X"}, append(more, h.conf)...), "HERE=1")
+	}
+	for _, r := range []string{`{"state":"helps"}`, `{"state":"waits","job":"a"}`, `{"state":"given","code":""}`} {
+		write(t, at, r, 0o600)
+		if calls, out, err := join("--replaced"); err == nil || calls != "" || !strings.Contains(out, "a Popcan of its own") {
+			t.Errorf("%s joined: %v %s %s", r, err, out, calls)
+		}
+	}
+	write(t, at, `{"state":"replaced","since":1}`, 0o600)
+	calls, out, err := join()
+	if err == nil || calls != "" || !strings.Contains(out, h.data+"/replaced") || !strings.Contains(out, "--replaced") {
+		t.Errorf("without an answer: %v %s %s", err, out, calls)
+	}
+	if calls, out, err = h.run(t, "popcan-join", []string{"https://panel.example.com", "PCJ1-X", "--replaced", h.conf}, "HERE=1", "NOJOIN=1"); err == nil || !strings.HasSuffix(calls, "\nstart popcan\n") {
+		t.Errorf("after a join that failed: %v %s %s", err, out, calls)
+	}
+	if _, err := os.Stat(h.conf + ".role"); err == nil {
+		t.Error("a join that failed made it a helper")
+	}
+	calls, out, err = join("--delete-phone", "--replaced")
+	if err != nil || !strings.Contains(calls, " helper join https://panel.example.com PCJ1-X --delete-phone\n") || !strings.Contains(calls, " helper\n") || read(t, h.conf+".role") != "helper\n" {
+		t.Errorf("%v %s %s", err, out, calls)
+	}
+	if err := os.Remove(h.conf + ".role"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, at, `{"state":"waits","code":"cleared"}`, 0o600)
+	if calls, out, err = join(); err != nil || !strings.Contains(calls, " helper join ") {
+		t.Errorf("after it was cut off: %v %s %s", err, out, calls)
+	}
+}
+
 func TestTheAddressIsWrittenWhileTheHelperStandsStill(t *testing.T) {
 	t.Parallel()
 	h := helperMachine(t)

@@ -1,21 +1,46 @@
 #!/bin/sh
 # Makes this machine one of a Popcan: popcan-join https://panel.example.com PCJ1-... [--delete-phone]
+# A server that another one took over from joins too, after a question; --replaced answers it.
 set -eu
 phone=
-[ "${3:-}" != --delete-phone ] || phone="$3"
-conf="${4:-/etc/conf.d/popcan}"
-[ -n "$phone" ] || conf="${3:-$conf}"
+yes=
+address="${1:-}"
+code="${2:-}"
+conf=/etc/conf.d/popcan
+[ "$#" -lt 2 ] || shift 2
+for word; do
+	case "$word" in
+	--delete-phone) phone="$word" ;;
+	--replaced) yes=1 ;;
+	*) conf="$word" ;;
+	esac
+done
 say() { printf 'popcan: %s\n' "$*"; }
 die() { say "$*" >&2; exit 1; }
 
-[ "$#" -ge 2 ] || die "usage: popcan-join <address of the panel> <code> [--delete-phone]"
+[ -n "$code" ] || die "usage: popcan-join <address of the panel> <code> [--delete-phone] [--replaced]"
 [ "$(id -u)" = 0 ] || die "run as root"
 [ -f "$conf" ] || die "run setup.sh --helper first"
 ROLE=
 # shellcheck disable=SC1090
 . "$conf"
 case "$(cat "$conf.role" 2>/dev/null || true)" in server) ROLE= ;; helper) ROLE=helper ;; esac
-[ "$ROLE" = helper ] || die "this machine runs a Popcan of its own; only a machine set up with setup.sh --helper can join another one"
+is() { grep -q "$1" "$DATA/machine/role.json" 2>/dev/null; }
+if [ "$ROLE" != helper ] && is '"state":"replaced"'; then
+	say "another server took over from this one. To join it, this server gives up being a Popcan of its own:"
+	say "- its data moves to $DATA/replaced and is not deleted, but popcan take-back no longer works here;"
+	say "- its apps stay stopped, and the new Popcan offers what it can do with them;"
+	say "- its phone has to go first, with --delete-phone at the end of this command."
+	if [ -z "$yes" ]; then
+		[ -t 0 ] || die "nothing changed; add --replaced at the end of the command to do that"
+		printf 'popcan: type yes to join the other server: '
+		read -r answer || answer=
+		[ "$answer" = yes ] || die "nothing changed"
+	fi
+# The program was done and this script was cut off.
+elif [ "$ROLE" != helper ] && ! is '"code":"cleared"'; then
+	die "this machine runs a Popcan of its own; only a machine set up with setup.sh --helper, or a server that another one took over from, can join another one"
+fi
 case "$IMAGE" in
 localhost/*) ;;
 *) podman pull -q "$IMAGE" >/dev/null || podman image exists "$IMAGE" || die "cannot pull $IMAGE" ;;
@@ -32,8 +57,9 @@ trap 'exit 1' HUP INT TERM
 podman run --rm --network bridge --log-driver none \
 	--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
 	--group-add "$(getent group docker | cut -d: -f3)" \
-	-v /run/podman:/run/podman -v "$DATA:/data" "$IMAGE" helper join "$1" "$2" ${phone:+"$phone"}
+	-v /run/podman:/run/podman -v "$DATA:/data" "$IMAGE" helper join "$address" "$code" ${phone:+"$phone"}
 trap - EXIT HUP INT TERM
 # The digest was the choice of a Popcan before; a new one has its own.
 rm -f "$conf.image"
+[ "$ROLE" = helper ] || echo helper >"$conf.role"
 exec "$(dirname "$0")/popcan-server" "$conf"

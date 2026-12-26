@@ -11,10 +11,7 @@ import (
 
 const shed = "m_shedshedshedshed"
 
-func there(b *box, name string) bool {
-	_, err := os.Lstat(filepath.Join(b.data, name))
-	return err == nil
-}
+func there(b *box, name string) bool { return exists(b.data, name) }
 
 func TestTheServerBeforeTheLastOneForgets(t *testing.T) {
 	t.Parallel()

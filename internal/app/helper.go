@@ -131,5 +131,8 @@ func JoinAsHelper(ctx context.Context, cfg config.Config, address, code string, 
 		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Open: helper.Through(link.HelperOptions{HTTP: client}), Facts: helperFacts(cfg, phone.EgressAddr), HTTP: client,
 		Phone: phone, DeletePhone: deletePhone,
 	}, address, code)
-	return got.Name, err
+	if err != nil {
+		return "", err
+	}
+	return got.Name, handover.Retire(cfg.DataDir, machineDir(cfg), wishesDir(cfg), time.Now())
 }

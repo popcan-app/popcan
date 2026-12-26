@@ -310,7 +310,7 @@ func TestWhatAServerThatStandsAsideSays(t *testing.T) {
 			t.Errorf("%s: %+v", x.state, got)
 		}
 	}
-	if got := standing(role.Role{State: role.Replaced}, now); !strings.Contains(got.Text, "do not sign in there") {
+	if got := standing(role.Role{State: role.Replaced}, now); !strings.Contains(got.Text, "do not sign in there") || !strings.Contains(got.Join, "popcan-join <address of the panel> <code>") {
 		t.Error(got.Text)
 	}
 }

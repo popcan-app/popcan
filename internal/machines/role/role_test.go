@@ -81,6 +81,9 @@ func TestWhatWasGivenComesBackOnlyWithTheOwnersWord(t *testing.T) {
 			t.Errorf("%s: %v", from, err)
 		}
 	}
+	if Next(Replaced, Waits, false) == nil || Next(Replaced, Waits, true) != nil {
+		t.Error("a server that was replaced joins without a word of the owner, or never")
+	}
 	if Next(Main, Given, true) == nil || Next(Waits, Main, false) == nil || Next(Main, Begun, true) == nil {
 		t.Error("a step is left out")
 	}

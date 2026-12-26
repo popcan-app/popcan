@@ -377,8 +377,8 @@ func (s *aside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 type asideSaid struct {
-	Title, Text, Panel, Back string
-	Again                    bool
+	Title, Text, Panel, Join, Back string
+	Again                          bool
 }
 
 const (
@@ -409,6 +409,7 @@ func standing(r role.Role, now time.Time) asideSaid {
 		return p
 	case role.Replaced:
 		return asideSaid{
+			Join:  "To let this server help the new one, make a code for a machine in the panel there and run here: popcan-join <address of the panel> <code>. It asks before it changes anything, and the data here is kept.",
 			Title: "Another server took over", Text: "This Popcan was restored on " + name + ", so this server stopped its phone and apps. Its data is still here. If that was not you, do not sign in there.", Panel: panelLink(r.Panel),
 			Back: "To use this server again, turn the other one off and run: " + takeBackCommand,
 		}
@@ -433,6 +434,7 @@ var asidePage = template.Must(template.New("aside").Parse(`<!doctype html>
 <h1>{{.Title}}</h1>
 <p>{{.Text}}</p>
 {{if .Panel}}<p><a href="{{.Panel}}">Open {{.Panel}}</a></p>{{end}}
+{{if .Join}}<p>{{.Join}}</p>{{end}}
 {{if .Back}}<p><small>{{.Back}}</small></p>{{end}}
 </html>
 `))
