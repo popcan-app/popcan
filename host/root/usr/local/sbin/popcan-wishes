@@ -13,6 +13,7 @@ fence=
 quiet=
 rounds=0
 wait=0
+settled=0
 ROLE=
 # shellcheck disable=SC1090
 . "$conf"
@@ -94,7 +95,21 @@ apps() {
 	[ $((rounds % 30)) != 0 ] || "$here/popcan-apps" memory "$conf" || rc-service -q popcan-apps stop || true
 }
 
+# addresses looks for new ones twice a minute. After the panel's changed it stays for ten, since apps that hold it are made
+# again for each.
+addresses() {
+	[ $((rounds % 15)) = 0 ] || return 0
+	if [ "$rounds" -lt "$settled" ]; then
+		"$here/popcan-addresses" "$conf" own || true
+		return 0
+	fi
+	before="$(cat "$conf.address" 2>/dev/null || true)"
+	"$here/popcan-addresses" "$conf" || true
+	[ "$before" = "$(cat "$conf.address" 2>/dev/null || true)" ] || settled=$((rounds + 300))
+}
+
 while :; do
+	addresses
 	role
 	image
 	apps

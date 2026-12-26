@@ -1,16 +1,31 @@
 #!/bin/sh
-# Writes down the addresses this machine has itself. The server sees none of them in its container, and keeps the
-# phone's apps from the public ones.
+# popcan-addresses [CONF [own]] writes down the addresses this machine has itself, and the panel's in the home network when
+# the machine lost the one it had. The server sees none of them in its container. With own it is the first list alone.
 set -eu
-file="${1:-/etc/conf.d/popcan}.addresses"
+conf="${1:-/etc/conf.d/popcan}"
+file="$conf.addresses"
 now="$(ip -o addr show scope global 2>/dev/null | awk '$3 ~ /^inet6?$/ { sub("/.*", "", $4); print $4 }' | sort -u)"
+# The container has these very files, so they are written and never replaced: one write over the old text, with blanks where
+# that was longer. Nobody ever reads an empty file or half a list.
+over() {
+	rest=$(($(wc -c <"$1") - ${#2} - 1))
+	[ "$rest" -gt 0 ] || rest=0
+	printf '%s\n%*s' "$2" "$rest" '' 1<>"$1"
+}
 [ -e "$file" ] || : >"$file"
 # The server is no root and reads it, whatever umask this runs with.
 chmod 0644 "$file"
-# The container has this very file, so it is written and never replaced.
-if [ -n "$now" ] && [ "$now" != "$(awk NF "$file")" ]; then
-	# One write over the old list, with blanks where that was longer: nobody ever reads an empty file or half a list.
-	rest=$(($(wc -c <"$file") - ${#now} - 1))
-	[ "$rest" -gt 0 ] || rest=0
-	printf '%s\n%*s' "$now" "$rest" '' 1<>"$file"
-fi
+[ -n "$now" ] || exit 0
+[ "$now" = "$(awk NF "$file")" ] || over "$file" "$now"
+
+# popcan-server makes this one. An address that is still there stays the panel's, whichever way out the machine prefers now.
+[ "${2:-}" != own ] && [ -s "$conf.address" ] || exit 0
+ADDRESS='' LISTEN=''
+# shellcheck disable=SC1090
+. "$conf"
+[ -z "$ADDRESS" ] || exit 0
+case "$LISTEN" in '' | :* | 0.0.0.0:*) ;; *) exit 0 ;; esac
+was="$(awk NF "$conf.address")"
+! printf '%s\n' "$now" | grep -qxF "${was%:*}" || exit 0
+reach="$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+[ -z "$reach" ] || over "$conf.address" "$reach:${was##*:}"
