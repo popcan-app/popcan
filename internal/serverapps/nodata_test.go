@@ -192,3 +192,17 @@ func TestBringingBackAnAppThatIsWorkedOnWaits(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestAnAppWhoseFileNamesNoFolderIsNotStartedEmptyEither(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(version("1"))
+	r.ended(did[serverapps.ServerJob](t)(r.m.Stop(t.Context(), app, owner)).ID)
+	if err := r.box.Erase(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.m.Start(t.Context(), app, owner); !errors.Is(err, serverapps.ErrNoData) {
+		t.Error(err)
+	}
+	r.nothing("a start")
+}

@@ -12,7 +12,8 @@ const CodeNoData = "no-data"
 // ErrNoData: the app would start empty, because its data is still to be brought back.
 var ErrNoData = errors.New("serverapps: the data of the app is not here; it comes from a copy")
 
-func (r record) hasFolders() bool { return r.runs != nil && ownFolders(r.runs.plan) }
+// mayHaveData is true for whatever ran: an image can keep data at places its file does not name.
+func (r record) mayHaveData() bool { return r.runs != nil }
 
 func (m *Manager) presentNow(ctx context.Context, app string) error {
 	r, err := m.find(ctx, app)
@@ -33,7 +34,7 @@ func (m *Manager) present(ctx context.Context, r record) error {
 			return ErrNoData
 		}
 		return nil
-	case !r.hasFolders() || r.Placement == 0:
+	case !r.mayHaveData() || r.Placement == 0:
 		return nil
 	}
 	if st, err := m.stateOf(ctx, r.Machine, r.ID); err == nil && st == nil {
@@ -50,7 +51,7 @@ func (w *work) present(ctx context.Context) error {
 		return nil
 	}
 	r, err := w.m.find(ctx, w.app)
-	if err != nil || !r.hasFolders() {
+	if err != nil || !r.mayHaveData() {
 		return err
 	}
 	st, err := w.look(ctx)

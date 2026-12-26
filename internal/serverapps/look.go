@@ -320,7 +320,7 @@ func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked 
 		if err != nil {
 			return err
 		}
-		state, code, ok := seen(is, st, rec.hasFolders())
+		state, code, ok := seen(is, st, rec.mayHaveData())
 		if rec.unread {
 			if !ok {
 				state, code = State(is.State), is.Code
