@@ -192,7 +192,7 @@ func (h *Helper) Take(o wire.Order) (wire.Report, error) {
 	if h.base.Err() != nil {
 		return wire.Report{}, devices.ErrUnavailable
 	}
-	if o.Kind != wire.MachineLeave && len(h.orders.running()) >= maxRunning {
+	if o.Kind != wire.MachineLeave && h.orders.beside(o.Kind) >= maxRunning {
 		return wire.Report{}, wire.ErrFull
 	}
 	phone, isPhone := args.(wire.Phone)

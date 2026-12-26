@@ -21,6 +21,7 @@ A machine that works for the main machine of a Popcan elsewhere: `popcan helper`
 - An order about an app names the placement of that app, which the runtime keeps and checks. It leaves the placement of the phone alone.
 - The machine pulls images itself, from the registry, by digest and as nobody. The main machine sends none.
 - The secrets of a plan come with `app.prepare`. The ledger has the order without them, and the runtime hands them to the engine for the container that needs them.
+- 16 orders about apps may be under way beside 16 others, so downloads of apps never hold back the phone. When what is kept of the apps cannot be read, the machine takes no apps and still serves the phone.
 - The apps are containers of the engine beside this process, so they go on when it ends or is updated.
 - `machine.leave` stops the apps; with data it removes them, their data, the shared folders and the images, and starts the engine for that when it is off.
 - This machine hears of its own apps only. What another one runs is in no order, question or fact.

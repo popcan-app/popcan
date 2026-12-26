@@ -78,12 +78,8 @@ func RunHelper(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if err := runner.Sweep(ctx); err != nil {
 		log.Warn("containers of an earlier backup may still run", "err", err)
 	}
-	apps, err := helperApps(cfg, log)
-	if err != nil {
-		return err
-	}
-	err = helper.Run(ctx, helper.Options{
-		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Apps: apps, Backups: func(dial helper.Dial) engine.Engine { return restic.New(runner.Through(dial, helperAway)) }, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log}), Facts: helperFacts(cfg, phone.EgressAddr), Public: wayOut(), Log: log,
+	err := helper.Run(ctx, helper.Options{
+		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Apps: helperApps(cfg, log), Backups: func(dial helper.Dial) engine.Engine { return restic.New(runner.Through(dial, helperAway)) }, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log}), Facts: helperFacts(cfg, phone.EgressAddr), Public: wayOut(), Log: log,
 	})
 	if !errors.Is(err, helper.ErrNotJoined) && !errors.Is(err, helper.ErrLeft) {
 		return err

@@ -10,7 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
-// maxRunning orders may be under way at once.
+// maxRunning orders about apps may be under way at once, and as many others: downloads of apps must not hold back the phone.
 const maxRunning = 16
 
 type entry struct {
@@ -76,6 +76,17 @@ func (l *ledger) running() []*entry {
 		}
 	}
 	return out
+}
+
+// beside is how many orders are under way on the side of this kind, that of the apps or the other one.
+func (l *ledger) beside(k wire.Kind) int {
+	n := 0
+	for _, e := range l.running() {
+		if e.Order.Kind.App() == k.App() {
+			n++
+		}
+	}
+	return n
 }
 
 // begin has the order on the disk when it returns without an error; else it was never here.

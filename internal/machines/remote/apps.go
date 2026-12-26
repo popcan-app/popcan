@@ -70,7 +70,10 @@ func runs(ctx context.Context, err error) error {
 
 // do gives an order again when it was cut off: every one of them ends in the same state however often it is given.
 func (a Apps) do(ctx context.Context, kind wire.Kind, placement int64, body wire.App, said func(devices.Fetched)) error {
-	var err error
+	err := ctx.Err()
+	if err != nil {
+		return err
+	}
 	for range repeats {
 		if _, err = give(ctx, a.p, kind, placement, body, said, nothing); !errors.Is(err, wire.ErrUnknown) || ctx.Err() != nil {
 			break

@@ -18,13 +18,19 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/run/podman"
 )
 
-// helperApps runs server apps on a machine that helps. Its engine comes when the main machine wants it.
-func helperApps(cfg config.Config, log *slog.Logger) (helper.Apps, error) {
+// helperApps runs server apps on a machine that helps. Its engine comes when the main machine wants it. A machine that
+// cannot have them still serves the phone.
+func helperApps(cfg config.Config, log *slog.Logger) helper.Apps {
 	self := ""
 	if inContainer(os.Stat) {
 		self, _ = os.Hostname()
 	}
-	return podman.New(podman.Config{Dir: machineDir(cfg), Image: podman.Own(engine.New(engine.DefaultSocket), self), Log: log})
+	rt, err := podman.New(podman.Config{Dir: machineDir(cfg), Image: podman.Own(engine.New(engine.DefaultSocket), self), Log: log})
+	if err != nil {
+		log.Error("this machine runs no server apps", "err", err)
+		return nil
+	}
+	return rt
 }
 
 func (a *App) appMachines(ctx context.Context) ([]machines.AppMachine, error) {
