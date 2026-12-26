@@ -792,6 +792,20 @@ func (q *Queries) PhoneFillsSince(ctx context.Context, arg PhoneFillsSinceParams
 	return items, nil
 }
 
+const phoneFree = `-- name: PhoneFree :execrows
+UPDATE devices SET machine = '', placement = max(placed_last, placement) + 1, state = 'stopped', data_id = '', peer_uid = NULL, zone = '', maintenance = ''
+WHERE machine != '' AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = devices.machine AND m.state != 'removed')
+AND NOT EXISTS (SELECT 1 FROM ways_back w WHERE w.thing = 'phone' AND w.delete_at > 0 AND w.machine != devices.machine)
+`
+
+func (q *Queries) PhoneFree(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, phoneFree)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const phoneKeep = `-- name: PhoneKeep :exec
 UPDATE devices SET machine = ?1, placement = ?2, placed_last = max(placed_last, CAST(?3 AS INTEGER)) WHERE id = ?4
 `

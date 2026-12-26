@@ -27,6 +27,30 @@ type side struct {
 	*fake.Provider
 	away atomic.Bool
 	arch string
+	// point is told before and after every order, and may end the server there.
+	point func(what string)
+}
+
+func (s *side) around(what string, do func() error) error {
+	s.point("before " + what)
+	if err := s.line(); err != nil {
+		return err
+	}
+	err := do()
+	s.point("after " + what)
+	return err
+}
+
+func (s *side) Create(ctx context.Context, spec devices.Spec) (d devices.Device, err error) {
+	return d, s.around("create", func() error { d, err = s.Provider.Create(ctx, spec); return err })
+}
+
+func (s *side) StartOnTrial(ctx context.Context, id string, trial time.Duration) error {
+	return s.around("trial", func() error { return s.Provider.StartOnTrial(ctx, id, trial) })
+}
+
+func (s *side) ConfirmTrial(ctx context.Context, id string) error {
+	return s.around("confirm", func() error { return s.Provider.ConfirmTrial(ctx, id) })
 }
 
 func (s *side) line() error {
@@ -51,29 +75,21 @@ func (s *side) DataID(ctx context.Context, id string) (string, error) {
 }
 
 func (s *side) Stop(ctx context.Context, id string) error {
-	if err := s.line(); err != nil {
-		return err
-	}
-	return s.Provider.Stop(ctx, id)
+	return s.around("stop", func() error { return s.Provider.Stop(ctx, id) })
 }
 
 func (s *side) Start(ctx context.Context, id string) error {
-	if err := s.line(); err != nil {
-		return err
-	}
-	return s.Provider.Start(ctx, id)
+	return s.around("start", func() error { return s.Provider.Start(ctx, id) })
 }
 
 func (s *side) Delete(ctx context.Context, id string) error {
-	if err := s.line(); err != nil {
-		return err
-	}
-	return s.Provider.Delete(ctx, id)
+	return s.around("delete", func() error { return s.Provider.Delete(ctx, id) })
 }
 
 type swaps struct {
 	files   map[string]machines.PhoneApp
 	cleared atomic.Int32
+	kept    atomic.Int32
 }
 
 func (s *swaps) Find(context.Context, string, []phonefit.App) (map[string]machines.PhoneApp, error) {
@@ -90,7 +106,10 @@ func (s *swaps) Bring(_ context.Context, _ string, apps []phonefit.App) ([]phone
 
 func (*swaps) Take(context.Context, string, phonefit.App, int64, io.Reader) error { return nil }
 
-func (s *swaps) Clear(context.Context) error {
+func (s *swaps) Clear(_ context.Context, keep bool) error {
+	if keep {
+		s.kept.Add(1)
+	}
 	s.cleared.Add(1)
 	return nil
 }
@@ -107,6 +126,9 @@ type world struct {
 	moved atomic.Int32
 	f     *Manager
 	m     *Mover
+	// still are machines that cannot move a phone, taken those the owner removed.
+	still, taken []string
+	point        func(what string)
 }
 
 func (w *world) now() time.Time { return time.Now().Add(time.Duration(w.later.Load())) }
@@ -127,7 +149,7 @@ func (*world) IDOf(_ context.Context, key string) (string, error) {
 
 func (w *world) PhoneAt(_ context.Context, key string, _ int64) (devices.Provider, func() error, error) {
 	s, ok := w.sides[key]
-	if !ok {
+	if !ok || slices.Contains(w.taken, key) {
 		return nil, nil, machines.ErrNotFound
 	}
 	return s, func() error { return nil }, nil
@@ -139,8 +161,11 @@ func (w *world) Targets(ctx context.Context) ([]machines.PhoneTarget, error) {
 	at := w.at()
 	out := []machines.PhoneTarget{}
 	for _, key := range []string{"", "m1", "m2"} {
+		if slices.Contains(w.taken, key) {
+			continue
+		}
 		id, _ := w.IDOf(ctx, key)
-		x := machines.PhoneTarget{Machine: id, Main: key == "", Here: key == at.Machine, Arch: w.sides[key].arch, Problems: []machines.Problem{}}
+		x := machines.PhoneTarget{Machine: id, Main: key == "", Here: key == at.Machine, Arch: w.sides[key].arch, Moves: !slices.Contains(w.still, key), Problems: []machines.Problem{}}
 		if w.sides[key].away.Load() {
 			x.Problems = append(x.Problems, machines.Problem{Code: machines.ProblemAway, Hard: true})
 		}
@@ -165,12 +190,18 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	w := &world{t: t, st: st, sides: map[string]*side{}, carry: &carrytest.Opener{From: carry.Size{Now: 7, Disk: 10}, To: carry.Size{Free: 2 << 30}, Bytes: 5}, swaps: &swaps{}}
+	w := &world{t: t, st: st, sides: map[string]*side{}, carry: &carrytest.Opener{From: carry.Size{Now: 7, Disk: 10}, To: carry.Size{Free: 2 << 30}, Bytes: 5}, swaps: &swaps{}, point: func(string) {}}
+	w.carry.During = func(call string) { w.point("copy: " + call) }
 	w.on.Store(true)
 	for _, key := range []string{"", "m1", "m2"} {
+		if key != "" {
+			if err := st.Q.MachineAdd(t.Context(), db.MachineAddParams{ID: key, Name: key, PublicKey: key, Address: key, Now: 1}); err != nil {
+				t.Fatal(err)
+			}
+		}
 		p := fake.New(w.now)
 		t.Cleanup(func() { _ = p.Close() })
-		w.sides[key] = &side{Provider: p, arch: "amd64"}
+		w.sides[key] = &side{Provider: p, arch: "amd64", point: func(what string) { w.point(key + " " + what) }}
 	}
 	w.boot()
 	if err := w.f.Start(t.Context()); err != nil {
@@ -192,6 +223,9 @@ func (w *world) boot() {
 		}
 		if err != nil {
 			return remote.Place{}, err
+		}
+		if slices.Contains(w.taken, at.Machine) {
+			return remote.Place{}, wire.ErrAway
 		}
 		return remote.Place{Machine: at.Machine, Phone: w.sides[at.Machine], Arch: w.sides[at.Machine].arch}, nil
 	})
@@ -278,7 +312,7 @@ func TestThePhoneMovesAndComesBack(t *testing.T) {
 	w := newWorld(t)
 	was := w.at()
 	w.move("m1")
-	if _, err := w.m.Move(t.Context(), "m2"); !errors.Is(err, machines.ErrState) {
+	if _, err := w.m.Move(t.Context(), "m2"); !errors.Is(err, machines.ErrMoving) {
 		t.Fatal("a second move:", err)
 	}
 	j := w.round()
@@ -655,7 +689,6 @@ func TestAMoveOfAPhoneThatIsOffLeavesItOff(t *testing.T) {
 func TestNothingMovesWhatIsNotThereOrNotBuilt(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.m.o.Carry = nil
 	if _, err := w.m.Move(t.Context(), "main"); !errors.Is(err, machines.ErrState) {
 		t.Fatal("to where it is:", err)
 	}
@@ -663,8 +696,20 @@ func TestNothingMovesWhatIsNotThereOrNotBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	was := w.at()
+	for _, still := range []string{"", "m1"} {
+		w.still = []string{still}
+		if _, err := w.m.Move(t.Context(), "m1"); !errors.Is(err, machines.ErrNotBuilt) {
+			t.Fatalf("%q cannot move a phone: %v", still, err)
+		}
+		s, err := w.m.State(t.Context())
+		if err != nil || s.Job != nil || !slices.Contains(s.Targets[1].Problems, machines.Problem{Code: machines.ProblemMove, Hard: true}) {
+			t.Fatalf("%+v %v", s, err)
+		}
+	}
+	w.still = nil
+	w.carry.Fail("sizes", errors.ErrUnsupported)
 	w.move("m1")
-	ended(t, w.round(), statusFailed, codeNotBuilt)
+	ended(t, w.round(), statusBack, codeNotBuilt)
 	w.onlyRuns("main")
 	if w.at() != was {
 		t.Fatal(w.at())

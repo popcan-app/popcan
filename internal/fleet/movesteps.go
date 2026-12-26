@@ -114,6 +114,9 @@ func (m *Mover) work(ctx context.Context, j db.ServerJob, d moveData) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if errors.Is(err, errNotKept) {
+			return err
+		}
 		if waits, ok := errors.AsType[moveWaits](err); ok {
 			stopped, serr := t.stopping(ctx)
 			switch {
@@ -131,7 +134,7 @@ func (m *Mover) work(ctx context.Context, j db.ServerJob, d moveData) error {
 			t.d.Back = string(t.at)
 			if fails, ok := errors.AsType[moveFails](err); ok {
 				t.d.Back = fails.code
-			} else if errors.Is(err, machines.ErrNotBuilt) {
+			} else if errors.Is(err, machines.ErrNotBuilt) || errors.Is(err, errors.ErrUnsupported) {
 				t.d.Back = codeNotBuilt
 			}
 			if t.d.Switched {
@@ -267,15 +270,15 @@ func (t *trip) check(ctx context.Context) error {
 		return moveFails{code: codeGone}
 	}
 	for _, p := range list[i].Problems {
+		if p.Code == machines.ProblemMove {
+			return machines.ErrNotBuilt
+		}
 		if p.Hard {
 			return moveFails{code: string(p.Code)}
 		}
 	}
 	if lost(list) {
 		return moveWaits{codeAway}
-	}
-	if _, ok := devices.As[devices.Trier](t.to); !ok {
-		return machines.ErrNotBuilt
 	}
 	if !list[i].Crosses {
 		return nil
@@ -401,12 +404,14 @@ func (t *trip) with(ctx context.Context, f func(carry.Carrying) error) error {
 	return errors.Join(err, c.Close())
 }
 
-// copied gives a line that was cut its time until by, for what will not get better it does not wait.
+// copied gives a line that was cut its time until by. What will not get better is no cut line, and it does not wait for it.
 func (t *trip) copied(err error, by int64) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, carry.ErrRoom):
+	case errors.Is(err, errNotKept), errors.Is(err, errors.ErrUnsupported), errors.Is(err, devices.ErrNotFound), errors.Is(err, devices.ErrInvalid), errors.Is(err, machines.ErrNotFound):
+		return err
+	case errors.Is(err, carry.ErrRoom), errors.Is(err, devices.ErrDiskFull):
 		return moveFails{code: codeDisk, err: err}
 	case errors.Is(err, carry.ErrDiffers):
 		return moveFails{code: codeDiffers, err: err}
@@ -694,7 +699,7 @@ func lively(ctx context.Context, c *deviceapi.Client, pause time.Duration) error
 // change is the one moment at which the phone is somewhere else.
 func (t *trip) change(ctx context.Context) error {
 	if t.d.Switched {
-		return nil
+		return t.secure()
 	}
 	d := t.d
 	d.Switched, d.Waits = true, ""
@@ -744,7 +749,9 @@ func (t *trip) change(ctx context.Context) error {
 		return err
 	}
 	t.d = d
-	t.o.Fleet.secure(ctx)
+	if err := t.secure(); err != nil {
+		return err
+	}
 	return t.arrive(ctx)
 }
 
@@ -795,7 +802,7 @@ func (t *trip) sweep(ctx context.Context) error {
 	}
 	t.o.Moved(context.WithoutCancel(ctx), t.d.Cross != "")
 	if len(t.d.Files) > 0 && t.o.Swaps != nil {
-		err = errors.Join(err, t.o.Swaps.Clear(ctx))
+		err = errors.Join(err, t.o.Swaps.Clear(ctx, false))
 	}
 	if t.o.Carry != nil && t.kind == machines.PhoneMoves {
 		err = errors.Join(err, t.o.Carry.End(ctx, t.job()))

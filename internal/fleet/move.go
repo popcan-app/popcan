@@ -54,15 +54,19 @@ const (
 	codeApps     = "apps"
 )
 
+// errNotKept is a step that could not be brought to the disk. Nothing is undone or done after it before that works.
+var errNotKept = errors.New("fleet: the move could not be written down for good")
+
 // Swaps are the files that apps get for another type of processor.
 type Swaps interface {
 	// Find says which of the apps get one, and from where.
 	Find(ctx context.Context, arch string, apps []phonefit.App) (map[string]machines.PhoneApp, error)
 	// Bring puts the files into phonefit.Drop on the phone, which has to be on. It can be repeated.
 	Bring(ctx context.Context, arch string, apps []phonefit.App) ([]phonefit.Swap, error)
-	// Take keeps the owner's file for an app until Clear, and Clear takes all files from the phone too.
+	// Take keeps the owner's file for an app until Clear, which takes all files from the phone.
 	Take(ctx context.Context, arch string, app phonefit.App, size int64, body io.Reader) error
-	Clear(ctx context.Context) error
+	// Clear with keep leaves the owner's files for the next try, which takes one only for the same version of its app.
+	Clear(ctx context.Context, keep bool) error
 }
 
 // MoverOptions is what a Mover stands on.
@@ -89,6 +93,8 @@ type Mover struct {
 	hook func(step machines.PhoneStep, when string)
 	// up is moveUp but in tests, and poll how often the phone is asked there.
 	up, poll time.Duration
+	// flush brings to the disk what was written down.
+	flush func() error
 
 	// turn is held while a move or the look after old phones works.
 	turn sync.Mutex
@@ -107,7 +113,7 @@ func NewMover(o MoverOptions) *Mover {
 	if o.Moved == nil {
 		o.Moved = func(context.Context, bool) {}
 	}
-	return &Mover{o: o, wake: make(chan struct{}, 1), hook: func(machines.PhoneStep, string) {}, up: moveUp, poll: healthPoll}
+	return &Mover{o: o, wake: make(chan struct{}, 1), hook: func(machines.PhoneStep, string) {}, up: moveUp, poll: healthPoll, flush: o.Store.Flush}
 }
 
 // moveData is what the job of a move has to know after a restart.
@@ -229,7 +235,14 @@ func (m *Mover) round(ctx context.Context) error {
 
 func (m *Mover) end(ctx context.Context, id, status, code string) error {
 	_, err := m.o.Store.Q.ServerJobEnd(ctx, db.ServerJobEndParams{Status: status, Code: code, EndedAt: m.o.Now().Unix(), ID: id})
-	return err
+	return errors.Join(err, m.secure())
+}
+
+func (m *Mover) secure() error {
+	if err := m.flush(); err != nil {
+		return errors.Join(errNotKept, err)
+	}
+	return nil
 }
 
 func (m *Mover) State(ctx context.Context) (machines.PhoneMoveState, error) {
@@ -256,6 +269,9 @@ func (m *Mover) State(ctx context.Context) (machines.PhoneMoveState, error) {
 	if errors.Is(err, machines.ErrNoWay) {
 		return out, nil
 	}
+	if r, rerr := m.o.Store.Q.GetDevice(ctx, PhoneID); rerr != nil || r.DataID == "" {
+		return out, rerr
+	}
 	if err != nil {
 		return out, err
 	}
@@ -264,6 +280,9 @@ func (m *Mover) State(ctx context.Context) (machines.PhoneMoveState, error) {
 		return out, err
 	}
 	out.Back = &machines.PhoneBack{Machine: id, Since: w.LeftAt, Until: w.DeleteAt, Loses: lost(targets)}
+	if w.DeleteAt <= m.o.Now().Unix() {
+		out.Back.Until = 0
+	}
 	return out, nil
 }
 
@@ -278,10 +297,10 @@ func (m *Mover) targets(ctx context.Context) ([]machines.PhoneTarget, error) {
 		bytes, _ = m.o.Fleet.DataUsage(short)
 		stop()
 	}
-	arch := ""
+	arch, moves := "", true
 	for _, t := range list {
 		if t.Here {
-			arch = t.Arch
+			arch, moves = t.Arch, t.Moves
 		}
 	}
 	for i := range list {
@@ -290,6 +309,10 @@ func (m *Mover) targets(ctx context.Context) ([]machines.PhoneTarget, error) {
 		}
 		list[i].Bytes = bytes
 		list[i].Crosses = arch != "" && list[i].Arch != "" && arch != list[i].Arch
+		if !moves || !list[i].Moves {
+			list[i].Problems = append(slices.Clone(list[i].Problems), machines.Problem{Code: machines.ProblemMove, Hard: true})
+			continue
+		}
 		if !list[i].Crosses {
 			continue
 		}
@@ -316,19 +339,27 @@ func (m *Mover) fits(ctx context.Context, machine string) (bool, error) {
 	return ok, free()
 }
 
-// lost says that the machine the phone is on does not answer, so that only its old side is left.
+// lost says that the machine the phone is on does not answer or was removed, so that only its old side is left.
 func lost(list []machines.PhoneTarget) bool {
-	return slices.ContainsFunc(list, func(t machines.PhoneTarget) bool {
+	return removed(list) || slices.ContainsFunc(list, func(t machines.PhoneTarget) bool {
 		return t.Here && slices.ContainsFunc(t.Problems, func(p machines.Problem) bool { return p.Code == machines.ProblemAway })
 	})
 }
 
+func removed(list []machines.PhoneTarget) bool {
+	return !slices.ContainsFunc(list, func(t machines.PhoneTarget) bool { return t.Here })
+}
+
+// way is open as long as the old side is there, also after its week while the phone in use is not well.
 func (m *Mover) way(ctx context.Context) (db.WaysBack, error) {
-	w, err := m.o.Store.Q.WayBackNewest(ctx, db.WayBackNewestParams{Thing: MoveThing, Now: m.o.Now().Unix()})
-	if errors.Is(err, sql.ErrNoRows) {
-		err = machines.ErrNoWay
+	ways, err := m.o.Store.Q.WaysBackOf(ctx, MoveThing)
+	if err != nil {
+		return db.WaysBack{}, err
 	}
-	return w, err
+	if i := slices.IndexFunc(ways, func(w db.WaysBack) bool { return w.DeleteAt > 0 }); i >= 0 {
+		return ways[i], nil
+	}
+	return db.WaysBack{}, machines.ErrNoWay
 }
 
 func (m *Mover) shown(ctx context.Context, j db.ServerJob) (machines.PhoneMove, error) {
@@ -366,7 +397,37 @@ func (m *Mover) Move(ctx context.Context, machine string) (machines.PhoneMove, e
 	if err != nil {
 		return machines.PhoneMove{}, err
 	}
+	if _, err := m.able(ctx, to, false); err != nil {
+		return machines.PhoneMove{}, err
+	}
 	return m.write(ctx, machines.PhoneMoves, to)
+}
+
+// able refuses what cannot work before anything is ordered. With back a phone whose machine is lost is a reclaim.
+func (m *Mover) able(ctx context.Context, to string, back bool) (machines.PhoneMoveKind, error) {
+	kind := machines.PhoneMoves
+	list, err := m.o.Ground.Targets(ctx)
+	if err != nil {
+		return kind, err
+	}
+	if back && lost(list) {
+		kind = machines.PhoneReclaims
+	} else if removed(list) {
+		return kind, machines.ErrKept
+	}
+	if m.o.Carry == nil && kind == machines.PhoneMoves {
+		return kind, machines.ErrNotBuilt
+	}
+	id, err := m.o.Ground.IDOf(ctx, to)
+	if err != nil {
+		return kind, err
+	}
+	for _, t := range list {
+		if !t.Moves && (t.Machine == id || t.Here && kind == machines.PhoneMoves) {
+			return kind, machines.ErrNotBuilt
+		}
+	}
+	return kind, nil
 }
 
 // Back is a move like any other while the machine of the phone answers, else the phone starts at its old side as it was.
@@ -375,13 +436,9 @@ func (m *Mover) Back(ctx context.Context) (machines.PhoneMove, error) {
 	if err != nil {
 		return machines.PhoneMove{}, err
 	}
-	list, err := m.o.Ground.Targets(ctx)
+	kind, err := m.able(ctx, w.Machine, true)
 	if err != nil {
 		return machines.PhoneMove{}, err
-	}
-	kind := machines.PhoneMoves
-	if lost(list) {
-		kind = machines.PhoneReclaims
 	}
 	return m.write(ctx, kind, w.Machine)
 }
@@ -397,13 +454,13 @@ func (m *Mover) write(ctx context.Context, kind machines.PhoneMoveKind, to strin
 		if err != nil {
 			return err
 		}
-		if p.Machine == to {
-			return machines.ErrState
-		}
 		if last, err := q.ServerJobLast(ctx, MoveThing); err == nil && last.Status == "running" {
-			return machines.ErrState
+			return machines.ErrMoving
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
+		}
+		if p.Machine == to {
+			return machines.ErrState
 		}
 		n, err := q.PhonePlacementNext(ctx, PhoneID)
 		if err != nil {
@@ -429,6 +486,9 @@ func (m *Mover) write(ctx context.Context, kind machines.PhoneMoveKind, to strin
 	if err != nil {
 		return machines.PhoneMove{}, err
 	}
+	if err := m.secure(); err != nil {
+		return machines.PhoneMove{}, errors.Join(err, m.end(context.WithoutCancel(ctx), row.ID, statusFailed, codeInterrupted))
+	}
 	m.kick()
 	return m.shown(ctx, row)
 }
@@ -451,6 +511,9 @@ func (m *Mover) Stop(ctx context.Context) (machines.PhoneMove, error) {
 	}
 	if n, err := m.o.Store.Q.ServerJobStop(ctx, j.ID); err != nil || n == 0 {
 		return machines.PhoneMove{}, errors.Join(err, noWay(n))
+	}
+	if err := m.secure(); err != nil {
+		return machines.PhoneMove{}, err
 	}
 	m.mu.Lock()
 	if m.cut != nil {
@@ -503,7 +566,11 @@ func (m *Mover) waitsForOff(ctx context.Context) (db.ServerJob, moveData, error)
 	return j, d, err
 }
 
+// note is on the disk when it returns nil. Only then may the other side be touched, the phone stop, or one start there.
 func (m *Mover) note(ctx context.Context, id string, step machines.PhoneStep, d moveData) error {
 	n, err := m.o.Store.Q.ServerJobStep(ctx, db.ServerJobStepParams{Step: string(step), Data: d.encode(), ID: id})
-	return errors.Join(err, noWay(n))
+	if err := errors.Join(err, noWay(n)); err != nil {
+		return err
+	}
+	return m.secure()
 }

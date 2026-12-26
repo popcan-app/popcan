@@ -23,6 +23,8 @@ type Facts struct {
 	Networks Networks `json:"networks"`
 	Checks   []Found  `json:"checks"`
 	Apps     AppsRoom `json:"apps"`
+	// Moves says that the engine of phones here can copy one and start one on trial.
+	Moves bool `json:"moves"`
 	// Held is what lies here for the main machine. It is nil while that is not known. A machine that joins again tells it too.
 	Held *Held `json:"held"`
 	// Term is the newest one this machine was given. It is empty before it joined.

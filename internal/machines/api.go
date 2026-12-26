@@ -29,6 +29,8 @@ func errHTTP(err error) error {
 		{ErrPhone, http.StatusConflict, "phone", "there is a phone already, and it cannot be moved to another machine yet; delete it to make a new one there"},
 		{ErrExits, http.StatusConflict, "exits", "there cannot be more ways out; turn off a VPN or another machine first"},
 		{ErrFit, http.StatusConflict, "fit", "the phone cannot run on this machine"},
+		{ErrMoving, http.StatusConflict, "moving", "the phone moves to another machine now; stop the move or wait for its end"},
+		{ErrKept, http.StatusConflict, "kept", "a move left an older phone; go back to it or delete it first"},
 		{ErrState, http.StatusConflict, "state", "this is not possible while the machine leaves or is updated"},
 		{ErrNoPhone, http.StatusConflict, "phone", "there is no phone with data"},
 		{ErrNoWay, http.StatusConflict, "way", "there is nothing to go back to or to stop"},
@@ -172,7 +174,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 
 	api.Register(s, op("phone-place", http.MethodGet, "/device/place", "The machine the phone is on, or where a new one could be made (owner only)"),
 		func(ctx context.Context, _ *none) (*body[PhonePlace], error) { return answer(svc.Phone(ctx)) })
-	api.Register(s, op("phone-place-put", http.MethodPut, "/device/place", "Say where a new phone will be made; 409 with the code phone while there is one (owner only, recent sign-in)"),
+	api.Register(s, op("phone-place-put", http.MethodPut, "/device/place", "Say where a new phone will be made; 409 with the code phone while there is one, or kept while a move left an older one (owner only, recent sign-in)"),
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Machine string `json:"machine" maxLength:"40"`
@@ -184,7 +186,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 			}
 			return answer(svc.PlacePhone(ctx, in.Body.Machine))
 		})
-	api.Register(s, op("phone-delete", http.MethodDelete, "/device/place", "Delete the phone with its apps, its data and the copies on its machine; it stays off, and a new one can be placed anywhere (owner only, recent sign-in)"),
+	api.Register(s, op("phone-delete", http.MethodDelete, "/device/place", "Delete the phone with its apps, its data and the copies on its machine; it stays off, and a new one can be placed anywhere; 409 with the code moving while it moves (owner only, recent sign-in)"),
 		func(ctx context.Context, _ *none) (*body[PhonePlace], error) {
 			if err := recent(ctx); err != nil {
 				return nil, err

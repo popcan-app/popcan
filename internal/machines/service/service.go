@@ -108,6 +108,8 @@ type Service struct {
 	copies carry.Hub
 	// carrier copies the phone of this machine, nil when its engine cannot.
 	carrier devices.DataCarrier
+	// moves says that a phone can come here and go: carrier is there, and the engine starts one on trial.
+	moves bool
 	// newer is true once another main machine proved itself.
 	newer atomic.Bool
 
@@ -171,6 +173,8 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	s.here = &maker{Full: devices.Fill(o.Here.Phone), s: s}
 	s.o.Here.Volumes, _ = o.Here.Phone.(devices.VolumeKeeper)
 	s.carrier, _ = o.Here.Phone.(devices.DataCarrier)
+	_, tries := devices.As[devices.Trier](o.Here.Phone)
+	s.moves = s.carrier != nil && tries
 	s.o.Here.Phone = s.here
 	s.ctx, s.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	return s, s.readPlace(ctx)

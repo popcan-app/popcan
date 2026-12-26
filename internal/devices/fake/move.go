@@ -2,12 +2,23 @@ package fake
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
 )
 
-var _ devices.Trier = (*Provider)(nil)
+var (
+	_ devices.Trier       = (*Provider)(nil)
+	_ devices.DataCarrier = (*Provider)(nil)
+)
+
+// StartCarry has no container to copy with. Moves in tests copy through carrytest.
+func (*Provider) StartCarry(context.Context, string, devices.Carry) (devices.Dial, error) {
+	return nil, errors.ErrUnsupported
+}
+
+func (*Provider) EndCarry(context.Context, string, string) error { return errors.ErrUnsupported }
 
 // StartOnTrial starts a device that EndTrial stops, as its deadline would.
 func (p *Provider) StartOnTrial(ctx context.Context, id string, trial time.Duration) error {

@@ -496,9 +496,6 @@ func (s *Service) dismiss(ctx context.Context, f *far) {
 // takeOut forgets a machine for good. Its key never joins again.
 func (s *Service) takeOut(ctx context.Context, id string) error {
 	err := s.o.Store.Tx(ctx, func(q *db.Queries) error {
-		if _, err := q.PhoneLost(ctx, id); err != nil {
-			return err
-		}
 		if _, err := q.WaysBackLost(ctx, id); err != nil {
 			return err
 		}
@@ -512,8 +509,15 @@ func (s *Service) takeOut(ctx context.Context, id string) error {
 		if err == nil && n == 0 {
 			return machines.ErrNotFound
 		}
+		if err == nil {
+			// A phone that left an old side elsewhere keeps its row: the way back needs it.
+			_, err = q.PhoneFree(ctx)
+		}
 		return err
 	})
+	if err == nil {
+		err = s.o.Store.Flush()
+	}
 	if err != nil {
 		return err
 	}

@@ -2,12 +2,15 @@ package service
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/remote"
+	"github.com/popcan-app/popcan/internal/serverapps/carry"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -65,9 +68,22 @@ func (s *Service) Targets(ctx context.Context) ([]machines.PhoneTarget, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, machines.PhoneTarget{Machine: d.ID, Name: d.Name, Main: d.Main, Here: s.hasPhone(r.ID), Arch: d.Arch, Problems: d.Problems})
+		out = append(out, machines.PhoneTarget{Machine: d.ID, Name: d.Name, Main: d.Main, Here: s.hasPhone(r.ID), Arch: d.Arch, Problems: d.Problems, Moves: s.canMove(r)})
 	}
 	return out, nil
+}
+
+func (s *Service) canMove(row db.Machine) bool {
+	if row.ID == s.me().id {
+		return s.moves
+	}
+	f, err := s.farOf(row)
+	if err != nil {
+		return false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.said.CheckedAt == 0 || f.said.Facts.Moves
 }
 
 func (s *Service) PhoneMoved(ctx context.Context) error { return s.readPlace(ctx) }
@@ -75,15 +91,46 @@ func (s *Service) PhoneMoved(ctx context.Context) error { return s.readPlace(ctx
 // phoneThing is how the jobs and the ways back of a move name the phone.
 const phoneThing = "phone"
 
-// dropOldPhone deletes what a move of the phone left on a machine that is to be removed. The owner saw it among the uses.
-// While a move runs the machine stays.
-func (s *Service) dropOldPhone(ctx context.Context, id string) error {
+// moving is ErrMoving while the phone moves. id asks for a move from or to that machine alone.
+func (s *Service) moving(ctx context.Context, id string) error {
 	jobs, err := s.o.Store.Q.ServerJobsRunning(ctx)
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(jobs, func(j db.ServerJob) bool { return j.Thing == phoneThing }) {
-		return machines.ErrState
+	for _, j := range jobs {
+		var d struct{ From, To carry.Slot }
+		if j.Thing == phoneThing && (id == "" || json.Unmarshal([]byte(j.Data), &d) != nil || d.From.Machine == id || d.To.Machine == id) {
+			return machines.ErrMoving
+		}
+	}
+	return nil
+}
+
+// inTheWay is an older phone that a move left, while the phone it belongs to is deleted or its machine was removed.
+func (s *Service) inTheWay(ctx context.Context, to string) error {
+	ways, err := s.o.Store.Q.WaysBackOf(ctx, phoneThing)
+	if err != nil {
+		return err
+	}
+	at := s.where().Machine
+	if slices.ContainsFunc(ways, func(w db.WaysBack) bool { return w.Machine == at || w.Machine == to }) {
+		return machines.ErrKept
+	}
+	if at != "" {
+		if _, err := s.o.Store.Q.MachineGet(ctx, at); errors.Is(err, sql.ErrNoRows) {
+			return machines.ErrKept
+		} else if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dropOldPhone deletes what a move of the phone left on a machine that is to be removed. The owner saw it among the uses.
+// While a move runs the machine stays.
+func (s *Service) dropOldPhone(ctx context.Context, id string) error {
+	if err := s.moving(ctx, ""); err != nil {
+		return err
 	}
 	ways, err := s.o.Store.Q.WaysBackAt(ctx, id)
 	if err != nil {

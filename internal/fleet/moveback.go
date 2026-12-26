@@ -60,8 +60,8 @@ func (t *trip) undo(ctx context.Context) error {
 			t.o.Fleet.wakeUp()
 		}
 	}
-	if len(t.d.Files) > 0 && t.o.Swaps != nil && t.o.Fleet.Ready() {
-		if err := t.o.Swaps.Clear(ctx); err != nil {
+	if t.d.Cross != "" && t.o.Swaps != nil && t.o.Fleet.Ready() {
+		if err := t.o.Swaps.Clear(ctx, true); err != nil {
 			t.o.Log.Warn("files of a move stay on the phone", "error", err)
 		}
 	}
@@ -75,7 +75,7 @@ func (t *trip) undo(ctx context.Context) error {
 // renumber gives the old side a placement above that of the trial, which no late order of it can pass.
 func (t *trip) renumber(ctx context.Context) error {
 	if t.d.From.Placement > t.d.To.Placement {
-		return t.o.Ground.PhoneMoved(ctx)
+		return errors.Join(t.secure(), t.o.Ground.PhoneMoved(ctx))
 	}
 	err := t.o.Store.Tx(ctx, func(q *db.Queries) error {
 		n, err := q.PhonePlacementNext(ctx, PhoneID)
@@ -93,24 +93,31 @@ func (t *trip) renumber(ctx context.Context) error {
 		_, err = q.ServerJobStep(ctx, db.ServerJobStepParams{Step: string(t.at), Data: t.d.encode(), ID: t.id})
 		return err
 	})
+	if err == nil {
+		err = t.secure()
+	}
 	if err != nil {
 		return err
 	}
 	return t.o.Ground.PhoneMoved(ctx)
 }
 
-// discard deletes what the move made at the other side, or leaves it to watch when that machine does not answer.
+// discard deletes what the move made at the other side, or leaves it to watch when that machine does not answer or has
+// copies of the phone beside it.
 func (t *trip) discard(ctx context.Context) error {
 	has, err := t.to.DataID(ctx, PhoneID)
+	copies := 0
 	if err == nil && has == t.d.Data {
-		err = t.to.Delete(ctx, PhoneID)
+		if copies, err = t.copies(ctx, t.to); err == nil && copies == 0 {
+			err = t.to.Delete(ctx, PhoneID)
+		}
 	}
-	if err == nil || errors.Is(err, devices.ErrNotFound) || errors.Is(err, machines.ErrNotFound) {
+	if err == nil && copies == 0 || errors.Is(err, devices.ErrNotFound) || errors.Is(err, machines.ErrNotFound) {
 		return nil
 	}
-	now := t.o.Now().Unix()
+	// A time of 0 is due at once and is no way back: the data there may be half a copy.
 	return t.o.Store.Q.WayBackPut(ctx, db.WayBackPutParams{
-		Job: t.id, Thing: MoveThing, Kind: "move", Machine: t.d.To.Machine, Placement: t.d.To.Placement, LeftAt: now, DeleteAt: now,
+		Job: t.id, Thing: MoveThing, Kind: "move", Machine: t.d.To.Machine, Placement: t.d.To.Placement, LeftAt: t.o.Now().Unix(),
 	})
 }
 
@@ -124,6 +131,10 @@ func (t *trip) checkLost(ctx context.Context) error {
 		return moveFails{code: codeGone}
 	}
 	_, err = t.from.Get(ctx, PhoneID)
+	if errors.Is(err, machines.ErrNotFound) {
+		// The owner removed it as lost, and Back asked whether it is off.
+		return nil
+	}
 	if err == nil || errors.Is(err, devices.ErrNotFound) {
 		return moveFails{code: codeReturned}
 	}
@@ -146,6 +157,18 @@ func (t *trip) prepareOld(ctx context.Context) error {
 	}
 	t.d.Halted = true
 	return t.save(ctx)
+}
+
+// copies counts those of the owner beside a phone, which go only with the owner's word.
+func (m *Mover) copies(ctx context.Context, p devices.Provider) (int, error) {
+	list, err := p.ListSnapshots(ctx, PhoneID)
+	if errors.Is(err, devices.ErrNotFound) {
+		return 0, nil
+	}
+	list = slices.DeleteFunc(list, func(s devices.Snapshot) bool {
+		return (s.Name == updateSnapshotName || s.Name == savedSnapshotName) && !m.o.Fleet.keeps(ctx, s.ID)
+	})
+	return len(list), err
 }
 
 // watch keeps phones off where this server does not have its phone, lists them, and deletes what a move left behind
@@ -258,7 +281,10 @@ func (m *Mover) oversee(ctx context.Context, id, key string, r db.Device, way *d
 		}
 		o.State = string(devices.Stopped)
 	}
-	if way == nil || way.DeleteAt > m.o.Now().Unix() || !m.settled(ctx, r) {
+	if o.Copies, err = m.copies(ctx, p); err != nil {
+		return o, err
+	}
+	if way == nil || o.Copies > 0 || way.DeleteAt > m.o.Now().Unix() || !m.settled(ctx, r) {
 		return o, nil
 	}
 	if err := p.Delete(ctx, PhoneID); err != nil && !errors.Is(err, devices.ErrNotFound) {
@@ -298,11 +324,20 @@ func (m *Mover) Discard(ctx context.Context, machine string) error {
 	if err != nil {
 		return err
 	}
-	if j.ID != "" || r.Machine == key {
+	if j.ID != "" {
+		return machines.ErrMoving
+	}
+	// Where the phone was deleted, an older one may be left.
+	if r.Machine == key && r.DataID != "" {
 		return machines.ErrState
 	}
-	n, err := m.o.Store.Q.PhonePlacementNext(ctx, PhoneID)
-	if err != nil {
+	n := r.Placement
+	if r.Machine != key {
+		if n, err = m.o.Store.Q.PhonePlacementNext(ctx, PhoneID); err != nil {
+			return err
+		}
+	}
+	if err := m.secure(); err != nil {
 		return err
 	}
 	p, free, err := m.o.Ground.PhoneAt(ctx, key, n)
@@ -331,7 +366,12 @@ func (m *Mover) Discard(ctx context.Context, machine string) error {
 	m.mu.Lock()
 	m.others = slices.DeleteFunc(m.others, func(o machines.PhoneOther) bool { return o.Machine == machine })
 	m.mu.Unlock()
-	return nil
+	// The last way back of a phone whose machine is gone was this one: a new phone can be made now.
+	freed, err := m.o.Store.Q.PhoneFree(ctx)
+	if err = errors.Join(err, m.secure()); err != nil || freed == 0 {
+		return err
+	}
+	return m.o.Ground.PhoneMoved(ctx)
 }
 
 // Apps looks at the data as it is now. It is empty for a machine with the same type of processor.
@@ -396,7 +436,7 @@ func (m *Mover) affected(ctx context.Context, machine string) ([]phonefit.App, s
 
 func (m *Mover) File(ctx context.Context, machine, pkg string, size int64, body io.Reader) error {
 	if j, _, err := m.running(ctx); err != nil || j.ID != "" {
-		return errors.Join(err, stateIf(j.ID != ""))
+		return errors.Join(err, movingIf(j.ID != ""))
 	}
 	apps, arch, err := m.affected(ctx, machine)
 	if err != nil {
@@ -409,9 +449,9 @@ func (m *Mover) File(ctx context.Context, machine, pkg string, size int64, body 
 	return m.o.Swaps.Take(ctx, arch, apps[i], size, body)
 }
 
-func stateIf(busy bool) error {
+func movingIf(busy bool) error {
 	if busy {
-		return machines.ErrState
+		return machines.ErrMoving
 	}
 	return nil
 }

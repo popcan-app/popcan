@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/appupdates"
@@ -19,7 +21,11 @@ import (
 	"github.com/popcan-app/popcan/internal/phonefit"
 )
 
-const swapDrop = "/" + phonefit.Drop
+const (
+	swapDrop = "/" + phonefit.Drop
+	// ownKeeps is how long a file of the owner waits for the next try.
+	ownKeeps = 7 * 24 * time.Hour
+)
 
 // phoneSwaps gives apps the file for another type of processor: the owner's, else the same version from a repository.
 type phoneSwaps struct{ a *App }
@@ -28,8 +34,23 @@ var _ fleet.Swaps = phoneSwaps{}
 
 func (s phoneSwaps) dir() string { return filepath.Join(s.a.Config.DataDir, "move-files") }
 
-func (s phoneSwaps) own(arch, pkg string) string {
-	return filepath.Join(s.dir(), arch+"-"+pkg+".apk")
+// own names the version the file was given for: after an update of the app it does not fit any more.
+func (s phoneSwaps) own(arch string, app phonefit.App) string {
+	return filepath.Join(s.dir(), arch+"-"+app.Package+"-"+strconv.FormatInt(app.Code, 10)+".apk")
+}
+
+// tidy drops files that no move used for ownKeeps.
+func (s phoneSwaps) tidy() error {
+	list, err := os.ReadDir(s.dir())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	for _, e := range list {
+		if i, ierr := e.Info(); ierr == nil && time.Since(i.ModTime()) > ownKeeps {
+			err = errors.Join(err, os.Remove(filepath.Join(s.dir(), e.Name())))
+		}
+	}
+	return err
 }
 
 func signedBy(app phonefit.App, signers []string) bool {
@@ -100,7 +121,7 @@ func (s phoneSwaps) Find(ctx context.Context, arch string, apps []phonefit.App) 
 		if a.Fate != phonefit.Off {
 			continue
 		}
-		if _, err := os.Stat(s.own(arch, a.Package)); err == nil {
+		if _, err := os.Stat(s.own(arch, a)); err == nil {
 			out[a.Package] = machines.PhoneApp{Fate: machines.AppFile, Name: names[a.Package]}
 			continue
 		}
@@ -133,7 +154,7 @@ func (s phoneSwaps) Bring(ctx context.Context, arch string, apps []phonefit.App)
 }
 
 func (s phoneSwaps) bring(ctx context.Context, sources []catalogue.Source, arch, name string, app phonefit.App) (string, error) {
-	f, err := os.Open(s.own(arch, app.Package))
+	f, err := os.Open(s.own(arch, app))
 	if errors.Is(err, os.ErrNotExist) {
 		from, _, ok := s.offer(ctx, sources, arch, name, app)
 		if !ok {
@@ -189,7 +210,7 @@ func (s phoneSwaps) Take(ctx context.Context, arch string, app phonefit.App, siz
 	if size < 1 || size > deviceapi.MaxUploadSize {
 		return machines.ErrFile
 	}
-	if err := os.MkdirAll(s.dir(), 0o700); err != nil {
+	if err := errors.Join(s.tidy(), os.MkdirAll(s.dir(), 0o700)); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(s.dir(), "new-*")
@@ -218,11 +239,15 @@ func (s phoneSwaps) Take(ctx context.Context, arch string, app phonefit.App, siz
 		!appupdates.Runs(arch, got.ABIs) || !signedBy(app, got.Signers) {
 		return machines.ErrFile
 	}
-	return errors.Join(f.Sync(), os.Rename(f.Name(), s.own(arch, app.Package)))
+	return errors.Join(f.Sync(), os.Rename(f.Name(), s.own(arch, app)))
 }
 
-func (s phoneSwaps) Clear(ctx context.Context) error {
-	return errors.Join(os.RemoveAll(s.dir()), s.a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
+func (s phoneSwaps) Clear(ctx context.Context, keep bool) error {
+	drop := s.tidy
+	if !keep {
+		drop = func() error { return os.RemoveAll(s.dir()) }
+	}
+	return errors.Join(drop(), s.a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		_, err := c.DeleteFile(ctx, swapDrop, true)
 		if deviceapi.Code(err) == "not_found" {
 			return nil

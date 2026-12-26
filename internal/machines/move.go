@@ -3,6 +3,7 @@ package machines
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -15,6 +16,10 @@ var (
 	ErrNoWay = errors.New("machines: there is nothing to go back to or to stop")
 	// ErrNoPhone: there is no phone with data that could move.
 	ErrNoPhone = errors.New("machines: there is no phone to move")
+	// ErrMoving: the phone moves now.
+	ErrMoving = fmt.Errorf("%w: the phone moves", ErrState)
+	// ErrKept: an older phone that a move left is in the way until the owner goes back to it or deletes it.
+	ErrKept = errors.New("machines: a move left an older phone there")
 	// ErrFile: the file is not this app for that processor with the same signer.
 	ErrFile = errors.New("machines: this file does not take the place of the app")
 )
@@ -63,9 +68,11 @@ type PhoneTarget struct {
 	// Crosses is a move to another type of processor, for which phone-move-apps has what happens to each app.
 	Crosses  bool      `json:"crosses" doc:"It has another type of processor than the machine the phone is on, so some apps change"`
 	Problems []Problem `json:"problems" doc:"What speaks against the phone there"`
-	Bytes    int64     `json:"bytes" doc:"What has to go over, 0 when that is not known"`
-	Seconds  int64     `json:"seconds" doc:"How long the copy takes while the phone runs, 0 when the line was never measured"`
-	Pause    int64     `json:"pause" doc:"How long the phone is off, in seconds, 0 when that is not known"`
+	// Moves says that the engine there can copy a phone and start one on trial. It is true while that is not known.
+	Moves   bool  `json:"-"`
+	Bytes   int64 `json:"bytes" doc:"What has to go over, 0 when that is not known"`
+	Seconds int64 `json:"seconds" doc:"How long the copy takes while the phone runs, 0 when the line was never measured"`
+	Pause   int64 `json:"pause" doc:"How long the phone is off, in seconds, 0 when that is not known"`
 }
 
 // PhoneMove is a move of the phone that runs, or the last one.
@@ -89,7 +96,7 @@ type PhoneMove struct {
 type PhoneBack struct {
 	Machine string `json:"machine"`
 	Since   int64  `json:"since" doc:"When the phone left it"`
-	Until   int64  `json:"until" doc:"When what is there is deleted"`
+	Until   int64  `json:"until" doc:"When what is there is deleted; 0 when that waits for the phone in use to be well"`
 	// Loses is a way back from a machine that is gone.
 	Loses bool `json:"loses" doc:"What the phone wrote since then is lost, because the machine it is on is gone"`
 }
@@ -101,6 +108,7 @@ type PhoneOther struct {
 	Known   bool   `json:"known" doc:"It is what the phone left behind in a move, and goes by itself after a week"`
 	Same    bool   `json:"same" doc:"It is the same phone as the one that is in use"`
 	State   string `json:"state" enum:"stopped,starting,running,failed,missing"`
+	Copies  int    `json:"copies" doc:"The owner's copies of the phone beside it, which go with it. While there are any, it does not go by itself"`
 }
 
 // AppFate is what a move to another type of processor does to an app.

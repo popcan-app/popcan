@@ -97,6 +97,11 @@ UPDATE devices SET machine = sqlc.arg(machine), placement = sqlc.arg(placement),
 -- name: PhoneLost :execrows
 UPDATE devices SET machine = '', placement = max(placed_last, placement) + 1, state = 'stopped', data_id = '', peer_uid = NULL, zone = '', maintenance = '' WHERE machine = ? AND machine != '';
 
+-- name: PhoneFree :execrows
+UPDATE devices SET machine = '', placement = max(placed_last, placement) + 1, state = 'stopped', data_id = '', peer_uid = NULL, zone = '', maintenance = ''
+WHERE machine != '' AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = devices.machine AND m.state != 'removed')
+AND NOT EXISTS (SELECT 1 FROM ways_back w WHERE w.thing = 'phone' AND w.delete_at > 0 AND w.machine != devices.machine);
+
 -- name: PhoneFillGet :one
 SELECT * FROM phone_fills WHERE machine = ? AND entry = ? AND target = ?;
 

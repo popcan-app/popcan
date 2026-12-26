@@ -33,7 +33,7 @@ func RegisterMoves(s *api.Server, m PhoneMover, on func(context.Context) bool, r
 		})
 	api.Register(s, op("phone-move-stop", http.MethodPost, "/stop", "Ask the move of the phone to undo what it began (owner only)"),
 		func(ctx context.Context, _ *none) (*body[PhoneMove], error) { return answer(m.Stop(ctx)) })
-	api.Register(s, op("phone-move-back", http.MethodPost, "/back", "Take the phone back to the machine it left (owner only, recent sign-in)"),
+	api.Register(s, op("phone-move-back", http.MethodPost, "/back", "Take the phone back to the machine it left. When the machine it is on was removed as lost, this is also the word that it is off (owner only, recent sign-in)"),
 		func(ctx context.Context, _ *none) (*body[PhoneMove], error) {
 			if err := recent(ctx); err != nil {
 				return nil, err

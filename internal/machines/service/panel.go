@@ -205,7 +205,11 @@ func (s *Service) usedBy(ctx context.Context, id string) ([]machines.Use, error)
 		return nil, err
 	}
 	for _, w := range kept {
-		out = append(out, machines.Use{Kind: machines.UseKept, ID: strings.TrimPrefix(w.Thing, "app:")})
+		u := machines.Use{Kind: machines.UseKept, ID: strings.TrimPrefix(w.Thing, "app:")}
+		if w.Thing == phoneThing {
+			u.Copies = s.copiesAt(ctx, id, w)
+		}
+		out = append(out, u)
 	}
 	for _, u := range s.users {
 		more, err := u.Uses(ctx, id)
@@ -215,6 +219,23 @@ func (s *Service) usedBy(ctx context.Context, id string) ([]machines.Use, error)
 		out = append(out, more...)
 	}
 	return out, nil
+}
+
+// copiesAt is 0 for a machine that does not answer, which is not removed before it does.
+func (s *Service) copiesAt(ctx context.Context, id string, w db.WaysBack) int {
+	if _, away := s.heard(id); away && s.keyOf(id) != "" {
+		return 0
+	}
+	p, free, err := s.PhoneAt(ctx, s.keyOf(id), w.Placement)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = free() }()
+	list, err := p.ListSnapshots(ctx, s.o.Phone)
+	if err != nil {
+		return 0
+	}
+	return len(list)
 }
 
 func (s *Service) Rename(ctx context.Context, id, name string) (machines.Server, error) {
@@ -318,6 +339,9 @@ func (s *Service) Remove(ctx context.Context, id string, lost bool) (machines.Se
 		return machines.Server{}, err
 	}
 	if lost {
+		if err := s.moving(ctx, id); err != nil {
+			return machines.Server{}, err
+		}
 		if err := s.takeOut(ctx, id); err != nil {
 			return machines.Server{}, err
 		}
@@ -403,10 +427,13 @@ func (s *Service) Phone(ctx context.Context) (machines.PhonePlace, error) {
 		return machines.PhonePlace{}, err
 	}
 	at := s.where().Machine
-	if at == "" {
+	made := s.made(ctx)
+	if at == "" || !slices.ContainsFunc(rows, func(r db.Machine) bool { return r.ID == at }) {
+		// A phone on a machine that was removed is gone.
+		made = made && at == ""
 		at = s.me().id
 	}
-	out := machines.PhonePlace{Machine: at, Made: s.made(ctx), Places: []machines.Place{}}
+	out := machines.PhonePlace{Machine: at, Made: made, Places: []machines.Place{}}
 	for _, r := range rows {
 		d, err := s.detail(ctx, r)
 		if err != nil {
@@ -421,6 +448,9 @@ func (s *Service) Phone(ctx context.Context) (machines.PhonePlace, error) {
 func (s *Service) DeletePhone(ctx context.Context) (machines.PhonePlace, error) {
 	if s.o.DeletePhone == nil {
 		return machines.PhonePlace{}, machines.ErrState
+	}
+	if err := s.moving(ctx, ""); err != nil {
+		return machines.PhonePlace{}, err
 	}
 	if at := s.where().Machine; at != "" {
 		if _, away := s.heard(at); away {
@@ -456,8 +486,22 @@ func (s *Service) PlacePhone(ctx context.Context, id string) (machines.PhonePlac
 	if s.hasPhone(id) {
 		return s.Phone(ctx)
 	}
-	if s.made(ctx) {
+	to := id
+	if d.Main {
+		to = ""
+	}
+	if err := s.moving(ctx, ""); err != nil {
+		return machines.PhonePlace{}, err
+	}
+	place, err := s.Phone(ctx)
+	if err != nil {
+		return machines.PhonePlace{}, err
+	}
+	if place.Made {
 		return machines.PhonePlace{}, machines.ErrPhone
+	}
+	if err := s.inTheWay(ctx, to); err != nil {
+		return machines.PhonePlace{}, err
 	}
 	if slices.ContainsFunc(d.Problems, func(p machines.Problem) bool { return p.Hard }) {
 		return machines.PhonePlace{}, machines.ErrFit
@@ -472,10 +516,6 @@ func (s *Service) PlacePhone(ctx context.Context, id string) (machines.PhonePlac
 	}
 	if there {
 		return machines.PhonePlace{}, machines.ErrPhone
-	}
-	to := id
-	if d.Main {
-		to = ""
 	}
 	err = s.o.Store.Tx(ctx, func(q *db.Queries) error {
 		if to != "" {
@@ -493,6 +533,9 @@ func (s *Service) PlacePhone(ctx context.Context, id string) (machines.PhonePlac
 		}
 		return err
 	})
+	if err == nil {
+		err = s.o.Store.Flush()
+	}
 	if err != nil {
 		return machines.PhonePlace{}, err
 	}

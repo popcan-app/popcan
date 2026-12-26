@@ -162,6 +162,8 @@ const (
 	ProblemMemory    ProblemCode = "memory"
 	ProblemDisk      ProblemCode = "disk"
 	ProblemLine      ProblemCode = "line"
+	// ProblemMove: Popcan cannot copy a phone from or to it yet.
+	ProblemMove ProblemCode = "move"
 	// ProblemEngine: the part that runs server apps is not there, or the machine is too small for it.
 	ProblemEngine ProblemCode = "engine"
 	// ProblemShared and ProblemConnected: what the app wants to use is with an app on another machine.
@@ -171,7 +173,7 @@ const (
 
 // Problem speaks against placing something on a machine. A hard one forbids it, any other is said first.
 type Problem struct {
-	Code ProblemCode `json:"code" enum:"away,outdated,leaving,processor,binder,memory,disk,line,engine,shared,connected" doc:"line is a slow one, engine that nothing there runs server apps; shared and connected are about an app on another machine"`
+	Code ProblemCode `json:"code" enum:"away,outdated,leaving,processor,binder,memory,disk,line,move,engine,shared,connected" doc:"line is a slow one, move that this version cannot move a phone from or to it, engine that nothing there runs server apps; shared and connected are about an app on another machine"`
 	Hard bool        `json:"hard" doc:"It cannot be placed there"`
 	Need int64       `json:"need,omitempty" doc:"What memory or disk it needs, in bytes"`
 	Have int64       `json:"have,omitempty" doc:"What is there, in bytes"`
@@ -197,9 +199,10 @@ const (
 
 // Use is one thing that a machine takes along when it is away or removed.
 type Use struct {
-	Kind  UseKind `json:"kind" enum:"phone,app,exit,routed,task,kept" doc:"kept is what an app or the phone left there for its way back, and goes with the machine. While the machine is away: the phone and an app go on there and cannot be reached, exit and routed are apps of the phone without internet, and a task waits"`
-	ID    string  `json:"id" doc:"The id of the app or the task, or the package of the phone's app. Empty for exit and routed: every app without an exit of its own"`
-	Title string  `json:"title,omitempty" doc:"Display text; empty when only the id is known"`
+	Kind   UseKind `json:"kind" enum:"phone,app,exit,routed,task,kept" doc:"kept is what an app or the phone left there for its way back, and goes with the machine. While the machine is away: the phone and an app go on there and cannot be reached, exit and routed are apps of the phone without internet, and a task waits"`
+	ID     string  `json:"id" doc:"The id of the app or the task, or the package of the phone's app. Empty for exit and routed: every app without an exit of its own"`
+	Title  string  `json:"title,omitempty" doc:"Display text; empty when only the id is known"`
+	Copies int     `json:"copies,omitempty" doc:"Copies of the phone beside a kept one, which go too"`
 }
 
 type NewCode struct {

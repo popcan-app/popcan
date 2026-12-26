@@ -279,6 +279,11 @@ func (m *Manager) row(ctx context.Context) (db.Device, error) {
 }
 
 func (m *Manager) ensureContainer(ctx context.Context) error {
+	if r, err := m.row(ctx); err != nil {
+		return err
+	} else if err := m.kept(ctx, r); err != nil {
+		return err
+	}
 	if _, err := m.p.Get(ctx, PhoneID); err == nil {
 		return nil
 	} else if !errors.Is(err, devices.ErrNotFound) {
@@ -522,6 +527,9 @@ func (m *Manager) start(ctx context.Context) error {
 	}
 	if c, _ := leftover(r); c.Held {
 		return errors.Join(devices.ErrState, ErrHalf)
+	}
+	if err := m.kept(ctx, r); err != nil {
+		return err
 	}
 	if !m.idle(r) {
 		return m.setDesired(ctx, desiredRunning)
@@ -1216,6 +1224,9 @@ func (m *Manager) takenUp(ctx context.Context) bool {
 	}
 	if r.State != desiredRunning {
 		return m.stopLater(ctx, r)
+	}
+	if err := m.kept(ctx, r); err != nil {
+		return false
 	}
 	m.owesStop.Store(false)
 	d, err := m.look(ctx)
