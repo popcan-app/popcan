@@ -122,7 +122,7 @@ func (q *Queries) StashBindAppCert(ctx context.Context, arg StashBindAppCertPara
 
 const stashFilledSince = `-- name: StashFilledSince :many
 SELECT h.entry_id, CAST(MAX(h.at) AS INTEGER) AS at FROM stash_history h JOIN stash_entries e ON e.id = h.entry_id
-WHERE e.kind = 'login' AND h.summary = ?1 AND h.at >= ?2
+WHERE e.kind = 'login' AND (h.change = 'give' OR h.summary = ?1) AND h.at >= ?2
 GROUP BY h.entry_id
 `
 
@@ -157,4 +157,31 @@ func (q *Queries) StashFilledSince(ctx context.Context, arg StashFilledSincePara
 		return nil, err
 	}
 	return items, nil
+}
+
+const stashGiveEnd = `-- name: StashGiveEnd :exec
+UPDATE stash_history SET change = ?1, summary = ?2 WHERE id IN (/*SLICE:ids*/?) AND change = 'give'
+`
+
+type StashGiveEndParams struct {
+	Change  string
+	Summary string
+	Ids     []int64
+}
+
+func (q *Queries) StashGiveEnd(ctx context.Context, arg StashGiveEndParams) error {
+	query := stashGiveEnd
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Change)
+	queryParams = append(queryParams, arg.Summary)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
 }

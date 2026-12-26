@@ -342,7 +342,10 @@ function History({ changes, apps }: { changes: readonly StashChange[]; apps: Pho
   const [full, setFull] = useState(false)
   const now = useNow(60_000)
   const id = useId()
-  const list = only === "all" ? changes : changes.filter((c) => c.change === "read" || c.change === "reveal")
+  const list =
+    only === "all"
+      ? changes
+      : changes.filter((c) => c.change === "read" || c.change === "give" || c.change === "reveal")
   return (
     <div className="grid min-w-0 gap-2 text-sm">
       <div className="flex min-w-0 items-center justify-between gap-3">

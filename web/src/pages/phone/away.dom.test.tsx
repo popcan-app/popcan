@@ -133,7 +133,8 @@ test("a phone that is not made yet gets its server, and logins are explained fir
 test("logins that stopped are said on the phone and allowed again by the owner", async () => {
   const asked = [
     { entry: "e1", title: "Bankly", target: "com.example.bank", askedAt: SEEN },
-    { entry: "e2", title: "RailGo", target: "com.example.rail", askedAt: SEEN, filledAt: SEEN },
+    { entry: "e2", title: "RailGo", target: "com.example.rail", askedAt: SEEN, sentAt: SEEN, filledAt: SEEN },
+    { entry: "e3", title: "Tickets", target: "com.example.tickets", askedAt: SEEN, sentAt: SEEN, filledAt: SEEN - 60 },
   ]
   const sent = phone(
     {
@@ -148,6 +149,7 @@ test("logins that stopped are said on the phone and allowed again by the owner",
   await says("Your phone runs on Attic")
   await says("Bankly")
   await says("RailGo")
+  for (const words of [", not sent", ", filled in", ", sent there but not filled in"]) await says(words)
   await click(named(t("machines.phone.logins.stopped.go"))!)
   await until(() => sent.length === 1, "the answer")
   expect(sent[0]).toMatchObject({ path: "/device/logins", body: { on: true } })

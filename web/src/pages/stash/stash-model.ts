@@ -67,6 +67,8 @@ const USED: Record<NonNullable<StashUse["used"]>, MessageKey> = {
   persona: "stash.used.persona",
 }
 
+const NOT_FILLED = "Not filled in by autofill"
+
 const SUMMARIES: Readonly<Record<string, MessageKey>> = {
   Created: "stash.done.created",
   Imported: "stash.done.imported",
@@ -86,6 +88,10 @@ export function changeText(c: StashChange, appName: (app: string) => string): st
     if (c.app) return t("stash.done.usedIn", { what, place: appName(c.app) })
     if (c.site) return t("stash.done.usedOn", { what, place: c.site })
     return t("stash.done.used", { what })
+  }
+  if (c.change === "give" && c.used) {
+    const words = { what: t(USED[c.used]), place: appName(c.app ?? "") }
+    return c.summary === NOT_FILLED ? t("stash.done.notFilled", words) : t("stash.done.sent", words)
   }
   if (c.change === "reveal" && c.used) return t("stash.done.shown")
   const known = Object.hasOwn(SUMMARIES, c.summary) ? SUMMARIES[c.summary] : undefined

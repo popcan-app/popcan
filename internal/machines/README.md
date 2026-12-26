@@ -29,7 +29,7 @@ The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting
 
 ## Logins
 
-`Open`, `May` and `Filled` are the rule `internal/autofill` asks before a login goes to a phone elsewhere. The first time the owner is asked, and the login does not go; after a yes it does, for that machine, login and app or site. A no holds for an hour. More than 5 different logins wanted within an hour stop all of them until the owner says otherwise.
+`Open`, `May`, `Sent` and `Filled` are the rule `internal/autofill` asks before a login goes to a phone elsewhere. The first time the owner is asked, and the login does not go; after a yes it does, for that machine, login and app or site. A no holds for an hour. More than 5 different logins wanted within an hour stop all of them until the owner says otherwise.
 
 ## The parts around it
 

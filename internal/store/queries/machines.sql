@@ -106,8 +106,11 @@ ON CONFLICT (machine, entry, target) DO UPDATE SET asked_at = excluded.asked_at;
 -- name: PhoneFillAllow :execrows
 UPDATE phone_fills SET allowed_at = ? WHERE machine = ? AND entry = ? AND target = ?;
 
+-- name: PhoneFillSent :execrows
+UPDATE phone_fills SET sent_at = ? WHERE machine = ? AND entry = ? AND target = ? AND allowed_at > 0;
+
 -- name: PhoneFillDone :execrows
-UPDATE phone_fills SET filled_at = ? WHERE machine = ? AND entry = ? AND target = ? AND allowed_at > 0;
+UPDATE phone_fills SET filled_at = ? WHERE machine = ? AND entry = ? AND target = ? AND sent_at > 0;
 
 -- name: PhoneFillsSince :many
 SELECT * FROM phone_fills WHERE machine = ? AND asked_at > ? ORDER BY asked_at DESC, entry, target LIMIT 200;

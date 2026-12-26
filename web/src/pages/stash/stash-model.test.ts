@@ -173,6 +173,13 @@ const name = (app: string) => (app === "com.example.shop" ? "Shop" : app)
 test("a line of the history says what was used and where", () => {
   expect(changeText(change({ used: "password", app: "com.example.shop" }), name)).toBe("Password used in Shop")
   expect(changeText(change({ used: "code", site: "shop.example" }), name)).toBe("One-time code used on shop.example")
+  const sent = { change: "give", used: "password", app: "com.example.shop" } as const
+  expect(changeText(change({ ...sent, summary: "Sent to the phone by autofill" }), name)).toBe(
+    "Password sent to the phone for Shop",
+  )
+  expect(changeText(change({ ...sent, summary: "Not filled in by autofill" }), name)).toBe(
+    "Password sent to the phone for Shop, but not filled in",
+  )
   expect(changeText(change({ change: "edit", summary: "Edited" }), name)).toBe("Changed this item")
   expect(changeText(change({}), name)).toBe("Something new")
   expect(whoText({ kind: "skill", name: "Find a train" })).toBe("the skill Find a train")

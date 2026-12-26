@@ -183,3 +183,14 @@ func TestATokenThatOnlyReadsDoesNotDrive(t *testing.T) {
 		}
 	}
 }
+
+func TestTheOwnerHearsWhatToDoAboutALoginThatWasNotFilledIn(t *testing.T) {
+	t.Parallel()
+	title, missing := unfilledWords("Trial Shop", deviceapi.AutofillNoValue)
+	if title != "Trial Shop was not filled in" {
+		t.Error(title)
+	}
+	if _, failed := unfilledWords("", deviceapi.AutofillFailed); failed == missing {
+		t.Error("both reasons say the same")
+	}
+}

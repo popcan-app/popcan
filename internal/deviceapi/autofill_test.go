@@ -139,3 +139,21 @@ func FuzzDecodeAutofillGet(f *testing.F) {
 		}
 	})
 }
+
+func TestDecodeAutofillDone(t *testing.T) {
+	for in, want := range map[string]deviceapi.AutofillDone{
+		`{"requestId":"r","entryId":"e","filled":true,"reason":"failed"}`:    {RequestID: "r", EntryID: "e", Filled: true},
+		`{"requestId":"r","entryId":"e","filled":false,"reason":"no_value"}`: {RequestID: "r", EntryID: "e", Reason: deviceapi.AutofillNoValue},
+		`{"requestId":"r","entryId":"e","filled":false,"reason":"gone"}`:     {RequestID: "r", EntryID: "e", Reason: deviceapi.AutofillGone},
+		`{"requestId":"r","entryId":"e","reason":"<b>words</b>"}`:            {RequestID: "r", EntryID: "e", Reason: deviceapi.AutofillFailed},
+	} {
+		if got, err := deviceapi.DecodeAutofillDone([]byte(in)); err != nil || got != want {
+			t.Errorf("%s: %+v %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{``, `{}`, `{"requestId":"r","filled":true}`, `{"entryId":"e","filled":true}`, `{"requestId":"r","entryId":"` + strings.Repeat("e", 5000) + `"}`} {
+		if _, err := deviceapi.DecodeAutofillDone([]byte(bad)); err == nil {
+			t.Errorf("%.40s was read", bad)
+		}
+	}
+}

@@ -27,7 +27,7 @@ func (q *Queries) StashAddCert(ctx context.Context, arg StashAddCertParams) (int
 	return result.RowsAffected()
 }
 
-const stashAddHistory = `-- name: StashAddHistory :exec
+const stashAddHistory = `-- name: StashAddHistory :execlastid
 INSERT INTO stash_history (entry_id, at, actor_kind, actor, change, summary, used, app, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
@@ -43,8 +43,8 @@ type StashAddHistoryParams struct {
 	Site      string
 }
 
-func (q *Queries) StashAddHistory(ctx context.Context, arg StashAddHistoryParams) error {
-	_, err := q.db.ExecContext(ctx, stashAddHistory,
+func (q *Queries) StashAddHistory(ctx context.Context, arg StashAddHistoryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, stashAddHistory,
 		arg.EntryID,
 		arg.At,
 		arg.ActorKind,
@@ -55,7 +55,10 @@ func (q *Queries) StashAddHistory(ctx context.Context, arg StashAddHistoryParams
 		arg.App,
 		arg.Site,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
 }
 
 const stashAddPin = `-- name: StashAddPin :execrows

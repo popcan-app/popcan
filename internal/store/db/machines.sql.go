@@ -653,7 +653,7 @@ func (q *Queries) PhoneFillAsk(ctx context.Context, arg PhoneFillAskParams) erro
 }
 
 const phoneFillDone = `-- name: PhoneFillDone :execrows
-UPDATE phone_fills SET filled_at = ? WHERE machine = ? AND entry = ? AND target = ? AND allowed_at > 0
+UPDATE phone_fills SET filled_at = ? WHERE machine = ? AND entry = ? AND target = ? AND sent_at > 0
 `
 
 type PhoneFillDoneParams struct {
@@ -677,7 +677,7 @@ func (q *Queries) PhoneFillDone(ctx context.Context, arg PhoneFillDoneParams) (i
 }
 
 const phoneFillGet = `-- name: PhoneFillGet :one
-SELECT machine, entry, target, allowed_at, asked_at, filled_at FROM phone_fills WHERE machine = ? AND entry = ? AND target = ?
+SELECT machine, entry, target, allowed_at, asked_at, filled_at, sent_at FROM phone_fills WHERE machine = ? AND entry = ? AND target = ?
 `
 
 type PhoneFillGetParams struct {
@@ -696,8 +696,33 @@ func (q *Queries) PhoneFillGet(ctx context.Context, arg PhoneFillGetParams) (Pho
 		&i.AllowedAt,
 		&i.AskedAt,
 		&i.FilledAt,
+		&i.SentAt,
 	)
 	return i, err
+}
+
+const phoneFillSent = `-- name: PhoneFillSent :execrows
+UPDATE phone_fills SET sent_at = ? WHERE machine = ? AND entry = ? AND target = ? AND allowed_at > 0
+`
+
+type PhoneFillSentParams struct {
+	SentAt  int64
+	Machine string
+	Entry   string
+	Target  string
+}
+
+func (q *Queries) PhoneFillSent(ctx context.Context, arg PhoneFillSentParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, phoneFillSent,
+		arg.SentAt,
+		arg.Machine,
+		arg.Entry,
+		arg.Target,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const phoneFillsCount = `-- name: PhoneFillsCount :one
@@ -727,7 +752,7 @@ func (q *Queries) PhoneFillsForget(ctx context.Context, machine string) error {
 }
 
 const phoneFillsSince = `-- name: PhoneFillsSince :many
-SELECT machine, entry, target, allowed_at, asked_at, filled_at FROM phone_fills WHERE machine = ? AND asked_at > ? ORDER BY asked_at DESC, entry, target LIMIT 200
+SELECT machine, entry, target, allowed_at, asked_at, filled_at, sent_at FROM phone_fills WHERE machine = ? AND asked_at > ? ORDER BY asked_at DESC, entry, target LIMIT 200
 `
 
 type PhoneFillsSinceParams struct {
@@ -751,6 +776,7 @@ func (q *Queries) PhoneFillsSince(ctx context.Context, arg PhoneFillsSinceParams
 			&i.AllowedAt,
 			&i.AskedAt,
 			&i.FilledAt,
+			&i.SentAt,
 		); err != nil {
 			return nil, err
 		}

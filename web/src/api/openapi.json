@@ -14925,7 +14925,12 @@
             "type": "string"
           },
           "filledAt": {
-            "description": "In Unix seconds; absent when it was not filled in",
+            "description": "When the phone said that it is filled in, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sentAt": {
+            "description": "When it went there, in Unix seconds; absent when it did not",
             "format": "int64",
             "type": "integer"
           },
@@ -24536,12 +24541,14 @@
             "type": "integer"
           },
           "change": {
+            "description": "give is a login that went to the phone and is not known to be filled in",
             "enum": [
               "create",
               "import",
               "value",
               "edit",
               "read",
+              "give",
               "reveal"
             ],
             "type": "string"

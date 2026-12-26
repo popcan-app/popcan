@@ -844,6 +844,11 @@ func TestLoginsForAPhoneElsewhere(t *testing.T) {
 		t.Fatal("a yes is for that login at that site", err)
 	}
 	p.Filled(ctx, first.Entry, first.Target)
+	p.Sent(ctx, first.Entry, first.Target)
+	if l, err := p.Logins(ctx); err != nil || !slices.ContainsFunc(l.Asked, func(x machines.PhoneLogin) bool { return x.Entry == "e0" && x.SentAt != 0 && x.FilledAt == 0 }) {
+		t.Fatalf("sent, and not known to be filled in: %+v %v", l, err)
+	}
+	p.Filled(ctx, first.Entry, first.Target)
 	refused := Login{id, "e1", "bank.example"}
 	p.May(ctx, refused.Entry, refused.Target)
 	if err := p.AnswerLogin(ctx, refused, false); err != nil {

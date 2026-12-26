@@ -71,17 +71,23 @@ func wholeOf(r db.StashEntry) string {
 
 // noted adds one line to the history of an entry and lets go of what is older than its last keepHistory.
 func (s *Service) noted(ctx context.Context, q *db.Queries, id string, by StashActor, m mark) error {
-	if err := q.StashAddHistory(ctx, db.StashAddHistoryParams{
+	_, err := s.line(ctx, q, id, by, m)
+	return err
+}
+
+func (s *Service) line(ctx context.Context, q *db.Queries, id string, by StashActor, m mark) (int64, error) {
+	at, err := q.StashAddHistory(ctx, db.StashAddHistoryParams{
 		EntryID: id, At: s.now().Unix(), ActorKind: by.Kind, Actor: by.Name, Change: m.change, Summary: m.summary,
 		Used: m.used, App: textcap.Line(m.place.App, 255), Site: textcap.Line(m.place.Site, 253),
-	}); err != nil {
-		return err
+	})
+	if err != nil {
+		return 0, err
 	}
 	rows, err := q.StashHistory(ctx, db.StashHistoryParams{EntryID: id, Limit: keepHistory})
 	if err == nil && len(rows) == keepHistory {
-		return q.StashPruneHistory(ctx, db.StashPruneHistoryParams{EntryID: id, ID: rows[len(rows)-1].ID})
+		return at, q.StashPruneHistory(ctx, db.StashPruneHistoryParams{EntryID: id, ID: rows[len(rows)-1].ID})
 	}
-	return nil
+	return at, nil
 }
 
 func (s *Service) lastUse(ctx context.Context, id string) (*StashUse, error) {

@@ -9,6 +9,7 @@ const (
 	EventAutofillQuery  = "autofill.query"
 	EventAutofillGet    = "autofill.get"
 	EventAutofillCancel = "autofill.cancel"
+	EventAutofillDone   = "autofill.done"
 )
 
 const (
@@ -46,6 +47,21 @@ type AutofillQuery struct {
 type AutofillGet struct {
 	RequestID string `json:"requestId"`
 	EntryID   string `json:"entryId"`
+}
+
+// Reasons of an AutofillDone that filled nothing.
+const (
+	AutofillNoValue = "no_value"
+	AutofillGone    = "gone"
+	AutofillFailed  = "failed"
+)
+
+// AutofillDone is the autofill.done event: what became of the login the server gave for an AutofillGet of the same request.
+type AutofillDone struct {
+	RequestID string `json:"requestId"`
+	EntryID   string `json:"entryId"`
+	Filled    bool   `json:"filled"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 // AutofillEntry is one offered dataset. It carries an id, a label and an optional username, never a secret value.
@@ -129,4 +145,20 @@ func DecodeAutofillGet(data []byte) (AutofillGet, error) {
 	}
 	g.EntryID = truncate(g.EntryID, 64)
 	return g, nil
+}
+
+// DecodeAutofillDone reads an autofill.done event with the same caps. A reason it does not know is a failure.
+func DecodeAutofillDone(data []byte) (AutofillDone, error) {
+	var d AutofillDone
+	if len(data) > 4096 || json.Unmarshal(data, &d) != nil || d.RequestID == "" || len(d.RequestID) > maxAutofillID || d.EntryID == "" {
+		return AutofillDone{}, ErrProtocol
+	}
+	d.EntryID = truncate(d.EntryID, 64)
+	switch {
+	case d.Filled:
+		d.Reason = ""
+	case d.Reason != AutofillNoValue && d.Reason != AutofillGone:
+		d.Reason = AutofillFailed
+	}
+	return d, nil
 }

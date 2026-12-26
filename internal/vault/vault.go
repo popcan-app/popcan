@@ -118,7 +118,7 @@ type StashChange struct {
 	ID         int64      `json:"id"`
 	At         int64      `json:"at"`
 	StashActor StashActor `json:"actor"`
-	Change     string     `json:"change" enum:"create,import,value,edit,read,reveal"`
+	Change     string     `json:"change" enum:"create,import,value,edit,read,give,reveal" doc:"give is a login that went to the phone and is not known to be filled in"`
 	Summary    string     `json:"summary"`
 	Used       string     `json:"used,omitempty" enum:"login,password,code,passkey,value,field,persona" doc:"What of it was used, for a read"`
 	App        string     `json:"app,omitempty" doc:"The app it went to"`

@@ -28,6 +28,8 @@ const (
 	maxPending = 32
 	maxOffer   = 16
 	maxRecent  = 256
+	maxGiven   = 64
+	tellEvery  = time.Hour
 
 	errNotAllowed = "not_allowed"
 )
@@ -44,6 +46,7 @@ type Stash interface {
 	AutofillRecords(ctx context.Context) ([]vault.AutofillRecord, error)
 	AutofillReveal(ctx context.Context, entryID string, want vault.AutofillWant, at vault.Place, by []vault.StashActor) (vault.AutofillSecret, error)
 	AutofillBindCert(ctx context.Context, entryID, target, cert string) error
+	AutofillDone(ctx context.Context, notes []int64, filled bool) error
 }
 
 // Machine is the rule for a phone on a machine that gets no more trust than it needs. On the machine Popcan runs on it says
@@ -53,6 +56,8 @@ type Machine interface {
 	Open(ctx context.Context) (name string, ok bool)
 	// May answers no the first time and asks the owner. target is the package of the app or the site the login is bound to.
 	May(ctx context.Context, entry, target string) bool
+	// Sent hears of a login right before it goes to the phone, Filled when the phone said that it is filled in.
+	Sent(ctx context.Context, entry, target string)
 	Filled(ctx context.Context, entry, target string)
 }
 
@@ -60,6 +65,7 @@ type here struct{}
 
 func (here) Open(context.Context) (string, bool)      { return "", true }
 func (here) May(context.Context, string, string) bool { return true }
+func (here) Sent(context.Context, string, string)     {}
 func (here) Filled(context.Context, string, string)   {}
 
 type Options struct {
@@ -75,6 +81,8 @@ type Options struct {
 	Hide func(vault.AutofillSecret)
 	// Machine is asked before a login leaves. Without one the phone is on the machine Popcan runs on.
 	Machine Machine
+	// Unfilled tells the owner that a login they picked was not filled in. It is called at most once an hour for a login and app.
+	Unfilled func(ctx context.Context, label, reason string)
 }
 
 // pending holds the result of one query, keyed by requestId: the entries offered and, for each, the app binding to
@@ -88,6 +96,16 @@ type pending struct {
 	want    vault.AutofillWant
 }
 
+// given is a login that went to the phone and waits for its word. It holds no value.
+type given struct {
+	expires time.Time
+	entry   string
+	label   string
+	target  string
+	notes   []int64
+	owner   bool
+}
+
 type Engine struct {
 	st    Stash
 	fl    Fleet
@@ -98,11 +116,14 @@ type Engine struct {
 	who   func(ctx context.Context, pkg string, user int) []vault.StashActor
 	hide  func(vault.AutofillSecret)
 	at    Machine
+	tell  func(ctx context.Context, label, reason string)
 
 	mu      sync.Mutex
 	watched bool
 	pend    map[string]*pending
 	recent  []string
+	given   map[string]given
+	told    map[string]time.Time
 }
 
 func New(o Options) *Engine {
@@ -127,7 +148,10 @@ func New(o Options) *Engine {
 	if o.Machine == nil {
 		o.Machine = here{}
 	}
-	return &Engine{at: o.Machine, who: o.Driving, hide: o.Hide, st: o.Stash, fl: o.Fleet, log: o.Log, now: o.Now, ttl: o.TTL, resub: o.Resub, pend: map[string]*pending{}}
+	if o.Unfilled == nil {
+		o.Unfilled = func(context.Context, string, string) {}
+	}
+	return &Engine{tell: o.Unfilled, given: map[string]given{}, told: map[string]time.Time{}, at: o.Machine, who: o.Driving, hide: o.Hide, st: o.Stash, fl: o.Fleet, log: o.Log, now: o.Now, ttl: o.TTL, resub: o.Resub, pend: map[string]*pending{}}
 }
 
 func (e *Engine) Run(ctx context.Context) {
@@ -193,6 +217,10 @@ func (e *Engine) dispatch(ctx context.Context, ev deviceapi.Event) {
 	case deviceapi.EventAutofillGet:
 		if g, err := deviceapi.DecodeAutofillGet(ev.Data); err == nil {
 			e.handleGet(ctx, g)
+		}
+	case deviceapi.EventAutofillDone:
+		if d, err := deviceapi.DecodeAutofillDone(ev.Data); err == nil {
+			e.handleDone(ctx, d)
 		}
 	case deviceapi.EventAutofillCancel:
 		if r, err := deviceapi.DecodeRequestRef(ev.Data); err == nil {
@@ -271,7 +299,8 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 		e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Error: errNotAllowed})
 		return
 	}
-	if len(by) == 0 {
+	owner := len(by) == 0
+	if owner {
 		by = []vault.StashActor{{Kind: "you", Name: name}}
 	}
 	sec, err := e.st.AutofillReveal(ctx, g.EntryID, p.want, vault.Place{App: deviceapi.FormatAppTarget(p.pkg, p.user)}, by)
@@ -285,8 +314,63 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 		}
 	}
 	e.hide(sec)
-	e.at.Filled(ctx, g.EntryID, c.target)
+	e.at.Sent(ctx, g.EntryID, c.target)
+	e.give(g.RequestID, given{entry: g.EntryID, label: c.rec.Label, target: c.target, notes: sec.Notes, owner: owner})
 	e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Username: sec.Username, Password: sec.Password, OTP: sec.OTP})
+}
+
+func (e *Engine) give(requestID string, g given) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.now()
+	for id, old := range e.given {
+		if !old.expires.After(now) {
+			delete(e.given, id)
+		}
+	}
+	if len(e.given) < maxGiven {
+		g.expires = now.Add(e.ttl)
+		e.given[requestID] = g
+	}
+}
+
+// handleDone notes what became of a login that went out. Without the phone's word it stays noted as sent, never as filled in.
+func (e *Engine) handleDone(ctx context.Context, d deviceapi.AutofillDone) {
+	now := e.now()
+	e.mu.Lock()
+	g, ok := e.given[d.RequestID]
+	ok = ok && g.entry == d.EntryID && g.expires.After(now)
+	tell := false
+	if ok {
+		delete(e.given, d.RequestID)
+		tell = !d.Filled && g.owner && d.Reason != deviceapi.AutofillGone && e.untold(g.entry+" "+g.target, now)
+	}
+	e.mu.Unlock()
+	if !ok {
+		return
+	}
+	if err := e.st.AutofillDone(ctx, g.notes, d.Filled); err != nil {
+		e.log.Warn("what became of a login on the phone is not noted", "error", err)
+	}
+	if d.Filled {
+		e.at.Filled(ctx, g.entry, g.target)
+	}
+	if tell {
+		e.tell(ctx, g.label, d.Reason)
+	}
+}
+
+func (e *Engine) untold(key string, now time.Time) bool {
+	for k, at := range e.told {
+		if now.Sub(at) >= tellEvery {
+			delete(e.told, k)
+		}
+	}
+	if _, ok := e.told[key]; ok {
+		return false
+	}
+	e.told[key] = now
+	return true
 }
 
 // wanted reads from an app's fields whether its form takes a password, a one-time code or both.

@@ -202,6 +202,7 @@
     "a11y.changed",
     "appdata.audit",
     "autofill.cancel",
+    "autofill.done",
     "autofill.get",
     "autofill.query",
     "biometric.answered",

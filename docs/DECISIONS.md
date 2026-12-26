@@ -4645,3 +4645,12 @@ The phone on the second server was as steady as one beside Popcan, and nothing w
 - **The panel gets an answer about the phone after 2 seconds**, with what was known last, while its server says nothing and is not called away yet. Before, the question hung for up to half a minute. What acts on the phone still waits.
 - **The answer about an app's way out says that it waits** for the phone's server, as the status of the network does.
 - **Not decided**: a phone elsewhere reaches the public addresses of the server Popcan runs on, as anybody on the internet does; those of its own server are closed.
+
+## 403. A login counts as filled in only by the phone's word (2026-12-26, amends 166, 263, 390)
+
+- **Sent and filled are two things.** A login was noted as filled in when it left for the phone, also when the form stayed empty. Now the history says that it was sent, and becomes a use when the phone answers `autofill.done` for the same request. Without an answer it stays "sent".
+- **Hiding goes by what was sent.** Everything that went to the phone is kept from agents, also after a restart, whatever became of it.
+- **For a phone on another server both are shown.** That server may say that nothing was filled in and keep the password. So the list says which logins were sent there, and the advice is to change those.
+- **The certificate of an app is still remembered when the login goes out.** Waiting for the phone's word would leave a gap in which another app with the same name could take its place.
+- **The owner is told when a login they picked was not filled in**: in a line on the phone at once, and in the Inbox with what to do, at most once an hour for a login and app. Not when the app was closed before, and not when an agent picked it.
+- **Not covered**: a form in which the phone finds no field offers nothing, and nobody is told, because Popcan cannot know that somebody wanted to sign in there.

@@ -14,6 +14,9 @@ agent-fill path (D-7) are not here.
   with each match's id, label and username. The offer carries no secret value.
 - Answers `autofill.get` (the user picked an entry) by resolving the picked entry and calling `autofill.respond` with
   the username and what the form has fields for: the password, the one-time code or both.
+- Notes what became of the login on `autofill.done`, the phone's word about the same `requestId`. Until then it is noted as
+  sent, and stays so when no word comes; only a login that was filled in counts as used. When the owner picked a login and the
+  phone could not fill it, `Options.Unfilled` tells them what to do, at most once an hour for a login and app.
 - Drops a pending request on `autofill.cancel`, on its TTL, or on `fleet.reconnected`.
 
 ## Matching
@@ -47,7 +50,8 @@ pictures and records of agents hide it, whoever filled it.
 Whoever controls the phone's machine can name one app and site after another and pick every login that is offered. So
 `Options.Machine` is asked before a login leaves: `internal/machines/service` lets one go only after the owner said yes to it
 for that app or site, asks the first time, and stops all of them when more than 5 different ones were wanted within an hour.
-Then nothing is offered either. The fill stands in the history with the machine's name. The app or site in question is the one
+Then nothing is offered either. What was sent is noted apart from what the phone says it filled: the phone's word is not
+proof, and a password it got is known there either way. The fill stands in the history with the machine's name. The app or site in question is the one
 the login is bound to, so a device cannot make up new ones. Names of logins and usernames in an offer are not held back. On the
 machine Popcan runs on nothing is asked and nothing is noted.
 

@@ -73,9 +73,10 @@ confirmed fill. `AutofillBindCert` writes the certificate (base64url SHA-256) fo
 `stash_app_certs` (keyed by entry and binding target) with `INSERT ... ON CONFLICT DO NOTHING`, so a certificate once
 bound is never silently rebound — a repackaged app with a different certificate can never take over an entry.
 `AutofillReveal` resolves what the form has fields for (`AutofillWant`), the password, the code or both, for everyone who uses the
-phone at that moment and records the fill in the history under each of them; an entry that is not open to all
+phone at that moment and notes in the history under each of them that it went to the phone (`give`); `AutofillDone` turns that into a
+use once the phone filled it in, or says that it did not; an entry that is not open to all
 of them (`Open`), or not for use in that app and profile any more, is `ErrClosed`. It never returns anything but the value to fill. `AutofillFilled` hands the
-passwords filled lately to the mask after a restart. The matching itself lives in `internal/autofill`.
+passwords sent lately to the mask after a restart. The matching itself lives in `internal/autofill`.
 
 ## Sign-ins
 

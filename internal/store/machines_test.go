@@ -144,6 +144,9 @@ func TestTheLoginsAPhoneElsewhereAskedFor(t *testing.T) {
 		t.Fatal("filled in before the owner said yes")
 	}
 	n(q.PhoneFillAllow(ctx, db.PhoneFillAllowParams{AllowedAt: 12, Machine: "attic", Entry: "shop", Target: "app:a"}))
+	if n(q.PhoneFillDone(ctx, done)) != 0 || n(q.PhoneFillSent(ctx, db.PhoneFillSentParams{SentAt: 13, Machine: "attic", Entry: "shop", Target: "app:a"})) != 1 {
+		t.Fatal("filled in before it was sent")
+	}
 	if n(q.PhoneFillDone(ctx, done)) != 1 {
 		t.Fatal("not filled in after a yes")
 	}

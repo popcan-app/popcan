@@ -71,7 +71,7 @@ UPDATE stash_entries SET by_kind = ?, by_name = ?, updated_at = ?, version = ver
 -- name: StashDelete :execrows
 DELETE FROM stash_entries WHERE id = ?;
 
--- name: StashAddHistory :exec
+-- name: StashAddHistory :execlastid
 INSERT INTO stash_history (entry_id, at, actor_kind, actor, change, summary, used, app, site) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: StashLastUse :one

@@ -1120,6 +1120,7 @@ type PhoneFill struct {
 	AllowedAt int64
 	AskedAt   int64
 	FilledAt  int64
+	SentAt    int64
 }
 
 type PhoneProfile struct {

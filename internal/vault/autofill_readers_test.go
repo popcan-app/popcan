@@ -45,10 +45,40 @@ func TestAutofillKeepsToTheReaders(t *testing.T) {
 		t.Fatalf("an open entry was refused: %v", err)
 	}
 	got, err := s.Get(ctx, e.ID)
-	if err != nil || got.History[0].StashActor != agent || got.History[0].Change != "read" {
+	if err != nil || got.History[0].StashActor != agent || got.History[0].Change != "give" || got.LastUse != nil {
 		t.Fatalf("history %+v err=%v", got.History, err)
 	}
 	if filled() != 1 {
-		t.Fatal("the fill is not remembered")
+		t.Fatal("what went to the phone is not hidden again")
+	}
+}
+
+func TestOnlyAFilledLoginIsUsed(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, _, _ := newSvc(t)
+	pw := "s3cret-value"
+	e, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "Example", Value: &pw}, you)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		filled          bool
+		change, summary string
+	}{{false, "give", unfilledSummary}, {true, "read", filledSummary}} {
+		sec, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, Place{App: "com.example"}, []StashActor{you})
+		if err != nil || len(sec.Notes) != 1 {
+			t.Fatalf("%d notes, %v", len(sec.Notes), err)
+		}
+		if err := s.AutofillDone(ctx, sec.Notes, c.filled); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Get(ctx, e.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h := got.History[0]; h.Change != c.change || h.Summary != c.summary || (got.LastUse != nil) != c.filled || h.App != "com.example" || h.Used != PartPassword {
+			t.Errorf("%+v, last use %+v", h, got.LastUse)
+		}
 	}
 }

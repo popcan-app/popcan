@@ -32,6 +32,7 @@ type fakeStash struct {
 	bound     []bindCall
 	revealErr error
 	by        []vault.StashActor
+	ended     chan bool
 }
 
 func (s *fakeStash) AutofillRecords(context.Context) ([]vault.AutofillRecord, error) {
@@ -54,6 +55,13 @@ func (s *fakeStash) AutofillBindCert(_ context.Context, id, target, cert string)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.bound = append(s.bound, bindCall{id, target, cert})
+	return nil
+}
+
+func (s *fakeStash) AutofillDone(_ context.Context, notes []int64, filled bool) error {
+	if s.ended != nil && len(notes) == 1 && notes[0] == 7 {
+		s.ended <- filled
+	}
 	return nil
 }
 
@@ -355,10 +363,11 @@ func TestEngineSecretNeverLogged(t *testing.T) {
 }
 
 type farAway struct {
-	mu            sync.Mutex
-	closed        bool
-	yes           bool
-	asked, filled []string
+	mu          sync.Mutex
+	closed      bool
+	yes         bool
+	asked, sent []string
+	filled      []string
 }
 
 func (f *farAway) Open(context.Context) (string, bool) {
@@ -372,6 +381,12 @@ func (f *farAway) May(_ context.Context, entry, target string) bool {
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, entry+" "+target)
 	return f.yes
+}
+
+func (f *farAway) Sent(_ context.Context, entry, target string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, entry+" "+target)
 }
 
 func (f *farAway) Filled(_ context.Context, entry, target string) {
@@ -419,8 +434,8 @@ func TestAPhoneOnAnotherMachineGetsALoginOnlyByItsRule(t *testing.T) {
 	if got := strings.Join(at.asked, ","); got != "e1 com.example,e1 com.example,e2 example.com" {
 		t.Error(got)
 	}
-	if got := strings.Join(at.filled, ","); got != "e1 com.example,e2 example.com" {
-		t.Error(got)
+	if got := strings.Join(at.sent, ","); got != "e1 com.example,e2 example.com" || len(at.filled) != 0 {
+		t.Error(got, at.filled)
 	}
 	if st.by[0] != (vault.StashActor{Kind: "you", Name: "Attic"}) {
 		t.Errorf("%+v", st.by)
@@ -434,5 +449,72 @@ func TestAPhoneOnAnotherMachineGetsALoginOnlyByItsRule(t *testing.T) {
 	h.query("r5", "com.example", []string{"C1"}, "")
 	if o := h.waitOffer(t); len(o.Entries) != 0 {
 		t.Errorf("offered after the stop: %+v", o)
+	}
+}
+
+func TestALoginCountsAsFilledOnlyByThePhonesWord(t *testing.T) {
+	st := &fakeStash{
+		recs:    []vault.AutofillRecord{appRec("e1", "com.example", "C1", "pw", "ada")},
+		secrets: map[string]vault.AutofillSecret{"e1": {Username: "ada", Password: "pw", Notes: []int64{7}}},
+		ended:   make(chan bool, 8),
+	}
+	at := &farAway{yes: true}
+	told := make(chan string, 8)
+	h := startWith(t, st, autofill.Options{Machine: at, Unfilled: func(_ context.Context, label, reason string) { told <- label + " " + reason }})
+	pick := func(req string) {
+		h.query(req, "com.example", []string{"C1"}, "")
+		h.waitOffer(t)
+		h.srv.Emit("autofill.get", map[string]any{"requestId": req, "entryId": "e1"})
+		if r := h.waitResp(t); r.Password != "pw" {
+			t.Fatalf("%+v", r)
+		}
+	}
+	done := func(req, entry string, filled bool, reason string) {
+		h.srv.Emit("autofill.done", map[string]any{"requestId": req, "entryId": entry, "filled": filled, "reason": reason})
+	}
+	ended := func(want bool) {
+		t.Helper()
+		select {
+		case got := <-st.ended:
+			if got != want {
+				t.Fatalf("noted as filled: %t", got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the phone's word is not noted")
+		}
+	}
+	filled := func() int {
+		at.mu.Lock()
+		defer at.mu.Unlock()
+		return len(at.filled)
+	}
+
+	pick("r1")
+	done("other", "e1", true, "")
+	done("r1", "e2", true, "")
+	h.query("r2", "com.example", []string{"C1"}, "")
+	h.waitOffer(t)
+	if len(st.ended) != 0 || filled() != 0 {
+		t.Fatal("a word about another request or login counts")
+	}
+	done("r1", "e1", false, "no_value")
+	ended(false)
+	if got := <-told; got != "e1 no_value" || filled() != 0 {
+		t.Fatal(got, filled())
+	}
+	done("r1", "e1", true, "")
+
+	pick("r3")
+	done("r3", "e1", false, "whatever")
+	ended(false)
+	pick("r4")
+	done("r4", "e1", true, "")
+	ended(true)
+	pick("r5")
+	h.clk.advance(3 * time.Minute)
+	done("r5", "e1", true, "")
+	pick("r6")
+	if len(st.ended) != 0 || filled() != 1 || len(told) != 0 {
+		t.Fatalf("ended %d, filled %d, told %d", len(st.ended), filled(), len(told))
 	}
 }

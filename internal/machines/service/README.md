@@ -1,6 +1,6 @@
 # service
 
-The machines of one Popcan on the main one (MOD-1): `machines.Service` for the panel, `machines.Lines` for the network of the phone, `wire.Desk` for the tunnel, `Place` for `remote.NewPlaced`, and `Open`, `May` and `Filled` for `internal/autofill`.
+The machines of one Popcan on the main one (MOD-1): `machines.Service` for the panel, `machines.Lines` for the network of the phone, `wire.Desk` for the tunnel, `Place` for `remote.NewPlaced`, and `Open`, `May`, `Sent` and `Filled` for `internal/autofill`.
 
 ## What it needs
 

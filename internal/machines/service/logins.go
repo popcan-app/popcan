@@ -19,7 +19,7 @@ const (
 // Login is one entry of Stash for one app or site, on the machine of the phone.
 type Login struct{ Machine, Entry, Target string }
 
-// Open, May and Filled are the rule for a phone on another machine: whoever holds that machine can name one app and site
+// Open, May, Sent and Filled are the rule for a phone on another machine: whoever holds that machine can name one app and site
 // after another. On the machine Popcan runs on they say yes to everything and note nothing.
 
 // Open says whether logins go to the phone at all, and which machine it is on, in the owner's words.
@@ -86,7 +86,18 @@ func (s *Service) May(ctx context.Context, entry, target string) bool {
 	return false
 }
 
-// Filled notes that a login went to the phone.
+// Sent notes that a login went to the phone, whatever the phone says later.
+func (s *Service) Sent(ctx context.Context, entry, target string) {
+	at := s.where().Machine
+	if at == "" {
+		return
+	}
+	if _, err := s.o.Store.Q.PhoneFillSent(ctx, db.PhoneFillSentParams{SentAt: s.o.Now().Unix(), Machine: at, Entry: entry, Target: target}); err != nil {
+		s.o.Log.Warn("a login that was sent is not noted", "error", err)
+	}
+}
+
+// Filled notes that the phone filled a login in.
 func (s *Service) Filled(ctx context.Context, entry, target string) {
 	at := s.where().Machine
 	if at == "" {
@@ -134,7 +145,7 @@ func (s *Service) Logins(ctx context.Context) (machines.PhoneLogins, error) {
 		return machines.PhoneLogins{}, err
 	}
 	for _, f := range list {
-		out.Asked = append(out.Asked, machines.PhoneLogin{Entry: f.Entry, Title: s.o.Title(ctx, f.Entry), Target: f.Target, AskedAt: f.AskedAt, FilledAt: f.FilledAt})
+		out.Asked = append(out.Asked, machines.PhoneLogin{Entry: f.Entry, Title: s.o.Title(ctx, f.Entry), Target: f.Target, AskedAt: f.AskedAt, SentAt: f.SentAt, FilledAt: f.FilledAt})
 	}
 	return out, nil
 }

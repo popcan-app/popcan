@@ -240,5 +240,6 @@ type PhoneLogin struct {
 	Title    string `json:"title"`
 	Target   string `json:"target" doc:"The app or site it is for"`
 	AskedAt  int64  `json:"askedAt" doc:"In Unix seconds"`
-	FilledAt int64  `json:"filledAt,omitempty" doc:"In Unix seconds; absent when it was not filled in"`
+	SentAt   int64  `json:"sentAt,omitempty" doc:"When it went there, in Unix seconds; absent when it did not"`
+	FilledAt int64  `json:"filledAt,omitempty" doc:"When the phone said that it is filled in, in Unix seconds"`
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/autofill"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/vault"
@@ -155,6 +156,25 @@ func hideFilled(m *signin.Mask, now time.Time, sec vault.AutofillSecret) {
 	m.Add(sec.OTP, now.Add(2*signin.CodeTTL))
 }
 
+// unfilledWords says what the owner can do about a login the phone did not fill in.
+func unfilledWords(label, reason string) (title, body string) {
+	if label == "" {
+		label = "A login"
+	}
+	body = "The phone found no way to put it into the form. Open the login in Stash, copy what the form asks for and paste it on the phone."
+	if reason == deviceapi.AutofillNoValue {
+		body = "The form asks for something this login does not have, such as a user name or a one-time code. Add it to the login in Stash and pick the login again, or type it on the phone."
+	}
+	return label + " was not filled in", body
+}
+
+func (a *App) tellUnfilled(ctx context.Context, label, reason string) {
+	title, body := unfilledWords(label, reason)
+	if _, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Stash", SenderKey: "system:stash", Title: title, Body: body}); err != nil {
+		a.Log.Warn("a message about a login was not kept", "error", err)
+	}
+}
+
 func (a *App) wireAutofill(ctx context.Context) {
 	if a.Fleet == nil || a.Surfaces.Stash == nil {
 		return
@@ -166,7 +186,7 @@ func (a *App) wireAutofill(ctx context.Context) {
 		a.Log.Warn("autofilled values could not be hidden again after the restart")
 	}
 	e := autofill.New(autofill.Options{
-		Stash: a.Surfaces.Stash, Fleet: a.Fleet, Log: a.Log, Driving: a.driving, Machine: a.machines.service,
+		Stash: a.Surfaces.Stash, Fleet: a.Fleet, Log: a.Log, Driving: a.driving, Machine: a.machines.service, Unfilled: a.tellUnfilled,
 		Hide: func(sec vault.AutofillSecret) { hideFilled(mask, time.Now(), sec) },
 	})
 	a.background(ctx, e.Run)

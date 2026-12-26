@@ -42,8 +42,8 @@ func TestTheHistorySaysWhatWasUsedAndWhere(t *testing.T) {
 		{func() error { s.Typed(ctx, e.ID, PartLogin, rail, skill); return nil }, PartLogin, rail},
 		{func() error { s.Typed(ctx, e.ID, "card number", Place{Site: "rail.example"}, skill); return nil }, "field", Place{Site: "rail.example"}},
 		{func() error {
-			_, err := s.AutofillReveal(ctx, e.ID, AutofillWant{Code: true}, rail, []StashActor{skill})
-			return err
+			sec, err := s.AutofillReveal(ctx, e.ID, AutofillWant{Code: true}, rail, []StashActor{skill})
+			return errors.Join(err, s.AutofillDone(ctx, sec.Notes, true))
 		}, PartCode, rail},
 	} {
 		if err := c.do(); err != nil {

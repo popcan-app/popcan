@@ -44,6 +44,13 @@ export function LoginsStopped() {
   )
 }
 
+function loginText({ askedAt, sentAt, filledAt }: MachinePhoneLogins["asked"][number], now: number): string {
+  if (sentAt && filledAt && filledAt >= sentAt)
+    return t("machines.phone.logins.filled", { when: saidWhen(filledAt, now) })
+  if (sentAt) return t("machines.phone.logins.sent", { when: saidWhen(sentAt, now) })
+  return t("machines.phone.logins.notSent", { when: saidWhen(askedAt, now) })
+}
+
 function Logins({
   logins,
   name,
@@ -80,13 +87,7 @@ function Logins({
       ) : null}
       <Group title={t("machines.phone.logins.title")} description={t("machines.phone.logins.text")}>
         {asked.map((a) => (
-          <Row
-            key={`${a.entry}:${a.target}:${a.askedAt}`}
-            label={<bdi>{a.title}</bdi>}
-            hint={t(a.filledAt ? "machines.phone.logins.filled" : "machines.phone.logins.notFilled", {
-              when: saidWhen(a.filledAt ?? a.askedAt, now),
-            })}
-          />
+          <Row key={`${a.entry}:${a.target}:${a.askedAt}`} label={<bdi>{a.title}</bdi>} hint={loginText(a, now)} />
         ))}
         {asked.length === 0 && <NoRows>{t("machines.phone.logins.none")}</NoRows>}
       </Group>

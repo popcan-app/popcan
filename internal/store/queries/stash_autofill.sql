@@ -12,7 +12,10 @@ SELECT entry_id, target, cert FROM stash_app_certs WHERE entry_id IN (sqlc.slice
 INSERT INTO stash_app_certs (entry_id, target, cert) VALUES (?, ?, ?)
 ON CONFLICT (entry_id, target) DO NOTHING;
 
+-- name: StashGiveEnd :exec
+UPDATE stash_history SET change = sqlc.arg(change), summary = sqlc.arg(summary) WHERE id IN (sqlc.slice(ids)) AND change = 'give';
+
 -- name: StashFilledSince :many
 SELECT h.entry_id, CAST(MAX(h.at) AS INTEGER) AS at FROM stash_history h JOIN stash_entries e ON e.id = h.entry_id
-WHERE e.kind = 'login' AND h.summary = sqlc.arg(summary) AND h.at >= sqlc.arg(since)
+WHERE e.kind = 'login' AND (h.change = 'give' OR h.summary = sqlc.arg(summary)) AND h.at >= sqlc.arg(since)
 GROUP BY h.entry_id;

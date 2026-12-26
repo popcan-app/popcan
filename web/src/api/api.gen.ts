@@ -4029,8 +4029,10 @@ export type MachinePhoneLogin = {
   askedAt: number
   /** The id of the login in Stash */
   entry: string
-  /** In Unix seconds; absent when it was not filled in */
+  /** When the phone said that it is filled in, in Unix seconds */
   filledAt?: number
+  /** When it went there, in Unix seconds; absent when it did not */
+  sentAt?: number
   /** The app or site it is for */
   target: string
   title: string
@@ -6709,7 +6711,8 @@ export type StashChange = {
   /** The app it went to */
   app?: string
   at: number
-  change: "create" | "import" | "value" | "edit" | "read" | "reveal"
+  /** give is a login that went to the phone and is not known to be filled in */
+  change: "create" | "import" | "value" | "edit" | "read" | "give" | "reveal"
   id: number
   /** The site it went to */
   site?: string

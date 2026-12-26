@@ -3047,6 +3047,7 @@ export type MessageKey =
   | "data.view.label"
   | "data.view.schema"
   | "data.view.sql"
+  | "device.autofill.notFilled"
   | "device.compose.email"
   | "device.compose.messages"
   | "device.compose.phone"
@@ -3986,7 +3987,8 @@ export type MessageKey =
   | "machines.phone.delete.title"
   | "machines.phone.logins.filled"
   | "machines.phone.logins.none"
-  | "machines.phone.logins.notFilled"
+  | "machines.phone.logins.notSent"
+  | "machines.phone.logins.sent"
   | "machines.phone.logins.stop"
   | "machines.phone.logins.stopped.go"
   | "machines.phone.logins.stopped.if"
@@ -7995,8 +7997,10 @@ export type MessageKey =
   | "stash.done.edited"
   | "stash.done.exported"
   | "stash.done.imported"
+  | "stash.done.notFilled"
   | "stash.done.passkey"
   | "stash.done.restored"
+  | "stash.done.sent"
   | "stash.done.shown"
   | "stash.done.used"
   | "stash.done.usedIn"
@@ -10695,7 +10699,8 @@ export interface MessageArgs {
   "machines.phone.away.version.text": { name: string | number; when: string | number }
   "machines.phone.delete.title": { name: string | number }
   "machines.phone.logins.filled": { when: string | number }
-  "machines.phone.logins.notFilled": { when: string | number }
+  "machines.phone.logins.notSent": { when: string | number }
+  "machines.phone.logins.sent": { when: string | number }
   "machines.phone.logins.stopped.text": { name: string | number; when: string | number }
   "machines.phone.place.on": { name: string | number }
   "machines.phone.place.saved": { name: string | number }
@@ -11404,6 +11409,8 @@ export interface MessageArgs {
   "stash.deleted.left": { count: number }
   "stash.deleted.when": { when: string | number }
   "stash.detail.line": { kind: string | number; use: string | number }
+  "stash.done.notFilled": { place: string | number; what: string | number }
+  "stash.done.sent": { place: string | number; what: string | number }
   "stash.done.used": { what: string | number }
   "stash.done.usedIn": { place: string | number; what: string | number }
   "stash.done.usedOn": { place: string | number; what: string | number }

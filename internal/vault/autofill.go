@@ -13,6 +13,8 @@ import (
 const (
 	maxAutofillRecords = 2000
 	filledSummary      = "Filled by autofill"
+	givenSummary       = "Sent to the phone by autofill"
+	unfilledSummary    = "Not filled in by autofill"
 )
 
 // AutofillAppBinding is one app a Stash entry is bound to, with the signing certificate remembered for it. Target is the
@@ -59,6 +61,8 @@ type AutofillSecret struct {
 	Username string
 	Password string
 	OTP      string
+	// Notes are the lines of the history that AutofillDone ends.
+	Notes []int64
 }
 
 // AutofillRecords lists the logins with their site and app bindings, for autofill matching.
@@ -112,7 +116,7 @@ func Open(a Access, noClients bool, by []StashActor) bool {
 }
 
 // AutofillReveal resolves the value of the picked entry for everyone who uses the phone right now, when the entry is open
-// to all of them and may be used at that place, and records the fill in its history. The caller never sees the sealed data; only the value to fill is
+// to all of them and may be used at that place, and notes in its history that it went to the phone. The caller never sees the sealed data; only the value to fill is
 // returned.
 func (s *Service) AutofillReveal(ctx context.Context, entryID string, want AutofillWant, at Place, by []StashActor) (AutofillSecret, error) {
 	r, err := s.get(ctx, entryID)
@@ -144,14 +148,28 @@ func (s *Service) AutofillReveal(ctx context.Context, entryID string, want Autof
 		used = PartCode
 	}
 	for _, a := range by {
-		if err := s.noted(ctx, s.st.Q, r.ID, a, mark{change: "read", summary: filledSummary, used: used, place: at}); err != nil {
+		n, err := s.line(ctx, s.st.Q, r.ID, a, mark{change: "give", summary: givenSummary, used: used, place: at})
+		if err != nil {
 			return AutofillSecret{}, err
 		}
+		out.Notes = append(out.Notes, n)
 	}
 	return out, nil
 }
 
-// AutofillFilled hands every password filled since then, with the time of its last fill, to f.
+// AutofillDone writes what became of a login that AutofillReveal gave out. Only one that was filled in counts as used.
+func (s *Service) AutofillDone(ctx context.Context, notes []int64, filled bool) error {
+	if len(notes) == 0 {
+		return nil
+	}
+	p := db.StashGiveEndParams{Change: "give", Summary: unfilledSummary, Ids: notes}
+	if filled {
+		p.Change, p.Summary = "read", filledSummary
+	}
+	return s.st.Q.StashGiveEnd(ctx, p)
+}
+
+// AutofillFilled hands every password sent to the phone since then, with the last time, to f.
 func (s *Service) AutofillFilled(ctx context.Context, since time.Time, f func(password string, at time.Time)) error {
 	rows, err := s.st.Q.StashFilledSince(ctx, db.StashFilledSinceParams{Summary: filledSummary, Since: since.Unix()})
 	if err != nil {
