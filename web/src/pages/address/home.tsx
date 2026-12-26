@@ -14,6 +14,7 @@ import { when } from "../../lib/format"
 import { followLink, navigate } from "../../lib/router"
 import type { Settings } from "../../lib/settings"
 import { useQuery } from "../../lib/use-query"
+import { peopleOn } from "../people/model"
 import type { BodyProps } from "../settings/body"
 import { placeOf as pageOf, settingsPath, type SettingsPageId } from "../settings/map"
 import {
@@ -62,6 +63,10 @@ function ProgramsLink({ value, off }: { value: string; off?: boolean }) {
   )
 }
 
+function AppsLink({ s }: { s: Settings }) {
+  return peopleOn(s) ? <PageLink page="address/apps" description={t(pageOf("address/apps").about)} /> : null
+}
+
 interface Parts {
   s: Settings
   now: number
@@ -73,7 +78,7 @@ interface Parts {
   onMoved: (m: Moving) => void
 }
 
-function Off({ tunnel, place, programs }: Parts) {
+function Off({ s, tunnel, place, programs }: Parts) {
   const none = tunnel?.state === "unavailable"
   return (
     <>
@@ -113,6 +118,7 @@ function Off({ tunnel, place, programs }: Parts) {
       <Section title={t("settings.address.more.title")}>
         <Links>
           <ProgramsLink off value={programs} />
+          <AppsLink s={s} />
         </Links>
       </Section>
     </>
@@ -279,6 +285,7 @@ function Own({ s, now, at, place, programs, reload, onMoved }: Parts) {
       <Section title={t("settings.address.more.title")}>
         <Links>
           <ProgramsLink value={programs} />
+          <AppsLink s={s} />
           <PageLink page="address/own" label={t("settings.address.own.change")} value={proxy || undefined} />
           <PageLink page="address/guide" description={t(pageOf("address/guide").about)} />
           <PageLink page="address/cloudflare" />
@@ -381,6 +388,7 @@ function Cloudflare({ view, s, at, tunnel, place, programs, reload, onMoved }: P
         <Section title={t("settings.address.more.title")}>
           <Links>
             <ProgramsLink value={programs} />
+            <AppsLink s={s} />
           </Links>
           <Text className="pt-2 text-sm">{t("settings.address.cf.keep")}</Text>
           {view === "slow" ? null : disconnect}

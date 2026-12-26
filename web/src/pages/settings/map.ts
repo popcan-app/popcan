@@ -63,6 +63,11 @@ export const SETTINGS_PAGES = {
   "address/own": { label: "settings.map.addressOwn.label", about: "settings.map.addressOwn.about" },
   "address/cloudflare": { label: "settings.map.cloudflare.label", about: "settings.map.cloudflare.about" },
   "address/guide": { label: "settings.map.addressGuide.label", about: "settings.map.addressGuide.about" },
+  "address/apps": {
+    label: "settings.map.addressApps.label",
+    about: "settings.map.addressApps.about",
+    needs: "apps",
+  },
   "address/claude": { label: "settings.map.claude.label", about: "settings.map.claude.about" },
   system: { group: "server", label: "settings.map.system.label", about: "settings.map.system.about" },
   "system/night": { label: "settings.map.night.label", about: "settings.map.night.about" },

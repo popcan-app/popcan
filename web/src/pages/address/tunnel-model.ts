@@ -1,5 +1,7 @@
 import type { TunnelOverview } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
+import { t } from "../../i18n"
+import { needsReauth } from "../../shell/reauth"
 
 const ERRORS = ["busy", "helper", "names", "rights", "settings", "taken", "token", "unreachable", "zone"] as const
 export type TunnelError = (typeof ERRORS)[number] | "other"
@@ -14,6 +16,12 @@ export function tunnelError(e: unknown): { code: TunnelError; field?: "panel" | 
   if (code !== "taken") return { code }
   const at = "errors" in body && JSON.stringify(body.errors).includes("body.pages") ? "pages" : "panel"
   return { code, field: at }
+}
+
+/** The same failure in words for the owner. One that asks for a new sign-in stays as it is. */
+export function saidByTunnel(e: unknown): unknown {
+  const known = needsReauth(e) ? undefined : tunnelError(e)
+  return known ? new Error(t(`settings.address.cf.error.${known.code}`)) : e
 }
 
 /** Whether no answer of Popcan came: the browser got none, or one of those Cloudflare gives for a server it does not reach. */

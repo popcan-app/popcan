@@ -8,7 +8,7 @@ import { useNarrow } from "../../lib/use-narrow"
 import { useNow } from "../../lib/use-now"
 import type { RouteProps } from "../../routes"
 import { PageShell } from "../../shell/page-shell"
-import { Address, CloudflareTunnel, Guide, OwnDomain, Programs } from "../address"
+import { Address, AppNames, CloudflareTunnel, Guide, OwnDomain, Programs } from "../address"
 import { AddServer, Checks, Lost, OneServer, RemoveServer, Servers } from "../machines"
 import { machinesOn } from "../machines/model"
 import { AppPeople, Invite, OnePerson, People } from "../people"
@@ -77,6 +77,7 @@ const BODIES: Readonly<Record<SettingsPageId, ComponentType<BodyProps>>> = {
   "address/own": OwnDomain,
   "address/cloudflare": CloudflareTunnel,
   "address/guide": Guide,
+  "address/apps": AppNames,
   "address/claude": Programs,
   system: System,
   "system/night": Upkeep,

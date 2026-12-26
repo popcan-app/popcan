@@ -105,11 +105,11 @@ Do not set `httpHostHeader`: it changes the host name. TLS ends at the tunnel's 
 
 Every app with a page has a host name of its own, so that no app can read what another one or the panel keeps in your browser. Settings → Address → Your apps says how yours are reached, what is missing, and checks the way to each from your browser. Whoever opens such an address signs in at the panel first, and only you get in until you let somebody else in. This part of Popcan is not turned on yet.
 
-| Way                          | Name of an app                    | What it needs                                                    |
-| ---------------------------- | --------------------------------- | ---------------------------------------------------------------- |
-| A tunnel that Popcan makes   | `notes.example.com`               | one click, no port                                               |
-| Your own domain              | `notes.apps.example.com`          | `*.apps.example.com` in the DNS, a certificate for it, port 8082 |
-| A browser on the same computer | `http://notes.apps.localhost:8082` | port 8082, and a panel that opens at `localhost`                |
+| Way                            | Name of an app                     | What it needs                                                    |
+| ------------------------------ | ---------------------------------- | ---------------------------------------------------------------- |
+| A tunnel that Popcan makes     | `notes.example.com`                | one click, no port                                               |
+| Your own domain                | `notes.apps.example.com`           | `*.apps.example.com` in the DNS, a certificate for it, port 8082 |
+| A browser on the same computer | `http://notes.apps.localhost:8082` | port 8082, and a panel that opens at `localhost`                 |
 
 - **Through the tunnel** Popcan makes one DNS record for each app when it is installed and deletes it when the app is removed. A name you use for something else is left alone: the app gets its own name in place of the one it asked for, or none, and the page says so. The names are beside the panel's, one part long, because Cloudflare's free certificate covers no more. An upload is limited to 100 MB there.
 - **With your own domain** set the address below which apps get their names, for example `https://apps.example.com`. Send every name below it to port 8082 with the `Host` header as it came. The port is closed at first: set `APPS_PORT=8082` in `/etc/conf.d/popcan` and run `popcan-server`.

@@ -1,5 +1,6 @@
 export { Address } from "./home"
 export { OwnDomain } from "./own"
+export { AppNames } from "./apps"
 export { Guide } from "./guide"
 export { CloudflareTunnel } from "./connect"
 export { Programs } from "./programs"

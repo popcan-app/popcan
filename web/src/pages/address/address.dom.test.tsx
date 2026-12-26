@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
-import type { AddressAddressNow, TunnelOverview } from "../../api/api.gen"
+import type { AddressAddressNow, AddressAppsNow, TunnelOverview } from "../../api/api.gen"
 import { click, mount, settle, until, type Mounted } from "../../testing/dom"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -80,6 +80,11 @@ async function open(path: string, narrow = false) {
   history.replaceState(null, "", path)
   app = mount(<Here />)
   await until(() => document.querySelector("[data-slot=settings-map]"), "the settings")
+}
+
+const names = (over: Partial<AddressAppsNow>) => {
+  settings["serverapps.enabled"] = "true"
+  answers["GET address/apps"] = () => json({ way: "none", problems: [], apps: [], ...over })
 }
 
 const page = () => document.querySelector<HTMLElement>("[data-slot=settings-map-page]")!
@@ -328,4 +333,73 @@ test("a page whose answer does not come offers to ask again", async () => {
   delete answers["GET address"]
   await click(again)
   await shows(t("settings.address.off.home"))
+})
+
+test("the page for apps is there only while apps on the server are on", async () => {
+  await open("/settings/address")
+  await shows(t("settings.address.off.home"))
+  expect(page().textContent).not.toContain(t("settings.map.addressApps.label"))
+})
+
+test("the owner reads why apps cannot be opened yet", async () => {
+  names({ problems: ["port"], apps: [{ app: "notes", title: "Notes", state: "none" }] })
+  await open("/settings/address")
+  await click(
+    await until(() => page().querySelector<HTMLElement>("a[href='/settings/address/apps']"), "the link to the apps"),
+  )
+  await shows(t("settings.address.apps.off"))
+  await shows(t("settings.address.apps.problem.port"))
+  await shows(t("settings.address.apps.none"))
+})
+
+test("apps get names through the tunnel with one click, and the owner sees which is missing", async () => {
+  names({ zone: "example.com", apps: [{ app: "notes", title: "Notes", state: "none" }] })
+  await open("/settings/address/apps")
+  answers["PUT tunnel/apps"] = () => {
+    names({
+      way: "cloudflare",
+      zone: "example.com",
+      below: "example.com",
+      problems: ["token"],
+      apps: [
+        { app: "notes", title: "Notes", state: "ready", address: "https://notes.example.com" },
+        { app: "photos", title: "Photos", state: "taken", taken: "photos.example.com" },
+        { app: "wiki", title: "Wiki", state: "making" },
+      ],
+    })
+    return new Response(null, { status: 204 })
+  }
+  answers["POST tunnel/apps/again"] = () => refuse("rights")
+  await click(await button(t("settings.address.apps.cf.give")))
+  expect(asked).toContainEqual({ path: "tunnel/apps", method: "PUT", body: { on: true } })
+  await shows("https://notes.example.com")
+  await shows(t("settings.address.apps.lost", { host: "photos.example.com" }))
+  await shows(t("settings.address.apps.making"))
+  await shows(t("settings.address.apps.problem.token"))
+  await click(await button(t("settings.address.apps.again")))
+  expect(asked).toContainEqual({ path: "tunnel/apps/again", method: "POST", body: {} })
+  await click(await button(t("settings.address.apps.cf.take")))
+  await shows(t("settings.address.apps.cf.takeText", { below: "example.com" }))
+})
+
+test("what a check of an app found is said beside it", async () => {
+  names({
+    way: "own",
+    below: "apps.example.com",
+    port: 8085,
+    apps: [
+      {
+        app: "notes",
+        title: "Notes",
+        state: "ready",
+        address: "https://notes.apps.example.com",
+        check: { at: 1, problems: ["otherPort"] },
+      },
+    ],
+  })
+  await open("/settings/address/apps")
+  await shows(t("settings.address.apps.wrongPort", { host: "notes.apps.example.com", port: "8085" }))
+  answers["POST address/checks"] = () => json({ ticket: "chk", url: "ws://127.0.0.1:1/" })
+  await click(await button(t("settings.address.check.run")))
+  expect(asked).toContainEqual({ path: "address/checks", method: "POST", body: { kind: "app", app: "notes" } })
 })

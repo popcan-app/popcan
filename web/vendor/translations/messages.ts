@@ -6210,6 +6210,43 @@ export type MessageKey =
   | "settings.action.removeOf"
   | "settings.action.set"
   | "settings.address.anywhere.title"
+  | "settings.address.apps.again"
+  | "settings.address.apps.beside"
+  | "settings.address.apps.cf.give"
+  | "settings.address.apps.cf.leaving"
+  | "settings.address.apps.cf.none"
+  | "settings.address.apps.cf.offer"
+  | "settings.address.apps.cf.on"
+  | "settings.address.apps.cf.take"
+  | "settings.address.apps.cf.takeText"
+  | "settings.address.apps.cf.takeTitle"
+  | "settings.address.apps.cf.title"
+  | "settings.address.apps.cf.token"
+  | "settings.address.apps.empty"
+  | "settings.address.apps.here"
+  | "settings.address.apps.list"
+  | "settings.address.apps.lost"
+  | "settings.address.apps.making"
+  | "settings.address.apps.named"
+  | "settings.address.apps.none"
+  | "settings.address.apps.off"
+  | "settings.address.apps.other"
+  | "settings.address.apps.own.set"
+  | "settings.address.apps.own.text"
+  | "settings.address.apps.own.title"
+  | "settings.address.apps.people"
+  | "settings.address.apps.problem.busy"
+  | "settings.address.apps.problem.cloudflare"
+  | "settings.address.apps.problem.failed"
+  | "settings.address.apps.problem.panel"
+  | "settings.address.apps.problem.port"
+  | "settings.address.apps.problem.rights"
+  | "settings.address.apps.problem.token"
+  | "settings.address.apps.problem.tunnel"
+  | "settings.address.apps.problem.unreachable"
+  | "settings.address.apps.reserved"
+  | "settings.address.apps.who"
+  | "settings.address.apps.wrongPort"
   | "settings.address.cf.again.hint"
   | "settings.address.cf.again.label"
   | "settings.address.cf.again.text"
@@ -6690,6 +6727,8 @@ export type MessageKey =
   | "settings.map.activity.label"
   | "settings.map.address.about"
   | "settings.map.address.label"
+  | "settings.map.addressApps.about"
+  | "settings.map.addressApps.label"
   | "settings.map.addressGuide.about"
   | "settings.map.addressGuide.label"
   | "settings.map.addressOwn.about"
@@ -11191,6 +11230,13 @@ export interface MessageArgs {
   "settings.accessibility.profile.applied": { profile: string | number }
   "settings.action.deleteOf": { name: string | number }
   "settings.action.removeOf": { name: string | number }
+  "settings.address.apps.cf.offer": { zone: string | number }
+  "settings.address.apps.cf.takeText": { below: string | number }
+  "settings.address.apps.lost": { host: string | number }
+  "settings.address.apps.named": { below: string | number }
+  "settings.address.apps.other": { host: string | number }
+  "settings.address.apps.own.text": { port: string | number }
+  "settings.address.apps.wrongPort": { host: string | number; port: string | number }
   "settings.address.cf.names.before": { host: string | number }
   "settings.address.cf.names.result": { address: string | number }
   "settings.address.cf.off.back": { address: string | number }

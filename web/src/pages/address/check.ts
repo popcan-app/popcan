@@ -12,14 +12,16 @@ function change(by: number) {
   for (const l of listeners) l()
 }
 
-async function checkOne(kind: AddressKind) {
-  const { ticket, url } = await addressCheck({ kind })
+type Checked = AddressKind | { app: string }
+
+async function checkOne(what: Checked) {
+  const { ticket, url } = await addressCheck(typeof what === "string" ? { kind: what } : { kind: "app", app: what.app })
   await sayHello(() => new WebSocket(url), WAIT)
   await addressCheckResult({ ticket })
 }
 
 /** Opens every saved address from this browser. The server keeps what arrived. */
-export function startCheck(kinds: readonly AddressKind[]): void {
+export function startCheck(kinds: readonly Checked[]): void {
   change(1)
   void attempt(() => Promise.all(kinds.map(checkOne))).then(() => change(-1))
 }
