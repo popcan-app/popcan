@@ -738,7 +738,7 @@ test("somebody without an app chooses by what it is for", async () => {
         offered(),
         offered({ app: "wiki", title: "Wiki", purpose: "notes", kept: true, missing: ["memory"] }),
         offered({ app: "films", title: "Reel", purpose: "films", missing: ["memory", "disk"] }),
-        offered({ app: "safe", title: "Safe", purpose: "passwords", missing: ["secure"] }),
+        offered({ app: "safe", title: "Safe", purpose: "passwords", memory: 2 ** 27, missing: ["secure"] }),
         offered({ app: "feeds", title: "Feeds", purpose: "news", broken: true }),
         offered({ app: "notes", title: "Notes", purpose: "notes", installed: true, missing: ["memory"] }),
         offered({ app: "songs", title: "Songs", purpose: "music", memory: 2 ** 28 }),

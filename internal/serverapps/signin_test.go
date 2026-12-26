@@ -237,8 +237,8 @@ func TestTheShelfSaysWhatFitsTheMemoryOfThisServer(t *testing.T) {
 		enough       int64
 	}{
 		"4 GB":  {memory: 4 * gb * 95 / 100, room: gb + gb/4, small: 2, big: []string{"Immich", "Karakeep"}, enough: 8 * gb},
-		"8 GB":  {memory: 8 * gb * 95 / 100, room: 4 * gb, small: 8},
-		"64 GB": {memory: 64 * gb, room: 56 * gb, small: len(real.Apps()), all: true},
+		"8 GB":  {memory: 8 * gb * 95 / 100, room: 4 * gb, small: 7},
+		"64 GB": {memory: 64 * gb, room: 56 * gb, small: len(real.Apps()) - 1, all: true},
 		"3 GB":  {memory: 3 * gb, room: gb / 3, small: 0, enough: 8 * gb},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -258,8 +258,8 @@ func TestTheShelfSaysWhatFitsTheMemoryOfThisServer(t *testing.T) {
 			r.serve()
 			r.installed(version("1"))
 			r.room = serverapps.ServerAppRoom{Memory: x.room}
-			if f := did[serverapps.ServerShelf](t)(r.m.Shelf(t.Context())).Fits; f != nil {
-				t.Errorf("an app runs here already: %+v", f)
+			if now := did[serverapps.ServerShelf](t)(r.m.Shelf(t.Context())).Fits; now == nil || now.Small != f.Small || len(now.TooBig) != len(f.TooBig) {
+				t.Errorf("with an app it is %+v, before %+v", now, f)
 			}
 		})
 	}

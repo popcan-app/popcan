@@ -101,8 +101,7 @@ type ServerAppOffer struct {
 // ServerShelf is the apps Popcan checked, and what fits this server beside its phone.
 type ServerShelf struct {
 	Apps []ServerAppOffer `json:"apps"`
-	// Fits is absent when the memory is not known, or when apps run here already.
-	Fits *ShelfFits `json:"fits,omitempty" doc:"Before the first app: what fits the memory of this server; absent when that is not known"`
+	Fits *ShelfFits       `json:"fits,omitempty" doc:"What fits the memory of this server, counted as if no app ran; absent when that is not known"`
 }
 
 type ShelfFits struct {
@@ -113,8 +112,11 @@ type ShelfFits struct {
 	Enough int64    `json:"enough" doc:"The memory of a server on which each of them fits, in bytes; 0 when none is too big"`
 }
 
-// fits says what the free memory is good for. Servers are sold in powers of two and see a sixteenth less of it.
+// fits says what the memory is good for, without the apps that need a secure address there is none for. Servers are sold in powers of two and see a sixteenth less of it.
 func fits(offers []ServerAppOffer, memory, room int64) *ShelfFits {
+	offers = slices.DeleteFunc(slices.Clone(offers), func(o ServerAppOffer) bool {
+		return slices.Contains(o.Missing, MissingSecure)
+	})
 	if len(offers) == 0 || memory <= 0 || room <= 0 {
 		return nil
 	}
@@ -203,13 +205,7 @@ func (m *Manager) Shelf(ctx context.Context) (ServerShelf, error) {
 		}
 		out.Apps = append(out.Apps, o)
 	}
-	rows, err := m.o.Store.Q.ServerAppList(ctx)
-	if err != nil {
-		return out, err
-	}
-	if !slices.ContainsFunc(rows, func(r db.ServerApp) bool { return State(r.State) != Draft && State(r.State) != Removed }) {
-		out.Fits = fits(out.Apps, m.o.Memory(ctx), room.Memory)
-	}
+	out.Fits = fits(out.Apps, m.o.Memory(ctx), m.o.Room(ctx, "").Memory)
 	return out, nil
 }
 

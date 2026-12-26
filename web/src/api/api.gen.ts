@@ -6510,7 +6510,7 @@ export type ServerJob = {
 
 export type ServerShelf = {
   apps: ServerAppOffer[]
-  /** Before the first app: what fits the memory of this server; absent when that is not known */
+  /** What fits the memory of this server, counted as if no app ran; absent when that is not known */
   fits?: ShelfFits
 }
 

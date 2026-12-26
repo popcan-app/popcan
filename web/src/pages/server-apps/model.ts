@@ -239,7 +239,7 @@ export function fitsText({ memory, small, all, tooBig, enough }: ShelfFits, loca
 
 /** The apps the sentence counts as small: those that need least. */
 export function smallOf(offers: readonly ServerAppOffer[], fits: ShelfFits | undefined): ReadonlySet<string> {
-  const least = offers.toSorted((a, b) => a.memory - b.memory)
+  const least = offers.filter((o) => !o.missing.includes("secure")).toSorted((a, b) => a.memory - b.memory)
   return new Set(!fits || fits.all ? [] : least.slice(0, fits.small).map((o) => o.app))
 }
 
