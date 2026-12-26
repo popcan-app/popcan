@@ -192,7 +192,13 @@ func (s *Service) Uses(ctx context.Context, id string) ([]machines.Use, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.usedBy(ctx, row.ID)
+	out, err := s.usedBy(ctx, row.ID)
+	for i, u := range out {
+		if u.Kind == machines.UseKept && u.ID == phoneThing {
+			out[i].Copies = s.copiesAt(ctx, row.ID)
+		}
+	}
+	return out, err
 }
 
 func (s *Service) usedBy(ctx context.Context, id string) ([]machines.Use, error) {
@@ -205,11 +211,7 @@ func (s *Service) usedBy(ctx context.Context, id string) ([]machines.Use, error)
 		return nil, err
 	}
 	for _, w := range kept {
-		u := machines.Use{Kind: machines.UseKept, ID: strings.TrimPrefix(w.Thing, "app:")}
-		if w.Thing == phoneThing {
-			u.Copies = s.copiesAt(ctx, id, w)
-		}
-		out = append(out, u)
+		out = append(out, machines.Use{Kind: machines.UseKept, ID: strings.TrimPrefix(w.Thing, "app:")})
 	}
 	for _, u := range s.users {
 		more, err := u.Uses(ctx, id)
@@ -222,11 +224,11 @@ func (s *Service) usedBy(ctx context.Context, id string) ([]machines.Use, error)
 }
 
 // copiesAt is 0 for a machine that does not answer, which is not removed before it does.
-func (s *Service) copiesAt(ctx context.Context, id string, w db.WaysBack) int {
+func (s *Service) copiesAt(ctx context.Context, id string) int {
 	if _, away := s.heard(id); away && s.keyOf(id) != "" {
 		return 0
 	}
-	p, free, err := s.PhoneAt(ctx, s.keyOf(id), w.Placement)
+	p, free, err := s.PhoneAt(ctx, s.keyOf(id), 0)
 	if err != nil {
 		return 0
 	}

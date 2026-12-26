@@ -769,6 +769,15 @@ func TestThePlaceOfThePhoneStaysWhileItMoves(t *testing.T) {
 	if at := p.where(); at.Machine != m.id {
 		t.Error(at)
 	}
+	if _, err := p.st.Q.ServerJobStep(ctx, db.ServerJobStepParams{Step: "confirm", Data: strings.Replace(data, "{", `{"switched":true,`, 1), ID: "sjob_a"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Remove(ctx, m.id, true); err != nil {
+		t.Error("a machine that died after the phone came there cannot be removed:", err)
+	}
+	if _, err := p.DeletePhone(ctx); !errors.Is(err, machines.ErrMoving) {
+		t.Error(err)
+	}
 }
 
 func TestALostMachineLeavesWhatTheWayBackNeeds(t *testing.T) {
