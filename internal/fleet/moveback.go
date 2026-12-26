@@ -296,6 +296,12 @@ func (m *Mover) oversee(ctx context.Context, id, key string, r db.Device, way *d
 
 // settled says that the phone in use is well, or at least there while the owner has it off.
 func (m *Mover) settled(ctx context.Context, r db.Device) bool {
+	if r.Machine != "" {
+		// A phone may still be heard for a moment after its machine was removed as lost.
+		if _, err := m.o.Store.Q.MachineGet(ctx, r.Machine); err != nil {
+			return false
+		}
+	}
 	if r.State == desiredRunning {
 		return m.o.Fleet.Ready()
 	}

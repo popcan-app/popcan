@@ -275,6 +275,22 @@ func (w *world) lose(machine string) {
 	w.taken = append(w.taken, machine)
 }
 
+func TestTheOldSideStaysWhenTheMachineOfThePhoneWasRemovedAMomentAgo(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.move("m1")
+	ended(t, w.round(), "done", "")
+	if err := w.f.WaitReady(t.Context(), 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	w.lose("m1")
+	w.later.Store(int64(2 * moveKeeps))
+	w.round()
+	if _, err := w.sides[""].DataID(t.Context(), PhoneID); err != nil {
+		t.Fatal("the only phone left is deleted:", err)
+	}
+}
+
 func TestAPhoneWhoseMachineWasRemovedGoesBackOnlyWhenTheOwnerSaysSo(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
