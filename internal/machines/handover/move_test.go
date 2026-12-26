@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -445,7 +446,9 @@ func TestAMachineThatLosesItsPowerWhileItsContainerChangesHasOne(t *testing.T) {
 	lost := make(chan struct{})
 	go func() {
 		defer close(lost)
-		b.cut(names)
+		var on sync.WaitGroup
+		on.Add(1)
+		b.cut(names, &on)
 	}()
 	time.Sleep(20 * time.Millisecond)
 	close(hold)
@@ -458,4 +461,26 @@ func TestAMachineThatLosesItsPowerWhileItsContainerChangesHasOne(t *testing.T) {
 	if n := b.lives.Load(); n != 1 {
 		t.Errorf("%d containers run", n)
 	}
+}
+
+func TestNoMachineIsBackBeforeAllLostTheirPower(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.start()
+	first, last := w.boxes["m_atticatticattica"], w.boxes["m_shedshedshedshed"]
+	hold := make(chan struct{})
+	last.mu.Lock()
+	last.works.Go(func() { <-hold })
+	last.mu.Unlock()
+	var on sync.WaitGroup
+	on.Add(2)
+	go first.cut(names, &on)
+	go last.cut(names, &on)
+	w.until("the end of the first machine", func() bool { return first.lives.Load() == 0 })
+	time.Sleep(20 * time.Millisecond)
+	if first.lives.Load() != 0 {
+		t.Error("one machine was back while another one still ran")
+	}
+	close(hold)
+	w.until("both machines", func() bool { return first.lives.Load() == 1 && last.lives.Load() == 1 })
 }

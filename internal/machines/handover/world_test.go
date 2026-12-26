@@ -231,11 +231,14 @@ func (b *box) turn(ctx context.Context, server bool) {
 	b.boot(server)
 }
 
-// cut takes the power, also from a container that root is about to make.
-func (b *box) cut(how loss) {
+// cut takes the power, also from a container that root is about to make. No machine is back before all are off.
+func (b *box) cut(how loss, on *sync.WaitGroup) {
 	b.turns.Lock()
 	defer b.turns.Unlock()
-	if !b.off() {
+	goes := b.off()
+	on.Done()
+	on.Wait()
+	if !goes {
 		return
 	}
 	r, _ := role.Read(b.machine())
@@ -289,17 +292,18 @@ func (b *box) at() func(string) {
 			b.w.plan = nil
 		}
 		b.w.mu.Unlock()
-		if hit && p.all {
-			for _, x := range b.w.boxes {
-				if x != b {
-					// Who asks this machine something may hold the other one.
-					go x.cut(p.how)
-				}
-			}
-		}
 		if hit {
 			b.stop()
-			go b.cut(p.how)
+			lose := []*box{b}
+			if p.all {
+				lose = slices.Collect(maps.Values(b.w.boxes))
+			}
+			var on sync.WaitGroup
+			on.Add(len(lose))
+			for _, x := range lose {
+				// Who asks this machine something may hold the other one.
+				go x.cut(p.how, &on)
+			}
 			runtime.Goexit()
 		}
 	}
