@@ -621,7 +621,7 @@ func (r *Runtime) check(ctx context.Context, a *app, p spec.Plan, mark string, v
 	r.sees(s, c)
 	now := r.c.Now()
 	r.mu.Lock()
-	was, checked, started := s.state, s.checked, s.started
+	was, checked, started, fails := s.state, s.checked, s.started, s.fails
 	r.mu.Unlock()
 	every := checkEvery
 	if d, err := time.ParseDuration(c.Labels[labelCheck]); err == nil && d > 0 {
@@ -640,7 +640,9 @@ func (r *Runtime) check(ctx context.Context, a *app, p spec.Plan, mark string, v
 			if ctx.Err() != nil || errors.Is(err, engine.ErrUnavailable) {
 				return
 			}
-			r.log.Warn("the check of a server app could not be asked", "app", p.App, "service", v.Name, "err", err)
+			if fails == 0 {
+				r.log.Warn("the check of a server app could not be asked", "app", p.App, "service", v.Name, "err", err)
+			}
 		}
 		switch got.Status {
 		case "healthy":
