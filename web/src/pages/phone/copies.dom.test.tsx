@@ -273,3 +273,11 @@ test("the owner may begin with an empty phone while the one of the other server 
   await until(() => asked.some((x) => x.path === "device/start"), "the start")
   expect(asked.map((x) => x.path)).toEqual(["backups-arriving/empty", "device/start"])
 })
+
+test("a restore that could not reach the phone's server says so", async () => {
+  st = { ...st, lastRestore: { id: "ph_1", finished: 9, error: "phone-away" } }
+  localStorage.clear()
+  open(<CopiesPage {...props} />)
+  await shows(t("backups.trouble.phoneAway"))
+  expect(document.body.textContent).not.toContain(t("apps.phone.copies.restoreFailedText"))
+})

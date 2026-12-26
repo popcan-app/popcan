@@ -658,6 +658,9 @@ func (p *Popcan) restorePhone(ctx context.Context, id, place string, arriving bo
 		}
 		p.mu.Unlock()
 	} else {
+		if err := p.reach(ctx); err != nil {
+			return BackupRestoreState{}, err
+		}
 		list, err := x.Volumes(ctx)
 		if err != nil {
 			return BackupRestoreState{}, err
@@ -699,7 +702,11 @@ func (p *Popcan) restorePhone(ctx context.Context, id, place string, arriving bo
 // bringPhone answers false when the phone goes on with the restore by itself and keeps the turn for it.
 func (p *Popcan) bringPhone(ctx context.Context, l lastRestore, it db.BackupItem, spot db.BackupSpotsOfRow) bool {
 	x := p.phone()
-	first, err := p.fetchPhone(ctx, &l, it, spot)
+	var first func(PhoneData) error
+	err := p.reach(ctx)
+	if err == nil {
+		first, err = p.fetchPhone(ctx, &l, it, spot)
+	}
 	if err == nil {
 		if err = x.Restore(ctx, l.Ref, first); errors.Is(err, fleet.ErrHalf) && p.hand() {
 			return false

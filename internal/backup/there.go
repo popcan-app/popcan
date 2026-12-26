@@ -3,10 +3,17 @@ package backup
 import (
 	"context"
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 )
+
+const reachPause = 500 * time.Millisecond
+
+var errPhoneAway = fmt.Errorf("nothing was begun: %w", fleet.ErrAway)
 
 // elsewhere is a Phone that may be on another machine, whose disk then has to hold what is put back.
 type elsewhere interface {
@@ -31,6 +38,30 @@ func (p *Popcan) moreHere(ctx context.Context, more, size int64, place string) (
 		return 0, nil
 	}
 	return size, nil
+}
+
+// reach waits for the machine of a phone elsewhere, which comes back a moment after a restart or a cut.
+func (p *Popcan) reach(ctx context.Context) error {
+	x, ok := p.phone().(elsewhere)
+	if !ok {
+		return nil
+	}
+	short, stop := context.WithTimeout(ctx, p.reachWait)
+	defer stop()
+	for {
+		_, _, err := x.FreeThere(short)
+		if !errors.Is(err, wire.ErrAway) && !errors.Is(err, context.DeadlineExceeded) {
+			return nil
+		}
+		select {
+		case <-short.Done():
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return errPhoneAway
+		case <-time.After(reachPause):
+		}
+	}
 }
 
 // fullThere says that a restore which was given up halfway had no room on the disk of the phone's machine.

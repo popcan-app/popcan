@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
 const tag = "Backups"
@@ -29,6 +30,8 @@ func apiErr(err error) error {
 		return ownErr(err)
 	case errors.Is(err, fleet.ErrHalf):
 		return huma.Error409Conflict("the phone's data is not whole; restore a backup of the phone first")
+	case errors.Is(err, fleet.ErrAway), errors.Is(err, wire.ErrAway):
+		return api.Coded(http.StatusServiceUnavailable, "phone-away", "the phone's machine does not answer; the phone was not changed")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid request")
 	}

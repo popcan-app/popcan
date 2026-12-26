@@ -127,7 +127,15 @@ function CopiesHero({
           status="error"
           actions={st.lastRestore?.half ? undefined : done}
         >
-          <p>{t(st.lastRestore?.half ? "apps.phone.copies.restoreCutText" : "apps.phone.copies.restoreFailedText")}</p>
+          <p>
+            {t(
+              st.lastRestore?.half
+                ? "apps.phone.copies.restoreCutText"
+                : st.lastRestore?.error === "phone-away"
+                  ? "backups.trouble.phoneAway"
+                  : "apps.phone.copies.restoreFailedText",
+            )}
+          </p>
         </Hero>
       )
     case "noRoom":

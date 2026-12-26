@@ -2128,6 +2128,7 @@ export type MessageKey =
   | "backups.trouble.none"
   | "backups.trouble.older"
   | "backups.trouble.other"
+  | "backups.trouble.phoneAway"
   | "backups.trouble.places"
   | "backups.trouble.protocol"
   | "backups.trouble.refused"

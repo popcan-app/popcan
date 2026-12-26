@@ -25,6 +25,7 @@ type BackupTrouble string
 
 const (
 	TroubleAway        BackupTrouble = "away"
+	TroublePhoneAway   BackupTrouble = "phone-away"
 	TroubleSlow        BackupTrouble = "slow"
 	TroubleAddress     BackupTrouble = "address"
 	TroubleProtocol    BackupTrouble = "protocol"
@@ -52,7 +53,7 @@ const (
 )
 
 var troubles = []BackupTrouble{
-	TroubleAway, TroubleSlow, TroubleAddress, TroubleProtocol, TroubleCertificate, TroubleHostKey, TroubleSignIn, TroubleNoSFTP,
+	TroubleAway, TroublePhoneAway, TroubleSlow, TroubleAddress, TroubleProtocol, TroubleCertificate, TroubleHostKey, TroubleSignIn, TroubleNoSFTP,
 	TroubleRefused, TroubleNoSpace, TroubleKey, TroubleBegun, TroubleTaken, TroubleDamaged, TroubleGone, TroubleEngine, TroublePlaces,
 	TroubleInterrupted, TroubleTooLarge, TroubleOlder, TroubleNewer, TroubleOther, TroubleCut, TroubleNone, TroubleFailed,
 }
@@ -100,6 +101,7 @@ func TroubleOf(err error) BackupTrouble {
 		{export.ErrOther, TroubleOther},
 		{export.ErrCut, TroubleCut},
 		{errNoneThere, TroubleNone},
+		{errPhoneAway, TroublePhoneAway},
 		{wire.ErrUnknown, TroubleInterrupted},
 		{wire.ErrAway, TroubleInterrupted},
 	} {

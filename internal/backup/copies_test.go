@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -242,6 +243,56 @@ func TestAMachineThatWentAwayInterrupts(t *testing.T) {
 		if _, err := r.beforeUpdate(t.Context()); TroubleOf(err) != TroubleInterrupted {
 			t.Error(err)
 		}
+	}
+}
+
+// late is a phone whose machine is back after a few questions.
+type late struct {
+	farHandset
+	left *atomic.Int32
+}
+
+func (h late) here() error {
+	if h.left.Add(-1) >= 0 {
+		return wire.ErrAway
+	}
+	return nil
+}
+
+func (h late) FreeThere(context.Context) (int64, bool, error) { return 1 << 40, true, h.here() }
+
+func (h late) RoomThere(context.Context, int64) (bool, error) { return true, h.here() }
+
+func (h late) Volumes(ctx context.Context) ([]PhoneVolume, error) {
+	if err := h.here(); err != nil {
+		return nil, err
+	}
+	return h.farHandset.Volumes(ctx)
+}
+
+func TestARestoreWaitsAShortTimeForThePhonesMachine(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	it := r.phoneMade(r.beforeUpdate)
+	h.write("after")
+	h.volumes = []PhoneVolume{{Ref: "upd", Created: r.c.now(), Update: true}}
+	left := &atomic.Int32{}
+	r.SetPhone(late{farHandset{handset: h}, left})
+	stops := h.stops
+
+	left.Store(1 << 20)
+	r.reachWait = 20 * time.Millisecond
+	if res := r.phoneBack(it.ID); res.Error != TroublePhoneAway || res.Half || h.stops != stops || h.says() != "after" {
+		t.Fatalf("%+v, stopped %d times, %s", res, h.stops-stops, h.says())
+	}
+	if _, err := r.RestorePhone(t.Context(), "upd", ""); !errors.Is(err, fleet.ErrAway) {
+		t.Fatal("the way back:", err)
+	}
+
+	left.Store(1)
+	r.reachWait = 20 * time.Second
+	if res := r.phoneBack(it.ID); res.Error != "" || h.says() != "before" {
+		t.Fatalf("%+v %s", res, h.says())
 	}
 }
 

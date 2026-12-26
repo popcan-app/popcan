@@ -2113,6 +2113,7 @@ const messages: Messages = {
   "backups.trouble.none": "There is no backup here.",
   "backups.trouble.older": "It was made by an older Popcan, which this one cannot read.",
   "backups.trouble.other": "This file has something else in it.",
+  "backups.trouble.phoneAway": "The phone's server does not answer. The phone was not changed. Try again once that server is back.",
   "backups.trouble.places": "Popcan cannot read its list of places.",
   "backups.trouble.protocol": "Something else answers at this address.",
   "backups.trouble.refused": "The place does not allow this. Check the access key and what it may do.",

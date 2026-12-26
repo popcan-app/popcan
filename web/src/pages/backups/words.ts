@@ -16,6 +16,7 @@ export type Step = NonNullable<BackupPlaceTest["step"]>
 
 export const TROUBLE: Record<Trouble, MessageKey> = {
   away: "backups.trouble.away",
+  "phone-away": "backups.trouble.phoneAway",
   slow: "backups.trouble.slow",
   address: "backups.trouble.address",
   protocol: "backups.trouble.protocol",
