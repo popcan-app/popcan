@@ -77,7 +77,11 @@ func run(dir string, j Job) (Report, error) {
 	if err != nil {
 		return r, err
 	}
-	if j.Look || !other && len(j.Swaps) == 0 && len(marks) == 0 {
+	if j.Look {
+		r.Changed = other || len(marks) > 0
+		return r, nil
+	}
+	if !other && len(j.Swaps) == 0 && len(marks) == 0 {
 		return r, nil
 	}
 	return r, t.fit(&r, list, apps, marks)
@@ -85,13 +89,13 @@ func run(dir string, j Job) (Report, error) {
 
 // fit leaves the list of apps for the end: until it is written, another run does everything again.
 func (t *tree) fit(r *Report, list []token, apps []installed, marks map[string]map[string]int32) error {
+	if err := t.restrict(apps, marks); err != nil {
+		return err
+	}
 	for _, a := range apps {
 		if err := t.app(a); err != nil {
 			return err
 		}
-	}
-	if err := t.restrict(apps, marks); err != nil {
-		return err
 	}
 	if err := t.tidy(); err != nil {
 		return err
@@ -209,7 +213,7 @@ func (t *tree) look(a *installed) error {
 	if len(abis) > 0 && !abis[t.abi] {
 		a.Fate = Off
 	}
-	if slices.ContainsFunc(t.job.Swaps, func(s Swap) bool { return s.Package == a.Package }) {
+	if slices.ContainsFunc(t.job.Swaps, func(s Swap) bool { return s.Package == a.Package && s.Code == a.Code }) {
 		a.Fate = Swapped
 	}
 	return nil
@@ -294,6 +298,9 @@ func (t *tree) swap(a installed) ([]string, error) {
 	// An app can write there too, and a pipe must not hold the job up.
 	from, err := t.OpenFile(dropDir+"/"+t.job.Swaps[i].File(), os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrNotExist) {
+		if t.placed(a, t.job.Swaps[i]) {
+			return a.apks, nil
+		}
 		return nil, ErrSwap
 	}
 	if err != nil {
@@ -327,6 +334,21 @@ func (t *tree) swap(a installed) ([]string, error) {
 		}
 	}
 	return []string{"base.apk"}, t.Rename(to, path.Join(a.dir, "base.apk"))
+}
+
+// placed says that an earlier run put the file there, which then went from Drop.
+func (t *tree) placed(a installed, s Swap) bool {
+	if !slices.Equal(a.apks, []string{"base.apk"}) {
+		return false
+	}
+	f, err := t.Open(path.Join(a.dir, "base.apk"))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	return err == nil && hex.EncodeToString(h.Sum(nil)) == s.SHA256
 }
 
 // unpack puts the libraries where Android had unpacked them for the other processor. An app that reads them from its APK

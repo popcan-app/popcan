@@ -127,7 +127,7 @@ func (s phoneSwaps) Bring(ctx context.Context, arch string, apps []phonefit.App)
 			s.a.Log.Warn("an app gets no file for the other processor", "app", a.Package, "error", err)
 			continue
 		}
-		out = append(out, phonefit.Swap{Package: a.Package, SHA256: sum})
+		out = append(out, phonefit.Swap{Package: a.Package, Code: a.Code, SHA256: sum})
 	}
 	return out, nil
 }

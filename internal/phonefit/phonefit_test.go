@@ -171,7 +171,7 @@ func TestALookSaysWhatHappensAndChangesNothing(t *testing.T) {
 	m := phone(t)
 	before := m.read("system/packages.xml")
 	r := Run(m.dir, Job{Look: true, Arch: "arm64"})
-	if r.Fault() != nil || r.Changed || r.Was != "amd64" || len(r.Apps) != 4 {
+	if r.Fault() != nil || !r.Changed || r.Was != "amd64" || len(r.Apps) != 4 {
 		t.Fatalf("%+v", r)
 	}
 	if f := fates(r); f["org.both"] != Runs || f["org.plain"] != Runs || f["org.swap"] != Off || f["org.grey"] != Off {
@@ -194,7 +194,7 @@ func TestTheDataFitsTheOtherProcessor(t *testing.T) {
 	m := phone(t)
 	file := apk(t, "lib/arm64-v8a/libb.so")
 	m.put(dropDir+"/"+sum(file)+".apk", file)
-	job := Job{Arch: "arm64", Swaps: []Swap{{"org.swap", sum(file)}}}
+	job := Job{Arch: "arm64", Swaps: []Swap{{"org.swap", 12, sum(file)}}}
 	r := Run(m.dir, job)
 	if r.Fault() != nil || !r.Changed || fates(r)["org.swap"] != Swapped {
 		t.Fatalf("%+v", r)
@@ -233,6 +233,9 @@ func TestTheDataFitsTheOtherProcessor(t *testing.T) {
 	if string(m.read("data/org.grey/files/note")) != "kept" || !m.has("app/~~x==/org.grey/base.apk") {
 		t.Fatal("a switched off app lost something")
 	}
+	if again := Run(m.dir, job); again.Fault() != nil || !bytes.Equal(m.read("app/~~x==/org.swap/base.apk"), file) || !m.has("app/~~x==/org.both/lib/arm64/liba.so") {
+		t.Fatalf("the answer was lost and the job comes again: %+v", again)
+	}
 	if again := Run(m.dir, Job{Arch: "arm64"}); again.Fault() != nil || m.enabled()["org.grey"] != 3 {
 		t.Fatalf("%+v", again)
 	}
@@ -256,7 +259,7 @@ func TestAWrongFileChangesNoApp(t *testing.T) {
 			m.put(dropDir+"/"+want+".apk", file)
 		}
 		before := m.read("app/~~x==/org.swap/base.apk")
-		r := Run(m.dir, Job{Arch: "arm64", Swaps: []Swap{{"org.swap", want}}})
+		r := Run(m.dir, Job{Arch: "arm64", Swaps: []Swap{{"org.swap", 12, want}}})
 		if !errors.Is(r.Fault(), ErrSwap) || r.Changed {
 			t.Errorf("%s: %+v", name, r)
 		}
@@ -266,6 +269,25 @@ func TestAWrongFileChangesNoApp(t *testing.T) {
 		if again := Run(m.dir, Job{Arch: "arm64"}); again.Fault() != nil || !again.Changed {
 			t.Errorf("%s: a run after it: %+v", name, again)
 		}
+	}
+}
+
+func TestAnAppThatWasUpdatedMeanwhileGetsNoOlderFile(t *testing.T) {
+	m := phone(t)
+	file := apk(t, "lib/arm64-v8a/libb.so")
+	m.put(dropDir+"/"+sum(file)+".apk", file)
+	before := m.read("app/~~x==/org.swap/base.apk")
+	r := Run(m.dir, Job{Arch: "arm64", Swaps: []Swap{{"org.swap", 10, sum(file)}}})
+	if r.Fault() != nil || fates(r)["org.swap"] != Off || !bytes.Equal(before, m.read("app/~~x==/org.swap/base.apk")) {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestAListOfAUserThatCannotBeReadChangesNothing(t *testing.T) {
+	m := phone(t)
+	m.put("system/users/10/package-restrictions.xml", []byte("<package-restrictions/>"))
+	if r := Run(m.dir, Job{Arch: "arm64"}); !errors.Is(r.Fault(), ErrFormat) || !m.has("app/~~x==/org.both/lib/x86_64/liba.so") || m.enabled()["org.grey"] != 1 {
+		t.Fatalf("%+v", r)
 	}
 }
 

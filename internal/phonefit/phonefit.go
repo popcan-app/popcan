@@ -51,16 +51,18 @@ type App struct {
 	Fate    Fate     `json:"fate"`
 }
 
-// Swap is the file for an app: its digest is also its name in Drop.
+// Swap is the file for an app: its digest is also its name in Drop. Code is the version the app had when the file was
+// chosen, and an app that has another one by now does not get it.
 type Swap struct {
 	Package string `json:"package"`
+	Code    int64  `json:"code"`
 	SHA256  string `json:"sha256"`
 }
 
 // File is the name of a swap in Drop.
 func (s Swap) File() string { return s.SHA256 + ".apk" }
 
-// Job is one run. With Look nothing is changed and Swaps say what would happen.
+// Job is one run. With Look nothing is changed, and the report says what would be.
 type Job struct {
 	Look bool `json:"look,omitempty"`
 	// Arch is the processor to fit, amd64 or arm64.
