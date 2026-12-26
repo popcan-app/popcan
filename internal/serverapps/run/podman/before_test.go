@@ -66,3 +66,16 @@ func TestAListThatCannotBeReadIsKeptAndANewOneBegins(t *testing.T) {
 		t.Fatalf("%q %v", b, err)
 	}
 }
+
+func TestAnOrderForATrialThatWaitedTooLongBeginsNone(t *testing.T) {
+	t.Parallel()
+	r := offline(t, t.TempDir())
+	now := time.Unix(1_800_000_000, 0)
+	r.c.Now = func() time.Time { defer func() { now = now.Add(time.Minute) }(); return now }
+	if err := r.put("notes", func(x *record) { *x = record{Placement: 1, Next: "h"} }); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Start(t.Context(), "notes", 1, time.Minute); !errors.Is(err, run.ErrNeeds) || r.record("notes").Wanted {
+		t.Fatal(err)
+	}
+}

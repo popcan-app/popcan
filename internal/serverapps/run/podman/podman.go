@@ -489,11 +489,20 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 	if trial < 0 || trial > run.MaxTrial {
 		return run.ErrInvalid
 	}
+	var until time.Time
+	if trial > 0 {
+		// Without the reading of the clock that stands still while the machine sleeps. Waiting for the turn counts: the
+		// main machine does not know of it.
+		until = r.c.Now().Round(0).Add(trial)
+	}
 	ctx, a, done, err := r.take(ctx, name, false)
 	if err != nil {
 		return err
 	}
 	defer done()
+	if r.expired(record{Until: until}) {
+		return run.ErrNeeds
+	}
 	x, err := r.find(name, placement)
 	if err != nil {
 		return err
@@ -515,7 +524,7 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 	if err := r.dropCarries(ctx, there, func(app, side string) bool { return app == name && side == string(run.Take) }); err != nil {
 		return err
 	}
-	if err := r.want(name, p, x.Wanted, trial); err != nil {
+	if err := r.want(name, p, x.Wanted, until); err != nil {
 		return err
 	}
 	if !x.Wanted || x.idle(p) {
@@ -544,7 +553,7 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 	return nil
 }
 
-func (r *Runtime) want(name string, p spec.Plan, already bool, trial time.Duration) error {
+func (r *Runtime) want(name string, p spec.Plan, already bool, until time.Time) error {
 	r.admit.Lock()
 	defer r.admit.Unlock()
 	if !already {
@@ -560,11 +569,7 @@ func (r *Runtime) want(name string, p spec.Plan, already bool, trial time.Durati
 			x.Done = ""
 		}
 		x.Memory = p.Memory()
-		x.Runs, x.RunsMark, x.Wanted, x.GaveUp, x.Until = x.Next, x.NextMark, true, "", time.Time{}
-		if trial > 0 {
-			// Without the reading of the clock that stands still while the machine sleeps.
-			x.Until = r.c.Now().Round(0).Add(trial)
-		}
+		x.Runs, x.RunsMark, x.Wanted, x.GaveUp, x.Until = x.Next, x.NextMark, true, "", until
 	})
 }
 
