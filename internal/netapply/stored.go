@@ -61,7 +61,7 @@ func planStored(st deviceapi.NetState, plan netplan.Plan) storedCalls {
 			}
 			continue
 		}
-		protected := ix.MayLeaveDirect([]string{target})
+		protected := users[a.User] && ix.MayLeaveDirect([]string{target})
 		switch {
 		case loose(a.Route) && protected && plan.Default != netplan.RouteID:
 			out.tight = append(out.tight, routeOnly(a.Package, a.User))

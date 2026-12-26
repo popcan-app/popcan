@@ -396,3 +396,35 @@ func TestRoutedSharedLeftoverGoesWhenNothingProtectsIt(t *testing.T) {
 		t.Fatal(e.net().Default(), e.net().Routes())
 	}
 }
+
+func TestAChoiceOfAProfileThatIsGoneGoes(t *testing.T) {
+	for _, exit := range []string{routing.ExitBlock, "vpn"} {
+		t.Run(exit, func(t *testing.T) {
+			e := newEnv(t, storedFeatures, []deviceapi.NetUID{tvApp, notesApp, tvCopy}, kernel)
+			if exit == "vpn" {
+				exit = e.exit(t)
+			}
+			e.choose(t, "com.example.tv", exit)
+			e.choose(t, "com.example.tv@10", routing.ExitBlock)
+			e.apply(t)
+			e.net().Remove(tvCopy.UID)
+			uidsEvent(t, e, nil, tvCopy.UID)
+			e.choose(t, "com.example.tv@10", network.ExitDefault)
+			route := netplan.RouteID
+			e.srv().Update(func(st *deviceapitest.State) {
+				st.NetChoices["10:com.example.tv"] = deviceapitest.NetChoice{Route: &route}
+			})
+			e.apply(t)
+			if _, ok := stored(e, "10:com.example.tv"); ok || e.net().Default() != deviceapitest.RouteDirect {
+				t.Fatal("the choice stays", e.net().Default())
+			}
+			if st, err := e.fleet.dev.cl.NetState(context.Background()); err != nil || st.NewApps != deviceapi.NewAppsDefault {
+				t.Fatal("new apps are refused", st.NewApps, err)
+			}
+			if r := e.net().Routes(); r[tvApp.UID] != netplan.RouteID || r[notesApp.UID] != deviceapitest.RouteDirect {
+				t.Fatal(r)
+			}
+			noClear(t, e)
+		})
+	}
+}
