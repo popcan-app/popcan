@@ -98,7 +98,7 @@ export function Review({
   const asked = check.secrets.filter((s) => s.ask !== "" && !s.given)
   const made = check.secrets.some((s) => s.ask === "")
   const room = roomFor(plan.memory, check.room.memory)
-  const tooBig = !installed && (room === "full" || room === "none")
+  const tooBig = room === "full" || room === "none"
   const start = () => {
     if (needsWord && !agreed) {
       setMissed(true)
