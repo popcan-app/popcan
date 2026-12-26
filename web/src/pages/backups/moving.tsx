@@ -23,6 +23,7 @@ import { splitDone } from "../backups-model"
 import { ask } from "./ask"
 import { Act, alertClass, Column, Hero, momentOf, Note, pick, Row, Rows, Section } from "./bits"
 import { KeyDialogs, showKey, type KeyAsk } from "./key"
+import { StayingApps } from "./staying"
 import { placeName, TROUBLE } from "./words"
 
 export const MOVE_PATH = "/backups/move"
@@ -149,6 +150,7 @@ export function MovePage() {
             <p>{t(phone ? "backups.move.withPhone" : "backups.move.onlyPopcan")}</p>
           </Hero>
         ) : null}
+        {m && state !== "making" ? <StayingApps things={state === "ready" ? m.things : m.offered} /> : null}
         {m ? (
           <Rows>
             {offered && (state === "none" || state === "failed") ? (

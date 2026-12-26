@@ -580,6 +580,24 @@ test("an update shows what is new and what changes, and needs a tick when the ap
   expect(sent).toEqual([{ method: "POST", path: "/server-apps/notes/update", body: { plan: hash, yes: true } }])
 })
 
+test("the owner lets an app update by itself, and reads what its maker says", async () => {
+  const notes = "https://example.org/notes/news"
+  const versions = [{ service: "web", image: "example.org/notes:2", tag: "", digest: "", looked: 1, notes }]
+  const sent = await app(
+    {},
+    {
+      "/server-apps/notes/versions": { versions, alone: false },
+      "PUT /server-apps/notes/versions/alone": { versions, alone: true },
+    },
+    "/apps/server/app/notes/versions",
+  )
+  const alone = await until(() => document.querySelector<HTMLElement>('[role="switch"]'), "the switch")
+  expect(document.querySelector(`a[href="${notes}"]`)).not.toBeNull()
+  await click(alone)
+  await until(() => document.querySelector('[role="switch"][aria-checked="true"]'), "the switch on")
+  expect(sent).toEqual([{ method: "PUT", path: "/server-apps/notes/versions/alone", body: { alone: true } }])
+})
+
 const held = { preset: "light" as const, places: [] }
 const places2 = {
   items: [

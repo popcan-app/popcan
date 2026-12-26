@@ -1,6 +1,8 @@
 import { afterEach, expect, mock, test } from "bun:test"
 import { backupPlace, backupsServer, type BackupState } from "../../testing/backups"
 import { button, byText, click, mount, until, type Mounted } from "../../testing/dom"
+import { main, server } from "../../testing/machines"
+import { serverApp } from "../../testing/server-apps"
 import { serve } from "../../testing/server"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -19,12 +21,12 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLAnchorElement.prototype, "click")
 })
 
-function open(over: Partial<BackupState> = {}) {
+function open(over: Partial<BackupState> = {}, more: Parameters<typeof serve>[0] = {}) {
   HTMLAnchorElement.prototype.click = function () {
     clicked.push(this.getAttribute("href") ?? "")
   }
   const b = backupsServer(over)
-  const net = serve(b.routes)
+  const net = serve({ ...b.routes, ...more })
   stop = net.stop
   return { ...b, net }
 }
@@ -79,4 +81,30 @@ test("a place of the old server is used only after a yes", async () => {
   await click(await button("It is off, go on there"))
   await until(() => changed === 1, "accepted")
   expect(b.state.places.map((p) => p.id)).toEqual(["here", "nas"])
+})
+
+const on = (key: string) => ({ key, value: "true", kind: "bool", group: "x", isSet: true })
+
+test("apps that stay on this server are named before the file is made, with the way to move them", async () => {
+  open(
+    { move: { state: "none", things: [], offered: ["popcan", "app:wiki"] } },
+    {
+      "GET /settings": () => [on("serverapps.enabled"), on("machines.enabled")],
+      "GET /machines": () => [main(), server()],
+      "GET /server-apps": () => [
+        serverApp(),
+        serverApp({ id: "wiki", title: "Wiki" }),
+        serverApp({ id: "films", title: "Films", machine: "m_attic" }),
+      ],
+    },
+  )
+  app = mount(
+    <StatusProvider>
+      <MovePage />
+    </StatusProvider>,
+  )
+  await until(() => document.body.textContent?.includes("1 app on this server does not come along"), "the apps")
+  await until(() => document.querySelector('a[href="/apps/server/app/notes/move"]'), "the way to move it")
+  expect(document.body.textContent).not.toContain("Wiki")
+  expect(document.body.textContent).not.toContain("Films")
 })

@@ -306,3 +306,54 @@ test("a phone of a lost server starts where it was before only when the owner sa
   await until(() => sent.length === 1, "the way back")
   expect(sent[0]).toMatchObject({ path: "/device/move/back" })
 })
+
+test("a move to another processor says what happens to each app, and takes a file for one that would be off", async () => {
+  const across = [targets[0]!, target("m_attic", "Attic", { crosses: true })]
+  let fate = "off"
+  const sent = phone(
+    {
+      ...here,
+      "/device/move": { targets: across },
+      "/device/move/apps": () => [
+        { package: "com.maple.notes", abis: [], fate: "runs" },
+        { package: "com.birch.bank", abis: ["arm64-v8a"], fate },
+      ],
+      "POST /device/move/apps": () => {
+        fate = "file"
+        return {}
+      },
+    },
+    {},
+  )
+  app = await openPage("/phone/move", Phone)
+  await says(t("machines.phone.move.apps.off.title", { count: 1 }))
+  await says(t("machines.phone.move.apps.runs", { count: 1 }))
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+  Object.defineProperty(input, "files", { value: [new File(["x"], "bank.apk")] })
+  input.dispatchEvent(new Event("change", { bubbles: true }))
+  await says(t("machines.phone.move.apps.file", { count: 1 }))
+  expect(sent.map((s) => s.path)).toEqual(["/device/move/apps"])
+  expect(document.body.textContent).not.toContain(t("machines.phone.move.apps.off.text"))
+})
+
+test("a phone that may still run on a silent server starts here only by the owner's word", async () => {
+  const stuck = move({ step: "trial", code: "off" })
+  const sent = phone({ ...here, "/device/move": { targets, job: stuck }, "POST /device/move/off": stuck }, {})
+  app = await openPage("/phone/server", Phone)
+  await says(t("machines.phone.move.stuck.text"))
+  await click(named(t("machines.phone.move.stuck.do", { name: "Attic" }))!)
+  await until(() => sent.length === 1, "the word")
+  expect(sent[0]?.path).toBe("/device/move/off")
+})
+
+test("a phone Popcan does not know on another server is deleted only after a question", async () => {
+  const others = [{ machine: "m_attic", known: false, same: false, state: "stopped" }]
+  const sent = phone({ ...here, "/device/move": { targets, others }, "DELETE /device/move/others/m_attic": {} }, {})
+  app = await openPage("/phone/server", Phone)
+  await says(t("machines.phone.other.unknown"))
+  await click(named(t("machines.phone.other.ask", { name: "Attic" }))!)
+  await says(t("machines.phone.other.askText"))
+  expect(sent).toEqual([])
+  await click(named(t("common.action.delete"), '[role="alertdialog"] button')!)
+  await until(() => sent.length === 1, "the deletion")
+})

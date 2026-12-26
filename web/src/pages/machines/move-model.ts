@@ -1,5 +1,4 @@
 import type { MachinePhoneMove } from "../../api/api.gen"
-import { codeOf } from "../../api/problem"
 import { t } from "../../i18n"
 import { said } from "./model"
 import type { Phase } from "./progress"
@@ -8,7 +7,7 @@ const DAY = 86_400
 const LAST_LIMIT = 30 * 60
 
 /** The steps during which what moves is off, up to the one that opens it again. */
-const OFF: ReadonlySet<string> = new Set(["stop", "last", "compare", "trial", "switch", "confirm", "start"])
+const OFF: ReadonlySet<string> = new Set(["stop", "last", "compare", "fit", "trial", "switch", "confirm", "start"])
 const MOVED: ReadonlySet<string> = new Set(["switch", "confirm", "sweep"])
 
 export const isOff = (step: string): boolean => OFF.has(step)
@@ -38,6 +37,7 @@ export const phonePhases = (to: string): Phase[] => [
   { label: t("machines.phone.move.phase.ready", { name: to }), steps: ["check", "pull", "prepare"] },
   { label: t("machines.phone.move.phase.warm"), steps: ["warm"], counts: true },
   { label: t("machines.phone.move.phase.off"), steps: ["stop", "last", "compare"], counts: true },
+  { label: t("machines.phone.move.phase.fit"), steps: ["fit"] },
   { label: t("machines.phone.move.phase.start", { name: to }), steps: ["trial", "start"] },
   { label: t("machines.phone.move.phase.look"), steps: ["switch", "confirm", "sweep"] },
 ]
@@ -48,13 +48,19 @@ export const canStopPhone = (job: MachinePhoneMove): boolean =>
   job.kind === "move" && !job.stopping && !hasMoved(job.step)
 
 const WHY = {
+  apps: "machines.phone.move.why.apps",
   away: "machines.phone.move.why.away",
+  busy: "machines.phone.move.why.busy",
   compare: "machines.phone.move.why.differs",
   differs: "machines.phone.move.why.differs",
   disk: "machines.phone.move.why.disk",
+  gone: "machines.phone.move.why.gone",
   interrupted: "machines.phone.move.why.interrupted",
+  line: "machines.phone.move.why.line",
   "not-built": "machines.phone.move.why.notBuilt",
+  returned: "machines.phone.move.why.returned",
   stopped: "machines.phone.move.why.stopped",
+  taken: "machines.phone.move.why.taken",
   trial: "machines.phone.move.why.trial",
   unhealthy: "machines.phone.move.why.trial",
 } as const
@@ -65,8 +71,6 @@ export const phoneWhy = (code: string): string =>
 /** The last move is said for a day when it did not end where it should. */
 export const undoneLately = (job: MachinePhoneMove | undefined, now: number): job is MachinePhoneMove =>
   (job?.status === "failed" || job?.status === "back") && now / 1000 - job.ended < DAY
-
-export const isNotBuilt = (e: unknown): boolean => codeOf(e) === "not-built"
 
 /** Of a move the server refuses a phone that is not there, not one that is. */
 export const saidMove = <T>(run: () => Promise<T>): Promise<T> => said(run, { phone: "machines.phone.move.error.none" })

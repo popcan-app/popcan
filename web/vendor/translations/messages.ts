@@ -1885,6 +1885,9 @@ export type MessageKey =
   | "backups.list.what"
   | "backups.more.title"
   | "backups.move.again"
+  | "backups.move.apps.alone"
+  | "backups.move.apps.several"
+  | "backups.move.apps.title"
   | "backups.move.backingUp"
   | "backups.move.backup"
   | "backups.move.delete"
@@ -4024,10 +4027,20 @@ export type MessageKey =
   | "machines.phone.logins.text"
   | "machines.phone.logins.title"
   | "machines.phone.move.again"
+  | "machines.phone.move.apps.file"
+  | "machines.phone.move.apps.off.choose"
+  | "machines.phone.move.apps.off.chooseFor"
+  | "machines.phone.move.apps.off.text"
+  | "machines.phone.move.apps.off.title"
+  | "machines.phone.move.apps.runs"
+  | "machines.phone.move.apps.store"
+  | "machines.phone.move.apps.text"
+  | "machines.phone.move.apps.title"
   | "machines.phone.move.bytes"
   | "machines.phone.move.closed.text"
   | "machines.phone.move.closed.title"
   | "machines.phone.move.do"
+  | "machines.phone.move.error.file"
   | "machines.phone.move.error.none"
   | "machines.phone.move.facts"
   | "machines.phone.move.failed"
@@ -4046,6 +4059,7 @@ export type MessageKey =
   | "machines.phone.move.on"
   | "machines.phone.move.pause"
   | "machines.phone.move.pauseUnknown"
+  | "machines.phone.move.phase.fit"
   | "machines.phone.move.phase.look"
   | "machines.phone.move.phase.off"
   | "machines.phone.move.phase.ready"
@@ -4058,21 +4072,39 @@ export type MessageKey =
   | "machines.phone.move.stop.text"
   | "machines.phone.move.stop.title"
   | "machines.phone.move.stopping"
+  | "machines.phone.move.stuck.do"
+  | "machines.phone.move.stuck.text"
+  | "machines.phone.move.stuck.title"
+  | "machines.phone.move.stuck.wait"
   | "machines.phone.move.text"
   | "machines.phone.move.time"
   | "machines.phone.move.title"
   | "machines.phone.move.unknown"
   | "machines.phone.move.waits"
+  | "machines.phone.move.why.apps"
   | "machines.phone.move.why.away"
+  | "machines.phone.move.why.busy"
   | "machines.phone.move.why.differs"
   | "machines.phone.move.why.disk"
+  | "machines.phone.move.why.gone"
   | "machines.phone.move.why.interrupted"
+  | "machines.phone.move.why.line"
   | "machines.phone.move.why.notBuilt"
   | "machines.phone.move.why.other"
+  | "machines.phone.move.why.returned"
   | "machines.phone.move.why.stopped"
+  | "machines.phone.move.why.taken"
   | "machines.phone.move.why.trial"
   | "machines.phone.move.why.undone"
   | "machines.phone.move.working"
+  | "machines.phone.other.ask"
+  | "machines.phone.other.askLeft"
+  | "machines.phone.other.askText"
+  | "machines.phone.other.elsewhere"
+  | "machines.phone.other.left"
+  | "machines.phone.other.name"
+  | "machines.phone.other.same"
+  | "machines.phone.other.unknown"
   | "machines.phone.place.choose"
   | "machines.phone.place.chooseText"
   | "machines.phone.place.fits"
@@ -5811,6 +5843,8 @@ export type MessageKey =
   | "serverapps.tabs.label"
   | "serverapps.tabs.phone"
   | "serverapps.tabs.server"
+  | "serverapps.version.alone.hint"
+  | "serverapps.version.alone.label"
   | "serverapps.version.away"
   | "serverapps.version.big"
   | "serverapps.version.do"
@@ -5823,6 +5857,8 @@ export type MessageKey =
   | "serverapps.version.looked"
   | "serverapps.version.never"
   | "serverapps.version.new"
+  | "serverapps.version.notes"
+  | "serverapps.version.notesFor"
   | "serverapps.version.nothing"
   | "serverapps.version.parts"
   | "serverapps.version.refused"
@@ -10648,6 +10684,7 @@ export interface MessageArgs {
   "backups.list.hint": { count: number; size: string | number }
   "backups.list.moreOf": { when: string | number }
   "backups.list.restoreOf": { when: string | number }
+  "backups.move.apps.title": { count: number }
   "backups.move.readyText": { name: string | number; size: string | number }
   "backups.own.added": { size: string | number }
   "backups.own.key.away": { place: string | number }
@@ -10992,6 +11029,11 @@ export interface MessageArgs {
   "machines.phone.logins.notSent": { when: string | number }
   "machines.phone.logins.sent": { when: string | number }
   "machines.phone.logins.stopped.text": { name: string | number; when: string | number }
+  "machines.phone.move.apps.file": { count: number }
+  "machines.phone.move.apps.off.chooseFor": { name: string | number }
+  "machines.phone.move.apps.off.title": { count: number }
+  "machines.phone.move.apps.runs": { count: number }
+  "machines.phone.move.apps.store": { count: number }
   "machines.phone.move.closed.text": { time: string | number }
   "machines.phone.move.goingBack": { name: string | number }
   "machines.phone.move.know.back": { name: string | number }
@@ -11001,8 +11043,13 @@ export interface MessageArgs {
   "machines.phone.move.returned": { name: string | number }
   "machines.phone.move.slow.text": { time: string | number }
   "machines.phone.move.stop.text": { name: string | number }
+  "machines.phone.move.stuck.do": { name: string | number }
+  "machines.phone.move.stuck.title": { name: string | number }
+  "machines.phone.move.stuck.wait": { name: string | number }
   "machines.phone.move.text": { name: string | number }
   "machines.phone.move.working": { name: string | number }
+  "machines.phone.other.ask": { name: string | number }
+  "machines.phone.other.name": { name: string | number }
   "machines.phone.place.on": { name: string | number }
   "machines.phone.place.saved": { name: string | number }
   "machines.problem.connected": { name: string | number }
@@ -11393,6 +11440,7 @@ export interface MessageArgs {
   "serverapps.settings.memoryOf": { name: string | number }
   "serverapps.version.big": { after: string | number; before: string | number }
   "serverapps.version.looked": { when: string | number }
+  "serverapps.version.notesFor": { name: string | number }
   "serverapps.version.small": { after: string | number; before: string | number }
   "serverapps.version.titleNew": { title: string | number }
   "serverapps.version.titleNone": { title: string | number }

@@ -10,6 +10,7 @@ const STEPS = [
   "stop",
   "last",
   "compare",
+  "fit",
   "trial",
   "switch",
   "confirm",

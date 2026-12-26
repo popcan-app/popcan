@@ -9,6 +9,7 @@ import {
   type MachinePhoneLogins,
   type MachinePhonePlace,
 } from "../../api/api.gen"
+import { othersOf } from "../../api/phone-move"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
@@ -25,6 +26,7 @@ import { Act, Ask, Group, NoRows, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { phonePath } from "../phone-view"
 import { MoveNotice, PhoneWayBack, usePhoneMove, MoveWork } from "./move"
+import { OtherPhones } from "./others"
 import { PhoneHead } from "./parts"
 
 const LOOK_MS = 15_000
@@ -239,6 +241,7 @@ export function ServerPage() {
             <Choose key={data.machine} place={data} reload={place.reload} />
           </>
         )}
+        {data && !phoneMoves(job) && <OtherPhones others={othersOf(move.data)} nameOf={nameOf} reload={reload} />}
         {logins.data?.machine ? <Logins logins={logins.data} name={name} now={now} reload={logins.reload} /> : null}
       </Page>
     </>

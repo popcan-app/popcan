@@ -10,6 +10,7 @@ import {
   type MachinePhoneMoveState,
   type MachinePhoneTarget,
 } from "../../api/api.gen"
+import { crosses, phoneMoveOff } from "../../api/phone-move"
 import { t } from "../../i18n"
 import { attempt } from "../../lib/act"
 import { bytes, shortDate } from "../../lib/format"
@@ -36,6 +37,7 @@ import { Phases } from "../machines/progress"
 import { phonePath } from "../phone-view"
 import { Act, Ask, Group, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
+import { AppsThere } from "./move-apps"
 import { PhoneHead } from "./parts"
 
 const SLOW = 15_000
@@ -79,6 +81,29 @@ const workTitle = (job: MachinePhoneMove, name: string): string =>
 const workText = (job: MachinePhoneMove): string =>
   t(isOff(job.step) || job.kind === "reclaim" ? "machines.phone.move.off" : "machines.phone.move.on")
 
+/** The other side fell silent while the phone was tried there: only the owner can say that it is off. */
+function Stuck({ name, reload }: { name: string; reload: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const off = () => {
+    setBusy(true)
+    void attempt(() => saidMove(() => phoneMoveOff()).finally(reload)).then(() => setBusy(false))
+  }
+  return (
+    <Callout
+      tone="danger"
+      role="status"
+      title={t("machines.phone.move.stuck.title", { name })}
+      actions={
+        <Act variant="neutral" loading={busy} onClick={off}>
+          {t("machines.phone.move.stuck.do", { name })}
+        </Act>
+      }
+    >
+      {t("machines.phone.move.stuck.text")} {t("machines.phone.move.stuck.wait", { name })}
+    </Callout>
+  )
+}
+
 /** A move of the phone that runs. */
 export function MoveWork({
   job,
@@ -94,8 +119,9 @@ export function MoveWork({
   return (
     <>
       <Headline status="busy" title={workTitle(job, to)} text={workText(job)} />
+      {job.code === "off" && <Stuck name={to} reload={reload} />}
       <Phases phases={phonePhases(to)} work={job}>
-        {job.code !== "" && (
+        {job.code !== "" && job.code !== "off" && (
           <p className="max-w-[62ch] text-sm">
             {job.code === "away" ? t("machines.phone.move.waits") : phoneWhy(job.code)}
           </p>
@@ -249,6 +275,7 @@ function Choose({ targets, reload }: { targets: readonly MachinePhoneTarget[]; r
         </RadioGroup>
       )}
       {target && <Facts target={target} from={from} />}
+      {target && crosses(target) && <AppsThere key={target.machine} machine={target.machine} />}
       <div className="flex flex-wrap items-center gap-2">
         {target ? (
           <Act variant="neutral" loading={busy} onClick={move}>
