@@ -31,6 +31,8 @@ const (
 	maxNote  = 16 << 20
 	maxLock  = 64 << 10
 	maxLocks = 64
+	// maxAtOnce is far more than restic asks at the same time.
+	maxAtOnce = 32
 	// roomLeft is what a run from another machine never takes of the disk.
 	roomLeft = 1 << 30
 	// quiet is how long a request may move nothing.
@@ -39,6 +41,8 @@ const (
 	listType = "application/vnd.x.restic.rest.v2"
 	unready  = "unready"
 )
+
+var errOver = errors.New("copies: the run is over")
 
 // most is how large a file of each folder may be. Nothing is added to a folder that is not in here.
 var most = map[string]int64{"data": maxPack, "index": maxPack, "snapshots": maxNote, "locks": maxLock}
@@ -57,6 +61,8 @@ type Run struct {
 	snapshot string
 	added    int64
 	full     bool
+	busy     int
+	coming   int64
 }
 
 // Door is an http.Handler for the protocol of restic's REST server. Without an open run it refuses everything.
@@ -146,6 +152,11 @@ func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
+	if !run.enter() {
+		w.WriteHeader(http.StatusTooManyRequests)
+		return
+	}
+	defer run.leave()
 	status := http.StatusForbidden
 	kind, name, inside := strings.Cut(rest, "/")
 	reads := r.Method == http.MethodGet || r.Method == http.MethodHead
@@ -166,6 +177,47 @@ func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if status != 0 {
 		w.WriteHeader(status)
 	}
+}
+
+func (r *Run) enter() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.busy >= maxAtOnce {
+		return false
+	}
+	r.busy++
+	return true
+}
+
+func (r *Run) leave() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.busy--
+}
+
+func (r *Run) ended() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.over {
+		return errOver
+	}
+	return nil
+}
+
+// expect sets size bytes of the disk aside until done, so that files that come at the same time do not share the same room.
+func (r *Run) expect(size int64) (done func(), ok bool) {
+	free, err := r.door.free(r.folder)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err == nil && free-r.coming-size < roomLeft {
+		return nil, false
+	}
+	r.coming += size
+	return func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.coming -= size
+	}, true
 }
 
 func path(kind, name string) string {
@@ -204,17 +256,21 @@ func (r *Run) read(w http.ResponseWriter, q *http.Request, name string) int {
 		return http.StatusForbidden
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	http.ServeContent(moving{w, http.NewResponseController(w)}, q, "", time.Time{}, f)
+	http.ServeContent(moving{w, http.NewResponseController(w), r}, q, "", time.Time{}, f)
 	return 0
 }
 
 // moving gives every write its own time, so that a long file is no reason to end and a line that is gone is one.
 type moving struct {
 	http.ResponseWriter
-	c *http.ResponseController
+	c   *http.ResponseController
+	run *Run
 }
 
 func (m moving) Write(b []byte) (int, error) {
+	if err := m.run.ended(); err != nil {
+		return 0, err
+	}
 	_ = m.c.SetWriteDeadline(time.Now().Add(quiet))
 	return m.ResponseWriter.Write(b)
 }
@@ -254,7 +310,7 @@ func (r *Run) list(w http.ResponseWriter, kind string) int {
 		}
 	}
 	w.Header().Set("Content-Type", listType)
-	_ = json.NewEncoder(moving{w, http.NewResponseController(w)}).Encode(out)
+	_ = json.NewEncoder(moving{w, http.NewResponseController(w), r}).Encode(out)
 	return 0
 }
 
@@ -274,10 +330,14 @@ func (r *Run) allows(kind, name string) bool {
 type upload struct {
 	r    io.Reader
 	c    *http.ResponseController
+	run  *Run
 	fail error
 }
 
 func (u *upload) Read(b []byte) (int, error) {
+	if u.fail = u.run.ended(); u.fail != nil {
+		return 0, u.fail
+	}
 	_ = u.c.SetReadDeadline(time.Now().Add(quiet))
 	n, err := u.r.Read(b)
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -298,9 +358,15 @@ func (r *Run) add(w http.ResponseWriter, q *http.Request, kind, name string) int
 	if q.ContentLength > most[kind] {
 		return http.StatusRequestEntityTooLarge
 	}
-	if free, err := r.door.free(r.folder); err == nil && free-max(q.ContentLength, 0) < roomLeft {
+	size := q.ContentLength
+	if size < 0 {
+		size = most[kind]
+	}
+	done, ok := r.expect(size)
+	if !ok {
 		return r.noRoom()
 	}
+	defer done()
 	folder := filepath.Join(r.folder, unready)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return r.failed(err)
@@ -310,7 +376,7 @@ func (r *Run) add(w http.ResponseWriter, q *http.Request, kind, name string) int
 		return r.failed(err)
 	}
 	defer func() { _ = os.Remove(f.Name()) }()
-	hash, in := sha256.New(), &upload{r: io.LimitReader(q.Body, most[kind]+1), c: http.NewResponseController(w)}
+	hash, in := sha256.New(), &upload{r: io.LimitReader(q.Body, most[kind]+1), c: http.NewResponseController(w), run: r}
 	n, err := io.Copy(io.MultiWriter(f, hash), in)
 	if err == nil {
 		err = f.Sync()

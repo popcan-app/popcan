@@ -165,6 +165,34 @@ func TestThePhoneIsReadOnceAndCopiedFromHere(t *testing.T) {
 	}
 }
 
+type farHandset struct {
+	*handset
+	full error
+}
+
+func (h farHandset) RoomThere(context.Context, int64) (bool, error) { return true, nil }
+
+func (h farHandset) Read(ctx context.Context, f func(PhoneData) error) error {
+	if h.full != nil {
+		return h.full
+	}
+	return h.handset.Read(ctx, f)
+}
+
+func TestAFullDiskOfAnotherServerIsNoTroubleOfThisOne(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	r.phoneMade(r.beforeUpdate)
+	r.SetPhone(farHandset{h, fleet.ErrNoSpace})
+	if _, err := r.beforeUpdate(t.Context()); TroubleOf(err) != TroubleNoSpace {
+		t.Fatal(err)
+	}
+	row, err := r.areaIn(t.Context(), ThingPhone, places.Here)
+	if err != nil || row.Error != "" {
+		t.Fatalf("this server is marked: %q %v", row.Error, err)
+	}
+}
+
 func TestThePhoneComesBackAsItWas(t *testing.T) {
 	t.Parallel()
 	r, h := phoned(t)

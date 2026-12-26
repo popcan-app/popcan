@@ -450,7 +450,9 @@ func (p *Popcan) savePhone(ctx context.Context, id, trigger, label string, said 
 			return nil
 		})
 		if read == nil && got.ID == "" {
-			read = err
+			if read = err; p.there(ctx) {
+				read = errors.Join(engine.ErrElsewhere, err)
+			}
 		}
 		late = err
 		if read == nil || errors.Is(read, engine.ErrPartly) {

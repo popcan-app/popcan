@@ -231,6 +231,82 @@ func TestAnUploadThatIsCutLeavesNothing(t *testing.T) {
 	}
 }
 
+// slow is an upload whose first byte has arrived and whose rest waits for more.
+func (e *entrance) slow(t *testing.T, run *copies.Run, name string, size int64) (more *io.PipeWriter, ended <-chan int) {
+	t.Helper()
+	r, w := io.Pipe()
+	t.Cleanup(func() { _ = w.Close() })
+	q, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.at.URL+"/"+run.ID()+"/data/"+hashed(name), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.ContentLength = size
+	out := make(chan int, 1)
+	go func() {
+		code := 0
+		if res, err := e.at.Client().Do(q); err == nil {
+			code = res.StatusCode
+			_ = res.Body.Close()
+		}
+		out <- code
+	}()
+	if _, err := io.WriteString(w, name[:1]); err != nil {
+		t.Fatal(err)
+	}
+	return w, out
+}
+
+func TestFilesThatComeTogetherDoNotShareTheSameRoom(t *testing.T) {
+	t.Parallel()
+	e, dir := newDoor(t), folder(t)
+	asked := make(chan struct{}, 8)
+	e.Door = copies.NewDoor(func(string) (int64, error) { asked <- struct{}{}; return 1<<30 + 150<<20, nil }, slog.New(slog.DiscardHandler))
+	e.at.Config.Handler = e.Door
+	run, err := e.Open(loopback, dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer run.Close()
+	more, ended := e.slow(t, run, "first", 100<<20)
+	<-asked
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		if left, _ := os.ReadDir(filepath.Join(dir, "unready")); len(left) == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the first file does not come")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	_, second := e.slow(t, run, "second", 100<<20)
+	if code := <-second; code != http.StatusInsufficientStorage {
+		t.Errorf("the second file: %d", code)
+	}
+	_ = more.CloseWithError(io.ErrUnexpectedEOF)
+	<-ended
+}
+
+func TestTheEndOfARunEndsWhatIsUnderWay(t *testing.T) {
+	t.Parallel()
+	e, dir := newDoor(t), folder(t)
+	run, err := e.Open(loopback, dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	more, ended := e.slow(t, run, "first", 100<<20)
+	run.Close()
+	go func() {
+		for b := make([]byte, 1<<10); ; {
+			if _, err := more.Write(b); err != nil {
+				return
+			}
+		}
+	}()
+	if code := <-ended; code == http.StatusOK {
+		t.Error("a file arrived after the end")
+	}
+}
+
 // machine does by itself what the helper does for the orders. order may take its place.
 type machine struct {
 	disk  *machinetest.Disk

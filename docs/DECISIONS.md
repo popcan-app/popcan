@@ -4631,6 +4631,7 @@ These details were decided by the agent and may be revisited. Nothing of it diff
 - **The area is here, the engine is there.** The machine with the phone reads the volume and writes into the area `phone` of this server through a door in the tunnel, port 7420. Copies to other places, checks, pruning and the rules of the plan stay what they were. Sending the volume as a stream and saving it here was left out: every run would send the whole phone.
 - **The door lets add and read, for one run, in one area.** It is ours instead of restic's own server in append-only mode: that one knows no end of a run, no single snapshot and no machine. Every run has a key of its own that goes afterwards.
 - **What the machine learns.** Whoever opens an area could keep what opens it, so the machine with the phone can read the backups of the phone while a run is open, and nothing else. That is the phone it has anyway, with its past. The area of Popcan and the keys of the places never reach it.
+- **What it could spoil.** It can delete or replace nothing, but an index it writes may lie, and pruning here believes it. The copies in places elsewhere are the protection against a machine that turned bad.
 - **The phone is off for a local copy**, not for the time of the line, so its machine needs room for a second phone during a backup.
 - **A backup in a place elsewhere comes through this server** when it is put back, into a folder that goes afterwards.
 - `wire.Protocol` is 4, with `phone.copy-empty`, `phone.save` and `phone.bring`.
