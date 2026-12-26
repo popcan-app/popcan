@@ -68,16 +68,6 @@ func (e *serverAgent) tool(name string, args, into any) string {
 	return text
 }
 
-func (e *serverAgent) refused(name string, args any) string {
-	e.t.Helper()
-	res, out := e.call(e.s, name, args)
-	if !res.IsError {
-		e.t.Fatalf("%s was not refused: %v", name, out)
-	}
-	text, _ := out["text"].(string)
-	return text
-}
-
 func (e *serverAgent) draft(app, file string) serverapps.ServerAppPlan {
 	e.t.Helper()
 	var c struct{ Plan *serverapps.ServerAppPlan }
