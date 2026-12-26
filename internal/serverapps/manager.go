@@ -248,6 +248,9 @@ func (m *Manager) record(ctx context.Context, app db.ServerApp) (record, error) 
 			return r, err
 		}
 	}
+	if State(app.State) == Removed && r.runs != nil {
+		r.newest = r.runs
+	}
 	return r, nil
 }
 
@@ -348,7 +351,11 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	if out.Secrets, err = m.secretsOf(ctx, app, asked); err != nil {
 		return ServerAppDetail{}, err
 	}
-	if out.Files, err = m.o.Files.Get(ctx, app, ""); err != nil && !errors.Is(err, ErrNotFound) {
+	tree := ""
+	if a.State == Removed && r.newest != nil {
+		tree = r.newest.Tree
+	}
+	if out.Files, err = m.o.Files.Get(ctx, app, tree); err != nil && !errors.Is(err, ErrNotFound) {
 		return ServerAppDetail{}, err
 	}
 	if r.newest != nil && (r.newest.Hash != r.Plan || a.State == Removed) {

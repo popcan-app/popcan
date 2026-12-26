@@ -531,6 +531,26 @@ func TestNoDraftForAnAppThatIsRemoved(t *testing.T) {
 	want(t, err, serverapps.ErrBusy)
 }
 
+func TestARemovedAppComesBackAsItRan(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(version("1"))
+	ran := r.row().Plan
+	did[serverapps.ServerAppCheck](t)(r.m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: version("2")}, agent))
+	other := r.get().Draft.Hash
+	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID)
+	if d := r.get(); d.Draft == nil || d.Draft.Hash != ran || d.Files.Compose != version("1") {
+		t.Fatalf("%+v", d)
+	}
+	_, err := r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: other, Again: true, Yes: true}, owner)
+	want(t, err, serverapps.ErrChanged)
+	a := did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: ran, Again: true}, owner))
+	if j := r.ended(a.Job.ID); j.Status != serverapps.JobDone || r.onMachine().Plan != ran {
+		t.Fatalf("%+v", j)
+	}
+	r.sound()
+}
+
 func TestTheCheckNamesThePartsAndThePage(t *testing.T) {
 	t.Parallel()
 	r := started(t)
