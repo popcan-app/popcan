@@ -560,8 +560,10 @@ func (t *trip) last(ctx context.Context) error {
 }
 
 func (t *trip) compare(ctx context.Context) error {
-	err := t.with(ctx, func(c carry.Carrying) error {
-		_, err := c.Compare(ctx)
+	by, cancel := context.WithDeadline(ctx, time.Unix(t.d.LastBy, 0))
+	defer cancel()
+	err := t.with(by, func(c carry.Carrying) error {
+		_, err := c.Compare(by)
 		return err
 	})
 	if err := t.copied(err, t.d.LastBy); err != nil {
