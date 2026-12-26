@@ -101,6 +101,8 @@ type Helper struct {
 	askGone  time.Duration
 	// heard is when the main machine called last, in nanoseconds.
 	heard atomic.Int64
+	// off says that everything was turned off after a removal.
+	off atomic.Bool
 	// at is told where an order is, for tests that end the machine there.
 	at func(point string)
 	// listen is where the phone's sidecar comes for its way out.

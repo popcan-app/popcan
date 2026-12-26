@@ -191,7 +191,9 @@ func (l fromMain) Accept() (net.Conn, error) {
 func (h *Helper) noted(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.note()
-		h.heard.Store(time.Now().UnixNano())
+		if last := time.Unix(0, h.heard.Swap(time.Now().UnixNano())); time.Since(last) >= h.askGone {
+			h.back()
+		}
 		next.ServeHTTP(w, r)
 	})
 }

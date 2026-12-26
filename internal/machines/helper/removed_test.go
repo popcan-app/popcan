@@ -1,7 +1,6 @@
 package helper
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -72,7 +71,7 @@ func TestNoAnswerButThatOfTheMainMachineTurnsAnythingOff(t *testing.T) {
 
 	answer = yes
 	h.heard.Store(time.Now().Add(-21 * 24 * time.Hour).UnixNano())
-	h.gone(t.Context())
+	h.endRemoved(t.Context())
 	if state(p) != devices.Stopped {
 		t.Fatalf("the phone is %s", state(p))
 	}
@@ -90,9 +89,7 @@ func TestARemovedMachineIsTurnedOffAfterARestartToo(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := p.start(t)
-	ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
-	defer stop()
-	h.gone(ctx)
+	h.endRemoved(t.Context())
 	if state(p) != devices.Stopped {
 		t.Fatalf("the phone is %s", state(p))
 	}
@@ -106,9 +103,29 @@ func TestTheEndOfAnEarlierBondTurnsNothingOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := p.start(t)
-	ctx, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
-	defer stop()
-	h.gone(ctx)
+	h.endRemoved(t.Context())
+	if state(p) != devices.Running {
+		t.Fatalf("the phone is %s", state(p))
+	}
+}
+
+func TestAMachineItsPopcanHasAgainStaysOn(t *testing.T) {
+	t.Parallel()
+	p := bonded(t)
+	var b bond
+	if err := files(p.o.Dir).read(bondFile, &b); err != nil {
+		t.Fatal(err)
+	}
+	if err := files(p.o.Dir).write(removedFile, removal{Machine: b.Joined.Machine}); err != nil {
+		t.Fatal(err)
+	}
+	h := p.start(t)
+	h.endRemoved(t.Context())
+	h.noted(http.NotFoundHandler()).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	run(t, p)
+	h.endRemoved(t.Context())
+	h = p.start(t)
+	h.endRemoved(t.Context())
 	if state(p) != devices.Running {
 		t.Fatalf("the phone is %s", state(p))
 	}
