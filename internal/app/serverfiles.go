@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -28,6 +30,11 @@ func (s serverFiles) Put(ctx context.Context, app string, f serverapps.ServerApp
 	if err != nil {
 		return "", err
 	}
+	if now, err := s.sk.ServerFiles(app, ""); err == nil {
+		if same, err := workspace.ParseAnswers(now[workspace.AnswersFile]); err == nil && maps.Equal(same, f.Answers) {
+			answers = now[workspace.AnswersFile]
+		}
+	}
 	author := by.Label
 	if by.Owner {
 		author = "Owner"
@@ -36,7 +43,7 @@ func (s serverFiles) Put(ctx context.Context, app string, f serverapps.ServerApp
 		workspace.ComposeFile: f.Compose, workspace.OverrideFile: f.Override, workspace.AnswersFile: answers,
 	}, author)
 	if errors.Is(err, skills.ErrInvalid) {
-		err = serverapps.ErrInvalid
+		err = fmt.Errorf("%w: %w", serverapps.ErrInvalid, err)
 	}
 	return tree, err
 }
