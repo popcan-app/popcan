@@ -997,6 +997,43 @@ for (const [code, sentence, act] of [
     await until(() => sent.some((s) => s.path.endsWith("/restart")), "the start")
   })
 
+for (const state of ["stopped", "failing", "removed"] as const)
+  test(`an app whose data is missing is brought back, not started: ${state}`, async () => {
+    const sent = await app(
+      { state, code: "no-data" },
+      {
+        "/server-apps/notes/copies": {
+          copies: [copy({ status: "failed", id: "c2" }), copy()],
+          plan: { preset: "light", places: [] },
+        },
+        "POST /server-apps/notes/restore": job({ kind: "restore" }),
+        "POST /server-apps/notes/start-empty": job({ kind: "start" }),
+      },
+    )
+    await says("The data of this app is not here")
+    const back = await button("Bring it back from the copy")
+    for (const name of ["Start", "Restart", "Start again", "Try again", "Bring it back"])
+      expect(byText("button", name)).toBeUndefined()
+    await click(back)
+    await until(() => sent.length === 1, "the restore")
+    expect(sent[0]).toMatchObject({ path: "/server-apps/notes/restore", body: { copy: "c1" } })
+    await click(await button("Start it empty"))
+    await says("It begins as if it were new.")
+    expect(sent).toHaveLength(1)
+    await click(await inDialog("Start it empty"))
+    await until(() => sent.length === 2, "the empty start")
+    expect(sent[1]?.path).toBe("/server-apps/notes/start-empty")
+  })
+
+test("an app whose data is missing says when no copy is known", async () => {
+  await app(
+    { state: "stopped", code: "no-data" },
+    { "/server-apps/notes/copies": { copies: [], plan: { preset: "light", places: [] } } },
+  )
+  await says("Popcan knows no copy of it yet.")
+  expect(byText("button", "Bring it back from the copy")).toBeUndefined()
+})
+
 test("an app that does not run makes room for a checked one", async () => {
   const sent = await app(
     { state: "failing", code: "ended" },

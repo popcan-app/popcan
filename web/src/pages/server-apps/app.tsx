@@ -27,11 +27,13 @@ import { FirstSignIn, Password, Says } from "./card"
 import { AppCopies } from "./copies"
 import { Flow } from "./flow"
 import { JobSteps } from "./job"
+import { MissingData } from "./missing"
 import { AppLog } from "./log"
 import {
   askedOf,
   askText,
   doable,
+  lacksData,
   opensAt,
   pageOf,
   readOverride,
@@ -209,7 +211,7 @@ function Trouble({
   const told =
     away || detail.state === "failing" || detail.state === "stopped" || (running && detail.code === "part-ended")
   const code = failed?.code || (told ? detail.code : "")
-  if (works(job) || (!failed && !code)) return null
+  if (works(job) || (!failed && !code) || code === "no-data") return null
   const undone = failed?.status === "back"
   const back = failed && isUndone(failed.kind) ? failed.kind : "other"
   const remedy = remedyOf(code, detail, failed)
@@ -464,7 +466,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
             )}
             {can.restart && <Act onClick={act(serverAppsRestart)}>{t("serverapps.action.restart")}</Act>}
             {can.stop && <Act onClick={act(serverAppsStop)}>{t("serverapps.action.stop")}</Act>}
-            {removed && !busy && (
+            {removed && !busy && !lacksData(detail) && (
               <Act variant="neutral" onClick={look}>
                 {t("serverapps.review.again")}
               </Act>
@@ -502,6 +504,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           reload={reload}
         />
       )}
+      {lacksData(detail) && !busy && <MissingData detail={detail} reload={reload} />}
       <Trouble detail={detail} nameOf={nameOf} reload={reload} />
       {detail.card?.refused && detail.state === "running" && !busy && (
         <Notice
