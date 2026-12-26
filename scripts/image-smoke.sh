@@ -32,14 +32,14 @@ start
 [ "$(docker inspect -f '{{.Config.User}}' "$name")" = "nonroot:nonroot" ] || fail "the server does not run as nonroot"
 [ -z "$version" ] || [ "$(docker exec "$name" popcan version)" = "$version" ] || fail "popcan version is not $version"
 [ -z "$revision" ] || [ "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$name")" = "$revision" ] || fail "the revision label is not $revision"
-curl -fsS "$url/" | grep -q '<div id="root"' || fail "the panel is not served"
+[[ "$(curl -fsS "$url/")" == *'<div id="root"'* ]] || fail "the panel is not served"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$pages_port/")" = 404 ] || fail "the port for pages does not answer 404"
 jq -e '.hasOwner == false' "$work/session.json" >/dev/null || fail "a fresh server has an owner"
 link="$(docker logs "$name" 2>&1 | grep -Eo '/setup#[A-Za-z0-9_-]+' | tail -n1)"
 [ -n "$link" ] || fail "no setup link in the log"
 docker exec "$name" popcan doctor || true
-docker exec "$name" restic version | grep -q '^restic 0\.20\.0 ' || fail "restic does not run or is another version"
-docker exec "$name" rsync --version | grep -q '^rsync  version 3\.5\.2 ' || fail "rsync does not run or is another version"
+[[ "$(docker exec "$name" restic version)" == 'restic 0.20.0 '* ]] || fail "restic does not run or is another version"
+[[ "$(docker exec "$name" rsync --version)" == 'rsync  version 3.5.2 '* ]] || fail "rsync does not run or is another version"
 
 jq -n --arg t "${link#*#}" '{token: $t, name: "Smoke Owner", password: "smoke-password-0123456789"}' |
 	curl -fsS -H 'Content-Type: application/json' -d @- "$url/api/v1/session/setup" -o /dev/null || fail "owner setup failed"

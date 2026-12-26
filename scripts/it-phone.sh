@@ -57,7 +57,7 @@ if [ -z "${POPCAN_IT_PROBE_APK:-}" ]; then
 	docker buildx build --target probe --cache-from "type=registry,ref=ghcr.io/popcan-app/device:cache-16-$arch" -o "$work" "$device"
 	export POPCAN_IT_PROBE_APK="$work/probe.apk"
 fi
-if ! ip -o addr show to "$POPCAN_IT_OUTSIDE_ADDR" | grep -q .; then
+if [ -z "$(ip -o addr show to "$POPCAN_IT_OUTSIDE_ADDR")" ]; then
 	as_root ip link add "$link" type dummy
 	made=1
 	as_root ip addr add "$POPCAN_IT_OUTSIDE_ADDR/32" dev "$link"
