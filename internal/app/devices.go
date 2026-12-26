@@ -54,7 +54,10 @@ func (a *App) wireDevices(ctx context.Context) error {
 			c.Dir = dir
 			return c
 		}, now)
-		p, a.images, a.own = dp, dp, dp
+		p, a.images = dp, dp
+		if a.own == nil {
+			a.own = dp
+		}
 		a.background(ctx, dp.WatchTrials)
 	}
 	if c, ok := p.(closer); ok {

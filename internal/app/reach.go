@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"net"
 	"net/http"
@@ -37,7 +38,7 @@ func (a *App) wireReach() {
 		}
 		return a.origin(ctx)
 	}, time.Now)
-	a.here.file = config.AddressFile
+	a.here.file = cmp.Or(a.here.file, config.AddressFile)
 	a.reach.Keep(a.Store.Q)
 	a.reach.SetBefore(a.earlier.address)
 	a.reach.SetPlace(a.place)
