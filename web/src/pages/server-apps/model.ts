@@ -249,11 +249,11 @@ export function wantedOf(form: SettingsForm, before: SettingsForm): Wanted | und
   return same ? { memory } : { memory, page }
 }
 
+const answered = (f: ServerAppFiles) =>
+  JSON.stringify(Object.entries(f.answers ?? {}).toSorted(([a], [b]) => a.localeCompare(b)))
+
 export const sameFiles = (a: ServerAppFiles, b: ServerAppFiles) =>
-  a.compose === b.compose &&
-  (a.override ?? "") === (b.override ?? "") &&
-  JSON.stringify(Object.entries(a.answers ?? {}).toSorted()) ===
-    JSON.stringify(Object.entries(b.answers ?? {}).toSorted())
+  a.compose === b.compose && (a.override ?? "") === (b.override ?? "") && answered(a) === answered(b)
 
 export function byState(apps: readonly ServerApp[]) {
   const named = apps.toSorted((a, b) => a.title.localeCompare(b.title))

@@ -144,7 +144,7 @@ export function ServerApps({ view, settings }: { view: ServerView; settings: Set
           <Area s={settings} />
         </Page>
       )
-    case "app":
+    default:
       return <AppPage key={view.app} app={view.app} part={view.part} />
   }
 }
