@@ -36,7 +36,8 @@ The machines of one Popcan on the main one (MOD-1): `machines.Service` for the p
 - What is taken gets the placement the machine has, and the counters go above the highest one heard. What is left is stopped there and never deleted by itself.
 - Taking one turns off the one the rows have elsewhere first, also on this server. Every other one is `leave` from then on and turned off, also on a machine that comes later and whatever the backup says. The owner can still take it instead.
 - A machine that never obeyed this server and names a higher term with a proof brings it back to the question. One that did obey means that another server took over: `giveUp` writes `replaced` into the role file, tells the owner and calls `Options.Replaced`, which ends the server.
-- The lost server is told at its old address every 10 minutes for 30 days. Only a sealed answer counts as heard.
+- The lost server is told at its old address every 10 minutes for 30 days. Only a sealed answer counts as heard. Once it is `replaced`, `handover.HearNewer` answers for it.
+- `Options.Takes` comes before the term: the panel gets the address of this machine when that of the backup is only numbers. What the lost server had is in `taking.json` by then.
 
 ## Apps
 

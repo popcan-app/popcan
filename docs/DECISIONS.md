@@ -4913,9 +4913,9 @@ These details were decided by the agent and may be revisited.
 - **A move that is undone ends the way back on that server**, since it wrote over it, and the page says so before the order. Rejected: a second copy beside the old one, which needs the room twice.
 - **Not verified**: a real phone, a real disk that fails, SELinux on a machine whose containers may not reach the engine's socket.
 
-## 423. Which server is the main one is one file on each (2026-12-26, amends 389, 408, 421)
+## 424. Which server is the main one is one file on each (2026-12-26, amends 389, 408, 421)
 
-These details were decided by the agent and may be revisited. Only the frame is there: tables, messages, operations and seams. Every step answers `not-built`, and nothing of it runs while `machines.enabled` is off.
+These details were decided by the agent and may be revisited. 425 says how a move goes and 426 how a take-over does. Nothing of it runs while `machines.enabled` is off.
 
 - **The old server decides, with one write on its own disk.** Before it writes `given` it can go on by itself, after that only once the new one promised on its own disk that it will not begin. So there is no moment with two servers that give orders, whatever the line does. Rejected: a lease with a time limit, because clocks differ and a server that was asleep does not know how late it is; a vote of the servers, because most homes have two.
 - **The old server makes the new term**, proven with the main key, so every helper obeys the new one and refuses the old one.
@@ -4930,8 +4930,9 @@ These details were decided by the agent and may be revisited. Only the frame is 
 - **The page of a server that gave its role away or was replaced also names that command**, folded away, because it is the only way left when the new server is lost. One that was replaced also says that somebody else may hold the backup. Rejected: to show it only after 10 minutes there too, since both states last.
 - **A backup older than the last take-over is asked about once more** when a server already listens to a later Popcan. Otherwise it would take the servers from one that works.
 - **While the old copy is kept there is no other move than the one back.** The owner says first that all works.
+- The protocol between machines is 8. There is no way for an older helper.
 
-## 424. How Popcan moves to another server (2026-12-26, amends 401, 421, 423)
+## 425. How Popcan moves to another server (2026-12-26, amends 401, 421, 424)
 
 These details were decided by the agent and may be revisited.
 
@@ -4946,7 +4947,7 @@ These details were decided by the agent and may be revisited.
 - **While Popcan moves, no app, phone or machine is changed.** Whoever tries hears `main-moves`.
 - **Copies on the disk of the old server are not deleted with its old data.** They are the owner's, and Popcan cannot know whether there are others.
 
-## 425. A server made from a backup asks before it orders (2026-12-26, amends 389, 421, 423)
+## 426. A server made from a backup asks before it orders (2026-12-26, amends 389, 421, 424)
 
 These details were decided by the agent and may be revisited. Nothing of it runs while `machines.enabled` is off.
 
@@ -4957,5 +4958,8 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **What the backup does not know waits for the owner and goes on meanwhile.** Taken, its rows follow the helper, and its plan is asked there. Left, it is turned off and stays. Popcan deletes neither. When one is taken, every other one is turned off and keeps its data, also on a server that comes later. Rejected: to take all by itself, because an app removed since the backup would come back unasked, and because two copies of one app may be found.
 - **While a server of the backup has not come, its phone is not made anew and its lost apps are not brought back by themselves**, since that server may have them. The owner's answer or "remove as lost" ends the wait.
 - **The lost server is told at its old address for 30 days**, and must answer with a proof. A server that a stranger runs at that address by then learns only that Popcan moved, and the new address.
+- **The panel gets the address of the new machine with the take-over**, when that of the backup is only numbers, as after a move. Otherwise the new server would send its helpers to the lost one. A name stays.
+- **A server that was replaced goes on answering the one that took over**, since its first answer may be cut off by its own end.
+- **An app that is taken gets a port at home** like an installed one.
 - **A server that was replaced turns off its phone and its apps and stays off.** Their data stays. "On" is not remembered: only the owner makes it a main server again, by hand.
-- **Not verified**: two real servers, a real power cut, a phone made after the backup (its row may have another token), the tunnel of Cloudflare, where the lost server may still take a share of the visitors.
+- **Not verified**: two real servers, a real power cut, a stolen backup, a phone made after the backup (its row may have another token), the tunnel of Cloudflare, where the lost server may still take a share of the visitors.

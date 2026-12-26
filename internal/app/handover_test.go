@@ -254,3 +254,29 @@ func TestTheNewPanelIsAskedForItsRole(t *testing.T) {
 		t.Error("another Popcan at that address was taken for the new server")
 	}
 }
+
+func TestWhatAServerThatStandsAsideSays(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1_800_000_000, 0)
+	for _, x := range []struct {
+		state role.State
+		ago   time.Duration
+		back  bool
+		says  string
+	}{
+		{role.Frozen, time.Hour, false, "Popcan is moving"},
+		{role.Given, time.Minute, false, "Popcan moved to Attic"},
+		{role.Given, time.Hour, true, "Nobody took over yet"},
+		{role.Helps, time.Minute, true, "Popcan moved to Attic"},
+		{role.Replaced, time.Minute, true, "Another server took over"},
+		{role.Waits, time.Hour, false, "This server helps your Popcan"},
+	} {
+		got := standing(role.Role{State: x.state, Name: "Attic", Since: now.Add(-x.ago).Unix(), Panel: "http://192.168.1.30:8080"}, now)
+		if got.Title != x.says || strings.Contains(got.Back, takeBackCommand) != x.back {
+			t.Errorf("%s: %+v", x.state, got)
+		}
+	}
+	if got := standing(role.Role{State: role.Replaced}, now); !strings.Contains(got.Text, "do not sign in there") {
+		t.Error(got.Text)
+	}
+}

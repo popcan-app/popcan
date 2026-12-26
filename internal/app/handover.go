@@ -343,11 +343,26 @@ func (s *aside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(machines.MainAside{State: state, Step: string(asideSteps[at.State]), Since: at.Since, Panel: at.Panel, Code: at.Code})
 		return
 	}
+	if r.URL.Path == wire.NewerPath {
+		var n wire.Newer
+		if r.Method != http.MethodPost || wire.Decode(r.Body, 4096, &n) != nil {
+			http.NotFound(w, r)
+			return
+		}
+		heard, err := handover.HearNewer(machineDir(s.cfg), n)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		h.Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(heard)
+		return
+	}
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusServiceUnavailable)
 	if r.Method != http.MethodHead {
-		_ = asidePage.Execute(w, standing(at))
+		_ = asidePage.Execute(w, standing(at, time.Now()))
 	}
 }
 
@@ -356,7 +371,13 @@ type asideSaid struct {
 	Again                    bool
 }
 
-func standing(r role.Role) asideSaid {
+const (
+	takeBackCommand = "podman exec popcan popcan take-back --the-other-is-off"
+	// asideLate is when a server that gave the role away says that nobody took it, as the panel does.
+	asideLate = 10 * time.Minute
+)
+
+func standing(r role.Role, now time.Time) asideSaid {
 	name := r.Name
 	if name == "" {
 		name = "another server"
@@ -365,11 +386,22 @@ func standing(r role.Role) asideSaid {
 	case role.Frozen, role.Begun:
 		return asideSaid{Title: "Popcan is moving", Text: "The last part of your data goes over now. This takes a few minutes.", Again: true}
 	case role.Given, role.Helps:
+		if r.State == role.Given && now.Sub(time.Unix(r.Since, 0)) > asideLate {
+			return asideSaid{
+				Title: "Nobody took over yet", Text: "This server gave Popcan to " + name + " and has not heard of it since. Look whether that server runs.", Panel: panelLink(r.Panel), Again: true,
+				Back: "Only if it stays off for good, run this here: " + takeBackCommand,
+			}
+		}
 		p := asideSaid{Title: "Popcan moved to " + name, Text: "This server helps it now. Your phone and apps stay where they are.", Panel: panelLink(r.Panel), Again: r.State == role.Given}
-		p.Back = "If the other server is lost and stays off, run this here: podman exec popcan popcan take-back --the-other-is-off"
+		if r.State == role.Helps {
+			p.Back = "If the other server is lost, a new server made from your newest backup keeps more. To go on here with the data from before the move, turn the other one off and run: " + takeBackCommand
+		}
 		return p
 	case role.Replaced:
-		return asideSaid{Title: "Another server took over", Text: "This Popcan was restored on " + name + ", so this server stopped its phone and apps. Its data is still here.", Panel: panelLink(r.Panel)}
+		return asideSaid{
+			Title: "Another server took over", Text: "This Popcan was restored on " + name + ", so this server stopped its phone and apps. Its data is still here. If that was not you, do not sign in there.", Panel: panelLink(r.Panel),
+			Back: "To use this server again, turn the other one off and run: " + takeBackCommand,
+		}
 	}
 	return asideSaid{Title: "This server helps your Popcan", Text: "The panel is on another server.", Panel: panelLink(r.Panel)}
 }

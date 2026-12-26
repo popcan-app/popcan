@@ -82,6 +82,8 @@ type Options struct {
 	HTTP *http.Client
 	// Settled is told whenever phones and apps that were held may go on. The place of the phone may be another one.
 	Settled func()
+	// Takes comes before the first order of a taking server: the panel's address of the backup may be that of the lost one.
+	Takes func(ctx context.Context) error
 	// AppsTurnOn turns server apps on when a machine that was taken over has some.
 	AppsTurnOn func(ctx context.Context) error
 	// Adopt gives an app the rows for what a machine has of it.

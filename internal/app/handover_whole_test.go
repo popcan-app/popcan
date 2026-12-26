@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -20,13 +22,19 @@ import (
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/apptest"
 	"github.com/popcan-app/popcan/internal/machines/handover"
 	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/link"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/role"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/runtest"
+	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/storetest"
 )
@@ -38,7 +46,43 @@ type wholeServer struct {
 	client *http.Client
 	udp    netip.AddrPort
 	phone  *fake.Provider
+	apps   *apptest.Fake
 	app    atomic.Pointer[App]
+}
+
+// lasting is a phone that goes on when the server ends.
+type lasting struct{ *fake.Provider }
+
+func (lasting) Close() error { return nil }
+
+// appsBeside are the server apps of this machine, made up, and those of the others through the tunnel.
+type appsBeside struct {
+	*appsEngine
+	here *apptest.Fake
+}
+
+func (e appsBeside) Apps(ctx context.Context, machine string) (run.Runtime, error) {
+	if machine == "" {
+		return e.here, nil
+	}
+	return e.appsEngine.Apps(ctx, machine)
+}
+
+func (e appsBeside) roomAt(ctx context.Context, machine string) serverapps.ServerAppRoom {
+	if machine == "" {
+		return serverapps.ServerAppRoom{Memory: e.here.Memory, Disk: e.here.Disk}
+	}
+	return e.room(ctx, machine)
+}
+
+func (s *wholeServer) phoneRuns() bool {
+	d, err := s.phone.Get(s.t.Context(), fleet.PhoneID)
+	return err == nil && d.State == devices.Running
+}
+
+func (s *wholeServer) appRuns(app string) bool {
+	all, err := s.apps.State(s.t.Context())
+	return err == nil && slices.ContainsFunc(all, func(a run.AppState) bool { return a.App == app && a.State == run.Healthy })
 }
 
 func (s *wholeServer) digest(context.Context) (string, error) {
@@ -55,7 +99,7 @@ func (s *wholeServer) open() helper.Open {
 
 func (s *wholeServer) help(ctx context.Context) error {
 	return helper.Run(ctx, helper.Options{
-		Dir: machineDir(s.cfg), Wishes: wishesDir(s.cfg), Phone: devices.Fill(s.phone), Open: s.open(), Facts: s.facts, HTTP: s.client,
+		Dir: machineDir(s.cfg), Wishes: wishesDir(s.cfg), Phone: devices.Fill(s.phone), Apps: s.apps, Open: s.open(), Facts: s.facts, HTTP: s.client,
 		Main: &handover.Successor{Data: s.cfg.DataDir, Dir: machineDir(s.cfg), Wishes: wishesDir(s.cfg), Digest: s.digest, Server: true, Look: looks, Addresses: func() wire.Addresses {
 			return wire.Addresses{Panel: "http://" + s.cfg.Listen, UDP: []string{}}
 		}},
@@ -65,7 +109,7 @@ func (s *wholeServer) help(ctx context.Context) error {
 
 func (s *wholeServer) run(ctx context.Context) {
 	for ctx.Err() == nil {
-		x := &aside{cfg: s.cfg, log: store.NopLogger(), old: &handover.Old{Data: s.cfg.DataDir, Dir: machineDir(s.cfg)}, look: 20 * time.Millisecond, rest: 50 * time.Millisecond, help: s.help}
+		x := &aside{cfg: s.cfg, log: store.NopLogger(), old: &handover.Old{Data: s.cfg.DataDir, Dir: machineDir(s.cfg)}, look: 20 * time.Millisecond, rest: 50 * time.Millisecond, help: s.help, still: func(ctx context.Context) error { return phoneOff(ctx, s.phone) }}
 		if aside, err := x.run(ctx); err != nil {
 			s.t.Error(err)
 			return
@@ -79,7 +123,12 @@ func (s *wholeServer) run(ctx context.Context) {
 func (s *wholeServer) serve(ctx context.Context) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	a, err := Build(ctx, s.cfg, s.cfg.DatabasePath(), store.NopLogger(), WithStop(stop), func(a *App) { a.machines.digest = s.digest })
+	a, err := Build(ctx, s.cfg, s.cfg.DatabasePath(), store.NopLogger(), WithStop(stop), func(a *App) {
+		a.machines.digest = s.digest
+		a.machines.around = func(*fake.Provider) devices.Provider { return lasting{s.phone} }
+		e := appsBeside{newAppsEngine(a), s.apps}
+		a.serverSide.ground = &serverAppGround{runtimes: e, digests: &serverappstest.Digests{}, room: e.roomAt, dialer: e}
+	})
 	if err != nil {
 		if ctx.Err() == nil {
 			s.t.Error(err)
@@ -110,7 +159,9 @@ func (s *wholeServer) state() role.State {
 	return r.State
 }
 
-func TestPopcanMovesToAnotherServerAndBack(t *testing.T) {
+// TestPopcanMovesThereAndBackAndIsTakenOver has a phone and an app at home and an app on a third machine. Popcan moves to
+// the attic and back, then home is lost and a server from its backup takes over, and at last home comes back.
+func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
 	t.Parallel()
 	ctx, stop := context.WithCancel(t.Context())
 	server := func(udp string) *wholeServer {
@@ -119,11 +170,11 @@ func TestPopcanMovesToAnotherServerAndBack(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = l.Close() }()
-		s := &wholeServer{t: t, cfg: config.Config{DataDir: t.TempDir(), Listen: l.Addr().String()}, client: helperHTTP(), udp: netip.MustParseAddrPort(udp), phone: fake.New(nil)}
+		s := &wholeServer{t: t, cfg: config.Config{DataDir: t.TempDir(), Listen: l.Addr().String()}, client: helperHTTP(), udp: netip.MustParseAddrPort(udp), phone: fake.New(nil), apps: &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 6 << 30, Disk: 50 << 30}}
 		t.Cleanup(func() { _ = s.phone.Close() })
 		return s
 	}
-	home, attic := server("198.51.100.1:20001"), server("198.51.100.2:20001")
+	home, attic, shed, cellar := server("198.51.100.1:20001"), server("198.51.100.2:20001"), server("198.51.100.3:20001"), server("198.51.100.4:20001")
 	db := storetest.In(t, home.cfg.DataDir)
 	if db != home.cfg.DatabasePath() {
 		if err := os.Rename(db, home.cfg.DatabasePath()); err != nil {
@@ -134,7 +185,7 @@ func TestPopcanMovesToAnotherServerAndBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for k, v := range map[string]string{"devices.provider": "fake", machines.Setting: "true", "server.origin": "http://" + home.cfg.Listen, "server.name": "Home"} {
+	for k, v := range map[string]string{"devices.provider": "fake", machines.Setting: "true", serverapps.Setting: "true", "server.origin": "http://" + home.cfg.Listen, "server.name": "Home"} {
 		if err := a.Settings.Set(ctx, k, v); err != nil {
 			t.Fatal(k, err)
 		}
@@ -145,13 +196,15 @@ func TestPopcanMovesToAnotherServerAndBack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ended := []chan struct{}{make(chan struct{}), make(chan struct{})}
-	defer func() {
-		stop()
-		<-ended[0]
-		<-ended[1]
-	}()
-	go func() { defer close(ended[0]); home.run(ctx) }()
+	var all sync.WaitGroup
+	defer func() { stop(); all.Wait() }()
+	begin := func(work func(context.Context)) (end func()) {
+		at, stop := context.WithCancel(ctx)
+		over := make(chan struct{})
+		all.Go(func() { defer close(over); work(at) })
+		return func() { stop(); <-over }
+	}
+	homeEnds := begin(home.run)
 	until := func(what string, ok func() bool) {
 		t.Helper()
 		for end := time.Now().Add(90 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
@@ -187,37 +240,82 @@ func TestPopcanMovesToAnotherServerAndBack(t *testing.T) {
 		return w.Code
 	}
 	until("the panel", func() bool { return home.app.Load() != nil })
-	var code machines.NewCode
-	if got := ask(home, http.MethodPost, "/machine-codes", nil, &code); got != http.StatusOK && got != http.StatusCreated {
-		t.Fatal(got)
+	joins := func(s *wholeServer) string {
+		t.Helper()
+		var code machines.NewCode
+		if got := ask(home, http.MethodPost, "/machine-codes", nil, &code); got != http.StatusOK && got != http.StatusCreated {
+			t.Fatal(got)
+		}
+		word := strings.Fields(code.Command)
+		got, err := helper.Join(ctx, helper.Joining{Dir: machineDir(s.cfg), Wishes: wishesDir(s.cfg), Open: s.open(), Facts: s.facts, HTTP: s.client, Phone: devices.Fill(s.phone)}, word[1], word[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Machine
 	}
-	word := strings.Fields(code.Command)
-	got, err := helper.Join(ctx, helper.Joining{Dir: machineDir(attic.cfg), Wishes: wishesDir(attic.cfg), Open: attic.open(), Facts: attic.facts, HTTP: attic.client, Phone: devices.Fill(attic.phone)}, word[1], word[2])
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() {
-		defer close(ended[1])
+	inAttic, inShed := joins(attic), joins(shed)
+	shedEnds := begin(func(ctx context.Context) { _ = shed.help(ctx) })
+	atticEnds := begin(func(ctx context.Context) {
 		// Until the first move it has the container of a helper.
 		helps, turned := context.WithCancel(ctx)
-		go func() {
+		defer turned()
+		all.Go(func() {
 			for helps.Err() == nil && attic.state() == role.Main {
 				time.Sleep(20 * time.Millisecond)
 			}
 			turned()
-		}()
+		})
 		_ = attic.help(helps)
-		turned()
-		if ctx.Err() == nil {
-			attic.run(ctx)
+		attic.run(ctx)
+	})
+	install := func(name, machine string) {
+		t.Helper()
+		var c serverapps.ServerAppCheck
+		until("room for "+name, func() bool {
+			ask(home, http.MethodPut, "/server-apps/"+name+"/draft", serverapps.ServerAppFiles{Compose: strings.Replace(notesFile, "name: notes", "name: "+name, 1)}, &c)
+			return c.Plan != nil && slices.ContainsFunc(c.Places, func(p serverapps.ServerAppPlace) bool {
+				return (p.Machine == machine || machine == "" && p.Main) && len(p.Problems) == 0
+			})
+		})
+		if got := ask(home, http.MethodPost, "/server-apps/"+name+"/apply", serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true, Machine: machine}, nil); got != http.StatusOK {
+			t.Fatal(got)
 		}
-	}()
+	}
+	install("notes", "")
+	install("feeds", inShed)
+	if got := ask(home, http.MethodPost, "/device/start", nil, nil); got >= http.StatusBadRequest {
+		t.Fatal(got)
+	}
+	works := func() bool { return home.phoneRuns() && home.appRuns("notes") && shed.appRuns("feeds") }
+	until("the phone and the apps run", works)
+	until("the jobs are over", func() bool {
+		jobs, err := home.app.Load().Store.Q.ServerJobsRunning(ctx)
+		d, err2 := home.app.Load().Store.Q.GetDevice(ctx, fleet.PhoneID)
+		return err == nil && err2 == nil && len(jobs) == 0 && d.DataID != ""
+	})
+	var broke atomic.Pointer[string]
+	watched := begin(func(ctx context.Context) {
+		for ; ctx.Err() == nil; time.Sleep(5 * time.Millisecond) {
+			what := ""
+			switch {
+			case !works() && ctx.Err() == nil:
+				what = "the phone or an app stopped"
+			case attic.phoneRuns() || attic.appRuns("notes") || attic.appRuns("feeds") || home.appRuns("feeds"):
+				what = "something runs twice"
+			case home.state() == role.Main && attic.app.Load() != nil:
+				what = "two servers are the main one"
+			}
+			if what != "" {
+				broke.CompareAndSwap(nil, &what)
+			}
+		}
+	})
 	moves := func(from, to *wholeServer, machine string) {
 		t.Helper()
 		until("a target that fits", func() bool {
 			var s machines.MainMoveState
 			ask(from, http.MethodGet, "/main-server/move", nil, &s)
-			return len(s.Targets) == 1 && s.Targets[0].Machine == machine && len(s.Targets[0].Problems) == 0
+			return slices.ContainsFunc(s.Targets, func(x machines.MainTarget) bool { return x.Machine == machine && len(x.Problems) == 0 })
 		})
 		if got := ask(from, http.MethodPost, "/main-server/move", map[string]any{"machine": machine, "keep": true}, nil); got != http.StatusOK {
 			t.Fatal(got)
@@ -250,14 +348,114 @@ func TestPopcanMovesToAnotherServerAndBack(t *testing.T) {
 			t.Errorf("%+v %v", said, err)
 		}
 	}
-	var all []machines.Server
-	ask(home, http.MethodGet, "/machines", nil, &all)
+	var list []machines.Server
+	ask(home, http.MethodGet, "/machines", nil, &list)
 	self := ""
-	for _, m := range all {
-		if m.ID != got.Machine {
+	for _, m := range list {
+		if m.ID != inAttic && m.ID != inShed {
 			self = m.ID
 		}
 	}
-	moves(home, attic, got.Machine)
+	at := func(s *wholeServer, app string) (d serverapps.ServerAppDetail) {
+		ask(s, http.MethodGet, "/server-apps/"+app, nil, &d)
+		return d
+	}
+	moves(home, attic, inAttic)
+	until("the apps are known in the attic", func() bool {
+		notes, feeds := at(attic, "notes"), at(attic, "feeds")
+		return notes.State == serverapps.Running && notes.Machine == self && feeds.State == serverapps.Running && feeds.Machine == inShed
+	})
 	moves(attic, home, self)
+	until("the apps are known at home", func() bool {
+		notes, feeds := at(home, "notes"), at(home, "feeds")
+		return notes.State == serverapps.Running && notes.Machine == "" && feeds.State == serverapps.Running
+	})
+	watched()
+	if what := broke.Load(); what != nil {
+		t.Fatal("while Popcan moved: ", *what)
+	}
+
+	backUp(t, home.app.Load(), cellar.cfg.DataDir)
+	homeEnds()
+	shedEnds()
+	atticEnds()
+	for _, s := range []*wholeServer{shed, attic} {
+		if err := helper.Address(machineDir(s.cfg), "http://"+cellar.cfg.Listen, 20001); err != nil {
+			t.Fatal(err)
+		}
+	}
+	begin(cellar.run)
+	until("the new server", func() bool { return cellar.app.Load() != nil })
+	if err := cellar.app.Load().Settings.Set(ctx, "server.origin", "http://"+cellar.cfg.Listen); err != nil {
+		t.Fatal(err)
+	}
+	begin(func(ctx context.Context) { _ = shed.help(ctx) })
+	begin(attic.run)
+	var taking machines.MainTaking
+	until("the machines answer the new server", func() bool {
+		ask(cellar, http.MethodGet, "/main-server/taking", nil, &taking)
+		return taking.State == "asks" && len(taking.Machines) == 2 && !slices.ContainsFunc(taking.Machines, func(m machines.MainFound) bool { return m.State != "here" })
+	})
+	if got := ask(cellar, http.MethodPost, "/main-server/taking", map[string]bool{"off": true}, nil); got != http.StatusOK {
+		t.Fatal(got)
+	}
+	until("the machines obey", func() bool {
+		ask(cellar, http.MethodGet, "/main-server/taking", nil, &taking)
+		return taking.State == "taken" && at(cellar, "feeds").State == serverapps.Running
+	})
+	if !shed.appRuns("feeds") {
+		t.Error("the app in the shed stopped")
+	}
+
+	begin(home.run)
+	until("home is back and knows no better", func() bool { return home.app.Load() != nil })
+	// A server tells the lost one at its start and then every ten minutes.
+	cellar.app.Load().restart()
+	until("home stopped its phone and its app", func() bool {
+		return home.state() == role.Replaced && home.app.Load() == nil && !home.phoneRuns() && !home.appRuns("notes")
+	})
+	until("the new server is there", func() bool { return cellar.app.Load() != nil })
+	// The first answer may have been cut off by the end of home.
+	cellar.app.Load().restart()
+	until("the owner reads that home heard of it", func() bool {
+		ask(cellar, http.MethodGet, "/main-server/taking", nil, &taking)
+		return taking.Heard
+	})
+	if cellar.state() != role.Main || !shed.appRuns("feeds") || !home.apps.Data("notes") {
+		t.Error("the new server or what it has is gone")
+	}
+}
+
+// backUp is what a restore of a backup leaves in the folder of another server.
+func backUp(t *testing.T, a *App, dir string) {
+	t.Helper()
+	ctx := t.Context()
+	if err := a.Store.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "popcan.db")
+	if _, err := a.Store.DB.ExecContext(ctx, "VACUUM INTO ?", file); err != nil {
+		t.Fatal(err)
+	}
+	key, err := os.ReadFile(filepath.Join(a.Config.DataDir, "stash.key"))
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, "stash.key"), key, 0o600)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(ctx, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"DELETE FROM settings WHERE key = '" + serverapps.Setting + "'", "UPDATE devices SET state = 'stopped'", "UPDATE server_apps SET wanted = 0, state = 'stopped'",
+	} {
+		if _, err := st.DB.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
 }

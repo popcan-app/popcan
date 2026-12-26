@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -32,6 +34,12 @@ func (a *App) takesOver(o *service.Options) {
 			a.Fleet.Arrived()
 		}
 	}
+	o.Takes = func(ctx context.Context) error {
+		if to := cameTo(a.origin(ctx), a.machineAtHome(ctx)); to != "" {
+			return a.Settings.Set(ctx, "server.origin", to)
+		}
+		return nil
+	}
 	o.AppsTurnOn = func(ctx context.Context) error { return a.Settings.Set(ctx, serverapps.Setting, "true") }
 	o.Adopt = func(ctx context.Context, x service.Adoption) error {
 		m := a.serverSide.manager
@@ -42,6 +50,19 @@ func (a *App) takesOver(o *service.Options) {
 	}
 	o.Missing = a.bringMissing
 	o.Replaced = a.replaced
+}
+
+// cameTo is the panel's address after a restore on another machine, empty when the one of the backup stays. A name goes
+// along with its record or its tunnel. An address of only numbers is that of the lost machine.
+func cameTo(origin, here string) string {
+	at, err := url.Parse(here)
+	if err != nil || origin == "" || origin == here || hasName(origin) {
+		return ""
+	}
+	if ip, err := netip.ParseAddr(at.Hostname()); err != nil || ip.IsLoopback() {
+		return ""
+	}
+	return here
 }
 
 // bringMissing puts an app back from its newest copy, or ends the wait for one that the backup was to bring. The phone

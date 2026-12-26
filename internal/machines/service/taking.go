@@ -540,6 +540,11 @@ func (s *Service) takeTerm(ctx context.Context) error {
 	if !asks || t == nil {
 		return machines.ErrNoWay
 	}
+	if s.o.Takes != nil {
+		if err := s.o.Takes(ctx); err != nil {
+			return err
+		}
+	}
 	me := s.me()
 	last := int64(0)
 	s.mu.Lock()

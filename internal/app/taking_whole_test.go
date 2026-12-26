@@ -192,38 +192,10 @@ func TestANewServerFromABackupTakesOver(t *testing.T) {
 		return err == nil && d.DataID != ""
 	})
 
-	if err := old.a.Store.Flush(); err != nil {
-		t.Fatal(err)
-	}
 	fresh := t.TempDir()
-	if _, err := old.a.Store.DB.ExecContext(ctx, "VACUUM INTO ?", filepath.Join(fresh, "popcan.db")); err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(filepath.Join(old.a.Config.DataDir, "stash.key"))
-	if err == nil {
-		err = os.WriteFile(filepath.Join(fresh, "stash.key"), b, 0o600)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	backUp(t, old.a, fresh)
 	old.install("later", got.Machine)
 	stop()
-
-	// What a restore on another server leaves of the rows.
-	st, err := store.Open(ctx, filepath.Join(fresh, "popcan.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{
-		"DELETE FROM settings WHERE key = '" + serverapps.Setting + "'", "UPDATE devices SET state = 'stopped'", "UPDATE server_apps SET wanted = 0, state = 'stopped'",
-	} {
-		if _, err := st.DB.ExecContext(ctx, q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := st.Close(); err != nil {
-		t.Fatal(err)
-	}
 
 	next := serverIn(t, fresh, old.owner)
 	if err := helper.Address(dir, "http://localhost:8080", 20001); err != nil {
@@ -324,5 +296,22 @@ func TestAServerThatWasReplacedTurnsOffWhatRunsHere(t *testing.T) {
 	}
 	if !box.Data("notes") || !s.ended.Load() {
 		t.Error("its data is gone, or it goes on")
+	}
+}
+
+func TestTheAddressAfterARestoreOnAnotherMachine(t *testing.T) {
+	t.Parallel()
+	const here = "http://192.168.1.30:8080"
+	for origin, want := range map[string]string{
+		"http://192.168.1.20:8080": here, "http://[fd00::1]:8080": here, here: "", "https://panel.example.com": "", "": "",
+	} {
+		if got := cameTo(origin, here); got != want {
+			t.Errorf("%s became %q", origin, got)
+		}
+	}
+	for _, here := range []string{"", "http://127.0.0.1:8080", "http://localhost:8080"} {
+		if got := cameTo("http://192.168.1.20:8080", here); got != "" {
+			t.Errorf("a server at %q sends the others to %q", here, got)
+		}
 	}
 }

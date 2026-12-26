@@ -431,6 +431,19 @@ func TakeBack(dir, data string, now time.Time) error {
 	return takeBack(dir, key, was, r, true, now, func(string) {})
 }
 
+// HearNewer answers a new main server that asks a replaced one again, because the first answer was lost.
+func HearNewer(dir string, n wire.Newer) (wire.HeardNewer, error) {
+	r, err := role.Read(dir)
+	if err != nil || r.State != role.Replaced {
+		return wire.HeardNewer{}, errors.Join(err, role.ErrNext)
+	}
+	key, err := mainKey(dir)
+	if err != nil || !key.ProvesNewer(n, r.Term.Number-1) {
+		return wire.HeardNewer{}, errors.Join(err, wire.ErrTerm)
+	}
+	return key.HearNewer(n), nil
+}
+
 // Heard is told of the term of every order to this machine. The first one of the new main server ends the wait.
 func Heard(dir string, t wire.Term, now time.Time) error {
 	r, err := role.Read(dir)
