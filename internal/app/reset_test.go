@@ -83,6 +83,12 @@ func TestAResetErasesTheServerApps(t *testing.T) {
 	d.turn(t, "true")
 	until("the engine", func() bool { return wish() == "on\n" && e.runtime() != nil })
 
+	var works atomic.Bool
+	others, end := context.WithCancel(t.Context())
+	defer end()
+	go d.a.whileServerApps(others, func(ctx context.Context) { works.Store(true); <-ctx.Done(); works.Store(false) })
+	until("the other parts", works.Load)
+
 	away := errors.New("no engine")
 	e.mu.Lock()
 	e.open = func(context.Context) (appsEraser, error) { return nil, away }
@@ -94,6 +100,7 @@ func TestAResetErasesTheServerApps(t *testing.T) {
 	if e.runtime() != nil || !marked() {
 		t.Fatal("the apps of the former owner can be used")
 	}
+	until("the other parts to end", func() bool { return !works.Load() })
 	stop()
 	e.open = func(context.Context) (appsEraser, error) { return old, nil }
 	stop = serve()

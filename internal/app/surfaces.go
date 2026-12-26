@@ -148,19 +148,17 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		return nil
 	})
 	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
-		apps := a.serverAppsOn(ctx)
 		a.Settings.Forget()
-		if apps {
-			if err := a.Settings.Set(ctx, serverapps.Setting, "false"); err != nil {
-				return err
-			}
-		}
 		a.earlier.forget()
 		if e := a.serverSide.engine; e != nil {
 			if err := e.reset(); err != nil {
 				a.Log.Error("the server apps stay", "err", err)
 				return err
 			}
+		}
+		// The database is empty already; this tells what still works for the apps, such as their port.
+		if err := a.Settings.Reset(ctx, serverapps.Setting); err != nil {
+			return err
 		}
 		if a.tunnel != nil {
 			a.tunnel.Forget()
