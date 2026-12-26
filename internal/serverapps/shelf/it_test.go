@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -313,49 +312,17 @@ func (v *visit) do(method, to string, heads map[string]string, body string) (*ht
 	return res, string(b)
 }
 
-func (v *visit) fill(s string) string {
-	for k, x := range v.words {
-		s = strings.ReplaceAll(s, "{"+k+"}", x)
-	}
-	return s
-}
-
 // steps makes the requests of a test one after another and answers what the first wrong one was.
 func (v *visit) steps(list []shelf.Request) error {
 	v.m.t.Helper()
 	for _, q := range list {
-		heads, body := map[string]string{}, v.fill(q.Body)
-		if q.Form != nil {
-			form := url.Values{}
-			for k, x := range q.Form {
-				form.Set(k, v.fill(x))
-			}
-			heads["Content-Type"], body = "application/x-www-form-urlencoded", form.Encode()
-			if v.silent {
-				heads["Origin"], heads["Referer"] = "null", ""
-			}
-		} else if q.Body != "" {
-			heads["Content-Type"] = "application/json"
+		path, heads, body := q.Filled(v.words)
+		if q.Form != nil && v.silent {
+			heads["Origin"], heads["Referer"] = "null", ""
 		}
-		for k, x := range q.Heads {
-			heads[k] = v.fill(x)
-		}
-		res, b := v.do(q.Method, v.at+v.fill(q.Path), heads, body)
-		said := fmt.Sprintf("%s %s: %d %.600s", q.Method, q.Path, res.StatusCode, b)
-		if res.StatusCode != q.Status {
-			return errors.New(said)
-		}
-		for _, has := range q.Has {
-			if !strings.Contains(b, v.fill(has)) {
-				return fmt.Errorf("%q is not in %s", v.fill(has), said)
-			}
-		}
-		for name, is := range q.Keep {
-			found := regexp.MustCompile(is).FindStringSubmatch(b)
-			if len(found) < 2 {
-				return fmt.Errorf("no %s in %s", name, said)
-			}
-			v.words[name] = found[1]
+		res, b := v.do(q.Method, v.at+path, heads, body)
+		if err := q.Takes(res.StatusCode, b, v.words); err != nil {
+			return fmt.Errorf("%w: %.600s", err, b)
 		}
 	}
 	return nil

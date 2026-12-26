@@ -5597,10 +5597,14 @@ export type MessageKey =
   | "requests.until"
   | "requests.voice"
   | "requests.writes"
+  | "serverapps.action.address"
   | "serverapps.action.continue"
+  | "serverapps.action.enterPassword"
   | "serverapps.action.limits"
   | "serverapps.action.offOn"
   | "serverapps.action.open"
+  | "serverapps.action.removeChecked"
+  | "serverapps.action.removeOther"
   | "serverapps.action.restart"
   | "serverapps.action.secure"
   | "serverapps.action.start"
@@ -5691,6 +5695,8 @@ export type MessageKey =
   | "serverapps.card.name"
   | "serverapps.card.password"
   | "serverapps.card.passwordText"
+  | "serverapps.card.refused"
+  | "serverapps.card.refusedText"
   | "serverapps.card.says"
   | "serverapps.card.saysHint"
   | "serverapps.card.signup"
@@ -5789,6 +5795,8 @@ export type MessageKey =
   | "serverapps.file.own"
   | "serverapps.file.ownHint"
   | "serverapps.file.title"
+  | "serverapps.gone.text"
+  | "serverapps.gone.title"
   | "serverapps.job.again"
   | "serverapps.job.back.change"
   | "serverapps.job.back.downgrade"
@@ -5968,6 +5976,9 @@ export type MessageKey =
   | "serverapps.offer.folderIs"
   | "serverapps.offer.have"
   | "serverapps.offer.installed"
+  | "serverapps.offer.kept"
+  | "serverapps.offer.keptText"
+  | "serverapps.offer.keptTitle"
   | "serverapps.offer.missing.disk"
   | "serverapps.offer.missing.memory"
   | "serverapps.offer.missing.processor"
@@ -6095,6 +6106,10 @@ export type MessageKey =
   | "serverapps.settings.portBad"
   | "serverapps.settings.toFile"
   | "serverapps.shelf.about"
+  | "serverapps.shelf.fits.all"
+  | "serverapps.shelf.fits.big"
+  | "serverapps.shelf.fits.none"
+  | "serverapps.shelf.fits.some"
   | "serverapps.shelf.list"
   | "serverapps.shelf.title"
   | "serverapps.state.draft"
@@ -11785,6 +11800,10 @@ export interface MessageArgs {
   "serverapps.review.titleBlocked": { title: string | number }
   "serverapps.settings.memoryBad": { least: string | number }
   "serverapps.settings.memoryOf": { name: string | number }
+  "serverapps.shelf.fits.all": { memory: string | number }
+  "serverapps.shelf.fits.big": { count: number; enough: string | number; memory: string | number; names: string | number }
+  "serverapps.shelf.fits.none": { enough: string | number; memory: string | number }
+  "serverapps.shelf.fits.some": { count: number; memory: string | number }
   "serverapps.version.big": { after: string | number; before: string | number }
   "serverapps.version.looked": { when: string | number }
   "serverapps.version.notesFor": { name: string | number }

@@ -6083,7 +6083,7 @@ export type ServerAppApply = {
   machine?: string
   /** The hash of the plan that was looked at */
   plan: string
-  /** Passwords the file asks for; only from the owner */
+  /** Passwords the file asks for, or that are gone; only from the owner. With them the plan that runs can be sent again: the app is then started with them */
   secrets?: Record<string, string>
   /** The owner agrees to what the plan wishes and changes */
   yes?: boolean
@@ -6105,6 +6105,8 @@ export type ServerAppCard = {
   kind: "password" | "signup" | "file"
   /** Goes with password */
   login?: string
+  /** The app did not take this sign-in when Popcan tried it. It is tried again at the next start */
+  refused?: boolean
   /** What the file says, plain text of a stranger. Goes with file */
   says?: string
   /** The name of the password, for server-apps-secret-show */
@@ -6270,8 +6272,10 @@ export type ServerAppOffer = {
   /** Bytes */
   download: number
   icon: string
-  /** An app of this name is here already, removed ones with data too */
+  /** An app of this name is here already */
   installed: boolean
+  /** It was removed, and its data is still here: it can be brought back */
+  kept?: boolean
   /** The room it needs beside the other apps, in bytes */
   memory: number
   /** What this server lacks for it; empty when it fits. What is not known is not missing */
@@ -6296,8 +6300,10 @@ export type ServerAppOffered = {
   download: number
   files: ServerAppFiles
   icon: string
-  /** An app of this name is here already, removed ones with data too */
+  /** An app of this name is here already */
   installed: boolean
+  /** It was removed, and its data is still here: it can be brought back */
+  kept?: boolean
   /** The room it needs beside the other apps, in bytes */
   memory: number
   /** What this server lacks for it; empty when it fits. What is not known is not missing */
@@ -6371,6 +6377,8 @@ export type ServerAppRoom = {
 export type ServerAppSecret = {
   ask: string
   given: boolean
+  /** It was there and is no longer in the Stash. Only the owner can give it again */
+  gone?: boolean
   name: string
 }
 
@@ -6490,6 +6498,12 @@ export type ServerJob = {
   /** The machine a move goes to; empty is the one of the server */
   to?: string
   total: number
+}
+
+export type ServerShelf = {
+  apps: ServerAppOffer[]
+  /** Before the first app: what fits the memory of this server; absent when that is not known */
+  fits?: ShelfFits
 }
 
 export type ServerSignIn = {
@@ -6739,6 +6753,19 @@ export type SharedPages = {
   /** Where published pages are; missing while they have no address. A name under .localhost opens on the owner's computer only */
   address?: string
   pages: SharedPage[]
+}
+
+export type ShelfFits = {
+  /** All of the apps run at once */
+  all: boolean
+  /** The memory of a server on which each of them fits, in bytes; 0 when none is too big */
+  enough: number
+  /** All memory of this server, in bytes */
+  memory: number
+  /** How many of the apps that need least run at once beside the phone */
+  small: number
+  /** The titles of the apps that do not fit even alone */
+  tooBig: string[]
 }
 
 export type SignInRequest = {
@@ -11143,8 +11170,8 @@ export function serverShelfGet(params: { app: string }, options?: RequestOptions
 }
 
 /** The apps Popcan checked itself, by what they are for */
-export function serverShelfList(options?: RequestOptions): Promise<ServerAppOffer[]> {
-  return request<ServerAppOffer[]>("GET", `/api/v1/server-shelf`, undefined, undefined, options)
+export function serverShelfList(options?: RequestOptions): Promise<ServerShelf> {
+  return request<ServerShelf>("GET", `/api/v1/server-shelf`, undefined, undefined, options)
 }
 
 /** Give the panel's sign-in another hour in its last minutes */

@@ -201,6 +201,7 @@ type ServerAppSecret struct {
 	// Ask is what the file asks the owner for; empty when Popcan makes the value.
 	Ask   string `json:"ask"`
 	Given bool   `json:"given"`
+	Gone  bool   `json:"gone,omitempty" doc:"It was there and is no longer in the Stash. Only the owner can give it again"`
 }
 
 type ServerAppFiles struct {
@@ -273,7 +274,7 @@ type ServerAppRoom struct {
 type ServerAppApply struct {
 	Plan    string            `json:"plan" minLength:"64" maxLength:"64" doc:"The hash of the plan that was looked at"`
 	Yes     bool              `json:"yes,omitempty" doc:"The owner agrees to what the plan wishes and changes"`
-	Secrets map[string]string `json:"secrets,omitempty" doc:"Passwords the file asks for; only from the owner"`
+	Secrets map[string]string `json:"secrets,omitempty" doc:"Passwords the file asks for, or that are gone; only from the owner. With them the plan that runs can be sent again: the app is then started with them"`
 	Again   bool              `json:"again,omitempty" doc:"Bring back a removed app with its data; only from the owner"`
 	Machine string            `json:"machine,omitempty" maxLength:"40" doc:"Where a new app goes, one of the places of the check; only from the owner. Without it an app stays where it is, and a new one goes to the machine of the server"`
 }

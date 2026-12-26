@@ -5009,3 +5009,16 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **Old data of a main server goes with its removal, and that of the one before the last after the next good backup.** A copy of a move that was undone goes when its server is back. What no row here explains stays, and so does everything after a loss, since it may be the only copy: a copy for a move the lost server began, and the database of a server that is removed by another one than it gave its role to.
 - **A server that was replaced joins with `popcan-join` after a question.** Its data moves to `replaced/` and is never deleted by Popcan. Rejected: a second command, and to delete the data, because the backup may be older than it.
 - **Not verified**: two real servers, a line with a long delay, a terminal that answers the question.
+
+## 430. A server app that is not well says what to press, and its sign-in is tried (2026-12-26, amends 422, 427)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` is off.
+
+- **Popcan tries the sign-in it made, once, after the first installation.** An app that refuses it is restarted once, since most make the first person at their start. If it still refuses, the installation is done and the card and the notice say plainly that the sign-in does not work. Rejected: to end the installation as failed, since the app runs and its data may be fine.
+- **Paperless waits 60 seconds for its database instead of 5.** The limit is set in the options of the database, since the maker's own options undo the simple variable for it. Rejected: PostgreSQL, a second part with its memory, its copies and its versions for an app of one household.
+- **Jellyfin is ready when both its page and its answers are there.** Each of the two is there for a moment while the other still loads, and its own check passes before both.
+- **The Inbox and the panel say the same about the same trouble**, held by a test that reads the words of the panel.
+- **An app that does not run offers two things: try again, or remove it and take a checked one.**
+- **A removed app whose data was kept is not "installed".** The shelf offers to bring it back.
+- **What fits is counted from the memory of the server** and said in one sentence before the first installation. It counts with a phone.
+- **Not verified**: a real server with a busy disk, arm64, a real browser.

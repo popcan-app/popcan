@@ -23,6 +23,9 @@ UPDATE server_apps SET port = sqlc.arg(port) WHERE id = sqlc.arg(id) AND port = 
 -- name: ServerAppCardSeen :execrows
 UPDATE server_apps SET card_seen_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND card_seen_at = 0;
 
+-- name: ServerAppCardRefusedSet :execrows
+UPDATE server_apps SET card_refused_at = ? WHERE id = ?;
+
 -- name: ServerAppInnerHostSet :execrows
 UPDATE server_apps SET inner_host = ? WHERE id = ?;
 

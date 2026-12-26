@@ -52,6 +52,58 @@ func TestTheShelf(t *testing.T) {
 	}
 }
 
+// TestWhatTheTrialsTaughtTheFiles holds what a file lost would bring back only on a slow or busy server.
+func TestWhatTheTrialsTaughtTheFiles(t *testing.T) {
+	t.Parallel()
+	real, err := shelf.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, has := range map[string]string{
+		"paperless": "init_command=PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL;PRAGMA busy_timeout=60000;",
+		"jellyfin":  "curl -fsS localhost:8096/System/Info/Public && curl -fsS localhost:8096/web/",
+	} {
+		if a, ok := real.App(name); !ok || !strings.Contains(a.Compose, has) {
+			t.Errorf("%s has no %q", name, has)
+		}
+	}
+	for _, a := range real.Apps() {
+		p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
+		if p.Admin == nil {
+			continue
+		}
+		steps := real.Test(a.Name).SignIn
+		if !slices.ContainsFunc(steps, func(q shelf.Request) bool { return q.Holds("login") }) || !slices.ContainsFunc(steps, func(q shelf.Request) bool { return q.Holds("password") }) {
+			t.Errorf("%s: nothing says how Popcan tries the sign-in it makes", a.Name)
+		}
+	}
+}
+
+func TestARequestIsFilledAndItsAnswerRead(t *testing.T) {
+	t.Parallel()
+	q := shelf.Request{Method: "POST", Path: "/in?as={login}", Heads: map[string]string{"X-Key": "{password}"}, Form: map[string]string{"p": "{password}&"}, Status: 200, Has: []string{"hello"}, Keep: map[string]string{"token": `t=(\w+)`}}
+	words := map[string]string{"login": "me", "password": "{login}"}
+	path, heads, body := q.Filled(words)
+	if path != "/in?as=me" || heads["X-Key"] != "{login}" || body != "p=%7Blogin%7D%26" || heads["Content-Type"] != "application/x-www-form-urlencoded" {
+		t.Error(path, heads, body)
+	}
+	if !q.Holds("password") || q.Holds("address") {
+		t.Error("which words it holds")
+	}
+	for _, x := range []struct {
+		status int
+		body   string
+		ok     bool
+	}{{200, "hello t=abc", true}, {401, "hello t=abc", false}, {200, "t=abc", false}, {200, "hello", false}} {
+		if err := q.Takes(x.status, x.body, words); (err == nil) != x.ok || err != nil && strings.Contains(err.Error(), "abc") {
+			t.Errorf("%d %q: %v", x.status, x.body, err)
+		}
+	}
+	if words["token"] != "abc" {
+		t.Error(words)
+	}
+}
+
 func TestOnlyTheBytesSayWhatWasChecked(t *testing.T) {
 	t.Parallel()
 	s := shelftest.New(t)

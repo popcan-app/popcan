@@ -6,6 +6,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -33,10 +34,10 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 	if last != nil && last.Status == string(JobRunning) {
 		return ServerAppApplied{}, ErrBusy
 	}
-	if r.Plan == in.Plan && !removed {
-		return ServerAppApplied{}, ErrState
-	}
 	p := r.newest.plan
+	if r.Plan == in.Plan && !removed {
+		return m.mended(ctx, r, p, in.Secrets, by)
+	}
 	rows, err := m.o.Store.Q.ServerAppSecrets(ctx, app)
 	if err != nil {
 		return ServerAppApplied{}, err
@@ -142,6 +143,37 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 		m.o.Decided(ctx, app)
 	}
 	return ServerAppApplied{Job: &j}, nil
+}
+
+// mended gives an app back the passwords that are gone from the Stash and starts it with them.
+func (m *Manager) mended(ctx context.Context, r record, p spec.Plan, given map[string]string, by By) (ServerAppApplied, error) {
+	secrets, err := m.secretsOf(ctx, r.ID, p)
+	if err != nil {
+		return ServerAppApplied{}, err
+	}
+	for name := range given {
+		if !slices.ContainsFunc(secrets, func(s ServerAppSecret) bool { return s.Name == name && !s.Given }) {
+			return ServerAppApplied{}, ErrState
+		}
+	}
+	lacks, err := m.lacks(ctx, r.ID, p, given)
+	switch {
+	case err != nil:
+		return ServerAppApplied{}, err
+	case len(given) == 0:
+		return ServerAppApplied{}, ErrState
+	case lacks:
+		return ServerAppApplied{}, ErrValue
+	}
+	if err := m.take(ctx, p, given); err != nil {
+		return ServerAppApplied{}, err
+	}
+	again := m.Restart
+	if State(r.State) == Stopped {
+		again = m.Start
+	}
+	j, err := again(ctx, r.ID, by)
+	return ServerAppApplied{Job: &j}, err
 }
 
 func (m *Manager) ask(ctx context.Context, r record, by By) (ServerAppApplied, error) {

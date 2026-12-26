@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net"
 	"slices"
 	"sync"
 	"testing"
@@ -213,6 +214,11 @@ type rig struct {
 	address string
 	shelf   *shelf.Shelf
 	secure  bool
+	// memory is all of this machine, dial leads to its apps.
+	memory int64
+	dial   func(ctx context.Context, app, service string, port int) (net.Conn, error)
+	// refused are the apps that were ready and did not take their sign-in.
+	refused []string
 	// rooming is called when somebody asks for the room.
 	rooming func()
 
@@ -305,6 +311,9 @@ func (r *rig) server() {
 			defer r.mu.Unlock()
 			if n.Kind == serverapps.NoticeReady {
 				r.ready = append(r.ready, n.App)
+				if n.Refused {
+					r.refused = append(r.refused, n.App)
+				}
 				return
 			}
 			r.told = append(r.told, n)
@@ -322,6 +331,8 @@ func (r *rig) server() {
 			return r.address
 		},
 		Secure: func(context.Context) bool { return r.secure },
+		Memory: func(context.Context) int64 { return r.memory },
+		Dial:   r.dial,
 		EngineAgain: func(_ context.Context, machine string) error {
 			r.mu.Lock()
 			defer r.mu.Unlock()

@@ -1,8 +1,10 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +28,13 @@ type serverAppGround struct {
 	again    func(ctx context.Context, machine string) error
 }
 
+func (g serverAppGround) dial() func(ctx context.Context, app, service string, port int) (net.Conn, error) {
+	if g.dialer == nil {
+		return nil
+	}
+	return g.dialer.Dial
+}
+
 func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapps.Manager {
 	m := serverapps.New(serverapps.Options{
 		Store: a.Store, Runtimes: g.runtimes, Digests: g.digests, Files: g.files, Room: g.room,
@@ -33,7 +42,9 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 			at, _ := a.theDoor().AddressOf(ctx, app)
 			return at
 		},
-		Opens: a.appOpens, Secure: a.appsSecure, Shelf: a.appShelf(),
+		Dial:   g.dial(),
+		Memory: func(context.Context) int64 { return int64(hostProbe.Host().MemMiB) << 20 },
+		Opens:  a.appOpens, Secure: a.appsSecure, Shelf: a.appShelf(),
 		Machines: a.appMachines,
 		Secrets:  stash.New(a.Surfaces.Stash), Shown: stash.NewShown(a.Surfaces.Stash),
 		On:   a.serverAppsOn,
@@ -91,38 +102,44 @@ func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
 	}
 }
 
+// serverAppRefused is what the panel says on the card.
+const serverAppRefused = "Popcan tried this name and password after the installation, and the app did not let it in. Restart the app, and Popcan tries them again. If that does not help either, remove the app with its data and install it again."
+
+// serverAppTroubles are the sentences the panel has for the same codes, "other" the one for every other code.
 var serverAppTroubles = map[string]string{
-	serverapps.CodeLimit:         "A part of it reached its memory limit and was ended. Give it a larger limit in its file, or look at its log.",
-	serverapps.CodeEnded:         "A part of it stopped by itself and is left off.",
-	serverapps.CodeUnhealthy:     "It runs but does not answer its own check. Its log may say why.",
-	serverapps.CodeGone:          "It should run, and its machine no longer has it. Start it again.",
-	serverapps.CodePlacement:     "Its machine has another copy of it than Popcan knows about.",
-	serverapps.CodeOtherPlan:     "It runs with other settings than Popcan knows about. Restart it.",
-	serverapps.CodeMemory:        "There is not enough memory for it beside the other apps.",
-	serverapps.CodeUnreadable:    "Popcan cannot read what it kept of it. Send its file again, or remove it.",
-	serverapps.CodeDisk:          "The disk is nearly full. Make room, then start it again.",
-	serverapps.CodeValue:         "One of its passwords is missing in Stash.",
-	serverapps.CodeLost:          "The server it was on does not belong to Popcan any more. Go back to the server it was on before, if that is offered, put its last copy back on another server, or remove the app and install it again.",
-	serverapps.CodeElsewhere:     "It wants to use an app or a shared folder on another server. Both have to be on the same one.",
-	serverapps.CodeBefore:        "That server still has data of an app with this name.",
-	serverapps.CodeTaken:         "A shared folder of it has something in it on the other server already.",
-	serverapps.CodeDiffers:       "The copy on the other server was not the same as the app here.",
-	serverapps.CodeAway:          "Its machine did not answer for too long.",
-	serverapps.CodeInterrupted:   "The server stopped while it began. Try again.",
-	serverapps.CodeCopy:          "The copy could not be made or read. Look at its copies and at the places of your backups. If the app stays off, restore a copy or update it.",
-	serverapps.CodeEngine:        "The engine for server apps refuses to start anything. Turn server apps off and on in Settings, or restart the server.",
-	serverapps.CodeRegistry:      "The place its images come from did not answer as it should. Try again later.",
-	serverapps.CodeRegistryLimit: "Too many downloads from the place its images come from. Try again in an hour.",
-	serverapps.CodePart:          "Its page works, and another part of it stopped and is left off.",
-	serverapps.CodeAddress:       "It needs an address of its own to start, and apps have none yet. Look at Settings, Address.",
-	serverapps.CodeSecure:        "It needs a secure address. Set one up in Settings, Address.",
-	serverapps.CodeBroken:        "Popcan's last test of this app failed, so it is neither installed nor updated until that is mended.",
-	string(serverapps.StepPull):  "Its images were not downloaded. Try again later.",
+	serverapps.CodeLimit:         "The app needed more memory than it may take, so it was ended. Give it more.",
+	serverapps.CodeEnded:         "A part of the app ended by itself and is left off. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
+	serverapps.CodeUnhealthy:     "It started, but its page does not answer. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
+	serverapps.CodeGone:          "A part of the app is no longer there. Start the app again, and Popcan makes that part anew.",
+	serverapps.CodePlacement:     "The server has another copy of this app than the one Popcan knows. Try again in a few minutes. If it stays so, restart the server.",
+	serverapps.CodeOtherPlan:     "The app runs with other settings than the ones Popcan keeps. Restart it, and it runs with those.",
+	serverapps.CodeMemory:        "There is not enough memory for it beside your other apps. Stop another app or give this one less.",
+	serverapps.CodeUnreadable:    "Popcan cannot read what it kept of the app. Send its file again, or remove the app.",
+	serverapps.CodeDisk:          "The server's disk is nearly full. Make room, then try again.",
+	serverapps.CodeValue:         "A password of this app is no longer in Stash, and the app does not start without it. Enter it if you still have it. If not, remove the app with its data and install it again.",
+	serverapps.CodeLost:          "The server this app was on is gone from Popcan. Remove the app but keep its data, then bring it back on another server. After that you can bring back a copy, if there is one.",
+	serverapps.CodeElsewhere:     "The app wants something of an app on another server. Shared folders and connections work only between apps on one server. Move one of the two first.",
+	serverapps.CodeBefore:        "An app of this name has data on that server already. Delete that first, or choose another server.",
+	serverapps.CodeTaken:         "A shared folder of this app has files in it on the other server already. Popcan does not mix the two. Move those files away, or choose another server.",
+	serverapps.CodeDiffers:       "What arrived on the other server is not the same as here, so the app stayed where it was. Try again.",
+	serverapps.CodeAway:          "The part of the server that runs apps does not answer. Wait a minute and look again. If it stays so, restart the server.",
+	serverapps.CodeInterrupted:   "Popcan was restarted in the middle of it. Try again.",
+	serverapps.CodeCopy:          "A copy of its data could not be made or read. Try again. If the app stays off, bring back another copy.",
+	serverapps.CodeEngine:        "The part of the server that runs apps refuses to start anything. Turn apps off and on, and restart the server if that does not help.",
+	serverapps.CodeRegistry:      "The place its programs come from did not answer as it should. Try again later.",
+	serverapps.CodeRegistryLimit: "Too many downloads from the place its programs come from. Try again in an hour.",
+	serverapps.CodePart:          "The app works, but one part of it stopped and is left off. If you miss something in the app, restart it.",
+	serverapps.CodeAddress:       "The app needs an address of its own before it can start, and there is none yet. Set one up first.",
+	serverapps.CodeSecure:        "This app needs a secure address, one that begins with https. Your browser does not let it work at any other. Set one up first.",
+	serverapps.CodeBroken:        "This app does not work at the moment. Popcan tests it every night and offers it again once it works. Until then, take another one.",
+	serverapps.CodeNotBuilt:      "This version of Popcan cannot do this yet. Nothing was changed.",
+	string(serverapps.StepPull):  "The download did not work. Check that the server reaches the internet, then try again.",
+	"other":                      "This did not work, and Popcan does not know why. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
 }
 
 func serverAppNotice(n serverapps.Notice) (title, body string) {
 	name := textcap.Quote(n.Title, 80)
-	why := serverAppTroubles[n.Code]
+	why := cmp.Or(serverAppTroubles[n.Code], serverAppTroubles["other"])
 	switch {
 	case len(n.Log) > 0:
 		lines := []string{}
@@ -132,8 +149,6 @@ func serverAppNotice(n serverapps.Notice) (title, body string) {
 		why += " The last it wrote:\n" + strings.Join(lines, "\n")
 	case n.Log != nil:
 		why += " It wrote nothing before."
-	case n.Code == serverapps.CodeEnded:
-		why += " Its log may say why."
 	}
 	switch n.Kind {
 	case serverapps.NoticeAsks:
@@ -149,6 +164,9 @@ func serverAppNotice(n serverapps.Notice) (title, body string) {
 	case serverapps.NoticeEngine:
 		return "Server apps cannot start", serverAppTroubles[serverapps.CodeEngine]
 	case serverapps.NoticeReady:
+		if n.Refused {
+			return "Server app " + name + " is ready, but does not take its sign-in", serverAppRefused
+		}
 		return "Server app " + name + " is ready", "You find it in Apps, On the server."
 	case serverapps.NoticeMoved:
 		names := []string{}

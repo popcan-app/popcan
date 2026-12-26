@@ -16,7 +16,7 @@ func registerShelf(s *api.Server, svc ShelfService, op operation) {
 		return o
 	}
 	api.Register(s, at("server-shelf-list", "", "The apps Popcan checked itself, by what they are for"),
-		func(ctx context.Context, _ *none) (*body[[]ServerAppOffer], error) { return answer(svc.Shelf(ctx)) })
+		func(ctx context.Context, _ *none) (*body[ServerShelf], error) { return answer(svc.Shelf(ctx)) })
 	api.Register(s, at("server-shelf-get", "/{app}", "One checked app with its file, which is installed like any other"),
 		func(ctx context.Context, in *AppPath) (*body[ServerAppOffered], error) {
 			return answer(svc.Offered(ctx, in.App))

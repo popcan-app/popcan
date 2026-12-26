@@ -71,6 +71,8 @@ type jobData struct {
 	Claim *claim `json:"claim,omitempty"`
 	// Moved is a restart because the address of the app changed.
 	Moved bool `json:"moved,omitempty"`
+	// Again is an installation that restarted its app because it refused the sign-in Popcan made. It does so once.
+	Again bool `json:"again,omitempty"`
 	// Way is the job whose way back this one takes.
 	Way    string      `json:"way,omitempty"`
 	Copy   *copyData   `json:"copy,omitempty"`
@@ -370,7 +372,10 @@ func (w *work) usual(ctx context.Context) error {
 	case StepStop:
 		return w.stop(ctx)
 	case StepStart:
-		return w.start(ctx, w.d.Plan)
+		if err := w.start(ctx, w.d.Plan); err != nil {
+			return err
+		}
+		return w.signsIn(ctx)
 	case StepSwitch:
 		return w.change(ctx)
 	case StepSweep:

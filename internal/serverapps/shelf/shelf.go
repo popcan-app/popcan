@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -93,6 +95,69 @@ type Request struct {
 	Has []string `json:"has,omitempty"`
 	// Keep takes the first group of each expression out of the answer.
 	Keep map[string]string `json:"keep,omitempty"`
+}
+
+// Filled is the request with the words in it.
+func (q Request) Filled(words map[string]string) (path string, heads map[string]string, body string) {
+	pairs := []string{}
+	for k, x := range words {
+		pairs = append(pairs, "{"+k+"}", x)
+	}
+	fill := strings.NewReplacer(pairs...).Replace
+	heads, body = map[string]string{}, fill(q.Body)
+	switch {
+	case q.Form != nil:
+		form := url.Values{}
+		for k, x := range q.Form {
+			form.Set(k, fill(x))
+		}
+		heads["Content-Type"], body = "application/x-www-form-urlencoded", form.Encode()
+	case q.Body != "":
+		heads["Content-Type"] = "application/json"
+	}
+	for k, x := range q.Heads {
+		heads[k] = fill(x)
+	}
+	return fill(q.Path), heads, body
+}
+
+// Holds says that the request carries this word.
+func (q Request) Holds(word string) bool {
+	in := func(s string) bool { return strings.Contains(s, "{"+word+"}") }
+	for _, m := range []map[string]string{q.Heads, q.Form} {
+		for _, x := range m {
+			if in(x) {
+				return true
+			}
+		}
+	}
+	return in(q.Path) || in(q.Body)
+}
+
+// Takes holds an answer against what the request expects and keeps its words. The error names what is wrong and nothing of
+// the answer.
+func (q Request) Takes(status int, body string, words map[string]string) error {
+	at := q.Method + " " + q.Path
+	if status != q.Status {
+		return fmt.Errorf("%s: %d", at, status)
+	}
+	for _, has := range q.Has {
+		if !strings.Contains(body, has) {
+			return fmt.Errorf("%s: %q is not in the answer", at, has)
+		}
+	}
+	for name, is := range q.Keep {
+		re, err := regexp.Compile(is)
+		if err != nil {
+			return ErrShelf
+		}
+		found := re.FindStringSubmatch(body)
+		if len(found) < 2 {
+			return fmt.Errorf("%s: no %s in the answer", at, name)
+		}
+		words[name] = found[1]
+	}
+	return nil
 }
 
 // Test is what a machine does with an app: it signs in, writes, and reads that again after a restart, a new address, an

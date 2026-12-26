@@ -14,8 +14,8 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-func (f *fakeService) Shelf(context.Context) ([]serverapps.ServerAppOffer, error) {
-	return []serverapps.ServerAppOffer{}, nil
+func (f *fakeService) Shelf(context.Context) (serverapps.ServerShelf, error) {
+	return serverapps.ServerShelf{Apps: []serverapps.ServerAppOffer{}}, nil
 }
 
 func (f *fakeService) Offered(context.Context, string) (serverapps.ServerAppOffered, error) {
@@ -41,7 +41,7 @@ func TestACheckedAppIsOfferedAndInstalledFromItsFile(t *testing.T) {
 	r.server()
 	r.serve()
 	ctx := t.Context()
-	list := did[[]serverapps.ServerAppOffer](t)(r.m.Shelf(ctx))
+	list := did[serverapps.ServerShelf](t)(r.m.Shelf(ctx)).Apps
 	if len(list) != 1 {
 		t.Fatal(list)
 	}
@@ -179,7 +179,7 @@ func TestOnlyTheOwnerGetsTheCard(t *testing.T) {
 		{e.token, http.MethodPost, "/api/v1/server-apps/check", `{"compose":"x"}`, "words-of-the-file", http.StatusOK, false},
 		{e.owner, http.MethodPost, "/api/v1/server-apps/notes/card/seen", "", "the-owner", http.StatusOK, true},
 		{e.token, http.MethodPost, "/api/v1/server-apps/notes/card/seen", "", "the-owner", http.StatusForbidden, false},
-		{e.token, http.MethodGet, "/api/v1/server-shelf", "", "[]", http.StatusOK, true},
+		{e.token, http.MethodGet, "/api/v1/server-shelf", "", `"apps":[]`, http.StatusOK, true},
 		{e.token, http.MethodGet, "/api/v1/server-shelf/demo", "", "not found", http.StatusNotFound, true},
 	} {
 		e.is(t, x.as, x.method, x.path, x.body, x.code, x.says, x.there)

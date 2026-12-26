@@ -38,14 +38,14 @@ func (m *Manager) values(ctx context.Context, app string) (have map[string]strin
 }
 
 func (m *Manager) secretsOf(ctx context.Context, app string, p spec.Plan) ([]ServerAppSecret, error) {
-	have, _, err := m.values(ctx, app)
+	have, gone, err := m.values(ctx, app)
 	if err != nil {
 		return nil, err
 	}
 	out := []ServerAppSecret{}
 	for _, s := range p.Secrets {
 		_, given := have[s.Name]
-		out = append(out, ServerAppSecret{Name: s.Name, Ask: s.Ask, Given: given})
+		out = append(out, ServerAppSecret{Name: s.Name, Ask: s.Ask, Given: given, Gone: gone[s.Name]})
 	}
 	return out, nil
 }

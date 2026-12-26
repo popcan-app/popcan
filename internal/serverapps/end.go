@@ -64,7 +64,7 @@ func (w *work) codeOf(err error) string {
 			return x.code
 		}
 	}
-	for _, x := range slices.Concat(partCodes, shelfCodes) {
+	for _, x := range slices.Concat(shelfCodes, partCodes) {
 		if errors.Is(err, x.err) {
 			return x.code
 		}
@@ -236,7 +236,7 @@ func (w *work) old(ctx context.Context) error {
 func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcome) error {
 	w.d.Waits = ""
 	w.count()
-	title := w.app
+	title, refused := w.app, false
 	err := w.m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		j, err := q.ServerJobGet(ctx, w.id)
 		if err != nil {
@@ -276,7 +276,7 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 		if row, err := some(q.ServerAppGet(ctx, w.app)); err != nil {
 			return err
 		} else if row != nil {
-			title = row.Title
+			title, refused = row.Title, row.CardRefusedAt > 0
 		}
 		if _, err := q.ServerJobStep(ctx, db.ServerJobStepParams{Step: string(w.step), Data: w.d.encode(), ID: w.id}); err != nil {
 			return err
@@ -291,7 +291,7 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 		w.m.o.Tell(ctx, Notice{App: w.app, Title: title, Kind: NoticeJob, Code: code, Job: w.kind, Back: status == JobBack, Log: w.log})
 	}
 	if status == JobDone && w.kind == Install && title != "" {
-		w.m.o.Tell(ctx, Notice{App: w.app, Title: title, Kind: NoticeReady})
+		w.m.o.Tell(ctx, Notice{App: w.app, Title: title, Kind: NoticeReady, Refused: refused})
 	}
 	w.m.ring()
 	return nil

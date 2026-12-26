@@ -22293,7 +22293,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Passwords the file asks for; only from the owner",
+            "description": "Passwords the file asks for, or that are gone; only from the owner. With them the plan that runs can be sent again: the app is then started with them",
             "type": "object"
           },
           "yes": {
@@ -22358,6 +22358,10 @@
           "login": {
             "description": "Goes with password",
             "type": "string"
+          },
+          "refused": {
+            "description": "The app did not take this sign-in when Popcan tried it. It is tried again at the next start",
+            "type": "boolean"
           },
           "says": {
             "description": "What the file says, plain text of a stranger. Goes with file",
@@ -22923,7 +22927,11 @@
             "type": "string"
           },
           "installed": {
-            "description": "An app of this name is here already, removed ones with data too",
+            "description": "An app of this name is here already",
+            "type": "boolean"
+          },
+          "kept": {
+            "description": "It was removed, and its data is still here: it can be brought back",
             "type": "boolean"
           },
           "memory": {
@@ -23024,7 +23032,11 @@
             "type": "string"
           },
           "installed": {
-            "description": "An app of this name is here already, removed ones with data too",
+            "description": "An app of this name is here already",
+            "type": "boolean"
+          },
+          "kept": {
+            "description": "It was removed, and its data is still here: it can be brought back",
             "type": "boolean"
           },
           "memory": {
@@ -23300,6 +23312,10 @@
             "type": "string"
           },
           "given": {
+            "type": "boolean"
+          },
+          "gone": {
+            "description": "It was there and is no longer in the Stash. Only the owner can give it again",
             "type": "boolean"
           },
           "name": {
@@ -23741,6 +23757,25 @@
           "ended",
           "bytes",
           "total"
+        ],
+        "type": "object"
+      },
+      "ServerShelf": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppOffer"
+            },
+            "type": "array"
+          },
+          "fits": {
+            "$ref": "#/components/schemas/ShelfFits",
+            "description": "Before the first app: what fits the memory of this server; absent when that is not known"
+          }
+        },
+        "required": [
+          "apps"
         ],
         "type": "object"
       },
@@ -24582,6 +24617,45 @@
         },
         "required": [
           "pages"
+        ],
+        "type": "object"
+      },
+      "ShelfFits": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "description": "All of the apps run at once",
+            "type": "boolean"
+          },
+          "enough": {
+            "description": "The memory of a server on which each of them fits, in bytes; 0 when none is too big",
+            "format": "int64",
+            "type": "integer"
+          },
+          "memory": {
+            "description": "All memory of this server, in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "small": {
+            "description": "How many of the apps that need least run at once beside the phone",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tooBig": {
+            "description": "The titles of the apps that do not fit even alone",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "memory",
+          "small",
+          "all",
+          "tooBig",
+          "enough"
         ],
         "type": "object"
       },
@@ -55971,10 +56045,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ServerAppOffer"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/ServerShelf"
                 }
               }
             },

@@ -63,11 +63,12 @@ const (
 
 // ServerAppCard is what the owner needs at the first Open, and later on the page of the app. Nobody else gets it.
 type ServerAppCard struct {
-	Kind   CardKind `json:"kind" enum:"password,signup,file"`
-	Login  string   `json:"login,omitempty" doc:"Goes with password"`
-	Secret string   `json:"secret,omitempty" doc:"The name of the password, for server-apps-secret-show"`
-	Says   string   `json:"says,omitempty" doc:"What the file says, plain text of a stranger. Goes with file"`
-	Seen   int64    `json:"seen" doc:"When the owner saw it first, 0 when they did not yet"`
+	Kind    CardKind `json:"kind" enum:"password,signup,file"`
+	Login   string   `json:"login,omitempty" doc:"Goes with password"`
+	Secret  string   `json:"secret,omitempty" doc:"The name of the password, for server-apps-secret-show"`
+	Says    string   `json:"says,omitempty" doc:"What the file says, plain text of a stranger. Goes with file"`
+	Refused bool     `json:"refused,omitempty" doc:"The app did not take this sign-in when Popcan tried it. It is tried again at the next start"`
+	Seen    int64    `json:"seen" doc:"When the owner saw it first, 0 when they did not yet"`
 }
 
 type Missing string
@@ -93,7 +94,49 @@ type ServerAppOffer struct {
 	Secure    bool          `json:"secure" doc:"Its page works only at a secure address"`
 	Missing   []Missing     `json:"missing" enum:"memory,disk,processor,secure" doc:"What this server lacks for it; empty when it fits. What is not known is not missing"`
 	Broken    bool          `json:"broken" doc:"It failed its last test and cannot be installed now"`
-	Installed bool          `json:"installed" doc:"An app of this name is here already, removed ones with data too"`
+	Installed bool          `json:"installed" doc:"An app of this name is here already"`
+	Kept      bool          `json:"kept,omitempty" doc:"It was removed, and its data is still here: it can be brought back"`
+}
+
+// ServerShelf is the apps Popcan checked, and what fits this server beside its phone.
+type ServerShelf struct {
+	Apps []ServerAppOffer `json:"apps"`
+	// Fits is absent when the memory is not known, or when apps run here already.
+	Fits *ShelfFits `json:"fits,omitempty" doc:"Before the first app: what fits the memory of this server; absent when that is not known"`
+}
+
+type ShelfFits struct {
+	Memory int64    `json:"memory" doc:"All memory of this server, in bytes"`
+	Small  int      `json:"small" doc:"How many of the apps that need least run at once beside the phone"`
+	All    bool     `json:"all" doc:"All of the apps run at once"`
+	TooBig []string `json:"tooBig" doc:"The titles of the apps that do not fit even alone"`
+	Enough int64    `json:"enough" doc:"The memory of a server on which each of them fits, in bytes; 0 when none is too big"`
+}
+
+// fits says what the free memory is good for. Servers are sold in powers of two and see a sixteenth less of it.
+func fits(offers []ServerAppOffer, memory, room int64) *ShelfFits {
+	if len(offers) == 0 || memory <= 0 || room <= 0 {
+		return nil
+	}
+	out := ShelfFits{Memory: memory, TooBig: []string{}}
+	needs := []int64{}
+	for _, o := range offers {
+		needs = append(needs, o.Memory)
+		if o.Memory > room {
+			out.TooBig = append(out.TooBig, o.Title)
+		}
+	}
+	slices.Sort(needs)
+	for left := room; out.Small < len(needs) && needs[out.Small] <= left; out.Small++ {
+		left -= needs[out.Small]
+	}
+	out.All = out.Small == len(needs)
+	if len(out.TooBig) > 0 {
+		for out.Enough = 1 << 30; out.Enough/16*15 < memory-room+needs[len(needs)-1]; {
+			out.Enough *= 2
+		}
+	}
+	return &out
 }
 
 type ServerAppOffered struct {
@@ -103,7 +146,7 @@ type ServerAppOffered struct {
 
 // ShelfService is the part of Service for the apps Popcan checked and for the first sign-in to any app.
 type ShelfService interface {
-	Shelf(ctx context.Context) ([]ServerAppOffer, error)
+	Shelf(ctx context.Context) (ServerShelf, error)
 	Offered(ctx context.Context, app string) (ServerAppOffered, error)
 	SeeCard(ctx context.Context, app string) (ServerAppDetail, error)
 }
@@ -139,12 +182,15 @@ func (m *Manager) offer(ctx context.Context, a shelf.App, room ServerAppRoom, se
 		}
 	}
 	row, err := some(m.o.Store.Q.ServerAppGet(ctx, a.Name))
-	out.Installed = row != nil && State(row.State) != Draft
+	if row != nil {
+		out.Kept = State(row.State) == Removed
+		out.Installed = !out.Kept && State(row.State) != Draft
+	}
 	return out, err
 }
 
-func (m *Manager) Shelf(ctx context.Context) ([]ServerAppOffer, error) {
-	out := []ServerAppOffer{}
+func (m *Manager) Shelf(ctx context.Context) (ServerShelf, error) {
+	out := ServerShelf{Apps: []ServerAppOffer{}}
 	apps := m.o.Shelf.Apps()
 	if len(apps) == 0 {
 		return out, nil
@@ -153,9 +199,16 @@ func (m *Manager) Shelf(ctx context.Context) ([]ServerAppOffer, error) {
 	for _, a := range apps {
 		o, err := m.offer(ctx, a, room, secure)
 		if err != nil {
-			return nil, err
+			return out, err
 		}
-		out = append(out, o)
+		out.Apps = append(out.Apps, o)
+	}
+	rows, err := m.o.Store.Q.ServerAppList(ctx)
+	if err != nil {
+		return out, err
+	}
+	if !slices.ContainsFunc(rows, func(r db.ServerApp) bool { return State(r.State) != Draft && State(r.State) != Removed }) {
+		out.Fits = fits(out.Apps, m.o.Memory(ctx), room.Memory)
 	}
 	return out, nil
 }
@@ -174,7 +227,7 @@ func cardOf(p spec.Plan, f ServerAppFiles, row db.ServerApp) *ServerAppCard {
 	c := ServerAppCard{Seen: row.CardSeenAt}
 	switch {
 	case p.Admin != nil:
-		c.Kind, c.Login = CardPassword, p.Admin.Login
+		c.Kind, c.Login, c.Refused = CardPassword, p.Admin.Login, row.CardRefusedAt > 0
 		for _, s := range p.Secrets {
 			if s.Ref == p.Admin.Password {
 				c.Secret = s.Name

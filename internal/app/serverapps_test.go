@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -54,18 +55,41 @@ func TestWhatTheOwnerReadsAboutAnApp(t *testing.T) {
 	}{
 		"its last lines":   {serverapps.Notice{Kind: trouble, Title: "Notes", Code: ended, Log: []string{"no config", "bye ” now"}}, "“Notes” needs a look", "The last it wrote:\n“no config”\n“bye ' now”"},
 		"no line":          {serverapps.Notice{Kind: serverapps.NoticeJob, Job: serverapps.Install, Title: "Notes", Code: ended, Log: []string{}}, "“Notes” was not installed", "It wrote nothing before."},
-		"nobody could ask": {serverapps.Notice{Kind: trouble, Title: "Notes", Code: ended}, "“Notes” needs a look", "Its log may say why."},
+		"nobody could ask": {serverapps.Notice{Kind: trouble, Title: "Notes", Code: ended}, "“Notes” needs a look", "Try again."},
 		"one waits":        {serverapps.Notice{Kind: trouble, Title: "Notes", Code: serverapps.CodeMemory}, "“Notes” waits for memory", "starts by itself"},
 		"several wait":     {serverapps.Notice{Kind: trouble, Code: serverapps.CodeMemory, Apps: []string{"Notes", "Wiki"}}, "2 server apps wait for memory", "“Notes”, “Wiki”"},
 		"no plan":          {serverapps.Notice{Kind: trouble, Title: "Notes", Code: serverapps.CodeUnreadable}, "“Notes” needs a look", "Send its file again"},
 		"engine":           {serverapps.Notice{Kind: serverapps.NoticeEngine}, "cannot start", "refuses to start anything"},
 		"installed":        {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes"}, "“Notes” is ready", "You find it in Apps"},
+		"no sign-in":       {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes", Refused: true}, "does not take its sign-in", "Restart the app"},
 		"another address":  {serverapps.Notice{Kind: serverapps.NoticeMoved, Apps: []string{"Notes"}}, "address of your server apps changed", "“Notes”"},
 	} {
 		if title, body := serverAppNotice(x.n); !strings.Contains(title, x.title) || !strings.Contains(body, x.body) {
 			t.Errorf("%s: %q %q", name, title, body)
 		}
 	}
+}
+
+func TestTheInboxAndThePanelSayTheSame(t *testing.T) {
+	t.Parallel()
+	panel, err := os.ReadFile("../../web/vendor/translations/locales/en.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := func(key, says string) {
+		t.Helper()
+		b, err := json.Marshal(says)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !regexp.MustCompile(`"serverapps\.` + regexp.QuoteMeta(key) + `":\s*` + regexp.QuoteMeta(string(b))).Match(panel) {
+			t.Errorf("the panel has other words for %s than %q", key, says)
+		}
+	}
+	for code, says := range serverAppTroubles {
+		same("why."+regexp.MustCompile(`-.`).ReplaceAllStringFunc(code, func(s string) string { return strings.ToUpper(s[1:]) }), says)
+	}
+	same("card.refusedText", serverAppRefused)
 }
 
 // TestAServerAppFromItsFileToAVisitor goes the whole way through the server's own ports. Only the engine, the registry

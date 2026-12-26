@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -43,7 +44,7 @@ const (
 	starvedFor = time.Minute
 )
 
-// Options is what a Manager stands on. Shown, Zone, Room, Address, Opens, Secure, Shelf, Hide and Tell may be left out, and Copier, Tags, Carry
+// Options is what a Manager stands on. Shown, Zone, Room, Memory, Address, Opens, Secure, Dial, Shelf, Hide and Tell may be left out, and Copier, Tags, Carry
 // and LineSpeed too: what needs them is ErrNotBuilt then.
 type Options struct {
 	Store    *store.Store
@@ -57,6 +58,8 @@ type Options struct {
 	Zone    func(ctx context.Context) string
 	// Room is the memory all apps of a machine may take together, and the free disk.
 	Room func(ctx context.Context, machine string) ServerAppRoom
+	// Memory is all the memory of the machine of the server, 0 when it is not known.
+	Memory func(ctx context.Context) int64
 	// Machines are all an app can be on, that of the server too. None is a Popcan of one machine.
 	Machines func(ctx context.Context) ([]machines.AppMachine, error)
 	Address  func(ctx context.Context, app string) string
@@ -65,6 +68,8 @@ type Options struct {
 	Opens func(ctx context.Context, app string, web spec.Web) string
 	// Secure says whether an app installed now opens over https or at localhost.
 	Secure func(ctx context.Context) bool
+	// Dial opens a connection to a port of an app, wherever it runs. Without it no sign-in is tried.
+	Dial func(ctx context.Context, app, service string, port int) (net.Conn, error)
 	// Shelf are the apps Popcan checked.
 	Shelf *shelf.Shelf
 	// Hide takes other known secrets out of a line of a log.
@@ -98,6 +103,8 @@ type Notice struct {
 	// Code goes with trouble and job.
 	Code string
 	Job  JobKind
+	// Refused goes with ready: the app does not take the sign-in Popcan made for it.
+	Refused bool
 	// Apps are the titles of all apps that share the trouble, when one notice tells of several.
 	Apps []string
 	// Log goes with an app that ended: its last lines, hidden like every log. nil is not known, empty wrote nothing.
@@ -181,6 +188,9 @@ func New(o Options) *Manager {
 	}
 	if o.Room == nil {
 		o.Room = func(context.Context, string) ServerAppRoom { return ServerAppRoom{} }
+	}
+	if o.Memory == nil {
+		o.Memory = func(context.Context) int64 { return 0 }
 	}
 	if o.Machines == nil {
 		o.Machines = func(context.Context) ([]machines.AppMachine, error) { return nil, nil }

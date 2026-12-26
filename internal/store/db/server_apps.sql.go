@@ -26,6 +26,23 @@ func (q *Queries) ServerAppAddressSet(ctx context.Context, arg ServerAppAddressS
 	return result.RowsAffected()
 }
 
+const serverAppCardRefusedSet = `-- name: ServerAppCardRefusedSet :execrows
+UPDATE server_apps SET card_refused_at = ? WHERE id = ?
+`
+
+type ServerAppCardRefusedSetParams struct {
+	CardRefusedAt int64
+	ID            string
+}
+
+func (q *Queries) ServerAppCardRefusedSet(ctx context.Context, arg ServerAppCardRefusedSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppCardRefusedSet, arg.CardRefusedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const serverAppCardSeen = `-- name: ServerAppCardSeen :execrows
 UPDATE server_apps SET card_seen_at = ?1 WHERE id = ?2 AND card_seen_at = 0
 `
@@ -82,7 +99,7 @@ func (q *Queries) ServerAppDelete(ctx context.Context, id string) (int64, error)
 }
 
 const serverAppGet = `-- name: ServerAppGet :one
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address FROM server_apps WHERE id = ?
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at FROM server_apps WHERE id = ?
 `
 
 func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error) {
@@ -104,6 +121,7 @@ func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error
 		&i.CardSeenAt,
 		&i.InnerHost,
 		&i.Address,
+		&i.CardRefusedAt,
 	)
 	return i, err
 }
@@ -126,7 +144,7 @@ func (q *Queries) ServerAppInnerHostSet(ctx context.Context, arg ServerAppInnerH
 }
 
 const serverAppList = `-- name: ServerAppList :many
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address FROM server_apps ORDER BY title COLLATE NOCASE, id
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at FROM server_apps ORDER BY title COLLATE NOCASE, id
 `
 
 func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
@@ -154,6 +172,7 @@ func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
 			&i.CardSeenAt,
 			&i.InnerHost,
 			&i.Address,
+			&i.CardRefusedAt,
 		); err != nil {
 			return nil, err
 		}
