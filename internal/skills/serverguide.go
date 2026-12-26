@@ -47,7 +47,7 @@ Send the text of the file in compose, or change server/<app>/compose.yaml with w
 
 ## What needs the owner's yes
 
-A shared folder, a page open to the internet, the app's own sign-in in place of Popcan's, a path without sign-in, another source of an image, more memory, processes or time of the processor, and a password only they have. For an app that has a password or a shared folder also another command, variable, config, check, folder or service, and an app that was given a password and does not run yet. needsOwner says so before you apply. You cannot remove an app, delete its data or see its passwords.
+A shared folder, a page open to the internet, the app's own sign-in in place of Popcan's, a path without sign-in, another source of an image, more memory, processes or time of the processor, and a password only they have. For an app that has a password, a shared folder or a folder of its own also another command, variable, config, check, folder or service, and an app that was given a password and does not run yet. needsOwner says so before you apply. You cannot remove an app, delete its data or see its passwords.
 
 ## The answers
 

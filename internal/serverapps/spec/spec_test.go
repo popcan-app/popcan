@@ -60,7 +60,7 @@ func TestDiffWeighsWhatChanged(t *testing.T) {
 		"service": {func(p *spec.Plan) {
 			p.Services = append(p.Services, spec.Service{Name: "db", Image: spec.Image{Source: "docker.io/library/postgres"}, Limits: spec.Limits{Memory: 1}})
 		}, []string{"service-added more", "memory more"}},
-		"service gone": {func(p *spec.Plan) { p.Services = nil; p.Web = nil }, []string{"service-removed less", "own-folder same", "shared-folder less", "page same", "open-path less"}},
+		"service gone": {func(p *spec.Plan) { p.Services = nil; p.Web = nil }, []string{"service-removed more", "own-folder more", "shared-folder more", "page same", "open-path less"}},
 	} {
 		old, now := demo(), demo()
 		c.change(&now)
@@ -82,7 +82,7 @@ func TestDiffWeighsWhatChanged(t *testing.T) {
 	}
 }
 
-// A yes to a password or a shared folder was for what the app ran then.
+// What an app holds was given to what it ran then.
 func TestAChangeOfWhatRunsBesideATrustedThing(t *testing.T) {
 	t.Parallel()
 	shell := spec.Service{Name: "peek", Image: spec.Image{Source: "docker.io/example/web"}, Command: []spec.Text{spec.Plain("env")}}
@@ -106,11 +106,16 @@ func TestAChangeOfWhatRunsBesideATrustedThing(t *testing.T) {
 		"config":        func(p *spec.Plan) { p.Configs = []spec.Config{{Name: "run", Content: spec.Plain("env")}} },
 		"other service": func(p *spec.Plan) { p.Services = append(p.Services, shell) },
 	} {
-		for _, trusted := range []string{"password", "shared folder", ""} {
+		for _, trusted := range []string{"password", "shared folder", "own folder", ""} {
 			old, now := demo(), demo()
 			for _, p := range []*spec.Plan{&old, &now} {
-				if trusted != "shared folder" {
+				switch trusted {
+				case "own folder":
 					p.Services[0].Mounts = p.Services[0].Mounts[:1]
+				case "shared folder":
+					p.Services[0].Mounts = p.Services[0].Mounts[1:]
+				default:
+					p.Services[0].Mounts = []spec.Mount{{Kind: spec.FromMemory, Target: "/tmp"}}
 				}
 				if trusted == "password" {
 					p.Secrets = []spec.Secret{{Name: "KEY", Ref: "stash:demo/KEY", Make: "password"}}
@@ -120,6 +125,22 @@ func TestAChangeOfWhatRunsBesideATrustedThing(t *testing.T) {
 			if got := spec.NeedsOwner(spec.Diff(old, now)); got != (trusted != "") {
 				t.Errorf("%s beside %q: asks the owner %v", name, trusted, got)
 			}
+		}
+	}
+}
+
+func TestAnAppDoesNotLoseItsLastTrustedThingUnseen(t *testing.T) {
+	t.Parallel()
+	bare := spec.Service{Name: "front", Image: spec.Image{Source: "docker.io/example/web"}}
+	for name, trust := range map[string]func(*spec.Plan){
+		"password":      func(p *spec.Plan) { p.Secrets = []spec.Secret{{Name: "KEY", Ref: "stash:demo/KEY", Make: "password"}} },
+		"shared folder": func(p *spec.Plan) { p.Services[1].Mounts = demo().Services[0].Mounts[1:] },
+		"own folder":    func(p *spec.Plan) { p.Services[1].Mounts = demo().Services[0].Mounts[:1] },
+	} {
+		old := spec.Plan{App: "demo", Services: []spec.Service{bare, {Name: "db", Image: bare.Image}}}
+		trust(&old)
+		if now := (spec.Plan{App: "demo", Services: old.Services[:1]}); !spec.NeedsOwner(spec.Diff(old, now)) {
+			t.Errorf("%s: gone without the owner", name)
 		}
 	}
 }

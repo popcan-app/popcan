@@ -60,10 +60,10 @@ func NeedsOwner(changes []Change) bool {
 	return slices.ContainsFunc(changes, func(c Change) bool { return c.Weight == More })
 }
 
-// entrusted says whether the owner trusted the app with a password or a shared folder. That was for what it runs now.
+// entrusted says whether an app has a password, a shared folder or data of its own. It got them for what it runs now.
 func entrusted(p Plan) bool {
 	return len(p.Secrets) > 0 || slices.ContainsFunc(p.Services, func(s Service) bool {
-		return slices.ContainsFunc(s.Mounts, func(m Mount) bool { return m.Kind == FromShared })
+		return slices.ContainsFunc(s.Mounts, func(m Mount) bool { return m.Kind == FromShared || m.Kind == FromOwn })
 	})
 }
 
@@ -119,7 +119,20 @@ func Diff(old, new Plan) []Change {
 	if old.Title != new.Title || old.Icon != new.Icon {
 		add(Change{What: Appearance, Weight: Same, Old: old.Title, New: new.Title})
 	}
+	if entrusted(old) && !entrusted(new) {
+		letGo(out)
+	}
 	return out
+}
+
+// letGo keeps an app from losing its last trusted thing without the owner: the next change could then run anything
+// beside the data that is still there.
+func letGo(changes []Change) {
+	for i, c := range changes {
+		if slices.Contains([]What{ServiceRemoved, SecretChanged, SharedAccess, AllAccess, OwnFolder}, c.What) {
+			changes[i].Weight = More
+		}
+	}
 }
 
 func service(o, n Service, steers Weight, add func(Change)) {
