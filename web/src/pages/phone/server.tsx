@@ -216,7 +216,7 @@ export function ServerPage() {
           ) : (
             <Skeleton className="h-40 w-full rounded-xl" />
           )
-        ) : data.made && phoneMoves(job) ? (
+        ) : phoneMoves(job) ? (
           <MoveWork job={job} nameOf={nameOf} reload={reload} />
         ) : data.made ? (
           <>
@@ -237,7 +237,9 @@ export function ServerPage() {
           </>
         ) : (
           <>
-            {back && <PhoneWayBack back={back} name={nameOf(back.machine)} now={now} reload={reload} />}
+            {back && (
+              <PhoneWayBack back={{ ...back, loses: true }} name={nameOf(back.machine)} now={now} reload={reload} />
+            )}
             <Choose key={data.machine} place={data} reload={place.reload} />
           </>
         )}

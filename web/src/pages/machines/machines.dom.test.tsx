@@ -287,7 +287,7 @@ test("a server with something on it cannot be removed, an empty one is asked abo
   )
   await says(t("machines.remove.busy.title", { name: "Attic" }))
   expect(control(t("common.action.remove"))).toBeUndefined()
-  expect(document.querySelector('a[href="/apps/server/app/a1/move"]')?.textContent).toContain("Immich")
+  expect(document.querySelector('a[href="/apps/server/app/a1"]')?.textContent).toContain("Immich")
   page.close()
 
   let state: "works" | "leaving" | undefined = "works"

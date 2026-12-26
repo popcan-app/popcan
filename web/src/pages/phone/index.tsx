@@ -208,7 +208,7 @@ function Screens({ display: asked, ...props }: MainProps) {
 export function Main({ display, ...props }: MainProps) {
   const { state, away } = props.device
   const move = usePhoneMove(machinesOn(useSettings())).data?.job
-  const heldOff = phoneMoves(move) && isOff(move.step)
+  const heldOff = phoneMoves(move) && (move.kind === "reclaim" || isOff(move.step))
   const server = useShellStatus().data
   return (
     <MainColumn>

@@ -102,5 +102,6 @@ function Choose({
 
 export function MoveApp({ detail, reload }: { detail: ServerAppDetail; reload: () => void }) {
   const q = useQuery(`server-app-targets:${detail.id}`, () => serverAppsTargets({ app: detail.id }))
+  if (detail.state === "removed" || detail.plan === "") return <Quiet>{t("serverapps.error.state")}</Quiet>
   return <Read q={q}>{(targets) => <Choose detail={detail} targets={targets} reload={reload} />}</Read>
 }

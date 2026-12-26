@@ -314,11 +314,11 @@ test("a move to another processor says what happens to each app, and takes a fil
     {
       ...here,
       "/device/move": { targets: across },
-      "/device/move/apps": () => [
+      "/device/move/m_attic/apps": () => [
         { package: "com.maple.notes", abis: [], fate: "runs" },
         { package: "com.birch.bank", abis: ["arm64-v8a"], fate },
       ],
-      "POST /device/move/apps": () => {
+      "PUT /device/move/m_attic/apps/com.birch.bank": () => {
         fate = "file"
         return {}
       },
@@ -332,8 +332,30 @@ test("a move to another processor says what happens to each app, and takes a fil
   Object.defineProperty(input, "files", { value: [new File(["x"], "bank.apk")] })
   input.dispatchEvent(new Event("change", { bubbles: true }))
   await says(t("machines.phone.move.apps.file", { count: 1 }))
-  expect(sent.map((s) => s.path)).toEqual(["/device/move/apps"])
+  expect(sent.map((s) => s.path)).toEqual(["/device/move/m_attic/apps/com.birch.bank"])
   expect(document.body.textContent).not.toContain(t("machines.phone.move.apps.off.text"))
+})
+
+test("a phone that goes back from a lost server waits until that one is off, not the one it goes to", async () => {
+  const job = move({ kind: "reclaim", step: "check", code: "off", from: "m_attic", to: "m_living" })
+  const sent = phone(
+    {
+      ...here,
+      "/device/place": place(false),
+      "/device/move": { targets, job },
+      "POST /device/move/off": job,
+      "POST /device/move/stop": job,
+    },
+    {},
+  )
+  app = await openPage("/phone/server", Phone)
+  await says(t("machines.phone.move.stuck.title", { name: "Attic" }))
+  expect(document.body.textContent).not.toContain(t("machines.phone.move.stuck.title", { name: "Living room" }))
+  expect(document.body.textContent).not.toContain(t("machines.phone.place.choose"))
+  await click(named(t("machines.phone.move.stuck.do", { name: "Attic" }))!)
+  await click(named(t("common.action.cancel"))!)
+  await until(() => sent.length === 2, "the word and the stop")
+  expect(sent.map((s) => s.path)).toEqual(["/device/move/off", "/device/move/stop"])
 })
 
 test("a phone that may still run on a silent server starts here only by the owner's word", async () => {
@@ -348,7 +370,7 @@ test("a phone that may still run on a silent server starts here only by the owne
 
 test("a phone Popcan does not know on another server is deleted only after a question", async () => {
   const others = [{ machine: "m_attic", known: false, same: false, state: "stopped" }]
-  const sent = phone({ ...here, "/device/move": { targets, others }, "DELETE /device/move/others/m_attic": {} }, {})
+  const sent = phone({ ...here, "/device/move": { targets, others }, "DELETE /device/move/m_attic/phone": {} }, {})
   app = await openPage("/phone/server", Phone)
   await says(t("machines.phone.other.unknown"))
   await click(named(t("machines.phone.other.ask", { name: "Attic" }))!)

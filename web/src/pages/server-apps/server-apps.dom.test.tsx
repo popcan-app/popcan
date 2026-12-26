@@ -674,6 +674,7 @@ test("no copy can be asked for while there is no room, and one is brought back w
   await click(await button("Bring back"))
   await says("goes back to how it was")
   expect(document.body.textContent).not.toContain("Copy what is there now first")
+  await says("so you cannot undo this")
   await click(await inDialog("Bring back"))
   await until(() => sent.length === 1, "the copy")
   expect(sent[0]?.body).toEqual({ copy: "c1" })

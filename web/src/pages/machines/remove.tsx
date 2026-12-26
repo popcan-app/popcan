@@ -81,15 +81,15 @@ export function RemoveServer({ item = "" }: BodyProps) {
               <OpenRow
                 key="phone"
                 label={t("machines.one.runs.phone")}
-                hint={t("machines.remove.busy.phone")}
+                hint={t("machines.remove.busy.how")}
                 href={phonePath("server")}
               />
             ) : (
               <OpenRow
                 key={u.id}
                 label={<bdi>{usedName(u)}</bdi>}
-                hint={t("machines.remove.busy.move")}
-                href={serverAppPath(u.id, "move")}
+                hint={t("machines.remove.busy.how")}
+                href={serverAppPath(u.id)}
               />
             ),
           )}

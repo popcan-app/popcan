@@ -3,9 +3,10 @@ import { backupPlace, backupsServer, type BackupState } from "../../testing/back
 import { button, byText, click, mount, until, type Mounted } from "../../testing/dom"
 import { main, server } from "../../testing/machines"
 import { serverApp } from "../../testing/server-apps"
-import { serve } from "../../testing/server"
+import { Refusal, serve } from "../../testing/server"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
+const { t } = await import("../../i18n")
 const { StatusProvider } = await import("../../shell/status")
 const { MovePage, SuggestedPlaces } = await import("./moving")
 
@@ -107,4 +108,26 @@ test("apps that stay on this server are named before the file is made, with the 
   await until(() => document.querySelector('a[href="/apps/server/app/notes/move"]'), "the way to move it")
   expect(document.body.textContent).not.toContain("Wiki")
   expect(document.body.textContent).not.toContain("Films")
+})
+
+test("apps that could not be read are not passed over in silence", async () => {
+  let works = false
+  open(
+    { move: { state: "none", things: [], offered: ["popcan"] } },
+    {
+      "GET /settings": () => [on("serverapps.enabled")],
+      "GET /server-apps": () => {
+        return works ? [serverApp()] : new Refusal(503)
+      },
+    },
+  )
+  app = mount(
+    <StatusProvider>
+      <MovePage />
+    </StatusProvider>,
+  )
+  const again = await until(() => byText("button", t("ui.loadError.retryLabel")), "the way to ask again")
+  works = true
+  await click(again)
+  await until(() => document.body.textContent?.includes("1 app on this server does not come along"), "the apps")
 })

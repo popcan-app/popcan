@@ -80,7 +80,7 @@ function Update({
         variant="neutral"
         className="justify-self-start"
         loading={busy}
-        disabled={works(detail.job) || (detail.state !== "running" && detail.state !== "failing")}
+        disabled={works(detail.job) || detail.state === "removed"}
         onClick={update}
       >
         {t("serverapps.version.do")}

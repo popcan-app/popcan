@@ -44,8 +44,11 @@ export const phonePhases = (to: string): Phase[] => [
 
 export const phoneMoves = (job: MachinePhoneMove | undefined): job is MachinePhoneMove => job?.status === "running"
 
-export const canStopPhone = (job: MachinePhoneMove): boolean =>
-  job.kind === "move" && !job.stopping && !hasMoved(job.step)
+export const canStopPhone = (job: MachinePhoneMove): boolean => !job.stopping && !hasMoved(job.step)
+
+/** On the way back it is first the server the phone was on that has to be off, and only later the one it goes to. */
+export const leftSilent = (job: Pick<MachinePhoneMove, "kind" | "step">): boolean =>
+  job.kind === "reclaim" && job.step === "check"
 
 const WHY = {
   apps: "machines.phone.move.why.apps",

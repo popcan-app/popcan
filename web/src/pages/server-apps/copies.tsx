@@ -63,7 +63,7 @@ function PlanDialog({
   const save = () => {
     setBusy(true)
     void tried(async () => {
-      await serverAppsCopyPlan({ app: detail.id }, { preset, places: [...(to ?? plan.places)] })
+      await serverAppsCopyPlan({ app: detail.id }, { preset, places: [...(to?.length ? to : plan.places)] })
       onSaved()
       onClose()
     }).then(() => setBusy(false))
@@ -78,7 +78,7 @@ function PlanDialog({
           onDo={save}
           label={t("common.action.save")}
           busy={busy}
-          disabled={to?.length === 0}
+          disabled={preset !== "off" && to?.length === 0}
         />
       }
     >
@@ -140,6 +140,7 @@ function RestoreDialog({
       }
     >
       {isOther(copy, detail) && <p className="text-sm">{t("serverapps.copies.restoreOther")}</p>}
+      {!canKeep && <p className="text-sm">{t("serverapps.copies.keepNot")}</p>}
       {canKeep && (
         <Field layout="choice" label={t("serverapps.copies.keep")} description={t("serverapps.copies.keepHint")}>
           <Checkbox checked={keep} onCheckedChange={(on) => setKeep(on === true)} />
@@ -290,7 +291,15 @@ function Copies({
         open={asked?.kind === "delete"}
         onClose={close}
         title={t("serverapps.copies.deleteTitle")}
-        description={t("serverapps.copies.deleteText")}
+        description={[
+          t("serverapps.copies.deleteText"),
+          detail.back?.kind === "update" &&
+            asked?.kind === "delete" &&
+            asked.copy.trigger === "before-update" &&
+            t("serverapps.copies.deleteBack"),
+        ]
+          .filter(Boolean)
+          .join(" ")}
         confirm={t("common.action.delete")}
         tone="danger"
         onConfirm={() => {

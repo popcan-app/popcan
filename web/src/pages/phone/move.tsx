@@ -24,6 +24,7 @@ import { hard, machinesOn, problemText } from "../machines/model"
 import {
   canStopPhone,
   isOff,
+  leftSilent,
   lasting,
   phoneMoves,
   phonePhases,
@@ -81,8 +82,8 @@ const workTitle = (job: MachinePhoneMove, name: string): string =>
 const workText = (job: MachinePhoneMove): string =>
   t(isOff(job.step) || job.kind === "reclaim" ? "machines.phone.move.off" : "machines.phone.move.on")
 
-/** The other side fell silent while the phone was tried there: only the owner can say that it is off. */
-function Stuck({ name, reload }: { name: string; reload: () => void }) {
+/** A server that may still run the phone fell silent: only the owner can say that it is off. */
+function Stuck({ name, lost, reload }: { name: string; lost: boolean; reload: () => void }) {
   const [busy, setBusy] = useState(false)
   const off = () => {
     setBusy(true)
@@ -99,7 +100,8 @@ function Stuck({ name, reload }: { name: string; reload: () => void }) {
         </Act>
       }
     >
-      {t("machines.phone.move.stuck.text")} {t("machines.phone.move.stuck.wait", { name })}
+      {t(lost ? "machines.phone.back.askLostText" : "machines.phone.move.stuck.text")}{" "}
+      {t("machines.phone.move.stuck.wait", { name })}
     </Callout>
   )
 }
@@ -116,10 +118,12 @@ export function MoveWork({
 }) {
   const [asked, setAsked] = useState(false)
   const to = nameOf(job.to)
+  const lost = leftSilent(job)
+  const stop = () => void attempt(() => saidMove(() => phoneMoveStop()).finally(reload))
   return (
     <>
       <Headline status="busy" title={workTitle(job, to)} text={workText(job)} />
-      {job.code === "off" && <Stuck name={to} reload={reload} />}
+      {job.code === "off" && <Stuck name={lost ? nameOf(job.from) : to} lost={lost} reload={reload} />}
       <Phases phases={phonePhases(to)} work={job}>
         {job.code !== "" && job.code !== "off" && (
           <p className="max-w-[62ch] text-sm">
@@ -130,7 +134,11 @@ export function MoveWork({
           <span role={job.stopping ? "status" : undefined}>
             {t(job.stopping ? "machines.phone.move.stopping" : "machines.phone.move.leave")}
           </span>
-          {canStopPhone(job) && <Act onClick={() => setAsked(true)}>{t("machines.phone.move.stop.do")}</Act>}
+          {canStopPhone(job) && (
+            <Act onClick={job.kind === "move" ? () => setAsked(true) : stop}>
+              {t(job.kind === "move" ? "machines.phone.move.stop.do" : "common.action.cancel")}
+            </Act>
+          )}
         </div>
       </Phases>
       <Ask
@@ -140,7 +148,7 @@ export function MoveWork({
         description={t("machines.phone.move.stop.text", { name: nameOf(job.from) })}
         confirm={t("machines.phone.move.stop.do")}
         tone="primary"
-        onConfirm={() => void attempt(() => saidMove(() => phoneMoveStop()).finally(reload))}
+        onConfirm={stop}
       />
     </>
   )
@@ -241,7 +249,7 @@ function Choose({ targets, reload }: { targets: readonly MachinePhoneTarget[]; r
   const [picked, setPicked] = useState<string>()
   const [busy, setBusy] = useState(false)
   const value = picked ?? others.find((x) => !hard(x.problems))?.machine ?? ""
-  const target = others.find((x) => x.machine === value)
+  const target = others.find((x) => x.machine === value && !hard(x.problems))
   const from = targets.find((x) => x.here)?.name ?? t("machines.unnamed")
   const move = () => {
     setBusy(true)
