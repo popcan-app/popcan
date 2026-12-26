@@ -66,7 +66,13 @@ images() { podman images --format '{{.Repository}} {{.Tag}} {{.ID}}' | awk '$1 ~
 } | sort -u | while read -r image; do
 	[ -z "$image" ] || podman image rm "$image" >/dev/null 2>&1 || true
 done
-images | awk '{ print $3 }' | sort -u | while read -r image; do
+# An update takes the name of the image before it away; the label of our builds stays.
+{
+	images | awk '{ print $3 }'
+	for repository in popcan device; do
+		podman images --filter dangling=true --filter "label=org.opencontainers.image.source=https://github.com/popcan-app/$repository" --format '{{.ID}}'
+	done
+} | sort -u | while read -r image; do
 	podman image rm "$image" >/dev/null 2>&1 || true
 done
 
