@@ -102,6 +102,6 @@ rm -f "$conf" "$conf.address" "$conf.addresses" "$conf.image" "$root/etc/init.d/
 	"$root/usr/local/sbin/docker" "$root/usr/local/sbin/popcan-memory" "$root/usr/local/sbin/popcan-podman-sock" \
 	"$root/usr/local/sbin/popcan-join" "$root/usr/local/sbin/popcan-wishes" "$root/usr/local/sbin/popcan-addresses" "$root/usr/local/sbin/popcan-apps" \
 	"$root/etc/init.d/popcan-apps" "$root/etc/init.d/popcan-apps-fence" "$root/etc/init.d/popcan-apps-ground" "$root/etc/popcan/apps.conf" \
-	"$root/usr/local/sbin/popcan-server" "$root/usr/local/sbin/popcan-uninstall"
+	"$root/usr/local/sbin/popcan-server" "$root/usr/local/sbin/popcan-off" "$root/usr/local/sbin/popcan-uninstall"
 rmdir "$root/etc/popcan" 2>/dev/null || true
 say "removed Popcan with all its data; the packages, the kernel and its option psi=1 stay"

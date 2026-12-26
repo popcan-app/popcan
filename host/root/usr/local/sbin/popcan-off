@@ -1,0 +1,34 @@
+#!/bin/sh
+# Turns the Popcan of this machine off for good, also after a restart: the server, the phone and all they started. The
+# data stays, and popcan-server turns it on again.
+set -eu
+conf="${1:-/etc/conf.d/popcan}"
+root="${2:-}"
+say() { printf 'popcan: %s\n' "$*"; }
+die() { say "$*" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || die "run as root"
+[ -f "$conf" ] || die "there is no Popcan on this machine: no $conf"
+ROLE=
+# shellcheck disable=SC1090
+. "$conf"
+[ "$ROLE" != helper ] || die "this machine helps a Popcan elsewhere; remove it in the panel there"
+
+rm -f "$root/etc/local.d/popcan-first.start"
+failed=
+for name in popcan-new popcan popcan-before; do
+	podman container exists "$name" || continue
+	# Podman starts at boot whatever has another policy, also what somebody stopped.
+	podman update --restart no "$name" >/dev/null || failed=1
+	podman stop -t 30 "$name" >/dev/null 2>&1 || true
+done
+for label in app.popcan.tunnel.role=helper app.popcan.tunnel app.popcan.voice app.popcan.role=sidecar app.popcan.device \
+	app.popcan.agent app.popcan.runner app.popcan.backup.role=helper app.popcan.backup; do
+	podman ps --filter "label=$label" --format '{{.ID}}' | xargs -r podman stop -t 30 >/dev/null || failed=1
+done
+# Without this wish the engine for server apps stays off until the server asks for it again.
+[ -L "$DATA/host" ] || rm -f "$DATA/host/apps"
+rc-service -q popcan-apps stop >/dev/null 2>&1 || true
+[ -z "$failed" ] || die "not everything is off; turn the whole machine off instead"
+say "the server and its phone are off and stay off; $DATA and the phone's data stay"
+say "popcan-server turns them on again"

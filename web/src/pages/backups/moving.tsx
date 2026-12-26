@@ -26,7 +26,7 @@ import { KeyDialogs, showKey, type KeyAsk } from "./key"
 import { placeName, TROUBLE } from "./words"
 
 export const MOVE_PATH = "/backups/move"
-const OFF_COMMAND = "podman stop popcan"
+const OFF_COMMAND = "popcan-off"
 const NEWEST = "newest"
 const FAST = 2_000
 

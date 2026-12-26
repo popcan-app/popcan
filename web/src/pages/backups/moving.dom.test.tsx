@@ -45,7 +45,7 @@ test("the file is made, loaded once by itself, and the next steps are said", asy
   await until(() => byText("h2", "The file is ready"), "The file is ready")
   await until(() => clicked.length > 0, "the download")
   expect(clicked).toEqual(["/api/v1/backups-move/mv_1/file"])
-  expect(document.body.textContent).toContain("podman stop popcan")
+  expect(document.body.textContent).toContain("popcan-off")
   await click(await button("Delete the file here"))
   await until(() => byText("h2", "Take Popcan to another server"), "Take Popcan to another server")
 }, 10_000)

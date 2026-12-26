@@ -51,6 +51,8 @@ set -- --replace --name popcan-new --restart unless-stopped \
 	-v /run/popcan-apps:/run/popcan-apps:ro -v /run/popcan-doors:/run/popcan-doors:ro -v /run/popcan-host:/run/popcan-host:ro
 if [ "$ROLE" != helper ]; then
 	mkdir -p "$DATA-places"
+	# The server is no root and has to enter it, whatever umask this runs with.
+	chmod 0755 "$DATA-places"
 	reach="${ADDRESS:-$address}"
 	[ "$reach" != 0.0.0.0 ] || reach="$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 	reach="${reach:-127.0.0.1}"

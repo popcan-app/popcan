@@ -81,6 +81,8 @@ The server mounts the directory, because a mounted socket file would stay the ol
 
 ## Uninstall
 
+`popcan-off` stops the server, the phone and every container they started, and takes the server's restart policy away, so that Podman does not start it at the next boot. It removes nothing, `popcan-server` turns all of it on again, and a helper refuses it.
+
 `popcan-uninstall` removes the server and every container it started. The data, the phone's volumes, the agents' sign-in and the settings stay, and `popcan-server` brings all of it back. `popcan-uninstall --purge` removes those too, with Popcan's images, networks and files of this folder; it leaves the packages, the kernel with `psi=1`, `/etc/conf.d/podman` and `/etc/conf.d/syslog`, images the owner gave a name of his own, and a data directory without a `popcan.db`. A tunnel at Cloudflare stays there.
 
 ## Reaching the panel

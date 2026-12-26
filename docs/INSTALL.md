@@ -55,14 +55,14 @@ Popcan asks popcan.app for news, and for achievements while the server has a pop
 
 You need the backup key of the old server (Backups → Backup key) and its backups, in one of two ways:
 
-- **A file.** On the old server open Backups → Move to another server and download it. The newest backup goes into it, or any other you choose. It ends in `.popcan` and nobody can open it without the key.
+- **A file.** On the old server open Backups → Move to another server and download it. Popcan and the phone are backed up anew for it, so nothing you changed a moment ago is missing. You can also choose an earlier backup of Popcan. It ends in `.popcan` and nobody can open it without the key.
 - **A place.** When the old server backs up to a NAS, a disk or S3, the new one reads them there.
 
-Then install Popcan here, open its setup link, choose "I have a backup" and follow the page. It changes nothing before you have seen what is in the backup. In the end it asks you to turn the old server off for good (`podman stop popcan` there) and restarts. Sign in with the password of the old server.
+Then install Popcan here, open its setup link, choose "I have a backup" and follow the page. It changes nothing before you have seen what is in the backup. In the end it asks you to turn the old server off for good (`popcan-off` there, as root) and restarts. That stops the phone too, and both stay off after a restart of the machine; `podman stop popcan` does neither. Sign in with the password of the old server.
 
 - **A large file** takes hours over the internet. The upload goes on after a broken line, also when you come back later and choose the same file. The setup link works for 24 hours; when it ends before the upload does, print a new one with `podman exec popcan popcan setup-link` and go on there. You can also copy the file by hand, and the page then lists it: `cp server.popcan /var/lib/popcan/backups/ && chown 65532:65532 /var/lib/popcan/backups/server.popcan`. Delete it there afterwards.
 - **It works only before there is an owner.** On a server that has one, restore a backup of its own.
-- **The phone comes along** when you leave it chosen, in the file as in a place. It is off on the old server while its newest backup is made. Here it comes back by itself after the restart, once its Android is downloaded, and stays off until you turn it on. It needs about twice its size in free room for a moment. A phone from a server with another kind of processor (ARM or Intel) stays behind and starts new here. The recordings of calls stay behind too.
+- **The phone comes along** when you leave it chosen, in the file as in a place. It is off on the old server while its newest backup is made, and on again after that, so do not use it there any more. From a place comes the newest backup that lies there, never the one a restore made of the phone before. Here it comes back by itself after the restart, once its Android is downloaded, and stays off until you turn it on. It needs about twice its size in free room for a moment. A phone from a server with another kind of processor (ARM or Intel) stays behind and starts new here. The recordings of calls stay behind too.
 - **Afterwards:** point your [address](ACCESS.md) to this server; until you have opened it there, the address you brought the backup in at works too; passkeys work again as soon as it has the old one. Test a call and an SMS. Backups → Places asks whether to go on in the places of the old server; until you say so nothing is written there.
 
 **Without Popcan**, the file is a plain tar and [restic](https://restic.net) opens it. The key goes into a text file:
@@ -72,6 +72,8 @@ tar -xf server.popcan
 restic -r areas/popcan --password-file key.txt snapshots
 restic -r areas/popcan --password-file key.txt restore latest --target out
 ```
+
+When restic says `failed to load snapshot`, the file of one backup is broken. The others are fine: `restic list snapshots` names them all, and `restic restore <id>` brings any other one back.
 
 ## What the phone's apps reach
 
@@ -176,6 +178,7 @@ Keep the port on your home network or behind a VPN such as WireGuard. Do not for
 If the machine did nothing else, delete it. Otherwise, as root:
 
 ```sh
+popcan-off                 # stops the server, the phone and all they started, also after a restart; popcan-server turns them on again
 popcan-uninstall           # the server and every container it started; popcan-server brings them back
 popcan-uninstall --purge   # also the phone's data, external agents with their sign-in, the local speech models, the data directory, the images and Popcan's files
 ```

@@ -289,7 +289,7 @@ func server(t *testing.T, conf string, env ...string) (calls, out string, err er
 	settings := read(t, "popcan.conf") + "DATA=" + filepath.Join(dir, "data") + "\n" + conf
 	write(t, filepath.Join(dir, "conf"), settings, 0o644)
 	log := filepath.Join(dir, "calls")
-	cmd := exec.Command("sh", "root/usr/local/sbin/popcan-server", filepath.Join(dir, "conf"))
+	cmd := exec.Command("sh", "-c", `umask 077; exec sh root/usr/local/sbin/popcan-server "$1"`, "sh", filepath.Join(dir, "conf"))
 	cmd.Env = append(programs(t, map[string]string{
 		"podman": podman,
 		"getent": "echo docker:x:101:",
@@ -349,6 +349,9 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 	}
 	if got := read(t, mounted[1]); got != "192.0.2.7:8080\n" {
 		t.Errorf("address %q", got)
+	}
+	if st, err := os.Stat(strings.TrimSuffix(mounted[1], "conf.address") + "data-places"); err != nil || st.Mode().Perm() != 0o755 {
+		t.Errorf("the server cannot enter the folder of the disks: %v %v", st, err)
 	}
 }
 

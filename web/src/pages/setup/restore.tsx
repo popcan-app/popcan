@@ -32,7 +32,7 @@ import { PLACE_KIND, TROUBLE } from "../backups/words"
 import { Answer, field, Group, input, Note, wide } from "./parts"
 import { upload, type UploadNews } from "./upload"
 
-const OFF_COMMAND = "podman stop popcan"
+const OFF_COMMAND = "popcan-off"
 const RESTART_COMMAND = "podman restart popcan"
 const KINDS = ["sftp", "disk", "s3"] as const
 const MAIN = cn(wide, "min-w-40 max-lg:w-full")

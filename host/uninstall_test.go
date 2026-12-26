@@ -174,11 +174,14 @@ func TestUninstallKnowsEveryKindOfContainer(t *testing.T) {
 			used = append(used, m[1])
 		}
 	}
-	body := read(t, sbin+"popcan-uninstall")
+	body, off := read(t, sbin+"popcan-uninstall"), strings.Fields(read(t, sbin+"popcan-off"))
 	slices.Sort(used)
 	for _, l := range slices.Compact(used) {
 		if l != "labelRole" && (names[l] == "" || !strings.Contains(body, "remove "+names[l]+"\n")) {
 			t.Errorf("uninstall leaves containers with %s %q", l, names[l])
+		}
+		if l != "labelRole" && !slices.Contains(off, names[l]) && !slices.Contains(off, names[l]+";") {
+			t.Errorf("popcan-off leaves containers with %s %q on", l, names[l])
 		}
 	}
 }
