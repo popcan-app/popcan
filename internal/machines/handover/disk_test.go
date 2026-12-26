@@ -11,12 +11,18 @@ import (
 	"testing"
 )
 
-// The account of what was flushed, by inode: the bytes of a file, or the names in a folder.
+// The account of what was flushed, by inode: the bytes of a file, or the names in a folder. A number that one test gave
+// back is soon another's, so each folder of a test has an account of its own.
 var flushed = struct {
 	sync.Mutex
-	files map[uint64][]byte
-	names map[uint64]map[string]uint64
-}{files: map[uint64][]byte{}, names: map[uint64]map[string]uint64{}}
+	files map[node][]byte
+	names map[node]map[string]node
+}{files: map[node][]byte{}, names: map[node]map[string]node{}}
+
+type node struct {
+	folder string
+	inode  uint64
+}
 
 func init() {
 	flush = func(f *os.File) error {
@@ -27,7 +33,11 @@ func init() {
 	}
 }
 
-func inode(i fs.FileInfo) uint64 { return i.Sys().(*syscall.Stat_t).Ino }
+func nodeOf(at string, i fs.FileInfo) node {
+	name, _ := filepath.Rel(os.TempDir(), at)
+	parts := strings.SplitN(name, string(filepath.Separator), 3)
+	return node{filepath.Join(parts[:min(2, len(parts))]...), i.Sys().(*syscall.Stat_t).Ino}
+}
 
 func account(name string) error {
 	i, err := os.Stat(name)
@@ -41,14 +51,15 @@ func account(name string) error {
 		}
 		flushed.Lock()
 		defer flushed.Unlock()
-		flushed.files[inode(i)] = b
+		flushed.files[nodeOf(name, i)] = b
+		delete(flushed.names, nodeOf(name, i))
 		return nil
 	}
 	list, err := os.ReadDir(name)
 	if err != nil {
 		return err
 	}
-	names := map[string]uint64{}
+	names := map[string]node{}
 	for _, e := range list {
 		x, err := e.Info()
 		if os.IsNotExist(err) {
@@ -57,11 +68,11 @@ func account(name string) error {
 		if err != nil {
 			return err
 		}
-		names[e.Name()] = inode(x)
+		names[e.Name()] = nodeOf(name, x)
 	}
 	flushed.Lock()
 	defer flushed.Unlock()
-	flushed.names[inode(i)] = names
+	flushed.names[nodeOf(name, i)] = names
 	return nil
 }
 
@@ -99,7 +110,7 @@ func forget(t testing.TB, data string, how loss, server bool) {
 	if i, err := os.Stat(filepath.Join(data, "machine")); err == nil {
 		live, _ := os.ReadFile(filepath.Join(data, "machine", "role.json"))
 		flushed.Lock()
-		ino, there := flushed.names[inode(i)]["role.json"]
+		ino, there := flushed.names[nodeOf(data, i)]["role.json"]
 		was := flushed.files[ino]
 		flushed.Unlock()
 		if there != (live != nil) || string(was) != string(live) {
@@ -122,7 +133,7 @@ func forget(t testing.TB, data string, how loss, server bool) {
 				return err
 			}
 			flushed.Lock()
-			b := flushed.files[inode(i)]
+			b := flushed.files[nodeOf(at, i)]
 			flushed.Unlock()
 			return os.WriteFile(at, b, 0o600)
 		}))
@@ -131,8 +142,8 @@ func forget(t testing.TB, data string, how loss, server bool) {
 	root, err := os.Stat(data)
 	must(t, err)
 	flushed.Lock()
-	var build func(ino uint64, to string, top bool)
-	build = func(ino uint64, to string, top bool) {
+	var build func(ino node, to string, top bool)
+	build = func(ino node, to string, top bool) {
 		for name, x := range flushed.names[ino] {
 			if top && mine(name) {
 				continue
@@ -145,7 +156,7 @@ func forget(t testing.TB, data string, how loss, server bool) {
 			must(t, os.WriteFile(filepath.Join(to, name), flushed.files[x], 0o600))
 		}
 	}
-	build(inode(root), left, true)
+	build(nodeOf(data, root), left, true)
 	flushed.Unlock()
 	list, err := os.ReadDir(data)
 	must(t, err)
