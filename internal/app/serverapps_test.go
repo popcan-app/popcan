@@ -6,14 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
@@ -256,7 +259,63 @@ func TestTheEngineIsAskedForOnlyWhileServerAppsAreOn(t *testing.T) {
 	d.turn(t, "false")
 	stop = serve()
 	until("off\n")
+	d.turn(t, "true")
+	until("on\n")
+	if err := d.a.Surfaces.Admin.Reset(t.Context(), admin.ResetPhrase); err != nil {
+		t.Fatal(err)
+	}
+	until("off\n")
 	stop()
+}
+
+type heard struct {
+	words string
+	once  sync.Once
+	yes   chan struct{}
+}
+
+func (h *heard) Write(b []byte) (int, error) {
+	if strings.Contains(string(b), h.words) {
+		h.once.Do(func() { close(h.yes) })
+	}
+	return len(b), nil
+}
+
+func TestTurningOffEndsTheAppsAlsoWithoutARuntime(t *testing.T) {
+	t.Parallel()
+	failed := &heard{words: "the engine for server apps cannot be used", yes: make(chan struct{})}
+	a, err := Build(t.Context(), config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", slog.New(slog.NewTextHandler(failed, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if err := os.WriteFile(machineDir(a.Config), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); a.serverSide.engine.run(ctx) }()
+	defer func() { cancel(); <-done }()
+	if err := a.Settings.Set(t.Context(), serverapps.Setting, "true"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-failed.yes:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the test needs a runtime that cannot be made")
+	}
+	if err := a.Settings.Set(t.Context(), serverapps.Setting, "false"); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		b, _ := os.ReadFile(filepath.Join(wishesDir(a.Config), "apps"))
+		if string(b) == "off\n" {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("root is still told %q", b)
+		}
+	}
 }
 
 func TestTheOwnerHearsAboutServerApps(t *testing.T) {

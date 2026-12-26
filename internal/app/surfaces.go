@@ -30,6 +30,7 @@ import (
 	"github.com/popcan-app/popcan/internal/numbers"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/sendlimits"
+	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/vault"
@@ -147,7 +148,13 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		return nil
 	})
 	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
+		apps := a.serverAppsOn(ctx)
 		a.Settings.Forget()
+		if apps {
+			if err := a.Settings.Set(ctx, serverapps.Setting, "false"); err != nil {
+				return err
+			}
+		}
 		a.earlier.forget()
 		if a.tunnel != nil {
 			a.tunnel.Forget()

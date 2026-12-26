@@ -60,12 +60,13 @@ func (e *appsEngine) Dial(ctx context.Context, app, service string, port int) (n
 
 // run asks root for the engine while the part is on. When the server ends the apps go on.
 func (e *appsEngine) run(ctx context.Context) {
-	if _, err := os.Stat(filepath.Join(wishesDir(e.a.Config), "apps")); err == nil && !e.a.serverAppsOn(ctx) {
+	if _, err := os.Stat(filepath.Join(wishesDir(e.a.Config), "apps")); err == nil && !e.a.serverAppsOn(context.WithoutCancel(ctx)) {
 		e.wish(false)
 	}
 	e.a.whileServerApps(ctx, func(ctx context.Context) {
 		e.wish(true)
 		e.serve(ctx)
+		<-ctx.Done()
 		if !e.a.serverAppsOn(context.WithoutCancel(ctx)) {
 			e.wish(false)
 		}
