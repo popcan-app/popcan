@@ -105,6 +105,7 @@ const cards = `case "$*" in
 	$2 == "ether" { link = "link/ether 02:00:00:00:00:01" }
 	$2 == "none" { link = "link/none" }
 	$2 == "tap" { link = "link/ether 02:00:00:00:00:01 promiscuity 0 \\    tun type tap pi off" }
+	$2 == "dummy" { link = "link/ether 02:00:00:00:00:01 promiscuity 0 \\    dummy addrgenmode eui64" }
 	{ print NR ": " $1 "@if9: <UP> mtu 1500 \\    " link " " }' "$ROUTER" ;;
 "-4 route get 192.0.2.1") awk 'NR == 1 { print "192.0.2.1 dev " $1 " src " $3 " uid 0" }' "$ROUTER" ;;
 "-4 route show default") awk '$4 != "" { print "default via " $4 " dev " $1 " metric " NR }' "$ROUTER" ;;
@@ -121,6 +122,7 @@ func TestTheHomeAddressIsNeverThatOfAVPN(t *testing.T) {
 		"the cable is out for a while": {"", "192.0.2.7", []string{vpn + home, vpn, vpn, vpn + home}, []string{"192.0.2.7", "192.0.2.7", "192.0.2.7", "192.0.2.7"}},
 		"the VPN had taken it":         {"", "198.51.100.2", []string{vpn, vpn + home}, []string{"198.51.100.2", "192.0.2.7"}},
 		"a tap card":                   {"", "192.0.2.7", []string{"lan9 tap 198.51.100.2 198.51.100.1\n"}, []string{"192.0.2.7"}},
+		"a card that leads nowhere":    {"", "192.0.2.7", []string{"exit dummy 198.51.100.2 198.51.100.1\n"}, []string{"192.0.2.7"}},
 		"cards known by their names": {
 			"", "192.0.2.7",
 			[]string{"tailscale0 ether 100.64.0.2 100.64.0.1\nwg0 ether 10.9.0.2 10.9.0.1\npodman1 ether 10.88.0.1 10.88.0.2\nbr-0123456789ab ether 172.18.0.1 172.18.0.2\n"},

@@ -17,7 +17,7 @@ over() {
 
 # Neither a VPN, a tunnel nor a network of the engine is the home network, whichever way out the machine prefers now.
 homes() {
-	strange="$(ip -o -d link show 2>/dev/null | awk '/ link\// && !/ link\/ether / || / tun type / { sub(/[:@].*/, "", $2); printf "%s ", $2 }')"
+	strange="$(ip -o -d link show 2>/dev/null | awk '/ link\// && !/ link\/ether / || / (tun type|dummy) / { sub(/[:@].*/, "", $2); printf "%s ", $2 }')"
 	printf '%s\n' "$all" | awk -v strange="$strange" '
 		BEGIN { n = split(strange, s, " "); for (i = 1; i <= n; i++) not[s[i]] = 1 }
 		$2 ~ /:/ || $1 in not || $1 ~ /^(wg|tun|tap|tailscale|zt|ppp|podman|docker|cni|virbr)/ { next }
