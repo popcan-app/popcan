@@ -395,6 +395,45 @@ func TestALineLostOnTrialLetsTheAppStartHereOnlyAfterTheTrial(t *testing.T) {
 	r.settled("")
 }
 
+func TestAnOrderForATrialThatArrivesLateMovesItsEnd(t *testing.T) {
+	t.Parallel()
+	r, far, _ := moving(t)
+	r.server()
+	var began time.Time
+	far.during = func(name string) {
+		if name == "start" {
+			r.advance(9 * time.Minute)
+			began = r.clock()
+		}
+	}
+	r.m.Hook(func(s serverapps.Step, w string) {
+		if s == serverapps.StepTrial && w == "during" {
+			far.Away(true)
+		}
+	})
+	r.box.during = func(name string) {
+		if name == "start" && !began.IsZero() && r.clock().Sub(began) < serverapps.TrialTime {
+			t.Error("both sides ran")
+		}
+	}
+	r.m.Wait(func(ctx context.Context, d time.Duration) error {
+		if row, err := r.st.Q.ServerJobLast(context.Background(), "app:"+app); err == nil && !began.IsZero() {
+			if _, err := r.m.StopJob(context.Background(), row.ID); err != nil {
+				t.Error(err)
+			}
+		}
+		r.advance(d)
+		return ctx.Err()
+	})
+	id := moveTo(attic)(r).ID
+	r.serve()
+	if j := r.ended(id); j.Status != serverapps.JobBack {
+		t.Fatalf("%+v", j)
+	}
+	far.Away(false)
+	r.settled("")
+}
+
 // lose takes the machine of the app away for good.
 func (r *rig) lose() {
 	r.t.Helper()
@@ -502,7 +541,7 @@ func TestAnOldSideWhoseRecordIsHigherAndGoneHoldsNothingUp(t *testing.T) {
 	for _, x := range plan.Secrets {
 		values[x.Ref] = "a value"
 	}
-	if err := errors.Join(r.box.Fake.Prepare(t.Context(), run.Slot{Plan: plan, Placement: n, Secrets: values}), r.box.Fake.Remove(t.Context(), app, n, true)); err != nil {
+	if err := errors.Join(r.box.Prepare(t.Context(), run.Slot{Plan: plan, Placement: n, Secrets: values}), r.box.Remove(t.Context(), app, n, true)); err != nil {
 		t.Fatal(err)
 	}
 	r.advance(8 * 24 * time.Hour)

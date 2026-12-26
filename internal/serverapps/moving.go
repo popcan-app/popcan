@@ -340,17 +340,24 @@ func (w *work) trial(ctx context.Context) error {
 	}
 	w.leave()
 	err = w.call(ctx, func(rt run.Runtime) error {
-		// Written down before each try: the answer may be lost and the app run.
-		v.Trial = w.m.o.Now().Add(TrialTime + trialSlack).Unix()
+		// Written down before each try: the answer may be lost and the app run. The order may also arrive late, so the
+		// time counts from the end of the call.
+		over := func(late time.Duration) { v.Trial = w.m.o.Now().Add(late + TrialTime + trialSlack).Unix() }
+		over(patience)
 		if err := w.save(ctx); err != nil {
 			return err
 		}
-		return rt.Start(ctx, w.app, v.To.Placement, TrialTime)
+		err := rt.Start(ctx, w.app, v.To.Placement, TrialTime)
+		over(0)
+		return err
 	})
 	if errors.Is(err, run.ErrMemory) {
 		w.d.Missing = w.m.short(ctx, w.app, w.d.Machine, p)
 	}
 	if err != nil {
+		return err
+	}
+	if err := w.save(ctx); err != nil {
 		return err
 	}
 	if err := w.m.at(ctx, w.step, "during"); err != nil {
