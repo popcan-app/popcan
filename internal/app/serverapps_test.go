@@ -268,11 +268,14 @@ func TestTheEngineIsAskedForOnlyWhileServerAppsAreOn(t *testing.T) {
 	until("off\n")
 	d.turn(t, "true")
 	until("on\n")
+	old := &oldApps{}
 	e.mu.Lock()
-	e.open = func(context.Context) (appsEraser, error) { return &oldApps{}, nil }
+	e.open = func(context.Context) (appsEraser, error) { return old, nil }
 	e.mu.Unlock()
 	if err := d.a.Surfaces.Admin.Reset(t.Context(), admin.ResetPhrase); err != nil {
 		t.Fatal(err)
+	}
+	for end := time.Now().Add(20 * time.Second); old.tries.Load() < 2 && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 	}
 	until("off\n")
 	stop()
