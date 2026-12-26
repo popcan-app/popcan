@@ -4836,7 +4836,7 @@ These details were decided by the agent and may be revisited.
 - **A Mac has port 8082 for server apps from the start.** The machine is Popcan's own, and nobody listens there while server apps are off.
 - **A command for the server comes with the way into the virtual machine** when the panel is open at `localhost` in a browser on a Mac. The server does not know where it runs, and through a tunnel to a rented server the words still hold.
 
-## NN. The engine copies the phone and ends its trial (2026-12-26, amends 389, 405, 415, 416)
+## 419. The engine copies the phone and ends its trial (2026-12-26, amends 389, 405, 415, 416)
 
 These details were decided by the agent and may be revisited.
 
@@ -4845,3 +4845,15 @@ These details were decided by the agent and may be revisited.
 - **After a power cut a trial is over**, although the phone could go on: the main machine cannot know how long the machine was off.
 - **A trial begins only while somebody watches it.** Rejected: a time limit in Podman, which cannot be taken away without a restart of the phone.
 - **A machine names the phone that lies on it** with its data, placement and trial, also while its engine for server apps is off.
+
+## 420. The steps of a move of the phone hold through a power cut (2026-12-26, amends 401, 408, 416)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `machines.enabled` is off.
+
+- **What a move is about to do is on the disk before it does it.** Only these writes are flushed; everything else keeps `synchronous(NORMAL)`. Rejected: `synchronous(FULL)` for the whole database, which every small write would pay for.
+- **"Cannot be moved" is said before the order**, as the problem `move` of a server, also for a helper that does not say that it can.
+- **The last address that worked stays beside a new one** until the new one answered.
+- **A phone on a server that was removed as lost keeps its row while an old side is there.** Popcan starts neither the old one nor a new one before the owner goes back or deletes it.
+- **Copies beside an old side are the owner's.** With any there, the old side stays after its week until the owner deletes it. A copy made for an update counts only when the owner kept it.
+- **A file given for an app waits 7 days**, for the version it was given for.
+- **Not verified**: a real power cut, a real phone.
