@@ -48,7 +48,7 @@ func TestACutOfOnePartHoldsNobodyBack(t *testing.T) {
 	t.Parallel()
 	ctx, stop := context.WithTimeout(t.Context(), 25*time.Second)
 	defer stop()
-	c := &Carrier{From: cutOnce(t), To: cutOnce(t), Streams: 4, Log: slog.New(slog.DiscardHandler)}
+	c := &Carrier{From: cutOnce(t), To: cutOnce(t), Streams: 8, Log: slog.New(slog.DiscardHandler)}
 	ends, err := c.round(ctx, part, 8, 0)
 	if err != nil || len(ends) != 8 {
 		t.Fatal(err)

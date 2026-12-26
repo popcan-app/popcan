@@ -462,7 +462,9 @@ func TestACopyOutlivesACutOfTenMinutes(t *testing.T) {
 	p.patience, p.quietFor = time.Millisecond, time.Millisecond
 	end := time.Now().Add(300 * time.Millisecond)
 	h.set(func() {
-		h.before = func(wire.Kind) *wire.Answer { return new(wire.Say(wire.Saved{Snapshot: strings.Repeat("a", 64), Files: 1}, nil)) }
+		h.before = func(wire.Kind) *wire.Answer {
+			return new(wire.Say(wire.Saved{Snapshot: strings.Repeat("a", 64), Files: 1}, nil))
+		}
 		h.raw = func(string) string {
 			if time.Now().Before(end) {
 				panic(http.ErrAbortHandler)
