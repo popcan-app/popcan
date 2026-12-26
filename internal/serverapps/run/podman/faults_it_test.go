@@ -276,7 +276,7 @@ func TestITServerAppsThreadfinKeepsItsSettings(t *testing.T) {
 	b.until(t, "one", "with settings", func(run.AppState) bool {
 		return b.ask(t.Context(), named("one", b.record("one").RunsMark, "web"), "test -s "+conf+"/settings.json", io.Discard) == nil
 	})
-	b.ran(t, "one", "web", "echo mine >"+conf+"/urls.json; echo inner >"+conf+"/data/mark")
+	b.ran(t, "one", "web", "echo mine >"+conf+"/mark; echo inner >"+conf+"/data/mark")
 	settings := b.ran(t, "one", "web", "grep -i uuid "+conf+"/settings.json")
 	x.Limits.Memory += 64 << 20
 	x.Limits.MemoryAndSwap = x.Limits.Memory
@@ -286,7 +286,7 @@ func TestITServerAppsThreadfinKeepsItsSettings(t *testing.T) {
 	if err := b.start(t, s); err != nil {
 		t.Fatal(err)
 	}
-	if got := b.ran(t, "one", "web", "cat "+conf+"/urls.json "+conf+"/data/mark"); got != "mine\ninner" {
+	if got := b.ran(t, "one", "web", "cat "+conf+"/mark "+conf+"/data/mark"); got != "mine\ninner" {
 		t.Errorf("%q", got)
 	}
 	if got := b.ran(t, "one", "web", "grep -i uuid "+conf+"/settings.json"); got != settings || got == "" {
