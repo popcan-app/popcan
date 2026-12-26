@@ -237,6 +237,16 @@ func TestITMoveCopiesThePhoneWhileItRuns(t *testing.T) {
 	for !p.watching.Load() {
 		time.Sleep(10 * time.Millisecond)
 	}
+	mark := cfg.half(itTo)
+	itMust(t, os.Rename(mark, mark+".away"))
+	if err := p.StartOnTrial(ctx, itTo, time.Minute); !errors.Is(err, devices.ErrUnfinished) {
+		t.Fatal("the engine alone does not know that the copy is not finished:", err)
+	}
+	itMust(t, os.Rename(mark+".away", mark))
+	itMust(t, p.Whole(ctx, itTo, itJob))
+	if half, err := p.Half(ctx, itTo); half || err != nil || p.hasVolume(ctx, e, halfVolume(itTo)) {
+		t.Fatal("a mark stays:", half, err)
+	}
 	itMust(t, p.StartOnTrial(ctx, itTo, time.Minute))
 	itMust(t, errors.Join(p.ConfirmTrial(ctx, itTo), p.Stop(ctx, itTo)))
 	itDiffer(t, slices.DeleteFunc(is(), itGrows), slices.DeleteFunc(want, itGrows))
