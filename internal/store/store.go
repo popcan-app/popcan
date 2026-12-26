@@ -34,10 +34,22 @@ type Store struct {
 	Q  *db.Queries
 
 	path string
+
+	flushing sync.Mutex
+	// lost says that a flush failed: the disk may miss what the next one no longer tries to bring there.
+	lost bool
+	sync func(*os.File) error
 }
 
 // Flush brings everything committed so far to the disk. Without it the last seconds before a power cut may be missing.
 func (s *Store) Flush() error {
+	s.flushing.Lock()
+	defer s.flushing.Unlock()
+	if s.lost {
+		if err := s.settle(); err != nil {
+			return err
+		}
+	}
 	f, err := os.Open(s.path + "-wal")
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -45,7 +57,26 @@ func (s *Store) Flush() error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(f.Sync(), f.Close())
+	sync := (*os.File).Sync
+	if s.sync != nil {
+		sync = s.sync
+	}
+	err = sync(f)
+	s.lost = err != nil
+	return errors.Join(err, f.Close())
+}
+
+// settle writes all of the log into the database itself, which is a new write of every page.
+func (s *Store) settle() error {
+	var busy, all, done int
+	if err := s.DB.QueryRowContext(context.Background(), "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &all, &done); err != nil {
+		return err
+	}
+	if busy != 0 {
+		return errors.New("store: the database is in use and not on the disk")
+	}
+	s.lost = false
+	return nil
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {

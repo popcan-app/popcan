@@ -288,6 +288,39 @@ func TestDeletedTextLeavesTheFile(t *testing.T) {
 	}
 }
 
+func TestAFlushThatFailedIsNotMadeGoodByTheNextOne(t *testing.T) {
+	t.Parallel()
+	path := emptyFile(t)
+	s, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	broken := errors.New("input/output error")
+	put := func(v string) {
+		t.Helper()
+		if err := s.Q.PutSetting(t.Context(), db.PutSettingParams{Key: "k", Value: v, UpdatedAt: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("one")
+	s.sync = func(*os.File) error { return broken }
+	if err := s.Flush(); !errors.Is(err, broken) {
+		t.Fatal(err)
+	}
+	s.sync = func(*os.File) error { return nil }
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(path + "-wal"); err != nil || st.Size() != 0 {
+		t.Fatal("the pages the disk did not take were not written again", st, err)
+	}
+	put("two")
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFlushTakesADatabaseWithAndWithoutALog(t *testing.T) {
 	t.Parallel()
 	for _, path := range []string{":memory:", emptyFile(t)} {
