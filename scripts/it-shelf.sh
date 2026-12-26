@@ -130,7 +130,6 @@ mkdir -p /run/podman
 podman system service --time 0 unix:///run/podman/podman.sock >/var/log/podman.log 2>&1 &
 popcan-podman-sock &
 popcan-wishes >/var/log/popcan-wishes.log 2>&1 &
-ip addr add 172.31.253.2/24 dev eth0
 podman load -q -i /it/server.tar
 echo ready
 wait
@@ -141,7 +140,7 @@ before=
 [ ! -f "/it/before/$1.yaml" ] || before="/it/before/$1.yaml"
 first="$(ip -4 route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 code=0
-/it/shelf.test -test.v -test.timeout 60m -test.run '^TestITShelf$' -app "$1" -before "$before" -first "$first" -second 172.31.253.2 || code=$?
+/it/shelf.test -test.v -test.timeout 60m -test.run '^TestITShelf$' -app "$1" -before "$before" -first "$first" -second "${first%.*}.$((254 - ${first##*.} % 100))" || code=$?
 [ "$code" = 0 ] || {
 	podman logs --tail 60 popcan
 	tail -n 20 /var/log/popcan-apps.log /var/log/popcan-wishes.log

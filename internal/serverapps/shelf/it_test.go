@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -61,11 +62,24 @@ func TestMain(m *testing.M) {
 // place is where the panel and the app are opened.
 type place struct{ panel, appsPort string }
 
+// fixed is what the settings name. An address of the home network is found out.
+func (p place) fixed() string {
+	if p.panel == *first {
+		return ""
+	}
+	return p.panel
+}
+
 type machine struct {
 	t     *testing.T
 	at    place
 	panel *http.Client
+	// began is what the engine had before the app came.
+	began held
 }
+
+// held is what an engine keeps: the volumes nobody named and the locks that are free.
+type held struct{ volumes, locks int }
 
 func client(t *testing.T) *http.Client {
 	t.Helper()
@@ -103,10 +117,32 @@ func (m *machine) open(at place) {
 		m.t.Fatal(err)
 	}
 	was, _, _ := bytes.Cut(settings, []byte("\n# it\n"))
-	if err := os.WriteFile(conf, fmt.Appendf(was, "\n# it\nADDRESS=%s\nAPPS_PORT=%s\n", at.panel, at.appsPort), 0o644); err != nil {
+	if err := os.WriteFile(conf, fmt.Appendf(was, "\n# it\nADDRESS=%s\nAPPS_PORT=%s\n", at.fixed(), at.appsPort), 0o644); err != nil {
 		m.t.Fatal(err)
 	}
 	m.run("popcan-server")
+	m.look(at)
+}
+
+// moves gives the machine another address as a router does. Nobody runs popcan-server.
+func (m *machine) moves(to place) {
+	m.t.Helper()
+	m.run("sh", "-c", `set -eu
+card="$(ip -4 route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p')" way="$(ip -4 route show default | sed -n 's/^default via \([^ ]*\).*/\1/p')"
+long="$(ip -4 -o addr show dev "$card" | sed -n "s|.* inet $1/\([0-9]*\) .*|\1|p")"
+ip addr del "$1/$long" dev "$card"
+ip addr add "$2/$long" dev "$card"
+ip route replace default via "$way"`, "sh", m.at.panel, to.panel)
+	m.until("the new address of the panel", 2*time.Minute, func() (bool, string) {
+		b, err := os.ReadFile(conf + ".address")
+		return err == nil && strings.HasPrefix(string(b), to.panel+":"), string(b)
+	})
+	m.look(to)
+}
+
+// look goes to the panel at this place.
+func (m *machine) look(at place) {
+	m.t.Helper()
 	m.at, m.panel = at, client(m.t)
 	var state struct{ HasOwner bool }
 	m.call(http.MethodGet, "/session", nil, &state)
@@ -220,11 +256,12 @@ type visit struct {
 	c     *http.Client
 	at    string
 	words map[string]string
-	// silent is a page that forbids its referrer, after which a browser sends a form as Origin: null.
+	// silent is a page that forbids its referrer, after which a browser sends a form as Origin: null. The door's script in a
+	// page takes that back.
 	silent bool
 }
 
-var forbids = regexp.MustCompile(`(?i)<meta[^>]+name="referrer"[^>]+content="no-referrer"`)
+var forbids = regexp.MustCompile(`(?i)<meta[^>]+name="referrer"[^>]+content="(?:no-referrer|never)"`)
 
 // enter opens the app as somebody does who is signed in to the panel.
 func (m *machine) enter(words map[string]string) *visit {
@@ -271,7 +308,7 @@ func (v *visit) do(method, to string, heads map[string]string, body string) (*ht
 		v.m.t.Fatal(err)
 	}
 	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
-		v.silent = forbids.Match(b) || res.Header.Get("Referrer-Policy") == "no-referrer"
+		v.silent = forbids.Match(b) && !bytes.Contains(b, []byte("/.popcan/c.js")) || res.Header.Get("Referrer-Policy") == "no-referrer"
 	}
 	return res, string(b)
 }
@@ -358,6 +395,11 @@ func TestITShelf(t *testing.T) {
 		}
 	}
 
+	m.until("the engine", time.Minute, func() (bool, string) {
+		out, err := exec.CommandContext(t.Context(), "podman", "--url", appsEngine, "info").CombinedOutput()
+		return err == nil, string(out)
+	})
+	m.began = m.holds()
 	files := serverapps.ServerAppFiles{Compose: a.Compose, Answers: test.Answers}
 	if *before != "" {
 		b, err := os.ReadFile(*before)
@@ -410,7 +452,11 @@ func TestITShelf(t *testing.T) {
 	still("after a restart")
 
 	since := time.Now().Unix()
-	m.open(moved)
+	if home.panel == *first {
+		m.moves(moved)
+	} else {
+		m.open(moved)
+	}
 	if strings.Contains(files.Compose, "$Popcan") {
 		m.until("the restart for the new address", 5*time.Minute, func() (bool, string) {
 			d := m.detail()
@@ -495,12 +541,23 @@ func (m *machine) restore(id string) {
 	m.job(j)
 }
 
+const appsEngine = "unix:///run/popcan-apps/podman.sock"
+
+func (m *machine) holds() held {
+	m.t.Helper()
+	free, err := strconv.Atoi(strings.TrimSpace(m.run("podman", "--url", appsEngine, "info", "--format", "{{.Host.FreeLocks}}")))
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	return held{strings.Count(m.run("podman", "--url", appsEngine, "volume", "ls", "--format", "{{.Anonymous}}"), "true"), free}
+}
+
 // nothingLeft looks at the machine itself. Shared folders stay on purpose.
 func (m *machine) nothingLeft() {
 	m.t.Helper()
 	const home = "/var/lib/popcan-apps"
 	engine := func(args ...string) string {
-		return m.run("podman", append([]string{"--url", "unix:///run/popcan-apps/podman.sock"}, args...)...)
+		return m.run("podman", append([]string{"--url", appsEngine}, args...)...)
 	}
 	for _, what := range []string{
 		engine("ps", "-a", "--format", "{{.Names}}"),
@@ -513,6 +570,12 @@ func (m *machine) nothingLeft() {
 			}
 		}
 	}
+	// The cache of the copies has a name and one lock, and stays. A helper may be at work just now.
+	var now held
+	m.until("the volumes and locks of before", time.Minute, func() (bool, string) {
+		now = m.holds()
+		return now.volumes <= m.began.volumes && now.locks >= m.began.locks-1, fmt.Sprintf("%+v, before %+v", now, m.began)
+	})
 	left, err := filepath.Glob(filepath.Join(home, "data", *app+"*"))
 	if err != nil || len(left) > 0 {
 		m.t.Errorf("left: %v %v", left, err)
