@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -1289,6 +1290,11 @@ func (s *Service) tellOther(ctx context.Context) {
 	}
 	me, own := s.me(), strings.TrimRight(s.addresses(ctx).Panel, "/")
 	n := me.key.SayNewer(me.term, own)
+	// Two of the addresses may lead to it.
+	told := sync.OnceFunc(func() {
+		heard()
+		s.o.Tell(ctx, "The other server came back", "It heard that this server is the main one again, and turned itself off.")
+	})
 	for _, to := range x.Panels {
 		if to == own {
 			continue
@@ -1300,8 +1306,7 @@ func (s *Service) tellOther(ctx context.Context) {
 				s.o.Log.Debug("the other server was not told", "error", err)
 				return
 			}
-			heard()
-			s.o.Tell(ctx, "The other server came back", "It heard that this server is the main one again, and turned itself off.")
+			told()
 		})
 	}
 }

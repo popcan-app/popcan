@@ -62,7 +62,9 @@ type Options struct {
 	Memory func(ctx context.Context) int64
 	// Machines are all an app can be on, that of the server too. None is a Popcan of one machine.
 	Machines func(ctx context.Context) ([]machines.AppMachine, error)
-	Address  func(ctx context.Context, app string) string
+	// Ready waits for a machine that still makes its engine ready.
+	Ready   func(ctx context.Context, machine string) error
+	Address func(ctx context.Context, app string) string
 	// Opens is where a page of the app will open once a plan with it runs. It also answers for an app that is only being
 	// installed. Without a request behind ctx the address of the panel in the home network counts.
 	Opens func(ctx context.Context, app string, web spec.Web) string
@@ -195,6 +197,9 @@ func New(o Options) *Manager {
 	}
 	if o.Memory == nil {
 		o.Memory = func(context.Context) int64 { return 0 }
+	}
+	if o.Ready == nil {
+		o.Ready = func(context.Context, string) error { return nil }
 	}
 	if o.Machines == nil {
 		o.Machines = func(context.Context) ([]machines.AppMachine, error) { return nil, nil }

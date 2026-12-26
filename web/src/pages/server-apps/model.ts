@@ -244,10 +244,10 @@ export function opensText(at: AddressAppsNow): string {
   return at.used ? t("settings.address.apps.portsUsed", { used: String(at.used) }) : t("settings.address.apps.off")
 }
 
-/** What can be done with the app itself now. Without a plan there is nothing to start: its file is looked at again. */
 /** An app whose data is still to come from a copy. Nothing starts it but the owner's word. */
 export const lacksData = (a: { code?: string }) => a.code === "no-data"
 
+/** What can be done with the app itself now. Without a plan there is nothing to start: its file is looked at again. */
 export function doable(a: Pick<ServerApp, "state" | "job"> & { plan: string; code?: string }) {
   const free = !works(a.job) && !lacksData(a)
   const installed = a.plan !== ""

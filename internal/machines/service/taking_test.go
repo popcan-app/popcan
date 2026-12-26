@@ -8,10 +8,12 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/apptest"
+	"github.com/popcan-app/popcan/internal/machines/handover"
 	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/role"
@@ -682,5 +685,40 @@ func TestGoingOnWithoutTheOthers(t *testing.T) {
 	}
 	if _, err := q.GoWithout(ctx); !errors.Is(err, machines.ErrNoWay) {
 		t.Error(err)
+	}
+}
+
+func TestTheOtherServerIsToldOnceAtTwoAddresses(t *testing.T) {
+	t.Parallel()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	var came sync.WaitGroup
+	came.Add(2)
+	panels := []string{}
+	for range 2 {
+		at := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var said wire.Newer
+			_ = wire.Decode(r.Body, wire.MaxMessage, &said)
+			came.Done()
+			came.Wait()
+			_ = json.NewEncoder(w).Encode(p.me().key.HearNewer(said))
+		}))
+		defer at.Close()
+		panels = append(panels, at.URL)
+	}
+	b, err := json.Marshal(handover.Other{Machine: "m_gone", Panels: panels, Until: clock.Now().Add(time.Hour).Unix()})
+	if err := errors.Join(err, os.MkdirAll(p.o.Dir, 0o700), os.WriteFile(filepath.Join(p.o.Dir, "other.json"), b, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(time.Minute)
+	told := func() int {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return len(p.told)
+	}
+	until(t, "the word", func() bool { return told() > 0 })
+	time.Sleep(200 * time.Millisecond)
+	if _, tells := handover.TellOther(p.o.Dir, clock.Now()); tells || told() != 1 {
+		t.Error("it was told of twice, or is still looked for", tells, told())
 	}
 }

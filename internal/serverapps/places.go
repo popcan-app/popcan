@@ -48,6 +48,18 @@ func (m *Manager) machines(ctx context.Context) []machines.AppMachine {
 	return list
 }
 
+// awaited is the list for an order to one of them, which may have joined a moment ago.
+func (m *Manager) awaited(ctx context.Context, id string) ([]machines.AppMachine, error) {
+	list := m.machines(ctx)
+	if !slices.ContainsFunc(list, func(x machines.AppMachine) bool { return x.ID == id && x.Starting }) {
+		return list, nil
+	}
+	if err := m.o.Ready(ctx, id); err != nil {
+		return nil, err
+	}
+	return m.machines(ctx), nil
+}
+
 // key is how the row of an app names a machine.
 func key(m machines.AppMachine) string {
 	if m.Main {
@@ -196,7 +208,10 @@ func (m *Manager) chosen(ctx context.Context, r record, p spec.Plan, id string) 
 	if id == "" {
 		return nil, nil
 	}
-	list := m.machines(ctx)
+	list, err := m.awaited(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	i := slices.IndexFunc(list, func(x machines.AppMachine) bool { return x.ID == id })
 	if i < 0 {
 		return nil, ErrFit

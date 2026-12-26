@@ -40,6 +40,17 @@ func (a *App) appMachines(ctx context.Context) ([]machines.AppMachine, error) {
 	return a.machines.service.AppMachines(ctx)
 }
 
+func (a *App) farReady(ctx context.Context, machine string) error {
+	if a.machines.service == nil {
+		return nil
+	}
+	err := a.machines.service.AppsReady(ctx, machine)
+	if errors.Is(err, machines.ErrNotFound) {
+		return serverapps.ErrLost
+	}
+	return err
+}
+
 func (a *App) farApps(ctx context.Context, machine string) (run.Runtime, error) {
 	if a.machines.service == nil {
 		return nil, serverapps.ErrUnavailable

@@ -185,7 +185,11 @@ func (m *Manager) target(ctx context.Context, app, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, x := range m.machines(ctx) {
+	list, err := m.awaited(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	for _, x := range list {
 		if x.ID != id {
 			continue
 		}

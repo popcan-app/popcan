@@ -1,6 +1,7 @@
 package serverapps_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -236,5 +237,34 @@ func TestAnInstallationThatBeganNothingEndsWithoutItsMachine(t *testing.T) {
 	}
 	if _, err := r.put(app, version("1"), home); err != nil || !r.box.Data(app) {
 		t.Fatal(err)
+	}
+}
+
+func TestAnOrderWaitsForAMachineThatJustJoined(t *testing.T) {
+	t.Parallel()
+	for name, order := range map[string]func(r *rig) error{
+		"install": func(r *rig) error {
+			c := did[serverapps.ServerAppCheck](t)(r.m.PutDraft(t.Context(), "other", serverapps.ServerAppFiles{Compose: strings.Replace(version("1"), "name: notes", "name: other", 1)}, owner))
+			_, err := r.m.Apply(t.Context(), "other", serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true, Machine: attic}, owner)
+			return err
+		},
+		"move": func(r *rig) error {
+			_, err := r.m.Move(t.Context(), app, serverapps.ServerAppMove{Machine: attic}, owner)
+			return err
+		},
+	} {
+		r, _ := withAttic(t)
+		room, asked := r.room, []string{}
+		r.readies = func(_ context.Context, id string) error {
+			asked, r.room, r.list[1].Starting = append(asked, id), room, false
+			return nil
+		}
+		r.server()
+		r.serve()
+		r.installed(version("1"))
+		r.room, r.list[1].Starting = serverapps.ServerAppRoom{}, true
+		if err := order(r); err != nil || !slices.Equal(asked, []string{attic}) {
+			t.Errorf("%s: %v %v", name, err, asked)
+		}
 	}
 }

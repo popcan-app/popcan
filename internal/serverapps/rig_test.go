@@ -208,6 +208,8 @@ type rig struct {
 	// far are other machines by their id, with an engine each.
 	far  serverappstest.Runtimes
 	list []machines.AppMachine
+	// readies is called before an order for a machine that still gets ready.
+	readies func(ctx context.Context, machine string) error
 	// line copies between them.
 	line carry.Opener
 	// address is where every app opens, nothing while it is empty.
@@ -296,8 +298,8 @@ func (r *rig) server() {
 	boxes := serverappstest.Runtimes{"": r.box}
 	maps.Copy(boxes, r.far)
 	r.m = serverapps.New(serverapps.Options{
-		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil },
-		Store:    r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(), Carry: r.line,
+		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil }, Ready: r.readies,
+		Store: r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(), Carry: r.line,
 		On: func(context.Context) bool {
 			r.mu.Lock()
 			defer r.mu.Unlock()
