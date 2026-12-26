@@ -27,6 +27,18 @@ type distant struct {
 	done      bool
 	starts    int
 	asks      int
+	far, mute bool
+}
+
+type farVolumes struct{ devices.VolumeKeeper }
+
+func (farVolumes) DataVolume(string) string { return "" }
+
+func (p *distant) Volumes(context.Context) (devices.VolumeKeeper, error) {
+	if p.far {
+		return farVolumes{p.fake}, nil
+	}
+	return p.fake, nil
 }
 
 func (p *distant) set(ask, tell error, done bool) {
@@ -58,6 +70,10 @@ func (p *distant) order(f func() error) error {
 func (p *distant) Get(ctx context.Context, id string) (devices.Device, error) {
 	if err := p.asked(); err != nil {
 		return devices.Device{}, err
+	}
+	if p.mute {
+		<-ctx.Done()
+		return devices.Device{}, ctx.Err()
 	}
 	return p.Full.Get(ctx, id)
 }
@@ -151,6 +167,33 @@ func seen(t *testing.T, m *Manager) Device {
 		t.Fatal(err)
 	}
 	return d
+}
+
+func TestThePanelDoesNotWaitForASilentMachine(t *testing.T) {
+	t.Parallel()
+	m, p, _ := distantEnv(t, true)
+	p.far, m.glance = true, 20*time.Millisecond
+	was, err := m.Glance(t.Context())
+	if err != nil || was.State != devices.Running {
+		t.Fatalf("%+v %v", was, err)
+	}
+	p.mute = true
+	ctx, stop := context.WithTimeout(t.Context(), 30*time.Second)
+	defer stop()
+	if d, err := m.Glance(ctx); err != nil || d.State != devices.Running || d.Away != nil || ctx.Err() != nil {
+		t.Fatalf("%+v %v", d, err)
+	}
+	m.mu.Lock()
+	silent := m.silent
+	m.mu.Unlock()
+	if !silent.IsZero() {
+		t.Error("a short look counts as silence")
+	}
+	left, leave := context.WithCancel(t.Context())
+	leave()
+	if _, err := m.Glance(left); err == nil {
+		t.Error("an answer for a caller who left")
+	}
 }
 
 func TestAPhoneWhoseMachineIsAwayHasNotFailed(t *testing.T) {

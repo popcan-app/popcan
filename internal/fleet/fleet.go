@@ -102,6 +102,8 @@ type Manager struct {
 	dial func(endpoint, token string) (*sidecar.Client, error)
 	lim  PoolLimits
 	tick time.Duration
+	// glance is glanceWait but in tests.
+	glance time.Duration
 
 	mu    sync.Mutex
 	conns map[string]*conn
@@ -218,7 +220,7 @@ func New(o Options) *Manager {
 	if o.Flush == nil {
 		o.Flush = func(context.Context) error { return nil }
 	}
-	return &Manager{wake: make(chan struct{}, 1), free: o.Free, line: o.Line, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, copied: o.Copied, restored: o.Restored, flush: o.Flush, orders: o.Orders, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, faultWait: faultWait, renewWait: fetchAgain, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
+	return &Manager{wake: make(chan struct{}, 1), free: o.Free, line: o.Line, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, copied: o.Copied, restored: o.Restored, flush: o.Flush, orders: o.Orders, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, glance: glanceWait, faultWait: faultWait, renewWait: fetchAgain, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 func (m *Manager) newToken() (string, error) {
@@ -353,20 +355,30 @@ func (m *Manager) Get(ctx context.Context) (Device, error) {
 	case !later(err):
 		return Device{}, err
 	}
-	m.mu.Lock()
-	d, ok := m.cache[PhoneID]
-	m.mu.Unlock()
-	if !ok {
-		return m.view(r, nil), nil
+	return m.last(ctx)
+}
+
+// glanceWait is how long the panel waits for a machine that says nothing before it is told what was known last.
+const glanceWait = 2 * time.Second
+
+// Glance is Get for the panel, which gets an answer also while the phone's machine is about to be called away.
+func (m *Manager) Glance(ctx context.Context) (Device, error) {
+	if v, err := m.volumes(ctx); err != nil || v.DataVolume(PhoneID) != "" {
+		return m.Get(ctx)
 	}
-	return m.view(r, &d), nil
+	short, stop := context.WithTimeout(ctx, m.glance)
+	defer stop()
+	d, err := m.Get(short)
+	if err == nil || short.Err() == nil || ctx.Err() != nil {
+		return d, err
+	}
+	return m.last(ctx)
 }
 
 // Seen is Get for whoever looks at the phone again and again: it takes what Run or the last start or stop read from
 // the provider, and asks the provider only when that is older than two passes of Run.
 func (m *Manager) Seen(ctx context.Context) (Device, error) {
 	m.mu.Lock()
-	d, ok := m.cache[PhoneID]
 	age := m.now().Sub(m.read)
 	// Run asks a machine that is silent on every tick, so nobody else waits for it.
 	known := !m.read.IsZero() && age >= 0 && (age < 2*m.tick || !m.silent.IsZero())
@@ -374,10 +386,18 @@ func (m *Manager) Seen(ctx context.Context) (Device, error) {
 	if !known {
 		return m.Get(ctx)
 	}
+	return m.last(ctx)
+}
+
+// last is the phone as it was read last.
+func (m *Manager) last(ctx context.Context) (Device, error) {
 	r, err := m.row(ctx)
 	if err != nil {
 		return Device{}, err
 	}
+	m.mu.Lock()
+	d, ok := m.cache[PhoneID]
+	m.mu.Unlock()
 	if !ok {
 		return m.view(r, nil), nil
 	}

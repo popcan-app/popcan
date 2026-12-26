@@ -14,7 +14,7 @@ type DeviceBody struct{ Body fleet.Device }
 func (h *Handler) registerDevices(s *api.Server) {
 	api.Register(s, op("device-get", http.MethodGet, "/api/v1/device", "Get the phone", scopeRead),
 		func(ctx context.Context, _ *Empty) (*DeviceBody, error) {
-			d, err := h.m.Get(ctx)
+			d, err := h.m.Glance(ctx)
 			if err != nil {
 				return nil, Err(err)
 			}
