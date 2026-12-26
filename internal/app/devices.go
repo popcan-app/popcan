@@ -48,9 +48,11 @@ func (a *App) wireDevices(ctx context.Context) error {
 			c.Image = a.Settings.Get(ctx, "devices.image")
 			c.SidecarImage = a.Settings.Get(ctx, "devices.sidecarImage")
 			c.CA = a.deviceCA
+			c.Dir = phoneDir(a.Config)
 			return c
 		}, now)
 		p, a.images, a.own = dp, dp, dp
+		a.background(ctx, dp.WatchTrials)
 	}
 	if c, ok := p.(closer); ok {
 		a.closers = append(a.closers, c.Close)

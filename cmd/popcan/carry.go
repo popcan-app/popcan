@@ -19,8 +19,14 @@ func runCarry(ctx context.Context, args []string, stdout, stderr io.Writer, log 
 		fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		socket := fs.String("socket", carry.Socket, "where it answers")
+		most := fs.Duration("most", 0, "end after this time, 0 for never")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
+		}
+		if *most > 0 {
+			var stop context.CancelFunc
+			ctx, stop = context.WithTimeout(ctx, *most)
+			defer stop()
 		}
 		self, err := os.Executable()
 		if err != nil {
@@ -56,5 +62,5 @@ func runCarry(ctx context.Context, args []string, stdout, stderr io.Writer, log 
 		}
 		return nil
 	}
-	return errors.New("usage: popcan sidecar carry give|take [-socket FILE] [DATABASE FOLDER...], or compare [-contents] DIR DIR")
+	return errors.New("usage: popcan sidecar carry give|take [-socket FILE] [-most TIME] [DATABASE FOLDER...], or compare [-contents] DIR DIR")
 }

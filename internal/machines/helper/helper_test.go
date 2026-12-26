@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -47,15 +49,48 @@ func (phoneEngine) Fault(context.Context, string) (devices.Fault, error) {
 	return devices.Fault{Exit: 3}, nil
 }
 
+// carries is an engine that copies the phone. Nobody comes to its socket.
+type carries struct {
+	phoneEngine
+	mu   sync.Mutex
+	side devices.Side
+	job  string
+}
+
+func (c *carries) StartCarry(ctx context.Context, id string, x devices.Carry) (devices.Dial, error) {
+	if _, err := c.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.side, c.job = x.Side, x.Job
+	return func(context.Context) (net.Conn, error) { return nil, devices.ErrUnavailable }, nil
+}
+
+func (c *carries) EndCarry(_ context.Context, _, job string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.job == job {
+		c.side, c.job = "", ""
+	}
+	return nil
+}
+
+func (c *carries) now() (devices.Side, string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.side, c.job
+}
+
 type place struct {
 	o     Options
-	phone phoneEngine
+	phone *carries
 }
 
 func bonded(t *testing.T) place {
 	t.Helper()
 	root := t.TempDir()
-	p := place{phone: phoneEngine{fake.New(nil)}}
+	p := place{phone: &carries{phoneEngine: phoneEngine{fake.New(nil)}}}
 	t.Cleanup(func() { _ = p.phone.Close() })
 	p.o = Options{Dir: filepath.Join(root, "machine"), Wishes: filepath.Join(root, "host"), Phone: p.phone, Backups: func(Dial) engine.Engine { return &runs{} }, Facts: func(context.Context) wire.Facts { return wire.Facts{Protocol: wire.Protocol} }}
 	b := bond{Key: machinetest.NewKey(t).Open(), Joined: wire.Joined{
@@ -118,6 +153,8 @@ func done(t *testing.T, h *Helper, o wire.Order) wire.Report {
 	}
 	return r
 }
+
+var aSide = wire.Carry{Job: "sjob_aaaaaaaaaaaaaaaa", Side: devices.Give, Deep: []string{}, Drop: []string{}}
 
 var spec = devices.Spec{ID: "phone", Name: "Phone", Kind: devices.Phone, SidecarToken: token}
 
@@ -221,6 +258,16 @@ func acts() []act {
 			}
 		}, func(_ *testing.T, p place) bool { return !p.phone.OnTrial("phone") }},
 		{wire.PhoneFit, with(phone(wire.Phone{Fit: &phonefit.Job{Arch: "arm64"}})), create, func(_ *testing.T, p place) bool { return len(p.phone.Fits()) > 0 }},
+		{wire.PhoneCarry, with(phone(wire.Phone{Carry: &aSide})), create, func(_ *testing.T, p place) bool {
+			side, job := p.phone.now()
+			return side == devices.Give && job == aSide.Job
+		}},
+		{wire.PhoneCarryEnd, with(phone(wire.Phone{Carry: &aSide})), func(t *testing.T, p place) {
+			create(t, p)
+			if _, err := p.phone.StartCarry(t.Context(), "phone", devices.Carry(aSide)); err != nil {
+				t.Fatal(err)
+			}
+		}, func(_ *testing.T, p place) bool { side, _ := p.phone.now(); return side == "" }},
 		{wire.PhoneSave, withRun, copied, always},
 		{wire.PhoneBring, withRun, copied, always},
 		{wire.MachineAddresses, func(*testing.T, place) any {
@@ -252,10 +299,7 @@ func TestEveryOrderHasItsCase(t *testing.T) {
 	}
 	var want, got []string
 	for _, m := range regexp.MustCompile(`(?m)^\t(?:Phone|Machine)\w+\s+Kind = "([a-z.-]+)"$`).FindAllSubmatch(b, -1) {
-		// The two of a copy between machines are not built. Whoever builds them gives them a case and takes this out.
-		if k := wire.Kind(m[1]); k != wire.PhoneCarry && k != wire.PhoneCarryEnd {
-			want = append(want, string(m[1]))
-		}
+		want = append(want, string(m[1]))
 	}
 	for _, a := range acts() {
 		got = append(got, string(a.kind))
@@ -598,7 +642,7 @@ func TestSettingsComeWithTheOrder(t *testing.T) {
 	t.Parallel()
 	p := bonded(t)
 	seen := make(chan wire.PhoneSettings, 2)
-	p.o.Phone = reads{p.phone, seen}
+	p.o.Phone = reads{p.phone.phoneEngine, seen}
 	h := p.start(t)
 	want := wire.PhoneSettings{Image: "registry.example/device:16", CA: "certificate-text"}
 	ended(t, h, order(t, wire.PhoneStart, phone(wire.Phone{Settings: want})))

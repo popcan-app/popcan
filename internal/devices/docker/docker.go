@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/binder"
@@ -75,6 +76,9 @@ type Config struct {
 	Uplink       string
 	ProcDevices  string
 	Self         string
+	// Dir is a folder of this process that outlasts it, for the end of trials and the sockets of copies between machines.
+	// Without one a phone does not move.
+	Dir string
 	// Keeps gives Self the same address on Network every time, so that a phone finds it again.
 	Keeps       bool
 	SidecarPort int
@@ -85,8 +89,11 @@ type Config struct {
 }
 
 type Provider struct {
-	cfg func(context.Context) Config
-	now func() time.Time
+	cfg   func(context.Context) Config
+	now   func() time.Time
+	clock clock
+	// watching is true while WatchTrials runs.
+	watching atomic.Bool
 
 	mu      sync.Mutex
 	engines map[string]*engine
@@ -99,7 +106,7 @@ func New(cfg func(context.Context) Config, now func() time.Time) *Provider {
 	if now == nil {
 		now = time.Now
 	}
-	return &Provider{cfg: cfg, now: now, engines: map[string]*engine{}}
+	return &Provider{cfg: cfg, now: now, clock: hostClock(), engines: map[string]*engine{}}
 }
 
 func (p *Provider) config(ctx context.Context) (Config, *engine) {
@@ -860,8 +867,18 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 	}
 	defer p.lock(id)()
 	c, e := p.config(ctx)
+	if err := c.dropTrial(id); err != nil {
+		return err
+	}
+	return p.start(ctx, c, e, id)
+}
+
+func (p *Provider) start(ctx context.Context, c Config, e *engine, id string) error {
 	a, err := p.inspect(ctx, e, androidName(id))
 	if err != nil {
+		return err
+	}
+	if err := p.dropTaker(ctx, c, e, id); err != nil {
 		return err
 	}
 	if a.HostConfig.PidsLimit != androidPids {
@@ -1001,7 +1018,14 @@ func (p *Provider) Stop(ctx context.Context, id string) error {
 		return devices.ErrNotFound
 	}
 	defer p.lock(id)()
-	_, e := p.config(ctx)
+	c, e := p.config(ctx)
+	if err := p.stop(ctx, e, id); err != nil {
+		return err
+	}
+	return c.dropTrial(id)
+}
+
+func (p *Provider) stop(ctx context.Context, e *engine, id string) error {
 	if _, err := p.inspect(ctx, e, androidName(id)); err != nil {
 		return err
 	}
@@ -1016,7 +1040,7 @@ func (p *Provider) Delete(ctx context.Context, id string) error {
 		return devices.ErrNotFound
 	}
 	defer p.lock(id)()
-	_, e := p.config(ctx)
+	c, e := p.config(ctx)
 	snaps, err := p.snapshots(ctx, e, id)
 	if err != nil {
 		return err
@@ -1034,6 +1058,9 @@ func (p *Provider) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	_ = p.removeContainer(ctx, e, helperName(id))
+	if err := errors.Join(p.dropCarry(ctx, c, e, id), c.dropTrial(id)); err != nil {
+		return err
+	}
 	for _, s := range snaps {
 		if err := p.removeVolume(ctx, e, snapVolume(id, s.ID)); err != nil {
 			return err
@@ -1282,6 +1309,9 @@ func (p *Provider) RestoreSnapshot(ctx context.Context, id, snap string) error {
 		return err
 	}
 	if err := p.stoppedDevice(ctx, e, id); err != nil {
+		return err
+	}
+	if err := p.dropTaker(ctx, c, e, id); err != nil {
 		return err
 	}
 	_, err := p.copyVolume(ctx, c, e, id, snapVolume(id, snap), dataVolume(id), true)

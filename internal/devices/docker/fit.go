@@ -39,6 +39,9 @@ func (p *Provider) FitData(ctx context.Context, id string, j phonefit.Job) (phon
 		if err := p.stoppedDevice(ctx, e, id); err != nil {
 			return phonefit.Report{}, err
 		}
+		if err := p.dropTaker(ctx, c, e, id); err != nil {
+			return phonefit.Report{}, err
+		}
 	}
 	image, err := p.availableSidecar(ctx, c, e, id)
 	if err != nil {

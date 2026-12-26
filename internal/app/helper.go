@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
@@ -36,18 +37,21 @@ func helperHTTP() *http.Client {
 // helperAway is how long the line may be cut while the phone is backed up or brought back.
 const helperAway = 5 * time.Minute
 
-func helperPhone(log *slog.Logger) *docker.Provider {
-	return docker.New(helperConfig(log), time.Now)
+// phoneDir keeps what a move of the phone needs on this machine.
+func phoneDir(cfg config.Config) string { return filepath.Join(cfg.DataDir, "phone") }
+
+func helperPhone(cfg config.Config, log *slog.Logger) *docker.Provider {
+	return docker.New(helperConfig(cfg, log), time.Now)
 }
 
-func helperConfig(log *slog.Logger) func(context.Context) docker.Config {
+func helperConfig(cfg config.Config, log *slog.Logger) func(context.Context) docker.Config {
 	self := ""
 	if inContainer(os.Stat) {
 		self, _ = os.Hostname()
 	}
 	return func(ctx context.Context) docker.Config {
 		s := helper.Settings(ctx)
-		return docker.Config{Image: s.Image, Self: self, Keeps: true, Log: log, CA: func(context.Context, string) []byte { return []byte(s.CA) }}
+		return docker.Config{Image: s.Image, Self: self, Dir: phoneDir(cfg), Keeps: true, Log: log, CA: func(context.Context, string) []byte { return []byte(s.CA) }}
 	}
 }
 
@@ -74,7 +78,13 @@ func wishesDir(cfg config.Config) string { return filepath.Join(cfg.DataDir, "ho
 
 // RunHelper is all of `popcan helper`. A machine without a bond waits, so that its container stays until it joins.
 func RunHelper(ctx context.Context, cfg config.Config, log *slog.Logger) error {
-	phone, runner := helperPhone(log), docker.NewBackups("helper", helperConfig(log))
+	phone, runner := helperPhone(cfg, log), docker.NewBackups("helper", helperConfig(cfg, log))
+	// Before anything else: a phone whose trial is over must not run beside the one of the other machine.
+	var watch sync.WaitGroup
+	defer watch.Wait()
+	watching, stop := context.WithCancel(ctx)
+	defer stop()
+	watch.Go(func() { phone.WatchTrials(watching) })
 	if err := runner.Sweep(ctx); err != nil {
 		log.Warn("containers of an earlier backup may still run", "err", err)
 	}
@@ -94,7 +104,7 @@ func RunHelper(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 func JoinAsHelper(ctx context.Context, cfg config.Config, address, code string, deletePhone bool) (string, error) {
 	ctx, stop := context.WithTimeout(ctx, joinWait)
 	defer stop()
-	client, phone := helperHTTP(), helperPhone(slog.New(slog.DiscardHandler))
+	client, phone := helperHTTP(), helperPhone(cfg, slog.New(slog.DiscardHandler))
 	got, err := helper.Join(ctx, helper.Joining{
 		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Open: helper.Through(link.HelperOptions{HTTP: client}), Facts: helperFacts(cfg, phone.EgressAddr), HTTP: client,
 		Phone: phone, DeletePhone: deletePhone,

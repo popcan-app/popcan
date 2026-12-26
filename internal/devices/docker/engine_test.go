@@ -50,6 +50,7 @@ type fakeEngine struct {
 	failDMAHeapCreate bool
 	failCreate        string
 	stopping          string
+	started           func(c *fakeContainer)
 	copyStatus        int
 	seq               int
 	requests          []string
@@ -548,6 +549,9 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 			return
 		}
 		c.Status = "running"
+		if f.started != nil {
+			f.started(c)
+		}
 		f.emit(c, "start")
 		w.WriteHeader(http.StatusNoContent)
 	case "restart":
