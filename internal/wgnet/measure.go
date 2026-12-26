@@ -18,7 +18,7 @@ type measured struct {
 // last call counts for nothing.
 func (t *Tun) Measure(to netip.Addr, id uint16) {
 	t.mu.Lock()
-	if t.measured[to].id != id {
+	if m, ok := t.measured[to]; !ok || m.id != id {
 		t.measured[to] = measured{id: id}
 	}
 	t.mu.Unlock()

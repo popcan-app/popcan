@@ -49,8 +49,7 @@ func TestAWayForSmallPacketsOnlyIsLeft(t *testing.T) {
 	said(t, c, 1000)
 	until(t, "UDP carries", func() bool { return w.way() == UDP })
 	w.net.Largest(overIPv6 - 1)
-	said(t, c, 1000)
-	until(t, "the WebSocket carries", func() bool { return w.way() == Web })
+	until(t, "the WebSocket carries", func() bool { said(t, c, 1); return w.way() == Web })
 	for end := time.Now().Add(slow * 2 * time.Second); time.Now().Before(end); {
 		said(t, c, 100)
 		if w.way() != Web {

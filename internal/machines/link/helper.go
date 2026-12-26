@@ -155,7 +155,7 @@ func (h *Helper) run() {
 		switch now := time.Now(); {
 		case h.quiet(now):
 			h.search(now)
-		case now.Sub(h.line.tun.Measured(wire.Main)) >= h.o.pace.stale:
+		case (h.trial || h.way == UDP) && now.Sub(h.line.tun.Measured(wire.Main)) >= h.o.pace.stale:
 			h.measure(now)
 		default:
 			h.stay(now)
@@ -191,7 +191,9 @@ func (h *Helper) run() {
 		case s := <-h.broken:
 			if s == h.socket {
 				h.socket = nil
-				h.forget()
+				if !h.trial {
+					h.forget()
+				}
 			}
 		}
 	}
@@ -222,7 +224,7 @@ func (h *Helper) quiet(now time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if got.in > h.seen.in {
-		h.heard, h.lost = now, false
+		h.heard = now
 	}
 	h.seen = got
 	return h.lost || got.handshake.IsZero() || now.Sub(h.heard) >= h.o.pace.quiet
@@ -272,7 +274,7 @@ func (h *Helper) stay(now time.Time) {
 	}
 }
 
-// measure waits for a packet of the full size to come back. A way on which none does is left like one without an answer.
+// measure waits for a packet of the full size to come back over UDP. A WebSocket carries every size, however late. A way on which none does is left like one without an answer.
 func (h *Helper) measure(now time.Time) {
 	if h.measuring.IsZero() {
 		h.measuring = now
@@ -282,13 +284,12 @@ func (h *Helper) measure(now time.Time) {
 		return
 	}
 	h.measuring = time.Time{}
-	if h.trial || h.way == UDP {
-		h.setSmall(true)
-	}
+	h.setSmall(true)
 	if h.trial {
 		h.trial, h.tried = false, now
-		h.card.overWeb(h.socket)
-		h.ask()
+		if h.card.overWeb(h.socket); h.socket == nil {
+			h.forget()
+		}
 		return
 	}
 	h.turn = now.Add(-h.o.pace.udp - h.o.pace.web)
@@ -364,7 +365,7 @@ func (h *Helper) renew() {
 	key := h.o.Main.Hex()
 	_ = h.line.dev.IpcSet(fmt.Sprintf("public_key=%s\nremove=true\npublic_key=%s\nendpoint=main\nreplace_allowed_ips=true\nallowed_ip=%s/32\n", key, key, wire.Main))
 	h.mu.Lock()
-	h.seen = heard{}
+	h.seen, h.lost = heard{}, false
 	h.mu.Unlock()
 	h.tries++
 	h.trial, h.measuring = false, time.Time{}

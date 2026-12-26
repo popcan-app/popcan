@@ -202,15 +202,17 @@ func (m *Main) measure(p *peer, now time.Time) {
 		p.asked = 0
 		return
 	}
-	if p.asked++; p.asked == unanswered+1 {
+	if p.seen.way == Web {
+		p.asked = 0
+	} else if p.asked++; p.asked == unanswered+1 {
 		m.o.Log.Warn("the line to a machine loses large packets", "machine", p.Machine, "way", p.seen.way)
 	}
 	m.line.tun.Measure(p.Address, p.id)
 }
 
-// whole is when a machine was heard, as long as packets of the full size come back from it.
+// whole is when a machine was heard, as long as packets of the full size come back from it. A WebSocket carries every size.
 func (m *Main) whole(p *peer) time.Time {
-	if fit := m.line.tun.Measured(p.Address); p.heard.Sub(fit) >= Away {
+	if fit := m.line.tun.Measured(p.Address); p.seen.way != Web && p.heard.Sub(fit) >= Away {
 		return fit
 	}
 	return p.heard
