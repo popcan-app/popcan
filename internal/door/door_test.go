@@ -593,10 +593,10 @@ func TestPagesOfAnAppThatIsClosed(t *testing.T) {
 	see("a restart", "Notes is starting")
 	_, err = h.store.DB.ExecContext(t.Context(), "UPDATE server_jobs SET status = 'done'")
 	h.must(err)
-	for app, title := range map[string]string{"away": "Away cannot be reached", "deaf": "Deaf does not work right now"} {
-		h.addApp(app, webOf())
-		host, cookie = app+".apps.example", h.in(door.Visitor{Session: h.owner}, app)
-		see(app, title)
+	for _, a := range [][2]string{{"away", "Away cannot be reached"}, {"deaf", "Deaf does not work right now"}} {
+		h.addApp(a[0], webOf())
+		host, cookie = a[0]+".apps.example", h.in(door.Visitor{Session: h.owner}, a[0])
+		see(a[0], a[1])
 	}
 	h.state("deaf", "starting")
 	see("a young app that does not listen", "Deaf is starting")
