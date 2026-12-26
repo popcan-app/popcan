@@ -5064,3 +5064,18 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **An answer given before the copies are known is kept**, yes and no alike, as soon as there is a place besides this server or one is being accepted. Without any place it is refused as before.
 - **An app counts as back when it runs or its machine has it**, not when its restore was ordered. A restore that failed is tried again.
 - **Not verified**: a real engine and real places.
+
+## 434. A move in which the other server is silent, and the way back from it (2026-12-26, amends 407, 424, 425, 428, 429)
+
+These details were decided by the agent and may be revisited. But for the places of backups, nothing of it runs while `machines.enabled` is off.
+
+- **The old server's page says after 30 seconds that the other one does not answer**, whether it may run already, and when Popcan is back.
+- **The old server waits 3 minutes instead of 10 for one it never asked to begin.** The certainty is on its own disk: it writes down that it asks, flushes that, and only then sends the first order. Only this server can make the new term, and the order carries it. Without the mark no order left, so nobody has begun or ever will. Three minutes let a server restart in the middle of a move. With the mark and no answer there is no such proof, and it still waits for the owner. Rejected: a shorter wait there too, because two main servers are worse than a wait.
+- **After `take-back` the other server is told every 15 seconds for 30 days**, like a lost one. The new term is above all that this server gave or heard, and a term counts only with the proof of the main key, so helpers and both servers find the same one later. The one that hears it stops its phone, apps and agents and keeps its data.
+- **A server that was cut off while it began asks the others first** when that was more than 2 minutes ago. The role may have been taken back meanwhile.
+- **Backups on a server's own disk do not move, and the list says so without a warning.** After each move the list of the local place begins anew with what lies on this disk. Those found are kept until the owner lets them go, as after a reset. Rejected: to hide the warning only, because the rows would name files nobody can open. A file that is gone from a place in use is still told.
+- **A place whose first copy was cut can be added again.** Popcan removes the lock when the mark there names this server as the last that wrote, and nothing of it works there now. A lock of another server stays, with a reason of its own instead of "Something went wrong".
+- **A machine that just joined is waited for.** Its engine for apps starts only after it was told to, so for 2 minutes the reason is "gets ready" and not a lack of room.
+- **A helper says which port its panel would have**, read from the file its host writes. This replaces the usual port of 428.
+- **UDP is asked again 10 seconds after the slower way won, then after 20, 40 and so on up to 5 minutes.** When the main server comes on during the helper's turn on the panel's address, that way wins, and a copy went over it for 5 minutes. That was not meant.
+- **Not verified**: two real servers with these mends, a real lock of the engine, a real browser. Two servers that share one Popcan after a take-back have the same mark in a backup place, so one could remove a lock of the other in the seconds before it hears.
