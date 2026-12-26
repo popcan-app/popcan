@@ -4685,3 +4685,16 @@ These details were decided by the agent and may be revisited. No job moves an ap
 - **Device files are left out** and counted: a machine that was taken over must not hand one to the other.
 - **`security.selinux` is not carried**, all other attributes that a container may see are.
 - **Not verified**: the data of a real phone, the rootless engine with other ranges on both sides, folders of 100 GB or millions of files.
+
+## 406. Server apps before they are turned on (2026-12-26, amends 380, 381, 382, 383)
+
+These details were decided by the agent and may be revisited.
+
+- **An app is starting until its page answers**, also after a restart until somebody looked. The door lets visitors through meanwhile and says that it starts.
+- **After a restart apps come up one after another**, the one wanted longest first. One that does not start holds up the others for 2 minutes at most.
+- **A connection is named `<service>.<app>.internal`.** Without the ending a name like `github.com` could be one.
+- **The server reads the machine's cgroups**, read-only. Only the counters there tell of a process that was ended for want of memory while its app went on.
+- **Each app keeps a pipe of its own, as a small program.** Rejected: one for all apps, which would join every app's network, where their names would mix.
+- **Whether server apps are on never comes from a backup.** Sessions of the owner that ended stay ended after a restore.
+- **Whoever is at a page of an app elsewhere is not left waiting**: what is open ends when its machine counts as away. A shorter cut ends nothing.
+- **Not verified**: a restart of a real machine with several apps.
