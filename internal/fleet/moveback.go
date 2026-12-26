@@ -26,12 +26,12 @@ func (gone) Delete(context.Context, string) error           { return machines.Er
 // undo leaves the phone where it was. The old side starts only after the other one said that its phone is off, or after
 // the owner said that this machine is.
 func (t *trip) undo(ctx context.Context) error {
-	if t.d.Tried && !t.d.Off {
+	if t.d.Tried {
 		err := t.to.Stop(ctx, PhoneID)
 		if err == nil {
 			err = t.isOff(ctx, t.to)
 		}
-		if err != nil && !errors.Is(err, devices.ErrNotFound) {
+		if ctx.Err() != nil || err != nil && !errors.Is(err, devices.ErrNotFound) && !t.d.Off {
 			return errors.Join(ctx.Err(), t.rest(ctx, codeOff))
 		}
 	}
@@ -75,7 +75,7 @@ func (t *trip) undo(ctx context.Context) error {
 // renumber gives the old side a placement above that of the trial, which no late order of it can pass.
 func (t *trip) renumber(ctx context.Context) error {
 	if t.d.From.Placement > t.d.To.Placement {
-		return nil
+		return t.o.Ground.PhoneMoved(ctx)
 	}
 	err := t.o.Store.Tx(ctx, func(q *db.Queries) error {
 		n, err := q.PhonePlacementNext(ctx, PhoneID)
@@ -83,14 +83,20 @@ func (t *trip) renumber(ctx context.Context) error {
 			return err
 		}
 		moved, err := q.PhoneMove(ctx, db.PhoneMoveParams{Machine: t.d.From.Machine, Placement: n, ID: PhoneID, Was: t.d.From.Placement})
-		if err != nil || moved != 1 {
+		if err != nil {
 			return err
+		}
+		if moved != 1 {
+			return moveFails{code: codeGone}
 		}
 		t.d.From.Placement = n
 		_, err = q.ServerJobStep(ctx, db.ServerJobStepParams{Step: string(t.at), Data: t.d.encode(), ID: t.id})
 		return err
 	})
-	return errors.Join(err, t.o.Ground.PhoneMoved(ctx))
+	if err != nil {
+		return err
+	}
+	return t.o.Ground.PhoneMoved(ctx)
 }
 
 // discard deletes what the move made at the other side, or leaves it to watch when that machine does not answer.
@@ -117,14 +123,14 @@ func (t *trip) checkLost(ctx context.Context) error {
 	if r.DataID != t.d.Data || t.d.Way == "" {
 		return moveFails{code: codeGone}
 	}
-	if t.d.Off {
-		return nil
-	}
 	_, err = t.from.Get(ctx, PhoneID)
 	if err == nil || errors.Is(err, devices.ErrNotFound) {
 		return moveFails{code: codeReturned}
 	}
-	return moveWaits{codeOff}
+	if !t.d.Off {
+		return moveWaits{codeOff}
+	}
+	return nil
 }
 
 func (t *trip) prepareOld(ctx context.Context) error {

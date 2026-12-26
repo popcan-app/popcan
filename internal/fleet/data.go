@@ -105,11 +105,18 @@ func (m *Manager) fitHere(ctx context.Context) error {
 	if !ok || arch == "" {
 		return nil
 	}
-	r, err := f.FitData(ctx, PhoneID, phonefit.Job{Arch: arch})
-	if errors.Is(err, phonefit.ErrFormat) || errors.Is(err, phonefit.ErrArch) || errors.Is(err, devices.ErrUnavailable) || errors.Is(err, errors.ErrUnsupported) {
+	r, err := f.FitData(ctx, PhoneID, phonefit.Job{Look: true, Arch: arch})
+	if ctx.Err() != nil || waits(err) {
+		return errors.Join(ctx.Err(), err)
+	}
+	if err != nil {
 		m.log.Warn("it is not known whether the apps of a copy fit this processor", "device", PhoneID, "error", err)
 		return nil
 	}
+	if !r.Changed {
+		return nil
+	}
+	r, err = f.FitData(ctx, PhoneID, phonefit.Job{Arch: arch})
 	if r.Changed {
 		off := 0
 		for _, a := range r.Apps {

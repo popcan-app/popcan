@@ -299,7 +299,8 @@ func (t *trip) pull(ctx context.Context) error {
 func (t *trip) prepare(ctx context.Context) error {
 	has, err := t.to.DataID(ctx, PhoneID)
 	switch {
-	case err == nil && has != t.d.Data:
+	case err == nil && (has != t.d.Data || !t.d.Made && t.d.Way == ""):
+		// The same phone that no move left there may hold what is nowhere else.
 		return moveFails{code: codeTaken}
 	case err == nil && !t.d.Made:
 		t.d.Based = true
@@ -318,10 +319,10 @@ func (t *trip) prepare(ctx context.Context) error {
 	}
 	at, err := t.to.Get(ctx, PhoneID)
 	if err == nil {
-		if at.State == devices.Stopped {
-			return nil
+		if at.State != devices.Stopped {
+			err = t.to.Stop(ctx, PhoneID)
 		}
-		return t.to.Stop(ctx, PhoneID)
+		return errors.Join(err, t.level(ctx))
 	}
 	if !errors.Is(err, devices.ErrNotFound) {
 		return err
@@ -334,7 +335,37 @@ func (t *trip) prepare(ctx context.Context) error {
 	if errors.Is(err, devices.ErrExists) {
 		return moveFails{code: codeTaken, err: err}
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return t.level(ctx)
+}
+
+// level puts the other side on the image of now. One that was kept, or that lay there, may be older than the one the
+// data was used with, and Android does not go back.
+func (t *trip) level(ctx context.Context) error {
+	here, err := t.from.Get(ctx, PhoneID)
+	if err != nil && !errors.Is(err, devices.ErrNotFound) {
+		return err
+	}
+	if t.d.Image != "" && sameImage(here.ImageID, t.d.Image) {
+		return nil
+	}
+	p := devices.Fill(t.to)
+	ch, err := p.PullImage(ctx, PhoneID, func(devices.Fetched) {})
+	if err == nil && ch.Changed {
+		_, err = p.UpdateImage(ctx, PhoneID, "")
+	}
+	if err != nil {
+		if waits(err) || ctx.Err() != nil {
+			return err
+		}
+		if there, gerr := t.to.Get(ctx, PhoneID); gerr != nil || here.ImageID == "" || !sameImage(there.ImageID, here.ImageID) {
+			return moveFails{code: string(machines.StepPull), err: err}
+		}
+	}
+	t.d.Image = here.ImageID
+	return nil
 }
 
 func specOf(r db.Device, data string) devices.Spec {
@@ -455,6 +486,11 @@ func (m *Mover) look(ctx context.Context, p devices.Provider, arch string) ([]ph
 }
 
 func (t *trip) stop(ctx context.Context) error {
+	if !t.d.Halted {
+		if err := t.level(ctx); err != nil {
+			return err
+		}
+	}
 	if err := t.hold(); err != nil {
 		return moveWaits{codeBusy}
 	}
@@ -538,10 +574,8 @@ func (t *trip) fit(ctx context.Context) error {
 	if err := t.isOff(ctx, t.to); err != nil {
 		return err
 	}
-	r, err := f.FitData(ctx, PhoneID, phonefit.Job{Arch: t.d.Cross, Swaps: t.d.Files})
-	if err == nil && !r.Changed {
-		return moveFails{code: string(t.at)}
-	}
+	// A repeat after an answer that was lost finds everything done.
+	_, err := f.FitData(ctx, PhoneID, phonefit.Job{Arch: t.d.Cross, Swaps: t.d.Files})
 	return err
 }
 
@@ -665,7 +699,13 @@ func (t *trip) change(ctx context.Context) error {
 	d := t.d
 	d.Switched, d.Waits = true, ""
 	now := t.o.Now()
-	err := t.o.Store.Tx(ctx, func(q *db.Queries) error {
+	// It is done or not done, also when Stop comes at this moment.
+	err := t.o.Store.Tx(context.WithoutCancel(ctx), func(q *db.Queries) error {
+		if j, err := q.ServerJobGet(ctx, t.id); err != nil {
+			return err
+		} else if j.Stopping == 1 {
+			return moveFails{code: codeStopped}
+		}
 		n, err := q.PhoneMove(ctx, db.PhoneMoveParams{Machine: d.To.Machine, Placement: d.To.Placement, ID: PhoneID, Was: d.From.Placement})
 		if err != nil {
 			return err
@@ -747,8 +787,12 @@ func (t *trip) sweep(ctx context.Context) error {
 	}
 	if err != nil {
 		t.o.Log.Warn("the phone is not as it is wanted after its move", "device", PhoneID, "error", err)
+		t.o.Fleet.resumed.Store(false)
 	}
 	t.letGo()
+	if err != nil {
+		t.o.Fleet.wakeUp()
+	}
 	t.o.Moved(context.WithoutCancel(ctx), t.d.Cross != "")
 	if len(t.d.Files) > 0 && t.o.Swaps != nil {
 		err = errors.Join(err, t.o.Swaps.Clear(ctx))

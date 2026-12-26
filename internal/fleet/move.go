@@ -120,6 +120,8 @@ type moveData struct {
 	// Cross is the processor of the other side when it is another one, Files what its apps get.
 	Cross string          `json:"cross,omitempty"`
 	Files []phonefit.Swap `json:"files,omitempty"`
+	// Image is what the phone ran on when the other side was put on the image of that time.
+	Image string `json:"image,omitempty"`
 	// Based says that the other side had the data before. Since is the clock of the giving side before the first warm pass.
 	Based  bool  `json:"based,omitempty"`
 	Since  int64 `json:"since,omitempty"`
@@ -211,12 +213,12 @@ func (m *Mover) Run(ctx context.Context) {
 }
 
 func (m *Mover) round(ctx context.Context) error {
+	m.turn.Lock()
+	defer m.turn.Unlock()
 	j, d, err := m.running(ctx)
 	if err != nil {
 		return err
 	}
-	m.turn.Lock()
-	defer m.turn.Unlock()
 	if on := m.o.On(ctx); !on && !d.Halted {
 		return nil
 	} else if j.ID == "" {

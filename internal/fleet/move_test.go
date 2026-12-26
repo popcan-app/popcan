@@ -538,6 +538,9 @@ func TestALostMachineLeavesTheOldSide(t *testing.T) {
 	w.later.Store(int64(30 * 24 * time.Hour))
 	w.round()
 	w.onlyRuns("main")
+	w.move("m1")
+	ended(t, w.round(), statusFailed, codeTaken)
+	w.round()
 	s, err := w.m.State(t.Context())
 	if err != nil || len(s.Others) != 1 || s.Others[0] != (machines.PhoneOther{Machine: "m1", Same: true, State: "stopped"}) {
 		t.Fatalf("%+v %v", s.Others, err)
@@ -563,6 +566,44 @@ func TestAMachineThatAnswersAgainIsNotLost(t *testing.T) {
 	ended(t, w.round(), "done", "")
 	w.sides["m1"].away.Store(true)
 	if _, err := w.m.Back(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.sides["m1"].away.Store(false)
+	ended(t, w.round(), statusFailed, codeReturned)
+	w.onlyRuns("m1")
+}
+
+func TestTheOldSideComesBackOnTheImageOfNow(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.move("m1")
+	ended(t, w.round(), "done", "")
+	for _, s := range w.sides {
+		s.PublishImage(fake.DefaultImage, "sha256:newer", true)
+	}
+	if _, err := w.sides["m1"].Provider.Get(t.Context(), PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.m.Back(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, w.round(), "done", "")
+	if d, err := w.sides[""].Provider.Get(t.Context(), PhoneID); err != nil || d.ImageID != "sha256:newer" {
+		t.Fatalf("%+v %v", d, err)
+	}
+}
+
+func TestAMachineThatAnswersAfterTheOwnersWordIsNotLost(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.move("m1")
+	ended(t, w.round(), "done", "")
+	w.sides["m1"].away.Store(true)
+	if _, err := w.m.Back(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, w.round(), "running", codeOff)
+	if _, err := w.m.Off(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	w.sides["m1"].away.Store(false)

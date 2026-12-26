@@ -337,10 +337,24 @@ func TestACopyFromAnotherProcessorFitsThisOne(t *testing.T) {
 	if err := w.f.RestoreSnapshot(t.Context(), s.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.sides[""].Fits(); len(got) != 1 || got[0].Look || got[0].Arch != "amd64" {
+	if got := w.sides[""].Fits(); len(got) != 2 || !got[0].Look || got[1].Look || got[1].Arch != "amd64" {
 		t.Fatalf("%+v", got)
 	}
-	w.sides[""].OnFit(func(phonefit.Job) (phonefit.Report, error) { return phonefit.Report{}, errors.New("cut") })
+	w.sides[""].OnFit(func(j phonefit.Job) (phonefit.Report, error) {
+		if j.Look {
+			return phonefit.Report{}, devices.ErrUnavailable
+		}
+		return phonefit.Report{}, errors.New("cut")
+	})
+	if err := w.f.RestoreSnapshot(t.Context(), s.ID); err != nil {
+		t.Fatal("a look that did not work broke a restore:", err)
+	}
+	w.sides[""].OnFit(func(j phonefit.Job) (phonefit.Report, error) {
+		if j.Look {
+			return phonefit.Report{Changed: true}, nil
+		}
+		return phonefit.Report{}, devices.ErrUnavailable
+	})
 	if err := w.f.RestoreSnapshot(t.Context(), s.ID); !errors.Is(err, ErrHalf) {
 		t.Fatal("data that does not fit counts as whole:", err)
 	}
