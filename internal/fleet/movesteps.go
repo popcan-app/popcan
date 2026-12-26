@@ -323,6 +323,10 @@ func (t *trip) check(ctx context.Context) error {
 	if r.Maintenance != "" {
 		return moveWaits{codeBusy}
 	}
+	// To find that out during the copy would cost the other side, which may be the last whole phone.
+	if err := refuseHalf(ctx, t.from); err != nil {
+		return err
+	}
 	list, err := t.targets(ctx)
 	if err != nil {
 		return err

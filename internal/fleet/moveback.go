@@ -213,7 +213,7 @@ func (t *trip) checkTaken(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return t.refuseHalf(ctx)
+	return refuseHalf(ctx, t.to)
 }
 
 func (t *trip) prepareOld(ctx context.Context) error {
@@ -224,7 +224,7 @@ func (t *trip) prepareOld(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := t.refuseHalf(ctx); err != nil {
+	if err := refuseHalf(ctx, t.to); err != nil {
 		return err
 	}
 	if err := t.hold(); err != nil {
@@ -346,12 +346,11 @@ func (m *Mover) oversee(ctx context.Context, id, key string, r db.Device, way *d
 	}
 	var o *machines.PhoneOther
 	err := m.at(ctx, key, n, func(p devices.Provider) error {
-		if err := m.endLost(ctx, key, p); err != nil {
+		var err error
+		if o, err = m.inspect(ctx, id, p, r, way); err != nil {
 			return err
 		}
-		var err error
-		o, err = m.inspect(ctx, id, p, r, way)
-		return err
+		return m.endLost(ctx, key, p)
 	})
 	return o, err
 }
@@ -388,17 +387,8 @@ func (m *Mover) inspect(ctx context.Context, id string, p devices.Provider, r db
 	if err != nil {
 		return nil, err
 	}
-	half, err := unfinished(ctx, p)
-	if err != nil {
-		return nil, err
-	}
-	if half && way != nil && way.DeleteAt > 0 {
-		if _, err := m.o.Store.Q.WayBackKeep(ctx, db.WayBackKeepParams{Job: way.Job}); err != nil {
-			return nil, err
-		}
-		way.DeleteAt = 0
-	}
-	o := &machines.PhoneOther{Machine: id, Copies: -1, Known: way != nil, Half: half, Same: !half && data != "" && data == r.DataID, State: string(devices.Stopped)}
+	half, herr := unfinished(ctx, p)
+	o := &machines.PhoneOther{Machine: id, Copies: -1, Known: way != nil, Half: half, Same: herr == nil && !half && data != "" && data == r.DataID, State: string(devices.Stopped)}
 	d, err := p.Get(ctx, PhoneID)
 	if err != nil && !errors.Is(err, devices.ErrNotFound) {
 		return o, err
@@ -411,6 +401,15 @@ func (m *Mover) inspect(ctx context.Context, id string, p devices.Provider, r db
 			return o, err
 		}
 		o.State = string(devices.Stopped)
+	}
+	if herr != nil {
+		return nil, herr
+	}
+	if half && way != nil && way.DeleteAt > 0 {
+		if _, err := m.o.Store.Q.WayBackKeep(ctx, db.WayBackKeepParams{Job: way.Job}); err != nil {
+			return nil, err
+		}
+		way.DeleteAt = 0
 	}
 	if o.Copies, err = m.copies(ctx, p); err != nil {
 		return o, err
@@ -456,7 +455,11 @@ func (m *Mover) settled(ctx context.Context, r db.Device) bool {
 		return true
 	}
 	has, err := m.o.Fleet.p.DataID(ctx, PhoneID)
-	return err == nil && has == r.DataID
+	if err != nil || has != r.DataID {
+		return false
+	}
+	half, err := m.halfAt(ctx, r.Machine)
+	return err == nil && !half
 }
 
 // Discard is the owner's word, which a phone nobody knows of needs before it goes.

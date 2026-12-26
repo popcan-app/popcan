@@ -32,12 +32,23 @@ func (t *trip) complete(ctx context.Context) error {
 	return c.Whole(ctx, PhoneID, t.id)
 }
 
-func (t *trip) refuseHalf(ctx context.Context) error {
-	half, err := unfinished(ctx, t.to)
+func refuseHalf(ctx context.Context, p devices.Provider) error {
+	half, err := unfinished(ctx, p)
 	if err == nil && half {
 		err = moveFails{code: codeUnfinished}
 	}
 	return err
+}
+
+func (m *Mover) halfAt(ctx context.Context, key string) (bool, error) {
+	p, free, err := m.o.Ground.PhoneAt(ctx, key, 1)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = free() }()
+	short, stop := context.WithTimeout(ctx, offAsk)
+	defer stop()
+	return unfinished(short, p)
 }
 
 // named is the number under which a machine has the phone, 0 when it does not say. This server may have forgotten numbers

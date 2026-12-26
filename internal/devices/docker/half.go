@@ -39,7 +39,8 @@ func (p *Provider) begin(ctx context.Context, c Config, e *engine, id, job strin
 	return p.createVolume(ctx, e, halfVolume(id), map[string]string{labelDevice: id, labelRole: roleHalf})
 }
 
-// halfOf answers whose copy it is, and nothing for a mark that cannot be read.
+// halfOf answers whose copy it is, and nothing for a mark without a job. A mark that cannot be read is an error and not a
+// half copy: an old side that is one gets deleted.
 func (p *Provider) halfOf(ctx context.Context, c Config, e *engine, id string) (job string, half bool, err error) {
 	if c.Dir == "" {
 		return "", false, nil
@@ -51,7 +52,8 @@ func (p *Provider) halfOf(ctx context.Context, c Config, e *engine, id string) (
 		return m.Job, true, nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
-		return "", true, nil
+		c.Log.Warn("the mark of a copy of the phone could not be read", "device", id, "err", err)
+		return "", false, devices.ErrUnavailable
 	}
 	err = e.do(ctx, http.MethodGet, "/volumes/"+url.PathEscape(halfVolume(id)), nil, nil, nil)
 	if errors.Is(err, errMissing) {

@@ -510,6 +510,11 @@ func (m *Mover) Move(ctx context.Context, machine string) (machines.PhoneMove, e
 	if _, err := m.able(ctx, to, false); err != nil {
 		return machines.PhoneMove{}, err
 	}
+	if at, err := m.o.Store.Q.PhonePlaced(ctx, PhoneID); err == nil && at.Machine != to {
+		if half, err := m.halfAt(ctx, at.Machine); err == nil && half {
+			return machines.PhoneMove{}, devices.ErrUnfinished
+		}
+	}
 	if lies, err := m.lies(ctx, to); err == nil && lies == liesHalf {
 		return machines.PhoneMove{}, devices.ErrUnfinished
 	} else if err == nil && lies != "" && lies != liesOld {
@@ -631,6 +636,28 @@ func (m *Mover) Back(ctx context.Context) (machines.PhoneMove, error) {
 		return machines.PhoneMove{}, err
 	}
 	m.learn(ctx, w.Machine)
+	at, err := m.o.Store.Q.PhonePlaced(ctx, PhoneID)
+	if err != nil {
+		return machines.PhoneMove{}, err
+	}
+	half := false
+	if kind == machines.PhoneMoves {
+		if half, err = m.halfAt(ctx, at.Machine); err != nil && !waits(err) {
+			return machines.PhoneMove{}, err
+		}
+	}
+	// Half a copy gives nothing back, so the old side is taken as it is.
+	if half {
+		if old, err := m.halfAt(ctx, w.Machine); err != nil {
+			return machines.PhoneMove{}, err
+		} else if old {
+			return machines.PhoneMove{}, devices.ErrUnfinished
+		}
+		if _, err := m.o.Store.Q.WayBackDelete(ctx, w.Job); err != nil {
+			return machines.PhoneMove{}, err
+		}
+		kind = machines.PhoneTakes
+	}
 	return m.write(ctx, kind, w.Machine)
 }
 

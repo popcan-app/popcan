@@ -101,6 +101,41 @@ func TestAnOldSideThatIsHalfWrittenOverIsNoWayBack(t *testing.T) {
 	w.onlyRuns("m1")
 }
 
+// A server that was put back can take a half copy for the phone in use while the whole one is the way back.
+func TestAHalfPhoneInUseIsNotCopiedOverTheWholeOne(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.move("m1")
+	ended(t, w.round(), "done", "")
+	if err := w.f.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.sides["m1"].Begin(PhoneID, "sjob_of_a_time_that_was_forgotten")
+	w.later.Store(int64(30 * 24 * time.Hour))
+	w.round()
+	w.round()
+	if has, err := w.sides[""].DataID(t.Context(), PhoneID); err != nil || has == "" {
+		t.Fatal("the last whole phone was deleted:", err)
+	}
+	if _, err := w.m.Move(t.Context(), "main"); !errors.Is(err, devices.ErrUnfinished) {
+		t.Fatal(err)
+	}
+	if _, err := w.m.write(t.Context(), machines.PhoneMoves, ""); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, w.round(), statusFailed, codeUnfinished)
+	if len(w.ways()) != 1 {
+		t.Fatal("no way back is left")
+	}
+	if j, err := w.m.Back(t.Context()); err != nil || j.Kind != machines.PhoneTakes {
+		t.Fatal(j.Kind, err)
+	}
+	ended(t, w.round(), "done", "")
+	if w.at().Machine != "" {
+		t.Fatal(w.at())
+	}
+}
+
 func TestALostPhoneDoesNotComeBackAsHalfACopy(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

@@ -81,6 +81,16 @@ func TestNothingUsesDataThatACopyDidNotFinish(t *testing.T) {
 	}
 	whole("after a copy came back")
 
+	if err := os.MkdirAll(filepath.Join(r.dir, "half-phone.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if half, err := r.p.Half(ctx, "phone"); half || !errors.Is(err, devices.ErrUnavailable) || !errors.Is(r.p.Start(ctx, "phone"), devices.ErrUnavailable) {
+		t.Fatal("a mark that cannot be read:", half, err)
+	}
+	if err := os.Remove(filepath.Join(r.dir, "half-phone.json")); err != nil {
+		t.Fatal(err)
+	}
+
 	begin()
 	if err := r.p.Delete(ctx, "phone"); err != nil || r.f.volumes["popcan-phone-half"] != nil {
 		t.Fatal(err, r.f.volumes)
