@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -192,6 +193,30 @@ func TestOnlyTheMainServerMakesLinks(t *testing.T) {
 	becomes(t, cfg, role.Role{State: role.Begun, Term: machinetest.NewKey(t).Prove(7, "m_atticatticattica")})
 	if err := RunHelper(t.Context(), cfg, store.NopLogger()); !errors.Is(err, role.ErrNext) {
 		t.Error("a helper runs on a server that begins:", err)
+	}
+}
+
+func TestAServerThatWasCutWhileItBeganAsksTheOthersFirst(t *testing.T) {
+	t.Parallel()
+	for ago, want := range map[time.Duration]int32{time.Second: 0, time.Hour: 1} {
+		cfg := asideAt(t, role.Role{State: role.Waits, Job: "sjob_aaaaaaaaaaaaaaaa"})
+		dir, key := machineDir(cfg), machinetest.NewKey(t)
+		term := key.Prove(7, "m_atticatticattica")
+		begins, err := json.Marshal(wire.MainBegins{Job: "sjob_aaaaaaaaaaaaaaaa", Sum: strings.Repeat("0a", 32), Term: term, Was: "m_homehomehomehome", Key: key.Public(), Address: netip.MustParseAddr("10.77.0.2")})
+		if err := errors.Join(
+			err, os.WriteFile(cfg.DatabasePath(), nil, 0o600), os.WriteFile(filepath.Join(dir, "begin.json"), begins, 0o600), os.WriteFile(filepath.Join(dir, "swap.json"), []byte("{}"), 0o600),
+			role.Change(dir, role.Role{State: role.Begun, Job: "sjob_aaaaaaaaaaaaaaaa", Term: term}, false, time.Now().Add(-ago)),
+		); err != nil {
+			t.Fatal(err)
+		}
+		var asked atomic.Int32
+		s := &aside{cfg: cfg, log: store.NopLogger(), old: &handover.Old{Data: cfg.DataDir, Dir: dir}, look: 5 * time.Millisecond, rest: 5 * time.Millisecond, meet: func(context.Context) error {
+			asked.Add(1)
+			return nil
+		}}
+		if aside, err := s.run(t.Context()); aside || err != nil || asked.Load() != want {
+			t.Errorf("after %s: %v %v, asked %d times", ago, aside, err, asked.Load())
+		}
 	}
 }
 
