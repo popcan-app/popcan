@@ -592,6 +592,11 @@ func TestAnAppFromBeforeAMachineJoinedIsNotTakenOver(t *testing.T) {
 	if err := r.m.DropBefore(t.Context(), app, attic, agent); !errors.Is(err, serverapps.ErrYes) {
 		t.Fatal(err)
 	}
+	far.Away(true)
+	if err := r.m.DropBefore(t.Context(), app, attic, owner); !errors.Is(err, serverapps.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	far.Away(false)
 	if err := r.m.DropBefore(t.Context(), app, attic, owner); err != nil || far.Data(app) {
 		t.Fatal(err)
 	}

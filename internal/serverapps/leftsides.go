@@ -234,15 +234,15 @@ func (m *Manager) DropBefore(ctx context.Context, app, machine string, by By) er
 	}
 	rt, err := m.o.Runtimes.Apps(ctx, key(list[i]))
 	if err != nil {
-		return err
+		return outside(err)
 	}
 	all, err := rt.State(ctx)
 	if err != nil {
-		return err
+		return outside(err)
 	}
 	st := pick(all, app)
 	if st == nil || !st.Before {
 		return ErrNotFound
 	}
-	return rt.Remove(ctx, app, st.Placement, true)
+	return outside(rt.Remove(ctx, app, st.Placement, true))
 }
