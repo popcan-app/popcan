@@ -54,10 +54,17 @@ type popcan struct {
 	panel  *httptest.Server
 	here   *fake.Provider
 	off    atomic.Bool
+	dark   atomic.Bool
 	mu     sync.Mutex
 	told   []string
 	asked  []Login
 	placed *remote.Placed
+}
+
+// cut leaves the helper no way, not even the WebSocket it turns to after some seconds without UDP.
+func (p *popcan) cut(n *machinetest.Net, off bool) {
+	p.dark.Store(off)
+	n.Cut(helperAt, off)
 }
 
 func (p *popcan) said() []string {
@@ -87,6 +94,10 @@ func begin(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, cloc
 	p := &popcan{t: t, st: st, dir: dir, clock: clock, here: fake.New(nil)}
 	t.Cleanup(func() { _ = p.here.Close() })
 	p.panel = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p.dark.Load() {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		if r.URL.Path == wire.LinkPath {
 			p.ServeLink(w, r)
 			return
@@ -699,7 +710,7 @@ func TestAMachineThatIsAwayIsToldOnce(t *testing.T) {
 	n, clock := machinetest.NewNet(1), machinetest.NewClock()
 	p := begin(t, n, mainAt, t.TempDir(), clock)
 	m := joined(t, n, p)
-	n.Cut(helperAt, true)
+	p.cut(n, true)
 	until(t, "it is away", func() bool { return p.server(m.id).State == machines.Away })
 	if d := p.server(m.id); d.Since == 0 || d.Way != machines.WayNone || !slices.ContainsFunc(d.Problems, func(x machines.Problem) bool { return x.Code == machines.ProblemAway }) {
 		t.Errorf("%+v", d)
@@ -722,7 +733,7 @@ func TestAMachineThatIsAwayIsToldOnce(t *testing.T) {
 	}
 	// On a busy machine a packet from before the cut is read only now, and the time counts anew.
 	until(t, "the owner is told", func() bool { clock.Advance(tellAfter); return silent() })
-	n.Cut(helperAt, false)
+	p.cut(n, false)
 	until(t, "it is back", func() bool { return slices.Contains(p.said(), "Server 2 is back") })
 	if got := p.said(); len(got) != 3 {
 		t.Errorf("%q", got)
@@ -745,7 +756,7 @@ func TestALostMachineTakesThePhoneAlong(t *testing.T) {
 		t.Fatal(err)
 	}
 	was := p.where()
-	n.Cut(helperAt, true)
+	p.cut(n, true)
 	if _, err := p.Remove(ctx, m.id, true); err != nil {
 		t.Fatal(err)
 	}
@@ -891,7 +902,7 @@ func TestTheLinesOfAPhoneElsewhere(t *testing.T) {
 	if b, _ := io.ReadAll(c); string(b) != wire.Main.Next().String() {
 		t.Errorf("%q", b)
 	}
-	n.Cut(helperAt, true)
+	p.cut(n, true)
 	until(t, "it is away", func() bool { return p.server(m.id).State == machines.Away })
 	if _, err := p.DialExit(ctx, m.id, to); !errors.Is(err, wire.ErrAway) {
 		t.Error(err)
