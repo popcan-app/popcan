@@ -5,6 +5,7 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 ## What the service stands on
 
 - `Runtimes`: the `run.Runtime` of a machine, `ErrUnavailable` when it is away. Empty is the machine of the server.
+- `Options.Machines`: the machines an app can go to, one while `machines.enabled` is off.
 - `secrets.Store`: the Stash. `server_app_secrets` has the ids of the entries and never a value.
 - `Digests`: what a tag means now. `Registry` asks the registry, on the internet alone and as nobody. One that names no digest in its answer is asked for the manifest, whose sum is the digest. A plan is kept with digests, so its hash, which the owner says yes to, names the very images. All registries of a file have 2 minutes together.
 - `Files`: the files of an app. They live in the workspace, `server/<app>/` on main (`internal/app/serverfiles.go` over `internal/skills`); the tree of a plan names the version it was made from. They are written before the plan, one draft at a time. When the server stopped between the two, `settle` makes the plan at the next start.
@@ -43,6 +44,15 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 `look` writes down how the apps are every 30 seconds, and every 3 while an app is starting or its machine went away less than 10 minutes ago. It starts and stops nothing: an app that ended too often is left off by its runtime, and becomes `failing` here. The owner is told through `Options.Tell` once for each trouble, of an app that fails its check after 10 minutes, of a machine that is away after 10 minutes.
 
 `stops_test.go` cuts the server before, during and after each step in `Steps`, and of going back. A new step has to call `Manager.at` with `during` after its first effect, or that test fails.
+
+## Several machines
+
+- `Check` and `PutDraft` answer with `places` once there are two machines and the app has nothing anywhere: the room of each and what speaks against it (`machines.FitApp`). `Apply` takes `machine` from the owner alone; without it a new app goes to the machine of the server. A machine that does not fit is `ErrFit`.
+- An app stays where it was installed, since its data is there. An installation that was undone on another machine leaves nothing there and can go elsewhere the next time.
+- Shared folders and connections are between apps of one machine. A place on another is not offered, an installed app gets the refused line `elsewhere`, and the job looks once more before it prepares.
+- `look` asks all machines side by side, another one for 30 seconds at most, so one that hangs holds up nobody's state.
+- An app whose machine was removed as lost is `failing` with the code `lost`, and everything but its removal is `ErrLost`. The removal asks nobody. After that it can be installed anew, on any machine and without its data.
+- Agents see no places, only the name of the machine an app is on.
 
 ## Two apps
 

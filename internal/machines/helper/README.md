@@ -14,6 +14,17 @@ A machine that works for the main machine of a Popcan elsewhere: `popcan helper`
 - `phone.save` and `phone.bring` run the engine of `Options.Backups` on a copy of the phone, through the tunnel to the door of the main machine ([copies](../copies/README.md)). One runs at a time: a new one ends the one before. `phone.copy-remove` of its copy, `phone.delete` and `machine.leave` end it first.
 - `Settings` gives a provider the image and the certificate of the order its call belongs to. Nothing of them is kept.
 
+## Apps
+
+`Options.Apps` is the runtime of server apps on this machine, over its own rootless engine. Without it each order about an app is `unsupported` and the facts name no room.
+
+- An order about an app names the placement of that app, which the runtime keeps and checks. It leaves the placement of the phone alone.
+- The machine pulls images itself, from the registry, by digest and as nobody. The main machine sends none.
+- The secrets of a plan come with `app.prepare`. The ledger has the order without them, and the runtime hands them to the engine for the container that needs them.
+- The apps are containers of the engine beside this process, so they go on when it ends or is updated.
+- `machine.leave` stops the apps; with data it removes them, their data, the shared folders and the images, and starts the engine for that when it is off.
+- This machine hears of its own apps only. What another one runs is in no order, question or fact.
+
 ## Leaving
 
 `machine.leave` cuts the orders under way, stops the phone, with data removes it and its copies, and refuses every later order with `closed`. The machine answers until one minute after the main one was heard again, 24 hours at most, so that it hears of the end also over a line that broke, and then forgets the bond, the orders and the wishes. A crash in between begins that time again. When something could not be stopped or removed the order fails and the bond stays.
@@ -37,7 +48,7 @@ After 30 days without a word from the main machine the phone stops, and its data
 - That address is the last one of the network and stays the same after an update, so the phone finds its way out again. When it is taken, the engine picks one.
 - 7330 opens public addresses through `internal/machines/public`. It always answers; whether the machine is an exit is the owner's choice on the main machine, which asks only then.
 - At most 256 connections each at 7300, at 7330 and on the way out.
-- 7410 (apps) is closed: no order starts an app yet.
+- 7410 leads to a port of a service of an app that runs here, named in the first line (`wire.AppPort`), for the main machine alone, at most 1024 at once.
 
 ## Files
 

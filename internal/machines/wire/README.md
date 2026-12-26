@@ -86,6 +86,22 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 | `phone.disk`      | `DiskUsage`            | `keep` | `devices.DiskUsage`  |
 | `phone.egress`    | `EgressAddr`           |        | `netip.Addr`         |
 
-`Reach` has no order: the helper does it before it connects to a sidecar. `devices.Device.Endpoint` in an answer is the helper's own view and is replaced by its address in the tunnel. The orders of apps come with the runtime of server apps.
+`Reach` has no order: the helper does it before it connects to a sidecar. `devices.Device.Endpoint` in an answer is the helper's own view and is replaced by its address in the tunnel.
+
+### Apps
+
+They are the methods of `run.Runtime`. `App` in an order names the app, for a trial its deadline, and the images an engine has to have. A plan is a `spec.Plan` as it is, with images fixed by their digest, and is checked like one that was read from a file.
+
+| Order                                  | Needs                          | Result         |
+| -------------------------------------- | ------------------------------ | -------------- |
+| `app.pull`                             | the images                     | none, progress |
+| `app.prepare`                          | the plan with its secrets      | none           |
+| `app.start`, `app.confirm`, `app.stop` | the app with its placement     | none           |
+| `app.remove`                           | the app, whether its data goes | none           |
+| `app.dump`                             | the app and its database       | none           |
+| `app.sweep`                            | the images that stay           | none           |
+| `app.erase`                            |                                | none           |
+
+The questions are `app.state` (every app of the machine) and `app.logs` (the newest lines that fit an answer). A refusal has a code for each error of `run`; `Missing` says how much memory is lacking. `Facts.Apps` is the room apps have there, empty while nothing runs them. A connection at 7410 begins with one line, `AppPort`: `app/service:port`.
 
 Fuzzed: `FuzzDecode`, `FuzzParseCode`.

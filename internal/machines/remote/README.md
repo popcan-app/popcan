@@ -16,6 +16,10 @@ Another machine as the main one sees it (MOD-1). Nothing uses it yet.
 - A context that ends does not end the work: a download goes on there, and the next one finds what has arrived.
 - `ErrTerm`, `ErrPlacement` and `ErrProtocol` arrive as they are. Whoever calls has a rule for each, as `internal/fleet` does.
 
+## Apps
+
+`Provider.Apps` is the `run.Runtime` of that machine, and `Dial` leads to one port of one service of an app there. Orders of apps are all repeatable, so one that was cut is given again, as those of the phone. A caller that gives up leaves an order that is on its way 3 seconds to arrive, so that the machine never starts what nobody knows of. States, names, sizes and log lines are checked like those of a phone, and an app that was not asked for is dropped.
+
 ## The machine itself
 
 `Look`, `Upgrade` and `Leave` order what has no placement, `Speed` measures one connection from there for three seconds at most. `Leave` is no error when the machine left before.

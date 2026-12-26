@@ -4654,3 +4654,18 @@ The phone on the second server was as steady as one beside Popcan, and nothing w
 - **The certificate of an app is still remembered when the login goes out.** Waiting for the phone's word would leave a gap in which another app with the same name could take its place.
 - **The owner is told when a login they picked was not filled in**: in a line on the phone at once, and in the Inbox with what to do, at most once an hour for a login and app. Not when the app was closed before, and not when an agent picked it.
 - **Not covered**: a form in which the phone finds no field offers nothing, and nobody is told, because Popcan cannot know that somebody wanted to sign in there.
+
+## 404. Server apps on another machine (2026-12-26, amends 380, 382, 389, 390)
+
+These details were decided by the agent and may be revisited. They wait behind `serverapps.enabled` and `machines.enabled`, which are off.
+
+- **The runtime crosses the line as it is.** An app elsewhere is the same `run.Runtime` over orders, tested by the same suite. Rejected: a service for apps on the helper, which would keep a second truth about jobs.
+- **The owner chooses the machine, once.** The panel offers all of them with their room and what speaks against each, and proposes the one Popcan runs on if the app fits there. An agent cannot choose: its app goes to the machine of the server, unless the owner picks another one when agreeing.
+- **An app stays where its data is.** Moving one is not here.
+- **Shared folders and connections are only between apps of one machine.** Rejected: leading them through the tunnel, which would open the files and apps of one machine to another.
+- **The helper pulls images itself**, by digest. Rejected: sending them through the tunnel, which is slower and needs them twice.
+- **A machine gets the secrets of an app only with the order that prepares it there.** They are in no ledger. Whoever has root on that machine can still read them, as of any program that runs there.
+- **A machine cannot be removed while an app or its kept data is there.** One declared lost leaves its apps as lost: they can only be removed, and then installed anew without their data.
+- `wire.Protocol` is 5, with the orders and questions about apps.
+- **Not here**: whether an image fits the processor of a machine is said only when it is pulled; copies of the data of an app elsewhere.
+- **Not verified**: two real servers. The suite passes over the line with a real engine, both ends on one computer.
