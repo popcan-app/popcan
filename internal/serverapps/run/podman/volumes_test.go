@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,9 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/engine"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/runtest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 // shelved is an engine that keeps volumes as Podman does. A container that is made brings none.
@@ -76,7 +80,7 @@ func (s *shelved) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		mounts := []map[string]string{{"Type": "bind"}}
 		for n, v := range s.volumes {
 			if v.of == parts[1] {
-				mounts = append(mounts, map[string]string{"Type": "volume", "Name": n})
+				mounts = append(mounts, map[string]string{"Type": "volume", "Name": n, "Destination": "/library"})
 			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"Mounts": mounts})
@@ -168,6 +172,7 @@ func TestOnlyEmptyVolumesOfBeforeGoWhenTheEngineStarts(t *testing.T) {
 
 func TestDataOutsideTheFoldersStaysUntilTheAppGoesWithItsData(t *testing.T) {
 	t.Parallel()
+	const real = "real=.popcan/web/library"
 	for _, kept := range []bool{true, false} {
 		r, e := shelf(t)
 		if err := r.put("photos", func(x *record) { x.Placement = 1 }); err != nil {
@@ -180,14 +185,14 @@ func TestDataOutsideTheFoldersStaysUntilTheAppGoesWithItsData(t *testing.T) {
 		if err := errors.Join(err, r.sweep(t.Context(), "photos", there)); err != nil {
 			t.Fatal(err)
 		}
-		if e.names() != "real" || r.record("photos").Volumes != "real" {
+		if e.names() != "real" || r.record("photos").Volumes != real {
 			t.Fatalf("after an update: %q, known %q", e.names(), r.record("photos").Volumes)
 		}
 		if kept {
 			if err := r.Remove(t.Context(), "photos", 1, false); err != nil {
 				t.Fatal(err)
 			}
-			if r.watchLocks(t.Context(), time.Time{}); e.names() != "real" || r.record("photos").Volumes != "real" {
+			if r.watchLocks(t.Context(), time.Time{}); e.names() != "real" || r.record("photos").Volumes != real {
 				t.Fatalf("the data was kept: %q, known %q", e.names(), r.record("photos").Volumes)
 			}
 		}
@@ -235,4 +240,68 @@ func TestTheOwnerHearsOfFewLocksOnceAndLongBeforeTheEnd(t *testing.T) {
 	}
 	look(1900, 1)
 	look(3, 2)
+}
+
+func TestTheDataLeftLastIsTheOneBroughtIn(t *testing.T) {
+	t.Parallel()
+	r, e := shelf(t)
+	e.has("popcan-app-photos-m-web", roleService)
+	for name, v := range map[string]*shelfVolume{"old": {file: "x"}, "older": {file: "x"}, "bare": {}, "known": {file: "x"}, "now": {file: "x", of: "popcan-app-photos-m-web"}} {
+		v.nameless = true
+		e.volumes[name] = v
+	}
+	plan := func(places ...string) spec.Plan {
+		return runtest.Bench{}.Plan("photos", "1").Keeping(map[string][]string{"web": places})
+	}
+	there, err := r.list(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, x := range map[string]struct {
+		p     spec.Plan
+		left  string
+		there map[string]found
+		want  map[string]string
+	}{
+		"what ran last wins":              {plan("/library"), "older old", there, map[string]string{".popcan/web/library": "now=.popcan/web/library"}},
+		"one place and names alone":       {plan("/library"), "older old bare", nil, map[string]string{".popcan/web/library": "old"}},
+		"two places and a name alone":     {plan("/library", "/cache"), "old known=.popcan/web/cache", nil, map[string]string{".popcan/web/cache": "known=.popcan/web/cache"}},
+		"the place of another is no data": {plan("/cache"), "known=.popcan/web/library", nil, map[string]string{}},
+	} {
+		got, err := r.leftBehind(t.Context(), x.p, record{Volumes: x.left, NextMark: "new"}, x.there)
+		if err != nil || !maps.Equal(got, x.want) {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+	}
+}
+
+func TestThePlanOfTheMainMachineComesBackAsItWas(t *testing.T) {
+	t.Parallel()
+	r := offline(t, t.TempDir())
+	p := runtest.Bench{}.Plan("photos", "1")
+	hash, err := spec.Hash(p)
+	if err := errors.Join(err, r.f.putPlan(p, hash, map[string][]string{"web": {"/library"}}), r.put("photos", func(x *record) { x.Next, x.NextMark = hash, "m" })); err != nil {
+		t.Fatal(err)
+	}
+	r.f.keepPlans("photos", hash)
+	full, err := r.f.plan("photos", hash)
+	if err != nil || len(full.Kept()["web"]) != 1 {
+		t.Fatalf("%+v %v", full, err)
+	}
+	got, err := r.Plan(t.Context(), "photos")
+	if is, bad := spec.Hash(got); err != nil || bad != nil || is != hash {
+		t.Error("it has another hash", err, bad)
+	}
+	if s := r.state("photos", r.record("photos"), nil); len(s.Kept["web"]) != 1 {
+		t.Errorf("%+v", s)
+	}
+	if mark("s", hash, run.Slot{Plan: p}) == mark("s", hash, run.Slot{Plan: full}) {
+		t.Error("containers without the folder pass for those with it")
+	}
+	if err := r.f.putPlan(p, hash, nil); err != nil {
+		t.Fatal(err)
+	}
+	if full, err = r.f.plan("photos", hash); err != nil || full.Kept() != nil {
+		t.Errorf("%+v %v", full, err)
+	}
 }

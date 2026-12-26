@@ -60,7 +60,7 @@ func TestAnAppHasToFitBesideTheOthers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(r.f.putPlan(one, hash), r.room(two), r.put("one", func(x *record) { x.Runs, x.Wanted = hash, true }), r.room(one)); err != nil {
+	if err := errors.Join(r.f.putPlan(one, hash, nil), r.room(two), r.put("one", func(x *record) { x.Runs, x.Wanted = hash, true }), r.room(one)); err != nil {
 		t.Fatal(err)
 	}
 	var short run.Short
@@ -196,7 +196,7 @@ func TestAMachineWithLessMemoryLeavesTheLastAppsOff(t *testing.T) {
 			t.Fatal(err)
 		}
 		since := began.Add(time.Duration(i) * time.Hour)
-		if err := errors.Join(r.f.putPlan(p, hash), r.put(name, func(x *record) {
+		if err := errors.Join(r.f.putPlan(p, hash, nil), r.put(name, func(x *record) {
 			x.Next, x.Runs, x.NextMark, x.RunsMark, x.Wanted, x.Since = hash, hash, "m", "m", true, since
 		})); err != nil {
 			t.Fatal(err)
@@ -296,7 +296,7 @@ func TestAfterARestartAppsComeUpAFewAtATime(t *testing.T) {
 	for _, name := range []string{"third", "first", "off", "second", "runs", "fourth", "fifth"} {
 		p := runtest.Bench{}.Plan(name, "1")
 		hash, err := spec.Hash(p)
-		if err := errors.Join(err, r.f.putPlan(p, hash), r.put(name, func(x *record) {
+		if err := errors.Join(err, r.f.putPlan(p, hash, nil), r.put(name, func(x *record) {
 			x.Next, x.Runs, x.RunsMark, x.Wanted = hash, hash, "m", name != "off"
 			x.Since = now.Add(time.Duration(map[string]int{"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5}[name]) * time.Second)
 		})); err != nil {

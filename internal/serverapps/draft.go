@@ -70,7 +70,28 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 	if spec.Blocked(lines) {
 		return nil, lines, nil
 	}
-	return &p, lines, nil
+	return &p, append(lines, m.keeps(asks, p)...), nil
+}
+
+// keeps names the places that get a folder without a word of the file. A registry that does not answer stops nothing: the
+// machine looks into the images itself.
+func (m *Manager) keeps(ctx context.Context, p spec.Plan) []spec.Line {
+	v, ok := m.o.Digests.(Volumes)
+	if !ok {
+		return nil
+	}
+	var out []spec.Line
+	for _, s := range p.Services {
+		declared, err := v.Volumes(ctx, s.Image)
+		if err != nil {
+			m.warn(ctx, "a registry did not say where an image keeps data: "+s.Image.String(), p.App, err)
+			continue
+		}
+		for _, at := range s.Keeps(declared) {
+			out = append(out, spec.Line{Answer: spec.Said, Code: spec.PlaceKept, File: compose.File, Line: 1, Column: 1, Service: s.Name, Detail: at})
+		}
+	}
+	return out
 }
 
 // parse asks nobody: its images have the digests the file names.

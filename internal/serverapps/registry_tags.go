@@ -3,6 +3,7 @@ package serverapps
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -76,9 +77,46 @@ type manifest struct {
 
 // Notes reads where an image says it comes from. The maker of the image wrote that.
 func (g *Registry) Notes(ctx context.Context, i spec.Image) (string, error) {
+	c, said, err := g.config(ctx, i, notesOf)
+	if err != nil || said != "" {
+		return said, err
+	}
+	return notesOf(c.Labels), nil
+}
+
+const maxVolumes = 1000
+
+func (g *Registry) Volumes(ctx context.Context, i spec.Image) ([]string, error) {
+	g.mu.Lock()
+	out, ok := g.volumes[i.Digest]
+	g.mu.Unlock()
+	if ok {
+		return out, nil
+	}
+	c, _, err := g.config(ctx, i, func(map[string]string) string { return "" })
+	if err != nil {
+		return nil, err
+	}
+	out = slices.Sorted(maps.Keys(c.Volumes))
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.volumes) >= maxVolumes {
+		clear(g.volumes)
+	}
+	g.volumes[i.Digest] = out
+	return out, nil
+}
+
+type imageSays struct {
+	Labels  map[string]string   `json:"Labels"`
+	Volumes map[string]struct{} `json:"Volumes"`
+}
+
+// config is what an image says about itself, or what enough finds in the notes on the way there.
+func (g *Registry) config(ctx context.Context, i spec.Image, enough func(map[string]string) string) (says imageSays, said string, _ error) {
 	ask, err := g.of(i.Source)
 	if err != nil {
-		return "", err
+		return says, "", err
 	}
 	read := func(at string, into any) error {
 		res, err := ask(ctx, http.MethodGet, at, maxManifest)
@@ -94,29 +132,25 @@ func (g *Registry) Notes(ctx context.Context, i spec.Image) (string, error) {
 	for range 2 {
 		var m manifest
 		if err := read("/manifests/"+digest, &m); err != nil {
-			return "", err
+			return says, "", err
 		}
-		if at := notesOf(m.Annotations); at != "" {
-			return at, nil
+		if at := enough(m.Annotations); at != "" {
+			return says, at, nil
 		}
 		if n := slices.IndexFunc(m.Manifests, func(x platform) bool { return x.Platform.OS == "linux" }); n >= 0 && digestForm.MatchString(m.Manifests[n].Digest) {
 			digest = m.Manifests[n].Digest
 			continue
 		}
 		if !digestForm.MatchString(m.Config.Digest) {
-			return "", nil
+			return says, "", nil
 		}
 		var c struct {
-			Config struct {
-				Labels map[string]string `json:"Labels"`
-			} `json:"config"`
+			Config imageSays `json:"config"`
 		}
-		if err := read("/blobs/"+m.Config.Digest, &c); err != nil {
-			return "", err
-		}
-		return notesOf(c.Config.Labels), nil
+		err := read("/blobs/"+m.Config.Digest, &c)
+		return c.Config, "", err
 	}
-	return "", nil
+	return says, "", nil
 }
 
 func notesOf(labels map[string]string) string {

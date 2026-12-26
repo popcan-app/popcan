@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -147,7 +148,7 @@ func TestRegistriesThatNeverAnswerHaveOneLimitTogether(t *testing.T) {
 func TestTheTagsAndTheNotesOfAnImage(t *testing.T) {
 	t.Parallel()
 	sum := func(c string) string { return "sha256:" + strings.Repeat(c, 64) }
-	pages, busy := 0, 0
+	pages, busy, blobs := 0, 0, 0
 	g := serverapps.NewRegistryOver(roundTrip(func(r *http.Request) (*http.Response, error) {
 		w := httptest.NewRecorder()
 		says := ""
@@ -173,7 +174,8 @@ func TestTheTagsAndTheNotesOfAnImage(t *testing.T) {
 		case at == "/v2/web/manifests/"+sum("b"):
 			says = `{"config":{"digest":"` + sum("c") + `"}}`
 		case at == "/v2/web/blobs/"+sum("c"):
-			says = `{"config":{"Labels":{"org.opencontainers.image.source":"https://github.com/example/web.git?x=1"}}}`
+			blobs++
+			says = `{"config":{"Labels":{"org.opencontainers.image.source":"https://github.com/example/web.git?x=1"},"Volumes":{"/var/b":{},"/a":{}}}}`
 		case at == "/v2/web/manifests/"+sum("d"):
 			says = `{"annotations":{"org.opencontainers.image.source":"javascript:alert(1)","org.opencontainers.image.url":"https://web.example/news"}}`
 		case at == "/v2/web/manifests/"+sum("e"):
@@ -208,6 +210,16 @@ func TestTheTagsAndTheNotesOfAnImage(t *testing.T) {
 		if got, err := g.Notes(t.Context(), spec.Image{Source: "registry.example/web", Digest: sum(c)}); err != nil || got != want {
 			t.Errorf("%s: %q %v", c, got, err)
 		}
+	}
+	was := blobs
+	for range 2 {
+		got, err := g.Volumes(t.Context(), spec.Image{Source: "registry.example/web", Tag: "1", Digest: sum("a")})
+		if err != nil || !slices.Equal(got, []string{"/a", "/var/b"}) {
+			t.Errorf("%q %v", got, err)
+		}
+	}
+	if blobs != was+1 {
+		t.Errorf("one image was read %d times", blobs-was)
 	}
 }
 

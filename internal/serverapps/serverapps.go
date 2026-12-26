@@ -330,6 +330,11 @@ type Runtimes interface {
 	Apps(ctx context.Context, machine string) (run.Runtime, error)
 }
 
+// Volumes says which places an image declares as volumes. Digests may be it too.
+type Volumes interface {
+	Volumes(ctx context.Context, i spec.Image) ([]string, error)
+}
+
 // Digests finds what a tag of an image means now. It fetches no image.
 type Digests interface {
 	Digest(ctx context.Context, i spec.Image) (string, error)

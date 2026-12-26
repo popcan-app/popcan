@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/dialguard"
@@ -41,12 +42,18 @@ var (
 )
 
 // Registry asks the registry of an image what its tag means now. It signs in as nobody.
-type Registry struct{ client *http.Client }
+type Registry struct {
+	client *http.Client
+	mu     sync.Mutex
+	// volumes are those of images by digest, which never change.
+	volumes map[string][]string
+}
 
 var (
 	_ Digests = (*Registry)(nil)
 	_ Tags    = (*Registry)(nil)
 	_ Notes   = (*Registry)(nil)
+	_ Volumes = (*Registry)(nil)
 )
 
 // NewRegistry reaches the internet alone: agents name the images.
@@ -59,7 +66,7 @@ func NewRegistry() *Registry {
 }
 
 func NewRegistryOver(rt http.RoundTripper) *Registry {
-	return &Registry{&http.Client{Timeout: registryTime, Transport: rt, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+	return &Registry{volumes: map[string][]string{}, client: &http.Client{Timeout: registryTime, Transport: rt, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if r.URL.Scheme != "https" || len(via) > 5 {
 			return errRegistryAddress
 		}

@@ -192,10 +192,16 @@ func network(p spec.Plan) string {
 	return networks(p.App)[1]
 }
 
-// mark tells one set of containers from the next: the plan, the values of its secrets and the address where it holds it.
+// mark tells one set of containers from the next: the plan with the places it keeps, the values of its secrets and the
+// address where it holds it.
 func mark(salt, hash string, s run.Slot) string {
 	h := hmac.New(sha256.New, []byte(salt))
 	h.Write([]byte(hash))
+	for _, f := range s.Plan.Folders {
+		if _, _, ok := spec.KeptPlace(f.Name); ok {
+			h.Write([]byte("\x00" + f.Name))
+		}
+	}
 	for _, x := range s.Plan.Secrets {
 		v := sha256.Sum256([]byte(s.Secrets[x.Ref]))
 		h.Write([]byte(x.Ref + "\x00"))
@@ -222,6 +228,7 @@ type imageConfig struct {
 		Entrypoint  []string
 		Cmd         []string
 		Healthcheck *healthConfig
+		Volumes     map[string]struct{}
 	}
 }
 
@@ -315,7 +322,7 @@ func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, s
 			Memory: memoryLimit{x.Limits.Memory, x.Limits.MemoryAndSwap}, Pids: pidsLimit{x.Limits.Processes},
 		},
 		Shm: x.Limits.SharedMemory, Signal: signal(x.Stop.Signal), Grace: uint(or(x.Stop.Grace, 10*time.Second) / time.Second),
-		Restart: "no", Health: health(x, i, s), Log: logConfig{"k8s-file", 1 << 20},
+		Restart: "no", Health: health(x, i, s), Log: logConfig{"k8s-file", 1 << 20}, Declared: "ignore",
 	}
 	if n := x.Limits.MilliCPU; n > 0 {
 		c.Limits.CPU = &cpuLimit{Quota: n * 100, Period: 100_000}
@@ -549,7 +556,9 @@ func (r *Runtime) sweep(ctx context.Context, app string, there map[string]found,
 		if c.Labels[labelApp] == app && !slices.Contains(keep, c.Labels[labelMark]) {
 			gone := r.drop
 			if c.Labels[labelRole] == roleService {
-				gone = func(ctx context.Context, name string) error { return r.dropService(ctx, app, name) }
+				gone = func(ctx context.Context, name string) error {
+					return r.dropService(ctx, app, c.Labels[labelService], name)
+				}
 			}
 			if err := gone(ctx, name); err != nil {
 				return err

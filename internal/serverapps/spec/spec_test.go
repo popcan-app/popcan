@@ -58,9 +58,14 @@ func TestAnotherMainVersionOfADatabaseHasAWeightOfItsOwn(t *testing.T) {
 			t.Errorf("%s to %s: %v", c.old, c.now, got)
 		}
 		bare, next := plan(c.old), plan(c.now)
-		bare.Services[0].Mounts, next.Services[0].Mounts = nil, nil
+		memory := []spec.Mount{{Kind: spec.FromMemory, Target: "/var/lib/postgresql"}}
+		bare.Services[0].Mounts, next.Services[0].Mounts = memory, memory
 		if slices.ContainsFunc(spec.Diff(bare, next), func(d spec.Change) bool { return d.Weight == spec.Risk }) {
 			t.Errorf("%s to %s: a risk without data", c.old, c.now)
+		}
+		bare.Services[0].Mounts, next.Services[0].Mounts = nil, nil
+		if slices.ContainsFunc(spec.Diff(bare, next), func(d spec.Change) bool { return d.Weight == spec.Risk }) != strings.Contains(c.want, "risk") {
+			t.Errorf("%s to %s: what the image keeps by itself is data too", c.old, c.now)
 		}
 	}
 }

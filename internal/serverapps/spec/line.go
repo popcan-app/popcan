@@ -122,6 +122,8 @@ const (
 	NoPage       Code = "no-page"
 	// NoRestart is the service of the page, which stays off once it ends.
 	NoRestart Code = "no-restart"
+	// PlaceKept is one an image declares as a volume and the file does not name. It gets a folder.
+	PlaceKept Code = "place-kept"
 )
 
 func Blocked(lines []Line) bool {

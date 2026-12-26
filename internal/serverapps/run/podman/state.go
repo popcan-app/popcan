@@ -40,7 +40,8 @@ type record struct {
 	Host    string `json:"host,omitempty"`
 	// Memory is the room the app has, for when its plan cannot be read.
 	Memory int64 `json:"memory,omitempty"`
-	// Volumes names, with a space between, the nameless volumes with data that containers of the app left behind.
+	// Volumes names, with a space between, the nameless volumes with data that containers of the app left behind, the
+	// newest last. Behind = stands the folder of the place each was mounted at.
 	Volumes string `json:"volumes,omitempty"`
 }
 
@@ -143,7 +144,26 @@ func (f files) write(name string, b []byte) error {
 	return os.Rename(t.Name(), at)
 }
 
+// plan has the folders this machine gave the places of the images too, raw is what came from the main machine.
 func (f files) plan(app, hash string) (spec.Plan, error) {
+	p, err := f.raw(app, hash)
+	if err != nil {
+		return p, err
+	}
+	b, err := os.ReadFile(filepath.Join(f.dir, "apps", app, hash+keptEnd))
+	if errors.Is(err, fs.ErrNotExist) {
+		return p, nil
+	}
+	places := map[string][]string{}
+	if err == nil && json.Unmarshal(b, &places) != nil {
+		err = spec.ErrPlan
+	}
+	return p.Keeping(places), err
+}
+
+const keptEnd = ".kept.json"
+
+func (f files) raw(app, hash string) (spec.Plan, error) {
 	b, err := os.ReadFile(filepath.Join(f.dir, "apps", app, hash+".json"))
 	if err != nil {
 		return spec.Plan{}, err
@@ -155,8 +175,19 @@ func (f files) plan(app, hash string) (spec.Plan, error) {
 	return p, err
 }
 
-func (f files) putPlan(p spec.Plan, hash string) error {
+func (f files) putPlan(p spec.Plan, hash string, kept map[string][]string) error {
 	b, err := spec.Encode(p)
+	if err != nil {
+		return err
+	}
+	at := filepath.Join("apps", p.App, hash+keptEnd)
+	if len(kept) == 0 {
+		err = os.RemoveAll(filepath.Join(f.dir, at))
+	} else if k, bad := json.Marshal(kept); bad != nil {
+		err = bad
+	} else {
+		err = f.write(at, k)
+	}
 	if err != nil {
 		return err
 	}
@@ -176,7 +207,7 @@ func (f files) keepPlans(app string, hashes ...string) {
 	for _, e := range list {
 		keep := false
 		for _, h := range hashes {
-			keep = keep || h != "" && strings.TrimSuffix(e.Name(), ".json") == h
+			keep = keep || h != "" && (e.Name() == h+".json" || e.Name() == h+keptEnd)
 		}
 		if keep {
 			left++

@@ -90,6 +90,20 @@ func (t tree) do(j Job, r *Result) error {
 	if err := t.copies(j, r); err != nil {
 		return err
 	}
+	if j.Look != nil {
+		if err := t.look(*j.Look, r); err != nil {
+			return err
+		}
+	}
+	for _, s := range j.Seed {
+		done, err := t.seed(s)
+		if err != nil {
+			return err
+		}
+		if done {
+			r.Seeded = append(r.Seeded, s.To)
+		}
+	}
 	for _, name := range j.Unshare {
 		if _, err := parts(name); err != nil || name == "." {
 			return ErrJob

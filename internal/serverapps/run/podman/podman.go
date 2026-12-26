@@ -494,6 +494,12 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	if r.almostFull() {
 		return run.ErrDisk
 	}
+	kept, err := r.keeps(ctx, s.Plan, was, images)
+	if err != nil {
+		return err
+	}
+	plan := s.Plan
+	s.Plan = plan.Keeping(kept)
 	m := mark(r.kept.Salt, hash, s)
 	if err := r.put(name, func(x *record) {
 		if x.Removed {
@@ -506,7 +512,7 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	if err := r.blame(ctx, r.build(ctx, s, m, images, there)); err != nil {
 		return err
 	}
-	if err := r.f.putPlan(s.Plan, hash); err != nil {
+	if err := r.f.putPlan(plan, hash, s.Plan.Kept()); err != nil {
 		return err
 	}
 	if err := r.put(name, func(x *record) {
@@ -573,6 +579,11 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 	// Nothing may still write into the folders of an app that runs.
 	if err := r.dropCarries(ctx, there, func(app, side string) bool { return app == name && side == string(run.Take) }); err != nil {
 		return err
+	}
+	if !x.Wanted {
+		if err := r.blame(ctx, r.fill(ctx, p, x, there)); err != nil {
+			return err
+		}
 	}
 	if err := r.want(name, p, x.Wanted, until); err != nil {
 		return err
@@ -845,7 +856,7 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 		if _, err := r.folders(ctx, folders.Job{Remove: name}, nil, 0); err != nil {
 			return folderErr(err)
 		}
-		if err := r.dropVolumes(ctx, strings.Fields(r.record(name).Volumes)); err != nil {
+		if err := r.dropLeft(ctx, name, strings.Fields(r.record(name).Volumes)); err != nil {
 			return err
 		}
 	}
@@ -894,7 +905,7 @@ func (r *Runtime) Plan(_ context.Context, app string) (spec.Plan, error) {
 	if x.Removed || x.Before || hash == "" {
 		return spec.Plan{}, run.ErrNotFound
 	}
-	p, err := r.f.plan(app, hash)
+	p, err := r.f.raw(app, hash)
 	if errors.Is(err, os.ErrNotExist) {
 		err = run.ErrNotFound
 	}
@@ -962,6 +973,7 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 		}
 		return s
 	}
+	s.Kept = p.Kept()
 	switch {
 	case x.GaveUp != "":
 		s.State, s.Why = run.Failing, map[Code]run.Why{DiskFull: run.WhyDisk, NoRoom: run.WhyRoom, Crashed: run.WhyEnded}[x.GaveUp]

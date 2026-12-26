@@ -143,7 +143,7 @@ func watched(t *testing.T, plans ...spec.Plan) (*Runtime, *podmans) {
 	r.e = engine.New(s.URL)
 	for _, p := range plans {
 		hash, err := spec.Hash(p)
-		if err := errors.Join(err, r.f.putPlan(p, hash), r.put(p.App, func(x *record) {
+		if err := errors.Join(err, r.f.putPlan(p, hash, nil), r.put(p.App, func(x *record) {
 			x.Next, x.Runs, x.NextMark, x.RunsMark, x.Wanted, x.Memory = hash, hash, "m", "m", true, p.Memory()
 		})); err != nil {
 			t.Fatal(err)

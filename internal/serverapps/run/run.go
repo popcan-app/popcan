@@ -162,6 +162,9 @@ type AppState struct {
 	// Host is the inner host the page takes when it refuses the address its visitors use: localhost, with or without a port.
 	// Empty is not known or not needed.
 	Host string `json:"host,omitzero"`
+	// Kept are the places, by service, that an image declares as volumes and the file does not name. The machine gave each a
+	// folder of the app, see spec.Plan.Keeping.
+	Kept map[string][]string `json:"kept,omitempty"`
 }
 
 type ServiceState struct {

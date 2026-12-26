@@ -46,9 +46,16 @@ func mainVersion(kind, tag string) string {
 	return number.FindString(tag)
 }
 
+// inMemory says that a database keeps nothing. Without a mount its data is kept too, see Plan.Keeping.
+func inMemory(m Mount) bool {
+	return m.Kind == FromMemory && slices.ContainsFunc([]string{"/var/lib/postgresql", "/var/lib/mysql", "/data"}, func(at string) bool {
+		return m.Target == at || strings.HasPrefix(m.Target, at+"/")
+	})
+}
+
 // otherData says that a service is a database whose next version may not open the data the one before wrote.
 func otherData(o, n Service) bool {
 	was, is := DatabaseKind(o.Image.Source), DatabaseKind(n.Image.Source)
-	return was != "" && is != "" && slices.ContainsFunc(o.Mounts, func(m Mount) bool { return m.Kind == FromOwn && !m.ReadOnly }) &&
+	return was != "" && is != "" && !slices.ContainsFunc(o.Mounts, inMemory) &&
 		(was != is || mainVersion(was, o.Image.Tag) != mainVersion(is, n.Image.Tag))
 }

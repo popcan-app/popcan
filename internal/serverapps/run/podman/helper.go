@@ -92,6 +92,10 @@ func (r *Runtime) helperImage(ctx context.Context) (string, error) {
 
 // folders runs one job on the apps' folders in a container without a network.
 func (r *Runtime) folders(ctx context.Context, j folders.Job, images []string, pid int) (folders.Result, error) {
+	return r.foldersWith(ctx, j, images, pid, helperTime, nil)
+}
+
+func (r *Runtime) foldersWith(ctx context.Context, j folders.Job, images []string, pid int, within time.Duration, change func(*container)) (folders.Result, error) {
 	var out folders.Result
 	image, err := r.helperImage(ctx)
 	if err != nil {
@@ -118,7 +122,10 @@ func (r *Runtime) folders(ctx context.Context, j folders.Job, images []string, p
 	for i, image := range images {
 		s.Images = append(s.Images, imageMount{Source: image, Destination: folders.Images + "/" + strconv.Itoa(i)})
 	}
-	ctx, cancel := context.WithTimeout(ctx, helperTime)
+	if change != nil {
+		change(&s)
+	}
+	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)

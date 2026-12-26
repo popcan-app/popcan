@@ -311,7 +311,7 @@ func (r *reader) appFolder(n *node, m *spec.Mount, rest string) bool {
 
 func (r *reader) own(n *node, m *spec.Mount, folder, origin string) bool {
 	name, ok := folderName(folder)
-	if !ok {
+	if !ok || inside(name, spec.KeptDir) {
 		r.refuse(n, spec.BadValue, folder)
 		return false
 	}

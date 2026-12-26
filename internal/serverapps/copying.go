@@ -142,6 +142,9 @@ func (w *work) copyNow(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if st != nil {
+		p = p.Keeping(st.Kept)
+	}
 	runs := st != nil && slices.Contains([]run.State{run.Starting, run.Healthy, run.Failing}, st.State)
 	if runs && !c.Halted {
 		live, err := w.dumps(ctx, p)

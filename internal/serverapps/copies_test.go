@@ -413,3 +413,34 @@ func TestARestoreThatCannotGoBackKeepsTheDataOfNowBeside(t *testing.T) {
 	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID)
 	beside("after the removal")
 }
+
+func TestAnAppWhoseImageKeepsItsDataStandsStillForItsCopy(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct {
+		kept  map[string][]string
+		modes []serverapps.CopyMode
+	}{
+		"nothing is kept":      {nil, []serverapps.CopyMode{serverapps.CopyLive}},
+		"the image says where": {map[string][]string{"web": {"/library"}}, []serverapps.CopyMode{serverapps.CopyWarm, serverapps.CopyCold}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := started(t)
+			r.installed(version("1"))
+			r.box.mu.Lock()
+			r.box.says = func(s *run.AppState) { s.Kept = x.kept }
+			r.box.mu.Unlock()
+			r.box.fail("dump", errors.ErrUnsupported)
+			if j := r.ended(order((*serverapps.Manager).Copy)(r).ID); j.Status != serverapps.JobDone {
+				t.Fatalf("%+v", j)
+			}
+			var modes []serverapps.CopyMode
+			for _, o := range r.copier.Saves() {
+				modes = append(modes, o.Mode)
+			}
+			if !slices.Equal(modes, x.modes) {
+				t.Errorf("%v, want %v", modes, x.modes)
+			}
+		})
+	}
+}

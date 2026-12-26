@@ -7,11 +7,13 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/engine"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 // engineVolume is one of the engine. It is nameless when an image declares a place for it that nobody mounts anything on.
@@ -53,20 +55,13 @@ func (r *Runtime) bare(ctx context.Context, name string) bool {
 
 // dropService removes a container of an app. What its image keeps in a nameless volume may be the owner's data, so one with
 // anything in it stays, written down for the day the app is removed with its data.
-func (r *Runtime) dropService(ctx context.Context, app, name string) error {
-	var c struct{ Mounts []struct{ Type, Name string } }
-	err := r.e.Do(ctx, http.MethodGet, at(name, "json"), nil, nil, &c)
+func (r *Runtime) dropService(ctx context.Context, app, service, name string) error {
+	had, err := r.volumesOf(ctx, service, name)
 	if errors.Is(err, engine.ErrMissing) {
 		return nil
 	}
 	if err != nil {
-		return r.mapErr("volumes of "+name, err)
-	}
-	var had []string
-	for _, m := range c.Mounts {
-		if m.Type == "volume" && m.Name != "" {
-			had = append(had, m.Name)
-		}
+		return err
 	}
 	if len(had) > 0 {
 		if err := r.put(app, func(x *record) {
@@ -80,15 +75,48 @@ func (r *Runtime) dropService(ctx context.Context, app, name string) error {
 	if err := r.dropWith(ctx, name, false); err != nil {
 		return err
 	}
-	empty := slices.DeleteFunc(had, func(v string) bool { return !r.bare(ctx, v) })
-	if len(empty) == 0 {
+	return r.dropLeft(ctx, app, slices.DeleteFunc(had, func(v string) bool { return !r.bare(ctx, nameOf(v)) }))
+}
+
+// volumesOf are the volumes of a container of a service, in the words of record.Volumes.
+func (r *Runtime) volumesOf(ctx context.Context, service, name string) ([]string, error) {
+	var c struct {
+		Mounts []struct{ Type, Name, Destination string }
+	}
+	if err := r.e.Do(ctx, http.MethodGet, at(name, "json"), nil, nil, &c); err != nil {
+		if errors.Is(err, engine.ErrMissing) {
+			return nil, err
+		}
+		return nil, r.mapErr("volumes of "+name, err)
+	}
+	var had []string
+	for _, m := range c.Mounts {
+		if m.Type == "volume" && m.Name != "" {
+			had = append(had, m.Name+"="+spec.KeptName(service, path.Clean(m.Destination)))
+		}
+	}
+	return had, nil
+}
+
+func nameOf(left string) string {
+	name, _, _ := strings.Cut(left, "=")
+	return name
+}
+
+// dropLeft removes volumes that are written down with the app.
+func (r *Runtime) dropLeft(ctx context.Context, app string, gone []string) error {
+	if len(gone) == 0 {
 		return nil
 	}
-	if err := r.dropVolumes(ctx, empty); err != nil {
+	names := make([]string, len(gone))
+	for i, v := range gone {
+		names[i] = nameOf(v)
+	}
+	if err := r.dropVolumes(ctx, names); err != nil {
 		return err
 	}
 	return r.put(app, func(x *record) {
-		for _, v := range empty {
+		for _, v := range gone {
 			x.Volumes = with(x.Volumes, v, false)
 		}
 	})

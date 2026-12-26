@@ -51,7 +51,7 @@ func TestThePlanOfAnAppIsTheOneThatRuns(t *testing.T) {
 	t.Parallel()
 	r := offline(t, t.TempDir())
 	for _, h := range []string{"old", "new"} {
-		if err := r.f.putPlan(spec.Plan{App: "notes", Title: h}, h); err != nil {
+		if err := r.f.putPlan(spec.Plan{App: "notes", Title: h}, h, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

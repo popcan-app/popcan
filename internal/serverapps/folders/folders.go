@@ -61,7 +61,10 @@ type Job struct {
 	Remove  string    `json:"remove,omitempty"`
 	// Unshare deletes shared folders with what is in them.
 	Unshare []string `json:"unshare,omitempty"`
-	Measure bool     `json:"measure,omitempty"`
+	// Look asks what is there of the places of images, Seed fills the folders for them.
+	Look    *Look  `json:"look,omitempty"`
+	Seed    []Seed `json:"seed,omitempty"`
+	Measure bool   `json:"measure,omitempty"`
 	// Erase empties all three places.
 	Erase bool `json:"erase,omitempty"`
 
@@ -80,6 +83,25 @@ type Job struct {
 	// Mark notes which folders a Swap puts in place.
 	Mark *Swap `json:"mark,omitempty"`
 	Swap *Swap `json:"swap,omitempty"`
+}
+
+// Place is a path in the image with this number, or in another folder below Images.
+type Place struct {
+	In   string `json:"in"`
+	Path string `json:"path"`
+}
+
+// Look asks which of the places are no folders but something else, and what lies in Dir, two levels deep.
+type Look struct {
+	Places []Place `json:"places,omitempty"`
+	Dir    string  `json:"dir,omitempty"`
+}
+
+// Seed copies all of a place into a folder of an app, with owners and rights, but only while that folder is empty. It is
+// there whole or not at all.
+type Seed struct {
+	From Place  `json:"from"`
+	To   string `json:"to"`
 }
 
 type Text struct {
@@ -126,6 +148,11 @@ type Result struct {
 	Text   string           `json:"text,omitempty"`
 	Lite   []LiteFile       `json:"lite,omitempty"`
 	In     bool             `json:"in,omitempty"`
+	// Other are the places of Look that are no folders, Names what lies in its Dir.
+	Other []Place  `json:"other,omitempty"`
+	Names []string `json:"names,omitempty"`
+	// Seeded are the folders that got something from Seed.
+	Seeded []string `json:"seeded,omitempty"`
 }
 
 var faults = map[string]error{"link": ErrLink, "user": ErrUser, "other": ErrOther, "job": ErrJob, "none": ErrNone}
