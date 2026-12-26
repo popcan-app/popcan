@@ -61,7 +61,9 @@ type Options struct {
 	Dir, Wishes string
 	// Phone runs phones on this machine. It reads Settings of the context where it needs them.
 	Phone devices.Provider
-	Open  Open
+	// Apps runs the server apps of this machine. Without one it takes none.
+	Apps Apps
+	Open Open
 	// Backups makes the engine of the backups, whose runs reach the main machine through dial.
 	Backups func(dial Dial) engine.Engine
 	Facts   func(ctx context.Context) wire.Facts
@@ -233,7 +235,7 @@ func (h *Helper) believe(o wire.Order, phone string) error {
 		h.bond = next
 	}
 	next := h.placed
-	if o.Placement > 0 {
+	if o.Placement > 0 && !o.Kind.App() {
 		next.Placement = o.Placement
 	}
 	if phone != "" {

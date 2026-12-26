@@ -47,6 +47,8 @@ func (h *Helper) do(ctx context.Context, e *entry, args any) (v any, err error) 
 	switch a := args.(type) {
 	case wire.Phone:
 		return h.phone(ctx, e, a)
+	case wire.App:
+		return nil, h.app(ctx, e, a)
 	case wire.Addresses:
 		return nil, h.look(a)
 	case wire.Wants:
@@ -59,13 +61,15 @@ func (h *Helper) do(ctx context.Context, e *entry, args any) (v any, err error) 
 	return nil, wire.ErrMessage
 }
 
+func (h *Helper) said(e *entry, f devices.Fetched) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	e.said(f)
+}
+
 func (h *Helper) phone(ctx context.Context, e *entry, a wire.Phone) (any, error) {
 	p := h.o.Phone
-	said := func(f devices.Fetched) {
-		h.mu.Lock()
-		e.said(f)
-		h.mu.Unlock()
-	}
+	said := func(f devices.Fetched) { h.said(e, f) }
 	switch e.Order.Kind {
 	case wire.PhoneCreate:
 		return p.Create(ctx, *a.Spec)
@@ -135,7 +139,7 @@ type egressAddr interface {
 	EgressAddr(ctx context.Context) (netip.Addr, error)
 }
 
-// Ask answers a question about the phone. It changes nothing.
+// Ask answers a question about the phone or the apps. It changes nothing.
 func (h *Helper) Ask(ctx context.Context, q wire.Question) (v any, err error) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -145,6 +149,9 @@ func (h *Helper) Ask(ctx context.Context, q wire.Question) (v any, err error) {
 	}()
 	if q.Protocol != wire.Protocol {
 		return nil, wire.ErrProtocol
+	}
+	if q.Kind == wire.AskApps || q.Kind == wire.AskAppLogs {
+		return h.askApps(ctx, q)
 	}
 	ctx = withSettings(ctx, q.Phone.Settings)
 	p, id := h.o.Phone, q.Phone.ID
@@ -244,6 +251,9 @@ func (h *Helper) leave(ctx context.Context, self *entry, data bool) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		}
+	}
+	if err := h.endApps(ctx, data); err != nil {
+		return err
 	}
 	return emptied(ctx, h.o.Phone, phone, data)
 }

@@ -20,8 +20,8 @@ func (e End) Check() error {
 		n++
 	}
 	if a := e.App; a != (AppPort{}) {
-		if a.App == "" || a.Service == "" || !word(a.App, 64) || !word(a.Service, 64) || a.Port < 1 || a.Port > 65535 {
-			return ErrMessage
+		if err := a.Check(); err != nil {
+			return err
 		}
 		n++
 	}

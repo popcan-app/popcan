@@ -16,11 +16,13 @@ import (
 )
 
 // Protocol changes with every change to a message here.
-const Protocol = 4
+const Protocol = 5
 
 const (
-	MaxMachines  = 16
-	MaxMessage   = 1 << 20
+	MaxMachines = 16
+	MaxMessage  = 1 << 20
+	// MaxOrder has room for the largest plan of an app and its secrets.
+	MaxOrder     = 6 << 20
 	MaxAnswer    = 4 << 20
 	MaxAddresses = 8
 	// MTU leaves room for WireGuard, UDP and IPv6 in a packet of 1280 bytes, the smallest every line carries.

@@ -7,6 +7,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
 
 var (
@@ -50,18 +51,30 @@ var refusals = []struct {
 	{"invalid", devices.ErrInvalid},
 	{"state", devices.ErrState},
 	{"limit", devices.ErrLimit},
+	{"app-unavailable", run.ErrUnavailable},
+	{"app-invalid", run.ErrInvalid},
+	{"app-not-found", run.ErrNotFound},
+	{"app-state", run.ErrState},
+	{"app-placement", run.ErrPlacement},
+	{"app-missing", run.ErrMissing},
+	{"app-memory", run.ErrMemory},
+	{"app-disk", run.ErrDisk},
+	{"app-folder", run.ErrFolder},
+	{"app-needs", run.ErrNeeds},
+	{"unsupported", errors.ErrUnsupported},
 	{"cancelled", context.Canceled},
 	{"unavailable", devices.ErrUnavailable},
 }
 
-// Refusal is an error on its way to another machine: a code and no words.
+// Refusal is an error on its way to another machine: a code and no words. Missing are the bytes of run.Short.
 type Refusal struct {
-	Code string `json:"code"`
+	Code    string `json:"code"`
+	Missing int64  `json:"missing,omitempty"`
 }
 
 func (r Refusal) Check() error {
 	for _, k := range refusals {
-		if k.code == r.Code {
+		if k.code == r.Code && (r.Missing == 0 || r.Missing > 0 && k.err == run.ErrMemory) {
 			return nil
 		}
 	}
@@ -70,6 +83,9 @@ func (r Refusal) Check() error {
 
 // Refuse is unavailable for an error that has no code.
 func Refuse(err error) Refusal {
+	if short, ok := errors.AsType[run.Short](err); ok {
+		return Refusal{Code: "app-memory", Missing: max(short.Missing, 0)}
+	}
 	for _, k := range refusals {
 		if errors.Is(err, k.err) {
 			return Refusal{Code: k.code}
@@ -79,6 +95,9 @@ func Refuse(err error) Refusal {
 }
 
 func (r Refusal) Err() error {
+	if r.Missing > 0 {
+		return run.Short{Missing: r.Missing}
+	}
 	for _, k := range refusals {
 		if k.code == r.Code {
 			return k.err

@@ -50,11 +50,11 @@ func copying(kind wire.Kind) bool { return kind == wire.PhoneSave || kind == wir
 // longest is 0 for a download, which its caller may end.
 func longest(kind wire.Kind) time.Duration {
 	switch kind {
-	case wire.PhoneFetch, wire.PhonePull:
+	case wire.PhoneFetch, wire.PhonePull, wire.AppPull:
 		return 0
 	case wire.PhoneSave, wire.PhoneBring:
 		return copyMost
-	case wire.PhoneCopy, wire.PhoneCopyRemove, wire.PhoneRestore, wire.PhoneDelete:
+	case wire.PhoneCopy, wire.PhoneCopyRemove, wire.PhoneRestore, wire.PhoneDelete, wire.AppRemove, wire.AppErase, wire.AppDump:
 		return dataMost
 	}
 	return orderMost
@@ -153,7 +153,7 @@ func (p *Provider) request(ctx context.Context, method, path string, body any) (
 	var in io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
-		if err != nil || len(b) > wire.MaxMessage {
+		if err != nil || len(b) > wire.MaxOrder {
 			return nil, devices.ErrInvalid
 		}
 		in = bytes.NewReader(b)
@@ -312,7 +312,9 @@ func give[T any](ctx context.Context, p *Provider, kind wire.Kind, placement int
 		if taken {
 			err = p.call(ctx, step+dialWait, http.MethodGet, wire.OrdersPath+"/"+o.ID+"?wait="+step.String(), nil, http.StatusOK, &r)
 		} else {
-			err = p.call(ctx, askWait, http.MethodPost, wire.OrdersPath, o, http.StatusAccepted, &r)
+			send, sent := sending(ctx, kind)
+			err = p.call(send, askWait, http.MethodPost, wire.OrdersPath, o, http.StatusAccepted, &r)
+			sent()
 		}
 		switch {
 		case err == nil && r.ID != o.ID, errors.Is(err, errNonsense):

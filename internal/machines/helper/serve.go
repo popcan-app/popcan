@@ -63,6 +63,11 @@ func (h *Helper) serve(ctx context.Context) error {
 		_, _ = orders.Close(), phone.Close()
 		return err
 	}
+	doors, err := tun.Listen(netip.AddrPortFrom(line.Address, wire.PortApps))
+	if err != nil {
+		_, _, _ = orders.Close(), phone.Close(), out.Close()
+		return err
+	}
 	ctx, stop := context.WithCancel(ctx)
 	srv := &http.Server{
 		Handler: h.noted(h.Handler()), ReadHeaderTimeout: dialWait, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 8 << 10,
@@ -72,7 +77,7 @@ func (h *Helper) serve(ctx context.Context) error {
 	defer wg.Wait()
 	defer func() {
 		stop()
-		_, _, _ = srv.Close(), phone.Close(), out.Close()
+		_, _, _, _ = srv.Close(), phone.Close(), out.Close(), doors.Close()
 	}()
 	wg.Go(func() { _ = srv.Serve(fromMain{orders}) })
 	wg.Go(func() {
@@ -81,6 +86,10 @@ func (h *Helper) serve(ctx context.Context) error {
 	wg.Go(func() { splice(ctx, fromMain{out}, h.o.Public.Open) })
 	wg.Go(func() { h.egress(ctx, tun) })
 	wg.Go(func() { h.quiet(ctx) })
+	wg.Go(func() { spliceMost(ctx, fromMain{doors}, maxDoors, h.dialApp) })
+	if h.o.Apps != nil {
+		wg.Go(func() { h.o.Apps.Run(ctx) })
+	}
 	h.o.Log.Info("listening", "machine", machine)
 
 	select {
@@ -180,7 +189,7 @@ func (h *Helper) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+wire.OrdersPath, func(w http.ResponseWriter, r *http.Request) {
 		var o wire.Order
-		err := wire.Decode(r.Body, wire.MaxMessage, &o)
+		err := wire.Decode(r.Body, wire.MaxOrder, &o)
 		var rep wire.Report
 		if err == nil {
 			rep, err = h.Take(o)
@@ -210,6 +219,9 @@ func (h *Helper) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET "+wire.FactsPath, func(w http.ResponseWriter, r *http.Request) {
 		f := h.o.Facts(r.Context())
+		if h.o.Apps != nil {
+			f.Apps.Memory, f.Apps.Disk = h.o.Apps.Room(r.Context())
+		}
 		h.mu.Lock()
 		f.Term = h.bond.Joined.Term
 		h.mu.Unlock()
@@ -342,9 +354,13 @@ func (h *Helper) egress(ctx context.Context, tun wire.Net) {
 
 // splice joins every connection to l with one that dial makes, until l closes.
 func splice(ctx context.Context, l net.Listener, dial func(ctx context.Context, from net.Conn) (net.Conn, error)) {
+	spliceMost(ctx, l, maxSplices, dial)
+}
+
+func spliceMost(ctx context.Context, l net.Listener, most int, dial func(ctx context.Context, from net.Conn) (net.Conn, error)) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	room := make(chan struct{}, maxSplices)
+	room := make(chan struct{}, most)
 	for {
 		c, err := l.Accept()
 		if err != nil {

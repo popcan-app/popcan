@@ -17,6 +17,9 @@ import (
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/runtest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 type fixed byte
@@ -146,7 +149,7 @@ func TestAddresses(t *testing.T) {
 	}
 }
 
-func spec() *devices.Spec {
+func phoneSpec() *devices.Spec {
 	return &devices.Spec{ID: "phone", Name: "Phone", Kind: devices.Phone, SidecarToken: strings.Repeat("k", 43)}
 }
 
@@ -162,7 +165,7 @@ func TestOrdersCarryWhatTheirKindNeeds(t *testing.T) {
 	save := bring
 	save.Snapshot, save.Tags, save.At = "", []string{"popcan.format:3"}, time.Unix(1_800_000_000, 0).UTC()
 	good := map[Kind]any{
-		PhoneCreate: Phone{Spec: spec()}, PhoneStart: Phone{ID: id}, PhoneStop: Phone{ID: id}, PhoneDelete: Phone{ID: id},
+		PhoneCreate: Phone{Spec: phoneSpec()}, PhoneStart: Phone{ID: id}, PhoneStop: Phone{ID: id}, PhoneDelete: Phone{ID: id},
 		PhoneResources: Phone{ID: id, Resources: &devices.Resources{CPUMillis: 1000}}, PhoneFetch: Phone{}, PhonePull: Phone{ID: id},
 		PhoneImage: Phone{ID: id}, PhoneImageRemove: Phone{Image: "example/device:16"}, PhoneSidecarPull: Phone{}, PhoneSidecar: Phone{ID: id},
 		PhoneToken: Phone{ID: id, Token: token}, PhoneCopy: Phone{ID: id, Name: "Before"}, PhoneCopyRemove: Phone{ID: id, Snapshot: "s1"},
@@ -199,6 +202,61 @@ func TestOrdersCarryWhatTheirKindNeeds(t *testing.T) {
 		}
 	}
 }
+
+func TestOrdersAboutAppsCarryWhatTheirKindNeeds(t *testing.T) {
+	t.Parallel()
+	slot := run.Slot{Plan: runtest.Bench{Image: fixedImage}.Plan("demo", "1"), Placement: 3}
+	good := map[Kind]App{
+		AppPull: {Images: []spec.Image{fixedImage}}, AppPrepare: {Slot: &slot}, AppStart: {App: "demo", Trial: time.Minute}, AppConfirm: {App: "demo"}, AppStop: {App: "demo"},
+		AppRemove: {App: "demo", Data: true}, AppDump: {App: "demo", Database: &spec.Database{Service: "web", Kind: "sqlite"}}, AppSweep: {}, AppErase: {},
+	}
+	if len(good) != len(appOrders) {
+		t.Fatalf("%d kinds are tried, there are %d", len(good), len(appOrders))
+	}
+	for kind, args := range good {
+		placement := int64(0)
+		if appOrders[kind]&needPlace != 0 {
+			placement = 3
+		}
+		if got, err := order(kind, placement, args).Read(); err != nil || !reflect.DeepEqual(got, args) {
+			t.Errorf("%s reads %+v, %v", kind, got, err)
+		}
+		if order(kind, 3-placement, args).Check() == nil {
+			t.Errorf("%s has the wrong placement", kind)
+		}
+	}
+	for name, o := range map[string]Order{
+		"a tag alone":           order(AppPull, 0, App{Images: []spec.Image{{Source: "docker.io/example/web", Tag: "1"}}}),
+		"an address in a name":  order(AppStop, 3, App{App: "../demo"}),
+		"another placement":     order(AppPrepare, 4, App{Slot: &slot}),
+		"a trial without end":   order(AppStart, 3, App{App: "demo", Trial: run.MaxTrial + 1}),
+		"a slot beside the app": order(AppStart, 3, App{App: "demo", Slot: &slot}),
+		"no slot":               order(AppPrepare, 3, App{}),
+	} {
+		if !errors.Is(o.Check(), ErrMessage) {
+			t.Errorf("%s: %v", name, o.Check())
+		}
+	}
+	slot.Plan.Services[0].Limits.Memory = 0
+	if order(AppPrepare, 3, App{Slot: &slot}).Check() == nil {
+		t.Error("a service without limits")
+	}
+}
+
+func TestAPortOfAnAppIsOneLine(t *testing.T) {
+	t.Parallel()
+	a := AppPort{App: "demo", Service: "web.1", Port: 80}
+	if got, err := ParseAppPort(a.Line()); err != nil || got != a {
+		t.Fatal(got, err)
+	}
+	for _, bad := range []string{"", "demo", "demo/web", "demo/web:0", "demo/web:080", "demo/web:+80", "demo/a/b:80", "demo/web:80:80", "Demo/web:80", "demo/web:80 "} {
+		if _, err := ParseAppPort(bad); !errors.Is(err, ErrMessage) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}
+
+var fixedImage = spec.Image{Source: "docker.io/example/web", Tag: "1", Digest: "sha256:" + strings.Repeat("0a", 32)}
 
 func TestOrdersThatAreRefused(t *testing.T) {
 	t.Parallel()
@@ -381,7 +439,7 @@ func messages() map[string]func() Message {
 
 func samples(t testing.TB) map[string]Message {
 	main := key(t, 1).Public()
-	o := order(PhoneCreate, 1, Phone{Spec: spec()})
+	o := order(PhoneCreate, 1, Phone{Spec: phoneSpec()})
 	facts := Facts{
 		Protocol: Protocol, Version: "1.0", Arch: "arm64", CPUs: 4, Memory: 8 << 30, MemoryFree: 4 << 30, Disk: 1 << 40, DiskFree: 1 << 39,
 		Networks: Networks{Home: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}}, Checks: []Found{{ID: "binder", Status: "ok", Detail: "here"}},

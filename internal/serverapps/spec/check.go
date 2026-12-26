@@ -15,6 +15,15 @@ var (
 	sourceForm  = regexp.MustCompile(`^[a-z0-9][a-zA-Z0-9._:/-]{0,254}$`)
 )
 
+func ValidApp(name string) bool { return appForm.MatchString(name) }
+
+func ValidService(name string) bool { return serviceForm.MatchString(name) }
+
+// Fixed says that the image names a program that can never change.
+func (i Image) Fixed() bool {
+	return digestForm.MatchString(i.Digest) && sourceForm.MatchString(i.Source)
+}
+
 // MaxGrace is the longest a service may take to end.
 const MaxGrace = 10 * time.Minute
 
@@ -65,7 +74,7 @@ func Check(p Plan) error {
 
 func (s Service) runs(p Plan, folders map[string]bool) bool {
 	l := s.Limits
-	if !serviceForm.MatchString(s.Name) || !digestForm.MatchString(s.Image.Digest) || !sourceForm.MatchString(s.Image.Source) ||
+	if !serviceForm.MatchString(s.Name) || !s.Image.Fixed() ||
 		l.Memory <= 0 || l.MemoryAndSwap != l.Memory || l.Processes <= 0 || l.MilliCPU < 0 || l.SharedMemory < 0 ||
 		s.Stop.Grace < 0 || s.Stop.Grace > MaxGrace {
 		return false

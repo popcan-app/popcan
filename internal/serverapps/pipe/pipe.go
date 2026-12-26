@@ -58,8 +58,8 @@ func Serve(ctx context.Context, l net.Listener, targets []string) error {
 func serve(ctx context.Context, c net.Conn, targets []string) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(greet))
-	target, ok := line(c)
-	if !ok || !slices.Contains(targets, target) {
+	target, err := Line(c)
+	if err != nil || !slices.Contains(targets, target) {
 		_, _ = c.Write([]byte{No})
 		return
 	}
@@ -80,20 +80,20 @@ func serve(ctx context.Context, c net.Conn, targets []string) {
 	join(c, app)
 }
 
-// line reads byte by byte, so that nothing after it is lost.
-func line(c net.Conn) (string, bool) {
+// Line reads the first line of a connection byte by byte, so that nothing after it is lost.
+func Line(c net.Conn) (string, error) {
 	var b strings.Builder
 	one := make([]byte, 1)
 	for b.Len() <= maxLine {
 		if _, err := io.ReadFull(c, one); err != nil {
-			return "", false
+			return "", err
 		}
 		if one[0] == '\n' {
-			return b.String(), true
+			return b.String(), nil
 		}
 		b.WriteByte(one[0])
 	}
-	return "", false
+	return "", ErrRefused
 }
 
 func join(a, b net.Conn) {

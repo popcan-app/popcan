@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/engine"
+	"github.com/popcan-app/popcan/internal/machines/apptest"
 	"github.com/popcan-app/popcan/internal/serverapps/folders"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
@@ -104,6 +105,19 @@ func TestITServerAppsSuite(t *testing.T) {
 		b := itRuntime(t)
 		b.forget(t, whoami)
 		return runtest.Bench{Runtime: b.Runtime, Image: whoami, Wait: 40 * time.Second, Advance: func(d time.Duration) { b.off.Add(int64(d)) }}
+	})
+}
+
+// ran is a runtime whose Run is under way already.
+type ran struct{ *Runtime }
+
+func (ran) Run(ctx context.Context) { <-ctx.Done() }
+
+func TestITServerAppsSuiteThroughAHelper(t *testing.T) {
+	runtest.Run(t, func(t *testing.T) runtest.Bench {
+		b := itRuntime(t)
+		b.forget(t, whoami)
+		return runtest.Bench{Runtime: apptest.New(t, ran{b.Runtime}).Far.Apps(), Image: whoami, Wait: 40 * time.Second, Advance: func(d time.Duration) { b.off.Add(int64(d)) }}
 	})
 }
 

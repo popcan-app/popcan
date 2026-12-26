@@ -800,6 +800,9 @@ func (r *Runtime) logs(ctx context.Context, container string, v spec.Service, q 
 // Here says whether the engine may be used now.
 func (r *Runtime) Here() bool { return r.ready() == nil }
 
+// Known says whether any app was ever here since the last Erase.
+func (r *Runtime) Known() bool { return len(r.records()) > 0 }
+
 // Room is the memory all apps together may take and the free disk, zeros when the engine is away.
 func (r *Runtime) Room(ctx context.Context) (memory, disk int64) {
 	memory, _ = r.memory()

@@ -221,18 +221,20 @@ func (o Order) Check() error {
 	if o.Protocol <= 0 || !ids.Valid(o.ID, OrderID) || o.Term.Check() != nil || o.Placement < 0 {
 		return ErrMessage
 	}
-	_, phone := phoneOrders[o.Kind]
-	if phone != (o.Placement > 0) {
+	if _, phone := phoneOrders[o.Kind]; !o.Kind.App() && phone != (o.Placement > 0) {
 		return ErrMessage
 	}
 	_, err := o.Read()
 	return err
 }
 
-// Read answers Phone, Addresses, Wants, Update or Leave, checked for the kind.
+// Read answers Phone, App, Addresses, Wants, Update or Leave, checked for the kind.
 func (o Order) Read() (any, error) {
 	if n, ok := phoneOrders[o.Kind]; ok {
 		return readPhone(o.Args, n)
+	}
+	if n, ok := appOrders[o.Kind]; ok {
+		return readApp(o, n)
 	}
 	switch o.Kind {
 	case MachineAddresses:
@@ -247,7 +249,7 @@ func (o Order) Read() (any, error) {
 	return nil, ErrMessage
 }
 
-// Kept is the order as a machine may write it down: args hold tokens.
+// Kept is the order as a machine may write it down: args hold tokens and the secrets of apps.
 func (o Order) Kept() Order {
 	o.Args = nil
 	return o
@@ -280,11 +282,19 @@ type Question struct {
 	Protocol int   `json:"protocol"`
 	Kind     Kind  `json:"kind"`
 	Phone    Phone `json:"phone"`
+	// Logs is there for AskAppLogs alone.
+	Logs *AppLogs `json:"logs"`
 }
 
 func (q Question) Check() error {
+	if q.Protocol <= 0 {
+		return ErrMessage
+	}
+	if q.Kind == AskApps || q.Kind == AskAppLogs {
+		return q.Logs.check(q.Kind)
+	}
 	n, ok := phoneQuestions[q.Kind]
-	if q.Protocol <= 0 || !ok {
+	if !ok || q.Logs != nil {
 		return ErrMessage
 	}
 	return q.Phone.check(n)

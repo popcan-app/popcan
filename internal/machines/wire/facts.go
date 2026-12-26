@@ -22,6 +22,7 @@ type Facts struct {
 	Binder   string   `json:"binder"`
 	Networks Networks `json:"networks"`
 	Checks   []Found  `json:"checks"`
+	Apps     AppsRoom `json:"apps"`
 	// Term is the newest one this machine was given. It is empty before it joined.
 	Term Term `json:"term"`
 }
@@ -41,7 +42,7 @@ type Found struct {
 
 func (f Facts) Check() error {
 	if f.Protocol <= 0 || !word(f.Version, 64) || !word(f.Arch, 16) || !word(f.Binder, 64) || f.CPUs < 0 || f.CPUs > 1<<16 ||
-		!room(f.Memory, f.MemoryFree) || !room(f.Disk, f.DiskFree) || len(f.Networks.Guard) > maxPrefixes || len(f.Networks.Home) > maxPrefixes || len(f.Checks) > maxChecks {
+		!room(f.Memory, f.MemoryFree) || !room(f.Disk, f.DiskFree) || f.Apps.Memory < 0 || f.Apps.Disk < 0 || len(f.Networks.Guard) > maxPrefixes || len(f.Networks.Home) > maxPrefixes || len(f.Checks) > maxChecks {
 		return ErrMessage
 	}
 	if f.Term != (Term{}) && f.Term.Check() != nil {
