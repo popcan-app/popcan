@@ -32,7 +32,8 @@ func BenchmarkCopy(b *testing.B) {
 }
 
 // BenchmarkLossyLine does the same over a line in memory that takes 20 ms and loses 1 % of the packets each way. The
-// real clock runs, so the number depends little on the processor. One stream should carry 3 Mbit/s, eight 20.
+// real clock runs, so the number depends little on the processor. One stream should carry 3 Mbit/s, eight 20 and
+// sixteen 40.
 func BenchmarkLossyLine(b *testing.B) {
 	for _, streams := range []int{1, 8, 16} {
 		b.Run(strconv.Itoa(streams), func(b *testing.B) {

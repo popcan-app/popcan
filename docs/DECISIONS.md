@@ -4610,4 +4610,5 @@ The copy was decided by the maintainer, the rest by the agent and may be revisit
 - **A test runs the same loss through gVisor's own package** and fails once that stands it. Then the copy goes.
 - **Packets in the tunnel have 1200 bytes instead of 1280.** With all headers that is 1280 over IPv6, which every line carries. It costs about 6 % more packets.
 - **A way counts as working only when a packet of the full size came back over it.** Handshakes and hellos are small and pass where a transfer never moves. The question is an echo that the other end's stack answers by itself, so no message was added. The main machine asks too, and a machine whose line loses large packets counts as away.
+- **A large copy takes 16 connections instead of 8.** A lossy line then carries twice as much, and between two data centres a fifth to a third more. Connections that stall no longer speak against it. Accepted: on a slow home uplink 16 are about 5 % slower and send more packets twice.
 - **UDP that loses large packets is left for the WebSocket** and asked again once an hour. A try cannot be seen before the change, so connections may wait up to 4 s for it.

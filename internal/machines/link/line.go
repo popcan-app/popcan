@@ -24,7 +24,7 @@ const Away = 30 * time.Second
 
 // CopyStreams is how many connections a large copy should use at once: on a line that loses packets each has a speed of
 // its own.
-const CopyStreams = 8
+const CopyStreams = 16
 
 const dialIn = 20 * time.Second
 
