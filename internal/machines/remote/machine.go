@@ -58,7 +58,7 @@ func (p *Provider) Speed(ctx context.Context) (int64, error) {
 	answers, errs := make([]*http.Response, link.CopyStreams), make([]error, link.CopyStreams)
 	var wg sync.WaitGroup
 	for i := range answers {
-		wg.Go(func() { answers[i], errs[i] = p.request(ctx, http.MethodGet, wire.SpeedPath, nil) })
+		wg.Go(func() { answers[i], errs[i] = p.request(ctx, http.MethodGet, wire.SpeedPath, nil) }) //nolint:bodyclose // closed below
 	}
 	wg.Wait()
 	defer func() {
