@@ -4560,4 +4560,4 @@ These details were decided by the agent and may be revisited.
 - **A job says that it waits** for another one, instead of showing a step that does not move.
 - **A restore leaves `server/` in the workspace as it is**, like the apps themselves.
 - **An update of the machine does not end the apps**, and another public address of it is closed to them at once.
-- **Not verified**: the end of a child process for want of memory is not seen when the service itself goes on; and nothing of this section ran on a real engine.
+- **Not verified**: the end of a child process for want of memory is not seen when the service itself goes on. The tests on a real engine pass, but a full disk, a smaller machine and an update of the machine were not tried there.
