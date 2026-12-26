@@ -4,10 +4,13 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/config"
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -20,7 +23,7 @@ func (a *App) serverAppsOn(ctx context.Context) bool {
 
 // newDoor is the port for the pages of server apps (serverSide.door); serveServerSide opens it while the part is on.
 func (a *App) newDoor(dialer appdoor.Dialer) *appdoor.Door {
-	here, panelHere := &pagesHere{}, &pagesHere{}
+	here, panelHere, home := &pagesHere{}, &pagesHere{}, &appsHome{a: a}
 	panel := func(ctx context.Context) string {
 		if set := a.origin(ctx); set != "" {
 			return set
@@ -39,16 +42,20 @@ func (a *App) newDoor(dialer appdoor.Dialer) *appdoor.Door {
 			return host == api.NameOf(a.origin(ctx)) || host == api.NameOf(a.earlier.address()) || host == api.NameOf(a.pagesOrigin(ctx)) || a.tunnel.NameTaken(ctx, host)
 		},
 		Leads: a.tunnel.NameLeads,
+		Home:  home.now,
 	}
 	a.serverSide.names = known
 	return appdoor.New(appdoor.Options{
-		Q: a.Store.Q, Names: known, Apps: known, Rights: known, Dialer: dialer, Panel: panel, On: a.serverAppsOn, Now: time.Now, Log: a.Log,
+		Q: a.Store.Q, Names: known, Ports: known, Apps: known, Rights: known, Dialer: dialer, Panel: panel, PanelPort: home.panelPort, On: a.serverAppsOn, Now: time.Now, Log: a.Log,
 	})
 }
 
 // appOpens is where the page of an app opens once a plan with this page runs.
-func (a *App) appOpens(ctx context.Context, app string, _ spec.Web) string {
-	return a.appAddress(ctx, app)
+func (a *App) appOpens(ctx context.Context, app string, web spec.Web) string {
+	if a.serverSide.names == nil || !a.serverAppsOn(ctx) {
+		return ""
+	}
+	return a.serverSide.names.Opens(ctx, app, web)
 }
 
 // appsSecure says whether an app that is installed now opens over https or at localhost.
@@ -82,15 +89,9 @@ func (a *App) openAppsPort(ctx context.Context) {
 		a.Log.Warn("no port for server apps beside the panel's")
 		return
 	}
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", at)
-	if err != nil {
-		a.Log.Warn("the port for server apps did not open", "addr", at, "error", err)
-	}
-	for err != nil {
-		if !a.serverSide.again(ctx) {
-			return
-		}
-		ln, err = (&net.ListenConfig{}).Listen(ctx, "tcp", at)
+	ln, ok := a.listenUntil(ctx, at, func(err error) { a.Log.Warn("the port for server apps did not open", "addr", at, "error", err) })
+	if !ok {
+		return
 	}
 	a.Log.Info("server apps", "addr", ln.Addr().String())
 	if err := appdoor.Serve(ctx, ln, a.AppsHandler()); err != nil {
@@ -98,8 +99,46 @@ func (a *App) openAppsPort(ctx context.Context) {
 	}
 }
 
-// portOfApps says whether a port is the one server apps use now.
+// listenUntil tries until the port is free, and tells what went wrong the first time.
+func (a *App) listenUntil(ctx context.Context, at string, tell func(error)) (net.Listener, bool) {
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", at)
+	if err != nil {
+		tell(err)
+	}
+	for err != nil {
+		if !a.serverSide.again(ctx) {
+			return nil, false
+		}
+		ln, err = (&net.ListenConfig{}).Listen(ctx, "tcp", at)
+	}
+	return ln, true
+}
+
+// openPortsOfApps listens where each app has a port of its own. Whether anything opens there is asked with each request.
+func (a *App) openPortsOfApps(ctx context.Context) {
+	host, port, err := net.SplitHostPort(a.Config.Listen)
+	if err != nil || port == "0" {
+		return
+	}
+	var all sync.WaitGroup
+	defer all.Wait()
+	var told sync.Once
+	for n := config.FirstAppPort; n <= config.LastAppPort; n++ {
+		all.Go(func() {
+			at := net.JoinHostPort(host, strconv.Itoa(n))
+			ln, ok := a.listenUntil(ctx, at, func(err error) {
+				told.Do(func() { a.Log.Warn("a port of a server app did not open", "addr", at, "error", err) })
+			})
+			if ok {
+				_ = appdoor.ServePort(ctx, ln, a.reach.Door(reach.Apps, a.theDoor().AtPort(n)))
+			}
+		})
+	}
+}
+
+// portOfApps says whether a port is one that server apps use now.
 func (a *App) portOfApps(ctx context.Context, port string) bool {
 	at, err := a.Config.AppsListen()
-	return err == nil && a.serverAppsOn(ctx) && strings.HasSuffix(at, ":"+port)
+	n, _ := strconv.Atoi(port)
+	return a.serverAppsOn(ctx) && (err == nil && strings.HasSuffix(at, ":"+port) || n >= config.FirstAppPort && n <= config.LastAppPort)
 }

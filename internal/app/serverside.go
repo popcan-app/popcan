@@ -81,6 +81,7 @@ func (a *App) wireServerSide(ctx context.Context) {
 // serveServerSide does what only a server that runs does: the port for pages and the engine of the apps.
 func (a *App) serveServerSide(ctx context.Context) {
 	a.background(ctx, func(ctx context.Context) { a.whileServerApps(ctx, a.openAppsPort) })
+	a.background(ctx, func(ctx context.Context) { a.whileServerApps(ctx, a.openPortsOfApps) })
 	if e := a.serverSide.engine; e != nil {
 		a.background(ctx, e.run)
 		if door := a.machines.door; door != nil {

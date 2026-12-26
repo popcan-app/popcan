@@ -1,12 +1,13 @@
 # door
 
-The way from a browser to the page of a server app: the port 8082, which knows no route and no cookie of the panel, and the operation `door-enter` (`Service`) that lets a browser in (DECISIONS 380, 383). It is behind `serverapps.enabled`, as in `internal/serverapps`.
+The way from a browser to the page of a server app: the port 8082, or one for each app at home, which knows no route and no cookie of the panel, and the operation `door-enter` (`Service`) that lets a browser in (DECISIONS 380, 383). It is behind `serverapps.enabled`, as in `internal/serverapps`.
 
 | Seam     | Question                           | Who answers                                                               |
 | -------- | ---------------------------------- | ------------------------------------------------------------------------- |
 | `Names`  | which app is this host name        | `Stored`, below the address given to it                                   |
 | `Apps`   | what page has it, can it be opened | `Stored`, from the plan that runs, the state and the running job          |
 | `Rights` | may this person open it            | `Stored`: the owner everything, a member the apps in `people_apps`        |
+| `Ports`  | which app is this port             | `Stored`, from the column `port`, while `Home` says that apps have ports  |
 | `Dialer` | a connection to the app            | the machine of the app; whatever it needs first is said before it answers |
 
 ## The way in
@@ -17,11 +18,23 @@ The way from a browser to the page of a server app: the port 8082, which knows n
 
 `popcan_door` is a row of `door_sessions` with the session behind it: 30 days, and gone with that session or the app. A session has 100 at most, over all apps and browsers; the one used longest ago goes. Over https both cookies are `__Host-`.
 
+## A port for each app
+
+At home without a domain every app has a port of its own beside the panel's (`AtPort`, 8100 to 8163), and `Ports` says which app that is. Where apps have names, the port answers with a link to the name.
+
+- **Only from home.** `Host` has to be an address of a private network or a local name with this very port, and the other end of the connection an address of a private network. A request with `X-Forwarded-For`, `Via` or their like is refused, since anybody can send them. Over http nothing opens at a public address.
+- **The way in is the same**, with the panel under the host the visitor came to. `popcan_door` and `popcan_nonce` have the app in their name there.
+- **A browser gives the cookies of one host to all of its ports**, so every cookie of an app travels as `pa-<tag>.<name>` (`tags.go`). The two tags of an app and a person are made with a key only the server has, so a restart changes nothing: one for cookies the app hides from scripts (`HttpOnly`), one for the others. The door keeps the names that were once hidden in `door_cookies` and takes those only with the first tag. A cookie without a tag of this app is dropped.
+- **A page gets a script** (`script.go`) as the first thing in its head, so that `document.cookie` shows and sets the cookies of this app alone, under their own names. The tag stands in the page and not in `/.popcan/c.js`, which a neighbour can load too. The nonce of the page's policy goes along. Only what a browser opens as a page is changed, piece by piece as it comes, and no browser keeps it for later.
+- `Referrer-Policy: no-referrer` becomes `same-origin`. Otherwise a form says `Origin: null`, and over http nothing else tells where it came from.
+
+What stays open: a hostile app can read cookies of its neighbours that are not `HttpOnly`, plant such ones, and sign people out by filling the jar, of the panel too. A name is protected only after the app has hidden it once. A page whose policy allows neither its own address nor a nonce gets no script, and one that says `no-referrer` in a `<meta>` cannot send forms.
+
 ## Every request
 
 `ServeHTTP` asks in this order: the name (421), the page, the sign-in and the right, the origin of a change or a WebSocket (403), the state (503 with a page in plain words), the 240 places of the app. While the request lasts, `still` asks page, state and right again every 30 seconds, and at once after `Recheck`, and ends it when one is gone. An app that is starting is open too (`Page.Young`): whoever gets no answer from it reads that it starts.
 
-`out` takes Popcan's cookies and everything off that an app could take for the word of a proxy, and writes `X-Forwarded-For`, `-Proto`, `-Host` and `Host`. `back` takes `Domain`, `Clear-Site-Data`, `Alt-Svc`, orders to a proxy in front (`X-Accel-Redirect`, `X-Sendfile`) and cookies with Popcan's names off the answer and adds `Secure`. Bodies pass unchanged and without a limit.
+`out` takes Popcan's cookies and everything off that an app could take for the word of a proxy, and writes `X-Forwarded-For`, `-Proto`, `-Host` and `Host`. `back` takes `Domain`, `Clear-Site-Data`, `Alt-Svc`, orders to a proxy in front (`X-Accel-Redirect`, `X-Sendfile`) and cookies with Popcan's names off the answer and adds `Secure`. `Page.Inner` is what the app hears as `Host` when it refuses its own address, and `Web.Unforwarded` leaves the `X-Forwarded` heads out. Bodies pass unchanged and without a limit, but for the script above.
 
 `Serve` gives heads 30 seconds and 64 KiB, and ends a connection after 5 minutes in which nothing went either way. The port takes 1024 connections.
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/api"
+	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/tunnel"
 )
@@ -64,6 +65,8 @@ func (a *App) appsNow(ctx context.Context) (reach.AppsNow, error) {
 		out.Way = reach.WayHere
 	case out.Below != "":
 		out.Way = reach.WayOwn
+	case a.serverSide.names.Home(ctx).On:
+		out.Way = reach.WayPorts
 	}
 	if at, err := a.Config.AppsListen(); err == nil {
 		out.Port = a.placeOf(ctx, at).Port
@@ -76,8 +79,13 @@ func (a *App) appsNow(ctx context.Context) (reach.AppsNow, error) {
 		if st.State != tunnel.StateConnected {
 			out.Problems = append(out.Problems, reach.NoTunnel)
 		}
+	} else if out.Way == reach.WayPorts {
+		a.portsNow(ctx, &out, list)
 	} else if a.appsPortClosed(ctx) {
 		out.Problems = append(out.Problems, reach.NoPort)
+	}
+	if out.Way == reach.WayNone && strings.HasPrefix(a.origin(ctx), "http://") && !appdoor.HomeName(api.NameOf(a.origin(ctx))) {
+		out.Problems = append(out.Problems, reach.NoSafety)
 	}
 	if out.Way == reach.WayOwn && a.origin(ctx) == "" {
 		out.Problems = append(out.Problems, reach.NoPanel)
@@ -109,7 +117,7 @@ func (a *App) appsNow(ctx context.Context) (reach.AppsNow, error) {
 			one.State, one.Check = reach.NameReady, a.reach.Last(ctx, reach.OneApp+r.ID)
 		case has[r.ID]:
 			one.State = reach.NameMaking
-		case one.Taken != "" || out.Way != reach.WayNone:
+		case one.Taken != "" || out.Way != reach.WayNone && out.Way != reach.WayPorts:
 			one.State = reach.NameTaken
 		}
 		out.Apps = append(out.Apps, one)

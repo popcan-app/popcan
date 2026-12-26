@@ -6,8 +6,10 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +35,8 @@ const (
 	usedEvery   = time.Hour
 	maxCodes    = 8
 	maxBack     = 2048
+	// maxSame is how many cookies of one name are looked at: a neighbour at another port can add some.
+	maxSame = 8
 	// MaxSessions is how many browsers and apps one session of the panel is let in at. The one used longest ago goes.
 	MaxSessions = 100
 )
@@ -77,13 +81,13 @@ func (c *codes) put(t ticket, now time.Time) string {
 }
 
 // take spends the code whoever brings it.
-func (c *codes) take(code, app, nonce string, now time.Time) (Visitor, bool) {
+func (c *codes) take(code, app string, nonces []string, now time.Time) (ticket, bool) {
 	key := auth.HashToken(code)
 	c.mu.Lock()
 	t, ok := c.open[key]
 	delete(c.open, key)
 	c.mu.Unlock()
-	return t.visitor, ok && now.Before(t.until) && t.app == app && t.nonce == nonce
+	return t, ok && now.Before(t.until) && t.app == app && slices.Contains(nonces, t.nonce)
 }
 
 func nonceHash(nonce string) string {
@@ -110,12 +114,33 @@ func cookie(name, value string, secure bool, life time.Duration) *http.Cookie {
 	return &http.Cookie{Name: api.CookieName(name, secure), Value: value, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, MaxAge: int(life.Seconds())}
 }
 
-func cookieValue(r *http.Request, name string, secure bool) string {
-	c, err := r.Cookie(api.CookieName(name, secure))
-	if err != nil {
-		return ""
+// own is the name of a cookie of the door. At a port it is one app's alone, since all ports of a host share their cookies.
+func (g gate) own(name string) string {
+	if g.host != "" {
+		return name + "_" + g.page.App
 	}
-	return c.Value
+	return name
+}
+
+func (g gate) values(r *http.Request, name string) []string {
+	var out []string
+	for _, c := range r.CookiesNamed(api.CookieName(g.own(name), g.secure)) {
+		if len(out) < maxSame && c.Value != "" {
+			out = append(out, c.Value)
+		}
+	}
+	return out
+}
+
+// panelFor is the panel under the host the visitor came to where apps have ports, since the session is kept there.
+func (d *Door) panelFor(ctx context.Context, g gate) string {
+	if g.host == "" {
+		return strings.TrimSuffix(d.o.Panel(ctx), "/")
+	}
+	if port := d.o.PanelPort(ctx); port > 0 {
+		return portAddress(g.host, port)
+	}
+	return ""
 }
 
 func navigates(r *http.Request) bool {
@@ -134,12 +159,15 @@ func (d *Door) ask(w http.ResponseWriter, r *http.Request, g gate) {
 		http.Error(w, "sign in first", http.StatusUnauthorized)
 		return
 	}
-	panel := strings.TrimSuffix(d.o.Panel(r.Context()), "/")
+	panel := d.panelFor(r.Context(), g)
 	if panel == "" {
 		say(w, http.StatusUnauthorized, "Not signed in", "The panel has no address yet, so nobody can sign in here. The owner can set one in Settings, Address.", "Try again")
 		return
 	}
-	nonce, _, _ := strings.Cut(cookieValue(r, nonceCookie, g.secure), ".")
+	nonce := ""
+	if had := g.values(r, nonceCookie); len(had) > 0 {
+		nonce, _, _ = strings.Cut(had[0], ".")
+	}
 	if len(nonce) < 26 || len(nonce) > 64 {
 		nonce = rand.Text()
 	}
@@ -147,7 +175,7 @@ func (d *Door) ask(w http.ResponseWriter, r *http.Request, g gate) {
 	if len(back) > maxBack {
 		back = "/"
 	}
-	http.SetCookie(w, cookie(nonceCookie, nonce+"."+base64.RawURLEncoding.EncodeToString([]byte(back)), g.secure, nonceLife))
+	http.SetCookie(w, cookie(g.own(nonceCookie), nonce+"."+base64.RawURLEncoding.EncodeToString([]byte(back)), g.secure, nonceLife))
 	send(w, panel+PanelPath+url.PathEscape(g.page.App)+"?n="+nonceHash(nonce))
 }
 
@@ -165,10 +193,16 @@ func (d *Door) enter(w http.ResponseWriter, r *http.Request, g gate) {
 		return
 	}
 	ctx, app, now := r.Context(), g.page.App, d.o.Now()
-	nonce, back, _ := strings.Cut(cookieValue(r, nonceCookie, g.secure), ".")
-	v, ok := d.codes.take(r.URL.Query().Get("c"), app, nonceHash(nonce), now)
-	http.SetCookie(w, cookie(nonceCookie, "", g.secure, -time.Second))
-	if !ok || nonce == "" {
+	backs, nonces := map[string]string{}, []string{}
+	for _, had := range g.values(r, nonceCookie) {
+		nonce, back, _ := strings.Cut(had, ".")
+		nonces = append(nonces, nonceHash(nonce))
+		backs[nonceHash(nonce)] = back
+	}
+	t, ok := d.codes.take(r.URL.Query().Get("c"), app, nonces, now)
+	v := t.visitor
+	http.SetCookie(w, cookie(g.own(nonceCookie), "", g.secure, -time.Second))
+	if !ok {
 		visitorSay(w, http.StatusForbidden, "This link has ended", "It works once, for a short time, and only in the browser that asked for it.", "Open the app", "/")
 		return
 	}
@@ -193,8 +227,8 @@ func (d *Door) enter(w http.ResponseWriter, r *http.Request, g gate) {
 		d.refuse(w, r, g, err)
 		return
 	}
-	http.SetCookie(w, cookie(doorCookie, token, g.secure, SessionLife))
-	to, err := base64.RawURLEncoding.DecodeString(back)
+	http.SetCookie(w, cookie(g.own(doorCookie), token, g.secure, SessionLife))
+	to, err := base64.RawURLEncoding.DecodeString(backs[t.nonce])
 	if err != nil || !strings.HasPrefix(string(to), "/") {
 		to = []byte("/")
 	}
@@ -203,10 +237,15 @@ func (d *Door) enter(w http.ResponseWriter, r *http.Request, g gate) {
 
 // visitor is who the cookie of this app belongs to.
 func (d *Door) visitor(r *http.Request, g gate) (Visitor, error) {
-	token := cookieValue(r, doorCookie, g.secure)
-	if token == "" {
-		return Visitor{}, ErrSignedOut
+	for _, token := range g.values(r, doorCookie) {
+		if v, err := d.visitorOf(r, g, token); !errors.Is(err, ErrSignedOut) {
+			return v, err
+		}
 	}
+	return Visitor{}, ErrSignedOut
+}
+
+func (d *Door) visitorOf(r *http.Request, g gate, token string) (Visitor, error) {
 	ctx, now := r.Context(), d.o.Now()
 	row, err := d.o.Q.DoorSessionGet(ctx, db.DoorSessionGetParams{Hash: auth.HashToken(token), App: g.page.App, Since: now.Add(-SessionLife).Unix()})
 	if err != nil {

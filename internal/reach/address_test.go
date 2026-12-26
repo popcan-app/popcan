@@ -3,6 +3,7 @@ package reach
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -80,5 +81,20 @@ func TestTheServersOwnAddress(t *testing.T) {
 		if got := ownURL(c.p, c.r); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestAnAppAtHomeNeedsNoTLS(t *testing.T) {
+	t.Parallel()
+	const at = "http://192.168.1.20:8101"
+	s := New(func(context.Context, string) string { return at }, time.Now)
+	id, _, err := s.Start(t.Context(), OneApp+"notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	s.Door(Apps, http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, at+CheckPath+"?ticket="+id, nil))
+	if r, err := s.Result(t.Context(), id); err != nil || !slices.Equal(r.Problems, []string{NoLive}) {
+		t.Error(w.Code, r, err)
 	}
 }

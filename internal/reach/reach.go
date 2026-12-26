@@ -208,7 +208,7 @@ func (t *ticket) result() Result {
 		}
 	}
 	tls := t.address.Scheme == "https"
-	plain := !tls && !settings.OnThisComputer(t.address.Hostname())
+	plain := !tls && !settings.OnThisComputer(t.address.Hostname()) && portOf(t.kind) != Apps
 	if !t.arrived {
 		add(true, Unreachable)
 		add(plain, NoTLS)

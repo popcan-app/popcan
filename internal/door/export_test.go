@@ -2,6 +2,7 @@ package door
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -26,3 +27,14 @@ func OfApp(line string, secure bool) (name, value, out string, ok bool) {
 }
 
 func NonceHash(nonce string) string { return nonceHash(nonce) }
+
+func Insert(in io.Reader, tag string) string {
+	b, _ := io.ReadAll(insert(in, tag))
+	return string(b)
+}
+
+func ScriptNonce(policies []string) string { return scriptNonce(policies) }
+
+func Scripted(from io.ReadCloser, packed bool, tag string) io.Reader {
+	return &scripted{from: from, packed: packed, tag: tag}
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -27,7 +28,9 @@ type Stored struct {
 	Taken func(ctx context.Context, host string) bool
 	// Leads says whether a name already leads here. Without it all do.
 	Leads func(ctx context.Context, host string) bool
-	Now   func() time.Time
+	// Home is where apps have ports while there is no zone. Without it they have none.
+	Home func(ctx context.Context) Home
+	Now  func() time.Time
 
 	mu   sync.Mutex
 	read map[string]pageOf
@@ -76,7 +79,7 @@ func (s *Stored) Labels(ctx context.Context) (map[string]string, error) {
 	if zone == "" {
 		return nil, nil
 	}
-	return s.labelsOf(ctx, zone, true)
+	return s.labelsOf(ctx, zone, true, "", nil)
 }
 
 // HasPage says whether an app runs a plan with a page.
@@ -89,30 +92,36 @@ func (s *Stored) HasPage(ctx context.Context, a db.ServerApp) (bool, error) {
 }
 
 func (s *Stored) labels(ctx context.Context, zone string) (map[string]string, error) {
-	return s.labelsOf(ctx, zone, false)
+	return s.labelsOf(ctx, zone, false, "", nil)
 }
 
 // labelsOf gives each app with a page one label. The name of an app always wins over a label another one asks for, then
-// the older app wins; who loses is reached by its own name.
-func (s *Stored) labelsOf(ctx context.Context, zone string, strict bool) (map[string]string, error) {
+// the older app wins; who loses is reached by its own name. The app next is taken for one that runs with the page web.
+func (s *Stored) labelsOf(ctx context.Context, zone string, strict bool, next string, web *spec.Web) (map[string]string, error) {
 	list, err := s.Q.ServerAppList(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if next != "" && !slices.ContainsFunc(list, func(a db.ServerApp) bool { return a.ID == next }) {
+		list = append(list, db.ServerApp{ID: next, CreatedAt: math.MaxInt64})
 	}
 	slices.SortFunc(list, func(a, b db.ServerApp) int {
 		return cmp.Or(cmp.Compare(a.CreatedAt, b.CreatedAt), strings.Compare(a.ID, b.ID))
 	})
 	used := map[string]bool{}
 	for _, a := range list {
-		used[a.ID] = runs(a)
+		used[a.ID] = runs(a) || a.ID == next
 	}
 	free := func(label string) bool { return s.Taken == nil || !s.Taken(ctx, label+"."+zone) }
 	out := map[string]string{}
 	for _, a := range list {
-		if !runs(a) {
-			continue
+		p := pageOf{web: web}
+		if a.ID != next {
+			if !runs(a) {
+				continue
+			}
+			p, err = s.pageOf(ctx, a.ID, a.Plan)
 		}
-		p, err := s.pageOf(ctx, a.ID, a.Plan)
 		if err != nil && strict {
 			return nil, err
 		}
@@ -156,10 +165,81 @@ func (s *Stored) App(ctx context.Context, host string) (string, bool) {
 	return app, ok
 }
 
+// Opens is where the page of an app opens once a plan with this page runs, or nothing.
+func (s *Stored) Opens(ctx context.Context, app string, web spec.Web) string {
+	scheme, zone, port := s.zone(ctx)
+	if zone == "" {
+		a, err := s.Q.ServerAppGet(ctx, app)
+		if err != nil {
+			return ""
+		}
+		return s.atPort(ctx, a)
+	}
+	labels, err := s.labelsOf(ctx, zone, false, app, &web)
+	if err != nil {
+		return ""
+	}
+	for label, id := range labels {
+		if id == app {
+			return named(scheme, label+"."+zone, port)
+		}
+	}
+	return ""
+}
+
+func (s *Stored) atPort(ctx context.Context, a db.ServerApp) string {
+	if s.Home == nil || a.Port == 0 {
+		return ""
+	}
+	h := s.Home(ctx)
+	if !h.On || h.Host == "" {
+		return ""
+	}
+	return portAddress(h.Host, int(a.Port))
+}
+
+func (s *Stored) AtPort(ctx context.Context, port int) (app, named string, err error) {
+	list, err := s.Q.ServerAppList(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	at := slices.IndexFunc(list, func(a db.ServerApp) bool { return a.Port == int64(port) && runs(a) })
+	if at < 0 {
+		return "", "", ErrNoApp
+	}
+	app = list[at].ID
+	if _, zone, _ := s.zone(ctx); zone == "" {
+		if s.Home == nil || !s.Home(ctx).On {
+			return app, "", ErrNoAddress
+		}
+		return app, "", nil
+	}
+	named, ok := s.Address(ctx, app)
+	if !ok {
+		return app, "", ErrNoAddress
+	}
+	return app, named, nil
+}
+
+func named(scheme, host, port string) string {
+	if port != "" {
+		host += ":" + port
+	}
+	return scheme + "://" + host
+}
+
 func (s *Stored) Address(ctx context.Context, app string) (string, bool) {
 	scheme, zone, port := s.zone(ctx)
 	if zone == "" {
-		return "", false
+		a, err := s.Q.ServerAppGet(ctx, app)
+		if err != nil {
+			return "", false
+		}
+		if paged, err := s.HasPage(ctx, a); err != nil || !paged {
+			return "", false
+		}
+		at := s.atPort(ctx, a)
+		return at, at != ""
 	}
 	labels, err := s.labels(ctx, zone)
 	if err != nil {
@@ -170,11 +250,7 @@ func (s *Stored) Address(ctx context.Context, app string) (string, bool) {
 			if s.Leads != nil && !s.Leads(ctx, label+"."+zone) {
 				return "", false
 			}
-			at := scheme + "://" + label + "." + zone
-			if port != "" {
-				at += ":" + port
-			}
-			return at, true
+			return named(scheme, label+"."+zone, port), true
 		}
 	}
 	return "", false
@@ -223,7 +299,7 @@ func (s *Stored) Page(ctx context.Context, app string) (Page, error) {
 	if p.web == nil {
 		return Page{}, ErrNoApp
 	}
-	out := Page{App: app, Title: p.title, Web: *p.web, State: Failing}
+	out := Page{App: app, Title: p.title, Web: *p.web, State: Failing, Inner: a.InnerHost}
 	j, err := s.Q.ServerJobLast(ctx, "app:"+app)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Page{}, err

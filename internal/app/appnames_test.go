@@ -16,9 +16,11 @@ import (
 
 const homeAt = "http://192.0.2.10:8080"
 
-func (d *door) appsNow(t *testing.T, c *http.Cookie) reach.AppsNow {
+func (d *door) appsNow(t *testing.T, c *http.Cookie) reach.AppsNow { return d.appsNowAt(t, homeAt, c) }
+
+func (d *door) appsNowAt(t *testing.T, at string, c *http.Cookie) reach.AppsNow {
 	t.Helper()
-	res := d.ask(http.MethodGet, homeAt+"/api/v1/address/apps", "", nil, c)
+	res := d.ask(http.MethodGet, at+"/api/v1/address/apps", "", nil, c)
 	var n reach.AppsNow
 	if err := json.NewDecoder(res.Body).Decode(&n); err != nil || res.StatusCode != http.StatusOK {
 		t.Fatal(res.StatusCode, err)
@@ -44,7 +46,7 @@ func TestHowToReachTheApps(t *testing.T) {
 	}
 	d.turn(t, "true")
 	n := d.appsNow(t, owner)
-	if n.Way != reach.WayNone || !slices.Equal(n.Problems, []string{reach.NoPort}) || len(n.Apps) != 1 || n.Apps[0].State != reach.NameNone || n.Apps[0].Address != "" {
+	if n.Way != reach.WayPorts || !slices.Equal(n.Problems, []string{reach.NoPorts}) || len(n.Apps) != 1 || n.Apps[0].State != reach.NameNone || n.Apps[0].Address != "" {
 		t.Fatalf("at home without a domain: %+v", n)
 	}
 	d.a.own = withAppsPort(ports("0.0.0.0:8080", "0.0.0.0:8081"), "0.0.0.0:8085")

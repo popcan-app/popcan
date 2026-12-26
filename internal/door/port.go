@@ -27,6 +27,13 @@ func Serve(ctx context.Context, ln net.Listener, h http.Handler) error {
 	return serve(ctx, ln, h, usual)
 }
 
+// ServePort is Serve for the port of one app. There are many of them, so each takes fewer connections.
+func ServePort(ctx context.Context, ln net.Listener, h http.Handler) error {
+	l := usual
+	l.most = 256
+	return serve(ctx, ln, h, l)
+}
+
 func serve(ctx context.Context, ln net.Listener, h http.Handler, l limits) error {
 	srv := &http.Server{
 		Handler: h, ReadHeaderTimeout: l.heads, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: maxHeads, ErrorLog: log.New(io.Discard, "", 0),

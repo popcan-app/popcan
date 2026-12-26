@@ -28,16 +28,20 @@ const (
 )
 
 type Options struct {
-	Q      *db.Queries
-	Names  Names
+	Q     *db.Queries
+	Names Names
+	// Ports is nil where no app has a port of its own.
+	Ports  Ports
 	Apps   Apps
 	Rights Rights
 	Dialer Dialer
 	// Panel is the address of the panel, or nothing.
 	Panel func(ctx context.Context) string
-	On    func(ctx context.Context) bool
-	Now   func() time.Time
-	Log   *slog.Logger
+	// PanelPort is the port the panel has beside those of the apps, or 0.
+	PanelPort func(ctx context.Context) int
+	On        func(ctx context.Context) bool
+	Now       func() time.Time
+	Log       *slog.Logger
 }
 
 // Door is the whole port: it knows no route and no cookie of the panel.
@@ -51,6 +55,7 @@ type Door struct {
 	most          int
 
 	mu   sync.Mutex
+	key  string
 	busy map[string]int
 	// again is closed when what lets connections in may have changed.
 	again chan struct{}
@@ -106,6 +111,10 @@ type gate struct {
 	home   bool
 	path   *url.URL
 	client netip.Addr
+	// host is that of the request at a port of the app's own, where cookies have tags. shown: the browser opens a page.
+	host  string
+	tags  tags
+	shown bool
 }
 
 func say(w http.ResponseWriter, status int, title, text, button string) {
@@ -178,6 +187,11 @@ func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g := gate{page: Page{App: app, Title: app}, address: at, secure: strings.HasPrefix(at, "https://"), path: r.URL, client: api.AddressOf(r), home: fromHome(r, strings.HasPrefix(at, "https://"))}
+	d.letIn(w, r, g)
+}
+
+func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
+	ctx, app := r.Context(), g.page.App
 	p, err := d.o.Apps.Page(ctx, app)
 	if err != nil {
 		d.refuse(w, r, g, err)
@@ -190,6 +204,10 @@ func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == inPath {
 		d.enter(w, r, g)
+		return
+	}
+	if g.host != "" && r.URL.Path == scriptPath {
+		sendScript(w)
 		return
 	}
 	if r.URL.Path == ownPath || strings.HasPrefix(r.URL.Path, ownPath+"/") {
@@ -214,6 +232,13 @@ func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if p.State != Open {
 		closed(w, p)
 		return
+	}
+	if g.host != "" {
+		g.shown = opensPage(r.Header)
+		if g.tags, err = d.tagsOf(ctx, app, d.whose(r, g)); err != nil {
+			d.refuse(w, r, g, err)
+			return
+		}
 	}
 	if !d.take(app) {
 		w.Header().Set("Retry-After", "10")
@@ -244,15 +269,13 @@ func openPath(open []string, u *url.URL) bool {
 	return slices.ContainsFunc(open, func(o string) bool { return p == o || strings.HasSuffix(o, "/") && strings.HasPrefix(p, o) })
 }
 
-var shared = netip.MustParsePrefix("100.64.0.0/10")
-
 // fromHome takes an address of a private network. The port speaks no TLS, so an https address has a proxy in front, and
 // one that does not name its visitors, or that nobody trusts, may bring anybody.
 func fromHome(r *http.Request, secure bool) bool {
 	a, p := api.AddressOf(r), api.ProxyOf(r)
 	told := p.Trusted && p.Named
 	direct := !secure && !p.Named && r.Header.Get("X-Forwarded-Proto") == "" && r.Header.Get("Forwarded") == "" && r.Header.Get("Via") == ""
-	return a.IsValid() && (told || direct) && (a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || shared.Contains(a))
+	return a.IsValid() && (told || direct) && HomeAddress(a)
 }
 
 // ownPage keeps pages of other addresses, also of a neighbour app, from changing anything in this one with the visitor's

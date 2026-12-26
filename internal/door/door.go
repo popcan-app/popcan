@@ -50,6 +50,8 @@ type Page struct {
 	State State
 	// Young is an app that began and may not listen yet. Its page is open: who gets no answer is told that it starts.
 	Young bool
+	// Inner is the host name the app wants to hear when it refuses its own address, or nothing.
+	Inner string
 }
 
 // Apps answers the page of the plan that runs, or ErrNoApp.

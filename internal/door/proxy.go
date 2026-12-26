@@ -1,6 +1,7 @@
 package door
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -99,8 +100,8 @@ func (d *Door) out(pr *httputil.ProxyRequest) {
 	out.URL.Scheme, out.URL.Host = scheme, net.JoinHostPort(web.Service+"."+g.page.App, strconv.Itoa(web.Port))
 	out.URL.RawQuery = pr.In.URL.RawQuery
 	out.Host = host
-	if web.Host != "" {
-		out.Host = web.Host
+	if inner := cmp.Or(web.Host, g.page.Inner); inner != "" {
+		out.Host = inner
 	}
 	out.Trailer = nil
 	for name := range out.Header {
@@ -112,10 +113,25 @@ func (d *Door) out(pr *httputil.ProxyRequest) {
 		out.Header.Del("Upgrade")
 		out.Header.Del("Connection")
 	}
-	if mine := d.own.pass(browserOf(g), pr.In.Header.Values("Cookie")); mine != "" {
+	mine := ""
+	if g.host == "" {
+		mine = d.own.pass(browserOf(g), pr.In.Header.Values("Cookie"))
+	} else {
+		mine = d.passTagged(pr.In.Context(), g, pr.In.Header.Values("Cookie"))
+	}
+	if g.shown {
+		packed := strings.Contains(strings.ToLower(out.Header.Get("Accept-Encoding")), "gzip")
+		if out.Header.Del("Accept-Encoding"); packed {
+			out.Header.Set("Accept-Encoding", "gzip")
+		}
+	}
+	if mine != "" {
 		out.Header.Set("Cookie", mine)
 	} else {
 		out.Header.Del("Cookie")
+	}
+	if web.Unforwarded {
+		return
 	}
 	if g.client.IsValid() {
 		out.Header.Set("X-Forwarded-For", g.client.String())
@@ -135,6 +151,12 @@ func (d *Door) back(res *http.Response) error {
 	keepPrivate(h)
 	set := h.Values("Set-Cookie")
 	h.Del("Set-Cookie")
+	if g.host != "" {
+		d.setTagged(res.Request.Context(), g, h, set)
+		sameOriginReferrer(h)
+		withScript(res, g)
+		return nil
+	}
 	for _, line := range set {
 		if name, value, line, ok := ofApp(line, g.secure); ok {
 			d.own.note(browserOf(g), name, value)
@@ -142,6 +164,15 @@ func (d *Door) back(res *http.Response) error {
 		}
 	}
 	return nil
+}
+
+// sameOriginReferrer lets a browser name the page a form is on. Without a referrer it names no origin either, and over
+// plain http nothing else tells the door that the page is the app's own.
+func sameOriginReferrer(h http.Header) {
+	all := strings.Split(strings.ToLower(strings.Join(h.Values("Referrer-Policy"), ",")), ",")
+	if strings.TrimSpace(all[len(all)-1]) == "no-referrer" {
+		h.Set("Referrer-Policy", "same-origin")
+	}
 }
 
 // keepPrivate lets the visitor's browser alone keep an answer. Cloudflare and others would hand a picture or a script they
