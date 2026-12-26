@@ -79,3 +79,24 @@ func TestAnOrderForATrialThatWaitedTooLongBeginsNone(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTheAppsOfAMainMachineThatHelpsNowGoOn(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	r := offline(t, dir)
+	if err := r.put("notes", func(x *record) { *x = record{Placement: 900, Next: "h", Runs: "h", Wanted: true} }); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := Adopt(dir, "m_home"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r = offline(t, dir)
+	if err := r.Belong("m_home"); err != nil {
+		t.Fatal(err)
+	}
+	if x := r.record("notes"); x.Before || !x.Wanted || x.Placement != 900 {
+		t.Fatalf("%+v", x)
+	}
+}

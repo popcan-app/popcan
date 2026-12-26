@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -570,6 +571,17 @@ func TestAStopThatFailsLeavesTheAppWanted(t *testing.T) {
 			r.sound()
 		})
 	}
+}
+
+func TestNoJobWhilePopcanMoves(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(version("1"))
+	if err := r.st.Q.ServerJobCreate(t.Context(), db.ServerJobCreateParams{ID: "sjob_aaaaaaaaaaaaaaaa", Thing: machines.MainJobs, Kind: "main-move", Step: "warm", Data: "{}", Actor: "owner", StartedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.m.Stop(t.Context(), app, owner)
+	want(t, err, machines.ErrMainMoves)
 }
 
 func TestNoDraftForAnAppThatIsRemoved(t *testing.T) {

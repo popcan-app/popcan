@@ -1,19 +1,35 @@
 #!/bin/sh
 # popcan-server starts the server of this machine, or its helper, on the newest image. popcan-server CONF DIGEST puts a
-# helper on that one; CONF.image then keeps it.
+# helper on that one; CONF.image then keeps it. popcan-server CONF "" server|helper changes between the two on the image
+# that runs; CONF.role then keeps that.
 set -eu
 conf="${1:-/etc/conf.d/popcan}"
 digest="${2:-}"
+turn="${3:-}"
 ROLE=
 # shellcheck disable=SC1090
 . "$conf"
+# The settings of a helper name no ports, and one that becomes a server has the usual ones.
+if [ "$ROLE" = helper ]; then
+	LISTEN="${LISTEN:-:8080}" PAGES_PORT="${PAGES_PORT-8081}" CALL_PORT="${CALL_PORT-20000}" GIT_PORT="${GIT_PORT:-}" MACHINES_PORT="${MACHINES_PORT-20001}" APP_PORTS="${APP_PORTS-8100-8163}"
+fi
+case "${turn:-$(cat "$conf.role" 2>/dev/null || true)}" in
+server) ROLE= ;;
+helper) ROLE=helper ;;
+esac
+# Such a server stands aside for another one, runs its image as a helper does, and nobody may be near to mend it.
+follows=
+if [ "$ROLE" = helper ] || [ -f "$DATA/machine/role.json" ]; then follows=1; fi
 say() { printf 'popcan: %s\n' "$*"; }
 die() { say "$*" >&2; exit 1; }
 
-if [ "$ROLE" = helper ]; then
+if [ -n "$turn" ]; then
+	IMAGE="$(podman container inspect -f '{{.Image}}' popcan)" || die "there is no container to change"
+elif [ -n "$follows" ]; then
 	[ -n "$digest" ] || [ ! -f "$conf.image" ] || digest="$(cat "$conf.image")"
 	[ -z "$digest" ] || IMAGE="ghcr.io/popcan-app/popcan@$digest"
-else
+fi
+if [ "$ROLE" != helper ]; then
 	case "$LISTEN" in
 	*:[0-9]*) ;;
 	*) die "LISTEN must look like :8080 or 127.0.0.1:8080" ;;
@@ -31,8 +47,8 @@ if [ -d "$DATA" ] && [ ! -f "$DATA/popcan.db" ] && [ ! -d "$DATA/machine" ]; the
 	[ -z "$first" ] || die "$DATA holds no popcan.db but files of another user, such as $first; set DATA in $conf to a folder for Popcan alone"
 fi
 
-case "$IMAGE" in
-localhost/*) ;;
+case "$turn$IMAGE" in
+server* | helper* | localhost/*) ;;
 *)
 	say "pulling $IMAGE"
 	podman pull -q "$IMAGE" >/dev/null || podman image exists "$IMAGE" || die "cannot pull $IMAGE"
@@ -98,7 +114,7 @@ make "$@" $range || die "the server could not be made; nothing changed"
 
 # A run that was cut off leaves the last server that worked as popcan-before. A new helper has not shown yet that it works.
 if podman container exists popcan-before; then
-	if [ "$ROLE" != helper ] && [ "$(podman container inspect -f '{{.State.Running}}' popcan 2>/dev/null)" = true ]; then
+	if [ -z "$follows" ] && [ "$(podman container inspect -f '{{.State.Running}}' popcan 2>/dev/null)" = true ]; then
 		podman rm -f popcan-before >/dev/null
 	else
 		! podman container exists popcan || podman rm -f popcan >/dev/null
@@ -123,14 +139,18 @@ ready() {
 		sleep 1
 	done
 }
-# Nobody may be near a helper to mend it, so it also goes back when the new one starts and says nothing.
-starts() { podman start popcan >/dev/null && { [ "$ROLE" != helper ] || ready; }; }
+# What follows another server also goes back when the new container starts and says nothing.
+speaks() { [ -z "$follows" ] || ready; }
+starts() { podman start popcan >/dev/null && speaks; }
 # The container has this very file, so it is written and never replaced.
 ports_are() { [ "$ROLE" = helper ] || echo "$1" >"$conf.app-ports"; }
 # A port of the apps that something else uses must not keep the server from starting, so then it starts without them.
 starts_with_ports() {
 	ports_are open
-	if trouble="$(podman start popcan 2>&1 >/dev/null)"; then return 0; fi
+	if trouble="$(podman start popcan 2>&1 >/dev/null)"; then
+		speaks
+		return
+	fi
 	printf '%s\n' "$trouble" >&2
 	taken="$(printf '%s\n' "$trouble" | sed -n 's/.*:\(81[0-6][0-9]\): .*address already in use.*/\1/p' | head -n 1)"
 	make "$@" && podman rm -f popcan >/dev/null && podman rename popcan-new popcan || return 1
@@ -155,7 +175,8 @@ if [ -z "$started" ]; then
 fi
 [ -z "$before" ] || podman rm -f popcan-before >/dev/null
 
-if [ "$ROLE" = helper ]; then
+[ -z "$turn" ] || printf '%s\n' "$turn" >"$conf.role"
+if [ -n "$follows" ]; then
 	[ -z "$digest" ] || printf '%s\n' "$digest" >"$conf.image"
 	if [ -f "$DATA/machine/main.json" ]; then
 		say "this machine helps its Popcan"

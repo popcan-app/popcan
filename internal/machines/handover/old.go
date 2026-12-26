@@ -43,7 +43,7 @@ type plan struct {
 	Job  string `json:"job"`
 	Data Data   `json:"data"`
 	// Peer is the key of the machine that takes the place, Own the one this server has as a helper afterwards.
-	Peer wire.Key `json:"peer"`
+	Peer wire.Key `json:"peer,omitzero"`
 	Own  string   `json:"own"`
 	// Name is what the owner calls this server, and To the other one.
 	Name string `json:"name"`
@@ -303,6 +303,7 @@ func (o *Old) give(p plan, got wire.MainCopied) error {
 	if err != nil {
 		return err
 	}
+	p.Code = ""
 	p.Data.Sum, p.Data.Panel, p.Data.UDP = got.Sum, got.Addresses.Panel, got.Addresses.UDP
 	term := key.Prove(wire.NextTerm(p.Data.Term.Number, o.now()), p.Data.To)
 	b := bond{Key: p.Own, Joined: wire.Joined{

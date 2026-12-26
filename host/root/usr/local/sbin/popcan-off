@@ -12,6 +12,7 @@ die() { say "$*" >&2; exit 1; }
 ROLE=
 # shellcheck disable=SC1090
 . "$conf"
+case "$(cat "$conf.role" 2>/dev/null || true)" in server) ROLE= ;; helper) ROLE=helper ;; esac
 [ "$ROLE" != helper ] || die "this machine helps a Popcan elsewhere; remove it in the panel there"
 
 rm -f "$root/etc/local.d/popcan-first.start"

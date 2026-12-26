@@ -26,7 +26,7 @@ The machines of one Popcan on the main one (MOD-1): `machines.Service` for the p
 
 ## The main machine
 
-`main.go` is the `handover.Ground`: orders for the machine that takes the place, a term for it, and port 7440, open for that machine alone until the door is closed. `taking.go` is the `machines.MainTaker` and `ServeNewer`; both are not built yet.
+`main.go` is the `handover.Ground`: orders for the machine that takes the place, a term for it, and port 7440, open for that machine alone until the door is closed. `MainNews` tells the other machines where the next main machine will be, beside where this one is, so that they find it by themselves. `taking.go` is the `machines.MainTaker` and `ServeNewer`; both are not built yet.
 
 ## Apps
 

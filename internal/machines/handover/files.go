@@ -183,6 +183,7 @@ func (g *giver) part(ctx context.Context, after string) (wire.MainList, error) {
 		if !f.Folder {
 			sum, err := sumFile(ctx, filepath.Join(g.data, filepath.FromSlash(f.Name)))
 			if err != nil {
+				g.list, g.all, g.summed = nil, newTotal(), 0
 				return wire.MainList{}, err
 			}
 			f.Sum = sum

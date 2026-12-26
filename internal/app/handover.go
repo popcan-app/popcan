@@ -408,10 +408,8 @@ func serverOff(e *engine.Engine) func(context.Context) error {
 				return err
 			}
 			for _, c := range list {
-				if err := e.Do(ctx, http.MethodPost, "/containers/"+url.PathEscape(c.ID)+"/stop", url.Values{"t": {"10"}}, nil, nil); err != nil {
-					if x, ok := errors.AsType[*engine.Error](err); !ok || x.Status != http.StatusNotFound && x.Status != http.StatusNotModified {
-						return err
-					}
+				if err := e.Do(ctx, http.MethodPost, "/containers/"+url.PathEscape(c.ID)+"/stop", url.Values{"t": {"10"}}, nil, nil); err != nil && !errors.Is(err, engine.ErrMissing) && !errors.Is(err, engine.ErrNotModified) {
+					return err
 				}
 			}
 		}

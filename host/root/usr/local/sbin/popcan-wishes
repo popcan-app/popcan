@@ -1,13 +1,14 @@
 #!/bin/sh
 # Carries out what the server or helper on this machine wishes of root: whether the engine for server apps runs, which
-# addresses are the machine's own, and, from a helper, an image of Popcan by its digest. Every other word, link or file
-# is passed over. popcan-wishes CONF once looks once.
+# addresses are the machine's own, whether it has the container of a server or of a helper, and, from one that follows
+# another server, an image of Popcan by its digest. Every other word, link or file is passed over. popcan-wishes CONF once looks once.
 set -eu
 conf="${1:-/etc/conf.d/popcan}"
 once="${2:-}"
 resolv="${3:-/etc/resolv.conf}"
 here="$(dirname "$0")"
 tried=
+turned=
 fence=
 quiet=
 rounds=0
@@ -21,7 +22,27 @@ wish() {
 	timeout 2 head -c 4096 "$DATA/host/$1" 2>/dev/null | tr '\000' '?' || true
 }
 
+is() {
+	kept="$(cat "$conf.role" 2>/dev/null || true)"
+	echo "${kept:-${ROLE:-server}}"
+}
+
+role() {
+	want="$(wish role)"
+	case "$want" in server | helper) ;; *) return 0 ;; esac
+	if [ "$want" = "$(is)" ]; then
+		turned=
+		return 0
+	fi
+	# The server that asked waits for a few minutes, so a failed try is repeated once in a minute.
+	[ -z "$turned" ] || [ $((rounds - turned)) -ge 30 ] || return 0
+	turned="$rounds"
+	podman container exists popcan || return 0
+	"$here/popcan-server" "$conf" "" "$want" || true
+}
+
 image() {
+	[ "$(is)" = helper ] || [ -f "$DATA/machine/role.json" ] || return 0
 	want="$(wish image)"
 	case "$want" in
 	sha256:*[!0-9a-f]* | "$tried") return 0 ;;
@@ -74,7 +95,8 @@ apps() {
 }
 
 while :; do
-	[ "$ROLE" != helper ] || image
+	role
+	image
 	apps
 	[ -z "$once" ] || exit 0
 	rounds=$((rounds + 1))

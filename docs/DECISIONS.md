@@ -4925,3 +4925,18 @@ These details were decided by the agent and may be revisited. Only the frame is 
 - **A server that is not the main one opens no database.** One whose role cannot be read does not begin.
 - **After a loss nothing is taken over without the owner**, who says that the lost server is off. Until then a restored server asks its helpers and orders nothing. If the lost one comes back, it hears of the new one with a proof and stops.
 - **The way back is the same move in the other direction.** The old data on the old server is only for the case that the new server is lost soon after, and is deleted after 7 days or by the owner's word.
+
+## 424. How Popcan moves to another server (2026-12-26, amends 401, 421, 423)
+
+These details were decided by the agent and may be revisited.
+
+- **The files are compared by size while Popcan runs and by their sums once it stands still.** Every file and every folder is flushed on the new server before it says what it has, and the old one compares one sum over all of them. Rejected: rsync in both containers, which knows nothing of what stays behind and gives no proof at the end.
+- **What stays behind is a list of names, and everything else goes along**, so a folder that comes later is not forgotten in silence. Behind stay the machine's own files, copies on the disk of the old server and what can be made again.
+- **An old server that gave the role away takes it back by itself in one case only**: the new one says that the data does not open, and then promises never to begin. When it hears anything else it waits, because the new one may have been the main server for a while. The owner can end that with `popcan take-back --the-other-is-off` on the old server.
+- **The new server is asked for its page before anything stops**, at the address the browser will use. A panel that nobody could open is no way to end a move.
+- **At most 15 minutes stand still.** After that the old server goes on by itself, as long as it gave nothing away.
+- **The end of the tunnel, voice and agents of the old server are stopped before the role is given**, also when it did not end by itself. Two ends of one tunnel would share the visitors between two servers.
+- **An address that is only numbers is replaced by that of the new server**; a name stays, because its record or its tunnel leads there.
+- **The apps on the old server go on.** Popcan calls that machine by a name now, and the list of its apps gets that name before the first order; without this it would take them for those of another Popcan and turn them off.
+- **While Popcan moves, no app, phone or machine is changed.** Whoever tries hears `main-moves`.
+- **Copies on the disk of the old server are not deleted with its old data.** They are the owner's, and Popcan cannot know whether there are others.

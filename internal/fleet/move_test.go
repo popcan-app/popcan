@@ -320,6 +320,17 @@ func ended(t *testing.T, j machines.PhoneMove, status, code string) {
 	}
 }
 
+func TestThePhoneStaysWhilePopcanMoves(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if err := w.st.Q.ServerJobCreate(t.Context(), db.ServerJobCreateParams{ID: "sjob_aaaaaaaaaaaaaaaa", Thing: machines.MainJobs, Kind: "main-move", Step: "warm", Data: "{}", Actor: "owner", StartedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.m.Move(t.Context(), "m1"); !errors.Is(err, machines.ErrMainMoves) {
+		t.Fatal(err)
+	}
+}
+
 func TestThePhoneMovesAndComesBack(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

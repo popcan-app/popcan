@@ -239,6 +239,9 @@ func (s *Service) NewCode(ctx context.Context) (machines.NewCode, error) {
 	if a.Panel == "" {
 		return machines.NewCode{}, machines.ErrAddress
 	}
+	if err := machines.MainBusy(ctx, s.o.Store.Q); err != nil {
+		return machines.NewCode{}, err
+	}
 	if _, err := s.up(ctx); err != nil {
 		return machines.NewCode{}, err
 	}

@@ -296,3 +296,68 @@ func TestUninstallOfAHelper(t *testing.T) {
 		}
 	}
 }
+
+func TestAHelperBecomesAServerOnTheSameImageAndBack(t *testing.T) {
+	t.Parallel()
+	h := helperMachine(t)
+	role := filepath.Join(h.data, "host/role")
+	write(t, h.conf+".image", oldDigest+"\n", 0o644)
+	write(t, filepath.Join(h.data, "machine/role.json"), "{}", 0o600)
+	look := func(env ...string) string {
+		t.Helper()
+		calls, out, err := h.run(t, "popcan-wishes", []string{h.conf, "once"}, append([]string{"HERE=1", "RUNS=sha256id"}, env...)...)
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		return calls
+	}
+	write(t, role, "server\n", 0o600)
+	for _, fault := range []string{"BROKEN=1", "SILENT=1"} {
+		if calls := look(fault); !strings.HasSuffix(calls, "rm -f popcan\nrename popcan-before popcan\nstart popcan\n") {
+			t.Errorf("%s: %s", fault, calls)
+		}
+		if _, err := os.Stat(h.conf + ".role"); !os.IsNotExist(err) {
+			t.Error("a server that never ran is kept", err)
+		}
+	}
+	calls := look()
+	for _, want := range []string{" -p 0.0.0.0:8080:8080 ", " -p 0.0.0.0:8081:8081 ", " -p 0.0.0.0:20000:20000/udp ", " -p 0.0.0.0:20001:20001/udp ", " -p 0.0.0.0:8100-8163:8100-8163 ", " sha256id\n"} {
+		if !strings.Contains(calls, want) {
+			t.Errorf("no %q in\n%s", want, calls)
+		}
+	}
+	if strings.Contains(calls, "pull") || strings.Contains(calls, "doctor") || read(t, h.conf+".role") != "server\n" {
+		t.Error(calls)
+	}
+	if calls = look(); strings.Contains(calls, "create") {
+		t.Errorf("done twice: %s", calls)
+	}
+	h.wish(t, newDigest)
+	if calls = look(); !strings.Contains(calls, " ghcr.io/popcan-app/popcan@"+newDigest+"\n") || !strings.Contains(calls, " -p ") {
+		t.Errorf("a server that stands aside does not follow the version of the main one: %s", calls)
+	}
+	write(t, role, "helper\n", 0o600)
+	if calls = look(); !strings.Contains(calls, " sha256id helper\n") || strings.Contains(calls, " -p ") || read(t, h.conf+".role") != "helper\n" {
+		t.Error(calls)
+	}
+	for _, text := range []string{"server helper", "root", "server\nhelper", ""} {
+		write(t, role, text, 0o600)
+		if calls = look(); strings.Contains(calls, "create") {
+			t.Errorf("%q: %s", text, calls)
+		}
+	}
+}
+
+func TestTheMainServerOfAHelpersMachineIsAnOrdinaryOne(t *testing.T) {
+	t.Parallel()
+	h := helperMachine(t)
+	write(t, h.conf+".role", "server\n", 0o644)
+	write(t, h.conf+".image", oldDigest+"\n", 0o644)
+	calls, out, err := h.run(t, "popcan-server", []string{h.conf})
+	if err != nil || !strings.Contains(calls, "pull -q ghcr.io/popcan-app/popcan:main\n") || strings.Contains(calls, oldDigest) || !strings.Contains(calls, "doctor") {
+		t.Errorf("%v %s\n%s", err, out, calls)
+	}
+	if calls, out, err = h.run(t, "popcan-join", []string{"https://panel.example.com", "PCJ1-X", h.conf}); err == nil || calls != "" {
+		t.Errorf("the main server joined another one: %v %s\n%s", err, out, calls)
+	}
+}

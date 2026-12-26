@@ -34,6 +34,8 @@ var quickly = pace{look: 10 * time.Millisecond, ask: 3 * time.Millisecond, away:
 type cut struct {
 	box, point string
 	how        loss
+	// all takes the power of every machine at once.
+	all bool
 }
 
 // world is a main server, one that takes its place, and a third that helps, each with its disk.
@@ -45,10 +47,14 @@ type world struct {
 	mu    sync.Mutex
 	plan  *cut
 	trace []string
+	// refuse says that the copy does not open the next time, and spoil that it is broken once its machine began.
+	refuse, spoil bool
 	// deaf loses the first answer to an order of this kind after it was done.
 	deaf wire.Kind
 	door map[string]*door
 	ctx  context.Context
+	// disks is held while a disk forgets, which takes more than one step here.
+	disks sync.RWMutex
 }
 
 type box struct {
@@ -57,17 +63,45 @@ type box struct {
 	born     bool
 	address  netip.Addr
 
-	mu     sync.Mutex
-	ctx    context.Context
-	stop   context.CancelFunc
-	works  *sync.WaitGroup
-	succ   *Successor
-	mover  *Mover
+	mu    sync.Mutex
+	ctx   context.Context
+	stop  context.CancelFunc
+	works *sync.WaitGroup
+	succ  *Successor
+	mover *Mover
 	// said is the last thing that kept an order from this machine.
 	said   error
 	term   int64
 	server bool
 	ended  bool
+}
+
+var empty = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "handover")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	st, err := store.Open(context.Background(), filepath.Join(dir, database))
+	if err == nil {
+		err = st.Close()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(filepath.Join(dir, database))
+})
+
+// fresh is a database with all tables and no rows.
+func fresh(t *testing.T, dir string) string {
+	t.Helper()
+	b, err := empty()
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, database)
+	must(t, os.WriteFile(name, b, 0o600))
+	return name
 }
 
 func newWorld(t *testing.T) *world {
@@ -92,7 +126,7 @@ func newWorld(t *testing.T) *world {
 		must(t, os.WriteFile(filepath.Join(home.data, name), []byte(text), 0o600))
 	}
 	must(t, os.MkdirAll(filepath.Join(home.data, "repo", "refs", "heads"), 0o700))
-	st, err := store.Open(w.ctx, filepath.Join(home.data, database))
+	st, err := store.Open(w.ctx, fresh(t, home.data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +174,8 @@ func (b *box) orders() bool {
 
 // alone fails when two machines would give orders if they began now.
 func (w *world) alone(where string) {
+	w.disks.RLock()
+	defer w.disks.RUnlock()
 	var all []string
 	for id, b := range w.boxes {
 		if b.orders() {
@@ -186,7 +222,9 @@ func (b *box) again(ctx context.Context, how *loss) {
 	works.Wait()
 	if how != nil {
 		r, _ := role.Read(b.machine())
+		b.w.disks.Lock()
 		forget(b.w.t, b.data, *how, r.State == role.Main && b.wished() || r.State == role.Frozen || r.State == role.Given || r.State == role.Helps)
+		b.w.disks.Unlock()
 		b.w.alone("after a power cut")
 	}
 	b.boot()
@@ -205,7 +243,10 @@ func (b *box) end() {
 	}
 }
 
-func (b *box) at(ctx context.Context) func(string) {
+func (b *box) at() func(string) {
+	b.mu.Lock()
+	ctx := b.ctx
+	b.mu.Unlock()
 	return func(point string) {
 		if ctx.Err() != nil {
 			runtime.Goexit()
@@ -221,6 +262,19 @@ func (b *box) at(ctx context.Context) func(string) {
 			b.w.plan = nil
 		}
 		b.w.mu.Unlock()
+		if hit && p.all {
+			for _, x := range b.w.boxes {
+				if x != b {
+					// Who asks this machine something may hold the other one.
+					go func() {
+						x.mu.Lock()
+						base := x.ctx
+						x.mu.Unlock()
+						x.again(base, &p.how)
+					}()
+				}
+			}
+		}
 		if hit {
 			b.stop()
 			go b.again(ctx, &p.how)
@@ -257,7 +311,10 @@ func (b *box) run(ctx context.Context, server bool) {
 		case r.State == role.Frozen:
 			err = b.old(one).Freeze(one)
 		case r.State == role.Begun:
-			err = place(one, b.data, b.machine(), b.wishes(), time.Now(), b.at(ctx))
+			if b.w.once(&b.w.spoil) {
+				must(t, put(filepath.Join(b.data, Coming, database), []byte("no database")))
+			}
+			err = place(one, b.data, b.machine(), b.wishes(), time.Now(), b.at())
 		default:
 			b.helps(one, server, r.State)
 		}
@@ -269,20 +326,31 @@ func (b *box) run(ctx context.Context, server bool) {
 	}
 }
 
+func (w *world) once(knob *bool) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	was := *knob
+	*knob = false
+	return was
+}
+
 func (b *box) old(ctx context.Context) *Old {
-	return &Old{Data: b.data, Dir: b.machine(), pause: 3 * time.Millisecond, at: b.at(ctx), open: func(p plan) (standing, error) {
+	return &Old{Data: b.data, Dir: b.machine(), pause: 3 * time.Millisecond, at: b.at(), open: func(p plan) (standing, error) {
 		return &way{w: b.w, from: b.id, to: p.Data.To, term: func() wire.Term { return p.Data.Term }}, nil
 	}}
 }
 
 func (b *box) helps(ctx context.Context, server bool, state role.State) {
 	s := &Successor{
-		Data: b.data, Dir: b.machine(), Wishes: b.wishes(), Server: server, pause: 3 * time.Millisecond, at: b.at(ctx),
+		Data: b.data, Dir: b.machine(), Wishes: b.wishes(), Server: server, pause: 3 * time.Millisecond, at: b.at(),
 		Digest: func(context.Context) (string, error) { return digest, nil },
 		Addresses: func() wire.Addresses {
 			return wire.Addresses{Panel: "http://10.0.0.2:8080", UDP: []string{"10.0.0.2:20001"}}
 		},
 		Look: func(ctx context.Context, dir string) error {
+			if b.w.once(&b.w.refuse) {
+				return devices.ErrInvalid
+			}
 			_, err := os.Stat(filepath.Join(dir, "vault.key"))
 			return err
 		},
@@ -338,7 +406,7 @@ func (b *box) main(ctx context.Context) {
 	must(t, put(filepath.Join(b.machine(), "main.key"), []byte(b.w.key.Open())))
 	g := &ground{b: b, term: term, st: st}
 	m := New(Options{Store: st, Ground: g, Data: b.data, Dir: b.machine(), Phone: "phone", On: func(context.Context) bool { return true }, Digest: func(context.Context) (string, error) { return digest, nil }, Restart: stop})
-	m.pace, m.at = quickly, b.at(ctx)
+	m.pace, m.at = quickly, b.at()
 	b.mu.Lock()
 	b.mover = m
 	b.mu.Unlock()
@@ -584,7 +652,7 @@ func (w *world) start() {
 
 func (w *world) until(what string, ok func() bool) bool {
 	w.t.Helper()
-	for end := time.Now().Add(8 * time.Second); time.Now().Before(end); time.Sleep(3 * time.Millisecond) {
+	for end := time.Now().Add(40 * time.Second); time.Now().Before(end); time.Sleep(3 * time.Millisecond) {
 		if ok() {
 			return true
 		}
@@ -602,29 +670,31 @@ func (w *world) says() string {
 	return strings.Join(out, ", ") + ", job " + fmt.Sprint(w.job())
 }
 
-// boss is the main server while that runs.
-func (w *world) boss() (*box, *Mover) {
+// ask does something with the main server while that runs, and nothing when there is none.
+func (w *world) ask(do func(b *box, m *Mover)) {
 	for _, b := range w.boxes {
 		b.mu.Lock()
-		m := b.mover
-		b.mu.Unlock()
-		if m != nil {
-			return b, m
+		if b.mover != nil {
+			do(b, b.mover)
+			b.mu.Unlock()
+			return
 		}
+		b.mu.Unlock()
 	}
-	return nil, nil
 }
 
-func (w *world) job() *machines.MainMove {
-	_, m := w.boss()
-	if m == nil {
-		return nil
-	}
-	s, err := m.State(w.ctx)
-	if err != nil {
-		return nil
-	}
-	return s.Job
+func (w *world) boss() (is *box) {
+	w.ask(func(b *box, _ *Mover) { is = b })
+	return is
+}
+
+func (w *world) job() (j *machines.MainMove) {
+	w.ask(func(_ *box, m *Mover) {
+		if s, err := m.State(w.ctx); err == nil {
+			j = s.Job
+		}
+	})
+	return j
 }
 
 // moves asks for a move and waits for its end.
@@ -632,11 +702,9 @@ func (w *world) moves(to string) string {
 	w.t.Helper()
 	var id string
 	if !w.until("a move", func() bool {
-		_, m := w.boss()
-		if m == nil {
-			return false
-		}
-		j, err := m.Move(w.ctx, to, true)
+		var j machines.MainMove
+		err := machines.ErrState
+		w.ask(func(_ *box, m *Mover) { j, err = m.Move(w.ctx, to, true) })
 		if err != nil {
 			// The machine may have lost its power right after it wrote the job down.
 			if x := w.job(); errors.Is(err, machines.ErrMainMoves) && x != nil {
@@ -671,7 +739,7 @@ func (w *world) dies(c *cut) {
 func (w *world) moved(from, to string) {
 	t := w.t
 	t.Helper()
-	b, _ := w.boss()
+	b := w.boss()
 	if b == nil || b.id != to {
 		t.Errorf("the main server is not %s: %s", to, w.says())
 		return

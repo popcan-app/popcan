@@ -2,10 +2,25 @@
 
 Moves Popcan itself, the panel with all data, from one server to another while both run (`machines.MainMover`). After a loss it is another way: `machines.MainTaker` in `internal/machines/service`.
 
-**Not built yet**: `Mover.Move`, `Back` and `Clear` answer `ErrNotBuilt`, and `Successor` refuses every order as `unsupported`. `Turn` works.
+| Step      | Who does it                       | What a power cut there leaves                                                                          |
+| --------- | --------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `check`   | `Mover`                           | nothing happened                                                                                       |
+| `prepare` | `Mover`, `Successor.Ground`, root | asked again; the new server is `waits` and goes on helping                                             |
+| `warm`    | `Mover`, `Successor.Fetch`        | the next pass brings what is missing                                                                   |
+| `freeze`  | `Mover`                           | without the role `frozen` on the disk the move is undone                                               |
+| `last`    | `Old.Freeze`, `Successor.Fetch`   | copied again, up to 15 minutes after the freeze; then the old server goes on                           |
+| `switch`  | `Old.Freeze` writes `given`       | before it the old server has the role, after it the new one gets it                                    |
+| `begin`   | `Old.Give`, `Successor.Begin`     | asked again until the new server obeys; `Place` goes on where it was, from the list in `swap.json`     |
+| `follow`  | `Mover` on the new server         | the old one becomes `helps` with the first order of the new term                                       |
 
-- `Mover` runs on the main machine as a job of `server_jobs` with the thing `popcan`. The row goes along in the copy, so the new main machine ends the job.
-- `Successor` is the other end, called by `internal/machines/helper` for the orders `main.*`.
+- `Mover` runs on the main machine as a job of `server_jobs` with the thing `popcan`. The row goes along in the copy, so the new main machine ends the job. A move that is undone ends with `main.drop`; only when the other machine is away for 12 minutes it ends without.
+- `Old` is the server that stands still and then gives the role. It opens no database: what it needs is in `machine/move.json`. It takes the role back by itself only when the new server says that it cannot begin **and** has answered `main.drop`. `Off` ends the containers that must not run twice (tunnel, voice, agents) before anything is given.
+- `Successor` is the other end, called by `internal/machines/helper` for the orders `main.*`. `coming/` holds what was brought, `gone/` what was in its place until the new server runs.
+- `Place` turns the rows in the copy first and moves names after that. When the copy cannot be used, nothing was moved and the machine is `waits` again with the code `data`.
+- What goes along is all of the data folder but the names in `stays`. A folder nobody thought of goes along. Copies on the disk of the old server stay there.
+- `TakeBack` is the owner's word on the old server: `popcan take-back --the-other-is-off`. It works until the old data is cleared.
+- `Clear` deletes that data on the owner's word, or after 7 days once the new server has a good backup.
+- `world_test.go` has three machines with their disks. The tests cut the power at every point of a move, with a disk that keeps everything, one that forgets what was not flushed, and one that keeps only names. `flush` is the seam for that: whatever has to be on the disk goes through it.
 - `Turn` turns the rows round: the main machine has the empty name in them. It is done once for each move, in one transaction, and leaves drafts and a phone without data alone.
 - `Ground` and `Orders` are what a `Mover` needs of the machines.
 - Who is the main machine is said by `internal/machines/role` alone.

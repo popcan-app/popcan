@@ -1,86 +1,311 @@
 package handover
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/machinetest"
+	"github.com/popcan-app/popcan/internal/machines/role"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+)
+
+const (
+	home  = "m_homehomehomehome"
+	attic = "m_atticatticattica"
 )
 
 func TestPopcanMovesAndGoesBack(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.start()
-	if got := w.moves("m_atticatticattica"); got != "done " {
+	if got := w.moves(attic); got != "done " {
 		t.Fatal(got, w.says())
 	}
-	w.moved("m_homehomehomehome", "m_atticatticattica")
-	if got := w.moves("m_homehomehomehome"); got != "done " {
+	w.moved(home, attic)
+	if got := w.moves(home); got != "done " {
 		t.Fatal(got, w.says())
 	}
-	w.moved("m_atticatticattica", "m_homehomehomehome")
-	t.Log(strings.Join(w.trace, "\n"))
+	w.moved(attic, home)
 }
 
-// TestNoPointOfAMoveIsLost cuts the power of each server at each point of a move, with three kinds of disks.
-func TestNoPointOfAMoveIsLost(t *testing.T) {
-	t.Parallel()
+// cuts runs a story once, and then again with the power cut at each of its points, or at some, with three kinds of disks
+// and once for all machines.
+func cuts(t *testing.T, story func(t *testing.T, w *world), some ...string) {
 	first := newWorld(t)
 	first.start()
-	if got := first.moves("m_atticatticattica"); got != "done " {
-		t.Fatal(got)
-	}
-	first.moved("m_homehomehomehome", "m_atticatticattica")
+	story(t, first)
 	first.mu.Lock()
 	points := slices.Clone(first.trace)
 	first.mu.Unlock()
-	if len(points) < 20 {
-		t.Fatal(points)
+	for _, x := range some {
+		if !slices.ContainsFunc(points, func(p string) bool { return strings.HasSuffix(p, " "+x) }) {
+			t.Fatal("the story never came to", x, points)
+		}
 	}
 	for _, p := range points {
 		box, point, _ := strings.Cut(p, " ")
-		for _, how := range []loss{nothing, names, bytes} {
-			t.Run(p+", "+string(how), func(t *testing.T) {
+		if len(some) > 0 && !slices.Contains(some, point) {
+			continue
+		}
+		for _, c := range []cut{{how: nothing}, {how: names}, {how: bytes}, {how: names, all: true}} {
+			c.box, c.point = box, point
+			t.Run(fmt.Sprintf("%s, %s, all=%t", p, c.how, c.all), func(t *testing.T) {
 				t.Parallel()
 				w := newWorld(t)
-				w.dies(&cut{box: box, point: point, how: how})
+				w.dies(&c)
 				w.start()
-				got := w.moves("m_atticatticattica")
-				if w.mu.Lock(); w.plan != nil {
+				story(t, w)
+				w.mu.Lock()
+				defer w.mu.Unlock()
+				if w.plan != nil {
 					t.Error("the power was never cut")
 				}
-				w.mu.Unlock()
-				for range 3 {
-					if got == "done " {
-						break
-					}
-					if b, _ := w.boss(); b == nil || b.id != "m_homehomehomehome" {
-						t.Fatal("a move that was undone left another main server:", got, w.says())
-					}
-					got = w.moves("m_atticatticattica")
-				}
-				if got != "done " {
-					t.Fatal(got, w.says())
-				}
-				w.moved("m_homehomehomehome", "m_atticatticattica")
 			})
 		}
 	}
 }
 
+// arrives moves Popcan, again when a move was undone.
+func arrives(t *testing.T, w *world) {
+	t.Helper()
+	arrived(t, w, w.moves(attic))
+}
+
+func arrived(t *testing.T, w *world, got string) {
+	t.Helper()
+	for range 3 {
+		if got == "done " {
+			break
+		}
+		if b := w.boss(); b == nil || b.id != home {
+			t.Fatal("a move that was undone left another main server:", got, w.says())
+		}
+		got = w.moves(attic)
+	}
+	if got != "done " {
+		t.Fatal(got, w.says())
+	}
+	w.moved(home, attic)
+}
+
+func TestNoPointOfAMoveIsLost(t *testing.T) {
+	t.Parallel()
+	cuts(t, arrives)
+}
+
+func TestNoPointOfAMoveThatIsUndoneIsLost(t *testing.T) {
+	t.Parallel()
+	for name, story := range map[string]struct {
+		set  func(*world)
+		code string
+		at   []string
+	}{
+		"the copy does not open":   {func(w *world) { w.refuse = true }, "back invalid", []string{"go on", "note freeze", "drop"}},
+		"the copy broke afterward": {func(w *world) { w.spoil = true }, "back data", []string{"begin", "told", "take back"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cuts(t, func(t *testing.T, w *world) {
+				w.mu.Lock()
+				story.set(w)
+				calm := w.plan == nil
+				w.mu.Unlock()
+				got := w.moves(attic)
+				if calm && got != story.code {
+					t.Error(got, w.trace)
+				}
+				arrived(t, w, got)
+			}, story.at...)
+		})
+	}
+}
+
+func TestTheOldServerForgets(t *testing.T) {
+	t.Parallel()
+	cuts(t, func(t *testing.T, w *world) {
+		arrives(t, w)
+		old := w.boxes[home]
+		w.until("the end of the old data", func() bool {
+			err := machines.ErrState
+			w.ask(func(_ *box, m *Mover) { err = m.Clear(w.ctx) })
+			return err == nil
+		})
+		w.until("a helper like any other", func() bool { return !old.wished() })
+		r, err := role.Read(old.machine())
+		if err != nil || r.State != role.Waits || r.Code != codeCleared {
+			t.Error(r, err)
+		}
+		for _, name := range []string{database, "vault.key", "machine/main.key", "machine/term.json", "machine/move.json", "skills", "notes"} {
+			if _, err := os.Lstat(filepath.Join(old.data, name)); !os.IsNotExist(err) {
+				t.Error("still there:", name, err)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(old.data, "backups", "area")); err != nil {
+			t.Error(err)
+		}
+		if err := TakeBack(old.machine(), old.data, time.Now()); !errors.Is(err, ErrNothing) {
+			t.Error("a server without data became the main one", err)
+		}
+	}, "clear")
+}
+
 func TestALostAnswerDoesNotEndAMove(t *testing.T) {
 	t.Parallel()
-	for _, k := range []wire.Kind{wire.MainGround, wire.MainFetch, wire.MainBegin} {
+	for _, k := range []wire.Kind{wire.MainGround, wire.MainFetch, wire.MainBegin, wire.MainDrop} {
 		t.Run(string(k), func(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t)
-			w.deaf = k
+			w.deaf, w.refuse = k, k == wire.MainDrop
 			w.start()
-			if got := w.moves("m_atticatticattica"); got != "done " {
-				t.Fatal(got, w.says())
+			arrives(t, w)
+			if w.mu.Lock(); w.deaf != "" {
+				t.Error("no answer was lost")
 			}
-			w.moved("m_homehomehomehome", "m_atticatticattica")
+			w.mu.Unlock()
 		})
+	}
+}
+
+func TestAnOrderToBeginThatCameLateIsRefused(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	key := machinetest.NewKey(t)
+	const job, other = "sjob_aaaaaaaaaaaaaaaa", "sjob_bbbbbbbbbbbbbbbb"
+	s := &Successor{Data: dir, Dir: filepath.Join(dir, "machine"), Wishes: filepath.Join(dir, "host"), Server: true, Digest: func(context.Context) (string, error) { return digest, nil }}
+	if s.Side() != nil {
+		t.Error("a machine says something of a role it never had")
+	}
+	sum := strings.Repeat("0a", 32)
+	begin := wire.MainBegins{Job: job, Sum: sum, Term: key.Prove(5, attic), Was: home, Key: machinetest.NewKey(t).Public(), Address: netip.MustParseAddr("10.77.0.2")}
+	ctx := t.Context()
+	if err := s.Ground(ctx, wire.MainGrounds{Job: job, Digest: "sha256:" + sum}); !errors.Is(err, wire.ErrProtocol) {
+		t.Error("another image:", err)
+	}
+	must(t, s.Ground(ctx, wire.MainGrounds{Job: job, Digest: digest}))
+	if err := s.Begin(ctx, begin); !errors.Is(err, devices.ErrState) {
+		t.Error("it begins without the data:", err)
+	}
+	came := came{Job: job, Sum: sum}
+	must(t, writeNote(filepath.Join(s.Dir, cameFile), came))
+	s.Server = false
+	if err := s.Begin(ctx, begin); !errors.Is(err, devices.ErrState) {
+		t.Error("it begins without the ports of a server:", err)
+	}
+	s.Server = true
+	must(t, s.Drop(ctx, wire.MainDrops{Job: job}))
+	must(t, writeNote(filepath.Join(s.Dir, cameFile), came))
+	if err := s.Begin(ctx, begin); !errors.Is(err, devices.ErrState) {
+		t.Error("it begins after its promise:", err)
+	}
+	if err := s.Ground(ctx, wire.MainGrounds{Job: job, Digest: digest}); !errors.Is(err, devices.ErrState) {
+		t.Error("a dropped job came back:", err)
+	}
+	must(t, s.Ground(ctx, wire.MainGrounds{Job: other, Digest: digest}))
+	came.Job, begin.Job = other, other
+	must(t, writeNote(filepath.Join(s.Dir, cameFile), came))
+	must(t, s.Drop(ctx, wire.MainDrops{Job: job}))
+	must(t, s.Begin(ctx, begin))
+	must(t, s.Begin(ctx, begin))
+	if err := s.Drop(ctx, wire.MainDrops{Job: other}); !errors.Is(err, devices.ErrState) {
+		t.Error("a server that began gave its word that it did not:", err)
+	}
+	if err := s.Clear(ctx); !errors.Is(err, devices.ErrState) {
+		t.Error("a server that begins deleted its data:", err)
+	}
+}
+
+func TestTheOwnerTakesTheRoleBack(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.start()
+	old := w.boxes[home]
+	if err := TakeBack(old.machine(), old.data, time.Now()); !errors.Is(err, ErrNothing) {
+		t.Fatal(err)
+	}
+	arrives(t, w)
+	w.boxes[attic].end()
+	must(t, os.RemoveAll(filepath.Join(w.boxes[attic].data, "machine")))
+	must(t, os.RemoveAll(filepath.Join(w.boxes[attic].data, "host")))
+	w.boxes[attic].born = false
+	var before wire.Term
+	must(t, readNote(filepath.Join(old.machine(), "term.json"), &before))
+	was, err := role.Read(old.machine())
+	must(t, err)
+	must(t, TakeBack(old.machine(), old.data, time.Now()))
+	w.until("the old server as the main one", func() bool { b := w.boss(); return b != nil && b.id == home })
+	var now wire.Term
+	must(t, readNote(filepath.Join(old.machine(), "term.json"), &now))
+	if now.Number <= was.Term.Number || now.Number <= before.Number || !w.key.Proves(now) {
+		t.Errorf("the helpers will not obey it: %+v after %+v", now, was.Term)
+	}
+	w.until("the third machine", func() bool {
+		b := w.boxes["m_shedshedshedshed"]
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return b.term == now.Number
+	})
+	w.until("the end of the job it still had", func() bool { j := w.job(); return j != nil && j.Status == statusBack })
+}
+
+func TestWhatGoesAlong(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]bool{
+		"popcan.db": true, "popcan.db-wal": true, "popcan.db-shm": false, "skills": true, "a name of tomorrow": true, "machine": false, "host": false,
+		"restore": false, "restore.aside": false, "backups": false, Coming: false, Gone: false, "phone": false,
+	} {
+		if goes(name) != want {
+			t.Error(name)
+		}
+	}
+	dir := t.TempDir()
+	must(t, os.MkdirAll(filepath.Join(dir, "a", "empty"), 0o700))
+	must(t, os.WriteFile(filepath.Join(dir, "a", "b"), []byte("x"), 0o600))
+	must(t, os.Symlink("/etc/passwd", filepath.Join(dir, "a", "link")))
+	list, err := tree(t.Context(), dir)
+	if err != nil || len(list) != 3 || !list[1].Folder && !list[2].Folder {
+		t.Fatal(list, err)
+	}
+	must(t, wire.MainList{Files: list}.Check())
+}
+
+func TestAServerThatStoodTooLongGoesOn(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	key := machinetest.NewKey(t)
+	const job = "sjob_aaaaaaaaaaaaaaaa"
+	must(t, put(filepath.Join(dir, "main.key"), []byte(key.Open())))
+	since := time.Now()
+	for name, x := range map[string]struct {
+		now  time.Time
+		off  error
+		p    plan
+		code string
+	}{
+		"late":            {since.Add(StandsFor), nil, plan{Job: job}, codeLate},
+		"another plan":    {since, nil, plan{Job: "sjob_bbbbbbbbbbbbbbbb"}, codeInterrupted},
+		"cannot turn off": {since.Add(StandsFor - 20*time.Millisecond), machines.ErrState, plan{Job: job}, codeLate},
+	} {
+		must(t, writePlan(dir, x.p))
+		must(t, role.Change(dir, role.Role{State: role.Frozen, Job: job}, false, since))
+		o := &Old{Data: dir, Dir: dir, Now: func() time.Time { return x.now }, pause: time.Millisecond, Off: func(context.Context) error { return x.off }, open: func(plan) (standing, error) {
+			t.Error(name, "asks the other server")
+			return nil, machines.ErrState
+		}}
+		must(t, o.Freeze(t.Context()))
+		r, err := role.Read(dir)
+		p, perr := readPlan(dir)
+		if err != nil || perr != nil || !r.Orders() || p.Code != x.code {
+			t.Errorf("%s: %+v %q %v %v", name, r, p.Code, err, perr)
+		}
 	}
 }

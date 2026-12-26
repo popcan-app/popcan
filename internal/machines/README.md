@@ -30,7 +30,7 @@ The contract of the machines one Popcan runs on (MOD-1): `Machine`, and `Setting
 
 ## The main machine
 
-- `MainMover` (`main-move*`, `internal/machines/handover`) moves Popcan itself while both servers run; `MainTaker` (`main-taking*`, `internal/machines/service/taking.go`) takes over the machines of a lost server after a restore. Neither begins without the owner. **Both are not built yet** and answer `not-built`.
+- `MainMover` (`main-move*`, `internal/machines/handover`) moves Popcan itself while both servers run; `MainTaker` (`main-taking*`, `internal/machines/service/taking.go`) takes over the machines of a lost server after a restore. Neither begins without the owner. `MainTaker` is **not built yet** and answers `not-built`. While Popcan moves nothing else begins (`MainBusy`).
 - Which machine is the main one is a file on each of them ([role](role/README.md)). `main-aside` says it to anybody, also on a server that stands still.
 - `ErrMainMoves` is for whatever would begin while Popcan moves, `ErrTaking` for what needs the machines before the owner took them over.
 

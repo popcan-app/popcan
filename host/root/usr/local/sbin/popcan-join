@@ -14,6 +14,7 @@ die() { say "$*" >&2; exit 1; }
 ROLE=
 # shellcheck disable=SC1090
 . "$conf"
+case "$(cat "$conf.role" 2>/dev/null || true)" in server) ROLE= ;; helper) ROLE=helper ;; esac
 [ "$ROLE" = helper ] || die "this machine runs a Popcan of its own; only a machine set up with setup.sh --helper can join another one"
 case "$IMAGE" in
 localhost/*) ;;

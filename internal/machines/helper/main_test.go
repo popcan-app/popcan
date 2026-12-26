@@ -2,8 +2,10 @@ package helper
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,5 +66,31 @@ func TestTheWishForARoleIsOneWord(t *testing.T) {
 		if b, err := os.ReadFile(filepath.Join(dir, wishRole)); err != nil || string(b) != want {
 			t.Errorf("%q %v", b, err)
 		}
+	}
+}
+
+func TestNothingIsDoneBeforeTheTermIsHeard(t *testing.T) {
+	t.Parallel()
+	p := bonded(t)
+	x := &heir{}
+	var heard []int64
+	var no error
+	p.o.Main, p.o.Heard = x, func(t wire.Term) error {
+		heard = append(heard, t.Number)
+		return no
+	}
+	h := p.start(t)
+	o := order(t, wire.MainGround, wire.MainGrounds{Job: "sjob_aaaaaaaaaaaaaaaa", Digest: "sha256:" + strings.Repeat("0a", 32)})
+	no = os.ErrPermission
+	if _, err := h.Take(o); !errors.Is(err, devices.ErrUnavailable) || len(x.did) != 0 {
+		t.Fatal(err, x.did)
+	}
+	no = nil
+	if r := done(t, h, o); r.Answer.Refusal != nil || len(x.did) != 1 {
+		t.Fatalf("%+v %v", r, x.did)
+	}
+	o.Term.Number--
+	if _, err := h.Take(o); !errors.Is(err, wire.ErrTerm) || slices.Contains(heard, o.Term.Number) {
+		t.Error(err, heard)
 	}
 }
