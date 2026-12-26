@@ -14,6 +14,7 @@ The machines of one Popcan on the main one (MOD-1): `machines.Service` for the p
 - Another main machine is believed only with a proof by the main key (`wire.Term`).
 - The main key is in Stash and once more in `main.key` in `Options.Dir` (0600), beside the database and in no backup. A restore that brings a Stash without the key gets it from there, so no machine stays bound to a lost one. The copy counts only when it fits the public key of `machine_self`.
 - Another server that took over is told to the owner once, also across restarts.
+- `Remove` asks the machine whether a phone is there, whatever this server knows, and then answers `ErrUsed`.
 - `DeletePhone` deletes the phone where it is. Nothing moves one. `Forget` drops the key, its copy and the term.
 - A machine becomes an exit only while the phone's network has room for one more (`Options.Room`, `machines.ErrExits`).
 - The machine of the phone reaches `wire.PortEgress`, and nobody reaches another port but the one for orders.

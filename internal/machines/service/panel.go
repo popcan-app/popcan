@@ -302,7 +302,7 @@ func (s *Service) Update(ctx context.Context, id string) (machines.Server, error
 }
 
 func (s *Service) Remove(ctx context.Context, id string, lost bool) (machines.Server, error) {
-	row, _, err := s.other(ctx, id)
+	row, f, err := s.other(ctx, id)
 	if err != nil {
 		return machines.Server{}, err
 	}
@@ -335,10 +335,9 @@ func (s *Service) Remove(ctx context.Context, id string, lost bool) (machines.Se
 	if _, away := s.heard(id); away {
 		return machines.Server{}, wire.ErrAway
 	}
-	if s.where().Machine == id {
-		if there, err := s.phoneThere(ctx); err != nil || there {
-			return machines.Server{}, errors.Join(err, usedIf(there))
-		}
+	// Also when the phone is placed elsewhere: an older backup of this server knows nothing of one that runs there.
+	if there, err := s.phoneOn(ctx, f.phone); err != nil || there {
+		return machines.Server{}, errors.Join(err, usedIf(there))
 	}
 	err = s.o.Store.Tx(ctx, func(q *db.Queries) error {
 		if _, err := q.PhoneLost(ctx, id); err != nil {
@@ -377,7 +376,11 @@ func (s *Service) phoneThere(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, err = devices.Fill(at.Phone).DataID(ctx, s.o.Phone)
+	return s.phoneOn(ctx, at.Phone)
+}
+
+func (s *Service) phoneOn(ctx context.Context, p devices.Provider) (bool, error) {
+	_, err := devices.Fill(p).DataID(ctx, s.o.Phone)
 	if errors.Is(err, devices.ErrNotFound) {
 		return false, nil
 	}

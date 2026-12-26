@@ -495,6 +495,36 @@ func (p *popcan) make() {
 	}
 }
 
+func TestAMachineWithAPhoneNobodyKnowsHereIsNotRemoved(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	if _, err := p.PlacePhone(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	p.make()
+	if _, err := p.st.DB.ExecContext(ctx, "UPDATE devices SET machine = '', data_id = ''"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.readPlace(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Remove(ctx, m.id, false); !errors.Is(err, machines.ErrUsed) {
+		t.Fatalf("removed with a phone from before: %v", err)
+	}
+	if _, err := m.phone.Get(ctx, fleet.PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.phone.Delete(ctx, fleet.PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Remove(ctx, m.id, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestANewCodeBringsAMachineBackOrTakesItOver(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
