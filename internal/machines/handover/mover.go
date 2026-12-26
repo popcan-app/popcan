@@ -180,6 +180,10 @@ func (m *Mover) round(ctx context.Context, began time.Time) error {
 	if self == "" {
 		return nil
 	}
+	// After the freeze this process only ends, which takes a while.
+	if r, err := role.Read(m.o.Dir); err != nil || !r.Orders() {
+		return err
+	}
 	j, d, err := m.running(ctx)
 	switch {
 	case err != nil:

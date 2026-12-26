@@ -403,7 +403,13 @@ func (b *box) main(ctx context.Context) {
 	}
 	must(t, put(filepath.Join(b.machine(), "main.key"), []byte(b.w.key.Open())))
 	g := &ground{b: b, term: term, st: st}
-	m := New(Options{Store: st, Ground: g, Data: b.data, Dir: b.machine(), Phone: "phone", On: func(context.Context) bool { return true }, Digest: func(context.Context) (string, error) { return digest, nil }, Restart: stop})
+	var m *Mover
+	// A server takes a while to end and goes on with its rounds meanwhile.
+	ends := func() {
+		m.kick()
+		time.AfterFunc(30*time.Millisecond, stop)
+	}
+	m = New(Options{Store: st, Ground: g, Data: b.data, Dir: b.machine(), Phone: "phone", On: func(context.Context) bool { return true }, Digest: func(context.Context) (string, error) { return digest, nil }, Restart: ends})
 	m.pace, m.at = quickly, b.at()
 	b.mu.Lock()
 	b.mover = m
