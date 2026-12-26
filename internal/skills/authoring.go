@@ -64,6 +64,9 @@ func (s *Service) EditWorkspace(ctx context.Context, c Caller, author string, ch
 		if err := workspace.CheckPath(ch.Path); err != nil {
 			return WorkspaceEdit{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 		}
+		if inServer(ch.Path) && s.serverSide(ctx) == nil {
+			return WorkspaceEdit{}, fmt.Errorf("%w: %w: %q is outside the workspace's folders", ErrInvalid, workspace.ErrPath, ch.Path)
+		}
 		if moduleFolder(ch.Path) {
 			m, _, _ := workspace.Split(ch.Path)
 			return WorkspaceEdit{}, fmt.Errorf("%w: %s belongs to the skill %s; change it with skills_save", ErrInvalid, ch.Path, m.Slug)
@@ -152,7 +155,7 @@ func (s *Service) draftState(ctx context.Context, c Caller) (WorkspaceEdit, erro
 	for _, m := range affected {
 		out.Modules = append(out.Modules, m.Slug)
 	}
-	others, err := s.checkOthers(l)
+	others, err := s.checkOthers(ctx, l)
 	if err != nil {
 		return WorkspaceEdit{}, err
 	}
@@ -403,6 +406,10 @@ func (s *Service) generated(ctx context.Context, mods []workspace.Module) map[st
 		for p, src := range k.Files() {
 			out[workspace.Generated+"/"+p] = text(src)
 		}
+	}
+	if s.serverSide(ctx) != nil {
+		out[workspace.Guide] = text(workspaceGuide + serverFolderGuide)
+		out[workspace.Generated+"/server-apps.md"] = text(ServerAppsGuide)
 	}
 	maps.Copy(out, s.mcpDeclarations(ctx))
 	return out

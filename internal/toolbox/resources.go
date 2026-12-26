@@ -196,7 +196,7 @@ func parseURI(s string) (address, error) {
 	return a, nil
 }
 
-var frameTag = regexp.MustCompile(`(?i)<(\s*/?\s*(?:` + frameFile + `|` + frameTrace + `|` + frameRun + `|` + frameRequest + `|` + frameVisitors + `|` + frameAttachment + `))`)
+var frameTag = regexp.MustCompile(`(?i)<(\s*/?\s*(?:` + frameFile + `|` + frameTrace + `|` + frameRun + `|` + frameRequest + `|` + frameVisitors + `|` + frameAttachment + `|` + frameServerApp + `))`)
 
 // framed wraps text so that a model can tell it from what Popcan says. Nothing in text can close the frame.
 func framed(tag, text string) string {

@@ -340,6 +340,8 @@ type Message struct {
 	TaskID    string
 	// Event is the call, the SMS conversation or the sent mail it tells about; CloseEvents closes it with that.
 	Event string
+	// Replaces puts the message in the place of the open one with the same SenderKey, without calling the owner again.
+	Replaces bool
 }
 
 type InboxCounts struct {
@@ -712,6 +714,17 @@ func (s *Service) Post(ctx context.Context, m Message) (string, error) {
 	key := senderKey(m.SenderKey, src, sender)
 	if muted, err := s.q.InboxMuted(ctx, key); err == nil && muted > 0 {
 		return "", nil
+	}
+	if m.Replaces {
+		s.logMu.Lock()
+		defer s.logMu.Unlock()
+		r, err := s.q.InboxSenderOpen(ctx, db.InboxSenderOpenParams{Kind: string(m.Kind), SenderKey: key})
+		if err == nil {
+			return r.ID, s.q.InboxLogAppend(ctx, db.InboxLogAppendParams{Title: title, Body: textcap.Clean(m.Body, maxBody), CreatedAt: s.now().Unix(), ID: r.ID})
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
 	}
 	id, asker, event := ids.New("inb_"), "", textcap.Line(m.Event, maxRef)
 	if event != "" {

@@ -214,6 +214,7 @@ func (s *Service) SyncPrograms(ctx context.Context) error {
 // landed runs what follows a change of main, with no lock held.
 func (s *Service) landed(ctx context.Context, by Maker, accepted bool, paths []string) {
 	s.tasksLanded(ctx, by, accepted, paths)
+	s.serverLanded(ctx, paths)
 	if !slices.ContainsFunc(paths, func(p string) bool { _, ok := workspace.ProgramAt(p); return ok }) {
 		return
 	}

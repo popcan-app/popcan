@@ -254,6 +254,10 @@ func (s *Service) tryApply(ctx context.Context, c Caller, label, slug, note stri
 		}
 	}
 	res := ApplyResult{Reasons: []string{}, TypeCheck: s.TypeCheck(), Modules: slugsOf(mods), Paths: l.Paths}
+	if p := planFile(l.Paths); p != "" && !c.owner() {
+		res.Reasons = []string{p + " " + keepServerFile}
+		return res, nil
+	}
 	if slug != "" {
 		res.TreeHash = mods[slices.Index(res.Modules, slug)].To
 	}
@@ -350,7 +354,7 @@ func (s *Service) gateLanding(ctx context.Context, l Landing, mods []landedModul
 			problems = append(problems, at(m.Dir, ps, alone)...)
 		}
 	}
-	others, err := s.checkOthers(l)
+	others, err := s.checkOthers(ctx, l)
 	if err != nil {
 		return err
 	}
@@ -424,7 +428,7 @@ func at(dir string, ps []CodeProblem, alone bool) []CodeProblem {
 }
 
 // checkOthers reads the changed files that are in no skill.
-func (s *Service) checkOthers(l Landing) ([]CodeProblem, error) {
+func (s *Service) checkOthers(ctx context.Context, l Landing) ([]CodeProblem, error) {
 	var out []scripthost.Problem
 	for _, p := range l.Paths {
 		if _, _, in := workspace.Split(p); in || p == workspace.Ignore {
@@ -445,6 +449,10 @@ func (s *Service) checkOthers(l Landing) ([]CodeProblem, error) {
 		}
 		segs := strings.Split(p, "/")
 		switch {
+		case inServer(p):
+			if why := s.checkServerFile(ctx, p, src); why != "" {
+				bad(why)
+			}
 		case p == workspace.Manifest:
 			var m map[string]json.RawMessage
 			if json.Unmarshal([]byte(src), &m) != nil {

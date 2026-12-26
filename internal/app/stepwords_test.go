@@ -89,6 +89,7 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 		{"files-delete", http.MethodDelete, "/api/v1/files?recursive=true&path=" + url.QueryEscape("/Download/old scans"), "", "delete the file or folder “old scans”", []string{"“/Download/old scans”", "everything in it"}},
 		{"net-exit-remove", http.MethodDelete, "/api/v1/network/exits/" + exit.ID, "", "remove the VPN connection “Home VPN”", nil},
 		{"server-apps-apply", http.MethodPost, "/api/v1/server-apps/notes/apply", `{"plan":"x"}`, "install or change the server app “notes”", []string{"newest file"}},
+		{"server_app_apply", "", "server_app_apply", `{"app":"notes","plan":"x"}`, "install or change the server app “notes”", []string{"newest file"}},
 		{"server-apps-start", http.MethodPost, "/api/v1/server-apps/notes/start", "", "start the server app “notes”", nil},
 		{"server-apps-stop", http.MethodPost, "/api/v1/server-apps/notes/stop", "", "stop the server app “notes”", nil},
 		{"server-apps-restart", http.MethodPost, "/api/v1/server-apps/notes/restart", "", "restart the server app “notes”", nil},

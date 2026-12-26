@@ -128,17 +128,11 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 		return ServerAppCheck{}, ErrInvalid
 	}
 	r := record{ID: app}
-	row, err := some(m.o.Store.Q.ServerAppGet(ctx, app))
+	row, err := takesDraft(ctx, m.o.Store.Q, app)
 	if err != nil {
 		return ServerAppCheck{}, err
 	}
 	if row != nil {
-		if State(row.State) == Removed {
-			return ServerAppCheck{}, ErrTaken
-		}
-		if err := leaving(ctx, m.o.Store.Q, app); err != nil {
-			return ServerAppCheck{}, err
-		}
 		if r, err = m.record(ctx, *row); err != nil {
 			return ServerAppCheck{}, err
 		}
@@ -147,13 +141,24 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 	if err != nil {
 		return ServerAppCheck{}, err
 	}
+	m.drafting.Lock()
+	defer m.drafting.Unlock()
+	if _, err := takesDraft(ctx, m.o.Store.Q, app); err != nil {
+		return ServerAppCheck{}, err
+	}
+	if !by.Owner {
+		if err := m.mayDraft(ctx, app); err != nil {
+			return ServerAppCheck{}, err
+		}
+	}
+	tree, err := m.o.Files.Put(ctx, app, f, by)
+	if err != nil {
+		return ServerAppCheck{}, err
+	}
 	now := m.o.Now().Unix()
 	var put db.ServerAppPlan
 	err = m.o.Store.Tx(ctx, func(q *db.Queries) error {
-		if err := leaving(ctx, q, app); err != nil {
-			return err
-		}
-		row, err := some(q.ServerAppGet(ctx, app))
+		row, err := takesDraft(ctx, q, app)
 		if err != nil {
 			return err
 		}
@@ -161,17 +166,13 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 		if p != nil {
 			title = p.Title
 		}
-		switch {
-		case row == nil:
+		if row == nil {
 			if err := q.ServerAppCreate(ctx, db.ServerAppCreateParams{ID: app, Title: title, State: string(Draft), Now: now}); err != nil {
 				return err
 			}
-		case State(row.State) == Removed:
-			return ErrTaken
 		}
-		tree, err := m.o.Files.Put(ctx, q, app, f, by)
-		if err != nil || p == nil {
-			return err
+		if p == nil {
+			return nil
 		}
 		b, err := spec.Encode(*p)
 		if err != nil {
@@ -205,6 +206,43 @@ func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by
 	return out, nil
 }
 
+// mayDraft holds everybody but the owner to MaxDrafts apps that never ran and MaxDraftsAnHour files kept.
+func (m *Manager) mayDraft(ctx context.Context, app string) error {
+	rows, err := m.o.Store.Q.ServerAppList(ctx)
+	if err != nil {
+		return err
+	}
+	known, waiting := false, 0
+	for _, r := range rows {
+		known = known || r.ID == app
+		if State(r.State) == Draft {
+			waiting++
+		}
+	}
+	if !known && waiting >= MaxDrafts {
+		return ErrFull
+	}
+	now := m.o.Now()
+	m.drafted = slices.DeleteFunc(m.drafted, func(at time.Time) bool { return now.Sub(at) >= time.Hour })
+	if len(m.drafted) >= MaxDraftsAnHour {
+		return ErrOften
+	}
+	m.drafted = append(m.drafted, now)
+	return nil
+}
+
+// takesDraft is the row of the app, nil for a new one, and an error when no draft may be kept for it.
+func takesDraft(ctx context.Context, q *db.Queries, app string) (*db.ServerApp, error) {
+	if err := leaving(ctx, q, app); err != nil {
+		return nil, err
+	}
+	row, err := some(q.ServerAppGet(ctx, app))
+	if err == nil && row != nil && State(row.State) == Removed {
+		err = ErrTaken
+	}
+	return row, err
+}
+
 // leaving is ErrBusy while the app is removed: its last step would take a new draft with it.
 func leaving(ctx context.Context, q *db.Queries, app string) error {
 	j, err := some(q.ServerJobLast(ctx, thingPrefix+app))
@@ -224,11 +262,30 @@ func describe(r record, p spec.Plan, row db.ServerAppPlan, given []ServerAppSecr
 	} else {
 		out.Changes = spec.Diff(r.runs.plan, p)
 	}
-	out.NeedsMe = needsYes(r, p) || slices.ContainsFunc(given, func(s ServerAppSecret) bool { return !s.Given && s.Ask != "" })
+	for _, name := range held(r, given) {
+		if r.isNew() {
+			out.Wishes = append(out.Wishes, spec.Wish{Code: spec.HeldSecret, Subject: name})
+		} else {
+			out.Changes = append(out.Changes, spec.Change{What: spec.SecretChanged, Weight: spec.More, Subject: name})
+		}
+	}
+	out.NeedsMe = needsYes(r, p) || len(held(r, given)) > 0 || slices.ContainsFunc(given, func(s ServerAppSecret) bool { return !s.Given && s.Ask != "" })
 	return out
 }
 
 func (r record) isNew() bool { return r.runs == nil || State(r.State) == Removed }
+
+// held are the passwords a plan takes that the app has from earlier and does not run with now. Nobody but the owner
+// starts such a plan: what gets them may be another program than the one they were given to.
+func held(r record, given []ServerAppSecret) []string {
+	out := []string{}
+	for _, s := range given {
+		if s.Given && (r.runs == nil || !slices.ContainsFunc(r.runs.plan.Secrets, func(was spec.Secret) bool { return was.Name == s.Name })) {
+			out = append(out, s.Name)
+		}
+	}
+	return out
+}
 
 // needsYes is worked out against what runs now. A yes given earlier for the same plan does not count.
 func needsYes(r record, p spec.Plan) bool {

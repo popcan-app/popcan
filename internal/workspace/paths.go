@@ -254,6 +254,11 @@ func CheckPath(p string) error {
 			return refuse(p, "is not a page for visitors: each is one file, public/<name>/index.tsx")
 		}
 		return nil
+	case Server:
+		if _, _, ok := ServerFile(p); !ok {
+			return refuse(p, "is not a file of a server app: server/<app>/ holds "+strings.Join(PlanFiles(), ", ")+", "+ServerGuide+" and "+ServerNotes)
+		}
+		return nil
 	case Shared, Pages:
 		if slices.Contains(segs, Agents) || segs[len(segs)-1] == Guide {
 			return refuse(p, "is not a file this folder may have")
@@ -266,9 +271,13 @@ func CheckPath(p string) error {
 // guides are the files agents read as directions wherever they find them, in lower case.
 var guides = []string{"agents.md", "agents.local.md", "claude.md", "claude.local.md", "gemini.md"}
 
-// Instructions says whether an agent reads the file as directions: rules, skills, notes and prompt tasks.
+// Instructions says whether an agent reads the file as directions: rules, skills, notes (those about a server app too)
+// and prompt tasks.
 func Instructions(p string) bool {
 	segs := strings.Split(p, "/")
+	if _, plan, ok := ServerFile(p); ok {
+		return !plan
+	}
 	return slices.Contains(segs, Agents) || segs[0] == Tasks || slices.Contains(guides, strings.ToLower(segs[len(segs)-1]))
 }
 

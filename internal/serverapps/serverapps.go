@@ -9,7 +9,6 @@ import (
 
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
-	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // Setting is the key of the switch for server apps, the people the owner invites and the door. Off, no part of it runs.
@@ -19,6 +18,9 @@ const (
 	MaxText    = 256 << 10
 	MaxAnswers = 100
 	MaxSecrets = 100
+	// MaxDrafts and MaxDraftsAnHour hold everybody but the owner: apps that never ran, and files kept.
+	MaxDrafts       = 10
+	MaxDraftsAnHour = 60
 )
 
 var (
@@ -36,6 +38,10 @@ var (
 	ErrYes = errors.New("serverapps: the owner has to agree first")
 	// ErrValue: a password the file asks the owner for is missing.
 	ErrValue = errors.New("serverapps: a value is missing")
+	// ErrFull: MaxDrafts apps wait to be installed.
+	ErrFull = errors.New("serverapps: too many apps wait to be installed; the owner has to install or remove one first")
+	// ErrOften: MaxDraftsAnHour files were kept.
+	ErrOften = errors.New("serverapps: too many files were kept in the last hour; go on later")
 	// ErrUnavailable: the machine or its engine does not answer.
 	ErrUnavailable = errors.New("serverapps: the machine of the app does not answer")
 )
@@ -263,8 +269,7 @@ type Digests interface {
 
 // Files keeps the files of the apps with their history. A tree names one version and is never empty.
 type Files interface {
-	// Put belongs to the transaction of q, which writes the plan of these files.
-	Put(ctx context.Context, q *db.Queries, app string, f ServerAppFiles, by By) (tree string, err error)
+	Put(ctx context.Context, app string, f ServerAppFiles, by By) (tree string, err error)
 	// Get answers the newest version for an empty tree, and ErrNotFound for one that is not there.
 	Get(ctx context.Context, app, tree string) (ServerAppFiles, error)
 	Remove(ctx context.Context, app string) error

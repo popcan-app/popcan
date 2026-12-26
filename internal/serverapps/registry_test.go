@@ -15,7 +15,6 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
-	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)
@@ -88,56 +87,6 @@ func TestARegistryIsNeverAtHome(t *testing.T) {
 	_, err := serverapps.NewRegistry().Digest(t.Context(), spec.Image{Source: strings.TrimPrefix(srv.URL, "https://") + "/web", Tag: "1"})
 	if !errors.Is(err, serverapps.ErrUnavailable) || reached {
 		t.Fatal(err, reached)
-	}
-}
-
-func TestFilesStayWithTheirPlans(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	st, err := store.Open(ctx, ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	f := serverapps.StoredFiles{Store: st}
-	if _, err := f.Get(ctx, "notes", ""); !errors.Is(err, serverapps.ErrNotFound) {
-		t.Fatal(err)
-	}
-	put := func(compose string) string {
-		t.Helper()
-		tree, err := f.Put(ctx, st.Q, "notes", serverapps.ServerAppFiles{Compose: compose, Answers: map[string]string{"A": "b"}}, serverapps.By{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return tree
-	}
-	kept := put("1")
-	if err := st.Q.ServerAppCreate(ctx, db.ServerAppCreateParams{ID: "notes", Title: "Notes", State: "draft"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: "notes", Hash: "h", Plan: "{}", Tree: kept}); err != nil {
-		t.Fatal(err)
-	}
-	dropped := put("2")
-	put("3")
-	if again := put("1"); again != kept {
-		t.Fatal(again)
-	}
-	if got, err := f.Get(ctx, "notes", ""); err != nil || got.Compose != "1" || got.Answers["A"] != "b" {
-		t.Fatal(got, err)
-	}
-	put("4")
-	if got, err := f.Get(ctx, "notes", kept); err != nil || got.Compose != "1" {
-		t.Fatal(got, err)
-	}
-	if _, err := f.Get(ctx, "notes", dropped); !errors.Is(err, serverapps.ErrNotFound) {
-		t.Fatal(err)
-	}
-	if err := f.Remove(ctx, "notes"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.Get(ctx, "notes", ""); !errors.Is(err, serverapps.ErrNotFound) {
-		t.Fatal(err)
 	}
 }
 

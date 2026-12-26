@@ -1431,6 +1431,57 @@ func (q *Queries) InboxRevokeGrantsUnder(ctx context.Context, prefix string) err
 	return err
 }
 
+const inboxSenderOpen = `-- name: InboxSenderOpen :one
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at, ask, answered_in, result FROM inbox_items WHERE kind = ? AND sender_key = ? AND source = 'system' AND done_at = 0 ORDER BY created_at DESC, id DESC LIMIT 1
+`
+
+type InboxSenderOpenParams struct {
+	Kind      string
+	SenderKey string
+}
+
+func (q *Queries) InboxSenderOpen(ctx context.Context, arg InboxSenderOpenParams) (InboxItem, error) {
+	row := q.db.QueryRowContext(ctx, inboxSenderOpen, arg.Kind, arg.SenderKey)
+	var i InboxItem
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Source,
+		&i.Sender,
+		&i.SenderKey,
+		&i.Task,
+		&i.Device,
+		&i.DeviceID,
+		&i.Ref,
+		&i.Asker,
+		&i.GrantKey,
+		&i.Nonce,
+		&i.Title,
+		&i.Body,
+		&i.Details,
+		&i.Options,
+		&i.Actions,
+		&i.Thread,
+		&i.Color,
+		&i.Reply,
+		&i.Status,
+		&i.Answer,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.ReadAt,
+		&i.DoneAt,
+		&i.AnsweredAt,
+		&i.Chat,
+		&i.Skill,
+		&i.TaskID,
+		&i.StaleAt,
+		&i.Ask,
+		&i.AnsweredIn,
+		&i.Result,
+	)
+	return i, err
+}
+
 const inboxSetChat = `-- name: InboxSetChat :execrows
 UPDATE inbox_items SET chat = ? WHERE id = ? AND chat = ''
 `

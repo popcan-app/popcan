@@ -23,6 +23,7 @@ import (
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -98,6 +99,8 @@ type Deps struct {
 	Store AppStore
 	// Repairs backs repair_verdict; the tool exists only when it is set.
 	Repairs Repairs
+	// ServerApps answers the apps on the server, nil while the owner has that part off; their tools do not exist then.
+	ServerApps func(ctx context.Context) serverapps.Service
 	// Pages backs page_show and page_press; they exist only when it is set.
 	Pages Pages
 }
@@ -138,6 +141,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Owner != nil {
 		tools = append(tools, askTools(d)...)
+	}
+	if d.ServerApps != nil {
+		tools = append(tools, serverTools(d)...)
 	}
 	if d.SignIn != nil {
 		tools = append(tools, signInTools(d)...)

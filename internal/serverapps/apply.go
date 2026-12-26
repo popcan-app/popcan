@@ -35,13 +35,22 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 		return ServerAppApplied{}, ErrState
 	}
 	p := r.newest.plan
+	rows, err := m.o.Store.Q.ServerAppSecrets(ctx, app)
+	if err != nil {
+		return ServerAppApplied{}, err
+	}
+	kept := len(rows)
 	lacks, err := m.lacks(ctx, app, p, in.Secrets)
+	if err != nil {
+		return ServerAppApplied{}, err
+	}
+	given, err := m.secretsOf(ctx, app, p)
 	if err != nil {
 		return ServerAppApplied{}, err
 	}
 	yes := needsYes(r, p)
 	switch {
-	case !by.Owner && (yes || lacks):
+	case !by.Owner && (yes || lacks || len(held(r, given)) > 0):
 		return m.ask(ctx, r, by)
 	case yes && !in.Yes:
 		return ServerAppApplied{}, ErrYes
@@ -58,6 +67,15 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 	j, err := m.write(ctx, app, kind, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
 		if now.Plan != r.Plan || now.Placement != r.Placement || (State(now.State) == Removed) != removed {
 			return jobData{}, ErrChanged
+		}
+		if !by.Owner {
+			rows, err := q.ServerAppSecrets(ctx, app)
+			if err != nil {
+				return jobData{}, err
+			}
+			if len(rows) != kept {
+				return jobData{}, ErrChanged
+			}
 		}
 		at := m.o.Now().Unix()
 		if n, err := q.ServerAppPlanApprove(ctx, db.ServerAppPlanApproveParams{ApprovedAt: at, ApprovedBy: by.Key, App: app, Hash: in.Plan}); err != nil || n == 0 {

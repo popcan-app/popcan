@@ -84,6 +84,9 @@ type Manager struct {
 	wait func(ctx context.Context, d time.Duration) error
 	hook func(step Step, when string)
 
+	drafting sync.Mutex
+	drafted  []time.Time
+
 	mu       sync.Mutex
 	working  map[string]bool
 	stops    map[string]context.CancelFunc

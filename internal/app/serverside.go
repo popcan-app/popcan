@@ -1,18 +1,29 @@
 package app
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/people"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run/podman"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 // serverSide is server apps, the people the owner invites and the door. Tests put their own in before Build.
 type serverSide struct {
-	apps   serverapps.Service
+	apps serverapps.Service
+	// ready is apps for agents, whose work begins before all is wired.
+	ready  atomic.Pointer[serverapps.Service]
 	people people.Service
 	door   appdoor.Service
 	// ground is what the three stand on, this machine's engine when it is nil.
@@ -27,8 +38,11 @@ func (a *App) wireServerSide(ctx context.Context) {
 	if s.ground == nil {
 		s.engine = &appsEngine{a: a, events: make(chan podman.Event, 16)}
 		s.ground = &serverAppGround{
-			runtimes: s.engine, digests: serverapps.NewRegistry(), files: serverapps.StoredFiles{Store: a.Store}, room: s.engine.room, dialer: s.engine,
+			runtimes: s.engine, digests: serverapps.NewRegistry(), room: s.engine.room, dialer: s.engine,
 		}
+	}
+	if s.ground.files == nil {
+		s.ground.files = serverFiles{a.Agents.Skills}
 	}
 	door := a.newDoor(s.ground.dialer)
 	s.door = door
@@ -36,6 +50,10 @@ func (a *App) wireServerSide(ctx context.Context) {
 	s.closeStreams = manager.CloseStreams
 	if s.apps == nil {
 		s.apps = manager
+	}
+	s.ready.Store(&s.apps)
+	if a.Agents.Skills != nil {
+		a.Agents.Skills.SetServerApps(serverWorkspace{a: a, files: s.ground.files, apps: s.apps})
 	}
 	if s.people == nil {
 		s.people = a.newPeople(serverAppPages{manager, door}, func(context.Context) { door.Recheck() })
@@ -99,10 +117,36 @@ func (a *App) whileServerApps(ctx context.Context, work func(ctx context.Context
 
 func serverAppWords(does, body string) func(a *App, ctx context.Context, c stepCall) (stepText, error) {
 	return func(a *App, ctx context.Context, c stepCall) (stepText, error) {
-		app, err := a.Store.Q.ServerAppGet(ctx, c.at("server-apps"))
+		app, err := a.Store.Q.ServerAppGet(ctx, cmp.Or(c.at("server-apps"), c.arg("app")))
 		if err != nil {
 			return stepText{}, agentpolicy.ErrNothing
 		}
-		return about(does+" the server app “"+app.ID+"”", false, body), nil
+		return about(does+" the server app “"+app.ID+"”", false, body, a.serverAppImages(ctx, app.ID, c)), nil
 	}
+}
+
+// serverAppImages names what a plan would run.
+func (a *App) serverAppImages(ctx context.Context, app string, c stepCall) string {
+	var in serverapps.ServerAppApply
+	_ = json.Unmarshal(c.body, &in)
+	row, err := a.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: cmp.Or(in.Plan, c.arg("plan"))})
+	if err != nil {
+		return ""
+	}
+	p, err := spec.Decode([]byte(row.Plan))
+	if err != nil {
+		return ""
+	}
+	names := []string{}
+	for _, s := range p.Services {
+		i := s.Image
+		i.Digest = ""
+		if name := textcap.Quote(i.String(), maxNamed); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	if more := len(names) - 5; more > 0 {
+		names = append(names[:5], strconv.Itoa(more)+" more")
+	}
+	return "Images: " + strings.Join(names, ", ")
 }

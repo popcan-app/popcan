@@ -67,19 +67,3 @@ SELECT * FROM server_app_secrets WHERE app = ? ORDER BY name;
 
 -- name: ServerAppSecretDelete :execrows
 DELETE FROM server_app_secrets WHERE app = ? AND name = ?;
-
--- name: ServerAppFilesPut :exec
-INSERT OR REPLACE INTO server_app_files (app, tree, files) VALUES (?, ?, ?);
-
--- name: ServerAppFilesGet :one
-SELECT files FROM server_app_files WHERE app = ? AND tree = ?;
-
--- name: ServerAppFilesNewest :one
-SELECT files FROM server_app_files WHERE app = ? ORDER BY id DESC LIMIT 1;
-
--- name: ServerAppFilesPrune :execrows
-DELETE FROM server_app_files WHERE server_app_files.app = sqlc.arg(app) AND server_app_files.tree != sqlc.arg(newest)
-AND server_app_files.tree NOT IN (SELECT p.tree FROM server_app_plans p WHERE p.app = server_app_files.app);
-
--- name: ServerAppFilesDelete :exec
-DELETE FROM server_app_files WHERE app = ?;

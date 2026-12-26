@@ -97,6 +97,8 @@ const (
 	OutsideOpen  Code = "outside"
 	AppSignIn    Code = "app-sign-in"
 	OpenPath     Code = "open-path"
+	// HeldSecret is a password the app was given earlier and does not run with now.
+	HeldSecret Code = "held-secret"
 
 	MovingTag     Code = "moving-tag"
 	NumberText    Code = "number-as-text"

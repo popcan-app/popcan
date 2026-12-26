@@ -37,6 +37,7 @@ import (
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
+	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/skillfiles"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/sources"
@@ -109,6 +110,9 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	}
 	if p.Decide(agentpolicy.Send) != agentpolicy.Refuse {
 		scopes = append(scopes, "mail.write")
+	}
+	if a.serverAppsOn(ctx) {
+		scopes = append(scopes, serverapps.ScopeRead, serverapps.ScopeDraft, serverapps.ScopeRun)
 	}
 	if p.Working {
 		scopes = slices.DeleteFunc(scopes, func(scope string) bool { return p.MayScope(scope) != nil })
@@ -378,6 +382,13 @@ func (a *App) wireAgent(ctx context.Context) error {
 		box.Calls = a.Surfaces.Calls
 	}
 	box.Repairs = repairVerdicts{a}
+	box.ServerApps = func(ctx context.Context) serverapps.Service {
+		s := a.serverSide.ready.Load()
+		if s == nil || !a.serverAppsOn(ctx) {
+			return nil
+		}
+		return *s
+	}
 	box.Pages = livePages{a}
 	ag.Box, err = toolbox.Default(box)
 	if err != nil {

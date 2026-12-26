@@ -47,7 +47,11 @@ func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
 	if n.App != "" {
 		key += ":" + n.App
 	}
-	_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Server apps", SenderKey: key, Title: title, Body: body})
+	asks := n.Kind == serverapps.NoticeAsks
+	if asks {
+		key += ":asks"
+	}
+	_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Server apps", SenderKey: key, Title: title, Body: body, Replaces: asks})
 	if err != nil {
 		a.Log.Warn("the owner was not told about a server app", "app", n.App, "err", err)
 	}

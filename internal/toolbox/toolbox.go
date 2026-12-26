@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -188,11 +189,15 @@ type Tool struct {
 	Function string
 	// Lite offers the tool to lite callers. A tool without it does not exist for them, so a new tool starts hidden.
 	Lite *Lite
+	// On is false while the owner has this part of Popcan off: the tool does not exist then. Nil is always on.
+	On func(ctx context.Context) bool
 	// Asks tools wait for the owner's yes before every call.
 	Asks bool
 	// NoClients tools do not exist in the chat of a client: they show the owner's widgets and pages (DECISIONS 145).
 	NoClients bool
 }
+
+func (t Tool) on(ctx context.Context) bool { return t.On == nil || t.On(ctx) }
 
 // Lite is a tool as lite callers get it: never leased, and in other words or with fewer arguments where set.
 type Lite struct {
@@ -350,7 +355,7 @@ func (b *Box) List(c Caller, groups ...string) []Tool {
 	c = b.narrowed(context.Background(), c)
 	out := make([]Tool, 0, len(b.tools))
 	for _, t := range b.tools {
-		if v, ok := c.offered(t); ok && c.allowed(v) && (t.Group == "" || slices.Contains(groups, t.Group)) {
+		if v, ok := c.offered(t); ok && t.on(context.Background()) && c.allowed(v) && (t.Group == "" || slices.Contains(groups, t.Group)) {
 			out = append(out, v)
 		}
 	}
@@ -399,7 +404,9 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 	case ok && t.Group == GroupExternal:
 		ok = c.ReachesExternal()
 	case ok:
-		t, ok = c.offered(t)
+		if t, ok = c.offered(t); ok {
+			ok = t.on(ctx)
+		}
 	case c.Lite:
 		t, ok = b.function(ctx, c, name)
 	}
@@ -513,6 +520,7 @@ func Message(err error) string {
 		calendar.ErrInvalid, calendar.ErrNotFound, calendar.ErrFull, contacts.ErrInvalid, contacts.ErrNotFound, contacts.ErrFull, contacts.ErrForbidden,
 		inbox.ErrInvalid, inbox.ErrNotFound, inbox.ErrNotPending, errClientButton, ErrNoChat, ErrChatBusy, ErrNoRepair,
 		ErrOwnerPresses, ErrNoAttachment, widgets.ErrPaused, widgets.ErrKeyUsed, pages.ErrNotFound, pages.ErrParams, pages.ErrLink, pages.ErrNotDrawn, pages.ErrInvalid, pages.ErrKeyUsed,
+		serverapps.ErrNotFound, serverapps.ErrInvalid, serverapps.ErrBusy, serverapps.ErrState, serverapps.ErrTaken, serverapps.ErrChanged, serverapps.ErrYes, serverapps.ErrValue, serverapps.ErrFull, serverapps.ErrOften, serverapps.ErrUnavailable,
 		agentdata.ErrInvalid, agentdata.ErrDenied, agentdata.ErrTooLarge, agentdata.ErrNotFound, agentdata.ErrFailed,
 	} {
 		if errors.Is(err, known) {

@@ -60,9 +60,20 @@ func NeedsOwner(changes []Change) bool {
 	return slices.ContainsFunc(changes, func(c Change) bool { return c.Weight == More })
 }
 
+// entrusted says whether the owner trusted the app with a password or a shared folder. That was for what it runs now.
+func entrusted(p Plan) bool {
+	return len(p.Secrets) > 0 || slices.ContainsFunc(p.Services, func(s Service) bool {
+		return slices.ContainsFunc(s.Mounts, func(m Mount) bool { return m.Kind == FromShared })
+	})
+}
+
 func Diff(old, new Plan) []Change {
 	out := []Change{}
 	add := func(c Change) { out = append(out, c) }
+	steers := Same
+	if entrusted(old) {
+		steers = More
+	}
 
 	was, now := services(old), services(new)
 	sources := map[string]bool{}
@@ -78,18 +89,18 @@ func Diff(old, new Plan) []Change {
 		case !had:
 			w := More
 			if sources[n.Image.Source] {
-				w = Same
+				w = steers
 			}
 			add(Change{What: ServiceAdded, Weight: w, Service: name, New: n.Image.String()})
 			limits(Limits{}, n.Limits, name, add)
 		default:
-			service(o, n, add)
+			service(o, n, steers, add)
 		}
 	}
-	mounts(old, new, add)
+	mounts(old, new, steers, add)
 	secrets(old, new, add)
 	if !equal(old.Configs, new.Configs) {
-		add(Change{What: Configs, Weight: Same})
+		add(Change{What: Configs, Weight: steers})
 	}
 	if old.Network.Exit != new.Network.Exit {
 		w := More
@@ -111,7 +122,7 @@ func Diff(old, new Plan) []Change {
 	return out
 }
 
-func service(o, n Service, add func(Change)) {
+func service(o, n Service, steers Weight, add func(Change)) {
 	name := n.Name
 	switch {
 	case o.Image.Source != n.Image.Source:
@@ -120,7 +131,7 @@ func service(o, n Service, add func(Change)) {
 		add(Change{What: ImageVersion, Weight: Same, Service: name, Old: o.Image.String(), New: n.Image.String()})
 	}
 	if !equal([][]Text{o.Entrypoint, o.Command}, [][]Text{n.Entrypoint, n.Command}) || o.WorkingDir != n.WorkingDir {
-		add(Change{What: RunsOther, Weight: Same, Service: name})
+		add(Change{What: RunsOther, Weight: steers, Service: name})
 	}
 	if o.User != n.User || !slices.Equal(o.Groups, n.Groups) {
 		add(Change{What: RunsAs, Weight: Same, Service: name, Old: o.User, New: n.User})
@@ -130,7 +141,7 @@ func service(o, n Service, add func(Change)) {
 		a, had := before[v]
 		b, has := after[v]
 		if had != has || !equal(a, b) {
-			add(Change{What: Variables, Weight: Same, Service: name, Subject: v})
+			add(Change{What: Variables, Weight: steers, Service: name, Subject: v})
 		}
 	}
 	protection(o, n, add)
@@ -142,8 +153,19 @@ func service(o, n Service, add func(Change)) {
 		}
 	}
 	if !equal(rest(o), rest(n)) {
-		add(Change{What: Behaviour, Weight: Same, Service: name})
+		w := Same
+		if !equal(o.Names, n.Names) || !equal(o.Hosts, n.Hosts) || !equal(checkOf(o), checkOf(n)) {
+			w = steers
+		}
+		add(Change{What: Behaviour, Weight: w, Service: name})
 	}
+}
+
+func checkOf(s Service) []Text {
+	if s.Health == nil {
+		return nil
+	}
+	return s.Health.Test
 }
 
 func protection(o, n Service, add func(Change)) {
@@ -195,7 +217,7 @@ type access struct {
 	kind          MountKind
 }
 
-func mounts(old, new Plan, add func(Change)) {
+func mounts(old, new Plan, steers Weight, add func(Change)) {
 	read := func(p Plan) (map[string]access, map[string]bool, map[string]string) {
 		all, write, targets := map[string]access{}, map[string]bool{}, map[string]string{}
 		for _, s := range p.Services {
@@ -238,6 +260,9 @@ func mounts(old, new Plan, add func(Change)) {
 		}
 		a, b := word(had, wrote[key]), word(has, writes[key])
 		c := Change{Weight: Same, Service: n.service, Subject: n.name, Old: a, New: b}
+		if _, stays := new.Service(n.service); stays {
+			c.Weight = steers
+		}
 		switch n.kind {
 		case FromShared:
 			c.What = SharedAccess

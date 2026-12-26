@@ -263,6 +263,7 @@ type Service struct {
 	titles     sync.Map
 	sources    atomic.Pointer[Sources]
 	mcp        atomic.Pointer[MCP]
+	serverApps atomic.Pointer[ServerApps]
 	drawLane   atomic.Pointer[DrawLane]
 	visitors   visitors
 	programs   struct {

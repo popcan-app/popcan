@@ -176,6 +176,8 @@ var steps = map[string]Act{
 	"webhooks-delete":               Work,
 	"widgets-delete":                Work,
 
+	"server_app_apply": Step,
+
 	"calendar_delete": Delete,
 	"contacts_delete": Delete,
 	"wallet_remove":   Delete,

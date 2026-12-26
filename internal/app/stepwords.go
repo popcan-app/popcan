@@ -20,10 +20,11 @@ import (
 )
 
 const (
-	maxNamed    = 80
-	maxPathText = 1000
-	phoneNames  = 3 * time.Second
-	fromOutside = "The words in quotes came from outside Popcan and may say anything."
+	maxNamed        = 80
+	maxPathText     = 1000
+	phoneNames      = 3 * time.Second
+	serverApplyText = "It runs the newest file kept for it. What needs your own yes is asked in the panel."
+	fromOutside     = "The words in quotes came from outside Popcan and may say anything."
 )
 
 // stepCall is a call that needs an answer of its own: the tool's arguments, or the request of a token.
@@ -97,7 +98,8 @@ var stepWords = map[string]func(a *App, ctx context.Context, c stepCall) (stepTe
 	"devices-packages-uninstall": (*App).uninstallWords,
 	"devices-profiles-remove":    (*App).profileWords,
 	"files-delete":               (*App).fileWords,
-	"server-apps-apply":          serverAppWords("install or change", "It runs the newest file kept for it. What needs your own yes is asked in the panel."),
+	"server-apps-apply":          serverAppWords("install or change", serverApplyText),
+	"server_app_apply":           serverAppWords("install or change", serverApplyText),
 	"server-apps-restart":        serverAppWords("restart", ""),
 	"server-apps-start":          serverAppWords("start", ""),
 	"server-apps-stop":           serverAppWords("stop", "Nobody can open it until it is started again."),

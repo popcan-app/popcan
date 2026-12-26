@@ -39,6 +39,10 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "changed", "the draft changed meanwhile; look at it again")
 	case errors.Is(err, ErrYes):
 		return api.Coded(http.StatusConflict, "yes", "the owner has to agree to what this plan wants")
+	case errors.Is(err, ErrFull):
+		return api.Coded(http.StatusConflict, "full", "too many apps wait to be installed")
+	case errors.Is(err, ErrOften):
+		return api.Coded(http.StatusTooManyRequests, "often", "too many files were kept in the last hour")
 	case errors.Is(err, ErrUnavailable):
 		return api.Coded(http.StatusServiceUnavailable, "away", "the machine of the app does not answer")
 	}

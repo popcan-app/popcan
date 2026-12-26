@@ -57,7 +57,7 @@ func TestAServerAppFromItsFileToAVisitor(t *testing.T) {
 	fake := runtest.NewFake(time.Now)
 	d := openDoor(t, func(a *App) {
 		a.serverSide.ground = &serverAppGround{
-			runtimes: serverappstest.Runtimes{"": fake}, digests: &serverappstest.Digests{}, files: serverapps.StoredFiles{Store: a.Store},
+			runtimes: serverappstest.Runtimes{"": fake}, digests: &serverappstest.Digests{},
 			dialer: doortest.Dialer{"notes/web:80": strings.TrimPrefix(page.URL, "http://")},
 		}
 	})
@@ -207,7 +207,7 @@ func TestAServerAppFromItsFileToAVisitor(t *testing.T) {
 	if res := visit("/", owners); res.StatusCode != http.StatusMisdirectedRequest {
 		t.Fatal("a removed app has a name", res.StatusCode)
 	}
-	if _, err := (serverapps.StoredFiles{Store: d.a.Store}).Get(t.Context(), "notes", ""); err == nil {
+	if _, err := (serverFiles{d.a.Agents.Skills}).Get(t.Context(), "notes", ""); err == nil {
 		t.Fatal("the files of a removed app are still here")
 	}
 	if n := d.a.Surfaces.Stash.Count(t.Context()); n != 0 {

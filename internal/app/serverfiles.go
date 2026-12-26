@@ -1,0 +1,78 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/workspace"
+)
+
+const landedWithin = 30 * time.Second
+
+// serverFiles keeps the files of server apps in the workspace, server/<app>/.
+type serverFiles struct{ sk *skills.Service }
+
+func filesOf(texts map[string]string) (serverapps.ServerAppFiles, error) {
+	answers, err := workspace.ParseAnswers(texts[workspace.AnswersFile])
+	if err != nil {
+		return serverapps.ServerAppFiles{}, serverapps.ErrInvalid
+	}
+	return serverapps.ServerAppFiles{Compose: texts[workspace.ComposeFile], Override: texts[workspace.OverrideFile], Answers: answers}, nil
+}
+
+func (s serverFiles) Put(ctx context.Context, app string, f serverapps.ServerAppFiles, by serverapps.By) (string, error) {
+	answers, err := workspace.EncodeAnswers(f.Answers)
+	if err != nil {
+		return "", err
+	}
+	author := by.Label
+	if by.Owner {
+		author = "Owner"
+	}
+	tree, err := s.sk.PutServerFiles(ctx, app, map[string]string{
+		workspace.ComposeFile: f.Compose, workspace.OverrideFile: f.Override, workspace.AnswersFile: answers,
+	}, author)
+	if errors.Is(err, skills.ErrInvalid) {
+		err = serverapps.ErrInvalid
+	}
+	return tree, err
+}
+
+func (s serverFiles) Get(_ context.Context, app, tree string) (serverapps.ServerAppFiles, error) {
+	texts, err := s.sk.ServerFiles(app, tree)
+	if errors.Is(err, skills.ErrNotFound) {
+		return serverapps.ServerAppFiles{}, serverapps.ErrNotFound
+	}
+	if err != nil {
+		return serverapps.ServerAppFiles{}, err
+	}
+	return filesOf(texts)
+}
+
+func (s serverFiles) Remove(ctx context.Context, app string) error {
+	return s.sk.DeleteServerFiles(ctx, app, "Owner")
+}
+
+// serverWorkspace tells server apps what the owner changed in server/ of the workspace.
+type serverWorkspace struct {
+	a     *App
+	files serverapps.Files
+	apps  serverapps.Service
+}
+
+func (w serverWorkspace) On(ctx context.Context) bool { return w.a.serverAppsOn(ctx) }
+
+func (w serverWorkspace) Landed(ctx context.Context, app string) {
+	ctx, cancel := context.WithTimeout(ctx, landedWithin)
+	defer cancel()
+	f, err := w.files.Get(ctx, app, "")
+	if err == nil && f.Compose != "" {
+		_, err = w.apps.PutDraft(ctx, app, f, serverapps.By{Key: "owner", Owner: true})
+	}
+	if err != nil && !errors.Is(err, serverapps.ErrNotFound) {
+		w.a.Log.Warn("a changed file of a server app made no plan", "app", app, "err", err)
+	}
+}

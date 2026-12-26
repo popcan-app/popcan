@@ -36,14 +36,14 @@ func TestDiffWeighsWhatChanged(t *testing.T) {
 		"nothing":       {func(*spec.Plan) {}, nil},
 		"version":       {func(p *spec.Plan) { p.Services[0].Image.Tag = "2" }, []string{"image-version same"}},
 		"source":        {func(p *spec.Plan) { p.Services[0].Image.Source = "docker.io/other/web" }, []string{"image-source more"}},
-		"variable":      {func(p *spec.Plan) { p.Services[0].Env[0].Value = spec.Plain("secret value") }, []string{"variables same"}},
-		"command":       {func(p *spec.Plan) { p.Services[0].Command = []spec.Text{} }, []string{"command same"}},
-		"new folder":    {func(p *spec.Plan) { p.Services[0].Mounts[0].Name = "other" }, []string{"own-folder same", "own-folder same"}},
+		"variable":      {func(p *spec.Plan) { p.Services[0].Env[0].Value = spec.Plain("secret value") }, []string{"variables more"}},
+		"command":       {func(p *spec.Plan) { p.Services[0].Command = []spec.Text{} }, []string{"command more"}},
+		"new folder":    {func(p *spec.Plan) { p.Services[0].Mounts[0].Name = "other" }, []string{"own-folder more", "own-folder more"}},
 		"shared write":  {func(p *spec.Plan) { p.Services[0].Mounts[1].ReadOnly = false }, []string{"shared-folder more"}},
 		"shared gone":   {func(p *spec.Plan) { p.Services[0].Mounts = p.Services[0].Mounts[:1] }, []string{"shared-folder less"}},
 		"other shared":  {func(p *spec.Plan) { p.Services[0].Mounts[1].Name = "Films" }, []string{"shared-folder more", "shared-folder less"}},
 		"all shared":    {func(p *spec.Plan) { p.Services[0].Mounts[1].Name = "." }, []string{"all-shared more", "shared-folder less"}},
-		"shared moved":  {func(p *spec.Plan) { p.Services[0].Mounts[1].Target = "/p" }, []string{"shared-folder same"}},
+		"shared moved":  {func(p *spec.Plan) { p.Services[0].Mounts[1].Target = "/p" }, []string{"shared-folder more"}},
 		"memory":        {func(p *spec.Plan) { p.Services[0].Limits.Memory = 1024 }, []string{"memory more"}},
 		"less memory":   {func(p *spec.Plan) { p.Services[0].Limits.Memory = 256 }, []string{"memory less"}},
 		"cpu limited":   {func(p *spec.Plan) { p.Services[0].Limits.MilliCPU = 500 }, []string{"processor less"}},
@@ -78,6 +78,48 @@ func TestDiffWeighsWhatChanged(t *testing.T) {
 		b, err := json.Marshal(changes)
 		if err != nil || bytes.Contains(b, []byte("secret value")) {
 			t.Errorf("%s: %v, or the value of a variable", name, err)
+		}
+	}
+}
+
+// A yes to a password or a shared folder was for what the app ran then.
+func TestAChangeOfWhatRunsBesideATrustedThing(t *testing.T) {
+	t.Parallel()
+	shell := spec.Service{Name: "peek", Image: spec.Image{Source: "docker.io/example/web"}, Command: []spec.Text{spec.Plain("env")}}
+	for name, change := range map[string]func(*spec.Plan){
+		"entrypoint":  func(p *spec.Plan) { p.Services[0].Entrypoint = []spec.Text{spec.Plain("sh")} },
+		"working dir": func(p *spec.Plan) { p.Services[0].WorkingDir = "/data" },
+		"new variable": func(p *spec.Plan) {
+			p.Services[0].Env = append(p.Services[0].Env, spec.Var{Name: "NODE_OPTIONS", Value: spec.Plain("--require=/data/x.js")})
+		},
+		"check": func(p *spec.Plan) {
+			p.Services[0].Health = &spec.Health{Test: []spec.Text{spec.Plain("CMD-SHELL"), spec.Plain("env")}}
+		},
+		"host": func(p *spec.Plan) {
+			p.Services[0].Hosts = []spec.Host{{Name: "smtp.example.com", Address: "192.0.2.1"}}
+		},
+		"name":       func(p *spec.Plan) { p.Services[0].Names = []string{"db"} },
+		"own folder": func(p *spec.Plan) { p.Services[0].Mounts[0].Target = "/usr/local/bin" },
+		"empty folder": func(p *spec.Plan) {
+			p.Services[0].Mounts = append(p.Services[0].Mounts, spec.Mount{Kind: spec.FromMemory, Target: "/etc/app"})
+		},
+		"config":        func(p *spec.Plan) { p.Configs = []spec.Config{{Name: "run", Content: spec.Plain("env")}} },
+		"other service": func(p *spec.Plan) { p.Services = append(p.Services, shell) },
+	} {
+		for _, trusted := range []string{"password", "shared folder", ""} {
+			old, now := demo(), demo()
+			for _, p := range []*spec.Plan{&old, &now} {
+				if trusted != "shared folder" {
+					p.Services[0].Mounts = p.Services[0].Mounts[:1]
+				}
+				if trusted == "password" {
+					p.Secrets = []spec.Secret{{Name: "KEY", Ref: "stash:demo/KEY", Make: "password"}}
+				}
+			}
+			change(&now)
+			if got := spec.NeedsOwner(spec.Diff(old, now)); got != (trusted != "") {
+				t.Errorf("%s beside %q: asks the owner %v", name, trusted, got)
+			}
 		}
 	}
 }

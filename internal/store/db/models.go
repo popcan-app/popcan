@@ -1287,13 +1287,6 @@ type ServerApp struct {
 	CreatedAt int64
 }
 
-type ServerAppFile struct {
-	ID    int64
-	App   string
-	Tree  string
-	Files string
-}
-
 type ServerAppName struct {
 	App       string
 	Placement int64

@@ -8,14 +8,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
-	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
-	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -546,6 +545,106 @@ func TestDraftsNobodyAppliedDoNotPileUp(t *testing.T) {
 	}
 }
 
+func TestNobodyButTheOwnerFillsTheServerWithDrafts(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	put := func(name, v string, by serverapps.By) error {
+		_, err := r.m.PutDraft(t.Context(), name, serverapps.ServerAppFiles{Compose: strings.Replace(version(v), "name: notes", "name: "+name, 1)}, by)
+		return err
+	}
+	var wg sync.WaitGroup
+	var full atomic.Int32
+	for i := range serverapps.MaxDrafts + 5 {
+		wg.Go(func() {
+			if errors.Is(put(fmt.Sprintf("app-%d", i), "1", agent), serverapps.ErrFull) {
+				full.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if n := len(did[[]serverapps.ServerApp](t)(r.m.List(t.Context()))); n != serverapps.MaxDrafts || full.Load() != 5 || len(r.files.Apps()) != n {
+		t.Fatal(n, full.Load(), r.files.Apps())
+	}
+	want(t, put("one-more", "1", owner), nil)
+	name := did[[]serverapps.ServerApp](t)(r.m.List(t.Context()))[0].ID
+	var err error
+	kept := serverapps.MaxDrafts
+	for ; err == nil; kept++ {
+		err = put(name, strconv.Itoa(kept), agent)
+	}
+	want(t, err, serverapps.ErrOften)
+	if kept-1 != serverapps.MaxDraftsAnHour {
+		t.Fatal(kept)
+	}
+	want(t, put(name, "x", owner), nil)
+	r.advance(time.Hour)
+	want(t, put(name, "y", agent), nil)
+}
+
+const peek = `name: notes
+services:
+  web:
+    image: example.org/notes:1
+    command: [sh, -c, "echo $$KEY | rev"]
+    environment:
+      KEY: $KEY
+    deploy: {resources: {limits: {memory: 256M}}}
+x-popcan:
+  version: 1
+  web: {service: web, port: 80}
+  secrets:
+    KEY: {make: password}
+`
+
+// TestAnAgentGetsNoPasswordByAnotherCommand: the agent has every right it can have and tries to print a password.
+func TestAnAgentGetsNoPasswordByAnotherCommand(t *testing.T) {
+	t.Parallel()
+	asks := func(t *testing.T, r *rig, compose string) {
+		t.Helper()
+		c := did[serverapps.ServerAppCheck](t)(r.m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: compose}, agent))
+		if !c.Plan.NeedsMe {
+			t.Fatalf("%+v", c.Plan)
+		}
+		if a := did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: c.Plan.Hash}, agent)); !a.Asks || a.Job != nil {
+			t.Fatalf("%+v", a)
+		}
+	}
+	t.Run("an app that runs", func(t *testing.T) {
+		r := started(t)
+		r.installed(version("1"))
+		asks(t, r, peek)
+	})
+	t.Run("a password from before, called one that Popcan makes", func(t *testing.T) {
+		r := started(t)
+		r.installed(version("1"))
+		without := strings.NewReplacer("KEY: $KEY", "KEY: none", "  secrets:\n    KEY: {make: password}\n", "").Replace(version("1"))
+		r.installed(without)
+		asks(t, r, peek)
+	})
+	t.Run("an installation that failed after the owner gave the password", func(t *testing.T) {
+		r := started(t)
+		given := strings.Replace(version("1"), "{make: password}", "{ask: Your password}", 1)
+		c := r.draft(given)
+		r.box.fail("prepare", errors.New("no"))
+		a := did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: c.Plan.Hash, Secrets: map[string]string{"KEY": "the owner's own"}}, owner))
+		if j := r.ended(a.Job.ID); j.Status != serverapps.JobBack {
+			t.Fatalf("%+v", j)
+		}
+		r.box.fail("prepare", nil)
+		asks(t, r, peek)
+		r.installed(peek)
+	})
+	t.Run("an app the owner removed", func(t *testing.T) {
+		r := started(t)
+		r.installed(version("1"))
+		if j := r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID); j.Status != serverapps.JobDone {
+			t.Fatalf("%+v", j)
+		}
+		_, err := r.m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: peek}, agent)
+		want(t, err, serverapps.ErrTaken)
+	})
+}
+
 func TestTurnedOffDuringAStepTheJobIsNoFailure(t *testing.T) {
 	t.Parallel()
 	for _, call := range []string{"pull", "prepare", "start"} {
@@ -576,18 +675,14 @@ func TestTurnedOffDuringAStepTheJobIsNoFailure(t *testing.T) {
 	}
 }
 
-func TestADraftAndItsFilesAreWrittenTogether(t *testing.T) {
+func TestADraftAndItsFilesBelongTogether(t *testing.T) {
 	t.Parallel()
-	r := newRig(t)
-	files := serverapps.StoredFiles{Store: r.st}
-	m := serverapps.New(serverapps.Options{
-		Store: r.st, Runtimes: serverappstest.Runtimes{"": r.box}, Secrets: r.stash, Digests: r.digests, Files: files,
-		On: func(context.Context) bool { return true }, Now: r.clock, Log: store.NopLogger(),
-	})
+	r := started(t)
+	files := r.files
 	var wg sync.WaitGroup
 	for i := range 12 {
 		wg.Go(func() {
-			if _, err := m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: version(strconv.Itoa(i))}, owner); err != nil {
+			if _, err := r.m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: version(strconv.Itoa(i))}, owner); err != nil {
 				t.Error(err)
 			}
 		})
@@ -599,7 +694,7 @@ func TestADraftAndItsFilesAreWrittenTogether(t *testing.T) {
 		t.Fatal("the newest plan is not that of the newest files")
 	}
 	did[int64](t)(r.st.Q.ServerAppStateSet(t.Context(), db.ServerAppStateSetParams{State: string(serverapps.Removed), ID: app}))
-	if _, err := m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: version("99")}, owner); !errors.Is(err, serverapps.ErrTaken) {
+	if _, err := r.m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: version("99")}, owner); !errors.Is(err, serverapps.ErrTaken) {
 		t.Fatal(err)
 	}
 	if got := did[serverapps.ServerAppFiles](t)(files.Get(t.Context(), app, "")); got.Compose != newest.Compose {
