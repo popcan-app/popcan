@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -104,5 +106,28 @@ func TestAHelperKeepsItsAddress(t *testing.T) {
 	delete(f.containers, "first")
 	if got := join("next"); got != "172.30.0.254" {
 		t.Fatal("a new helper has another address", got)
+	}
+}
+
+func TestAHelperThatHasJoinedNeverLeaves(t *testing.T) {
+	f, hs := startFake(t)
+	f.networks["popcan-devices"] = true
+	f.containers["helper"] = &fakeContainer{ID: "h", Name: "helper", Status: "running", IPs: map[string]string{}}
+	p := provider(hs.URL, func(c *Config) { c.Self, c.Keeps = "helper", true })
+	c, e := p.config(t.Context())
+	var all sync.WaitGroup
+	for range 8 {
+		all.Go(func() {
+			if err := p.ensureNetwork(t.Context(), c, e); err != nil {
+				t.Error(err)
+			}
+			if a, err := p.EgressAddr(t.Context()); err != nil || a.String() != "172.30.0.254" {
+				t.Error(a, err)
+			}
+		})
+	}
+	all.Wait()
+	if slices.Contains(f.requests, "POST /networks/popcan-devices/disconnect") {
+		t.Error("it left the network of the phone")
 	}
 }

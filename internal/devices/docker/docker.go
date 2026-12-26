@@ -90,6 +90,7 @@ type Provider struct {
 	engines map[string]*engine
 	locks   sync.Map
 	pulls   sync.Map
+	joining sync.Mutex
 }
 
 func New(cfg func(context.Context) Config, now func() time.Time) *Provider {

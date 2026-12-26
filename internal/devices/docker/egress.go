@@ -39,6 +39,12 @@ func (p *Provider) keptAddr(ctx context.Context, c Config, e *engine) netip.Addr
 
 func (p *Provider) joinSelf(ctx context.Context, c Config, e *engine) error {
 	if c.Keeps {
+		p.joining.Lock()
+		defer p.joining.Unlock()
+		// Whoever has joined already must not leave below: that would cut the phone off.
+		if a, err := p.selfAddr(ctx, c, e); err != nil || a.IsValid() {
+			return err
+		}
 		if a := p.keptAddr(ctx, c, e); a.IsValid() {
 			body := map[string]any{"Container": c.Self, "EndpointConfig": map[string]any{"IPAMConfig": map[string]string{"IPv4Address": a.String()}}}
 			if e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(c.Network)+"/connect", nil, body, nil) == nil {

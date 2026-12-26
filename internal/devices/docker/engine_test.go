@@ -364,7 +364,7 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 404, "no such network or container")
 			return
 		}
-		if ip, joined := c.IPs[n]; joined && ip == "" {
+		if _, joined := c.IPs[n]; joined {
 			fail(w, 403, "network is already connected")
 			return
 		}
