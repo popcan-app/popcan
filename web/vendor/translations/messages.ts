@@ -5497,6 +5497,7 @@ export type MessageKey =
   | "serverapps.change.command"
   | "serverapps.change.config"
   | "serverapps.change.copies"
+  | "serverapps.change.databaseVersion"
   | "serverapps.change.imageSource"
   | "serverapps.change.imageVersion"
   | "serverapps.change.internet"
@@ -5512,6 +5513,7 @@ export type MessageKey =
   | "serverapps.change.processes"
   | "serverapps.change.processor"
   | "serverapps.change.protection"
+  | "serverapps.change.risk"
   | "serverapps.change.secret"
   | "serverapps.change.serviceAdded"
   | "serverapps.change.serviceRemoved"
@@ -5713,6 +5715,8 @@ export type MessageKey =
   | "serverapps.move.pauseUnknown"
   | "serverapps.move.row"
   | "serverapps.move.rowHint"
+  | "serverapps.move.shared"
+  | "serverapps.move.sharedAll"
   | "serverapps.move.slow.text"
   | "serverapps.move.slow.title"
   | "serverapps.move.stop.do"
@@ -11362,6 +11366,7 @@ export interface MessageArgs {
   "serverapps.change.behaviour": { name: string | number }
   "serverapps.change.command": { name: string | number }
   "serverapps.change.config": { name: string | number }
+  "serverapps.change.databaseVersion": { after: string | number; before: string | number; name: string | number }
   "serverapps.change.imageSource": { after: string | number; name: string | number }
   "serverapps.change.imageVersion": { after: string | number; name: string | number }
   "serverapps.change.memory": { after: string | number; before: string | number; name: string | number }
@@ -11429,6 +11434,8 @@ export interface MessageArgs {
   "serverapps.move.closed.text": { time: string | number }
   "serverapps.move.keep": { name: string | number }
   "serverapps.move.none": { name: string | number }
+  "serverapps.move.shared": { folders: string | number; name: string | number }
+  "serverapps.move.sharedAll": { name: string | number }
   "serverapps.move.slow.text": { time: string | number }
   "serverapps.move.stop.text": { name: string | number; title: string | number }
   "serverapps.move.text": { name: string | number }

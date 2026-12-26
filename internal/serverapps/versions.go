@@ -3,7 +3,6 @@ package serverapps
 import (
 	"context"
 	"errors"
-	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -138,9 +137,7 @@ func kindOf(now, next string) UpdateKind {
 
 // isDatabase is a service whose data a version with another first number does not open.
 func isDatabase(p spec.Plan, s spec.Service) bool {
-	name := path.Base(s.Image.Source)
-	return slices.ContainsFunc(p.Copies.Databases, func(d spec.Database) bool { return d.Service == s.Name }) ||
-		slices.ContainsFunc([]string{"postgres", "postgis", "pgvector", "timescale", "mysql", "mariadb", "mongo"}, func(x string) bool { return strings.Contains(name, x) })
+	return spec.DatabaseKind(s.Image.Source) != "" || slices.ContainsFunc(p.Copies.Databases, func(d spec.Database) bool { return d.Service == s.Name })
 }
 
 // known is what was found for a service of the plan that runs. A switch to another plan forgets it.

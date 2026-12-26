@@ -13,6 +13,8 @@ const (
 	Same Weight = "same"
 	Less Weight = "less"
 	More Weight = "more"
+	// Risk is no new right, but what the app has may be of no use to it afterwards.
+	Risk Weight = "risk"
 )
 
 type What string
@@ -22,6 +24,7 @@ const (
 	ServiceRemoved What = "service-removed"
 	ImageSource    What = "image-source"
 	ImageVersion   What = "image-version"
+	DatabaseMain   What = "database-version"
 	RunsOther      What = "command"
 	Variables      What = "variables"
 	RunsAs         What = "user"
@@ -58,7 +61,7 @@ type Change struct {
 }
 
 func NeedsOwner(changes []Change) bool {
-	return slices.ContainsFunc(changes, func(c Change) bool { return c.Weight == More })
+	return slices.ContainsFunc(changes, func(c Change) bool { return c.Weight == More || c.Weight == Risk })
 }
 
 // entrusted says whether an app has a password, a shared folder, data of its own or a way to another app. It got them for what it runs now.
@@ -159,6 +162,11 @@ func service(o, n Service, steers Weight, add func(Change)) {
 	switch {
 	case o.Image.Source != n.Image.Source:
 		add(Change{What: ImageSource, Weight: More, Service: name, Old: o.Image.String(), New: n.Image.String()})
+		if otherData(o, n) {
+			add(Change{What: DatabaseMain, Weight: Risk, Service: name, Old: o.Image.String(), New: n.Image.String()})
+		}
+	case o.Image != n.Image && otherData(o, n):
+		add(Change{What: DatabaseMain, Weight: Risk, Service: name, Old: o.Image.String(), New: n.Image.String()})
 	case o.Image != n.Image:
 		add(Change{What: ImageVersion, Weight: Same, Service: name, Old: o.Image.String(), New: n.Image.String()})
 	}

@@ -97,6 +97,9 @@ export function changeText(c: ServerAppChange): string {
   })
 }
 
+/** Such a change happens only after the owner's tick. */
+export const needsTick = (c: ServerAppChange) => c.weight === "more" || c.weight === "risk"
+
 /** Why an app or its last job is not well. */
 export function whyText(code: string, missing = 0, server = ""): string {
   if (code === "away" && server !== "") return t("serverapps.why.awayOn", { name: server })

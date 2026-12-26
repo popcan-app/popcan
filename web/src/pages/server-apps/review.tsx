@@ -11,7 +11,7 @@ import { Act, Group, Row } from "../settings/quiet"
 import { Lead, Notice } from "./bits"
 import { Changes, Wishes } from "./changes"
 import { Notes } from "./file"
-import { firstPlace, linesOf, partMemory, placeText, roomFor } from "./model"
+import { firstPlace, linesOf, needsTick, partMemory, placeText, roomFor } from "./model"
 import { AREA_PATH } from "./paths"
 
 export const APPS_ORIGIN = "server.appsOrigin"
@@ -128,7 +128,7 @@ export function Review({
   const again = detail?.state === "removed"
   const installed = !again && Boolean(detail?.plan)
   const changes = installed ? plan.changes : []
-  const more = changes.some((c) => c.weight === "more")
+  const more = changes.some(needsTick)
   const needsWord = installed ? more : plan.wishes.length > 0
   const asked = check.secrets.filter((s) => s.ask !== "" && !s.given)
   const made = check.secrets.some((s) => s.ask === "")

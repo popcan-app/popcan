@@ -21,14 +21,6 @@ const (
 	sqlite      = "sqlite"
 )
 
-// servers are images of databases by the last part of their names. A longer name of the same program has it in it.
-var servers = []struct{ part, kind string }{
-	{"postgres", "postgres"}, {"postgis", "postgres"}, {"pgvector", "postgres"}, {"timescaledb", "postgres"}, {"mariadb", "mariadb"}, {"mysql", "mysql"}, {"mongo", "mongo"},
-}
-
-// aside are programs whose names have one of a database in them.
-var aside = []string{"exporter", "backup", "admin", "express", "rest", "operator", "adminer", "client"}
-
 // closed are databases whose open files only they can read, and Popcan has no dump of them.
 var closed = []string{
 	"arangodb", "cassandra", "clickhouse", "cockroach", "couchbase", "couchdb", "elasticsearch", "etcd", "influxdb", "meilisearch", "milvus", "neo4j", "opensearch", "percona",
@@ -37,25 +29,12 @@ var closed = []string{
 
 func isClosed(s spec.Service) bool {
 	name := path.Base(s.Image.Source)
-	return ownsData(s) && !slices.ContainsFunc(aside, func(x string) bool { return strings.Contains(name, x) }) &&
+	return ownsData(s) && !spec.NamedAfterDatabase(name) &&
 		slices.ContainsFunc(closed, func(x string) bool { return strings.Contains(name, x) })
 }
 
 func ownsData(s spec.Service) bool {
 	return slices.ContainsFunc(s.Mounts, func(m spec.Mount) bool { return m.Kind == spec.FromOwn && !m.ReadOnly })
-}
-
-func serverOf(image string) string {
-	name := path.Base(image)
-	if slices.ContainsFunc(aside, func(s string) bool { return strings.Contains(name, s) }) {
-		return ""
-	}
-	for _, s := range servers {
-		if strings.Contains(name, s.part) {
-			return s.kind
-		}
-	}
-	return ""
 }
 
 // databases are those the file names and those Popcan knows by their image. SQLite is looked for in every other service
@@ -67,7 +46,7 @@ func databases(p spec.Plan) (named, looked []spec.Database) {
 			continue
 		}
 		own := ownsData(s)
-		if kind := serverOf(s.Image.Source); kind != "" && own {
+		if kind := spec.DatabaseKind(s.Image.Source); kind != "" && own {
 			named = append(named, spec.Database{Service: s.Name, Kind: kind})
 		} else if own {
 			looked = append(looked, spec.Database{Service: s.Name, Kind: sqlite})

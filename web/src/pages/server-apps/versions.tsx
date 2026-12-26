@@ -18,7 +18,7 @@ import { saidWhen } from "../settings/said"
 import { Lead, tried } from "./bits"
 import { Changes, Wishes } from "./changes"
 import { Read } from "./failed"
-import { versionText, works } from "./model"
+import { needsTick, versionText, works } from "./model"
 import { serverAppPath } from "./paths"
 
 const HOW = ["copy", "closed", "back", "week"] as const
@@ -38,7 +38,7 @@ function Update({
   const [agreed, setAgreed] = useState(false)
   const [missed, setMissed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const more = plan.changes.some((c) => c.weight === "more")
+  const more = plan.changes.some(needsTick)
   const update = () => {
     if (more && !agreed) {
       setMissed(true)

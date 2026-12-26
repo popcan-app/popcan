@@ -28,6 +28,43 @@ func demo() spec.Plan {
 	}
 }
 
+func TestAnotherMainVersionOfADatabaseHasAWeightOfItsOwn(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ old, now, want string }{
+		{"postgres:16.1", "postgres:16.4", "image-version same"},
+		{"postgres:16-alpine", "postgres:17-alpine", "database-version risk"},
+		{"postgres:17", "postgres:16", "database-version risk"},
+		{"postgres:16", "postgres:latest", "database-version risk"},
+		{"timescale/timescaledb:2.16.1-pg16", "timescale/timescaledb:2.17.0-pg16", "image-version same"},
+		{"pgvector/pgvector:0.8.0-pg16", "pgvector/pgvector:0.8.0-pg17", "database-version risk"},
+		{"mongo:7", "mongo:8", "database-version risk"},
+		{"mongo-express:1", "mongo-express:2", "image-version same"},
+		{"example.org/notes:1", "example.org/notes:2", "image-version same"},
+		{"postgres:16", "pgvector/pgvector:pg16", "image-source more"},
+		{"postgres:16", "pgvector/pgvector:pg17", "image-source more, database-version risk"},
+	} {
+		plan := func(image string) spec.Plan {
+			source, tag, _ := strings.Cut(image, ":")
+			return spec.Plan{App: "demo", Services: []spec.Service{{
+				Name: "db", Image: spec.Image{Source: source, Tag: tag}, Mounts: []spec.Mount{{Kind: spec.FromOwn, Name: "data", Target: "/data"}},
+			}}}
+		}
+		changes := spec.Diff(plan(c.old), plan(c.now))
+		var got []string
+		for _, d := range changes {
+			got = append(got, string(d.What)+" "+string(d.Weight))
+		}
+		if strings.Join(got, ", ") != c.want || spec.NeedsOwner(changes) != (c.want != "image-version same") {
+			t.Errorf("%s to %s: %v", c.old, c.now, got)
+		}
+		bare, next := plan(c.old), plan(c.now)
+		bare.Services[0].Mounts, next.Services[0].Mounts = nil, nil
+		if slices.ContainsFunc(spec.Diff(bare, next), func(d spec.Change) bool { return d.Weight == spec.Risk }) {
+			t.Errorf("%s to %s: a risk without data", c.old, c.now)
+		}
+	}
+}
+
 func TestDiffWeighsWhatChanged(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {

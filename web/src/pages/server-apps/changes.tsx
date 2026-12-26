@@ -1,8 +1,13 @@
 import { Checkbox } from "@popcan/ui"
 import type { ServerAppPlan } from "../../api/api.gen"
-import { t } from "../../i18n"
+import { t, type MessageKey } from "../../i18n"
 import { ErrorLine } from "../../lib/act"
-import { changeText, wishText } from "./model"
+import { changeText, needsTick, wishText } from "./model"
+
+const WEIGHTS: Readonly<Record<string, MessageKey>> = {
+  more: "serverapps.change.more",
+  risk: "serverapps.change.risk",
+}
 
 export function Changes({ changes }: Pick<ServerAppPlan, "changes">) {
   return (
@@ -16,8 +21,8 @@ export function Changes({ changes }: Pick<ServerAppPlan, "changes">) {
             <li key={`${c.what}:${c.service}:${c.subject}`} className="[overflow-wrap:anywhere]">
               {changeText(c)}
               {c.weight !== "same" && (
-                <span className={c.weight === "more" ? "ms-2 text-warn" : "ms-2 text-muted-foreground"}>
-                  {t(c.weight === "more" ? "serverapps.change.more" : "serverapps.change.less")}
+                <span className={needsTick(c) ? "ms-2 text-warn" : "ms-2 text-muted-foreground"}>
+                  {t(WEIGHTS[c.weight] ?? "serverapps.change.less")}
                 </span>
               )}
             </li>
