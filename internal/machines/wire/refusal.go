@@ -57,7 +57,7 @@ var refusals = []struct {
 	{"app-state", run.ErrState},
 	{"app-placement", run.ErrPlacement},
 	{"app-missing", run.ErrMissing},
-	{"app-memory", run.ErrMemory},
+	{appMemory, run.ErrMemory},
 	{"app-disk", run.ErrDisk},
 	{"app-folder", run.ErrFolder},
 	{"app-needs", run.ErrNeeds},
@@ -65,6 +65,8 @@ var refusals = []struct {
 	{"cancelled", context.Canceled},
 	{"unavailable", devices.ErrUnavailable},
 }
+
+const appMemory = "app-memory"
 
 // Refusal is an error on its way to another machine: a code and no words. Missing are the bytes of run.Short.
 type Refusal struct {
@@ -74,7 +76,7 @@ type Refusal struct {
 
 func (r Refusal) Check() error {
 	for _, k := range refusals {
-		if k.code == r.Code && (r.Missing == 0 || r.Missing > 0 && k.err == run.ErrMemory) {
+		if k.code == r.Code && (r.Missing == 0 || r.Missing > 0 && k.code == appMemory) {
 			return nil
 		}
 	}
@@ -84,7 +86,7 @@ func (r Refusal) Check() error {
 // Refuse is unavailable for an error that has no code.
 func Refuse(err error) Refusal {
 	if short, ok := errors.AsType[run.Short](err); ok {
-		return Refusal{Code: "app-memory", Missing: max(short.Missing, 0)}
+		return Refusal{Code: appMemory, Missing: max(short.Missing, 0)}
 	}
 	for _, k := range refusals {
 		if errors.Is(err, k.err) {

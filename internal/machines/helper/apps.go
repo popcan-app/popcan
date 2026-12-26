@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -79,8 +80,8 @@ func (h *Helper) askApps(ctx context.Context, q wire.Question) (any, error) {
 // newest are the last lines that fit into one answer.
 func newest(lines []apprun.Line) []apprun.Line {
 	size := 0
-	for i := len(lines) - 1; i >= 0; i-- {
-		b, err := json.Marshal(lines[i])
+	for i, line := range slices.Backward(lines) {
+		b, err := json.Marshal(line)
 		if size += len(b) + 1; err != nil || size > maxLogs {
 			return lines[i+1:]
 		}
