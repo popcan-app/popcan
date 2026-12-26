@@ -245,6 +245,9 @@ jobs:
           TESTS: ${{ matrix.tests }}
           SCRIPT: ${{ matrix.script || 'it-podman.sh' }}
         run: mise exec go ${{ matrix.tools }} -- bash "scripts/$SCRIPT" "$TESTS"
+      - name: very many files of an app
+        if: matrix.part == 'apps' && github.event_name == 'schedule'
+        run: mise exec go -- bash scripts/it-apps.sh '^TestITNight'
       - name: the shell's limits on crun, where no process can end another
         if: matrix.part == 'shell'
         run: |
