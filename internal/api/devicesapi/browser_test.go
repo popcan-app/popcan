@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 )
 
 type unwiredBrowsers struct{}
@@ -45,6 +46,16 @@ func TestBrowserWindows(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+	full := func(on bool) { dev.Update(func(st *deviceapitest.State) { st.BrowserFull = on }) }
+	full(true)
+	e.json(http.MethodPost, path, `{"url":"https://example.com/more","newWindow":true}`, http.StatusOK, &o)
+	if o.Created || dev.State().Browsers[0].URL != "https://example.com/more" {
+		t.Fatalf("%+v", o)
+	}
+	if code, b := e.Do(http.MethodPost, "/api/v1/device/displays/3/browser", `{"url":"https://example.com/"}`); code != http.StatusConflict || !strings.Contains(b, "takes no more windows") {
+		t.Fatal(code, b)
+	}
+	full(false)
 	e.json(http.MethodDelete, path, "", http.StatusNoContent, nil)
 	if _, ok := dev.State().Browsers[0]; ok {
 		t.Fatal("window not closed")

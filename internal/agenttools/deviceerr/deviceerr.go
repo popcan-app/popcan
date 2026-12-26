@@ -26,6 +26,8 @@ var codes = map[string]error{
 	"unknown_method": agenttools.ErrUnsupported,
 	"disabled":       agenttools.ErrUnsupported,
 	"no_editor":      agenttools.ErrNoField,
+
+	"too_many_windows": fmt.Errorf("%w: the browser takes no more windows and none of the open ones may be closed; use a display that has a browser window, or close one", agenttools.ErrRejected),
 }
 
 // Map answers err as an error of agenttools. What it does not know is ErrUnavailable, joined with err.

@@ -4726,3 +4726,10 @@ These details were decided by the agent and may be revisited.
 - **The panel's reads of a phone on another machine end after 5 seconds** with what was read last, or with the reason. These are the apps, the packages, the state, the storage and the notifications, for the owner's session only. The read goes on for the next one who asks. Agents and everything that changes something wait out a short cut as before, since an old answer would mislead them. Rejected: a shorter wait for every call, which would end work that a lost packet only delays.
 - **A phone that is being stopped is "stopped" from the start of it.** Its parts end one after the other, which looked like a start.
 - **A restore asked for while the phone's machine is not back waits up to 30 seconds for it** and then says `phone-away`, a word of its own beside `away`, which is about a place. Nothing was touched then. Later cuts end as before.
+
+## 410. A browser that is full, and downloads that wait (2026-12-26, amends 409)
+
+These details were decided by the agent and may be revisited.
+
+- **The phone makes room for new browser windows itself.** When none may be closed the call ends with 409 and says what to do, and agents get it as a refusal, not as a phone that is away. `created: false` for a new window means that the newest window of the display got the address.
+- **Waiting downloads start again once their app may reach the network.** The phone does it for an app that becomes direct. For an app that stays on the route only Popcan knows that a block ended or an exit is back, so it asks the phone then, at most once a minute for an app, because Android gives a download five tries. Not here: a block of one site, since nobody knows where a waiting download goes.

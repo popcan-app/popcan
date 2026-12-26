@@ -178,6 +178,8 @@ func Err(err error) error {
 			return huma.Error400BadRequest(msg)
 		case "no_editor":
 			return huma.Error409Conflict("no text field has the focus there; an app that reads keys itself takes them from the key operation")
+		case "too_many_windows":
+			return huma.Error409Conflict("the browser takes no more windows and none of the open ones may be closed; close one, or open the address on a display that has a window")
 		case "excluded":
 			return huma.Error403Forbidden("this app is not to be read (Settings, Accessibility)")
 		case "reading_off":

@@ -8618,7 +8618,7 @@
         "additionalProperties": false,
         "properties": {
           "created": {
-            "description": "Whether the display had no Chromium window and got a new one",
+            "description": "Whether a new Chromium window was opened. False with newWindow means that Chromium takes no more and the newest window of the display got the address",
             "type": "boolean"
           },
           "display": {

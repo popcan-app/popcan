@@ -2333,7 +2333,7 @@ export type DeviceBatteryState = {
 }
 
 export type DeviceBrowserOpened = {
-  /** Whether the display had no Chromium window and got a new one */
+  /** Whether a new Chromium window was opened. False with newWindow means that Chromium takes no more and the newest window of the display got the address */
   created: boolean
   display: number
   /** Chromium profile slot for this window */

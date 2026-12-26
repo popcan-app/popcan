@@ -18,7 +18,7 @@ type Browsers interface {
 type BrowserOpened struct {
 	Display int    `json:"display"`
 	TaskID  int    `json:"taskId"`
-	Created bool   `json:"created" doc:"Whether the display had no Chromium window and got a new one"`
+	Created bool   `json:"created" doc:"Whether a new Chromium window was opened. False with newWindow means that Chromium takes no more and the newest window of the display got the address"`
 	Watched bool   `json:"watched" doc:"Whether Popcan reopens this window at the same URL when it goes by itself"`
 	Slot    string `json:"slot,omitempty" doc:"Chromium profile slot for this window"`
 }

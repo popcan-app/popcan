@@ -435,6 +435,7 @@ func TestErrMapping(t *testing.T) {
 		{&deviceapi.Error{Code: "bad_params"}, 400},
 		{&deviceapi.Error{Code: "unsupported"}, 501},
 		{&deviceapi.Error{Code: "busy"}, 409},
+		{&deviceapi.Error{Code: "too_many_windows"}, 409},
 		{&deviceapi.Error{Code: "not_ready"}, 503},
 		{&deviceapi.Error{Code: "timeout"}, 504},
 		{&deviceapi.Error{Code: "internal"}, 502},
