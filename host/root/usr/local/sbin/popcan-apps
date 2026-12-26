@@ -46,7 +46,7 @@ ground() {
 
 # owned makes a cgroup that belongs to the apps' user.
 owned() {
-	mkdir -p -m 0755 "$1"
+	install -d -m 0755 "$1"
 	chown "$uid:$uid" "$1" "$1/cgroup.procs" "$1/cgroup.subtree_control" "$1/cgroup.threads"
 }
 
