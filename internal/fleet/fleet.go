@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -81,6 +82,8 @@ type Options struct {
 	Copied func(ctx context.Context, snap devices.Snapshot)
 	// Restored is told how a restore ended before that end is stored, so it may be told twice, but never not at all.
 	Restored func(ctx context.Context, snap string, err error)
+	// Coming says that the phone of another server is still to be put in the place of this one, which does not start until then.
+	Coming func() bool
 	// Flush brings what was stored to the disk, for work that a power cut must not make forgotten.
 	Flush func(ctx context.Context) error
 	// Orders is the file that holds an update the owner asked for until it ended; empty keeps none.
@@ -129,6 +132,7 @@ type Manager struct {
 	updated  func(ctx context.Context)
 	copied   func(ctx context.Context, snap devices.Snapshot)
 	restored func(ctx context.Context, snap string, err error)
+	coming   func() bool
 	flush    func(ctx context.Context) error
 	orders   string
 	startErr error
@@ -217,10 +221,13 @@ func New(o Options) *Manager {
 	if o.Line == nil {
 		o.Line = func() (time.Time, bool) { return time.Time{}, false }
 	}
+	if o.Coming == nil {
+		o.Coming = func() bool { return false }
+	}
 	if o.Flush == nil {
 		o.Flush = func(context.Context) error { return nil }
 	}
-	return &Manager{wake: make(chan struct{}, 1), free: o.Free, line: o.Line, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, copied: o.Copied, restored: o.Restored, flush: o.Flush, orders: o.Orders, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, glance: glanceWait, faultWait: faultWait, renewWait: fetchAgain, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
+	return &Manager{wake: make(chan struct{}, 1), free: o.Free, line: o.Line, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, copied: o.Copied, restored: o.Restored, coming: o.Coming, flush: o.Flush, orders: o.Orders, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, glance: glanceWait, faultWait: faultWait, renewWait: fetchAgain, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 func (m *Manager) newToken() (string, error) {
@@ -475,6 +482,9 @@ func (m *Manager) lock(id string) func() {
 
 // Start answers at once when Android has to be downloaded first, and Run goes on with it.
 func (m *Manager) Start(ctx context.Context) error {
+	if m.coming() {
+		return ErrComing
+	}
 	if m.downloading() {
 		if err := m.setDesired(ctx, desiredRunning); err != nil {
 			return err
@@ -570,6 +580,9 @@ func (m *Manager) Restart(ctx context.Context) error {
 	if m.Off(ctx) {
 		return ErrOff
 	}
+	if m.coming() {
+		return ErrComing
+	}
 	if m.downloading() {
 		return devices.ErrState
 	}
@@ -631,6 +644,12 @@ func (m *Manager) CreateSnapshot(ctx context.Context, name string) (devices.Snap
 // RestoreSnapshot puts a copy back, with the phone off for it. The order is stored before the phone stops, so a server
 // that ends at any point after that leaves it to the next one, and so does ctx when it ends before the data is touched.
 func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
+	return m.Replace(ctx, snap, nil)
+}
+
+// Replace is RestoreSnapshot for a phone on this machine that hands the data to first before it goes. The phone stops once
+// for both. An error of first leaves the phone as it was. Data that is not whole is no volume.
+func (m *Manager) Replace(ctx context.Context, snap string, first func(PhoneData) error) error {
 	if _, err := m.row(ctx); err != nil {
 		return err
 	}
@@ -639,6 +658,12 @@ func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
 		return err
 	}
 	defer release()
+	bg := context.WithoutCancel(ctx)
+	if first != nil {
+		if err := m.hand(ctx, first); err != nil {
+			return errors.Join(err, m.powerWanted(bg))
+		}
+	}
 	m.job.Lock()
 	defer m.job.Unlock()
 	r, err := m.row(ctx)
@@ -648,9 +673,11 @@ func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
 	last, _ := leftover(r)
 	c := chore{Kind: choreRestore, Snapshot: snap, Half: last.Half}
 	if err := m.note(ctx, c); err != nil {
+		if first != nil {
+			err = errors.Join(err, m.powerWanted(bg))
+		}
 		return err
 	}
-	bg := context.WithoutCancel(ctx)
 	if err = m.halt(ctx); err == nil {
 		err = m.restoreData(bg, snap)
 	}
@@ -677,6 +704,8 @@ type PhoneData struct {
 	Volume string
 	Peer   *uint32
 	Image  string
+	// Arch is the processor of the phone's machine in the words of Go, empty while it is not known.
+	Arch string
 }
 
 // volumes are those of the phone on this machine; whoever reads or fills them does it here.
@@ -710,16 +739,50 @@ func (m *Manager) ReadData(ctx context.Context, f func(PhoneData) error) error {
 	if v.DataVolume(PhoneID) == "" {
 		return m.readCopy(ctx, v, d.ImageID, f)
 	}
-	return m.Paused(ctx, WorkCopy, func() error {
-		r, err := m.known(ctx)
-		if err != nil {
-			return err
-		}
-		if r.Maintenance != "" {
-			return devices.ErrState
-		}
-		return f(PhoneData{Volume: v.DataVolume(PhoneID), Peer: peerOf(r), Image: d.ImageID})
-	})
+	return m.Paused(ctx, WorkCopy, func() error { return m.give(ctx, v, d.ImageID, f) })
+}
+
+// give runs f on the data of a phone on this machine that is off.
+func (m *Manager) give(ctx context.Context, v devices.VolumeKeeper, image string, f func(PhoneData) error) error {
+	r, err := m.known(ctx)
+	if err != nil {
+		return err
+	}
+	if r.Maintenance != "" {
+		return devices.ErrState
+	}
+	return f(PhoneData{Volume: v.DataVolume(PhoneID), Peer: peerOf(r), Image: image, Arch: m.arch()})
+}
+
+// hand stops the phone and gives its data to f.
+func (m *Manager) hand(ctx context.Context, f func(PhoneData) error) error {
+	v, err := m.volumes(ctx)
+	if err != nil {
+		return err
+	}
+	d, err := m.p.Get(ctx, PhoneID)
+	if err != nil {
+		return err
+	}
+	if v.DataVolume(PhoneID) == "" {
+		return ErrUnsupported
+	}
+	if err := m.halt(ctx); err != nil {
+		return err
+	}
+	if r, err := m.row(ctx); err != nil {
+		return err
+	} else if c, _ := leftover(r); c.Held {
+		return f(PhoneData{})
+	}
+	return m.give(ctx, v, d.ImageID, f)
+}
+
+func (m *Manager) arch() string {
+	if at, ok := m.p.(interface{ Arch() string }); ok {
+		return at.Arch()
+	}
+	return runtime.GOARCH
 }
 
 func (m *Manager) readCopy(ctx context.Context, v devices.VolumeKeeper, image string, f func(PhoneData) error) error {
@@ -747,7 +810,7 @@ func (m *Manager) readCopy(ctx context.Context, v devices.VolumeKeeper, image st
 		}
 	}()
 	// A phone that does not start is no reason to give up the copy.
-	return errors.Join(f(PhoneData{Volume: v.SnapshotVolume(PhoneID, s.ID), Peer: s.Peer, Image: image}), err)
+	return errors.Join(f(PhoneData{Volume: v.SnapshotVolume(PhoneID, s.ID), Peer: s.Peer, Image: image, Arch: m.arch()}), err)
 }
 
 // RoomThere is for a phone on another machine: ErrNoSpace when its disk has no room for more. elsewhere is false for one here.
@@ -763,6 +826,15 @@ func (m *Manager) RoomThere(ctx context.Context, more int64) (elsewhere bool, er
 		return true, ErrNoSpace
 	}
 	return true, nil
+}
+
+// FreeThere is how many bytes are free on the disk of a phone on another machine. elsewhere is false for one here.
+func (m *Manager) FreeThere(ctx context.Context) (free int64, elsewhere bool, err error) {
+	if elsewhere, err = m.RoomThere(ctx, 0); err != nil || !elsewhere || m.free == nil {
+		return 0, elsewhere, err
+	}
+	free, err = m.free()
+	return free, true, err
 }
 
 // Make makes the phone's container and leaves it off. The download of its Android is left to Run.
@@ -1163,6 +1235,9 @@ func (m *Manager) takenUp(ctx context.Context) bool {
 		d.State = devices.Stopped
 	}
 	if (d.State == devices.Stopped || d.State == devices.Failed) && !m.hasGivenUp() {
+		if m.coming() {
+			return false
+		}
 		if err := m.turnOn(ctx, r); err != nil {
 			if uncertain(err) && !m.cutStart() {
 				return true

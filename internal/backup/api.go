@@ -115,6 +115,13 @@ func Register(s *api.Server, svc *Popcan, signIns api.SignIns, window func(conte
 			}
 			return &struct{ Body BackupRestoreState }{Body: r}, nil
 		})
+	api.Register(s, op("backups-arriving-empty", http.MethodPost, "/api/v1/backups-arriving/empty", "Begin with an empty phone instead of the one that came with a move and is not here yet (owner session). Its backup stays, and the phone stays off until it is turned on", "backups.write"),
+		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+			if err := owner(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.BeginEmpty(ctx))
+		})
 	api.Register(s, op("backups-pin", http.MethodPut, "/api/v1/backups/{id}/pin", "Pin or unpin a backup of the phone; pinned ones never go", "backups.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`

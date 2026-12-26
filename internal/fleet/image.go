@@ -107,6 +107,9 @@ func (m *Manager) InstallImage(ctx context.Context, image string, health time.Du
 			m.updated(context.WithoutCancel(ctx))
 		}
 	}()
+	if m.coming() {
+		return ImageUpdate{}, ErrComing
+	}
 	release, err := m.claim(WorkUpdate)
 	if err != nil {
 		return ImageUpdate{}, err

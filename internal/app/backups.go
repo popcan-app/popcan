@@ -151,9 +151,9 @@ func backupWords(n backup.Notice) (title, body string) {
 	case n.Phone && n.Half:
 		return "The phone stays off", "A backup of the phone was not put back whole, so the phone does not start. Restore a backup again on the phone's page."
 	case n.Phone && n.Why == backup.TroubleNoSpace:
-		return "Your phone is not here yet", "There is not enough free space to bring the phone from your old server back. Free some in Settings. Popcan tries again by itself. Do not turn the phone on until then: it would begin empty."
+		return "Your phone is not here yet", "There is not enough free space to bring the phone from your old server back. Free some in Settings. Popcan tries again by itself, and the phone stays off until then. To begin with an empty phone instead, open the copies of the phone."
 	case n.Phone:
-		return "Your phone is not here yet", "The phone from your old server could not be brought back (" + string(n.Why) + "). Popcan tries again by itself. Do not turn the phone on until then: it would begin empty."
+		return "Your phone is not here yet", "The phone from your old server could not be brought back (" + string(n.Why) + "). Popcan tries again by itself, and the phone stays off until then. To begin with an empty phone instead, open the copies of the phone."
 	case n.Mended:
 		return "A backup key was put back", "Somebody or something removed or damaged a key of the backups " + where + ". Popcan put it back. If it was not you, open Backups and start over."
 	case n.Whole:

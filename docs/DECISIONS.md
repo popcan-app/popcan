@@ -4704,3 +4704,11 @@ These details were decided by the agent and may be revisited.
 - **The phone's own app is planned direct.** The phone never puts `app.popcan.device` on a route, in no profile, so the plan says the same and `net.state` agrees with it. Rejected: leaving it out of the comparison alone, because a choice stored for it would still count on the phone as an app on a route.
 - **The network notices a removed profile.** When the profiles among the phone's uids change, and after each reconnect, Popcan looks at the profiles as the Apps page does, so what was chosen for the copies goes without anybody opening that page. Pinned hosts of the copies go too. A rule for a profile that was never there stays.
 - **The key of the backups has 35 letters**: 145 random bits and the six letters of the checksum of Bech32m. Up to four wrong letters, so also two swapped ones, are always noticed, anything else but for one case in a thousand million. A key with the shorter checksum is no key any more. Rejected: more bits of a hash, because a hash promises nothing for a single slip.
+
+## 408. The phone of another server is waited for, and a restore stops the phone once (2026-12-26, amends 387, 388, 401)
+
+- **A phone that is still to come keeps the one here off.** Turning it on answers the reason instead of beginning an empty one. The wait ends when a restore of the phone ends well, or with the owner's own word, "Begin with an empty phone". The backup stays in the list either way. Rejected: only a warning, since one press lost sight of the real phone.
+- **No failure ends the wait by itself**, also when the backup is gone: its place may come back. The owner is told once.
+- **A restore brings everything while the phone goes on**, then stops it once for the backup of now and for what comes back. Before, the phone ran in between, and what it got then was in no backup. A phone on another server still stops twice: its backup travels first, and it does not stay off for the time of the line.
+- **A half phone on another server is said to lack room by the disk there**, and a backup names the processor of the server the phone is on.
+- **A given up area with broken files is mended and emptied.** One that cannot be mended stays in its place, and Popcan forgets it and says so.

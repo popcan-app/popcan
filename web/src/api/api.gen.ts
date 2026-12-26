@@ -1170,7 +1170,7 @@ export type BackupStartOver = {
 }
 
 export type BackupStatus = {
-  /** The phone came with a move and is brought back as soon as its Android is here */
+  /** The phone came with a move and is brought back as soon as its Android and enough room are here. Until then the phone does not start, unless backups-arriving-empty says so */
   arriving?: boolean
   devicesReady: boolean
   /** Free bytes on the disk of the backups */
@@ -8570,6 +8570,11 @@ export function auditExport(options?: RequestOptions): Promise<void> {
 /** Changes made by the owner, tokens, agents and tasks, newest first */
 export function auditList(params: { before?: number; limit?: number } = {}, options?: RequestOptions): Promise<AuditPage> {
   return request<AuditPage>("GET", `/api/v1/audit`, { "before": params.before, "limit": params.limit }, undefined, options)
+}
+
+/** Begin with an empty phone instead of the one that came with a move and is not here yet (owner session). Its backup stays, and the phone stays off until it is turned on */
+export function backupsArrivingEmpty(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/backups-arriving/empty`, undefined, undefined, options)
 }
 
 /** Start a backup of the phone in the background; its row in the list says how it goes. The phone stops for it, so only the owner's session may ask */

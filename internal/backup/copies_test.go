@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +26,12 @@ type handset struct {
 	made    int
 	off     bool
 	stops   int
-	peers   map[string]*uint32
+	// halts counts every time the phone went off, stops those it was read.
+	halts int
+	// open is what the phone does while a backup is brought.
+	open  func()
+	arch  string
+	peers map[string]*uint32
 	// fail is what goes wrong when a copy is put back, late what comes after a backup.
 	fail, late error
 	unmade     error
@@ -50,22 +56,35 @@ func (h *handset) Size(context.Context) (int64, error) { return h.size, nil }
 func (h *handset) Make(context.Context) error { return h.unmade }
 
 func (h *handset) Read(_ context.Context, f func(PhoneData) error) error {
+	h.halts++
+	return errors.Join(h.give(f), h.late)
+}
+
+func (h *handset) give(f func(PhoneData) error) error {
 	h.stops++
 	h.off = true
-	err := f(PhoneData{Volume: "data", Peer: new(uint32(10042)), Image: "sha256:one"})
-	h.off = false
-	return errors.Join(err, h.late)
+	defer func() { h.off = false }()
+	return f(PhoneData{Volume: "data", Peer: new(uint32(10042)), Image: "sha256:one", Arch: h.arch})
 }
 
 func (h *handset) Empty(_ context.Context, _ string, peer *uint32) (string, string, error) {
 	h.made++
 	ref := fmt.Sprintf("s-%d", h.made)
+	if h.open != nil {
+		h.open()
+	}
 	h.volumes = append(h.volumes, PhoneVolume{Ref: ref, Created: h.r.c.now()})
 	h.peers[ref] = peer
 	return ref, ref, os.MkdirAll(h.at(ref), 0o700)
 }
 
-func (h *handset) Restore(_ context.Context, ref string) error {
+func (h *handset) Restore(_ context.Context, ref string, first func(PhoneData) error) error {
+	h.halts++
+	if first != nil {
+		if err := h.give(first); err != nil {
+			return err
+		}
+	}
 	if h.fail != nil {
 		return h.fail
 	}
@@ -168,9 +187,12 @@ func TestThePhoneIsReadOnceAndCopiedFromHere(t *testing.T) {
 type farHandset struct {
 	*handset
 	full error
+	free int64
 }
 
 func (h farHandset) RoomThere(context.Context, int64) (bool, error) { return true, nil }
+
+func (h farHandset) FreeThere(context.Context) (int64, bool, error) { return h.free, true, nil }
 
 func (h farHandset) Read(ctx context.Context, f func(PhoneData) error) error {
 	if h.full != nil {
@@ -183,7 +205,7 @@ func TestAFullDiskOfAnotherServerIsNoTroubleOfThisOne(t *testing.T) {
 	t.Parallel()
 	r, h := phoned(t)
 	r.phoneMade(r.beforeUpdate)
-	r.SetPhone(farHandset{h, fleet.ErrNoSpace})
+	r.SetPhone(farHandset{handset: h, full: fleet.ErrNoSpace})
 	if _, err := r.beforeUpdate(t.Context()); TroubleOf(err) != TroubleNoSpace {
 		t.Fatal(err)
 	}
@@ -345,10 +367,11 @@ func TestAServerThatEndsWhileThePhoneIsPutBack(t *testing.T) {
 		// ordered says that the next server gives the restore to the phone, else the phone was not touched and nothing stays.
 		ordered bool
 	}{
-		"phone copied first": {},
 		"volume made":        {},
 		"volume filled":      {},
-		"volume whole":       {ordered: true},
+		"volume whole":       {},
+		"phone copied first": {},
+		"restore ordered":    {ordered: true},
 	} {
 		t.Run(at, func(t *testing.T) {
 			t.Parallel()
@@ -393,7 +416,7 @@ func TestAServerThatEndsWhileThePhoneIsPutBack(t *testing.T) {
 			if err := r.svc.turn(ctx); !errors.Is(err, ErrBusy) {
 				t.Fatal("other work begins while the phone is put back:", err)
 			}
-			if err := h.Restore(ctx, h.ordered[0]); err != nil {
+			if err := h.Restore(ctx, h.ordered[0], nil); err != nil {
 				t.Fatal(err)
 			}
 			r.RestoreEnded(ctx, h.ordered[0], nil)
@@ -619,5 +642,82 @@ func TestAHalfPhoneOnAFullDiskIsToldOnceWithTheReason(t *testing.T) {
 	r.svc.Wait()
 	if told := r.told.take(); len(told) != 1 || !told[0].Half || told[0].Why != TroubleNoSpace {
 		t.Fatalf("%+v", told)
+	}
+}
+
+func TestARestoreStopsThePhoneOnce(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	disk := r.disk("usb")
+	if _, err := r.SetPhonePlan(t.Context(), BackupPlanChange{Preset: presetFull, Places: []string{places.Here, disk}}); err != nil {
+		t.Fatal(err)
+	}
+	it := r.phoneMade(r.beforeUpdate)
+	r.pumped()
+	r.c.t = r.c.t.Add(time.Hour)
+	halts, off := h.halts, false
+	h.open = func() {
+		off = off || h.off || h.halts != halts
+		h.write("until the last moment")
+	}
+	if _, err := r.RestorePhone(t.Context(), it.ID, disk); err != nil {
+		t.Fatal(err)
+	}
+	r.svc.Wait()
+	res := r.PhoneStatus(t.Context()).LastRestore
+	if off || h.halts != halts+1 || res.Error != "" || res.Copy == "" || h.says() != "before" {
+		t.Fatalf("stopped %d times, off meanwhile: %v, %+v", h.halts-halts, off, res)
+	}
+	h.open = nil
+	if back := r.phoneBack(res.Copy); back.Error != "" || h.says() != "until the last moment" {
+		t.Fatalf("what the phone got meanwhile is lost: %+v %q", back, h.says())
+	}
+}
+
+func TestAHalfPhoneOnAnotherServerIsJudgedByTheDiskThere(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		here, there int64
+		want        BackupTrouble
+	}{
+		"full there": {1 << 40, spare - 1, TroubleNoSpace},
+		"full here":  {spare - 1, 1 << 40, TroubleInterrupted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, h := phoned(t)
+			r.SetPhone(farHandset{handset: h, free: c.there})
+			r.svc.free = func() (int64, error) { return c.here, nil }
+			r.RestoreEnded(t.Context(), "upd", errors.Join(fleet.ErrHalf, fleet.ErrGivenUp))
+			r.svc.Wait()
+			if st := r.PhoneStatus(t.Context()); st.LastRestore == nil || st.LastRestore.Error != c.want {
+				t.Fatalf("%+v", st.LastRestore)
+			}
+		})
+	}
+}
+
+func TestABackupNamesTheProcessorOfThePhonesServer(t *testing.T) {
+	t.Parallel()
+	for arch, want := range map[string]string{"riscv64": tagArch + "riscv64", "": ""} {
+		r, h := phoned(t)
+		h.arch = arch
+		r.phoneMade(r.beforeUpdate)
+		row, ok, err := r.areaOf(t.Context(), ThingPhone, places.Here)
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		a, err := r.door(t.Context(), &row, r.keyNow().Key, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		snaps, err := r.fake.List(t.Context(), a)
+		if err != nil || len(snaps) != 1 {
+			t.Fatal(snaps, err)
+		}
+		i := slices.IndexFunc(snaps[0].Tags, func(s string) bool { return strings.HasPrefix(s, tagArch) })
+		if want == "" && i >= 0 || want != "" && (i < 0 || snaps[0].Tags[i] != want) {
+			t.Fatal(snaps[0].Tags)
+		}
 	}
 }

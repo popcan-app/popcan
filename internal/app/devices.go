@@ -62,7 +62,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.machines.phone = placed
 	m := fleet.New(fleet.Options{
 		Provider: placed, Queries: a.Store.Q, Now: now, Log: a.Log, Free: placed.Free, Line: a.machines.service.PhoneLine, GaveUp: a.phoneGaveUp, Updated: a.phoneUpdated,
-		Restored: a.phoneRestored, Orders: filepath.Join(a.Config.DataDir, "phone.update"),
+		Restored: a.phoneRestored, Coming: a.phoneComing, Orders: filepath.Join(a.Config.DataDir, "phone.update"),
 		Flush: func(context.Context) error { return a.Store.Flush() },
 	})
 	a.closers = append(a.closers, m.Close)

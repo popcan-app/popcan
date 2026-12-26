@@ -21,6 +21,8 @@ type Place struct {
 	Machine string
 	Phone   devices.Provider
 	Free    func(ctx context.Context) (int64, error)
+	// Arch is its processor in the words of Go, empty while it is not known.
+	Arch string
 	// Volumes of another machine are names only copies.Engine can use.
 	Volumes devices.VolumeKeeper
 }
@@ -69,6 +71,17 @@ func (p *Placed) Free() (int64, error) {
 		return 0, devices.ErrUnavailable
 	}
 	return at.Free(ctx)
+}
+
+// Arch is the processor of the phone's machine in the words of Go, empty while it is not known.
+func (p *Placed) Arch() string {
+	ctx, cancel := context.WithTimeout(context.Background(), freeWait)
+	defer cancel()
+	at, err := p.where(ctx)
+	if err != nil {
+		return ""
+	}
+	return at.Arch
 }
 
 func (p *Placed) Create(ctx context.Context, spec devices.Spec) (devices.Device, error) {

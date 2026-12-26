@@ -389,7 +389,8 @@ type snapshotFleet interface {
 	Make(ctx context.Context) error
 	EmptySnapshot(ctx context.Context, name string, peer *uint32) (devices.Snapshot, string, error)
 	RoomThere(ctx context.Context, more int64) (elsewhere bool, err error)
-	RestoreSnapshot(ctx context.Context, snap string) error
+	FreeThere(ctx context.Context) (free int64, elsewhere bool, err error)
+	Replace(ctx context.Context, snap string, first func(fleet.PhoneData) error) error
 	OrderRestore(ctx context.Context, snap string) error
 	DeleteSnapshot(ctx context.Context, snap string) error
 	Snapshots(ctx context.Context) ([]devices.Snapshot, error)
@@ -449,6 +450,8 @@ func (s phoneCopies) RoomThere(ctx context.Context, more int64) (bool, error) {
 	return s.m.RoomThere(ctx, more)
 }
 
+func (s phoneCopies) FreeThere(ctx context.Context) (int64, bool, error) { return s.m.FreeThere(ctx) }
+
 func (s phoneCopies) Make(ctx context.Context) error { return s.m.Make(ctx) }
 
 func (s phoneCopies) Empty(ctx context.Context, name string, peer *uint32) (ref, volume string, err error) {
@@ -456,8 +459,12 @@ func (s phoneCopies) Empty(ctx context.Context, name string, peer *uint32) (ref,
 	return x.ID, volume, err
 }
 
-func (s phoneCopies) Restore(ctx context.Context, ref string) error {
-	if err := s.m.RestoreSnapshot(ctx, ref); err != nil {
+func (s phoneCopies) Restore(ctx context.Context, ref string, first func(backup.PhoneData) error) error {
+	var hand func(fleet.PhoneData) error
+	if first != nil {
+		hand = func(d fleet.PhoneData) error { return first(backup.PhoneData(d)) }
+	}
+	if err := s.m.Replace(ctx, ref, hand); err != nil {
 		return err
 	}
 	return s.back(ctx)
@@ -485,6 +492,8 @@ func (a *App) phoneRestored(ctx context.Context, snap string, err error) {
 		a.Surfaces.Own.RestoreEnded(ctx, snap, err)
 	}
 }
+
+func (a *App) phoneComing() bool { return a.Surfaces.Own != nil && a.Surfaces.Own.Coming() }
 
 func (a *App) phoneUpdated(ctx context.Context) { a.phoneImageThere(ctx) }
 

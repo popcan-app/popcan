@@ -116,33 +116,59 @@ func (p *Popcan) arriving() string {
 	return l.ID
 }
 
-// arrived ends that with the first restore of the phone that ends, whatever it brought. One the server cut off is no end.
+// arrived ends that. The phone may start from then on.
 func (p *Popcan) arrived() {
-	if err := os.RemoveAll(p.at(dirBackups, noteArriving)); err != nil {
+	if err := p.unorder(); err != nil {
 		p.o.Log.Warn("the phone of the other server may be brought back twice", "err", err)
 	}
 }
 
-// late keeps the order for a phone there was no room or no engine for, and tells the owner once. Another backup that
-// could not be put back changes nothing. It answers false for any other end. The caller holds p.mu.
-func (p *Popcan) late(l lastRestore) (tell, late bool) {
+func (p *Popcan) unorder() error {
+	return errors.Join(os.RemoveAll(p.at(dirBackups, noteArriving)), p.s.sync(p.at(dirBackups)))
+}
+
+// Coming says that the phone of the other server is still to be put in the place of the one here.
+func (p *Popcan) Coming() bool { return p.arriving() != "" }
+
+// BeginEmpty is the owner's word that this phone does not wait for the one of the other server, whose backup stays.
+func (p *Popcan) BeginEmpty(ctx context.Context) error {
+	if err := p.s.turn(ctx); err != nil {
+		return err
+	}
+	defer p.end()
+	if p.arriving() == "" {
+		return ErrNotFound
+	}
+	return p.unorder()
+}
+
+// came looks how the last restore ended. The phone that is waited for is here, or one that is half stands in its place
+// and does not start; after anything else it is waited for.
+func (p *Popcan) came(ctx context.Context) {
+	p.mu.Lock()
+	open, l := p.ph.order != nil, p.ph.last
+	p.mu.Unlock()
+	switch id := p.arriving(); {
+	case id == "" || open || l == nil:
+	case l.Half || l.Error == "":
+		p.arrived()
+	case l.ID == id:
+		p.rested(restArriving, errors.New(string(l.Error)))
+		p.tellArriving(ctx, l.Error)
+	}
+}
+
+// tellArriving tells the owner once that the phone did not come.
+func (p *Popcan) tellArriving(ctx context.Context, why BackupTrouble) {
 	var x leftPhone
-	if l.Half || l.Error == "" || !readNote(p.at(dirBackups, noteArriving), &x) {
-		return false, false
+	if !readNote(p.at(dirBackups, noteArriving), &x) || x.Told {
+		return
 	}
-	if x.ID != l.ID {
-		return false, true
+	x.Told = true
+	if err := writeNote(p.at(dirBackups, noteArriving), x, p.s.sync, p.s.rename); err != nil {
+		p.o.Log.Warn("the owner may hear twice that the phone is not here", "err", err)
 	}
-	if l.Error != TroubleNoSpace && l.Error != TroubleEngine {
-		return false, false
-	}
-	if tell = !x.Told; tell {
-		x.Told = true
-		if err := writeNote(p.at(dirBackups, noteArriving), x, p.s.sync, p.s.rename); err != nil {
-			p.o.Log.Warn("the owner may hear twice that the phone is not here", "err", err)
-		}
-	}
-	return tell, true
+	p.tell(ctx, Notice{Phone: true, Why: why})
 }
 
 // bringArriving restores the phone that came with a move, once its Android is here.
@@ -155,7 +181,7 @@ func (p *Popcan) bringArriving(ctx context.Context) {
 	}
 	if _, err := p.GetPhone(ctx, l.ID); err != nil {
 		if p.lookedForPhones(ctx) {
-			p.arrived()
+			p.tellArriving(ctx, TroubleGone)
 		}
 		return
 	}
@@ -168,7 +194,7 @@ func (p *Popcan) bringArriving(ctx context.Context) {
 	}
 	err := x.Make(ctx)
 	if err == nil {
-		_, err = p.RestorePhone(ctx, l.ID, "")
+		_, err = p.restorePhone(ctx, l.ID, "", true)
 	}
 	// Its Android still comes, or somebody works on the phone: the next look is soon enough.
 	if err == nil || errors.Is(err, ErrBusy) || errors.Is(err, devices.ErrState) || ctx.Err() != nil {

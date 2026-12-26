@@ -69,8 +69,17 @@ func (f *snapFleet) EmptySnapshot(_ context.Context, name string, _ *uint32) (de
 
 func (f *snapFleet) RoomThere(context.Context, int64) (bool, error) { return false, nil }
 
-func (f *snapFleet) RestoreSnapshot(context.Context, string) error {
-	return f.paused(func() error { return f.call("restore") })
+func (f *snapFleet) FreeThere(context.Context) (int64, bool, error) { return 0, false, nil }
+
+func (f *snapFleet) Replace(_ context.Context, _ string, first func(fleet.PhoneData) error) error {
+	return f.paused(func() error {
+		if first != nil {
+			if err := first(fleet.PhoneData{Volume: "data"}); err != nil {
+				return err
+			}
+		}
+		return f.call("restore")
+	})
 }
 
 func (f *snapFleet) OrderRestore(context.Context, string) error { return f.call("order") }
@@ -110,7 +119,11 @@ func TestThePhoneIsReadWhileItIsOff(t *testing.T) {
 		}
 	}
 	f.fail, f.calls, f.dev.Desired = "", nil, "running"
-	if err := s.Restore(ctx, "s-phone"); err != nil || strings.Join(f.calls, ",") != "stop,restore,start" {
+	if err := s.Restore(ctx, "s-phone", nil); err != nil || strings.Join(f.calls, ",") != "stop,restore,start" {
+		t.Fatal(err, f.calls)
+	}
+	f.calls = nil
+	if err := s.Restore(ctx, "s-phone", read); err != nil || strings.Join(f.calls, ",") != "stop,read,restore,start" {
 		t.Fatal(err, f.calls)
 	}
 	f.list = []devices.Snapshot{{ID: "s-1", Name: "Before image update"}, {ID: "s-2", Name: "backup-bk_1"}}

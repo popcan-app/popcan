@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -25,6 +26,9 @@ const (
 
 // ErrGivenUp says that work a server left behind did not end in several tries.
 var ErrGivenUp = errors.New("fleet: the work was given up after several tries")
+
+// ErrComing is an ErrState: this phone would begin empty, and the one of another server is to take its place.
+var ErrComing = fmt.Errorf("%w: the phone of the other server is not here yet", devices.ErrState)
 
 // ErrHalf says that a copy was put back in part. The phone stays off and Popcan tries again, a few times by itself.
 var ErrHalf = errors.New("fleet: the phone's data is not whole")

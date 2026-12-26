@@ -1,6 +1,7 @@
 import { AlertDialog, AlertDialogContent, LoadError, MoreMenu, Progress, Skeleton } from "@popcan/ui"
 import { useState } from "react"
 import {
+  backupsArrivingEmpty,
   backupsCreate,
   backupsDelete,
   backupsList,
@@ -9,6 +10,7 @@ import {
   backupsPlacesList,
   backupsRestore,
   backupsStatus,
+  deviceStart,
   type AppRow,
   type BackupItem,
   type BackupStatus,
@@ -39,7 +41,10 @@ const SKIPPED = { busy: "busy", "phone-off": "phoneOff", unsupported: "unsupport
 
 export const toBackups = { label: t("shell.section.backups"), href: "/backups" }
 
-type Asked = { kind: "save" } | { kind: "restore" | "delete"; of: Pick<BackupItem, "id" | "created"> }
+type Asked =
+  | { kind: "save" }
+  | { kind: "beginEmpty" }
+  | { kind: "restore" | "delete"; of: Pick<BackupItem, "id" | "created"> }
 
 function whyText(b: BackupItem, apps: readonly AppRow[]): string {
   const why = whyOf(b)
@@ -244,6 +249,7 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
   const confirm = () => {
     if (!asked) return
     if (asked.kind === "save") run(() => backupsCreate())
+    else if (asked.kind === "beginEmpty") run(() => backupsArrivingEmpty().then(() => deviceStart()))
     else if (asked.kind === "restore") run(() => backupsRestore({ id: asked.of.id }, {}))
     else run(() => backupsDelete({ id: asked.of.id }))
   }
@@ -271,7 +277,15 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
           <Skeleton className="h-40 w-full rounded-xl" />
         )}
         {st?.phoneAnew ? <Note>{t("apps.phone.copies.anew")}</Note> : null}
-        {st?.arriving ? <Note>{t("apps.phone.copies.arriving")}</Note> : null}
+        {st?.arriving ? (
+          <Rows>
+            <Row label={t("apps.phone.copies.arriving")}>
+              <Act disabled={working} onClick={() => setAsked({ kind: "beginEmpty" })}>
+                {t("apps.phone.copies.beginEmpty")}
+              </Act>
+            </Row>
+          </Rows>
+        ) : null}
         {st?.devicesReady && plan.data ? (
           <Rows>
             <Open
@@ -382,14 +396,18 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
             description={
               asked.kind === "save"
                 ? t("apps.phone.copies.saveText")
-                : t(`apps.phone.copies.${asked.kind}Text`, { time: momentOf(asked.of.created, now) })
+                : asked.kind === "beginEmpty"
+                  ? t("apps.phone.copies.beginEmptyText")
+                  : t(`apps.phone.copies.${asked.kind}Text`, { time: momentOf(asked.of.created, now) })
             }
             confirmLabel={t(
               asked.kind === "save"
                 ? "apps.phone.copies.saveDo"
-                : asked.kind === "restore"
-                  ? "apps.phone.copies.restore"
-                  : "common.action.delete",
+                : asked.kind === "beginEmpty"
+                  ? "apps.phone.copies.beginEmpty"
+                  : asked.kind === "restore"
+                    ? "apps.phone.copies.restore"
+                    : "common.action.delete",
             )}
             onConfirm={confirm}
           />

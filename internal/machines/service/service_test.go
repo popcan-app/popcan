@@ -667,6 +667,9 @@ func TestALostMachineTakesThePhoneAlong(t *testing.T) {
 	if _, err := p.PlacePhone(ctx, m.id); err != nil {
 		t.Fatal(err)
 	}
+	if arch := p.placed.Arch(); arch != fits.Arch {
+		t.Errorf("the phone runs on %q", arch)
+	}
 	if err := p.st.Q.SetDeviceData(ctx, db.SetDeviceDataParams{DataID: "data1", ID: fleet.PhoneID}); err != nil {
 		t.Fatal(err)
 	}

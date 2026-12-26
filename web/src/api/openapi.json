@@ -4375,7 +4375,7 @@
         "additionalProperties": false,
         "properties": {
           "arriving": {
-            "description": "The phone came with a move and is brought back as soon as its Android is here",
+            "description": "The phone came with a move and is brought back as soon as its Android and enough room are here. Until then the phone does not start, unless backups-arriving-empty says so",
             "type": "boolean"
           },
           "devicesReady": {
@@ -35058,6 +35058,40 @@
           }
         ],
         "summary": "Start a backup of the phone in the background; its row in the list says how it goes. The phone stops for it, so only the owner's session may ask",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-arriving/empty": {
+      "post": {
+        "operationId": "backups-arriving-empty",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Begin with an empty phone instead of the one that came with a move and is not here yet (owner session). Its backup stays, and the phone stays off until it is turned on",
         "tags": [
           "Backups"
         ]

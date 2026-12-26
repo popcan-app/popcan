@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -109,7 +110,7 @@ func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
 	facts := helperFacts(a.Config, devices.Fill(phone).EgressAddr)
 	o := service.Options{
 		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Dir: filepath.Join(a.Config.DataDir, "machine"), Phone: fleet.PhoneID,
-		Here: remote.Place{Phone: phone, Free: func(context.Context) (int64, error) { return a.diskFree() }}, Facts: facts,
+		Here: remote.Place{Phone: phone, Free: func(context.Context) (int64, error) { return a.diskFree() }, Arch: runtime.GOARCH}, Facts: facts,
 		Settings: func(ctx context.Context, device string) wire.PhoneSettings {
 			return wire.PhoneSettings{Image: a.Settings.Get(ctx, "devices.image"), CA: string(a.deviceCA(ctx, device))}
 		},

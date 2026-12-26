@@ -127,15 +127,18 @@ func (s *Service) readPlace(ctx context.Context) error {
 // Place is where the phone is, for remote.NewPlaced. A phone elsewhere is never taken for one here, whatever the switch says.
 func (s *Service) Place(context.Context) (remote.Place, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.placed.Machine == "" {
+	at, f := s.placed.Machine, s.far[s.placed.Machine]
+	s.mu.Unlock()
+	if at == "" {
 		return s.o.Here, nil
 	}
-	f := s.far[s.placed.Machine]
 	if f == nil {
 		return remote.Place{}, wire.ErrAway
 	}
-	return remote.Place{Machine: f.id, Phone: f.maker, Free: f.phone.Free, Volumes: f.phone}, nil
+	f.mu.Lock()
+	arch := f.said.Facts.Arch
+	f.mu.Unlock()
+	return remote.Place{Machine: f.id, Phone: f.maker, Free: f.phone.Free, Arch: arch, Volumes: f.phone}, nil
 }
 
 func (s *Service) farOf(row db.Machine) (*far, error) {

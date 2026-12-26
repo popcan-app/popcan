@@ -259,3 +259,17 @@ test("copies that are damaged for good say that a new one is on its way", async 
   open(<CopiesPage {...props} />)
   await shows(t("apps.phone.copies.anew"))
 })
+
+test("the owner may begin with an empty phone while the one of the other server is awaited", async () => {
+  st = { ...st, arriving: true }
+  open(<CopiesPage {...props} />)
+  await shows(t("apps.phone.copies.arriving"))
+  await click(await button(t("apps.phone.copies.beginEmpty")))
+  await shows(t("apps.phone.copies.beginEmptyText"))
+  expect(asked).toEqual([])
+  answers["POST backups-arriving/empty"] = () => new Response(null, { status: 204 })
+  answers["POST device/start"] = () => json(device)
+  await click(await button(t("apps.phone.copies.beginEmpty"), await dialog()))
+  await until(() => asked.some((x) => x.path === "device/start"), "the start")
+  expect(asked.map((x) => x.path)).toEqual(["backups-arriving/empty", "device/start"])
+})

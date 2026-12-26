@@ -67,7 +67,7 @@ func (r *rig) settles(h *handset) {
 		if len(h.ordered) > 0 {
 			ref := h.ordered[0]
 			h.ordered = nil
-			r.RestoreEnded(r.t.Context(), ref, h.Restore(r.t.Context(), ref))
+			r.RestoreEnded(r.t.Context(), ref, h.Restore(r.t.Context(), ref, nil))
 		}
 		r.c.t = r.c.t.Add(time.Hour)
 		r.tick(r.t.Context())
@@ -186,7 +186,7 @@ func TestAMoveWithThePhoneStoppedAnywhereBringsItOnce(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"phone here", "phone ordered", "phone adopted", "volume made", "volume whole"} {
+	for _, name := range []string{"phone here", "phone ordered", "phone adopted", "volume made", "volume whole", "restore ordered"} {
 		if !seen[name] {
 			t.Error("never stopped at", name)
 		}
@@ -255,5 +255,93 @@ func TestThePhoneComesAsSoonAsItsAndroidIsHere(t *testing.T) {
 	n.svc.Wait()
 	if h.says() != "before" {
 		t.Fatal("it rests after a download that took a while")
+	}
+}
+
+func waitingFor(t *testing.T) (*rig, *handset) {
+	t.Helper()
+	r, _, _, _, _ := leaving(t)
+	n, h := reaching(t, r)
+	if _, err := n.TakeArrival(t.Context(), n.Arrival(t.Context()).Found[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	n.wants("ready")
+	n.landed(h)
+	return n, h
+}
+
+func TestTheOwnerMayBeginWithAnEmptyPhone(t *testing.T) {
+	t.Parallel()
+	n, h := waitingFor(t)
+	h.unmade = devices.ErrState
+	n.settles(h)
+	if !n.Coming() {
+		t.Fatal("the phone may start empty")
+	}
+	if err := n.svc.turn(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.BeginEmpty(t.Context()); !errors.Is(err, ErrBusy) || !n.Coming() {
+		t.Fatal("it is given up while work goes on:", err)
+	}
+	n.end()
+	if err := n.BeginEmpty(t.Context()); err != nil || n.Coming() {
+		t.Fatal(err)
+	}
+	h.unmade = nil
+	n.landed(h)
+	n.settles(h)
+	if h.says() != "blank" || n.Coming() || len(n.phones()) != 1 {
+		t.Fatalf("%q %+v", h.says(), n.phones())
+	}
+	if err := n.BeginEmpty(t.Context()); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestAPhoneThatDidNotComeIsStillWaitedFor(t *testing.T) {
+	t.Parallel()
+	n, h := waitingFor(t)
+	h.fail = errors.New("boom")
+	n.told.take()
+	n.settles(h)
+	told := slices.DeleteFunc(n.told.take(), func(x Notice) bool { return !x.Phone })
+	if !n.Coming() || len(told) != 1 || told[0].Why != TroubleFailed {
+		t.Fatalf("%v %+v", n.Coming(), told)
+	}
+	h.fail = nil
+	n.c.t = n.c.t.Add(restMost)
+	n.settles(h)
+	if n.Coming() || h.says() != "before" {
+		t.Fatalf("%q", h.says())
+	}
+}
+
+func TestAPhoneWhoseBackupIsGoneIsNotEmptyByItself(t *testing.T) {
+	t.Parallel()
+	n, h := waitingFor(t)
+	h.unmade = devices.ErrState
+	n.settles(h)
+	n.told.take()
+	for id := range n.phones() {
+		_, err := n.PinPhone(t.Context(), id, false)
+		if err = errors.Join(err, n.DeletePhone(t.Context(), id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.unmade = nil
+	n.settles(h)
+	n.settles(h)
+	told := slices.DeleteFunc(n.told.take(), func(x Notice) bool { return !x.Phone })
+	if !n.Coming() || h.says() != "blank" || len(told) != 1 || told[0].Why != TroubleGone {
+		t.Fatalf("%v %q %+v", n.Coming(), h.says(), told)
+	}
+}
+
+func TestAResetForgetsThePhoneThatIsWaitedFor(t *testing.T) {
+	t.Parallel()
+	n, _ := waitingFor(t)
+	if err := n.svc.Forget(); err != nil || n.Coming() {
+		t.Fatal("the phone never starts again:", err)
 	}
 }

@@ -207,7 +207,12 @@ func (p *movedPhone) Empty(context.Context, string, *uint32) (ref, volume string
 	return "volume", "volume", os.Remove(p.files["volume"])
 }
 
-func (p *movedPhone) Restore(context.Context, string) error {
+func (p *movedPhone) Restore(_ context.Context, _ string, first func(backup.PhoneData) error) error {
+	if first != nil {
+		if err := first(backup.PhoneData{Volume: p.volume}); err != nil {
+			return err
+		}
+	}
 	b, err := os.ReadFile(p.files["volume"])
 	return errors.Join(err, os.WriteFile(p.files[p.volume], b, 0o600))
 }
