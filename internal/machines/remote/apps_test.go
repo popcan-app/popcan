@@ -50,6 +50,7 @@ func TestWhatAHelperSaysOfItsAppsIsChecked(t *testing.T) {
 func TestAnOrderAboutAnAppNamesOnlyThatApp(t *testing.T) {
 	t.Parallel()
 	h, p := newHelper(t)
+	h.set(func() { h.place = 0 })
 	h.refuses(run.ErrState)
 	image := spec.Image{Source: "docker.io/example/web", Digest: "sha256:" + strings.Repeat("0a", 32)}
 	if err := p.Apps().Sweep(t.Context(), []spec.Image{image, {Source: "docker.io/example/other", Tag: "1"}}); !errors.Is(err, run.ErrState) {
