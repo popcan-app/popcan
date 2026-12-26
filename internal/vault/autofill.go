@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -50,8 +51,9 @@ func (r AutofillRecord) For(pkg string, profile int) bool {
 	return bound{apps, r.Unplaced}.usable(pkg, profile)
 }
 
-// AutofillWant is what the form has fields for. When it names neither, everything the login has is given.
+// AutofillWant is what the form has fields for. Nothing else is given.
 type AutofillWant struct {
+	Login    bool
 	Password bool
 	Code     bool
 }
@@ -116,7 +118,7 @@ func Open(a Access, noClients bool, by []StashActor) bool {
 }
 
 // AutofillReveal resolves the value of the picked entry for everyone who uses the phone right now, when the entry is open
-// to all of them and may be used at that place, and notes in its history that it went to the phone. The caller never sees the sealed data; only the value to fill is
+// to all of them and may be used at that place, and notes in its history what of it went to the phone. The caller never sees the sealed data; only the value to fill is
 // returned.
 func (s *Service) AutofillReveal(ctx context.Context, entryID string, want AutofillWant, at Place, by []StashActor) (AutofillSecret, error) {
 	r, err := s.get(ctx, entryID)
@@ -129,26 +131,30 @@ func (s *Service) AutofillReveal(ctx context.Context, entryID string, want Autof
 	if !Open(Access(r.Access), r.NoClients == 1, by) || !boundTo(r).usableAt(at.App) {
 		return AutofillSecret{}, ErrClosed
 	}
-	out := AutofillSecret{Username: cmp.Or(r.Username, r.Email)}
-	password, code := r.HasPassword == 1, r.HasCode == 1
-	if password && (!code || want.Password || !want.Code) {
+	var out AutofillSecret
+	var given []string
+	if name := cmp.Or(r.Username, r.Email); want.Login && name != "" {
+		out.Username, given = name, append(given, PartLogin)
+	}
+	if want.Password && r.HasPassword == 1 {
 		if out.Password, err = s.valueOf(r); err != nil {
 			return AutofillSecret{}, err
 		}
+		given = append(given, PartPassword)
 	}
-	if code && (!password || want.Code || !want.Password) {
+	if want.Code && r.HasCode == 1 {
 		c, err := s.codeOf(r)
 		if err != nil {
 			return AutofillSecret{}, err
 		}
 		out.OTP = c.Code
+		given = append(given, PartCode)
 	}
-	used := PartPassword
-	if out.Password == "" && out.OTP != "" {
-		used = PartCode
+	if len(given) == 0 {
+		return out, nil
 	}
 	for _, a := range by {
-		n, err := s.line(ctx, s.st.Q, r.ID, a, mark{change: "give", summary: givenSummary, used: used, place: at})
+		n, err := s.line(ctx, s.st.Q, r.ID, a, mark{change: "give", summary: givenSummary, used: strings.Join(given, " "), place: at})
 		if err != nil {
 			return AutofillSecret{}, err
 		}

@@ -17,5 +17,5 @@ UPDATE stash_history SET change = sqlc.arg(change), summary = sqlc.arg(summary) 
 
 -- name: StashFilledSince :many
 SELECT h.entry_id, CAST(MAX(h.at) AS INTEGER) AS at FROM stash_history h JOIN stash_entries e ON e.id = h.entry_id
-WHERE e.kind = 'login' AND (h.change = 'give' OR h.summary = sqlc.arg(summary)) AND h.at >= sqlc.arg(since)
+WHERE e.kind = 'login' AND (h.change = 'give' OR h.summary = sqlc.arg(summary)) AND h.used LIKE '%password%' AND h.at >= sqlc.arg(since)
 GROUP BY h.entry_id;

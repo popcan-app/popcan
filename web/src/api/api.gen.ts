@@ -6747,7 +6747,7 @@ export type StashChange = {
   site?: string
   summary: string
   /** What of it was used, for a read */
-  used?: "login" | "password" | "code" | "passkey" | "value" | "field" | "persona"
+  used?: ("login" | "password" | "code" | "passkey" | "value" | "field" | "persona")[]
 }
 
 export type StashDeleted = {
@@ -7058,7 +7058,7 @@ export type StashUse = {
   /** The site it went to */
   site?: string
   /** What of it was used */
-  used?: "login" | "password" | "code" | "passkey" | "value" | "field" | "persona"
+  used?: ("login" | "password" | "code" | "passkey" | "value" | "field" | "persona")[]
 }
 
 export type StateOutBody = {

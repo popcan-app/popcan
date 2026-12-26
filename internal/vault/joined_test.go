@@ -250,7 +250,7 @@ func TestRecentlyDeleted(t *testing.T) {
 		"value": func() error { _, err := s.Resolve(ctx, "shop", skill); return err }(),
 		"part":  func() error { _, err := s.Part(ctx, e.ID, PartPassword); return err }(),
 		"fill": func() error {
-			_, err := s.AutofillReveal(ctx, e.ID, AutofillWant{}, Place{}, []StashActor{you})
+			_, err := s.AutofillReveal(ctx, e.ID, AutofillWant{Login: true, Password: true}, Place{}, []StashActor{you})
 			return err
 		}(),
 		"reveal": func() error { _, err := s.Reveal(ctx, e.ID, you); return err }(),

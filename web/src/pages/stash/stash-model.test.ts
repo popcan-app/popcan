@@ -171,12 +171,15 @@ const change = (over: Partial<StashChange>): StashChange => ({
 const name = (app: string) => (app === "com.example.shop" ? "Shop" : app)
 
 test("a line of the history says what was used and where", () => {
-  expect(changeText(change({ used: "password", app: "com.example.shop" }), name)).toBe("Password used in Shop")
-  expect(changeText(change({ used: "code", site: "shop.example" }), name)).toBe("One-time code used on shop.example")
-  const sent = { change: "give", used: "password", app: "com.example.shop" } as const
+  expect(changeText(change({ used: ["password"], app: "com.example.shop" }), name)).toBe("Password used in Shop")
+  expect(changeText(change({ used: ["code"], site: "shop.example" }), name)).toBe("One-time code used on shop.example")
+  const sent: Partial<StashChange> = { change: "give", used: ["password"], app: "com.example.shop" }
   expect(changeText(change({ ...sent, summary: "Sent to the phone by autofill" }), name)).toBe(
     "Password sent to the phone for Shop",
   )
+  expect(
+    changeText(change({ ...sent, used: ["login", "password"], summary: "Sent to the phone by autofill" }), name),
+  ).toBe("Login and password sent to the phone for Shop")
   expect(changeText(change({ ...sent, summary: "Not filled in by autofill" }), name)).toBe(
     "Password sent to the phone for Shop, but not filled in",
   )

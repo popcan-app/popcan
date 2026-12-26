@@ -13,7 +13,8 @@ agent-fill path (D-7) are not here.
 - Answers `autofill.query` by matching the logins in Stash and calling `autofill.offer`
   with each match's id, label and username. The offer carries no secret value.
 - Answers `autofill.get` (the user picked an entry) by resolving the picked entry and calling `autofill.respond` with
-  the username and what the form has fields for: the password, the one-time code or both.
+  what the form has fields for and nothing else: the user name, the password, the one-time code. What a field is for is the
+  phone's `hint`; one without a hint, such as a password field that is not shown yet, asks for nothing.
 - Notes what became of the login on `autofill.done`, the phone's word about the same `requestId`. Until then it is noted as
   sent, and stays so when no word comes; only a login that was filled in counts as used. When the owner picked a login and the
   phone could not fill it, `Options.Unfilled` tells them what to do, at most once an hour for a login and app.

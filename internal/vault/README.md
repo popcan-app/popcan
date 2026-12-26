@@ -72,8 +72,8 @@ binding stores only a package name (`"com.pkg"` or `"com.pkg@<user>"`), so the c
 confirmed fill. `AutofillBindCert` writes the certificate (base64url SHA-256) for a binding that has none, into
 `stash_app_certs` (keyed by entry and binding target) with `INSERT ... ON CONFLICT DO NOTHING`, so a certificate once
 bound is never silently rebound — a repackaged app with a different certificate can never take over an entry.
-`AutofillReveal` resolves what the form has fields for (`AutofillWant`), the password, the code or both, for everyone who uses the
-phone at that moment and notes in the history under each of them that it went to the phone (`give`); `AutofillDone` turns that into a
+`AutofillReveal` resolves what the form has fields for (`AutofillWant`), of user name, password and code, for everyone who uses the
+phone at that moment and notes in the history under each of them what of it went to the phone (`give`, `used` names every part); `AutofillDone` turns that into a
 use once the phone filled it in, or says that it did not; an entry that is not open to all
 of them (`Open`), or not for use in that app and profile any more, is `ErrClosed`. It never returns anything but the value to fill. `AutofillFilled` hands the
 passwords sent lately to the mask after a restart. The matching itself lives in `internal/autofill`.

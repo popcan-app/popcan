@@ -13,7 +13,7 @@ import type {
   StashUse,
 } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
-import { t, type MessageKey } from "../../i18n"
+import { locale as shown, t, type MessageKey } from "../../i18n"
 import { clock, dayOf, shortDate } from "../../lib/format"
 
 export type Kind = StashSummary["kind"]
@@ -57,7 +57,7 @@ export function whoText(a: StashActor): string {
   }
 }
 
-const USED: Record<NonNullable<StashUse["used"]>, MessageKey> = {
+const USED: Record<NonNullable<StashUse["used"]>[number], MessageKey> = {
   login: "stash.used.login",
   password: "stash.used.password",
   code: "stash.used.code",
@@ -81,19 +81,24 @@ const SUMMARIES: Readonly<Record<string, MessageKey>> = {
   Duplicated: "stash.done.duplicated",
 }
 
+function usedText(used: NonNullable<StashUse["used"]>): string {
+  const words = used.map((part, i) => (i ? t(USED[part]).toLocaleLowerCase(shown) : t(USED[part])))
+  return new Intl.ListFormat(shown, { type: "conjunction" }).format(words)
+}
+
 /** What a line of the history says. What was used and where comes from the server's own fields, older lines have only its words. */
 export function changeText(c: StashChange, appName: (app: string) => string): string {
-  if (c.change === "read" && c.used) {
-    const what = t(USED[c.used])
+  if (c.change === "read" && c.used?.length) {
+    const what = usedText(c.used)
     if (c.app) return t("stash.done.usedIn", { what, place: appName(c.app) })
     if (c.site) return t("stash.done.usedOn", { what, place: c.site })
     return t("stash.done.used", { what })
   }
-  if (c.change === "give" && c.used) {
-    const words = { what: t(USED[c.used]), place: appName(c.app ?? "") }
+  if (c.change === "give" && c.used?.length) {
+    const words = { what: usedText(c.used), place: appName(c.app ?? "") }
     return c.summary === NOT_FILLED ? t("stash.done.notFilled", words) : t("stash.done.sent", words)
   }
-  if (c.change === "reveal" && c.used) return t("stash.done.shown")
+  if (c.change === "reveal" && c.used?.length) return t("stash.done.shown")
   const known = Object.hasOwn(SUMMARIES, c.summary) ? SUMMARIES[c.summary] : undefined
   return known ? t(known) : c.summary
 }

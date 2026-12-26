@@ -120,7 +120,7 @@ type StashChange struct {
 	StashActor StashActor `json:"actor"`
 	Change     string     `json:"change" enum:"create,import,value,edit,read,give,reveal" doc:"give is a login that went to the phone and is not known to be filled in"`
 	Summary    string     `json:"summary"`
-	Used       string     `json:"used,omitempty" enum:"login,password,code,passkey,value,field,persona" doc:"What of it was used, for a read"`
+	Used       []string   `json:"used,omitempty" enum:"login,password,code,passkey,value,field,persona" doc:"What of it was used, for a read"`
 	App        string     `json:"app,omitempty" doc:"The app it went to"`
 	Site       string     `json:"site,omitempty" doc:"The site it went to"`
 }
@@ -736,7 +736,7 @@ func (s *Service) Get(ctx context.Context, id string) (StashEntry, error) {
 		return StashEntry{}, err
 	}
 	for _, h := range hist {
-		e.History = append(e.History, StashChange{ID: h.ID, At: h.At, StashActor: StashActor{Kind: h.ActorKind, Name: h.Actor}, Change: h.Change, Summary: h.Summary, Used: h.Used, App: h.App, Site: h.Site})
+		e.History = append(e.History, StashChange{ID: h.ID, At: h.At, StashActor: StashActor{Kind: h.ActorKind, Name: h.Actor}, Change: h.Change, Summary: h.Summary, Used: strings.Fields(h.Used), App: h.App, Site: h.Site})
 	}
 	n, _ := s.st.Q.StashHistoryCount(ctx, id)
 	e.Changes = int(n)

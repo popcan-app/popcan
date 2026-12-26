@@ -28,7 +28,7 @@ type Place struct {
 type StashUse struct {
 	At   int64      `json:"at"`
 	By   StashActor `json:"by"`
-	Used string     `json:"used,omitempty" enum:"login,password,code,passkey,value,field,persona" doc:"What of it was used"`
+	Used []string   `json:"used,omitempty" enum:"login,password,code,passkey,value,field,persona" doc:"What of it was used"`
 	App  string     `json:"app,omitempty" doc:"The app it went to, as com.pkg or com.pkg@<user>"`
 	Site string     `json:"site,omitempty" doc:"The site it went to"`
 }
@@ -98,7 +98,7 @@ func (s *Service) lastUse(ctx context.Context, id string) (*StashUse, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &StashUse{At: h.At, By: StashActor{Kind: h.ActorKind, Name: h.Actor}, Used: h.Used, App: h.App, Site: h.Site}, nil
+	return &StashUse{At: h.At, By: StashActor{Kind: h.ActorKind, Name: h.Actor}, Used: strings.Fields(h.Used), App: h.App, Site: h.Site}, nil
 }
 
 // users are the skills whose slots the entry fills or that may use its code, and the owner's services made of them.

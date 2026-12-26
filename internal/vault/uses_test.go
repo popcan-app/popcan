@@ -28,7 +28,7 @@ func TestTheHistorySaysWhatWasUsedAndWhere(t *testing.T) {
 	if _, err := s.Reveal(ctx, e.ID, you); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.Get(ctx, e.ID); got.LastUse != nil || got.History[0].Used != PartPassword {
+	if got, _ := s.Get(ctx, e.ID); got.LastUse != nil || !slices.Equal(got.History[0].Used, []string{PartPassword}) {
 		t.Fatalf("a look of the owner is a use: %+v %+v", got.LastUse, got.History[0])
 	}
 	rail := Place{App: "com.example.rail"}
@@ -50,8 +50,8 @@ func TestTheHistorySaysWhatWasUsedAndWhere(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := s.Get(ctx, e.ID)
-		if err != nil || got.LastUse == nil || got.LastUse.Used != c.used || got.LastUse.App != c.at.App || got.LastUse.Site != c.at.Site || got.LastUse.By != skill ||
-			got.History[0].Used != c.used || got.History[0].App != c.at.App {
+		if err != nil || got.LastUse == nil || !slices.Equal(got.LastUse.Used, []string{c.used}) || got.LastUse.App != c.at.App || got.LastUse.Site != c.at.Site || got.LastUse.By != skill ||
+			!slices.Equal(got.History[0].Used, []string{c.used}) || got.History[0].App != c.at.App {
 			t.Fatalf("want %s at %+v: %+v %v", c.used, c.at, got.LastUse, err)
 		}
 		if raw, _ := json.Marshal(got); strings.Contains(string(raw), "hush") {

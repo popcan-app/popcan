@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"slices"
 	"testing"
 	"time"
 
@@ -40,12 +41,17 @@ func TestOneLoginHoldsEverything(t *testing.T) {
 			t.Errorf("%s: %q %v", part, v, err)
 		}
 	}
-	for want, c := range map[AutofillWant][2]bool{
-		{}: {true, true}, {Password: true}: {true, false}, {Code: true}: {false, true}, {Password: true, Code: true}: {true, true},
+	for want, given := range map[AutofillWant][]string{
+		{}: nil, {Login: true}: {PartLogin}, {Password: true}: {PartPassword}, {Code: true}: {PartCode},
+		{Login: true, Password: true}: {PartLogin, PartPassword}, {Login: true, Password: true, Code: true}: {PartLogin, PartPassword, PartCode},
 	} {
 		a, err := s.AutofillReveal(ctx, e.ID, want, Place{}, []StashActor{you})
-		if err != nil || (a.Password != "") != c[0] || (a.OTP != "") != c[1] {
-			t.Errorf("%+v: password %v code %v err %v", want, a.Password != "", a.OTP != "", err)
+		if err != nil || (a.Username != "") != want.Login || (a.Password != "") != want.Password || (a.OTP != "") != want.Code {
+			t.Errorf("%+v: login %v password %v code %v err %v", want, a.Username != "", a.Password != "", a.OTP != "", err)
+		}
+		now, err := s.Get(ctx, e.ID)
+		if err != nil || (len(a.Notes) > 0) != (given != nil) || given != nil && !slices.Equal(now.History[0].Used, given) {
+			t.Errorf("%+v: %d notes, history %+v, %v", want, len(a.Notes), now.History[0], err)
 		}
 	}
 	in := StashInput{Name: "Shop", Seed: new("")}
@@ -191,7 +197,7 @@ func TestALoginSavedForAnAgentIsClosedToClients(t *testing.T) {
 	if !Open(b.Access, b.NoClients, agent) || Open(b.Access, b.NoClients, client) {
 		t.Fatalf("%+v", b)
 	}
-	if _, err := svc.AutofillReveal(ctx, b.ID, AutofillWant{}, Place{}, client); !errors.Is(err, ErrClosed) {
+	if _, err := svc.AutofillReveal(ctx, b.ID, AutofillWant{Login: true, Password: true}, Place{}, client); !errors.Is(err, ErrClosed) {
 		t.Fatal(err)
 	}
 	for _, a := range []Access{AccessMe, AccessAll} {
@@ -203,7 +209,7 @@ func TestALoginSavedForAnAgentIsClosedToClients(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := svc.AutofillReveal(ctx, b.ID, AutofillWant{}, Place{}, client); err != nil {
+	if _, err := svc.AutofillReveal(ctx, b.ID, AutofillWant{Login: true, Password: true}, Place{}, client); err != nil {
 		t.Fatal("the owner opened it:", err)
 	}
 	if c := save(SignIn{Name: "Bank", Username: "kim", Password: "pw", Site: "bank.example", ByClient: true}); !Open(c.Access, c.NoClients, client) {

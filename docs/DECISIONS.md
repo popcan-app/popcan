@@ -4715,3 +4715,10 @@ These details were decided by the agent and may be revisited.
 - **A server with a phone Popcan does not know of is not removed.** After a move from an older backup such a phone may still run there, and removing the server would delete it. Popcan asks that server and refuses. The owner deletes the phone there with a new command, or gives the server up. Not here: taking such a phone over.
 - **A new server says when some of the backups in a place are damaged**, since the newest may be among them.
 - **What waits for a phone's server waits until it is applied there**, not only until that server answers.
+
+## 409. Reads end soon, and a form gets what it asks for (2026-12-26, amends 166, 378, 403)
+
+These details were decided by the agent and may be revisited.
+
+- **A form gets only what it has fields for.** A step that asks for the user name gets the user name; the password and the code go out only when the phone names a field for them. A form whose fields say nothing gets nothing, and the owner is told. Rejected: everything a login has when the form is unclear.
+- **The history names each part that went to the phone.** A user name alone doesn't count as a login that was sent to another server, because there is no password to change.

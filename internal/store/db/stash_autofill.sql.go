@@ -122,7 +122,7 @@ func (q *Queries) StashBindAppCert(ctx context.Context, arg StashBindAppCertPara
 
 const stashFilledSince = `-- name: StashFilledSince :many
 SELECT h.entry_id, CAST(MAX(h.at) AS INTEGER) AS at FROM stash_history h JOIN stash_entries e ON e.id = h.entry_id
-WHERE e.kind = 'login' AND (h.change = 'give' OR h.summary = ?1) AND h.at >= ?2
+WHERE e.kind = 'login' AND (h.change = 'give' OR h.summary = ?1) AND h.used LIKE '%password%' AND h.at >= ?2
 GROUP BY h.entry_id
 `
 

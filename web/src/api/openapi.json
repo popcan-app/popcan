@@ -24654,16 +24654,19 @@
           },
           "used": {
             "description": "What of it was used, for a read",
-            "enum": [
-              "login",
-              "password",
-              "code",
-              "passkey",
-              "value",
-              "field",
-              "persona"
-            ],
-            "type": "string"
+            "items": {
+              "enum": [
+                "login",
+                "password",
+                "code",
+                "passkey",
+                "value",
+                "field",
+                "persona"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -25828,16 +25831,19 @@
           },
           "used": {
             "description": "What of it was used",
-            "enum": [
-              "login",
-              "password",
-              "code",
-              "passkey",
-              "value",
-              "field",
-              "persona"
-            ],
-            "type": "string"
+            "items": {
+              "enum": [
+                "login",
+                "password",
+                "code",
+                "passkey",
+                "value",
+                "field",
+                "persona"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [

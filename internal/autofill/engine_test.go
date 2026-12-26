@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +32,7 @@ type fakeStash struct {
 	secrets   map[string]vault.AutofillSecret
 	bound     []bindCall
 	revealErr error
+	want      vault.AutofillWant
 	by        []vault.StashActor
 	ended     chan bool
 }
@@ -47,7 +49,7 @@ func (s *fakeStash) AutofillReveal(_ context.Context, id string, want vault.Auto
 	if s.revealErr != nil {
 		return vault.AutofillSecret{}, s.revealErr
 	}
-	s.by = by
+	s.by, s.want = by, want
 	return s.secrets[id], nil
 }
 
@@ -136,7 +138,7 @@ func startWith(t *testing.T, stash *fakeStash, o autofill.Options) *harness {
 }
 
 func (h *harness) query(req, pkg string, signers []string, webDomain string) {
-	m := map[string]any{"requestId": req, "package": pkg, "signers": signers}
+	m := map[string]any{"requestId": req, "package": pkg, "signers": signers, "fields": []map[string]any{{"hint": "username"}, {"hint": "password"}}}
 	if webDomain != "" {
 		m["webDomain"] = webDomain
 	}
@@ -215,7 +217,7 @@ func TestEngineSiteMatchTrustedChromium(t *testing.T) {
 func TestEngineTOFUBindsCertOnFirstFill(t *testing.T) {
 	st := &fakeStash{
 		recs:    []vault.AutofillRecord{{ID: "e1", Label: "Example", Apps: []vault.AutofillAppBinding{{Target: "com.example", Package: "com.example"}}}},
-		secrets: map[string]vault.AutofillSecret{"e1": {Password: "pw"}},
+		secrets: map[string]vault.AutofillSecret{"e1": {Password: "pw", Notes: []int64{1}}},
 	}
 	h := start(t, st)
 	h.query("r1", "com.example", []string{"C9", "C1"}, "")
@@ -449,6 +451,43 @@ func TestAPhoneOnAnotherMachineGetsALoginOnlyByItsRule(t *testing.T) {
 	h.query("r5", "com.example", []string{"C1"}, "")
 	if o := h.waitOffer(t); len(o.Entries) != 0 {
 		t.Errorf("offered after the stop: %+v", o)
+	}
+}
+
+func TestAFormGetsWhatItAsksFor(t *testing.T) {
+	st := &fakeStash{
+		recs:    []vault.AutofillRecord{appRec("e1", "com.example", "C1", "pw", "ada")},
+		secrets: map[string]vault.AutofillSecret{"e1": {Username: "ada", Notes: []int64{7}}},
+	}
+	at := &farAway{yes: true}
+	h := startWith(t, st, autofill.Options{Machine: at})
+	for i, c := range []struct {
+		fields string
+		want   vault.AutofillWant
+	}{
+		{`[]`, vault.AutofillWant{}},
+		{`[{"hint":"username"}]`, vault.AutofillWant{Login: true}},
+		{`[{"hint":"emailAddress"},{"type":"129"}]`, vault.AutofillWant{Login: true}},
+		{`[{"hint":"username"},{"hint":"new-password"}]`, vault.AutofillWant{Login: true}},
+		{`[{"hint":"current-password"}]`, vault.AutofillWant{Password: true}},
+		{`[{"hint":"username"},{"hint":"password"},{"hint":"one-time-code"}]`, vault.AutofillWant{Login: true, Password: true, Code: true}},
+		{`[{"hint":"smsOTPCode"}]`, vault.AutofillWant{Code: true}},
+	} {
+		req := "r" + strconv.Itoa(i)
+		h.srv.Emit("autofill.query", map[string]any{"requestId": req, "package": "com.example", "signers": []string{"C1"}, "fields": json.RawMessage(c.fields)})
+		h.waitOffer(t)
+		h.srv.Emit("autofill.get", map[string]any{"requestId": req, "entryId": "e1"})
+		h.waitResp(t)
+		st.mu.Lock()
+		if st.want != c.want {
+			t.Errorf("%s: %+v", c.fields, st.want)
+		}
+		st.mu.Unlock()
+	}
+	at.mu.Lock()
+	defer at.mu.Unlock()
+	if len(at.sent) != 0 {
+		t.Errorf("a user name counts as a login that was sent: %v", at.sent)
 	}
 }
 

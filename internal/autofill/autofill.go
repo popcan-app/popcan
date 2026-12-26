@@ -308,13 +308,15 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 		e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Error: errNotAllowed})
 		return
 	}
-	if c.bindTarget != "" && c.bindCert != "" {
+	if len(sec.Notes) > 0 && c.bindTarget != "" && c.bindCert != "" {
 		if err := e.st.AutofillBindCert(ctx, g.EntryID, c.bindTarget, c.bindCert); err != nil {
 			e.log.Debug("autofill bind cert failed")
 		}
 	}
 	e.hide(sec)
-	e.at.Sent(ctx, g.EntryID, c.target)
+	if sec.Password != "" || sec.OTP != "" {
+		e.at.Sent(ctx, g.EntryID, c.target)
+	}
 	e.give(g.RequestID, given{entry: g.EntryID, label: c.rec.Label, target: c.target, notes: sec.Notes, owner: owner})
 	e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Username: sec.Username, Password: sec.Password, OTP: sec.OTP})
 }
@@ -373,13 +375,21 @@ func (e *Engine) untold(key string, now time.Time) bool {
 	return true
 }
 
-// wanted reads from an app's fields whether its form takes a password, a one-time code or both.
+// wanted reads from an app's fields what its form takes. The hint is what the phone took a field for: one it means to leave
+// alone, such as a password field that is not shown, has none.
 func wanted(fields []deviceapi.AutofillField) vault.AutofillWant {
 	var w vault.AutofillWant
 	for _, f := range fields {
-		s := strings.ToLower(f.Hint + " " + f.Type)
-		w.Password = w.Password || strings.Contains(s, "password")
-		w.Code = w.Code || strings.Contains(s, "otp") || strings.Contains(s, "one-time-code")
+		s := strings.ToLower(f.Hint)
+		switch {
+		case strings.Contains(s, "otp") || strings.Contains(s, "one-time-code"):
+			w.Code = true
+		case strings.Contains(s, "new-password") || strings.Contains(s, "newpassword"):
+		case strings.Contains(s, "password"):
+			w.Password = true
+		case strings.Contains(s, "username") || strings.Contains(s, "email"):
+			w.Login = true
+		}
 	}
 	return w
 }
