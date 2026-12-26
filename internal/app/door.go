@@ -67,7 +67,12 @@ func (a *App) openAppsPort(ctx context.Context) {
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", at)
 	if err != nil {
 		a.Log.Warn("the port for server apps did not open", "addr", at, "error", err)
-		return
+	}
+	for err != nil {
+		if !a.serverSide.again(ctx) {
+			return
+		}
+		ln, err = (&net.ListenConfig{}).Listen(ctx, "tcp", at)
 	}
 	a.Log.Info("server apps", "addr", ln.Addr().String())
 	if err := appdoor.Serve(ctx, ln, a.AppsHandler()); err != nil {

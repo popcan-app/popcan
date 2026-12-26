@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
@@ -45,6 +46,7 @@ type appsEraser interface {
 const (
 	eraseEvery = 2 * time.Second
 	eraseTell  = 10 * time.Minute
+	againEvery = 10 * time.Second
 )
 
 func newAppsEngine(a *App) *appsEngine {
@@ -90,7 +92,7 @@ func (e *appsEngine) erase(ctx context.Context) {
 	e.mu.Lock()
 	e.erasing = true
 	e.mu.Unlock()
-	e.wish(true)
+	e.wish(ctx, true)
 	t := time.NewTicker(eraseEvery)
 	defer t.Stop()
 	var told time.Time
@@ -166,7 +168,7 @@ func (e *appsEngine) run(ctx context.Context) {
 			return
 		}
 		if _, err := os.Stat(filepath.Join(wishesDir(e.a.Config), "apps")); err == nil && !e.a.serverAppsOn(context.WithoutCancel(ctx)) {
-			e.wish(false)
+			e.wish(ctx, false)
 		}
 		at, stop := context.WithCancel(ctx)
 		gone := make(chan struct{})
@@ -179,11 +181,15 @@ func (e *appsEngine) run(ctx context.Context) {
 			}
 		}()
 		e.a.whileServerApps(at, func(ctx context.Context) {
-			e.wish(true)
+			told := make(chan struct{})
+			go func() {
+				defer close(told)
+				e.wish(ctx, true)
+			}()
 			e.serve(ctx)
-			<-ctx.Done()
+			<-told
 			if !e.a.serverAppsOn(context.WithoutCancel(ctx)) {
-				e.wish(false)
+				e.wish(at, false)
 			}
 		})
 		stop()
@@ -196,24 +202,45 @@ func (e *appsEngine) addressed(ctx context.Context) {
 	e.wishing.Lock()
 	defer e.wishing.Unlock()
 	if _, err := os.Stat(filepath.Join(wishesDir(e.a.Config), "apps")); err == nil && e.a.serverAppsOn(ctx) {
-		e.tellRoot(true)
+		if err := e.tellRoot(true); err != nil {
+			e.a.Log.Error("the machine was not told about its new address", "err", err)
+		}
 	}
 }
 
-func (e *appsEngine) wish(on bool) {
-	e.wishing.Lock()
-	defer e.wishing.Unlock()
-	e.tellRoot(on)
+// wish tells root whether the engine should run, again and again while that cannot be written.
+func (e *appsEngine) wish(ctx context.Context, on bool) {
+	for told := false; ; told = true {
+		e.wishing.Lock()
+		err := e.tellRoot(on)
+		e.wishing.Unlock()
+		if err != nil && !told {
+			e.a.Log.Error("the machine was not told about the engine for server apps", "err", err)
+		}
+		if err == nil || !e.a.serverSide.again(ctx) || !on && e.a.serverAppsOn(ctx) {
+			return
+		}
+	}
 }
 
-func (e *appsEngine) tellRoot(on bool) {
+// again waits a while and is false when ctx ended.
+func (s *serverSide) again(ctx context.Context) bool {
+	t := time.NewTimer(cmp.Or(s.retry, againEvery))
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+func (e *appsEngine) tellRoot(on bool) error {
 	w := wire.Wants{Apps: on}
 	if at, err := netip.ParseAddr(e.a.Settings.Get(context.Background(), calls.KeyPublic)); err == nil {
 		w.Public = []netip.Addr{at}
 	}
-	if err := helper.Wish(wishesDir(e.a.Config), w); err != nil {
-		e.a.Log.Error("the machine was not told about the engine for server apps", "err", err)
-	}
+	return helper.Wish(wishesDir(e.a.Config), w)
 }
 
 // engine makes the runtime with the first call.
@@ -247,7 +274,12 @@ func (e *appsEngine) serve(ctx context.Context) {
 	rt, err := e.engine(ctx)
 	if err != nil {
 		e.a.Log.Error("the engine for server apps cannot be used", "err", err)
-		return
+	}
+	for err != nil {
+		if !e.a.serverSide.again(ctx) {
+			return
+		}
+		rt, err = e.engine(ctx)
 	}
 	ended := make(chan struct{})
 	go func() {

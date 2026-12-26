@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/calls"
@@ -31,6 +32,8 @@ type serverSide struct {
 	engine *appsEngine
 	// closeStreams ends the open event streams of the apps.
 	closeStreams func()
+	// retry is againEvery in a test that does not wait for it.
+	retry time.Duration
 }
 
 func (a *App) wireServerSide(ctx context.Context) {

@@ -7,10 +7,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -377,5 +379,62 @@ func TestAPlanLeavesTheOwnersAnswersAsTheyAreWritten(t *testing.T) {
 	}
 	if again, err := files.Put(t.Context(), "notes", f, serverapps.By{Owner: true}); err != nil || again != tree {
 		t.Fatal("the same answers made another version", again, err)
+	}
+}
+
+func TestWhatServerAppsNeedIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	taken, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = taken.Close() }()
+	portSaid := &heard{words: "the port for server apps did not open", yes: make(chan struct{})}
+	_, port, _ := net.SplitHostPort(taken.Addr().String())
+	n, _ := strconv.Atoi(port)
+	cfg := config.Config{DataDir: t.TempDir(), Listen: "127.0.0.1:" + strconv.Itoa(n-2)}
+	a, err := Build(t.Context(), cfg, ":memory:", slog.New(slog.NewTextHandler(portSaid, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	a.serverSide.retry = 5 * time.Millisecond
+	for _, blocked := range []string{machineDir(a.Config), wishesDir(a.Config)} {
+		if err := os.WriteFile(blocked, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.Settings.Set(t.Context(), serverapps.Setting, "true"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	var works sync.WaitGroup
+	defer func() { cancel(); works.Wait() }()
+	e := a.serverSide.engine
+	works.Go(func() { e.run(ctx) })
+	works.Go(func() { a.openAppsPort(ctx) })
+	select {
+	case <-portSaid.yes:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the test needs a port that is taken")
+	}
+	_ = taken.Close()
+	for _, blocked := range []string{machineDir(a.Config), wishesDir(a.Config)} {
+		if err := os.Remove(blocked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		wish, _ := os.ReadFile(filepath.Join(wishesDir(a.Config), "apps"))
+		c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", taken.Addr().String())
+		if err == nil {
+			_ = c.Close()
+		}
+		if err == nil && string(wish) == "on\n" && e.runtime() != nil {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("root is told %q, the port says %v, a runtime is there: %v", wish, err, e.runtime() != nil)
+		}
 	}
 }
