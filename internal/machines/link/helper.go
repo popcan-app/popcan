@@ -24,11 +24,15 @@ const (
 	// After this many tries without an answer the next ones wait longer, so that a slow line can answer at all.
 	eager   = 3
 	patient = 3
+	// mostAsks is when the waits between two tries over UDP grow no more.
+	mostAsks = 10
 )
 
 // pace is how long a helper waits. Everything runs on the real clock, as WireGuard does.
 type pace struct {
-	look, hello, quiet, knock, udp, web, better time.Duration
+	look, hello, quiet, knock, udp, web time.Duration
+	// soon is when UDP is asked for the first time after the WebSocket answered, and better the longest between two tries.
+	soon, better time.Duration
 	// fit is how long a way may take to bring back a packet of the full size, small when UDP that did not is asked again.
 	fit, small time.Duration
 	// again is after how long a way that works is asked anew, stale when it no longer works without an answer.
@@ -37,7 +41,7 @@ type pace struct {
 
 var usual = pace{
 	look: 250 * time.Millisecond, hello: time.Second, quiet: 3 * time.Second, knock: 1500 * time.Millisecond,
-	udp: 5 * time.Second, web: 10 * time.Second, better: 5 * time.Minute, fit: 4 * time.Second, small: time.Hour, again: measureEvery, stale: Away,
+	udp: 5 * time.Second, web: 10 * time.Second, soon: 10 * time.Second, better: 5 * time.Minute, fit: 4 * time.Second, small: time.Hour, again: measureEvery, stale: Away,
 }
 
 type HelperOptions struct {
@@ -82,7 +86,7 @@ type Helper struct {
 	socket                        *socket
 	dialling, asking              bool
 	before                        time.Time
-	tries                         int
+	tries, asks                   int
 	id                            uint16
 	measuring                     time.Time
 	// at is the panel's address of the last try over the WebSocket. old says that the addresses of last have their turn.
@@ -321,7 +325,7 @@ func (h *Helper) stay(now time.Time) {
 		h.setSmall(false)
 	}
 	if !h.connected {
-		h.connected, h.tried, h.turn, h.tries = true, now, time.Time{}, 0
+		h.connected, h.tried, h.turn, h.tries, h.asks = true, now, time.Time{}, 0, 0
 		h.mu.Lock()
 		close(h.renewed)
 		h.renewed = make(chan struct{})
@@ -450,7 +454,7 @@ func (h *Helper) shake() {
 func (h *Helper) better(now time.Time) {
 	udp, _ := h.where()
 	h.mu.Lock()
-	last, possible, wait := h.seen.handshake, len(udp) > 0, h.o.pace.better
+	last, possible, wait := h.seen.handshake, len(udp) > 0, min(h.o.pace.soon<<h.asks, h.o.pace.better)
 	if h.small {
 		wait = h.o.pace.small
 	}
@@ -467,7 +471,7 @@ func (h *Helper) better(now time.Time) {
 		h.card.overUDP()
 		h.ask()
 	case now.Sub(h.tried) >= h.o.pace.udp:
-		h.asking = false
+		h.asking, h.asks = false, min(h.asks+1, mostAsks)
 		h.card.ask(false)
 	case asked == 0:
 		h.shake()

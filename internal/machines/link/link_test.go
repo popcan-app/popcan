@@ -32,7 +32,7 @@ var (
 	orders   = netip.AddrPortFrom(wire.Main, wire.PortOrders)
 	quick    = pace{
 		look: 20 * time.Millisecond, hello: 100 * time.Millisecond, quiet: slow * 800 * time.Millisecond, knock: slow * 500 * time.Millisecond,
-		udp: slow * 900 * time.Millisecond, web: slow * 5 * time.Second, better: 300 * time.Millisecond, fit: slow * 500 * time.Millisecond, small: slow * 500 * time.Millisecond,
+		udp: slow * 900 * time.Millisecond, web: slow * 5 * time.Second, soon: 300 * time.Millisecond, better: 300 * time.Millisecond, fit: slow * 500 * time.Millisecond, small: slow * 500 * time.Millisecond,
 		again: slow * 500 * time.Millisecond, stale: slow * 2 * time.Second,
 	}
 )
@@ -318,6 +318,18 @@ func TestAConnectionOutlivesAChangeOfTheWay(t *testing.T) {
 	until(t, "UDP is back", func() bool { said(t, c, 1); return w.way() == UDP })
 	said(t, c, 1000)
 	until(t, "the main machine knows", func() bool { s, _ := w.main.State(w.joined.Machine); return s.Way == UDP })
+}
+
+func TestUDPIsAskedSoonAfterTheWebSocketWon(t *testing.T) {
+	t.Parallel()
+	p := quick
+	p.better = time.Hour
+	w := newWorld(t, p, true)
+	w.net.Cut(mainAt, true)
+	c := w.dial()
+	until(t, "the WebSocket carries", func() bool { return w.way() == Web })
+	w.net.Cut(mainAt, false)
+	until(t, "UDP is back", func() bool { said(t, c, 1); return w.way() == UDP })
 }
 
 func TestAnAddressThatLeadsNowhereDoesNotEndTheLine(t *testing.T) {
