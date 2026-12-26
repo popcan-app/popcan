@@ -432,7 +432,7 @@ func (r *Runtime) undelivered(i spec.Image, err error) error {
 	switch {
 	case e.Status == http.StatusTooManyRequests, has("toomanyrequests", "too many requests"):
 		return run.ErrRegistryLimit
-	case e.Status > 0 && e.Status < http.StatusInternalServerError, has("unexpected http status", "invalid status code", "manifest unknown", "name unknown", "unauthorized", "denied"):
+	case e.Status > 0 && e.Status < http.StatusInternalServerError, has("unexpected http status", "invalid status code", "manifest unknown", "name unknown", "unauthorized"), has("denied") && !has("permission denied"):
 		return run.ErrRegistry
 	}
 	return devices.ErrDownload
@@ -615,6 +615,9 @@ func (r *Runtime) want(name string, p spec.Plan, already bool, until time.Time) 
 		}
 		if !x.Wanted || x.idle(p) {
 			x.Done, x.Lost = "", ""
+		}
+		if x.Runs != x.Next {
+			x.Host = ""
 		}
 		x.Memory = p.Memory()
 		x.Runs, x.RunsMark, x.Wanted, x.GaveUp, x.Until = x.Next, x.NextMark, true, "", until
@@ -990,9 +993,9 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 	case !x.Wanted:
 	case page == run.Healthy && !starting:
 		// What else ended or fails is told by its service alone.
-	case page != run.Healthy && ended:
+	case page == run.Stopped, page == "" && ended:
 		s.State, s.Why = run.Failing, run.WhyEnded
-	case page != run.Healthy && failing:
+	case page == run.Failing, page == "" && failing:
 		s.State = run.Failing
 	case starting || again:
 		s.State = run.Starting

@@ -817,7 +817,7 @@ func (r *Runtime) knock(ctx context.Context, p spec.Plan, s *service) {
 	if p.Web.Unforwarded {
 		heads = nil
 	}
-	host, sure := innerHost(u.Host, p.Web.Port, func(host string) int { return r.visit(ctx, p, host, heads) })
+	host, sure := innerHost(u.Host, p.Web.Port, p.Web.SignIn == spec.SignInApp || len(p.Web.Open) > 0, func(host string) int { return r.visit(ctx, p, host, heads) })
 	if !sure {
 		return
 	}
@@ -831,9 +831,13 @@ func (r *Runtime) knock(ctx context.Context, p spec.Plan, s *service) {
 }
 
 // innerHost is empty when the page takes the host its visitors use, or refuses localhost too. It is not sure when an answer
-// did not come or was a fault of the app.
-func innerHost(outer string, port int, visit func(host string) int) (host string, sure bool) {
-	refused := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusMisdirectedRequest}
+// did not come or was a fault of the app. Where strangers reach the app without the sign-in of Popcan, a page that asks who
+// they are is no refusal of its host: as localhost they might get in.
+func innerHost(outer string, port int, strangers bool, visit func(host string) int) (host string, sure bool) {
+	refused := []int{http.StatusBadRequest, http.StatusMisdirectedRequest}
+	if !strangers {
+		refused = append(refused, http.StatusUnauthorized, http.StatusForbidden)
+	}
 	if code := visit(outer); !slices.Contains(refused, code) {
 		return "", code > 0 && code < http.StatusInternalServerError
 	}

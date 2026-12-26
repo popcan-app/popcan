@@ -119,6 +119,40 @@ func TestOnlyTheServiceThatEndsIsGivenUp(t *testing.T) {
 	}
 }
 
+func TestASlowPageIsWaitedForWithoutTheServiceAtItsSide(t *testing.T) {
+	t.Parallel()
+	r, e := watched(t, pair("dify"))
+	now := time.Now()
+	r.c.Now = func() time.Time { return now }
+	r.turnOf(t, "dify")
+	for range manyEnds {
+		e.ends("dify", "side", 1)
+		r.turnOf(t, "dify")
+		now = now.Add(time.Minute)
+		r.turnOf(t, "dify")
+	}
+	if s := r.stateOf(t, "dify"); !r.record("dify").lost("side") || s.State != run.Starting || s.Why != "" || s.Services[1].State != run.Failing {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestAnotherPlanForgetsTheInnerHost(t *testing.T) {
+	t.Parallel()
+	r, _ := watched(t, pair("dify"))
+	p, err := r.f.plan("dify", r.record("dify").Runs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range []string{r.record("dify").Runs, "other"} {
+		if err := errors.Join(r.put("dify", func(x *record) { x.Host, x.Next = "localhost:80", next }), r.want("dify", p, true, time.Time{})); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.record("dify").Host != ""; got != (next != "other") {
+			t.Errorf("%s: %v", next, got)
+		}
+	}
+}
+
 func TestTheServiceOfThePageTakesTheAppWithIt(t *testing.T) {
 	t.Parallel()
 	r, e := watched(t, pair("dify"))

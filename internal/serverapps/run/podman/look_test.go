@@ -60,9 +60,15 @@ func TestTheInnerHostIsForAPageThatRefusesItsVisitors(t *testing.T) {
 		"does not answer":           {nil, "", false},
 		"went away in between":      {map[string]int{outer: 403}, "", false},
 	} {
-		host, sure := innerHost(outer, 8080, func(h string) int { return x.says[h] })
+		host, sure := innerHost(outer, 8080, false, func(h string) int { return x.says[h] })
 		if host != x.host || sure != x.sure {
 			t.Errorf("%s: %q %v", name, host, sure)
+		}
+	}
+	for code, want := range map[int]string{401: "", 403: "", 400: port, 421: port} {
+		host, sure := innerHost(outer, 8080, true, func(h string) int { return map[string]int{outer: code, port: 200}[h] })
+		if host != want || !sure {
+			t.Errorf("%d where strangers come in: %q %v", code, host, sure)
 		}
 	}
 }
@@ -123,7 +129,9 @@ func TestARegistryThatRefusesIsToldFromAWayThatIsCut(t *testing.T) {
 	}
 	for said, want := range map[string]error{
 		"toomanyrequests: You have reached your unauthenticated pull rate limit": run.ErrRegistryLimit,
-		"manifest unknown": run.ErrRegistry,
+		"manifest unknown":                                         run.ErrRegistry,
+		"requested access to the resource is denied":               run.ErrRegistry,
+		"lstat merged/home: permission denied":                     devices.ErrDownload,
 		"received unexpected HTTP status: 503 Service Unavailable": run.ErrRegistry,
 		"dial tcp: lookup registry.example: no such host":          devices.ErrDownload,
 		"": devices.ErrDownload,
