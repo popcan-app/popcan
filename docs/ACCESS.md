@@ -101,7 +101,17 @@ ingress:
 
 Do not set `httpHostHeader`: it changes the host name. TLS ends at the tunnel's operator, who can read everything that passes, passwords included, so protect that account with a second factor. An upload there may be limited in size (100 MB in Cloudflare's free plan). A login page of the operator in front of the panel also keeps claude.ai and other clients out.
 
-## Names for the apps on your server
+## The apps on your server
+
+At home you need nothing for them. Each app opens at the address of the panel with a number of its own at the end, for example `http://192.168.1.20:8101`, on every device in your home network. The page of the app has this address to copy and as a QR code for the phone, and Popcan names one before you install anything.
+
+- **Outside your home** this address does not open. For that, give the apps names, as below.
+- **Some apps need a secure address**, one that begins with `https://`, because browsers keep parts of a page off without it. Popcan does not install such an app before there is one, and its page leads you to Settings → Address.
+- **On a server with a public address and no `https://`** apps stay closed, because others could read your passwords on the way.
+- **Your home network can read along.** The way to these addresses is not encrypted, as with the panel itself. For a network you share with people you do not trust, use a name with `https://`.
+- **If the server gets another address**, so do the apps, and bookmarks and sign-ins are lost. Give the server a fixed address in your router.
+
+### Names for them
 
 With a domain, a tunnel or `localhost`, every app with a page has a host name of its own, so that no app can read what another one or the panel keeps in your browser. Settings → Address → Your apps says how yours are reached, what is missing, and checks the way to each from your browser. Whoever opens such an address signs in at the panel first, and only you get in until you let somebody else in. This part of Popcan is not turned on yet.
 
