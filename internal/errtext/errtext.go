@@ -13,7 +13,7 @@ var packages = strings.Fields(`
 admin agent agentcli agentdata agenttools agreements ai apigen app appdataapi apphistory appinstall applive applook apppolicy apps appstore
 appupdates askform asks assets assist audio audit auth backup barcode binder blocklist bookings calendar calls catalogue closedlist config
 contacts contentline cron csvimport declare decode deviceapi deviceapitest devices devicesync docker doctor door egress engine examples
-exits exitspeed fake fence filesapi fixes fleet folders gateway gitpack gitssh googleaccounts help helper home hooks housekeeping ical inbox
+exits exitspeed export fake fence filesapi fixes fleet folders gateway gitpack gitssh googleaccounts help helper home hooks housekeeping ical inbox
 link linkopen machinetest mail mailbox mailparse mcpclient mcpservices mitm modelhttp netapply netdata netplan network npmget numbers
 openvpn pagedef pages people pipe places portal publicpage publish repair restic routing run runner runs schedule scripthost secrets
 sendlimits serverapps settings setup sidecar signals signin sipua skills slots sources spec speech sqlview stash store storepics tasks
