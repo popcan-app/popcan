@@ -55,7 +55,9 @@ const (
 
 	DefaultSidecarPort = 7300
 	androidStop        = 30
-	maxSnapshots       = 32
+	// androidPids is for the threads of all apps together. Podman's own 2048 were full after some minutes in a browser.
+	androidPids  = 8192
+	maxSnapshots = 32
 )
 
 var androidCaps = []string{
@@ -269,6 +271,7 @@ func (p *Provider) androidConfig(c Config, m meta, driver binder.Driver) contain
 		hc.Memory = int64(m.Res.MemoryMiB) << 20
 		hc.MemorySwap = hc.Memory
 	}
+	hc.PidsLimit = androidPids
 	hc.LogConfig = cappedLog()
 	hc.RestartPolicy.Name = "no"
 	return cc
@@ -860,6 +863,11 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 	a, err := p.inspect(ctx, e, androidName(id))
 	if err != nil {
 		return err
+	}
+	if a.HostConfig.PidsLimit != androidPids {
+		if err := e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(androidName(id))+"/update", nil, map[string]int64{"PidsLimit": androidPids}, nil); err != nil {
+			c.Log.Warn("the phone's limit of threads not updated", "device", id)
+		}
 	}
 	if a.State.Running {
 		if s, err := p.inspect(ctx, e, sidecarName(id)); err == nil && s.State.Running {

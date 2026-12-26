@@ -163,6 +163,29 @@ func TestStartRaisesOlderSidecarLimits(t *testing.T) {
 	}
 }
 
+func TestThePhoneMayHaveManyThreads(t *testing.T) {
+	f, hs := startFake(t)
+	p := provider(hs.URL, nil)
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "dold", Name: "Old", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	hc := &f.containers["popcan-dold"].Config.HostConfig
+	if hc.PidsLimit != 8192 {
+		t.Fatal("a new phone", hc.PidsLimit)
+	}
+	memory := hc.Memory
+	for _, running := range []bool{false, true} {
+		hc.PidsLimit = 2048
+		if err := p.Start(ctx, "dold"); err != nil {
+			t.Fatal(err)
+		}
+		if hc.PidsLimit != 8192 || hc.Memory != memory {
+			t.Fatal("a phone from before, running:", running, hc.PidsLimit, hc.Memory)
+		}
+	}
+}
+
 func TestStartRevivesOnlyTheSidecar(t *testing.T) {
 	f, hs := startFake(t)
 	p := provider(hs.URL, nil)
