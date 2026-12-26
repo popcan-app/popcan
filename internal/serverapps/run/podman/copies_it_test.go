@@ -324,7 +324,17 @@ func TestITServerAppsPutVeryManyFilesBack(t *testing.T) {
 	if err := b.start(t, b.shell("one", "sleep 1000", nil)); err != nil {
 		t.Fatal(err)
 	}
-	b.ran(t, "one", "web", `cd /data; awk 'BEGIN { for (d = 0; d < 300; d++) { system("mkdir " d); for (f = 0; f < 1000; f++) { n = d "/" f; printf "%s %4000s\n", n, n >n; close(n) } } }'`)
+	for i := range files {
+		at := filepath.Join(b.c.Folders, "data/one/data", strconv.Itoa(i/1000), strconv.Itoa(i))
+		if i%1000 == 0 {
+			if err := errors.Join(os.Mkdir(filepath.Dir(at), 0o755), os.Chown(filepath.Dir(at), DefaultOwner, DefaultOwner)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := errors.Join(os.WriteFile(at, []byte(strings.Repeat(strconv.Itoa(i)+" ", 600)), 0o644), os.Chown(at, DefaultOwner, DefaultOwner)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := b.Stop(ctx, "one", 1); err != nil {
 		t.Fatal(err)
 	}
