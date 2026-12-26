@@ -651,9 +651,6 @@ func TestADeletedPhoneIsGoneAndStaysOff(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	m, p, c := distantEnv(t, true)
-	if _, err := m.CreateSnapshot(ctx, "x"); err != nil {
-		t.Fatal(err)
-	}
 	p.set(wire.ErrAway, wire.ErrAway, false)
 	ticks(t, m, c, 5)
 	if err := m.Remove(ctx); !errors.Is(err, ErrAway) {

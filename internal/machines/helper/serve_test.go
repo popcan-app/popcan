@@ -178,10 +178,19 @@ func TestTheMainMachineWorksThroughTheTunnel(t *testing.T) {
 	if status, _ := call[wire.Report](t, c, http.MethodPost, wire.OrdersPath, leave); status != http.StatusAccepted {
 		t.Fatal(status)
 	}
+	select {
+	case err := <-ended:
+		t.Fatal("the machine left before the main one heard of it", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	heard, _ := http.NewRequestWithContext(short(t), http.MethodGet, "http://machine"+wire.OrdersPath+"/"+leave.ID+"?wait=20s", nil)
+	if res, err := c.Do(heard); err == nil {
+		_ = res.Body.Close()
+	}
 	if err := <-ended; !errors.Is(err, ErrLeft) {
 		t.Fatal(err)
 	}
-	for _, f := range []string{bondFile, placedFile, ordersFile} {
+	for _, f := range []string{bondFile, placedFile, ordersFile, heardFile} {
 		if _, err := os.Stat(filepath.Join(p.o.Dir, f)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s stays: %v", f, err)
 		}

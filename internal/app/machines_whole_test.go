@@ -158,7 +158,7 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 	}
 	dir, wishes := filepath.Join(t.TempDir(), "machine"), filepath.Join(t.TempDir(), "host")
 	word := strings.Fields(code.Command)
-	got, err := helper.Join(ctx, helper.Joining{Dir: dir, Wishes: wishes, Open: open, Facts: facts, HTTP: client}, word[1], word[2])
+	got, err := helper.Join(ctx, helper.Joining{Dir: dir, Wishes: wishes, Open: open, Facts: facts, HTTP: client, Phone: devices.Fill(there)}, word[1], word[2])
 	if err != nil {
 		t.Fatal(err)
 	}
