@@ -22,7 +22,7 @@ What it guarantees:
 
 1. It is installed with the answers of `test.json` alone, and the card says how to get in.
 2. `first` once, `signIn`, a copy, `write`, `read`.
-3. A restart, then another address of the machine. `signIn` and `read` as a new browser.
+3. A restart, then another address of the machine. `signIn` and `read` as a new browser, and then every part of the app has to run for a while, not only the page. The same after the update and the second copy.
 4. A second copy, and the update from the newest of `earlier`. Git still has that file; without one this step is left out and said.
 5. The first copy comes back, and what was written later is gone. The second comes back, and it is there.
 6. It is removed with its data, and no container, network, volume or folder is left.
