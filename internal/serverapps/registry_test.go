@@ -49,7 +49,14 @@ func TestADigestIsAskedFromTheRegistry(t *testing.T) {
 			if r.Method == http.MethodGet {
 				_, _ = io.WriteString(w, "a manifest")
 			}
-		case r.URL.Path == "/v2/whole/manifests/1":
+		case r.URL.Path == "/v2/shut/manifests/1" && r.Method == http.MethodGet && r.Header.Get("Authorization") == "":
+			w.Header().Set("WWW-Authenticate", `Bearer realm="https://token.example/"`)
+			w.WriteHeader(http.StatusUnauthorized)
+		case r.URL.Host == "token.example":
+			_, _ = io.WriteString(w, `{"token":"t"}`)
+		case r.URL.Path == "/v2/shut/manifests/1" && r.Method == http.MethodGet:
+			_, _ = io.WriteString(w, "a manifest")
+		case r.URL.Path == "/v2/whole/manifests/1", r.URL.Path == "/v2/shut/manifests/1":
 			w.WriteHeader(http.StatusMethodNotAllowed)
 		case r.URL.Path == "/v2/large/manifests/1":
 			_, _ = w.Write(make([]byte, 4<<20+1))
@@ -88,7 +95,7 @@ func TestADigestIsAskedFromTheRegistry(t *testing.T) {
 		t.Error("tokens asked:", tokens)
 	}
 	sum := sha256.Sum256([]byte("a manifest"))
-	for _, name := range []string{"quiet", "whole"} {
+	for _, name := range []string{"quiet", "whole", "shut"} {
 		if got, err := g.Digest(t.Context(), spec.Image{Source: "registry.example/" + name, Tag: "1"}); err != nil || got != "sha256:"+hex.EncodeToString(sum[:]) {
 			t.Errorf("%s: %q %v", name, got, err)
 		}

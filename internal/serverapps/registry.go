@@ -71,15 +71,20 @@ func (g *Registry) Digest(ctx context.Context, i spec.Image) (string, error) {
 	}
 	at := (&url.URL{Scheme: "https", Host: host, Path: "/v2/" + path + "/manifests/" + i.Tag}).String()
 	token := ""
-	res, err := g.ask(ctx, http.MethodHead, at, "", manifests, 0)
-	if err == nil && res.code == http.StatusUnauthorized {
-		if token, err = g.token(ctx, res.head.Get("WWW-Authenticate"), path); err == nil {
-			res, err = g.ask(ctx, http.MethodHead, at, token, manifests, 0)
+	ask := func(method string, most int64) (registryAnswer, error) {
+		res, err := g.ask(ctx, method, at, token, manifests, most)
+		if err != nil || res.code != http.StatusUnauthorized || token != "" {
+			return res, err
 		}
+		if token, err = g.token(ctx, res.head.Get("WWW-Authenticate"), path); err != nil {
+			return registryAnswer{}, err
+		}
+		return g.ask(ctx, method, at, token, manifests, most)
 	}
+	res, err := ask(http.MethodHead, 0)
 	whole := err == nil && (res.code == http.StatusMethodNotAllowed || res.code == http.StatusOK && res.head.Get("Docker-Content-Digest") == "")
 	if whole {
-		res, err = g.ask(ctx, http.MethodGet, at, token, manifests, maxManifest+1)
+		res, err = ask(http.MethodGet, maxManifest+1)
 	}
 	if err != nil {
 		return "", err
