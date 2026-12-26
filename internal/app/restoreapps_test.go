@@ -64,6 +64,7 @@ const (
 	addPerson = "INSERT INTO people (id, name, webauthn_id, created_at) VALUES "
 	addJob    = "INSERT INTO server_jobs (id, thing, kind, step, status, actor, started_at) VALUES "
 	addSecret = "INSERT INTO stash_entries (id, kind, name, slug, sealed, by_kind, created_at, updated_at) VALUES "
+	turnedOn  = "INSERT INTO settings VALUES ('serverapps.enabled', 'true', 1)"
 	addSess   = "INSERT INTO people_sessions (token_hash, person, created_at, expires_at, used_at) VALUES "
 )
 
@@ -121,7 +122,7 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 	runs := put("two")
 	put("three")
 	do(t, a,
-		"UPDATE server_jobs SET status = 'done', ended_at = 5",
+		turnedOn, "UPDATE server_jobs SET status = 'done', ended_at = 5",
 		"UPDATE server_apps SET plan = 'h2' WHERE id = 'notes'",
 		"DELETE FROM server_app_secrets WHERE app = 'gone'", "DELETE FROM server_apps WHERE id = 'gone'", "DELETE FROM stash_entries WHERE id = 's2'",
 		"UPDATE stash_entries SET sealed = X'11' WHERE id = 's1'",
@@ -137,6 +138,7 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 	defer a.Close()
 	for query, want := range map[string]string{
 		"SELECT id || ':' || plan || ':' || state FROM server_apps":                       "later:h:running new::installing notes:h2:running",
+		"SELECT value FROM settings WHERE key = 'serverapps.enabled'":                     "true",
 		"SELECT app FROM server_app_names":                                                "gone later new notes",
 		"SELECT status FROM server_jobs":                                                  "done",
 		"SELECT id FROM people":                                                           "anna",
@@ -169,8 +171,9 @@ func TestARestoreOnAnotherServerStartsNoApps(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()
 	a := atBackup(t, data)
+	do(t, a, turnedOn)
 	id := backedUp(t, a).ID
-	do(t, a, "UPDATE owner SET webauthn_id = X'0909'", "DELETE FROM server_app_secrets", "DELETE FROM server_apps", "DELETE FROM server_app_names", "DELETE FROM people")
+	do(t, a, "DELETE FROM settings WHERE key = 'serverapps.enabled'", "UPDATE owner SET webauthn_id = X'0909'", "DELETE FROM server_app_secrets", "DELETE FROM server_apps", "DELETE FROM server_app_names", "DELETE FROM people")
 	putBack(t, a, id)
 	a = applied(t, data, a)
 	defer a.Close()
@@ -178,6 +181,7 @@ func TestARestoreOnAnotherServerStartsNoApps(t *testing.T) {
 		"SELECT id || ':' || state || ':' || wanted FROM server_apps": "gone:stopped:0 new:draft:0 notes:stopped:0",
 		"SELECT status || ':' || code FROM server_jobs":               "failed:restored",
 		"SELECT id FROM people":                                       "anna ben",
+		"SELECT value FROM settings WHERE key = 'serverapps.enabled'": "",
 		"SELECT token_hash FROM people_sessions":                      "",
 		"SELECT hash FROM door_sessions":                              "",
 		"SELECT id FROM stash_entries":                                "mine s1 s2",

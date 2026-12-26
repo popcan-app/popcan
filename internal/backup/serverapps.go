@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -44,10 +45,11 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 	}
 	defer conn.Close()
 	prev := filepath.Join(dataDir, dirPrevious)
-	before, same := false, false
+	attached, before, same := false, false, false
 	if _, err := os.Stat(filepath.Join(prev, nameDB)); err == nil {
 		if _, err := conn.ExecContext(ctx, "ATTACH ? AS before", "file:"+(&url.URL{Path: filepath.Join(prev, nameDB)}).EscapedPath()+"?mode=ro"); err == nil {
 			defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), "DETACH before") }()
+			attached = true
 			before, same = known(ctx, conn)
 		}
 	}
@@ -56,7 +58,10 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	run := []string{"PRAGMA defer_foreign_keys = ON", "DELETE FROM door_sessions"}
+	run := []string{"PRAGMA defer_foreign_keys = ON", "DELETE FROM door_sessions", "DELETE FROM main.settings WHERE key = '" + serverapps.Setting + "'"}
+	if attached {
+		run = append(run, "INSERT INTO main.settings SELECT * FROM before.settings WHERE key = '"+serverapps.Setting+"'")
+	}
 	if same {
 		run = append(run, "DELETE FROM sessions WHERE token_hash NOT IN (SELECT token_hash FROM before.sessions)")
 	}
