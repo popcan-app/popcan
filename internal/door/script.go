@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -147,7 +148,7 @@ func insert(in io.Reader, tag string) io.Reader {
 		kind := z.Next()
 		raw := bytes.Clone(z.Raw())
 		if kind == html.ErrorToken {
-			rest := append(raw, z.Buffered()...)
+			rest := slices.Concat(raw, z.Buffered())
 			if err := z.Err(); !errors.Is(err, io.EOF) && !errors.Is(err, html.ErrBufferExceeded) {
 				in = failed{err}
 			}
@@ -168,7 +169,7 @@ func insert(in io.Reader, tag string) io.Reader {
 		} else if kind == html.TextToken && len(bytes.TrimSpace(before)) == 0 {
 			tag = ""
 		}
-		return io.MultiReader(bytes.NewReader(before), strings.NewReader(tag), bytes.NewReader(append(raw, z.Buffered()...)), in)
+		return io.MultiReader(bytes.NewReader(before), strings.NewReader(tag), bytes.NewReader(slices.Concat(raw, z.Buffered())), in)
 	}
 	return io.MultiReader(bytes.NewReader(before), strings.NewReader(tag), bytes.NewReader(z.Buffered()), in)
 }

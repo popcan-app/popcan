@@ -71,7 +71,8 @@ func (a *App) appsNow(ctx context.Context) (reach.AppsNow, error) {
 	if at, err := a.Config.AppsListen(); err == nil {
 		out.Port = a.placeOf(ctx, at).Port
 	}
-	if names.On {
+	switch {
+	case names.On:
 		st, err := a.tunnel.Status(ctx)
 		if err != nil {
 			return reach.AppsNow{}, err
@@ -79,9 +80,9 @@ func (a *App) appsNow(ctx context.Context) (reach.AppsNow, error) {
 		if st.State != tunnel.StateConnected {
 			out.Problems = append(out.Problems, reach.NoTunnel)
 		}
-	} else if out.Way == reach.WayPorts {
+	case out.Way == reach.WayPorts:
 		a.portsNow(ctx, &out, list)
-	} else if a.appsPortClosed(ctx) {
+	case a.appsPortClosed(ctx):
 		out.Problems = append(out.Problems, reach.NoPort)
 	}
 	if out.Way == reach.WayNone && strings.HasPrefix(a.origin(ctx), "http://") && !appdoor.HomeName(api.NameOf(a.origin(ctx))) {
