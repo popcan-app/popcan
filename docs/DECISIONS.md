@@ -4680,6 +4680,8 @@ These details were decided by the agent and may be revisited. No job moves an ap
 - **Files are written in place.** A cut in a large file costs only the rest, and no room for a second copy is needed. The copy is of no use until the last round ended, which is so anyway.
 - **Times are compared to the nanosecond.** rsync looks at seconds alone unless told, and would miss a change within one second that keeps the size.
 - **What changed shortly before or during the first copy is compared by content in the last round**, by the time of the last change of the file's record, which no program can set back.
+- **Names the taking side holds as one file are parted before the last round** and linked again where they belong together: written in place, two files that were one would overwrite each other.
+- **The giving side has `DAC_OVERRIDE` on a read-only mount and not `DAC_READ_SEARCH`**, which under the rootful engine opens files outside the mount by their handles.
 - **Device files are left out** and counted: a machine that was taken over must not hand one to the other.
 - **`security.selinux` is not carried**, all other attributes that a container may see are.
 - **Not verified**: the data of a real phone, the rootless engine with other ranges on both sides, folders of 100 GB or millions of files.

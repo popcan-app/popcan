@@ -13,10 +13,10 @@ Copies the folder of a server app or the data of the phone from one machine to a
 
 ## What each side may do
 
-- A container has the folder, a folder for its socket and `/tmp`, no network and a read-only root. The side that gives has the folder read-only and `GiveRights`, the one that takes `TakeRights`. No other mount, or the promise that nothing outside the one folder is read or written is gone. Both run as user 0 inside, so that numbers of owners stay what they are in there although the machines' ranges differ.
+- A container has the folder, a folder for its socket and `/tmp`, no network and a read-only root. The side that gives has the folder read-only and `GiveRights`, the one that takes `TakeRights`. Never `DAC_READ_SEARCH`: under the rootful engine it opens files outside the mount by their handles. No other mount, or the promise that nothing outside the one folder is read or written is gone. Both run as user 0 inside, so that numbers of owners stay what they are in there although the machines' ranges differ.
 - Which side a container is, is said when it starts, and a connection cannot change it. The first line names one of five kinds of rounds and never a path or an option; `takes` and `gives` have the options. rsync asks for its other side through `Join`, which refuses options other than those `takes` has. So a new version of rsync that wants others fails in the tests and not in a move.
 - The `Hub` lets go of a machine that has no part in a running job, and a job answers only the machine it was opened for.
-- What the other side says is read with limits: lines of 64 KiB, 100 differences, names quoted.
+- What the other side says is read with limits: lines of 64 KiB, 30 differences, names quoted.
 
 The socket has mode 660 and the group of its folder, as that of `pipe`.
 
@@ -26,7 +26,8 @@ The socket has mode 660 and the group of its folder, as that of `pipe`.
 2. `Last` needs everything stopped. Files that changed since 10 minutes before the first copy are compared by content, because a program that writes through a mapped file changes it without a new time for up to half a minute. Then one pass over everything carries what is left and deletes what is too much. At the end both sides are compared by names, kinds, modes, owners, sizes, times, links and attributes.
 3. `Compare` with contents reads every file on both sides.
 
-- `since` is the clock of the giving side when the first copy began. The job keeps it; 0 means that nothing was copied before, and is always safe.
+- `since` is `Now` of the giving side from `Sizes`, and the job writes it down before the first `Warm` begins, since a `Warm` that ended early has copied files too. 0 compares everything and is always safe; it is the answer when the taking side had a folder before the job, as on the way back.
+- Files are written in place, so names the taking side still holds as one file would overwrite each other when they no longer are. `Last` therefore first takes away all names but one of such a file there, and links again what belongs together.
 - Every call can be repeated. A cut ends a part, and the next try begins with what is there, also in the middle of a file (`--inplace`). There is no end to trying but that of the context.
 - An attempt has a turn. The first connection with a new one ends all work of the old and waits for it, so that two never write to one file.
 - Both sides say how a part ended, since a full disk is known only where it is.

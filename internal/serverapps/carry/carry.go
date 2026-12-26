@@ -37,7 +37,7 @@ const (
 
 // Rights a container needs on each side, and it needs no other.
 var (
-	GiveRights = []string{"DAC_READ_SEARCH"}
+	GiveRights = []string{"DAC_OVERRIDE"}
 	TakeRights = []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "SETFCAP"}
 )
 
