@@ -127,7 +127,7 @@ func (a *App) bringMissing(ctx context.Context, kind, id string, back bool) erro
 	case own == nil:
 		return nil
 	case kind != thingOfApp && back:
-		return nil
+		return own.BringPhone(ctx)
 	case kind != thingOfApp:
 		return own.PhoneLeft()
 	case !back:
