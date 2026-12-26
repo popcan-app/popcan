@@ -41,6 +41,7 @@ Send the text of the file in compose, or change server/<app>/compose.yaml with w
 - ./data is the app's own folder and stays through updates. /DATA/Photos is a folder the owner shares, and asks them.
 - Never write a password into the file. make lets Popcan invent one, ask asks the owner; you never see either.
 - web is the page the owner opens. ports open nothing: they only say what is inside.
+- To reach a service of another app, add connect: [{from: web, app: wiki, service: db}] to x-popcan. web then finds it as db.wiki.internal, and the owner is asked.
 - Set a memory limit for every service. One that reaches it is ended. Without a limit Popcan guesses 2 GB.
 - Refused, always: privileged, devices, more rights, the network or a folder of the machine, the socket of the engine. Do not look for a way around; say that the app cannot run here.
 - A variable without a value is in unanswered. Send values that are no secret in answers. Ask the owner for one you do not know.
