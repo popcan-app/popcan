@@ -470,13 +470,50 @@ func (s *Service) Reset(ctx context.Context, confirm string) error {
 			return err
 		}
 	}
+	if err := s.markReset(); err != nil {
+		return err
+	}
 	if err := errors.Join(tx.Commit(), conn.Close()); err != nil {
 		return err
 	}
 	s.sessionsEnded(ctx)
+	return s.afterReset(ctx)
+}
+
+func (s *Service) resetMark() string { return filepath.Join(s.data, "reset.begun") }
+
+func (s *Service) markReset() error {
+	f, err := os.OpenFile(s.resetMark(), os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close())
+}
+
+func (s *Service) afterReset(ctx context.Context) error {
 	var errs []error
 	for _, f := range s.resets {
 		errs = append(errs, f(ctx))
 	}
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	return os.Remove(s.resetMark())
+}
+
+// FinishReset does at a start what a reset that was cut off left undone. With an owner the database was never emptied, or
+// somebody has set the server up since.
+func (s *Service) FinishReset(ctx context.Context) error {
+	if _, err := os.Stat(s.resetMark()); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	switch _, err := s.q.GetOwner(ctx); {
+	case err == nil:
+		return os.Remove(s.resetMark())
+	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
+	return s.afterReset(ctx)
 }

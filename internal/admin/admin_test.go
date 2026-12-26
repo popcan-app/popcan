@@ -231,6 +231,34 @@ func TestExportHoldsNoBackupKey(t *testing.T) {
 	}
 }
 
+func TestAResetThatWasCutOffIsFinishedAtTheNextStart(t *testing.T) {
+	t.Parallel()
+	e, svc, _, _ := env(t)
+	ctx, mark := t.Context(), svc.resetMark()
+	e.Owner()
+	called, broken := 0, errors.New("cut off")
+	svc.OnReset(func(context.Context) error { called++; return broken })
+	marked := func() bool { _, err := os.Stat(mark); return err == nil }
+	if err := svc.FinishReset(ctx); err != nil || called != 0 {
+		t.Fatal(err, called)
+	}
+	if err := os.WriteFile(mark, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.FinishReset(ctx); err != nil || called != 0 || marked() {
+		t.Fatal("a server with an owner is reset", err, called, marked())
+	}
+	if err := svc.Reset(ctx, ResetPhrase); !errors.Is(err, broken) || !marked() {
+		t.Fatal(err, marked())
+	}
+	broken = nil
+	for range 2 {
+		if err := svc.FinishReset(ctx); err != nil || called != 2 || marked() {
+			t.Fatal(err, called, marked())
+		}
+	}
+}
+
 func TestReset(t *testing.T) {
 	e, svc, _, _ := env(t)
 	ctx := context.Background()

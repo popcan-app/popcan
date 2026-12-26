@@ -232,6 +232,9 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.wireNetApply(ctx)
 	a.startMachines(ctx)
 	a.startUpkeep(ctx)
+	if err := a.Surfaces.Admin.FinishReset(ctx); err != nil {
+		log.Error("a reset that was cut off is tried again at the next start", "err", err)
+	}
 	return a, nil
 }
 
