@@ -1,0 +1,4 @@
+services:
+  pocketbase:
+    volumes:
+      - ./data:/pocketbase/pb_data
