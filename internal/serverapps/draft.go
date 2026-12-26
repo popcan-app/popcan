@@ -213,6 +213,9 @@ func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by
 	if err != nil {
 		return ServerAppCheck{}, err
 	}
+	if slices.ContainsFunc(out.Lines, func(l spec.Line) bool { return l.Code == spec.HiddenCharacter }) {
+		return out, nil
+	}
 	m.drafting.Lock()
 	defer m.drafting.Unlock()
 	if _, err := takesDraft(ctx, m.o.Store.Q, app); err != nil {

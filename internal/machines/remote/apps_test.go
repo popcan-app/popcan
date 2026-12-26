@@ -67,6 +67,18 @@ func TestAnOrderAboutAnAppNamesOnlyThatApp(t *testing.T) {
 	}
 }
 
+func TestWhatKeepsAnAppFromItsImagesIsSaid(t *testing.T) {
+	t.Parallel()
+	h, p := newHelper(t)
+	h.set(func() { h.place = 0 })
+	for _, why := range []error{run.ErrEngine, run.ErrRegistry, run.ErrRegistryLimit} {
+		h.refuses(why)
+		if err := p.Apps().Stop(t.Context(), "demo", 7); !errors.Is(err, why) {
+			t.Errorf("%v became %v", why, err)
+		}
+	}
+}
+
 func TestAStartThatWasEndedDoesNotArriveBehindTheStop(t *testing.T) {
 	t.Parallel()
 	ctx, stop := context.WithCancel(t.Context())

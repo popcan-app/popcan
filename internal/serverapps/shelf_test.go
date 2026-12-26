@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -75,6 +76,31 @@ func TestTheCardOfTheFirstSignInIsSeenOnce(t *testing.T) {
 		t.Error(seen, again)
 	}
 	if _, err := r.m.SeeCard(ctx, "nobody"); !errors.Is(err, serverapps.ErrNotFound) {
+		t.Error(err)
+	}
+}
+
+func TestTheWordsOfTheFileThatRunsAreShown(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	says := func(v, words string) string {
+		return version(v) + "x-casaos: {tips: {before_install: {en_us: " + words + "}}}\n"
+	}
+	r.installed(says("1", "of the first"))
+	r.draft(says("2", "of a draft"))
+	if d := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), app)); d.Card == nil || d.Card.Kind != serverapps.CardFile || d.Card.Says != "of the first" {
+		t.Errorf("%+v", d.Card)
+	}
+}
+
+func TestAFileWithAHiddenCharacterIsNotKept(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	c := did[serverapps.ServerAppCheck](t)(r.m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: strings.Replace(version("1"), "$KEY", "a\u200bb", 1)}, owner))
+	if c.Plan != nil || !slices.ContainsFunc(c.Lines, func(l spec.Line) bool { return l.Code == spec.HiddenCharacter && l.Line == 6 }) {
+		t.Errorf("%+v", c)
+	}
+	if _, err := r.m.Get(t.Context(), app); !errors.Is(err, serverapps.ErrNotFound) {
 		t.Error(err)
 	}
 }

@@ -106,7 +106,7 @@ var serverAppTroubles = map[string]string{
 	serverapps.CodeAway:          "Its machine did not answer for too long.",
 	serverapps.CodeInterrupted:   "The server stopped while it began. Try again.",
 	serverapps.CodeCopy:          "The copy could not be made or read. Look at its copies and at the places of your backups. If the app stays off, restore a copy or update it.",
-	serverapps.CodeEngine:        "The engine for server apps refuses to start anything. Run popcan-apps engine on the server, or restart it.",
+	serverapps.CodeEngine:        "The engine for server apps refuses to start anything. Turn server apps off and on in Settings, or restart the server.",
 	serverapps.CodeRegistry:      "The place its images come from did not answer as it should. Try again later.",
 	serverapps.CodeRegistryLimit: "Too many downloads from the place its images come from. Try again in an hour.",
 	serverapps.CodePart:          "Its page works, and another part of it stopped and is left off.",
