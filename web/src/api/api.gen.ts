@@ -4073,7 +4073,7 @@ export type MachinePhoneBack = {
   machine: string
   /** When the phone left it */
   since: number
-  /** When what is there is deleted */
+  /** When what is there is deleted; 0 when that waits for the phone in use to be well */
   until: number
 }
 
@@ -4133,6 +4133,8 @@ export type MachinePhoneMoveState = {
 }
 
 export type MachinePhoneOther = {
+  /** The owner's copies of the phone beside it, which go with it. While there are any, it does not go by itself */
+  copies: number
   /** It is what the phone left behind in a move, and goes by itself after a week */
   known: boolean
   machine: string
@@ -4180,8 +4182,8 @@ export type MachinePlace = {
 }
 
 export type MachineProblem = {
-  /** line is a slow one, engine that nothing there runs server apps; shared and connected are about an app on another machine */
-  code: "away" | "outdated" | "leaving" | "processor" | "binder" | "memory" | "disk" | "line" | "engine" | "shared" | "connected"
+  /** line is a slow one, move that this version cannot move a phone from or to it, engine that nothing there runs server apps; shared and connected are about an app on another machine */
+  code: "away" | "outdated" | "leaving" | "processor" | "binder" | "memory" | "disk" | "line" | "move" | "engine" | "shared" | "connected"
   /** It cannot be placed there */
   hard: boolean
   /** What is there, in bytes */
@@ -4278,6 +4280,8 @@ export type MachineSwitch = {
 }
 
 export type MachineUse = {
+  /** Copies of the phone beside a kept one, which go too */
+  copies?: number
   /** The id of the app or the task, or the package of the phone's app. Empty for exit and routed: every app without an exit of its own */
   id: string
   /** kept is what an app or the phone left there for its way back, and goes with the machine. While the machine is away: the phone and an app go on there and cannot be reached, exit and routed are apps of the phone without internet, and a task waits */
@@ -10554,7 +10558,7 @@ export function peopleUpdate(params: { id: string }, body: PersonInput, options?
   return request<Person>("PATCH", `/api/v1/people/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
-/** Delete the phone with its apps, its data and the copies on its machine; it stays off, and a new one can be placed anywhere (owner only, recent sign-in) */
+/** Delete the phone with its apps, its data and the copies on its machine; it stays off, and a new one can be placed anywhere; 409 with the code moving while it moves (owner only, recent sign-in) */
 export function phoneDelete(options?: RequestOptions): Promise<MachinePhonePlace> {
   return request<MachinePhonePlace>("DELETE", `/api/v1/device/place`, undefined, undefined, options)
 }
@@ -10579,7 +10583,7 @@ export function phoneMoveApps(params: { machine: string }, options?: RequestOpti
   return request<MachinePhoneApp[]>("GET", `/api/v1/device/move/${encodeURIComponent(String(params.machine))}/apps`, undefined, undefined, options)
 }
 
-/** Take the phone back to the machine it left (owner only, recent sign-in) */
+/** Take the phone back to the machine it left. When the machine it is on was removed as lost, this is also the word that it is off (owner only, recent sign-in) */
 export function phoneMoveBack(options?: RequestOptions): Promise<MachinePhoneMove> {
   return request<MachinePhoneMove>("POST", `/api/v1/device/move/back`, undefined, undefined, options)
 }
@@ -10609,7 +10613,7 @@ export function phonePlace(options?: RequestOptions): Promise<MachinePhonePlace>
   return request<MachinePhonePlace>("GET", `/api/v1/device/place`, undefined, undefined, options)
 }
 
-/** Say where a new phone will be made; 409 with the code phone while there is one (owner only, recent sign-in) */
+/** Say where a new phone will be made; 409 with the code phone while there is one, or kept while a move left an older one (owner only, recent sign-in) */
 export function phonePlacePut(body: PhonePlacePutRequest, options?: RequestOptions): Promise<MachinePhonePlace> {
   return request<MachinePhonePlace>("PUT", `/api/v1/device/place`, undefined, body, options)
 }

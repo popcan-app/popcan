@@ -69,6 +69,7 @@ test("a problem names its sizes when they are known", () => {
   )
   expect(problemText({ code: "memory", hard: true })).toBe(t("machines.problem.memoryShort"))
   expect(problemText({ code: "binder", hard: true })).toBe(t("machines.problem.binder"))
+  expect(problemText({ code: "move", hard: true })).toBe(t("machines.problem.move"))
 })
 
 test("what stands on a server and what only goes out through it are two things", () => {
@@ -98,6 +99,8 @@ const refuse = (status: number, body: object) =>
 
 test("a refusal is said in plain words, and a sign-in that is too old stays one", async () => {
   expect(await refuse(409, { code: "used" })).toMatchObject({ message: t("machines.error.used") })
+  expect(await refuse(409, { code: "moving" })).toMatchObject({ message: t("machines.error.moving") })
+  expect(await refuse(409, { code: "kept" })).toMatchObject({ message: t("machines.error.kept") })
   expect(await refuse(428, { code: "reauth" })).toBeInstanceOf(ApiError)
   expect(await refuse(500, {})).toBeInstanceOf(ApiError)
 })

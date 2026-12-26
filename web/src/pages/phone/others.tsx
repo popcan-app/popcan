@@ -6,7 +6,9 @@ import { said } from "../machines/model"
 import { Act, Ask, Group, Row } from "../settings/quiet"
 
 const hintOf = (o: MachinePhoneOther): string =>
-  t(`machines.phone.other.${o.known ? "left" : o.same ? "same" : "unknown"}`)
+  o.known && o.copies > 0
+    ? t("machines.phone.other.leftCopies", { count: o.copies })
+    : t(`machines.phone.other.${o.known ? "left" : o.same ? "same" : "unknown"}`)
 
 /** Phones that lie on servers where the one in use is not. None goes without the owner's word. */
 export function OtherPhones({
@@ -20,6 +22,7 @@ export function OtherPhones({
 }) {
   const [asked, setAsked] = useState<MachinePhoneOther>()
   if (others.length === 0) return null
+  const copies = asked && asked.copies > 0 ? ` ${t("machines.phone.other.askCopies", { count: asked.copies })}` : ""
   const title = asked && t("machines.phone.other.ask", { name: nameOf(asked.machine) })
   return (
     <Group title={t("machines.phone.other.elsewhere")}>
@@ -38,7 +41,7 @@ export function OtherPhones({
         open={asked !== undefined}
         onClose={() => setAsked(undefined)}
         title={title ?? ""}
-        description={t(asked?.known ? "machines.phone.other.askLeft" : "machines.phone.other.askText")}
+        description={t(asked?.known ? "machines.phone.other.askLeft" : "machines.phone.other.askText") + copies}
         confirm={t("common.action.delete")}
         tone="danger"
         onConfirm={() => {

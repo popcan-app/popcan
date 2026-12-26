@@ -3847,7 +3847,9 @@ export type MessageKey =
   | "machines.error.exits"
   | "machines.error.fit"
   | "machines.error.full"
+  | "machines.error.kept"
   | "machines.error.main"
+  | "machines.error.moving"
   | "machines.error.name"
   | "machines.error.notBuilt"
   | "machines.error.off"
@@ -4006,8 +4008,10 @@ export type MessageKey =
   | "machines.phone.back.confirmLost"
   | "machines.phone.back.do"
   | "machines.phone.back.hint"
+  | "machines.phone.back.hintOpen"
   | "machines.phone.back.label"
   | "machines.phone.back.lostHint"
+  | "machines.phone.back.lostHintOpen"
   | "machines.phone.back.title"
   | "machines.phone.delete.away"
   | "machines.phone.delete.hint"
@@ -4101,10 +4105,12 @@ export type MessageKey =
   | "machines.phone.old.text"
   | "machines.phone.old.title"
   | "machines.phone.other.ask"
+  | "machines.phone.other.askCopies"
   | "machines.phone.other.askLeft"
   | "machines.phone.other.askText"
   | "machines.phone.other.elsewhere"
   | "machines.phone.other.left"
+  | "machines.phone.other.leftCopies"
   | "machines.phone.other.name"
   | "machines.phone.other.same"
   | "machines.phone.other.unknown"
@@ -4132,6 +4138,7 @@ export type MessageKey =
   | "machines.problem.line"
   | "machines.problem.memory"
   | "machines.problem.memoryShort"
+  | "machines.problem.move"
   | "machines.problem.outdated"
   | "machines.problem.processor"
   | "machines.problem.shared"
@@ -4149,6 +4156,7 @@ export type MessageKey =
   | "machines.remove.done.rented"
   | "machines.remove.done.text"
   | "machines.remove.done.title"
+  | "machines.remove.kept.copies"
   | "machines.remove.kept.text"
   | "machines.remove.kept.title"
   | "machines.row.apps"
@@ -11030,6 +11038,7 @@ export interface MessageArgs {
   "machines.phone.back.hint": { date: string | number }
   "machines.phone.back.label": { name: string | number }
   "machines.phone.back.lostHint": { date: string | number; when: string | number }
+  "machines.phone.back.lostHintOpen": { when: string | number }
   "machines.phone.delete.title": { name: string | number }
   "machines.phone.logins.filled": { when: string | number }
   "machines.phone.logins.notSent": { when: string | number }
@@ -11056,6 +11065,8 @@ export interface MessageArgs {
   "machines.phone.move.working": { name: string | number }
   "machines.phone.old.title": { time: string | number }
   "machines.phone.other.ask": { name: string | number }
+  "machines.phone.other.askCopies": { count: number }
+  "machines.phone.other.leftCopies": { count: number }
   "machines.phone.other.name": { name: string | number }
   "machines.phone.place.on": { name: string | number }
   "machines.phone.place.saved": { name: string | number }
@@ -11067,6 +11078,7 @@ export interface MessageArgs {
   "machines.remove.ask.offline": { apps: string | number; count: number }
   "machines.remove.ask.title": { name: string | number }
   "machines.remove.busy.title": { name: string | number }
+  "machines.remove.kept.copies": { count: number }
   "machines.row.apps": { count: number }
   "machines.row.seen": { when: string | number }
   "machines.way.last": { when: string | number }

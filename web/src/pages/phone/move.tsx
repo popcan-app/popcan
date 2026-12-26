@@ -183,14 +183,18 @@ export function PhoneWayBack({
 }) {
   const [asked, setAsked] = useState(false)
   const when = saidWhen(back.since, now)
-  const date = shortDate(back.until)
+  const date = back.until > 0 ? shortDate(back.until) : undefined
   const label = t("machines.phone.back.label", { name })
+  const hint = back.loses
+    ? date
+      ? t("machines.phone.back.lostHint", { date, when })
+      : t("machines.phone.back.lostHintOpen", { when })
+    : date
+      ? t("machines.phone.back.hint", { date })
+      : t("machines.phone.back.hintOpen")
   return (
     <Group title={t("machines.phone.back.title")}>
-      <Row
-        label={label}
-        hint={back.loses ? t("machines.phone.back.lostHint", { date, when }) : t("machines.phone.back.hint", { date })}
-      >
+      <Row label={label} hint={hint}>
         <Act aria-label={label} onClick={() => setAsked(true)}>
           {t("machines.phone.back.do")}
         </Act>

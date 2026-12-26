@@ -15086,7 +15086,7 @@
             "type": "integer"
           },
           "until": {
-            "description": "When what is there is deleted",
+            "description": "When what is there is deleted; 0 when that waits for the phone in use to be well",
             "format": "int64",
             "type": "integer"
           }
@@ -15295,6 +15295,11 @@
       "MachinePhoneOther": {
         "additionalProperties": false,
         "properties": {
+          "copies": {
+            "description": "The owner's copies of the phone beside it, which go with it. While there are any, it does not go by itself",
+            "format": "int64",
+            "type": "integer"
+          },
           "known": {
             "description": "It is what the phone left behind in a move, and goes by itself after a week",
             "type": "boolean"
@@ -15321,7 +15326,8 @@
           "machine",
           "known",
           "same",
-          "state"
+          "state",
+          "copies"
         ],
         "type": "object"
       },
@@ -15450,7 +15456,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "line is a slow one, engine that nothing there runs server apps; shared and connected are about an app on another machine",
+            "description": "line is a slow one, move that this version cannot move a phone from or to it, engine that nothing there runs server apps; shared and connected are about an app on another machine",
             "enum": [
               "away",
               "outdated",
@@ -15460,6 +15466,7 @@
               "memory",
               "disk",
               "line",
+              "move",
               "engine",
               "shared",
               "connected"
@@ -15790,6 +15797,11 @@
       "MachineUse": {
         "additionalProperties": false,
         "properties": {
+          "copies": {
+            "description": "Copies of the phone beside a kept one, which go too",
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "description": "The id of the app or the task, or the package of the phone's app. Empty for exit and routed: every app without an exit of its own",
             "type": "string"
@@ -43096,7 +43108,7 @@
             "description": "Error"
           }
         },
-        "summary": "Take the phone back to the machine it left (owner only, recent sign-in)",
+        "summary": "Take the phone back to the machine it left. When the machine it is on was removed as lost, this is also the word that it is off (owner only, recent sign-in)",
         "tags": [
           "Servers"
         ]
@@ -43669,7 +43681,7 @@
             "description": "Error"
           }
         },
-        "summary": "Delete the phone with its apps, its data and the copies on its machine; it stays off, and a new one can be placed anywhere (owner only, recent sign-in)",
+        "summary": "Delete the phone with its apps, its data and the copies on its machine; it stays off, and a new one can be placed anywhere; 409 with the code moving while it moves (owner only, recent sign-in)",
         "tags": [
           "Servers"
         ]
@@ -43737,7 +43749,7 @@
             "description": "Error"
           }
         },
-        "summary": "Say where a new phone will be made; 409 with the code phone while there is one (owner only, recent sign-in)",
+        "summary": "Say where a new phone will be made; 409 with the code phone while there is one, or kept while a move left an older one (owner only, recent sign-in)",
         "tags": [
           "Servers"
         ]

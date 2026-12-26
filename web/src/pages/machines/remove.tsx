@@ -109,7 +109,11 @@ export function RemoveServer({ item = "" }: BodyProps) {
       {kept.length > 0 && (
         <Group title={t("machines.remove.kept.title")} description={t("machines.remove.kept.text")}>
           {kept.map((u) => (
-            <Row key={u.id} label={<bdi>{keptName(u)}</bdi>} />
+            <Row
+              key={u.id}
+              label={<bdi>{keptName(u)}</bdi>}
+              hint={u.copies ? t("machines.remove.kept.copies", { count: u.copies }) : undefined}
+            />
           ))}
         </Group>
       )}
