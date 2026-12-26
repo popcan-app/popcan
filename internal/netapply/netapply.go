@@ -767,6 +767,16 @@ func (a *Applier) Steered(ctx context.Context, pkg string) (string, bool, error)
 	return d.Exit, steered || ix.MayLeaveDirect(targets), nil
 }
 
+// Waits is the id of the phone's machine while it is away.
+func (a *Applier) Waits(ctx context.Context) string {
+	if a.o.Machines != nil {
+		if site, _ := a.o.Machines.Site(ctx); site.Away {
+			return site.Machine
+		}
+	}
+	return ""
+}
+
 func (a *Applier) Status(ctx context.Context) (Status, error) {
 	behind := a.behind()
 	rec, err := a.o.Network.PeekRecord(ctx)
@@ -777,11 +787,7 @@ func (a *Applier) Status(ctx context.Context) (Status, error) {
 		rec.Generation = max(rec.Generation, rec.Applied+1)
 	}
 	st := Status{Generation: rec.Generation, Applied: rec.Applied, Error: rec.Error, Held: []string{}, Features: []string{}, Warnings: rec.Warnings, AppliedAt: rec.AppliedAt}
-	if a.o.Machines != nil {
-		if site, _ := a.o.Machines.Site(ctx); site.Away {
-			st.Waits = site.Machine
-		}
-	}
+	st.Waits = a.Waits(ctx)
 	if fd, ok := a.glance(ctx); ok {
 		st.Features = slices.Clone(fd.Features)
 	}

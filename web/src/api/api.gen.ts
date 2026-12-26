@@ -444,6 +444,8 @@ export type AppExit = {
   exit: string
   /** The app's traffic can go through a VPN, so it has no UDP other than DNS */
   steered: boolean
+  /** The id of the phone's machine while it is away: what was saved takes effect when it is back */
+  waits?: string
 }
 
 export type AppFile = {

@@ -326,10 +326,11 @@ export function downloadsText(d: ApplyStatus["downloads"], app: (target: string)
 }
 
 export function appTrafficNote(
-  current: Pick<AppExit, "steered"> | undefined,
+  current: Pick<AppExit, "steered" | "waits"> | undefined,
   status: Pick<ApplyStatus, "error"> | undefined,
 ): { error: boolean; text: string } | undefined {
   if (status?.error) return { error: true, text: applyErrorText(status.error) }
+  if (current?.waits) return { error: false, text: t("internetp.servers.later") }
   return current?.steered ? { error: false, text: t("internetp.route.udpNote") } : undefined
 }
 

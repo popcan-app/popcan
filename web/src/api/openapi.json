@@ -1575,6 +1575,10 @@
           "steered": {
             "description": "The app's traffic can go through a VPN, so it has no UDP other than DNS",
             "type": "boolean"
+          },
+          "waits": {
+            "description": "The id of the phone's machine while it is away: what was saved takes effect when it is back",
+            "type": "string"
           }
         },
         "required": [

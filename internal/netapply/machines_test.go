@@ -157,6 +157,13 @@ func TestTheOwnerDoesNotWaitForThePhonesMachine(t *testing.T) {
 	if st, err := a.Status(t.Context()); err != nil || st.Waits != frankfurt {
 		t.Errorf("%+v %v", st, err)
 	}
+	if w := a.Waits(t.Context()); w != frankfurt {
+		t.Error(w)
+	}
+	l.SetSite(machines.Site{Machine: frankfurt, Networks: around}, true)
+	if w := a.Waits(t.Context()); w != "" {
+		t.Error("waits for a machine that answers", w)
+	}
 	if took := time.Since(began); took > 20*time.Second {
 		t.Error("it took", took)
 	}

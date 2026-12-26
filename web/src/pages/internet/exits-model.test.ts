@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { ExitView } from "../../api/api.gen"
+import { t } from "../../i18n"
 import {
   ago,
   appChoices,
@@ -271,6 +272,7 @@ describe("an app's traffic note", () => {
     expect(appTrafficNote(steered, { error: "" })).toMatchObject({ error: false })
     expect(appTrafficNote(steered, { error: "" })?.text).toContain("UDP")
     expect(appTrafficNote({ ...steered, steered: false }, { error: "" })).toBeUndefined()
+    expect(appTrafficNote({ ...steered, waits: "m_attic" }, { error: "" })?.text).toBe(t("internetp.servers.later"))
     expect(appTrafficNote(undefined, undefined)).toBeUndefined()
   })
 })
