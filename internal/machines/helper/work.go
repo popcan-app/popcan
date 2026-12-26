@@ -244,6 +244,7 @@ func (h *Helper) look(a wire.Addresses) error {
 	defer h.mu.Unlock()
 	next := h.bond
 	next.Last = link.Before(next.Last, wire.Addresses{UDP: next.Joined.UDP, Panel: next.Joined.Panel})
+	next.Former = link.Remember(next.Former, next.Last)
 	next.Joined.UDP, next.Joined.Panel = a.UDP, a.Panel
 	if err := h.files.write(bondFile, next); err != nil {
 		return err

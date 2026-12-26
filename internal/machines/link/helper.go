@@ -26,6 +26,8 @@ const (
 	patient = 3
 	// mostAsks is when the waits between two tries over UDP grow no more.
 	mostAsks = 10
+	// mostFormer is how many places of a main machine before this one are kept.
+	mostFormer = 3
 )
 
 // pace is how long a helper waits. Everything runs on the real clock, as WireGuard does.
@@ -57,6 +59,8 @@ type HelperOptions struct {
 	// is told when it changes.
 	Last    wire.Addresses
 	Reached func(wire.Addresses)
+	// Former is where the main machine was before, the newest first. They share the turn of Last.
+	Former []wire.Addresses
 
 	Bind    conn.Bind
 	HTTP    *http.Client
@@ -89,19 +93,22 @@ type Helper struct {
 	tries, asks                   int
 	id                            uint16
 	measuring                     time.Time
-	// at is the panel's address of the last try over the WebSocket. old says that the addresses of last have their turn.
-	at  string
-	old bool
+	// at is the panel's address of the last try over the WebSocket. old says that last or one of former has its turn, and
+	// turns which of them.
+	at    string
+	old   bool
+	turns int
 	// trial says that the WebSocket waits until UDP has shown that it carries packets of the full size.
 	trial bool
 
-	mu    sync.Mutex
-	udp   []string
-	panel string
-	last  wire.Addresses
-	way   Way
-	seen  heard
-	heard time.Time
+	mu     sync.Mutex
+	udp    []string
+	panel  string
+	last   wire.Addresses
+	former []wire.Addresses
+	way    Way
+	seen   heard
+	heard  time.Time
 	// good is when the main machine was heard over a way that works. small says that UDP loses packets of the full size.
 	good  time.Time
 	small bool
@@ -133,7 +140,7 @@ func Connect(o HelperOptions) (*Helper, error) {
 		o.pace = usual
 	}
 	h := &Helper{
-		o: o, card: newChosen(o.Bind), udp: o.UDP, panel: o.Panel, last: o.Last, heard: time.Now(), good: time.Now(),
+		o: o, card: newChosen(o.Bind), udp: o.UDP, panel: o.Panel, last: o.Last, former: o.Former, heard: time.Now(), good: time.Now(),
 		moved: make(chan struct{}, 1), resolved: make(chan []conn.Endpoint), dialled: make(chan *socket), broken: make(chan *socket), renewed: make(chan struct{}),
 	}
 	var err error
@@ -154,6 +161,7 @@ func Connect(o HelperOptions) (*Helper, error) {
 func (h *Helper) SetAddresses(udp []string, panel string) {
 	h.mu.Lock()
 	h.last = Before(h.last, wire.Addresses{UDP: h.udp, Panel: h.panel})
+	h.former = Remember(h.former, h.last)
 	h.udp, h.panel = udp, panel
 	h.mu.Unlock()
 	select {
@@ -173,12 +181,30 @@ func Before(last, was wire.Addresses) wire.Addresses {
 	return last
 }
 
+// Remember puts the addresses that are replaced before the older ones. The machine that had them may be the main one again.
+func Remember(former []wire.Addresses, was wire.Addresses) []wire.Addresses {
+	if len(was.UDP) == 0 && was.Panel == "" {
+		return former
+	}
+	all := []wire.Addresses{was}
+	for _, a := range former {
+		if len(all) < mostFormer && (a.Panel != was.Panel || !slices.Equal(a.UDP, was.UDP)) {
+			all = append(all, a)
+		}
+	}
+	return all
+}
+
 // where are the addresses whose turn it is.
 func (h *Helper) where() (udp []string, panel string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.old {
-		return h.last.UDP, h.last.Panel
+		at := h.last
+		if n := h.turns % (len(h.former) + 1); n > 0 {
+			at = h.former[n-1]
+		}
+		return at.UDP, at.Panel
 	}
 	return h.udp, h.panel
 }
@@ -269,7 +295,11 @@ func (h *Helper) after(last Way) Way {
 	}
 	for range 2 {
 		if last != None {
-			h.old = !h.old
+			h.mu.Lock()
+			if h.old = !h.old; !h.old {
+				h.turns++
+			}
+			h.mu.Unlock()
 		}
 		last = UDP
 		if udp, panel := h.where(); len(udp) > 0 {

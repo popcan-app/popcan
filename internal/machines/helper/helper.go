@@ -51,6 +51,7 @@ type Line struct {
 	// Last is where the main machine was reached last, and Reached is told when that is another address.
 	Last    wire.Addresses
 	Reached func(wire.Addresses)
+	Former  []wire.Addresses
 }
 
 // Tunnel is this machine's end.
@@ -178,7 +179,7 @@ func (h *Helper) line() (Line, error) {
 	defer h.mu.Unlock()
 	key, err := wire.ParsePrivateKey(h.bond.Key)
 	j := h.bond.Joined
-	return Line{Key: key, Address: j.Address, Main: j.Main, Addresses: wire.Addresses{UDP: j.UDP, Panel: j.Panel}, Last: h.bond.Last, Reached: h.reached}, err
+	return Line{Key: key, Address: j.Address, Main: j.Main, Addresses: wire.Addresses{UDP: j.UDP, Panel: j.Panel}, Last: h.bond.Last, Reached: h.reached, Former: h.bond.Former}, err
 }
 
 func (h *Helper) reached(at wire.Addresses) {

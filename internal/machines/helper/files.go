@@ -29,6 +29,8 @@ type bond struct {
 	Joined wire.Joined `json:"joined"`
 	// Last is where the main machine was reached last, for new addresses that lead nowhere.
 	Last wire.Addresses `json:"last"`
+	// Former is where it was before that, the newest first: the owner may take the role back there.
+	Former []wire.Addresses `json:"former,omitempty"`
 }
 
 func (b bond) same(o bond) bool {

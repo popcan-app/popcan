@@ -162,6 +162,7 @@ func Address(dir, address string, port uint16) error {
 		return err
 	}
 	b.Last = link.Before(b.Last, wire.Addresses{UDP: b.Joined.UDP, Panel: b.Joined.Panel})
+	b.Former = link.Remember(b.Former, b.Last)
 	b.Joined.UDP, b.Joined.Panel = []string{net.JoinHostPort(u.Hostname(), strconv.Itoa(int(port)))}, u.String()
 	if err := b.check(); err != nil {
 		return ErrAddress

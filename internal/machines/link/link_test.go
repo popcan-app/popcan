@@ -373,6 +373,38 @@ func TestAnAddressThatLeadsNowhereDoesNotEndTheLine(t *testing.T) {
 	}
 }
 
+func TestAMainMachineIsFoundWhereItWasBeforeAnotherOneAnswered(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, quick, true)
+	reached := make(chan wire.Addresses, 100)
+	_ = w.helper.Close()
+	h, err := Connect(HelperOptions{
+		Key: w.own, Address: w.joined.Address, Main: w.joined.Main, Panel: w.panel.URL, Bind: w.net.Bind(helperAt), pace: quick,
+		Reached: func(a wire.Addresses) { reached <- a },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.helper = h
+	t.Cleanup(func() { _ = h.Close() })
+	said(t, w.dial(), 1)
+	<-reached
+	other := httptest.NewServer(w.panel.Config.Handler)
+	h.SetAddresses(nil, other.URL)
+	w.panel.CloseClientConnections()
+	_ = w.main.Close()
+	w.serve()
+	for at := range reached {
+		if at.Panel == other.URL {
+			break
+		}
+	}
+	other.Close()
+	_ = w.main.Close()
+	w.serve()
+	said(t, w.dial(), 1)
+}
+
 func TestARemovedMachineIsOut(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, quick, true)

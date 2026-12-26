@@ -530,11 +530,6 @@ func TestTheOtherServerComesToLifeAfterTheRoleWasTakenBack(t *testing.T) {
 		t.Fatal(got)
 	}
 	w.until("the attic is the main one", func() bool { return attic.app.Load() != nil && home.state() == role.Helps })
-	atticEnds()
-	if err := TakeBack(home.cfg, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	w.until("home is the main one again", func() bool { return home.app.Load() != nil })
 	term := func(s *wholeServer) wire.Term {
 		t.Helper()
 		var kept struct {
@@ -558,6 +553,12 @@ func TestTheOtherServerComesToLifeAfterTheRoleWasTakenBack(t *testing.T) {
 		}
 		return kept.Term
 	}
+	w.until("the shed obeys the attic", func() bool { return term(shed).Machine() == inAttic })
+	atticEnds()
+	if err := TakeBack(home.cfg, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	w.until("home is the main one again", func() bool { return home.app.Load() != nil })
 	w.until("the shed obeys home", func() bool { return term(shed) == term(home) })
 	w.begin(attic.run)
 	w.until("the attic heard of it and stands aside", func() bool {
