@@ -4636,3 +4636,12 @@ These details were decided by the agent and may be revisited. Nothing of it diff
 - **A backup in a place elsewhere comes through this server** when it is put back, into a folder that goes afterwards.
 - `wire.Protocol` is 4, with `phone.copy-empty`, `phone.save` and `phone.bring`.
 - The way back of an update of the phone's system stays a volume beside the phone.
+
+## 402. What a trial with two real servers changed (2026-12-26, amends 378, 384)
+
+The phone on the second server was as steady as one beside Popcan, and nothing went out the wrong way in any break of the line.
+
+- **The phone may have 8192 threads.** Podman gives a container 2048 when nobody says a number. Some minutes in a browser filled that, on either server, and Android began again inside its container. 84 more pages settled near 2200. A phone from before gets the number at its next start.
+- **The panel gets an answer about the phone after 2 seconds**, with what was known last, while its server says nothing and is not called away yet. Before, the question hung for up to half a minute. What acts on the phone still waits.
+- **The answer about an app's way out says that it waits** for the phone's server, as the status of the network does.
+- **Not decided**: a phone elsewhere reaches the public addresses of the server Popcan runs on, as anybody on the internet does; those of its own server are closed.
