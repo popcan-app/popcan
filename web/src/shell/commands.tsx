@@ -6,7 +6,7 @@ import { t } from "../i18n"
 import { shortcutsOn } from "../lib/prefs"
 import { navigate } from "../lib/router"
 import { useShellStatus } from "./status"
-import { placeOf, SETTINGS_PAGE_IDS, settingsPath } from "../pages/settings/map"
+import { pagesToFind, placeOf, settingsPath } from "../pages/settings/map"
 import { SECTIONS } from "./sections"
 import { kitProps } from "../i18n/kit.gen"
 
@@ -60,7 +60,7 @@ export function Commands() {
     label: t("inbox.calls.tabs.numbers"),
     icon: <Phone />,
   })
-  const settings: PaletteCommand[] = SETTINGS_PAGE_IDS.map((id) => ({
+  const settings: PaletteCommand[] = pagesToFind([]).map((id) => ({
     id: `go:${settingsPath(id)}`,
     label: t(placeOf(id).label),
     description: t(placeOf(id).about),

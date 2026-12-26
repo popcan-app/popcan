@@ -15,6 +15,7 @@ What it guarantees:
 - A passkey must ask who holds it and name its person. The sign-in names nobody's passkeys.
 - `SetApps`, `SignOut`, `InviteAgain`, `Remove`, `DeletePasskey`, `SignOutOthers` and `SignOutMe` hold for the next request. Then `Deps.Ended` is told, which has to look at every connection that is still open; door sessions are gone with the session already. One lock keeps a passkey or a session that was on its way from landing afterwards, and `FinishPasskey` and `DeletePasskey` ask for the session again: a request is let in by its head, and its body can come much later.
 - `Remove` closes everything first and then deletes the passwords in Stash, so a Stash that fails leaves somebody who cannot come in and whom the owner can remove again.
+- A sign-in or an invitation accepted in a browser that is signed in already ends the sign-in it replaces, with its door sessions. Otherwise "Sign out here" would leave the apps open, and the next person at that browser would open them as the one before.
 - A passkey is added only within `stash.revealMinutes` of a sign-in, as for the owner; later the operation answers 428.
 - The last passkey of a member is not deleted by themselves (`ErrLast`). Removing another one signs out every other browser.
 - `Login` answers the login of the person who asks, for an app that is open to them now. Every look is in the history of the entry.

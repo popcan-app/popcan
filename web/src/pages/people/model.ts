@@ -52,10 +52,10 @@ export const panelOrigin = (s: Settings): string => {
 
 export const invitationLink = (origin: string, token: string): string => `${origin}/invite#${token}`
 
-/** Browsers make passkeys only on an https address, or on the computer itself. */
+/** Browsers make passkeys only for a name on an https address, or on the computer itself. */
 export function takesPasskeys(origin: string): boolean {
   const { protocol, hostname } = new URL(origin)
-  return protocol === "https:" || hostname === "localhost"
+  return hostname === "localhost" || (protocol === "https:" && !/^[\d.]+$|^\[/.test(hostname))
 }
 
 export const goodEmail = (text: string): boolean => text === "" || /^[^\s@<>]+@[^\s@<>]+$/.test(text)

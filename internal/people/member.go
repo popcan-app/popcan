@@ -182,6 +182,9 @@ func (p *People) made(ctx context.Context, rp auth.RP, c auth.Ceremony, response
 }
 
 func (p *People) FinishInvite(ctx context.Context, v Visitor, ceremony string, response json.RawMessage) (Signed, error) {
+	if v.Session != "" {
+		defer p.ended(ctx)
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	c, err := p.take(ceremony, kindInvite)
@@ -202,13 +205,13 @@ func (p *People) FinishInvite(ctx context.Context, v Visitor, ceremony string, r
 		if err := q.PersonPasskeyCreate(ctx, key); err != nil {
 			return auth.ErrPasskey
 		}
-		s, err = p.session(ctx, q, c.Person, v.UserAgent, ttl)
+		s, err = p.session(ctx, q, c.Person, v, ttl)
 		return err
 	})
 	return s, err
 }
 
-func (p *People) session(ctx context.Context, q *db.Queries, person, agent string, ttl time.Duration) (Signed, error) {
+func (p *People) session(ctx context.Context, q *db.Queries, person string, v Visitor, ttl time.Duration) (Signed, error) {
 	token, err := auth.NewToken(auth.MemberPrefix)
 	if err != nil {
 		return Signed{}, err
@@ -218,7 +221,12 @@ func (p *People) session(ctx context.Context, q *db.Queries, person, agent strin
 	if _, err := q.PersonSessionsPrune(ctx, now.Unix()); err != nil {
 		return Signed{}, err
 	}
-	if err := q.PersonSessionCreate(ctx, db.PersonSessionCreateParams{TokenHash: auth.HashToken(token), Person: person, Now: now.Unix(), ExpiresAt: s.Expires.Unix(), UserAgent: textcap.Line(agent, maxAgent)}); err != nil {
+	if v.Session != "" {
+		if _, err := q.PersonSessionDelete(ctx, auth.HashToken(v.Session)); err != nil {
+			return Signed{}, err
+		}
+	}
+	if err := q.PersonSessionCreate(ctx, db.PersonSessionCreateParams{TokenHash: auth.HashToken(token), Person: person, Now: now.Unix(), ExpiresAt: s.Expires.Unix(), UserAgent: textcap.Line(v.UserAgent, maxAgent)}); err != nil {
 		return Signed{}, err
 	}
 	return s, q.PersonSeen(ctx, db.PersonSeenParams{Now: now.Unix(), ID: person})
@@ -238,6 +246,9 @@ func (p *People) BeginSignIn(_ context.Context, v Visitor) (PersonCeremony, erro
 }
 
 func (p *People) FinishSignIn(ctx context.Context, v Visitor, ceremony string, response json.RawMessage) (Signed, error) {
+	if v.Session != "" {
+		defer p.ended(ctx)
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	c, err := p.take(ceremony, kindSignIn)
@@ -280,7 +291,7 @@ func (p *People) FinishSignIn(ctx context.Context, v Visitor, ceremony string, r
 		if n == 0 {
 			return auth.ErrPasskeyRefused
 		}
-		s, err = p.session(ctx, q, who.p.ID, v.UserAgent, ttl)
+		s, err = p.session(ctx, q, who.p.ID, v, ttl)
 		return err
 	})
 	return s, err

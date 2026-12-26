@@ -59,7 +59,13 @@ test("the link keeps its secret behind the hash, and needs an address with passk
   expect(invitationLink("https://lab.example.net", "tok")).toBe("https://lab.example.net/invite#tok")
   expect(takesPasskeys("https://lab.example.net")).toBe(true)
   expect(takesPasskeys("http://localhost:8080")).toBe(true)
-  expect(takesPasskeys("http://192.0.2.4:8080")).toBe(false)
+  for (const origin of [
+    "http://192.0.2.4:8080",
+    "https://192.0.2.4",
+    "https://[2001:db8::1]",
+    "http://lab.example.net",
+  ])
+    expect([origin, takesPasskeys(origin)]).toEqual([origin, false])
 })
 
 test("an email may be left out but not be nonsense", () => {

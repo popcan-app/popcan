@@ -4544,6 +4544,7 @@ These details were decided by the agent and may be revisited. The pages of the o
 
 - **A member's pages are apart from the panel**, chosen by the address (`/invite`, `/my-apps`, `/open/<app>`) before anything of the panel is loaded or asked. They ask only `me-*` and `door-enter`, and the owner's session only after somebody says there that the Popcan is theirs.
 - **A member signs in again before adding a passkey**, once the last sign-in is older than `stash.revealMinutes`: `me-passkeys-begin` answers 428. This replaces what 380 says. If somebody else's passkey answers, the page becomes theirs and no passkey is added.
+- **A new sign-in of a member replaces the one of the same browser**, and the apps opened with the old one close until they pass by `/open/<app>` again. Otherwise signing out would leave them open, and somebody else at that browser would open them as the member before.
 - **The public state of the sign-in says `members`** when the part is on and somebody invited has a passkey, and only then the sign-in page shows the way for them. A stranger learns that somebody was invited, not who or how many.
 - **`/open/<app>` takes the hash out of the address before it asks**, replaces its own place in the history with the app, and goes only to the address the server answered, and only over http or https.
 - **An app's icon is a letter for a member.** The panel's rules let no picture of another address in.

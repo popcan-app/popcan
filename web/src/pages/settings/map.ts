@@ -136,3 +136,7 @@ export function parentOf(id: SettingsPageId): SettingsPageId | undefined {
 }
 
 export const topOf = (id: SettingsPageId): SettingsPageId => parentOf(id) ?? id
+
+/** The pages a search can offer: none about one thing its address names, and no page of a part that is off. */
+export const pagesToFind = (on: readonly SettingsPart[]): SettingsPageId[] =>
+  SETTINGS_PAGE_IDS.filter((id) => !placeOf(id).item && isThere(id, on))

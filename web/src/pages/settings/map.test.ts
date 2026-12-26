@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { t } from "../../i18n"
-import { parentOf, placeOf, SETTINGS_GROUPS, SETTINGS_PAGE_IDS, settingsPageOf } from "./map"
+import { pagesToFind, parentOf, placeOf, SETTINGS_GROUPS, SETTINGS_PAGE_IDS, settingsPageOf } from "./map"
 import { findSettings, SEARCH_ROWS } from "./search"
 
 const pagesOfPeople = (apps: boolean) =>
@@ -46,4 +46,5 @@ test("pages for invited people are found only while server apps are on, and page
   expect(new Set(pagesOfPeople(true).filter((id) => id.startsWith("people")))).toEqual(
     new Set(["people", "people/invite"]),
   )
+  expect(pagesToFind([]).filter((id) => id.startsWith("people"))).toEqual([])
 })

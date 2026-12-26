@@ -1,7 +1,7 @@
 import { type MessageKey, t } from "../../i18n"
 import { ADDRESS_ROWS } from "../address/search"
 import { SERVICE_ROWS } from "../services/search"
-import { isThere, parentOf, placeOf, SETTINGS_PAGE_IDS, type SettingsPageId, type SettingsPart } from "./map"
+import { pagesToFind, parentOf, placeOf, type SettingsPageId, type SettingsPart } from "./map"
 import type { SearchRow } from "./search-row"
 
 const rows = (page: SettingsPageId, ...labels: (MessageKey | readonly [MessageKey, MessageKey])[]): SearchRow[] =>
@@ -189,7 +189,7 @@ export function findSettings(query: string, on: readonly SettingsPart[] = []): F
   const words = split(query)
   if (words.length === 0) return []
   const all = [
-    ...SETTINGS_PAGE_IDS.filter((page) => !placeOf(page).item && isThere(page, on)).map((page) => ({
+    ...pagesToFind(on).map((page) => ({
       found: { id: page, page, label: t(placeOf(page).label), place: above(page), row: false },
       words: t(placeOf(page).about),
     })),

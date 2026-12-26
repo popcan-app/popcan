@@ -88,7 +88,11 @@ type signedOut struct {
 
 func visitorOf(ctx context.Context) Visitor {
 	r := api.RequestFrom(ctx)
-	return Visitor{RP: r.RP(), Name: r.Visitor, UserAgent: r.UserAgent}
+	v := Visitor{RP: r.RP(), Name: r.Visitor, UserAgent: r.UserAgent}
+	if p, _ := api.PrincipalFrom(ctx); p.Kind == auth.KindMember {
+		v.Session = r.Session
+	}
+	return v
 }
 
 func signed(ctx context.Context, s Signed, err error) (*signedOut, error) {
@@ -190,6 +194,12 @@ func visitors(s *api.Server, svc Service, op maker) {
 	open := func(id, path, summary string) huma.Operation {
 		return api.Public(op(id, http.MethodPost, path, summary))
 	}
+	back := func(o huma.Operation) huma.Operation {
+		security := o.Security
+		o = api.Members(o)
+		o.Security = security
+		return o
+	}
 	api.Register(s, open("me-invite-check", "/me/invitation/check", "Whether an invitation works, for whom and for which apps"),
 		func(ctx context.Context, in *tokenIn) (*body[Invited], error) {
 			return answer(svc.CheckInvite(ctx, visitorOf(ctx), in.Body.Token))
@@ -198,7 +208,7 @@ func visitors(s *api.Server, svc Service, op maker) {
 		func(ctx context.Context, in *tokenIn) (*body[PersonCeremony], error) {
 			return answer(svc.BeginInvite(ctx, visitorOf(ctx), in.Body.Token))
 		})
-	api.Register(s, open("me-invite-finish", "/me/invitation/finish", "Keep the passkey, use the invitation up and sign in"),
+	api.Register(s, back(open("me-invite-finish", "/me/invitation/finish", "Keep the passkey, use the invitation up and sign in")),
 		func(ctx context.Context, in *finishIn) (*signedOut, error) {
 			got, err := svc.FinishInvite(ctx, visitorOf(ctx), in.Body.Ceremony, in.Body.Response)
 			return signed(ctx, got, err)
@@ -207,7 +217,7 @@ func visitors(s *api.Server, svc Service, op maker) {
 		func(ctx context.Context, _ *none) (*body[PersonCeremony], error) {
 			return answer(svc.BeginSignIn(ctx, visitorOf(ctx)))
 		})
-	api.Register(s, open("me-sign-in-finish", "/me/sign-in/finish", "Finish the sign-in of an invited person"),
+	api.Register(s, back(open("me-sign-in-finish", "/me/sign-in/finish", "Finish the sign-in of an invited person")),
 		func(ctx context.Context, in *finishIn) (*signedOut, error) {
 			got, err := svc.FinishSignIn(ctx, visitorOf(ctx), in.Body.Ceremony, in.Body.Response)
 			return signed(ctx, got, err)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -174,6 +175,36 @@ func TestTheSwitchClosesAMemberToo(t *testing.T) {
 	h.want(in, http.StatusOK, nil)
 	if got := in.Result().Cookies(); len(got) != 1 || got[0].Name != api.MemberCookie || !strings.HasPrefix(got[0].Value, auth.MemberPrefix) {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestASignInReplacesTheOneOfThisBrowser(t *testing.T) {
+	t.Parallel()
+	h := newHousehold(t)
+	mara, before, key := h.join("Mara", `["films"]`)
+	if err := h.a.Store.Q.DoorSessionCreate(t.Context(), db.DoorSessionCreateParams{Hash: "d", App: "films", MemberSession: sql.NullString{String: auth.HashToken(before), Valid: true}, Now: 1}); err != nil {
+		t.Fatal(err)
+	}
+	signIn := func(cookies ...string) string {
+		var c people.PersonCeremony
+		h.want(h.ask(http.MethodPost, "/me/sign-in/begin", ""), http.StatusOK, &c)
+		w := h.ask(http.MethodPost, "/me/sign-in/finish", `{"ceremony":"`+c.Ceremony+`","response":`+string(key.Sign(t, auth.RP{ID: "localhost", Origin: "http://localhost"}, c.Options))+`}`, cookies...)
+		h.want(w, http.StatusOK, nil)
+		return w.Result().Cookies()[0].Value
+	}
+	other := signIn()
+	h.want(h.ask(http.MethodGet, "/me", "", api.MemberCookie, before), http.StatusOK, nil)
+	after := signIn(api.MemberCookie, before)
+	h.want(h.ask(http.MethodGet, "/me", "", api.MemberCookie, before), http.StatusUnauthorized, nil)
+	if _, err := h.a.Store.Q.DoorSessionGet(t.Context(), db.DoorSessionGetParams{Hash: "d", App: "films"}); err == nil {
+		t.Error("an app stays open for a sign-in that is over")
+	}
+	for _, token := range []string{other, after} {
+		var me people.Me
+		h.want(h.ask(http.MethodGet, "/me", "", api.MemberCookie, token), http.StatusOK, &me)
+		if me.Person != mara {
+			t.Errorf("%+v", me)
+		}
 	}
 }
 

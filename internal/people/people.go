@@ -108,6 +108,8 @@ type Visitor struct {
 	RP        auth.RP
 	Name      string
 	UserAgent string
+	// Session is the member's sign-in this browser had until now. The next one replaces it.
+	Session string
 }
 
 // Service is all the API asks for. person is the id of the member who asks, who reaches nothing of anybody else.
