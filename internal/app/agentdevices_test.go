@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -110,36 +112,62 @@ func TestAgentDevicesHonourAppPolicy(t *testing.T) {
 
 func TestSettleWaitsForQuietDisplayAndNetwork(t *testing.T) {
 	t.Parallel()
-	ctx := t.Context()
-	st, err := store.Open(ctx, ":memory:")
-	if err != nil {
-		t.Fatal(err)
+	times := settleTimes{first: 500 * time.Millisecond, quiet: 300 * time.Millisecond, net: 50 * time.Millisecond, max: 10 * time.Second}
+	changed := func(display int) deviceapi.Event {
+		return deviceapi.Event{Name: deviceapi.EventUIChanged, Data: fmt.Appendf(nil, `{"display":%d,"windowId":1,"kind":"content"}`, display)}
 	}
-	p := fake.New(time.Now)
-	m := fleet.New(fleet.Options{Provider: p, Queries: st.Q, Now: time.Now})
-	t.Cleanup(func() { _ = m.Close(); _ = p.Close(); _ = st.Close() })
-	if _, err := m.EnsurePhone(ctx); err != nil {
-		t.Fatal(err)
+	for _, c := range []struct {
+		name  string
+		speak func(events chan<- deviceapi.Event, flows chan<- traffic.Flow)
+		want  time.Duration
+	}{
+		{"nothing", func(chan<- deviceapi.Event, chan<- traffic.Flow) {}, 500 * time.Millisecond},
+		{"another display", func(events chan<- deviceapi.Event, _ chan<- traffic.Flow) {
+			time.Sleep(400 * time.Millisecond)
+			events <- changed(3)
+		}, 500 * time.Millisecond},
+		{"the display", func(events chan<- deviceapi.Event, _ chan<- traffic.Flow) {
+			for range 5 {
+				time.Sleep(200 * time.Millisecond)
+				events <- changed(0)
+			}
+		}, 1300 * time.Millisecond},
+		{"the network", func(_ chan<- deviceapi.Event, flows chan<- traffic.Flow) {
+			time.Sleep(480 * time.Millisecond)
+			flows <- traffic.Flow{}
+		}, 530 * time.Millisecond},
+		{"no end", func(events chan<- deviceapi.Event, _ chan<- traffic.Flow) {
+			for range 60 {
+				time.Sleep(200 * time.Millisecond)
+				events <- changed(0)
+			}
+		}, 10 * time.Second},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), times.max)
+				defer cancel()
+				events, flows := make(chan deviceapi.Event, 64), make(chan traffic.Flow, 64)
+				start := time.Now()
+				said := make(chan struct{})
+				go func() { defer close(said); c.speak(events, flows) }()
+				times.wait(ctx, 0, events, flows)
+				if got := time.Since(start); got != c.want {
+					t.Errorf("settled after %v, want %v", got, c.want)
+				}
+				<-said
+			})
+		})
 	}
-	if err := m.Start(ctx); err != nil {
-		t.Fatal(err)
-	}
-	ring := traffic.NewRing(10)
-	ad := agentDevices{m: m, ring: ring, times: settleTimes{first: 500 * time.Millisecond, quiet: 500 * time.Millisecond, net: 50 * time.Millisecond, max: 10 * time.Second}}
-	if got := ad.Settle(ctx, 0); got < 500*time.Millisecond || got >= 10*time.Second {
-		t.Fatalf("quiet display settled after %v", got)
-	}
-	dev := p.Device(fleet.PhoneID)
-	go func() {
-		for range 5 {
-			time.Sleep(40 * time.Millisecond)
-			dev.Emit(deviceapi.EventUIChanged, map[string]any{"display": 0, "windowId": 1, "kind": "content"})
-			dev.Emit(deviceapi.EventUIChanged, map[string]any{"display": 3, "windowId": 2, "kind": "content"})
-		}
-		ring.Add(traffic.Flow{})
-	}()
-	if got := ad.Settle(ctx, 0); got < 680*time.Millisecond || got >= 10*time.Second {
-		t.Fatalf("busy display settled after %v", got)
+}
+
+func TestSettleAsksThePhoneToWatch(t *testing.T) {
+	t.Parallel()
+	ad, dev := startedPhone(t)
+	ad.ring = traffic.NewRing(10)
+	ad.times = settleTimes{first: 20 * time.Millisecond, quiet: 20 * time.Millisecond, net: 10 * time.Millisecond, max: time.Hour}
+	if got := ad.Settle(t.Context(), 0); got < 20*time.Millisecond {
+		t.Fatalf("settled after %v", got)
 	}
 	if !slices.Contains(dev.Calls(), "ui.watch") {
 		t.Fatalf("ui.watch never called: %v", dev.Calls())

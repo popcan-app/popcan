@@ -844,6 +844,12 @@ func (d agentDevices) Settle(ctx context.Context, display int) time.Duration {
 		defer unsub()
 		flows = ch
 	}
+	t.wait(ctx, display, events, flows)
+	return time.Since(start)
+}
+
+// wait returns once neither the display nor the network said anything for long enough.
+func (t settleTimes) wait(ctx context.Context, display int, events <-chan deviceapi.Event, flows <-chan traffic.Flow) {
 	ui, net := time.NewTimer(t.first), time.NewTimer(t.net)
 	defer ui.Stop()
 	defer net.Stop()
@@ -851,7 +857,7 @@ func (d agentDevices) Settle(ctx context.Context, display int) time.Duration {
 	for !uiDone || !netDone {
 		select {
 		case <-ctx.Done():
-			return time.Since(start)
+			return
 		case ev, ok := <-events:
 			if !ok {
 				events = nil
@@ -877,7 +883,6 @@ func (d agentDevices) Settle(ctx context.Context, display int) time.Duration {
 			netDone = true
 		}
 	}
-	return time.Since(start)
 }
 
 // watchAgain is well inside the lease of 30 s that the phone gives a watch.

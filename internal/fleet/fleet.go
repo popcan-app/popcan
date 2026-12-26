@@ -1125,6 +1125,8 @@ func (m *Manager) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			// Whoever hears that Run is over may end an order right after, before AfterFunc had its turn.
+			m.ending.Store(true)
 			return
 		case ev, ok := <-events:
 			if !ok {

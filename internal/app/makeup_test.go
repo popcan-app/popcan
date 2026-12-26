@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -137,8 +138,16 @@ func TestAnUpdateWaitsForTheEndOfACall(t *testing.T) {
 	e.a.fakePhone.Device("phone").Update(func(s *deviceapitest.State) {
 		s.Notifications = append(s.Notifications, deviceapi.Notification{Key: "call", Package: "com.example.chat", Category: "call", Ongoing: true})
 	})
-	ctx, stop := upkeep.JobContext(t.Context(), 200*time.Millisecond, true)
+	ctx, stop := upkeep.JobContext(t.Context(), time.Hour, true)
 	defer stop()
+	var asked atomic.Int32
+	phone := e.a.fakePhone.Device("phone")
+	phone.Handle("notifications.list", func(*deviceapitest.Call) (any, error) {
+		if asked.Add(1) == 3 {
+			stop()
+		}
+		return map[string]any{"notifications": phone.State().Notifications}, nil
+	})
 	if out, err := e.a.upkeepPhoneImage(ctx); err != nil || out.Code != codeBusy || e.image() == "sha256:fake0042" {
 		t.Fatalf("%+v %v %s", out, err, e.image())
 	}
