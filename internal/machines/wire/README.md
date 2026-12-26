@@ -106,7 +106,7 @@ They are the methods of `run.Runtime`. `App` in an order names the app, for a tr
 | `app.sweep`                            | the images that stay           | none           |
 | `app.erase`                            |                                | none           |
 
-`app.carry` and `app.carry-end` are one side of a copy between machines, `app.save`, `app.bring`, `app.swap` and `app.drop` the methods of `run.Copies`; all of them need the app with its placement. What a machine has no part for is `unsupported`.
+`app.carry` and `app.carry-end` are one side of a copy between machines, `app.save`, `app.bring`, `app.swap` and `app.drop` the methods of `run.Copies`; all of them need the app with its placement. `carry` names the folder with `part`, and `drop` the shared folders that go with an old side. What a machine has no part for is `unsupported`, and an app from an earlier bond of the machine is `app-before`.
 
 The questions are `app.state` (every app of the machine) and `app.logs` (the newest lines that fit an answer). A refusal has a code for each error of `run`; `Missing` says how much memory is lacking. `Facts.Apps` is the room apps have there, empty while nothing runs them. `Facts.Held` is what lies there for the main machine, with its placements; it is never kept in a row. A connection at 7410 begins with one line, `AppPort`: `app/service:port`.
 

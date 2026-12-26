@@ -493,3 +493,47 @@ func TestAMoveToAMachineWithAnAppFromBeforeFailsAndCanBeCleared(t *testing.T) {
 	}
 	r.settled(attic)
 }
+
+func TestAfterTheSwitchTheNewMachineIsWaitedForAndNothingGoesBack(t *testing.T) {
+	t.Parallel()
+	for _, sick := range []bool{false, true} {
+		r, far, _ := moving(t)
+		r.server()
+		var from time.Time
+		r.m.Hook(func(s serverapps.Step, w string) {
+			if s == serverapps.StepConfirm && w == "before" && from.IsZero() {
+				from = r.clock()
+				far.Away(true)
+				if sick {
+					far.ill(r.row().Plan, run.ServiceState{State: run.Failing, Exit: 1})
+				}
+			}
+		})
+		r.m.Wait(func(ctx context.Context, d time.Duration) error {
+			r.advance(d)
+			if !from.IsZero() && r.clock().Sub(from) > 3*time.Hour {
+				far.Away(false)
+			}
+			return ctx.Err()
+		})
+		id := moveTo(attic)(r).ID
+		r.serve()
+		j := r.ended(id)
+		if r.clock().Sub(from) < 3*time.Hour || r.row().Machine != attic {
+			t.Fatalf("%+v %+v", j, r.row())
+		}
+		if !sick {
+			if j.Status != serverapps.JobDone {
+				t.Fatalf("%+v", j)
+			}
+			r.settled(attic)
+			continue
+		}
+		if j.Status != serverapps.JobFailed || r.row().State != string(serverapps.Failing) || len(r.ways()) != 1 {
+			t.Fatalf("%+v %+v", j, r.row())
+		}
+		if all := did[[]run.AppState](t)(r.box.Fake.State(t.Context())); all[0].State == run.Healthy {
+			t.Fatal("both sides run")
+		}
+	}
+}

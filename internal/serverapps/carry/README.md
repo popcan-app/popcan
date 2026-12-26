@@ -9,6 +9,8 @@ Copies the folder of a server app or the data of the phone from one machine to a
 | `Hub`     | the main machine, `wire.PortCopies`                             | takes the connections a machine of a running job lends                                                              |
 | `Lend`    | the other machine                                               | keeps connections ready there and joins each that is used with the socket of its container                          |
 
+`give` and `take` have `-socket FILE` for a socket elsewhere, and after `--` the folders of databases: only their contents are compared as a whole. An app with several folders has one `End` for each, named by `PartOf`.
+
 `popcan sidecar carry compare [-contents] DIR DIR` names what differs between two folders of one machine.
 
 ## What each side may do

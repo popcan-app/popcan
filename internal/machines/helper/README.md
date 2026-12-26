@@ -16,7 +16,7 @@ A machine that works for the main machine of a Popcan elsewhere: `popcan helper`
 
 ## Apps
 
-`Options.Apps` is the runtime of server apps on this machine, over its own rootless engine. Without it each order about an app is `unsupported` and the facts name no room.
+`Options.Apps` is the runtime of server apps on this machine, over its own rootless engine. `Belong` tells it whose machine this is before anything runs. When its list cannot be opened, `Options.AppsLost` says why and the machine cannot leave. Without a runtime each order about an app is `unsupported` and the facts name no room.
 
 - An order about an app names the placement of that app, which the runtime keeps and checks. It leaves the placement of the phone alone.
 - The machine pulls images itself, from the registry, by digest and as nobody. The main machine sends none.
