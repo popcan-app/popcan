@@ -486,3 +486,29 @@ func TestTheEngineIsStoppedBeforeItStartsAgain(t *testing.T) {
 		t.Error("the engine of another machine was restarted here")
 	}
 }
+
+func TestAnOldOrderDoesNotRestartTheEngineThatRunsNow(t *testing.T) {
+	t.Parallel()
+	a := newSendEnv(t).a
+	a.serverSide.retry = 5 * time.Millisecond
+	e := a.serverSide.engine
+	if err := e.again(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		e.serve(ctx)
+	}()
+	for end := time.Now().Add(20 * time.Second); len(e.restarts) > 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the order stays")
+		}
+	}
+	stop()
+	<-ended
+	if _, err := os.Stat(filepath.Join(wishesDir(a.Config), "apps")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("root was told to end the engine", err)
+	}
+}

@@ -331,6 +331,11 @@ func (e *appsEngine) serve(ctx context.Context) {
 		defer close(ended)
 		rt.Run(ctx)
 	}()
+	select {
+	case <-e.restarts:
+		// It was ordered for an engine that is off since.
+	default:
+	}
 	for {
 		select {
 		case <-ended:
