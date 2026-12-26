@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
@@ -38,6 +39,9 @@ func TestAnAppThatAMachineHasIsAdoptedAsItRuns(t *testing.T) {
 	}
 	r.until("the app to be seen", func() bool { r.m.Look(ctx); return r.row().State == string(serverapps.Running) })
 	r.sound()
+	if port := r.row().Port; (port == config.FirstAppPort) != (p.Web != nil) {
+		t.Errorf("its port is %d", port)
+	}
 	if d := did[serverapps.ServerAppDetail](t)(r.m.Get(ctx, app)); d.Draft != nil || d.Title != p.Title {
 		t.Errorf("%+v", d)
 	}

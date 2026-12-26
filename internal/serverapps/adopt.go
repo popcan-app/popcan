@@ -56,6 +56,11 @@ func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 			if err := adoptPlan(ctx, q, *a.Plan, now); err != nil {
 				return err
 			}
+			if a.Plan.Web != nil && (row == nil || row.Port == 0) {
+				if err := givePort(ctx, q, a.App); err != nil {
+					return err
+				}
+			}
 		}
 		wanted := int64(0)
 		if a.Runs {
