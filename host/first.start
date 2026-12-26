@@ -1,6 +1,9 @@
 #!/bin/sh
 umask 077
 (
-	until /usr/local/sbin/popcan-server; do sleep 30; done 2>&1 | tee /dev/console
+	{
+		grep -qx 'ROLE=helper' /etc/conf.d/popcan || echo 'popcan: step 3 of 3: downloading and starting the server'
+		until /usr/local/sbin/popcan-server; do sleep 30; done
+	} 2>&1 | tee /dev/console
 	rm -f /etc/local.d/popcan-first.start
 ) >/var/log/popcan-setup.log 2>&1 </dev/null &

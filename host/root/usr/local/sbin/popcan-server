@@ -55,7 +55,12 @@ case "$turn$IMAGE" in
 server* | helper* | localhost/*) ;;
 *)
 	say "pulling $IMAGE"
-	podman pull -q "$IMAGE" >/dev/null || podman image exists "$IMAGE" || die "cannot pull $IMAGE"
+	"$(dirname "$0")/popcan-still" $$ &
+	still=$!
+	pulled=1
+	podman pull -q "$IMAGE" >/dev/null || podman image exists "$IMAGE" || pulled=
+	kill "$still" 2>/dev/null || true
+	[ -n "$pulled" ] || die "cannot pull $IMAGE"
 	;;
 esac
 
@@ -71,7 +76,7 @@ set -- --replace --name popcan-new --restart unless-stopped \
 	-v /run/popcan-apps:/run/popcan-apps:ro -v /run/popcan-doors:/run/popcan-doors:ro -v /run/popcan-host:/run/popcan-host:ro \
 	-v /sys/fs/cgroup:/run/popcan-cgroups:ro -v "$conf.address:/etc/conf.d/popcan.address:ro"
 reach="${ADDRESS:-$address}"
-[ "$reach" != 0.0.0.0 ] || reach="$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+[ "$reach" != 0.0.0.0 ] || reach="$("$(dirname "$0")/popcan-addresses" "$conf" home)"
 reach="${reach:-127.0.0.1}"
 # A helper says with it where the panel would be if Popcan moved there.
 printf '%s:%s\n' "$reach" "$port" >"$conf.address"

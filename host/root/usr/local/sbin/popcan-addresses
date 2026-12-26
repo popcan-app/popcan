@@ -1,10 +1,12 @@
 #!/bin/sh
-# popcan-addresses [CONF [own]] writes down the addresses this machine has itself, and the panel's in the home network when
-# the machine lost the one it had. The server sees none of them in its container. With own it is the first list alone.
+# popcan-addresses [CONF [own|home]] writes down the addresses this machine has itself, and the panel's in the home network
+# when the machine lost the one it had. The server sees none of them in its container. With own it is the first list alone,
+# with home it prints the panel's address.
 set -eu
 conf="${1:-/etc/conf.d/popcan}"
 file="$conf.addresses"
-now="$(ip -o addr show scope global 2>/dev/null | awk '$3 ~ /^inet6?$/ { sub("/.*", "", $4); print $4 }' | sort -u)"
+all="$(ip -o addr show scope global 2>/dev/null | awk '$3 ~ /^inet6?$/ { sub("/.*", "", $4); print $2, $4 }')"
+now="$(printf '%s\n' "$all" | awk '{ print $2 }' | sort -u)"
 # The container has these very files, so they are written and never replaced: one write over the old text, with blanks where
 # that was longer. Nobody ever reads an empty file or half a list.
 over() {
@@ -12,20 +14,64 @@ over() {
 	[ "$rest" -gt 0 ] || rest=0
 	printf '%s\n%*s' "$2" "$rest" '' 1<>"$1"
 }
+
+# Neither a VPN, a tunnel nor a network of the engine is the home network, whichever way out the machine prefers now.
+homes() {
+	strange="$(ip -o -d link show 2>/dev/null | awk '/ link\// && !/ link\/ether / || / tun type / { sub(/[:@].*/, "", $2); printf "%s ", $2 }')"
+	printf '%s\n' "$all" | awk -v strange="$strange" '
+		BEGIN { n = split(strange, s, " "); for (i = 1; i <= n; i++) not[s[i]] = 1 }
+		$2 ~ /:/ || $1 in not || $1 ~ /^(wg|tun|tap|tailscale|zt|ppp|podman|docker|cni|virbr)/ { next }
+		$1 ~ /^br-[0-9a-f]+$/ && length($1) == 15 { next }
+		NF { print }'
+}
+first() { printf '%s\n' "$homes" | awk -v card="$1" '$1 == card { print $2; exit }'; }
+holds() { printf '%s\n' "$homes" | awk -v address="$1" '$2 == address { print $1; exit }'; }
+
+# home prints the address of the card the panel is known by, or else one that is still there, or one with a router behind
+# it. The card is kept in CONF.card, so its address counts again when it comes back.
+home() {
+	homes="$(homes)"
+	card="$(cat "$conf.card" 2>/dev/null || true)"
+	on="$(holds "$1")"
+	to=
+	[ -n "$card" ] || card="$on"
+	if [ -n "$card" ] && [ "$on" != "$card" ]; then to="$(first "$card")"; fi
+	[ -n "$to" ] || [ -z "$on" ] || to="$1"
+	if [ -z "$to" ]; then
+		for way in $(ip -4 route show default 2>/dev/null | awk '{ via = 0; for (i = 1; i < NF; i++) { if ($i == "via") via = 1; if (via && $i == "dev") { print $(i + 1); break } } }'); do
+			to="$(first "$way")"
+			[ -z "$to" ] || break
+		done
+	fi
+	if [ -z "$to" ]; then
+		case "$1" in
+		'' | *[!0-9.]* | 127.* | 0.0.0.0) ;;
+		*) printf '%s\n' "$now" | grep -qxF "$1" || to="$1" ;;
+		esac
+	fi
+	[ -n "$to" ] || to="$(printf '%s\n' "$homes" | awk 'NF { print $2; exit }')"
+	[ -n "$card" ] || card="$(holds "$to")"
+	[ -z "$card" ] || [ "$card" = "$(cat "$conf.card" 2>/dev/null)" ] || printf '%s\n' "$card" >"$conf.card"
+	printf '%s\n' "$to"
+}
+
+was="$(awk NF "$conf.address" 2>/dev/null || true)"
+if [ "${2:-}" = home ]; then
+	home "${was%:*}"
+	exit 0
+fi
 [ -e "$file" ] || : >"$file"
 # The server is no root and reads it, whatever umask this runs with.
 chmod 0644 "$file"
 [ -n "$now" ] || exit 0
 [ "$now" = "$(awk NF "$file")" ] || over "$file" "$now"
 
-# popcan-server makes this one. An address that is still there stays the panel's, whichever way out the machine prefers now.
-[ "${2:-}" != own ] && [ -s "$conf.address" ] || exit 0
+# popcan-server makes this one.
+[ "${2:-}" != own ] && [ -n "$was" ] || exit 0
 ADDRESS='' LISTEN=''
 # shellcheck disable=SC1090
 . "$conf"
 [ -z "$ADDRESS" ] || exit 0
 case "$LISTEN" in '' | :* | 0.0.0.0:*) ;; *) exit 0 ;; esac
-was="$(awk NF "$conf.address")"
-! printf '%s\n' "$now" | grep -qxF "${was%:*}" || exit 0
-reach="$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
-[ -z "$reach" ] || over "$conf.address" "$reach:${was##*:}"
+to="$(home "${was%:*}")"
+[ -z "$to" ] || [ "$to" = "${was%:*}" ] || over "$conf.address" "$to:${was##*:}"

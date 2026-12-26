@@ -304,7 +304,7 @@ func server(t *testing.T, conf string, env ...string) (calls, out string, err er
 		"podman": podman,
 		"getent": "echo docker:x:101:",
 		"chown":  "",
-		"ip":     "echo '192.0.2.1 via 192.0.2.254 dev eth0 src 192.0.2.7 uid 0'",
+		"ip":     "[ \"$1 $2\" != '-o addr' ] || echo '2: eth0    inet 192.0.2.7/24 scope global eth0'",
 	}), append([]string{"CALLS=" + log, "KEPT=1", "LINK=http://127.0.0.1:8080/setup#abc_-1"}, env...)...)
 	b, err := cmd.CombinedOutput()
 	calls = ""
@@ -670,7 +670,7 @@ func TestTheServersUserReadsWhatTheMachineWrites(t *testing.T) {
 		cmd := exec.Command("sh", "-c", `umask 077; exec sh root/usr/local/sbin/popcan-server "$1"`, "sh", conf)
 		cmd.Env = append(programs(t, map[string]string{
 			"podman": podman, "getent": "echo docker:x:101:", "chown": "",
-			"ip": "case $1 in -o) echo '2: eth0    inet 192.0.2.7/24 scope global eth0' ;; *) echo '192.0.2.1 dev eth0 src 192.0.2.7 uid 0' ;; esac",
+			"ip": "case $1 in -o) echo '2: eth0    inet 192.0.2.7/24 scope global eth0' ;; *) echo 'default via 192.0.2.1 dev eth0' ;; esac",
 		}), "CALLS="+filepath.Join(dir, "calls"), "LINK=")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatal(string(out), err)

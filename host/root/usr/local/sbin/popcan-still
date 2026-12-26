@@ -1,0 +1,13 @@
+#!/bin/sh
+# popcan-still PID [SECONDS [PRESSURE]] says every minute that the work of this process goes on, and what makes it slow.
+minutes=0
+while sleep "${2:-60}" >/dev/null 2>&1 && kill -0 "$1" 2>/dev/null; do
+	minutes=$((minutes + 1))
+	why=
+	if awk '$1 == "some" { sub("avg60=", "", $3); f = $3 >= 20 } END { exit !f }' "${3:-/proc/pressure/io}" 2>/dev/null; then
+		why=". The disk of this machine is slow or busy"
+	elif [ "$minutes" -ge 3 ]; then
+		why=". The disk or the connection of this machine is slow"
+	fi
+	echo "popcan: still working, $minutes min so far$why"
+done

@@ -125,8 +125,12 @@ main() {
 	check_role "" "$role"
 	[ -e /run/popcan-engine ] || engine_state "" >/run/popcan-engine
 	apps_before="$(apps_state "")"
-	say "installing the packages"
+	say "step 1 of 3: installing the packages"
+	"$here/root/usr/local/sbin/popcan-still" $$ &
+	still=$!
+	trap 'kill "$still" 2>/dev/null || true' EXIT
 	install_packages ""
+	say "step 2 of 3: getting the system ready"
 	install_files "" "$role"
 	: >/etc/containers/nodocker
 	addgroup -S docker 2>/dev/null || true
@@ -144,8 +148,9 @@ main() {
 		if [ "$role" = helper ]; then
 			say "restarting now; after that run popcan-join here with the code from the panel"
 		else
-			say "restarting now; the server starts by itself and writes its link to the console and to /var/log/popcan-setup.log"
+			say "restarting now; step 3 of 3, the download of the server, begins by itself, and its link comes to the console and to /var/log/popcan-setup.log"
 		fi
+		kill "$still" 2>/dev/null || true
 		nohup sh -c 'sleep 3; reboot' >/dev/null 2>&1 &
 		exit 0
 	fi
@@ -163,6 +168,8 @@ main() {
 	rc-service -q podman-sock restart
 	if [ "$role" != helper ]; then
 		rc-service -q popcan-wishes restart
+		say "step 3 of 3: downloading and starting the server"
+		kill "$still" 2>/dev/null || true
 		exec /usr/local/sbin/popcan-server
 	fi
 	# popcan-wishes runs popcan-server too, and two at once would mix up the containers.
