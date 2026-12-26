@@ -49,8 +49,12 @@ type world struct {
 	refuse, spoil bool
 	// deaf loses the first answer to an order of this kind after it was done.
 	deaf wire.Kind
-	door map[string]*door
-	ctx  context.Context
+	// hidden says that nobody reaches the panel of another machine, fetches counts the copies, and gives is Old.gives.
+	hidden  bool
+	fetches int
+	gives   time.Duration
+	door    map[string]*door
+	ctx     context.Context
 	// disks is held while a disk forgets, which takes more than one step here.
 	disks sync.RWMutex
 }
@@ -333,7 +337,7 @@ func (w *world) once(knob *bool) bool {
 }
 
 func (b *box) old(ctx context.Context) *Old {
-	return &Old{Data: b.data, Dir: b.machine(), pause: 3 * time.Millisecond, at: b.at(), open: func(p plan) (standing, error) {
+	return &Old{Data: b.data, Dir: b.machine(), gives: b.w.giving(), pause: 3 * time.Millisecond, at: b.at(), open: func(p plan) (standing, error) {
 		return &way{w: b.w, from: b.id, to: p.Data.To, term: func() wire.Term { return p.Data.Term }}, nil
 	}}
 }
@@ -409,7 +413,14 @@ func (b *box) main(ctx context.Context) {
 		m.kick()
 		time.AfterFunc(30*time.Millisecond, stop)
 	}
-	m = New(Options{Store: st, Ground: g, Data: b.data, Dir: b.machine(), Phone: "phone", On: func(context.Context) bool { return true }, Digest: func(context.Context) (string, error) { return digest, nil }, Restart: ends})
+	m = New(Options{Store: st, Ground: g, Data: b.data, Dir: b.machine(), Phone: "phone", On: func(context.Context) bool { return true }, Digest: func(context.Context) (string, error) { return digest, nil }, Restart: ends, Reach: func(context.Context, string) error {
+		b.w.mu.Lock()
+		defer b.w.mu.Unlock()
+		if b.w.hidden {
+			return machines.ErrState
+		}
+		return nil
+	}})
 	m.pace, m.at = quickly, b.at()
 	b.mu.Lock()
 	b.mover = m
@@ -517,6 +528,9 @@ func (o *way) MainGround(ctx context.Context, a wire.MainGrounds) error {
 }
 
 func (o *way) MainFetch(ctx context.Context, a wire.MainFetches, said func(devices.Fetched)) (out wire.MainCopied, err error) {
+	o.w.mu.Lock()
+	o.w.fetches++
+	o.w.mu.Unlock()
 	var got wire.MainCopied
 	err = o.w.order(ctx, o.term(), o.to, wire.MainFetch, func(ctx context.Context, s *Successor) (err error) {
 		got, err = s.Fetch(ctx, func(ctx context.Context, _ string) (net.Conn, error) { return o.w.dial(ctx, o.to) }, a, func(devices.Fetched) {})
@@ -553,6 +567,9 @@ func (o *way) MainSide(ctx context.Context) (side *wire.MainSide, err error) {
 	}
 	return got, nil
 }
+
+// Speed is a line of 8 Mbit/s.
+func (o *way) Speed(context.Context) (int64, error) { return 8_000_000, nil }
 
 func (o *way) Listen(netip.AddrPort) (net.Listener, error) {
 	o.door = o.w.opens(o.to)
@@ -792,4 +809,10 @@ func (w *world) moved(from, to string) {
 		return true
 	})
 	w.alone("at the end")
+}
+
+func (w *world) giving() time.Duration {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.gives
 }

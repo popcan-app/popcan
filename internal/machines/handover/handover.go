@@ -23,10 +23,14 @@ const (
 	KeepsFor = 7 * 24 * time.Hour
 	// StandsFor is the longest a server stands still before it goes on by itself, as long as it gave nothing away.
 	StandsFor = 15 * time.Minute
+	// GivesFor is how long a server that gave its role away waits for one that did not begin.
+	GivesFor = 10 * time.Minute
 
 	// Coming holds what was brought to the new server until it begins, Gone what was in its place.
 	Coming = "coming"
 	Gone   = "gone"
+	// Replaced holds what a server had that another one took over from and that helps now. Nobody deletes it by itself.
+	Replaced = "replaced"
 )
 
 // Data is the data of a server_jobs row. It goes along in the copy, so the new server ends the job.

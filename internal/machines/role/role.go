@@ -64,7 +64,8 @@ var next = map[State][]struct {
 	// A machine that waits may still have its data of an earlier time as the main one, when a way back failed.
 	Waits:  {{Begun, false}, {Waits, false}, {Main, true}},
 	Frozen: {{Main, false}, {Given, false}},
-	// From Given to Main only after the other machine answered wire.MainDrop: from then on it never begins this job.
+	// From Given to Main only when the other machine was never asked to begin, or answered wire.MainDrop: it never begins
+	// this job then.
 	Given:    {{Helps, false}, {Main, false}},
 	Begun:    {{Main, false}, {Waits, false}},
 	Helps:    {{Main, true}, {Waits, false}},

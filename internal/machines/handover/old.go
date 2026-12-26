@@ -1,6 +1,7 @@
 package handover
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -54,6 +55,9 @@ type plan struct {
 	Placement int64  `json:"placement,omitempty"`
 	// Code says why the move ended here. The server reads it once it has its database again.
 	Code string `json:"code,omitempty"`
+	// Asked is on the disk before the order to begin leaves this server for the first time. Without it nobody can have
+	// begun, since nobody else can make the new term.
+	Asked bool `json:"asked,omitempty"`
 }
 
 func readPlan(dir string) (plan, error) {
@@ -94,6 +98,9 @@ type Old struct {
 	Log *slog.Logger
 
 	pause time.Duration
+	// gives is GivesFor, and gave when this process first gave the role away: a server that was off itself waits anew.
+	gives time.Duration
+	gave  time.Time
 	at    func(point string)
 	line  atomic.Pointer[link.Main]
 	open  func(p plan) (standing, error)
@@ -308,7 +315,7 @@ func (o *Old) give(p plan, got wire.MainCopied) error {
 	if err != nil {
 		return err
 	}
-	p.Code = ""
+	p.Code, p.Asked = "", false
 	p.Data.Sum, p.Data.UDP = got.Sum, got.Addresses.UDP
 	if p.Data.Panel == "" {
 		p.Data.Panel = got.Addresses.Panel
@@ -327,8 +334,8 @@ func (o *Old) give(p plan, got wire.MainCopied) error {
 	return role.Change(o.Dir, role.Role{State: role.Given, Job: p.Job, Term: term, To: p.Data.To, Name: p.To, Panel: p.Data.Panel}, false, o.now())
 }
 
-// Give tells the other server to begin until this one is no longer role.Given. It takes the role back only after the
-// other one promised never to begin.
+// Give tells the other server to begin until this one is no longer role.Given. It takes the role back only
+// when the other one promised never to begin, or was never asked to within GivesFor.
 func (o *Old) Give(ctx context.Context) error {
 	r, err := role.Read(o.Dir)
 	if err != nil {
@@ -349,7 +356,13 @@ func (o *Old) Give(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if o.gave.IsZero() {
+		o.gave = time.Now()
+	}
 	s, err := o.way(p)
+	if err != nil && o.late() && !p.Asked {
+		return o.back(p, r, codeAway)
+	}
 	if err != nil {
 		return err
 	}
@@ -363,14 +376,28 @@ func (o *Old) Give(ctx context.Context) error {
 			return err
 		}
 		// A machine that is anything else may have been the main one meanwhile. Only the owner can say then who is it.
-		if side, err := s.MainSide(ctx); err == nil && side != nil && side.Job == p.Job && side.State == string(role.Waits) {
-			if side.Code == "" {
-				if err := s.MainBegin(ctx, begins); err != nil {
-					o.log().Info("the other server did not begin yet", "error", err)
+		side, err := s.MainSide(ctx)
+		late := o.late()
+		switch {
+		case err == nil && side != nil && side.Job == p.Job && side.State == string(role.Waits):
+			if side.Code != "" || late {
+				if err := s.MainDrop(ctx, p.Job); err == nil {
+					return o.back(p, r, cmp.Or(side.Code, codeLate))
 				}
-			} else if err := s.MainDrop(ctx, p.Job); err == nil {
-				return o.back(p, r, side.Code)
+				break
 			}
+			if !p.Asked {
+				p.Asked = true
+				if err := writePlan(o.Dir, p); err != nil {
+					return err
+				}
+				o.hook("asks")
+			}
+			if err := s.MainBegin(ctx, begins); err != nil {
+				o.log().Info("the other server did not begin yet", "error", err)
+			}
+		case late && !p.Asked && ctx.Err() == nil:
+			return o.back(p, r, codeAway)
 		}
 		o.hook("told")
 		if err := o.rest(ctx); err != nil {
@@ -379,6 +406,8 @@ func (o *Old) Give(ctx context.Context) error {
 	}
 	return ctx.Err()
 }
+
+func (o *Old) late() bool { return time.Since(o.gave) >= cmp.Or(o.gives, GivesFor) }
 
 func (o *Old) back(p plan, r role.Role, code string) error {
 	key, err := mainKey(o.Dir)
