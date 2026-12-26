@@ -283,6 +283,9 @@ describe("route test", () => {
     expect(testNote({ exit: "block", wanted: "block", index: -1, source: "uid", reason: "uid-unknown" })).toContain(
       "unknown app",
     )
+    expect(testNote({ exit: "direct", wanted: "direct", index: -1, source: "phone" })).toContain(
+      "whatever the rules say",
+    )
     expect(testNote({ exit: "wg", wanted: "wg", index: -1, source: "app" })).toBe("the app's own choice")
     expect(testNote({ exit: "direct", wanted: "direct", index: -1, source: "default" })).toBeUndefined()
   })

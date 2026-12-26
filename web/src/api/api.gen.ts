@@ -7380,7 +7380,8 @@ export type TestResult = {
   index: number
   reason?: string
   rule?: string
-  source: "rule" | "app" | "default" | "uid"
+  /** phone: the phone's own app, which always goes directly */
+  source: "rule" | "app" | "default" | "uid" | "phone"
   wanted: string
 }
 

@@ -747,7 +747,11 @@ func (a *Applier) Test(ctx context.Context, c netplan.Conn) (netplan.Decision, e
 	if c.Time.IsZero() {
 		c.Time = a.o.Now()
 	}
-	return netplan.NewIndex(&p.Sidecar).Decide(c), nil
+	ix := netplan.NewIndex(&p.Sidecar)
+	if ix.Own(c.Packages) {
+		return netplan.Decision{Exit: routing.ExitDirect, Wanted: routing.ExitDirect, Index: -1, Source: netplan.SourcePhone, Packages: c.Packages}, nil
+	}
+	return ix.Decide(c), nil
 }
 
 func (a *Applier) Steered(ctx context.Context, pkg string) (string, bool, error) {
@@ -772,6 +776,9 @@ func (a *Applier) Steered(ctx context.Context, pkg string) (string, bool, error)
 		}
 	}
 	ix := netplan.NewIndex(&p.Sidecar)
+	if ix.Own(targets) {
+		return routing.ExitDirect, false, nil
+	}
 	d := ix.Decide(netplan.Conn{UID: uid, Packages: targets, Time: a.o.Now()})
 	steered := slices.ContainsFunc(p.Apps, func(c deviceapi.NetAppChoice) bool {
 		return c.UID/100000 == user && slices.ContainsFunc(targets, func(t string) bool {

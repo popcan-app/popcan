@@ -26991,11 +26991,13 @@
             "type": "string"
           },
           "source": {
+            "description": "phone: the phone's own app, which always goes directly",
             "enum": [
               "rule",
               "app",
               "default",
-              "uid"
+              "uid",
+              "phone"
             ],
             "type": "string"
           },

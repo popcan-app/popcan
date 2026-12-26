@@ -22,7 +22,7 @@ type TestResult struct {
 	Wanted string `json:"wanted"`
 	Rule   string `json:"rule,omitempty"`
 	Index  int    `json:"index"`
-	Source string `json:"source" enum:"rule,app,default,uid"`
+	Source string `json:"source" enum:"rule,app,default,uid,phone" doc:"phone: the phone's own app, which always goes directly"`
 	Reason string `json:"reason,omitempty"`
 }
 

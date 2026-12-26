@@ -3555,6 +3555,7 @@ const messages: Messages = {
   "internetp.route.problem.other": "This rule cannot be used as it is. Edit it.",
   "internetp.route.test.appChoice": "the app's own choice",
   "internetp.route.test.missing": "the chosen VPN is gone, so the kill switch decides",
+  "internetp.route.test.phone": "the phone's own app, which goes directly whatever the rules say",
   "internetp.route.test.strictest": "It fetches for all apps, so the strictest of their rules counts",
   "internetp.route.test.uid": "unknown app, blocked until Popcan knows it",
   "internetp.route.testText": "See which rule decides",

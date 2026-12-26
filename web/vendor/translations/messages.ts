@@ -3570,6 +3570,7 @@ export type MessageKey =
   | "internetp.route.problem.other"
   | "internetp.route.test.appChoice"
   | "internetp.route.test.missing"
+  | "internetp.route.test.phone"
   | "internetp.route.test.strictest"
   | "internetp.route.test.uid"
   | "internetp.route.testText"

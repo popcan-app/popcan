@@ -4722,3 +4722,4 @@ These details were decided by the agent and may be revisited.
 
 - **A form gets only what it has fields for.** A step that asks for the user name gets the user name; the password and the code go out only when the phone names a field for them. A form whose fields say nothing gets nothing, and the owner is told. Rejected: everything a login has when the form is unclear.
 - **The history names each part that went to the phone.** A user name alone doesn't count as a login that was sent to another server, because there is no password to change.
+- **The route test says "direct" for the phone's own app**, whatever the rules say, because the phone does so.

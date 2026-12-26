@@ -583,6 +583,28 @@ func TestRouteTestAndKillSwitch(t *testing.T) {
 	}
 }
 
+func TestTheRouteTestAnswersForThePhonesOwnApp(t *testing.T) {
+	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	ctx := t.Context()
+	ex := e.exit(t)
+	rules := routing.Rules{Default: ex, Rules: []routing.Rule{{ID: "own", Enabled: true, Conditions: []routing.Condition{{Kind: "app", Value: deviceapi.SystemApp}}, Exit: routing.ExitBlock}}}
+	if _, err := e.n.SetRules(ctx, rules, 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range []string{deviceapi.SystemApp, deviceapi.SystemApp + "@10"} {
+		d, err := e.a.Test(ctx, netplan.Conn{UID: -1, Packages: []string{app}, Host: "video.example.com"})
+		if err != nil || d.Exit != routing.ExitDirect || d.Wanted != routing.ExitDirect || d.Rule != "" || d.Index != -1 || d.Source != netplan.SourcePhone {
+			t.Errorf("%s: %+v %v", app, d, err)
+		}
+		if eff, steered, err := e.a.Steered(ctx, app); err != nil || steered || eff != routing.ExitDirect {
+			t.Errorf("%s: %s %t %v", app, eff, steered, err)
+		}
+	}
+	if d, err := e.a.Test(ctx, netplan.Conn{UID: -1, Packages: []string{"com.example.tv"}}); err != nil || d.Exit != ex {
+		t.Errorf("another app: %+v %v", d, err)
+	}
+}
+
 func TestIngest(t *testing.T) {
 	e := newEnv(t, allFeatures, nil, deviceapi.NetAvailable{})
 	ctx := context.Background()

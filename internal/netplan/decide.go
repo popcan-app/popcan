@@ -14,6 +14,8 @@ const (
 	SourceApp     = "app"
 	SourceDefault = "default"
 	SourceUID     = "uid"
+	// SourcePhone is the phone's own app, which the phone takes to no exit whatever the rules say.
+	SourcePhone = "phone"
 
 	ReasonMissing    = "exit-missing"
 	ReasonKillSwitch = "kill-switch"
@@ -78,6 +80,22 @@ func NewIndex(s *Sidecar) *Index {
 		}
 	}
 	return ix
+}
+
+// Own says that one of these is the phone's own app or shares its uid.
+func (ix *Index) Own(targets []string) bool {
+	return slices.ContainsFunc(targets, func(t string) bool {
+		base, user, ok := deviceapi.ParseAppTarget(t)
+		if !ok || base == deviceapi.SystemApp {
+			return ok
+		}
+		for uid, pkgs := range ix.uids {
+			if uid/100000 == user && slices.Contains(pkgs, base) && slices.Contains(pkgs, deviceapi.SystemApp) {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 func (ix *Index) Packages(uid int) ([]string, bool) {
