@@ -7,9 +7,10 @@ services:
       APP_KEY: <your key>
       TITLE: "<b>Hello</b>"
       LESS: "a < b > c"
+      MAIL_FROM: Demo <demo@example.com>
       DB: postgres://app:<PASSWORD>@db/app
   db: { image: "example.com/db:1", environment: ["APP_KEY=<your key>"] }
 -- want --
 asks placeholder compose.yaml:6:16 services.web.environment.APP_KEY "APP_KEY"
-asks placeholder compose.yaml:9:11 services.web.environment.DB "DB"
-asks placeholder compose.yaml:10:50 services.db.environment.APP_KEY "APP_KEY"
+asks placeholder compose.yaml:10:11 services.web.environment.DB "DB"
+asks placeholder compose.yaml:11:50 services.db.environment.APP_KEY "APP_KEY"

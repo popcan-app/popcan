@@ -12,7 +12,7 @@ import (
 var (
 	itself     = regexp.MustCompile(`^(?i:(https?)://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|<ip>)(?::([0-9]{1,5}))?)([/?#].*)?$`)
 	homeMark   = regexp.MustCompile(`(?i)<ip>`)
-	toFill     = regexp.MustCompile(`<[\p{L}_][^<>]{0,100}>`)
+	toFill     = regexp.MustCompile(`<[\p{L}_][^<>@]{0,100}>`)
 	sampleForm = regexp.MustCompile(`(?i)change[ _-]?(me|this)|please[ _-]?change|^change[ _-]?it$|replace[ _-]?(me|this|with)|some[ _-]?(random|secret)|secret[ _-]?string|^your[ _@.-]`)
 )
 
