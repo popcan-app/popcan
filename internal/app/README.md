@@ -30,6 +30,8 @@ The tunnel (`tunnel.go`, DECISIONS 296): `wireTunnel` gives `internal/tunnel` th
 
 Server apps (`door.go`, DECISIONS 383): `newDoor` makes the port for their pages from the pipe to them and the database, `serveServerSide` keeps it open while `serverapps.enabled` is on. `wireServerSide` joins it with the service of the apps and the people; `appsEngine` is the engine for apps on this machine, which it asks root for through `<data>/host` while the part is on. For the first minute after that, or after the start of the server, a job that finds no engine waits for it instead of calling the machine away; what the panel asks never waits. Apps have names below `server.appsOrigin`, else below `apps.localhost` where the panel opens at `localhost`. A name of an app never leads to the panel.
 
+Apps of a lost server (`taking.go`, `appcopies.go`, DECISIONS 433): the owner's answer orders the restore of an app at once when a copy is known, and is kept when the places are still being accepted or read. `bringAppsOnce` looks every minute for apps whose copy is known by now, waits without a rest while nobody decided, and rests 6 hours after a restore it ordered.
+
 ## Sign-ins
 
 `signin.go` wires `internal/signin` to tools, skills and tasks and goes on with waiting runs and scheduled chats after the answer; what waited when the server stopped is settled at start. `signinphone.go` checks the app, its signer and the window, or the page's origin, and types (DECISIONS 138).

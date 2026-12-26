@@ -3,27 +3,35 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-// oldStore has one place that nobody took over yet and one that does not answer.
+// oldStore has one place that nobody took over yet and one that does not answer. The copies of the first are known once it was
+// accepted and read.
 type oldStore struct {
 	copies   []backup.AppCopy
 	accepted []string
+	known    []backup.BackupPlace
+	arriving map[string]string
+	arrived  []string
 }
 
 func (o *oldStore) Places(context.Context) (backup.BackupPlaces, error) {
-	return backup.BackupPlaces{Suggested: []backup.BackupPlace{{ID: "dead"}, {ID: "usb"}}}, nil
+	return backup.BackupPlaces{Items: append([]backup.BackupPlace{{ID: "here"}}, o.known...), Suggested: []backup.BackupPlace{{ID: "dead"}, {ID: "usb"}}}, nil
 }
 
 func (o *oldStore) AcceptPlace(_ context.Context, id string) (backup.BackupPlaceTest, error) {
@@ -31,6 +39,7 @@ func (o *oldStore) AcceptPlace(_ context.Context, id string) (backup.BackupPlace
 		return backup.BackupPlaceTest{}, errors.New("no answer")
 	}
 	o.accepted = append(o.accepted, id)
+	o.known = append(o.known, backup.BackupPlace{ID: id})
 	return backup.BackupPlaceTest{}, nil
 }
 
@@ -41,7 +50,30 @@ func (o *oldStore) AppCopies(context.Context, string) (backup.AppState, error) {
 	return backup.AppState{Copies: o.copies}, nil
 }
 
-func (o *oldStore) ArrivingApps(context.Context) map[string]string { return nil }
+func (o *oldStore) ArrivingApps(context.Context) map[string]string { return maps.Clone(o.arriving) }
+
+func (o *oldStore) AppArrived(app string) error {
+	o.arrived = append(o.arrived, app)
+	delete(o.arriving, app)
+	return nil
+}
+
+// goneStore has no place that answers.
+type goneStore struct{ oldStore }
+
+func (o *goneStore) AcceptPlace(context.Context, string) (backup.BackupPlaceTest, error) {
+	return backup.BackupPlaceTest{Error: "unreachable"}, nil
+}
+
+type bringer struct {
+	asked []string
+	err   error
+}
+
+func (b *bringer) BringBack(_ context.Context, app, id string) (serverapps.ServerJob, error) {
+	b.asked = append(b.asked, app+" "+id)
+	return serverapps.ServerJob{}, b.err
+}
 
 func TestTheStoreOfTheLostServerIsTakenOver(t *testing.T) {
 	t.Parallel()
@@ -52,12 +84,94 @@ func TestTheStoreOfTheLostServerIsTakenOver(t *testing.T) {
 		t.Errorf("%v", o.accepted)
 	}
 	o.accepted = nil
-	if c, err := a.copyOfLost(t.Context(), o, "notes"); err != nil || c != "b_new" {
-		t.Errorf("%q %v", c, err)
+	b := &bringer{}
+	if err := a.bringApp(t.Context(), o, b, "notes"); err != nil || !slices.Equal(b.asked, []string{"notes b_new"}) {
+		t.Errorf("%v %v", b.asked, err)
 	}
-	if _, err := a.copyOfLost(t.Context(), &oldStore{}, "notes"); !errors.Is(err, machines.ErrStore) {
+	if err := a.bringApp(t.Context(), &goneStore{}, b, "notes"); !errors.Is(err, machines.ErrStore) || len(b.asked) != 1 {
+		t.Error(b.asked, err)
+	}
+}
+
+func TestAnAnswerIsKeptUntilTheCopiesAreKnown(t *testing.T) {
+	t.Parallel()
+	a := &App{Log: store.NopLogger()}
+	b := &bringer{}
+	a.machines.places.Lock()
+	if err := a.bringApp(t.Context(), &oldStore{}, b, "notes"); err != nil {
+		t.Error("while a place is accepted:", err)
+	}
+	a.machines.places.Unlock()
+	if err := a.bringApp(t.Context(), &oldStore{}, b, "notes"); err != nil {
+		t.Error("before its copies are read:", err)
+	}
+	if len(b.asked) != 0 {
+		t.Error(b.asked)
+	}
+}
+
+func TestTheAnswerOrdersTheRestoreOfEveryApp(t *testing.T) {
+	t.Parallel()
+	a := &App{Log: store.NopLogger()}
+	o := &oldStore{arriving: map[string]string{"notes": "bk_1", "photos": "bk_2", "wiki": "bk_3"}}
+	b := &bringer{}
+	for _, app := range []string{"notes", "photos", "wiki"} {
+		if err := a.bringApp(t.Context(), o, b, app); err != nil {
+			t.Error(err)
+		}
+	}
+	if !slices.Equal(b.asked, []string{"notes bk_1", "photos bk_2", "wiki bk_3"}) {
+		t.Error(b.asked)
+	}
+	for _, err := range []error{serverapps.ErrBusy, run.ErrUnavailable, serverapps.ErrThere} {
+		b.err = err
+		if got := a.bringApp(t.Context(), o, b, "notes"); got != nil {
+			t.Errorf("%v: %v", err, got)
+		}
+	}
+	b.err = serverapps.ErrState
+	if err := a.bringApp(t.Context(), o, b, "notes"); !errors.Is(err, machines.ErrState) {
 		t.Error(err)
 	}
+}
+
+func TestTheClockWaitsForTheOwnerWithoutARest(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a := serverIn(t, t.TempDir(), "").a
+	set := func(state serverapps.State) {
+		t.Helper()
+		if _, err := a.Store.DB.ExecContext(ctx, "INSERT INTO server_apps (id, title, machine, placement, wanted, state, since, created_at) VALUES ('notes', 'Notes', '', 1, 0, ?, 1, 1) ON CONFLICT (id) DO UPDATE SET state = excluded.state", string(state)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(serverapps.Stopped)
+	o, b, tried := &oldStore{arriving: map[string]string{"notes": "bk_1", "elsewhere": "bk_2"}}, &bringer{}, map[string]time.Time{}
+	word := wordNone
+	pass := func(why string, asked int, arrived ...string) {
+		t.Helper()
+		a.bringAppsOnce(ctx, o, b, func(context.Context, string) appWord { return word }, tried)
+		if len(b.asked) != asked || !slices.Equal(o.arrived, arrived) {
+			t.Errorf("%s: %v %v", why, b.asked, o.arrived)
+		}
+	}
+	pass("nobody answered", 0, "elsewhere")
+	word = wordFree
+	b.err = run.ErrUnavailable
+	pass("the machine is away", 1, "elsewhere")
+	b.err = serverapps.ErrBusy
+	pass("a job works on it", 2, "elsewhere")
+	b.err = nil
+	pass("the order", 3, "elsewhere")
+	pass("the job is under way or failed", 3, "elsewhere")
+	clear(tried)
+	set(serverapps.Removed)
+	pass("a removed app waits for its owner", 3, "elsewhere")
+	set(serverapps.Running)
+	pass("it is back", 3, "elsewhere", "notes")
+	set(serverapps.Stopped)
+	o.arriving, word = map[string]string{"notes": "bk_1"}, wordLeft
+	pass("the owner left it before its copy was known", 3, "elsewhere", "notes", "notes")
 }
 
 func TestTheDateOfTheBackupThatWaits(t *testing.T) {

@@ -262,36 +262,39 @@ func (a *App) planCopies(ctx context.Context, m *serverapps.Manager) {
 		case <-t.C:
 		}
 		if a.serverAppsOn(ctx) {
-			a.bringAppsOnce(ctx, m, came)
+			a.bringAppsOnce(ctx, a.Surfaces.Own, m, a.appWord, came)
 			a.planCopiesOnce(ctx, m, tried)
 		}
 	}
 }
 
 // bringAppsOnce puts the apps of the server this one follows back, once its machine said that they are not there. Those on
-// other machines stay where they are.
-func (a *App) bringAppsOnce(ctx context.Context, m *serverapps.Manager, tried map[string]time.Time) {
-	for app, id := range a.Surfaces.Own.ArrivingApps(ctx) {
-		if at, ok := tried[app]; ok && time.Since(at) < copyAgain {
+// other machines stay where they are. One that nobody decided about waits without a rest, and a removed one for its
+// owner. One the owner left does not come, also when its copy was found later.
+func (a *App) bringAppsOnce(ctx context.Context, own lostStore, m appBringer, says func(ctx context.Context, app string) appWord, tried map[string]time.Time) {
+	for app, id := range own.ArrivingApps(ctx) {
+		row, err := a.Store.Q.ServerAppGet(ctx, app)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
-		row, err := a.Store.Q.ServerAppGet(ctx, app)
-		waits := err == nil && row.Machine == "" && serverapps.State(row.State) != serverapps.Removed
-		switch {
-		case err != nil && !errors.Is(err, sql.ErrNoRows):
-			continue
-		case waits && row.Code != serverapps.CodeGone && serverapps.State(row.State) != serverapps.Stopped:
-			continue
-		case waits:
-			if _, err := m.BringBack(ctx, app, id); err != nil && !errors.Is(err, serverapps.ErrThere) {
-				if !errors.Is(err, run.ErrUnavailable) {
+		state := serverapps.State(row.State)
+		word := says(ctx, app)
+		if err == nil && row.Machine == "" && state != serverapps.Running && word != wordLeft {
+			at, rests := tried[app]
+			if state == serverapps.Removed || rests && time.Since(at) < copyAgain || word == wordNone {
+				continue
+			}
+			if _, err := m.BringBack(ctx, app, id); !errors.Is(err, serverapps.ErrThere) {
+				if !passes(err) {
 					tried[app] = time.Now()
 				}
-				a.Log.Warn("a server app of the other server is not brought back yet", "app", app, "err", err)
+				if err != nil && !errors.Is(err, serverapps.ErrBusy) {
+					a.Log.Warn("a server app of the other server is not brought back yet", "app", app, "err", err)
+				}
 				continue
 			}
 		}
-		if err := a.Surfaces.Own.AppArrived(app); err != nil {
+		if err := own.AppArrived(app); err != nil {
 			a.Log.Warn("a server app may be brought back twice", "app", app, "err", err)
 		}
 	}

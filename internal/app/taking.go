@@ -11,9 +11,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/service"
@@ -99,6 +101,11 @@ type lostStore interface {
 	AcceptPlace(ctx context.Context, id string) (backup.BackupPlaceTest, error)
 	AppCopies(ctx context.Context, app string) (backup.AppState, error)
 	ArrivingApps(ctx context.Context) map[string]string
+	AppArrived(app string) error
+}
+
+type appBringer interface {
+	BringBack(ctx context.Context, app, id string) (serverapps.ServerJob, error)
 }
 
 // takePlaces goes on in the places of the lost server, whose owner said that it is off. One that does not answer stays a
@@ -106,6 +113,10 @@ type lostStore interface {
 func (a *App) takePlaces(ctx context.Context, own lostStore) {
 	a.machines.places.Lock()
 	defer a.machines.places.Unlock()
+	a.acceptPlaces(ctx, own)
+}
+
+func (a *App) acceptPlaces(ctx context.Context, own lostStore) {
 	all, err := own.Places(ctx)
 	if err != nil {
 		a.Log.Warn("the places of the lost server are not known", "error", err)
@@ -137,37 +148,97 @@ func (a *App) bringMissing(ctx context.Context, kind, id string, back bool) erro
 	if m == nil {
 		return machines.ErrNotBuilt
 	}
-	c, err := a.copyOfLost(ctx, own, id)
+	return a.bringApp(ctx, own, m, id)
+}
+
+// bringApp orders an app back from its copy. An answer whose copy is not known yet is kept: the app is among the arriving
+// ones as soon as the copies of its place were read, and the clock brings those.
+func (a *App) bringApp(ctx context.Context, own lostStore, m appBringer, app string) error {
+	c, comes, err := a.copyOfLost(ctx, own, app)
 	if err != nil || c == "" {
 		return err
 	}
-	if _, err = m.BringBack(ctx, id, c); errors.Is(err, serverapps.ErrThere) {
+	_, err = m.BringBack(ctx, app, c)
+	switch {
+	case errors.Is(err, serverapps.ErrThere), comes && passes(err):
 		return nil
+	case err != nil:
+		return serverapps.AdoptedError(err)
 	}
-	return serverapps.AdoptedError(err)
+	return nil
 }
 
-// copyOfLost is the newest copy of an app, or nothing when it comes by itself. The store of the lost server is taken over
-// first when no other one has a copy.
-func (a *App) copyOfLost(ctx context.Context, own lostStore, app string) (string, error) {
-	for _, last := range []bool{false, true} {
-		if _, comes := own.ArrivingApps(ctx)[app]; comes {
-			return "", nil
-		}
-		s, err := own.AppCopies(ctx, app)
-		if err != nil {
-			return "", err
-		}
-		for _, c := range s.Copies {
-			if c.Status == "done" {
-				return c.ID, nil
-			}
-		}
-		if !last {
-			a.takePlaces(ctx, own)
+// appWord is what the owner said about an app of the lost server.
+type appWord int
+
+const (
+	wordFree appWord = iota
+	wordNone
+	wordLeft
+)
+
+func (a *App) appWord(ctx context.Context, app string) appWord {
+	if a.serverAppHeld(ctx, app) {
+		return wordNone
+	}
+	if a.machines.service == nil {
+		return wordFree
+	}
+	t, err := a.machines.service.Taking(ctx)
+	if err != nil {
+		return wordNone
+	}
+	if slices.ContainsFunc(t.Things, func(f machines.MainFinding) bool {
+		return f.Kind == thingOfApp && f.ID == app && f.Fate == "missing" && f.Answer == "leave"
+	}) {
+		return wordLeft
+	}
+	return wordFree
+}
+
+// passes says that the clock tries again soon.
+func passes(err error) bool {
+	return errors.Is(err, run.ErrUnavailable) || errors.Is(err, serverapps.ErrUnavailable) || errors.Is(err, serverapps.ErrBusy)
+}
+
+// copyOfLost is the newest copy of an app, and whether the clock would bring it too. It is empty while the places of the lost
+// server are being accepted or read. ErrStore is left for a server without any place but its own.
+func (a *App) copyOfLost(ctx context.Context, own lostStore, app string) (id string, comes bool, err error) {
+	if id, comes, err = knownCopy(ctx, own, app); err != nil || id != "" {
+		return id, comes, err
+	}
+	if !a.machines.places.TryLock() {
+		return "", false, nil
+	}
+	a.acceptPlaces(ctx, own)
+	a.machines.places.Unlock()
+	if id, comes, err = knownCopy(ctx, own, app); err != nil || id != "" {
+		return id, comes, err
+	}
+	all, err := own.Places(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	if !slices.ContainsFunc(all.Items, func(p backup.BackupPlace) bool { return p.ID != places.Here }) {
+		return "", false, machines.ErrStore
+	}
+	return "", false, nil
+}
+
+func knownCopy(ctx context.Context, own lostStore, app string) (id string, comes bool, _ error) {
+	if id, comes := own.ArrivingApps(ctx)[app]; comes {
+		return id, true, nil
+	}
+	s, err := own.AppCopies(ctx, app)
+	if err != nil {
+		return "", false, err
+	}
+	for _, c := range s.Copies {
+		if c.Status == "done" {
+			return c.ID, false, nil
 		}
 	}
-	return "", machines.ErrStore
+	return "", false, nil
 }
 
 // replaced turns off what runs on this server for its Popcan. The rest ends with the restart: a server with that role opens

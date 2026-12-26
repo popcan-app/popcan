@@ -5052,3 +5052,15 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **The list of other phones is read again right after a move and when a machine comes back**, and never names the machine of the phone in use.
 - **The time of a move comes from the last whole copy between the two machines** when there is one of at least 32 MiB and half the data, else from the measured line. The time the phone is off is counted from a fiftieth of the data. That share is a guess.
 - **Not verified**: a real engine that loses its power during a copy, a real phone, a volume the owner prunes by hand (the file still counts then).
+
+## 433. A server app whose data is still to come is never started empty (2026-12-26, amends 401, 424)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` is off.
+
+- **The machine decides, not the list of what is still to come.** An app with folders of its own that its machine does not know is refused everything that begins with its data, with the code `no-data`. That also covers an app whose copy nobody found yet. Rejected: to ask only the list of the backups, which is empty until a place was read.
+- **The order and the first step of the job both look.** A machine that is away at the order is asked by the job, and an order from before a stop of the server is met too.
+- **Only the owner starts it empty**, with an operation of its own and after a question. Its copies stay, but none comes by itself any more. An agent cannot say it.
+- **An answer orders the restore itself.** While nobody answered, the clock tries again without a rest; the rest of 6 hours is for a restore that was ordered.
+- **An answer given before the copies are known is kept**, yes and no alike, as soon as there is a place besides this server or one is being accepted. Without any place it is refused as before.
+- **An app counts as back when it runs or its machine has it**, not when its restore was ordered. A restore that failed is tried again.
+- **Not verified**: a real engine and real places.
