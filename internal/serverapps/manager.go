@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -42,7 +43,7 @@ const (
 	starvedFor = time.Minute
 )
 
-// Options is what a Manager stands on. Shown, Zone, Room, Address, Hide and Tell may be left out, and Copier, Tags, Carry
+// Options is what a Manager stands on. Shown, Zone, Room, Address, Opens, Secure, Shelf, Hide and Tell may be left out, and Copier, Tags, Carry
 // and LineSpeed too: what needs them is ErrNotBuilt then.
 type Options struct {
 	Store    *store.Store
@@ -59,6 +60,13 @@ type Options struct {
 	// Machines are all an app can be on, that of the server too. None is a Popcan of one machine.
 	Machines func(ctx context.Context) ([]machines.AppMachine, error)
 	Address  func(ctx context.Context, app string) string
+	// Opens is where a page of the app will open once a plan with it runs. It also answers for an app that is only being
+	// installed. Without a request behind ctx the address of the panel in the home network counts.
+	Opens func(ctx context.Context, app string, web spec.Web) string
+	// Secure says whether an app installed now opens over https or at localhost.
+	Secure func(ctx context.Context) bool
+	// Shelf are the apps Popcan checked.
+	Shelf *shelf.Shelf
 	// Hide takes other known secrets out of a line of a log.
 	Hide func(text string) string
 	Tell func(ctx context.Context, n Notice)
@@ -78,9 +86,10 @@ type Options struct {
 type Notice struct {
 	App   string
 	Title string
-	// Kind is asks, trouble, job, away or here. The last two are about a machine and have no app.
+	// Kind is one of the Notices. NoticeAway, NoticeHere and NoticeEngine are about a machine and have no app, nor has
+	// NoticeMoved.
 	Kind string
-	// Machine goes with away and here, empty for that of the server.
+	// Machine goes with away, here and engine, empty for that of the server.
 	Machine string
 	// Code goes with trouble and job.
 	Code string
@@ -99,6 +108,9 @@ const (
 	NoticeJob     = "job"
 	NoticeAway    = "away"
 	NoticeHere    = "here"
+	// NoticeEngine is a machine whose engine runs nothing, NoticeMoved apps whose own address changed: Apps are their titles.
+	NoticeEngine = "engine"
+	NoticeMoved  = "moved"
 )
 
 // Manager is the Service. Nothing it wrote down is done before Run.
@@ -160,6 +172,15 @@ func New(o Options) *Manager {
 	}
 	if o.Address == nil {
 		o.Address = func(context.Context, string) string { return "" }
+	}
+	if o.Opens == nil {
+		o.Opens = func(ctx context.Context, app string, _ spec.Web) string { return o.Address(ctx, app) }
+	}
+	if o.Secure == nil {
+		o.Secure = func(context.Context) bool { return false }
+	}
+	if o.Shelf == nil {
+		o.Shelf = &shelf.Shelf{}
 	}
 	if o.Hide == nil {
 		o.Hide = func(s string) string { return s }
@@ -407,7 +428,9 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 		out.Code = CodeAway
 	}
 	if out.Page && r.runs != nil && out.State != Removed {
-		out.Address = m.o.Address(ctx, r.ID)
+		if out.Address = m.o.Address(ctx, r.ID); out.Address != "" {
+			out.Opens = out.Address + p.Web.Path
+		}
 	}
 	var err error
 	if out.Newer, err = m.newer(ctx, r); err != nil {
@@ -490,6 +513,7 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	if out.Files, err = m.o.Files.Get(ctx, app, tree); err != nil && !errors.Is(err, ErrNotFound) {
 		return ServerAppDetail{}, err
 	}
+	out.Card = cardOf(p, out.Files, r.ServerApp)
 	if r.newest != nil && (r.newest.Hash != r.Plan || a.State == Removed) {
 		d := describe(r, r.newest.plan, r.newest.ServerAppPlan, out.Secrets)
 		out.Draft = &d

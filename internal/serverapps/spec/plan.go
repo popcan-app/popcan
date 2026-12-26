@@ -16,6 +16,7 @@ type Plan struct {
 	Connect  []Connection `json:"connect"`
 	Web      *Web         `json:"web"`
 	Admin    *Admin       `json:"admin"`
+	First    First        `json:"first,omitzero"`
 	Copies   Copies       `json:"copies"`
 }
 
@@ -169,6 +170,8 @@ type Limits struct {
 	SharedMemory   int64      `json:"sharedMemory"`
 	OpenFiles      int64      `json:"openFiles"`
 	OpenFilesFirst int64      `json:"openFilesFirst"`
+	// Reserved is what the file reserves, only where the limit was made from it (MemoryHint).
+	Reserved int64 `json:"reserved,omitzero"`
 }
 
 type Stop struct {
@@ -224,7 +227,17 @@ type Web struct {
 	Outside bool     `json:"outside"`
 	SignIn  SignIn   `json:"signIn"`
 	Open    []string `json:"open"`
+	// Secure is a page that works only over https or at localhost.
+	Secure bool `json:"secure,omitzero"`
+	// Unforwarded is an app that refuses the heads of a proxy (X-Forwarded-*).
+	Unforwarded bool `json:"unforwarded,omitzero"`
 }
+
+// First says who owns an app that makes no account by itself.
+type First string
+
+// FirstSignup: whoever signs up first owns it.
+const FirstSignup First = "signup"
 
 type Admin struct {
 	Login    string `json:"login"`

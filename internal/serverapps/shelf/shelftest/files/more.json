@@ -1,0 +1,29 @@
+{
+  "source": {
+    "name": "Example list",
+    "page": "https://example.org/list",
+    "files": "https://example.org/files/",
+    "commit": "0000000000000000000000000000000000000000",
+    "licence": "Apache-2.0"
+  },
+  "apps": [
+    {
+      "name": "album",
+      "title": "Album",
+      "kind": "photos",
+      "path": "Album/docker-compose.yml",
+      "sum": "fdb4956d8d3801e495601dec95bf9388e01b9ee388f63de100393ea84ab6a825",
+      "processors": ["amd64"],
+      "lost": "It does not find televisions in your home."
+    },
+    {
+      "name": "lights",
+      "title": "Lights",
+      "kind": "home",
+      "path": "Lights/docker-compose.yml",
+      "sum": "3333333333333333333333333333333333333333333333333333333333333333",
+      "processors": [],
+      "why": "home-network"
+    }
+  ]
+}

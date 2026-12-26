@@ -35,7 +35,8 @@ const MaxConnections = 20
 // Check says whether a machine may run the plan, whoever sends it. It is a second lock behind the reader of the file:
 // an image without a digest, a path out of the app's folders or a service without limits never runs.
 func Check(p Plan) error {
-	if !appForm.MatchString(p.App) || len(p.Services) == 0 || len(p.Order) != len(p.Services) {
+	if !appForm.MatchString(p.App) || len(p.Services) == 0 || len(p.Order) != len(p.Services) ||
+		p.First != "" && (p.First != FirstSignup || p.Admin != nil) {
 		return ErrPlan
 	}
 	folders := map[string]bool{}
@@ -78,7 +79,7 @@ func Check(p Plan) error {
 func (s Service) runs(p Plan, folders map[string]bool) bool {
 	l := s.Limits
 	if !serviceForm.MatchString(s.Name) || !s.Image.Fixed() ||
-		l.Memory <= 0 || l.MemoryAndSwap != l.Memory || l.Processes <= 0 || l.MilliCPU < 0 || l.SharedMemory < 0 ||
+		l.Memory <= 0 || l.MemoryAndSwap != l.Memory || l.Processes <= 0 || l.MilliCPU < 0 || l.SharedMemory < 0 || l.Reserved < 0 || l.Reserved > l.Memory ||
 		s.Stop.Grace < 0 || s.Stop.Grace > MaxGrace {
 		return false
 	}

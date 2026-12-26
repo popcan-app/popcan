@@ -102,7 +102,7 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	if err != nil {
 		return ServerAppCheck{}, nil, err
 	}
-	out := ServerAppCheck{App: r.ID, Lines: lines, Unanswered: spec.Unanswered(lines), Secrets: []ServerAppSecret{}, Parts: []ServerAppPart{}, Places: []ServerAppPlace{}}
+	out := ServerAppCheck{App: r.ID, Lines: lines, Says: compose.Tips([]byte(f.Compose)), Unanswered: spec.Unanswered(lines), Secrets: []ServerAppSecret{}, Parts: []ServerAppPart{}, Places: []ServerAppPlace{}}
 	if p == nil {
 		out.Room = m.room(ctx, r.ID, r.Machine)
 		return out, nil, nil

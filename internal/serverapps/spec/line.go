@@ -44,6 +44,15 @@ const (
 	UnknownVariable Code = "unknown-variable"
 	BadVariable     Code = "bad-variable"
 	SecretHere      Code = "secret-here"
+	// Placeholder is a variable of a service whose value the owner should give, as <...>. An empty answer is one.
+	Placeholder Code = "placeholder"
+	// SampleValue is one like changeme. It is said and not asked.
+	SampleValue Code = "sample-value"
+	// AddressHere is a variable that gets the app's own address, and AddressElsewhere a place where it cannot stand.
+	AddressHere      Code = "address-here"
+	AddressElsewhere Code = "address-elsewhere"
+	// HiddenCharacter is one nobody sees in the file.
+	HiddenCharacter Code = "hidden-character"
 	OtherStash      Code = "other-stash"
 
 	BadName        Code = "bad-name"
@@ -128,7 +137,7 @@ func Blocked(lines []Line) bool {
 func Unanswered(lines []Line) []string {
 	out := []string{}
 	for _, l := range lines {
-		if l.Answer == Asks && l.Code == UnknownVariable {
+		if l.Answer == Asks && (l.Code == UnknownVariable || l.Code == Placeholder) {
 			out = append(out, l.Detail)
 		}
 	}

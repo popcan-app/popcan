@@ -149,3 +149,42 @@ func TestOneJobRunsForAThing(t *testing.T) {
 	_, err := q.ServerJobGet(ctx, "j1")
 	none(t, err)
 }
+
+func TestWhatAnAppHasAtHome(t *testing.T) {
+	t.Parallel()
+	q, ctx := backupRows(t), t.Context()
+	n := must[int64](t)
+	serverApp(t, q, "notes")
+	serverApp(t, q, "wiki")
+	if n(q.ServerAppPortSet(ctx, db.ServerAppPortSetParams{Port: 8100, ID: "notes"})) != 1 || n(q.ServerAppPortSet(ctx, db.ServerAppPortSetParams{Port: 8101, ID: "notes"})) != 0 {
+		t.Fatal("an app does not keep its first port")
+	}
+	if _, err := q.ServerAppPortSet(ctx, db.ServerAppPortSetParams{Port: 8100, ID: "wiki"}); err == nil {
+		t.Fatal("two apps have one port")
+	}
+	if n(q.ServerAppCardSeen(ctx, db.ServerAppCardSeenParams{Now: 20, ID: "notes"})) != 1 || n(q.ServerAppCardSeen(ctx, db.ServerAppCardSeenParams{Now: 21, ID: "notes"})) != 0 {
+		t.Fatal("the first look is not kept")
+	}
+	n(q.ServerAppInnerHostSet(ctx, db.ServerAppInnerHostSetParams{InnerHost: "localhost", ID: "notes"}))
+	n(q.ServerAppAddressSet(ctx, db.ServerAppAddressSetParams{Address: "http://192.0.2.1:8100", ID: "notes"}))
+	if a := must[db.ServerApp](t)(q.ServerAppGet(ctx, "notes")); a.Port != 8100 || a.CardSeenAt != 20 || a.InnerHost != "localhost" || a.Address != "http://192.0.2.1:8100" {
+		t.Fatalf("%+v", a)
+	}
+	for _, name := range []string{"sid", "sid", "auth", "more"} {
+		n(q.DoorCookieAdd(ctx, db.DoorCookieAddParams{App: "notes", Name: name, Most: 2}))
+	}
+	n(q.DoorCookieAdd(ctx, db.DoorCookieAddParams{App: "wiki", Name: "other", Most: 2}))
+	if got := must[[]string](t)(q.DoorCookies(ctx, "notes")); !slices.Equal(got, []string{"auth", "sid"}) {
+		t.Fatal(got)
+	}
+	n(q.ServerAppDelete(ctx, "notes"))
+	if got := must[[]string](t)(q.DoorCookies(ctx, "notes")); len(got) != 0 {
+		t.Fatal(got)
+	}
+	if n(q.ServerAppPortSet(ctx, db.ServerAppPortSetParams{Port: 8100, ID: "wiki"})) != 1 {
+		t.Fatal("the port of an app that is gone stays taken")
+	}
+	if a, b := must[string](t)(q.DoorKey(ctx, "first")), must[string](t)(q.DoorKey(ctx, "second")); a != "first" || b != "first" {
+		t.Fatal("the key of the door changes")
+	}
+}

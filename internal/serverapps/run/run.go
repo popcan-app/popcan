@@ -4,6 +4,8 @@ package run
 import (
 	"context"
 	"errors"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -35,6 +37,11 @@ var (
 	ErrNeeds = errors.New("run: a service others wait for did not become ready")
 	// ErrDatabase is a database that did not write or read its dump.
 	ErrDatabase = errors.New("run: a database of the app did not do it")
+	// ErrEngine is an engine that answers and refuses to run anything. Only its restart helps.
+	ErrEngine = errors.New("run: the apps' engine refuses to run anything")
+	// ErrRegistry is a registry that did not give an image, ErrRegistryLimit one that gives no more for a while.
+	ErrRegistry      = errors.New("run: the registry of an image did not answer as it should")
+	ErrRegistryLimit = errors.New("run: the registry gives no more images for a while")
 )
 
 // Short is ErrMemory with the bytes that are missing.
@@ -49,11 +56,40 @@ type Slot struct {
 	Placement int64     `json:"placement"`
 	// Secrets are the values behind the references in the plan. They are in no log, state or error.
 	Secrets map[string]string `json:"secrets"`
+	// Address is where the page of the app opens, scheme, host and port, or nothing while it has none. Containers depend on
+	// it only when Plan.HoldsAddress.
+	Address string `json:"address,omitzero"`
+}
+
+// Fill writes the secrets and the address into a text.
+func (s Slot) Fill(t spec.Text) string {
+	var b strings.Builder
+	for _, p := range t {
+		b.WriteString(p.Text)
+		b.WriteString(s.Secrets[p.Secret])
+		switch p.Address {
+		case spec.AddressWhole:
+			b.WriteString(s.Address)
+		case spec.AddressHost:
+			if u, err := url.Parse(s.Address); err == nil {
+				b.WriteString(u.Hostname())
+			}
+		}
+	}
+	return b.String()
+}
+
+func validAddress(at string) bool {
+	u, err := url.Parse(at)
+	return err == nil && len(at) <= 300 && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && at == u.Scheme+"://"+u.Host
 }
 
 // Check says whether the slot has what its plan names. A runtime checks more before it runs anything.
 func (s Slot) Check() error {
 	if s.Plan.App == "" || s.Placement <= 0 || len(s.Plan.Services) == 0 || len(s.Secrets) != len(s.Plan.Secrets) {
+		return ErrInvalid
+	}
+	if s.Address != "" && !validAddress(s.Address) || s.Address == "" && s.Plan.HoldsAddress() {
 		return ErrInvalid
 	}
 	for _, x := range s.Plan.Secrets {
@@ -92,7 +128,12 @@ const (
 	WhyEnded Why = "ended"
 	// WhyPlan: what is kept of its plan here cannot be read. A new Prepare mends it.
 	WhyPlan Why = "plan"
+	// WhyEngine: the engine refuses to run anything, whatever the app.
+	WhyEngine Why = "engine"
 )
+
+// Whys are all reasons there are.
+var Whys = []Why{"", WhyDisk, WhyRoom, WhyEnded, WhyPlan, WhyEngine}
 
 type AppState struct {
 	App       string `json:"app"`
@@ -116,6 +157,9 @@ type AppState struct {
 	// Memory is the room it takes beside the other apps now, 0 while it should not run.
 	Memory   int64          `json:"memory"`
 	Services []ServiceState `json:"services"`
+	// Host is the inner host the page takes when it refuses the address its visitors use: localhost, with or without a port.
+	// Empty is not known or not needed.
+	Host string `json:"host,omitzero"`
 }
 
 type ServiceState struct {

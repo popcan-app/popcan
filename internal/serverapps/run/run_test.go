@@ -39,3 +39,34 @@ func TestASlotHasWhatItsPlanNames(t *testing.T) {
 		}
 	}
 }
+
+func TestASlotFillsInTheAddress(t *testing.T) {
+	t.Parallel()
+	s := Slot{Secrets: map[string]string{"stash:demo/KEY": "value"}, Address: "http://192.0.2.1:8101"}
+	text := spec.Text{{Address: spec.AddressWhole}, {Text: "/ "}, {Address: spec.AddressHost}, {Text: " "}, {Secret: "stash:demo/KEY"}}
+	if got := s.Fill(text); got != "http://192.0.2.1:8101/ 192.0.2.1 value" {
+		t.Error(got)
+	}
+	plain := spec.Service{Name: "web", Image: spec.Image{Source: "docker.io/example/web", Digest: "sha256:00"}}
+	asks := plain
+	asks.Env = []spec.Var{{Name: "URL", Value: text[:1]}}
+	for _, c := range []struct {
+		address string
+		service spec.Service
+		ok      bool
+	}{
+		{"", plain, true},
+		{"", asks, false},
+		{"https://notes.apps.example.org", asks, true},
+		{"http://[2001:db8::1]:8101", asks, true},
+		{"http://192.0.2.1:8101/", plain, false},
+		{"notes.example.org", plain, false},
+		{"ftp://notes.example.org", plain, false},
+		{"http://me@notes.example.org", plain, false},
+	} {
+		s := Slot{Placement: 1, Address: c.address, Plan: spec.Plan{App: "demo", Services: []spec.Service{c.service}}}
+		if err := s.Check(); (err == nil) != c.ok {
+			t.Errorf("%q: %v", c.address, err)
+		}
+	}
+}

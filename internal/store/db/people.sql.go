@@ -24,7 +24,7 @@ func (q *Queries) PersonAppPut(ctx context.Context, arg PersonAppPutParams) erro
 }
 
 const personApps = `-- name: PersonApps :many
-SELECT a.id, a.title, a.machine, a.placement, a."plan", a.wanted, a.state, a.code, a.since, a.created_at, a.updates_alone FROM server_apps a JOIN people_apps p ON p.app = a.id WHERE p.person = ? ORDER BY a.title COLLATE NOCASE, a.id
+SELECT a.id, a.title, a.machine, a.placement, a."plan", a.wanted, a.state, a.code, a.since, a.created_at, a.updates_alone, a.port, a.card_seen_at, a.inner_host, a.address FROM server_apps a JOIN people_apps p ON p.app = a.id WHERE p.person = ? ORDER BY a.title COLLATE NOCASE, a.id
 `
 
 func (q *Queries) PersonApps(ctx context.Context, person string) ([]ServerApp, error) {
@@ -48,6 +48,10 @@ func (q *Queries) PersonApps(ctx context.Context, person string) ([]ServerApp, e
 			&i.Since,
 			&i.CreatedAt,
 			&i.UpdatesAlone,
+			&i.Port,
+			&i.CardSeenAt,
+			&i.InnerHost,
+			&i.Address,
 		); err != nil {
 			return nil, err
 		}

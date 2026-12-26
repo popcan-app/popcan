@@ -344,6 +344,10 @@
             "description": "The host name every app has its own name below",
             "type": "string"
           },
+          "example": {
+            "description": "Goes with ports: an address as apps get it",
+            "type": "string"
+          },
           "leaving": {
             "description": "Names at Cloudflare are still being taken back",
             "type": "boolean"
@@ -354,10 +358,12 @@
             "type": "integer"
           },
           "problems": {
-            "description": "port: the machine keeps the port for apps closed. panel: the panel has no address, so nobody can sign in. tunnel: the tunnel is not connected. The others are what Cloudflare said about names",
+            "description": "port: the machine keeps the port for apps closed. ports: it keeps the numbers of the apps closed. public: this address is open to the internet and not secure, so apps stay closed. panel: the panel has no address, so nobody can sign in. tunnel: the tunnel is not connected. The others are what Cloudflare said about names",
             "items": {
               "enum": [
                 "port",
+                "ports",
+                "public",
                 "panel",
                 "tunnel",
                 "token",
@@ -371,12 +377,22 @@
             },
             "type": "array"
           },
+          "secure": {
+            "description": "An app installed now opens at a secure address, as some need",
+            "type": "boolean"
+          },
+          "used": {
+            "description": "Goes with the problem ports: the number something else on the machine uses",
+            "format": "int64",
+            "type": "integer"
+          },
           "way": {
-            "description": "here: apps open on the computer Popcan runs on alone. none: apps with a page cannot be opened",
+            "description": "here: apps open on the computer Popcan runs on alone. ports: each app has a number of its own at the address of the panel, in the home network alone. none: apps with a page cannot be opened",
             "enum": [
               "cloudflare",
               "own",
               "here",
+              "ports",
               "none"
             ],
             "type": "string"
@@ -21576,6 +21592,14 @@
             "description": "A plan waits for the owner's yes",
             "type": "boolean"
           },
+          "checked": {
+            "description": "checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file",
+            "enum": [
+              "checked",
+              "changed"
+            ],
+            "type": "string"
+          },
           "code": {
             "description": "Why it is in this state, when there is more to say",
             "type": "string"
@@ -21602,6 +21626,10 @@
           "newer": {
             "description": "The last look found a newer version of a service",
             "type": "boolean"
+          },
+          "opens": {
+            "description": "The address with the path of its first page, for a link to press",
+            "type": "string"
           },
           "page": {
             "description": "The app has a page to open",
@@ -21735,6 +21763,41 @@
         ],
         "type": "object"
       },
+      "ServerAppCard": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "password",
+              "signup",
+              "file"
+            ],
+            "type": "string"
+          },
+          "login": {
+            "description": "Goes with password",
+            "type": "string"
+          },
+          "says": {
+            "description": "What the file says, plain text of a stranger. Goes with file",
+            "type": "string"
+          },
+          "secret": {
+            "description": "The name of the password, for server-apps-secret-show",
+            "type": "string"
+          },
+          "seen": {
+            "description": "When the owner saw it first, 0 when they did not yet",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "seen"
+        ],
+        "type": "object"
+      },
       "ServerAppChange": {
         "additionalProperties": false,
         "properties": {
@@ -21773,6 +21836,14 @@
           "app": {
             "type": "string"
           },
+          "checked": {
+            "description": "As for an app",
+            "enum": [
+              "checked",
+              "changed"
+            ],
+            "type": "string"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/ServerAppLine"
@@ -21798,6 +21869,10 @@
           },
           "room": {
             "$ref": "#/components/schemas/ServerAppRoom"
+          },
+          "says": {
+            "description": "What the file says to whoever installs it, plain text of a stranger; only for the owner",
+            "type": "string"
           },
           "secrets": {
             "items": {
@@ -21975,6 +22050,18 @@
             "$ref": "#/components/schemas/ServerAppBack",
             "description": "The way back that is open now; only for the owner"
           },
+          "card": {
+            "$ref": "#/components/schemas/ServerAppCard",
+            "description": "How somebody gets in for the first time; only for the owner, absent when there is nothing to say"
+          },
+          "checked": {
+            "description": "checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file",
+            "enum": [
+              "checked",
+              "changed"
+            ],
+            "type": "string"
+          },
           "code": {
             "description": "Why it is in this state, when there is more to say",
             "type": "string"
@@ -22016,6 +22103,10 @@
           "newer": {
             "description": "The last look found a newer version of a service",
             "type": "boolean"
+          },
+          "opens": {
+            "description": "The address with the path of its first page, for a link to press",
+            "type": "string"
           },
           "page": {
             "description": "The app has a page to open",
@@ -22213,6 +22304,206 @@
         },
         "required": [
           "machine"
+        ],
+        "type": "object"
+      },
+      "ServerAppOffer": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "broken": {
+            "description": "It failed its last test and cannot be installed now",
+            "type": "boolean"
+          },
+          "disk": {
+            "description": "What it needs on the disk to begin with, in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "download": {
+            "description": "Bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "installed": {
+            "description": "An app of this name is here already, removed ones with data too",
+            "type": "boolean"
+          },
+          "memory": {
+            "description": "The room it needs beside the other apps, in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "missing": {
+            "description": "What this server lacks for it; empty when it fits. What is not known is not missing",
+            "items": {
+              "enum": [
+                "memory",
+                "disk",
+                "processor",
+                "secure"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "purpose": {
+            "enum": [
+              "photos",
+              "films",
+              "files",
+              "documents",
+              "audiobooks",
+              "music",
+              "shares",
+              "recipes",
+              "notes",
+              "news",
+              "bookmarks",
+              "passwords"
+            ],
+            "type": "string"
+          },
+          "secure": {
+            "description": "Its page works only at a secure address",
+            "type": "boolean"
+          },
+          "shared": {
+            "description": "The shared folders it wants",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "description": "What it does, in one sentence",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "title",
+          "icon",
+          "purpose",
+          "text",
+          "download",
+          "disk",
+          "memory",
+          "shared",
+          "secure",
+          "missing",
+          "broken",
+          "installed"
+        ],
+        "type": "object"
+      },
+      "ServerAppOffered": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "broken": {
+            "description": "It failed its last test and cannot be installed now",
+            "type": "boolean"
+          },
+          "disk": {
+            "description": "What it needs on the disk to begin with, in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "download": {
+            "description": "Bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "files": {
+            "$ref": "#/components/schemas/ServerAppFiles"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "installed": {
+            "description": "An app of this name is here already, removed ones with data too",
+            "type": "boolean"
+          },
+          "memory": {
+            "description": "The room it needs beside the other apps, in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "missing": {
+            "description": "What this server lacks for it; empty when it fits. What is not known is not missing",
+            "items": {
+              "enum": [
+                "memory",
+                "disk",
+                "processor",
+                "secure"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "purpose": {
+            "enum": [
+              "photos",
+              "films",
+              "files",
+              "documents",
+              "audiobooks",
+              "music",
+              "shares",
+              "recipes",
+              "notes",
+              "news",
+              "bookmarks",
+              "passwords"
+            ],
+            "type": "string"
+          },
+          "secure": {
+            "description": "Its page works only at a secure address",
+            "type": "boolean"
+          },
+          "shared": {
+            "description": "The shared folders it wants",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "description": "What it does, in one sentence",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "files",
+          "app",
+          "title",
+          "icon",
+          "purpose",
+          "text",
+          "download",
+          "disk",
+          "memory",
+          "shared",
+          "secure",
+          "missing",
+          "broken",
+          "installed"
         ],
         "type": "object"
       },
@@ -22615,6 +22906,10 @@
             "description": "Where its maker says what is new, an https address on another site",
             "type": "string"
           },
+          "person": {
+            "description": "The version asks somebody to do something first, so it never comes by itself",
+            "type": "boolean"
+          },
           "service": {
             "type": "string"
           },
@@ -22681,6 +22976,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "secure": {
+            "type": "boolean"
+          },
           "service": {
             "type": "string"
           },
@@ -22688,6 +22986,9 @@
             "type": "string"
           },
           "tls": {
+            "type": "boolean"
+          },
+          "unforwarded": {
             "type": "boolean"
           }
         },
@@ -53501,6 +53802,48 @@
         ]
       }
     },
+    "/api/v1/server-apps/{app}/card/seen": {
+      "post": {
+        "operationId": "server-apps-card-seen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say that the owner has seen how to sign in to an app for the first time (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
     "/api/v1/server-apps/{app}/copies": {
       "get": {
         "operationId": "server-apps-copies",
@@ -54601,6 +54944,102 @@
           }
         },
         "summary": "Ask a job to undo what it began (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-shelf": {
+      "get": {
+        "operationId": "server-shelf-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServerAppOffer"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "The apps Popcan checked itself, by what they are for",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-shelf/{app}": {
+      "get": {
+        "operationId": "server-shelf-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppOffered"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "One checked app with its file, which is installed like any other",
         "tags": [
           "Server apps"
         ]

@@ -3,6 +3,7 @@ package serverapps
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -63,7 +64,7 @@ func (w *work) codeOf(err error) string {
 			return x.code
 		}
 	}
-	for _, x := range partCodes {
+	for _, x := range slices.Concat(partCodes, shelfCodes) {
 		if errors.Is(err, x.err) {
 			return x.code
 		}

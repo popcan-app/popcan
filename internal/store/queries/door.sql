@@ -28,3 +28,16 @@ SELECT EXISTS (SELECT 1 FROM people_sessions s JOIN people_apps p ON p.person = 
 
 -- name: DoorSessionsMove :execrows
 UPDATE door_sessions SET owner_session = sqlc.arg(next) WHERE owner_session = sqlc.arg(session);
+
+-- name: DoorCookieAdd :execrows
+INSERT INTO door_cookies (app, name)
+SELECT sqlc.arg(app), sqlc.arg(name) WHERE (SELECT count(*) FROM door_cookies c WHERE c.app = sqlc.arg(app)) < CAST(sqlc.arg(most) AS INTEGER)
+ON CONFLICT DO NOTHING;
+
+-- name: DoorCookies :many
+SELECT name FROM door_cookies WHERE app = ? ORDER BY name;
+
+-- name: DoorKey :one
+INSERT INTO door_key (id, key) VALUES (1, sqlc.arg(fresh))
+ON CONFLICT (id) DO UPDATE SET key = key
+RETURNING key;

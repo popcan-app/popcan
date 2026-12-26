@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
 	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -203,6 +204,9 @@ type rig struct {
 	list []machines.AppMachine
 	// line copies between them.
 	line carry.Opener
+	// address is where every app opens, nothing while it is empty.
+	address string
+	shelf   *shelf.Shelf
 
 	mu   sync.Mutex
 	now  time.Time
@@ -281,7 +285,8 @@ func (r *rig) server() {
 			defer r.mu.Unlock()
 			r.decided = append(r.decided, app)
 		},
-		Now: r.clock, Log: store.NopLogger(), Tags: r.tags,
+		Now: r.clock, Log: store.NopLogger(), Tags: r.tags, Shelf: r.shelf,
+		Address: func(context.Context, string) string { return r.address },
 	})
 	r.m.Wait(func(ctx context.Context, d time.Duration) error {
 		r.advance(d)

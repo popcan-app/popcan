@@ -1,0 +1,7 @@
+{
+  "signIn": [
+    { "method": "POST", "path": "/login", "form": { "user": "{login}", "password": "{password}" }, "status": 303 }
+  ],
+  "write": [{ "method": "POST", "path": "/notes", "body": "hello", "status": 201 }],
+  "read": [{ "method": "GET", "path": "/notes", "status": 200, "has": ["hello"] }]
+}

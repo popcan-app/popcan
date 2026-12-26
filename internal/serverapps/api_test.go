@@ -123,11 +123,12 @@ func TestTheRightsOfServerApps(t *testing.T) {
 	for err, want := range map[error]string{
 		serverapps.ErrBusy: "busy", serverapps.ErrState: "state", serverapps.ErrTaken: "taken", serverapps.ErrChanged: "changed",
 		serverapps.ErrYes: "yes", serverapps.ErrValue: "value", serverapps.ErrUnavailable: "away",
-		serverapps.ErrFit: "fit", serverapps.ErrLost: "lost",
+		serverapps.ErrFit: "fit", serverapps.ErrLost: "lost", serverapps.ErrSecure: "secure", serverapps.ErrBroken: "broken",
+		run.ErrRegistry: "registry", run.ErrRegistryLimit: "registry-limit",
 	} {
 		f.err = err
 		e.Token = owner
-		if code, b := e.Do(http.MethodPost, at+"/notes/start", ""); code < 409 || !strings.Contains(b, `"code":"`+want+`"`) || strings.Contains(b, "serverapps:") {
+		if code, b := e.Do(http.MethodPost, at+"/notes/start", ""); code < 409 || !strings.Contains(b, `"code":"`+want+`"`) || strings.Contains(b, "serverapps:") || strings.Contains(b, "run:") {
 			t.Errorf("%v: %d %s", err, code, b)
 		}
 	}
@@ -139,5 +140,30 @@ func TestEveryKindOfJobHasSteps(t *testing.T) {
 		if len(serverapps.Steps[k]) == 0 {
 			t.Errorf("%s has no steps", k)
 		}
+	}
+}
+
+type opened struct {
+	*apitest.Env
+	owner, token string
+}
+
+func openAPI(t *testing.T) opened {
+	t.Helper()
+	e := apitest.New(t)
+	serverapps.Register(e.API, &fakeService{}, func(context.Context) bool { return true }, func(context.Context) error { return nil })
+	e.Start()
+	_, token, err := e.Auth.CreateAPIToken(t.Context(), "Claude", []string{"server.*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return opened{e, e.Owner(), token}
+}
+
+func (e opened) is(t *testing.T, as, method, path, body string, want int, says string, there bool) {
+	t.Helper()
+	e.Token = as
+	if code, b := e.Do(method, path, body); code != want || strings.Contains(b, says) != there {
+		t.Errorf("%s %s: %d %s", method, path, code, b)
 	}
 }

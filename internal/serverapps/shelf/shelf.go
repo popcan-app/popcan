@@ -1,0 +1,295 @@
+// Package shelf has the server apps Popcan checked itself, in files of its own, and what it knows of other known files.
+package shelf
+
+import (
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+const (
+	composeFile = "compose.yaml"
+	appFile     = "app.json"
+	testFile    = "test.json"
+	moreFile    = "more.json"
+
+	maxFile = 256 << 10
+	maxText = 200
+	// MaxAsks is how many questions a checked app may put to the owner.
+	MaxAsks = 3
+)
+
+// ErrShelf is a file of the shelf that is not as it should be. It names the file.
+var ErrShelf = errors.New("shelf: this file cannot be used")
+
+// Purpose is what somebody looks for. The panel has the words.
+type Purpose string
+
+const (
+	Photos     Purpose = "photos"
+	Films      Purpose = "films"
+	Files      Purpose = "files"
+	Documents  Purpose = "documents"
+	Audiobooks Purpose = "audiobooks"
+	Music      Purpose = "music"
+	Shares     Purpose = "shares"
+	Recipes    Purpose = "recipes"
+	Notes      Purpose = "notes"
+	News       Purpose = "news"
+	Bookmarks  Purpose = "bookmarks"
+	Passwords  Purpose = "passwords"
+)
+
+// Purposes are all purposes in the order the panel shows them.
+var Purposes = []Purpose{Photos, Films, Files, Documents, Audiobooks, Music, Shares, Recipes, Notes, News, Bookmarks, Passwords}
+
+// App is one app Popcan checked: apps/<name>/.
+type App struct {
+	Name string `json:"-"`
+	// Compose is the whole file, byte for byte what is installed.
+	Compose string  `json:"-"`
+	Purpose Purpose `json:"purpose"`
+	// Text says in one sentence what it does.
+	Text string `json:"text"`
+	// Download is what its images take on the line, Disk what app and images need on the disk to begin with, in bytes.
+	Download int64 `json:"download"`
+	Disk     int64 `json:"disk"`
+	// Processors are those it was tested on, amd64 and arm64.
+	Processors []string `json:"processors"`
+	// Earlier are the checksums of files of ours before this one, the newest first.
+	Earlier []string `json:"earlier"`
+	// Person says that this version asks somebody to do something first, so it never comes by itself.
+	Person bool `json:"person,omitempty"`
+	// Broken is an app whose test failed. It is neither installed nor updated until it is mended.
+	Broken bool `json:"broken,omitempty"`
+}
+
+// Sum is how a file is known here: the SHA-256 of its bytes, as hex.
+func Sum(file string) string {
+	s := sha256.Sum256([]byte(file))
+	return hex.EncodeToString(s[:])
+}
+
+// Request is one step of a test. Its texts may hold {login}, {password}, {address} and what Keep of an earlier step named.
+type Request struct {
+	Method string            `json:"method"`
+	Path   string            `json:"path"`
+	Heads  map[string]string `json:"heads,omitempty"`
+	Body   string            `json:"body,omitempty"`
+	// Form is sent as a form in place of Body.
+	Form   map[string]string `json:"form,omitempty"`
+	Status int               `json:"status"`
+	// Has are texts that must be in the answer.
+	Has []string `json:"has,omitempty"`
+	// Keep takes the first group of each expression out of the answer.
+	Keep map[string]string `json:"keep,omitempty"`
+}
+
+// Test is what a machine does with an app: it signs in, writes, and reads that again after a restart, a new address, an
+// update and a restore. It can run no program.
+type Test struct {
+	Answers map[string]string `json:"answers,omitempty"`
+	Secrets map[string]string `json:"secrets,omitempty"`
+	SignIn  []Request         `json:"signIn"`
+	Write   []Request         `json:"write"`
+	Read    []Request         `json:"read"`
+}
+
+// Source is the public list the other apps come from, at one commit. Path of an Other is below Files.
+type Source struct {
+	Name    string `json:"name"`
+	Page    string `json:"page"`
+	Files   string `json:"files"`
+	Commit  string `json:"commit"`
+	Licence string `json:"licence"`
+}
+
+// Why an app of the list is not offered.
+type Why string
+
+const (
+	HomeNetwork Why = "home-network"
+	OpenPorts   Why = "open-ports"
+	ImageGone   Why = "image-gone"
+)
+
+// Other is one app of the list. With Why it is not offered, only named when somebody looks for it.
+type Other struct {
+	Name       string   `json:"name"`
+	Title      string   `json:"title"`
+	Kind       string   `json:"kind"`
+	Path       string   `json:"path"`
+	Sum        string   `json:"sum"`
+	Processors []string `json:"processors"`
+	// Lost says in one sentence what the mended file does without. A mend has one when something is lost.
+	Lost string `json:"lost,omitempty"`
+	Why  Why    `json:"why,omitempty"`
+}
+
+type list struct {
+	Source Source  `json:"source"`
+	Apps   []Other `json:"apps"`
+}
+
+// Shelf is all of it. The zero one is empty.
+type Shelf struct {
+	apps  []App
+	tests map[string]Test
+	mends map[string]string
+	more  list
+}
+
+//go:embed all:apps all:mends more.json
+var files embed.FS
+
+// Embedded is the shelf of this version of Popcan.
+var Embedded = sync.OnceValues(func() (*Shelf, error) { return Load(files) })
+
+func Load(from fs.FS) (*Shelf, error) {
+	s := &Shelf{tests: map[string]Test{}, mends: map[string]string{}}
+	dirs, err := fs.ReadDir(from, "apps")
+	if err != nil {
+		return nil, bad("apps")
+	}
+	for _, d := range dirs {
+		if !d.IsDir() {
+			continue
+		}
+		at := path.Join("apps", d.Name())
+		a, t := App{}, Test{}
+		if err := errors.Join(decode(from, path.Join(at, appFile), &a), decode(from, path.Join(at, testFile), &t)); err != nil {
+			return nil, err
+		}
+		if a.Name = d.Name(); !a.ok() {
+			return nil, bad(path.Join(at, appFile))
+		}
+		if a.Compose, err = text(from, path.Join(at, composeFile)); err != nil {
+			return nil, err
+		}
+		if len(t.SignIn) == 0 || len(t.Write) == 0 || len(t.Read) == 0 {
+			return nil, bad(path.Join(at, testFile))
+		}
+		s.apps, s.tests[a.Name] = append(s.apps, a), t
+	}
+	slices.SortFunc(s.apps, func(a, b App) int {
+		return slices.Index(Purposes, a.Purpose) - slices.Index(Purposes, b.Purpose)
+	})
+	if err := decode(from, moreFile, &s.more); err != nil {
+		return nil, err
+	}
+	for _, o := range s.more.Apps {
+		if !o.ok() {
+			return nil, bad(moreFile)
+		}
+	}
+	mends, err := fs.ReadDir(from, "mends")
+	if err != nil {
+		return nil, bad("mends")
+	}
+	for _, m := range mends {
+		name, ok := strings.CutSuffix(m.Name(), ".yaml")
+		if !ok {
+			continue
+		}
+		at := path.Join("mends", m.Name())
+		if !slices.ContainsFunc(s.more.Apps, func(o Other) bool { return o.Name == name }) {
+			return nil, bad(at)
+		}
+		if s.mends[name], err = text(from, at); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+func bad(file string) error { return errors.Join(ErrShelf, errors.New(file)) }
+
+func text(from fs.FS, name string) (string, error) {
+	b, err := fs.ReadFile(from, name)
+	if err != nil || len(b) == 0 || len(b) > maxFile {
+		return "", bad(name)
+	}
+	return string(b), nil
+}
+
+func decode(from fs.FS, name string, to any) error {
+	b, err := fs.ReadFile(from, name)
+	if err != nil {
+		return bad(name)
+	}
+	d := json.NewDecoder(strings.NewReader(string(b)))
+	d.DisallowUnknownFields()
+	if d.Decode(to) != nil {
+		return bad(name)
+	}
+	return nil
+}
+
+var sumForm = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func runsOn(processors []string) bool {
+	return len(processors) > 0 && !slices.ContainsFunc(processors, func(p string) bool { return p != "amd64" && p != "arm64" })
+}
+
+func (a App) ok() bool {
+	return spec.ValidApp(a.Name) && slices.Contains(Purposes, a.Purpose) && a.Text != "" && len(a.Text) <= maxText && a.Download > 0 && a.Disk > 0 &&
+		runsOn(a.Processors) && !slices.ContainsFunc(a.Earlier, func(s string) bool { return !sumForm.MatchString(s) })
+}
+
+func (o Other) ok() bool {
+	return o.Name != "" && o.Title != "" && o.Path != "" && sumForm.MatchString(o.Sum) && len(o.Lost) <= maxText && (o.Why != "" || runsOn(o.Processors)) &&
+		slices.Contains([]Why{"", HomeNetwork, OpenPorts, ImageGone}, o.Why)
+}
+
+// Apps are the checked apps by purpose.
+func (s *Shelf) Apps() []App { return slices.Clone(s.apps) }
+
+func (s *Shelf) App(name string) (App, bool) {
+	i := slices.IndexFunc(s.apps, func(a App) bool { return a.Name == name })
+	if i < 0 {
+		return App{}, false
+	}
+	return s.apps[i], true
+}
+
+func (s *Shelf) Test(name string) Test { return s.tests[name] }
+
+// Of is the checked app a file is, by its bytes alone. newest is false for an earlier file of ours.
+func (s *Shelf) Of(compose string) (a App, newest, ok bool) {
+	sum := Sum(compose)
+	for _, a := range s.apps {
+		if a.Compose == compose {
+			return a, true, true
+		}
+		if slices.Contains(a.Earlier, sum) {
+			return a, false, true
+		}
+	}
+	return App{}, false, false
+}
+
+func (s *Shelf) Source() Source { return s.more.Source }
+
+// Others are all apps of the public list, those that are not offered too.
+func (s *Shelf) Others() []Other { return slices.Clone(s.more.Apps) }
+
+// Mend is the override for a known file of the public list, by its bytes alone.
+func (s *Shelf) Mend(compose string) (o Other, override string, ok bool) {
+	sum := Sum(compose)
+	for _, o := range s.more.Apps {
+		if o.Sum == sum && s.mends[o.Name] != "" {
+			return o, s.mends[o.Name], true
+		}
+	}
+	return Other{}, "", false
+}

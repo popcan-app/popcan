@@ -616,6 +616,16 @@ type DnsHourly struct {
 	TotalMs int64
 }
 
+type DoorCookie struct {
+	App  string
+	Name string
+}
+
+type DoorKey struct {
+	ID  int64
+	Key string
+}
+
 type DoorSession struct {
 	Hash          string
 	App           string
@@ -1288,6 +1298,10 @@ type ServerApp struct {
 	Since        int64
 	CreatedAt    int64
 	UpdatesAlone int64
+	Port         int64
+	CardSeenAt   int64
+	InnerHost    string
+	Address      string
 }
 
 type ServerAppName struct {

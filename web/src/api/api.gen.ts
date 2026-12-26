@@ -100,14 +100,20 @@ export type AddressAppsNow = {
   apps: AddressOneAppAddress[]
   /** The host name every app has its own name below */
   below?: string
+  /** Goes with ports: an address as apps get it */
+  example?: string
   /** Names at Cloudflare are still being taken back */
   leaving?: boolean
   /** The port of the machine for the pages of apps; absent while it is closed or not known */
   port?: number
-  /** port: the machine keeps the port for apps closed. panel: the panel has no address, so nobody can sign in. tunnel: the tunnel is not connected. The others are what Cloudflare said about names */
-  problems: ("port" | "panel" | "tunnel" | "token" | "rights" | "busy" | "unreachable" | "cloudflare" | "failed")[]
-  /** here: apps open on the computer Popcan runs on alone. none: apps with a page cannot be opened */
-  way: "cloudflare" | "own" | "here" | "none"
+  /** port: the machine keeps the port for apps closed. ports: it keeps the numbers of the apps closed. public: this address is open to the internet and not secure, so apps stay closed. panel: the panel has no address, so nobody can sign in. tunnel: the tunnel is not connected. The others are what Cloudflare said about names */
+  problems: ("port" | "ports" | "public" | "panel" | "tunnel" | "token" | "rights" | "busy" | "unreachable" | "cloudflare" | "failed")[]
+  /** An app installed now opens at a secure address, as some need */
+  secure?: boolean
+  /** Goes with the problem ports: the number something else on the machine uses */
+  used?: number
+  /** here: apps open on the computer Popcan runs on alone. ports: each app has a number of its own at the address of the panel, in the home network alone. none: apps with a page cannot be opened */
+  way: "cloudflare" | "own" | "here" | "ports" | "none"
   /** The domain of the tunnel at Cloudflare, when one is there that can carry apps */
   zone?: string
 }
@@ -5879,6 +5885,8 @@ export type ServerApp = {
   address: string
   /** A plan waits for the owner's yes */
   asks: boolean
+  /** checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file */
+  checked?: "checked" | "changed"
   /** Why it is in this state, when there is more to say */
   code: string
   /** What it takes on the disk, in bytes; 0 when that is not known yet */
@@ -5891,6 +5899,8 @@ export type ServerApp = {
   machine: string
   /** The last look found a newer version of a service */
   newer: boolean
+  /** The address with the path of its first page, for a link to press */
+  opens?: string
   /** The app has a page to open */
   page: boolean
   /** The owner's word for the machine; absent while all apps are on the one of the server */
@@ -5930,6 +5940,18 @@ export type ServerAppBack = {
   until: number
 }
 
+export type ServerAppCard = {
+  kind: "password" | "signup" | "file"
+  /** Goes with password */
+  login?: string
+  /** What the file says, plain text of a stranger. Goes with file */
+  says?: string
+  /** The name of the password, for server-apps-secret-show */
+  secret?: string
+  /** When the owner saw it first, 0 when they did not yet */
+  seen: number
+}
+
 export type ServerAppChange = {
   new: string
   old: string
@@ -5941,6 +5963,8 @@ export type ServerAppChange = {
 
 export type ServerAppCheck = {
   app: string
+  /** As for an app */
+  checked?: "checked" | "changed"
   lines: ServerAppLine[]
   /** The services of the plan; empty without one */
   parts: ServerAppPart[]
@@ -5948,6 +5972,8 @@ export type ServerAppCheck = {
   places: ServerAppPlace[]
   plan?: ServerAppPlan
   room: ServerAppRoom
+  /** What the file says to whoever installs it, plain text of a stranger; only for the owner */
+  says?: string
   secrets: ServerAppSecret[]
   title: string
   /** Variables that need a value */
@@ -5995,6 +6021,10 @@ export type ServerAppDetail = {
   asks: boolean
   /** The way back that is open now; only for the owner */
   back?: ServerAppBack
+  /** How somebody gets in for the first time; only for the owner, absent when there is nothing to say */
+  card?: ServerAppCard
+  /** checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file */
+  checked?: "checked" | "changed"
   /** Why it is in this state, when there is more to say */
   code: string
   created: number
@@ -6013,6 +6043,8 @@ export type ServerAppDetail = {
   machine: string
   /** The last look found a newer version of a service */
   newer: boolean
+  /** The address with the path of its first page, for a link to press */
+  opens?: string
   /** The app has a page to open */
   page: boolean
   /** The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner */
@@ -6062,6 +6094,57 @@ export type ServerAppLogLine = {
 export type ServerAppMove = {
   /** The id of the machine, as in the list of where it can go */
   machine: string
+}
+
+export type ServerAppOffer = {
+  app: string
+  /** It failed its last test and cannot be installed now */
+  broken: boolean
+  /** What it needs on the disk to begin with, in bytes */
+  disk: number
+  /** Bytes */
+  download: number
+  icon: string
+  /** An app of this name is here already, removed ones with data too */
+  installed: boolean
+  /** The room it needs beside the other apps, in bytes */
+  memory: number
+  /** What this server lacks for it; empty when it fits. What is not known is not missing */
+  missing: ("memory" | "disk" | "processor" | "secure")[]
+  purpose: "photos" | "films" | "files" | "documents" | "audiobooks" | "music" | "shares" | "recipes" | "notes" | "news" | "bookmarks" | "passwords"
+  /** Its page works only at a secure address */
+  secure: boolean
+  /** The shared folders it wants */
+  shared: string[]
+  /** What it does, in one sentence */
+  text: string
+  title: string
+}
+
+export type ServerAppOffered = {
+  app: string
+  /** It failed its last test and cannot be installed now */
+  broken: boolean
+  /** What it needs on the disk to begin with, in bytes */
+  disk: number
+  /** Bytes */
+  download: number
+  files: ServerAppFiles
+  icon: string
+  /** An app of this name is here already, removed ones with data too */
+  installed: boolean
+  /** The room it needs beside the other apps, in bytes */
+  memory: number
+  /** What this server lacks for it; empty when it fits. What is not known is not missing */
+  missing: ("memory" | "disk" | "processor" | "secure")[]
+  purpose: "photos" | "films" | "files" | "documents" | "audiobooks" | "music" | "shares" | "recipes" | "notes" | "news" | "bookmarks" | "passwords"
+  /** Its page works only at a secure address */
+  secure: boolean
+  /** The shared folders it wants */
+  shared: string[]
+  /** What it does, in one sentence */
+  text: string
+  title: string
 }
 
 export type ServerAppPart = {
@@ -6182,6 +6265,8 @@ export type ServerAppVersion = {
   looked: number
   /** Where its maker says what is new, an https address on another site */
   notes?: string
+  /** The version asks somebody to do something first, so it never comes by itself */
+  person?: boolean
   service: string
   /** The newer tag, the same for a new image under it; empty when there is nothing newer */
   tag: string
@@ -6202,9 +6287,11 @@ export type ServerAppWeb = {
   outside: boolean
   path: string
   port: number
+  secure?: boolean
   service: string
   signIn: string
   tls: boolean
+  unforwarded?: boolean
 }
 
 export type ServerAppWish = {
@@ -10695,6 +10782,11 @@ export function serverAppsBeforeDelete(params: { app: string; machine: string },
   return request<void>("DELETE", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/before/${encodeURIComponent(String(params.machine))}`, undefined, undefined, options)
 }
 
+/** Say that the owner has seen how to sign in to an app for the first time (owner only) */
+export function serverAppsCardSeen(params: { app: string }, options?: RequestOptions): Promise<ServerAppDetail> {
+  return request<ServerAppDetail>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/card/seen`, undefined, undefined, options)
+}
+
 /** Read a compose file and say what would become of it; nothing is kept */
 export function serverAppsCheck(body: ServerAppsCheckRequest, options?: RequestOptions): Promise<ServerAppCheck> {
   return request<ServerAppCheck>("POST", `/api/v1/server-apps/check`, undefined, body, options)
@@ -10818,6 +10910,16 @@ export function serverJobsGet(params: { id: string }, options?: RequestOptions):
 /** Ask a job to undo what it began (owner only) */
 export function serverJobsStop(params: { id: string }, options?: RequestOptions): Promise<ServerJob> {
   return request<ServerJob>("POST", `/api/v1/server-jobs/${encodeURIComponent(String(params.id))}/stop`, undefined, undefined, options)
+}
+
+/** One checked app with its file, which is installed like any other */
+export function serverShelfGet(params: { app: string }, options?: RequestOptions): Promise<ServerAppOffered> {
+  return request<ServerAppOffered>("GET", `/api/v1/server-shelf/${encodeURIComponent(String(params.app))}`, undefined, undefined, options)
+}
+
+/** The apps Popcan checked itself, by what they are for */
+export function serverShelfList(options?: RequestOptions): Promise<ServerAppOffer[]> {
+  return request<ServerAppOffer[]>("GET", `/api/v1/server-shelf`, undefined, undefined, options)
 }
 
 /** Give the panel's sign-in another hour in its last minutes */

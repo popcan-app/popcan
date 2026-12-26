@@ -1,0 +1,129 @@
+package serverapps_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf/shelftest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+func (f *fakeService) Shelf(context.Context) ([]serverapps.ServerAppOffer, error) {
+	return []serverapps.ServerAppOffer{}, nil
+}
+
+func (f *fakeService) Offered(context.Context, string) (serverapps.ServerAppOffered, error) {
+	return serverapps.ServerAppOffered{}, serverapps.ErrNotFound
+}
+
+func (f *fakeService) SeeCard(context.Context, string) (serverapps.ServerAppDetail, error) {
+	return serverapps.ServerAppDetail{Card: &serverapps.ServerAppCard{Kind: serverapps.CardPassword, Login: "the-owner"}}, nil
+}
+
+func (f *fakeService) Get(ctx context.Context, app string) (serverapps.ServerAppDetail, error) {
+	return f.SeeCard(ctx, app)
+}
+
+func (f *fakeService) Check(context.Context, string, serverapps.ServerAppFiles, serverapps.By) (serverapps.ServerAppCheck, error) {
+	return serverapps.ServerAppCheck{Says: "words-of-the-file"}, nil
+}
+
+func TestACheckedAppIsOfferedAndInstalledFromItsFile(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.shelf, r.room = shelftest.New(t), serverapps.ServerAppRoom{Memory: 1, Disk: 40 << 30}
+	r.server()
+	r.serve()
+	ctx := t.Context()
+	list := did[[]serverapps.ServerAppOffer](t)(r.m.Shelf(ctx))
+	if len(list) != 1 {
+		t.Fatal(list)
+	}
+	if o := list[0]; o.App != "demo" || o.Purpose != "photos" || !slices.Equal(o.Shared, []string{"Gallery"}) || !slices.Equal(o.Missing, []serverapps.Missing{serverapps.MissingMemory}) || o.Installed || o.Memory != spec.GuessedMemory {
+		t.Errorf("%+v", o)
+	}
+	if _, err := r.m.Offered(ctx, "nobody"); !errors.Is(err, serverapps.ErrNotFound) {
+		t.Error(err)
+	}
+	one := did[serverapps.ServerAppOffered](t)(r.m.Offered(ctx, "demo"))
+	if c := did[serverapps.ServerAppCheck](t)(r.m.Check(ctx, "", one.Files, owner)); c.App != "demo" || c.Plan == nil {
+		t.Errorf("%+v", c)
+	}
+}
+
+func TestTheCardOfTheFirstSignInIsSeenOnce(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(version("1"))
+	ctx := t.Context()
+	if d := did[serverapps.ServerAppDetail](t)(r.m.Get(ctx, app)); d.Card != nil {
+		t.Fatalf("%+v", d.Card)
+	}
+	r.installed(version("1") + "  admin: {login: me, password: stash:notes/KEY}\n")
+	d := did[serverapps.ServerAppDetail](t)(r.m.Get(ctx, app))
+	if d.Card == nil || *d.Card != (serverapps.ServerAppCard{Kind: serverapps.CardPassword, Login: "me", Secret: "KEY"}) {
+		t.Fatalf("%+v", d.Card)
+	}
+	seen := did[serverapps.ServerAppDetail](t)(r.m.SeeCard(ctx, app)).Card.Seen
+	r.advance(1e12)
+	if again := did[serverapps.ServerAppDetail](t)(r.m.SeeCard(ctx, app)).Card.Seen; seen == 0 || again != seen {
+		t.Error(seen, again)
+	}
+	if _, err := r.m.SeeCard(ctx, "nobody"); !errors.Is(err, serverapps.ErrNotFound) {
+		t.Error(err)
+	}
+}
+
+func TestAnAppThatHoldsItsAddressWaitsForOne(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.draft(version("1"))
+	row := did[db.ServerAppPlan](t)(r.st.Q.ServerAppPlanNewest(t.Context(), app))
+	p := did[spec.Plan](t)(spec.Decode([]byte(row.Plan)))
+	p.Services[0].Env = append(p.Services[0].Env, spec.Var{Name: "URL", Value: spec.Text{{Address: spec.AddressWhole}}})
+	b, hash := did[[]byte](t)(spec.Encode(p)), did[string](t)(spec.Hash(p))
+	put := func() string {
+		if err := r.st.Q.ServerAppPlanPut(t.Context(), db.ServerAppPlanPutParams{App: app, Hash: hash, Plan: string(b), Tree: row.Tree, CreatedAt: row.CreatedAt + 1}); err != nil {
+			t.Fatal(err)
+		}
+		a := did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: hash, Yes: true}, owner))
+		return a.Job.ID
+	}
+	if j := r.ended(put()); j.Status == serverapps.JobDone || j.Code != serverapps.CodeAddress {
+		t.Fatalf("%+v", j)
+	}
+	r.address = "http://192.0.2.1:8101"
+	if j := r.ended(put()); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	if a := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), app)); a.Address != r.address || a.Opens != r.address+"/" {
+		t.Errorf("%q %q", a.Address, a.Opens)
+	}
+	r.sound()
+}
+
+func TestOnlyTheOwnerGetsTheCard(t *testing.T) {
+	t.Parallel()
+	e := openAPI(t)
+	for _, x := range []struct {
+		as, method, path, body, says string
+		code                         int
+		there                        bool
+	}{
+		{e.owner, http.MethodGet, "/api/v1/server-apps/notes", "", "the-owner", http.StatusOK, true},
+		{e.token, http.MethodGet, "/api/v1/server-apps/notes", "", "the-owner", http.StatusOK, false},
+		{e.owner, http.MethodPost, "/api/v1/server-apps/check", `{"compose":"x"}`, "words-of-the-file", http.StatusOK, true},
+		{e.token, http.MethodPost, "/api/v1/server-apps/check", `{"compose":"x"}`, "words-of-the-file", http.StatusOK, false},
+		{e.owner, http.MethodPost, "/api/v1/server-apps/notes/card/seen", "", "the-owner", http.StatusOK, true},
+		{e.token, http.MethodPost, "/api/v1/server-apps/notes/card/seen", "", "the-owner", http.StatusForbidden, false},
+		{e.token, http.MethodGet, "/api/v1/server-shelf", "", "[]", http.StatusOK, true},
+		{e.token, http.MethodGet, "/api/v1/server-shelf/demo", "", "not found", http.StatusNotFound, true},
+	} {
+		e.is(t, x.as, x.method, x.path, x.body, x.code, x.says, x.there)
+	}
+}

@@ -1,0 +1,8 @@
+{
+  "purpose": "photos",
+  "text": "Keeps your photos and shows them on every device.",
+  "download": 52428800,
+  "disk": 1073741824,
+  "processors": ["amd64", "arm64"],
+  "earlier": ["2222222222222222222222222222222222222222222222222222222222222222"]
+}

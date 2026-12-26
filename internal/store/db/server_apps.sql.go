@@ -9,6 +9,40 @@ import (
 	"context"
 )
 
+const serverAppAddressSet = `-- name: ServerAppAddressSet :execrows
+UPDATE server_apps SET address = ? WHERE id = ?
+`
+
+type ServerAppAddressSetParams struct {
+	Address string
+	ID      string
+}
+
+func (q *Queries) ServerAppAddressSet(ctx context.Context, arg ServerAppAddressSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppAddressSet, arg.Address, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppCardSeen = `-- name: ServerAppCardSeen :execrows
+UPDATE server_apps SET card_seen_at = ?1 WHERE id = ?2 AND card_seen_at = 0
+`
+
+type ServerAppCardSeenParams struct {
+	Now int64
+	ID  string
+}
+
+func (q *Queries) ServerAppCardSeen(ctx context.Context, arg ServerAppCardSeenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppCardSeen, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const serverAppCreate = `-- name: ServerAppCreate :exec
 INSERT INTO server_apps (id, title, machine, placement, state, since, created_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
@@ -48,7 +82,7 @@ func (q *Queries) ServerAppDelete(ctx context.Context, id string) (int64, error)
 }
 
 const serverAppGet = `-- name: ServerAppGet :one
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone FROM server_apps WHERE id = ?
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address FROM server_apps WHERE id = ?
 `
 
 func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error) {
@@ -66,12 +100,33 @@ func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error
 		&i.Since,
 		&i.CreatedAt,
 		&i.UpdatesAlone,
+		&i.Port,
+		&i.CardSeenAt,
+		&i.InnerHost,
+		&i.Address,
 	)
 	return i, err
 }
 
+const serverAppInnerHostSet = `-- name: ServerAppInnerHostSet :execrows
+UPDATE server_apps SET inner_host = ? WHERE id = ?
+`
+
+type ServerAppInnerHostSetParams struct {
+	InnerHost string
+	ID        string
+}
+
+func (q *Queries) ServerAppInnerHostSet(ctx context.Context, arg ServerAppInnerHostSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppInnerHostSet, arg.InnerHost, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const serverAppList = `-- name: ServerAppList :many
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone FROM server_apps ORDER BY title COLLATE NOCASE, id
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address FROM server_apps ORDER BY title COLLATE NOCASE, id
 `
 
 func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
@@ -95,6 +150,10 @@ func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
 			&i.Since,
 			&i.CreatedAt,
 			&i.UpdatesAlone,
+			&i.Port,
+			&i.CardSeenAt,
+			&i.InnerHost,
+			&i.Address,
 		); err != nil {
 			return nil, err
 		}
@@ -361,6 +420,23 @@ func (q *Queries) ServerAppPlansOf(ctx context.Context, machine string) ([]strin
 		return nil, err
 	}
 	return items, nil
+}
+
+const serverAppPortSet = `-- name: ServerAppPortSet :execrows
+UPDATE server_apps SET port = ?1 WHERE id = ?2 AND port = 0
+`
+
+type ServerAppPortSetParams struct {
+	Port int64
+	ID   string
+}
+
+func (q *Queries) ServerAppPortSet(ctx context.Context, arg ServerAppPortSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppPortSet, arg.Port, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const serverAppSecretDelete = `-- name: ServerAppSecretDelete :execrows

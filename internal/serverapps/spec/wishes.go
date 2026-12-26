@@ -1,5 +1,7 @@
 package spec
 
+import "slices"
+
 // Wish is something the owner has to say yes to.
 type Wish struct {
 	Code    Code   `json:"code"`
@@ -58,11 +60,39 @@ const GuessedMemory int64 = 512 << 20
 func (p Plan) Memory() int64 {
 	var sum int64
 	for _, s := range p.Services {
-		if s.Limits.MemoryFrom == MemoryDefault {
-			sum += min(s.Limits.Memory, GuessedMemory)
-			continue
+		switch l := s.Limits; {
+		case l.MemoryFrom == MemoryDefault:
+			sum += min(l.Memory, GuessedMemory)
+		case l.MemoryFrom == MemoryHint && l.Reserved > 0:
+			sum += min(l.Memory, max(l.Reserved, GuessedMemory))
+		default:
+			sum += l.Memory
 		}
-		sum += s.Limits.Memory
 	}
 	return sum
+}
+
+// Texts are all texts of the plan that can hold a secret or the app's own address.
+func (p Plan) Texts() []Text {
+	var out []Text
+	for _, s := range p.Services {
+		out = append(append(out, s.Entrypoint...), s.Command...)
+		for _, v := range s.Env {
+			out = append(out, v.Value)
+		}
+		if s.Health != nil {
+			out = append(out, s.Health.Test...)
+		}
+	}
+	for _, c := range p.Configs {
+		out = append(out, c.Content)
+	}
+	return out
+}
+
+// HoldsAddress says that the containers of the app are made with its own address, and anew when that changes.
+func (p Plan) HoldsAddress() bool {
+	return slices.ContainsFunc(p.Texts(), func(t Text) bool {
+		return slices.ContainsFunc(t, func(x Part) bool { return x.Address != "" })
+	})
 }

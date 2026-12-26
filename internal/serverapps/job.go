@@ -501,6 +501,12 @@ func (w *work) slot(ctx context.Context, p spec.Plan) (run.Slot, error) {
 		}
 		s.Secrets[x.Ref] = v
 	}
+	if p.Web != nil {
+		s.Address = w.m.o.Opens(ctx, w.app, *p.Web)
+	}
+	if s.Address == "" && p.HoldsAddress() {
+		return run.Slot{}, errAddress
+	}
 	return s, nil
 }
 
@@ -631,6 +637,8 @@ func why(st *run.AppState) error {
 		return errMemory
 	case run.WhyPlan:
 		return errPlan
+	case run.WhyEngine:
+		return run.ErrEngine
 	}
 	out := errUnhealthy
 	if st.State == run.Stopped || st.Why == run.WhyEnded {

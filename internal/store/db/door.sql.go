@@ -10,6 +10,66 @@ import (
 	"database/sql"
 )
 
+const doorCookieAdd = `-- name: DoorCookieAdd :execrows
+INSERT INTO door_cookies (app, name)
+SELECT ?1, ?2 WHERE (SELECT count(*) FROM door_cookies c WHERE c.app = ?1) < CAST(?3 AS INTEGER)
+ON CONFLICT DO NOTHING
+`
+
+type DoorCookieAddParams struct {
+	App  string
+	Name string
+	Most int64
+}
+
+func (q *Queries) DoorCookieAdd(ctx context.Context, arg DoorCookieAddParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, doorCookieAdd, arg.App, arg.Name, arg.Most)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const doorCookies = `-- name: DoorCookies :many
+SELECT name FROM door_cookies WHERE app = ? ORDER BY name
+`
+
+func (q *Queries) DoorCookies(ctx context.Context, app string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, doorCookies, app)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const doorKey = `-- name: DoorKey :one
+INSERT INTO door_key (id, key) VALUES (1, ?1)
+ON CONFLICT (id) DO UPDATE SET key = key
+RETURNING key
+`
+
+func (q *Queries) DoorKey(ctx context.Context, fresh string) (string, error) {
+	row := q.db.QueryRowContext(ctx, doorKey, fresh)
+	var key string
+	err := row.Scan(&key)
+	return key, err
+}
+
 const doorMemberMay = `-- name: DoorMemberMay :one
 SELECT EXISTS (SELECT 1 FROM people_sessions s JOIN people_apps p ON p.person = s.person WHERE p.app = ?1 AND s.token_hash = ?2 AND s.expires_at > ?3) AS may
 `

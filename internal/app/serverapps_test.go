@@ -58,6 +58,8 @@ func TestWhatTheOwnerReadsAboutAnApp(t *testing.T) {
 		"one waits":        {serverapps.Notice{Kind: trouble, Title: "Notes", Code: serverapps.CodeMemory}, "“Notes” waits for memory", "starts by itself"},
 		"several wait":     {serverapps.Notice{Kind: trouble, Code: serverapps.CodeMemory, Apps: []string{"Notes", "Wiki"}}, "2 server apps wait for memory", "“Notes”, “Wiki”"},
 		"no plan":          {serverapps.Notice{Kind: trouble, Title: "Notes", Code: serverapps.CodeUnreadable}, "“Notes” needs a look", "Send its file again"},
+		"engine":           {serverapps.Notice{Kind: serverapps.NoticeEngine}, "cannot start", "refuses to start anything"},
+		"another address":  {serverapps.Notice{Kind: serverapps.NoticeMoved, Apps: []string{"Notes"}}, "address of your server apps changed", "“Notes”"},
 	} {
 		if title, body := serverAppNotice(x.n); !strings.Contains(title, x.title) || !strings.Contains(body, x.body) {
 			t.Errorf("%s: %q %q", name, title, body)

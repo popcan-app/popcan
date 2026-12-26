@@ -1,0 +1,10 @@
+{
+  "source": {
+    "name": "CasaOS-AppStore",
+    "page": "https://github.com/IceWhaleTech/CasaOS-AppStore",
+    "files": "",
+    "commit": "",
+    "licence": "Apache-2.0"
+  },
+  "apps": []
+}

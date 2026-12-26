@@ -20,7 +20,9 @@ const (
 	WayCloudflare = "cloudflare"
 	WayOwn        = "own"
 	WayHere       = "here"
-	WayNone       = "none"
+	// WayPorts is a port for each app at the address of the panel in the home network.
+	WayPorts = "ports"
+	WayNone  = "none"
 )
 
 // What keeps apps from being opened, beside the codes of the tunnel.
@@ -28,6 +30,9 @@ const (
 	NoPort   = "port"
 	NoPanel  = "panel"
 	NoTunnel = "tunnel"
+	// NoPorts: the machine keeps the ports of WayPorts shut. NoSafety: the panel is open to the internet over http.
+	NoPorts  = "ports"
+	NoSafety = "public"
 )
 
 // The states of an app's name.
@@ -48,12 +53,15 @@ type OneAppAddress struct {
 }
 
 type AppsNow struct {
-	Way      string          `json:"way" enum:"cloudflare,own,here,none" doc:"here: apps open on the computer Popcan runs on alone. none: apps with a page cannot be opened"`
+	Way      string          `json:"way" enum:"cloudflare,own,here,ports,none" doc:"here: apps open on the computer Popcan runs on alone. ports: each app has a number of its own at the address of the panel, in the home network alone. none: apps with a page cannot be opened"`
 	Below    string          `json:"below,omitempty" doc:"The host name every app has its own name below"`
 	Zone     string          `json:"zone,omitempty" doc:"The domain of the tunnel at Cloudflare, when one is there that can carry apps"`
 	Leaving  bool            `json:"leaving,omitempty" doc:"Names at Cloudflare are still being taken back"`
 	Port     int             `json:"port,omitempty" doc:"The port of the machine for the pages of apps; absent while it is closed or not known"`
-	Problems []string        `json:"problems" enum:"port,panel,tunnel,token,rights,busy,unreachable,cloudflare,failed" doc:"port: the machine keeps the port for apps closed. panel: the panel has no address, so nobody can sign in. tunnel: the tunnel is not connected. The others are what Cloudflare said about names"`
+	Example  string          `json:"example,omitempty" doc:"Goes with ports: an address as apps get it"`
+	Used     int             `json:"used,omitempty" doc:"Goes with the problem ports: the number something else on the machine uses"`
+	Secure   bool            `json:"secure,omitempty" doc:"An app installed now opens at a secure address, as some need"`
+	Problems []string        `json:"problems" enum:"port,ports,public,panel,tunnel,token,rights,busy,unreachable,cloudflare,failed" doc:"port: the machine keeps the port for apps closed. ports: it keeps the numbers of the apps closed. public: this address is open to the internet and not secure, so apps stay closed. panel: the panel has no address, so nobody can sign in. tunnel: the tunnel is not connected. The others are what Cloudflare said about names"`
 	Apps     []OneAppAddress `json:"apps"`
 }
 

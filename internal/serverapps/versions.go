@@ -44,6 +44,7 @@ type ServerAppVersion struct {
 	Digest  string     `json:"digest"`
 	Kind    UpdateKind `json:"kind,omitempty" enum:"same,small,big"`
 	Notes   string     `json:"notes,omitempty" doc:"Where its maker says what is new, an https address on another site"`
+	Person  bool       `json:"person,omitempty" doc:"The version asks somebody to do something first, so it never comes by itself"`
 	Code    string     `json:"code,omitempty" doc:"Why it is not known: away or refused is the registry"`
 	Looked  int64      `json:"looked" doc:"0 when nobody looked since this version runs"`
 }

@@ -5561,6 +5561,7 @@ export type MessageKey =
   | "serverapps.copies.trigger.schedule"
   | "serverapps.copies.until"
   | "serverapps.error.away"
+  | "serverapps.error.broken"
   | "serverapps.error.busy"
   | "serverapps.error.changed"
   | "serverapps.error.copy"
@@ -5568,6 +5569,9 @@ export type MessageKey =
   | "serverapps.error.lost"
   | "serverapps.error.notBuilt"
   | "serverapps.error.off"
+  | "serverapps.error.registry"
+  | "serverapps.error.registryLimit"
+  | "serverapps.error.secure"
   | "serverapps.error.state"
   | "serverapps.error.taken"
   | "serverapps.error.value"
@@ -5606,6 +5610,8 @@ export type MessageKey =
   | "serverapps.job.stop"
   | "serverapps.job.stopping"
   | "serverapps.line.aboveLimit"
+  | "serverapps.line.addressElsewhere"
+  | "serverapps.line.addressHere"
   | "serverapps.line.allApps"
   | "serverapps.line.allShared"
   | "serverapps.line.alreadySo"
@@ -5625,6 +5631,7 @@ export type MessageKey =
   | "serverapps.line.fullRights"
   | "serverapps.line.graphics"
   | "serverapps.line.heldSecret"
+  | "serverapps.line.hiddenCharacter"
   | "serverapps.line.hostGateway"
   | "serverapps.line.hostNetwork"
   | "serverapps.line.kernelRight"
@@ -5663,9 +5670,11 @@ export type MessageKey =
   | "serverapps.line.ownNetwork"
   | "serverapps.line.ownRules"
   | "serverapps.line.pathUp"
+  | "serverapps.line.placeholder"
   | "serverapps.line.portClosed"
   | "serverapps.line.propagation"
   | "serverapps.line.repeated"
+  | "serverapps.line.sampleValue"
   | "serverapps.line.secondDocument"
   | "serverapps.line.secretHere"
   | "serverapps.line.securityOption"
@@ -5885,14 +5894,17 @@ export type MessageKey =
   | "serverapps.version.titleNew"
   | "serverapps.version.titleNone"
   | "serverapps.version.titleUnknown"
+  | "serverapps.why.address"
   | "serverapps.why.away"
   | "serverapps.why.awayOn"
   | "serverapps.why.before"
+  | "serverapps.why.broken"
   | "serverapps.why.copy"
   | "serverapps.why.differs"
   | "serverapps.why.disk"
   | "serverapps.why.elsewhere"
   | "serverapps.why.ended"
+  | "serverapps.why.engine"
   | "serverapps.why.gone"
   | "serverapps.why.interrupted"
   | "serverapps.why.lost"
@@ -5903,9 +5915,13 @@ export type MessageKey =
   | "serverapps.why.notBuilt"
   | "serverapps.why.other"
   | "serverapps.why.otherPlan"
+  | "serverapps.why.partEnded"
   | "serverapps.why.placement"
   | "serverapps.why.pull"
   | "serverapps.why.queued"
+  | "serverapps.why.registry"
+  | "serverapps.why.registryLimit"
+  | "serverapps.why.secure"
   | "serverapps.why.sharedTaken"
   | "serverapps.why.stopped"
   | "serverapps.why.unhealthy"
@@ -6505,6 +6521,8 @@ export type MessageKey =
   | "settings.address.apps.problem.failed"
   | "settings.address.apps.problem.panel"
   | "settings.address.apps.problem.port"
+  | "settings.address.apps.problem.ports"
+  | "settings.address.apps.problem.public"
   | "settings.address.apps.problem.rights"
   | "settings.address.apps.problem.token"
   | "settings.address.apps.problem.tunnel"
@@ -11391,6 +11409,7 @@ export interface MessageArgs {
   "serverapps.copies.restoreText": { title: string | number; when: string | number }
   "serverapps.copies.until": { date: string | number }
   "serverapps.file.lineOf": { line: string | number }
+  "serverapps.line.addressHere": { name: string | number }
   "serverapps.line.badImage": { name: string | number }
   "serverapps.line.badName": { name: string | number }
   "serverapps.line.badTarget": { name: string | number }
@@ -11420,7 +11439,9 @@ export interface MessageArgs {
   "serverapps.line.otherName": { name: string | number }
   "serverapps.line.ownApp": { name: string | number }
   "serverapps.line.pathUp": { name: string | number }
+  "serverapps.line.placeholder": { name: string | number }
   "serverapps.line.repeated": { name: string | number }
+  "serverapps.line.sampleValue": { name: string | number }
   "serverapps.line.sharedFolder": { name: string | number }
   "serverapps.line.suggestPort": { name: string | number }
   "serverapps.line.suggestTitle": { name: string | number }

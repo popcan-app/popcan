@@ -1,0 +1,207 @@
+package serverapps
+
+import (
+	"context"
+	"errors"
+	"runtime"
+	"slices"
+
+	"github.com/popcan-app/popcan/internal/serverapps/compose"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const (
+	// CodeEngine is a machine whose engine refuses to run anything, whatever the app.
+	CodeEngine = "engine"
+	// CodeRegistry is a registry that did not give an image, CodeRegistryLimit one that gives no more for a while.
+	CodeRegistry      = "registry"
+	CodeRegistryLimit = "registry-limit"
+	// CodePart is an app whose page answers while another part of it was given up. The app counts as running.
+	CodePart = "part-ended"
+	// CodeAddress is an app that needs its own address to start while it has none.
+	CodeAddress = "address"
+	// CodeSecure is an app that needs a secure address (spec.Web.Secure) while there is none.
+	CodeSecure = "secure"
+	// CodeBroken is a checked app that failed its last test.
+	CodeBroken = "broken"
+)
+
+var (
+	// ErrSecure: the page of the app works only at a secure address, and there is none.
+	ErrSecure = errors.New("serverapps: the app needs a secure address")
+	// ErrBroken: the app failed the last test of its shelf.
+	ErrBroken = errors.New("serverapps: this app does not work at the moment")
+
+	errAddress = errors.New("serverapps: the app needs its own address and has none")
+)
+
+// Checked says whether the file of an app is one of the shelf. It is worked out from the bytes and stands in no file.
+type Checked string
+
+const (
+	// CheckedAsIs has nothing beside the file but its memory and the name of its page.
+	CheckedAsIs    Checked = "checked"
+	CheckedChanged Checked = "changed"
+)
+
+type CardKind string
+
+const (
+	// CardPassword: Popcan made the account. CardSignup: the first person to sign up owns the app. CardFile: all there is are
+	// words of the file.
+	CardPassword CardKind = "password"
+	CardSignup   CardKind = "signup"
+	CardFile     CardKind = "file"
+)
+
+// ServerAppCard is what the owner needs at the first Open, and later on the page of the app. Nobody else gets it.
+type ServerAppCard struct {
+	Kind   CardKind `json:"kind" enum:"password,signup,file"`
+	Login  string   `json:"login,omitempty" doc:"Goes with password"`
+	Secret string   `json:"secret,omitempty" doc:"The name of the password, for server-apps-secret-show"`
+	Says   string   `json:"says,omitempty" doc:"What the file says, plain text of a stranger. Goes with file"`
+	Seen   int64    `json:"seen" doc:"When the owner saw it first, 0 when they did not yet"`
+}
+
+type Missing string
+
+const (
+	MissingMemory    Missing = "memory"
+	MissingDisk      Missing = "disk"
+	MissingProcessor Missing = "processor"
+	MissingSecure    Missing = "secure"
+)
+
+// ServerAppOffer is a checked app before it is installed.
+type ServerAppOffer struct {
+	App       string        `json:"app"`
+	Title     string        `json:"title"`
+	Icon      string        `json:"icon"`
+	Purpose   shelf.Purpose `json:"purpose" enum:"photos,films,files,documents,audiobooks,music,shares,recipes,notes,news,bookmarks,passwords"`
+	Text      string        `json:"text" doc:"What it does, in one sentence"`
+	Download  int64         `json:"download" doc:"Bytes"`
+	Disk      int64         `json:"disk" doc:"What it needs on the disk to begin with, in bytes"`
+	Memory    int64         `json:"memory" doc:"The room it needs beside the other apps, in bytes"`
+	Shared    []string      `json:"shared" doc:"The shared folders it wants"`
+	Secure    bool          `json:"secure" doc:"Its page works only at a secure address"`
+	Missing   []Missing     `json:"missing" enum:"memory,disk,processor,secure" doc:"What this server lacks for it; empty when it fits. What is not known is not missing"`
+	Broken    bool          `json:"broken" doc:"It failed its last test and cannot be installed now"`
+	Installed bool          `json:"installed" doc:"An app of this name is here already, removed ones with data too"`
+}
+
+type ServerAppOffered struct {
+	ServerAppOffer
+	Files ServerAppFiles `json:"files"`
+}
+
+// ShelfService is the part of Service for the apps Popcan checked and for the first sign-in to any app.
+type ShelfService interface {
+	Shelf(ctx context.Context) ([]ServerAppOffer, error)
+	Offered(ctx context.Context, app string) (ServerAppOffered, error)
+	SeeCard(ctx context.Context, app string) (ServerAppDetail, error)
+}
+
+func (m *Manager) offer(ctx context.Context, a shelf.App, room ServerAppRoom, secure bool) (ServerAppOffer, error) {
+	p, lines := m.parse(ctx, a.Name, ServerAppFiles{Compose: a.Compose})
+	if spec.Blocked(lines) {
+		return ServerAppOffer{}, shelf.ErrShelf
+	}
+	out := ServerAppOffer{
+		App: a.Name, Title: p.Title, Icon: p.Icon, Purpose: a.Purpose, Text: a.Text, Download: a.Download, Disk: a.Disk, Memory: p.Memory(),
+		Shared: []string{}, Secure: p.Web != nil && p.Web.Secure, Missing: []Missing{}, Broken: a.Broken,
+	}
+	if out.Title == "" {
+		out.Title = a.Name
+	}
+	for _, w := range p.Wishes() {
+		if (w.Code == spec.SharedFolder || w.Code == spec.AllShared) && !slices.Contains(out.Shared, w.Subject) {
+			out.Shared = append(out.Shared, w.Subject)
+		}
+	}
+	for _, x := range []struct {
+		what  Missing
+		lacks bool
+	}{
+		{MissingMemory, room.Memory > 0 && room.Memory < out.Memory},
+		{MissingDisk, room.Disk > 0 && room.Disk < out.Disk},
+		{MissingProcessor, !slices.Contains(a.Processors, runtime.GOARCH)},
+		{MissingSecure, out.Secure && !secure},
+	} {
+		if x.lacks {
+			out.Missing = append(out.Missing, x.what)
+		}
+	}
+	row, err := some(m.o.Store.Q.ServerAppGet(ctx, a.Name))
+	out.Installed = row != nil && State(row.State) != Draft
+	return out, err
+}
+
+func (m *Manager) Shelf(ctx context.Context) ([]ServerAppOffer, error) {
+	out := []ServerAppOffer{}
+	apps := m.o.Shelf.Apps()
+	if len(apps) == 0 {
+		return out, nil
+	}
+	room, secure := m.room(ctx, "", ""), m.o.Secure(ctx)
+	for _, a := range apps {
+		o, err := m.offer(ctx, a, room, secure)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+func (m *Manager) Offered(ctx context.Context, app string) (ServerAppOffered, error) {
+	a, ok := m.o.Shelf.App(app)
+	if !ok {
+		return ServerAppOffered{}, ErrNotFound
+	}
+	o, err := m.offer(ctx, a, m.room(ctx, "", ""), m.o.Secure(ctx))
+	return ServerAppOffered{ServerAppOffer: o, Files: ServerAppFiles{Compose: a.Compose}}, err
+}
+
+// cardOf is nil when there is nothing to say about the first sign-in.
+func cardOf(p spec.Plan, f ServerAppFiles, row db.ServerApp) *ServerAppCard {
+	c := ServerAppCard{Seen: row.CardSeenAt}
+	switch {
+	case p.Admin != nil:
+		c.Kind, c.Login = CardPassword, p.Admin.Login
+		for _, s := range p.Secrets {
+			if s.Ref == p.Admin.Password {
+				c.Secret = s.Name
+			}
+		}
+	case p.First == spec.FirstSignup:
+		c.Kind = CardSignup
+	default:
+		if c.Kind, c.Says = CardFile, compose.Tips([]byte(f.Compose)); c.Says == "" {
+			return nil
+		}
+	}
+	return &c
+}
+
+func (m *Manager) SeeCard(ctx context.Context, app string) (ServerAppDetail, error) {
+	if _, err := m.o.Store.Q.ServerAppCardSeen(ctx, db.ServerAppCardSeenParams{Now: m.o.Now().Unix(), ID: app}); err != nil {
+		return ServerAppDetail{}, err
+	}
+	m.ring()
+	return m.Get(ctx, app)
+}
+
+var shelfCodes = []struct {
+	err  error
+	code string
+}{
+	{run.ErrEngine, CodeEngine},
+	{run.ErrRegistry, CodeRegistry},
+	{run.ErrRegistryLimit, CodeRegistryLimit},
+	{errAddress, CodeAddress},
+	{ErrSecure, CodeSecure},
+	{ErrBroken, CodeBroken},
+}

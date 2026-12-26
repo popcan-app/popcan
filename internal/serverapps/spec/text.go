@@ -8,10 +8,31 @@ import (
 
 var errText = errors.New("spec: not a text")
 
-// Part is either words or the name of a value in the Stash.
+// AddressPart is the address at which the page of the app itself opens, known only when its containers are made.
+type AddressPart string
+
+const (
+	// AddressWhole is scheme, host and port without a slash at the end.
+	AddressWhole AddressPart = "whole"
+	// AddressHost is the host name in it, without the port.
+	AddressHost AddressPart = "host"
+)
+
+// Part is one of three: words, the name of a value in the Stash, or the app's own address.
 type Part struct {
-	Text   string `json:"text,omitempty"`
-	Secret string `json:"secret,omitempty"`
+	Text    string      `json:"text,omitempty"`
+	Secret  string      `json:"secret,omitempty"`
+	Address AddressPart `json:"address,omitempty"`
+}
+
+func (p Part) ok() bool {
+	n := 0
+	for _, there := range []bool{p.Text != "", p.Secret != "", p.Address != ""} {
+		if there {
+			n++
+		}
+	}
+	return n == 1 && (p.Address == "" || p.Address == AddressWhole || p.Address == AddressHost)
 }
 
 type Text []Part
@@ -23,11 +44,11 @@ func Plain(s string) Text {
 	return Text{{Text: s}}
 }
 
-// Plain is false for a text that holds a secret.
+// Plain is false for a text that holds a secret or an address.
 func (t Text) Plain() (string, bool) {
 	var b strings.Builder
 	for _, p := range t {
-		if p.Secret != "" {
+		if p.Secret != "" || p.Address != "" {
 			return "", false
 		}
 		b.WriteString(p.Text)
@@ -41,6 +62,9 @@ func (t Text) String() string {
 		b.WriteString(p.Text)
 		if p.Secret != "" {
 			b.WriteString("[" + p.Secret + "]")
+		}
+		if p.Address != "" {
+			b.WriteString("[address:" + string(p.Address) + "]")
 		}
 	}
 	return b.String()
@@ -64,7 +88,7 @@ func (t *Text) UnmarshalJSON(b []byte) error {
 		return errText
 	}
 	for _, p := range parts {
-		if (p.Text == "") == (p.Secret == "") {
+		if !p.ok() {
 			return errText
 		}
 	}

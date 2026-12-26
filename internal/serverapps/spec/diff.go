@@ -135,7 +135,7 @@ func Diff(old, new Plan) []Change {
 	if !equal(old.Copies, new.Copies) {
 		add(Change{What: CopiesChanged, Weight: Same})
 	}
-	if !equal(old.Admin, new.Admin) {
+	if !equal(old.Admin, new.Admin) || old.First != new.First {
 		add(Change{What: AdminChanged, Weight: Same})
 	}
 	if old.Title != new.Title || old.Icon != new.Icon {
@@ -189,7 +189,7 @@ func service(o, n Service, steers Weight, add func(Change)) {
 	rest := func(s Service) Service {
 		return Service{
 			Names: s.Names, Ports: s.Ports, Hosts: s.Hosts, Needs: s.Needs, Health: s.Health, Restart: s.Restart,
-			Stop: s.Stop, Init: s.Init, TTY: s.TTY, Stdin: s.Stdin, Limits: Limits{SharedMemory: s.Limits.SharedMemory, OpenFilesFirst: s.Limits.OpenFilesFirst},
+			Stop: s.Stop, Init: s.Init, TTY: s.TTY, Stdin: s.Stdin, Limits: Limits{SharedMemory: s.Limits.SharedMemory, OpenFilesFirst: s.Limits.OpenFilesFirst, Reserved: s.Limits.Reserved},
 		}
 	}
 	if !equal(rest(o), rest(n)) {
@@ -351,7 +351,7 @@ func web(o, n *Web, add func(Change)) {
 		n = &Web{SignIn: SignInPopcan}
 	}
 	page := func(w Web) Web {
-		return Web{Service: w.Service, Port: w.Port, TLS: w.TLS, Path: w.Path, Name: w.Name, Host: w.Host}
+		return Web{Service: w.Service, Port: w.Port, TLS: w.TLS, Path: w.Path, Name: w.Name, Host: w.Host, Secure: w.Secure, Unforwarded: w.Unforwarded}
 	}
 	if !equal(page(*o), page(*n)) {
 		add(Change{What: PageChanged, Weight: Same, Service: n.Service, Old: address(*o), New: address(*n)})

@@ -163,19 +163,21 @@ type ServerJob struct {
 }
 
 type ServerApp struct {
-	ID      string `json:"id" doc:"The name in the file, and in the address"`
-	Title   string `json:"title"`
-	Icon    string `json:"icon"`
-	Machine string `json:"machine" doc:"Empty is the machine of the server"`
-	Server  string `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
-	State   State  `json:"state" enum:"draft,installing,starting,running,stopped,failing,removed"`
-	Code    string `json:"code" doc:"Why it is in this state, when there is more to say"`
-	Since   int64  `json:"since"`
-	Page    bool   `json:"page" doc:"The app has a page to open"`
-	Address string `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
-	Asks    bool   `json:"asks" doc:"A plan waits for the owner's yes"`
-	Newer   bool   `json:"newer" doc:"The last look found a newer version of a service"`
-	Disk    int64  `json:"disk" doc:"What it takes on the disk, in bytes; 0 when that is not known yet"`
+	ID      string  `json:"id" doc:"The name in the file, and in the address"`
+	Title   string  `json:"title"`
+	Icon    string  `json:"icon"`
+	Machine string  `json:"machine" doc:"Empty is the machine of the server"`
+	Server  string  `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
+	State   State   `json:"state" enum:"draft,installing,starting,running,stopped,failing,removed"`
+	Code    string  `json:"code" doc:"Why it is in this state, when there is more to say"`
+	Since   int64   `json:"since"`
+	Page    bool    `json:"page" doc:"The app has a page to open"`
+	Address string  `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
+	Opens   string  `json:"opens,omitempty" doc:"The address with the path of its first page, for a link to press"`
+	Checked Checked `json:"checked,omitempty" enum:"checked,changed" doc:"checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file"`
+	Asks    bool    `json:"asks" doc:"A plan waits for the owner's yes"`
+	Newer   bool    `json:"newer" doc:"The last look found a newer version of a service"`
+	Disk    int64   `json:"disk" doc:"What it takes on the disk, in bytes; 0 when that is not known yet"`
 	// Job is the one that runs, else the last one.
 	Job *ServerJob `json:"job,omitempty"`
 }
@@ -227,6 +229,7 @@ type ServerAppDetail struct {
 	Services []ServerAppService `json:"services"`
 	Web      *spec.Web          `json:"web,omitempty"`
 	Login    string             `json:"login" doc:"The name of the first sign-in of the app"`
+	Card     *ServerAppCard     `json:"card,omitempty" doc:"How somebody gets in for the first time; only for the owner, absent when there is nothing to say"`
 	Secrets  []ServerAppSecret  `json:"secrets"`
 	Files    ServerAppFiles     `json:"files" doc:"The newest draft"`
 	// Draft is there when the newest plan is not the one that runs.
@@ -245,6 +248,8 @@ type ServerAppCheck struct {
 	Plan       *ServerAppPlan    `json:"plan,omitempty"`
 	Parts      []ServerAppPart   `json:"parts" doc:"The services of the plan; empty without one"`
 	Web        *spec.Web         `json:"web,omitempty" doc:"The page the plan opens"`
+	Checked    Checked           `json:"checked,omitempty" enum:"checked,changed" doc:"As for an app"`
+	Says       string            `json:"says,omitempty" doc:"What the file says to whoever installs it, plain text of a stranger; only for the owner"`
 	Room       ServerAppRoom     `json:"room"`
 	Places     []ServerAppPlace  `json:"places" doc:"The machines a new app can go to; empty while there is only one, and for everybody but the owner"`
 }
@@ -310,6 +315,7 @@ type Service interface {
 	CopyService
 	UpdateService
 	MoveService
+	ShelfService
 	// Events tells an open panel to read again.
 	Events(w http.ResponseWriter, r *http.Request)
 }

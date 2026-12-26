@@ -11,6 +11,7 @@ import (
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 func (a *App) serverAppsOn(ctx context.Context) bool {
@@ -43,6 +44,20 @@ func (a *App) newDoor(dialer appdoor.Dialer) *appdoor.Door {
 	return appdoor.New(appdoor.Options{
 		Q: a.Store.Q, Names: known, Apps: known, Rights: known, Dialer: dialer, Panel: panel, On: a.serverAppsOn, Now: time.Now, Log: a.Log,
 	})
+}
+
+// appOpens is where the page of an app opens once a plan with this page runs.
+func (a *App) appOpens(ctx context.Context, app string, _ spec.Web) string {
+	return a.appAddress(ctx, app)
+}
+
+// appsSecure says whether an app that is installed now opens over https or at localhost.
+func (a *App) appsSecure(ctx context.Context) bool {
+	if a.serverSide.names == nil {
+		return false
+	}
+	zone := a.serverSide.names.Zone(ctx)
+	return strings.HasPrefix(zone, "https://") || strings.HasSuffix(api.NameOf(zone), ".localhost")
 }
 
 func (a *App) theDoor() *appdoor.Door {

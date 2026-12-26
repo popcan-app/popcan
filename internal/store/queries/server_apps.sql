@@ -17,6 +17,18 @@ UPDATE server_apps SET wanted = ? WHERE id = ?;
 -- name: ServerAppUpdatesAlone :execrows
 UPDATE server_apps SET updates_alone = ? WHERE id = ?;
 
+-- name: ServerAppPortSet :execrows
+UPDATE server_apps SET port = sqlc.arg(port) WHERE id = sqlc.arg(id) AND port = 0;
+
+-- name: ServerAppCardSeen :execrows
+UPDATE server_apps SET card_seen_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND card_seen_at = 0;
+
+-- name: ServerAppInnerHostSet :execrows
+UPDATE server_apps SET inner_host = ? WHERE id = ?;
+
+-- name: ServerAppAddressSet :execrows
+UPDATE server_apps SET address = ? WHERE id = ?;
+
 -- name: ServerAppPlanSwitch :execrows
 UPDATE server_apps SET plan = sqlc.arg(plan), title = sqlc.arg(title)
 WHERE id = sqlc.arg(id) AND EXISTS (SELECT 1 FROM server_app_plans p WHERE p.app = server_apps.id AND p.hash = sqlc.arg(plan) AND p.approved_at > 0);

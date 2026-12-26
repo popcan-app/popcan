@@ -258,6 +258,8 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 		code = CodeLimit
 	case errors.Is(err, errPlan):
 		code = CodeUnreadable
+	case errors.Is(err, run.ErrEngine):
+		code = CodeEngine
 	case errors.Is(err, errEnded), st.State == run.Prepared:
 		code = CodeEnded
 	default:

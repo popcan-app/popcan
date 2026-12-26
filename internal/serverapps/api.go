@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
 
 const (
@@ -47,6 +48,14 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "full", "too many apps wait to be installed")
 	case errors.Is(err, ErrOften):
 		return api.Coded(http.StatusTooManyRequests, "often", "too many files were kept or checked in the last hour")
+	case errors.Is(err, ErrSecure):
+		return api.Coded(http.StatusConflict, CodeSecure, "the app needs a secure address")
+	case errors.Is(err, ErrBroken):
+		return api.Coded(http.StatusConflict, CodeBroken, "this app does not work at the moment")
+	case errors.Is(err, run.ErrRegistryLimit):
+		return api.Coded(http.StatusServiceUnavailable, CodeRegistryLimit, "the registry gives no more images for a while")
+	case errors.Is(err, run.ErrRegistry):
+		return api.Coded(http.StatusServiceUnavailable, CodeRegistry, "the registry of an image did not answer as it should")
 	case errors.Is(err, ErrUnavailable):
 		return api.Coded(http.StatusServiceUnavailable, "away", "the machine of the app does not answer")
 	case errors.Is(err, ErrNotBuilt):
@@ -78,7 +87,7 @@ func byOf(ctx context.Context) By {
 func checked(ctx context.Context) func(ServerAppCheck, error) (*body[ServerAppCheck], error) {
 	return func(c ServerAppCheck, err error) (*body[ServerAppCheck], error) {
 		if !byOf(ctx).Owner {
-			c.Places = []ServerAppPlace{}
+			c.Places, c.Says = []ServerAppPlace{}, ""
 		}
 		return answer(c, err)
 	}
@@ -113,7 +122,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
 			d, err := svc.Get(ctx, in.App)
 			if !byOf(ctx).Owner {
-				d.Places, d.Back = []ServerAppPlace{}, nil
+				d.Places, d.Back, d.Card = []ServerAppPlace{}, nil, nil
 			}
 			return answer(d, err)
 		})
@@ -208,6 +217,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 	registerCopies(s, svc, op, recent)
 	registerUpdates(s, svc, op)
 	registerMoves(s, svc, op, recent)
+	registerShelf(s, svc, op)
 
 	job := func(id, method, path, summary, scope string) huma.Operation {
 		o := op(id, method, path, summary, scope)

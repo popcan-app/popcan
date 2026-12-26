@@ -56,7 +56,7 @@ func (a *App) appsNow(ctx context.Context) (reach.AppsNow, error) {
 		return reach.AppsNow{}, err
 	}
 	below := a.serverSide.names.Zone(ctx)
-	out := reach.AppsNow{Way: reach.WayNone, Below: api.NameOf(below), Zone: names.Zone, Leaving: names.Leaving, Problems: []string{}, Apps: []reach.OneAppAddress{}}
+	out := reach.AppsNow{Way: reach.WayNone, Below: api.NameOf(below), Zone: names.Zone, Leaving: names.Leaving, Secure: a.appsSecure(ctx), Problems: []string{}, Apps: []reach.OneAppAddress{}}
 	switch {
 	case names.On:
 		out.Way = reach.WayCloudflare

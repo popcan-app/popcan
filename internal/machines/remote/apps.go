@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -188,9 +189,11 @@ func validApps(list []run.AppState) bool {
 	return len(list) <= maxApps
 }
 
+var innerHost = regexp.MustCompile(`^(localhost(:[0-9]{1,5})?)?$`)
+
 func validApp(a run.AppState) bool {
 	if !spec.ValidApp(a.App) || a.Placement < 0 || a.Disk < 0 || a.Shared < 0 || a.Images < 0 || a.Memory < 0 || !validHash(a.Plan) || !validHash(a.Next) || !validState(a.State) || len(a.Services) > maxServices ||
-		!slices.Contains([]run.Why{"", run.WhyDisk, run.WhyRoom, run.WhyEnded, run.WhyPlan}, a.Why) {
+		!slices.Contains(run.Whys, a.Why) || !innerHost.MatchString(a.Host) {
 		return false
 	}
 	seen := map[string]bool{}
