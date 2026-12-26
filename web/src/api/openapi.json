@@ -3774,6 +3774,7 @@
             "type": "boolean"
           },
           "bytes": {
+            "description": "What they take there",
             "format": "int64",
             "type": "integer"
           },
@@ -3910,6 +3911,10 @@
             "description": "When all parts had been read",
             "format": "int64",
             "type": "integer"
+          },
+          "work": {
+            "$ref": "#/components/schemas/BackupWork",
+            "description": "What goes on there; absent for this server, whose work the status has"
           }
         },
         "required": [
@@ -4379,6 +4384,10 @@
           },
           "lastRestore": {
             "$ref": "#/components/schemas/BackupRestore"
+          },
+          "phoneAnew": {
+            "description": "The backups of the phone here are damaged and cannot be mended. New ones begin as soon as the phone can be stopped",
+            "type": "boolean"
           },
           "phoneBytes": {
             "description": "What all of them take on this server together",
@@ -18123,7 +18132,7 @@
           },
           "work": {
             "$ref": "#/components/schemas/BackupWork",
-            "description": "The one piece of work going on"
+            "description": "What goes on on this server; each place elsewhere has its own"
           }
         },
         "required": [

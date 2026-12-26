@@ -165,3 +165,37 @@ func TestAnUpdateWithoutSpaceForItsCopyStopsNothing(t *testing.T) {
 		t.Fatal(d.State)
 	}
 }
+
+func TestDamagedBackupsOfThePhoneAreReplacedOnceItIsFree(t *testing.T) {
+	t.Parallel()
+	e, _ := copyEnv(t)
+	ctx := t.Context()
+	copies := func(want int) {
+		t.Helper()
+		e.a.renewPhoneCopies(ctx)
+		l, err := e.a.Surfaces.Own.ListPhone(ctx, "", 50)
+		if err != nil || len(l.Items) != want {
+			t.Fatalf("%+v %v", l.Items, err)
+		}
+		if d, err := e.a.Fleet.Get(ctx); err != nil || d.State != devices.Running || e.a.Upkeep.Holding() {
+			t.Fatalf("%+v %v", d, err)
+		}
+	}
+	copies(0)
+	if _, err := e.a.Surfaces.Own.CreateWeekly(ctx); err != nil {
+		t.Fatal(err)
+	}
+	copies(1)
+	damaged := func() {
+		t.Helper()
+		if _, err := e.a.Store.DB.ExecContext(ctx, "UPDATE backup_areas SET old = 1 WHERE thing = ?", backup.ThingPhone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	damaged()
+	copies(2)
+	copies(2)
+	damaged()
+	defer e.a.Fleet.Watch()()
+	copies(2)
+}

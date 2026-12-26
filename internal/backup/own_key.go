@@ -15,7 +15,7 @@ import (
 // rekey brings an area to the present key and takes every other one from it. It can be cut anywhere: what the area
 // opens with is looked up again.
 func (p *Popcan) rekey(ctx context.Context, row *db.BackupArea) error {
-	p.doing(BackupWork{Kind: "key", Place: row.Place})
+	p.doing(ctx, BackupWork{Kind: "key", Place: row.Place})
 	keys, err := p.keys.read()
 	if err != nil {
 		return err
@@ -43,6 +43,11 @@ func (p *Popcan) rekey(ctx context.Context, row *db.BackupArea) error {
 		}
 	}
 	p.step("key noted")
+	ctx, free, err := p.sole(ctx, row.ID, true)
+	if err != nil {
+		return err
+	}
+	defer free()
 	if err := p.with(ctx, row, true, func(a engine.Area) error {
 		all, err := p.eng.Keys(ctx, a)
 		if err != nil {
@@ -301,7 +306,7 @@ func (p *Popcan) PutKey(ctx context.Context, typed string) (BackupKeyFacts, erro
 	if err != nil {
 		return BackupKeyFacts{}, err
 	}
-	if err := p.s.turn(ctx); err != nil {
+	if err := p.alone(ctx); err != nil {
 		return BackupKeyFacts{}, err
 	}
 	defer p.kick()
@@ -359,7 +364,7 @@ func (p *Popcan) opensAny(ctx context.Context, text string) error {
 }
 
 func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
-	if err := p.s.turn(ctx); err != nil {
+	if err := p.alone(ctx); err != nil {
 		return BackupKeyFacts{}, err
 	}
 	defer p.again()
@@ -393,7 +398,7 @@ func (p *Popcan) ChangeKey(ctx context.Context) (BackupKeyFacts, error) {
 }
 
 func (p *Popcan) StartOver(ctx context.Context, stolen bool) (BackupKeyFacts, error) {
-	if err := p.s.turn(ctx); err != nil {
+	if err := p.alone(ctx); err != nil {
 		return BackupKeyFacts{}, err
 	}
 	defer p.again()

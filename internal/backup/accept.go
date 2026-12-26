@@ -17,14 +17,12 @@ type leftArea struct {
 // AcceptPlace takes every area over that the present key opens. The one with the newest backup is written to from now
 // on, the others are only read.
 func (p *Popcan) AcceptPlace(ctx context.Context, id string) (BackupPlaceTest, error) {
-	if err := p.s.turn(ctx); err != nil {
+	ctx, end, err := p.turnOf(ctx, id, rankFirm)
+	if err != nil {
 		return BackupPlaceTest{}, err
 	}
 	defer p.again()
-	defer p.end()
-	if err := p.able(ctx); err != nil {
-		return BackupPlaceTest{}, err
-	}
+	defer end()
 	keys, err := p.keys.read()
 	if err != nil {
 		return BackupPlaceTest{}, err

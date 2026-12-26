@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -39,6 +40,7 @@ func (p *Popcan) showPlace(pl places.Place, plan BackupPlan, areas []db.BackupAr
 		Used: slices.Contains(plan.Places, pl.ID), SameDisk: p.book.OnThisDisk(pl),
 	}
 	x.PublicKey, _ = pl.PublicKey()
+	x.Work = p.laneWork(pl.ID)
 	for _, a := range areas {
 		if a.Place != pl.ID || a.Old == areaLeft {
 			continue
@@ -155,14 +157,12 @@ func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) 
 	if id == places.Here {
 		return BackupPlaceTest{}, ErrInvalid
 	}
-	if err := p.s.turn(ctx); err != nil {
+	ctx, end, err := p.turnOf(ctx, cmp.Or(id, newPlace), rankFirm)
+	if err != nil {
 		return BackupPlaceTest{}, err
 	}
 	defer p.again()
-	defer p.end()
-	if err := p.able(ctx); err != nil {
-		return BackupPlaceTest{}, err
-	}
+	defer end()
 	var got tried
 	pl, err := p.book.Save(ctx, places.Place{
 		ID: id, Kind: places.Kind(in.Kind), Name: in.Name, Folder: in.Folder, Host: in.Host, Port: in.Port, User: in.User, HostKey: in.HostKey, ByKey: in.ByKey,
@@ -250,14 +250,12 @@ func (p *Popcan) TestPlace(ctx context.Context, id string) (BackupPlaceTest, err
 	if err != nil {
 		return BackupPlaceTest{}, err
 	}
-	if err := p.s.turn(ctx); err != nil {
+	ctx, end, err := p.turnOf(ctx, id, rankFirm)
+	if err != nil {
 		return BackupPlaceTest{}, err
 	}
 	defer p.again()
-	defer p.end()
-	if err := p.able(ctx); err != nil {
-		return BackupPlaceTest{}, err
-	}
+	defer end()
 	got, err := p.ask(ctx, pl)
 	if err != nil {
 		return answerOf(err)
@@ -269,11 +267,12 @@ func (p *Popcan) RemovePlace(ctx context.Context, id string) error {
 	if id == places.Here {
 		return ErrInvalid
 	}
-	if err := p.s.turn(ctx); err != nil {
+	ctx, end, err := p.lane(ctx, id, rankFirm)
+	if err != nil {
 		return err
 	}
 	defer p.kick()
-	defer p.end()
+	defer end()
 	p.plans.Lock()
 	defer p.plans.Unlock()
 	plan, err := p.Plan(ctx)

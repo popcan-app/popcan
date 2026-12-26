@@ -17,7 +17,8 @@ An area is `Area{Name, Reach, Key, Hint}`: the service asks a `Place` for the `R
 - Ids are whole (`CheckIDs`): the beginning of one, or a word like `latest`, is `ErrInvalid`. A tag has no comma (`CheckTags`).
 - A context that ends gives an error that is both `ErrInterrupted` and the cause of the context. The engine sets its own limit on silence and answers `ErrPlaceGone` for an area with an address, else `ErrInterrupted`.
 - After `ErrInterrupted` the area is as good as before for older snapshots. A lock may stay: only the caller knows whether another run is alive, so only it calls `Unlock`. Every call can be repeated, except an `Init` that was cut: where it left a key and no area it answers `ErrBegun` from then on, and the folder has to be emptied by whoever knows that nothing else is in it. Removing a key or a snapshot that is gone, or copying one that is there, is no error.
-- `List`, `Keys`, `Read` and `Check` take no lock and work beside one. `RemoveKey`, `Forget`, `Prune` and `Repair` need the area alone, the others share it.
+- `Size` answers what the area takes where it lies, also behind an address, by asking the program and not the place.
+- `List`, `Keys`, `Read`, `Size` and `Check` take no lock and work beside one. `RemoveKey`, `Forget`, `Prune` and `Repair` need the area alone, the others share it.
 - `Backup` answers `ErrPartly` together with the snapshot. For every other error there is none. A dump that fails leaves none (`ErrSource`).
 - `Restore` puts the content of the folder directly into the target, verifies it, keeps holes as holes, overwrites what is there and leaves other files alone.
 - `Read` stops at its limit with `ErrTooLarge` and does not hold more than that in memory.

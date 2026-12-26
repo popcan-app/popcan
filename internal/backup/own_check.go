@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
@@ -27,6 +28,12 @@ func (p *Popcan) check(ctx context.Context, row *db.BackupArea, part, of int) er
 	case errors.Is(err, engine.ErrDamaged):
 		if !known {
 			p.tell(ctx, Notice{Place: row.Place, Why: TroubleDamaged})
+		}
+		if straight, serr := p.straight(ctx, row.Thing, row.Place); serr != nil {
+			return serr
+		} else if straight && heldBy(ctx).lane != "" {
+			// pump mends it, with the turn of this server for a new backup.
+			return err
 		}
 		return p.mend(ctx, row, rep, max(part, 1), max(of, 1))
 	case err != nil:
@@ -62,15 +69,30 @@ func (p *Popcan) inspect(ctx context.Context, row *db.BackupArea, part, of int) 
 	return rep, err
 }
 
+// recheck looks for the damage another place found while it read the area.
+func (p *Popcan) recheck(ctx context.Context, row *db.BackupArea) error {
+	p.doing(ctx, BackupWork{Kind: "check", Thing: row.Thing, Place: row.Place})
+	err := p.check(ctx, row, 0, 0)
+	if ctx.Err() == nil {
+		p.mark(p.suspect, row.ID, false)
+	}
+	return err
+}
+
 func (p *Popcan) mendAll(ctx context.Context, row *db.BackupArea) error {
-	p.doing(BackupWork{Kind: "check", Thing: row.Thing, Place: row.Place})
+	p.doing(ctx, BackupWork{Kind: "check", Thing: row.Thing, Place: row.Place})
 	return p.check(ctx, row, 1, 1)
 }
 
 // mend repairs an area and brings back what was lost: here from the files, elsewhere from another place. What stays
 // broken is marked, and an area that cannot be used any more is only read from now on.
 func (p *Popcan) mend(ctx context.Context, row *db.BackupArea, rep engine.Report, part, of int) error {
-	p.doing(BackupWork{Kind: "repair", Thing: row.Thing, Place: row.Place})
+	ctx, free, err := p.sole(ctx, row.ID, true)
+	if err != nil {
+		return err
+	}
+	defer free()
+	p.doing(ctx, BackupWork{Kind: "repair", Thing: row.Thing, Place: row.Place})
 	if err := p.with(ctx, row, true, func(a engine.Area) error { return p.eng.Repair(ctx, a, rep) }); err != nil {
 		return err
 	}
@@ -121,7 +143,7 @@ func (p *Popcan) mend(ctx context.Context, row *db.BackupArea, rep engine.Report
 		return err
 	}
 	if row.Thing == ThingPhone && row.Place == places.Here {
-		// Nobody asked for the phone to be off now, so the new area begins with the next backup.
+		// The new area begins with the next backup, as soon as the phone can be stopped (PhoneAnew).
 		return nil
 	}
 	if straight, err := p.straight(ctx, row.Thing, row.Place); err != nil || straight {
@@ -133,9 +155,6 @@ func (p *Popcan) mend(ctx context.Context, row *db.BackupArea, rep engine.Report
 			return err
 		}
 		return p.make(ctx, id, triggerManual, false)
-	}
-	if newest, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: row.Thing, Limit: 1}); err == nil && len(newest) == 1 && row.Place != places.Here {
-		return p.await(ctx, row.Thing, row.Place, newest[0].ID)
 	}
 	return nil
 }
@@ -200,7 +219,7 @@ func (p *Popcan) refill(ctx context.Context, row *db.BackupArea, broken []string
 
 // checkNext reads the next of so many parts back, or everything.
 func (p *Popcan) checkNext(ctx context.Context, row *db.BackupArea, of int, all bool) error {
-	p.doing(BackupWork{Kind: "check", Thing: row.Thing, Place: row.Place})
+	p.doing(ctx, BackupWork{Kind: "check", Thing: row.Thing, Place: row.Place})
 	if of < 1 {
 		of = usualParts
 	}
@@ -227,27 +246,55 @@ func (p *Popcan) onPlace(ctx context.Context, place string, f func(context.Conte
 	if _, err := p.book.Get(place); err != nil {
 		return err
 	}
-	if err := p.s.turn(ctx); err != nil {
+	work, end, err := p.turnOf(p.s.life, place, rankAsked)
+	if err != nil {
 		return err
 	}
-	err := p.able(ctx)
-	row, ok := db.BackupArea{}, false
-	if err == nil {
-		row, ok, err = p.areaOf(ctx, ThingPopcan, place)
-	}
+	row, ok, err := p.areaOf(ctx, ThingPopcan, place)
 	if err == nil && !ok {
 		err = ErrNotFound
 	}
 	if err != nil {
-		p.end()
+		end()
 		return err
 	}
-	p.background(func(ctx context.Context) {
-		if err := f(ctx, &row); err != nil && ctx.Err() == nil {
-			p.o.Log.WarnContext(ctx, "work on a place failed", "place", place, "err", err)
+	p.s.spawn(func() {
+		defer p.kick()
+		defer end()
+		if err := f(work, &row); err != nil && work.Err() == nil {
+			p.o.Log.WarnContext(work, "work on a place failed", "place", place, "err", err)
 		}
 	})
 	return nil
+}
+
+// turnOf takes the turn of a place for work somebody asks for.
+func (p *Popcan) turnOf(ctx context.Context, place string, rank int) (context.Context, func(), error) {
+	if place == places.Here {
+		if err := p.s.turn(ctx); err != nil {
+			return nil, nil, err
+		}
+		if err := p.able(ctx); err != nil {
+			p.end()
+			return nil, nil, err
+		}
+		return ctx, p.end, nil
+	}
+	if err := p.readied(ctx); err != nil {
+		return nil, nil, err
+	}
+	return p.lane(ctx, place, rank)
+}
+
+// readied is able for work that does not need the turn of this server.
+func (p *Popcan) readied(ctx context.Context) error {
+	if !p.isReady() {
+		if err := p.s.turn(ctx); err != nil {
+			return err
+		}
+		defer p.end()
+	}
+	return p.able(ctx)
 }
 
 func (p *Popcan) Check(ctx context.Context, place string, all bool) error {
@@ -269,7 +316,7 @@ func (p *Popcan) Trial(ctx context.Context, place string) error { return p.onPla
 
 // try restores the newest backup of a place to look at it, and drops it again.
 func (p *Popcan) try(ctx context.Context, row *db.BackupArea) error {
-	said := p.doing(BackupWork{Kind: "trial", Place: row.Place})
+	said := p.doing(ctx, BackupWork{Kind: "trial", Place: row.Place})
 	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPopcan, Limit: maxRows})
 	if err != nil {
 		return err
@@ -289,9 +336,9 @@ func (p *Popcan) try(ctx context.Context, row *db.BackupArea) error {
 		return ErrNotFound
 	}
 	it := rows[i]
-	dir := p.at(dirBackups, dirTrial)
-	defer os.RemoveAll(dir)
-	err = os.RemoveAll(dir)
+	dir := p.at(dirBackups, dirTrial, row.Place)
+	defer func() { _, _ = os.RemoveAll(dir), os.Remove(filepath.Dir(dir)) }()
+	err = errors.Join(os.RemoveAll(dir), os.MkdirAll(filepath.Dir(dir), 0o700))
 	if free := p.s.freeBytes(); err == nil && free > 0 && free < it.Size+spare {
 		err = errNoRoom
 	}
@@ -378,9 +425,31 @@ func (p *Popcan) Upkeep(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	at := map[string][]db.BackupArea{}
+	for _, a := range all {
+		at[a.Place] = append(at[a.Place], a)
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
 	n := 0
 	var errs []error
-	for _, a := range all {
+	for place, areas := range at {
+		wg.Go(func() {
+			did, err := p.serve(ctx, place, areas, plans)
+			mu.Lock()
+			defer mu.Unlock()
+			n, errs = n+did, append(errs, err)
+		})
+	}
+	wg.Wait()
+	return n, errors.Join(append(errs, ctx.Err())...)
+}
+
+// serve does in one place what is due there.
+func (p *Popcan) serve(ctx context.Context, place string, areas []db.BackupArea, plans map[string]BackupPlan) (int, error) {
+	n := 0
+	var errs []error
+	for _, a := range areas {
 		plan := plans[a.Thing]
 		if a.Old != 0 || plan.Preset == presetOff {
 			continue
@@ -399,11 +468,11 @@ func (p *Popcan) Upkeep(ctx context.Context) (int, error) {
 			if !x.due || ctx.Err() != nil {
 				continue
 			}
-			err := p.turn(ctx, a.ID, x.do)
+			err := p.turn(ctx, place, a.ID, x.do)
 			if errors.Is(err, ErrBusy) {
 				return n, err
 			}
-			if err != nil && !errors.Is(err, ErrNotFound) {
+			if err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, errLater) {
 				errs = append(errs, err)
 				continue
 			}
@@ -413,17 +482,15 @@ func (p *Popcan) Upkeep(ctx context.Context) (int, error) {
 			n++
 		}
 	}
-	return n, errors.Join(append(errs, ctx.Err())...)
+	return n, errors.Join(errs...)
 }
 
-func (p *Popcan) turn(ctx context.Context, area string, f func(context.Context, *db.BackupArea) error) error {
-	if err := p.s.turn(ctx); err != nil {
+func (p *Popcan) turn(ctx context.Context, place, area string, f func(context.Context, *db.BackupArea) error) error {
+	ctx, end, err := p.turnOf(ctx, place, rankAsked)
+	if err != nil {
 		return err
 	}
-	defer p.end()
-	if err := p.able(ctx); err != nil {
-		return err
-	}
+	defer end()
 	row, err := p.q.BackupAreaGet(ctx, area)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil

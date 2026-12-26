@@ -127,6 +127,29 @@ func (r *rig) made() OwnBackup {
 	return it
 }
 
+// pump does the work of this server and of every place, one after the other, until none is left.
+func (r *rig) pump(ctx context.Context) {
+	n := 0
+	for did := true; did; n++ {
+		if n == 50 {
+			r.t.Error("the work never ends")
+			return
+		}
+		did = r.Popcan.pump(ctx, "")
+		for _, p := range r.book.List() {
+			if p.ID != places.Here {
+				did = r.Popcan.pump(ctx, p.ID) || did
+			}
+		}
+	}
+}
+
+func (r *rig) tick(ctx context.Context) {
+	r.Popcan.tick(ctx)
+	r.svc.Wait()
+	r.pump(ctx)
+}
+
 // pumped does all work that waits, also what rests after a failure.
 func (r *rig) pumped() {
 	clear(r.rests)

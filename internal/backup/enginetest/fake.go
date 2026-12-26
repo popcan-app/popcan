@@ -29,6 +29,7 @@ const (
 	Restore   Op = "restore"
 	Forget    Op = "forget"
 	Prune     Op = "prune"
+	Size      Op = "size"
 	Check     Op = "check"
 	Repair    Op = "repair"
 	Copy      Op = "copy"

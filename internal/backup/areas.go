@@ -278,12 +278,8 @@ func (p *Popcan) like(ctx context.Context, all []db.BackupArea, thing, place str
 	if place == places.Here || i < 0 {
 		return nil, nil
 	}
-	var out *engine.Area
-	err := p.with(ctx, &all[i], false, func(a engine.Area) error {
-		out = &a
-		return nil
-	})
-	return out, err
+	a, err := p.peek(ctx, &all[i])
+	return &a, err
 }
 
 func (p *Popcan) freeName(all []db.BackupArea, thing, place string, fresh bool) string {
@@ -383,7 +379,13 @@ func backupOf(x engine.Snapshot) (id string, ok bool) {
 
 // look makes the list say what lies in an area. The area is right: a restored or lost database knows less.
 func (p *Popcan) look(ctx context.Context, row *db.BackupArea) error {
-	err := p.with(ctx, row, false, func(a engine.Area) error { return p.read(ctx, row, a) })
+	err := p.with(ctx, row, false, func(a engine.Area) error {
+		err := p.read(ctx, row, a)
+		if err == nil && row.Bytes == 0 {
+			p.measure(ctx, row, a)
+		}
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -510,9 +512,14 @@ func itemRow(m Manifest, x engine.Snapshot) db.BackupItemPutParams {
 	}
 }
 
-// measure notes what an area in a folder takes. How much one elsewhere takes is not known.
-func (p *Popcan) measure(row *db.BackupArea, a engine.Area) {
+// measure notes what an area takes: its files in a folder, elsewhere what the engine counts.
+func (p *Popcan) measure(ctx context.Context, row *db.BackupArea, a engine.Area) {
 	if a.Reach.Folder == "" {
+		if n, err := p.eng.Size(ctx, a); err == nil {
+			row.Bytes = n
+		} else if ctx.Err() == nil {
+			p.o.Log.WarnContext(ctx, "how much the backups in a place take is not known", "place", row.Place, "err", err)
+		}
 		return
 	}
 	row.Bytes = 0
@@ -529,7 +536,12 @@ func (p *Popcan) measure(row *db.BackupArea, a engine.Area) {
 
 // leave deletes an area that was given up, or everything in it where only that is possible.
 func (p *Popcan) leave(ctx context.Context, row *db.BackupArea) error {
-	p.doing(BackupWork{Kind: "delete", Place: row.Place})
+	ctx, free, err := p.sole(ctx, row.ID, true)
+	if err != nil {
+		return err
+	}
+	defer free()
+	p.doing(ctx, BackupWork{Kind: "delete", Place: row.Place})
 	keys, err := p.keys.read()
 	if err != nil {
 		return err

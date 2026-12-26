@@ -4575,3 +4575,17 @@ These details were decided by the agent and may be revisited.
 - **A plan is applied when `net.state` says so**, and the numbers in `/network/status` differ from the moment a change is saved. Rejected: comparing plans on every request, which says the same at a higher price.
 - **Rules and VPN say that downloads wait or are refused**, name the apps and say what helps. `held` of `/network/status` stays what it was: apps whose choice the phone refused.
 - **Not verified**: a phone.
+
+## 397. Every place of the backups has its own turn (2026-12-26, amends 372, 387, 388)
+
+The owner asked for these; the details are the agent's.
+
+- **A turn for this server and one for each other place.** With one turn for everything, an upload over a slow line held up the planned backup, a new place, a check and the start of a restore. Rejected: a turn for each area alone, since a place has one line and one door however many areas lie there.
+- **In a place what somebody asked for ends what only begins again**: a copy, a look and a removal end for a check, all of them for a test or a change of the place.
+- **The area here has readers.** A removal waits until no place copies from it any more, so with a very slow place old backups here go later. It does not wait when room is needed or something has to be mended.
+- **The size of a far place comes from restic** (`stats --mode raw-data`), measured after each change there. Rejected: asking SFTP or S3 for their files, another way in for each kind.
+- **With the plan off the newest whole backup never goes by itself.** Nothing would replace it.
+- **A cancelled restore on the first page gives the server its own key back.** The typed one stays only when the restart put the backup in place.
+- **The phone's new area does not wait for service time.** Popcan looks every 15 minutes whether the phone runs and nobody uses it. A failed try rests, so the phone is not stopped again and again.
+- **Home reminds of suggested places until the owner has seen them on the page of the backups.** The browser remembers that.
+- **`popcan` without a word prints what it can do.** Inside the running container it began a second server on the same data. The image names `server` itself.

@@ -26,6 +26,8 @@ type Engine interface {
 	// Forget frees no room; Prune does.
 	Forget(ctx context.Context, a Area, ids []string) error
 	Prune(ctx context.Context, a Area) error
+	// Size is how many bytes the data of all snapshots takes in the area.
+	Size(ctx context.Context, a Area) (int64, error)
 	// Check looks for missing data and, with of > 0, reads the given part of it, from 1 to of; of is at most MostParts.
 	Check(ctx context.Context, a Area, part, of int) (Report, error)
 	Repair(ctx context.Context, a Area, r Report) error

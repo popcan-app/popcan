@@ -270,7 +270,7 @@ func TestACopyOrACheckDoesNotHoldARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	for kind, must := range map[string]bool{"copy": false, "check": false, "trial": false, "backup": true, "repair": true, "restore": true, "key": true} {
-		if r.doing(BackupWork{Kind: kind}); r.MustEnd() != must {
+		if r.doing(t.Context(), BackupWork{Kind: kind}); r.MustEnd() != must {
 			t.Errorf("%s: %v", kind, !must)
 		}
 	}
@@ -312,5 +312,60 @@ func TestStartingOverSaysThatADiskCannotBeWritten(t *testing.T) {
 	}
 	if k := r.keyNow(); k.Over || len(k.Old) != 0 {
 		t.Fatal("starting over goes on")
+	}
+}
+
+func TestAPhoneWhoseBackupsAreDamagedForGoodIsBackedUpSoon(t *testing.T) {
+	t.Parallel()
+	r, _ := phoned(t)
+	ctx := t.Context()
+	first := r.phoneMade(r.CreateWeekly)
+	r.pumped()
+	if r.PhoneAnew(ctx) || r.PhoneStatus(ctx).PhoneAnew {
+		t.Fatal("a whole area is replaced")
+	}
+	row, ok, err := r.areaOf(ctx, ThingPhone, places.Here)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	keys, err := r.keys.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := r.door(ctx, &row, keys.Key, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.eng = &unmendable{r.fake, a.Name}
+	if err := r.check(ctx, &row, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := r.WeeklyDue(ctx); err != nil || !due || !r.PhoneAnew(ctx) || !r.PhoneStatus(ctx).PhoneAnew {
+		t.Fatal("the damaged area is not replaced before a week is over", due, err)
+	}
+	if _, err := r.SetPhonePlan(ctx, BackupPlanChange{Preset: presetOff, Places: []string{places.Here}}); err != nil {
+		t.Fatal(err)
+	}
+	if r.PhoneAnew(ctx) || r.PhoneStatus(ctx).PhoneAnew {
+		t.Fatal("the phone is stopped although its plan is off")
+	}
+	if _, err := r.SetPhonePlan(ctx, BackupPlanChange{Preset: presetLight, Places: []string{places.Here}}); err != nil {
+		t.Fatal(err)
+	}
+	r.fake.Fail("", enginetest.Backup, errors.New("boom"))
+	if it, err := r.CreateWeekly(ctx); err == nil && it.Status == itemDone {
+		t.Fatal("the backup did not fail")
+	}
+	if r.PhoneAnew(ctx) || !r.PhoneStatus(ctx).PhoneAnew {
+		t.Fatal("a failed try is made again at once")
+	}
+	r.fake.Fail("", enginetest.Backup, nil)
+	r.c.t = r.c.t.Add(2 * time.Hour)
+	if !r.PhoneAnew(ctx) {
+		t.Fatal("a failed try is never made again")
+	}
+	second := r.phoneMade(r.CreateWeekly)
+	if second.ID == first.ID || r.PhoneAnew(ctx) || r.PhoneStatus(ctx).PhoneAnew {
+		t.Fatal("the new area is not known")
 	}
 }

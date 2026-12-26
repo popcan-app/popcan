@@ -105,7 +105,7 @@ func (p *Popcan) StartMove(ctx context.Context, id string, phone bool) (BackupMo
 	p.move = move{at: BackupMove{State: "making", ID: ids.New("mv_"), Step: "backup", Backup: id, Things: inside}}
 	p.mu.Unlock()
 	out, _ := p.Move(ctx)
-	p.doing(BackupWork{Kind: "move", Backup: id})
+	p.doing(ctx, BackupWork{Kind: "move", Backup: id})
 	p.background(func(ctx context.Context) {
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
@@ -182,7 +182,7 @@ func (p *Popcan) pack(ctx context.Context, id string, inside []string) error {
 		parts = append(parts, part{thing, it, spot})
 		need += it.Size
 	}
-	p.doing(BackupWork{Kind: "move", Backup: id})
+	p.doing(ctx, BackupWork{Kind: "move", Backup: id})
 	p.moved(func(m *move) { m.at.Step = "pack" })
 	if free := p.s.freeBytes(); free > 0 && free < need {
 		return errNoRoom
@@ -193,6 +193,12 @@ func (p *Popcan) pack(ctx context.Context, id string, inside []string) error {
 	}
 	dir := p.at(dirBackups, dirMove)
 	for _, x := range parts {
+		in, leave, err := p.claim(ctx, x.spot.Place)
+		if err != nil {
+			return err
+		}
+		defer leave()
+		ctx = in
 		row, err := p.q.BackupAreaGet(ctx, x.spot.AreaID)
 		if err != nil {
 			return err

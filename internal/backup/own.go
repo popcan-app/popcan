@@ -141,7 +141,7 @@ type OwnBackups struct {
 
 type OwnBackupStatus struct {
 	Blocked     BackupTrouble `json:"blocked,omitempty" doc:"Why no backup can be made now: key, engine or places"`
-	Work        *BackupWork   `json:"work,omitempty" doc:"The one piece of work going on"`
+	Work        *BackupWork   `json:"work,omitempty" doc:"What goes on on this server; each place elsewhere has its own"`
 	Next        int64         `json:"next,omitempty" doc:"When the next planned backup is made; absent when none is planned"`
 	Last        *OwnBackup    `json:"last,omitempty" doc:"The newest backup, also one that failed or runs"`
 	LastGood    int64         `json:"lastGood,omitempty" doc:"When the newest finished backup was made"`
@@ -290,12 +290,13 @@ type BackupPlace struct {
 	Count    int           `json:"count" doc:"Whole backups there"`
 	Waiting  int           `json:"waiting" doc:"Backups that still have to be copied there"`
 	Lost     int           `json:"lost" doc:"Backups there that would not come back whole, also after a repair"`
-	Bytes    int64         `json:"bytes"`
+	Bytes    int64         `json:"bytes" doc:"What they take there"`
 	Checked  int64         `json:"checked,omitempty" doc:"When a part was last read back"`
 	Part     int           `json:"part,omitempty" doc:"Which part that was"`
 	Parts    int           `json:"parts,omitempty" doc:"Of how many"`
 	Whole    int64         `json:"whole,omitempty" doc:"When all parts had been read"`
 	Trial    *BackupTrial  `json:"trial,omitempty"`
+	Work     *BackupWork   `json:"work,omitempty" doc:"What goes on there; absent for this server, whose work the status has"`
 }
 
 type BackupTrial struct {
@@ -343,7 +344,8 @@ type BackupHost struct {
 }
 
 // Own is Popcan's own backup with its places, plan and key. What takes long goes on in the background: the answer comes
-// at once, and Status says how it goes. One piece of work runs at a time, everything else that starts one is ErrBusy.
+// at once, and Status says how it goes. One piece of work runs at a time on this server
+// and one in each other place; whatever cannot wait for it is ErrBusy.
 type Own interface {
 	Status(ctx context.Context) (OwnBackupStatus, error)
 	List(ctx context.Context, cursor string, limit int) (OwnBackups, error)

@@ -599,7 +599,7 @@ func (p *Popcan) TakeArrival(ctx context.Context, id string, phone bool) (Backup
 	err = p.arrive("restoring", "found", func(a *arrival) { a.at.Chosen = id }, func(ctx context.Context, set func(func(*arrival))) error {
 		defer p.kick()
 		defer p.end()
-		p.doing(BackupWork{Kind: "restore", Backup: id})
+		p.doing(ctx, BackupWork{Kind: "restore", Backup: id})
 		p.mu.Lock()
 		p.restoring = &OwnRestoring{ID: id, Step: "read"}
 		p.mu.Unlock()

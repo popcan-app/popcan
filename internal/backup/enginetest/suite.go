@@ -358,6 +358,11 @@ func copies(t *testing.T, f Fixture) {
 		t.Fatalf("%+v", got)
 	}
 	f.same(t, to, got[0].ID, "", tree(t, src))
+	for _, a := range []engine.Area{from, to} {
+		if n, err := f.Engine.Size(t.Context(), a); err != nil || n <= 0 {
+			t.Fatalf("%s takes %d %v", a.Name, n, err)
+		}
+	}
 }
 
 func heap(t *testing.T) string {

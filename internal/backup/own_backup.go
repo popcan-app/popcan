@@ -46,7 +46,7 @@ func (p *Popcan) Create(ctx context.Context) (OwnBackup, error) {
 		p.end()
 		return OwnBackup{}, err
 	}
-	p.doing(BackupWork{Kind: "backup", Backup: id})
+	p.doing(ctx, BackupWork{Kind: "backup", Backup: id})
 	it, err := p.Get(ctx, id)
 	p.background(func(ctx context.Context) { _ = p.make(ctx, id, triggerManual, false) })
 	return it, err
@@ -82,7 +82,7 @@ func (p *Popcan) record(ctx context.Context, thing, trigger, label string) (stri
 
 // make fills a recorded backup. A row says how it ended, also when nothing came of it.
 func (p *Popcan) make(ctx context.Context, id, trigger string, anew bool) error {
-	said := p.doing(BackupWork{Kind: "backup", Backup: id})
+	said := p.doing(ctx, BackupWork{Kind: "backup", Backup: id})
 	err := p.able(ctx)
 	if err == nil {
 		if free, need := p.room(ctx); free > 0 && free < need {
@@ -185,6 +185,13 @@ func (p *Popcan) save(ctx context.Context, id, trigger string, anew bool, said f
 	rows := map[string]db.BackupArea{}
 	var errs []error
 	for _, place := range first {
+		in, leave, err := p.claim(ctx, place)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		defer leave()
+		ctx = in
 		row, err := p.areaIn(ctx, ThingPopcan, place)
 		if err != nil {
 			errs = append(errs, err)
@@ -302,7 +309,7 @@ func (p *Popcan) saveIn(ctx context.Context, row *db.BackupArea, stage string, m
 		got, err = p.eng.Backup(ctx, a, engine.Source{Folder: stage, Anew: anew}, tags, said)
 		if err == nil || errors.Is(err, engine.ErrPartly) {
 			fitted(row)
-			p.measure(row, a)
+			p.measure(ctx, row, a)
 		}
 		return err
 	})
@@ -322,11 +329,11 @@ func (p *Popcan) saveIn(ctx context.Context, row *db.BackupArea, stage string, m
 	})
 }
 
-// await notes that a backup has to be copied to a place.
+// await notes that a backup has to be copied to a place. One without an area gets that first, in its own turn, and then
+// the newest backup.
 func (p *Popcan) await(ctx context.Context, thing, place, id string) error {
-	row, err := p.areaIn(ctx, thing, place)
-	if err != nil {
-		p.tellOnce(ctx, place, err)
+	row, ok, err := p.areaOf(ctx, thing, place)
+	if err != nil || !ok {
 		return err
 	}
 	return p.q.BackupSpotPut(ctx, db.BackupSpotPutParams{BackupID: id, AreaID: row.ID, State: spotWaiting})
@@ -380,7 +387,7 @@ func (p *Popcan) bring(ctx context.Context, row *db.BackupArea) error {
 	if err != nil || len(waiting) == 0 {
 		return err
 	}
-	p.doing(BackupWork{Kind: "copy", Thing: row.Thing, Backup: waiting[len(waiting)-1], Place: row.Place})
+	p.doing(ctx, BackupWork{Kind: "copy", Thing: row.Thing, Backup: waiting[len(waiting)-1], Place: row.Place})
 	spots, err := p.q.BackupSpotsOf(ctx, waiting)
 	if err != nil {
 		return err
@@ -407,30 +414,7 @@ func (p *Popcan) bring(ctx context.Context, row *db.BackupArea) error {
 		from[spots[i].AreaID] = append(from[spots[i].AreaID], spots[i].Snapshot)
 	}
 	for id, snaps := range from {
-		src, err := p.q.BackupAreaGet(ctx, id)
-		if err != nil {
-			return err
-		}
-		var at engine.Area
-		if err := p.with(ctx, &src, false, func(a engine.Area) error {
-			at = a
-			_, err := p.eng.Keys(ctx, a)
-			return err
-		}); err != nil {
-			return err
-		}
-		if err := p.with(ctx, row, true, func(a engine.Area) error {
-			err := p.eng.Copy(ctx, at, a, snaps)
-			if err == nil {
-				fitted(row)
-			}
-			p.measure(row, a)
-			return err
-		}); err != nil {
-			if errors.Is(err, engine.ErrDamaged) || errors.Is(err, engine.ErrNotFound) {
-				p.mark(p.looked, src.ID, false)
-				return errors.Join(err, p.check(ctx, &src, 0, 0))
-			}
+		if err := p.copyFrom(ctx, row, id, snaps); err != nil {
 			return err
 		}
 	}
@@ -439,6 +423,55 @@ func (p *Popcan) bring(ctx context.Context, row *db.BackupArea) error {
 	}
 	p.step("copied")
 	return p.look(ctx, row)
+}
+
+// copyFrom reads an area of another place, whose turn others may have meanwhile.
+func (p *Popcan) copyFrom(ctx context.Context, row *db.BackupArea, id string, snaps []string) error {
+	done, err := p.reading(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer done()
+	if !p.marked(p.unlocked, id) {
+		p.mark(p.looked, id, false)
+		return errLater
+	}
+	src, err := p.q.BackupAreaGet(ctx, id)
+	if err != nil {
+		return err
+	}
+	there, err := p.q.BackupSpotsIn(ctx, id)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(snaps, func(snap string) bool {
+		return !slices.ContainsFunc(there, func(s db.BackupSpot) bool { return s.Snapshot == snap })
+	}) {
+		return errLater
+	}
+	at, err := p.peek(ctx, &src)
+	if err == nil {
+		_, err = p.eng.Keys(ctx, at)
+	}
+	if err != nil {
+		if !errors.Is(err, errLater) && ctx.Err() == nil {
+			p.mark(p.looked, id, false)
+		}
+		return err
+	}
+	err = p.with(ctx, row, true, func(a engine.Area) error {
+		err := p.eng.Copy(ctx, at, a, snaps)
+		if err == nil {
+			fitted(row)
+		}
+		p.measure(ctx, row, a)
+		return err
+	})
+	if errors.Is(err, engine.ErrDamaged) || errors.Is(err, engine.ErrNotFound) {
+		p.mark(p.looked, id, false)
+		p.mark(p.suspect, id, true)
+	}
+	return err
 }
 
 func inFolder(p places.Place) bool { return p.Kind == places.KindHere || p.Kind == places.KindDisk }
@@ -456,12 +489,17 @@ func (p *Popcan) keep(ctx context.Context) error {
 	if err != nil || len(rows) == 0 {
 		return err
 	}
+	whole, free, err := p.lies(ctx, rows)
+	if err != nil {
+		return err
+	}
+	last := lastGood(plan, rows, whole)
 	before := 0
 	for _, r := range rows {
 		if r.Trigger != triggerRestore || r.Pinned != 0 {
 			continue
 		}
-		if before++; before <= beforeKeep {
+		if before++; before <= beforeKeep || r.ID == last {
 			continue
 		}
 		if _, err := p.q.BackupItemGo(ctx, r.ID); err != nil {
@@ -470,10 +508,6 @@ func (p *Popcan) keep(ctx context.Context) error {
 	}
 	if plan.Preset == presetOff {
 		return nil
-	}
-	whole, free, err := p.lies(ctx, rows)
-	if err != nil {
-		return err
 	}
 	now := p.s.now()
 	var counted []string
@@ -494,6 +528,19 @@ func (p *Popcan) keep(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// lastGood is the newest whole backup when the plan makes none: nothing would come after it, so no rule takes it.
+func lastGood(plan BackupPlan, rows []db.BackupItem, whole map[string]bool) string {
+	if plan.Preset != presetOff {
+		return ""
+	}
+	for _, r := range rows {
+		if whole[r.ID] {
+			return r.ID
+		}
+	}
+	return ""
 }
 
 // lies says which backups are whole in some place, and which can be deleted in some place.
@@ -523,7 +570,7 @@ func endOfNextDay(t time.Time) time.Time {
 
 // delete takes what goes out of an area and frees its room.
 func (p *Popcan) delete(ctx context.Context, row *db.BackupArea) error {
-	p.doing(BackupWork{Kind: "delete", Thing: row.Thing, Place: row.Place})
+	p.doing(ctx, BackupWork{Kind: "delete", Thing: row.Thing, Place: row.Place})
 	going, err := p.q.BackupItemsGoing(ctx, row.ID)
 	if err != nil || len(going) == 0 {
 		return err
@@ -532,6 +579,11 @@ func (p *Popcan) delete(ctx context.Context, row *db.BackupArea) error {
 	for _, g := range going {
 		out[g.BackupID] = true
 	}
+	ctx, free, err := p.sole(ctx, row.ID, row.Error == string(TroubleNoSpace))
+	if err != nil {
+		return err
+	}
+	defer free()
 	row.PrunedAt = 0
 	if err := p.put(ctx, row); err != nil {
 		return err
@@ -586,14 +638,19 @@ func (p *Popcan) delete(ctx context.Context, row *db.BackupArea) error {
 
 // prune frees what no backup needs any more, also what runs that were cut left behind.
 func (p *Popcan) prune(ctx context.Context, row *db.BackupArea) error {
-	p.doing(BackupWork{Kind: "clean", Thing: row.Thing, Place: row.Place})
-	err := p.with(ctx, row, true, func(a engine.Area) error {
+	ctx, free, err := p.sole(ctx, row.ID, row.Error == string(TroubleNoSpace))
+	if err != nil {
+		return err
+	}
+	defer free()
+	p.doing(ctx, BackupWork{Kind: "clean", Thing: row.Thing, Place: row.Place})
+	err = p.with(ctx, row, true, func(a engine.Area) error {
 		if err := p.eng.Prune(ctx, a); errors.Is(err, engine.ErrRefused) {
 			row.KeepsAll = 1
 		} else if err != nil {
 			return err
 		}
-		p.measure(row, a)
+		p.measure(ctx, row, a)
 		return nil
 	})
 	if err != nil {

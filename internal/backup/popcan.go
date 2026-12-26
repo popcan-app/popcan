@@ -83,7 +83,9 @@ type Popcan struct {
 	mu       sync.Mutex
 	unlocked map[string]bool
 	looked   map[string]bool
-	found    bool
+	// suspect are areas another place found damage in while it read them.
+	suspect map[string]bool
+	found   bool
 
 	anew      bool
 	ready     bool
@@ -112,7 +114,7 @@ func (s *Service) Own(o Options) *Popcan {
 	p := &Popcan{
 		s: s, o: o, q: s.q, book: o.Places, eng: o.Engine, lim: DefaultLimits, began: s.now(), wake: make(chan struct{}, 1), step: func(string) {},
 		keys:     &keyring{dir: KeysDir(s.data), rand: rand.Reader, now: s.now},
-		unlocked: map[string]bool{}, looked: map[string]bool{}, rests: map[string]rest{},
+		unlocked: map[string]bool{}, looked: map[string]bool{}, suspect: map[string]bool{}, rests: map[string]rest{},
 	}
 	p.recall()
 	p.recallPhone()
@@ -181,8 +183,8 @@ func (p *Popcan) background(f func(context.Context)) {
 	})
 }
 
-// MustEnd says that work goes on which a stop of the server would waste or leave half done. A copy to a place and a look
-// at what lies there only begin again.
+// MustEnd says that work goes on here which a stop of the server would waste or leave half done. What goes on in a place
+// elsewhere only begins again.
 func (p *Popcan) MustEnd() bool {
 	p.s.mu.Lock()
 	running := p.s.running && !p.s.short
@@ -202,10 +204,7 @@ func (p *Popcan) end() {
 // prepare brings a server that has just started to where work can begin: first the runs of the last one go, then what
 // they wrote into. The caller has the turn.
 func (p *Popcan) prepare(ctx context.Context) error {
-	p.mu.Lock()
-	ready := p.ready
-	p.mu.Unlock()
-	if ready {
+	if p.isReady() {
 		return nil
 	}
 	if p.o.Sweep != nil {
@@ -276,7 +275,16 @@ func (p *Popcan) engine(err error) {
 	p.cannot = errors.Is(err, engine.ErrCannotRun)
 }
 
-func (p *Popcan) doing(w BackupWork) func(engine.Progress) {
+func (p *Popcan) isReady() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ready
+}
+
+func (p *Popcan) doing(ctx context.Context, w BackupWork) func(engine.Progress) {
+	if place := heldBy(ctx).lane; place != "" {
+		return p.laneDoing(place, w)
+	}
 	p.mu.Lock()
 	p.work = &w
 	p.mu.Unlock()
@@ -346,7 +354,7 @@ func (p *Popcan) tick(ctx context.Context) {
 		}
 	}
 	p.dropOldMove()
-	p.pump(ctx)
+	p.round(ctx)
 	p.bringArriving(ctx)
 }
 
@@ -354,52 +362,55 @@ func (p *Popcan) tick(ctx context.Context) {
 type piece struct {
 	key string
 	do  func(context.Context) error
-	// yields says that it may take hours and gives way to a backup of the phone.
-	yields bool
+	// alone says that no place may work meanwhile, claims that the turn of that place is needed too.
+	alone  bool
+	claims string
 }
 
-// pump does the pieces one by one and gives the turn away between them.
-func (p *Popcan) pump(ctx context.Context) {
-	done := map[string]bool{}
-	for ctx.Err() == nil {
-		if !p.s.shortTurn() {
-			return
-		}
-		more := p.prepare(ctx) == nil && p.next(ctx, done)
-		p.end()
-		if !more {
-			return
-		}
-	}
-}
-
-func (p *Popcan) next(ctx context.Context, done map[string]bool) bool {
-	all, err := p.pieces(ctx)
+func (p *Popcan) next(ctx context.Context, place string, done map[string]bool) (more, did bool) {
+	all, err := p.pieces(ctx, place)
 	if err != nil {
-		p.o.Log.WarnContext(ctx, "the work on the backups is not known", "err", err)
-		return false
+		if ctx.Err() == nil {
+			p.o.Log.WarnContext(ctx, "the work on the backups is not known", "err", err)
+		}
+		return false, false
 	}
 	for _, x := range all {
 		if done[x.key] || p.resting(x.key) {
 			continue
 		}
 		done[x.key] = true
-		mine, cut := context.WithCancel(ctx)
-		if x.yields {
-			p.s.cuttable(cut)
+		err := p.do(ctx, x)
+		if ctx.Err() != nil {
+			return false, false
 		}
-		err := x.do(mine)
-		gone := mine.Err() != nil
-		if cut(); gone {
-			return false
+		if errors.Is(err, errLater) {
+			continue
 		}
 		p.rested(x.key, err)
 		if err != nil {
 			p.o.Log.WarnContext(ctx, "work on the backups was not done and is tried again later", "work", x.key, "err", err)
 		}
-		return true
+		return true, true
 	}
-	return false
+	return false, false
+}
+
+func (p *Popcan) do(ctx context.Context, x piece) error {
+	if x.alone {
+		if err := p.s.stand(ctx); err != nil {
+			return errLater
+		}
+	}
+	if x.claims != "" {
+		in, leave, err := p.claim(ctx, x.claims)
+		if err != nil {
+			return errLater
+		}
+		defer leave()
+		ctx = in
+	}
+	return x.do(ctx)
 }
 
 func (p *Popcan) resting(key string) bool {
@@ -429,28 +440,30 @@ func (p *Popcan) again() {
 	p.kick()
 }
 
-func (p *Popcan) pieces(ctx context.Context) ([]piece, error) {
+// pieces are what the tables ask for in a place elsewhere, or on this server and everywhere at once for an empty one.
+func (p *Popcan) pieces(ctx context.Context, at string) ([]piece, error) {
 	key, err := p.keys.read()
 	if err != nil {
 		return nil, nil //nolint:nilerr // without the key there is nothing to do; Status says so
 	}
 	var out []piece
-	add := func(k string, do func(context.Context) error) { out = append(out, piece{key: k, do: do}) }
-	if !p.known() {
-		add("find", p.find)
+	add := func(place, k string, do func(context.Context) error) {
+		if place == at || place == places.Here && at == "" {
+			out = append(out, piece{key: k, do: do})
+		}
 	}
-	if key.Over {
-		add("start-over", p.startOver)
+	if !p.known() {
+		add("", "find", p.find)
+	}
+	if key.Over && at == "" {
+		out = append(out, piece{key: "start-over", do: p.startOver, alone: true})
 	}
 	areas, err := p.counted(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, a := range areas {
-		slow := func(k string, do func(context.Context) error) {
-			out = append(out, piece{key: k, do: do, yields: a.Place != places.Here})
-		}
-		at := func(do func(context.Context, *db.BackupArea) error) func(context.Context) error {
+		row := func(do func(context.Context, *db.BackupArea) error) func(context.Context) error {
 			return func(ctx context.Context) error {
 				row, err := p.q.BackupAreaGet(ctx, a.ID)
 				if err != nil {
@@ -459,39 +472,50 @@ func (p *Popcan) pieces(ctx context.Context) ([]piece, error) {
 				return do(ctx, &row)
 			}
 		}
+		on := func(k string, do func(context.Context, *db.BackupArea) error) { add(a.Place, k+" "+a.ID, row(do)) }
 		if a.Old == areaLeft {
 			if !key.Over {
-				add("leave "+a.ID, at(p.leave))
+				on("leave", p.leave)
 			}
 			continue
 		}
-		if a.Old == areaParted && !key.Over && p.renewed(areas, a, key.Stolen) {
-			add("part "+a.ID, p.part)
+		if a.Old == areaParted && !key.Over && at == "" && p.renewed(areas, a, key.Stolen) {
+			out = append(out, piece{key: "part " + a.ID, do: p.part, alone: true})
 		}
 		if a.OpensWith != key.id() && !key.Over && a.Old != areaParted {
-			add("key "+a.ID, at(p.rekey))
+			on("key", p.rekey)
 		}
 		if !p.marked(p.looked, a.ID) {
-			slow("look "+a.ID, at(p.look))
+			on("look", p.look)
+		}
+		if p.marked(p.suspect, a.ID) {
+			on("suspect", p.recheck)
 		}
 		if a.Error == string(TroubleDamaged) && a.Old == 0 {
-			add("mend "+a.ID, at(p.mendAll))
+			if straight, err := p.straight(ctx, a.Thing, a.Place); err != nil {
+				return nil, err
+			} else if !straight || a.Place == places.Here {
+				on("mend", p.mendAll)
+			} else if at == "" {
+				// What it lacks is backed up anew, which needs the turn of this server.
+				out = append(out, piece{key: "mend " + a.ID, claims: a.Place, do: row(p.mendAll)})
+			}
 		}
 		full := a.Error == string(TroubleNoSpace)
 		if a.Waiting > 0 && a.Old == 0 && !full {
-			slow("copy "+a.ID, at(p.copyTo))
+			on("copy", p.copyTo)
 		}
 		going, err := p.q.BackupItemsGoing(ctx, a.ID)
 		if err != nil {
 			return nil, err
 		}
 		if len(going) > 0 {
-			slow("delete "+a.ID, at(p.delete))
+			on("delete", p.delete)
 		} else if a.PrunedAt == 0 {
-			slow("clean "+a.ID, at(p.prune))
+			on("clean", p.prune)
 		}
 		if a.Waiting > 0 && a.Old == 0 && full {
-			slow("copy "+a.ID, at(p.copyTo))
+			on("copy", p.copyTo)
 		}
 	}
 	for _, thing := range things {
@@ -501,9 +525,10 @@ func (p *Popcan) pieces(ctx context.Context) ([]piece, error) {
 		}
 		good := slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Thing == thing && a.Old == 0 && a.Good > 0 })
 		for _, place := range plan.Places {
-			if good && !key.Over && !slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Thing == thing && a.Place == place && a.Old == 0 }) {
-				add("begin "+thing+" "+place, func(ctx context.Context) error {
+			if good && !key.Over && (thing != ThingPhone || place != places.Here) && !slices.ContainsFunc(areas, func(a db.BackupAreasRow) bool { return a.Thing == thing && a.Place == place && a.Old == 0 }) {
+				add(place, "begin "+thing+" "+place, func(ctx context.Context) error {
 					if _, err := p.areaIn(ctx, thing, place); err != nil {
+						p.tellOnce(ctx, place, err)
 						return err
 					}
 					return p.bringNewest(ctx, thing, place)

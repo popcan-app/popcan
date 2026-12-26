@@ -464,15 +464,13 @@ func TestASlowPlaceDoesNotHoldUpABackupOfThePhone(t *testing.T) {
 	r.c.t = r.c.t.Add(time.Hour)
 	over := make(chan struct{})
 	go func() { defer close(over); r.pump(ctx) }()
-	for !r.svc.Running() || r.workKind() != "copy" {
-		time.Sleep(time.Millisecond)
-	}
+	r.until(func() bool { w := r.laneWork(disk); return w != nil && w.Kind == "copy" })
 	third, err := r.beforeUpdate(ctx)
 	if err != nil || third.Status != itemDone {
 		t.Fatalf("%+v %v", third, err)
 	}
-	<-over
 	release()
+	<-over
 	r.pumped()
 	for _, it := range []BackupItem{first, second, third} {
 		if r.state(it.ID, disk) != spotDone {
@@ -484,13 +482,13 @@ func TestASlowPlaceDoesNotHoldUpABackupOfThePhone(t *testing.T) {
 	}
 }
 
-func (r *rig) workKind() string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.work == nil {
-		return ""
+func (r *rig) until(ok func() bool) {
+	r.t.Helper()
+	for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			r.t.Fatal("it does not come to that")
+		}
 	}
-	return r.work.Kind
 }
 
 func TestADamagedWeeklyBackupDoesNotTakeTheGoodOneWithIt(t *testing.T) {

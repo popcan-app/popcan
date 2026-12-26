@@ -1,6 +1,6 @@
 # backup
 
-Backups of Popcan and of its phone. `Service` is what both share (one piece of work at a time, the folders, the start); `Popcan` (`Service.Own`) makes them on the [engine](engine/README.md) and its [places](places/README.md) (DECISIONS 369, 372). `internal/app/backups.go` wires them.
+Backups of Popcan and of its phone. `Service` is what both share (the turns, the folders, the start); `Popcan` (`Service.Own`) makes them on the [engine](engine/README.md) and its [places](places/README.md) (DECISIONS 369, 372). `internal/app/backups.go` wires them.
 
 ## Popcan's own backup
 
@@ -15,6 +15,14 @@ A backup is a snapshot of restic in an area, the folder `popcan` of a place. It 
 
 **The way of a backup.** The row stands as `running`. Everything is put together in `backups/stage/<id>`, pictures as hard links. It is saved into the area on this server, or into each place when this server is none of them, and listed with its first area in one transaction. Then it is checked, and copied from here to the other places, each as soon as it answers. What still has to be copied, deleted, checked or mended is in the tables, so `pump` finds it after any stop. A piece that failed rests 5 minutes, then twice as long each time, up to 6 hours. While `pump` reads an area the status names no work, so whoever asks for something then waits up to 20 seconds (`turn`) instead of hearing `busy`.
 
+**Turns** (`lanes.go`). One turn is for the work on this server: backups, restores, the area here. Each other place has a lane of its own, so a slow one holds up nothing else; `round` pumps this server and then every place side by side.
+
+- In a lane a copy, a look or a removal (`rankPiece`) ends for a check or a trial (`rankAsked`), and both end for a test, a change or the removal of the place (`rankFirm`). What was cut begins again later with what already arrived.
+- Work of this server that needs a place, a backup straight to it or a restore from it, takes the lane too (`claim`) and waits up to 2 minutes for what is firm.
+- What changes the key everywhere needs the turn and every lane (`alone`).
+- Areas are read by many and changed by one: a copy reads the area here (`reading`), a removal and a mending wait until nobody does (`sole`). A mending, and a removal that has to make room, end the readers.
+- `work` of the status is that of this server; `work` of a place is its own.
+
 **The start.** `EnsureKey`, then `Run`. The first work of a server removes the containers of the one before (`Sweep`), then empties `stage`, `trial` and `restore.part`; when that is not possible no backup is made (`engine`). The locks of an earlier run go at the first access to each area. Then every area is read (`look`): the tables are a copy of what lies there, except pins, failed backups and the plan. An area on this server that no row names is listed (`find`), and no earlier key is forgotten before that. A backup the database did not know, after a move, a reset or a place that was added again, is kept for good (`pinnedFound`) until the owner lets it go, so the rules of a new server never thin out what an old one kept. The newest backup is copied to every place of the plan that lacks it.
 
 **The key.** One key, `backup-keys/key.json` (0600), opens every area, also with plain restic. It is in no database, backup or export. A server that has backups or places and no readable key gets none by itself: the owner puts it back (`PutKey`, which tries it on the backups) or starts over.
@@ -22,9 +30,9 @@ A backup is a snapshot of restic in an area, the folder `popcan` of a place. It 
 - `ChangeKey` writes the new key beside the old one, then each area gets the new one, and only then loses the others (`rekey`). The old one is forgotten when no area needs it.
 - `StartOver` begins new areas under a new key. When a backup lies in them, the earlier ones are given up: a folder is deleted, elsewhere everything in the area is.
 
-**The plan** (`plan.go`): a preset (`light`, `full`, `off`, `own`), a cron schedule, how many days, weeks and months to keep, how often to check and to try a restore, and the places. The rules look at days: of two backups on one day the newer one counts. Pinned ones, those made before a restore, one made by hand until the next day is over, and one that lies nowhere whole are not counted and stay. A place that refuses removals keeps its backups (`kept`).
+**The plan** (`plan.go`): a preset (`light`, `full`, `off`, `own`), a cron schedule, how many days, weeks and months to keep, how often to check and to try a restore, and the places. The rules look at days: of two backups on one day the newer one counts. Pinned ones, those made before a restore, one made by hand until the next day is over, and one that lies nowhere whole are not counted and stay. With `off` the rules remove nothing that would leave a thing without its newest whole backup (`lastGood`). A place that refuses removals keeps its backups (`kept`).
 
-**Checks.** After every backup and copy the structure is checked. In service time (`Upkeep`, the job `backups`) each area is pruned once a week, a part of its data is read back, and a trial restore unpacks the newest backup into `backups/trial`, opens the database and the Stash with it, and deletes it. Damage is mended from what is here and from another place; when packs stay broken the area is only read from now on and a new one begins. An area that is gone is never made again by itself, since that would hide the loss; the owner's test of the place does it.
+**Checks.** After every backup and copy the structure is checked. In service time (`Upkeep`, the job `backups`) each area is pruned once a week, a part of its data is read back, and a trial restore unpacks the newest backup into `backups/trial/<place>`, opens the database and the Stash with it, and deletes it. Damage is mended from what is here and from another place; when packs stay broken the area is only read from now on and a new one begins. An area that is gone is never made again by itself, since that would hide the loss; the owner's test of the place does it.
 
 **A restore** (`own_restore.go`, `apply.go`):
 
@@ -58,7 +66,8 @@ They lie in an area of their own, `phone`, in the same places and under the same
 
 - **The way there.** Room is asked first, then the phone stops, restic reads its volume into the area here, and the phone starts. Everything else, the check and the copies to other places, happens afterwards. So the plan always names this server. An area here is needed because the phone is off only as long as the read takes.
 - Trigger `weekly` (`CreateWeekly`, due when the last one is six days old), `manual`, `before-update` (label `app:<package>`; a failed one fails the update) and `before-restore`. The plan counts only the weekly ones: `light` keeps the newest, `full` 4 weeks and 3 months. Those before an update or a restore go after 7 days, the others and pinned ones stay.
-- A copy, a look or a removal in a place elsewhere gives way to work on the phone (`Service.first`) and begins again afterwards.
+- A copy, a look or a removal in a place elsewhere gives way to work on the phone when it needs that place and begins again afterwards.
+- When the area here cannot be mended, `phoneAnew` of the status says so until a backup lies in a new one. That is made as soon as the phone runs and nobody uses it (`PhoneAnew`, looked at every 15 minutes), not only in service time. With the plan `off` the next backup by hand makes it.
 - A backup that is whole is good although the phone was slow to start afterwards; it is answered beside the error.
 - **The way back.** `RestorePhone` backs the phone up first when there is room (else `copySkipped`), makes a new volume, unpacks into it, and gives it to the phone, which copies it over its data. The order stands in `restore.last`. A server that was cut before the volume was whole drops it and says `interrupted`; later it gives the order to the phone again.
 - **A half phone never starts.** The fleet writes down that the data is not whole before it touches it, tries a cut restore again, and after the third failure keeps the phone off until another one succeeds (`fleet.ErrHalf`).
@@ -73,7 +82,7 @@ They lie in an area of their own, `phone`, in the same places and under the same
 
 - A file comes in pieces to `backups/arrival/upload` and goes on where it ended, also after a restart. It is unpacked to `backups/arrival/in` and then deleted. A file put into `backups` by hand stays there.
 - A place is only read: `places.Browse` lists what Popcans left there.
-- The key opens every area found. It is kept in memory and becomes the key of this server right before `PENDING` is written; a key that already has areas here is kept beside it.
+- The key opens every area found. It is kept in memory and becomes the key of this server right before `PENDING` is written; a key that already has areas here is kept beside it. `key.before` holds the key from before until the restart; a restore that is cancelled or cut gives it back.
 - `TakeArrival` stages the backup like any restore. The restart waits for the owner's word that the old server is off. Creating an owner ends all of it (`StopArrival`), since the restore would replace that owner.
 - The phone (`arriving.go`) comes with it when it was chosen: the area with its newest backup lies in `backups/arrival` (from a place it is copied there) and `phone.json` names it. The first start after the restore makes that area one of this server and notes the order in `backups/arriving.json`. `bringArriving` restores it like any other backup of the phone as soon as the phone can be made; a stop of the server anywhere before the end of that begins it again. The first restore of the phone that ends removes the note, so that nothing comes over a phone somebody uses.
 - The places in the backup are suggested. `AcceptPlace` takes over every area the key opens there; the one with the newest backup gets the new ones.

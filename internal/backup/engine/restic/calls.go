@@ -338,6 +338,19 @@ func (e *Engine) Prune(ctx context.Context, a engine.Area) error {
 	return e.run(ctx, on(a, true, "prune"))
 }
 
+func (e *Engine) Size(ctx context.Context, a engine.Area) (int64, error) {
+	if err := ready(a); err != nil {
+		return 0, err
+	}
+	var got struct {
+		Size uint64 `json:"total_size"`
+	}
+	if err := e.ask(ctx, on(a, false, "stats", "--mode=raw-data", "--json"), &got); err != nil {
+		return 0, err
+	}
+	return number(got.Size), nil
+}
+
 func (e *Engine) Check(ctx context.Context, a engine.Area, part, of int) (engine.Report, error) {
 	if of < 0 || of > engine.MostParts || of > 0 && (part < 1 || part > of) {
 		return engine.Report{}, engine.ErrInvalid

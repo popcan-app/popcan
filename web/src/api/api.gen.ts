@@ -1021,6 +1021,7 @@ export type BackupPlace = {
   bucket?: string
   /** Signs in with the key pair Popcan made, else with a password */
   byKey?: boolean
+  /** What they take there */
   bytes: number
   /** When a part was last read back */
   checked?: number
@@ -1063,6 +1064,8 @@ export type BackupPlace = {
   waiting: number
   /** When all parts had been read */
   whole?: number
+  /** What goes on there; absent for this server, whose work the status has */
+  work?: BackupWork
 }
 
 export type BackupPlaceInput = {
@@ -1171,6 +1174,8 @@ export type BackupStatus = {
   /** Free bytes on the disk of the backups */
   free?: number
   lastRestore?: BackupRestore
+  /** The backups of the phone here are damaged and cannot be mended. New ones begin as soon as the phone can be stopped */
+  phoneAnew?: boolean
   /** What all of them take on this server together */
   phoneBytes: number
   /** When the newest whole backup of the phone was made; absent when there is none */
@@ -4907,7 +4912,7 @@ export type OwnBackupStatus = {
   /** How many of them are well */
   placesGood: number
   restoring?: OwnRestoring
-  /** The one piece of work going on */
+  /** What goes on on this server; each place elsewhere has its own */
   work?: BackupWork
 }
 

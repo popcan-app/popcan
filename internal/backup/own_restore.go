@@ -154,7 +154,12 @@ func (p *Popcan) restoreStep(step string) func(engine.Progress) {
 }
 
 func (p *Popcan) bringBack(ctx context.Context, it db.BackupItem, spot db.BackupSpotsOfRow) (OwnRestore, error) {
-	p.doing(BackupWork{Kind: "restore", Backup: it.ID, Place: spot.Place})
+	p.doing(ctx, BackupWork{Kind: "restore", Backup: it.ID, Place: spot.Place})
+	ctx, leave, err := p.claim(ctx, spot.Place)
+	if err != nil {
+		return OwnRestore{}, err
+	}
+	defer leave()
 	row, err := p.q.BackupAreaGet(ctx, spot.AreaID)
 	if err != nil {
 		return OwnRestore{}, err
@@ -206,7 +211,7 @@ func (p *Popcan) copyFirst(ctx context.Context, size int64) (id string, skipped 
 
 // fetch restores beside the staging, looks at what came, and only then lets it wait for the restart.
 func (p *Popcan) fetch(ctx context.Context, row *db.BackupArea, it db.BackupItem, spot db.BackupSpotsOfRow) error {
-	p.doing(BackupWork{Kind: "restore", Backup: it.ID, Place: spot.Place})
+	p.doing(ctx, BackupWork{Kind: "restore", Backup: it.ID, Place: spot.Place})
 	return p.unpack(ctx, it.ID, func(dir string, said func(engine.Progress)) error {
 		return p.with(ctx, row, false, func(a engine.Area) error {
 			return p.eng.Restore(ctx, a, spot.Snapshot, "", engine.Target{Folder: dir}, said)

@@ -72,6 +72,7 @@ func (a *App) watchOff(ctx context.Context) {
 	for {
 		a.remindOff(ctx)
 		a.notePhoneVersion(ctx)
+		a.renewPhoneCopies(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -90,6 +91,29 @@ func (a *App) phoneCalling(ctx context.Context) bool {
 		return err
 	})
 	return err != nil || slices.ContainsFunc(list, func(n deviceapi.Notification) bool { return n.Category == "call" })
+}
+
+// phoneFree says that nobody would notice if the phone were off for a moment.
+func (a *App) phoneFree(ctx context.Context) bool {
+	return !a.phoneInUse() && !a.Fleet.Used(usedSince) && !a.phoneCalling(ctx)
+}
+
+// renewPhoneCopies backs the phone up outside service time when its backups here are damaged for good, so that there is
+// a whole one again.
+func (a *App) renewPhoneCopies(ctx context.Context) {
+	if a.Fleet == nil || a.Surfaces.Own == nil || a.Upkeep == nil || !a.Surfaces.Own.PhoneAnew(ctx) {
+		return
+	}
+	if a.Fleet.Off(ctx) || !a.Fleet.Ready() || a.Surfaces.Own.PhoneRoom(ctx) != nil || !a.phoneFree(ctx) {
+		return
+	}
+	defer a.holdForPhone()()
+	if !a.phoneFree(ctx) {
+		return
+	}
+	if _, err := a.Surfaces.Own.CreateWeekly(ctx); err != nil && ctx.Err() == nil {
+		a.Log.Warn("the phone was not backed up anew", "err", err)
+	}
 }
 
 // upkeepPhoneCopy makes the weekly copy of a phone that works. A phone that is off or does not come up is left out, so
@@ -114,7 +138,7 @@ func (a *App) upkeepPhoneCopy(ctx context.Context) (upkeep.Outcome, error) {
 		return upkeep.Outcome{}, err
 	}
 	defer a.holdForPhone()()
-	if !a.until(ctx, func() bool { return !a.phoneInUse() && !a.Fleet.Used(usedSince) && !a.phoneCalling(ctx) }) {
+	if !a.until(ctx, func() bool { return a.phoneFree(ctx) }) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
 	}
 	if upkeep.Over(ctx) {

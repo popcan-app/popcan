@@ -356,6 +356,16 @@ func (f *Fake) Repair(ctx context.Context, a engine.Area, r engine.Report) error
 	})
 }
 
+func (f *Fake) Size(ctx context.Context, a engine.Area) (n int64, err error) {
+	err = f.do(ctx, Size, a, nil, func(ar *area) error {
+		for _, b := range ar.blobs {
+			n += int64(len(b.data))
+		}
+		return nil
+	})
+	return n, err
+}
+
 func (f *Fake) Copy(ctx context.Context, from, to engine.Area, ids []string) error {
 	if err := errors.Join(engine.CheckPair(from, to), engine.CheckIDs(ids...)); err != nil {
 		return err
