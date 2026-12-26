@@ -37,13 +37,17 @@ ground() {
 	# Only the folders themselves: what is in them belongs to the apps' user, who could have put a link there.
 	install -d -m 0711 -o "$uid" -g "$uid" "$home"
 	for c in cpu memory pids; do echo "+$c" >"$root/sys/fs/cgroup/cgroup.subtree_control"; done
-	mkdir -p "$cgroup/engine"
+	owned "$cgroup"
+	owned "$cgroup/engine"
 	for c in cpu memory pids; do echo "+$c" >"$cgroup/cgroup.subtree_control"; done
 	echo 1 >"$cgroup/cpu.idle"
 	echo 256M >"$cgroup/memory.swap.max"
-	for d in "$cgroup" "$cgroup/engine"; do
-		chown "$uid:$uid" "$d" "$d/cgroup.procs" "$d/cgroup.subtree_control" "$d/cgroup.threads"
-	done
+}
+
+# owned makes a cgroup that belongs to the apps' user.
+owned() {
+	mkdir -p -m 0755 "$1"
+	chown "$uid:$uid" "$1" "$1/cgroup.procs" "$1/cgroup.subtree_control" "$1/cgroup.threads"
 }
 
 ipv4() { grep -Ex '((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\.|$)){4}' | grep -v '\.$' || true; }
@@ -143,7 +147,14 @@ rest() {
 
 end() {
 	rm -f "$root/run/popcan-host/apps"
-	[ ! -e "$cgroup/cgroup.kill" ] || echo 1 >"$cgroup/cgroup.kill"
+	[ -e "$cgroup/cgroup.kill" ] || return 0
+	echo 1 >"$cgroup/cgroup.kill"
+	# The kernel remembers the kill: an engine in the same cgroup could start no container. So the next one gets a new one.
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		! rmdir "$cgroup/engine" 2>/dev/null || break
+		sleep 0.2
+	done
+	owned "$cgroup/engine"
 }
 
 [ "$(id -u)" = 0 ] || die "run as root"

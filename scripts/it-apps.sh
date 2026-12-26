@@ -43,7 +43,8 @@ set -eu
 mkdir /sys/fs/cgroup/inside
 while read -r p; do echo "$p" >/sys/fs/cgroup/inside/cgroup.procs || true; done </sys/fs/cgroup/cgroup.procs
 mount --make-rshared /
-for step in ground fence memory; do popcan-apps "$step" /etc/conf.d/popcan; done
+# "kill" is what turning server apps off does last, and the engine after it must start apps again.
+for step in ground kill fence memory; do popcan-apps "$step" /etc/conf.d/popcan; done
 # Podman run by hand as this user leaves a process that knows one user only. An engine that joins it starts no app.
 su-exec popcan-apps env USER=root HOME=/var/lib/popcan-apps XDG_RUNTIME_DIR=/run/popcan-apps/user CONTAINERS_CONF_OVERRIDE=/etc/popcan/apps.conf \
 	sh -c 'umask 077; cd /; mkdir -p "$XDG_RUNTIME_DIR"; podman --root "$HOME/storage" --runroot "$XDG_RUNTIME_DIR/containers" ps' >/dev/null 2>&1

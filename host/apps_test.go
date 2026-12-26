@@ -32,7 +32,7 @@ func (m appsMachine) run(t *testing.T, script string, args []string, env ...stri
 	cmd := exec.Command("sh", append([]string{"-c", `umask 077; exec sh "$@"`, "sh", script}, args...)...)
 	note := func(name string) string { return `echo "` + name + ` $*" >>"$CALLS"; ` }
 	cmd.Env = append(programs(t, map[string]string{
-		"id": "echo 0", "timeout": `shift; exec "$@"`, "sleep": "",
+		"id": "echo 0", "timeout": `shift; exec "$@"`, "sleep": "", "chown": "",
 		"nft":         note("nft") + `case "$1" in -f) cat >>"$CALLS"; [ "${NOFENCE:-}" != 1 ] ;; list) [ "${FENCED:-}" = 1 ] ;; esac`,
 		"podman":      `echo "${PHONE:-}"`,
 		"su-exec":     note("su-exec"),
@@ -116,6 +116,21 @@ func TestAnEngineBeginsWithoutWhatIsLeftOfTheOneBefore(t *testing.T) {
 		if ended := strings.Contains(left.ProcessState.String(), "killed"); err != nil || ended != c.ends || strings.Contains(calls, "pause.pid\n") != c.ends || !strings.Contains(calls, "su-exec popcan-apps") {
 			t.Errorf("%s: %v %s %v\n%s", name, err, out, left.ProcessState, calls)
 		}
+	}
+}
+
+func TestAfterAnEndTheNextEngineGetsACgroupOfItsOwn(t *testing.T) {
+	t.Parallel()
+	m := forApps(t)
+	group := filepath.Join(m.root, "sys/fs/cgroup/popcan-apps")
+	write(t, filepath.Join(group, "cgroup.kill"), "", 0o644)
+	if err := os.Chmod(filepath.Join(group, "engine"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_, out, err := m.apps(t, "kill")
+	st, serr := os.Stat(filepath.Join(group, "engine"))
+	if err != nil || serr != nil || st.Mode().Perm() != 0o755 || read(t, filepath.Join(group, "cgroup.kill")) != "1\n" {
+		t.Errorf("%v %v %v %s", err, serr, st, out)
 	}
 }
 
