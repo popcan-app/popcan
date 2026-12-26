@@ -470,6 +470,9 @@ func (m *Manager) start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if c, _ := leftover(r); c.Held {
+		return errors.Join(devices.ErrState, ErrHalf)
+	}
 	if !m.idle(r) {
 		return m.setDesired(ctx, desiredRunning)
 	}

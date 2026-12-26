@@ -86,8 +86,8 @@ func TestAHalfPhoneIsHeldUntilAnotherCopyIsBack(t *testing.T) {
 		t.Fatal(*ends)
 	}
 	e.off(t)
-	if err := e.m.Start(ctx); err != nil {
-		t.Fatal(err)
+	if err := e.m.Start(ctx); !errors.Is(err, ErrHalf) || !errors.Is(err, devices.ErrState) {
+		t.Fatal("a start that cannot be is said to be one:", err)
 	}
 	e.off(t)
 	if err := e.m.RestoreSnapshot(ctx, "nosuch"); !errors.Is(err, devices.ErrNotFound) {
@@ -109,7 +109,10 @@ func TestAServerThatEndsWhileACopyIsPutBackLeavesNoHalfPhone(t *testing.T) {
 	if err := e.m.write(ctx, chore{Kind: choreRestore, Snapshot: snap, Half: true, Tries: choreTries}); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(e.m.halt(ctx), e.m.finish(ctx), e.m.Start(ctx)); err != nil {
+	if err := errors.Join(e.m.halt(ctx), e.m.finish(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Start(ctx); !errors.Is(err, ErrHalf) {
 		t.Fatal(err)
 	}
 	e.off(t)
@@ -122,7 +125,10 @@ func TestAHalfPhoneWhoseCopyIsGoneStaysOff(t *testing.T) {
 	if err := e.m.RestoreSnapshot(ctx, snap); !errors.Is(err, ErrHalf) {
 		t.Fatal(err)
 	}
-	if err := errors.Join(e.p.DeleteSnapshot(ctx, PhoneID, snap), e.m.finish(ctx), e.m.Start(ctx)); err != nil {
+	if err := errors.Join(e.p.DeleteSnapshot(ctx, PhoneID, snap), e.m.finish(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Start(ctx); !errors.Is(err, ErrHalf) {
 		t.Fatal(err)
 	}
 	e.off(t)
