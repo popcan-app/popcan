@@ -20,8 +20,11 @@ const (
 	Give = "give"
 	Take = "take"
 
-	// MaxStreams is how many parts a round has at most.
+	// MaxStreams is how many parts are copied at once at most.
 	MaxStreams = 16
+	// more parts than streams, so that a few large files do not leave most streams idle at the end.
+	partsEach = 4
+	maxParts  = MaxStreams * partsEach
 
 	maxLine   = 64 << 10
 	greet     = 20 * time.Second
@@ -82,7 +85,7 @@ func (a ask) ok() bool {
 	if a.Do == doSize {
 		return a == ask{Do: doSize}
 	}
-	if len(a.Turn) < 16 || len(a.Turn) > 64 || a.Of < 1 || a.Of > MaxStreams || a.Part < 0 || a.Part >= a.Of {
+	if len(a.Turn) < 16 || len(a.Turn) > 64 || a.Of < 1 || a.Of > maxParts || a.Part < 0 || a.Part >= a.Of {
 		return false
 	}
 	if a.Do == doTold {

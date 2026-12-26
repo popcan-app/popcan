@@ -22,7 +22,7 @@ The socket has mode 660 and the group of its folder, as that of `pipe`.
 
 ## Rounds
 
-1. `Warm` measures both sides, is `ErrRoom` when the rest does not fit with a twentieth to spare, and copies in `Streams` parts at once, `link.CopyStreams` of them on a line that loses packets. The names are divided by a hash, all names of one file into the same part. It goes round again until a round moves less than `Enough`, `Rounds` times at most.
+1. `Warm` measures both sides, is `ErrRoom` when the rest does not fit with a twentieth to spare, and copies with `Streams` rsyncs at once, `link.CopyStreams` of them on a line that loses packets. There are four times as many parts as streams, so that a few large files do not leave most of them idle. The names are divided by a hash, all names of one file into the same part. It goes round again until a round moves less than `Enough`, `Rounds` times at most.
 2. `Last` needs everything stopped. Files that changed since 10 minutes before the first copy are compared by content, because a program that writes through a mapped file changes it without a new time for up to half a minute. Then one pass over everything carries what is left and deletes what is too much. At the end both sides are compared by names, kinds, modes, owners, sizes, times, links and attributes.
 3. `Compare` with contents reads every file on both sides.
 

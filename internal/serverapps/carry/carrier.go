@@ -29,7 +29,7 @@ type Dial func(ctx context.Context) (net.Conn, error)
 // repeated.
 type Carrier struct {
 	From, To Dial
-	// Streams is how many parts are copied at once.
+	// Streams is how many parts are copied at once, 1 to MaxStreams.
 	Streams int
 	Log     *slog.Logger
 
@@ -172,7 +172,7 @@ func (c *Carrier) Warm(ctx context.Context) (since int64, err error) {
 	}
 	for range Rounds {
 		before := c.Moved()
-		if _, err := c.round(ctx, part, c.Streams, 0); err != nil {
+		if _, err := c.round(ctx, part, c.streams()*partsEach, 0); err != nil {
 			return 0, err
 		}
 		if c.Moved()-before < Enough {
@@ -222,9 +222,11 @@ func (c *Carrier) Compare(ctx context.Context, contents bool) (Report, error) {
 	return *r, nil
 }
 
-// round runs all parts of one kind at once and those that were cut again.
+func (c *Carrier) streams() int { return min(max(c.Streams, 1), MaxStreams) }
+
+// round runs all parts of one kind and those that were cut again.
 func (c *Carrier) round(ctx context.Context, k kind, of int, since int64) ([]told, error) {
-	of = min(max(of, 1), MaxStreams)
+	places := make(chan struct{}, c.streams())
 	ends, left := make([]told, of), make([]int, of)
 	for i := range left {
 		left[i] = i
@@ -233,9 +235,19 @@ func (c *Carrier) round(ctx context.Context, k kind, of int, since int64) ([]tol
 		turn := rand.Text()
 		errs := make([]error, len(left))
 		var wg sync.WaitGroup
+		var broken atomic.Bool
 		for i, p := range left {
 			wg.Go(func() {
+				places <- struct{}{}
+				defer func() { <-places }()
+				if broken.Load() {
+					errs[i] = errCut
+					return
+				}
 				ends[p], errs[i] = c.stream(ctx, ask{Do: doRound, Turn: turn, Kind: k, Part: p, Of: of, Since: since})
+				if errs[i] != nil {
+					broken.Store(true)
+				}
 			})
 		}
 		wg.Wait()

@@ -34,7 +34,7 @@ func TestAnAskIsOneOfAFewWords(t *testing.T) {
 		`{"do":"told","turn":"` + turn + `","part":1,"of":2}`:                  true,
 		`{"do":"round","turn":"` + turn + `","part":7,"of":8,"kind":"part"}`:   true,
 		`{"do":"round","turn":"` + turn + `","part":8,"of":8,"kind":"part"}`:   false,
-		`{"do":"round","turn":"` + turn + `","of":17,"kind":"part"}`:           false,
+		`{"do":"round","turn":"` + turn + `","of":65,"kind":"part"}`:           false,
 		`{"do":"round","turn":"` + turn + `","of":1,"kind":"--daemon"}`:        false,
 		`{"do":"round","turn":"short","of":1,"kind":"whole"}`:                  false,
 		`{"do":"round","turn":"` + turn + `","of":1,"kind":"whole","dir":"/"}`: false,
