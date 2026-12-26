@@ -602,4 +602,12 @@ func TestTheServerKnowsTheMachinesOwnAddresses(t *testing.T) {
 	if got := run("exit 1"); got != "192.0.2.7\n2001:db8::7\n" {
 		t.Fatalf("a failure forgot the addresses: %q", got)
 	}
+	for range 2 {
+		if got := run("echo '2: eth0    inet 192.0.2.8/24 scope global eth0'"); len(got) != len("192.0.2.7\n2001:db8::7\n") || strings.TrimSpace(got) != "192.0.2.8" {
+			t.Fatalf("a shorter list: %q", got)
+		}
+	}
+	if got := run(both); got != "192.0.2.7\n2001:db8::7\n" {
+		t.Fatalf("%q", got)
+	}
 }
