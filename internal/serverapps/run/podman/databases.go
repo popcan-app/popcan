@@ -136,6 +136,9 @@ func (r *Runtime) load(ctx context.Context, p spec.Plan, x record, to string, d 
 	c.Labels = map[string]string{labelRole: roleCopy, labelBoot: r.boot}
 	c.NetNS, c.Networks, c.Hosts, c.Hostname, c.Health, c.Init = &namespace{Mode: "none"}, nil, nil, "", nil, false
 	c.Grace = loadGrace
+	if m := &c.Limits.Memory; m.Limit < loadMemory {
+		m.Limit, m.Swap = loadMemory, loadMemory
+	}
 	for name, value := range k.env {
 		c.Env[name] = value
 		delete(c.SecretEnv, name)

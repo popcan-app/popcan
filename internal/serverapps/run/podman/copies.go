@@ -26,6 +26,8 @@ const (
 	noteName  = "popcan.json"
 	loadGrace = 120
 	loadWait  = 5 * time.Minute
+	// loadMemory is the least a database gets to read its dump. MySQL runs out of 512 MiB there, though it works with them.
+	loadMemory = 1 << 30
 )
 
 var _ run.Copies = (*Runtime)(nil)
