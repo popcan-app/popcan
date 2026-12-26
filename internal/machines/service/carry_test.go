@@ -118,6 +118,19 @@ func TestACopyOfAnAppGoesThroughTheTunnel(t *testing.T) {
 	if word(t, parts[0].From) != "here" || here.starts.Load() == starts {
 		t.Fatal("a side that ended was not started again")
 	}
+	if err := m.end(); err != nil {
+		t.Fatal(err)
+	}
+	m.run()
+	starts = far.starts.Load()
+	for _, x := range parts {
+		if word(t, x.To) != "far" {
+			t.Fatal("the helper that began again lends nothing")
+		}
+	}
+	if far.starts.Load() == starts {
+		t.Fatal("the helper that began again was not asked")
+	}
 	if s := far.Sides(); len(s) != 2 || s["notes "+carry.PartOf(j.ID, 0)].Deep[0] != "pg" {
 		t.Fatalf("%+v", s)
 	}
