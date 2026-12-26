@@ -40,7 +40,7 @@ func takes(k kind, dir string) []string {
 	switch k {
 	case part:
 		flags = "-lHogtpAXRSe.LfxCIvu"
-	case fresh:
+	case fresh, over:
 		flags, extra = "-lHogtpAXIRSe.LfxCIvu", []string{"--force"}
 	case whole:
 		flags, extra = "-lHogtpAXrSe.iLfxCIvu", []string{"--delete-before"}
@@ -59,7 +59,7 @@ func gives(k kind, dir, join string) []string {
 	switch k {
 	case part:
 		args = append(args, "--no-r", "--from0", "--files-from=-")
-	case fresh:
+	case fresh, over:
 		args = append(args, "--no-r", "--from0", "--files-from=-", "--ignore-times", "--force")
 	case whole:
 		args = append(args, "--delete-before")
@@ -173,13 +173,13 @@ func meaning(k kind, code int, said []byte) error {
 		return ErrRoom
 	case bytes.Contains(said, []byte(otherOptions)):
 		return ErrFailed
+	case bytes.Contains(said, []byte("Input/output error")), bytes.Contains(said, []byte("Read-only file system")):
+		return ErrBroken
 	case code == exitPartial, code == exitVanished:
-		if k == part {
+		if k == part || k == over {
 			return nil
 		}
 		return ErrPartial
-	case bytes.Contains(said, []byte("Input/output error")), bytes.Contains(said, []byte("Read-only file system")):
-		return ErrFailed
 	case code == 10, code == 11, code == 12, code == 20, code == 30, code == 35, code == 255, code < 0:
 		return errCut
 	}

@@ -31,7 +31,9 @@ type Carrier struct {
 	From, To Dial
 	// Streams is how many parts are copied at once, 1 to MaxStreams.
 	Streams int
-	Log     *slog.Logger
+	// Over is for a side that takes and had the folder from before.
+	Over bool
+	Log  *slog.Logger
 
 	moved atomic.Int64
 }
@@ -178,12 +180,16 @@ func (c *Carrier) Warm(ctx context.Context) error {
 			break
 		}
 	}
+	if c.Over {
+		_, err := c.round(ctx, over, 1, 0)
+		return err
+	}
 	return nil
 }
 
 // Last copies the rest of a folder nothing uses any more, deletes what is too much and compares both sides, without
 // what is in the files. since is Now of the giving side from before the first Warm began, also when that one failed. It
-// is 0 without one, and when the other side had a folder before.
+// is 0 without one, and when the other side had a folder before and Over is not set.
 func (c *Carrier) Last(ctx context.Context, since int64) (Report, error) {
 	if since == 0 {
 		from, to, err := c.Sizes(ctx)

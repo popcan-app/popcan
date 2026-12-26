@@ -40,6 +40,7 @@ func TestAnAskIsOneOfAFewWords(t *testing.T) {
 		`{"do":"round","turn":"` + turn + `","of":1,"kind":"--daemon"}`:        false,
 		`{"do":"round","turn":"short","of":1,"kind":"whole"}`:                  false,
 		`{"do":"round","turn":"` + turn + `","of":1,"kind":"whole","dir":"/"}`: false,
+		`{"do":"round","turn":"` + turn + `","of":1,"kind":"over"}`:            true,
 		`{"do":"sh"}`: false,
 	} {
 		var a ask
@@ -63,7 +64,7 @@ func (endless) Read(p []byte) (int, error) {
 
 func TestRsyncMayAskOnlyForWhatTheOtherSideDoes(t *testing.T) {
 	t.Parallel()
-	for _, k := range []kind{part, fresh, whole} {
+	for _, k := range []kind{part, fresh, whole, over} {
 		asked := slices.DeleteFunc(takes(k, "/carry/data"), func(s string) bool { return slices.Contains(attributes, s) })
 		if !asExpected(k, asked) {
 			t.Error(k, asked)
@@ -208,7 +209,9 @@ func TestTheEndOfRsync(t *testing.T) {
 		{whole, 30, "", errCut},
 		{whole, -1, "", errCut},
 		{part, 11, "[sender] write error: Broken pipe (32)", errCut},
-		{part, 11, "read errors mapping: Input/output error (5)", ErrFailed},
+		{part, 11, "read errors mapping: Input/output error (5)", ErrBroken},
+		{part, 23, "write failed on \"/x\": Input/output error (5)", ErrBroken},
+		{part, 23, "mkstemp failed: Read-only file system (30)", ErrBroken},
 		{whole, 12, otherOptions, ErrFailed},
 		{whole, 2, "", ErrFailed},
 	} {

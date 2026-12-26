@@ -24,6 +24,8 @@ type End struct {
 	Join string
 	Log  *slog.Logger
 
+	// sync is flush but in tests.
+	sync  func(dir string) error
 	mu    sync.Mutex
 	turn  string
 	ctx   context.Context
@@ -192,12 +194,16 @@ func (e *End) take(ctx context.Context, c net.Conn, a ask) (int, error) {
 		defer context.AfterFunc(ctx, func() { _ = c.Close() })()
 		w := &lines{w: bufio.NewWriterSize(c, 32<<10)}
 		defer alive(w.empty)()
-		if err := flush(e.Dir); err != nil {
-			return 0, err
+		sync := flush
+		if e.sync != nil {
+			sync = e.sync
+		}
+		if err := sync(e.Dir); err != nil {
+			return 0, errors.Join(ErrBroken, err)
 		}
 		return 0, errors.Join(list(ctx, e.Dir, e.contents(a.Kind), w), w.flush())
 	}
-	if a.Kind == fresh {
+	if a.Kind == fresh || a.Kind == over {
 		if err := unlink(ctx, e.Dir); err != nil {
 			return 0, err
 		}

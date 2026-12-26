@@ -48,6 +48,8 @@ var (
 	ErrPartial = errors.New("carry: some files could not be copied")
 	ErrFailed  = errors.New("carry: the copy failed")
 	ErrRefused = errors.New("carry: the other side refused")
+	// ErrBroken is a disk that did not take what it was given. A repeat may say yes and is wrong then.
+	ErrBroken  = errors.New("carry: the disk failed")
 	ErrMessage = errors.New("carry: not a message")
 	errCut     = errors.New("carry: the line was cut")
 )
@@ -60,6 +62,8 @@ const (
 	part  kind = "part"
 	fresh kind = "fresh"
 	whole kind = "whole"
+	// over compares every file by content while the folder is in use, for a side that had one before.
+	over kind = "over"
 	// check compares both sides, deep also what is in the files.
 	check kind = "check"
 	deep  kind = "deep"
@@ -93,7 +97,7 @@ func (a ask) ok() bool {
 		return true
 	}
 	switch a.Kind {
-	case part, fresh, whole, check, deep:
+	case part, fresh, whole, over, check, deep:
 		return a.Do == doRound
 	}
 	return false
@@ -137,7 +141,7 @@ type told struct {
 	Report *Report `json:"report,omitempty"`
 }
 
-var faults = map[string]error{"cut": errCut, "room": ErrRoom, "partial": ErrPartial, "failed": ErrFailed}
+var faults = map[string]error{"cut": errCut, "room": ErrRoom, "partial": ErrPartial, "broken": ErrBroken, "failed": ErrFailed}
 
 func fault(err error) string {
 	if err == nil {

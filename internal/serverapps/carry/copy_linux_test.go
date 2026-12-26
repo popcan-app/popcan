@@ -115,7 +115,9 @@ func phone(t *testing.T, dir string, files int) {
 type sides struct{ from, to string }
 
 // serve starts both ends and answers how to reach them.
-func serve(t *testing.T, s sides) (from, to Dial) {
+func serve(t *testing.T, s sides) (from, to Dial) { return served(t, s, nil) }
+
+func served(t *testing.T, s sides, sync func(string) error) (from, to Dial) {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "carry")
 	must(t, err)
@@ -126,7 +128,7 @@ func serve(t *testing.T, s sides) (from, to Dial) {
 		path := dir + "/" + name
 		l, err := net.Listen("unix", path)
 		must(t, err)
-		e := &End{Gives: name == Give, Dir: data, Join: self + " join", Log: quietLog()}
+		e := &End{Gives: name == Give, Dir: data, Join: self + " join", Log: quietLog(), sync: sync}
 		ctx, stop := context.WithCancel(context.Background())
 		over := make(chan struct{})
 		go func() { defer close(over); _ = e.Serve(ctx, l) }()
@@ -194,6 +196,57 @@ func TestAFolderArrivesAsItWas(t *testing.T) {
 	}
 	if moved := c.Moved() - before; moved > 1<<20 {
 		t.Fatal("nothing changed, and this went over:", moved)
+	}
+}
+
+func TestAnOlderFolderIsComparedWhileThePhoneRuns(t *testing.T) {
+	needsRoot(t)
+	s := sides{t.TempDir(), t.TempDir()}
+	phone(t, s.from, 60)
+	from, to := serve(t, s)
+	c := &Carrier{From: from, To: to, Streams: 4, Log: quietLog()}
+	since := warm(t, c)
+	if _, err := c.Last(t.Context(), since); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Unix(1700000000, 123456789)
+	put(t, s.from+"/data/same-size", random(1<<20, 1), 7, 0o600, old)
+	put(t, s.to+"/data/same-size", random(1<<20, 2), 7, 0o600, old)
+
+	again := &Carrier{From: from, To: to, Streams: 4, Over: true, Log: quietLog()}
+	since = warm(t, again)
+	a, err := os.ReadFile(s.from + "/data/same-size")
+	must(t, err)
+	b, err := os.ReadFile(s.to + "/data/same-size")
+	must(t, err)
+	if !bytes.Equal(a, b) {
+		t.Fatal("a file that differs only in what is in it is left for the time without a phone")
+	}
+	before := again.Moved()
+	if r, err := again.Last(t.Context(), since); err != nil {
+		t.Fatal(err, some(r))
+	}
+	if moved := again.Moved() - before; moved > 1<<20 {
+		t.Fatal("the last pass read everything again:", moved)
+	}
+	same(t, s)
+}
+
+func TestADiskThatDidNotTakeTheCopyIsNoCutLine(t *testing.T) {
+	needsRoot(t)
+	s := sides{t.TempDir(), t.TempDir()}
+	phone(t, s.from, 5)
+	failed := false
+	from, to := served(t, s, func(string) error {
+		if !failed {
+			failed = true
+			return unix.EIO
+		}
+		return nil
+	})
+	c := &Carrier{From: from, To: to, Log: quietLog()}
+	if _, err := c.Last(t.Context(), 0); !errors.Is(err, ErrBroken) {
+		t.Fatal("the next flush says yes to what the disk never took:", err)
 	}
 }
 

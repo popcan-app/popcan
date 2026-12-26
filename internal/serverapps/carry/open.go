@@ -19,6 +19,8 @@ type Job struct {
 	To Slot
 	// Deep are the folders with databases of the phone, whose contents Compare compares too.
 	Deep []string
+	// Over says that the other side has the folder from before: Warm then compares also what is in the files.
+	Over bool
 	// Parts are the folders of an app, in the order of run.Parts.
 	Parts []Part
 }
@@ -40,7 +42,7 @@ type Carrying interface {
 	// Warm copies while the folder is in use. The caller gives it 24 hours and writes down from.Now before the first one.
 	Warm(ctx context.Context) error
 	// Last copies the rest of a folder nothing uses any more. The caller gives it 30 minutes. since is what was written down
-	// before the first Warm, and 0 when the other side had a folder before.
+	// before the first Warm, and 0 when the other side had a folder before and the job does not say Over.
 	Last(ctx context.Context, since int64) (Report, error)
 	// Compare is ErrDiffers when the two sides are not the same: contents in Job.Deep, elsewhere number, size and times.
 	Compare(ctx context.Context) (Report, error)

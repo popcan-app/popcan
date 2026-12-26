@@ -155,9 +155,13 @@ func unlink(ctx context.Context, dir string) error {
 func names(ctx context.Context, dir string, a ask, to io.Writer) error {
 	w := bufio.NewWriter(to)
 	since := time.Unix(a.Since, 0).Add(-settled).Unix()
+	if a.Since > time.Now().Unix() {
+		// The clock was set back, so the times of what changed meanwhile say nothing.
+		since = 0
+	}
 	err := walk(ctx, dir, func(f found) error {
 		switch a.Kind {
-		case fresh:
+		case fresh, over:
 			if f.kind() != unix.S_IFREG || f.st.Ctim.Sec < since {
 				return nil
 			}

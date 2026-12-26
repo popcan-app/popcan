@@ -23,6 +23,7 @@ type Opener struct {
 	calls []string
 	jobs  map[string]carry.Job
 	since []int64
+	overs []bool
 }
 
 var _ carry.Opener = (*Opener)(nil)
@@ -63,6 +64,13 @@ func (o *Opener) Since() []int64 {
 	return append([]int64{}, o.since...)
 }
 
+// Overs are which Warm compared a folder that was there before.
+func (o *Opener) Overs() []bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return append([]bool{}, o.overs...)
+}
+
 func (o *Opener) Jobs() map[string]carry.Job {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -79,7 +87,7 @@ func (o *Opener) Open(ctx context.Context, j carry.Job) (carry.Carrying, error) 
 		o.jobs = map[string]carry.Job{}
 	}
 	o.jobs[j.ID] = j
-	return carrying{o}, nil
+	return carrying{o, j.Over}, nil
 }
 
 func (o *Opener) End(ctx context.Context, j carry.Job) error {
@@ -92,13 +100,21 @@ func (o *Opener) End(ctx context.Context, j carry.Job) error {
 	return nil
 }
 
-type carrying struct{ o *Opener }
+type carrying struct {
+	o    *Opener
+	over bool
+}
 
 func (c carrying) Sizes(ctx context.Context) (from, to carry.Size, err error) {
 	return c.o.From, c.o.To, c.o.said(ctx, "sizes")
 }
 
-func (c carrying) Warm(ctx context.Context) error { return c.o.said(ctx, "warm") }
+func (c carrying) Warm(ctx context.Context) error {
+	c.o.mu.Lock()
+	c.o.overs = append(c.o.overs, c.over)
+	c.o.mu.Unlock()
+	return c.o.said(ctx, "warm")
+}
 
 func (c carrying) Last(ctx context.Context, since int64) (carry.Report, error) {
 	c.o.mu.Lock()

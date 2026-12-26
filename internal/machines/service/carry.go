@@ -132,7 +132,7 @@ func (c *carrier) Open(ctx context.Context, j carry.Job) (carry.Carrying, error)
 	life, stop := context.WithCancel(c.s.ctx)
 	out := &carrying{stop: stop}
 	for i, x := range parts(j) {
-		p := &carry.Carrier{Streams: link.CopyStreams, Log: c.s.o.Log}
+		p := &carry.Carrier{Streams: link.CopyStreams, Over: j.Over, Log: c.s.o.Log}
 		for _, y := range []struct {
 			does devices.Side
 			slot carry.Slot
@@ -220,23 +220,28 @@ func (r *reached) open(ctx context.Context) (net.Conn, error) {
 
 // End ends every side it can reach and says what went wrong first.
 func (c *carrier) End(ctx context.Context, j carry.Job) error {
-	var errs []error
+	errs := make([]error, 2*len(parts(j)))
+	var wg sync.WaitGroup
 	for i := range parts(j) {
-		for _, x := range []struct {
+		for k, x := range []struct {
 			does devices.Side
 			slot carry.Slot
 		}{{devices.Take, j.To}, {devices.Give, j.From}} {
-			d := devices.Carry{Job: j.ID, Side: x.does, Deep: []string{}, Part: i, Drop: []string{}}
-			e, err := c.side(ctx, j, x.slot, d)
-			if err == nil {
-				err = e.end(ctx)
-			}
-			if e.close != nil {
-				err = errors.Join(err, e.close())
-			}
-			errs = append(errs, err)
+			// A side that says nothing does not keep the other one waiting.
+			wg.Go(func() {
+				d := devices.Carry{Job: j.ID, Side: x.does, Deep: []string{}, Part: i, Drop: []string{}}
+				e, err := c.side(ctx, j, x.slot, d)
+				if err == nil {
+					err = e.end(ctx)
+				}
+				if e.close != nil {
+					err = errors.Join(err, e.close())
+				}
+				errs[2*i+k] = err
+			})
 		}
 	}
+	wg.Wait()
 	return errors.Join(errs...)
 }
 
