@@ -115,7 +115,7 @@ func TestAMachineJoinsAndItsPhoneIsUsed(t *testing.T) {
 	open := helper.Through(link.HelperOptions{Bind: p.net.Bind(helperAt)})
 	facts := func(context.Context) wire.Facts { return wire.Facts{Protocol: wire.Protocol, Disk: 100, DiskFree: 40} }
 	dir, wishes := filepath.Join(t.TempDir(), "machine"), filepath.Join(t.TempDir(), "host")
-	joined, err := helper.Join(ctx, helper.Joining{Dir: dir, Wishes: wishes, Open: open, Facts: facts, HTTP: panel.Client()}, panel.URL, p.desk.NewCode(t).Open())
+	joined, err := helper.Join(ctx, helper.Joining{Dir: dir, Wishes: wishes, Open: open, Facts: facts, HTTP: panel.Client(), Phone: devices.Fill(phone)}, panel.URL, p.desk.NewCode(t).Open())
 	if err != nil {
 		t.Fatal(err)
 	}
