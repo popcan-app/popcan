@@ -60,6 +60,15 @@ test("every change has a sentence", () => {
   expect(said).not.toContain(String(256 * MB))
 })
 
+test("what grows is said as plainly as a wish", () => {
+  const change = { service: "web", subject: "photos", weight: "more" }
+  expect(changeText({ ...change, what: "shared-folder", old: "read", new: "write" })).toContain("delete")
+  expect(changeText({ ...change, what: "shared-folder", old: "", new: "read" })).toStartWith("See the files")
+  expect(changeText({ ...change, what: "sign-in", old: "popcan", new: "app" })).toContain("without Popcan's")
+  const protection = { ...change, what: "protection", subject: "no-new-privileges", old: "true", new: "false" }
+  expect(changeText(protection)).toContain("“web”")
+})
+
 test("wishes say who reads and who writes", () => {
   const wish = { code: "shared-folder", service: "web", subject: "photos" }
   expect(wishText({ ...wish, write: false })).toBe("See the files in the shared folder “photos”")

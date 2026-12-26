@@ -36,7 +36,13 @@ export function Lead({ title, children, end }: { title: ReactNode; children?: Re
   )
 }
 
-export function StateLine({ app, children }: { app: Pick<ServerApp, "state" | "asks" | "job">; children?: ReactNode }) {
+export function StateLine({
+  app,
+  children,
+}: {
+  app: Pick<ServerApp, "state" | "code" | "asks" | "job">
+  children?: ReactNode
+}) {
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2">
       <StatusDot status={stateDot(app)} label={null} />

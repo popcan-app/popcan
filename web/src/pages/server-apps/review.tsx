@@ -80,7 +80,7 @@ export function Review({
   /** The file came to mean something else since it was looked at */
   moved: boolean
   busy: boolean
-  onStart: (secrets: Record<string, string>) => void
+  onStart: (secrets: Record<string, string>, yes: boolean) => void
   onSettings?: () => void
   onFile?: () => void
   onDiscard?: () => void
@@ -99,13 +99,18 @@ export function Review({
   const made = check.secrets.some((s) => s.ask === "")
   const room = roomFor(plan.memory, check.room.memory)
   const tooBig = room === "full" || room === "none"
+  const waits = detail?.draft
+  const byAgent = !again && waits?.hash === plan.hash && waits.approved === 0 && waits.by.startsWith("token:")
+  const answers = Object.entries(files.answers ?? {})
+    .map(([name, value]) => `${name}=${value}`)
+    .join("\n")
   const start = () => {
     if (needsWord && !agreed) {
       setMissed(true)
       document.getElementById(tick)?.focus()
       return
     }
-    onStart(secrets)
+    onStart(secrets, needsWord && agreed)
   }
   return (
     <form
@@ -123,6 +128,7 @@ export function Review({
         ) : (
           <p>{t("serverapps.review.ready")}</p>
         )}
+        {byAgent && <p className="text-foreground">{t("serverapps.review.byAgent")}</p>}
         {moved && (
           <p role="alert" className="text-foreground">
             {t("serverapps.review.moved")}
@@ -217,7 +223,7 @@ export function Review({
           <summary className="min-h-8 cursor-pointer py-1 text-sm font-medium max-md:min-h-11">
             {t("serverapps.file.title")}
           </summary>
-          {[files.compose, files.override ?? ""]
+          {[files.compose, files.override ?? "", answers]
             .filter((text) => text.trim() !== "")
             .map((text) => (
               <pre

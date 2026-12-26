@@ -64,11 +64,23 @@ export function wishText(w: ServerAppWish): string {
 
 const size = (value: string) => (/^\d+$/.test(value) && value !== "0" ? bytes(Number(value)) : value)
 
+/** What an app may do from now on, in the words of a new app's wishes. */
+const GROWN: Readonly<Record<string, string>> = {
+  "shared-folder": "shared-folder",
+  "all-shared": "all-shared",
+  outside: "outside",
+  "sign-in": "app-sign-in",
+  "open-path": "open-path",
+}
+
 export function changeText(c: ServerAppChange): string {
+  const grown = GROWN[c.what]
+  if (grown && c.weight === "more")
+    return wishText({ code: grown, service: c.service, subject: c.subject, write: c.new === "write" })
   const what = `serverapps.change.${camel(c.what)}`
   const memory = c.what === "memory"
   return t(keyOr(what, "serverapps.change.behaviour"), {
-    name: c.subject || c.service,
+    name: c.what === "protection" ? c.service : c.subject || c.service,
     before: memory ? size(c.old) : c.old,
     after: memory ? size(c.new) : c.new,
   })
@@ -94,18 +106,18 @@ const DOTS: Readonly<Record<ServerApp["state"], Status>> = {
   removed: "off",
 }
 
-type Seen = Pick<ServerApp, "state" | "asks" | "job">
+type Seen = Pick<ServerApp, "state" | "code" | "asks" | "job">
 
 export const works = (job: ServerJob | undefined): job is ServerJob => job?.status === "running"
 
 export function stateText(a: Seen): string {
   if (works(a.job)) return t(`serverapps.working.${a.job.kind}`)
   if (a.asks && a.state === "draft") return t("serverapps.asks.row")
-  return t(`serverapps.state.${a.state}`)
+  return t(`serverapps.state.${a.code === "away" ? "failing" : a.state}`)
 }
 
 export const stateDot = (a: Seen): Status =>
-  works(a.job) ? "busy" : a.asks && a.state === "draft" ? "warn" : DOTS[a.state]
+  works(a.job) ? "busy" : a.code === "away" || (a.asks && a.state === "draft") ? "warn" : DOTS[a.state]
 
 export const canOpen = (a: Pick<ServerApp, "state" | "address">) => a.state === "running" && a.address !== ""
 

@@ -111,10 +111,14 @@ function Password({ app, name, given }: { app: string; name: string; given: bool
   )
 }
 
+const COMES_UP: ReadonlySet<string> = new Set(["install", "start", "restart"])
+
 function Trouble({ detail }: { detail: ServerAppDetail }) {
   const { job } = detail
-  const failed = job && (job.status === "failed" || job.status === "back") ? job : undefined
-  const code = failed?.code || (detail.state === "failing" || detail.state === "stopped" ? detail.code : "")
+  const away = detail.code === "away"
+  const recovered = detail.state === "running" && job?.status === "failed" && COMES_UP.has(job.kind)
+  const failed = !away && !recovered && (job?.status === "failed" || job?.status === "back") ? job : undefined
+  const code = failed?.code || (away || detail.state === "failing" || detail.state === "stopped" ? detail.code : "")
   if (works(job) || (!failed && !code)) return null
   const memory = code === "memory" || code === "memory-limit"
   const undone = failed?.status === "back"
@@ -130,7 +134,7 @@ function Trouble({ detail }: { detail: ServerAppDetail }) {
       title={title}
       end={
         <>
-          {memory && (
+          {memory && detail.state !== "removed" && (
             <Act onClick={() => navigate(serverAppPath(detail.id, "settings"))}>{t("serverapps.action.limits")}</Act>
           )}
           {detail.plan !== "" && (

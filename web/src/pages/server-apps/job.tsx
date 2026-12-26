@@ -5,7 +5,7 @@ import { t } from "../../i18n"
 import { bytes } from "../../lib/format"
 import { Act } from "../settings/quiet"
 import { tried } from "./bits"
-import { canCancel } from "./model"
+import { canCancel, whyText } from "./model"
 
 const known = (step: string): step is ServerJob["step"] =>
   ["check", "pull", "prepare", "stop", "start", "switch", "sweep", "remove"].includes(step)
@@ -46,6 +46,7 @@ export function JobSteps({ job, reload }: { job: ServerJob; reload: () => void }
           )
         })}
       </ol>
+      {job.code !== "" && <p className="max-w-[62ch] text-sm">{whyText(job.code)}</p>}
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
         <span role={job.stopping ? "status" : undefined}>
           {t(job.stopping ? "serverapps.job.stopping" : "serverapps.job.leave")}

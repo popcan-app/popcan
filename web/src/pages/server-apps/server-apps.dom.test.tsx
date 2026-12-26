@@ -163,7 +163,7 @@ test("a file without a name, values and a password are asked for one after the o
   const files = { compose: COMPOSE, override: '{\n  "name": "notes"\n}\n', answers: { ZONE: "north" } }
   expect(sent[1]?.body).toEqual({ compose: COMPOSE, override: files.override })
   expect(sent.at(-2)?.body).toEqual(files)
-  expect(sent.at(-1)?.body).toEqual({ plan: "h1", yes: true, secrets: { KEY: "hush" } })
+  expect(sent.at(-1)?.body).toEqual({ plan: "h1", secrets: { KEY: "hush" } })
 })
 
 test("a name that is in use is asked for again", async () => {
@@ -247,6 +247,15 @@ test("a job that failed for want of memory says how much and leads to the limits
   await says("Memory of “web”")
 })
 
+test("a machine that does not answer is said, and an old failure is not once the app runs", async () => {
+  await app({ code: "away" })
+  await says("does not answer")
+  page?.unmount()
+  await app({ job: job({ status: "failed", code: "unhealthy" }) })
+  await says("Look after it")
+  expect(document.body.textContent).not.toContain("could not be installed")
+})
+
 test("a full disk is said in plain words", async () => {
   await app({ state: "failing", plan: "", job: job({ status: "back", code: "disk" }) })
   await says("The app was not installed")
@@ -274,7 +283,7 @@ test("a removed app comes back with the plan it had", async () => {
   )
   await click(await button("Bring it back"))
   await until(() => sent.length === 1, "the start")
-  expect(sent[0]?.body).toEqual({ plan: "h9", yes: true, again: true })
+  expect(sent[0]?.body).toEqual({ plan: "h9", again: true })
 })
 
 test("a change an agent prepared is shown with what grows", async () => {
@@ -282,7 +291,7 @@ test("a change an agent prepared is shown with what grows", async () => {
     { what: "outside", service: "web", subject: "", old: "false", new: "true", weight: "more" },
     { what: "image-version", service: "web", subject: "", old: "a", new: "example.org/notes:3", weight: "same" },
   ]
-  const next = plan({ hash: "h2", changes, needsOwner: true })
+  const next = plan({ hash: "h2", changes, needsOwner: true, asked: 1, by: "token:t1" })
   const sent = await app(
     { asks: true, draft: next },
     {
@@ -292,6 +301,8 @@ test("a change an agent prepared is shown with what grows", async () => {
     "/apps/server/app/notes/change",
   )
   await says("Another version of “web”: example.org/notes:3")
+  await says("Skip Popcan's sign-in for visitors from outside your home too")
+  await says("An agent prepared this")
   await click(await box())
   await click(await button("Apply the change"))
   await until(() => sent.length === 2, "the change")

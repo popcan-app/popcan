@@ -192,14 +192,14 @@ export function Flow({
     heading.focus()
   }, [stage])
 
-  const start = (secrets: Record<string, string>) => {
+  const start = (secrets: Record<string, string>, yes: boolean) => {
     const plan = check?.plan
     if (!plan) return
     void run(async () => {
       if (!again) {
         const have = detail?.draft?.hash === plan.hash && sameFiles(detail.files, files)
         const put = have ? check : await serverAppsDraftPut({ app: check.app }, files)
-        if (put.plan?.hash !== plan.hash) {
+        if (put.plan?.hash !== plan.hash || put.plan.needsOwner !== plan.needsOwner) {
           setCheck(put)
           setStage(stageOf(put))
           setMoved(true)
@@ -208,7 +208,12 @@ export function Flow({
       }
       await serverAppsApply(
         { app: check.app },
-        { plan: plan.hash, yes: true, ...(again && { again }), ...(Object.keys(secrets).length > 0 && { secrets }) },
+        {
+          plan: plan.hash,
+          ...(yes && { yes }),
+          ...(again && { again }),
+          ...(Object.keys(secrets).length > 0 && { secrets }),
+        },
       )
       navigate(serverAppPath(check.app), Boolean(detail))
     })

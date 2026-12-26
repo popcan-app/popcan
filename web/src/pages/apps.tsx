@@ -1,6 +1,8 @@
+import { LoadError } from "@popcan/ui"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react"
 import { appsOverview } from "../api/api.gen"
 import { t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
 import { followLink, navigate, useLocation } from "../lib/router"
 import { useSettings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
@@ -167,6 +169,8 @@ export default function AppsPage() {
   useEffect(() => {
     if (nowhere) navigate(LIST_PATH, true)
   }, [nowhere])
+  if (server && !settings.ready && settings.error)
+    return <LoadError {...kitProps.loadError} onRetry={settings.reload} />
   if (server && !nowhere) return on ? <ServerApps view={server} settings={settings} /> : null
   return <PhoneApps location={nowhere ? LIST_PATH : location} places={on} />
 }
