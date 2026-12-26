@@ -1,0 +1,138 @@
+package backup
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/store"
+)
+
+// keptApps is there from a restore until KeepApps has settled its server apps and people.
+const keptApps = "restore.serverapps"
+
+const ownedSecrets = "SELECT secret FROM %server_app_secrets UNION SELECT secret FROM %people_logins"
+
+var appTables = []string{
+	"server_apps", "server_app_names", "server_app_plans", "server_app_secrets", "server_jobs",
+	"people", "people_passkeys", "people_invites", "people_apps", "people_logins", "people_sessions",
+}
+
+// KeepApps settles the server apps and people after a restore, before anything reads them. A backup holds neither the
+// containers nor the data of an app, so on the server it was made on both stay as they were: a job of that time does not go
+// on, and who was removed since stays away. On another server its apps are there but do not run, and nobody is signed in.
+func KeepApps(ctx context.Context, st *store.Store, dataDir string) error {
+	file := filepath.Join(dataDir, keptApps)
+	if _, err := os.Stat(file); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	conn, err := st.DB.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	prev := filepath.Join(dataDir, dirPrevious)
+	before, same := false, false
+	if _, err := os.Stat(filepath.Join(prev, nameDB)); err == nil {
+		if _, err := conn.ExecContext(ctx, "ATTACH ? AS before", "file:"+(&url.URL{Path: filepath.Join(prev, nameDB)}).EscapedPath()+"?mode=ro"); err == nil {
+			defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), "DETACH before") }()
+			before, same = known(ctx, conn)
+		}
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	run := []string{"PRAGMA defer_foreign_keys = ON", "DELETE FROM door_sessions"}
+	if same {
+		run = append(run, "DELETE FROM sessions WHERE token_hash NOT IN (SELECT token_hash FROM before.sessions)")
+	}
+	if before {
+		more, err := asBefore(ctx, tx, sameKey(dataDir, prev))
+		if err != nil {
+			return err
+		}
+		run = append(run, more...)
+	} else {
+		run = append(run,
+			"UPDATE server_jobs SET status = 'failed', code = 'restored', ended_at = unixepoch() WHERE status = 'running'",
+			"UPDATE server_apps SET wanted = 0, code = '', since = unixepoch(), state = CASE WHEN state = 'removed' THEN state WHEN plan = '' THEN 'draft' ELSE 'stopped' END",
+			"DELETE FROM people_sessions",
+			"DELETE FROM people_invites",
+		)
+	}
+	for _, s := range run {
+		if _, err := tx.ExecContext(ctx, s); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return os.Remove(file)
+}
+
+// known says whether the database before the restore tells what is on this machine, and whether the backup is its own.
+func known(ctx context.Context, conn *sql.Conn) (before, same bool) {
+	var apps bool
+	err := conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM main.owner a JOIN before.owner b ON a.webauthn_id = b.webauthn_id),
+		EXISTS (SELECT 1 FROM before.server_app_names)`).Scan(&same, &apps)
+	return err == nil && (same || apps), err == nil && same
+}
+
+func sameKey(dataDir, prev string) bool {
+	old, err := os.ReadFile(filepath.Join(prev, nameKey))
+	if errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	is, err2 := os.ReadFile(filepath.Join(dataDir, nameKey))
+	return err == nil && err2 == nil && bytes.Equal(old, is)
+}
+
+func asBefore(ctx context.Context, tx *sql.Tx, readable bool) ([]string, error) {
+	of := func(schema string) string { return strings.ReplaceAll(ownedSecrets, "%", schema+".") }
+	run := []string{"DELETE FROM stash_entries WHERE id IN (" + of("main") + ")"}
+	if readable {
+		run = append(run, "DELETE FROM stash_entries WHERE id IN ("+of("before")+")")
+	}
+	copied := func(table, where string) error {
+		cols, err := columns(ctx, tx, table)
+		if err == nil {
+			run = append(run, "INSERT INTO main."+table+" ("+cols+") SELECT "+cols+" FROM before."+table+where)
+		}
+		return err
+	}
+	for _, t := range appTables {
+		run = append(run, "DELETE FROM main."+t)
+	}
+	for _, t := range appTables {
+		if err := copied(t, ""); err != nil {
+			return nil, err
+		}
+	}
+	if readable {
+		if err := copied("stash_entries", " WHERE id IN ("+of("before")+") AND slug NOT IN (SELECT slug FROM main.stash_entries)"); err != nil {
+			return nil, err
+		}
+	}
+	return run, nil
+}
+
+// columns are those both databases have.
+func columns(ctx context.Context, tx *sql.Tx, table string) (string, error) {
+	var out sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT group_concat('"' || a.name || '"', ', ') FROM pragma_table_info(?, 'main') a JOIN pragma_table_info(?, 'before') b ON a.name = b.name`, table, table).Scan(&out)
+	if err == nil && out.String == "" {
+		err = errors.New("the database before the restore has no table " + table)
+	}
+	return out.String, err
+}

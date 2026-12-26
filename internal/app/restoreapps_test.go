@@ -1,0 +1,171 @@
+package app
+
+import (
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
+	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
+)
+
+func builtAt(t *testing.T, data string) *App {
+	t.Helper()
+	a, err := Build(t.Context(), config.Config{DataDir: data, Listen: ":0"}, filepath.Join(data, "popcan.db"), store.NopLogger(), WithBackupEngine(enginetest.NewFake()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Surfaces.Own.EnsureKey(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	a.Surfaces.Own.SetPhone(nil)
+	return a
+}
+
+func do(t *testing.T, a *App, all ...string) {
+	t.Helper()
+	for _, s := range all {
+		if _, err := a.Store.DB.ExecContext(t.Context(), s); err != nil {
+			t.Fatal(s, err)
+		}
+	}
+}
+
+func rows(t *testing.T, a *App, query string) string {
+	t.Helper()
+	r, err := a.Store.DB.QueryContext(t.Context(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	out := []string{}
+	for r.Next() {
+		var s string
+		if err := r.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(out)
+	return strings.Join(out, " ")
+}
+
+const (
+	addApp    = "INSERT INTO server_apps (id, title, plan, wanted, state, since, created_at) VALUES "
+	addPerson = "INSERT INTO people (id, name, webauthn_id, created_at) VALUES "
+	addJob    = "INSERT INTO server_jobs (id, thing, kind, step, status, actor, started_at) VALUES "
+	addSecret = "INSERT INTO stash_entries (id, kind, name, slug, sealed, by_kind, created_at, updated_at) VALUES "
+	addSess   = "INSERT INTO people_sessions (token_hash, person, created_at, expires_at, used_at) VALUES "
+)
+
+// atBackup is a server while an app is changed, with a member and sessions.
+func atBackup(t *testing.T, data string) *App {
+	t.Helper()
+	st, err := store.Open(t.Context(), storetest.In(t, data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.DB.ExecContext(t.Context(), "INSERT INTO owner (id, name, password_hash, webauthn_id, created_at) VALUES (1, 'O', 'x', X'0102', 1) ON CONFLICT (id) DO UPDATE SET webauthn_id = X'0102'")
+	if err := errors.Join(err, st.Close()); err != nil {
+		t.Fatal(err)
+	}
+	a := builtAt(t, data)
+	do(t, a,
+		addApp+"('notes', 'Notes', 'h', 1, 'running', 1, 1), ('gone', 'Gone', 'h', 1, 'running', 1, 1), ('new', 'New', '', 0, 'installing', 1, 1)",
+		"INSERT INTO server_app_names VALUES ('notes', 1), ('gone', 1), ('new', 1)",
+		addJob+"('j1', 'app:notes', 'change', 'stop', 'running', 'owner', 1)",
+		addSecret+"('s1', 'login', 'a', 'a', X'01', 'owner', 1, 1), ('s2', 'login', 'b', 'b', X'02', 'owner', 1, 1), ('mine', 'login', 'm', 'm', X'03', 'owner', 1, 1)",
+		"INSERT INTO server_app_secrets VALUES ('notes', 'KEY', 's1'), ('gone', 'KEY', 's2')",
+		addPerson+"('anna', 'Anna', X'01', 1), ('ben', 'Ben', X'02', 1)",
+		addSess+"('sa', 'anna', 1, 9999999999, 1), ('sb', 'ben', 1, 9999999999, 1)",
+		"INSERT INTO sessions VALUES ('o1', 1, 9999999999, ''), ('o2', 1, 9999999999, '')",
+		"INSERT INTO door_sessions VALUES ('d1', 'notes', 'o1', NULL, 1, 1), ('d2', 'notes', NULL, 'sa', 1, 1)",
+	)
+	return a
+}
+
+func applied(t *testing.T, data string, a *App) *App {
+	t.Helper()
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backup.ApplyPending(data); err != nil {
+		t.Fatal(err)
+	}
+	return builtAt(t, data)
+}
+
+func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	a := atBackup(t, data)
+	id := backedUp(t, a).ID
+	do(t, a,
+		"UPDATE server_jobs SET status = 'done', ended_at = 5",
+		"UPDATE server_apps SET plan = 'h2' WHERE id = 'notes'",
+		"DELETE FROM server_app_secrets WHERE app = 'gone'", "DELETE FROM server_apps WHERE id = 'gone'", "DELETE FROM stash_entries WHERE id = 's2'",
+		"UPDATE stash_entries SET sealed = X'11' WHERE id = 's1'",
+		addApp+"('later', 'Later', 'h', 1, 'running', 9, 9)", "INSERT INTO server_app_names VALUES ('later', 1)",
+		addSecret+"('s3', 'login', 'c', 'c', X'04', 'owner', 1, 1)", "INSERT INTO server_app_secrets VALUES ('later', 'KEY', 's3')",
+		"DELETE FROM people WHERE id = 'ben'", "DELETE FROM people_sessions WHERE token_hash = 'sa'",
+		addSess+"('sa2', 'anna', 1, 9999999999, 1)",
+		"DELETE FROM sessions WHERE token_hash = 'o1'",
+		"UPDATE stash_entries SET name = 'changed' WHERE id = 'mine'",
+	)
+	putBack(t, a, id)
+	a = applied(t, data, a)
+	defer a.Close()
+	for query, want := range map[string]string{
+		"SELECT id || ':' || plan || ':' || state FROM server_apps":                       "later:h:running new::installing notes:h2:running",
+		"SELECT app FROM server_app_names":                                                "gone later new notes",
+		"SELECT status FROM server_jobs":                                                  "done",
+		"SELECT id FROM people":                                                           "anna",
+		"SELECT token_hash FROM people_sessions":                                          "sa2",
+		"SELECT token_hash FROM sessions":                                                 "o2",
+		"SELECT hash FROM door_sessions":                                                  "",
+		"SELECT id || ':' || hex(sealed) FROM stash_entries WHERE id IN ('s1','s2','s3')": "s1:11 s3:04",
+		"SELECT name FROM stash_entries WHERE id = 'mine'":                                "m",
+	} {
+		if got := rows(t, a, query); got != want {
+			t.Errorf("%s: %q, want %q", query, got, want)
+		}
+	}
+	do(t, a, addPerson+"('cleo', 'Cleo', X'05', 1)")
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if a = builtAt(t, data); rows(t, a, "SELECT id FROM people") != "anna cleo" {
+		t.Error("the next start settled the restore again")
+	}
+}
+
+func TestARestoreOnAnotherServerStartsNoApps(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	a := atBackup(t, data)
+	id := backedUp(t, a).ID
+	do(t, a, "UPDATE owner SET webauthn_id = X'0909'", "DELETE FROM server_app_secrets", "DELETE FROM server_apps", "DELETE FROM server_app_names", "DELETE FROM people")
+	putBack(t, a, id)
+	a = applied(t, data, a)
+	defer a.Close()
+	for query, want := range map[string]string{
+		"SELECT id || ':' || state || ':' || wanted FROM server_apps": "gone:stopped:0 new:draft:0 notes:stopped:0",
+		"SELECT status || ':' || code FROM server_jobs":               "failed:restored",
+		"SELECT id FROM people":                                       "anna ben",
+		"SELECT token_hash FROM people_sessions":                      "",
+		"SELECT hash FROM door_sessions":                              "",
+		"SELECT id FROM stash_entries":                                "mine s1 s2",
+	} {
+		if got := rows(t, a, query); got != want {
+			t.Errorf("%s: %q, want %q", query, got, want)
+		}
+	}
+}

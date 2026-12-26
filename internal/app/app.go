@@ -176,7 +176,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	if err := backup.KeepPhone(ctx, st, cfg.DataDir); err != nil {
+	if err := errors.Join(backup.KeepPhone(ctx, st, cfg.DataDir), backup.KeepApps(ctx, st, cfg.DataDir)); err != nil {
 		_ = st.Close()
 		return nil, err
 	}

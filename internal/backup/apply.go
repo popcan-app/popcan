@@ -92,6 +92,9 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 	if err := saveRows(context.Background(), filepath.Join(dataDir, nameDB), filepath.Join(dataDir, keptRows)); err != nil {
 		return "", err
 	}
+	if err := os.WriteFile(filepath.Join(dataDir, keptApps), nil, 0o600); err != nil {
+		return "", err
+	}
 	if err := moveAudio(filepath.Join(staging, nameDB), filepath.Join(dataDir, dirCalls), filepath.Join(prev, dirCalls)); err != nil {
 		return "", err
 	}
