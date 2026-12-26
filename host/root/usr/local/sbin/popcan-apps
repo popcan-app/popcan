@@ -83,6 +83,7 @@ memory() {
 	most=$(($(awk '/^MemTotal:/ { print int($2 / 1024) }' "$root/proc/meminfo") - keep))
 	[ "$most" -gt 0 ] || most=0
 	echo "memory=$((most * 1048576))" >"$root/run/popcan-host/apps.new"
+	chmod 0644 "$root/run/popcan-host/apps.new"
 	mv "$root/run/popcan-host/apps.new" "$root/run/popcan-host/apps"
 	[ "$most" -ge "$least" ] || die "this machine is too small for server apps"
 	echo "${most}M" >"$cgroup/memory.max"

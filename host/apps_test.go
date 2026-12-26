@@ -28,7 +28,7 @@ func forApps(t *testing.T) appsMachine {
 func (m appsMachine) run(t *testing.T, script string, args []string, env ...string) (calls, out string, err error) {
 	t.Helper()
 	write(t, m.log, "", 0o644)
-	cmd := exec.Command("sh", append([]string{script}, args...)...)
+	cmd := exec.Command("sh", append([]string{"-c", `umask 077; exec sh "$@"`, "sh", script}, args...)...)
 	note := func(name string) string { return `echo "` + name + ` $*" >>"$CALLS"; ` }
 	cmd.Env = append(programs(t, map[string]string{
 		"id": "echo 0", "timeout": `shift; exec "$@"`, "sleep": "",
@@ -109,6 +109,9 @@ func TestTheAppsLeaveThePhoneItsMemory(t *testing.T) {
 	m := forApps(t)
 	if _, _, err := m.apps(t, "memory"); err != nil || read(t, filepath.Join(m.root, "run/popcan-host/apps")) != "memory=3489660928\n" {
 		t.Error(err, read(t, filepath.Join(m.root, "run/popcan-host/apps")))
+	}
+	if st, err := os.Stat(filepath.Join(m.root, "run/popcan-host/apps")); err != nil || st.Mode().Perm() != 0o644 {
+		t.Errorf("the server cannot read it: %v %v", st, err)
 	}
 	write(t, filepath.Join(m.root, "proc/meminfo"), "MemTotal: 3000000 kB\n", 0o644)
 	if _, out, err := m.apps(t, "memory", "PHONE=id"); err == nil || !strings.Contains(out, "too small") {
