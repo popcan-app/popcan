@@ -18,6 +18,9 @@ const keptApps = "restore.serverapps"
 
 const ownedSecrets = "SELECT secret FROM %server_app_secrets UNION SELECT secret FROM %people_logins"
 
+// freeSlug renames a password whose slug an entry of the backup has: the data of the app still needs it.
+const freeSlug = `CASE WHEN "slug" IN (SELECT slug FROM main.stash_entries) THEN "slug" || '-' || lower(hex(randomblob(4))) ELSE "slug" END`
+
 var appTables = []string{
 	"server_apps", "server_app_names", "server_app_plans", "server_app_secrets", "server_jobs",
 	"people", "people_passkeys", "people_invites", "people_apps", "people_logins", "people_sessions",
@@ -107,7 +110,7 @@ func asBefore(ctx context.Context, tx *sql.Tx, readable bool) ([]string, error) 
 	copied := func(table, where string) error {
 		cols, err := columns(ctx, tx, table)
 		if err == nil {
-			run = append(run, "INSERT INTO main."+table+" ("+cols+") SELECT "+cols+" FROM before."+table+where)
+			run = append(run, "INSERT INTO main."+table+" ("+cols+") SELECT "+strings.Replace(cols, `"slug"`, freeSlug, 1)+" FROM before."+table+where)
 		}
 		return err
 	}
@@ -120,7 +123,7 @@ func asBefore(ctx context.Context, tx *sql.Tx, readable bool) ([]string, error) 
 		}
 	}
 	if readable {
-		if err := copied("stash_entries", " WHERE id IN ("+of("before")+") AND slug NOT IN (SELECT slug FROM main.stash_entries)"); err != nil {
+		if err := copied("stash_entries", " WHERE id IN ("+of("before")+")"); err != nil {
 			return nil, err
 		}
 	}

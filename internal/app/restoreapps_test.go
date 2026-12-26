@@ -118,7 +118,7 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 		"DELETE FROM people WHERE id = 'ben'", "DELETE FROM people_sessions WHERE token_hash = 'sa'",
 		addSess+"('sa2', 'anna', 1, 9999999999, 1)",
 		"DELETE FROM sessions WHERE token_hash = 'o1'",
-		"UPDATE stash_entries SET name = 'changed' WHERE id = 'mine'",
+		"UPDATE stash_entries SET name = 'changed', slug = 'other' WHERE id = 'mine'", "UPDATE stash_entries SET slug = 'm' WHERE id = 's3'",
 	)
 	putBack(t, a, id)
 	a = applied(t, data, a)
@@ -132,6 +132,7 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 		"SELECT token_hash FROM sessions":                                                 "o2",
 		"SELECT hash FROM door_sessions":                                                  "",
 		"SELECT id || ':' || hex(sealed) FROM stash_entries WHERE id IN ('s1','s2','s3')": "s1:11 s3:04",
+		"SELECT id FROM stash_entries WHERE slug LIKE 'm-%'":                              "s3",
 		"SELECT name FROM stash_entries WHERE id = 'mine'":                                "m",
 	} {
 		if got := rows(t, a, query); got != want {
