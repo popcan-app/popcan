@@ -12,7 +12,11 @@ The backups of a phone on another machine. They lie where those of a phone here 
 - A file is at most 200 MiB (16 MiB a snapshot, 64 KiB a lock). 1 GiB of the disk always stays free, also when many files come at the same time, and a request that moves nothing for 2 minutes ends. 32 requests are answered at once.
 - A file is written beside the area's own ones and moved in when it is whole and synced. After `Close` nothing moves in or out any more, and locks and halves go.
 
+`Local` is a listener without a port for whoever is on this machine: the copies of server apps come through it, from the address `Here`, with the same rights as those from elsewhere.
+
 ## The engine
+
+`SaveBy` and `BringBy` (`engine.Visits`) are the runs below for any `engine.Visitor`: the machine of a phone, or the runtime of a server app here or there.
 
 `Engine` is another `engine.Engine` for everything but volumes named by `remote.Volume`.
 

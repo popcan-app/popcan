@@ -25,6 +25,16 @@
 - **A `Start` whose context ended** leaves the app as far as it came, so the server can stop at once. The app stays wanted, and the next `Start` or `Run` goes on.
 - **Sizes** of the apps' folders are in `AppState.Disk`, 0 until they were measured: soon after an app came and with the looks at the disk.
 
-Not here yet: `Dump`, which comes with the copies of apps, and `Health.StartInterval`.
+## Copies
+
+`copies.go`, `databases.go` and `restic.go`. restic runs beside the apps in a container of the Popcan image that has no network but the fence, whose only way out is the door of the backups (`internal/machines/copies`): on this machine through memory (`Config.Backups`), on another one through the tunnel.
+
+- **Dump** runs the database's own program inside its container with fixed arguments (`kinds`), with the login from the container's own variables or files. Nothing of the plan gets into the script. SQLite files are copied with the backup function of SQLite by a container of ours. The dumps lie in `data/<app>.copy` until the next `Save` is over.
+- **Save** reads the folders and the dumps. The folders the file leaves out, and the data of a database that has a dump, are hidden behind an empty mount. `popcan.json` in the copy says what is what.
+- **Bring** makes everything new in `data/<app>.<job>`: folders with their owners, SQLite files at their place, and each dump loaded into its database, which runs alone and without a network on the new folder. So settings somebody changed inside the data folder of a database do not come back.
+- **Swap** exchanges the folders one by one with `RENAME_EXCHANGE` and knows them by their inodes, so it can be repeated and turned back after a cut at any point. What the copy left out goes over to the new side.
+- Containers and secrets of copies carry the start of the server they belong to; `Run` removes those of an earlier one.
+
+`Health.StartInterval` is not here yet.
 
 `scripts/it-apps.sh` (`make it-apps`) runs the tests with the tag `it` in a container made like the machine: its Alpine, its packages and the scripts of `host/`. An older Podman, such as the 5.7 of Ubuntu 26.04, does not know the unreachable routes of the networks and refuses them.

@@ -256,7 +256,7 @@ func (a *App) bringAppsOnce(ctx context.Context, m *serverapps.Manager, tried ma
 		case waits && row.Code != serverapps.CodeGone && serverapps.State(row.State) != serverapps.Stopped:
 			continue
 		case waits:
-			if _, err := m.Restore(ctx, app, serverapps.ServerAppRestore{Copy: id}, serverapps.By{Key: "owner", Owner: true}); err != nil {
+			if _, err := m.BringBack(ctx, app, id); err != nil {
 				tried[app] = time.Now()
 				a.Log.Warn("a server app of the other server is not brought back yet", "app", app, "err", err)
 				continue

@@ -1,0 +1,63 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines/copies"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/runtest"
+)
+
+type illCopies struct {
+	*runtest.Fake
+	err   error
+	saved run.Saved
+	vault run.Vault
+}
+
+func (i *illCopies) Save(_ context.Context, _ string, _ int64, v run.Vault, _ func(devices.Fetched)) (run.Saved, error) {
+	i.vault = v
+	return i.saved, i.err
+}
+
+func TestWhatAMachineSaysAboutACopy(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct {
+		err, want error
+		trouble   backup.BackupTrouble
+	}{
+		"disk":      {run.ErrDisk, run.ErrDisk, backup.TroubleNoSpace},
+		"away":      {run.ErrUnavailable, run.ErrUnavailable, backup.TroubleInterrupted},
+		"placement": {run.ErrPlacement, run.ErrPlacement, backup.TroubleFailed},
+		"database":  {run.ErrDatabase, serverapps.ErrCopy, backup.TroubleFailed},
+		"damaged":   {engine.ErrDamaged, serverapps.ErrCopy, backup.TroubleDamaged},
+	} {
+		c := &illCopies{Fake: runtest.NewFake(time.Now), err: x.err}
+		by, err := visitor(c, "notes", 1, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = by.Save(t.Context(), engine.Visit{Run: "r", Password: engine.NewSecret("p")}, nil)
+		if got := backup.TroubleOf(err); got != x.trouble {
+			t.Errorf("%s: %s", name, got)
+		}
+		if got := copyFault(t.Context(), err); !errors.Is(got, x.want) {
+			t.Errorf("%s: %v", name, got)
+		}
+		if by.Address != copies.Here || c.vault.Run != "r" || c.vault.Password != "p" {
+			t.Errorf("%s: %+v", name, by)
+		}
+	}
+	c := &illCopies{Fake: runtest.NewFake(time.Now), saved: run.Saved{Snapshot: "s", Unread: 1}}
+	by, _ := visitor(c, "notes", 1, "")
+	if s, err := by.Save(t.Context(), engine.Visit{}, nil); !errors.Is(err, engine.ErrPartly) || s.ID != "s" || s.Unread != 1 {
+		t.Error(s, err)
+	}
+}

@@ -61,6 +61,15 @@ A restore that was cut before `PENDING` did not happen and says `interrupted`. T
 
 A restore replaces these files one by one (`applyDeclared`); the old ones go to `restore.previous`, and files the backup does not have stay. A file that stands where a folder is needed, or the other way round, moves there too. App files wait in the data directory until `RestoreApps` can write them into an installed app with the same signer. `appFiles` of the status counts the apps that wait. `CancelRestore` drops them. Names are checked by `declaredName` (`FuzzDeclaredName`), the manifest by `readManifest` and `clean` (`FuzzReadManifest`).
 
+## Copies of server apps
+
+Each app has an area of its own, `app-<id>`, under the same key (`apps.go`). The runtime of the app reads and writes the data itself as an `engine.Visitor`; `internal/app/appcopies.go` joins the two.
+
+- `SaveApp` waits for its turn, since an app may stand still for it, and is over when the copy lies on this server. The same id goes on with a copy that was cut. `WarmApp` is a read before that which nobody sees and the next copy removes.
+- The plan of the owner comes first, then what the file of the app says (`AppWish`), then the light rules at the hour and in the places of Popcan's own backups. Copies before an update or a restore go by their day alone and count for no rule.
+- `AppDue` and `AppTrial` say what the plan wants now; the jobs of the app do it.
+- **To another server** (`arriving_apps.go`): the file has the newest copy of each app that has one, none is made for it. The first start after the restore adopts these areas and notes the apps in `backups/apps-arriving.json`. From a place they come when the owner accepts it. `ArrivingApps` names them until `AppArrived`.
+
 ## Backups of the phone
 
 They lie in an area of their own, `phone`, in the same places and under the same key (`phone.go`), and have a plan of their own without a time: service time makes the weekly one. `Phone` is what this package asks of the phone; `internal/app/bridge.go` is it.

@@ -4757,3 +4757,18 @@ These details were decided by the agent and may be revisited. The frame is there
 - **The owner alone moves an app or the phone, restores and goes back.** An agent may copy an app and update it, as the owner's answers for agents say.
 - **A machine says what it holds** in its facts, with the numbers. It is compared, never written down.
 - `wire.Protocol` is 6.
+
+## NN. Copies of server apps (2026-12-26, amends 369, 387, 404)
+
+These details were decided by the agent and may be revisited.
+
+- **One area per app, behind the append-only door, also on this server.** The runtime of the apps never holds a key of the backups, only one that is made for the run. Rejected: a mounted folder on this server and the door elsewhere, because two ways have to be right instead of one.
+- **What is not known stands still.** An app is copied while it runs only when at least one database in it was written out and none failed. Rejected: believing that an unknown app has no database.
+- **Databases go as their own dumps with fixed arguments, and come back loaded into an empty one** of the same image, so a copy also fits a newer patch version. A folder with a dump is not copied beside it.
+- **A restore exchanges folders by renaming.** Until the switch it goes back in seconds, however large the app is. The disk has to hold the app twice for that time.
+- **The copy goes back with the plan it was made with.** Plans named by a copy are kept as long as the copy.
+- **An app that is nowhere comes back by a restore**: after its removal without the data, after its machine was lost, and after a move of Popcan. An app that is on a machine is moved, not restored elsewhere.
+- **The file for moving Popcan has the newest copy of every app** without a question. It makes no new ones, since an app may have to stand still for that.
+- **The trial brings a copy back and loads its databases without a network, but does not start the app**, which could mail or call somebody.
+- **All apps wait for the one turn of the backups.** A long copy holds up the others, and the other way round.
+- **Not verified**: MySQL and MongoDB, copies over a real line, an app of more than a few megabytes.

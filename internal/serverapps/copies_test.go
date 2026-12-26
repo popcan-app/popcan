@@ -280,3 +280,19 @@ func TestAnAppItsMachineNoLongerHasComesBack(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAppFromAnotherServerStartsWithItsData(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	restores(r)
+	copies := r.copies()
+	r.ended(did[serverapps.ServerJob](t)(r.m.Stop(t.Context(), app, owner)).ID)
+	if err := r.box.Erase(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	j := r.ended(did[serverapps.ServerJob](t)(r.m.BringBack(t.Context(), app, copies[0].ID)).ID)
+	r.sound()
+	if j.Status != serverapps.JobDone || r.row().State != string(serverapps.Running) || r.box.Text(app) != "then" {
+		t.Errorf("%+v %+v %q", j, r.row(), r.box.Text(app))
+	}
+}

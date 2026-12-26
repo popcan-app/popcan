@@ -184,6 +184,15 @@ func (m *Manager) copyFor(ctx context.Context, app string, why CopyTrigger, by B
 // Restore puts the data back with the plan it was made with, or with the present one when that plan is gone. An app that
 // is nowhere, removed or lost with its machine, comes to the machine the owner names.
 func (m *Manager) Restore(ctx context.Context, app string, in ServerAppRestore, by By) (ServerJob, error) {
+	return m.restore(ctx, app, in, by, false)
+}
+
+// BringBack restores an app that came from another server without its data, and starts it.
+func (m *Manager) BringBack(ctx context.Context, app, copyID string) (ServerJob, error) {
+	return m.restore(ctx, app, ServerAppRestore{Copy: copyID}, By{Key: "owner", Owner: true}, true)
+}
+
+func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, by By, came bool) (ServerJob, error) {
 	if !by.Owner {
 		return ServerJob{}, ErrYes
 	}
@@ -208,12 +217,12 @@ func (m *Manager) Restore(ctx context.Context, app string, in ServerAppRestore, 
 			d.Plan = c.Plan
 		}
 		d.Copy = &copyData{ID: in.Copy, Keep: in.Keep}
-		return again(ctx, q, now, to, d)
+		return again(ctx, q, now, to, came, d)
 	}, Running, Starting, Failing, Stopped, Removed)
 }
 
 // again finds out whether the app is nowhere now, and takes its next placement then. The row changes with the switch.
-func again(ctx context.Context, q *db.Queries, now db.ServerApp, to *machines.AppMachine, d *jobData) error {
+func again(ctx context.Context, q *db.Queries, now db.ServerApp, to *machines.AppMachine, came bool, d *jobData) error {
 	gone, err := lost(ctx, q, now.Machine)
 	if err != nil {
 		return err
@@ -228,7 +237,7 @@ func again(ctx context.Context, q *db.Queries, now db.ServerApp, to *machines.Ap
 	switch {
 	case !gone && at != now.Machine:
 		return ErrState
-	case !gone && State(now.State) != Removed && now.Code != CodeGone:
+	case !gone && State(now.State) != Removed && now.Code != CodeGone && !came:
 		return nil
 	}
 	if at != "" {
