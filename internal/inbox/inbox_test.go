@@ -1011,3 +1011,34 @@ func TestVoiceCodesAreTwoDigitsFromOneToNine(t *testing.T) {
 		t.Fatalf("spread %d", len(seen))
 	}
 }
+
+func TestAMessageTakesThePlaceOfTheOpenOne(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	post := func(key, title string) string {
+		t.Helper()
+		id, err := s.Post(ctx, Message{Kind: KindInfo, Source: "system", Sender: "Server apps", SenderKey: key, Title: title, Replaces: true})
+		if err != nil || id == "" {
+			t.Fatal(id, err)
+		}
+		return id
+	}
+	first := post("a", "one")
+	for range 50 {
+		if id := post("a", "two"); id != first {
+			t.Fatal("a second message", id)
+		}
+	}
+	if post("b", "other") == first {
+		t.Fatal("another key took its place")
+	}
+	l, _, err := s.List(ctx, FilterAll, "", 50)
+	if err != nil || len(l) != 2 {
+		t.Fatal(len(l), err)
+	}
+	for _, it := range l {
+		if it.ID == first && it.Title != "two" {
+			t.Fatal(it.Title)
+		}
+	}
+}
