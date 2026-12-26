@@ -353,7 +353,8 @@ func (m *Manager) finishLater(ctx context.Context, r db.Device) {
 		m.mu.Lock()
 		m.finished = revival{}
 		m.mu.Unlock()
-		m.resume(ctx)
+		defer m.lock(PhoneID)()
+		m.resumeLocked(ctx)
 	})
 }
 

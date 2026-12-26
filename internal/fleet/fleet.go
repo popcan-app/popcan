@@ -1019,6 +1019,10 @@ func (m *Manager) resume(ctx context.Context) bool {
 		return false
 	}
 	defer mu.Unlock()
+	return m.resumeLocked(ctx)
+}
+
+func (m *Manager) resumeLocked(ctx context.Context) bool {
 	ok := m.takenUp(ctx)
 	m.resumed.Store(ok)
 	return ok

@@ -587,6 +587,33 @@ func TestWorkWhoseEndWasNotStoredDoesNotKeepThePhoneOff(t *testing.T) {
 	k.want(t, devices.Running, desiredRunning, fake.DefaultImageID)
 }
 
+func TestWorkThatEndsWhileThePhoneIsLockedStillTurnsItOn(t *testing.T) {
+	t.Parallel()
+	k := dying(t)
+	ctx := t.Context()
+	if err := errors.Join(k.m.Start(ctx), k.p.Provider.Stop(ctx, PhoneID), k.m.write(ctx, chore{Kind: choreCopy})); err != nil {
+		t.Fatal(err)
+	}
+	r, err := k.m.row(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock := k.m.lock(PhoneID)
+	k.m.finishLater(ctx, r)
+	done := make(chan struct{})
+	go func() {
+		k.m.reviving.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(200 * time.Millisecond):
+	}
+	unlock()
+	<-done
+	k.want(t, devices.Running, desiredRunning, fake.DefaultImageID)
+}
+
 func TestAPhoneTheOwnerStoppedIsNotStartedAgain(t *testing.T) {
 	m, p, c, _ := halfEnv(t)
 	ctx := t.Context()
