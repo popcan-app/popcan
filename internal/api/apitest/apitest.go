@@ -108,7 +108,8 @@ func SetUp(t *testing.T, st *store.Store) string {
 	if err := st.Q.CreateOwner(ctx, db.CreateOwnerParams{Name: o.row.Name, PasswordHash: o.row.PasswordHash, WebauthnID: o.row.WebauthnID, CreatedAt: o.row.CreatedAt}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Q.CreateSession(ctx, db.CreateSessionParams{TokenHash: o.session.TokenHash, CreatedAt: o.session.CreatedAt, ExpiresAt: o.session.ExpiresAt, UserAgent: o.session.UserAgent}); err != nil {
+	now := time.Now().Unix()
+	if err := st.Q.CreateSession(ctx, db.CreateSessionParams{TokenHash: o.session.TokenHash, CreatedAt: now, ExpiresAt: now + o.session.ExpiresAt - o.session.CreatedAt, UserAgent: o.session.UserAgent}); err != nil {
 		t.Fatal(err)
 	}
 	return o.token
