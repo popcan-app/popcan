@@ -102,6 +102,17 @@ func (h *Helper) phone(ctx context.Context, e *entry, a wire.Phone) (any, error)
 		return nil, p.DeleteSnapshot(ctx, a.ID, a.Snapshot)
 	case wire.PhoneRestore:
 		return nil, p.RestoreSnapshot(ctx, a.ID, a.Snapshot)
+	case wire.PhoneFit:
+		f, ok := devices.As[devices.DataFitter](p)
+		if !ok {
+			return nil, errors.ErrUnsupported
+		}
+		r, err := f.FitData(ctx, a.ID, *a.Fit)
+		if err != nil && r.Error != "" {
+			// The report has the word for it, which no refusal has.
+			err = nil
+		}
+		return r, err
 	case wire.PhoneFetch:
 		f, err := optional[devices.ImageFetcher](p)
 		if err != nil {

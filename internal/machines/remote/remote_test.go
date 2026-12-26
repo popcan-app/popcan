@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/phonefit"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -412,4 +414,30 @@ func TestAMachineThatIsAtWorkForEverIsNotWaitedForNorAskedWithoutAPause(t *testi
 			t.Fatalf("asked %d times in %s", asked, took)
 		}
 	})
+}
+
+func TestTheDataOfAPhoneElsewhereIsFittedThere(t *testing.T) {
+	t.Parallel()
+	h, p := newHelper(t)
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "phone", Name: "Phone", Kind: devices.Phone, SidecarToken: strings.Repeat("k", 43)}); err != nil {
+		t.Fatal(err)
+	}
+	want := phonefit.Report{Was: "amd64", Changed: true, Apps: []phonefit.App{{Package: "org.example.game", Signers: []string{}, ABIs: []string{"x86_64"}, Fate: phonefit.Off}}}
+	h.fake.OnFit(func(phonefit.Job) (phonefit.Report, error) { return want, nil })
+	if got, err := p.FitData(ctx, "phone", phonefit.Job{Arch: "arm64"}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	h.fake.OnFit(func(phonefit.Job) (phonefit.Report, error) {
+		return phonefit.Report{Apps: []phonefit.App{}, Error: "swap"}, phonefit.ErrSwap
+	})
+	if _, err := p.FitData(ctx, "phone", phonefit.Job{Arch: "arm64"}); !errors.Is(err, phonefit.ErrSwap) {
+		t.Fatal(err)
+	}
+	h.fake.OnFit(func(phonefit.Job) (phonefit.Report, error) {
+		return phonefit.Report{Apps: []phonefit.App{{Package: "../x", Fate: phonefit.Off}}}, nil
+	})
+	if _, err := p.FitData(ctx, "phone", phonefit.Job{Arch: "arm64"}); err == nil {
+		t.Fatal("a report nobody makes was taken")
+	}
 }

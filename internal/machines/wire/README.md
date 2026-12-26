@@ -73,6 +73,7 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 | `phone.bring`                                      | `Bring`                             | `id`, `snapshot`, `backup` | none, with progress                  |
 | `phone.confirm`                                    | `ConfirmTrial`                      | `id`                       | none                                 |
 | `phone.carry`, `phone.carry-end`                   | one side of a copy between machines | `id`, `carry`              | none                                 |
+| `phone.fit`                                        | the data fits another processor     | `id`, `fit`                | `phonefit.Report`                    |
 | `machine.addresses`, `.wants`, `.update`, `.leave` |                                     | their own message          | none                                 |
 
 | Question          | Method of the provider | Needs  | Result               |

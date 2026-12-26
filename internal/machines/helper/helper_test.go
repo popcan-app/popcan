@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/phonefit"
 )
 
 func TestMain(m *testing.M) {
@@ -219,6 +220,7 @@ func acts() []act {
 				t.Fatal(err)
 			}
 		}, func(_ *testing.T, p place) bool { return !p.phone.OnTrial("phone") }},
+		{wire.PhoneFit, with(phone(wire.Phone{Fit: &phonefit.Job{Arch: "arm64"}})), create, func(_ *testing.T, p place) bool { return len(p.phone.Fits()) > 0 }},
 		{wire.PhoneSave, withRun, copied, always},
 		{wire.PhoneBring, withRun, copied, always},
 		{wire.MachineAddresses, func(*testing.T, place) any {

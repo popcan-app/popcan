@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/phonefit"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
 
@@ -46,6 +47,8 @@ const (
 	PhoneConfirm  Kind = "phone.confirm"
 	PhoneCarry    Kind = "phone.carry"
 	PhoneCarryEnd Kind = "phone.carry-end"
+	// PhoneFit makes the data of a phone that is off fit another type of processor. A look changes nothing.
+	PhoneFit Kind = "phone.fit"
 
 	MachineAddresses Kind = "machine.addresses"
 	MachineWants     Kind = "machine.wants"
@@ -77,6 +80,7 @@ const (
 	needSave
 	needBring
 	needCarry
+	needFit
 	mayTrial
 )
 
@@ -86,6 +90,7 @@ var phoneOrders = map[Kind]need{
 	PhoneToken: needID | needToken, PhoneCopy: needID | needName, PhoneCopyRemove: needID | needSnapshot, PhoneRestore: needID | needSnapshot,
 	PhoneCopyEmpty: needID | needName, PhoneSave: needID | needSnapshot | needSave, PhoneBring: needID | needSnapshot | needBring,
 	PhoneConfirm: needID, PhoneCarry: needID | needCarry, PhoneCarryEnd: needID | needCarry,
+	PhoneFit: needID | needFit,
 }
 
 var phoneQuestions = map[Kind]need{
@@ -112,6 +117,8 @@ type Phone struct {
 	Trial time.Duration `json:"trial"`
 	// Carry is one side of a copy between machines, for PhoneCarry and PhoneCarryEnd.
 	Carry *Carry `json:"carry"`
+	// Fit is there for PhoneFit alone.
+	Fit *phonefit.Job `json:"fit"`
 }
 
 // Backup is one run on the backups of the phone at the main machine: where they are open for it, for how long, and with what.
@@ -165,7 +172,7 @@ func (p Phone) check(n need) error {
 		p.ID != "" && !devices.ValidID(p.ID) ||
 		!has(needID, p.ID != "") || !has(needSpec, p.Spec != nil && p.Spec.Validate() == nil) || !has(needResources, p.Resources != nil && p.Resources.Valid()) ||
 		!has(needImage, p.Image != "") || !has(needToken, len(p.Token) >= devices.MinTokenLen) || !has(needName, p.Name != "") || !has(needSnapshot, p.Snapshot != "") || !p.Backup.check(n) ||
-		(p.Carry != nil) != (n&needCarry != 0) || !p.Carry.ok() || p.Trial < 0 || p.Trial > run.MaxTrial || p.Trial > 0 && n&mayTrial == 0 {
+		(p.Fit != nil) != (n&needFit != 0) || p.Fit != nil && p.Fit.Check() != nil || (p.Carry != nil) != (n&needCarry != 0) || !p.Carry.ok() || p.Trial < 0 || p.Trial > run.MaxTrial || p.Trial > 0 && n&mayTrial == 0 {
 		return ErrMessage
 	}
 	return nil

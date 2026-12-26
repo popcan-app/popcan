@@ -17,6 +17,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/phonefit"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -173,6 +174,7 @@ func TestOrdersCarryWhatTheirKindNeeds(t *testing.T) {
 		PhoneRestore: Phone{ID: id, Snapshot: "s1"}, PhoneCopyEmpty: Phone{ID: id, Name: "From elsewhere"},
 		PhoneSave: Phone{ID: id, Snapshot: "s1", Backup: &save}, PhoneBring: Phone{ID: id, Snapshot: "s1", Backup: &bring},
 		PhoneConfirm: Phone{ID: id}, PhoneCarry: Phone{ID: id, Carry: &side}, PhoneCarryEnd: Phone{ID: id, Carry: &side},
+		PhoneFit: Phone{ID: id, Fit: &phonefit.Job{Arch: "arm64"}},
 	}
 	if len(good) != len(phoneOrders) {
 		t.Fatalf("%d kinds are tried, there are %d", len(good), len(phoneOrders))

@@ -175,7 +175,8 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 		ended <- helper.Run(runs, helper.Options{Dir: dir, Wishes: wishes, Phone: struct {
 			devices.Full
 			devices.VolumeKeeper
-		}{devices.Fill(there), there}, Open: open, Facts: facts, Backups: func(dial helper.Dial) engine.Engine { return there.Backups(dial) }})
+			devices.DataFitter
+		}{devices.Fill(there), there, there}, Open: open, Facts: facts, Backups: func(dial helper.Dial) engine.Engine { return there.Backups(dial) }})
 	}()
 	defer func() { stop(); <-ended }()
 

@@ -285,6 +285,12 @@ func (h *helper) work(o wire.Order) wire.Answer {
 		return wire.Say(d.CreateSnapshot(ctx, a.ID, a.Name, a.Peer))
 	case wire.PhoneCopyRemove:
 		return wire.Say(nil, d.DeleteSnapshot(ctx, a.ID, a.Snapshot))
+	case wire.PhoneFit:
+		r, err := h.fake.FitData(ctx, a.ID, *a.Fit)
+		if r.Error != "" {
+			err = nil
+		}
+		return wire.Say(r, err)
 	case wire.PhoneRestore:
 		return wire.Say(nil, d.RestoreSnapshot(ctx, a.ID, a.Snapshot))
 	}

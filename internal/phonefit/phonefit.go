@@ -171,16 +171,24 @@ func Decode(s string) (Job, error) {
 // Read takes what a container or another machine answered.
 func Read(b []byte) (Report, error) {
 	var r Report
-	if len(b) > MaxAnswer || json.Unmarshal(b, &r) != nil || len(r.Apps) > maxApps {
+	if len(b) > MaxAnswer || json.Unmarshal(b, &r) != nil {
 		return Report{}, ErrFormat
+	}
+	return r, r.Check()
+}
+
+// Check is ErrFormat for a report no container makes, else its Fault.
+func (r Report) Check() error {
+	if len(r.Apps) > maxApps {
+		return ErrFormat
 	}
 	for _, a := range r.Apps {
 		if !name(a.Package) || !slices.Contains([]Fate{Runs, Swapped, Off}, a.Fate) || len(a.Signers) > 32 || len(a.ABIs) > 16 ||
 			slices.ContainsFunc(a.Signers, func(s string) bool { return !digest(s) }) || slices.ContainsFunc(a.ABIs, func(s string) bool { return !abi(s) }) {
-			return Report{}, ErrFormat
+			return ErrFormat
 		}
 	}
-	return r, r.Fault()
+	return r.Fault()
 }
 
 func abi(s string) bool {
