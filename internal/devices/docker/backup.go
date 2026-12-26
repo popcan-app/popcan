@@ -29,7 +29,7 @@ const (
 	labelBackupArea = labelBackup + ".area"
 
 	backupUser   = 65532
-	backupMemory = 512 << 20
+	backupMemory = 768 << 20
 	backupPids   = 64
 	backupCPUs   = 2_000_000_000
 	backupDir    = "/run/popcan"
@@ -40,7 +40,7 @@ const (
 	fenceWait    = 30 * time.Second
 )
 
-var backupEnv = []string{"GOGC=20", "GOMEMLIMIT=384MiB", "GOMAXPROCS=2", "TMPDIR=" + backupDir + "/tmp", "RESTIC_CACHE_DIR=" + backupCache + "/restic"}
+var backupEnv = []string{"GOGC=20", "GOMEMLIMIT=256MiB", "GOMAXPROCS=2", "TMPDIR=" + backupDir + "/tmp", "RESTIC_CACHE_DIR=" + backupCache + "/restic"}
 
 // readCaps let the user of a run read every file of a volume. Podman makes capabilities ambient for a user that is not
 // root, so what a run writes into an area belongs to the server from the start.
@@ -135,11 +135,11 @@ func (b *Backups) run(ctx context.Context, cancel context.CancelCauseFunc, cfg C
 			return cannot("files", mapErr(err))
 		}
 	}
-	return b.follow(ctx, cancel, e, name, c, cannot)
+	return b.follow(ctx, cancel, cfg, e, name, c, cannot)
 }
 
 // follow starts the container and hands on what it says until it ends. ctx ends it with TERM first.
-func (b *Backups) follow(ctx context.Context, cancel context.CancelCauseFunc, e *engine, name string, c backup.Command, cannot func(string, error) (int, error)) (int, error) {
+func (b *Backups) follow(ctx context.Context, cancel context.CancelCauseFunc, cfg Config, e *engine, name string, c backup.Command, cannot func(string, error) (int, error)) (int, error) {
 	path := "/containers/" + url.PathEscape(name)
 	alive, end := context.WithCancel(context.WithoutCancel(ctx))
 	defer end()
@@ -164,14 +164,23 @@ func (b *Backups) follow(ctx context.Context, cancel context.CancelCauseFunc, e 
 			<-stopped
 		}
 	}()
-	if err := demuxBoth(taker{c.Out, cancel}, taker{c.Err, cancel}, res.Body); err != nil {
+	cut := func(step string, code int, err error) (int, error) {
+		if ctx.Err() == nil {
+			cfg.Log.Warn("a backup container was cut", "area", c.Area, "step", step, "code", code, "err", err)
+		}
 		return 0, backup.ErrInterrupted
+	}
+	if err := demuxBoth(taker{c.Out, cancel}, taker{c.Err, cancel}, res.Body); err != nil {
+		return cut("read", 0, err)
 	}
 	var w struct {
 		StatusCode *int `json:"StatusCode"`
 	}
 	if err := e.do(alive, http.MethodPost, path+"/wait", nil, nil, &w); err != nil || w.StatusCode == nil || *w.StatusCode < 0 {
-		return 0, backup.ErrInterrupted
+		return cut("wait", 0, err)
+	}
+	if *w.StatusCode > 128 {
+		return cut("ended", *w.StatusCode, nil)
 	}
 	return *w.StatusCode, nil
 }

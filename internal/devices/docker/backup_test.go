@@ -145,7 +145,7 @@ func TestABackupContainerSeesOnlyItsFolders(t *testing.T) {
 	cc := f.made(t)
 	hc := cc.HostConfig
 	if cc.User != "65532:65532" || cc.WorkingDir != "/mnt/data" || hc.NetworkMode != "none" || !hc.ReadonlyRootfs || !slices.Equal(hc.CapDrop, []string{"ALL"}) || len(hc.CapAdd) != 0 ||
-		!slices.Equal(hc.SecurityOpt, []string{"no-new-privileges"}) || hc.Memory != 512<<20 || hc.MemorySwap != hc.Memory || hc.PidsLimit != 64 || hc.NanoCpus != 2e9 || hc.LogConfig.Type != "none" {
+		!slices.Equal(hc.SecurityOpt, []string{"no-new-privileges"}) || hc.Memory != 768<<20 || hc.MemorySwap != hc.Memory || hc.PidsLimit != 64 || hc.NanoCpus != 2e9 || hc.LogConfig.Type != "none" {
 		t.Errorf("%+v", cc)
 	}
 	if !slices.Equal(cc.Cmd, []string{"sidecar", "restic", "backup", ".", "-r", "/mnt/area"}) || !slices.Contains(cc.Env, "RESTIC_PASSWORD_FILE=/run/popcan/files/key") {

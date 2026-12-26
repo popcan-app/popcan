@@ -252,6 +252,35 @@ func TestITBackupOfThePhone(t *testing.T) {
 	}
 }
 
+func manyFiles(n int) []byte {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	_ = tw.WriteHeader(&tar.Header{Name: "data/", Typeflag: tar.TypeDir, Mode: 0o771, Uid: 1000, Gid: 1000})
+	for i := range n {
+		dir := "data/" + strconv.Itoa(i/1000) + "/"
+		if i%1000 == 0 {
+			_ = tw.WriteHeader(&tar.Header{Name: dir, Typeflag: tar.TypeDir, Mode: 0o700, Uid: 10123, Gid: 10123})
+		}
+		text := strings.Repeat(strconv.Itoa(i)+" ", 600)
+		_ = tw.WriteHeader(&tar.Header{Name: dir + strconv.Itoa(i), Mode: 0o600, Uid: 10123, Gid: 10123, Size: int64(len(text))})
+		_, _ = io.WriteString(tw, text)
+	}
+	_ = tw.Close()
+	return buf.Bytes()
+}
+
+func TestITNightVeryManyFilesOfThePhoneComeBack(t *testing.T) {
+	b := itBackups(t, "it-many")
+	itVolume(t, b, "popcan-it-many-from", manyFiles(300_000))
+	itVolume(t, b, "popcan-it-many-to", nil)
+	a := itArea{name: "phone", folder: filepath.Join(itFolder(t, "areas"), "phone")}
+	itRun(t, b, a.command(nil, "init"))
+	itRun(t, b, a.command([]backup.Mount{{Name: "data", Volume: "popcan-it-many-from"}}, "backup", "."))
+	begin := time.Now()
+	itRun(t, b, a.command([]backup.Mount{{Name: "data", Volume: "popcan-it-many-to", Write: true}}, "restore", "latest", "--target", "@data", "--sparse"))
+	t.Logf("restored in %s", time.Since(begin).Round(time.Second))
+}
+
 // restServer is as much of restic's own server as a backup needs.
 type restServer struct {
 	mu    sync.Mutex
