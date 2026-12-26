@@ -107,6 +107,9 @@ func Read(files Files, vars Vars) (spec.Plan, []spec.Line) {
 }
 
 func (r *reader) read(files Files) {
+	files = Files{Compose: Visible(files.Compose), Override: Visible(files.Override)}
+	r.unseen(File, files.Compose)
+	r.unseen(OverrideFile, files.Override)
 	base := r.parse(File, files.Compose)
 	over := &node{file: OverrideFile, line: 1, column: 1}
 	if len(files.Override) > 0 {
@@ -205,6 +208,7 @@ func (r *reader) top(root *node) {
 	r.order(services)
 	r.readCasa(page)
 	r.popcan(popcan)
+	r.values(services)
 	r.declared(services)
 	r.closed()
 	r.staysOff(services)

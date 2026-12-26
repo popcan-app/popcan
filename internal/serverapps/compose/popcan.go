@@ -18,7 +18,7 @@ var (
 	placeName  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	cronForm   = regexp.MustCompile(`^[0-9*,/-]{1,60}( [0-9*,/-]{1,60}){4}$`)
 	databases  = []string{"postgres", "mysql", "mariadb", "mongo", "sqlite"}
-	reserved   = []string{"AppID", "TZ", "PUID", "PGID"}
+	reserved   = []string{"AppID", "TZ", "PUID", "PGID", "PopcanAddress", "PopcanHost"}
 )
 
 func stash(app, name string) string { return "stash:" + app + "/" + name }
@@ -41,6 +41,7 @@ func (r *reader) know(base, over *node) {
 	r.known["AppID"] = spec.Plain(r.plan.App)
 	r.known["TZ"] = or(r.vars.TZ, "UTC")
 	r.known["PUID"], r.known["PGID"] = or(r.vars.PUID, "1000"), or(r.vars.PGID, "1000")
+	r.known["PopcanAddress"], r.known["PopcanHost"] = spec.Text{{Address: spec.AddressWhole}}, spec.Text{{Address: spec.AddressHost}}
 	for _, root := range []*node{base, over} {
 		if n := root.get("x-popcan").get("secrets"); n != nil {
 			for _, f := range n.keys {
@@ -78,7 +79,14 @@ func (r *reader) popcan(n *node) {
 		"web":     r.web,
 		"secrets": r.secrets,
 		"admin":   r.admin,
-		"copies":  r.copies,
+		"first": func(n *node) {
+			v, ok := r.word(n)
+			if ok && v != string(spec.FirstSignup) {
+				r.refuse(n, spec.BadValue, v)
+			}
+			r.plan.First = spec.First(v)
+		},
+		"copies": r.copies,
 		"network": func(n *node) {
 			r.strict(n, map[string]func(*node){
 				"exit": func(n *node) {
@@ -102,6 +110,9 @@ func (r *reader) popcan(n *node) {
 		"connect": r.connect,
 		"embed":   later("embed"),
 	})
+	if r.plan.First != "" && r.plan.Admin != nil {
+		r.refuse(n.get("first"), spec.BadValue, string(r.plan.First))
+	}
 	if !version {
 		r.refuse(n, spec.Missing, "version")
 	}
@@ -224,6 +235,12 @@ func (r *reader) web(n *node) {
 			}
 			slices.Sort(w.Open)
 		},
+		"secure": r.set(&w.Secure),
+		"forwarded": func(n *node) {
+			if v, ok := r.flag(n); ok {
+				w.Unforwarded = !v
+			}
+		},
 		"embed": r.never(spec.Later, "embed"),
 	})
 	if w.Service == "" {
@@ -266,7 +283,7 @@ func (r *reader) secrets(n *node) {
 	sortBy(r.plan.Secrets, func(s spec.Secret) string { return s.Name })
 }
 
-// declared refuses a secret that is used but that an override took away.
+// declared refuses a secret that is used but that an override took away, and the address of an app without a page.
 func (r *reader) declared(services *node) {
 	known := map[string]bool{}
 	for _, s := range r.plan.Secrets {
@@ -275,8 +292,11 @@ func (r *reader) declared(services *node) {
 	check := func(at *node, texts ...spec.Text) {
 		for _, t := range texts {
 			for _, p := range t {
-				if p.Secret != "" && !known[p.Secret] {
+				switch {
+				case p.Secret != "" && !known[p.Secret]:
 					r.refuse(at, spec.UnknownVariable, strings.TrimPrefix(p.Secret, stash(r.plan.App, "")))
+				case p.Address != "" && r.plan.Web == nil:
+					r.refuse(at, spec.NoPage, "")
 				}
 			}
 		}

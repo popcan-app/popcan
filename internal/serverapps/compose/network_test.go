@@ -35,6 +35,19 @@ const (
 	leastAskNothing  = 98
 	leastWithAPage   = 127
 	leastWithAnImage = 132
+	withWords        = 45
+)
+
+var (
+	ownAddresses = []string{
+		"Blinko NEXTAUTH_URL", "Blinko NEXT_PUBLIC_BASE_URL", "Docmost APP_URL", "Karakeep NEXTAUTH_URL",
+		"LibreChat DOMAIN_CLIENT", "LibreChat DOMAIN_SERVER", "Linkwarden NEXTAUTH_URL", "Nametag NEXTAUTH_URL",
+		"Teable PUBLIC_ORIGIN", "Wallabag SYMFONY__ENV__DOMAIN_NAME",
+	}
+	samples = []string{
+		"2FAuth APP_KEY", "ArchiveBox SEARCH_BACKEND_PASSWORD", "BeaverHabitTracker TRUSTED_LOCAL_EMAIL", "ConvertX JWT_SECRET",
+		"HFS HFS_INITIAL_ADMIN_PASSWORD", "Karakeep MEILI_MASTER_KEY", "Karakeep NEXTAUTH_SECRET", "Monica APP_KEY", "PdfDing SECRET_KEY",
+	}
 )
 
 func fetchCatalogue(t *testing.T) map[string][]byte {
@@ -111,7 +124,8 @@ func TestTheRealCatalogueIsRead(t *testing.T) {
 	reasons := map[spec.Code]map[string]bool{}
 	accepted := map[string]spec.Plan{}
 	asking := map[string][]string{}
-	quiet, pages, icons := 0, 0, 0
+	quiet, pages, icons, words := 0, 0, 0, 0
+	found := map[spec.Code]map[string]bool{spec.AddressHere: {}, spec.SampleValue: {}, spec.Placeholder: {}}
 	for _, app := range slices.Sorted(maps.Keys(files)) {
 		plan, lines := Read(Files{Compose: files[app]}, berlin)
 		if names := spec.Unanswered(lines); len(names) > 0 {
@@ -128,6 +142,14 @@ func TestTheRealCatalogueIsRead(t *testing.T) {
 			continue
 		}
 		sound(t, plan)
+		for _, l := range lines {
+			if found[l.Code] != nil {
+				found[l.Code][app+" "+l.Detail] = true
+			}
+		}
+		if Tips(files[app]) != "" {
+			words++
+		}
 		accepted[app] = plan
 		if len(plan.Wishes()) == 0 {
 			quiet++
@@ -145,6 +167,16 @@ func TestTheRealCatalogueIsRead(t *testing.T) {
 	t.Logf("accepted %d of %d, %d without a wish, %d with a page, %d with title and icon, %d after an answer", len(accepted), len(files), quiet, pages, icons, len(asking))
 	if len(accepted) < leastAccepted || quiet < leastAskNothing || pages < leastWithAPage || icons < leastWithAnImage {
 		t.Error("the reader takes less of the catalogue than before")
+	}
+	for code, want := range map[spec.Code][]string{
+		spec.AddressHere: ownAddresses, spec.SampleValue: samples, spec.Placeholder: nil,
+	} {
+		if got := slices.Sorted(maps.Keys(found[code])); !slices.Equal(got, want) {
+			t.Errorf("%s: %q", code, got)
+		}
+	}
+	if words != withWords || len(accepted) != leastAccepted {
+		t.Errorf("%d files with words, %d accepted", words, len(accepted))
 	}
 	for app, over := range map[string]string{
 		"Maybe":  "x-popcan: { version: 1, secrets: { OPENAI_ACCESS_TOKEN: { ask: Key } } }",
@@ -253,11 +285,19 @@ func differences(p spec.Plan, c composed) (out []string) {
 		say(s.Name, "user", s.User, o.User)
 		env, other := map[string]string{}, map[string]string{}
 		for _, v := range s.Env {
+			if (spec.Plan{Services: []spec.Service{{Env: []spec.Var{v}}}}).HoldsAddress() {
+				continue
+			}
 			env[v.Name] = v.Value.String()
 		}
 		for name, v := range o.Environment {
 			if v != nil {
 				other[name] = strings.ReplaceAll(*v, "$$", "$")
+			}
+		}
+		for name := range other {
+			if _, ok := env[name]; !ok && slices.ContainsFunc(s.Env, func(v spec.Var) bool { return v.Name == name }) {
+				delete(other, name)
 			}
 		}
 		if _, ok := other["TZ"]; !ok {

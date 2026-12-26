@@ -1,0 +1,15 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/web:1
+    environment:
+      APP_KEY: <your key>
+      TITLE: "<b>Hello</b>"
+      LESS: "a < b > c"
+      DB: postgres://app:<PASSWORD>@db/app
+  db: { image: "example.com/db:1", environment: ["APP_KEY=<your key>"] }
+-- want --
+asks placeholder compose.yaml:6:16 services.web.environment.APP_KEY "APP_KEY"
+asks placeholder compose.yaml:9:11 services.web.environment.DB "DB"
+asks placeholder compose.yaml:10:50 services.db.environment.APP_KEY "APP_KEY"

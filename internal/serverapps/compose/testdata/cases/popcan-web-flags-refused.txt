@@ -1,0 +1,14 @@
+-- compose.yaml --
+name: demo
+services: { web: { image: "example.com/web:1", environment: { A: $KEY } } }
+x-popcan:
+  version: 1
+  web: { service: web, port: 80, secure: maybe, forwarded: [] }
+  secrets: { KEY: { make: password } }
+  admin: { login: me, password: "stash:demo/KEY" }
+  first: signup
+-- want --
+said no-restart compose.yaml:2:18 services.web "web"
+refused bad-value compose.yaml:5:34 x-popcan.web.secure "maybe"
+refused wrong-form compose.yaml:5:49 x-popcan.web.forwarded ""
+refused bad-value compose.yaml:8:10 x-popcan.first "signup"

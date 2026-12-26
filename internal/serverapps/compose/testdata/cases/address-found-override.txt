@@ -1,0 +1,73 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/web:1
+    environment: { APP_URL: "http://localhost:80", OTHER_URL: "http://localhost" }
+x-popcan: { version: 1, web: { service: web, port: 80 } }
+-- compose.override.yaml --
+services: { web: { environment: { APP_URL: "http://localhost:80", KEY: <key>, MORE: changeme } } }
+-- want --
+said no-restart compose.yaml:4:5 services.web "web"
+said address-here compose.yaml:5:63 services.web.environment.OTHER_URL "OTHER_URL"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "env": [
+    {
+     "name": "APP_URL",
+     "value": "http://localhost:80"
+    },
+    {
+     "name": "KEY",
+     "value": "<key>"
+    },
+    {
+     "name": "MORE",
+     "value": "changeme"
+    },
+    {
+     "name": "OTHER_URL",
+     "value": [
+      {
+       "address": "whole"
+      }
+     ]
+    }
+   ],
+   "image": {
+    "source": "example.com/web",
+    "tag": "1"
+   },
+   "limits": {
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ],
+ "web": {
+  "path": "/",
+  "port": 80,
+  "service": "web",
+  "signIn": "popcan"
+ }
+}

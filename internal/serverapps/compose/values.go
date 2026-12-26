@@ -26,7 +26,7 @@ func (r *reader) word(n *node) (string, bool) {
 	}
 	s, plain := t.Plain()
 	if !plain {
-		r.refuse(n, spec.SecretHere, "")
+		r.refuse(n, notHere(t), "")
 		return "", false
 	}
 	if n.tag == "!!int" && s == n.raw && !canonical(n) {
@@ -34,6 +34,14 @@ func (r *reader) word(n *node) (string, bool) {
 		return "", false
 	}
 	return s, true
+}
+
+// notHere is why a text of more than words cannot stand where only words can.
+func notHere(t spec.Text) spec.Code {
+	if slices.ContainsFunc(t, func(p spec.Part) bool { return p.Secret != "" }) {
+		return spec.SecretHere
+	}
+	return spec.AddressElsewhere
 }
 
 func (r *reader) match(n *node, form *regexp.Regexp) (string, bool) {
@@ -229,7 +237,7 @@ func cut(t spec.Text) ([]spec.Text, bool) {
 		}
 	}
 	for _, p := range t {
-		if p.Secret != "" {
+		if p.Text == "" {
 			flush()
 			word, open = append(word, p), true
 			continue

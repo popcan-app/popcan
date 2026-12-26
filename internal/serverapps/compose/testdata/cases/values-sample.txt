@@ -1,0 +1,88 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/web:1
+    environment:
+      A: changeme
+      B: Please-Change
+      C: your_secret_key_here
+      D: replace-with-a-long-text
+      E: SomeRandomStringOf32CharsExactly
+      F: exchange
+      G: yourself
+      H: ${UNSET:-change_this}
+-- want --
+said sample-value compose.yaml:6:10 services.web.environment.A "A"
+said sample-value compose.yaml:7:10 services.web.environment.B "B"
+said sample-value compose.yaml:8:10 services.web.environment.C "C"
+said sample-value compose.yaml:9:10 services.web.environment.D "D"
+said sample-value compose.yaml:10:10 services.web.environment.E "E"
+said sample-value compose.yaml:13:10 services.web.environment.H "H"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "env": [
+    {
+     "name": "A",
+     "value": "changeme"
+    },
+    {
+     "name": "B",
+     "value": "Please-Change"
+    },
+    {
+     "name": "C",
+     "value": "your_secret_key_here"
+    },
+    {
+     "name": "D",
+     "value": "replace-with-a-long-text"
+    },
+    {
+     "name": "E",
+     "value": "SomeRandomStringOf32CharsExactly"
+    },
+    {
+     "name": "F",
+     "value": "exchange"
+    },
+    {
+     "name": "G",
+     "value": "yourself"
+    },
+    {
+     "name": "H",
+     "value": "change_this"
+    }
+   ],
+   "image": {
+    "source": "example.com/web",
+    "tag": "1"
+   },
+   "limits": {
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

@@ -110,7 +110,7 @@ func (r *reader) expand(n *node) spec.Text {
 			}
 		}
 		for _, p := range value {
-			if p.Secret != "" {
+			if p.Text == "" {
 				flush()
 				out = append(out, p)
 			} else {

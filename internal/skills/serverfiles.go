@@ -109,8 +109,15 @@ func (s *Service) DraftServerFiles(c Caller, app string) (map[string]string, err
 }
 
 // PutServerFiles makes these the files of an app on main and answers the tree that names this version of them. A file
-// without text goes; the notes beside them stay. Characters nobody sees are refused as in every file agents write.
+// without text goes; the notes beside them stay. Characters nobody sees are left out in the block of a catalogue and
+// refused elsewhere, as in every file agents write.
 func (s *Service) PutServerFiles(ctx context.Context, app string, files map[string]string, author string) (string, error) {
+	files = maps.Clone(files)
+	for _, name := range []string{workspace.ComposeFile, workspace.OverrideFile} {
+		if text := files[name]; text != "" {
+			files[name] = string(compose.Visible([]byte(text)))
+		}
+	}
 	if err := hiddenIn(files); err != nil {
 		return "", err
 	}

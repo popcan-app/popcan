@@ -72,6 +72,13 @@ func TestFilesOfAServerAppStayWithTheirTree(t *testing.T) {
 			t.Error(err)
 		}
 	}
+	pasted := notesText + "x-casaos: {title: \"No\u200btes\"}\n"
+	if _, err := e.svc.PutServerFiles(ctx, "notes", map[string]string{"compose.yaml": pasted}, "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.svc.ServerFiles("notes", ""); err != nil || got["compose.yaml"] != strings.ReplaceAll(pasted, "\u200b", "") {
+		t.Fatal(got, err)
+	}
 	for _, app := range []string{"", "..", "Notes", "a/b"} {
 		if _, err := e.svc.PutServerFiles(ctx, app, map[string]string{"compose.yaml": notesText}, "Agent"); !errors.Is(err, skills.ErrInvalid) {
 			t.Error(app, err)

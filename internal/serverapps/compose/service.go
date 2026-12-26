@@ -192,11 +192,12 @@ func (r *reader) service(f field) spec.Service {
 		r.refuse(f.at, spec.Missing, "image")
 	}
 	s.Limits.MemoryFrom = spec.MemoryLimit
-	if s.Limits.Memory == 0 {
+	switch {
+	case s.Limits.Memory > 0:
+	case hint > 0:
+		s.Limits.Memory, s.Limits.MemoryFrom, s.Limits.Reserved = min(max(2*hint, DefaultMemory), maxMemory), spec.MemoryHint, hint
+	default:
 		s.Limits.Memory, s.Limits.MemoryFrom = DefaultMemory, spec.MemoryDefault
-		if hint > DefaultMemory {
-			s.Limits.Memory, s.Limits.MemoryFrom = hint, spec.MemoryHint
-		}
 	}
 	s.Limits.MemoryAndSwap = s.Limits.Memory
 	if timeFile && r.vars.TZ != "" && !slices.ContainsFunc(s.Env, func(v spec.Var) bool { return v.Name == "TZ" }) {

@@ -1,0 +1,20 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/$PopcanHost:1
+    hostname: $PopcanHost
+    environment: [ "A$PopcanHost", "$PopcanHost=1" ]
+    volumes: [ "./$PopcanHost:/a" ]
+  db:
+    image: example.com/db:1
+    environment: { A: $PopcanAddress }
+x-popcan: { version: 1, secrets: { PopcanAddress: { make: password } } }
+-- want --
+refused address-elsewhere compose.yaml:4:5 services.web.image ""
+refused address-elsewhere compose.yaml:5:5 services.web.hostname ""
+refused address-elsewhere compose.yaml:6:20 services.web.environment[0] ""
+refused wrong-form compose.yaml:6:36 services.web.environment[1] ""
+refused address-elsewhere compose.yaml:7:16 services.web.volumes[0] ""
+refused no-page compose.yaml:9:5 services.db ""
+refused bad-name compose.yaml:11:36 x-popcan.secrets.PopcanAddress "PopcanAddress"

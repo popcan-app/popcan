@@ -94,7 +94,7 @@ func (r *reader) pairs(n *node) {
 		if item.failed {
 			continue
 		}
-		if item.kind != scalar || len(item.text) == 0 || item.text[0].Secret != "" {
+		if item.kind != scalar || len(item.text) == 0 || item.text[0].Text == "" {
 			r.refuse(item, spec.WrongForm, "")
 			continue
 		}
@@ -105,7 +105,7 @@ func (r *reader) pairs(n *node) {
 		case assigned:
 			v.raw, v.text = value, append(spec.Plain(value), item.text[1:]...)
 		case len(item.text) > 1:
-			r.refuse(item, spec.SecretHere, "")
+			r.refuse(item, notHere(item.text), "")
 			continue
 		default:
 			v.kind, v.text = none, nil

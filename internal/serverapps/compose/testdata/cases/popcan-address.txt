@@ -1,0 +1,135 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/web:1
+    command: serve --url $PopcanAddress --host "$PopcanHost"
+    environment: [ "APP_URL=${PopcanAddress}/app", "HOSTS=localhost,$PopcanHost", PopcanHost ]
+    healthcheck: { test: [CMD, check, $PopcanAddress] }
+    configs: [{ source: main, target: /etc/main }]
+configs: { main: { content: "url = $PopcanAddress" } }
+x-popcan: { version: 1, web: { service: web, port: 80 } }
+-- want --
+said no-restart compose.yaml:4:5 services.web "web"
+{
+ "app": "demo",
+ "configs": [
+  {
+   "content": [
+    {
+     "text": "url = "
+    },
+    {
+     "address": "whole"
+    }
+   ],
+   "name": "main"
+  }
+ ],
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "command": [
+    "serve",
+    "--url",
+    [
+     {
+      "address": "whole"
+     }
+    ],
+    "--host",
+    [
+     {
+      "address": "host"
+     }
+    ]
+   ],
+   "env": [
+    {
+     "name": "APP_URL",
+     "value": [
+      {
+       "address": "whole"
+      },
+      {
+       "text": "/app"
+      }
+     ]
+    },
+    {
+     "name": "HOSTS",
+     "value": [
+      {
+       "text": "localhost,"
+      },
+      {
+       "address": "host"
+      }
+     ]
+    },
+    {
+     "name": "PopcanHost",
+     "value": [
+      {
+       "address": "host"
+      }
+     ]
+    }
+   ],
+   "health": {
+    "interval": 30000000000,
+    "retries": 3,
+    "startInterval": 5000000000,
+    "test": [
+     "CMD",
+     "check",
+     [
+      {
+       "address": "whole"
+      }
+     ]
+    ],
+    "timeout": 30000000000
+   },
+   "image": {
+    "source": "example.com/web",
+    "tag": "1"
+   },
+   "limits": {
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "config",
+     "name": "main",
+     "readOnly": true,
+     "target": "/etc/main"
+    }
+   ],
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ],
+ "web": {
+  "path": "/",
+  "port": 80,
+  "service": "web",
+  "signIn": "popcan"
+ }
+}

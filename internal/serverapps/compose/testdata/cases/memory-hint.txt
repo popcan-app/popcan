@@ -29,8 +29,9 @@ services:
    "limits": {
     "memory": 2147483648,
     "memoryAndSwap": 2147483648,
-    "memoryFrom": "default",
-    "processes": 512
+    "memoryFrom": "hint",
+    "processes": 512,
+    "reserved": 67108864
    },
    "name": "db",
    "restart": {
@@ -46,10 +47,11 @@ services:
     "tag": "1.2"
    },
    "limits": {
-    "memory": 3221225472,
-    "memoryAndSwap": 3221225472,
+    "memory": 6442450944,
+    "memoryAndSwap": 6442450944,
     "memoryFrom": "hint",
-    "processes": 512
+    "processes": 512,
+    "reserved": 3221225472
    },
    "name": "web",
    "restart": {

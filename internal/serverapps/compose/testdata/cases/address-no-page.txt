@@ -1,0 +1,48 @@
+-- compose.yaml --
+name: demo
+services: { web: { image: "example.com/web:1", environment: { APP_URL: "http://localhost:80", OTHER_URL: "http://<IP>" } } }
+-- want --
+said sample-value compose.yaml:2:106 services.web.environment.OTHER_URL "OTHER_URL"
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "web"
+ ],
+ "services": [
+  {
+   "env": [
+    {
+     "name": "APP_URL",
+     "value": "http://localhost:80"
+    },
+    {
+     "name": "OTHER_URL",
+     "value": "http://<IP>"
+    }
+   ],
+   "image": {
+    "source": "example.com/web",
+    "tag": "1"
+   },
+   "limits": {
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ]
+}

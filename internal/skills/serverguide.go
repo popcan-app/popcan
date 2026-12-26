@@ -42,13 +42,15 @@ Send the text of the file in compose, or change server/<app>/compose.yaml with w
 - Name a version of the image, not latest.
 - ./data is the app's own folder and stays through updates. /DATA/Photos is a folder the owner shares, and asks them.
 - Never write a password into the file. make lets Popcan invent one, ask asks the owner; you never see either.
-- web is the page the owner opens. ports open nothing: they only say what is inside.
+- web is the page the owner opens. ports open nothing: they only say what is inside. secure: true in web is for an app that works only over https, forwarded: false for one that refuses the X-Forwarded heads of a proxy.
+- An app that wants to know its own address gets it from $PopcanAddress, such as APP_URL: $PopcanAddress/app, and the host name alone from $PopcanHost. Popcan writes it, and anew when it changes. They work in environment, command, entrypoint, healthcheck and the content of a config, and only in an app with a page.
+- first: signup in x-popcan says that whoever signs up first owns the app. Leave it out when admin names the first account.
 - To reach a service of another app, add connect: [{from: web, app: wiki, service: db}] to x-popcan. web then finds it as db.wiki.internal, and the owner is asked.
 - Give every service that goes on working restart: unless-stopped, as Popcan does what the file says: without that line a service that ends stays off, and the app is failing when it was the one of the page. Leave it out for a job that is done once, such as a migration. A stop by the owner, a restart of the server and a change of the file are no ends: the app comes back by itself.
 - command: [] and entrypoint: [] mean what they mean to Docker: an empty command is that of the image, an empty entrypoint takes the one of the image away.
-- Set a memory limit for every service. One that reaches it is ended. Without a limit Popcan guesses 2 GB.
+- Set a memory limit for every service. One that reaches it is ended. Without a limit Popcan guesses 2 GB, or twice what the file reserves when that is more.
 - Refused, always: privileged, devices, more rights, the network or a folder of the machine, the socket of the engine. Do not look for a way around; say that the app cannot run here.
-- A variable without a value is in unanswered. Send values that are no secret in answers. Ask the owner for one you do not know.
+- A variable without a value is in unanswered, and so is one with a sample such as <your key>. An empty answer is one too. Send values that are no secret in answers. Ask the owner for one you do not know.
 
 ## What needs the owner's yes
 
@@ -56,7 +58,7 @@ A shared folder, a connection to another app, a page open to the internet, the a
 
 ## The answers
 
-- lines: refused stops the file and names the line and column; asks is for the owner; dropped was left out; said is worth knowing; no-restart there is the service of the page without a restart line.
+- lines: refused stops the file and names the line and column; asks is for the owner; dropped was left out; said is worth knowing; no-restart there is the service of the page without a restart line, address-here a variable Popcan writes the address of the app into, sample-value one like changeme that you should replace, hidden-character a character nobody can see: delete it.
 - states of an app: draft (never ran), installing, starting (its page does not answer yet), running, stopped, failing, removed.
 - codes: memory-limit it, or a process in it, was ended because it needed more memory than it may take; ended a part of it stopped by itself, or stopped so often that it is left off; unhealthy does not answer its own check; memory no memory left beside the other apps, and it starts by itself once there is; disk no room; unreadable Popcan cannot read what it kept of the app, so send its file again with server_app_draft; away the machine does not answer; pull the image was not downloaded; queued waits for other installations; value a password is missing.
 - At most 10 apps can wait that were never installed, and 60 files can be kept and 120 checked in an hour.
