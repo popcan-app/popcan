@@ -146,7 +146,7 @@ func serverTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				files := a.Files
-				a.Files, a.Icon = serverapps.ServerAppFiles{}, ""
+				a.Files, a.Icon, a.Places = serverapps.ServerAppFiles{}, "", []serverapps.ServerAppPlace{}
 				res, err := jsonText(struct {
 					serverapps.ServerAppDetail
 					Files any `json:"files,omitempty"`
