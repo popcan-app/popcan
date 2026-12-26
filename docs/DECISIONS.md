@@ -4870,5 +4870,6 @@ These details were decided by the agent and may be revisited.
 - **The trial of a copy runs after its job, on its own.** It gives way to any job of the same app.
 - **A move needs the data and a tenth more, the images, and 1 GiB.** With the old side still there it needs only the tenth and 1 GiB. Images are counted in full, although the other server may have some of them.
 - **Another main version of a database is a weight of its own, `risk`, and needs the owner's yes.** It gives no new right, but the app may not start afterwards. A tag without a number counts as another version than one with it. Only databases Popcan knows by their image and that have data count.
+- **MySQL and MongoDB are copied while they run**, tried with real Podman (MySQL 8.4, MongoDB 7). A database gets at least 1 GiB to read its dump, whatever its own limit is.
 - **An app whose copy cannot be read stays out of the file for moving Popcan**, and is named there.
 - **Not verified**: a cut of ten minutes between two real servers.
