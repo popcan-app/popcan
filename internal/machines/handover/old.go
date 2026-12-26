@@ -396,7 +396,7 @@ func (o *Old) Give(ctx context.Context) error {
 			if err := s.MainBegin(ctx, begins); err != nil {
 				o.log().Info("the other server did not begin yet", "error", err)
 			}
-		case late && !p.Asked && ctx.Err() == nil:
+		case late && !p.Asked && ctx.Err() == nil && (err != nil || side == nil || side.State == string(role.Waits)):
 			return o.back(p, r, codeAway)
 		}
 		o.hook("told")

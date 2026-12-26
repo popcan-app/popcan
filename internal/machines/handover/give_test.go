@@ -59,6 +59,7 @@ func TestTheRoleComesBackOnlyWhenTheOtherServerCannotBegin(t *testing.T) {
 		"it was asked and does not begin":       {asked: true, late: true, o: other{side: waits("")}, code: codeLate},
 		"it refuses":                            {o: other{side: waits(codeData)}, code: codeData},
 		"it does not promise":                   {late: true, o: other{side: waits(""), drops: devices.ErrState}},
+		"it begins, whatever is written here":   {late: true, o: other{side: &wire.MainSide{State: string(role.Begun), Job: job}}},
 		"it was asked and begins":               {asked: true, late: true, o: other{side: &wire.MainSide{State: string(role.Begun), Job: job}}},
 		"it was asked and is of another job":    {asked: true, late: true, o: other{side: &wire.MainSide{State: string(role.Waits), Job: "sjob_bbbbbbbbbbbbbbbb"}}},
 		"it answers and is asked for the first": {o: other{side: waits("")}},

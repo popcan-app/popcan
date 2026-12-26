@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -100,6 +102,33 @@ func TestAMoveEndsWithItsPart(t *testing.T) {
 	if err := machines.MainBusy(ctx, q.Store.Q); err != nil {
 		t.Error("the apps are held by a part that went back to its default:", err)
 	}
+}
+
+func TestTheAnswerForThePhoneStartsIt(t *testing.T) {
+	t.Parallel()
+	ctx, dir := t.Context(), t.TempDir()
+	a := serverIn(t, dir, "").a
+	wants := func(why, want string) {
+		t.Helper()
+		var got string
+		if err := a.Store.DB.QueryRowContext(ctx, "SELECT state FROM devices WHERE id = ?", fleet.PhoneID).Scan(&got); err != nil || got != want {
+			t.Errorf("%s: %q %v", why, got, err)
+		}
+	}
+	if _, err := a.Store.DB.ExecContext(ctx, "UPDATE devices SET state = 'stopped'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.bringMissing(ctx, "phone", fleet.PhoneID, true); err != nil {
+		t.Fatal(err)
+	}
+	wants("nothing arrives", "stopped")
+	if err := errors.Join(os.MkdirAll(filepath.Join(dir, "backups"), 0o700), os.WriteFile(filepath.Join(dir, "backups", "arriving.json"), []byte(`{"id":"`+ids.New("bk_")+`"}`), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.bringMissing(ctx, "phone", fleet.PhoneID, true); err != nil {
+		t.Fatal(err)
+	}
+	wants("the owner's word", "running")
 }
 
 func TestTheSignInsOfAgentsDoNotGoAlong(t *testing.T) {
