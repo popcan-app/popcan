@@ -5036,3 +5036,18 @@ These details were decided by the agent and may be revisited. But for the addres
 - **A page that answers 502, 503 or 504 still loads.** Any other answer counts as ready.
 - **A job waits up to a minute for an engine that was just turned on.** The panel never waits.
 - **Not verified**: a real router, a real browser, arm64, more than 300000 files.
+
+## 432. Half a copy of the phone is no phone, and "it is off" is asked right before the start (2026-12-26, amends 412, 416, 419, 420, 423)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `machines.enabled` is off.
+
+- **A mark lies beside data that is written over.** It is on the disk before the first byte and goes only after the copy was compared, with another processor after the apps fit too. The machine that takes keeps it, so it also counts for a Popcan that was put back to an older state. There are two: a file in the folder of the server or the helper, and an empty volume of the engine, because that folder can be put back to an older state without the data. One is enough to refuse, and one that cannot be read refuses too.
+- **The provider refuses, not only the panel.** A start, a trial, a copy beside the phone and a copy to another machine of such data are `ErrUnfinished`. A deletion, a copy that is put back and the next move over it take the mark off.
+- **An old side that is written over again is no way back from its first byte on.** It is not offered, its week ends, and it goes once the phone in use is well. A half copy no move knows is listed as one and can only be deleted. Nobody else deletes it.
+- **After the word "it is off" the machine is asked for 2 seconds right before the phone starts**, again and again and past the short memory for a machine that is away, then every 3 seconds for a minute beside the start. This replaces the one question of 5 seconds. One that answers before the start wins over the word. One that answers during it ends the start of an old side, else its phone is stopped under the number it had, which cannot touch a phone that moved there again. Rejected: to wait longer before the start, since that costs everybody whose machine really is off.
+- **A trial that hears nothing for 30 seconds asks for the word**, and goes on asking the machine. Before, that question came only after the whole time of the trial.
+- **A machine that knows a higher number of the phone is believed.** Popcan reads it from what the machine holds, never gives a lower one again, and asks once more. Without that a Popcan of an older state could neither delete nor end what lies there. A number it cannot read is the answer `again` and not a failure of the server.
+- **Containers of a copy whose job is not known are ended** once for each machine after a start of Popcan, while no move runs.
+- **The list of other phones is read again right after a move and when a machine comes back**, and never names the machine of the phone in use.
+- **The time of a move comes from the last whole copy between the two machines** when there is one of at least 32 MiB and half the data, else from the measured line. The time the phone is off is counted from a fiftieth of the data. That share is a guess.
+- **Not verified**: a real engine that loses its power during a copy, a real phone, a volume the owner prunes by hand (the file still counts then).

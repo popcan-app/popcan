@@ -804,6 +804,13 @@ func (m *Manager) give(ctx context.Context, v devices.VolumeKeeper, image string
 	if r.Maintenance != "" {
 		return devices.ErrState
 	}
+	if c, ok := v.(devices.CopyMarker); ok {
+		if half, err := c.Half(ctx, PhoneID); err != nil {
+			return err
+		} else if half {
+			return devices.ErrUnfinished
+		}
+	}
 	return f(PhoneData{Volume: v.DataVolume(PhoneID), Peer: peerOf(r), Image: image, Arch: m.arch()})
 }
 
@@ -828,7 +835,10 @@ func (m *Manager) hand(ctx context.Context, f func(PhoneData) error) error {
 	} else if c, _ := leftover(r); c.Held {
 		return f(PhoneData{})
 	}
-	return m.give(ctx, v, d.ImageID, f)
+	if err := m.give(ctx, v, d.ImageID, f); !errors.Is(err, devices.ErrUnfinished) {
+		return err
+	}
+	return f(PhoneData{})
 }
 
 func (m *Manager) arch() string {

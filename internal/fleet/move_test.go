@@ -244,10 +244,11 @@ func (w *world) boot() {
 	})
 	w.f = New(Options{Provider: p, Queries: w.st.Q, Now: w.now})
 	w.m = NewMover(MoverOptions{
-		Fleet: w.f, Store: w.st, Ground: w, Carry: w.carry, Swaps: w.swaps, On: func(context.Context) bool { return w.on.Load() }, Now: w.now, Log: store.NopLogger(),
+		Fleet: w.f, Store: w.st, Ground: w, Carry: marks{w}, Swaps: w.swaps, On: func(context.Context) bool { return w.on.Load() }, Now: w.now, Log: store.NopLogger(),
 		Moved: func(context.Context, bool) { w.moved.Add(1) },
 	})
 	w.m.poll, w.m.up, w.m.dueAfter = 5*time.Millisecond, 2*time.Second, 0
+	w.m.each = 5 * time.Millisecond
 	f := w.f
 	w.t.Cleanup(func() { _ = f.Close() })
 	if err := w.m.Hold(context.Background()); err != nil {

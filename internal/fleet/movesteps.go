@@ -28,6 +28,8 @@ func (w moveWaits) Error() string { return "fleet: the move waits: " + w.code }
 type moveFails struct {
 	code string
 	err  error
+	// off says that it fails on the owner's word that the other side is turned off.
+	off bool
 }
 
 func (f moveFails) Error() string {
@@ -47,6 +49,9 @@ type trip struct {
 	at       machines.PhoneStep
 	d        moveData
 	from, to devices.Provider
+	// asked says that a machine said to be off was asked once more just now, heard is when the other side spoke last.
+	asked bool
+	heard time.Time
 }
 
 // ours says that the phone is where this move has it. After a restore of Popcan the job can be one of long ago.
@@ -136,8 +141,9 @@ func (m *Mover) work(ctx context.Context, j db.ServerJob, d moveData) error {
 		}
 		if err != nil {
 			t.d.Back = string(t.at)
+			off := false
 			if fails, ok := errors.AsType[moveFails](err); ok {
-				t.d.Back = fails.code
+				t.d.Back, off = fails.code, fails.off
 			} else if errors.Is(err, machines.ErrNotBuilt) || errors.Is(err, errors.ErrUnsupported) {
 				t.d.Back = codeNotBuilt
 			}
@@ -148,13 +154,16 @@ func (m *Mover) work(ctx context.Context, j db.ServerJob, d moveData) error {
 				continue
 			}
 			m.o.Log.Warn("a move of the phone failed and is undone", "step", string(t.at), "error", err)
-			t.d.Waits, t.d.Off = "", false
+			t.d.Waits, t.d.Off = "", off
 			if err := t.save(ctx); err != nil {
 				return err
 			}
 			break
 		}
 		t.d.Waits = ""
+		if t.at == machines.StepSwitch && t.kind == machines.PhoneReclaims && t.d.Off {
+			t.hush(ctx, t.d.From)
+		}
 	}
 	if t.d.Back != "" {
 		return t.undo(ctx)
@@ -212,11 +221,13 @@ func (t *trip) inTime() {
 	t.d.WarmBy, t.d.LastBy = min(t.d.WarmBy, now.Add(moveWarm).Unix()), min(t.d.LastBy, now.Add(moveLast).Unix())
 }
 
-// ask is a question to a machine that may be turned off. The owner's word ends it, and once that is there it is short.
+// ask is a question to a machine that may be turned off. The owner's word ends it, and once that is there it is short and
+// repeated: a line that is coming up takes no question at first.
 func (t *trip) ask(ctx context.Context, do func(context.Context) error) error {
 	most := time.Duration(math.MaxInt64)
 	if t.d.Off {
-		most = offAsk
+		most = offNow
+		ctx = wire.Anew(ctx)
 	}
 	within, cancel := context.WithTimeout(ctx, most)
 	defer cancel()
@@ -233,6 +244,13 @@ func (t *trip) ask(ctx context.Context, do func(context.Context) error) error {
 		return wire.ErrAway
 	}
 	err := do(within)
+	for t.d.Off && waits(err) && within.Err() == nil {
+		select {
+		case <-within.Done():
+		case <-time.After(t.poll):
+			err = do(within)
+		}
+	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -459,6 +477,8 @@ func (t *trip) copied(err error, by int64) error {
 		return nil
 	case errors.Is(err, errNotKept), errors.Is(err, errors.ErrUnsupported), errors.Is(err, devices.ErrNotFound), errors.Is(err, devices.ErrInvalid), errors.Is(err, machines.ErrNotFound):
 		return err
+	case errors.Is(err, devices.ErrUnfinished):
+		return moveFails{code: codeUnfinished, err: err}
 	case errors.Is(err, carry.ErrRoom), errors.Is(err, devices.ErrDiskFull):
 		return moveFails{code: codeDisk, err: err}
 	case errors.Is(err, carry.ErrBroken):
@@ -487,7 +507,8 @@ func (t *trip) warm(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithDeadline(ctx, time.Unix(t.d.WarmBy, 0))
 	defer cancel()
-	return t.copied(t.with(ctx, func(c carry.Carrying) error {
+	began, before := time.Now(), t.d.Moved
+	err := t.with(ctx, func(c carry.Carrying) error {
 		if t.d.Since == 0 {
 			from, to, err := c.Sizes(ctx)
 			if err != nil {
@@ -502,7 +523,9 @@ func (t *trip) warm(ctx context.Context) error {
 			}
 		}
 		return c.Warm(ctx)
-	}), t.d.WarmBy)
+	})
+	t.d.Warmed, t.d.WarmFor = t.d.Warmed+t.d.Moved-before, t.d.WarmFor+time.Since(began).Milliseconds()
+	return t.copied(err, t.d.WarmBy)
 }
 
 // files come to the phone before the copy, so they go over with its data. Those the other side has from before are put
@@ -666,7 +689,10 @@ func (t *trip) compare(ctx context.Context) error {
 		return err
 	}
 	// The containers have to let go of the data before a phone starts on it.
-	return t.o.Carry.End(ctx, t.job())
+	if err := t.o.Carry.End(ctx, t.job()); err != nil || t.d.Cross != "" {
+		return err
+	}
+	return t.complete(ctx)
 }
 
 func (t *trip) fit(ctx context.Context) error {
@@ -679,7 +705,10 @@ func (t *trip) fit(ctx context.Context) error {
 	}
 	// A repeat after an answer that was lost finds everything done.
 	_, err := f.FitData(ctx, PhoneID, phonefit.Job{Arch: t.d.Cross, Swaps: t.d.Files, Kept: t.d.Kept})
-	return err
+	if err != nil {
+		return err
+	}
+	return t.complete(ctx)
 }
 
 // trial starts the phone at the other side while the old one is off. Whatever happens to the line or to this server, it
@@ -690,10 +719,49 @@ func (t *trip) trial(ctx context.Context) error {
 			return err
 		}
 	}
+	if t.d.Off && !t.asked {
+		if err := t.sure(ctx); err != nil {
+			return err
+		}
+	}
 	t.d.Tried = true
 	if err := t.save(ctx); err != nil {
 		return err
 	}
+	ctx, done := t.guard(ctx)
+	err := t.begin(ctx)
+	if fails, ok := errors.AsType[moveFails](context.Cause(ctx)); ok {
+		err = fails
+	}
+	done()
+	return err
+}
+
+// sure asks the machine that was said to be off right before that decides something.
+func (t *trip) sure(ctx context.Context) error {
+	silent := t.to
+	if t.kind == machines.PhoneReclaims {
+		silent = t.from
+	}
+	err := t.ask(ctx, func(ctx context.Context) error {
+		_, err := silent.Get(ctx, PhoneID)
+		return err
+	})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	t.asked = dark(err)
+	switch {
+	case t.kind == machines.PhoneReclaims && !t.asked:
+		return moveFails{code: codeReturned}
+	case t.kind != machines.PhoneReclaims && t.asked:
+		return moveFails{code: string(t.at), off: true}
+	}
+	t.d.Off = t.asked
+	return nil
+}
+
+func (t *trip) begin(ctx context.Context) error {
 	if err := t.to.Stop(ctx, PhoneID); err != nil {
 		return err
 	}
@@ -727,10 +795,25 @@ func (t *trip) well(ctx context.Context, r db.Device) error {
 	defer cancel()
 	tick := time.NewTicker(t.poll)
 	defer tick.Stop()
+	t.mu.Lock()
+	t.asking = cancel
+	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		t.asking = nil
+		t.mu.Unlock()
+	}()
+	t.heard = time.Now()
 	ends := 0
 	for {
 		err := t.greets(limit, r)
 		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		if t.word() {
+			return moveWaits{codeOff}
+		}
+		if err := t.question(ctx); err != nil {
 			return err
 		}
 		if ends++; !errors.Is(err, errEnded) {
@@ -741,14 +824,38 @@ func (t *trip) well(ctx context.Context, r db.Device) error {
 		}
 		select {
 		case <-limit.Done():
+			if t.word() {
+				return moveWaits{codeOff}
+			}
 			return moveFails{code: string(t.at), err: err}
 		case <-tick.C:
 		}
 	}
 }
 
+func (t *trip) word() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.said
+}
+
+// question asks the owner to turn the other side off once it was silent for a while, and takes that back when it speaks.
+func (t *trip) question(ctx context.Context) error {
+	code := ""
+	if t.kind != machines.PhoneReclaims && time.Since(t.heard) >= t.silence {
+		code = codeOff
+	}
+	if code == t.d.Waits {
+		return nil
+	}
+	return t.rest(ctx, code)
+}
+
 func (t *trip) greets(ctx context.Context, r db.Device) error {
 	d, err := t.to.Get(ctx, PhoneID)
+	if !waits(err) && ctx.Err() == nil {
+		t.heard = time.Now()
+	}
 	if err != nil {
 		return err
 	}

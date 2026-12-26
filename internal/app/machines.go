@@ -221,6 +221,7 @@ func (a *App) startMachines(ctx context.Context) {
 				return
 			case <-a.machines.service.Changed():
 				a.Fleet.Look()
+				a.machines.move.Look()
 			}
 		}
 	})

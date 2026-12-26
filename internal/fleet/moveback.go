@@ -31,7 +31,7 @@ func (t *trip) undo(ctx context.Context) error {
 	silent := false
 	if t.d.Tried {
 		var err error
-		if t.d.Off {
+		if t.d.Off && !t.asked {
 			err = t.ask(ctx, func(ctx context.Context) error {
 				_, err := t.to.Get(ctx, PhoneID)
 				return err
@@ -64,6 +64,9 @@ func (t *trip) undo(ctx context.Context) error {
 		if err := t.discard(ctx, silent); err != nil {
 			return err
 		}
+	}
+	if silent {
+		t.hush(ctx, t.d.To)
 	}
 	if t.d.Halted {
 		t.letGo()
@@ -190,6 +193,7 @@ func (t *trip) checkLost(ctx context.Context) error {
 	if t.d.Off = t.d.Off && dark(err); !t.d.Off {
 		return moveWaits{codeOff}
 	}
+	t.asked = true
 	return nil
 }
 
@@ -206,7 +210,10 @@ func (t *trip) checkTaken(ctx context.Context) error {
 	if errors.Is(err, devices.ErrNotFound) || err == nil && (r.DataID != t.d.Data || has != t.d.Data || t.d.Way != "") {
 		return moveFails{code: codeGone}
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return t.refuseHalf(ctx)
 }
 
 func (t *trip) prepareOld(ctx context.Context) error {
@@ -215,6 +222,9 @@ func (t *trip) prepareOld(ctx context.Context) error {
 		return moveFails{code: codeGone}
 	}
 	if err != nil {
+		return err
+	}
+	if err := t.refuseHalf(ctx); err != nil {
 		return err
 	}
 	if err := t.hold(); err != nil {
@@ -259,12 +269,15 @@ func (m *Mover) watch(ctx context.Context) error {
 	}
 	others := []machines.PhoneOther{}
 	for _, t := range list {
-		if t.Here {
-			continue
-		}
 		key, err := m.o.Ground.KeyOf(ctx, t.Machine)
 		if err != nil {
 			return err
+		}
+		if t.Here {
+			if err := m.at(ctx, key, r.Placement, func(p devices.Provider) error { return m.endLost(ctx, key, p) }); err != nil {
+				m.o.Log.Warn("a copy of the phone that nobody knows stays for now", "error", err)
+			}
+			continue
 		}
 		i := slices.IndexFunc(ways, func(w db.WaysBack) bool { return w.Machine == key })
 		if slices.ContainsFunc(t.Problems, func(p machines.Problem) bool {
@@ -331,11 +344,39 @@ func (m *Mover) oversee(ctx context.Context, id, key string, r db.Device, way *d
 	if way != nil {
 		n = way.Placement
 	}
-	p, free, err := m.o.Ground.PhoneAt(ctx, key, n)
-	if err != nil {
-		return nil, err
+	var o *machines.PhoneOther
+	err := m.at(ctx, key, n, func(p devices.Provider) error {
+		if err := m.endLost(ctx, key, p); err != nil {
+			return err
+		}
+		var err error
+		o, err = m.inspect(ctx, id, p, r, way)
+		return err
+	})
+	return o, err
+}
+
+// at asks once more with the number the machine names, when this server forgot that it gave a higher one.
+func (m *Mover) at(ctx context.Context, key string, n int64, do func(devices.Provider) error) error {
+	for again := false; ; again = true {
+		p, free, err := m.o.Ground.PhoneAt(ctx, key, n)
+		if err != nil {
+			return err
+		}
+		err = do(p)
+		k := int64(0)
+		if errors.Is(err, wire.ErrPlacement) && !again {
+			k = m.named(ctx, p)
+		}
+		_ = free()
+		if k <= 0 {
+			return err
+		}
+		n = k
 	}
-	defer func() { _ = free() }()
+}
+
+func (m *Mover) inspect(ctx context.Context, id string, p devices.Provider, r db.Device, way *db.WaysBack) (*machines.PhoneOther, error) {
 	data, err := p.DataID(ctx, PhoneID)
 	if errors.Is(err, devices.ErrNotFound) {
 		if way != nil {
@@ -347,7 +388,17 @@ func (m *Mover) oversee(ctx context.Context, id, key string, r db.Device, way *d
 	if err != nil {
 		return nil, err
 	}
-	o := &machines.PhoneOther{Machine: id, Copies: -1, Known: way != nil, Same: data != "" && data == r.DataID, State: string(devices.Stopped)}
+	half, err := unfinished(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if half && way != nil && way.DeleteAt > 0 {
+		if _, err := m.o.Store.Q.WayBackKeep(ctx, db.WayBackKeepParams{Job: way.Job}); err != nil {
+			return nil, err
+		}
+		way.DeleteAt = 0
+	}
+	o := &machines.PhoneOther{Machine: id, Copies: -1, Known: way != nil, Half: half, Same: !half && data != "" && data == r.DataID, State: string(devices.Stopped)}
 	d, err := p.Get(ctx, PhoneID)
 	if err != nil && !errors.Is(err, devices.ErrNotFound) {
 		return o, err
@@ -433,6 +484,7 @@ func (m *Mover) Discard(ctx context.Context, machine string) error {
 	if r.Machine == key && r.DataID != "" {
 		return machines.ErrState
 	}
+	m.learn(ctx, key)
 	n := r.Placement
 	if r.Machine != key {
 		if n, err = m.o.Store.Q.PhonePlacementNext(ctx, PhoneID); err != nil {
