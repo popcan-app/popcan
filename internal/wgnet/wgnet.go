@@ -53,9 +53,11 @@ type Tun struct {
 	packets chan *stack.PacketBuffer
 	done    chan struct{}
 	once    sync.Once
-	mtu     int
-	addrs   []netip.Addr
-	steady  bool
+	// order keeps the packets of the stack in their order between ep and packets.
+	order  sync.Mutex
+	mtu    int
+	addrs  []netip.Addr
+	steady bool
 }
 
 func New(addrs []netip.Addr, mtu int) (*Tun, error) {
@@ -188,6 +190,8 @@ func (l listening) Accept(from *tcpip.FullAddress) (tcpip.Endpoint, *waiter.Queu
 func (t *Tun) Stack() *stack.Stack { return t.stack }
 
 func (t *Tun) WriteNotify() {
+	t.order.Lock()
+	defer t.order.Unlock()
 	pkt := t.ep.Read()
 	if pkt == nil {
 		return
