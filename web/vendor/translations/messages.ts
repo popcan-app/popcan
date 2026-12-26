@@ -1644,6 +1644,24 @@ export type MessageKey =
   | "auth.action.continue"
   | "auth.action.copyCommand"
   | "auth.action.home"
+  | "auth.aside.late.back"
+  | "auth.aside.late.look"
+  | "auth.aside.late.text"
+  | "auth.aside.late.title"
+  | "auth.aside.moved.passkeys"
+  | "auth.aside.moved.text"
+  | "auth.aside.moved.title"
+  | "auth.aside.moving.note"
+  | "auth.aside.moving.text"
+  | "auth.aside.moving.title"
+  | "auth.aside.open"
+  | "auth.aside.point.text"
+  | "auth.aside.point.title"
+  | "auth.aside.replaced.text"
+  | "auth.aside.replaced.title"
+  | "auth.aside.starting.text"
+  | "auth.aside.waits.text"
+  | "auth.aside.waits.title"
   | "auth.back.account"
   | "auth.back.kept"
   | "auth.back.left"
@@ -1892,6 +1910,7 @@ export type MessageKey =
   | "backups.move.backingUp"
   | "backups.move.backup"
   | "backups.move.delete"
+  | "backups.move.direct"
   | "backups.move.do"
   | "backups.move.failed"
   | "backups.move.key"
@@ -1909,6 +1928,7 @@ export type MessageKey =
   | "backups.move.since"
   | "backups.move.step.choose"
   | "backups.move.step.off"
+  | "backups.move.step.servers"
   | "backups.move.step.set"
   | "backups.move.steps"
   | "backups.move.stop"
@@ -3213,6 +3233,8 @@ export type MessageKey =
   | "home.needs.places.detail"
   | "home.needs.places.open"
   | "home.needs.places.title"
+  | "home.needs.servers.detail"
+  | "home.needs.servers.open"
   | "home.needs.space.action"
   | "home.needs.space.detail"
   | "home.phone.notYet"
@@ -3849,6 +3871,7 @@ export type MessageKey =
   | "machines.error.full"
   | "machines.error.kept"
   | "machines.error.main"
+  | "machines.error.moves"
   | "machines.error.moving"
   | "machines.error.name"
   | "machines.error.notBuilt"
@@ -3857,8 +3880,10 @@ export type MessageKey =
   | "machines.error.phone"
   | "machines.error.state"
   | "machines.error.taken"
+  | "machines.error.taking"
   | "machines.error.used"
   | "machines.error.way"
+  | "machines.error.word"
   | "machines.exit.ask.confirm"
   | "machines.exit.ask.text"
   | "machines.exit.ask.title"
@@ -3920,6 +3945,87 @@ export type MessageKey =
   | "machines.lost.was.phone"
   | "machines.lost.was.phoneText"
   | "machines.lost.was.title"
+  | "machines.main.address.label"
+  | "machines.main.address.point"
+  | "machines.main.address.same"
+  | "machines.main.back.ask"
+  | "machines.main.back.confirm"
+  | "machines.main.back.hint"
+  | "machines.main.back.text"
+  | "machines.main.copy.ask"
+  | "machines.main.copy.askText"
+  | "machines.main.copy.confirm"
+  | "machines.main.copy.do"
+  | "machines.main.copy.gone"
+  | "machines.main.copy.open"
+  | "machines.main.copy.title"
+  | "machines.main.copy.until"
+  | "machines.main.do"
+  | "machines.main.done.text"
+  | "machines.main.done.title"
+  | "machines.main.done.unheard"
+  | "machines.main.failed"
+  | "machines.main.fits"
+  | "machines.main.keep.label"
+  | "machines.main.keep.off"
+  | "machines.main.keep.on"
+  | "machines.main.none"
+  | "machines.main.password.do"
+  | "machines.main.password.text"
+  | "machines.main.password.title"
+  | "machines.main.pause"
+  | "machines.main.phase.follow"
+  | "machines.main.phase.off"
+  | "machines.main.phase.ready"
+  | "machines.main.phase.start"
+  | "machines.main.phase.warm"
+  | "machines.main.problem.disk"
+  | "machines.main.problem.diskShort"
+  | "machines.main.problem.image"
+  | "machines.main.problem.line"
+  | "machines.main.problem.memory"
+  | "machines.main.problem.memoryShort"
+  | "machines.main.problem.other"
+  | "machines.main.problem.root"
+  | "machines.main.returned"
+  | "machines.main.row.hint"
+  | "machines.main.stop.text"
+  | "machines.main.stops.agents"
+  | "machines.main.stops.calls"
+  | "machines.main.stops.panel"
+  | "machines.main.stops.phone"
+  | "machines.main.stops.title"
+  | "machines.main.text"
+  | "machines.main.title"
+  | "machines.main.todo.address.label"
+  | "machines.main.todo.address.text"
+  | "machines.main.todo.backups.label"
+  | "machines.main.todo.backups.text"
+  | "machines.main.todo.calls.label"
+  | "machines.main.todo.calls.text"
+  | "machines.main.todo.clients.label"
+  | "machines.main.todo.clients.text"
+  | "machines.main.todo.git.label"
+  | "machines.main.todo.git.text"
+  | "machines.main.todo.hooks.label"
+  | "machines.main.todo.hooks.text"
+  | "machines.main.todo.moved"
+  | "machines.main.todo.newKeys.label"
+  | "machines.main.todo.newKeys.text"
+  | "machines.main.todo.passkeys.label"
+  | "machines.main.todo.passkeys.text"
+  | "machines.main.todo.signIns.label"
+  | "machines.main.todo.signIns.text"
+  | "machines.main.todo.snapshot"
+  | "machines.main.todo.title"
+  | "machines.main.why.address"
+  | "machines.main.why.busy"
+  | "machines.main.why.image"
+  | "machines.main.why.root"
+  | "machines.main.working"
+  | "machines.main.workingNew"
+  | "machines.main.workingOff"
+  | "machines.main.workingOn"
   | "machines.one.away.first"
   | "machines.one.away.firstText"
   | "machines.one.away.gone"
@@ -4187,6 +4293,52 @@ export type MessageKey =
   | "machines.state.tight"
   | "machines.state.updating"
   | "machines.state.works"
+  | "machines.take.answerFor"
+  | "machines.take.app"
+  | "machines.take.ask.text"
+  | "machines.take.ask.title"
+  | "machines.take.away"
+  | "machines.take.command.text"
+  | "machines.take.command.title"
+  | "machines.take.do"
+  | "machines.take.fate.elsewhere"
+  | "machines.take.fate.missing"
+  | "machines.take.fate.newer"
+  | "machines.take.fate.unknown"
+  | "machines.take.heard.text"
+  | "machines.take.heard.title"
+  | "machines.take.left.text"
+  | "machines.take.left.title"
+  | "machines.take.no.elsewhere"
+  | "machines.take.no.missing"
+  | "machines.take.no.newer"
+  | "machines.take.no.unknown"
+  | "machines.take.none"
+  | "machines.take.off.label"
+  | "machines.take.off.text"
+  | "machines.take.place"
+  | "machines.take.refuses.outdated"
+  | "machines.take.refuses.removed"
+  | "machines.take.refuses.term"
+  | "machines.take.same"
+  | "machines.take.state.away"
+  | "machines.take.state.here"
+  | "machines.take.state.refuses"
+  | "machines.take.state.taken"
+  | "machines.take.taken.text"
+  | "machines.take.taken.title"
+  | "machines.take.takes.text"
+  | "machines.take.takes.title"
+  | "machines.take.things.text"
+  | "machines.take.things.title"
+  | "machines.take.unheard"
+  | "machines.take.without.do"
+  | "machines.take.without.text"
+  | "machines.take.without.title"
+  | "machines.take.yes.elsewhere"
+  | "machines.take.yes.missing"
+  | "machines.take.yes.newer"
+  | "machines.take.yes.unknown"
   | "machines.unnamed"
   | "machines.way.direct"
   | "machines.way.here"
@@ -7100,10 +7252,14 @@ export type MessageKey =
   | "settings.map.serverChecks.label"
   | "settings.map.serverLost.about"
   | "settings.map.serverLost.label"
+  | "settings.map.serverMove.about"
+  | "settings.map.serverMove.label"
   | "settings.map.serverOne.about"
   | "settings.map.serverOne.label"
   | "settings.map.serverRemove.about"
   | "settings.map.serverRemove.label"
+  | "settings.map.serverTake.about"
+  | "settings.map.serverTake.label"
   | "settings.map.serverTight"
   | "settings.map.servers.about"
   | "settings.map.servers.label"
@@ -10688,6 +10844,8 @@ export interface MessageArgs {
   "apps.updates.playChecked": { time: string | number }
   "apps.work.after": { work: string | number }
   "apps.work.position": { position: string | number }
+  "auth.aside.open": { address: string | number }
+  "auth.aside.point.text": { address: string | number }
   "auth.back.left": { count: number }
   "auth.confirm.paused": { minutes: number }
   "auth.confirm.pausedPasskey": { minutes: number }
@@ -11050,6 +11208,22 @@ export interface MessageArgs {
   "machines.list.tight.title": { count: number; name: string | number }
   "machines.lost.done": { name: string | number }
   "machines.lost.title": { name: string | number }
+  "machines.main.address.point": { address: string | number }
+  "machines.main.address.same": { address: string | number }
+  "machines.main.back.ask": { name: string | number }
+  "machines.main.copy.askText": { name: string | number }
+  "machines.main.copy.gone": { name: string | number }
+  "machines.main.copy.title": { name: string | number }
+  "machines.main.copy.until": { date: string | number }
+  "machines.main.done.text": { when: string | number }
+  "machines.main.done.title": { name: string | number }
+  "machines.main.done.unheard": { name: string | number }
+  "machines.main.phase.ready": { name: string | number }
+  "machines.main.phase.start": { name: string | number }
+  "machines.main.problem.disk": { have: string | number; need: string | number }
+  "machines.main.problem.memory": { have: string | number; need: string | number }
+  "machines.main.returned": { name: string | number }
+  "machines.main.working": { name: string | number }
   "machines.one.away.text": { when: string | number }
   "machines.one.away.title": { name: string | number }
   "machines.one.disk.title": { name: string | number }
@@ -11119,6 +11293,11 @@ export interface MessageArgs {
   "machines.remove.kept.copies": { count: number }
   "machines.row.apps": { count: number }
   "machines.row.seen": { when: string | number }
+  "machines.take.answerFor": { answer: string | number; name: string | number }
+  "machines.take.ask.text": { when: string | number }
+  "machines.take.command.title": { count: number }
+  "machines.take.place": { name: string | number; what: string | number }
+  "machines.take.same": { count: number }
   "machines.way.last": { when: string | number }
   "mailp.account.edit.title": { name: string | number }
   "mailp.alias.plain": { address: string | number }

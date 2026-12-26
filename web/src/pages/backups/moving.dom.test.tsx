@@ -131,3 +131,23 @@ test("apps that could not be read are not passed over in silence", async () => {
   await click(again)
   await until(() => document.body.textContent?.includes("1 app on this server does not come along"), "the apps")
 })
+
+test("with several servers the page names the way without a file and the taking over", async () => {
+  const settings = [{ key: "machines.enabled", value: "true", kind: "bool", group: "x", isSet: true }]
+  const page = (
+    <StatusProvider>
+      <MovePage />
+    </StatusProvider>
+  )
+  const more = { "GET /settings": () => settings, "GET /machines": () => [main(), server()] }
+  open({ move: { state: "ready", id: "mv_1", name: "a.popcan", bytes: 1, things: [], offered: [] } }, more)
+  app = mount(page)
+  await until(() => document.body.textContent?.includes(t("backups.move.step.servers")), "the last step")
+  expect(document.querySelector('a[href="/settings/servers/move"]')).not.toBeNull()
+  app.unmount()
+  stop?.()
+  open({ move: { state: "ready", id: "mv_1", name: "a.popcan", bytes: 1, things: [], offered: [] } })
+  app = mount(page)
+  await until(() => byText("h2", "The file is ready"), "The file is ready")
+  expect(document.querySelector('a[href="/settings/servers/move"]')).toBeNull()
+})

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test"
 import type { ReactNode } from "react"
 import type { Trouble } from "./words"
 import { backupPlace, backupsServer, NOW, ownBackup, type BackupState } from "../../testing/backups"
+import { taking } from "../../testing/main-move"
 import { copy, serverApp } from "../../testing/server-apps"
 import { button as named, byText, click, goTo, mount, press, until, type, type Mounted } from "../../testing/dom"
 import { Refusal, serve, type Route } from "../../testing/server"
@@ -676,6 +677,26 @@ test("Home reminds of suggested places until the owner has seen them", async () 
   await shows(t("home.needs.key.title"))
   await until(() => (net?.sent("GET", "/backups-places").length ?? 0) > 0, "the places")
   expect(text()).not.toContain(t("home.needs.places.title"))
+})
+
+const several = (value: string) => ({
+  "GET /inbox": () => ({ items: [], counts: { needs: 0 } }),
+  "GET /settings": () => [{ key: "machines.enabled", value, kind: "bool", group: "x", isSet: true }],
+  "GET /main-server/taking": () => taking(),
+})
+
+test("Home of a Popcan made from a backup asks about the other servers, and asks nothing while they are off", async () => {
+  const quiet = { data: undefined, error: undefined, loading: false, updated: 0, reload: () => undefined }
+  const home = <NeedsYou device={quiet} setup={quiet} />
+  open({}, several("true"), home)
+  await shows(t("machines.take.ask.title"))
+  app?.unmount()
+  net?.stop()
+  open({ key: { id: "k1", saved: false, broken: false } }, several("false"), home)
+  await shows(t("home.needs.key.title"))
+  await until(() => (net?.sent("GET", "/settings").length ?? 0) > 0, "the settings")
+  expect(net?.sent("GET", "/main-server/taking")).toEqual([])
+  expect(text()).not.toContain(t("machines.take.ask.title"))
 })
 
 const appRow = (id: string) => document.querySelector(`a[href="/apps/server/app/${id}/copies"]`)

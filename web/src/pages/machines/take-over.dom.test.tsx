@@ -1,0 +1,119 @@
+import { afterEach, expect, test } from "bun:test"
+import type { MachineMainFinding } from "../../api/api.gen"
+import { t } from "../../i18n"
+import { click, until } from "../../testing/dom"
+import { main } from "../../testing/machines"
+import { taking } from "../../testing/main-move"
+import { control, openPage, says, there } from "../../testing/settings-page"
+import { Servers, TakeOver } from "."
+
+let page: ReturnType<typeof openPage> | undefined
+
+afterEach(() => {
+  page?.close()
+  page = undefined
+})
+
+const API = "/api/v1/main-server/taking"
+const text = () => document.body.textContent ?? ""
+const disabled = (name: string) => control(name)?.matches(":disabled, [aria-disabled=true]")
+
+const thing = (over: Partial<MachineMainFinding>): MachineMainFinding => ({
+  machine: "m_attic",
+  kind: "app",
+  id: "a1",
+  title: "Notes",
+  fate: "known",
+  answer: "",
+  ...over,
+})
+
+test("servers are taken over only after the owner said that the old one is off", async () => {
+  let now = taking()
+  page = openPage(TakeOver, {
+    [`GET ${API}`]: () => now,
+    [`POST ${API}`]: () => {
+      now = taking({
+        state: "takes",
+        machines: now.machines.map((m) => (m.state === "here" ? { ...m, state: "taken" } : m)),
+      })
+      return now
+    },
+  })
+  await there(t("machines.take.do"))
+  expect(text()).toContain("sudo popcan-address https://panel.example.com")
+  expect(text()).toContain(t("machines.take.off.text"))
+  expect(disabled(t("machines.take.do"))).toBe(true)
+  await click(document.querySelector("[role=checkbox]")!)
+  await until(() => !disabled(t("machines.take.do")), "the button")
+  await click(control(t("machines.take.do"))!)
+  await says(t("machines.take.takes.title"))
+  expect(page.asked).toEqual([{ method: "POST", path: API, body: { off: true } }])
+  expect(document.querySelector('a[href="/settings/servers/lost/m_parents"]')).not.toBeNull()
+  expect(document.querySelector("[role=checkbox]")).toBeNull()
+})
+
+test("going on without them is asked first", async () => {
+  let now = taking()
+  page = openPage(TakeOver, {
+    [`GET ${API}`]: () => now,
+    [`POST ${API}/leave`]: () => {
+      now = taking({ state: "left" })
+      return now
+    },
+  })
+  await click(await there(t("machines.take.without.do")))
+  const box = await until(() => document.querySelector("[role=alertdialog]"), "the question")
+  expect(page.asked).toEqual([])
+  await click(control(t("machines.take.without.do"), box)!)
+  await says(t("machines.take.left.title"))
+  expect(text()).not.toContain("popcan-address")
+})
+
+test("what the backup does not know is answered one by one, and what it knows is only counted", async () => {
+  let things = [
+    thing({}),
+    thing({ id: "a2", title: "", fate: "unknown" }),
+    thing({ id: "a3", title: "Films", fate: "missing", machine: "m_old" }),
+  ]
+  page = openPage(TakeOver, {
+    [`GET ${API}`]: () => taking({ state: "taken", things }),
+    [`POST ${API}/things`]: (body: { id: string; take: boolean }) => {
+      things = things.map((x) => (x.id === body.id ? { ...x, answer: body.take ? "take" : "leave" } : x))
+      return taking({ state: "taken", things })
+    },
+  })
+  await says(t("machines.take.app"))
+  expect(text()).not.toContain("Notes")
+  expect(text()).toContain("1 more is as in the backup.")
+  await click(await there(`Leave it off: ${t("machines.take.app")}`))
+  await until(() => control(`Keep it: ${t("machines.take.app")}`) === undefined, "the answer")
+  await click(await there("Bring it back: Films"))
+  await until(() => page!.asked.length === 2, "both answers")
+  expect(page.asked.map((a) => a.body)).toEqual([
+    { machine: "m_attic", kind: "app", id: "a2", take: false },
+    { machine: "m_old", kind: "app", id: "a3", take: true },
+  ])
+})
+
+test("things found before the word of the owner have no buttons yet", async () => {
+  page = openPage(TakeOver, { [`GET ${API}`]: taking({ things: [thing({ fate: "newer" })] }) })
+  await says("Notes")
+  expect(control("Keep it as it is: Notes")).toBeUndefined()
+})
+
+test("an old server that came back and stopped is said", async () => {
+  page = openPage(TakeOver, { [`GET ${API}`]: taking({ state: "taken", heard: true }) })
+  await says(t("machines.take.heard.title"))
+  expect(text()).not.toContain(t("machines.take.unheard"))
+})
+
+test("the list of servers leads to taking over, and says nothing without a loss", async () => {
+  const list = { "GET /api/v1/machines": [main()] }
+  page = openPage(Servers, { ...list, [`GET ${API}`]: taking() })
+  await says(t("machines.take.ask.title"))
+  page.close()
+  page = openPage(Servers, { ...list, [`GET ${API}`]: taking({ state: "none", machines: [] }) })
+  await says(t("machines.list.one.title"))
+  expect(text()).not.toContain(t("machines.take.ask.title"))
+})

@@ -80,6 +80,8 @@ export const SETTINGS_PAGES = {
     needs: "machines",
   },
   "servers/add": { label: "settings.map.serverAdd.label", about: "settings.map.serverAdd.about", needs: "machines" },
+  "servers/move": { label: "settings.map.serverMove.label", about: "settings.map.serverMove.about", needs: "machines" },
+  "servers/take": { label: "settings.map.serverTake.label", about: "settings.map.serverTake.about", needs: "machines" },
   "servers/one": {
     label: "settings.map.serverOne.label",
     about: "settings.map.serverOne.about",

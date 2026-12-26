@@ -183,6 +183,9 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   moving: "machines.error.moving",
   kept: "machines.error.kept",
   taken: "machines.error.taken",
+  "main-moves": "machines.error.moves",
+  taking: "machines.error.taking",
+  word: "machines.error.word",
 }
 
 /** Runs something about a server and says a refusal in plain words. What else goes wrong stays as it is. */

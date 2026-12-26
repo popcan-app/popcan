@@ -294,6 +294,11 @@ test("suggested places are named until each was looked at, after everything else
   expect(needsOf({ suggested: [] })).toEqual([])
 })
 
+test("servers that wait to be taken over come first", () => {
+  expect(needsOf({ taking: true, backups: { keySaved: false } }).map((n) => n.id)).toEqual(["servers", "key"])
+  expect(needsOf({ taking: false })).toEqual([])
+})
+
 test("each thing waits once, the phone first and the key last", () => {
   const space = { lowSpace: true, diskBytes: 100 * 1024 ** 3, freeBytes: 20 * 1024 ** 3 }
   const needs = needsOf({

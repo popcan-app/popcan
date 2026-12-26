@@ -1,0 +1,239 @@
+import { Callout, Checkbox, LoadError, Skeleton } from "@popcan/ui"
+import { useState } from "react"
+import {
+  mainTaking,
+  mainTakingAnswer,
+  mainTakingLeave,
+  mainTakingStart,
+  type MachineMainFinding,
+  type MachineMainFound,
+  type MachineMainTaking,
+} from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { attempt } from "../../lib/act"
+import { navigate } from "../../lib/router"
+import { useQuery, type Query } from "../../lib/use-query"
+import { Command } from "../backups/bits"
+import type { BodyProps } from "../settings/body"
+import { Act, Ask, Group, OpenRow, Quiet, Row } from "../settings/quiet"
+import { saidWhen } from "../settings/said"
+import { Headline, Mark } from "./bits"
+import { findingName, openFindings } from "./main-model"
+import { said } from "./model"
+import { lostPath, SERVERS, TAKE_OVER } from "./paths"
+
+const LOOK_MS = 5_000
+const SLOW_MS = 30_000
+
+const MARKS = { away: "warn", here: "ok", taken: "ok", refuses: "error" } as const
+
+export const useTaking = (on = true, every = SLOW_MS): Query<MachineMainTaking | undefined> =>
+  useQuery(`main-taking:${on}`, () => (on ? mainTaking() : Promise.resolve(undefined)), on ? every : 0)
+
+/** Said over the list of the servers while the owner has not finished it. */
+export function TakingNotice() {
+  const taking = useTaking().data
+  if (!taking) return null
+  const open = openFindings(taking).some((f) => !f.answer)
+  if (taking.state !== "asks" && taking.state !== "takes" && !(taking.state === "taken" && open)) return null
+  return (
+    <Callout
+      tone="warn"
+      role="status"
+      title={t(
+        taking.state === "asks"
+          ? "machines.take.ask.title"
+          : taking.state === "takes"
+            ? "machines.take.takes.title"
+            : "machines.take.things.title",
+      )}
+      actions={<Act onClick={() => navigate(TAKE_OVER)}>{t("machines.phone.logins.stopped.look")}</Act>}
+    />
+  )
+}
+
+function Found({ m, asks }: { m: MachineMainFound; asks: boolean }) {
+  const mark = <Mark status={MARKS[m.state]}>{t(`machines.take.state.${m.state}`)}</Mark>
+  const label = <bdi>{m.name}</bdi>
+  const hint =
+    m.state === "refuses" && m.code
+      ? t(`machines.take.refuses.${m.code}`)
+      : m.state === "away"
+        ? t("machines.take.away")
+        : undefined
+  if (!asks && m.state === "away")
+    return (
+      <OpenRow
+        label={label}
+        hint={`${t("machines.take.away")}. ${t("machines.one.remove.away")}`}
+        value={mark}
+        href={lostPath(m.machine)}
+      />
+    )
+  return (
+    <Row label={label} hint={hint}>
+      {mark}
+    </Row>
+  )
+}
+
+function Finding({
+  f,
+  place,
+  can,
+  reload,
+}: {
+  f: MachineMainFinding
+  place: string | undefined
+  can: boolean
+  reload: () => void
+}) {
+  const [busy, setBusy] = useState<boolean>()
+  const fate = f.fate as Exclude<MachineMainFinding["fate"], "known">
+  const name = findingName(f)
+  const words = { yes: t(`machines.take.yes.${fate}`), no: t(`machines.take.no.${fate}`) }
+  const answer = (take: boolean) => {
+    setBusy(take)
+    void attempt(() =>
+      said(() => mainTakingAnswer({ machine: f.machine, kind: f.kind, id: f.id, take })).finally(reload),
+    ).then(() => setBusy(undefined))
+  }
+  const what = t(`machines.take.fate.${fate}`)
+  return (
+    <Row
+      label={<bdi>{name}</bdi>}
+      hint={place ? t("machines.take.place", { name: place, what }) : what}
+      value={f.answer ? words[f.answer === "take" ? "yes" : "no"] : undefined}
+    >
+      {!f.answer && can ? (
+        <span className="flex flex-wrap items-center gap-2">
+          <Act
+            aria-label={t("machines.take.answerFor", { answer: words.yes, name })}
+            loading={busy === true}
+            disabled={busy === false}
+            onClick={() => answer(true)}
+          >
+            {words.yes}
+          </Act>
+          <Act
+            variant="quiet"
+            aria-label={t("machines.take.answerFor", { answer: words.no, name })}
+            loading={busy === false}
+            disabled={busy === true}
+            onClick={() => answer(false)}
+          >
+            {words.no}
+          </Act>
+        </span>
+      ) : undefined}
+    </Row>
+  )
+}
+
+function Start({ reload }: { reload: () => void }) {
+  const [off, setOff] = useState(false)
+  const [asked, setAsked] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const run = (what: () => Promise<unknown>) => {
+    setBusy(true)
+    void attempt(() => said(what).finally(reload)).then(() => setBusy(false))
+  }
+  return (
+    <section className="grid min-w-0 gap-4">
+      <label className="flex min-h-11 min-w-0 items-start gap-3 py-1.5 text-sm">
+        <Checkbox className="mt-0.5" checked={off} onCheckedChange={(v) => setOff(v === true)} />
+        <span className="grid max-w-[62ch] min-w-0 gap-0.5">
+          <span className="font-medium">{t("machines.take.off.label")}</span>
+          <span className="text-muted-foreground">{t("machines.take.off.text")}</span>
+        </span>
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Act variant="neutral" disabled={!off} loading={busy} onClick={() => run(() => mainTakingStart({ off }))}>
+          {t("machines.take.do")}
+        </Act>
+        <Act variant="quiet" disabled={busy} onClick={() => setAsked(true)}>
+          {t("machines.take.without.do")}
+        </Act>
+      </div>
+      <Ask
+        open={asked}
+        onClose={() => setAsked(false)}
+        title={t("machines.take.without.title")}
+        description={t("machines.take.without.text")}
+        confirm={t("machines.take.without.do")}
+        tone="danger"
+        onConfirm={() => run(() => mainTakingLeave())}
+      />
+    </section>
+  )
+}
+
+export function TakeOver({ now }: BodyProps) {
+  const q = useTaking(true, LOOK_MS)
+  const taking = q.data
+  if (!taking)
+    return q.error ? (
+      <LoadError {...kitProps.loadError} onRetry={q.reload} />
+    ) : (
+      <Skeleton className="h-40 w-full rounded-xl" />
+    )
+  const { state, machines, heard, command } = taking
+  if (state === "none") return <Quiet>{t("machines.take.none")}</Quiet>
+  const asks = state === "asks"
+  const goes = state === "takes" || state === "taken"
+  const missing = machines.filter((m) => m.state === "away").length
+  const things = openFindings(taking)
+  const same = taking.things.length - things.length
+  return (
+    <>
+      <Headline
+        status={state === "takes" ? "busy" : state === "taken" ? "ok" : undefined}
+        title={t(`machines.take.${asks ? "ask" : state}.title`)}
+        text={t(`machines.take.${asks ? "ask" : state}.text`, { when: saidWhen(taking.backupAt, now) })}
+      >
+        {state === "taken" || state === "left" ? (
+          <Act onClick={() => navigate(SERVERS)}>{t("machines.one.back")}</Act>
+        ) : null}
+      </Headline>
+      {heard && (
+        <Callout tone="neutral" role="status" title={t("machines.take.heard.title")}>
+          {t("machines.take.heard.text")}
+        </Callout>
+      )}
+      {machines.length > 0 && state !== "left" && (
+        <Group title={t("machines.list.label")}>
+          {machines.map((m) => (
+            <Found key={m.machine} m={m} asks={asks} />
+          ))}
+        </Group>
+      )}
+      {missing > 0 && command !== "" && state !== "left" && (
+        <Group
+          title={t("machines.take.command.title", { count: missing })}
+          description={t("machines.take.command.text")}
+        >
+          <div className="py-3">
+            <Command text={command} label={t("machines.add.go.command")} />
+          </div>
+        </Group>
+      )}
+      {things.length > 0 && state !== "left" && (
+        <Group title={t("machines.take.things.title")} description={t("machines.take.things.text")}>
+          {things.map((f) => (
+            <Finding
+              key={`${f.machine}:${f.kind}:${f.id}`}
+              f={f}
+              place={machines.find((m) => m.machine === f.machine)?.name}
+              can={goes}
+              reload={q.reload}
+            />
+          ))}
+        </Group>
+      )}
+      {same > 0 && goes && <Quiet>{t("machines.take.same", { count: same })}</Quiet>}
+      {asks && <Start reload={q.reload} />}
+      {goes && !heard && <Quiet>{t("machines.take.unheard")}</Quiet>}
+    </>
+  )
+}

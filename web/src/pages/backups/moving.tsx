@@ -20,8 +20,10 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { PageShell } from "../../shell/page-shell"
 import { splitDone } from "../backups-model"
+import { MOVE_MAIN } from "../machines/paths"
+import { useServerNames } from "../server-apps/servers"
 import { ask } from "./ask"
-import { Act, alertClass, Column, Hero, momentOf, Note, pick, Row, Rows, Section } from "./bits"
+import { Act, alertClass, Column, Hero, momentOf, Note, Open, pick, Row, Rows, Section } from "./bits"
 import { KeyDialogs, showKey, type KeyAsk } from "./key"
 import { StayingApps } from "./staying"
 import { placeName, TROUBLE } from "./words"
@@ -49,6 +51,7 @@ export function MovePage() {
   const [alone, setAlone] = useState(false)
   const [keyAsk, setKeyAsk] = useState<KeyAsk>()
   const [busy, setBusy] = useState(false)
+  const { several } = useServerNames()
   const wanted = useRef<string>(undefined)
 
   const m = move.data
@@ -131,6 +134,7 @@ export function MovePage() {
                     <p>{t("backups.move.step.off")}</p>
                     <Command>{OFF_COMMAND}</Command>
                   </div>,
+                  ...(several ? [<p key="servers">{t("backups.move.step.servers")}</p>] : []),
                 ]}
               />
             </Section>
@@ -180,6 +184,9 @@ export function MovePage() {
                   onValueChange={setFrom}
                 />
               </Row>
+            ) : null}
+            {several && state !== "making" ? (
+              <Open label={t("machines.main.title")} hint={t("backups.move.direct")} href={MOVE_MAIN} />
             ) : null}
             <Row label={t("backups.move.key")} hint={t("backups.move.keyText")}>
               <Act onClick={() => showKey(setKeyAsk)}>{t("backups.key.show.label")}</Act>

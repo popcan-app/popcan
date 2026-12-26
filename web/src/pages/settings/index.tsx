@@ -9,7 +9,7 @@ import { useNow } from "../../lib/use-now"
 import type { RouteProps } from "../../routes"
 import { PageShell } from "../../shell/page-shell"
 import { Address, AppNames, CloudflareTunnel, Guide, OwnDomain, Programs } from "../address"
-import { AddServer, Checks, Lost, OneServer, RemoveServer, Servers } from "../machines"
+import { AddServer, Checks, Lost, MoveMain, OneServer, RemoveServer, Servers, TakeOver } from "../machines"
 import { machinesOn } from "../machines/model"
 import { AppPeople, Invite, OnePerson, People } from "../people"
 import { peopleOn } from "../people/model"
@@ -85,6 +85,8 @@ const BODIES: Readonly<Record<SettingsPageId, ComponentType<BodyProps>>> = {
   "system/log": Log,
   servers: Servers,
   "servers/add": AddServer,
+  "servers/move": MoveMain,
+  "servers/take": TakeOver,
   "servers/one": OneServer,
   "servers/checks": Checks,
   "servers/remove": RemoveServer,

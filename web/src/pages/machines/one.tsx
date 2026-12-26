@@ -24,7 +24,7 @@ import { saidWhen } from "../settings/said"
 import { Headline, Mark, useServer, useServerHead } from "./bits"
 import { goingOut, inUse, listed, oneHead, said, usedName } from "./model"
 import { NameDialog } from "./name"
-import { checksPath, lostPath, removePath } from "./paths"
+import { checksPath, lostPath, MOVE_MAIN, removePath } from "./paths"
 
 const LOOK_MS = 30_000
 
@@ -252,6 +252,7 @@ export function OneServer({ item = "", now }: BodyProps) {
             {t("machines.one.name.change")}
           </Act>
         </Row>
+        {m.main && <OpenRow label={t("machines.main.title")} hint={t("machines.main.row.hint")} href={MOVE_MAIN} />}
         {!m.main && m.state !== "leaving" && (
           <OpenRow
             label={t("machines.one.remove.label")}

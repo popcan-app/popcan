@@ -2,10 +2,12 @@ import { Empty } from "@popcan/ui"
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react"
 import { agreementsGet, sessionState, signOut } from "./api/api.gen"
 import { onRefused } from "./api/request"
+import { AsidePage } from "./auth/aside"
 import { RecoverLink, SignIn } from "./auth/sign-in"
 import { Erased, NoOwner, RestartPage, Unreachable } from "./auth/states"
 import { t } from "./i18n"
 import { withWords } from "./i18n/load"
+import { useAside, type Aside } from "./lib/aside"
 import { useDocumentTitle } from "./lib/document-title"
 import { useErased } from "./lib/erased"
 import { tokenOf } from "./lib/help-link"
@@ -25,7 +27,7 @@ import { FailureLine, PageBoundary, PageFailed } from "./shell/failures"
 import { PageStandIn } from "./shell/page-shell"
 import { PhoneProvider } from "./shell/phone"
 import { Shell } from "./shell/shell"
-import { StatusProvider } from "./shell/status"
+import { StatusProvider, useShellStatus } from "./shell/status"
 
 const HelperPage = lazy(withWords(() => import("./pages/helper")))
 const SetupPage = lazy(withWords(() => import("./pages/setup")))
@@ -98,6 +100,19 @@ function Panel({ owner }: { owner?: string }) {
   )
 }
 
+/** Asks a server that stopped answering the panel whether Popcan is on another one now. */
+function AsideWatch({ lost, onAside }: { lost: boolean; onAside: (aside: Aside) => void }) {
+  const aside = useAside(lost)
+  useEffect(() => {
+    if (aside) onAside(aside)
+  }, [aside, onAside])
+  return null
+}
+
+function PanelWatch({ onAside }: { onAside: (aside: Aside) => void }) {
+  return <AsideWatch lost={useShellStatus().error !== undefined} onAside={onAside} />
+}
+
 /** Holds what is typed in the panel before the page of the sign-in takes its place. */
 async function askSession() {
   const now = await sessionState({ signal: AbortSignal.timeout(SESSION_TIMEOUT_MS) })
@@ -122,6 +137,11 @@ function OwnerApp() {
   const { reload } = s
   const restart = useRestarting()
   const erased = useErased()
+  const [aside, setAside] = useState<Aside>()
+  const isBack = useCallback(() => {
+    setAside(undefined)
+    reload()
+  }, [reload])
   useEffect(() => onRefused(reload), [reload])
   const signedIn = s.data?.signedIn === true
   const [wasIn, setWasIn] = useState(false)
@@ -162,7 +182,16 @@ function OwnerApp() {
     )
   if (erased) return <Erased />
   if (restart) return <RestartPage restart={restart} onBack={back} />
-  if (!s.data) return s.error ? <Unreachable error={s.error} onRetry={reload} /> : <Loading />
+  if (aside) return <AsidePage first={aside} onBack={isBack} />
+  if (!s.data)
+    return s.error ? (
+      <>
+        <AsideWatch lost onAside={setAside} />
+        <Unreachable error={s.error} onRetry={reload} />
+      </>
+    ) : (
+      <Loading />
+    )
   if (path === "/setup" && (signedIn || !s.data.hasOwner || window.location.hash.length > 1))
     return (
       <LazyPage>
@@ -190,6 +219,7 @@ function OwnerApp() {
     )
   return (
     <StatusProvider>
+      <PanelWatch onAside={setAside} />
       <PhoneProvider>
         <Panel owner={s.data.name} />
         <Commands />

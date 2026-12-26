@@ -28,6 +28,7 @@ import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
 import { announce } from "../../lib/announcer"
 import { navigate } from "../../lib/router"
+import { useSettings } from "../../lib/settings"
 import { useNow } from "../../lib/use-now"
 import { useQuery, type Query } from "../../lib/use-query"
 import { useShellStatus } from "../../shell/status"
@@ -36,7 +37,9 @@ import { ShownKey } from "../backups/key"
 import { readSuggested } from "../backups/restored"
 import { STORAGE_PATH } from "../addresses"
 import { SetupRow } from "../setup/home-row"
-import { awayText, awayTitle, type Away } from "../machines/model"
+import { awayText, awayTitle, machinesOn, type Away } from "../machines/model"
+import { TAKE_OVER } from "../machines/paths"
+import { useTaking } from "../machines/take-over"
 import { useServerName } from "../phone/away"
 import { needsOf, type HomeNeed, type NeedRows } from "../home-model"
 
@@ -164,6 +167,17 @@ function PlacesRow() {
   )
 }
 
+function ServersRow() {
+  return (
+    <NeedsYouRow
+      title={t("machines.take.ask.title")}
+      detail={t("home.needs.servers.detail")}
+      media={<IconTile icon={<Server />} tone="warn" />}
+      actions={<NeedsYouAction onClick={() => navigate(TAKE_OVER)}>{t("home.needs.servers.open")}</NeedsYouAction>}
+    />
+  )
+}
+
 /** The list as it is known now. While a part of it is not, it never says that nothing waits. */
 export function NeedsList({
   list,
@@ -215,6 +229,8 @@ export function NeedsList({
               return <SpaceRow key={need.id} need={need} />
             case "places":
               return <PlacesRow key={need.id} />
+            case "servers":
+              return <ServersRow key={need.id} />
             default:
               return <KeyRow key={need.id} need={need} {...common} />
           }
@@ -249,6 +265,7 @@ export function NeedsYou({ device, setup }: { device: Query<Device>; setup: Quer
   const backups = useQuery("backups-own-status", () => backupsOwnStatus(), 60_000)
   const places = useQuery("backups-places", () => backupsPlacesList(), 60_000)
   const [looked] = useState(readSuggested)
+  const taking = useTaking(machinesOn(useSettings()))
   const needs = needsOf({
     setup: setup.data,
     inbox: inbox.data?.items,
@@ -257,6 +274,7 @@ export function NeedsYou({ device, setup }: { device: Query<Device>; setup: Quer
     backups: backups.data,
     suggested: places.data?.suggested,
     looked,
+    taking: taking.data?.state === "asks",
   })
   const { list, opened, onOpen, onDone } = useNeedRows(
     needs,

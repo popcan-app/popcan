@@ -1,0 +1,118 @@
+import type {
+  MachineMainChange,
+  MachineMainFinding,
+  MachineMainMove,
+  MachineMainTaking,
+  MachineMainTarget,
+  MachineProblem,
+} from "../../api/api.gen"
+import { type MessageKey, t } from "../../i18n"
+import { bytes } from "../../lib/format"
+import { problemText } from "./model"
+import type { Phase } from "./progress"
+
+const DAY = 86_400
+
+const STANDS: ReadonlySet<string> = new Set(["freeze", "last", "switch", "begin"])
+const GIVEN: ReadonlySet<string> = new Set(["switch", "begin", "follow"])
+
+export const mainMoves = (job: MachineMainMove | undefined): job is MachineMainMove & { status: "running" } =>
+  job?.status === "running"
+
+/** Once the other server has the role nothing is undone any more. */
+export const canStopMain = (job: MachineMainMove): boolean => !job.stopping && !GIVEN.has(job.step)
+
+export const workText = (step: string): string =>
+  t(
+    STANDS.has(step)
+      ? "machines.main.workingOff"
+      : step === "follow"
+        ? "machines.main.workingNew"
+        : "machines.main.workingOn",
+  )
+
+export const mainPhases = (to: string): Phase[] => [
+  { label: t("machines.main.phase.ready", { name: to }), steps: ["check", "prepare"] },
+  { label: t("machines.main.phase.warm"), steps: ["warm"], counts: true },
+  { label: t("machines.main.phase.off"), steps: ["freeze", "last"], counts: true },
+  { label: t("machines.main.phase.start", { name: to }), steps: ["switch", "begin"] },
+  { label: t("machines.main.phase.follow"), steps: ["follow"] },
+]
+
+const WHY: Readonly<Record<string, MessageKey>> = {
+  address: "machines.main.why.address",
+  away: "machines.phone.move.why.away",
+  busy: "machines.main.why.busy",
+  differs: "machines.phone.move.why.differs",
+  disk: "machines.phone.move.why.disk",
+  "disk-full": "machines.phone.move.why.disk",
+  image: "machines.main.why.image",
+  interrupted: "machines.phone.move.why.interrupted",
+  late: "machines.phone.move.why.line",
+  line: "machines.phone.move.why.line",
+  "not-built": "machines.phone.move.why.notBuilt",
+  root: "machines.main.why.root",
+  stopped: "machines.phone.move.why.stopped",
+}
+
+export const mainWhy = (code: string): string =>
+  t(Object.hasOwn(WHY, code) ? WHY[code]! : "machines.phone.move.why.other")
+
+/** The last move is said for a day when it did not end where it should. */
+export const notMovedLately = (job: MachineMainMove | undefined, now: number): job is MachineMainMove =>
+  (job?.status === "failed" || job?.status === "back") && now / 1000 - job.ended < DAY
+
+const OWN: ReadonlySet<string> = new Set(["memory", "disk", "line"])
+const KNOWN: ReadonlySet<string> = new Set(["away", "outdated", "leaving"])
+
+/** What speaks against a server for Popcan itself. The words of the phone's page are about the phone. */
+export function mainProblem(p: Omit<MachineProblem, "code"> & { code: string }): string {
+  if (p.code === "root" || p.code === "image") return t(`machines.main.problem.${p.code}`)
+  if (KNOWN.has(p.code)) return problemText(p as MachineProblem)
+  if (!OWN.has(p.code)) return t("machines.main.problem.other")
+  if (p.code === "line") return t("machines.main.problem.line")
+  const code = p.code as "memory" | "disk"
+  return p.need && p.have !== undefined
+    ? t(`machines.main.problem.${code}`, { need: bytes(p.need), have: bytes(p.have) })
+    : t(`machines.main.problem.${code}Short`)
+}
+
+const hostOf = (address: string): string => {
+  try {
+    return new URL(address).host
+  } catch {
+    return address
+  }
+}
+
+export interface AddressAfter {
+  text: string
+  /** Nothing that hangs on the name of the panel breaks */
+  same: boolean
+}
+
+export function addressAfter(target: Pick<MachineMainTarget, "panel" | "same">, here: string): AddressAfter {
+  const { panel, same } = target
+  if (same) return { text: t("machines.main.address.same", { address: hostOf(panel || here) }), same: true }
+  if (panel === "") return { text: t("machines.phone.move.unknown"), same: false }
+  if (hostOf(panel) === hostOf(here))
+    return { text: t("machines.main.address.point", { address: hostOf(panel) }), same: true }
+  return { text: hostOf(panel), same: false }
+}
+
+type Thing = MachineMainChange["thing"]
+
+/** These hang on the place of the server, all others on its name. */
+const PLACE: ReadonlySet<Thing> = new Set<Thing>(["calls", "backups"])
+
+/** What the owner has to do after a move, in the order of the server. */
+export const toDo = (changes: readonly MachineMainChange[], same: boolean): Thing[] =>
+  changes.filter((c) => c.fate !== "goes" && (!same || PLACE.has(c.thing))).map((c) => c.thing)
+
+export const thingKey = (thing: Thing) => (thing === "sign-ins" ? "signIns" : thing)
+
+export const openFindings = (taking: Pick<MachineMainTaking, "things">): MachineMainFinding[] =>
+  taking.things.filter((f) => f.fate !== "known")
+
+export const findingName = (f: Pick<MachineMainFinding, "kind" | "title">): string =>
+  f.title || t(f.kind === "phone" ? "machines.one.runs.phone" : "machines.take.app")

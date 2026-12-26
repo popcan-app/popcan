@@ -1,5 +1,7 @@
 export { AddServer } from "./add"
 export { Checks } from "./checks"
 export { Servers } from "./list"
+export { MoveMain } from "./move-main"
 export { OneServer } from "./one"
 export { Lost, RemoveServer } from "./remove"
+export { TakeOver } from "./take-over"
