@@ -255,12 +255,12 @@ func (s *Service) OpenBrowser(ctx context.Context, display int, slot ...string) 
 	return page, err
 }
 
-// ofSlot is the page the slot has already, and all pages of Chromium there.
+// ofSlot is the page the slot has already, and all pages of Chromium there, nil when the phone does not say.
 func (s *Service) ofSlot(ctx context.Context, c *deviceapi.Client, k slotKey) (string, map[string]bool) {
 	open, page := map[string]bool{}, ""
 	ps, err := c.WebPages(ctx, &k.display)
 	if err != nil {
-		return "", open
+		return "", nil
 	}
 	for _, p := range ps.Pages {
 		if p.Kind != "chromium" {
@@ -310,7 +310,10 @@ func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int, wa
 					return p.Page, nil
 				}
 				if p.Slot == "" && (!before[p.Page] || !window.Created) {
-					s.slots[key] = p.Page
+					// A page that may be somebody else's serves this call and is not kept for the slot.
+					if window.Created && before != nil {
+						s.slots[key] = p.Page
+					}
 					return p.Page, nil
 				}
 			}

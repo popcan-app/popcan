@@ -297,6 +297,10 @@ func TestASlotKeepsItsWindow(t *testing.T) {
 			full = true
 			mu.Unlock()
 			open("more", "OWN", 4)
+			mu.Lock()
+			full = false
+			mu.Unlock()
+			open("more", "T5", 5)
 		}
 	}
 }
