@@ -10,7 +10,7 @@ const call = () => Promise.resolve({ text: "" })
 
 test("a live widget is drawn with its link, and says who may press", () => {
   const html = renderToStaticMarkup(<WidgetCard data={widget()} images={{ [sha]: png }} call={call} />)
-  for (const text of ["Widget Groceries", "Order", 'href="https://phone.example/"', "Open Overview in Popcan", png])
+  for (const text of ["Widget Groceries", "Order", 'href="https://phone.example/"', "Open Home in Popcan", png])
     expect(html).toContain(text)
   expect(html).not.toContain("/media/")
   expect(html).not.toContain("signed in as the owner")

@@ -14,7 +14,7 @@ import {
   Big,
   bigField,
   bigInput,
-  Command,
+  ServerCommand,
   Entry,
   Form,
   openLink,
@@ -152,7 +152,7 @@ const consoleSteps = () => [
   t("auth.console.signIn"),
   <>
     <span>{t("auth.console.run")}</span>
-    <Command>{RECOVER_COMMAND}</Command>
+    <ServerCommand>{RECOVER_COMMAND}</ServerCommand>
   </>,
   openLink(t("auth.console.open")),
 ]
@@ -512,7 +512,7 @@ export function RecoverLink({
           t("auth.console.signIn"),
           <>
             <span>{t("auth.deadLink.make")}</span>
-            <Command>{RECOVER_COMMAND}</Command>
+            <ServerCommand>{RECOVER_COMMAND}</ServerCommand>
           </>,
           openLink(t("auth.deadLink.open")),
         ]}

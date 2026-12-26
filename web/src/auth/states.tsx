@@ -4,7 +4,7 @@ import { t } from "../i18n"
 import { clock } from "../lib/format"
 import { cameBack, type Restarting } from "../lib/restart"
 import { useNow } from "../lib/use-now"
-import { Actions, Big, Command, Entry, LOG_COMMAND, openLink, SETUP_COMMAND, Steps } from "./frame"
+import { Actions, Big, ServerCommand, Entry, LOG_COMMAND, openLink, SETUP_COMMAND, Steps } from "./frame"
 
 const RETRY_MS = 5_000
 const LATE_MS = 180_000
@@ -88,7 +88,7 @@ export function RestartPage({ restart, onBack }: { restart: Restarting; onBack: 
       {late ? (
         <div className="grid min-w-0 gap-3">
           <p className="text-base text-pretty">{t("auth.restart.lateNote")}</p>
-          <Command>{LOG_COMMAND}</Command>
+          <ServerCommand>{LOG_COMMAND}</ServerCommand>
           <div className="mt-4">
             <TryNow
               busy={busy}
@@ -118,7 +118,7 @@ export function NoOwner() {
             t("auth.console.signIn"),
             <>
               <span>{t("auth.deadLink.make")}</span>
-              <Command>{SETUP_COMMAND}</Command>
+              <ServerCommand>{SETUP_COMMAND}</ServerCommand>
             </>,
             openLink(t("auth.noOwner.open")),
           ]}

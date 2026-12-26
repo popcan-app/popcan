@@ -32,7 +32,7 @@ import {
 } from "../../api/api.gen"
 import { codeOf } from "../../api/problem"
 import { ApiError } from "../../api/request"
-import { Command, SETUP_COMMAND } from "../../auth/frame"
+import { ServerCommand, SETUP_COMMAND } from "../../auth/frame"
 import { useLinkToken } from "../../auth/link-token"
 import { MIN_PASSWORD } from "../../auth/sign-in"
 import { t } from "../../i18n"
@@ -232,7 +232,7 @@ function DeadLink({
       description={t(state === "expired" ? "setup.link.expiredText" : "setup.link.unknownText")}
     >
       <div className="grid min-w-0 gap-3">
-        <Command>{SETUP_COMMAND}</Command>
+        <ServerCommand>{SETUP_COMMAND}</ServerCommand>
         <Note>{t("setup.link.nothing")}</Note>
       </div>
     </SplitFrame>

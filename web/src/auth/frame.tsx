@@ -10,6 +10,7 @@ import { ArtStage, type Art } from "./art"
 export const RECOVER_COMMAND = "podman exec popcan popcan recover-link"
 export const SETUP_COMMAND = "podman exec popcan popcan setup-link"
 export const LOG_COMMAND = "podman logs --tail 50 popcan"
+const MAC_COMMAND = "limactl shell popcan sudo -i"
 
 export interface EntryProps {
   step: string
@@ -147,6 +148,23 @@ export function Command({ children }: { children: string }) {
       copied={copied === children}
       onCopy={onCopy}
     />
+  )
+}
+
+const onThisMac = () =>
+  typeof window !== "undefined" &&
+  ["localhost", "127.0.0.1"].includes(window.location.hostname) &&
+  navigator.userAgent.includes("Macintosh")
+
+/** A command for the machine Popcan runs on, with the way into that machine when it may be one on this Mac. */
+export function ServerCommand({ children }: { children: string }) {
+  if (!onThisMac()) return <Command>{children}</Command>
+  return (
+    <div className="grid min-w-0 gap-2.5">
+      <p className="text-base text-pretty text-muted-foreground">{t("auth.console.mac")}</p>
+      <Command>{MAC_COMMAND}</Command>
+      <Command>{children}</Command>
+    </div>
   )
 }
 

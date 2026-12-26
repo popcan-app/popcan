@@ -4826,3 +4826,12 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **At home without a domain there is no way by address and port.** All apps would share one host name and so their cookies. They open at `<app>.apps.localhost` on the computer itself or through an SSH tunnel.
 - **`APPS_PORT` stays closed until the owner sets it.** The tunnel needs no port. Popcan says when it is missing.
 - **Not verified**: a real account at Cloudflare, a real certificate for `*.<domain>`, a browser.
+
+## 418. A new installation on a Mac, and a VPN that went silent (2026-12-26, amends 380, 409)
+
+These details were decided by the agent and may be revisited.
+
+- **A VPN that apps use is down after about 30 seconds without an answer.** Only packets of apps count, so an idle exit sends nothing more for it and keeps its long time. Rejected: a probe every few seconds for every exit.
+- **What was read from the phone before says from when it is**, in the header `X-Popcan-Read-At`, so that no operation needs a field for it.
+- **A Mac has port 8082 for server apps from the start.** The machine is Popcan's own, and nobody listens there while server apps are off.
+- **A command for the server comes with the way into the virtual machine** when the panel is open at `localhost` in a browser on a Mac. The server does not know where it runs, and through a tunnel to a rented server the words still hold.

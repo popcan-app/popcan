@@ -1,7 +1,7 @@
 import { cn, Field, Input, SegmentedControl, SegmentedControlItem } from "@popcan/ui"
 import { Check, TriangleAlert } from "lucide-react"
 import type { PhoneDownload, SetupPhone } from "../../api/api.gen"
-import { Command } from "../../auth/frame"
+import { ServerCommand } from "../../auth/frame"
 import { t, type MessageKey } from "../../i18n"
 import { clock } from "../../lib/format"
 import { faultText } from "../apps-model"
@@ -63,7 +63,7 @@ function stageOf(view: PhoneView): number {
 export function Power({ view, phone }: { view: PhoneView; phone: SetupPhone | undefined }) {
   const download = phone?.download
   if (view === "off" && !download) return null
-  if (view === "host") return <Command>{HOST_COMMAND}</Command>
+  if (view === "host") return <ServerCommand>{HOST_COMMAND}</ServerCommand>
   const at = stageOf(view)
   const off = view === "off"
   const stuck = isStuck(view) || (off && download?.state === "failed")

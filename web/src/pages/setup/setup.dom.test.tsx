@@ -447,3 +447,20 @@ for (const [provider, title, text] of [
     await until(() => document.body.textContent?.includes(text), text)
     expect(document.body.textContent).toContain(title)
   })
+
+for (const [browser, shown] of [
+  ["Mozilla/5.0 (Macintosh)", true],
+  ["Mozilla/5.0 (X11; Linux x86_64)", false],
+] as const)
+  test(`the way into a virtual machine on a Mac is ${shown ? "" : "not "}shown to ${browser}`, async () => {
+    const agent = Object.getOwnPropertyDescriptor(navigator, "userAgent")
+    Object.defineProperty(navigator, "userAgent", { value: browser, configurable: true })
+    try {
+      open(popcan(), "/setup")
+      await heading(/This link does not work$/)
+      expect(document.body.textContent?.includes("limactl shell popcan sudo -i")).toBe(shown)
+    } finally {
+      if (agent) Object.defineProperty(navigator, "userAgent", agent)
+      else Reflect.deleteProperty(navigator, "userAgent")
+    }
+  })

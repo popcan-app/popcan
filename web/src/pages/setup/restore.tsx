@@ -18,7 +18,7 @@ import {
   type BackupLeftFacts,
 } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
-import { Command } from "../../auth/frame"
+import { Command, ServerCommand } from "../../auth/frame"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { errorText } from "../../lib/act"
@@ -554,7 +554,7 @@ export function Restore({
               {byHand ? (
                 <div className="grid gap-2.5">
                   <p className="text-base">{t("setup.restore.byHand")}</p>
-                  <Command>{RESTART_COMMAND}</Command>
+                  <ServerCommand>{RESTART_COMMAND}</ServerCommand>
                 </div>
               ) : null}
             </>

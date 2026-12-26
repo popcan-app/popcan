@@ -358,8 +358,8 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 func TestAVirtualMachineOnAMacNamesItLocalhost(t *testing.T) {
 	t.Parallel()
 	lima := read(t, "lima.yaml")
-	before, after, ok := strings.Cut(lima, "      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/; s/^APPS_PORT=.*/APPS_PORT=8082/' /root/popcan/host/popcan.conf\n")
-	if !ok || !strings.Contains(before, "tar -xzf") || !strings.HasPrefix(after, "      sh /root/popcan/host/setup.sh\n") {
+	before, after, ok := strings.Cut(lima, "      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/; s/^APPS_PORT=.*/APPS_PORT=8082/' /root/popcan-main/host/popcan.conf\n")
+	if !ok || !strings.Contains(before, "tar -xzf") || !strings.HasPrefix(after, "      sh /root/popcan-main/host/setup.sh\n") {
 		t.Fatalf("lima.yaml does not name the Mac before setup.sh:\n%s", lima)
 	}
 	if !strings.Contains(after, "&& [ ! -e /etc/local.d/popcan-first.start ]\n") || !strings.Contains(read(t, "first.start"), "rm -f /etc/local.d/popcan-first.start\n") {

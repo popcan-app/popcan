@@ -45,12 +45,12 @@ test("hostile widget text is drawn as text", () => {
 
 test("the card offers every size, both themes and the owner's save", () => {
   const html = renderToStaticMarkup(<WidgetPreviewCard data={data} call={call} />)
-  for (const text of ["Small", "Medium", "Large", "Wide", "Light", "Dark", "Replace on Overview"])
+  for (const text of ["Small", "Medium", "Large", "Wide", "Light", "Dark", "Replace on Home"])
     expect(html).toContain(text)
   expect(html).toContain("Saving replaces your widget orders")
   expect(html).toContain("Buttons start working once the widget is saved.")
   expect(renderToStaticMarkup(<WidgetPreviewCard data={{ ...data, replaces: false }} call={call} />)).toContain(
-    "Save to Overview",
+    "Save to Home",
   )
 })
 
@@ -65,7 +65,7 @@ test("there is no save without the right or without a host that calls tools", ()
     renderToStaticMarkup(<WidgetPreviewCard data={{ ...data, canSave: false }} call={call} />),
     renderToStaticMarkup(<WidgetPreviewCard data={data} />),
   ]) {
-    expect(html).not.toContain("Replace on Overview")
+    expect(html).not.toContain("Replace on Home")
     expect(html).toContain("this card can&#x27;t save it")
   }
 })
@@ -110,10 +110,10 @@ const inChat = (name: string) =>
 
 test("the chat draws the same card under its call, and the call alone for a card it does not know", () => {
   const drawn = inChat("widget-preview")
-  expect(drawn).toContain("Replace on Overview")
+  expect(drawn).toContain("Replace on Home")
   expect(drawn).toContain(`/media/${sha}`)
   expect(drawn).not.toContain("<iframe")
-  expect(inChat("someday")).not.toContain("Replace on Overview")
+  expect(inChat("someday")).not.toContain("Replace on Home")
   expect(inChat("someday")).toContain("widget_preview")
 })
 
@@ -167,5 +167,5 @@ test("a kept widget shows what was drawn and why it is old", () => {
   const html = renderToStaticMarkup(<WidgetPreviewCard data={{ ...kept, stale: "no such column" }} call={call} />)
   for (const text of ["Two parcels", "Not up to date: no such column", "Widget as it is now", "Medium"])
     expect(html).toContain(text)
-  for (const text of ["Large", "Save to Overview", "Nothing is saved yet"]) expect(html).not.toContain(text)
+  for (const text of ["Large", "Save to Home", "Nothing is saved yet"]) expect(html).not.toContain(text)
 })

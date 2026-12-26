@@ -32,12 +32,12 @@ provision:
       #!/bin/sh
       set -eu
       [ ! -e /etc/conf.d/popcan ] || exit 0
-      mkdir -p /root/popcan
+      mkdir -p /root/popcan-main
       wget -qO /root/popcan.tar.gz "$PARAM_source"
-      tar -xzf /root/popcan.tar.gz -C /root/popcan --strip-components=1
+      tar -xzf /root/popcan.tar.gz -C /root/popcan-main --strip-components=1
       rm /root/popcan.tar.gz
-      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/; s/^APPS_PORT=.*/APPS_PORT=8082/' /root/popcan/host/popcan.conf
-      sh /root/popcan/host/setup.sh
+      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/; s/^APPS_PORT=.*/APPS_PORT=8082/' /root/popcan-main/host/popcan.conf
+      sh /root/popcan-main/host/setup.sh
 
 probes:
   - description: "Popcan's server answers"

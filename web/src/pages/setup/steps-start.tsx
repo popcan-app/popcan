@@ -1,7 +1,7 @@
 import { cn, Field, Input } from "@popcan/ui"
 import { Check, X } from "lucide-react"
 import type { Fit } from "../../api/api.gen"
-import { bigField, bigInput, Command, Secret } from "../../auth/frame"
+import { bigField, bigInput, ServerCommand, Secret } from "../../auth/frame"
 import { t } from "../../i18n"
 import type { Profile } from "../../lib/a11y-profiles"
 import type { Topic } from "./dialog"
@@ -85,7 +85,7 @@ export function Welcome({ fit }: { fit: Fit }) {
           text={fit.freeMiB > 0 ? t("setup.welcome.diskText", { free: gib(fit.freeMiB) }) : ""}
         />
       </ul>
-      {fit.android ? null : <Command>{HOST_COMMAND}</Command>}
+      {fit.android ? null : <ServerCommand>{HOST_COMMAND}</ServerCommand>}
     </>
   )
 }
