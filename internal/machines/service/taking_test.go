@@ -65,7 +65,10 @@ func edit(t *testing.T, dir string, f func(q *db.Queries) error) {
 // goesTo makes a machine find another server.
 func (m *machine) goesTo(p *popcan) {
 	m.t.Helper()
-	open := m.open
+	if m.plain == nil {
+		m.plain = m.open
+	}
+	open := m.plain
 	m.open = func(ctx context.Context, l helper.Line) (helper.Tunnel, error) {
 		l.Addresses = p.addresses(ctx)
 		return open(ctx, l)
@@ -218,14 +221,14 @@ func TestAServerFromABackupTakesOverWhatRuns(t *testing.T) {
 	if facts, err := q.farFor(m.id).phone.Facts(ctx); err != nil || facts.Term != term {
 		t.Errorf("the machine heard an order: %+v %v", facts.Term, err)
 	}
-	if _, err := q.TakeOver(ctx, false); !errors.Is(err, machines.ErrWord) {
+	if _, err := q.TakeOver(ctx, false, false); !errors.Is(err, machines.ErrWord) {
 		t.Error(err)
 	}
 	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "made", true); !errors.Is(err, machines.ErrTaking) {
 		t.Error(err)
 	}
 
-	if s, err = q.TakeOver(ctx, true); err != nil || s.State != "takes" || q.me().term.Number <= term.Number {
+	if s, err = q.TakeOver(ctx, true, false); err != nil || s.State != "takes" || q.me().term.Number <= term.Number {
 		t.Fatalf("%+v %v", s, err)
 	}
 	until(t, "the machine obeys", func() bool { return q.taken().State == "taken" })
@@ -298,7 +301,7 @@ func TestAPhoneNobodyKnowsWaitsForTheOwner(t *testing.T) {
 		_ = m.end()
 		clock.Advance(2 * time.Second)
 		q := begin(t, n, otherAt, dir, clock)
-		if _, err := q.TakeOver(ctx, true); err != nil {
+		if _, err := q.TakeOver(ctx, true, false); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := q.placed.Create(ctx, devices.Spec{ID: fleet.PhoneID, Name: "Phone", Kind: devices.Phone, SidecarToken: token}); !errors.Is(err, wire.ErrAway) {
@@ -404,7 +407,7 @@ func TestAnAppOnAMachineThatComesLateIsTurnedOffWhenAnotherWasTaken(t *testing.T
 	dir := p.backup()
 	clock.Advance(2 * time.Second)
 	q := begin(t, n, otherAt, dir, clock)
-	if _, err := q.TakeOver(ctx, true); err != nil {
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := q.change(func(t *taking) {
@@ -446,7 +449,7 @@ func TestThePhoneThatIsTakenIsTheOnlyOneThatRuns(t *testing.T) {
 	if err := q.here.Start(ctx, fleet.PhoneID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.TakeOver(ctx, true); err != nil {
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
 		t.Fatal(err)
 	}
 	m.goesTo(q)
@@ -468,7 +471,7 @@ func TestAMachineCannotUseUpTheNumbers(t *testing.T) {
 	m := joined(t, n, p)
 	_ = m.end()
 	q := begin(t, n, otherAt, p.backup(), clock)
-	if _, err := q.TakeOver(t.Context(), true); err != nil {
+	if _, err := q.TakeOver(t.Context(), true, false); err != nil {
 		t.Fatal(err)
 	}
 	f := q.farFor(m.id)
@@ -529,7 +532,7 @@ func TestTheLostServerThatComesBackHearsOfTheNewOne(t *testing.T) {
 	if err := q.change(func(t *taking) { t.Lost = lost }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.TakeOver(ctx, true); err != nil {
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(300 * time.Millisecond)
@@ -580,7 +583,7 @@ func TestABackupWithoutTheKeyOpensNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := begin(t, n, otherAt, dir, clock)
-	if _, err := q.TakeOver(ctx, true); err == nil {
+	if _, err := q.TakeOver(ctx, true, false); err == nil {
 		t.Error("a thief took over")
 	}
 	if _, err := q.GoWithout(ctx); err == nil {
@@ -599,7 +602,7 @@ func TestAPowerCutBetweenTheWordAndTheTermAsksAgain(t *testing.T) {
 	joined(t, n, p)
 	dir := p.backup()
 	q := begin(t, n, otherAt, dir, clock)
-	if _, err := q.TakeOver(ctx, true); err != nil {
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
 		t.Fatal(err)
 	}
 	was, _ := q.took()
@@ -614,7 +617,7 @@ func TestAPowerCutBetweenTheWordAndTheTermAsksAgain(t *testing.T) {
 	if !asks || is.BackupAt != was.BackupAt || !slices.Equal(is.Machines, was.Machines) || !q.Held(ctx, kindPhone, fleet.PhoneID) {
 		t.Errorf("%+v, was %+v", is, was)
 	}
-	if _, err := q.TakeOver(ctx, true); err != nil || q.asking() {
+	if _, err := q.TakeOver(ctx, true, false); err != nil || q.asking() {
 		t.Error(err)
 	}
 }
@@ -626,7 +629,7 @@ func TestAMachineThatFollowsAThirdServerMakesThisOneAskAgain(t *testing.T) {
 	p := begin(t, n, mainAt, t.TempDir(), clock)
 	m := joined(t, n, p)
 	q := begin(t, n, otherAt, p.backup(), clock)
-	if _, err := q.TakeOver(ctx, true); err != nil {
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
 		t.Fatal(err)
 	}
 	if q.termFor(m.id) != (wire.Term{}) || q.termFor("m_another") != q.me().term {
@@ -637,7 +640,7 @@ func TestAMachineThatFollowsAThirdServerMakesThisOneAskAgain(t *testing.T) {
 	if !q.asking() || q.newer.Load() || q.me().term != (wire.Term{}) {
 		t.Fatal("it goes on, or it gave up at once")
 	}
-	if _, err := q.TakeOver(ctx, true); err != nil {
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := q.change(func(t *taking) { t.Compared[m.id], t.Obeys[m.id] = []finding{}, true }); err != nil {

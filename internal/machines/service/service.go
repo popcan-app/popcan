@@ -84,6 +84,12 @@ type Options struct {
 	Settled func()
 	// Takes comes before the first order of a taking server: the panel's address of the backup may be that of the lost one.
 	Takes func(ctx context.Context) error
+	// Comes is the panel's address that Takes will set, empty when the one of the backup stays.
+	Comes func(ctx context.Context) string
+	// Taken comes after the owner's word, once in each run of the server.
+	Taken func(ctx context.Context)
+	// BackupAt is when the backup was made that this server began with, 0 when nobody knows.
+	BackupAt int64
 	// AppsTurnOn turns server apps on when a machine that was taken over has some.
 	AppsTurnOn func(ctx context.Context) error
 	// Adopt gives an app the rows for what a machine has of it.
@@ -126,6 +132,7 @@ type Service struct {
 	moves bool
 	// newer is true once another main machine proved itself, and that is on the disk.
 	newer atomic.Bool
+	taken atomic.Bool
 	// takes is held while the state of taking over changes, answers while an answer is carried out, places while the role does.
 	takes, answers, places sync.Mutex
 	// lostTold is when the lost server was looked for last.

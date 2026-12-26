@@ -4,11 +4,15 @@ import (
 	"context"
 	"maps"
 	"net"
+	"net/netip"
+	"net/url"
 	"slices"
 
+	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/handover"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 const (
@@ -67,12 +71,38 @@ func (s *Service) MainTargets(ctx context.Context, bytes int64, tunnel bool) ([]
 			// The tunnel ends before the last part goes over.
 			no(machines.Problem{Code: machines.ProblemLine})
 		}
+		if d.Way == machines.WayDirect {
+			t.Panel = s.panelOn(ctx, r)
+		}
 		if t.Pause = mainPause + 2*bytes/sumRate; d.Speed > 0 {
 			t.Seconds = bytes*8/d.Speed + 1
 		}
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// panelOn is where the panel will be on another machine, as far as this one sees it: a panel that is known by its numbers gets
+// those of that machine. It is empty for a name, which stays.
+func (s *Service) panelOn(ctx context.Context, row db.Machine) string {
+	at, err := url.Parse(s.addresses(ctx).Panel)
+	if err != nil {
+		return ""
+	}
+	if _, err := netip.ParseAddr(at.Hostname()); err != nil {
+		return ""
+	}
+	key, err := wire.ParseKey(row.PublicKey)
+	l := s.line.Load()
+	if err != nil || l == nil {
+		return ""
+	}
+	to := l.From(key)
+	if !to.IsValid() {
+		return ""
+	}
+	_, port, _ := net.SplitHostPort(config.DefaultListen)
+	return "http://" + net.JoinHostPort(to.Unmap().String(), port)
 }
 
 // MainNews tells every machine that answers now. One that is away hears it when it comes back.

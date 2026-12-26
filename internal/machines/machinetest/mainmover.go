@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 // MainMover is a machines.MainMover that moves nothing: Reach and End say how far the move is.
@@ -144,7 +145,7 @@ func (t *MainTaker) Taking(context.Context) (machines.MainTaking, error) {
 	return t.now(), nil
 }
 
-func (t *MainTaker) TakeOver(_ context.Context, off bool) (machines.MainTaking, error) {
+func (t *MainTaker) TakeOver(_ context.Context, off, again bool) (machines.MainTaking, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	switch {
@@ -152,6 +153,8 @@ func (t *MainTaker) TakeOver(_ context.Context, off bool) (machines.MainTaking, 
 		return machines.MainTaking{}, machines.ErrNoWay
 	case !off:
 		return machines.MainTaking{}, machines.ErrWord
+	case !again && slices.ContainsFunc(t.state.Machines, func(m machines.MainFound) bool { return m.Code == "term" }):
+		return machines.MainTaking{}, machines.ErrLater
 	}
 	t.state.State = "taken"
 	for i := range t.state.Machines {
@@ -190,4 +193,13 @@ func (t *MainTaker) AnswerFinding(_ context.Context, machine, kind, id string, t
 		}
 	}
 	return machines.MainTaking{}, machines.ErrNotFound
+}
+
+func (t *MainTaker) FoundApp(_ context.Context, machine, id string) (machines.MainFoundApp, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !slices.ContainsFunc(t.state.Things, func(x machines.MainFinding) bool { return x.Machine == machine && x.ID == id && x.Kind == "app" }) {
+		return machines.MainFoundApp{}, machines.ErrNotFound
+	}
+	return machines.MainFoundApp{Title: id, Images: []string{"docker.io/example/" + id + ":1"}, Wishes: []spec.Wish{{Code: spec.OutsideOpen}}}, nil
 }

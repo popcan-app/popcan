@@ -158,11 +158,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	opts := []app.Option{app.WithStop(stop), app.WithLog(written)}
+	madeAt := app.RestoredFrom(cfg.DataDir)
 	if id, err := backup.ApplyPending(cfg.DataDir); err != nil {
 		return err
 	} else if id != "" {
 		log.Info("restored a backup", "backup", id)
-		opts = append(opts, app.WithRestored())
+		opts = append(opts, app.WithRestored(madeAt))
 	}
 	opts = append(opts, app.WithScriptContainer(os.Getenv("TZ")))
 	limitServerMemory(log)

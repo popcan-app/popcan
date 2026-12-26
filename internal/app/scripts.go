@@ -36,7 +36,10 @@ func WithScriptContainer(zone string) Option {
 }
 
 // WithRestored says that the database is an earlier one that a restore just put in place.
-func WithRestored() Option { return func(a *App) { a.restored = true } }
+// madeAt is when that backup was made, 0 when it does not say.
+func WithRestored(madeAt int64) Option {
+	return func(a *App) { a.restored, a.madeAt = true, madeAt }
+}
 
 // WithStop gives the panel's restart the way the server ends by itself.
 func WithStop(stop context.CancelFunc) Option { return func(a *App) { a.stop = stop } }

@@ -43,6 +43,7 @@ func TestOnlyTheOwnerMovesPopcan(t *testing.T) {
 		{http.MethodPost, "/taking", `{"off":true}`, true},
 		{http.MethodPost, "/taking/leave", "", true},
 		{http.MethodPost, "/taking/things", `{"machine":"m_attic","kind":"app","id":"notes","take":true}`, true},
+		{http.MethodGet, "/taking/apps/m_attic/notes", "", false},
 	}
 	for _, x := range all {
 		do(owner, x.method, x.path, x.body, http.StatusConflict, `"code":"off"`)
@@ -76,7 +77,11 @@ func TestOnlyTheOwnerMovesPopcan(t *testing.T) {
 	k.Find(machines.MainFound{Machine: "m_attic", State: "here"}, machines.MainFinding{Machine: "m_attic", Kind: "app", ID: "notes", Fate: "unknown"})
 	do(owner, http.MethodPost, "/taking", `{"off":false}`, http.StatusUnprocessableEntity, `"code":"word"`)
 	do(owner, http.MethodPost, "/taking/things", all[8].body, http.StatusConflict, `"code":"taking"`)
-	do(owner, http.MethodPost, "/taking", `{"off":true}`, http.StatusOK, `"state":"taken"`)
+	do(owner, http.MethodGet, "/taking/apps/m_attic/notes", "", http.StatusOK, `"wishes":[`)
+	do(owner, http.MethodGet, "/taking/apps/m_attic/none", "", http.StatusNotFound, "")
+	k.Find(machines.MainFound{Machine: "m_shed", State: "refuses", Code: "term"})
+	do(owner, http.MethodPost, "/taking", `{"off":true}`, http.StatusConflict, `"code":"later"`)
+	do(owner, http.MethodPost, "/taking", `{"off":true,"again":true}`, http.StatusOK, `"state":"take`)
 	do(owner, http.MethodPost, "/taking/things", all[8].body, http.StatusOK, `"answer":"take"`)
 	do(owner, http.MethodPost, "/taking/things", `{"machine":"m_attic","kind":"app","id":"none","take":true}`, http.StatusNotFound, "")
 }

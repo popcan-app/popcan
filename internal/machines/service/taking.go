@@ -39,8 +39,8 @@ const (
 
 	// tellLostFor is how long the lost server is looked for, tellLostEvery how often.
 	tellLostFor   = 30 * 24 * time.Hour
-	tellLostEvery = 10 * time.Minute
-	tellLostWait  = 20 * time.Second
+	tellLostEvery = 15 * time.Second
+	tellLostWait  = 10 * time.Second
 
 	maxNewer = 4 << 10
 	// mostPlacement leaves room for the next ones: a machine could name the last number there is.
@@ -265,8 +265,10 @@ func (s *Service) lostOne(ctx context.Context) (*taking, error) {
 		return nil, err
 	}
 	t := &taking{Phone: thing{ID: s.o.Phone}, Apps: []thing{}, Lost: s.addresses(ctx)}
-	if t.BackupAt, err = q.BackupMadeAt(ctx); err != nil {
-		return nil, err
+	if t.BackupAt = s.o.BackupAt; t.BackupAt == 0 {
+		if t.BackupAt, err = q.BackupMadeAt(ctx); err != nil {
+			return nil, err
+		}
 	}
 	for _, r := range rows {
 		if r.ID != self.Machine {
@@ -440,7 +442,13 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 	if row, err := s.o.Store.Q.MachineGet(ctx, me.id); err == nil {
 		out.Name = row.Name
 	}
-	if at := s.addresses(ctx).Panel; at != "" {
+	at := s.addresses(ctx).Panel
+	if asks && s.o.Comes != nil {
+		if to := s.o.Comes(ctx); to != "" {
+			at = to
+		}
+	}
+	if at != "" {
 		out.Command = "sudo popcan-address " + strings.TrimRight(at, "/")
 	}
 	if m, err := s.o.Store.Q.MachineMain(ctx); err == nil && !asks {
@@ -473,7 +481,7 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 			x.State = "away"
 		case f.outdated:
 			x.State, x.Code = "refuses", "outdated"
-		case asks && me.key.Proves(theirs) && (theirs.Machine() != me.id || t.BackupAt != 0 && theirs.Number > t.BackupAt):
+		case asks && t.later(me, theirs):
 			x.State, x.Code = "refuses", "term"
 		}
 		f.mu.Unlock()
@@ -501,7 +509,17 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 			at = me.id
 		}
 		kind := t.kindOf(x)
-		out.Things = append(out.Things, machines.MainFinding{Machine: at, Kind: kind, ID: x.ID, Title: x.Title, Fate: fateMissing, Answer: t.Missing[kind+":"+x.ID]})
+		answer := t.Missing[kind+":"+x.ID]
+		if answer == "" && kind == kindApp {
+			back, err := s.isBack(ctx, x)
+			if err != nil {
+				return out, err
+			}
+			if back {
+				answer = answerTake
+			}
+		}
+		out.Things = append(out.Things, machines.MainFinding{Machine: at, Kind: kind, ID: x.ID, Title: x.Title, Fate: fateMissing, Answer: answer})
 	}
 	return out, nil
 }
@@ -519,9 +537,21 @@ func (s *Service) nowhere(ctx context.Context, t *taking) []thing {
 	})
 }
 
-func (s *Service) TakeOver(ctx context.Context, off bool) (machines.MainTaking, error) {
+// isBack says that a lost app got a place after the backup, whoever brought it back.
+func (s *Service) isBack(ctx context.Context, x thing) (bool, error) {
+	row, err := s.o.Store.Q.ServerAppGet(ctx, x.ID)
+	if err != nil {
+		return false, ignoreNone(err)
+	}
+	return row.Placement > x.Placement, nil
+}
+
+func (s *Service) TakeOver(ctx context.Context, off, again bool) (machines.MainTaking, error) {
 	if !off {
 		return machines.MainTaking{}, machines.ErrWord
+	}
+	if t, asks := s.took(); asks && t != nil && !again && len(s.refuses(t)) > 0 {
+		return machines.MainTaking{}, machines.ErrLater
 	}
 	if err := s.takeTerm(ctx); err != nil {
 		return machines.MainTaking{}, err
@@ -586,6 +616,7 @@ func (s *Service) takeTerm(ctx context.Context) error {
 	if err := s.noteLoss(ctx, me, t); err != nil {
 		s.o.Log.Warn("that this server took over is written down later", "error", err)
 	}
+	s.taken.Store(false)
 	s.lines.fire()
 	s.Kick()
 	return nil
@@ -625,7 +656,8 @@ func (s *Service) GoWithout(ctx context.Context) (machines.MainTaking, error) {
 	}
 	left := true
 	for _, id := range t.Machines {
-		if t.Obeys[id] && !s.gone(ctx, id) {
+		_, away := s.heard(id)
+		if (t.Obeys[id] || !asks && !away) && !s.gone(ctx, id) {
 			left = false
 			continue
 		}
@@ -828,6 +860,18 @@ func (s *Service) answerMissing(ctx context.Context, t *taking, kind, id, answer
 	if !slices.ContainsFunc(s.nowhere(ctx, t), func(x thing) bool { return x.ID == id && t.kindOf(x) == kind }) {
 		return machines.MainTaking{}, machines.ErrNotFound
 	}
+	if i := slices.IndexFunc(t.Apps, func(x thing) bool { return x.ID == id }); i >= 0 && kind == kindApp {
+		back, err := s.isBack(ctx, t.Apps[i])
+		switch {
+		case err != nil:
+			return machines.MainTaking{}, err
+		case back && answer == answerLeave:
+			return machines.MainTaking{}, machines.ErrNoWay
+		case back:
+			err = s.change(func(t *taking) { t.Missing[kind+":"+id] = answer })
+			return s.takingAfter(ctx, err)
+		}
+	}
 	was := t.Missing[kind+":"+id]
 	if err := s.change(func(t *taking) { t.Missing[kind+":"+id] = answer }); err != nil {
 		return machines.MainTaking{}, err
@@ -839,6 +883,55 @@ func (s *Service) answerMissing(ctx context.Context, t *taking, kind, id, answer
 	}
 	s.settled()
 	return s.Taking(ctx)
+}
+
+func (s *Service) takingAfter(ctx context.Context, err error) (machines.MainTaking, error) {
+	if err != nil {
+		return machines.MainTaking{}, err
+	}
+	return s.Taking(ctx)
+}
+
+// FoundApp asks the machine itself, since the backup knows nothing of the app or an older plan.
+func (s *Service) FoundApp(ctx context.Context, machine, id string) (machines.MainFoundApp, error) {
+	t, err := s.Taking(ctx)
+	if err != nil {
+		return machines.MainFoundApp{}, err
+	}
+	if !slices.ContainsFunc(t.Things, func(f machines.MainFinding) bool {
+		return f.Machine == machine && f.Kind == kindApp && f.ID == id && f.Fate != fateMissing
+	}) {
+		return machines.MainFoundApp{}, machines.ErrNotFound
+	}
+	apps, err := s.apps(ctx, machine)
+	if err != nil {
+		return machines.MainFoundApp{}, err
+	}
+	p, err := apps.Plan(ctx, id)
+	if err != nil {
+		return machines.MainFoundApp{}, appsWord(err)
+	}
+	if p.App != id || spec.Check(p) != nil {
+		return machines.MainFoundApp{}, machines.ErrState
+	}
+	out := machines.MainFoundApp{Title: p.Title, Images: []string{}, Wishes: p.Wishes()}
+	for _, x := range p.Services {
+		i := x.Image
+		i.Digest = ""
+		if name := i.String(); !slices.Contains(out.Images, name) {
+			out.Images = append(out.Images, name)
+		}
+	}
+	return out, nil
+}
+
+// afterTaking does once in each run of this server what the word of the owner allows beside the machines.
+func (s *Service) afterTaking() {
+	t, asks := s.took()
+	if s.o.Taken == nil || t == nil || asks || t.Since == 0 || s.taken.Swap(true) {
+		return
+	}
+	s.works.Go(func() { s.o.Taken(s.ctx) })
 }
 
 // sayNewer is done when the lost server proves that it heard. Anybody could answer at an old address.

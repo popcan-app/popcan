@@ -12,6 +12,14 @@ import (
 )
 
 func (a *App) wireTunnel(ctx context.Context) error {
+	if err := a.newTunnel(ctx); err != nil {
+		return err
+	}
+	tunnel.Register(a.API, a.tunnel, a.recentOwner, a.serverAppsOn)
+	return nil
+}
+
+func (a *App) newTunnel(ctx context.Context) error {
 	owner, err := a.engineOwner(ctx)
 	if err != nil {
 		return err
@@ -37,7 +45,6 @@ func (a *App) wireTunnel(ctx context.Context) error {
 		Q: a.Store.Q, Secrets: stash.New(a.Surfaces.Stash), Settings: a.Settings, Runtime: rt,
 		Panel: ownPort(a.Config.Listen), Pages: ownPort(pages), Apps: ownPort(apps), Names: a.appLabels, AppsOn: a.serverAppsOn, Now: time.Now, Log: a.Log,
 	})
-	tunnel.Register(a.API, a.tunnel, a.recentOwner, a.serverAppsOn)
 	return nil
 }
 

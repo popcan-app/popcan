@@ -15140,7 +15140,7 @@
             "type": "string"
           },
           "thing": {
-            "description": "clients are agents and apps with a token, hooks what other services send here, backups those on the disk of this server",
+            "description": "clients are agents and apps with a token, hooks what other services send here, backups those on the disk of this server, agents the sign-ins of the agents that run here",
             "enum": [
               "address",
               "passkeys",
@@ -15149,7 +15149,8 @@
               "hooks",
               "git",
               "calls",
-              "backups"
+              "backups",
+              "agents"
             ],
             "type": "string"
           }
@@ -15247,6 +15248,33 @@
           "name",
           "state",
           "code"
+        ],
+        "type": "object"
+      },
+      "MachineMainFoundApp": {
+        "additionalProperties": false,
+        "properties": {
+          "images": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "The app's own word, untrusted display text",
+            "type": "string"
+          },
+          "wishes": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppWish"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "title",
+          "images",
+          "wishes"
         ],
         "type": "object"
       },
@@ -16893,6 +16921,10 @@
       "Main-taking-startRequest": {
         "additionalProperties": false,
         "properties": {
+          "again": {
+            "description": "The owner says the same of the later Popcan that these servers obey; without it that is 409 with the code later",
+            "type": "boolean"
+          },
           "off": {
             "description": "The owner says that the lost server is off and stays off",
             "type": "boolean"
@@ -49866,6 +49898,57 @@
           }
         },
         "summary": "Take over the servers of the lost one. If that still runs, two servers give orders until it hears of this; 422 with the code word without off (owner only, recent sign-in)",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/main-server/taking/apps/{machine}/{app}": {
+      "get": {
+        "operationId": "main-taking-app",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "machine",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineMainFoundApp"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What an app that was found may do, before it is taken (owner only)",
         "tags": [
           "Servers"
         ]

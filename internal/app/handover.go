@@ -41,7 +41,7 @@ const reachWait = 10 * time.Second
 func (a *App) wireMain() {
 	o := handover.Options{
 		Store: a.Store, Ground: a.machines.service, Data: a.Config.DataDir, Dir: machineDir(a.Config), Phone: fleet.PhoneID,
-		Quiet: a.mainQuiet, Same: func(ctx context.Context) bool { return a.tunnel.On(ctx) }, Origin: a.origin, Changes: a.mainChanges, Reach: reachesPanel(helperHTTP()),
+		Quiet: a.mainQuiet, Same: func(ctx context.Context) bool { return a.tunnel.On(ctx) }, Origin: a.origin, Changes: a.mainChanges, Reach: reachesPanel(a.machineHTTP()),
 		Restart: a.restart, On: a.machinesOn, Now: time.Now, Log: a.Log, Digest: a.machines.digest,
 		Saved: func(ctx context.Context) (time.Time, error) {
 			st, err := a.Surfaces.Own.Status(ctx)
@@ -87,6 +87,9 @@ func (a *App) mainChanges(ctx context.Context) []machines.MainChange {
 	out = append(out, machines.MainChange{Thing: machines.ThingSignIns, Fate: fate})
 	if a.Settings.Bool(ctx, gitssh.KeyEnabled) {
 		out = append(out, machines.MainChange{Thing: machines.ThingGit, Fate: address})
+	}
+	if len(a.Agents.Agent.ExternalEnabled(ctx)) > 0 {
+		out = append(out, machines.MainChange{Thing: machines.ThingAgents, Fate: "again"})
 	}
 	return append(out, machines.MainChange{Thing: machines.ThingBackups, Fate: "stays"})
 }
@@ -157,6 +160,7 @@ func Aside(ctx context.Context, cfg config.Config, log *slog.Logger) (bool, erro
 	old.Link.Port = service.Port
 	s := &aside{
 		cfg: cfg, log: log, old: old, look: asideLook, rest: 5 * time.Second,
+		meet: func(ctx context.Context) error { return meets(ctx, cfg, log, meetsFor) },
 		help: func(ctx context.Context) error { return runHelper(ctx, cfg, log, true) },
 		still: func(ctx context.Context) error {
 			return errors.Join(old.Off(ctx), phoneOff(ctx, helperPhone(cfg, log)), appsOff(ctx, cfg, log))
@@ -172,8 +176,10 @@ type aside struct {
 	log        *slog.Logger
 	old        *handover.Old
 	look, rest time.Duration
-	help       func(ctx context.Context) error
-	still      func(ctx context.Context) error
+	// meet comes before this server begins as the main one it was before.
+	meet  func(ctx context.Context) error
+	help  func(ctx context.Context) error
+	still func(ctx context.Context) error
 }
 
 // part joins the roles between which nothing has to begin anew.
@@ -191,7 +197,18 @@ func (s *aside) run(ctx context.Context) (bool, error) {
 		return true, err
 	}
 	if r.Orders() {
-		return false, nil
+		if s.meet == nil {
+			return false, nil
+		}
+		if err := s.meet(ctx); err != nil {
+			s.log.Error("the other servers were not asked whether another one took over", "error", err)
+		}
+		if ctx.Err() != nil {
+			return true, nil
+		}
+		if r, err = role.Read(dir); err != nil || r.Orders() {
+			return err != nil, err
+		}
 	}
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", s.cfg.Listen)
 	if err != nil {
@@ -326,9 +343,7 @@ func (s *aside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h := w.Header()
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Referrer-Policy", "no-referrer")
+	neverStored(w)
 	at, err := role.Read(machineDir(s.cfg))
 	if err != nil {
 		http.Error(w, "this server cannot say what it is", http.StatusServiceUnavailable)
@@ -358,12 +373,7 @@ func (s *aside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(heard)
 		return
 	}
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusServiceUnavailable)
-	if r.Method != http.MethodHead {
-		_ = asidePage.Execute(w, standing(at, time.Now()))
-	}
+	showAside(w, r, standing(at, time.Now()))
 }
 
 type asideSaid struct {

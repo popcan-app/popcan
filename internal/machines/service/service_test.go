@@ -38,6 +38,7 @@ import (
 var (
 	mainAt   = netip.MustParseAddrPort("192.0.2.1:20001")
 	otherAt  = netip.MustParseAddrPort("192.0.2.9:20001")
+	thirdAt  = netip.MustParseAddrPort("192.0.2.10:20001")
 	helperAt = netip.MustParseAddrPort("198.51.100.2:20001")
 	fits     = wire.Facts{Protocol: wire.Protocol, Version: "1.0.0", Arch: "arm64", CPUs: 4, Binder: "binder", Memory: 8 << 30, MemoryFree: 4 << 30, Disk: 100 << 30, DiskFree: 50 << 30}
 )
@@ -83,7 +84,22 @@ func (p *popcan) questions() []Login {
 	return slices.Clone(p.asked)
 }
 
-func begin(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, clock *machinetest.Clock) *popcan {
+func begin(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, clock *machinetest.Clock, more ...func(*Options)) *popcan {
+	t.Helper()
+	p := built(t, n, at, dir, clock, more...)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); p.Run(ctx) }()
+	t.Cleanup(func() {
+		stop()
+		<-done
+		_ = p.Close()
+	})
+	return p
+}
+
+// built gives no orders and looks at nobody.
+func built(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, clock *machinetest.Clock, more ...func(*Options)) *popcan {
 	t.Helper()
 	st, err := store.Open(t.Context(), filepath.Join(dir, "popcan.db"))
 	if err != nil {
@@ -123,7 +139,7 @@ func begin(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, cloc
 	}))
 	t.Cleanup(p.panel.Close)
 	v := vault.New(st, vault.NewKeyring(filepath.Join(dir, "stash.key")), time.Now, func(string) string { return "" })
-	p.Service, err = New(t.Context(), Options{
+	o := Options{
 		Store: st, Secrets: stash.New(v), Dir: filepath.Join(dir, "machine"), Phone: fleet.PhoneID, Here: remote.Place{Phone: p.here},
 		Facts: func(context.Context) wire.Facts { return fits }, Version: "1.0.0",
 		Settings: func(context.Context, string) wire.PhoneSettings {
@@ -156,19 +172,14 @@ func begin(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, cloc
 		},
 		HTTP: http.DefaultClient, Replaced: func(context.Context) { p.ended.Store(true) },
 		Port: at.Port(), Bind: n.Bind(at), Now: clock.Now, tick: 100 * time.Millisecond, away: 4 * time.Second,
-	})
-	if err != nil {
+	}
+	for _, f := range more {
+		f(&o)
+	}
+	if p.Service, err = New(t.Context(), o); err != nil {
 		t.Fatal(err)
 	}
 	p.placed = remote.NewPlaced(p.Place)
-	ctx, stop := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() { defer close(done); p.Run(ctx) }()
-	t.Cleanup(func() {
-		stop()
-		<-done
-		_ = p.Close()
-	})
 	return p
 }
 
@@ -178,7 +189,7 @@ type machine struct {
 	dir, wishes string
 	phone       *fake.Provider
 	apps        helper.Apps
-	open        helper.Open
+	open, plain helper.Open
 	facts       atomic.Pointer[wire.Facts]
 	id          string
 	deletePhone bool
@@ -450,7 +461,7 @@ func TestOnlyWhoHoldsTheMainKeyCanReplaceThisServer(t *testing.T) {
 	m.open = to(q)
 	m.run()
 	until(t, "the copy reaches the machine", func() bool { return q.server(m.id).State == machines.Works })
-	if _, err := q.TakeOver(t.Context(), true); err != nil || q.me().term.Number <= p.me().term.Number {
+	if _, err := q.TakeOver(t.Context(), true, false); err != nil || q.me().term.Number <= p.me().term.Number {
 		t.Fatal("the copy is not the newer one", err)
 	}
 	if q.server(m.id).Speed != 0 {

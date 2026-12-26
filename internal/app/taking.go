@@ -3,12 +3,17 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
+	"path/filepath"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/service"
@@ -26,7 +31,7 @@ const (
 
 // takesOver gives the service what it needs to take over the machines of a lost server, and to end when it was replaced.
 func (a *App) takesOver(o *service.Options) {
-	o.HTTP = helperHTTP()
+	o.HTTP = a.machineHTTP()
 	// A stranger may have the old address by now.
 	o.HTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	o.Settled = func() {
@@ -34,11 +39,18 @@ func (a *App) takesOver(o *service.Options) {
 			a.Fleet.Arrived()
 		}
 	}
+	o.BackupAt = a.madeAt
+	o.Comes = func(ctx context.Context) string { return cameTo(a.origin(ctx), a.machineAtHome(ctx)) }
 	o.Takes = func(ctx context.Context) error {
-		if to := cameTo(a.origin(ctx), a.machineAtHome(ctx)); to != "" {
+		if to := o.Comes(ctx); to != "" {
 			return a.Settings.Set(ctx, "server.origin", to)
 		}
 		return nil
+	}
+	o.Taken = func(ctx context.Context) {
+		if own := a.Surfaces.Own; own != nil {
+			a.takePlaces(ctx, own)
+		}
 	}
 	o.AppsTurnOn = func(ctx context.Context) error { return a.Settings.Set(ctx, serverapps.Setting, "true") }
 	o.Adopt = func(ctx context.Context, x service.Adoption) error {
@@ -65,6 +77,48 @@ func cameTo(origin, here string) string {
 	return here
 }
 
+// RestoredFrom is when the backup was made that waits in the data folder for this start, 0 when none does.
+func RestoredFrom(dataDir string) int64 {
+	f, err := os.Open(filepath.Join(dataDir, "restore", "manifest.json"))
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = f.Close() }()
+	var m struct {
+		Created int64 `json:"created"`
+	}
+	if err := json.NewDecoder(io.LimitReader(f, 8<<20)).Decode(&m); err != nil {
+		return 0
+	}
+	return max(m.Created, 0) / 1000
+}
+
+// lostStore is what the backups know of the lost server.
+type lostStore interface {
+	Places(ctx context.Context) (backup.BackupPlaces, error)
+	AcceptPlace(ctx context.Context, id string) (backup.BackupPlaceTest, error)
+	AppCopies(ctx context.Context, app string) (backup.AppState, error)
+	ArrivingApps(ctx context.Context) map[string]string
+}
+
+// takePlaces goes on in the places of the lost server, whose owner said that it is off. One that does not answer stays a
+// suggestion.
+func (a *App) takePlaces(ctx context.Context, own lostStore) {
+	a.machines.places.Lock()
+	defer a.machines.places.Unlock()
+	all, err := own.Places(ctx)
+	if err != nil {
+		a.Log.Warn("the places of the lost server are not known", "error", err)
+		return
+	}
+	for _, p := range all.Suggested {
+		got, err := own.AcceptPlace(ctx, p.ID)
+		if err != nil || got.Error != "" {
+			a.Log.Warn("a place of the lost server is not used yet", "place", p.ID, "trouble", got.Error, "error", err)
+		}
+	}
+}
+
 // bringMissing puts an app back from its newest copy, or ends the wait for one that the backup was to bring. The phone
 // comes back by itself when it came with the backup, and else on its own page.
 func (a *App) bringMissing(ctx context.Context, kind, id string, back bool) error {
@@ -79,28 +133,41 @@ func (a *App) bringMissing(ctx context.Context, kind, id string, back bool) erro
 	case !back:
 		return own.AppArrived(id)
 	}
-	if _, comes := own.ArrivingApps(ctx)[id]; comes {
-		return nil
-	}
 	m := a.serverSide.manager
 	if m == nil {
 		return machines.ErrNotBuilt
 	}
-	s, err := own.AppCopies(ctx, id)
-	if err != nil {
+	c, err := a.copyOfLost(ctx, own, id)
+	if err != nil || c == "" {
 		return err
 	}
-	for _, c := range s.Copies {
-		if c.Status != "done" {
-			continue
-		}
-		_, err := m.BringBack(ctx, id, c.ID)
-		if errors.Is(err, serverapps.ErrThere) {
-			return nil
-		}
-		return serverapps.AdoptedError(err)
+	if _, err = m.BringBack(ctx, id, c); errors.Is(err, serverapps.ErrThere) {
+		return nil
 	}
-	return machines.ErrNoWay
+	return serverapps.AdoptedError(err)
+}
+
+// copyOfLost is the newest copy of an app, or nothing when it comes by itself. The store of the lost server is taken over
+// first when no other one has a copy.
+func (a *App) copyOfLost(ctx context.Context, own lostStore, app string) (string, error) {
+	for _, last := range []bool{false, true} {
+		if _, comes := own.ArrivingApps(ctx)[app]; comes {
+			return "", nil
+		}
+		s, err := own.AppCopies(ctx, app)
+		if err != nil {
+			return "", err
+		}
+		for _, c := range s.Copies {
+			if c.Status == "done" {
+				return c.ID, nil
+			}
+		}
+		if !last {
+			a.takePlaces(ctx, own)
+		}
+	}
+	return "", machines.ErrStore
 }
 
 // replaced turns off what runs on this server for its Popcan. The rest ends with the restart: a server with that role opens

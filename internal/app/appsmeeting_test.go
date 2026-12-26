@@ -401,7 +401,7 @@ func TestARestoredDatabaseInstallsNothing(t *testing.T) {
 	if j, err := st.Q.AppJobGet(t.Context(), "job_old"); err != nil || j.Status != "queued" {
 		t.Fatalf("a plain start ends installs: %+v %v", j, err)
 	}
-	WithRestored()(a)
+	WithRestored(0)(a)
 	if err := a.endOldInstalls(t.Context(), time.Now()); err != nil {
 		t.Fatal(err)
 	}

@@ -48,6 +48,8 @@ type wholeServer struct {
 	phone  *fake.Provider
 	apps   *apptest.Fake
 	app    atomic.Pointer[App]
+	// at is where others find this server when it says so itself.
+	at string
 }
 
 // lasting is a phone that goes on when the server ends.
@@ -109,7 +111,10 @@ func (s *wholeServer) help(ctx context.Context) error {
 
 func (s *wholeServer) run(ctx context.Context) {
 	for ctx.Err() == nil {
-		x := &aside{cfg: s.cfg, log: store.NopLogger(), old: &handover.Old{Data: s.cfg.DataDir, Dir: machineDir(s.cfg)}, look: 20 * time.Millisecond, rest: 50 * time.Millisecond, help: s.help, still: func(ctx context.Context) error { return phoneOff(ctx, s.phone) }}
+		x := &aside{
+			cfg: s.cfg, log: store.NopLogger(), old: &handover.Old{Data: s.cfg.DataDir, Dir: machineDir(s.cfg)}, look: 20 * time.Millisecond, rest: 50 * time.Millisecond, help: s.help, still: func(ctx context.Context) error { return phoneOff(ctx, s.phone) },
+			meet: func(ctx context.Context) error { return meets(ctx, s.cfg, store.NopLogger(), time.Minute) },
+		}
 		if aside, err := x.run(ctx); err != nil {
 			s.t.Error(err)
 			return
@@ -124,7 +129,7 @@ func (s *wholeServer) serve(ctx context.Context) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	a, err := Build(ctx, s.cfg, s.cfg.DatabasePath(), store.NopLogger(), WithStop(stop), func(a *App) {
-		a.machines.digest = s.digest
+		a.machines.digest, a.machines.home, a.machines.client = s.digest, s.at, s.client
 		a.machines.around = func(*fake.Provider) devices.Provider { return lasting{s.phone} }
 		e := appsBeside{newAppsEngine(a), s.apps}
 		a.serverSide.ground = &serverAppGround{runtimes: e, digests: &serverappstest.Digests{}, room: e.roomAt, dialer: e}
@@ -154,6 +159,17 @@ func (s *wholeServer) serve(ctx context.Context) {
 	<-served
 }
 
+// wholeNet has every server of this test at its made-up address too.
+func wholeNet() *http.Client {
+	return &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, to string) (net.Conn, error) {
+		_, port, err := net.SplitHostPort(to)
+		if err != nil {
+			return nil, err
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort("127.0.0.1", port))
+	}}}
+}
+
 func (s *wholeServer) state() role.State {
 	r, _ := role.Read(machineDir(s.cfg))
 	return r.State
@@ -170,7 +186,7 @@ func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = l.Close() }()
-		s := &wholeServer{t: t, cfg: config.Config{DataDir: t.TempDir(), Listen: l.Addr().String()}, client: helperHTTP(), udp: netip.MustParseAddrPort(udp), phone: fake.New(nil), apps: &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 6 << 30, Disk: 50 << 30}}
+		s := &wholeServer{t: t, cfg: config.Config{DataDir: t.TempDir(), Listen: l.Addr().String()}, client: wholeNet(), udp: netip.MustParseAddrPort(udp), phone: fake.New(nil), apps: &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 6 << 30, Disk: 50 << 30}}
 		t.Cleanup(func() { _ = s.phone.Close() })
 		return s
 	}
@@ -379,16 +395,18 @@ func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
 	homeEnds()
 	shedEnds()
 	atticEnds()
+	_, port, err := net.SplitHostPort(cellar.cfg.Listen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cellar.at = "http://192.0.2.4:" + port
 	for _, s := range []*wholeServer{shed, attic} {
-		if err := helper.Address(machineDir(s.cfg), "http://"+cellar.cfg.Listen, 20001); err != nil {
+		if err := helper.Address(machineDir(s.cfg), cellar.at, 20001); err != nil {
 			t.Fatal(err)
 		}
 	}
 	begin(cellar.run)
 	until("the new server", func() bool { return cellar.app.Load() != nil })
-	if err := cellar.app.Load().Settings.Set(ctx, "server.origin", "http://"+cellar.cfg.Listen); err != nil {
-		t.Fatal(err)
-	}
 	begin(func(ctx context.Context) { _ = shed.help(ctx) })
 	begin(attic.run)
 	var taking machines.MainTaking
@@ -396,6 +414,9 @@ func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
 		ask(cellar, http.MethodGet, "/main-server/taking", nil, &taking)
 		return taking.State == "asks" && len(taking.Machines) == 2 && !slices.ContainsFunc(taking.Machines, func(m machines.MainFound) bool { return m.State != "here" })
 	})
+	if taking.Command != "sudo popcan-address "+cellar.at {
+		t.Error("the command before the owner's word:", taking.Command)
+	}
 	if got := ask(cellar, http.MethodPost, "/main-server/taking", map[string]bool{"off": true}, nil); got != http.StatusOK {
 		t.Fatal(got)
 	}
@@ -406,21 +427,41 @@ func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
 	if !shed.appRuns("feeds") {
 		t.Error("the app in the shed stopped")
 	}
+	if o := cellar.app.Load().origin(ctx); o != cellar.at {
+		t.Error("the new panel says it is at", o)
+	}
 
+	// Its power went off with it.
+	if err := home.phone.Stop(ctx, fleet.PhoneID); err != nil {
+		t.Fatal(err)
+	}
+	notes, err := home.apps.State(ctx)
+	if err != nil || len(notes) == 0 {
+		t.Fatal(notes, err)
+	}
+	for _, a := range notes {
+		if err := home.apps.Stop(ctx, a.App, a.Placement); err != nil {
+			t.Fatal(err)
+		}
+	}
 	begin(home.run)
-	until("home is back and knows no better", func() bool { return home.app.Load() != nil })
-	// A server tells the lost one at its start and then every ten minutes.
-	cellar.app.Load().restart()
-	until("home stopped its phone and its app", func() bool {
-		return home.state() == role.Replaced && home.app.Load() == nil && !home.phoneRuns() && !home.appRuns("notes")
-	})
-	until("the new server is there", func() bool { return cellar.app.Load() != nil })
-	// The first answer may have been cut off by the end of home.
-	cellar.app.Load().restart()
-	until("the owner reads that home heard of it", func() bool {
+	until("home heard of the new one and says so", func() bool {
+		if home.app.Load() != nil || home.phoneRuns() || home.appRuns("notes") {
+			t.Fatal("home began beside the new server")
+		}
 		ask(cellar, http.MethodGet, "/main-server/taking", nil, &taking)
-		return taking.Heard
+		return home.state() == role.Replaced && taking.Heard
 	})
+	if r, err := role.Read(machineDir(home.cfg)); err != nil || r.Panel != cellar.at {
+		t.Errorf("%+v %v", r, err)
+	}
+	from := time.Now()
+	was := cellar.app.Load()
+	was.restart()
+	until("the new server is there after a restart", func() bool { a := cellar.app.Load(); return a != nil && a != was })
+	if d := time.Since(from); d > 40*time.Second {
+		t.Error("a restart took", d)
+	}
 	if cellar.state() != role.Main || !shed.appRuns("feeds") || !home.apps.Data("notes") {
 		t.Error("the new server or what it has is gone")
 	}

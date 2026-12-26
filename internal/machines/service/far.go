@@ -229,6 +229,7 @@ func (s *Service) round(ctx context.Context) {
 		})
 	}
 	s.tellLost(ctx)
+	s.afterTaking()
 }
 
 func (s *Service) look(ctx context.Context, row db.Machine, f *far) {

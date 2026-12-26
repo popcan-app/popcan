@@ -162,6 +162,7 @@ type App struct {
 	scriptContainer bool
 	scriptZone      string
 	restored        bool
+	madeAt          int64
 	stop            context.CancelFunc
 	serverLog       *serverlog.Log
 	halfway         stopped

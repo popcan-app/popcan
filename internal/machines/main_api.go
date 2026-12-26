@@ -11,6 +11,7 @@ import (
 
 // RegisterMain adds the operations whether the part is on or not. While m or t is nil its half is off.
 func RegisterMain(s *api.Server, m MainMover, t MainTaker, on func(context.Context) bool, recent func(context.Context) error) {
+	s.PrefixSchemas("github.com/popcan-app/popcan/internal/serverapps/spec", "ServerApp")
 	op := func(there bool, id, method, at, summary string) huma.Operation {
 		return api.Switched(huma.Operation{OperationID: id, Method: method, Path: "/api/v1/main-server" + at, Summary: summary, Tags: []string{"Servers"}},
 			func(ctx context.Context) bool { return there && on(ctx) })
@@ -63,14 +64,15 @@ func RegisterMain(s *api.Server, m MainMover, t MainTaker, on func(context.Conte
 	api.Register(s, takes("main-taking-start", http.MethodPost, "/taking", "Take over the servers of the lost one. If that still runs, two servers give orders until it hears of this; 422 with the code word without off (owner only, recent sign-in)"),
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Off bool `json:"off" doc:"The owner says that the lost server is off and stays off"`
+				Off   bool `json:"off" doc:"The owner says that the lost server is off and stays off"`
+				Again bool `json:"again,omitempty" doc:"The owner says the same of the later Popcan that these servers obey; without it that is 409 with the code later"`
 			}
 		},
 		) (*body[MainTaking], error) {
 			if err := recent(ctx); err != nil {
 				return nil, err
 			}
-			return answer(t.TakeOver(ctx, in.Body.Off))
+			return answer(t.TakeOver(ctx, in.Body.Off, in.Body.Again))
 		})
 	api.Register(s, takes("main-taking-leave", http.MethodPost, "/taking/leave", "Go on without the servers of the lost one (owner only, recent sign-in)"),
 		func(ctx context.Context, _ *none) (*body[MainTaking], error) {
@@ -78,6 +80,14 @@ func RegisterMain(s *api.Server, m MainMover, t MainTaker, on func(context.Conte
 				return nil, err
 			}
 			return answer(t.GoWithout(ctx))
+		})
+	api.Register(s, takes("main-taking-app", http.MethodGet, "/taking/apps/{machine}/{app}", "What an app that was found may do, before it is taken (owner only)"),
+		func(ctx context.Context, in *struct {
+			Machine string `path:"machine" maxLength:"40"`
+			App     string `path:"app" maxLength:"64"`
+		},
+		) (*body[MainFoundApp], error) {
+			return answer(t.FoundApp(ctx, in.Machine, in.App))
 		})
 	api.Register(s, takes("main-taking-answer", http.MethodPost, "/taking/things", "Take a phone or an app that was found as it is there, or leave it switched off (owner only, recent sign-in)"),
 		func(ctx context.Context, in *struct {

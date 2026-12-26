@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
@@ -57,8 +59,21 @@ type machineSide struct {
 	facts  func(context.Context) wire.Facts
 	// trial is how long a phone that moved runs without a word in tests.
 	trial time.Duration
+	// places is held while the places of a lost server are taken over.
+	places sync.Mutex
+	// client and home are how others are reached and where this server is, in tests.
+	client *http.Client
+	home   string
 	// digest is the image that runs here.
 	digest func(context.Context) (string, error)
+}
+
+func (a *App) machineHTTP() *http.Client {
+	if a.machines.client != nil {
+		c := *a.machines.client
+		return &c
+	}
+	return helperHTTP()
 }
 
 // serveMachines lets the phone's sidecar on another machine come to the ways out.
@@ -192,6 +207,7 @@ func (a *App) startMachines(ctx context.Context) {
 	a.Settings.Subscribe(func(key, _ string) {
 		if key == machines.Setting || key == serverapps.Setting || key == "server.origin" {
 			a.machines.service.Kick()
+			a.mainStops(ctx)
 		}
 	})
 	a.background(ctx, a.machines.service.Run)
@@ -213,6 +229,17 @@ func (a *App) startMachines(ctx context.Context) {
 		defer context.AfterFunc(ctx, func() { _ = l.Close() })()
 		_ = a.machines.door.Serve(l)
 	})
+}
+
+// mainStops ends a move of Popcan whose part was turned off, as far as that is still possible. It is undone once the part is
+// on again.
+func (a *App) mainStops(ctx context.Context) {
+	if a.machinesOn(ctx) {
+		return
+	}
+	if _, err := a.machines.main.Stop(context.WithoutCancel(ctx)); err != nil && !errors.Is(err, machines.ErrNoWay) {
+		a.Log.Warn("the move of Popcan does not stop", "error", err)
+	}
 }
 
 // joinedMachines says whether another machine belongs to this Popcan, whatever the switch says.
@@ -250,6 +277,9 @@ func (a *App) machineAddresses(ctx context.Context) wire.Addresses {
 
 // machineAtHome is where others in the home network reach the panel, or nothing.
 func (a *App) machineAtHome(ctx context.Context) string {
+	if a.machines.home != "" {
+		return a.machines.home
+	}
 	if u, ok := writtenAddress(config.AddressFile); ok {
 		return u
 	}

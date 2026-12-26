@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -14,6 +15,10 @@ const MainJobs = "popcan"
 var (
 	// ErrWord: the owner did not say that the other server is off.
 	ErrWord = errors.New("machines: the owner has to say that the other server is off")
+	// ErrLater: another Popcan took these servers over after the backup, and they say so with a proof.
+	ErrLater = errors.New("machines: a later main server already has these machines")
+	// ErrStore: no copy is known here, because the place that has them is missing.
+	ErrStore = errors.New("machines: no copy of it is known here")
 	// ErrMainMoves: Popcan itself moves now, so nothing else begins.
 	ErrMainMoves = errors.New("machines: Popcan moves to another server")
 	// ErrTaking: this server was made from a backup, and its owner has not said yet whether it takes over the others.
@@ -65,11 +70,12 @@ const (
 	ThingGit      MainThing = "git"
 	ThingCalls    MainThing = "calls"
 	ThingBackups  MainThing = "backups"
+	ThingAgents   MainThing = "agents"
 )
 
 // MainChange says what happens to it.
 type MainChange struct {
-	Thing MainThing `json:"thing" enum:"address,passkeys,sign-ins,clients,hooks,git,calls,backups" doc:"clients are agents and apps with a token, hooks what other services send here, backups those on the disk of this server"`
+	Thing MainThing `json:"thing" enum:"address,passkeys,sign-ins,clients,hooks,git,calls,backups,agents" doc:"clients are agents and apps with a token, hooks what other services send here, backups those on the disk of this server, agents the sign-ins of the agents that run here"`
 	Fate  string    `json:"fate" enum:"goes,again,stays" doc:"goes along by itself, has to be set up again at the new address, or stays on the old server"`
 }
 
@@ -167,25 +173,41 @@ type MainFinding struct {
 	Answer  string `json:"answer" enum:",take,leave" doc:"Empty while the owner has to say. What is known needs no answer. What is left is kept off and never deleted"`
 }
 
+// MainFoundApp is what an app that was found would do here, from the plan the machine runs.
+type MainFoundApp struct {
+	Title  string      `json:"title" doc:"The app's own word, untrusted display text"`
+	Images []string    `json:"images"`
+	Wishes []spec.Wish `json:"wishes"`
+}
+
 // MainTaker takes over the machines of a main server that is lost. internal/machines/service implements it.
 type MainTaker interface {
 	Taking(ctx context.Context) (MainTaking, error)
-	// TakeOver is the owner's word. Without off, that the lost server is off and stays off, it is ErrWord.
-	TakeOver(ctx context.Context, off bool) (MainTaking, error)
+	// TakeOver is the owner's word. Without off, that the lost server is off and stays off, it is ErrWord. It is ErrLater
+	// while a machine obeys a later main server, unless the owner says again that this one is off too.
+	TakeOver(ctx context.Context, off, again bool) (MainTaking, error)
 	// GoWithout goes on without the machines of the backup. They are kept as removed ones.
 	GoWithout(ctx context.Context) (MainTaking, error)
 	// AnswerFinding says what becomes of one MainFinding.
 	AnswerFinding(ctx context.Context, machine, kind, id string, take bool) (MainTaking, error)
+	// FoundApp says what an app that was found may do, before the owner takes it.
+	FoundApp(ctx context.Context, machine, id string) (MainFoundApp, error)
 }
 
-// MainBusy is ErrMainMoves while Popcan moves.
+// MainBusy is ErrMainMoves while Popcan moves. A move whose part was turned off holds up nothing.
 func MainBusy(ctx context.Context, q *db.Queries) error {
 	j, err := q.ServerJobLast(ctx, MainJobs)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
-	if err == nil && j.Status == "running" {
-		return ErrMainMoves
+	if err != nil || j.Status != "running" {
+		return err
 	}
-	return err
+	switch on, err := q.GetSetting(ctx, Setting); {
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		return err
+	case on == "false":
+		return nil
+	}
+	return ErrMainMoves
 }

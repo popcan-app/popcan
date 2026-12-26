@@ -42,10 +42,10 @@ func TestTheTermForAnotherMachine(t *testing.T) {
 	if s, err := p.Taking(ctx); err != nil || s.State != "none" {
 		t.Errorf("%+v %v", s, err)
 	}
-	if _, err := p.TakeOver(ctx, false); !errors.Is(err, machines.ErrWord) {
+	if _, err := p.TakeOver(ctx, false, false); !errors.Is(err, machines.ErrWord) {
 		t.Error(err)
 	}
-	if _, err := p.TakeOver(ctx, true); !errors.Is(err, machines.ErrNoWay) {
+	if _, err := p.TakeOver(ctx, true, false); !errors.Is(err, machines.ErrNoWay) {
 		t.Error(err)
 	}
 }

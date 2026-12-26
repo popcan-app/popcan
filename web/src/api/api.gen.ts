@@ -4084,8 +4084,8 @@ export type MachineMainBefore = {
 export type MachineMainChange = {
   /** goes along by itself, has to be set up again at the new address, or stays on the old server */
   fate: "goes" | "again" | "stays"
-  /** clients are agents and apps with a token, hooks what other services send here, backups those on the disk of this server */
-  thing: "address" | "passkeys" | "sign-ins" | "clients" | "hooks" | "git" | "calls" | "backups"
+  /** clients are agents and apps with a token, hooks what other services send here, backups those on the disk of this server, agents the sign-ins of the agents that run here */
+  thing: "address" | "passkeys" | "sign-ins" | "clients" | "hooks" | "git" | "calls" | "backups" | "agents"
 }
 
 export type MachineMainFinding = {
@@ -4108,6 +4108,13 @@ export type MachineMainFound = {
   name: string
   /** away: it has not come yet; here: it came and waits for the owner */
   state: "away" | "here" | "taken" | "refuses"
+}
+
+export type MachineMainFoundApp = {
+  images: string[]
+  /** The app's own word, untrusted display text */
+  title: string
+  wishes: ServerAppWish[]
 }
 
 export type MachineMainMove = {
@@ -4570,6 +4577,8 @@ export type MainTakingAnswerRequest = {
 }
 
 export type MainTakingStartRequest = {
+  /** The owner says the same of the later Popcan that these servers obey; without it that is 409 with the code later */
+  again?: boolean
   /** The owner says that the lost server is off and stays off */
   off: boolean
 }
@@ -10337,6 +10346,11 @@ export function mainTaking(options?: RequestOptions): Promise<MachineMainTaking>
 /** Take a phone or an app that was found as it is there, or leave it switched off (owner only, recent sign-in) */
 export function mainTakingAnswer(body: MainTakingAnswerRequest, options?: RequestOptions): Promise<MachineMainTaking> {
   return request<MachineMainTaking>("POST", `/api/v1/main-server/taking/things`, undefined, body, options)
+}
+
+/** What an app that was found may do, before it is taken (owner only) */
+export function mainTakingApp(params: { machine: string; app: string }, options?: RequestOptions): Promise<MachineMainFoundApp> {
+  return request<MachineMainFoundApp>("GET", `/api/v1/main-server/taking/apps/${encodeURIComponent(String(params.machine))}/${encodeURIComponent(String(params.app))}`, undefined, undefined, options)
 }
 
 /** Go on without the servers of the lost one (owner only, recent sign-in) */
