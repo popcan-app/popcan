@@ -1,0 +1,2 @@
+internal/wgnet/tcp/connect_unsafe.gen.go
+internal/wgnet/tcp/segment_unsafe.gen.go

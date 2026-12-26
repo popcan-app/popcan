@@ -1,0 +1,23 @@
+--- a/rack.go
++++ b/rack.go
+@@ -405,6 +405,9 @@
+ 		return nil
+ 	}
+ 
++	if rc.snd.state == tcpip.RTORecovery {
++		return nil
++	}
+ 	fastRetransmit := false
+ 	if !rc.snd.FastRecovery.Active {
+ 		rc.snd.cc.HandleLossDetected()
+--- a/snd.go
++++ b/snd.go
+@@ -1754,7 +1754,7 @@
+ 		// After the reorder window is calculated, detect any loss by checking
+ 		// if the time elapsed after the segments are sent is greater than the
+ 		// reorder window.
+-		if numLost := s.rc.detectLoss(rcvdSeg.rcvdTime); numLost > 0 && !s.FastRecovery.Active {
++		if numLost := s.rc.detectLoss(rcvdSeg.rcvdTime); numLost > 0 && !s.FastRecovery.Active && s.state != tcpip.RTORecovery {
+ 			// If any segment is marked as lost by
+ 			// RACK, enter recovery and retransmit
+ 			// the lost segments.

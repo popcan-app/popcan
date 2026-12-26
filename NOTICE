@@ -151,6 +151,12 @@ licence outside the permissive set. The image carries their licence texts and
 notices under /usr/share/doc/popcan/licenses (go/ per module, web.md for the
 panel) and the lists as /usr/share/doc/popcan/THIRD-PARTY-*.
 
+internal/wgnet/tcp is the package pkg/tcpip/transport/tcp of gVisor
+(https://github.com/google/gvisor, Copyright The gVisor Authors) with one file of
+pkg/tcpip/internal/tcp, under the Apache License 2.0
+(LICENSES/Apache-2.0.txt). scripts/gvisor-tcp.sh copies it at the version go.mod
+names and changes it with rack.patch beside it; every file says so.
+
 github.com/cyphar/filepath-securejoin is under BSD-3-Clause AND MPL-2.0; its
 unmodified source is available from https://github.com/cyphar/filepath-securejoin
 at the version cmd/popcan/THIRD-PARTY names, and through the Go module proxy.

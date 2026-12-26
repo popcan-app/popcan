@@ -22,8 +22,9 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv6"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/icmp"
-	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/waiter"
+
+	"github.com/popcan-app/popcan/internal/wgnet/tcp"
 )
 
 const (
@@ -60,12 +61,14 @@ type Tun struct {
 	steady bool
 }
 
-func New(addrs []netip.Addr, mtu int) (*Tun, error) {
+func New(addrs []netip.Addr, mtu int) (*Tun, error) { return newTun(addrs, mtu, tcp.NewProtocol) }
+
+func newTun(addrs []netip.Addr, mtu int, protocol stack.TransportProtocolFactory) (*Tun, error) {
 	t := &Tun{
 		ep: channel.New(tunQueue, uint32(mtu), ""),
 		stack: stack.New(stack.Options{
 			NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol, ipv6.NewProtocol},
-			TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, icmp.NewProtocol4, icmp.NewProtocol6},
+			TransportProtocols: []stack.TransportProtocolFactory{protocol, icmp.NewProtocol4, icmp.NewProtocol6},
 			HandleLocal:        true,
 		}),
 		events: make(chan tun.Event), packets: make(chan *stack.PacketBuffer, tunQueue), done: make(chan struct{}), mtu: mtu, addrs: slices.Clone(addrs),

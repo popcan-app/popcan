@@ -15,7 +15,7 @@ import (
 // steady joins two ends that read several packets at once. A packet takes delay, and pass says whether one with data arrives.
 func steady(t *testing.T, delay time.Duration, pass func(packet []byte) bool) (a, b *Tun) {
 	t.Helper()
-	ends := [2]*Tun{}
+	var ends [2]*Tun
 	for i, addr := range []netip.Addr{left, right} {
 		end, err := New([]netip.Addr{addr}, 1280)
 		if err != nil {
@@ -25,6 +25,14 @@ func steady(t *testing.T, delay time.Duration, pass func(packet []byte) bool) (a
 			t.Fatal(err)
 		}
 		ends[i] = end
+	}
+	join(t, ends, delay, pass)
+	return ends[0], ends[1]
+}
+
+func join(t *testing.T, ends [2]*Tun, delay time.Duration, pass func(packet []byte) bool) {
+	t.Helper()
+	for _, end := range ends {
 		t.Cleanup(func() { _ = end.Close() })
 	}
 	type sent struct {
@@ -59,7 +67,6 @@ func steady(t *testing.T, delay time.Duration, pass func(packet []byte) bool) (a
 			}
 		}()
 	}
-	return ends[0], ends[1]
 }
 
 func stream(t *testing.T, a, b *Tun, streams, size int) {
