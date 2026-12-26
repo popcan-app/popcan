@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -62,10 +63,22 @@ func (p *Provider) OwnDigest(ctx context.Context) (string, error) {
 	if err := e.do(ctx, http.MethodGet, "/images/"+url.PathEscape(ci.ImageID)+"/json", nil, nil, &img); err != nil {
 		return "", mapErr(err)
 	}
+	var own []string
 	for _, d := range img.RepoDigests {
 		if digest, ok := strings.CutPrefix(d, ownRepo+"@"); ok {
-			return digest, nil
+			own = append(own, digest)
 		}
 	}
-	return "", devices.ErrNotFound
+	if len(own) > 1 {
+		// Podman also names the image of this processor alone, which a machine with another one cannot run.
+		var here struct{ Digest string }
+		if err := e.do(ctx, http.MethodGet, "/libpod/images/"+url.PathEscape(ci.ImageID)+"/json", nil, nil, &here); err != nil {
+			return "", mapErr(err)
+		}
+		own = slices.DeleteFunc(own, func(d string) bool { return d == here.Digest })
+	}
+	if len(own) == 0 {
+		return "", devices.ErrNotFound
+	}
+	return own[0], nil
 }

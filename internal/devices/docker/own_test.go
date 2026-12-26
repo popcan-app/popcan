@@ -43,9 +43,11 @@ func TestTheDigestOfTheServersOwnImage(t *testing.T) {
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/version":
-			_, _ = w.Write([]byte(`{"ApiVersion":"1.47"}`))
+			_, _ = w.Write([]byte(`{"ApiVersion":"1.47","Components":[{"Name":"Podman Engine"}]}`))
 		case strings.HasSuffix(r.URL.Path, "/containers/self/json"):
 			_, _ = w.Write([]byte(`{"Id":"c1","Image":"sha256:cc"}`))
+		case strings.HasSuffix(r.URL.Path, "/libpod/images/sha256:cc/json"):
+			_, _ = w.Write([]byte(`{"Digest":"sha256:ab"}`))
 		case strings.HasSuffix(r.URL.Path, "/images/sha256:cc/json"):
 			_, _ = w.Write([]byte(`{"Id":"sha256:cc","RepoDigests":[` + digests + `]}`))
 		default:
@@ -56,6 +58,10 @@ func TestTheDigestOfTheServersOwnImage(t *testing.T) {
 	p := provider(hs.URL, func(c *Config) { c.Self = "self" })
 	if d, err := p.OwnDigest(t.Context()); err != nil || d != "sha256:bb" {
 		t.Fatal(d, err)
+	}
+	digests = `"ghcr.io/popcan-app/popcan@sha256:ab","ghcr.io/popcan-app/popcan@sha256:bb"`
+	if d, err := p.OwnDigest(t.Context()); err != nil || d != "sha256:bb" {
+		t.Fatal("the image of one processor alone:", d, err)
 	}
 	digests = `"ghcr.io/somebody/popcan@sha256:aa"`
 	if d, err := p.OwnDigest(t.Context()); !errors.Is(err, devices.ErrNotFound) {
