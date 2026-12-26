@@ -18,7 +18,9 @@ import { Column, JOBS_EVENTS_PATH } from "./bits"
 import { Flow } from "./flow"
 import { ServerAppsList } from "./list"
 import { works } from "./model"
-import { AREA_PATH, SERVER_PATH, serverAppPath, type Part, type ServerView } from "./paths"
+import { OfferPage } from "./offer"
+import { ADD_PATH, AREA_PATH, SERVER_PATH, serverAppPath, type Part, type ServerView } from "./paths"
+import { Shelf } from "./shelf"
 
 const SLOW = 30_000
 const FAST = 2_000
@@ -79,14 +81,6 @@ function ListPage() {
   )
 }
 
-function AddPage() {
-  return (
-    <Page pageKey="server-add" title={t("serverapps.add.title")} back={SERVER_PATH}>
-      <Flow first={NEW} at="file" />
-    </Page>
-  )
-}
-
 const TITLES = {
   change: "serverapps.asks.look",
   settings: "serverapps.app.settings",
@@ -144,7 +138,23 @@ export function ServerApps({ view, settings }: { view: ServerView; settings: Set
     case "list":
       return <ListPage />
     case "add":
-      return <AddPage />
+      return (
+        <Page pageKey="server-add" title={t("serverapps.add.title")} back={SERVER_PATH}>
+          <Shelf />
+        </Page>
+      )
+    case "offer":
+      return (
+        <Page pageKey={`server-add:${view.app}`} title={t("serverapps.add.title")} back={ADD_PATH}>
+          <OfferPage key={view.app} app={view.app} />
+        </Page>
+      )
+    case "file":
+      return (
+        <Page pageKey="server-file" title={t("serverapps.own.title")} back={ADD_PATH}>
+          <Flow first={NEW} at="file" />
+        </Page>
+      )
     case "area":
       return (
         <Page pageKey="server-settings" title={t("serverapps.area.title")} back={SERVER_PATH}>

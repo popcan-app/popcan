@@ -3,6 +3,7 @@ import type {
   ServerAppCheck,
   ServerAppCopy,
   ServerAppDetail,
+  ServerAppOffered,
   ServerAppPlan,
   ServerAppTarget,
   ServerJob,
@@ -146,5 +147,23 @@ export const target = (more: Partial<ServerAppTarget> = {}): ServerAppTarget => 
   room: { disk: 80 * GB, memory: 3 * GB },
   seconds: 120,
   shared: [],
+  ...more,
+})
+
+export const offered = (more: Partial<ServerAppOffered> = {}): ServerAppOffered => ({
+  app: "album",
+  broken: false,
+  disk: 4 * GB,
+  download: 900 * MB,
+  files: { compose: COMPOSE },
+  icon: "",
+  installed: false,
+  memory: 2 * GB,
+  missing: [],
+  purpose: "photos",
+  secure: false,
+  shared: ["Gallery"],
+  text: "Keeps your photos and shows them on every device.",
+  title: "Album",
   ...more,
 })

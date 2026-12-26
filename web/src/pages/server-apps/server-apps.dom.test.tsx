@@ -3,7 +3,7 @@ import { serverAppsRemove, type ServerAppDetail } from "../../api/api.gen"
 import { button, byText, click, type Mounted, type, until } from "../../testing/dom"
 import { holding, named, openPage, restore, serve, setNarrow } from "../../testing/page"
 import { main, server } from "../../testing/machines"
-import { check, COMPOSE, copy, detail, job, plan, serverApp, target } from "../../testing/server-apps"
+import { check, COMPOSE, copy, detail, job, offered, plan, serverApp, target } from "../../testing/server-apps"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { default: Apps } = await import("../apps")
@@ -39,7 +39,7 @@ async function app(
 
 async function paste(answers: Parameters<typeof serve>[0]) {
   const sent = serve({ "/settings": settings(), "/server-apps": [], ...answers })
-  page = await openPage("/apps/server/add", Apps)
+  page = await openPage("/apps/server/file", Apps)
   await type("textarea", COMPOSE)
   await click(await button("Check it"))
   return sent
@@ -232,13 +232,10 @@ test("an app on another server says which, also while that one does not answer",
 })
 
 test("without an address for apps the owner hears it before the installation", async () => {
-  const dom = (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM
-  dom.setURL("http://panel.example/")
-  await paste({ "/settings": settings(true, ""), "POST /server-apps/check": check() })
-  await says("Your apps have no address yet")
-  await click(await button("Set the address"))
-  await until(() => location.pathname === "/apps/server/settings", "the settings of apps")
-  dom.setURL("http://localhost/")
+  await paste({ "/address/apps": { way: "none", problems: ["public"], apps: [] }, "POST /server-apps/check": check() })
+  await says("Apps stay closed here, because others could read your passwords on the way.")
+  await click(await button("Set up a secure address"))
+  await until(() => location.pathname === "/settings/address", "the settings of the address")
 })
 
 test("the address of apps is set and taken back", async () => {
@@ -308,7 +305,7 @@ test("a full disk is said in plain words", async () => {
   await app({ state: "failing", plan: "", job: job({ status: "back", code: "disk" }) })
   await says("The app was not installed")
   await says("The server's disk is nearly full.")
-  await button("Look and start")
+  await button("Try again")
 })
 
 test("removing keeps the data unless the owner says otherwise", async () => {
@@ -418,8 +415,8 @@ test("the settings of an app are looked at before they are used", async () => {
 
 test("on a narrow screen the page of an app is whole", async () => {
   setNarrow(true)
-  await app({ login: "admin", secrets: [{ name: "KEY", ask: "", given: true }] })
-  for (const text of ["Name: admin", "Password “KEY”", "Look after it", "What the app itself writes"]) await says(text)
+  await app({ card: { kind: "password", login: "admin", seen: 1 }, secrets: [{ name: "KEY", ask: "", given: true }] })
+  for (const text of ["admin", "Password “KEY”", "Look after it", "What the app itself writes"]) await says(text)
 })
 
 const several = {
@@ -716,3 +713,264 @@ test("no copy can be asked for while there is no room, and one is brought back w
   await until(() => sent.length === 1, "the copy")
   expect(sent[0]?.body).toEqual({ copy: "c1" })
 })
+
+const HOME = { way: "ports", example: "http://192.168.1.20:8101", problems: [], apps: [] }
+const FOREIGN = /\b(containers?|images?|ports?|volumes?|compose|variables?|docker)\b/i
+
+/** All a page says, without the text of the file itself. */
+function words(): string {
+  const all = document.body.cloneNode(true) as HTMLElement
+  for (const file of all.querySelectorAll("pre")) file.remove()
+  const names = [...document.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"))
+  return [all.textContent, ...names].join("\n").replaceAll("docker.io", "")
+}
+const plain = () => expect(words().match(FOREIGN)).toBeNull()
+
+test("somebody without an app chooses by what it is for", async () => {
+  serve({
+    "/settings": settings(),
+    "/server-apps": [],
+    "/server-shelf": [
+      offered(),
+      offered({ app: "films", title: "Reel", purpose: "films", missing: ["memory", "disk"] }),
+      offered({ app: "safe", title: "Safe", purpose: "passwords", missing: ["secure"] }),
+      offered({ app: "feeds", title: "Feeds", purpose: "news", broken: true }),
+      offered({ app: "notes", title: "Notes", purpose: "notes", installed: true, missing: ["memory"] }),
+    ],
+  })
+  page = await openPage("/apps/server", Apps)
+  for (const text of ["Photos", "Album", "Fits", "Not enough memory", "Needs a secure address", "Does not work"])
+    await says(text)
+  plain()
+  expect(document.querySelector('a[href="/apps/server/app/notes"]')?.textContent).toContain("You have it")
+  await click(await until(() => document.querySelector<HTMLElement>('a[href="/apps/server/file"]'), "the own file"))
+  await says("Paste the file of the app")
+})
+
+test("a checked app is installed with one tick and one button, in words anybody knows", async () => {
+  const wishes = [{ code: "shared-folder", service: "web", subject: "Gallery", write: false }]
+  const answer = check({
+    app: "album",
+    title: "Album",
+    checked: "checked",
+    plan: plan({ wishes, needsOwner: true }),
+    secrets: [{ name: "MAIL_KEY", ask: "Which password does your mail server want?", given: false }],
+  })
+  const sent = serve({
+    "/settings": settings(true, ""),
+    "/address/apps": HOME,
+    "/server-shelf/album": offered(),
+    "POST /server-apps/check": answer,
+    "PUT /server-apps/album/draft": answer,
+    "POST /server-apps/album/apply": { asks: false, job: job() },
+    "/server-apps/album": detail({
+      id: "album",
+      title: "Album",
+      checked: "checked",
+      state: "installing",
+      plan: "",
+      job: job({ bytes: 50, total: 100 }),
+    }),
+  })
+  page = await openPage("/apps/server/add/album", Apps)
+  for (const text of [
+    "Keeps your photos",
+    "Checked by Popcan",
+    "900 MB",
+    "for example http://192.168.1.20:8101. This works on every device in your home network, not outside it.",
+    "In the shared folder “Gallery”",
+    "Which password does your mail server want?",
+  ])
+    await says(text)
+  plain()
+  expect(document.querySelector("details")?.open).toBe(false)
+  await type('input[type="password"]', "hush")
+  await click(await button("Install"))
+  await says("Tick this first if you agree.")
+  await click(await box())
+  await click(await button("Install"))
+  await until(() => location.pathname === "/apps/server/app/album", "the page of the app")
+  expect(sent.map((s) => s.path)).toEqual([
+    "/server-apps/check",
+    "/server-apps/album/draft",
+    "/server-apps/album/apply",
+  ])
+  expect(sent.at(-1)?.body).toEqual({ plan: "h1", yes: true, secrets: { MAIL_KEY: "hush" } })
+  await says("50 B of 100 B")
+  await says("Start it. This can take a few minutes")
+  await says("A message in your Inbox tells you when it is ready.")
+  expect(document.querySelectorAll("ol > li")).toHaveLength(3)
+  plain()
+})
+
+for (const [more, title] of [
+  [{ missing: ["secure"], secure: true }, "This app needs a secure address"],
+  [{ missing: ["disk"] }, "on the disk. Make room first."],
+  [{ missing: ["processor"] }, "It does not run on this server"],
+  [{ broken: true }, "Popcan's last test of it failed"],
+] as const)
+  test(`an app that cannot work here is not offered: ${title}`, async () => {
+    const sent = serve({
+      "/settings": settings(),
+      "/address/apps": HOME,
+      "/server-shelf/album": offered({ ...more, missing: "missing" in more ? [...more.missing] : [] }),
+    })
+    page = await openPage("/apps/server/add/album", Apps)
+    await says(title)
+    expect(byText("button", "Install")).toBeUndefined()
+    expect(byText("button", "Set up a secure address") !== undefined).toBe("secure" in more)
+    expect(sent).toEqual([])
+    plain()
+  })
+
+test("a checked app that is not there for the moment is asked for again", async () => {
+  let asked = 0
+  serve({
+    "/settings": settings(),
+    "/address/apps": HOME,
+    "/server-shelf/album": offered(),
+    "POST /server-apps/check": () => {
+      asked += 1
+      return asked > 1
+        ? check({ app: "album" })
+        : new Response(JSON.stringify({ code: "registry", detail: "no" }), { status: 503 })
+    },
+  })
+  page = await openPage("/apps/server/add/album", Apps)
+  await says("Popcan could not get this app ready")
+  await says("did not answer as it should")
+  await click(await button("Try again"))
+  await until(() => byText("button:not(:disabled)", "Install"), "the button")
+})
+
+const PASSWORD = { kind: "password" as const, login: "owner", secret: "ADMIN_PASSWORD", seen: 0 }
+const QR = Array.from({ length: 21 }, () => "10".repeat(10) + "1")
+
+test("the first Open says the name and the password, the next one opens at once", async () => {
+  let seen = 0
+  const answer = () =>
+    detail({
+      checked: "checked",
+      opens: "http://192.168.1.20:8101/web",
+      ...(!seen && { first: true }),
+      card: { ...PASSWORD, seen },
+    })
+  const sent = serve({
+    "/settings": settings(),
+    "/server-apps": () => [answer()],
+    "/server-apps/notes": answer,
+    "POST /server-apps/notes/card/seen": () => {
+      seen = 1
+      return answer()
+    },
+    "/server-apps/notes/secrets/ADMIN_PASSWORD": { value: "correct horse" },
+    "POST /server-apps/notes/secrets/ADMIN_PASSWORD": { value: "correct horse" },
+    "POST /server-apps/notes/secrets/ADMIN_PASSWORD/show": { value: "correct horse" },
+  })
+  page = await openPage("/apps/server", Apps)
+  await click(await until(() => named("Open: Notes", "button"), "Open"))
+  await says("Your first sign-in to Notes")
+  await says("owner")
+  await says("correct horse")
+  expect(document.querySelectorAll('[role="dialog"] button[aria-label^="Copy:"]')).toHaveLength(2)
+  const open = await until(() => byText('[role="dialog"] a', "Open"), "Open")
+  expect(open.getAttribute("href")).toBe("http://192.168.1.20:8101/web")
+  expect(open.getAttribute("target")).toBe("_blank")
+  open.addEventListener("click", (e) => e.preventDefault())
+  await click(open)
+  await until(() => sent.some((s) => s.path.endsWith("/card/seen")), "seen")
+  page.unmount()
+  page = await openPage("/apps/server", Apps)
+  expect((await link("Open: Notes")).getAttribute("href")).toBe("http://192.168.1.20:8101/web")
+})
+
+test("who comes first to an app without an account hears that it is theirs", async () => {
+  await app({ first: true, card: { kind: "signup", seen: 0 } })
+  await click(await button("Open"))
+  await says("The first person to sign up owns this app. Do it now.")
+})
+
+test("the words of a file are plain text, folded in the review and whole at the first Open", async () => {
+  const text = `<b>Sign in</b> as admin at http://evil.example\n${"second line\n".repeat(9)}the end`
+  await paste({ "POST /server-apps/check": check({ says: text }) })
+  await says("The file says")
+  await says("<b>Sign in</b> as admin")
+  expect(document.querySelector('a[href*="evil"]')).toBeNull()
+  expect(document.querySelector(".line-clamp-3")).not.toBeNull()
+  await click(await button("Show all of it"))
+  expect(document.querySelector(".line-clamp-3")).toBeNull()
+  page?.unmount()
+  await app({ first: true, card: { kind: "file", says: text, seen: 0 } })
+  await click(await button("Open"))
+  await until(() => byText('[role="dialog"] button', "Look in the log"), "the log")
+  expect(document.querySelector('[role="dialog"] .line-clamp-3')).toBeNull()
+})
+
+test("the page of a checked app has its address for the phone, its sign-in and its last copy", async () => {
+  await app(
+    {
+      checked: "checked",
+      address: "http://192.168.1.20:8101",
+      opens: "http://192.168.1.20:8101/web",
+      qr: QR,
+      card: { ...PASSWORD, seen: 1 },
+      secrets: [
+        { name: "ADMIN_PASSWORD", ask: "", given: true },
+        { name: "DB_PASSWORD", ask: "", given: true },
+      ],
+    },
+    {
+      "/server-apps/notes/copies": { copies: [copy(), copy({ id: "c2", created: 2e9, status: "failed" })], plan: held },
+    },
+  )
+  await says("http://192.168.1.20:8101/web")
+  await says("Last copied")
+  await says("On this server")
+  expect(document.querySelector('[data-slot="widget-code"]')?.getAttribute("data-size")).toBe("21")
+  const inside = await until(() => document.querySelector("details"), "the details")
+  for (const text of ["DB_PASSWORD", "What the app itself writes", "What runs"]) {
+    expect(inside.textContent).toContain(text)
+    expect(document.body.textContent?.split(text)).toHaveLength(2)
+  }
+  expect(document.body.textContent).not.toContain("“ADMIN_PASSWORD”")
+  plain()
+})
+
+for (const [code, sentence, act] of [
+  ["unhealthy", "It started, but its page does not answer.", "Start again"],
+  ["memory-limit", "The app needed more memory", "Change its memory"],
+  ["secure", "This app needs a secure address.", "Set up a secure address"],
+  ["engine", "refuses to start anything", "Turn apps off and on"],
+  ["registry-limit", "Too many downloads", "Start again"],
+  ["away", "does not answer", "Look again"],
+] as const)
+  test(`trouble has one sentence and one button: ${code}`, async () => {
+    const sent = await app(
+      { checked: "checked", state: "failing", code },
+      { "POST /server-apps/notes/restart": job({ kind: "restart" }) },
+    )
+    const notice = await until(() => document.querySelector<HTMLElement>('[role="group"].border-warn'), "the notice")
+    expect(notice.textContent).toContain(sentence)
+    expect([...notice.querySelectorAll("button")].map((b) => b.textContent)).toEqual([act])
+    plain()
+    if (act !== "Start again") return
+    await click(notice.querySelector("button")!)
+    await until(() => sent.some((s) => s.path.endsWith("/restart")), "the start")
+  })
+
+for (const state of ["draft", "stopped"] as const)
+  test(`a checked app that was not installed is tried again from its own page: ${state}`, async () => {
+    await app(
+      { checked: "checked", state, plan: "", address: "", job: job({ status: "back", code: "registry" }) },
+      {
+        "/address/apps": HOME,
+        "/server-shelf/notes": offered({ app: "notes", title: "Notes", installed: true }),
+        "POST /server-apps/check": check(),
+      },
+    )
+    await says("The app was not installed")
+    await click(await button("Try again"))
+    await until(() => byText("button:not(:disabled)", "Install"), "the button")
+    await says("Checked by Popcan")
+    expect(document.body.textContent).not.toContain("You have this app already.")
+  })

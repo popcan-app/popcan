@@ -382,6 +382,22 @@ test("apps get names through the tunnel with one click, and the owner sees which
   await shows(t("settings.address.apps.cf.takeText", { below: "example.com" }))
 })
 
+test("at home the owner reads at which number apps open, and what keeps them shut", async () => {
+  names({ way: "ports", example: "http://192.168.1.20:8101" })
+  await open("/settings/address/apps")
+  await shows("for example http://192.168.1.20:8101. This works on every device in your home network, not outside it.")
+  app?.unmount()
+  names({ problems: ["ports"], used: 8105 })
+  await open("/settings/address/apps")
+  await shows("uses the number 8105")
+  app?.unmount()
+  names({ problems: ["public"] })
+  await open("/settings/address/apps")
+  await shows("Apps stay closed here, because others could read your passwords on the way.")
+  await click(await button("Set up a secure address"))
+  await shows(t("settings.address.off.home"))
+})
+
 test("what a check of an app found is said beside it", async () => {
   names({
     way: "own",

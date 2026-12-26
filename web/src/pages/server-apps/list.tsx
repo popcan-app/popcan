@@ -1,11 +1,13 @@
-import { AppIcon, Empty } from "@popcan/ui"
+import { AppIcon } from "@popcan/ui"
 import type { ServerApp } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { followLink, navigate } from "../../lib/router"
 import { Act } from "../settings/quiet"
 import { Lead, StateLine } from "./bits"
-import { byState, canOpen } from "./model"
+import { byState } from "./model"
+import { OpenApp } from "./open"
 import { ADD_PATH, serverAppPath } from "./paths"
+import { Shelf } from "./shelf"
 
 function AppRow({ app }: { app: ServerApp }) {
   return (
@@ -29,18 +31,7 @@ function AppRow({ app }: { app: ServerApp }) {
           </span>
         </span>
       </a>
-      {canOpen(app) && (
-        <Act asChild>
-          <a
-            href={app.address}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`${t("serverapps.action.open")}: ${app.title || app.id}`}
-          >
-            {t("serverapps.action.open")}
-          </a>
-        </Act>
-      )}
+      <OpenApp app={app} label={`${t("serverapps.action.open")}: ${app.title || app.id}`} />
     </li>
   )
 }
@@ -62,16 +53,17 @@ function Part({ title, hint, apps }: { title: string; hint?: string; apps: reado
 
 export function ServerAppsList({ apps }: { apps: readonly ServerApp[] }) {
   const { waiting, here, removed } = byState(apps)
-  const add = (
-    <Act variant="neutral" onClick={() => navigate(ADD_PATH)}>
-      {t("serverapps.list.add")}
-    </Act>
-  )
-  if (apps.length === 0)
-    return <Empty title={t("serverapps.list.empty.title")} description={t("serverapps.list.empty.text")} action={add} />
+  if (apps.length === 0) return <Shelf />
   return (
     <>
-      <Lead title={t("serverapps.list.title")} end={add}>
+      <Lead
+        title={t("serverapps.list.title")}
+        end={
+          <Act variant="neutral" onClick={() => navigate(ADD_PATH)}>
+            {t("serverapps.list.add")}
+          </Act>
+        }
+      >
         {t("serverapps.list.about")}
       </Lead>
       <Part title={t("serverapps.list.waiting")} apps={waiting} />

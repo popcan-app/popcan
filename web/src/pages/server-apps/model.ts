@@ -1,5 +1,6 @@
 import type { Status } from "@popcan/ui"
 import type {
+  AddressAppsNow,
   ServerApp,
   ServerAppChange,
   ServerAppCheck,
@@ -157,6 +158,45 @@ const ON: ReadonlySet<ServerApp["state"]> = new Set(["running", "starting", "fai
 
 export const canOpen = (a: Pick<ServerApp, "state" | "address">) => a.state === "running" && a.address !== ""
 
+/** Where a press on Open leads: the first page of the app. */
+export const opensAt = (a: Pick<ServerApp, "address" | "opens">) => a.opens || a.address
+
+export type Remedy = "memory" | "secure" | "switch" | "look" | "file" | "page" | "start"
+
+const REMEDIES: Readonly<Record<string, Remedy | "none">> = {
+  memory: "memory",
+  "memory-limit": "memory",
+  secure: "secure",
+  address: "secure",
+  engine: "switch",
+  away: "look",
+  unreadable: "file",
+  lost: "none",
+  broken: "none",
+}
+
+/** The one thing to do about trouble. */
+export function remedyOf(
+  code: string,
+  app: Pick<ServerApp, "state"> & { plan: string },
+  failed: Pick<ServerJob, "kind"> | undefined,
+): Remedy | undefined {
+  const known = REMEDIES[code]
+  if (known === "none" || app.state === "removed") return undefined
+  if (known) return known
+  if (failed && pageOf(failed)) return "page"
+  return app.plan === "" || failed?.kind === "stop" || failed?.kind === "remove" ? undefined : "start"
+}
+
+/** Where the page of an app that is installed now opens, or why nowhere. */
+export function opensText(at: AddressAppsNow): string {
+  if (at.way === "ports" && at.example) return t("settings.address.apps.ports", { address: at.example })
+  if (at.way === "here") return t("settings.address.apps.here")
+  if (at.way === "own" || at.way === "cloudflare") return t("settings.address.apps.named", { below: at.below ?? "" })
+  if (at.problems.includes("public")) return t("settings.address.apps.problem.public")
+  return at.used ? t("settings.address.apps.portsUsed", { used: String(at.used) }) : t("settings.address.apps.off")
+}
+
 /** What can be done with the app itself now. Without a plan there is nothing to start: its file is looked at again. */
 export function doable(a: Pick<ServerApp, "state" | "job"> & { plan: string }) {
   const free = !works(a.job)
@@ -188,6 +228,12 @@ export function phasesOf(job: ServerJob, to: string): Phase[] {
   const start: Phase = { label: t("serverapps.phase.start"), steps: ["start"] }
   const bring: Phase = { label: t("serverapps.phase.bring"), steps: ["bring"], counts: true }
   switch (job.kind) {
+    case "install":
+      return [
+        { label: t("serverapps.phase.download"), steps: ["check", "pull"], counts: true },
+        { label: t("serverapps.phase.prepare"), steps: ["prepare", "stop"] },
+        { label: t("serverapps.phase.startFirst"), steps: ["start", "switch", "sweep"] },
+      ]
     case "copy":
       return [{ label: t("serverapps.phase.save"), steps: ["check", "copy", "sweep"], counts: true }]
     case "restore":
@@ -259,6 +305,7 @@ export function tagOf(image: string): string {
 export function versionText(v: ServerAppVersion): string {
   if (v.code) return t(v.code === "away" ? "serverapps.version.away" : "serverapps.version.refused")
   if (v.tag === "") return t("serverapps.version.nothing")
+  if (v.person) return t("serverapps.version.person")
   if (v.kind === "same" || tagOf(v.image) === v.tag) return t("serverapps.version.same")
   return t(v.kind === "big" ? "serverapps.version.big" : "serverapps.version.small", {
     before: tagOf(v.image) || v.image,

@@ -1,0 +1,71 @@
+import { Button, type ButtonProps } from "@popcan/ui"
+import { useState } from "react"
+import { serverAppsCardSeen, serverAppsGet, type ServerApp, type ServerAppCard } from "../../api/api.gen"
+import { t } from "../../i18n"
+import { Loaded } from "../../lib/loaded"
+import { useQuery } from "../../lib/use-query"
+import { Act, Dlg } from "../settings/quiet"
+import { tried } from "./bits"
+import { FirstSignIn, Says } from "./card"
+import { canOpen, opensAt } from "./model"
+
+function CardText({ app, card }: { app: string; card: ServerAppCard }) {
+  if (card.kind === "file") return <Says text={card.says ?? ""} app={app} />
+  if (card.kind === "signup") return <p>{t("serverapps.card.signup")}</p>
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">{t("serverapps.card.passwordText")}</p>
+      <div className="grid min-w-0 divide-y divide-border border-y border-border">
+        <FirstSignIn app={app} card={card} shown />
+      </div>
+    </>
+  )
+}
+
+function FirstOpen({ app, onClose }: { app: ServerApp; onClose: () => void }) {
+  const q = useQuery(`server-app-card:${app.id}`, () => serverAppsGet({ app: app.id }))
+  const go = () => {
+    void tried(() => serverAppsCardSeen({ app: app.id }))
+    onClose()
+  }
+  return (
+    <Dlg
+      onClose={onClose}
+      title={t("serverapps.card.title", { title: app.title || app.id })}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("common.action.cancel")}</Button>
+          <Button asChild variant="neutral">
+            <a href={opensAt(app)} target="_blank" rel="noreferrer" onClick={go}>
+              {t("serverapps.action.open")}
+            </a>
+          </Button>
+        </>
+      }
+    >
+      <Loaded q={q}>{(detail) => detail.card && <CardText app={app.id} card={detail.card} />}</Loaded>
+    </Dlg>
+  )
+}
+
+/** Opens the page of an app in a tab of its own. The first time it says before how to sign in there. */
+export function OpenApp({ app, label, variant }: { app: ServerApp; label?: string; variant?: ButtonProps["variant"] }) {
+  const [asking, setAsking] = useState(false)
+  if (!canOpen(app)) return null
+  if (app.first)
+    return (
+      <>
+        <Act variant={variant} aria-label={label} onClick={() => setAsking(true)}>
+          {t("serverapps.action.open")}
+        </Act>
+        {asking && <FirstOpen app={app} onClose={() => setAsking(false)} />}
+      </>
+    )
+  return (
+    <Act variant={variant} asChild>
+      <a href={opensAt(app)} target="_blank" rel="noreferrer" aria-label={label}>
+        {t("serverapps.action.open")}
+      </a>
+    </Act>
+  )
+}

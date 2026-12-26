@@ -1,0 +1,71 @@
+import { AppIcon } from "@popcan/ui"
+import { serverShelfList, type ServerAppOffer } from "../../api/api.gen"
+import { t } from "../../i18n"
+import { Loaded } from "../../lib/loaded"
+import { followLink } from "../../lib/router"
+import { useQuery } from "../../lib/use-query"
+import { OpenRow } from "../settings/quiet"
+import { Lead } from "./bits"
+import { FILE_PATH, offerPath, serverAppPath } from "./paths"
+
+function standing(o: ServerAppOffer): string {
+  if (o.installed) return t("serverapps.offer.installed")
+  if (o.broken) return t("serverapps.offer.broken")
+  const [lacks] = o.missing
+  return t(lacks ? `serverapps.offer.missing.${lacks}` : "serverapps.offer.fits")
+}
+
+function Offer({ offer }: { offer: ServerAppOffer }) {
+  const well = offer.installed || (!offer.broken && offer.missing.length === 0)
+  return (
+    <li>
+      <a
+        href={offer.installed ? serverAppPath(offer.app) : offerPath(offer.app)}
+        onClick={followLink}
+        className="flex min-h-16 min-w-0 items-center gap-3 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        <AppIcon name={offer.title} size="lg" />
+        <span className="grid min-w-0 flex-1 gap-px">
+          <span className="font-medium">{t(`serverapps.purpose.${offer.purpose}`)}</span>
+          <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            <span className="text-foreground">{offer.title}</span>. {offer.text}
+          </span>
+        </span>
+        <span
+          className={
+            well
+              ? "max-w-[30%] shrink-0 text-end text-sm text-muted-foreground"
+              : "max-w-[30%] shrink-0 text-end text-sm text-warn"
+          }
+        >
+          {standing(offer)}
+        </span>
+      </a>
+    </li>
+  )
+}
+
+/** The apps Popcan checked, by what they are for, and the way to any other. */
+export function Shelf() {
+  const q = useQuery("server-shelf", () => serverShelfList())
+  return (
+    <>
+      <Lead title={t("serverapps.shelf.title")}>{t("serverapps.shelf.about")}</Lead>
+      <Loaded q={q}>
+        {(offers) =>
+          offers.length > 0 && (
+            <ul
+              aria-label={t("serverapps.shelf.list")}
+              className="grid min-w-0 divide-y divide-border border-y border-border"
+            >
+              {offers.map((o) => (
+                <Offer key={o.app} offer={o} />
+              ))}
+            </ul>
+          )
+        }
+      </Loaded>
+      <OpenRow label={t("serverapps.own.title")} hint={t("serverapps.own.hint")} href={FILE_PATH} />
+    </>
+  )
+}

@@ -1,9 +1,7 @@
 import { Field, Input } from "@popcan/ui"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import {
-  serverAppsApply,
   serverAppsCheck,
-  serverAppsDraftPut,
   serverAppsList,
   type ServerAppCheck,
   type ServerAppDetail,
@@ -15,7 +13,8 @@ import { navigate } from "../../lib/router"
 import { Act } from "../settings/quiet"
 import { Lead, Notice, tried } from "./bits"
 import { Faults, FileForm } from "./file"
-import { asksName, faultsOf, nameFits, readOverride, sameFiles, withName } from "./model"
+import { install } from "./install"
+import { asksName, faultsOf, nameFits, readOverride, withName } from "./model"
 import { serverAppPath } from "./paths"
 import { Review } from "./review"
 import { SettingsForm } from "./settings"
@@ -200,29 +199,15 @@ export function Flow({
   }, [stage])
 
   const start = (secrets: Record<string, string>, yes: boolean, machine: string) => {
-    const plan = check?.plan
-    if (!plan) return
+    if (!check?.plan) return
     void run(async () => {
-      if (!again) {
-        const have = detail?.draft?.hash === plan.hash && sameFiles(detail.files, files)
-        const put = have ? check : await serverAppsDraftPut({ app: check.app }, files)
-        if (put.plan?.hash !== plan.hash || put.plan.needsOwner !== plan.needsOwner) {
-          setCheck(put)
-          setStage(stageOf(put))
-          setMoved(true)
-          return
-        }
+      const other = await install({ check, files, detail, secrets, yes, machine })
+      if (other) {
+        setCheck(other)
+        setStage(stageOf(other))
+        setMoved(true)
+        return
       }
-      await serverAppsApply(
-        { app: check.app },
-        {
-          plan: plan.hash,
-          ...(yes && { yes }),
-          ...(again && { again }),
-          ...(machine && { machine }),
-          ...(Object.keys(secrets).length > 0 && { secrets }),
-        },
-      )
       navigate(serverAppPath(check.app), Boolean(detail))
     })
   }

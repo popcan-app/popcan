@@ -1,33 +1,39 @@
-import { RadioGroup, RadioGroupItem } from "@popcan/ui"
+import { RadioGroup, RadioGroupItem, WidgetCode } from "@popcan/ui"
 import { useState } from "react"
 import {
   serverAppsCheck,
+  serverAppsCopies,
   serverAppsDraftRefuse,
   serverAppsRemove,
   serverAppsRestart,
-  serverAppsSecretShow,
   serverAppsStart,
   serverAppsStop,
   type ServerAppDetail,
 } from "../../api/api.gen"
-import { t } from "../../i18n"
+import { t, type MessageKey } from "../../i18n"
 import { copy } from "../../lib/act"
 import { bytes } from "../../lib/format"
 import { Loaded } from "../../lib/loaded"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
+import { moduleMatrix } from "../wallet-model"
+import { settingsPath } from "../settings/map"
 import { Act, Ask, Dlg, DlgActions, Group, OpenRow, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { Lead, Notice, StateLine, tried } from "./bits"
 import { WayBack } from "./back"
+import { FirstSignIn, Password, Says } from "./card"
 import { AppCopies } from "./copies"
 import { Flow } from "./flow"
 import { JobSteps } from "./job"
 import { AppLog } from "./log"
-import { canOpen, doable, pageOf, readOverride, whyText, works } from "./model"
+import { doable, opensAt, pageOf, readOverride, remedyOf, whyText, works, type Remedy } from "./model"
 import { MoveApp } from "./move"
-import { SERVER_PATH, serverAppPath, type Part } from "./paths"
+import { OfferPage } from "./offer"
+import { OpenApp } from "./open"
+import { SecureAct } from "./opens"
+import { AREA_PATH, SERVER_PATH, serverAppPath, type Part } from "./paths"
 import { useServerNames } from "./servers"
 import { SettingsForm } from "./settings"
 import { AppVersions } from "./versions"
@@ -90,33 +96,6 @@ export function RemoveDialog({ detail, onClose }: { detail: ServerAppDetail; onC
   )
 }
 
-function Password({ app, name, given }: { app: string; name: string; given: boolean }) {
-  const [value, setValue] = useState<string>()
-  return (
-    <Row
-      label={t("serverapps.app.password", { name })}
-      value={
-        !given ? (
-          t("serverapps.app.passwordMissing")
-        ) : value === undefined ? undefined : (
-          <code dir="ltr" className="select-all">
-            {value}
-          </code>
-        )
-      }
-    >
-      {given &&
-        (value === undefined ? (
-          <Act onClick={() => void tried(() => serverAppsSecretShow({ app, name }).then((r) => setValue(r.value)))}>
-            {t("serverapps.app.show")}
-          </Act>
-        ) : (
-          <Act onClick={() => copy(value)}>{t("common.action.copy")}</Act>
-        ))}
-    </Row>
-  )
-}
-
 const COMES_UP: ReadonlySet<string> = new Set(["install", "start", "restart"])
 
 const UNDONE: ReadonlySet<string> = new Set(["install", "change", "start", "restore", "update", "downgrade", "move"])
@@ -124,38 +103,57 @@ type Undone = "install" | "change" | "start" | "restore" | "update" | "downgrade
 
 const isUndone = (kind: string): kind is Undone => UNDONE.has(kind)
 
-function Trouble({ detail, nameOf }: { detail: ServerAppDetail; nameOf: (machine: string) => string }) {
+const REMEDY: Readonly<Record<Remedy, MessageKey>> = {
+  memory: "serverapps.action.limits",
+  secure: "serverapps.action.secure",
+  switch: "serverapps.action.offOn",
+  look: "settings.address.apps.again",
+  file: "serverapps.settings.toFile",
+  page: "serverapps.job.again",
+  start: "serverapps.action.startAgain",
+}
+
+function Trouble({
+  detail,
+  nameOf,
+  reload,
+}: {
+  detail: ServerAppDetail
+  nameOf: (machine: string) => string
+  reload: () => void
+}) {
   const { job, back: way } = detail
   const now = useNow(MINUTE)
   const away = detail.code === "away"
-  const recovered = detail.state === "running" && job?.status === "failed" && COMES_UP.has(job.kind)
+  const running = detail.state === "running"
+  const recovered = running && job?.status === "failed" && COMES_UP.has(job.kind)
   const failed = !away && !recovered && (job?.status === "failed" || job?.status === "back") ? job : undefined
-  const code = failed?.code || (away || detail.state === "failing" || detail.state === "stopped" ? detail.code : "")
+  const told =
+    away || detail.state === "failing" || detail.state === "stopped" || (running && detail.code === "part-ended")
+  const code = failed?.code || (told ? detail.code : "")
   if (works(job) || (!failed && !code)) return null
-  const memory = code === "memory" || code === "memory-limit"
   const undone = failed?.status === "back"
   const back = failed && isUndone(failed.kind) ? failed.kind : "other"
-  const again = failed && detail.state !== "removed" ? pageOf(failed) : undefined
+  const remedy = remedyOf(code, detail, failed)
+  const go: Record<Remedy, () => void> = {
+    memory: () => navigate(serverAppPath(detail.id, "settings")),
+    secure: () => navigate(settingsPath("address")),
+    switch: () => navigate(AREA_PATH),
+    look: reload,
+    file: () => navigate(serverAppPath(detail.id, "file")),
+    page: () => navigate(serverAppPath(detail.id, failed && pageOf(failed))),
+    start: () =>
+      void tried(() =>
+        (detail.state === "stopped" ? serverAppsStart : serverAppsRestart)({ app: detail.id }).finally(reload),
+      ),
+  }
   const title = undone
     ? t(`serverapps.job.back.${back}`)
     : failed
       ? t(`serverapps.job.failed.${failed.kind}`)
       : t("serverapps.state.failing")
   return (
-    <Notice
-      title={title}
-      end={
-        <>
-          {again && <Act onClick={() => navigate(serverAppPath(detail.id, again))}>{t("serverapps.job.again")}</Act>}
-          {memory && detail.state !== "removed" && (
-            <Act onClick={() => navigate(serverAppPath(detail.id, "settings"))}>{t("serverapps.action.limits")}</Act>
-          )}
-          {detail.plan !== "" && (
-            <Act onClick={() => navigate(serverAppPath(detail.id, "log"))}>{t("serverapps.action.log")}</Act>
-          )}
-        </>
-      }
-    >
+    <Notice title={title} end={remedy && <Act onClick={go[remedy]}>{t(REMEDY[remedy])}</Act>}>
       <p>
         {code === "lost" && way
           ? t("serverapps.why.lostBack", { name: nameOf(way.machine), when: saidWhen(way.since, now) })
@@ -166,46 +164,163 @@ function Trouble({ detail, nameOf }: { detail: ServerAppDetail; nameOf: (machine
   )
 }
 
-function HowToOpen({ detail }: { detail: ServerAppDetail }) {
-  const { web } = detail
-  if (!web && !detail.login && detail.secrets.length === 0) return null
+function OnPhone({ detail }: { detail: ServerAppDetail }) {
+  if (!detail.qr) return null
   return (
-    <Group title={t("serverapps.app.page")}>
-      {web && (
-        <>
-          <Row
-            label={
-              detail.address ? (
-                <bdi dir="ltr" className="[overflow-wrap:anywhere]">
-                  {detail.address}
-                </bdi>
+    <Row label={t("serverapps.app.qr")} hint={t("serverapps.app.qrHint")}>
+      <WidgetCode
+        kind="qr"
+        modules={moduleMatrix(detail.qr)}
+        label={t("serverapps.app.qrOf", { title: detail.title || detail.id })}
+        className="flex-none [&_svg]:size-40 [&_svg]:max-h-none"
+      />
+    </Row>
+  )
+}
+
+function HowToOpen({ detail }: { detail: ServerAppDetail }) {
+  const { web, card } = detail
+  const others = detail.secrets.filter((s) => s.name !== card?.secret)
+  const passwords = detail.checked ? [] : others
+  if (!web && !card && passwords.length === 0) return null
+  return (
+    <>
+      <Group title={t("serverapps.app.page")}>
+        {web && (
+          <>
+            <Row
+              label={
+                detail.address ? (
+                  <bdi dir="ltr" className="[overflow-wrap:anywhere]">
+                    {opensAt(detail)}
+                  </bdi>
+                ) : (
+                  t("serverapps.app.noAddress")
+                )
+              }
+            >
+              {detail.address ? (
+                <Act onClick={() => copy(opensAt(detail))}>{t("common.action.copy")}</Act>
               ) : (
-                t("serverapps.app.noAddress")
-              )
-            }
-          >
-            {detail.address && <Act onClick={() => copy(detail.address)}>{t("common.action.copy")}</Act>}
-          </Row>
-          <Row
-            label={t("serverapps.app.signIn")}
-            value={t(
-              web.signIn !== "app"
-                ? "serverapps.app.signInPopcan"
-                : web.outside
-                  ? "serverapps.app.signInAppOnly"
-                  : "serverapps.app.signInApp",
-            )}
+                <SecureAct />
+              )}
+            </Row>
+            <OnPhone detail={detail} />
+            <Row
+              label={t("serverapps.app.signIn")}
+              value={t(
+                web.signIn !== "app"
+                  ? "serverapps.app.signInPopcan"
+                  : web.outside
+                    ? "serverapps.app.signInAppOnly"
+                    : "serverapps.app.signInApp",
+              )}
+            />
+            {web.open.length > 0 && <Row label={t("serverapps.app.open")} value={web.open.join(", ")} />}
+          </>
+        )}
+        {card?.kind === "password" && <FirstSignIn app={detail.id} card={card} />}
+        {card?.kind === "signup" && <Row label={t("serverapps.card.signupRow")} />}
+        {passwords.map((s) => (
+          <Password
+            key={s.name}
+            app={detail.id}
+            name={s.name}
+            given={s.given}
+            label={t("serverapps.app.password", { name: s.name })}
           />
-          {web.open.length > 0 && <Row label={t("serverapps.app.open")} value={web.open.join(", ")} />}
-        </>
+        ))}
+      </Group>
+      {card?.kind === "file" && card.says && <Says text={card.says} folded app={detail.id} />}
+    </>
+  )
+}
+
+function YourData({ detail }: { detail: ServerAppDetail }) {
+  const now = useNow(MINUTE)
+  const q = useQuery(`server-app-last-copy:${detail.id}`, () => serverAppsCopies({ app: detail.id }), MINUTE)
+  const last = q.data && Math.max(0, ...q.data.copies.filter((c) => c.status === "done").map((c) => c.created))
+  return (
+    <Group title={t("serverapps.app.data")}>
+      <Row
+        label={t("serverapps.app.dataWhere")}
+        value={detail.server ? t("serverapps.place.on", { name: detail.server }) : t("serverapps.app.dataHere")}
+      />
+      {detail.disk > 0 && <Row label={t("serverapps.app.disk")} value={bytes(detail.disk)} />}
+      {detail.plan !== "" && (
+        <OpenRow
+          label={t("serverapps.copies.row")}
+          hint={t("serverapps.copies.rowHint")}
+          value={
+            last === undefined
+              ? undefined
+              : last > 0
+                ? t("serverapps.copies.last", { when: saidWhen(last, now) })
+                : t("serverapps.copies.none")
+          }
+          href={serverAppPath(detail.id, "copies")}
+        />
       )}
-      {detail.login && (
-        <Row label={t("serverapps.app.first")} value={t("serverapps.app.firstName", { name: detail.login })} />
-      )}
-      {detail.secrets.map((s) => (
-        <Password key={s.name} app={detail.id} name={s.name} given={s.given} />
+    </Group>
+  )
+}
+
+function Parts({ detail }: { detail: ServerAppDetail }) {
+  if (detail.services.length === 0) return null
+  return (
+    <Group title={t("serverapps.app.parts")}>
+      {detail.services.map((s) => (
+        <Row
+          key={s.name}
+          label={s.name}
+          hint={
+            s.outOfMemory
+              ? t(s.state === "healthy" ? "serverapps.app.partStarved" : "serverapps.app.partKilled")
+              : s.memory > 0 && t("serverapps.app.partMemory", { memory: bytes(s.memory) })
+          }
+          value={t(`serverapps.app.part.${s.state}`)}
+        />
       ))}
     </Group>
+  )
+}
+
+/** What nobody has to know to use the app: its settings, its log and its file. */
+const Inner = ({ app }: { app: string }) => (
+  <>
+    <OpenRow
+      label={t("serverapps.app.settings")}
+      hint={t("serverapps.app.settingsHint")}
+      href={serverAppPath(app, "settings")}
+    />
+    <OpenRow label={t("serverapps.app.log")} hint={t("serverapps.app.logHint")} href={serverAppPath(app, "log")} />
+    <OpenRow label={t("serverapps.app.file")} hint={t("serverapps.app.fileHint")} href={serverAppPath(app, "file")} />
+  </>
+)
+
+function Details({ detail }: { detail: ServerAppDetail }) {
+  const others = detail.secrets.filter((s) => s.name !== detail.card?.secret)
+  return (
+    <details className="min-w-0">
+      <summary className="min-h-8 cursor-pointer py-1 text-sm font-medium max-md:min-h-11">
+        {t("serverapps.app.details")}
+      </summary>
+      <div className="grid min-w-0 gap-6 pt-4">
+        <Parts detail={detail} />
+        <Group>
+          {others.map((s) => (
+            <Password
+              key={s.name}
+              app={detail.id}
+              name={s.name}
+              given={s.given}
+              label={t("serverapps.app.password", { name: s.name })}
+            />
+          ))}
+          <Inner app={detail.id} />
+        </Group>
+      </div>
+    </details>
   )
 }
 
@@ -220,22 +335,17 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
   const busy = works(detail.job)
   const removed = detail.state === "removed"
   const draft = detail.state === "draft"
+  const missed = detail.job?.status === "back" || detail.job?.status === "failed"
   return (
     <>
       <Lead
         title={detail.title || detail.id}
         end={
           <>
-            {canOpen(detail) && (
-              <Act variant="neutral" asChild>
-                <a href={detail.address} target="_blank" rel="noreferrer">
-                  {t("serverapps.action.open")}
-                </a>
-              </Act>
-            )}
+            <OpenApp app={detail} variant="neutral" />
             {(can.again || draft) && !busy && (
               <Act variant="neutral" onClick={look}>
-                {t(draft ? "serverapps.asks.look" : "serverapps.action.again")}
+                {t(draft && !missed ? "serverapps.asks.look" : "serverapps.job.again")}
               </Act>
             )}
             {can.start && (
@@ -266,6 +376,11 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
             )}
           </StateLine>
         </p>
+        {detail.checked && (
+          <p className="text-sm">
+            {t(detail.checked === "changed" ? "serverapps.offer.changed" : "serverapps.offer.checked")}
+          </p>
+        )}
         {draft && <p>{t("serverapps.app.draftText")}</p>}
         {removed && <p>{t("serverapps.app.removedText")}</p>}
       </Lead>
@@ -278,7 +393,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           reload={reload}
         />
       )}
-      <Trouble detail={detail} nameOf={nameOf} />
+      <Trouble detail={detail} nameOf={nameOf} reload={reload} />
       {detail.back && !busy && !removed && (
         <WayBack detail={detail} back={detail.back} name={nameOf(detail.back.machine)} reload={reload} />
       )}
@@ -290,63 +405,32 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
       {!removed && !draft && (
         <>
           <HowToOpen detail={detail} />
-          {detail.services.length > 0 && (
-            <Group title={t("serverapps.app.parts")}>
-              {detail.services.map((s) => (
-                <Row
-                  key={s.name}
-                  label={s.name}
-                  hint={
-                    s.outOfMemory
-                      ? t(s.state === "healthy" ? "serverapps.app.partStarved" : "serverapps.app.partKilled")
-                      : s.memory > 0 && t("serverapps.app.partMemory", { memory: bytes(s.memory) })
-                  }
-                  value={t(`serverapps.app.part.${s.state}`)}
-                />
-              ))}
-              {detail.disk > 0 && <Row label={t("serverapps.app.disk")} value={bytes(detail.disk)} />}
+          <YourData detail={detail} />
+          {!detail.checked && <Parts detail={detail} />}
+          {(detail.plan !== "" || !detail.checked) && (
+            <Group title={t("serverapps.app.care")}>
+              {detail.plan !== "" && (
+                <>
+                  <OpenRow
+                    label={t("serverapps.version.row")}
+                    hint={t("serverapps.version.rowHint")}
+                    value={detail.newer && t("serverapps.version.new")}
+                    href={serverAppPath(detail.id, "versions")}
+                  />
+                  {several && (
+                    <OpenRow
+                      label={t("serverapps.move.row")}
+                      hint={t("serverapps.move.rowHint")}
+                      value={<bdi>{nameOf(detail.machine)}</bdi>}
+                      href={serverAppPath(detail.id, "move")}
+                    />
+                  )}
+                </>
+              )}
+              {!detail.checked && <Inner app={detail.id} />}
             </Group>
           )}
-          <Group title={t("serverapps.app.care")}>
-            {detail.plan !== "" && (
-              <>
-                <OpenRow
-                  label={t("serverapps.version.row")}
-                  hint={t("serverapps.version.rowHint")}
-                  value={detail.newer && t("serverapps.version.new")}
-                  href={serverAppPath(detail.id, "versions")}
-                />
-                <OpenRow
-                  label={t("serverapps.copies.row")}
-                  hint={t("serverapps.copies.rowHint")}
-                  href={serverAppPath(detail.id, "copies")}
-                />
-                {several && (
-                  <OpenRow
-                    label={t("serverapps.move.row")}
-                    hint={t("serverapps.move.rowHint")}
-                    value={<bdi>{nameOf(detail.machine)}</bdi>}
-                    href={serverAppPath(detail.id, "move")}
-                  />
-                )}
-              </>
-            )}
-            <OpenRow
-              label={t("serverapps.app.settings")}
-              hint={t("serverapps.app.settingsHint")}
-              href={serverAppPath(detail.id, "settings")}
-            />
-            <OpenRow
-              label={t("serverapps.app.log")}
-              hint={t("serverapps.app.logHint")}
-              href={serverAppPath(detail.id, "log")}
-            />
-            <OpenRow
-              label={t("serverapps.app.file")}
-              hint={t("serverapps.app.fileHint")}
-              href={serverAppPath(detail.id, "file")}
-            />
-          </Group>
+          {detail.checked && <Details detail={detail} />}
         </>
       )}
       {removing && <RemoveDialog detail={detail} onClose={() => setRemoving(false)} />}
@@ -414,6 +498,14 @@ export function AppPart({ detail, part, reload }: { detail: ServerAppDetail; par
   if (part === "copies") return <AppCopies detail={detail} reload={reload} />
   if (part === "versions") return <AppVersions detail={detail} reload={reload} />
   if (part === "move") return <MoveApp detail={detail} reload={reload} />
+  if (
+    part === "change" &&
+    detail.checked === "checked" &&
+    detail.plan === "" &&
+    detail.state !== "removed" &&
+    !detail.asks
+  )
+    return <OfferPage app={detail.id} detail={detail} />
   if (part === "settings") return <SettingsPart detail={detail} />
   return (
     <>

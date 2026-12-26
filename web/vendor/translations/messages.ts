@@ -5583,13 +5583,14 @@ export type MessageKey =
   | "requests.until"
   | "requests.voice"
   | "requests.writes"
-  | "serverapps.action.again"
   | "serverapps.action.continue"
   | "serverapps.action.limits"
-  | "serverapps.action.log"
+  | "serverapps.action.offOn"
   | "serverapps.action.open"
   | "serverapps.action.restart"
+  | "serverapps.action.secure"
   | "serverapps.action.start"
+  | "serverapps.action.startAgain"
   | "serverapps.action.stop"
   | "serverapps.add.check"
   | "serverapps.add.checking"
@@ -5605,12 +5606,14 @@ export type MessageKey =
   | "serverapps.answers.hint"
   | "serverapps.answers.title"
   | "serverapps.app.care"
+  | "serverapps.app.data"
+  | "serverapps.app.dataHere"
+  | "serverapps.app.dataWhere"
+  | "serverapps.app.details"
   | "serverapps.app.disk"
   | "serverapps.app.draftText"
   | "serverapps.app.file"
   | "serverapps.app.fileHint"
-  | "serverapps.app.first"
-  | "serverapps.app.firstName"
   | "serverapps.app.gone"
   | "serverapps.app.goneBack"
   | "serverapps.app.log"
@@ -5630,6 +5633,9 @@ export type MessageKey =
   | "serverapps.app.parts"
   | "serverapps.app.password"
   | "serverapps.app.passwordMissing"
+  | "serverapps.app.qr"
+  | "serverapps.app.qrHint"
+  | "serverapps.app.qrOf"
   | "serverapps.app.removedText"
   | "serverapps.app.settings"
   | "serverapps.app.settingsHint"
@@ -5667,6 +5673,16 @@ export type MessageKey =
   | "serverapps.back.title"
   | "serverapps.back.update"
   | "serverapps.back.updateHint"
+  | "serverapps.card.log"
+  | "serverapps.card.name"
+  | "serverapps.card.password"
+  | "serverapps.card.passwordText"
+  | "serverapps.card.says"
+  | "serverapps.card.saysHint"
+  | "serverapps.card.signup"
+  | "serverapps.card.signupRow"
+  | "serverapps.card.title"
+  | "serverapps.card.whole"
   | "serverapps.change.admin"
   | "serverapps.change.allShared"
   | "serverapps.change.appearance"
@@ -5783,6 +5799,7 @@ export type MessageKey =
   | "serverapps.job.failed.stop"
   | "serverapps.job.failed.update"
   | "serverapps.job.leave"
+  | "serverapps.job.leaveInstall"
   | "serverapps.job.open"
   | "serverapps.job.stop"
   | "serverapps.job.stopping"
@@ -5874,8 +5891,6 @@ export type MessageKey =
   | "serverapps.list.about"
   | "serverapps.list.add"
   | "serverapps.list.apps"
-  | "serverapps.list.empty.text"
-  | "serverapps.list.empty.title"
   | "serverapps.list.removed"
   | "serverapps.list.removedHint"
   | "serverapps.list.settings"
@@ -5921,17 +5936,54 @@ export type MessageKey =
   | "serverapps.name.title"
   | "serverapps.notes.dropped"
   | "serverapps.notes.said"
+  | "serverapps.offer.about"
+  | "serverapps.offer.asks"
+  | "serverapps.offer.asksHint"
+  | "serverapps.offer.broken"
+  | "serverapps.offer.brokenText"
+  | "serverapps.offer.changed"
+  | "serverapps.offer.checked"
+  | "serverapps.offer.details"
+  | "serverapps.offer.download"
+  | "serverapps.offer.failed"
+  | "serverapps.offer.failedText"
+  | "serverapps.offer.fits"
+  | "serverapps.offer.folder"
+  | "serverapps.offer.folderAll"
+  | "serverapps.offer.folderHint"
+  | "serverapps.offer.folderIs"
+  | "serverapps.offer.have"
+  | "serverapps.offer.installed"
+  | "serverapps.offer.missing.disk"
+  | "serverapps.offer.missing.memory"
+  | "serverapps.offer.missing.processor"
+  | "serverapps.offer.missing.secure"
+  | "serverapps.offer.missingText.disk"
+  | "serverapps.offer.missingText.memory"
+  | "serverapps.offer.missingText.processor"
+  | "serverapps.offer.missingText.secure"
+  | "serverapps.offer.opens"
+  | "serverapps.offer.ready"
+  | "serverapps.offer.titleMissing"
+  | "serverapps.offer.titleProcessor"
+  | "serverapps.offer.titleSecure"
+  | "serverapps.offer.toApp"
+  | "serverapps.own.hint"
+  | "serverapps.own.title"
   | "serverapps.phase.again"
   | "serverapps.phase.bring"
   | "serverapps.phase.close"
   | "serverapps.phase.closeCopy"
+  | "serverapps.phase.download"
   | "serverapps.phase.look"
   | "serverapps.phase.new"
   | "serverapps.phase.old"
   | "serverapps.phase.place"
+  | "serverapps.phase.prepare"
   | "serverapps.phase.ready"
   | "serverapps.phase.save"
   | "serverapps.phase.start"
+  | "serverapps.phase.startFirst"
   | "serverapps.phase.startNew"
   | "serverapps.phase.startOn"
   | "serverapps.phase.warm"
@@ -5944,6 +5996,18 @@ export type MessageKey =
   | "serverapps.place.roomMemory"
   | "serverapps.place.text"
   | "serverapps.place.title"
+  | "serverapps.purpose.audiobooks"
+  | "serverapps.purpose.bookmarks"
+  | "serverapps.purpose.documents"
+  | "serverapps.purpose.files"
+  | "serverapps.purpose.films"
+  | "serverapps.purpose.music"
+  | "serverapps.purpose.news"
+  | "serverapps.purpose.notes"
+  | "serverapps.purpose.passwords"
+  | "serverapps.purpose.photos"
+  | "serverapps.purpose.recipes"
+  | "serverapps.purpose.shares"
   | "serverapps.refuse.text"
   | "serverapps.refuse.title"
   | "serverapps.refused.hint"
@@ -5963,10 +6027,7 @@ export type MessageKey =
   | "serverapps.remove.text"
   | "serverapps.remove.title"
   | "serverapps.review.address"
-  | "serverapps.review.addressIs"
-  | "serverapps.review.addressMissing"
   | "serverapps.review.addressNone"
-  | "serverapps.review.addressSet"
   | "serverapps.review.again"
   | "serverapps.review.againText"
   | "serverapps.review.allow"
@@ -6019,6 +6080,9 @@ export type MessageKey =
   | "serverapps.settings.popcanHint"
   | "serverapps.settings.portBad"
   | "serverapps.settings.toFile"
+  | "serverapps.shelf.about"
+  | "serverapps.shelf.list"
+  | "serverapps.shelf.title"
   | "serverapps.state.draft"
   | "serverapps.state.failing"
   | "serverapps.state.installing"
@@ -6063,6 +6127,7 @@ export type MessageKey =
   | "serverapps.version.notesFor"
   | "serverapps.version.nothing"
   | "serverapps.version.parts"
+  | "serverapps.version.person"
   | "serverapps.version.refused"
   | "serverapps.version.row"
   | "serverapps.version.rowHint"
@@ -6693,6 +6758,8 @@ export type MessageKey =
   | "settings.address.apps.own.text"
   | "settings.address.apps.own.title"
   | "settings.address.apps.people"
+  | "settings.address.apps.ports"
+  | "settings.address.apps.portsUsed"
   | "settings.address.apps.problem.busy"
   | "settings.address.apps.problem.cloudflare"
   | "settings.address.apps.problem.failed"
@@ -11582,9 +11649,9 @@ export interface MessageArgs {
   "requests.voice": { code: string | number }
   "requests.writes": { who: string | number }
   "serverapps.add.tooLarge": { size: string | number }
-  "serverapps.app.firstName": { name: string | number }
   "serverapps.app.partMemory": { memory: string | number }
   "serverapps.app.password": { name: string | number }
+  "serverapps.app.qrOf": { title: string | number }
   "serverapps.app.since": { when: string | number }
   "serverapps.back.askLost": { title: string | number; when: string | number }
   "serverapps.back.askMove": { title: string | number }
@@ -11593,6 +11660,7 @@ export interface MessageArgs {
   "serverapps.back.move": { name: string | number }
   "serverapps.back.moveHint": { date: string | number }
   "serverapps.back.updateHint": { date: string | number; when: string | number }
+  "serverapps.card.title": { title: string | number }
   "serverapps.change.behaviour": { name: string | number }
   "serverapps.change.command": { name: string | number }
   "serverapps.change.config": { name: string | number }
@@ -11673,6 +11741,9 @@ export interface MessageArgs {
   "serverapps.move.stop.text": { name: string | number; title: string | number }
   "serverapps.move.text": { name: string | number }
   "serverapps.move.title": { title: string | number }
+  "serverapps.offer.folderIs": { name: string | number }
+  "serverapps.offer.missingText.disk": { need: string | number }
+  "serverapps.offer.missingText.memory": { need: string | number }
   "serverapps.phase.ready": { name: string | number }
   "serverapps.phase.startOn": { name: string | number }
   "serverapps.place.disk": { have: string | number; need: string | number }
@@ -11685,7 +11756,6 @@ export interface MessageArgs {
   "serverapps.refused.title": { count: number }
   "serverapps.remove.dataOnlyTitle": { title: string | number }
   "serverapps.remove.title": { title: string | number }
-  "serverapps.review.addressIs": { name: string | number }
   "serverapps.review.changeTitle": { title: string | number }
   "serverapps.review.memoryFullText": { have: string | number; need: string | number }
   "serverapps.review.memoryNone": { need: string | number }
@@ -11803,6 +11873,8 @@ export interface MessageArgs {
   "settings.address.apps.named": { below: string | number }
   "settings.address.apps.other": { host: string | number }
   "settings.address.apps.own.text": { port: string | number }
+  "settings.address.apps.ports": { address: string | number }
+  "settings.address.apps.portsUsed": { used: string | number }
   "settings.address.apps.wrongPort": { host: string | number; port: string | number }
   "settings.address.cf.names.before": { host: string | number }
   "settings.address.cf.names.result": { address: string | number }

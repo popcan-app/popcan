@@ -189,13 +189,27 @@ function Body({ s, now, at, reload }: { s: Settings; now: number; at: AddressApp
           ? t("settings.address.check.running")
           : way === "here"
             ? t("settings.address.apps.here")
-            : way === "none"
-              ? t("settings.address.apps.off")
-              : t("settings.address.apps.named", { below })}
+            : way === "ports"
+              ? t("settings.address.apps.ports", { address: at.example ?? "" })
+              : way === "none"
+                ? t("settings.address.apps.off")
+                : t("settings.address.apps.named", { below })}
       </StatusLine>
       {problems.map((p) => (
-        <ErrorLine key={p} text={t(`settings.address.apps.problem.${p}`)} />
+        <ErrorLine
+          key={p}
+          text={
+            p === "ports" && at.used
+              ? t("settings.address.apps.portsUsed", { used: String(at.used) })
+              : t(`settings.address.apps.problem.${p}`)
+          }
+        />
       ))}
+      {problems.includes("public") ? (
+        <Act variant="neutral" className="justify-self-start" onClick={() => navigate(settingsPath("address"))}>
+          {t("serverapps.action.secure")}
+        </Act>
+      ) : null}
       {needsToken || way === "cloudflare" ? (
         <div className="flex flex-wrap gap-2">
           {needsToken ? (

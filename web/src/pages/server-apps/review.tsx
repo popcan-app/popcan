@@ -1,18 +1,24 @@
 import { CodeHighlight, Field, Input, RadioGroup, RadioGroupItem } from "@popcan/ui"
 import { useId, useState } from "react"
-import type { ServerAppCheck, ServerAppDetail, ServerAppFiles, ServerAppPlace, ServerAppPlan } from "../../api/api.gen"
+import type {
+  ServerAppCheck,
+  ServerAppDetail,
+  ServerAppFiles,
+  ServerAppPlace,
+  ServerAppPlan,
+  ServerAppRoom,
+} from "../../api/api.gen"
 import { t } from "../../i18n"
 import { ErrorLine } from "../../lib/act"
 import { bytes } from "../../lib/format"
-import { navigate } from "../../lib/router"
-import { useSettings } from "../../lib/settings"
 import { hard } from "../machines/model"
 import { Act, Group, Row } from "../settings/quiet"
 import { Lead, Notice } from "./bits"
 import { Changes, Wishes } from "./changes"
 import { Notes } from "./file"
 import { firstPlace, linesOf, needsTick, partMemory, placeText, roomFor } from "./model"
-import { AREA_PATH } from "./paths"
+import { Opens } from "./opens"
+import { Says } from "./card"
 
 export const APPS_ORIGIN = "server.appsOrigin"
 
@@ -42,27 +48,7 @@ function Memory({ plan, free, onLess }: { plan: ServerAppPlan; free: number; onL
   )
 }
 
-function Address({ check }: { check: ServerAppCheck }) {
-  const settings = useSettings()
-  const local = location.hostname === "localhost"
-  const missing = check.web && settings.ready && settings.get(APPS_ORIGIN) === "" && !local
-  return (
-    <Row
-      label={t("serverapps.review.address")}
-      hint={
-        !check.web
-          ? t("serverapps.review.addressNone")
-          : missing
-            ? t("serverapps.review.addressMissing")
-            : t("serverapps.review.addressIs", { name: check.web.name || check.app })
-      }
-    >
-      {missing && <Act onClick={() => navigate(AREA_PATH)}>{t("serverapps.review.addressSet")}</Act>}
-    </Row>
-  )
-}
-
-function Places({
+export function Places({
   places,
   value,
   onValue,
@@ -89,6 +75,64 @@ function Places({
       </RadioGroup>
       <ErrorLine text={places.every((p) => hard(p.problems)) ? t("serverapps.place.none") : undefined} />
     </section>
+  )
+}
+
+/** What a file consists of, and the file itself. */
+export function Insides({
+  check,
+  plan,
+  files,
+  free,
+  onLess,
+}: {
+  check: ServerAppCheck
+  plan: ServerAppPlan
+  files: ServerAppFiles
+  free: ServerAppRoom
+  onLess?: () => void
+}) {
+  const made = check.secrets.some((s) => s.ask === "")
+  const answers = Object.entries(files.answers ?? {})
+    .map(([name, value]) => `${name}=${value}`)
+    .join("\n")
+  return (
+    <>
+      <Group title={t("serverapps.review.parts")}>
+        {check.parts.map((p) => (
+          <Row key={p.name} label={p.name} hint={<bdi dir="ltr">{p.image}</bdi>} value={partMemory(p)} />
+        ))}
+        <Memory plan={plan} free={free.memory} onLess={onLess} />
+        {free.disk > 1 && <Row label={t("serverapps.review.disk")} value={bytes(free.disk)} />}
+        {check.web ? (
+          <Opens secure={check.web.secure === true} />
+        ) : (
+          <Row label={t("serverapps.review.address")} hint={t("serverapps.review.addressNone")} />
+        )}
+        {made && <Row label={t("serverapps.review.passwords")} hint={t("serverapps.review.passwordsMade")} />}
+      </Group>
+      <div className="grid min-w-0 gap-1">
+        <Notes title={t("serverapps.notes.dropped")} lines={linesOf(check, "dropped")} />
+        <Notes title={t("serverapps.notes.said")} lines={linesOf(check, "said")} />
+        <details className="min-w-0">
+          <summary className="min-h-8 cursor-pointer py-1 text-sm font-medium max-md:min-h-11">
+            {t("serverapps.file.title")}
+          </summary>
+          {[files.compose, files.override ?? "", answers]
+            .filter((text) => text.trim() !== "")
+            .map((text) => (
+              <pre
+                key={text}
+                dir="ltr"
+                translate="no"
+                className="my-2 max-h-96 min-w-0 overflow-auto rounded-lg bg-hover p-3 text-xs [scrollbar-width:thin]"
+              >
+                <CodeHighlight code={text} language="yaml" />
+              </pre>
+            ))}
+        </details>
+      </div>
+    </>
   )
 }
 
@@ -131,14 +175,10 @@ export function Review({
   const more = changes.some(needsTick)
   const needsWord = installed ? more : plan.wishes.length > 0
   const asked = check.secrets.filter((s) => s.ask !== "" && !s.given)
-  const made = check.secrets.some((s) => s.ask === "")
   const room = roomFor(plan.memory, free.memory)
   const blocked = room === "full" || room === "none" || (place !== undefined && hard(place.problems) !== undefined)
   const waits = detail?.draft
   const byAgent = !again && waits?.hash === plan.hash && waits.approved === 0 && waits.by.startsWith("token:")
-  const answers = Object.entries(files.answers ?? {})
-    .map(([name, value]) => `${name}=${value}`)
-    .join("\n")
   const start = () => {
     if (needsWord && !agreed) {
       setMissed(true)
@@ -170,6 +210,7 @@ export function Review({
           </p>
         )}
       </Lead>
+      {!installed && !again && check.says && <Says text={check.says} folded />}
       {installed && <Changes changes={changes} />}
       <Wishes
         wishes={plan.wishes}
@@ -195,36 +236,7 @@ export function Review({
         </section>
       )}
       {check.places.length > 0 && <Places places={check.places} value={machine} onValue={setMachine} />}
-      <Group title={t("serverapps.review.parts")}>
-        {check.parts.map((p) => (
-          <Row key={p.name} label={p.name} hint={<bdi dir="ltr">{p.image}</bdi>} value={partMemory(p)} />
-        ))}
-        <Memory plan={plan} free={free.memory} onLess={onSettings} />
-        {free.disk > 1 && <Row label={t("serverapps.review.disk")} value={bytes(free.disk)} />}
-        <Address check={check} />
-        {made && <Row label={t("serverapps.review.passwords")} hint={t("serverapps.review.passwordsMade")} />}
-      </Group>
-      <div className="grid min-w-0 gap-1">
-        <Notes title={t("serverapps.notes.dropped")} lines={linesOf(check, "dropped")} />
-        <Notes title={t("serverapps.notes.said")} lines={linesOf(check, "said")} />
-        <details className="min-w-0">
-          <summary className="min-h-8 cursor-pointer py-1 text-sm font-medium max-md:min-h-11">
-            {t("serverapps.file.title")}
-          </summary>
-          {[files.compose, files.override ?? "", answers]
-            .filter((text) => text.trim() !== "")
-            .map((text) => (
-              <pre
-                key={text}
-                dir="ltr"
-                translate="no"
-                className="my-2 max-h-96 min-w-0 overflow-auto rounded-lg bg-hover p-3 text-xs [scrollbar-width:thin]"
-              >
-                <CodeHighlight code={text} language="yaml" />
-              </pre>
-            ))}
-        </details>
-      </div>
+      <Insides check={check} plan={plan} files={files} free={free} onLess={onSettings} />
       <div className="flex flex-wrap items-center gap-2">
         <Act
           type="submit"

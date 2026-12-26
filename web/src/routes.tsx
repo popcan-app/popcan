@@ -43,6 +43,8 @@ export const ROUTES: readonly Route[] = [
   { path: "/apps/store/:source/:id", section: "apps", page: appsPage },
   { path: "/apps/server", section: "apps", page: appsPage },
   { path: "/apps/server/add", section: "apps", page: appsPage },
+  { path: "/apps/server/add/:offer", section: "apps", page: appsPage },
+  { path: "/apps/server/file", section: "apps", page: appsPage },
   { path: "/apps/server/settings", section: "apps", page: appsPage },
   { path: "/apps/server/app/:server", section: "apps", page: appsPage },
   { path: "/apps/server/app/:server/:part", section: "apps", page: appsPage },
