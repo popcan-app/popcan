@@ -24,7 +24,9 @@ The processor decides which apps the phone takes. Many apps bring code for both 
   sh popcan-main/host/setup.sh
   ```
 
-One run sets everything up. The machine restarts once by itself, because Android needs an option of the kernel that is off in Alpine. About two minutes later, on a fast connection, the server's setup link is in `/var/log/popcan-setup.log`, which only root can read, and on the machine's screen. Open it within 24 hours; `podman exec popcan popcan setup-link` prints a new one.
+One run sets everything up. The machine restarts once by itself, because Android needs an option of the kernel that is off in Alpine. About two minutes later, on a fast connection and a fast disk, the server's setup link is in `/var/log/popcan-setup.log`, which only root can read, and on the machine's screen. Open it within 24 hours; `podman exec popcan popcan setup-link` prints a new one.
+
+On a slow or busy disk the whole of it can take a quarter of an hour, and the phone some minutes more. The setup says every minute that it still works and which of its three steps it is at. Do not restart the machine meanwhile.
 
 - **Commands as root:** Alpine's cloud image signs you in as `alpine`. Put `doas` before every command here that needs root, all those with `podman` and `popcan-server` among them; it asks for no password: `doas cat /var/log/popcan-setup.log`.
 - **The console of a provider:** the link is on the screen (often called VNC or web console), not on a serial console, because providers often keep what is written there. With a serial console only, sign in over SSH and read the file.

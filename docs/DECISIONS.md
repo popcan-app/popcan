@@ -5094,3 +5094,15 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **The phone's copies may take 768 MiB**, and Go is asked to stay near 256 MiB, as for the apps (431).
 - **Nextcloud and FreshRSS are on the shelf**, since both faults 427 named are mended. Nextcloud takes any host name: the door of Popcan is its only way in, and a name fixed at the first start would lock the owner out at the next address. Its address cannot come as a file in its own `config` folder, because the engine makes that folder as root before the app does. Both have SQLite and were tried on amd64 alone.
 - **Not covered**: a file that later names a place which has such a folder begins with an empty one of its own, and so does a service with a new name. The old folder stays below the app.
+
+## 436. The address at home is that of a card at home, and what is slow says so (2026-12-27, amends 422, 430, 431)
+
+These details were decided by the agent and may be revisited. But for the address of the panel and the words of the setup, nothing of it runs while `serverapps.enabled` is off.
+
+- **The panel never takes the address of a VPN, a tunnel or a network of the engine.** The kind of a card decides, and its name where the kind says nothing. Rejected: whatever the way out has, because a VPN then kept the panel until it was turned off.
+- **One card is the home card**, written down when it is first seen. While it has no address, that of another card counts only with a router behind it, or else the old address stays. When the card has an address again, that one is taken, although the other is still there.
+- **Apps that refuse the new name restart first and all at once.** Popcan asks each for its page by that name, as the door would, and 400 or 421 is a refusal. Such an app is not waited for a second look, since nobody gets into it. The others follow one after another. An app that restarts for an address is `starting` until it answers.
+- **The advice about the router comes once before anything happened**, with the first sign-in to the first app that opens at home, and again with a new address.
+- **An engine that was turned on is "still starting" until it answered once**, for 15 minutes at most. After that it is said to be silent.
+- **The disk is called slow only where the kernel says so** (`/proc/pressure/io`). A long job says how long it takes and which of its steps it is at in any case.
+- **Not verified**: a real VPN, a real router, a real slow disk with these words.

@@ -109,7 +109,7 @@ At home you need nothing for them. Each app opens at the address of the panel wi
 - **Some apps need a secure address**, one that begins with `https://`, because browsers keep parts of a page off without it. Popcan does not install such an app before there is one, and its page leads you to Settings → Address.
 - **On a server with a public address and no `https://`** apps stay closed, because others could read your passwords on the way.
 - **Your home network can read along.** The way to these addresses is not encrypted, as with the panel itself. For a network you share with people you do not trust, use a name with `https://`.
-- **If the server gets another address**, so do the apps, and bookmarks and sign-ins are lost. Give the server a fixed address in your router.
+- **If the server gets another address**, so do the apps, and bookmarks and sign-ins are lost. Popcan tells you the new one in the Inbox. To keep the address, open the page of your router, look for the list of devices or for “DHCP”, choose the server and tell the router to always give it the same address. A VPN on the server does not change its address at home.
 
 ### Names for them
 
