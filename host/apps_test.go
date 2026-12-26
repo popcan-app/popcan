@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -99,17 +100,21 @@ func TestAnEngineBeginsWithoutWhatIsLeftOfTheOneBefore(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		app  string
-		want string
 		ends bool
-	}{"no app": {"populated 0\nfrozen 0\n", "1\n", true}, "an app runs": {"populated 1\nfrozen 0\n", "", false}} {
+	}{"no app": {"populated 0\nfrozen 0\n", true}, "an app runs": {"populated 1\nfrozen 0\n", false}} {
 		m := forApps(t)
 		group := filepath.Join(m.root, "sys/fs/cgroup/popcan-apps")
-		write(t, filepath.Join(group, "engine/cgroup.kill"), "", 0o644)
-		write(t, filepath.Join(group, "engine/cgroup.events"), "populated 1\nfrozen 0\n", 0o644)
+		left := exec.Command("sleep", "60")
+		if err := left.Start(); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(group, "engine/cgroup.procs"), strconv.Itoa(left.Process.Pid)+"\n", 0o644)
 		write(t, filepath.Join(group, "e0123/cgroup.events"), c.app, 0o644)
 		calls, out, err := m.apps(t, "engine", "FENCED=1")
-		if got := read(t, filepath.Join(group, "engine/cgroup.kill")); err != nil || got != c.want || strings.Contains(calls, "pause.pid\n") != c.ends || !strings.Contains(calls, "su-exec popcan-apps") {
-			t.Errorf("%s: %v %s %q\n%s", name, err, out, got, calls)
+		_ = left.Process.Signal(os.Interrupt)
+		_ = left.Wait()
+		if ended := strings.Contains(left.ProcessState.String(), "killed"); err != nil || ended != c.ends || strings.Contains(calls, "pause.pid\n") != c.ends || !strings.Contains(calls, "su-exec popcan-apps") {
+			t.Errorf("%s: %v %s %v\n%s", name, err, out, left.ProcessState, calls)
 		}
 	}
 }

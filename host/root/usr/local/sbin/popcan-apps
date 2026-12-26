@@ -102,10 +102,12 @@ clean() {
 	for g in "$cgroup"/*/; do
 		[ "$g" = "$cgroup/engine/" ] || ! grep -qx 'populated 1' "$g/cgroup.events" 2>/dev/null || return 1
 	done
-	[ -e "$cgroup/engine/cgroup.kill" ] || return 0
-	echo 1 >"$cgroup/engine/cgroup.kill"
+	# Not cgroup.kill: after it no command starts inside a container of the next engine, so its checks fail.
 	for _ in 1 2 3 4 5 6 7 8 9 10; do
-		grep -qx 'populated 1' "$cgroup/engine/cgroup.events" || return 0
+		left="$(cat "$cgroup/engine/cgroup.procs" 2>/dev/null)"
+		[ -n "$left" ] || return 0
+		# shellcheck disable=SC2086
+		kill -9 $left 2>/dev/null || true
 		sleep 0.2
 	done
 }
