@@ -9,7 +9,7 @@ import (
 )
 
 func (h *Helper) phoneTrial(ctx context.Context, a wire.Phone) error {
-	t, ok := h.o.Phone.(devices.Trier)
+	t, ok := devices.As[devices.Trier](h.o.Phone)
 	if !ok {
 		return errors.ErrUnsupported
 	}
@@ -17,7 +17,7 @@ func (h *Helper) phoneTrial(ctx context.Context, a wire.Phone) error {
 }
 
 func (h *Helper) phoneConfirm(ctx context.Context, a wire.Phone) error {
-	t, ok := h.o.Phone.(devices.Trier)
+	t, ok := devices.As[devices.Trier](h.o.Phone)
 	if !ok {
 		return errors.ErrUnsupported
 	}
@@ -25,8 +25,8 @@ func (h *Helper) phoneConfirm(ctx context.Context, a wire.Phone) error {
 }
 
 // moves says that a phone can come here from another machine and go to one.
-func (h *Helper) moves() bool {
-	_, carries := h.o.Phone.(devices.DataCarrier)
-	_, tries := h.o.Phone.(devices.Trier)
+func moves(p devices.Provider) bool {
+	_, carries := devices.As[devices.DataCarrier](p)
+	_, tries := devices.As[devices.Trier](p)
 	return carries && tries
 }

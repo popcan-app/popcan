@@ -117,8 +117,9 @@ func begin(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, cloc
 		Settings: func(context.Context, string) wire.PhoneSettings {
 			return wire.PhoneSettings{Image: fake.DefaultImage, CA: "certificate"}
 		},
-		On:   func(context.Context) bool { return !p.off.Load() },
-		Name: func(context.Context) string { return "Living room" },
+		On:          func(context.Context) bool { return !p.off.Load() },
+		Name:        func(context.Context) string { return "Living room" },
+		DeletePhone: func(context.Context) error { return nil },
 		Addresses: func(context.Context) wire.Addresses {
 			return wire.Addresses{UDP: []string{at.String()}, Panel: p.panel.URL}
 		},
@@ -738,6 +739,110 @@ func TestAMachineThatIsAwayIsToldOnce(t *testing.T) {
 	if got := p.said(); len(got) != 3 {
 		t.Errorf("%q", got)
 	}
+}
+
+func TestThePlaceOfThePhoneStaysWhileItMoves(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n := machinetest.NewNet(1)
+	p := begin(t, n, mainAt, t.TempDir(), machinetest.NewClock())
+	m := joined(t, n, p)
+	if _, err := p.PlacePhone(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	p.make()
+	data := `{"from":{"machine":"` + m.id + `"},"to":{"machine":""}}`
+	if err := p.st.Q.ServerJobCreate(ctx, db.ServerJobCreateParams{ID: "sjob_a", Thing: fleet.MoveThing, Kind: "move", Step: "copy", Data: data, Actor: "owner", StartedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	_, deleted := p.DeletePhone(ctx)
+	_, placed := p.PlacePhone(ctx, p.me().id)
+	_, lost := p.Remove(ctx, m.id, true)
+	for what, err := range map[string]error{"deleted": deleted, "placed": placed, "lost": lost} {
+		if !errors.Is(err, machines.ErrMoving) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if err := p.moving(ctx, "mach_other"); err != nil {
+		t.Error("a machine that has no part in the move:", err)
+	}
+	if at := p.where(); at.Machine != m.id {
+		t.Error(at)
+	}
+}
+
+func TestALostMachineLeavesWhatTheWayBackNeeds(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n := machinetest.NewNet(1)
+	p := begin(t, n, mainAt, t.TempDir(), machinetest.NewClock())
+	m := joined(t, n, p)
+	if _, err := p.PlacePhone(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	p.make()
+	was, err := p.st.Q.GetDevice(ctx, fleet.PhoneID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.st.Q.WayBackPut(ctx, db.WayBackPutParams{Job: "sjob_a", Thing: fleet.MoveThing, Kind: "move", Placement: 1, LeftAt: 1, DeleteAt: 1 << 40}); err != nil {
+		t.Fatal(err)
+	}
+	n.Cut(helperAt, true)
+	if _, err := p.Remove(ctx, m.id, true); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := p.st.Q.GetDevice(ctx, fleet.PhoneID); err != nil || d.Machine != m.id || d.DataID != was.DataID || d.Placement != was.Placement {
+		t.Fatalf("%+v %v", d, err)
+	}
+	if at, err := p.Phone(ctx); err != nil || at.Made {
+		t.Fatalf("%+v %v", at, err)
+	}
+	if _, err := p.PlacePhone(ctx, p.me().id); !errors.Is(err, machines.ErrKept) {
+		t.Fatal("a new phone beside the old one:", err)
+	}
+	if _, err := p.st.Q.WayBackDelete(ctx, "sjob_a"); err != nil {
+		t.Fatal(err)
+	}
+	if freed, err := p.st.Q.PhoneFree(ctx); err != nil || freed != 1 {
+		t.Fatal(freed, err)
+	}
+	if err := p.readPlace(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if at, err := p.PlacePhone(ctx, p.me().id); err != nil || at.Made {
+		t.Fatalf("%+v %v", at, err)
+	}
+}
+
+func TestATargetSaysWhetherAPhoneCanMoveThere(t *testing.T) {
+	t.Parallel()
+	n := machinetest.NewNet(1)
+	p := begin(t, n, mainAt, t.TempDir(), machinetest.NewClock())
+	m := joined(t, n, p)
+	if there, ok := p.target(m.id); !ok || !there {
+		t.Fatal("an engine that carries and tries:", there, ok)
+	}
+	f := p.farFor(m.id)
+	f.mu.Lock()
+	f.said.Facts.Moves = false
+	f.mu.Unlock()
+	if there, _ := p.target(m.id); there {
+		t.Fatal("a phone would move to a machine that cannot take it")
+	}
+}
+
+func (p *popcan) target(id string) (moves, found bool) {
+	list, err := p.Targets(p.t.Context())
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	for _, x := range list {
+		if x.Machine == id {
+			return x.Moves, true
+		}
+	}
+	return false, false
 }
 
 func TestALostMachineTakesThePhoneAlong(t *testing.T) {

@@ -71,8 +71,10 @@ func Join(ctx context.Context, o Joining, address, code string) (wire.Joined, er
 		return wire.Joined{}, err
 	}
 	defer func() { _ = tun.Close() }()
+	facts := o.Facts(ctx)
+	facts.Moves = moves(o.Phone)
 	join := func(k wire.PrivateKey, back string) (wire.Joined, error) {
-		got, err := ask(ctx, tun, wire.Join{Protocol: wire.Protocol, Key: k.Public(), Facts: o.Facts(ctx), Back: back})
+		got, err := ask(ctx, tun, wire.Join{Protocol: wire.Protocol, Key: k.Public(), Facts: facts, Back: back})
 		if err == nil && got.Main != hello.Main {
 			err = ErrStranger
 		}

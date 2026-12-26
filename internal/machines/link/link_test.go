@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -318,6 +319,48 @@ func TestAConnectionOutlivesAChangeOfTheWay(t *testing.T) {
 	until(t, "UDP is back", func() bool { said(t, c, 1); return w.way() == UDP })
 	said(t, c, 1000)
 	until(t, "the main machine knows", func() bool { s, _ := w.main.State(w.joined.Machine); return s.Way == UDP })
+}
+
+func TestAnAddressThatLeadsNowhereDoesNotEndTheLine(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, quick, true)
+	reached := make(chan wire.Addresses, 100)
+	again := func(at string, last wire.Addresses) {
+		_ = w.helper.Close()
+		h, err := Connect(HelperOptions{
+			Key: w.own, Address: w.joined.Address, Main: w.joined.Main, Panel: at, Last: last, Bind: w.net.Bind(helperAt), pace: quick,
+			Reached: func(a wire.Addresses) { reached <- a },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.helper = h
+		t.Cleanup(func() { _ = h.Close() })
+	}
+	nowhere := "http://127.0.0.1:1"
+	again(w.panel.URL, wire.Addresses{})
+	said(t, w.dial(), 1)
+	if at := <-reached; at.Panel != w.panel.URL {
+		t.Fatal(at)
+	}
+	w.helper.SetAddresses(nil, nowhere)
+	_ = w.main.Close()
+	w.serve()
+	said(t, w.dial(), 1)
+	again(nowhere, wire.Addresses{Panel: w.panel.URL})
+	said(t, w.dial(), 1)
+
+	other := httptest.NewServer(w.panel.Config.Handler)
+	t.Cleanup(other.Close)
+	w.helper.SetAddresses(nil, other.URL)
+	w.panel.Close()
+	_ = w.main.Close()
+	w.serve()
+	said(t, w.dial(), 1)
+	until(t, "only the new address is left", func() bool { return slices.Equal(w.helper.panels(), []string{other.URL}) })
+	if at := <-reached; at.Panel != other.URL {
+		t.Fatal(at)
+	}
 }
 
 func TestARemovedMachineIsOut(t *testing.T) {

@@ -172,7 +172,7 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	s := &Service{o: o, wake: make(chan struct{}, 1), far: map[string]*far{}, denied: map[Login]time.Time{}}
 	s.here = &maker{Full: devices.Fill(o.Here.Phone), s: s}
 	s.o.Here.Volumes, _ = o.Here.Phone.(devices.VolumeKeeper)
-	s.carrier, _ = o.Here.Phone.(devices.DataCarrier)
+	s.carrier, _ = devices.As[devices.DataCarrier](o.Here.Phone)
 	_, tries := devices.As[devices.Trier](o.Here.Phone)
 	s.moves = s.carrier != nil && tries
 	s.o.Here.Phone = s.here

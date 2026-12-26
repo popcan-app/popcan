@@ -3,10 +3,16 @@ package app
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/catalogue"
+	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/phonefit"
 )
 
@@ -50,5 +56,43 @@ func TestAnAppGetsTheSameVersionOfTheSameSigner(t *testing.T) {
 	app.Signers = nil
 	if _, _, ok := (phoneSwaps{}).offer(t.Context(), []catalogue.Source{shelfOf{versions: []catalogue.Version{v(13070208, "", "arm64-v8a", "a")}}}, "arm64", "", app); ok {
 		t.Error("an app without a known signer got a file")
+	}
+}
+
+func TestAFileOfTheOwnerIsForOneVersionAndWaitsAWeek(t *testing.T) {
+	t.Parallel()
+	a := &App{Config: config.Config{DataDir: t.TempDir()}, Fleet: &fleet.Manager{}}
+	s := phoneSwaps{a}
+	app := phonefit.App{Package: "org.example.game", Code: 7, Fate: phonefit.Off}
+	if err := os.MkdirAll(s.dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.own("arm64", app), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	found := func(app phonefit.App) bool {
+		if err := s.tidy(); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Find(t.Context(), "arm64", []phonefit.App{app})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got[app.Package].Fate == machines.AppFile
+	}
+	if !found(app) {
+		t.Error("the next try does not find the file")
+	}
+	newer := app
+	newer.Code++
+	if found(newer) {
+		t.Error("an app that was updated since gets the file of the old version")
+	}
+	old := time.Now().Add(-ownKeeps - time.Hour)
+	if err := os.Chtimes(filepath.Join(s.dir(), "arm64-org.example.game-7.apk"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if found(app) {
+		t.Error("the file is kept for good")
 	}
 }

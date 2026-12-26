@@ -47,7 +47,10 @@ func (m *Mover) State(context.Context) (machines.PhoneMoveState, error) {
 func (m *Mover) Move(_ context.Context, machine string) (machines.PhoneMove, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if machine == m.at || m.job != nil && m.job.Status == "running" {
+	if m.job != nil && m.job.Status == "running" {
+		return machines.PhoneMove{}, machines.ErrMoving
+	}
+	if machine == m.at {
 		return machines.PhoneMove{}, machines.ErrState
 	}
 	m.n++

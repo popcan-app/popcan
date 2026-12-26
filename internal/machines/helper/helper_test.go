@@ -726,3 +726,40 @@ func short(t *testing.T) context.Context {
 	t.Cleanup(stop)
 	return ctx
 }
+
+func TestTheAddressThatWorkedIsWrittenIntoItsOwnBondOnly(t *testing.T) {
+	t.Parallel()
+	p := bonded(t)
+	h := p.start(t)
+	line, err := h.line()
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() (b bond, err error) { err = files(p.o.Dir).read(bondFile, &b); return b, err }
+	line.Reached(wire.Addresses{Panel: "https://one.example"})
+	if b, err := read(); err != nil || b.Last.Panel != "https://one.example" {
+		t.Fatal(b.Last, err)
+	}
+	if line, err = p.start(t).line(); err != nil || line.Last.Panel != "https://one.example" {
+		t.Fatal(line.Last, err)
+	}
+	other, err := read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Joined.Machine = ids.New(wire.MachineID)
+	if err := files(p.o.Dir).write(bondFile, other); err != nil {
+		t.Fatal(err)
+	}
+	line.Reached(wire.Addresses{Panel: "https://two.example"})
+	if b, err := read(); err != nil || b.Joined.Machine != other.Joined.Machine || b.Last.Panel != "https://one.example" {
+		t.Fatal(b.Joined.Machine, b.Last, err)
+	}
+	if err := files(p.o.Dir).remove(bondFile); err != nil {
+		t.Fatal(err)
+	}
+	line.Reached(wire.Addresses{Panel: "https://three.example"})
+	if _, err := read(); err == nil {
+		t.Fatal("a bond is there again after the machine left")
+	}
+}

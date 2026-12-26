@@ -55,7 +55,7 @@ After 30 days without a word from the main machine the phone stops, and its data
 
 ## Files
 
-In `machine/` of the data directory: `main.json` (the key and all of `wire.Joined`, mode 0600), `placed.json`, `orders.json`, `joining.json` while it joins, and `heard.json`, when the main machine was heard last. Each is replaced as a whole and synced. A broken `orders.json` begins anew; the others stop the start.
+In `machine/` of the data directory: `main.json` (the key, all of `wire.Joined` and the address that worked last, mode 0600), `placed.json`, `orders.json`, `joining.json` while it joins, and `heard.json`, when the main machine was heard last. Each is replaced as a whole and synced. A broken `orders.json` begins anew; the others stop the start.
 
 In `phone/`: the end of a trial and the socket of a copy, both of the engine. `popcan helper` looks at the trials before it does anything else.
 

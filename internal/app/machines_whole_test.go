@@ -182,7 +182,8 @@ func TestAPhoneOnAnotherMachineFromTheCodeToTheEnd(t *testing.T) {
 			devices.VolumeKeeper
 			devices.DataFitter
 			devices.Trier
-		}{devices.Fill(there), there, there, there}, Open: open, Facts: facts, Backups: func(dial helper.Dial) engine.Engine { return there.Backups(dial) }})
+			devices.DataCarrier
+		}{devices.Fill(there), there, there, there, there}, Open: open, Facts: facts, Backups: func(dial helper.Dial) engine.Engine { return there.Backups(dial) }})
 	}()
 	defer func() { stop(); <-ended }()
 

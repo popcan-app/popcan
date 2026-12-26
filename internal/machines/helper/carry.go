@@ -21,7 +21,7 @@ type lending struct{ stop context.CancelFunc }
 
 // carryPhone and carryApp bring one side of a copy up and lend its socket to the main machine, or end that.
 func (h *Helper) carryPhone(ctx context.Context, e *entry, a wire.Phone) error {
-	p, ok := h.o.Phone.(devices.DataCarrier)
+	p, ok := devices.As[devices.DataCarrier](h.o.Phone)
 	if !ok {
 		return errors.ErrUnsupported
 	}

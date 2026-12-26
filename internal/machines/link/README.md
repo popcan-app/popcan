@@ -27,7 +27,7 @@ Both ends of the tunnel between the machines of one Popcan. `Serve` is the main 
 - A way counts as working only when a handshake over it was answered. A machine that was silent for 5 s gets nothing from the main machine before a new handshake, so a way on which only the helper's packets are lost is left after about 13 s.
 - A handshake is small, so an answer to it says nothing about large packets. UDP works only once a packet of the full size went over it and came back; a WebSocket carries every size, so an answer that is late there changes nothing. Both ends ask for one, again every 20 s, and every second while no answer comes. UDP on which none comes back within 4 s is left for the WebSocket and asked again after an hour or at a new address; a connection waits 4 s at most for such a try, because the WebSocket stays open meanwhile. Without a panel's address the helper goes on asking over UDP and does not count as connected. A way that loses large packets later is left after 30 s.
 - `wire.MTU` is 1200, so that a packet with all its headers fits into 1280 bytes, over IPv6 too. A smaller line works only when the kernel learns of it and cuts packets, or over the WebSocket.
-- `SetAddresses` takes new addresses. For joining, `Key` and `Address` are those of the code.
+- `SetAddresses` takes new addresses. The one that answered last (`HelperOptions.Last`) is tried beside them until a new one answered, and `Reached` is told which one that is, so a wrong new address does not cut a machine off for good. For joining, `Key` and `Address` are those of the code.
 
 ## Copies
 
