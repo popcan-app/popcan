@@ -2,6 +2,7 @@ package shelf_test
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -100,9 +101,7 @@ func TestAnEarlierFileIsKnown(t *testing.T) {
 		"more.json":              `{"apps":[{"name":"x"}]}`,
 	} {
 		broken := fstest.MapFS{}
-		for k, v := range from {
-			broken[k] = v
-		}
+		maps.Copy(broken, from)
 		broken[file] = &fstest.MapFile{Data: []byte(text)}
 		if _, err := shelf.Load(broken); !errors.Is(err, shelf.ErrShelf) || !strings.Contains(err.Error(), file) {
 			t.Errorf("%s: %v", file, err)

@@ -79,7 +79,8 @@ func TestChangesOfTheNewFieldsAreSeen(t *testing.T) {
 func TestAnEmptyValueIsAskedFor(t *testing.T) {
 	t.Parallel()
 	lines := []spec.Line{
-		{Answer: spec.Asks, Code: spec.Placeholder, Detail: "KEY"}, {Answer: spec.Asks, Code: spec.UnknownVariable, Detail: "HOST"},
+		{Answer: spec.Asks, Code: spec.Placeholder, Detail: "KEY"},
+		{Answer: spec.Asks, Code: spec.UnknownVariable, Detail: "HOST"},
 		{Answer: spec.Said, Code: spec.SampleValue, Detail: "PASSWORD"},
 	}
 	if got := spec.Unanswered(lines); !slices.Equal(got, []string{"HOST", "KEY"}) {
