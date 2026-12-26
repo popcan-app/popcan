@@ -2,7 +2,9 @@ package serverapps
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,7 +22,9 @@ import (
 const (
 	registryTime = 30 * time.Second
 	maxToken     = 64 << 10
-	manifests    = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, " +
+	// maxManifest is what registries themselves take at most.
+	maxManifest = 4 << 20
+	manifests   = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, " +
 		"application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
 )
 
@@ -66,12 +70,16 @@ func (g *Registry) Digest(ctx context.Context, i spec.Image) (string, error) {
 		host = "registry-1.docker.io"
 	}
 	at := (&url.URL{Scheme: "https", Host: host, Path: "/v2/" + path + "/manifests/" + i.Tag}).String()
-	res, err := g.ask(ctx, http.MethodHead, at, "")
+	token := ""
+	res, err := g.ask(ctx, http.MethodHead, at, "", manifests, 0)
 	if err == nil && res.code == http.StatusUnauthorized {
-		var token string
 		if token, err = g.token(ctx, res.head.Get("WWW-Authenticate"), path); err == nil {
-			res, err = g.ask(ctx, http.MethodHead, at, token)
+			res, err = g.ask(ctx, http.MethodHead, at, token, manifests, 0)
 		}
+	}
+	whole := err == nil && (res.code == http.StatusMethodNotAllowed || res.code == http.StatusOK && res.head.Get("Docker-Content-Digest") == "")
+	if whole {
+		res, err = g.ask(ctx, http.MethodGet, at, token, manifests, maxManifest+1)
 	}
 	if err != nil {
 		return "", err
@@ -82,6 +90,13 @@ func (g *Registry) Digest(ctx context.Context, i spec.Image) (string, error) {
 		return "", ErrNotFound
 	default:
 		return "", ErrUnavailable
+	}
+	if whole {
+		if len(res.body) == 0 || len(res.body) > maxManifest {
+			return "", ErrUnavailable
+		}
+		sum := sha256.Sum256(res.body)
+		return "sha256:" + hex.EncodeToString(sum[:]), nil
 	}
 	digest := res.head.Get("Docker-Content-Digest")
 	if !digestForm.MatchString(digest) {
@@ -96,13 +111,13 @@ type registryAnswer struct {
 	body []byte
 }
 
-func (g *Registry) ask(ctx context.Context, method, at, token string) (registryAnswer, error) {
+func (g *Registry) ask(ctx context.Context, method, at, token, accept string, most int64) (registryAnswer, error) {
 	req, err := http.NewRequestWithContext(ctx, method, at, nil)
 	if err != nil {
 		return registryAnswer{}, ErrNotFound
 	}
-	if method == http.MethodHead {
-		req.Header.Set("Accept", manifests)
+	if accept != "" {
+		req.Header.Set("Accept", accept)
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -115,7 +130,7 @@ func (g *Registry) ask(ctx context.Context, method, at, token string) (registryA
 		return registryAnswer{}, ErrUnavailable
 	}
 	defer func() { _ = res.Body.Close() }()
-	b, err := io.ReadAll(io.LimitReader(res.Body, maxToken))
+	b, err := io.ReadAll(io.LimitReader(res.Body, most))
 	if err != nil {
 		return registryAnswer{}, ErrUnavailable
 	}
@@ -141,7 +156,7 @@ func (g *Registry) token(ctx context.Context, said, path string) (string, error)
 		q.Set("service", p["service"])
 	}
 	at.RawQuery = q.Encode()
-	res, err := g.ask(ctx, http.MethodGet, at.String(), "")
+	res, err := g.ask(ctx, http.MethodGet, at.String(), "", "", maxToken)
 	if err != nil {
 		return "", err
 	}
