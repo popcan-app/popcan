@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
+	"github.com/popcan-app/popcan/internal/calls"
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/people"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -36,6 +37,11 @@ func (a *App) wireServerSide(ctx context.Context) {
 	s := &a.serverSide
 	if s.ground == nil {
 		s.engine = newAppsEngine(a)
+		a.Settings.Subscribe(func(key, _ string) {
+			if key == calls.KeyPublic {
+				s.engine.addressed(context.WithoutCancel(ctx))
+			}
+		})
 		s.ground = &serverAppGround{
 			runtimes: s.engine, digests: serverapps.NewRegistry(), room: s.engine.room, dialer: s.engine,
 		}

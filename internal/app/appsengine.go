@@ -29,8 +29,10 @@ type appsEngine struct {
 	resets chan struct{}
 	// open answers what erases the apps, the engine itself when it is nil.
 	open func(ctx context.Context) (appsEraser, error)
-	mu   sync.Mutex
-	rt   *podman.Runtime
+	// wishing is held while root is told.
+	wishing sync.Mutex
+	mu      sync.Mutex
+	rt      *podman.Runtime
 	// erasing is true from a reset until nothing of the apps is left.
 	erasing bool
 }
@@ -189,7 +191,22 @@ func (e *appsEngine) run(ctx context.Context) {
 	}
 }
 
+// addressed tells root of another public address of the machine, which the apps must not reach.
+func (e *appsEngine) addressed(ctx context.Context) {
+	e.wishing.Lock()
+	defer e.wishing.Unlock()
+	if _, err := os.Stat(filepath.Join(wishesDir(e.a.Config), "apps")); err == nil && e.a.serverAppsOn(ctx) {
+		e.tellRoot(true)
+	}
+}
+
 func (e *appsEngine) wish(on bool) {
+	e.wishing.Lock()
+	defer e.wishing.Unlock()
+	e.tellRoot(on)
+}
+
+func (e *appsEngine) tellRoot(on bool) {
 	w := wire.Wants{Apps: on}
 	if at, err := netip.ParseAddr(e.a.Settings.Get(context.Background(), calls.KeyPublic)); err == nil {
 		w.Public = []netip.Addr{at}

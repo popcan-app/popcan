@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/calls"
 	"github.com/popcan-app/popcan/internal/config"
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/door/doortest"
@@ -252,6 +253,12 @@ func TestTheEngineIsAskedForOnlyWhileServerAppsAreOn(t *testing.T) {
 	until("off\n")
 	d.turn(t, "true")
 	until("on\n")
+	if err := d.a.Settings.Set(t.Context(), calls.KeyPublic, "198.51.100.7"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(wishesDir(d.a.Config), "addresses")); strings.TrimSpace(string(b)) != "198.51.100.7" {
+		t.Fatalf("root is told of %q", b)
+	}
 	stop()
 	if wish() != "on\n" {
 		t.Fatal("the apps stop with the server")
