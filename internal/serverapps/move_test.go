@@ -447,3 +447,49 @@ func TestOnlyTheOwnerMovesAnApp(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAppFromBeforeAMachineJoinedIsNotTakenOver(t *testing.T) {
+	t.Parallel()
+	r, far, _ := moving(t)
+	r.ended(moveTo(attic)(r).ID)
+	far.Rejoin()
+	if err := r.m.DropBefore(t.Context(), "nothing", attic, owner); !errors.Is(err, serverapps.ErrNotFound) {
+		t.Fatal(err)
+	}
+	j := r.ended(goBack(r).ID)
+	if j.Status == serverapps.JobDone {
+		t.Fatalf("an app that is not there moved: %+v", j)
+	}
+	if r.row().Machine != attic || far.Text(app) != "one" {
+		t.Fatalf("%+v", r.row())
+	}
+	if err := r.m.DropBefore(t.Context(), app, attic, agent); !errors.Is(err, serverapps.ErrYes) {
+		t.Fatal(err)
+	}
+	if err := r.m.DropBefore(t.Context(), app, attic, owner); err != nil || far.Data(app) {
+		t.Fatal(err)
+	}
+}
+
+func TestAMoveToAMachineWithAnAppFromBeforeFailsAndCanBeCleared(t *testing.T) {
+	t.Parallel()
+	r, far, _ := moving(t)
+	r.ended(moveTo(attic)(r).ID)
+	r.ended(goBack(r).ID)
+	far.Rejoin()
+	if _, err := r.st.Q.WaysBackLost(t.Context(), attic); err != nil {
+		t.Fatal(err)
+	}
+	j := r.ended(moveTo(attic)(r).ID)
+	if j.Status != serverapps.JobBack || j.Code != serverapps.CodeBefore {
+		t.Fatalf("%+v", j)
+	}
+	r.settled("")
+	if err := r.m.DropBefore(t.Context(), app, attic, owner); err != nil {
+		t.Fatal(err)
+	}
+	if j = r.ended(moveTo(attic)(r).ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	r.settled(attic)
+}

@@ -35,6 +35,7 @@ type fakeApp struct {
 	since     time.Time
 	until     time.Time
 	broken    map[string]bool
+	before    bool
 }
 
 var _ run.Runtime = (*Fake)(nil)
@@ -56,6 +57,16 @@ func (f *Fake) Break(app, service string, broken bool) {
 	defer f.mu.Unlock()
 	if a := f.apps[app]; a != nil {
 		a.broken[service] = broken
+	}
+}
+
+// Rejoin makes everything here one from before the machine joined.
+func (f *Fake) Rejoin() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	clear(f.last)
+	for _, a := range f.apps {
+		a.before, a.state, a.until = true, run.Stopped, time.Time{}
 	}
 }
 
@@ -88,7 +99,7 @@ func (f *Fake) find(app string, placement int64) (*fakeApp, error) {
 		return nil, run.ErrPlacement
 	}
 	a := f.apps[app]
-	if a == nil || a.placement != placement {
+	if a == nil || a.before || a.placement != placement {
 		return nil, run.ErrNotFound
 	}
 	return a, nil
@@ -133,6 +144,9 @@ func (f *Fake) Prepare(ctx context.Context, s run.Slot) error {
 		}
 	}
 	a := f.apps[app]
+	if a != nil && a.before {
+		return run.ErrBefore
+	}
 	if a == nil {
 		a = &fakeApp{state: run.Prepared, since: f.now(), broken: map[string]bool{}}
 		f.apps[app] = a
@@ -239,7 +253,7 @@ func (f *Fake) State(ctx context.Context) ([]run.AppState, error) {
 		if a.runs != nil {
 			plan = *a.runs
 		}
-		s := run.AppState{App: name, Placement: a.placement, Plan: hash(plan), State: a.state, Trial: !a.until.IsZero(), Services: []run.ServiceState{}}
+		s := run.AppState{App: name, Placement: a.placement, Plan: hash(plan), State: a.state, Trial: !a.until.IsZero(), Before: a.before, Services: []run.ServiceState{}}
 		if next := hash(a.next); next != s.Plan {
 			s.Next = next
 		}

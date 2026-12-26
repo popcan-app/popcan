@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -196,4 +197,35 @@ func (w *work) clear(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (m *Manager) DropBefore(ctx context.Context, app, machine string, by By) error {
+	if !by.Owner {
+		return ErrYes
+	}
+	list := m.machines(ctx)
+	i := slices.IndexFunc(list, func(x machines.AppMachine) bool { return x.ID == machine })
+	if i < 0 {
+		return ErrNotFound
+	}
+	last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+app))
+	if err != nil {
+		return err
+	}
+	if last != nil && last.Status == string(JobRunning) {
+		return ErrBusy
+	}
+	rt, err := m.o.Runtimes.Apps(ctx, key(list[i]))
+	if err != nil {
+		return err
+	}
+	all, err := rt.State(ctx)
+	if err != nil {
+		return err
+	}
+	st := pick(all, app)
+	if st == nil || !st.Before {
+		return ErrNotFound
+	}
+	return rt.Remove(ctx, app, st.Placement, true)
 }

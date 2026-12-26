@@ -10599,6 +10599,11 @@ export function serverAppsBack(params: { app: string }, options?: RequestOptions
   return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/back`, undefined, undefined, options)
 }
 
+/** Delete for good what a machine still has of an app of this name from before it joined (owner only, recent sign-in) */
+export function serverAppsBeforeDelete(params: { app: string; machine: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/before/${encodeURIComponent(String(params.machine))}`, undefined, undefined, options)
+}
+
 /** Read a compose file and say what would become of it; nothing is kept */
 export function serverAppsCheck(body: ServerAppsCheckRequest, options?: RequestOptions): Promise<ServerAppCheck> {
   return request<ServerAppCheck>("POST", `/api/v1/server-apps/check`, undefined, body, options)

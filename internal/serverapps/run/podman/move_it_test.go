@@ -31,8 +31,8 @@ const (
 	itApp   = "ledger"
 )
 
-// ledger writes one row after another, and says ack only when PostgreSQL said that it is there. When it begins it says
-// what it found.
+// ledger writes one row after another, and says ack only when PostgreSQL said that it is there. Beside
+// that it says what it found when it began.
 const ledger = `name: ledger
 services:
   db:
@@ -51,11 +51,11 @@ services:
       - |
         until psql -qc "create table if not exists rows (n bigint primary key, pad text)"; do sleep 1; done
         n=$$(psql -Atc "select coalesce(max(n), 0) from rows")
-        echo "found $$n of $$(psql -Atc "select count(*) from rows")"
+        found="$$n of $$(psql -Atc "select count(*) from rows")"
         while true; do
           n=$$((n + 1))
           psql -qc "insert into rows values ($$n, repeat('x', 2000))" || { echo "not $$n"; sleep 1; n=$$((n - 1)); continue; }
-          echo "ack $$n"
+          echo "ack $$n found $$found"
         done
     deploy: {resources: {limits: {memory: 128M}}}
 x-popcan:
@@ -131,10 +131,7 @@ func (b *bench) told(t *testing.T) (ack, found, of int64) {
 		t.Fatal(err)
 	}
 	for _, l := range lines {
-		if n, ok := strings.CutPrefix(l.Text, "ack "); ok {
-			ack, _ = strconv.ParseInt(n, 10, 64)
-		}
-		_, _ = fmt.Sscanf(l.Text, "found %d of %d", &found, &of)
+		_, _ = fmt.Sscanf(l.Text, "ack %d found %d of %d", &ack, &found, &of)
 	}
 	return ack, found, of
 }
@@ -209,7 +206,7 @@ func TestITServerAppsMoveWhileTheyWrite(t *testing.T) {
 		from.until(t, itApp, "writing", func(run.AppState) bool { ack, _, _ := from.told(t); return ack > last+50 })
 		wait(order())
 		var found, of int64
-		to.until(t, itApp, "reading", func(run.AppState) bool { _, found, of = to.told(t); return found > 0 })
+		to.until(t, itApp, "reading", func(run.AppState) bool { _, found, of = to.told(t); return found > last })
 		ack, _, _ := from.told(t)
 		if found < ack || found != of || ack <= last {
 			t.Fatalf("acknowledged %d, found %d of %d", ack, found, of)

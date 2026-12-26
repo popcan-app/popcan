@@ -28,6 +28,7 @@ var partCalls = []struct {
 	{http.MethodGet, "/targets", "", false, false},
 	{http.MethodPost, "/move", `{"machine":"attic"}`, false, false},
 	{http.MethodPost, "/back", "", false, true},
+	{http.MethodDelete, "/before/attic", "", false, true},
 }
 
 func (f *fakeService) Copies(context.Context, string) (serverapps.ServerAppCopies, error) {
@@ -80,6 +81,10 @@ func (f *fakeService) Move(context.Context, string, serverapps.ServerAppMove, se
 
 func (f *fakeService) GoBack(context.Context, string, serverapps.By) (serverapps.ServerJob, error) {
 	return serverapps.ServerJob{}, serverapps.ErrNotBuilt
+}
+
+func (f *fakeService) DropBefore(context.Context, string, string, serverapps.By) error {
+	return serverapps.ErrNotBuilt
 }
 
 func TestAKindThatIsNotBuiltEndsAndLeavesTheAppAlone(t *testing.T) {

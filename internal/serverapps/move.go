@@ -52,6 +52,9 @@ type MoveService interface {
 	Move(ctx context.Context, app string, in ServerAppMove, by By) (ServerJob, error)
 	// GoBack takes the newest way back, of a move or of an update.
 	GoBack(ctx context.Context, app string, by By) (ServerJob, error)
+	// DropBefore deletes what a machine has of an app of this name from an earlier bond. Without it that name is ErrBefore
+	// there for ever.
+	DropBefore(ctx context.Context, app, machine string, by By) error
 }
 
 // moveData is what a Move keeps. jobData.Machine and Placement stay those the app has while the job begins.

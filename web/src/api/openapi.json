@@ -53030,6 +53030,53 @@
         ]
       }
     },
+    "/api/v1/server-apps/{app}/before/{machine}": {
+      "delete": {
+        "operationId": "server-apps-before-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the machine",
+            "in": "path",
+            "name": "machine",
+            "required": true,
+            "schema": {
+              "description": "The id of the machine",
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete for good what a machine still has of an app of this name from before it joined (owner only, recent sign-in)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
     "/api/v1/server-apps/{app}/copies": {
       "get": {
         "operationId": "server-apps-copies",

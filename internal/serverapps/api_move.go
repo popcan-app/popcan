@@ -27,4 +27,18 @@ func registerMoves(s *api.Server, svc MoveService, op operation, recent func(con
 			}
 			return answer(svc.GoBack(ctx, in.App, byOf(ctx)))
 		})
+	api.Register(s, op("server-apps-before-delete", http.MethodDelete, "/{app}/before/{machine}", "Delete for good what a machine still has of an app of this name from before it joined (owner only, recent sign-in)", ""),
+		func(ctx context.Context, in *struct {
+			AppPath
+			Machine string `path:"machine" minLength:"1" maxLength:"40" doc:"The id of the machine"`
+		},
+		) (*none, error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			if err := svc.DropBefore(ctx, in.App, in.Machine, byOf(ctx)); err != nil {
+				return nil, errHTTP(err)
+			}
+			return nil, nil
+		})
 }
