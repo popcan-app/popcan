@@ -357,3 +357,17 @@ test("a phone Popcan does not know on another server is deleted only after a que
   await click(named(t("common.action.delete"), '[role="alertdialog"] button')!)
   await until(() => sent.length === 1, "the deletion")
 })
+
+test("a phone that is off for its move is not offered to be turned on", async () => {
+  const stopped = { ...overview, phone: { ...overview.phone, state: "stopped", connected: false } }
+  const more = { ...here, "/apps/workspaces": stopped }
+  phone({ ...more, "/device/move": { targets, job: move({ step: "last" }) } }, { state: "stopped" })
+  app = await openPage("/phone", Phone)
+  await says("Your phone moves to Attic")
+  expect(named(t("apps.phone.turnOn"))).toBeUndefined()
+  app.unmount()
+  document.body.replaceChildren()
+  phone({ ...more, "/device/move": { targets } }, { state: "stopped" })
+  app = await openPage("/phone", Phone)
+  await until(() => named(t("apps.phone.turnOn")), "the way to turn it on")
+})

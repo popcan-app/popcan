@@ -34,11 +34,14 @@ import { Page, useReloadOn } from "../apps/parts"
 import { chosenScreen, phoneScreens } from "../phone-screens"
 import { phonePath, type PhonePart } from "../phone-view"
 import { AndroidPage } from "./android"
+import { useSettings } from "../../lib/settings"
+import { machinesOn } from "../machines/model"
+import { isOff, phoneMoves } from "../machines/move-model"
 import { AwayBar, PhoneAway } from "./away"
 import { CameraPage } from "./camera"
 import { CopiesPage } from "./copies"
 import { LogsPage } from "./logs"
-import { MovePage, Moving } from "./move"
+import { MovePage, Moving, usePhoneMove } from "./move"
 import { NewAppsPage } from "./new-apps"
 import { NotificationsPage } from "./notifications"
 import type { PhoneProps } from "./parts"
@@ -204,13 +207,19 @@ function Screens({ display: asked, ...props }: MainProps) {
 
 export function Main({ display, ...props }: MainProps) {
   const { state, away } = props.device
+  const move = usePhoneMove(machinesOn(useSettings())).data?.job
+  const heldOff = phoneMoves(move) && isOff(move.step)
   const server = useShellStatus().data
   return (
     <MainColumn>
       <LowSpace status={server} go={navigate} />
       <LoginsStopped />
       <Moving />
-      {away ? <PhoneAway away={away} device={props.device} overview={props.overview} /> : <PhonePower {...props} />}
+      {away ? (
+        <PhoneAway away={away} device={props.device} overview={props.overview} />
+      ) : (
+        !heldOff && <PhonePower {...props} />
+      )}
       {!away && (state === "running" || state === "starting") ? (
         <Screens {...props} display={display} />
       ) : (
