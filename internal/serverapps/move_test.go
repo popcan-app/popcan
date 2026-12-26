@@ -585,9 +585,9 @@ func TestARemovalWithDataTakesTheOldSideToo(t *testing.T) {
 func TestAMoveCountsTheRoomItReallyNeeds(t *testing.T) {
 	t.Parallel()
 	const gb = int64(1 << 30)
-	r, _, _ := moving(t)
+	r, far, _ := moving(t)
 	r.box.mu.Lock()
-	r.box.takes = run.AppState{Disk: 6 * gb, Shared: 4 * gb, Images: 5 * gb}
+	r.box.takes = run.AppState{Disk: 60 * gb, Shared: 40 * gb, Images: 5 * gb}
 	r.box.mu.Unlock()
 	r.advance(time.Minute)
 	r.is(app, serverapps.Running, "")
@@ -595,10 +595,10 @@ func TestAMoveCountsTheRoomItReallyNeeds(t *testing.T) {
 		return did[[]serverapps.ServerAppTarget](t)(r.m.Targets(t.Context(), app))[1]
 	}
 	// The data and a tenth of it, the images, and one more.
-	need := 17 * gb
+	need := 116 * gb
 	r.room.Disk = need - 1
 	at := there()
-	if at.Bytes != 10*gb || !slices.Equal(codes(at.ServerAppPlace), []machines.ProblemCode{machines.ProblemDisk}) || at.Problems[0].Need != need || at.Problems[0].Have != need-1 {
+	if at.Bytes != 100*gb || !slices.Equal(codes(at.ServerAppPlace), []machines.ProblemCode{machines.ProblemDisk}) || at.Problems[0].Need != need || at.Problems[0].Have != need-1 {
 		t.Fatalf("%+v", at)
 	}
 	if _, err := r.m.Move(t.Context(), app, serverapps.ServerAppMove{Machine: attic}, owner); !errors.Is(err, serverapps.ErrFit) {
@@ -609,6 +609,18 @@ func TestAMoveCountsTheRoomItReallyNeeds(t *testing.T) {
 		t.Fatalf("%+v", at)
 	}
 	r.ended(moveTo(attic)(r).ID)
+	far.mu.Lock()
+	far.takes = r.box.takes
+	far.mu.Unlock()
+	r.advance(time.Minute)
+	r.is(app, serverapps.Running, "")
+	// The old side is still at home, so only what changed has to fit there.
+	for free, fits := range map[int64]bool{11*gb - 1: false, 11 * gb: true} {
+		r.room.Disk = free
+		if at := did[[]serverapps.ServerAppTarget](t)(r.m.Targets(t.Context(), app))[0]; at.Bytes != 100*gb || (len(at.Problems) == 0) != fits {
+			t.Fatalf("%d: %+v", free, at)
+		}
+	}
 }
 
 func TestAMoveNamesTheSharedFoldersThatGoWithIt(t *testing.T) {
