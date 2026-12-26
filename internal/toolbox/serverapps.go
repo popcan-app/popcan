@@ -164,7 +164,7 @@ func serverTools(d Deps) []Tool {
 		},
 		{
 			Name: "server_app_check", Scope: serverapps.ScopeDraft,
-			Description: "Read a compose file for an app on the owner's server and say what would become of it: the plan, what needs the owner, and each line that is refused or left out. Nothing is kept." + serverGuideHint,
+			Description: "Read a compose file for an app on the owner's server and say what would become of it: the plan, what needs the owner, and each line that is refused or left out. A service without restart: unless-stopped stays off once it ends. Nothing is kept." + serverGuideHint,
 			Schema:      obj(serverFileProps()),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[serverFileArgs](args)
