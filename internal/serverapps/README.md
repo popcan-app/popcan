@@ -130,7 +130,7 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 
 ## Addresses
 
-`addresses.go` has them. An app with a page gets the smallest free port in the transaction of its first `Apply` and keeps it until its row goes. `server_apps.address` is what the containers that hold their address (`Plan.HoldsAddress`) were started with. When `Options.Opens` answers another one in two looks, the app is restarted, one after another, once for each address; stopped apps get it at their next start. `NoticeMoved` names them after the last. `inner_host` is what the runtime found (`AppState.Host`), forgotten with another plan.
+`addresses.go` has them. An app with a page gets the smallest free port in the transaction of its first `Apply` and keeps it until its row goes. `server_apps.address` is what the containers that hold their address (`Plan.HoldsAddress`) were started with. When `Options.Opens` answers another one, the app is restarted once for each address and is `starting` until it answers. Apps that refuse a visitor by the new name (400 or 421, asked through `Options.Dial`) go first, at once and together; the others after two looks, one after another; stopped apps get it at their next start. `NoticeMoved` names them after the last. `inner_host` is what the runtime found (`AppState.Host`), forgotten with another plan.
 
 ## Passwords
 

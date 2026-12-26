@@ -1,13 +1,21 @@
 package serverapps
 
 import (
+	"bufio"
+	"cmp"
 	"context"
+	"crypto/tls"
 	"errors"
+	"io"
+	"net/http"
+	"net/url"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -26,6 +34,8 @@ func givePort(ctx context.Context, q *db.Queries, app string) error {
 	return nil
 }
 
+const refusesFor = 5 * time.Second
+
 // addresses are the new addresses of apps that hold their own. Manager.mu guards seen, tried and told.
 type addresses struct {
 	// seen are those of the last look: an app is restarted for an address that stays. tried is what each was restarted for.
@@ -36,8 +46,9 @@ type addresses struct {
 	round sync.Mutex
 }
 
-// followAddresses restarts the apps whose containers hold an address that is no longer theirs, one after another. After
-// the last one the owner hears which they were. ended says that such a restart is just over.
+// followAddresses restarts the apps whose containers hold an address that is no longer theirs. Those that refuse whoever
+// comes by the new one go first and all at once, since nobody gets in there; the others follow one after another. After the
+// last one the owner hears which they were. ended says that such a restart is just over.
 func (m *Manager) followAddresses(ctx context.Context, ended bool) {
 	if ctx.Err() != nil || !m.o.On(ctx) {
 		return
@@ -57,48 +68,104 @@ func (m *Manager) followAddresses(ctx context.Context, ended bool) {
 	if slices.ContainsFunc(jobs, func(j db.ServerJob) bool { return decodeJob(j.Data).Moved }) {
 		return
 	}
-	for _, row := range rows {
-		if !m.outdated(ctx, row, ended) {
-			continue
-		}
-		switch err := m.restartMoved(ctx, row.ID); {
-		case err == nil:
-			return
-		case !errors.Is(err, ErrBusy) && !errors.Is(err, ErrState):
+	restarted := func(row db.ServerApp) bool {
+		err := m.restartMoved(ctx, row.ID)
+		if err != nil && !errors.Is(err, ErrBusy) && !errors.Is(err, ErrState) {
 			m.warn(ctx, "a server app was not restarted with its new address", row.ID, err)
 		}
+		return err == nil
+	}
+	others, shut := []db.ServerApp{}, false
+	for _, row := range rows {
+		switch change, sure := m.outdated(ctx, row, ended); {
+		case change != nil && m.refuses(ctx, row, *change):
+			shut = restarted(row) || shut
+		case change != nil && sure:
+			others = append(others, row)
+		}
+	}
+	if shut || slices.ContainsFunc(others, restarted) {
+		return
 	}
 	if ended {
 		m.tellMoved(ctx, rows)
 	}
 }
 
-// outdated is true once for each new address, when two looks saw it or another app was just restarted for one.
-func (m *Manager) outdated(ctx context.Context, row db.ServerApp, sure bool) bool {
+type moving struct {
+	web spec.Web
+	to  string
+}
+
+// outdated answers the new address of an app once for each. It is sure when two looks saw it or another app was just
+// restarted for one.
+func (m *Manager) outdated(ctx context.Context, row db.ServerApp, ended bool) (change *moving, sure bool) {
 	if row.Wanted != 1 || row.Plan == "" || !slices.Contains([]State{Running, Starting, Failing}, State(row.State)) {
-		return false
+		return nil, false
 	}
 	// One that waits for its machine is started by that first. A restart would fail, and for want of memory end the waiting.
 	if slices.Contains([]string{CodeMemory, CodeEngine, CodeDisk}, row.Code) {
-		return false
+		return nil, false
 	}
 	r, err := m.record(ctx, row)
 	if err != nil || r.runs == nil || r.runs.plan.Web == nil || !r.runs.plan.HoldsAddress() {
-		return false
+		return nil, false
 	}
 	at := m.o.Opens(ctx, row.ID, *r.runs.plan.Web)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	stays := sure || m.moves.seen[row.ID] == at
+	sure = ended || m.moves.seen[row.ID] == at
 	m.moves.seen[row.ID] = at
-	return stays && at != "" && at != row.Address && m.moves.tried[row.ID] != at && m.away[row.Machine] == nil
+	if at == "" || at == row.Address || m.moves.tried[row.ID] == at || m.away[row.Machine] != nil {
+		return nil, false
+	}
+	return &moving{*r.runs.plan.Web, at}, sure
 }
 
+// refuses says whether an app turns away whoever comes by its new address, as the door would bring them. Silence is no
+// refusal.
+func (m *Manager) refuses(ctx context.Context, row db.ServerApp, x moving) bool {
+	to, err := url.Parse(x.to)
+	if m.o.Dial == nil || err != nil || x.web.Host != "" || row.InnerHost != "" {
+		return false
+	}
+	ctx, stop := context.WithTimeout(ctx, refusesFor)
+	defer stop()
+	c, err := m.o.Dial(ctx, row.ID, x.web.Service, x.web.Port)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	defer context.AfterFunc(ctx, func() { _ = c.Close() })()
+	if x.web.TLS {
+		c = tls.Client(c, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // a certificate of the app itself, over a socket
+	}
+	q, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+to.Host+cmp.Or(x.web.Path, "/"), nil)
+	if err != nil {
+		return false
+	}
+	if !x.web.Unforwarded {
+		q.Header.Set("X-Forwarded-For", "192.0.2.1")
+		q.Header.Set("X-Forwarded-Proto", to.Scheme)
+		q.Header.Set("X-Forwarded-Host", to.Host)
+	}
+	q.Close = true
+	if q.Write(c) != nil {
+		return false
+	}
+	res, err := http.ReadResponse(bufio.NewReader(io.LimitReader(c, 1<<20)), q) //nolint:bodyclose // its end is that of the connection
+	return err == nil && (res.StatusCode == http.StatusBadRequest || res.StatusCode == http.StatusMisdirectedRequest)
+}
+
+// restartMoved leaves the app starting until it answers again: its page is of no use before.
 func (m *Manager) restartMoved(ctx context.Context, app string) error {
-	_, err := m.write(ctx, app, Restart, By{Key: byItself, Owner: true}, func(_ *db.Queries, now db.ServerApp) (jobData, error) {
+	_, err := m.write(ctx, app, Restart, By{Key: byItself, Owner: true}, func(q *db.Queries, now db.ServerApp) (jobData, error) {
 		// The owner may have stopped it since.
 		if now.Wanted != 1 || !slices.Contains([]State{Running, Starting, Failing}, State(now.State)) {
 			return jobData{}, ErrState
+		}
+		if _, err := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(Starting), Now: m.o.Now().Unix(), ID: app}); err != nil {
+			return jobData{}, err
 		}
 		return jobData{Plan: now.Plan, Placement: now.Placement, Wanted: true, Was: State(now.State), Moved: true}, nil
 	})

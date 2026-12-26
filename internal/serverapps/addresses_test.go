@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -144,6 +148,70 @@ func TestAppsThatHoldTheirAddressAreRestartedWithANewOne(t *testing.T) {
 	}
 	if r.restartsOf("a") != 1 || len(r.moved()) != 1 {
 		t.Error("an address that is gone restarted an app")
+	}
+}
+
+func TestAnAppThatRefusesItsNewNameComesFirst(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.address = firstAddress
+	var mu sync.Mutex
+	knows, slow := map[string]string{"y": "192.0.2.1:8101", "z": "192.0.2.1:8101"}, make(chan struct{})
+	pages := map[string]*httptest.Server{}
+	for _, name := range []string{"a", "b", "y", "z"} {
+		pages[name] = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			if host := knows[name]; host != "" && q.Host != host {
+				w.WriteHeader(http.StatusBadRequest)
+			}
+		}))
+		defer pages[name].Close()
+	}
+	r.dial = func(ctx context.Context, app, _ string, _ int) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", pages[app].Listener.Addr().String())
+	}
+	r.server()
+	r.serve()
+	for _, name := range []string{"a", "b", "y", "z"} {
+		r.holds(name)
+	}
+	r.advance(time.Minute)
+	r.box.mu.Lock()
+	r.box.during = func(call string) {
+		if call == "start" {
+			<-slow
+		}
+	}
+	r.box.mu.Unlock()
+	r.opensAt(otherAddress)
+	r.m.FollowAddresses(t.Context())
+	for name, want := range map[string]int{"a": 0, "b": 0, "y": 1, "z": 1} {
+		if got := r.restartsOf(name); got != want {
+			t.Errorf("%s was restarted %d times", name, got)
+		}
+		state := serverapps.State(r.rowOf(name).State)
+		if want := map[int]serverapps.State{0: serverapps.Running, 1: serverapps.Starting}[want]; state != want {
+			t.Errorf("%s is %s", name, state)
+		}
+	}
+	r.m.FollowAddresses(t.Context())
+	if r.restartsOf("a") != 0 {
+		t.Error("an app that opens did not wait for those that refuse")
+	}
+	mu.Lock()
+	clear(knows)
+	mu.Unlock()
+	close(slow)
+	r.until("the notice", func() bool { return len(r.moved()) > 0 })
+	if n := r.moved(); len(n) != 1 || !slices.Equal(n[0].Apps, []string{"a", "b", "y", "z"}) {
+		t.Errorf("%+v", n)
+	}
+	for _, name := range []string{"a", "b", "y", "z"} {
+		if x := r.rowOf(name); x.State != string(serverapps.Running) || x.Address != otherAddress {
+			t.Errorf("%+v", x)
+		}
 	}
 }
 
