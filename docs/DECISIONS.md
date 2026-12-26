@@ -5022,3 +5022,17 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **A removed app whose data was kept is not "installed".** The shelf offers to bring it back.
 - **What fits is counted from the memory of the server** and said in one sentence before the first installation. It counts with a phone.
 - **Not verified**: a real server with a busy disk, arm64, a real browser.
+
+## 431. The engine for server apps does not fill up, and the machine finds its new address (2026-12-26, amends 380, 383, 413, 422)
+
+These details were decided by the agent and may be revisited. But for the address of the panel, nothing of it runs while `serverapps.enabled` is off.
+
+- **A nameless volume is judged by what is in it.** The engine does not say which app or helper it came from. One that no container has, that is older than 5 minutes and that holds nothing at all is removed when the engine starts. Anything inside keeps it, and so does an answer that may be a failure. Rejected: to remove all that no container has, because an image may keep an owner's data at a place its file does not name.
+- **What containers of an app leave in such volumes is written down with the app** and goes only when it is removed with its data. Nothing mounts it again, and no copy has it. Those from before this mend belong to nobody known and stay until the server is erased.
+- **The owner hears of few locks at 512 free of 2048**, once, with the app that left the most. Containers of Popcan's own leave none.
+- **A new address of the panel is looked for at boot, every hour and twice a minute.** One the machine still has is kept, and after a change ten minutes pass before the next look, so two addresses in turn do not restart the apps again and again. What the settings name is never changed.
+- **A form with `Origin: null` is still refused at home.** Over http a browser says nothing else about where it came from, and a page can hide its origin on purpose. The door's script makes a page name it instead.
+- **A copy may take 768 MiB, and Go is asked to stay near 256 MiB of it.** With 512 MiB a restore of 300000 small files was ended by the kernel.
+- **A page that answers 502, 503 or 504 still loads.** Any other answer counts as ready.
+- **A job waits up to a minute for an engine that was just turned on.** The panel never waits.
+- **Not verified**: a real router, a real browser, arm64, more than 300000 files.
