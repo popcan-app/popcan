@@ -106,7 +106,7 @@ func (m *Manager) fitHere(ctx context.Context) error {
 		return nil
 	}
 	r, err := f.FitData(ctx, PhoneID, phonefit.Job{Arch: arch})
-	if errors.Is(err, phonefit.ErrFormat) || errors.Is(err, phonefit.ErrArch) || errors.Is(err, devices.ErrUnavailable) {
+	if errors.Is(err, phonefit.ErrFormat) || errors.Is(err, phonefit.ErrArch) || errors.Is(err, devices.ErrUnavailable) || errors.Is(err, errors.ErrUnsupported) {
 		m.log.Warn("it is not known whether the apps of a copy fit this processor", "device", PhoneID, "error", err)
 		return nil
 	}
