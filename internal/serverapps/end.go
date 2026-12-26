@@ -94,6 +94,12 @@ func (w *work) failed(ctx context.Context, err error) (over bool, _ error) {
 	return false, w.save(ctx)
 }
 
+// untouched is a first installation on another machine that made nothing there yet. Its end needs no word of that machine,
+// so the owner can choose another one at once.
+func (w *work) untouched() bool {
+	return w.kind == Install && w.d.Was == Draft && w.d.Machine != "" && (w.step == StepCheck || w.step == StepPull)
+}
+
 // undo brings back what was there before the job. It can be repeated and waits for the machine as long as it takes.
 func (w *work) undo(ctx context.Context) error {
 	if err := w.m.at(ctx, "back", "before"); err != nil {
@@ -101,7 +107,8 @@ func (w *work) undo(ctx context.Context) error {
 	}
 	o, status := &outcome{}, JobBack
 	var err error
-	if w.kind != Change || !w.d.Wanted {
+	untouched := w.untouched()
+	if !untouched && (w.kind != Change || !w.d.Wanted) {
 		err = w.halt(ctx)
 	}
 	if err == nil {
@@ -116,10 +123,12 @@ func (w *work) undo(ctx context.Context) error {
 		case Failing, Stopped:
 			o.state = Stopped
 		}
-		if err == nil && o.state == Draft && w.d.Machine != "" {
+		switch {
+		case err != nil || untouched:
+		case o.state == Draft && w.d.Machine != "":
 			// It may go to another machine next time, and nothing would ask this one again.
 			err = w.wipe(ctx)
-		} else if err == nil {
+		default:
 			err = w.drop(ctx)
 		}
 	case w.kind == Start:

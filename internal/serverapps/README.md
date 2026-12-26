@@ -48,7 +48,7 @@ The apps that run on the owner's server beside the phone (MOD-1): what the API a
 ## Several machines
 
 - `Check` and `PutDraft` answer with `places` once there are two machines and the app has nothing anywhere: the room of each and what speaks against it (`machines.FitApp`). `Apply` takes `machine` from the owner alone; without it a new app goes to the machine of the server. A machine that does not fit is `ErrFit`.
-- An app stays where it was installed, since its data is there. An installation that was undone on another machine leaves nothing there and can go elsewhere the next time.
+- An app stays where it was installed, since its data is there. An installation that was undone on another machine leaves nothing there and can go elsewhere the next time. One that ends before `prepare` does not wait for that machine.
 - Shared folders and connections are between apps of one machine. A place on another is not offered, an installed app gets the refused line `elsewhere`, and the job looks once more before it prepares.
 - `look` asks all machines side by side, another one for 30 seconds at most, so one that hangs holds up nobody's state.
 - An app whose machine was removed as lost is `failing` with the code `lost`, and everything but its removal is `ErrLost`. The removal asks nobody. After that it can be installed anew, on any machine and without its data.

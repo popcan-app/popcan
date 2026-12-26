@@ -224,3 +224,17 @@ func TestAnAppOfALostMachineComesBackOnAnother(t *testing.T) {
 		t.Fatalf("%+v %+v", j, r.row())
 	}
 }
+
+func TestAnInstallationThatBeganNothingEndsWithoutItsMachine(t *testing.T) {
+	t.Parallel()
+	r, far := withAttic(t)
+	far.Away(true)
+	c := r.draft(version("1"))
+	a := did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true, Machine: attic}, owner))
+	if j := r.ended(a.Job.ID); j.Status != serverapps.JobBack || j.Code != serverapps.CodeAway || r.row().Machine != "" || r.row().State != string(serverapps.Draft) {
+		t.Fatalf("%+v %+v", j, r.row())
+	}
+	if _, err := r.put(app, version("1"), home); err != nil || !r.box.Data(app) {
+		t.Fatal(err)
+	}
+}
