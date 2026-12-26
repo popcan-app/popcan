@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines/wire"
@@ -41,7 +42,7 @@ const (
 	orderMost = 15 * time.Minute
 	dataMost  = 2 * time.Hour
 	// A run on the backups outlives a longer cut, and what it moves depends on the line.
-	copyPatience = 5 * time.Minute
+	copyPatience = engine.LineAway
 	copyMost     = 24 * time.Hour
 )
 

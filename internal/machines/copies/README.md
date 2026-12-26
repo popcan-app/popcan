@@ -25,7 +25,7 @@ The backups of a phone on another machine. They lie where those of a phone here 
 - **Restore** opens the area to read. A backup in a place elsewhere is copied into `Scratch` first, so the machine never gets the keys of a place.
 - An error of the machine is `engine.ErrElsewhere` beside what it was: it says nothing about the area, so its place is not marked. A full disk here is a plain `ErrNoSpace`.
 
-A cut of the line shorter than 5 minutes is waited out by both sides. A restart of the other machine ends the run as interrupted. After a restart of this one the door knows no run, so the other machine's run ends by itself.
+A cut of the line of up to 10 minutes is waited out by both sides. A restart of the other machine ends the run as interrupted. After a restart of this one the door knows no run, so the other machine's run ends by itself.
 
 **What that machine could do** if somebody else had it: read the backups of the phone during a run, keep what opens them, and add useless data up to the free room. It reaches no other area, no key of a place, and replaces no file that is there.
 

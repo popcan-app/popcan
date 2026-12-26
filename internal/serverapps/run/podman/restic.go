@@ -30,7 +30,7 @@ const (
 	copyStop    = 30 * time.Second
 	fenceWait   = 30 * time.Second
 	// silence is how long a place may answer nothing, as with the backups of a phone elsewhere.
-	silence = 10 * time.Minute
+	silence = backup.LineAway
 )
 
 // runner runs restic beside the apps. A volume in a command is a list of folders that see fills in.

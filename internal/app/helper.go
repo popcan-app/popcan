@@ -35,7 +35,7 @@ func helperHTTP() *http.Client {
 }
 
 // helperAway is how long the line may be cut while the phone is backed up or brought back.
-const helperAway = 5 * time.Minute
+const helperAway = engine.LineAway
 
 // phoneDir keeps what a move of the phone needs on this machine.
 func phoneDir(cfg config.Config) string { return filepath.Join(cfg.DataDir, "phone") }

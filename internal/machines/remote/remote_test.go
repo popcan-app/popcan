@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,8 +15,10 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/devicestest"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/phonefit"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -447,5 +450,27 @@ func TestTheSpeedIsThatOfAsManyConnectionsAsACopyHas(t *testing.T) {
 	_, p := newHelper(t)
 	if n, err := p.Speed(t.Context()); err != nil || n <= 0 {
 		t.Fatal(n, err)
+	}
+}
+
+func TestACopyOutlivesACutOfTenMinutes(t *testing.T) {
+	t.Parallel()
+	h, p := newHelper(t)
+	if p.copies <= 10*time.Minute {
+		t.Fatalf("a copy waits only %s", p.copies)
+	}
+	p.patience, p.quietFor = time.Millisecond, time.Millisecond
+	end := time.Now().Add(300 * time.Millisecond)
+	h.set(func() {
+		h.before = func(wire.Kind) *wire.Answer { return new(wire.Say(wire.Saved{Snapshot: strings.Repeat("a", 64), Files: 1}, nil)) }
+		h.raw = func(string) string {
+			if time.Now().Before(end) {
+				panic(http.ErrAbortHandler)
+			}
+			return ""
+		}
+	})
+	if _, err := p.Apps().Save(t.Context(), "demo", 1, run.Vault{Run: ids.New(wire.RunID), Password: strings.Repeat("p", 40), Hint: strings.Repeat("b", 64), Tags: []string{"one"}, At: time.Unix(1_800_000_000, 0).UTC()}, nil); err != nil {
+		t.Fatal(err)
 	}
 }

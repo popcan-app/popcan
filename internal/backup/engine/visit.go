@@ -16,6 +16,9 @@ type Visit struct {
 	Snapshot string
 }
 
+// LineAway is how long both sides of a copy wait for a line between machines that was cut: ten minutes, and time to meet again.
+const LineAway = 12 * time.Minute
+
 // Visitor reads or writes the data itself, on this machine or another one.
 type Visitor struct {
 	// Address is where it comes from.
