@@ -11,6 +11,7 @@ The machines of one Popcan on the main one (MOD-1): `machines.Service` for the p
 - While the switch is off there is no key, row, file or port. The first use of it makes them.
 - A phone is made only where it is placed at that moment, and its place does not change while one is made.
 - A code is used up in the same transaction that takes a machine in. The same machine gets the same answer again until the code runs out; a removed one is never let in again.
+- `ServeRemoved` answers a machine whose row says `removed` and that proves its key, at any time later and also when its address has a new machine. Whoever else asks gets 404, as for a path that is not there.
 - Another main machine is believed only with a proof by the main key (`wire.Term`).
 - The main key is in Stash and once more in `main.key` in `Options.Dir` (0600), beside the database and in no backup. A restore that brings a Stash without the key gets it from there, so no machine stays bound to a lost one. The copy counts only when it fits the public key of `machine_self`.
 - Another server that took over is told to the owner once, also across restarts.

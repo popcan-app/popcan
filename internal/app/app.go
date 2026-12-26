@@ -266,6 +266,10 @@ func (a *App) Handler() http.Handler {
 			a.machines.service.ServeLink(w, r)
 			return
 		}
+		if r.URL.Path == wire.RemovedPath {
+			a.machines.service.ServeRemoved(w, r)
+			return
+		}
 		ui.ServeHTTP(w, r)
 	})))))
 }

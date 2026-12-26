@@ -113,7 +113,7 @@ func Join(ctx context.Context, o Joining, address, code string) (wire.Joined, er
 			return wire.Joined{}, err
 		}
 	}
-	if err := errors.Join(own.remove(placedFile, ordersFile, heardFile), files(o.Wishes).remove(wishApps, wishAddresses, wishImage)); err != nil {
+	if err := errors.Join(own.remove(placedFile, ordersFile, heardFile, removedFile), files(o.Wishes).remove(wishApps, wishAddresses, wishImage)); err != nil {
 		return wire.Joined{}, err
 	}
 	if err := own.write(bondFile, bond{Key: key.Open(), Joined: got, Last: wire.Addresses{Panel: address}}); err != nil {

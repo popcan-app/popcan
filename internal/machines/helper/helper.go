@@ -8,9 +8,11 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
@@ -26,12 +28,16 @@ const (
 	// goesOn is how long a phone goes on without a word from the main machine. Nobody may be left who can stop it.
 	goesOn   = 30 * 24 * time.Hour
 	quietAsk = time.Hour
+	// askGone is how often a machine that hears nothing asks whether it was removed.
+	askGone = time.Minute
 )
 
 var (
 	ErrNotJoined = errors.New("helper: this machine belongs to no Popcan")
 	// ErrLeft is the end of a machine that was told to leave. Nothing of the bond is left then.
 	ErrLeft = errors.New("helper: this machine left its Popcan")
+
+	errNotOff = errors.New("helper: the engine for server apps is not there")
 )
 
 // Line is what one end of the tunnel is made of.
@@ -69,6 +75,8 @@ type Options struct {
 	// AppsLost says why there is no Apps on a machine that may have some. It cannot leave then.
 	AppsLost error
 	Open     Open
+	// HTTP reaches the panel's address, where this machine asks whether it was removed. Without it it does not ask.
+	HTTP *http.Client
 	// Backups makes the engine of the backups, whose runs reach the main machine through dial.
 	Backups func(dial Dial) engine.Engine
 	Facts   func(ctx context.Context) wire.Facts
@@ -90,6 +98,9 @@ type Helper struct {
 	toldOnce sync.Once
 	goesOn   time.Duration
 	quietAsk time.Duration
+	askGone  time.Duration
+	// heard is when the main machine called last, in nanoseconds.
+	heard atomic.Int64
 	// at is told where an order is, for tests that end the machine there.
 	at func(point string)
 	// listen is where the phone's sidecar comes for its way out.
@@ -114,7 +125,7 @@ func Load(o Options) (*Helper, error) {
 	if o.Public == nil {
 		o.Public = public.New(public.Options{})
 	}
-	h := &Helper{o: o, files: files(o.Dir), left: make(chan struct{}), moved: make(chan struct{}, 1), linger: lingers, told: make(chan struct{}), goesOn: goesOn, quietAsk: quietAsk, at: func(string) {}}
+	h := &Helper{o: o, files: files(o.Dir), left: make(chan struct{}), moved: make(chan struct{}, 1), linger: lingers, told: make(chan struct{}), goesOn: goesOn, quietAsk: quietAsk, askGone: askGone, at: func(string) {}}
 	h.listen = func(ctx context.Context, at netip.AddrPort) (net.Listener, error) {
 		return (&net.ListenConfig{}).Listen(ctx, "tcp", at.String())
 	}
@@ -337,5 +348,5 @@ func (h *Helper) hears() { h.toldOnce.Do(func() { close(h.told) }) }
 
 // forget ends the bond. The bond goes first: without it the rest means nothing and the next join removes it.
 func (h *Helper) forget() error {
-	return errors.Join(h.files.remove(bondFile, placedFile, ordersFile, heardFile), files(h.o.Wishes).remove(wishApps, wishAddresses, wishImage))
+	return errors.Join(h.files.remove(bondFile, placedFile, ordersFile, heardFile, removedFile), files(h.o.Wishes).remove(wishApps, wishAddresses, wishImage))
 }

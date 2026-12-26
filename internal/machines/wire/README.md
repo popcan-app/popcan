@@ -37,6 +37,8 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 
 `Desk` is the main machine's side: the service implements it over the database, the end of the tunnel asks it. `Join` stores the machine and uses up the code in one transaction, answers the same key again until the code runs out or the machine is removed, and any other `ErrClosed`. It refuses the main key and the temporary key as the key of a machine.
 
+`POST RemovedPath` of the panel's address takes `AskRemoved` and answers `Removed` to a machine that was removed and may have no way through the tunnel any more. Both are sealed with what only the two keys share, for one nonce, so an answer cannot be made by anybody else, repeated or used for another machine.
+
 ## Orders and questions
 
 | Call                        | Body       | Answer                                             |

@@ -18,6 +18,7 @@ const (
 	ordersFile  = "orders.json"
 	joiningFile = "joining.json"
 	heardFile   = "heard.json"
+	removedFile = "removed.json"
 
 	maxFile = 16 << 20
 )

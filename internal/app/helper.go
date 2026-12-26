@@ -90,7 +90,7 @@ func RunHelper(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	apps, lost := helperApps(cfg, log)
 	err := helper.Run(ctx, helper.Options{
-		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Apps: apps, AppsLost: lost, Backups: func(dial helper.Dial) engine.Engine { return restic.New(runner.Through(dial, helperAway)) }, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log}), Facts: helperFacts(cfg, phone.EgressAddr), Public: wayOut(), Log: log,
+		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Apps: apps, AppsLost: lost, Backups: func(dial helper.Dial) engine.Engine { return restic.New(runner.Through(dial, helperAway)) }, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log}), Facts: helperFacts(cfg, phone.EgressAddr), HTTP: helperHTTP(), Public: wayOut(), Log: log,
 	})
 	if !errors.Is(err, helper.ErrNotJoined) && !errors.Is(err, helper.ErrLeft) {
 		return err

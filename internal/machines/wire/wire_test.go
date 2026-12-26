@@ -449,6 +449,7 @@ func messages() map[string]func() Message {
 		"hello": func() Message { return &Hello{} }, "join": func() Message { return &Join{} }, "joined": func() Message { return &Joined{} },
 		"order": func() Message { return &Order{} }, "question": func() Message { return &Question{} }, "report": func() Message { return &Report{} },
 		"answer": func() Message { return &Answer{} }, "facts": func() Message { return &Facts{} }, "event": func() Message { return &Event{} },
+		"ask removed": func() Message { return &AskRemoved{} }, "removed": func() Message { return &Removed{} },
 	}
 }
 
@@ -464,7 +465,8 @@ func samples(t testing.TB) map[string]Message {
 		"joined": Joined{Machine: "m_aaaaaaaaaaaaaaaa", Name: "Home", Address: Main.Next(), Main: main, Term: Term{Number: 1, Proof: "00"}, Panel: "https://panel.example.com"},
 		"order":  o, "question": Question{Protocol: Protocol, Kind: AskPhone, Phone: Phone{ID: "phone"}},
 		"report": Report{ID: o.ID, State: Running, Progress: &devices.Fetched{Bytes: 1, Total: 2}}, "answer": Say(true, nil),
-		"event": Event{Phone: &devices.Event{DeviceID: "phone", State: devices.Running}},
+		"event":       Event{Phone: &devices.Event{DeviceID: "phone", State: devices.Running}},
+		"ask removed": AskRemoved{Key: main, Nonce: "nonce", Proof: "proof"}, "removed": Removed{Term: 1, Proof: "proof"},
 	}
 }
 

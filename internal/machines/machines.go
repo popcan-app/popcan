@@ -80,6 +80,8 @@ type Service interface {
 
 	// ServeLink is the tunnel at wire.LinkPath. It asks for no session.
 	ServeLink(w http.ResponseWriter, r *http.Request)
+	// ServeRemoved answers at wire.RemovedPath only a machine that was removed and proves its key.
+	ServeRemoved(w http.ResponseWriter, r *http.Request)
 }
 
 type State string

@@ -315,6 +315,10 @@ func (s *Service) ServeLink(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNotFound)
 }
 
+func (s *Service) ServeRemoved(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNotFound)
+}
+
 // Lines is a machines.Lines whose machines are what the test says. Public takes the place of the internet.
 type Lines struct {
 	Public func(ctx context.Context, machine string, to netip.AddrPort) (net.Conn, error)

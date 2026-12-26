@@ -41,15 +41,17 @@ const (
 	PortCopies  = 7430
 )
 
-// Paths. HelloPath and LinkPath are at the panel's address, all others are at PortOrders in the tunnel.
+// Paths. HelloPath, LinkPath and RemovedPath are at the panel's address, all others are at PortOrders in the tunnel.
 const (
-	HelloPath  = "/api/v1/machines/hello"
-	LinkPath   = "/machines/link"
-	JoinPath   = "/v1/join"
-	OrdersPath = "/v1/orders"
-	AskPath    = "/v1/ask"
-	FactsPath  = "/v1/facts"
-	EventsPath = "/v1/events"
+	HelloPath = "/api/v1/machines/hello"
+	LinkPath  = "/machines/link"
+	// RemovedPath takes an AskRemoved. A machine that was removed no longer gets into the tunnel to be told there.
+	RemovedPath = "/machines/removed"
+	JoinPath    = "/v1/join"
+	OrdersPath  = "/v1/orders"
+	AskPath     = "/v1/ask"
+	FactsPath   = "/v1/facts"
+	EventsPath  = "/v1/events"
 	// SpeedPath sends SpeedBytes at most that mean nothing, for as long as somebody reads.
 	SpeedPath = "/v1/speed"
 )

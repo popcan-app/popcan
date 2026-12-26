@@ -102,6 +102,10 @@ func begin(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, cloc
 			p.ServeLink(w, r)
 			return
 		}
+		if r.URL.Path == wire.RemovedPath {
+			p.ServeRemoved(w, r)
+			return
+		}
 		h, err := p.Hello(r.Context())
 		if err != nil || r.URL.Path != wire.HelloPath {
 			http.NotFound(w, r)
@@ -188,7 +192,7 @@ func (m *machine) run() {
 	ctx, stop := context.WithCancel(m.t.Context())
 	m.stop, m.over = stop, make(chan error, 1)
 	go func() {
-		m.over <- helper.Run(ctx, helper.Options{Dir: m.dir, Wishes: m.wishes, Phone: devices.Fill(m.phone), Apps: m.apps, Open: m.open, Facts: m.read})
+		m.over <- helper.Run(ctx, helper.Options{Dir: m.dir, Wishes: m.wishes, Phone: devices.Fill(m.phone), Apps: m.apps, Open: m.open, Facts: m.read, HTTP: http.DefaultClient})
 	}()
 	m.t.Cleanup(func() { _ = m.end() })
 }

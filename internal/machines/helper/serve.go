@@ -91,6 +91,7 @@ func (h *Helper) serve(ctx context.Context) error {
 	wg.Go(func() { splice(ctx, fromMain{out}, h.o.Public.Open) })
 	wg.Go(func() { h.egress(ctx, tun) })
 	wg.Go(func() { h.quiet(ctx) })
+	wg.Go(func() { h.gone(ctx) })
 	wg.Go(func() { spliceMost(ctx, fromMain{doors}, maxDoors, h.dialApp) })
 	if h.o.Apps != nil {
 		if a, ok := h.o.Apps.(interface {
@@ -190,6 +191,7 @@ func (l fromMain) Accept() (net.Conn, error) {
 func (h *Helper) noted(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.note()
+		h.heard.Store(time.Now().UnixNano())
 		next.ServeHTTP(w, r)
 	})
 }
