@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -213,28 +214,42 @@ func TestLostLinkEndsEverySessionAndIsDialledAgain(t *testing.T) {
 
 func TestIdleSupervisorIsLetGo(t *testing.T) {
 	t.Parallel()
-	l := &fakeLink{}
-	p := poolOn(t, l, Options{Idle: 20 * time.Millisecond})
-	c := start(t, p)
-	m, _ := p.current()
-	select {
-	case <-m.gone:
-		t.Fatal("a busy supervisor was let go")
-	case <-time.After(100 * time.Millisecond):
-	}
-	echo(t, c, "x")
-	_ = c.Close()
-	select {
-	case <-m.gone:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the idle supervisor stays")
-	}
-	c = start(t, p)
-	defer c.Close()
-	echo(t, c, "again")
-	if l.count() != 2 {
-		t.Fatalf("%d links", l.count())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		const idle = time.Minute
+		l := &fakeLink{}
+		p := poolOn(t, l, Options{Idle: idle})
+		c := start(t, p)
+		m, _ := p.current()
+		let := func() bool {
+			synctest.Wait()
+			select {
+			case <-m.gone:
+				return true
+			default:
+				return false
+			}
+		}
+		time.Sleep(5 * idle)
+		if let() {
+			t.Fatal("a busy supervisor was let go")
+		}
+		echo(t, c, "x")
+		_ = c.Close()
+		time.Sleep(idle - time.Second)
+		if let() {
+			t.Fatal("the supervisor went too early")
+		}
+		time.Sleep(time.Second)
+		if !let() {
+			t.Fatal("the idle supervisor stays")
+		}
+		c = start(t, p)
+		defer c.Close()
+		echo(t, c, "again")
+		if l.count() != 2 {
+			t.Fatalf("%d links", l.count())
+		}
+	})
 }
 
 func TestCancelledOpen(t *testing.T) {
