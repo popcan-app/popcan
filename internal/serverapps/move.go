@@ -67,14 +67,52 @@ type moveData struct {
 	Trial  int64 `json:"trial,omitempty"`
 	Moved  int64 `json:"moved,omitempty"`
 	All    int64 `json:"all,omitempty"`
+	// Begun says that the first pass may have written at the other side.
+	Begun bool `json:"begun,omitempty"`
+	// LastBy is when the last pass and the comparison are given up.
+	LastBy int64 `json:"lastBy,omitempty"`
+	// Back is the placement the giving side got when the job went back.
+	Back int64 `json:"back,omitempty"`
 }
 
 func (m *Manager) Targets(ctx context.Context, app string) ([]ServerAppTarget, error) {
-	if _, err := m.find(ctx, app); err != nil {
+	r, err := m.find(ctx, app)
+	if err != nil {
 		return nil, err
 	}
-	return nil, ErrNotBuilt
+	if r.runs == nil {
+		return []ServerAppTarget{}, nil
+	}
+	p := r.runs.plan
+	m.mu.Lock()
+	bytes := m.sizes[app]
+	m.mu.Unlock()
+	out := []ServerAppTarget{}
+	for _, x := range m.machines(ctx) {
+		t := ServerAppTarget{Here: key(x) == r.Machine, Bytes: bytes}
+		if t.ServerAppPlace, err = m.placeOf(ctx, p, x); err != nil {
+			return nil, err
+		}
+		if t.Here {
+			t.Problems = []machines.Problem{}
+		} else if free := t.Room.Disk; free > 0 && free < bytes && !slices.ContainsFunc(t.Problems, func(p machines.Problem) bool { return p.Code == machines.ProblemDisk }) {
+			t.Problems = append(t.Problems, machines.Problem{Code: machines.ProblemDisk, Hard: true, Need: bytes, Have: free})
+		}
+		if m.o.LineSpeed != nil && !t.Here {
+			if speed := m.o.LineSpeed(ctx, r.Machine, key(x)); speed > 0 && bytes > 0 {
+				t.Seconds = max(1, bytes/max(1, speed/8))
+			}
+		}
+		if bytes > 0 && !t.Here {
+			t.Pause = pauseLeast + bytes>>30
+		}
+		out = append(out, t)
+	}
+	return out, nil
 }
+
+// pauseLeast is what stopping, the last pass and the start of a small app take, in seconds.
+const pauseLeast = 15
 
 // Move takes the new placement in the transaction of the job, so that a job taken up again has the same one.
 func (m *Manager) Move(ctx context.Context, app string, in ServerAppMove, by By) (ServerJob, error) {
@@ -89,8 +127,15 @@ func (m *Manager) Move(ctx context.Context, app string, in ServerAppMove, by By)
 		if now.Machine == to {
 			return ErrState
 		}
+		if isBroken(now) {
+			return ErrCopy
+		}
+		based, err := oldSideAt(ctx, q, app, to, m.o.Now().Unix())
+		if err != nil {
+			return err
+		}
 		n, err := q.ServerAppPlacementNext(ctx, app)
-		d.Move = &moveData{From: carry.Slot{Machine: now.Machine, Placement: now.Placement}, To: carry.Slot{Machine: to, Placement: n}}
+		d.Move = &moveData{From: carry.Slot{Machine: now.Machine, Placement: now.Placement}, To: carry.Slot{Machine: to, Placement: n}, Based: based}
 		return err
 	}, Running, Starting, Failing, Stopped)
 }
@@ -101,18 +146,15 @@ func (m *Manager) target(ctx context.Context, app, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	p := r.shown()
 	for _, x := range m.machines(ctx) {
 		if x.ID != id {
 			continue
 		}
-		room := m.room(ctx, app, key(x))
-		against := machines.FitApp(x, p.Memory(), room.Memory, room.Disk)
-		far, err := m.elsewhere(ctx, m.o.Store.Q, p, key(x))
+		at, err := m.placeOf(ctx, r.shown(), x)
 		if err != nil {
 			return "", err
 		}
-		if slices.ContainsFunc(append(against, far...), func(p machines.Problem) bool { return p.Hard }) {
+		if slices.ContainsFunc(at.Problems, func(p machines.Problem) bool { return p.Hard }) {
 			return "", ErrFit
 		}
 		return key(x), nil
@@ -130,7 +172,17 @@ func (m *Manager) backOf(ctx context.Context, app string) (*ServerAppBack, error
 	if err != nil || r == nil {
 		return nil, err
 	}
-	return &ServerAppBack{Kind: r.Kind, Since: r.LeftAt, Until: r.DeleteAt, Machine: r.Machine, Loses: r.Kind == WayUpdate}, nil
+	out := &ServerAppBack{Kind: r.Kind, Since: r.LeftAt, Until: r.DeleteAt, Machine: r.Machine, Loses: r.Kind == WayUpdate}
+	if !out.Loses {
+		row, err := found(m.o.Store.Q.ServerAppGet(ctx, app))
+		if err != nil {
+			return nil, err
+		}
+		if out.Loses, err = lost(ctx, m.o.Store.Q, row.Machine); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func (m *Manager) GoBack(ctx context.Context, app string, by By) (ServerJob, error) {
@@ -162,17 +214,20 @@ func (m *Manager) moveBack(ctx context.Context, app string, r db.WaysBack, by By
 	if err != nil {
 		return ServerJob{}, err
 	}
-	kind := Move
+	kind, states := Move, []State{Running, Starting, Failing, Stopped}
 	if gone {
-		kind = Reclaim
+		kind, states = Reclaim, append(states, Removed)
 	}
 	return m.orderPart(ctx, app, kind, by, func(q *db.Queries, now db.ServerApp, d *jobData) error {
+		if !gone && isBroken(now) {
+			return ErrCopy
+		}
 		n, err := q.ServerAppPlacementNext(ctx, app)
 		d.Way = r.Job
 		d.Move = &moveData{From: carry.Slot{Machine: now.Machine, Placement: now.Placement}, To: carry.Slot{Machine: r.Machine, Placement: n}, Based: true}
+		if gone && r.Plan != "" {
+			d.Plan = r.Plan
+		}
 		return err
-	}, Running, Starting, Failing, Stopped)
+	}, states...)
 }
-
-func movePart() part    { return part{heavy: true, perform: notBuilt} }
-func reclaimPart() part { return part{perform: notBuilt} }

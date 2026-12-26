@@ -324,8 +324,25 @@ func (q *Queries) WaysBackDue(ctx context.Context, now int64) ([]WaysBack, error
 	return items, nil
 }
 
+const waysBackEnd = `-- name: WaysBackEnd :execrows
+UPDATE ways_back SET delete_at = min(delete_at, CAST(?1 AS INTEGER)) WHERE thing = ?2
+`
+
+type WaysBackEndParams struct {
+	Now   int64
+	Thing string
+}
+
+func (q *Queries) WaysBackEnd(ctx context.Context, arg WaysBackEndParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, waysBackEnd, arg.Now, arg.Thing)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const waysBackLost = `-- name: WaysBackLost :execrows
-DELETE FROM ways_back WHERE machine = ? AND kind = 'move'
+DELETE FROM ways_back WHERE machine = ?
 `
 
 func (q *Queries) WaysBackLost(ctx context.Context, machine string) (int64, error) {

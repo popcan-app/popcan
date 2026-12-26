@@ -3,6 +3,7 @@ package serverapps
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
@@ -262,9 +263,14 @@ func again(ctx context.Context, q *db.Queries, now db.ServerApp, to *machines.Ap
 			return firstOf(err, ErrFit)
 		}
 	}
-	d.Copy.Again, d.Copy.Fresh, d.Copy.At, d.Wanted = true, gone, at, true
-	// Only a new machine has nothing of the app that could be kept.
-	d.Copy.Keep = d.Copy.Keep && !gone
+	old, err := q.WaysBackOf(ctx, thingPrefix+now.ID)
+	if err != nil {
+		return err
+	}
+	// Only a new machine has nothing of the app that could be kept. One the app moved away from has its old side.
+	fresh := gone && !slices.ContainsFunc(old, func(r db.WaysBack) bool { return r.Kind == WayMove && r.Machine == at })
+	d.Copy.Again, d.Copy.Fresh, d.Copy.At, d.Wanted = true, fresh, at, true
+	d.Copy.Keep = d.Copy.Keep && !fresh
 	d.Placement, err = q.ServerAppPlacementNext(ctx, now.ID)
 	return err
 }

@@ -203,8 +203,8 @@ func (w *work) copyNow(ctx context.Context) error {
 	return w.save(ctx)
 }
 
-// trial puts a copy back beside the app, its databases into a container of their own without a network, and drops it again.
-func (w *work) trial(ctx context.Context) error {
+// tryCopy puts a copy back beside the app, its databases into a container of their own without a network, and drops it again.
+func (w *work) tryCopy(ctx context.Context) error {
 	t, ok := w.m.o.Copier.(Trier)
 	if !ok {
 		return nil
@@ -240,7 +240,7 @@ func copyPart() part {
 		perform: func(ctx context.Context, w *work) error {
 			if w.step == StepSweep {
 				if w.d.Copy.Trigger == CopyPlanned {
-					if err := w.trial(ctx); err != nil {
+					if err := w.tryCopy(ctx); err != nil {
 						return err
 					}
 				}
@@ -375,6 +375,9 @@ func (w *work) putBack(ctx context.Context) error {
 			return err
 		}
 		if w.d.Copy.Again {
+			if err := dropWaysAt(ctx, q, w.app, w.d.Machine); err != nil {
+				return err
+			}
 			if _, err := q.ServerAppMachineSet(ctx, db.ServerAppMachineSetParams{Machine: w.d.Machine, ID: w.app}); err != nil {
 				return err
 			}

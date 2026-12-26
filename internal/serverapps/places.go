@@ -67,16 +67,21 @@ func (m *Manager) places(ctx context.Context, r record, p spec.Plan) ([]ServerAp
 		return out, nil
 	}
 	for _, x := range list {
-		at := ServerAppPlace{Machine: x.ID, Name: x.Name, Main: x.Main, Room: m.room(ctx, p.App, key(x))}
-		at.Problems = machines.FitApp(x, p.Memory(), at.Room.Memory, at.Room.Disk)
-		far, err := m.elsewhere(ctx, m.o.Store.Q, p, key(x))
+		at, err := m.placeOf(ctx, p, x)
 		if err != nil {
 			return nil, err
 		}
-		at.Problems = append(at.Problems, far...)
 		out = append(out, at)
 	}
 	return out, nil
+}
+
+func (m *Manager) placeOf(ctx context.Context, p spec.Plan, x machines.AppMachine) (ServerAppPlace, error) {
+	at := ServerAppPlace{Machine: x.ID, Name: x.Name, Main: x.Main, Room: m.room(ctx, p.App, key(x))}
+	at.Problems = machines.FitApp(x, p.Memory(), at.Room.Memory, at.Room.Disk)
+	far, err := m.elsewhere(ctx, m.o.Store.Q, p, key(x))
+	at.Problems = append(at.Problems, far...)
+	return at, err
 }
 
 // free says that nothing of the app is on any machine: it never ran, or its machine is lost.

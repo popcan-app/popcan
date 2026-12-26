@@ -1,0 +1,199 @@
+package serverapps
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+// oldSide is what ways_back.copy has for a move.
+type oldSide struct {
+	// Abandoned is a new side that was given up. It was never a way back.
+	Abandoned bool `json:"abandoned,omitempty"`
+	// Drop are the shared folders that go with it.
+	Drop []string `json:"drop,omitempty"`
+}
+
+func (s oldSide) encode() string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+func sideOf(r db.WaysBack) oldSide {
+	var s oldSide
+	_ = json.Unmarshal([]byte(r.Copy), &s)
+	return s
+}
+
+// oldSideAt says that a machine still has the app as it was when it left there.
+func oldSideAt(ctx context.Context, q *db.Queries, app, machine string, now int64) (bool, error) {
+	rows, err := q.WaysBackOf(ctx, thingPrefix+app)
+	return slices.ContainsFunc(rows, func(r db.WaysBack) bool {
+		return r.Kind == WayMove && r.Machine == machine && r.DeleteAt > now && !sideOf(r).Abandoned
+	}), err
+}
+
+const (
+	cleanEvery  = 10 * time.Minute
+	cleanWithin = 30 * time.Minute
+)
+
+// leftSides is the removal of what moves left behind.
+type leftSides struct {
+	wake chan struct{}
+	// busy is held while a side is removed.
+	busy sync.Mutex
+	// round is held while the list is gone through, tried says when each was tried last.
+	round sync.Mutex
+	tried map[string]time.Time
+}
+
+func (m *Manager) clean() {
+	select {
+	case m.left.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (m *Manager) keepClean(ctx context.Context) {
+	t := time.NewTicker(lookEvery)
+	defer t.Stop()
+	for {
+		m.cleanUp(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.left.wake:
+		case <-t.C:
+		}
+	}
+}
+
+func (m *Manager) cleanUp(ctx context.Context) {
+	if ctx.Err() != nil || !m.o.On(ctx) {
+		return
+	}
+	m.left.round.Lock()
+	defer m.left.round.Unlock()
+	now := m.o.Now()
+	rows, err := m.o.Store.Q.WaysBackDue(ctx, now.Unix())
+	if err != nil {
+		m.warn(ctx, "the old sides of server apps were not read", "", err)
+		return
+	}
+	for _, r := range rows {
+		app, ours := strings.CutPrefix(r.Thing, thingPrefix)
+		if at, ok := m.left.tried[r.Job]; !ours || r.Kind != WayMove || ok && now.Sub(at) < cleanEvery {
+			continue
+		}
+		done, err := m.leave(ctx, app, r)
+		if err != nil && !isAway(err) {
+			m.warn(ctx, "an old side of a server app was not removed", app, err)
+		}
+		if done {
+			delete(m.left.tried, r.Job)
+		} else {
+			m.left.tried[r.Job] = now
+		}
+	}
+}
+
+// leave deletes an old side whose time is over. One the owner could still want waits until the app is well where it is now.
+func (m *Manager) leave(ctx context.Context, app string, r db.WaysBack) (bool, error) {
+	m.left.busy.Lock()
+	defer m.left.busy.Unlock()
+	last, err := some(m.o.Store.Q.ServerJobLast(ctx, r.Thing))
+	if err != nil || last != nil && last.Status == string(JobRunning) {
+		return false, err
+	}
+	row, err := some(m.o.Store.Q.ServerAppGet(ctx, app))
+	if err != nil {
+		return false, err
+	}
+	if row != nil && State(row.State) != Draft {
+		if row.Machine == r.Machine {
+			_, err := m.o.Store.Q.WayBackDelete(ctx, r.Job)
+			return err == nil, err
+		}
+		if !sideOf(r).Abandoned {
+			st, err := m.stateOf(ctx, row.Machine, app)
+			if err != nil || State(row.State) != Removed && (st == nil || st.Placement != row.Placement || st.State != run.Healthy) {
+				return false, err
+			}
+		}
+	}
+	return true, m.dropSide(ctx, app, r)
+}
+
+func (m *Manager) dropSide(ctx context.Context, app string, r db.WaysBack) error {
+	ctx, stop := context.WithTimeout(ctx, cleanWithin)
+	defer stop()
+	rt, err := m.o.Runtimes.Apps(ctx, r.Machine)
+	if err == nil {
+		err = m.dropAt(ctx, rt, app, r)
+	}
+	if err != nil && !errors.Is(err, ErrLost) {
+		return err
+	}
+	_, err = m.o.Store.Q.WayBackDelete(ctx, r.Job)
+	return err
+}
+
+func (m *Manager) dropAt(ctx context.Context, rt run.Runtime, app string, r db.WaysBack) error {
+	all, err := rt.State(ctx)
+	if err != nil {
+		return err
+	}
+	placement := r.Placement
+	if st := pick(all, app); st != nil {
+		if st.Before {
+			return nil
+		}
+		// A move back that was given up may have left a higher one.
+		placement = max(placement, st.Placement)
+	}
+	if err := rt.Stop(ctx, app, placement); err != nil && !errors.Is(err, run.ErrNotFound) {
+		return err
+	}
+	if err := rt.Remove(ctx, app, placement, true); err != nil && !errors.Is(err, run.ErrNotFound) {
+		return err
+	}
+	drop := sideOf(r).Drop
+	if e, ok := rt.(run.EndsCarry); ok && len(drop) > 0 {
+		return e.EndCarry(ctx, app, placement, run.Carry{Job: r.Job, Side: run.Take, Deep: []string{}, Drop: drop})
+	}
+	return nil
+}
+
+// clear makes room where the app, or an earlier one of its name, left something. It waits for a removal that began before.
+// What the owner can still go back to is not taken away: a move takes it as its base.
+func (w *work) clear(ctx context.Context) error {
+	w.m.left.busy.Lock()
+	defer w.m.left.busy.Unlock()
+	rows, err := w.m.o.Store.Q.WaysBackOf(ctx, thingPrefix+w.app)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if r.Kind != WayMove || r.Machine != w.d.Machine || w.d.Move != nil && w.d.Move.Based {
+			continue
+		}
+		if !sideOf(r).Abandoned && r.DeleteAt > w.m.o.Now().Unix() {
+			return run.ErrBefore
+		}
+		if err := w.call(ctx, func(rt run.Runtime) error { return w.m.dropAt(ctx, rt, w.app, r) }); err != nil {
+			return err
+		}
+		if _, err := w.m.o.Store.Q.WayBackDelete(ctx, r.Job); err != nil {
+			return err
+		}
+	}
+	return nil
+}

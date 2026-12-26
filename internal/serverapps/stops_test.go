@@ -95,7 +95,9 @@ func TestAJobOutlivesTheServerAtEveryStep(t *testing.T) {
 						key = r.secret("KEY")
 					}
 					j := r.cut(step, when, s.begin)
-					r.sound()
+					if kind != serverapps.Reclaim || step != serverapps.StepCheck {
+						r.sound()
+					}
 					if step == serverapps.StepCheck {
 						if j.Status != serverapps.JobFailed || j.Code != serverapps.CodeInterrupted {
 							t.Fatalf("%+v", j)

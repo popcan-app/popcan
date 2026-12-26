@@ -254,7 +254,7 @@ func updatePart() part {
 				}
 			}
 			o, err := w.oldAgain(ctx)
-			w.clear(ctx)
+			w.dropCopy(ctx)
 			return o, err
 		},
 	}
@@ -289,14 +289,14 @@ func downgradePart() part {
 					return err
 				})
 			case StepSweep:
-				w.clear(ctx)
+				w.dropCopy(ctx)
 			}
 			return w.usual(ctx)
 		},
 		undo: func(ctx context.Context, w *work) (*outcome, error) {
 			if slices.Index(Steps[Downgrade], w.step) < slices.Index(Steps[Downgrade], StepStop) {
 				err := w.old(ctx)
-				w.clear(ctx)
+				w.dropCopy(ctx)
 				return nil, firstOf(err, w.m.at(ctx, "back", "during"))
 			}
 			if !w.d.Update.Swapped {
@@ -315,7 +315,7 @@ func downgradePart() part {
 				}
 			}
 			o, err := w.oldAgain(ctx)
-			w.clear(ctx)
+			w.dropCopy(ctx)
 			return o, err
 		},
 	}
@@ -447,7 +447,7 @@ func (w *work) oldAgain(ctx context.Context) (*outcome, error) {
 	return &outcome{state: Running, wanted: true}, nil
 }
 
-func (w *work) clear(ctx context.Context) {
+func (w *work) dropCopy(ctx context.Context) {
 	err := w.call(ctx, func(rt run.Runtime) error {
 		f, err := run.CopiesOf(rt)
 		if err != nil {

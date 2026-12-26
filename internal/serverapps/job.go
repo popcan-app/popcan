@@ -133,6 +133,7 @@ func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
 			delete(m.fetched, w.id)
 			m.mu.Unlock()
 			m.ring()
+			m.clean()
 		})
 	}
 }
@@ -498,6 +499,11 @@ func (w *work) prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if w.kind == Install && (w.d.Was == Draft || w.d.Was == Removed) {
+		if err := w.clear(ctx); err != nil {
+			return err
+		}
+	}
 	if err := w.ready(ctx, p); err != nil {
 		return err
 	}
@@ -710,6 +716,9 @@ func (w *work) remove(ctx context.Context) error {
 		return err
 	}
 	if w.d.Data {
+		if _, err := w.m.o.Store.Q.WaysBackEnd(ctx, db.WaysBackEndParams{Now: w.m.o.Now().Unix(), Thing: thingPrefix + w.app}); err != nil {
+			return err
+		}
 		if err := w.m.forget(ctx, w.app); err != nil {
 			return err
 		}

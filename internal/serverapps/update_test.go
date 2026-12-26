@@ -15,7 +15,6 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
-	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 const notesSource = "example.org/notes"
@@ -70,11 +69,6 @@ func (r *rig) versions() serverapps.ServerAppVersions {
 func (r *rig) update() serverapps.ServerJob {
 	r.t.Helper()
 	return did[serverapps.ServerJob](r.t)(r.m.Update(r.t.Context(), app, serverapps.ServerAppUpdate{Plan: r.versions().Plan.Hash}, owner))
-}
-
-func (r *rig) ways() []db.WaysBack {
-	r.t.Helper()
-	return did[[]db.WaysBack](r.t)(r.st.Q.WaysBackOf(r.t.Context(), "app:"+app))
 }
 
 func TestAnUpdateAndItsWayBack(t *testing.T) {

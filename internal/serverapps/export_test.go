@@ -15,3 +15,5 @@ func (m *Manager) Look(ctx context.Context) bool { return m.look(ctx) }
 func (m *Manager) Browse(ctx context.Context) { m.browse(ctx) }
 
 func NextTag(tags []string, now string, big bool) string { return nextTag(tags, now, big) }
+
+func (m *Manager) CleanUp(ctx context.Context) { m.cleanUp(ctx) }

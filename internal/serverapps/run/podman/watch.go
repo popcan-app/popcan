@@ -207,7 +207,12 @@ func (r *Runtime) fit(there map[string]found) error {
 			sum += takes
 			continue
 		}
-		if err := r.put(name, func(x *record) { x.Wanted, x.Until, x.GaveUp = false, time.Time{}, NoRoom }); err != nil {
+		if err := r.put(name, func(x *record) {
+			// A trial nobody confirmed does not come back by itself: the app may run on its other machine by then.
+			if x.Wanted, x.GaveUp = false, NoRoom; !x.Until.IsZero() {
+				x.Until, x.GaveUp = time.Time{}, ""
+			}
+		}); err != nil {
 			return err
 		}
 	}
@@ -221,7 +226,7 @@ func (r *Runtime) back() error {
 	most, ok := r.memory()
 	records, waits := r.records(), []string{}
 	for name, x := range records {
-		if x.GaveUp == NoRoom && x.Runs != "" && x.RunsMark == x.NextMark {
+		if x.GaveUp == NoRoom && !x.Before && x.Runs != "" && x.RunsMark == x.NextMark {
 			waits = append(waits, name)
 		}
 	}

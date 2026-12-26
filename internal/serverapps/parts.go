@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -15,6 +16,10 @@ const (
 	CodeDiffers = "differs"
 	// CodeCopy is a copy that could not be made, read or put back.
 	CodeCopy = "copy"
+	// CodeBefore is an app of the same name with data that is on the machine already.
+	CodeBefore = "before"
+	// CodeTaken is a shared folder that has something in it on the other machine.
+	CodeTaken = "shared-taken"
 )
 
 // ErrNotBuilt: this version of Popcan cannot do it yet. Nothing was changed.
@@ -85,4 +90,6 @@ var partCodes = []struct {
 	{ErrCopy, CodeCopy},
 	{carry.ErrRoom, CodeDisk},
 	{carry.ErrDiffers, CodeDiffers},
+	{run.ErrBefore, CodeBefore},
+	{errTaken, CodeTaken},
 }

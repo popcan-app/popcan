@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/carry"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
 	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
@@ -183,6 +184,8 @@ type rig struct {
 	// far are other machines by their id, with an engine each.
 	far  serverappstest.Runtimes
 	list []machines.AppMachine
+	// line copies between them.
+	line carry.Opener
 
 	mu   sync.Mutex
 	now  time.Time
@@ -244,7 +247,7 @@ func (r *rig) server() {
 	maps.Copy(boxes, r.far)
 	r.m = serverapps.New(serverapps.Options{
 		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil },
-		Store:    r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(),
+		Store:    r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(), Carry: r.line,
 		On: func(context.Context) bool {
 			r.mu.Lock()
 			defer r.mu.Unlock()
@@ -371,7 +374,11 @@ func (r *rig) row() db.ServerApp {
 
 func (r *rig) onMachine() *run.AppState {
 	r.t.Helper()
-	all := did[[]run.AppState](r.t)(r.box.State(r.t.Context()))
+	var box run.Runtime = r.box
+	if row, err := r.st.Q.ServerAppGet(r.t.Context(), app); err == nil && row.Machine != "" && r.far[row.Machine] != nil {
+		box = r.far[row.Machine]
+	}
+	all := did[[]run.AppState](r.t)(box.State(r.t.Context()))
 	if len(all) > 1 {
 		r.t.Fatalf("more than one app: %+v", all)
 	}

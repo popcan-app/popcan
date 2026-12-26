@@ -691,7 +691,7 @@ func (r *Runtime) Belong(machine string) error {
 		if x.Removed && x.Empty {
 			continue
 		}
-		x.Before, x.Wanted, x.Until = true, false, time.Time{}
+		x.Before, x.Wanted, x.Until, x.GaveUp = true, false, time.Time{}, ""
 		next.Apps[name] = x
 	}
 	if err := r.f.save(next); err != nil {

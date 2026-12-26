@@ -127,6 +127,8 @@ type Manager struct {
 	looked bool
 	began  time.Time
 	swept  map[string]time.Time
+
+	left leftSides
 }
 
 type absence struct {
@@ -165,6 +167,7 @@ func New(o Options) *Manager {
 		o: o, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{},
 		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]int64{}, swept: map[string]time.Time{},
+		left: leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},
 	}
 }
 
@@ -200,6 +203,7 @@ func (m *Manager) Run(ctx context.Context) {
 			}
 		}
 	})
+	wg.Go(func() { m.keepClean(ctx) })
 	wg.Go(func() {
 		for !m.settle(ctx) {
 			if err := pause(ctx, settleEvery); err != nil {
