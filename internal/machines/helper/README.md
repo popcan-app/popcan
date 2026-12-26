@@ -44,7 +44,9 @@ A machine that works for the main machine of a Popcan elsewhere: `popcan helper`
 
 After 30 days without a word from the main machine the phone stops, and its data stays. The machine goes on listening, and the main one starts the phone again when it is back. The time of the last word is written down once an hour, so a restart does not begin the 30 days anew. A machine whose main one lost its key therefore ends by itself; a new code typed on it takes it over sooner.
 
-A machine that hears nothing for a minute, or just began, asks at the panel's address, and at the last one that worked, whether it was removed (`wire.RemovedPath`). A yes counts only with a proof by the main key for this very question and with a term that is not older than the known one; every other answer means nothing. Then its apps and its phone are turned off, again after a restart too (`removed.json`, which names the bond it is about and goes as soon as the main machine calls again), and their data stays until the owner deletes it there or joins the machine again.
+A machine that hears nothing for a minute, or just began, asks at the panel's address, and at the last one that worked, whether it was removed (`wire.RemovedPath`). A yes counts only with a proof by the main key for this very question and with a term that is not older than the known one; every other answer means nothing. Then its apps and its phone are turned off, again after a restart too (`removed.json`, which names the bond it is about and goes as soon as the main machine calls again), and their data stays until the owner deletes it there or joins the machine again. What did not turn off, for example because the engine of the apps is not up yet, is tried again every 2 seconds.
+
+After a start no app is started before this machine knows whether it was removed: the main machine called, the panel's address answered anything, or nobody answered for a minute. While nobody answers it asks every 2 seconds. A removed machine starts none until the main machine calls it again.
 
 ## Connections
 

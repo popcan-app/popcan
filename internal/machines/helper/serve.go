@@ -99,7 +99,13 @@ func (h *Helper) serve(ctx context.Context) error {
 		}); ok {
 			a.Through(h.dial)
 		}
-		wg.Go(func() { h.o.Apps.Run(ctx) })
+		wg.Go(func() {
+			select {
+			case <-ctx.Done():
+			case <-h.runs:
+				h.o.Apps.Run(ctx)
+			}
+		})
 	}
 	h.o.Log.Info("listening", "machine", machine)
 

@@ -30,6 +30,8 @@ const (
 	quietAsk = time.Hour
 	// askGone is how often a machine that hears nothing asks whether it was removed.
 	askGone = time.Minute
+	// againGone is how soon it tries again while nobody answers after a start, or while something still runs after a removal.
+	againGone = 2 * time.Second
 )
 
 var (
@@ -103,6 +105,10 @@ type Helper struct {
 	goesOn   time.Duration
 	quietAsk time.Duration
 	askGone  time.Duration
+	// runs closes once the apps may start.
+	againGone time.Duration
+	runs      chan struct{}
+	runOnce   sync.Once
 	// heard is when the main machine called last, in nanoseconds.
 	heard atomic.Int64
 	// off says that everything was turned off after a removal.
@@ -131,7 +137,7 @@ func Load(o Options) (*Helper, error) {
 	if o.Public == nil {
 		o.Public = public.New(public.Options{})
 	}
-	h := &Helper{o: o, files: files(o.Dir), left: make(chan struct{}), moved: make(chan struct{}, 1), linger: lingers, told: make(chan struct{}), goesOn: goesOn, quietAsk: quietAsk, askGone: askGone, at: func(string) {}}
+	h := &Helper{o: o, files: files(o.Dir), left: make(chan struct{}), moved: make(chan struct{}, 1), linger: lingers, told: make(chan struct{}), goesOn: goesOn, quietAsk: quietAsk, askGone: askGone, againGone: againGone, runs: make(chan struct{}), at: func(string) {}}
 	h.listen = func(ctx context.Context, at netip.AddrPort) (net.Listener, error) {
 		return (&net.ListenConfig{}).Listen(ctx, "tcp", at.String())
 	}

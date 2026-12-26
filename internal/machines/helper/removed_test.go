@@ -1,15 +1,19 @@
 package helper
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	apprun "github.com/popcan-app/popcan/internal/serverapps/run"
 )
 
 func TestNoAnswerButThatOfTheMainMachineTurnsAnythingOff(t *testing.T) {
@@ -47,7 +51,7 @@ func TestNoAnswerButThatOfTheMainMachineTurnsAnythingOff(t *testing.T) {
 		return http.StatusOK, r
 	}
 	answer = yes
-	if !h.wasRemoved(t.Context()) {
+	if yes, _ := h.wasRemoved(t.Context()); !yes {
 		t.Fatal("the main machine is not believed")
 	}
 	for what, say := range map[string]func(wire.AskRemoved) (int, any){
@@ -61,7 +65,7 @@ func TestNoAnswerButThatOfTheMainMachineTurnsAnythingOff(t *testing.T) {
 		"right, but as a fault": func(a wire.AskRemoved) (int, any) { return http.StatusBadGateway, main.SayRemoved(a, 10) },
 	} {
 		answer = say
-		if h.wasRemoved(t.Context()) {
+		if yes, _ := h.wasRemoved(t.Context()); yes {
 			t.Errorf("believed: %s", what)
 		}
 	}
@@ -128,5 +132,124 @@ func TestAMachineItsPopcanHasAgainStaysOn(t *testing.T) {
 	h.endRemoved(t.Context())
 	if state(p) != devices.Running {
 		t.Fatalf("the phone is %s", state(p))
+	}
+}
+
+// lateEngine is the engine of the apps after a restart of the machine: it comes later than this program.
+type lateEngine struct {
+	Apps
+	here    atomic.Bool
+	stopped atomic.Bool
+	ran     chan struct{}
+}
+
+func (a *lateEngine) Known() bool         { return true }
+func (a *lateEngine) Here() bool          { return a.here.Load() }
+func (a *lateEngine) Belong(string) error { return nil }
+func (a *lateEngine) Run(ctx context.Context) {
+	close(a.ran)
+	<-ctx.Done()
+}
+
+func (a *lateEngine) State(context.Context) ([]apprun.AppState, error) {
+	return []apprun.AppState{{App: "notes", Placement: 1}}, nil
+}
+
+func (a *lateEngine) Stop(context.Context, string, int64) error {
+	a.stopped.Store(true)
+	return nil
+}
+
+func TestTheAppsOfARemovedMachineDoNotStartAgain(t *testing.T) {
+	t.Parallel()
+	main := machinetest.NewKey(t)
+	for what, c := range map[string]struct {
+		say           func(wire.AskRemoved) (int, any)
+		known, starts bool
+	}{
+		"removed":                         {say: func(a wire.AskRemoved) (int, any) { return http.StatusOK, main.SayRemoved(a, 10) }},
+		"the panel cannot be reached yet": {say: func(a wire.AskRemoved) (int, any) { return http.StatusOK, main.SayRemoved(a, 10) }, known: true},
+		"not removed":                     {say: func(wire.AskRemoved) (int, any) { return http.StatusNotFound, "404" }, starts: true},
+	} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			p := bonded(t)
+			var asked atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				n := asked.Add(1)
+				var a wire.AskRemoved
+				if c.known && n < 3 {
+					conn, _, err := http.NewResponseController(w).Hijack()
+					if err == nil {
+						_ = conn.Close()
+					}
+					return
+				}
+				if err := wire.Decode(r.Body, wire.MaxMessage, &a); err != nil {
+					t.Error(err)
+				}
+				code, say := c.say(a)
+				w.WriteHeader(code)
+				_ = json.NewEncoder(w).Encode(say)
+			}))
+			t.Cleanup(srv.Close)
+			var b bond
+			if err := files(p.o.Dir).read(bondFile, &b); err != nil {
+				t.Fatal(err)
+			}
+			b.Joined.Main, b.Joined.Panel = main.Public(), srv.URL
+			if err := files(p.o.Dir).write(bondFile, b); err != nil {
+				t.Fatal(err)
+			}
+			apps := &lateEngine{ran: make(chan struct{})}
+			n, key := machinetest.NewNet(1), machinetest.NewKey(t)
+			p.o.HTTP, p.o.Apps = srv.Client(), apps
+			p.o.Open = func(_ context.Context, l Line) (Tunnel, error) {
+				return side{n.Up(t, key, l.Address, netip.MustParseAddrPort("192.0.2.9:20001")), make(chan wire.Addresses, 1)}, nil
+			}
+			h := p.start(t)
+			h.againGone = 5 * time.Millisecond
+			ctx, stop := context.WithCancel(t.Context())
+			ended := make(chan error, 1)
+			go func() { ended <- h.serve(ctx) }()
+			defer func() {
+				stop()
+				<-ended
+			}()
+			if c.starts {
+				select {
+				case <-apps.ran:
+				case <-time.After(10 * time.Second):
+					t.Fatal("the apps do not start")
+				}
+				return
+			}
+			tick := time.NewTicker(5 * time.Millisecond)
+			defer tick.Stop()
+			for end := time.After(10 * time.Second); !h.off.Load(); {
+				select {
+				case <-tick.C:
+					if h.wasTold() {
+						apps.here.Store(true)
+					}
+				case <-end:
+					t.Fatal("the apps were not turned off")
+				}
+			}
+			select {
+			case <-apps.ran:
+				t.Error("the apps were started")
+			default:
+			}
+			if !apps.stopped.Load() {
+				t.Error("the app is still to run")
+			}
+			h.back()
+			select {
+			case <-apps.ran:
+			case <-time.After(10 * time.Second):
+				t.Error("a machine that is asked for again runs no apps")
+			}
+		})
 	}
 }
