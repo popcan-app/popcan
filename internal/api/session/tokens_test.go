@@ -12,7 +12,7 @@ import (
 
 func TestATokenLastsAsLongAsItIsUsed(t *testing.T) {
 	e := apitest.New(t)
-	session.Register(e.API, e.Auth, nil, nil)
+	session.Register(e.API, e.Auth, nil, nil, nil)
 	e.Start()
 	e.Owner()
 	make := func(body string) (int, session.CreatedTokenOut) {
@@ -66,7 +66,7 @@ func TestATokenLastsAsLongAsItIsUsed(t *testing.T) {
 
 func TestATokenGetsOnlyRightsThatExist(t *testing.T) {
 	e := apitest.New(t)
-	session.Register(e.API, e.Auth, nil, nil)
+	session.Register(e.API, e.Auth, nil, nil, nil)
 	e.Start()
 	e.Owner()
 	for scope, want := range map[string]int{

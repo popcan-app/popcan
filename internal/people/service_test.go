@@ -59,7 +59,7 @@ func newHouse(t *testing.T) *house {
 func (h *house) with(s secrets.Store) *people.People {
 	return people.New(people.Deps{
 		Q: h.st.Q, Store: h.st, Secrets: s, Apps: peopletest.Apps{{ID: "films", Title: "Films", Works: true}, {ID: "notes", Title: "Notes"}, {ID: "photos", Title: "Photos"}},
-		TTL: h.ttl, Ended: func(context.Context) { h.ended++ }, Now: func() time.Time { return h.at },
+		TTL: h.ttl, Recent: func(context.Context) time.Duration { return 10 * time.Minute }, Ended: func(context.Context) { h.ended++ }, Now: func() time.Time { return h.at },
 	})
 }
 
@@ -517,3 +517,17 @@ func TestLimitsAndNames(t *testing.T) {
 }
 
 func null(s string) sql.NullString { return sql.NullString{String: s, Valid: true} }
+
+func TestAPasskeyIsAddedSoonAfterASignIn(t *testing.T) {
+	t.Parallel()
+	h, ctx := newHouse(t), t.Context()
+	mara, theo := h.invite("Mara"), h.invite("Theo")
+	_, hers := h.accept(mara.Token)
+	h.at = h.at.Add(10 * time.Minute)
+	if err := h.Recent(ctx, mara.Person.ID, hers.Token); err != nil {
+		t.Error(err)
+	}
+	h.fails(h.Recent(ctx, theo.Person.ID, hers.Token), auth.ErrUnauthorized)
+	h.at = h.at.Add(time.Second)
+	h.fails(h.Recent(ctx, mara.Person.ID, hers.Token), people.ErrOld)
+}

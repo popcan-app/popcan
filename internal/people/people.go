@@ -16,6 +16,8 @@ var (
 	ErrNotFound = errors.New("people: no such person, app, passkey or sign-in")
 	ErrInvalid  = errors.New("people: this cannot be used")
 	ErrLimit    = errors.New("people: too many people or passkeys")
+	// ErrOld is a sign-in too long ago for a new passkey.
+	ErrOld = errors.New("people: this sign-in is too old")
 	// ErrLast: a member without a passkey could not come back.
 	ErrLast = errors.New("people: this is the only passkey")
 )
@@ -137,6 +139,8 @@ type Service interface {
 	Apps(ctx context.Context, person string) ([]MyApp, error)
 	Login(ctx context.Context, person, app string) (PersonLogin, error)
 	Passkeys(ctx context.Context, person string) ([]MyPasskey, error)
+	// Recent refuses with ErrOld when the person signed in here too long ago to add a passkey.
+	Recent(ctx context.Context, person, token string) error
 	BeginPasskey(ctx context.Context, person string, v Visitor, name string) (PersonCeremony, error)
 	FinishPasskey(ctx context.Context, person, token string, v Visitor, ceremony string, response json.RawMessage) error
 	RenamePasskey(ctx context.Context, person, id, name string) error

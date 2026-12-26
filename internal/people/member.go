@@ -368,6 +368,17 @@ func (p *People) Passkeys(ctx context.Context, person string) ([]MyPasskey, erro
 	return out, err
 }
 
+func (p *People) Recent(ctx context.Context, person, token string) error {
+	ss, err := p.d.Q.PersonSessionGet(ctx, db.PersonSessionGetParams{TokenHash: auth.HashToken(token), Now: p.now()})
+	if err != nil || ss.Person != person {
+		return auth.ErrUnauthorized
+	}
+	if p.now()-ss.CreatedAt > int64(p.d.Recent(ctx)/time.Second) {
+		return ErrOld
+	}
+	return nil
+}
+
 func (p *People) BeginPasskey(ctx context.Context, person string, v Visitor, name string) (PersonCeremony, error) {
 	if name = textcap.Line(name, maxName); name == "" {
 		name = firstPasskey

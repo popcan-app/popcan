@@ -12,7 +12,7 @@ import (
 
 func TestTheOwnerNamesAPasskey(t *testing.T) {
 	e := apitest.New(t)
-	session.Register(e.API, e.Auth, nil, nil)
+	session.Register(e.API, e.Auth, nil, nil, nil)
 	e.Start()
 	e.Owner()
 	const at = "/api/v1/session/passkeys/key-1"
@@ -39,7 +39,7 @@ func TestTheOwnerNamesAPasskey(t *testing.T) {
 
 func TestTheStateSaysSinceWhenThePasswordIs(t *testing.T) {
 	e := apitest.New(t)
-	session.Register(e.API, e.Auth, nil, nil)
+	session.Register(e.API, e.Auth, nil, nil, nil)
 	e.Start()
 	e.Owner()
 	if _, b := e.Do(http.MethodGet, "/api/v1/session", ""); !strings.Contains(b, `"passwordAt":`) {

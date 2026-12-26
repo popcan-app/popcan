@@ -176,3 +176,33 @@ func TestTheSwitchClosesAMemberToo(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestTheSignInPageKnowsOfMembers(t *testing.T) {
+	t.Parallel()
+	h := newHousehold(t)
+	members := func() bool {
+		var state struct {
+			Members bool `json:"members"`
+		}
+		h.want(h.ask(http.MethodGet, "/session", ""), http.StatusOK, &state)
+		return state.Members
+	}
+	if members() {
+		t.Error("nobody came yet")
+	}
+	_, hers, _ := h.join("Mara", `["films"]`)
+	if !members() {
+		t.Error("Mara needs a way in")
+	}
+	h.want(h.ask(http.MethodPost, "/me/passkeys/begin", `{"name":""}`, api.MemberCookie, hers), http.StatusOK, nil)
+	if _, err := h.a.Store.DB.ExecContext(t.Context(), "UPDATE people_sessions SET created_at = created_at - 3600"); err != nil {
+		t.Fatal(err)
+	}
+	h.want(h.ask(http.MethodPost, "/me/passkeys/begin", `{"name":""}`, api.MemberCookie, hers), http.StatusPreconditionRequired, nil)
+	if err := h.a.Settings.Set(context.Background(), serverapps.Setting, "false"); err != nil {
+		t.Fatal(err)
+	}
+	if members() {
+		t.Error("the part is off")
+	}
+}

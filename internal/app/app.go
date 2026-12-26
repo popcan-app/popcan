@@ -200,7 +200,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		a.endAsks(context.WithoutCancel(ctx))
 	})
 	a.background(ctx, func(ctx context.Context) { a.API.Watch(ctx, sessionLook) })
-	session.Register(a.API, a.Auth, a.setUpAt, a.serverFit)
+	session.Register(a.API, a.Auth, a.setUpAt, a.serverFit, a.membersComeIn)
 	settingsapi.Register(a.API, a.Settings, a.recentOwner)
 	a.wireEarlier(ctx)
 	a.wireReach()

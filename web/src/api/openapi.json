@@ -25688,6 +25688,9 @@
           "hasPassword": {
             "type": "boolean"
           },
+          "members": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -47988,7 +47991,7 @@
             "member": []
           }
         ],
-        "summary": "Start adding a passkey (members only)",
+        "summary": "Start adding a passkey (members only, recent sign-in)",
         "tags": [
           "People"
         ]

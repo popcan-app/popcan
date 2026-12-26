@@ -7007,6 +7007,7 @@ export type StateOutBody = {
   expires?: number
   hasOwner: boolean
   hasPassword: boolean
+  members?: boolean
   name?: string
   passkeys: number
   passwordAt?: number
@@ -9849,7 +9850,7 @@ export function meLoginShow(params: { app: string }, options?: RequestOptions): 
   return request<PersonLogin>("POST", `/api/v1/me/apps/${encodeURIComponent(String(params.app))}/login`, undefined, undefined, options)
 }
 
-/** Start adding a passkey (members only) */
+/** Start adding a passkey (members only, recent sign-in) */
 export function mePasskeysBegin(body: MePasskeysBeginRequest, options?: RequestOptions): Promise<PersonCeremony> {
   return request<PersonCeremony>("POST", `/api/v1/me/passkeys/begin`, undefined, body, options)
 }

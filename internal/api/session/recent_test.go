@@ -21,7 +21,7 @@ func ageSessions(t *testing.T, st *store.Store) {
 func TestNewWaysInNeedARecentSignIn(t *testing.T) {
 	t.Parallel()
 	e := apitest.New(t)
-	session.Register(e.API, e.Auth, nil, nil)
+	session.Register(e.API, e.Auth, nil, nil, nil)
 	e.Start()
 	e.Owner()
 	asks := map[string]string{
@@ -47,7 +47,7 @@ func TestNewWaysInNeedARecentSignIn(t *testing.T) {
 func TestAPasswordChangeEndsTheOtherSessions(t *testing.T) {
 	t.Parallel()
 	e := apitest.New(t)
-	session.Register(e.API, e.Auth, nil, nil)
+	session.Register(e.API, e.Auth, nil, nil, nil)
 	e.Start()
 	own := e.Owner()
 	other, err := e.Auth.Login(t.Context(), "visitor", apitest.Password, "")

@@ -39,6 +39,8 @@ type Deps struct {
 	Apps    Apps
 	// TTL is how long a sign-in lasts.
 	TTL func(ctx context.Context) time.Duration
+	// Recent is how long after a sign-in a passkey can be added.
+	Recent func(ctx context.Context) time.Duration
 	// Ended is told after a sign-in or a right was taken away, so that what is still open can end.
 	Ended func(ctx context.Context)
 	Now   func() time.Time

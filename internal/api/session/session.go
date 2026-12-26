@@ -25,6 +25,8 @@ type StateOut struct {
 		Passkeys    int    `json:"passkeys"`
 		SignedIn    bool   `json:"signedIn"`
 		Name        string `json:"name,omitempty"`
+		// Members says that people the owner invited sign in here too.
+		Members bool `json:"members,omitempty"`
 		// PasswordAt is when the password was last set, in Unix seconds, for the owner alone; absent when that is not known.
 		PasswordAt int64 `json:"passwordAt,omitempty"`
 		// Expires is when the panel's own sign-in ends, in Unix seconds; CanExtend says another hour can be had now.
@@ -89,8 +91,8 @@ type checkedOut struct {
 	}
 }
 
-// Register takes fit to say what the server has for a phone; nil leaves that out.
-func Register(s *api.Server, a *auth.Service, at api.SetUpAt, fit func(context.Context) doctor.Fit) {
+// Register takes fit to say what the server has for a phone; nil leaves that out. members says whether people the owner invited sign in here.
+func Register(s *api.Server, a *auth.Service, at api.SetUpAt, fit func(context.Context) doctor.Fit, members func(context.Context) bool) {
 	api.Register(s, api.Public(huma.Operation{OperationID: "session-state", Method: http.MethodGet, Path: "/api/v1/session", Summary: "Sign-in state", Tags: []string{tag}}),
 		func(ctx context.Context, _ *struct{}) (*StateOut, error) {
 			st, err := a.State(ctx)
@@ -99,6 +101,7 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt, fit func(context.C
 			}
 			o := &StateOut{}
 			o.Body.HasOwner, o.Body.HasPassword, o.Body.Passkeys = st.HasOwner, st.HasPassword, st.Passkeys
+			o.Body.Members = members != nil && members(ctx)
 			if _, ok := api.PrincipalFrom(ctx); ok {
 				o.Body.SignedIn = true
 				o.Body.Name = st.Name

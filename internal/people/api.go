@@ -26,6 +26,8 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "limit", "there are too many")
 	case errors.Is(err, ErrLast):
 		return api.Coded(http.StatusConflict, "last", "this is the only passkey; without it there is no way back in")
+	case errors.Is(err, ErrOld):
+		return huma.NewError(http.StatusPreconditionRequired, "sign in again to continue")
 	}
 	if errors.Is(err, secrets.ErrUnavailable) {
 		return huma.Error503ServiceUnavailable("Stash does not answer")
@@ -251,16 +253,19 @@ func members(s *api.Server, svc Service, op maker) {
 			}
 			return answer(svc.Passkeys(ctx, who))
 		})
-	api.Register(s, mine("me-passkeys-begin", http.MethodPost, "/passkeys/begin", "Start adding a passkey (members only)"),
+	api.Register(s, mine("me-passkeys-begin", http.MethodPost, "/passkeys/begin", "Start adding a passkey (members only, recent sign-in)"),
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Name string `json:"name" maxLength:"80"`
 			}
 		},
 		) (*body[PersonCeremony], error) {
-			who, _, err := memberOf(ctx)
+			who, token, err := memberOf(ctx)
 			if err != nil {
 				return nil, err
+			}
+			if err := svc.Recent(ctx, who, token); err != nil {
+				return nil, errHTTP(err)
 			}
 			return answer(svc.BeginPasskey(ctx, who, visitorOf(ctx), in.Body.Name))
 		})
