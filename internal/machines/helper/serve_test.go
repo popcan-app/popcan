@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/wgnet"
 )
 
 // side is a machinetest.Side as a Tunnel.
@@ -93,6 +94,11 @@ func TestTheMainMachineWorksThroughTheTunnel(t *testing.T) {
 
 	req, _ := http.NewRequestWithContext(short(t), http.MethodGet, "http://machine"+wire.EventsPath, nil)
 	events, err := c.Do(req)
+	// The helper may not listen yet.
+	for req.Context().Err() == nil && errors.Is(err, wgnet.ErrRefused) {
+		time.Sleep(5 * time.Millisecond)
+		events, err = c.Do(req)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
