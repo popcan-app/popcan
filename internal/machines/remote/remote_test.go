@@ -441,3 +441,11 @@ func TestTheDataOfAPhoneElsewhereIsFittedThere(t *testing.T) {
 		t.Fatal("a report nobody makes was taken")
 	}
 }
+
+func TestTheSpeedIsThatOfAsManyConnectionsAsACopyHas(t *testing.T) {
+	t.Parallel()
+	_, p := newHelper(t)
+	if n, err := p.Speed(t.Context()); err != nil || n <= 0 {
+		t.Fatal(n, err)
+	}
+}

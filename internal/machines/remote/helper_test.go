@@ -10,11 +10,13 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/machines/link"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
@@ -43,6 +45,9 @@ type helper struct {
 	raw    func(path string) string
 	term   int64
 	place  int64
+	// speed is how many ask for the speed at the moment, together when all are there.
+	speed    atomic.Int64
+	together chan struct{}
 }
 
 var address = wire.Main.Next()
@@ -94,7 +99,7 @@ func (l *loop) Listen(at netip.AddrPort) (net.Listener, error) {
 
 func helperOn(t *testing.T, w *machinetest.World, main, side wire.Net) (*helper, *Provider) {
 	t.Helper()
-	h := &helper{t: t, w: w, net: side, fake: fake.New(nil), orders: map[string]chan wire.Report{}, term: 1, place: 1}
+	h := &helper{t: t, w: w, net: side, fake: fake.New(nil), orders: map[string]chan wire.Report{}, term: 1, place: 1, together: make(chan struct{})}
 	h.phone = devices.Fill(h.fake)
 	t.Cleanup(func() { _ = h.fake.Close() })
 	h.serve()
@@ -115,6 +120,16 @@ func (h *helper) serve() {
 	mux.HandleFunc("GET "+wire.EventsPath, h.events)
 	mux.HandleFunc("GET "+wire.FactsPath, func(w http.ResponseWriter, _ *http.Request) {
 		say(w, http.StatusOK, wire.Facts{Protocol: wire.Protocol, Version: "1", Arch: "arm64", Disk: 100, DiskFree: 40})
+	})
+	mux.HandleFunc("GET "+wire.SpeedPath, func(w http.ResponseWriter, r *http.Request) {
+		if h.speed.Add(1) == link.CopyStreams {
+			close(h.together)
+		}
+		select {
+		case <-h.together:
+			_, _ = w.Write(make([]byte, 1<<20))
+		case <-r.Context().Done():
+		}
 	})
 	outer := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()

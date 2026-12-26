@@ -5,8 +5,11 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/machines/link"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
@@ -44,7 +47,7 @@ func (p *Provider) Leave(ctx context.Context) error {
 	return err
 }
 
-// Speed is what one connection from the machine carries, in bits a second.
+// Speed is what the machine sends, in bits a second, over as many connections as a copy uses.
 func (p *Provider) Speed(ctx context.Context) (int64, error) {
 	if p.quiet() {
 		return 0, wire.ErrAway
@@ -52,25 +55,51 @@ func (p *Provider) Speed(ctx context.Context) (int64, error) {
 	began := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, speedWait)
 	defer cancel()
-	res, err := p.request(ctx, http.MethodGet, wire.SpeedPath, nil)
-	if err != nil {
+	answers, errs := make([]*http.Response, link.CopyStreams), make([]error, link.CopyStreams)
+	var wg sync.WaitGroup
+	for i := range answers {
+		wg.Go(func() { answers[i], errs[i] = p.request(ctx, http.MethodGet, wire.SpeedPath, nil) })
+	}
+	wg.Wait()
+	defer func() {
+		for _, res := range answers {
+			if res != nil {
+				_ = res.Body.Close()
+			}
+		}
+	}()
+	if errors.Join(errs...) != nil {
 		p.unheard(began)
 		return 0, wire.ErrAway
 	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode != http.StatusOK {
-		return 0, wire.ErrProtocol
-	}
-	first, n, b := time.Now(), int64(0), make([]byte, 64<<10)
-	for time.Since(first) < speedLasts {
-		k, err := res.Body.Read(b)
-		n += int64(k)
-		if err != nil {
-			if !errors.Is(err, io.EOF) {
-				return 0, wire.ErrAway
-			}
-			break
+	for _, res := range answers {
+		if res.StatusCode != http.StatusOK {
+			return 0, wire.ErrProtocol
 		}
 	}
-	return int64(float64(n*8) / max(time.Since(first).Seconds(), 0.001)), nil
+	first, n := time.Now(), atomic.Int64{}
+	counts, stop := context.WithTimeout(ctx, speedLasts)
+	defer stop()
+	for i, res := range answers {
+		wg.Go(func() {
+			b := make([]byte, 64<<10)
+			for counts.Err() == nil {
+				k, err := res.Body.Read(b)
+				n.Add(int64(k))
+				if err != nil {
+					// With one connection less the rest would not say what all of them carry.
+					stop()
+					if !errors.Is(err, io.EOF) {
+						errs[i] = err
+					}
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if errors.Join(errs...) != nil {
+		return 0, wire.ErrAway
+	}
+	return int64(float64(n.Load()*8) / max(time.Since(first).Seconds(), 0.001)), nil
 }

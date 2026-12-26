@@ -22,7 +22,7 @@ Another machine as the main one sees it (MOD-1). Nothing uses it yet.
 
 ## The machine itself
 
-`Look`, `Upgrade` and `Leave` order what has no placement, `Speed` measures one connection from there for three seconds at most. `Leave` is no error when the machine left before.
+`Look`, `Upgrade` and `Leave` order what has no placement, `Speed` measures `link.CopyStreams` connections from there together, as a copy uses them, for three seconds at most. `Leave` is no error when the machine left before.
 
 ## What a machine says is not believed
 
