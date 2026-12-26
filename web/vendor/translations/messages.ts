@@ -3856,6 +3856,7 @@ export type MessageKey =
   | "machines.error.outdated"
   | "machines.error.phone"
   | "machines.error.state"
+  | "machines.error.taken"
   | "machines.error.used"
   | "machines.error.way"
   | "machines.exit.ask.confirm"
@@ -4033,6 +4034,7 @@ export type MessageKey =
   | "machines.phone.logins.title"
   | "machines.phone.move.again"
   | "machines.phone.move.apps.file"
+  | "machines.phone.move.apps.kept"
   | "machines.phone.move.apps.off.choose"
   | "machines.phone.move.apps.off.chooseFor"
   | "machines.phone.move.apps.off.text"
@@ -4056,6 +4058,7 @@ export type MessageKey =
   | "machines.phone.move.know.logins"
   | "machines.phone.move.know.tasks"
   | "machines.phone.move.know.title"
+  | "machines.phone.move.know.way"
   | "machines.phone.move.label"
   | "machines.phone.move.leave"
   | "machines.phone.move.look"
@@ -4081,6 +4084,7 @@ export type MessageKey =
   | "machines.phone.move.stuck.text"
   | "machines.phone.move.stuck.title"
   | "machines.phone.move.stuck.wait"
+  | "machines.phone.move.taking"
   | "machines.phone.move.text"
   | "machines.phone.move.time"
   | "machines.phone.move.title"
@@ -4088,6 +4092,7 @@ export type MessageKey =
   | "machines.phone.move.waits"
   | "machines.phone.move.why.apps"
   | "machines.phone.move.why.away"
+  | "machines.phone.move.why.broken"
   | "machines.phone.move.why.busy"
   | "machines.phone.move.why.differs"
   | "machines.phone.move.why.disk"
@@ -4106,14 +4111,19 @@ export type MessageKey =
   | "machines.phone.old.title"
   | "machines.phone.other.ask"
   | "machines.phone.other.askCopies"
+  | "machines.phone.other.askCopiesUnknown"
   | "machines.phone.other.askLeft"
   | "machines.phone.other.askText"
   | "machines.phone.other.elsewhere"
   | "machines.phone.other.left"
   | "machines.phone.other.leftCopies"
+  | "machines.phone.other.leftUnknown"
   | "machines.phone.other.name"
   | "machines.phone.other.same"
   | "machines.phone.other.unknown"
+  | "machines.phone.other.use"
+  | "machines.phone.other.useAsk"
+  | "machines.phone.other.useText"
   | "machines.phone.place.choose"
   | "machines.phone.place.chooseText"
   | "machines.phone.place.fits"
@@ -4142,6 +4152,7 @@ export type MessageKey =
   | "machines.problem.outdated"
   | "machines.problem.processor"
   | "machines.problem.shared"
+  | "machines.problem.taken"
   | "machines.progress.done"
   | "machines.progress.now"
   | "machines.progress.size"
@@ -4157,6 +4168,7 @@ export type MessageKey =
   | "machines.remove.done.text"
   | "machines.remove.done.title"
   | "machines.remove.kept.copies"
+  | "machines.remove.kept.copiesUnknown"
   | "machines.remove.kept.text"
   | "machines.remove.kept.title"
   | "machines.row.apps"
@@ -11067,6 +11079,7 @@ export interface MessageArgs {
   "machines.phone.logins.sent": { when: string | number }
   "machines.phone.logins.stopped.text": { name: string | number; when: string | number }
   "machines.phone.move.apps.file": { count: number }
+  "machines.phone.move.apps.kept": { count: number }
   "machines.phone.move.apps.off.chooseFor": { name: string | number }
   "machines.phone.move.apps.off.title": { count: number }
   "machines.phone.move.apps.runs": { count: number }
@@ -11074,6 +11087,7 @@ export interface MessageArgs {
   "machines.phone.move.closed.text": { time: string | number }
   "machines.phone.move.goingBack": { name: string | number }
   "machines.phone.move.know.back": { name: string | number }
+  "machines.phone.move.know.way": { name: string | number }
   "machines.phone.move.none": { name: string | number }
   "machines.phone.move.phase.ready": { name: string | number }
   "machines.phone.move.phase.start": { name: string | number }
@@ -11083,6 +11097,7 @@ export interface MessageArgs {
   "machines.phone.move.stuck.do": { name: string | number }
   "machines.phone.move.stuck.title": { name: string | number }
   "machines.phone.move.stuck.wait": { name: string | number }
+  "machines.phone.move.taking": { name: string | number }
   "machines.phone.move.text": { name: string | number }
   "machines.phone.move.working": { name: string | number }
   "machines.phone.old.title": { time: string | number }
@@ -11090,6 +11105,7 @@ export interface MessageArgs {
   "machines.phone.other.askCopies": { count: number }
   "machines.phone.other.leftCopies": { count: number }
   "machines.phone.other.name": { name: string | number }
+  "machines.phone.other.useAsk": { name: string | number }
   "machines.phone.place.on": { name: string | number }
   "machines.phone.place.saved": { name: string | number }
   "machines.problem.connected": { name: string | number }

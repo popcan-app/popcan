@@ -53,6 +53,8 @@ type machineSide struct {
 	// around gives the fake phone containers in tests, and facts says there what this machine can do.
 	around func(*fake.Provider) devices.Provider
 	facts  func(context.Context) wire.Facts
+	// trial is how long a phone that moved runs without a word in tests.
+	trial time.Duration
 }
 
 // serveMachines lets the phone's sidecar on another machine come to the ways out.

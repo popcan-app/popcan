@@ -15062,11 +15062,12 @@
             "type": "array"
           },
           "fate": {
-            "description": "runs needs nothing, store gets the same version from the catalogue, file gets the owner's file, off is switched off and keeps its data until a fitting file is installed over it",
+            "description": "runs needs nothing, store gets the same version from the catalogue, file gets the owner's file, kept gets the file it had there before, off is switched off and keeps its data until a fitting file is installed over it",
             "enum": [
               "runs",
               "store",
               "file",
+              "kept",
               "off"
             ],
             "type": "string"
@@ -15202,10 +15203,11 @@
             "type": "string"
           },
           "kind": {
-            "description": "reclaim goes back because the machine of the phone is gone",
+            "description": "reclaim goes back because the machine of the phone is gone, take starts what the same phone left on a machine it ran on",
             "enum": [
               "move",
-              "reclaim"
+              "reclaim",
+              "take"
             ],
             "type": "string"
           },
@@ -15312,7 +15314,7 @@
         "additionalProperties": false,
         "properties": {
           "copies": {
-            "description": "The owner's copies of the phone beside it, which go with it. While there are any, it does not go by itself",
+            "description": "The owner's copies of the phone beside it, which go with it. While there are any, it does not go by itself. -1 when they cannot be counted now",
             "format": "int64",
             "type": "integer"
           },
@@ -15324,7 +15326,7 @@
             "type": "string"
           },
           "same": {
-            "description": "It is the same phone as the one that is in use",
+            "description": "It is the same phone as the one that is in use. One that is not known ran there after the other one was left, so it may be the newer one, and phone-move-take starts it",
             "type": "boolean"
           },
           "state": {
@@ -15425,6 +15427,10 @@
             "description": "How long the copy takes while the phone runs, 0 when the line was never measured",
             "format": "int64",
             "type": "integer"
+          },
+          "way": {
+            "description": "The way back leads there. A move writes over what it needs, so one that is undone leaves no way back",
+            "type": "boolean"
           }
         },
         "required": [
@@ -15435,6 +15441,7 @@
           "arch",
           "crosses",
           "problems",
+          "way",
           "bytes",
           "seconds",
           "pause"
@@ -15472,7 +15479,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "line is a slow one, move that this version cannot move a phone from or to it, engine that nothing there runs server apps; shared and connected are about an app on another machine",
+            "description": "line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps; shared and connected are about an app on another machine",
             "enum": [
               "away",
               "outdated",
@@ -15483,6 +15490,7 @@
               "disk",
               "line",
               "move",
+              "taken",
               "engine",
               "shared",
               "connected"
@@ -15814,7 +15822,7 @@
         "additionalProperties": false,
         "properties": {
           "copies": {
-            "description": "Copies of the phone beside a kept one, which go too",
+            "description": "Copies of the phone beside a kept one, which go too; -1 when they cannot be counted now",
             "format": "int64",
             "type": "integer"
           },
@@ -43560,6 +43568,48 @@
           }
         },
         "summary": "Delete the phone with its data that lies on a machine where the one in use is not (owner only, recent sign-in)",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/device/move/{machine}/take": {
+      "post": {
+        "operationId": "phone-move-take",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "machine",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinePhoneMove"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Use the state this phone left on a machine it ran on. The one in use stays off as the way back (owner only, recent sign-in)",
         "tags": [
           "Servers"
         ]

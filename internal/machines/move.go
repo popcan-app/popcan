@@ -20,6 +20,8 @@ var (
 	ErrMoving = fmt.Errorf("%w: the phone moves", ErrState)
 	// ErrKept: an older phone that a move left is in the way until the owner goes back to it or deletes it.
 	ErrKept = errors.New("machines: a move left an older phone there")
+	// ErrTaken: a phone lies there that no move of this one may write over.
+	ErrTaken = errors.New("machines: another phone lies there")
 	// ErrFile: the file is not this app for that processor with the same signer.
 	ErrFile = errors.New("machines: this file does not take the place of the app")
 )
@@ -50,12 +52,15 @@ const (
 	PhoneMoves PhoneMoveKind = "move"
 	// PhoneReclaims goes back to the old side because the machine of the phone is lost.
 	PhoneReclaims PhoneMoveKind = "reclaim"
+	// PhoneTakes starts what the same phone left at a machine it ran on, in place of the one in use.
+	PhoneTakes PhoneMoveKind = "take"
 )
 
 // PhoneMoveSteps are the steps of each kind in their order. StepSwitch changes the truth.
 var PhoneMoveSteps = map[PhoneMoveKind][]PhoneStep{
 	PhoneMoves:    {StepCheck, StepPull, StepPrepare, StepWarm, StepStop, StepLast, StepCompare, StepFit, StepTrial, StepSwitch, StepConfirm, StepSweep},
 	PhoneReclaims: {StepCheck, StepPrepare, StepStart, StepSwitch, StepSweep},
+	PhoneTakes:    {StepCheck, StepStop, StepStart, StepSwitch, StepConfirm, StepSweep},
 }
 
 // PhoneTarget is a machine the phone can move to.
@@ -68,6 +73,7 @@ type PhoneTarget struct {
 	// Crosses is a move to another type of processor, for which phone-move-apps has what happens to each app.
 	Crosses  bool      `json:"crosses" doc:"It has another type of processor than the machine the phone is on, so some apps change"`
 	Problems []Problem `json:"problems" doc:"What speaks against the phone there"`
+	Way      bool      `json:"way" doc:"The way back leads there. A move writes over what it needs, so one that is undone leaves no way back"`
 	// Moves says that the engine there can copy a phone and start one on trial. It is true while that is not known.
 	Moves   bool  `json:"-"`
 	Bytes   int64 `json:"bytes" doc:"What has to go over, 0 when that is not known"`
@@ -78,7 +84,7 @@ type PhoneTarget struct {
 // PhoneMove is a move of the phone that runs, or the last one.
 type PhoneMove struct {
 	ID       string        `json:"id"`
-	Kind     PhoneMoveKind `json:"kind" enum:"move,reclaim" doc:"reclaim goes back because the machine of the phone is gone"`
+	Kind     PhoneMoveKind `json:"kind" enum:"move,reclaim,take" doc:"reclaim goes back because the machine of the phone is gone, take starts what the same phone left on a machine it ran on"`
 	Step     PhoneStep     `json:"step" enum:"check,pull,prepare,warm,stop,last,compare,fit,trial,switch,confirm,start,sweep"`
 	Steps    []PhoneStep   `json:"steps" doc:"All steps of this kind in their order"`
 	Status   string        `json:"status" enum:"running,done,failed,back" doc:"back undid what it had begun"`
@@ -106,9 +112,9 @@ type PhoneBack struct {
 type PhoneOther struct {
 	Machine string `json:"machine"`
 	Known   bool   `json:"known" doc:"It is what the phone left behind in a move, and goes by itself after a week"`
-	Same    bool   `json:"same" doc:"It is the same phone as the one that is in use"`
+	Same    bool   `json:"same" doc:"It is the same phone as the one that is in use. One that is not known ran there after the other one was left, so it may be the newer one, and phone-move-take starts it"`
 	State   string `json:"state" enum:"stopped,starting,running,failed,missing"`
-	Copies  int    `json:"copies" doc:"The owner's copies of the phone beside it, which go with it. While there are any, it does not go by itself"`
+	Copies  int    `json:"copies" doc:"The owner's copies of the phone beside it, which go with it. While there are any, it does not go by itself. -1 when they cannot be counted now"`
 }
 
 // AppFate is what a move to another type of processor does to an app.
@@ -118,6 +124,7 @@ const (
 	AppRuns  AppFate = "runs"
 	AppStore AppFate = "store"
 	AppFile  AppFate = "file"
+	AppKept  AppFate = "kept"
 	AppOff   AppFate = "off"
 )
 
@@ -125,7 +132,7 @@ type PhoneApp struct {
 	Package string   `json:"package"`
 	Name    string   `json:"name,omitempty" doc:"The version, as the app writes it"`
 	ABIs    []string `json:"abis" doc:"What its files have code for, empty for an app without any"`
-	Fate    AppFate  `json:"fate" enum:"runs,store,file,off" doc:"runs needs nothing, store gets the same version from the catalogue, file gets the owner's file, off is switched off and keeps its data until a fitting file is installed over it"`
+	Fate    AppFate  `json:"fate" enum:"runs,store,file,kept,off" doc:"runs needs nothing, store gets the same version from the catalogue, file gets the owner's file, kept gets the file it had there before, off is switched off and keeps its data until a fitting file is installed over it"`
 }
 
 type PhoneMoveState struct {
@@ -141,6 +148,9 @@ type PhoneMover interface {
 	// Move and Back answer as soon as the job is written down.
 	Move(ctx context.Context, machine string) (PhoneMove, error)
 	Back(ctx context.Context) (PhoneMove, error)
+	// Take starts what the phone left at a machine that was given up, with what it wrote there since. The one in use stays
+	// off as a way back.
+	Take(ctx context.Context, machine string) (PhoneMove, error)
 	Stop(ctx context.Context) (PhoneMove, error)
 	// Off is the owner's word that the machine the move waits for is turned off and stays so. It is ErrNoWay when none waits.
 	Off(ctx context.Context) (PhoneMove, error)

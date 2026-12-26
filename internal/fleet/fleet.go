@@ -138,6 +138,8 @@ type Manager struct {
 	startErr error
 	// leaving is since when a start is refused because the phone still goes down.
 	leaving time.Time
+	// stops counts the stops that ended, so that a look from before one is not believed.
+	stops int
 	// halts counts the stops that go on. Parts of the phone run until they end, which looks like a start.
 	halts int
 	// ending is true once the server ends; what fails then is not the end of an order.
@@ -363,9 +365,13 @@ func (m *Manager) Get(ctx context.Context) (Device, error) {
 	if err != nil {
 		return Device{}, err
 	}
+	stops := m.stopsSoFar()
 	d, err := m.look(ctx)
 	switch {
 	case err == nil:
+		if m.stopsSoFar() != stops && d.State != devices.Failed {
+			d.State = devices.Stopped
+		}
 		return m.view(r, &d), nil
 	case errors.Is(err, devices.ErrNotFound):
 		return m.view(r, nil), nil
@@ -603,7 +609,24 @@ func (m *Manager) stop(ctx context.Context) error {
 	}
 	count(1)
 	defer count(-1)
-	return m.p.Stop(ctx, PhoneID)
+	err := m.p.Stop(ctx, PhoneID)
+	if err == nil {
+		// Until it is looked at again, what was read while its parts ended one after the other would look like a start.
+		m.mu.Lock()
+		m.stops++
+		if d, ok := m.cache[PhoneID]; ok {
+			d.State, d.Endpoint = devices.Stopped, ""
+			m.cache[PhoneID] = d
+		}
+		m.mu.Unlock()
+	}
+	return err
+}
+
+func (m *Manager) stopsSoFar() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.stops
 }
 
 func (m *Manager) Restart(ctx context.Context) error {
@@ -919,9 +942,13 @@ func (m *Manager) DeleteSnapshot(ctx context.Context, snap string) error {
 }
 
 func (m *Manager) refresh(ctx context.Context, id string) {
+	stops := m.stopsSoFar()
 	d, err := m.look(ctx)
 	m.mu.Lock()
 	switch {
+	case m.stops != stops:
+		m.mu.Unlock()
+		return
 	case err == nil:
 		m.rose(d)
 		m.cache[id], m.read = d, m.now()

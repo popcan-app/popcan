@@ -32,6 +32,7 @@ func errHTTP(err error) error {
 		{ErrMoving, http.StatusConflict, "moving", "the phone moves to another machine now; stop the move or wait for its end"},
 		{ErrKept, http.StatusConflict, "kept", "a move left an older phone; go back to it or delete it first"},
 		{ErrState, http.StatusConflict, "state", "this is not possible while the machine leaves or is updated"},
+		{ErrTaken, http.StatusConflict, "taken", "another phone lies on this machine; take it or delete it first"},
 		{ErrNoPhone, http.StatusConflict, "phone", "there is no phone with data"},
 		{ErrNoWay, http.StatusConflict, "way", "there is nothing to go back to or to stop"},
 		{ErrFile, http.StatusUnprocessableEntity, "file", "this file does not take the place of the app: it needs the same app and signer, and code for the other processor"},

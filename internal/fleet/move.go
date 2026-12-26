@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/phonefit"
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
 	"github.com/popcan-app/popcan/internal/store"
@@ -31,6 +32,16 @@ const (
 	// moveUp is less than moveTrial, so that the word to go on comes before the phone there stops by itself.
 	moveUp    = 5 * time.Minute
 	moveAgain = time.Minute
+	// offAsk is how long a machine is asked once more that is turned off, as the owner said.
+	offAsk = 5 * time.Second
+	// moveDue is how long the week of an old side has to be over before it goes: a clock can be wrong for a while.
+	moveDue = time.Hour
+	// moveEnds is how often a phone on trial has to be seen off before its trial is over.
+	moveEnds = 3
+	// moveRests is about what a phone needs to stop, to be compared and to start again, moveFits what a change of the
+	// processor adds. Both are in seconds.
+	moveRests = 30
+	moveFits  = 15
 
 	statusDone   = "done"
 	statusFailed = "failed"
@@ -52,6 +63,8 @@ const (
 	codeLine     = "line"
 	codeDiffers  = "differs"
 	codeApps     = "apps"
+	// codeBroken is a disk that did not take what was written.
+	codeBroken = "broken"
 )
 
 // errNotKept is a step that could not be brought to the disk. Nothing is undone or done after it before that works.
@@ -80,6 +93,10 @@ type MoverOptions struct {
 	Swaps Swaps
 	// Moved is told after the phone runs on another machine, with crossed when that has another type of processor.
 	Moved func(ctx context.Context, crossed bool)
+	// LineSpeed is what a copy between two machines was measured with, in bits a second. It may be nil.
+	LineSpeed func(ctx context.Context, from, to string) int64
+	// Trial is how long a phone may run at the other side without a word, moveTrial when it is 0.
+	Trial time.Duration
 	On    func(ctx context.Context) bool
 	Now   func() time.Time
 	Log   *slog.Logger
@@ -104,7 +121,13 @@ type Mover struct {
 	release func()
 	cut     context.CancelFunc
 	copying carry.Carrying
-	others  []machines.PhoneOther
+	// asking ends a question to a machine that may be turned off, and said is the owner's word on its way.
+	asking context.CancelFunc
+	said   bool
+	// due is since when the week of an old side is over, by the job that left it.
+	due      map[string]time.Time
+	dueAfter time.Duration
+	others   []machines.PhoneOther
 }
 
 var _ machines.PhoneMover = (*Mover)(nil)
@@ -113,7 +136,10 @@ func NewMover(o MoverOptions) *Mover {
 	if o.Moved == nil {
 		o.Moved = func(context.Context, bool) {}
 	}
-	return &Mover{o: o, wake: make(chan struct{}, 1), hook: func(machines.PhoneStep, string) {}, up: moveUp, poll: healthPoll, flush: o.Store.Flush}
+	if o.Trial <= 0 {
+		o.Trial = moveTrial
+	}
+	return &Mover{o: o, due: map[string]time.Time{}, dueAfter: moveDue, wake: make(chan struct{}, 1), hook: func(machines.PhoneStep, string) {}, up: moveUp, poll: healthPoll, flush: o.Store.Flush}
 }
 
 // moveData is what the job of a move has to know after a restart.
@@ -126,6 +152,9 @@ type moveData struct {
 	// Cross is the processor of the other side when it is another one, Files what its apps get.
 	Cross string          `json:"cross,omitempty"`
 	Files []phonefit.Swap `json:"files,omitempty"`
+	// Kept are the apps that get the files they had at the other side, and Saved says that those were put aside there.
+	Kept  []string `json:"kept,omitempty"`
+	Saved bool     `json:"saved,omitempty"`
 	// Image is what the phone ran on when the other side was put on the image of that time.
 	Image string `json:"image,omitempty"`
 	// Based says that the other side had the data before. Since is the clock of the giving side before the first warm pass.
@@ -297,11 +326,15 @@ func (m *Mover) targets(ctx context.Context) ([]machines.PhoneTarget, error) {
 		bytes, _ = m.o.Fleet.DataUsage(short)
 		stop()
 	}
-	arch, moves := "", true
+	arch, moves, from := "", true, ""
 	for _, t := range list {
 		if t.Here {
-			arch, moves = t.Arch, t.Moves
+			arch, moves, from = t.Arch, t.Moves, t.Machine
 		}
+	}
+	ways, err := m.o.Store.Q.WaysBackOf(ctx, MoveThing)
+	if err != nil {
+		return nil, err
 	}
 	for i := range list {
 		if list[i].Here {
@@ -309,6 +342,9 @@ func (m *Mover) targets(ctx context.Context) ([]machines.PhoneTarget, error) {
 		}
 		list[i].Bytes = bytes
 		list[i].Crosses = arch != "" && list[i].Arch != "" && arch != list[i].Arch
+		if err := m.about(ctx, &list[i], from, ways); err != nil {
+			return nil, err
+		}
 		if !moves || !list[i].Moves {
 			list[i].Problems = append(slices.Clone(list[i].Problems), machines.Problem{Code: machines.ProblemMove, Hard: true})
 			continue
@@ -323,6 +359,37 @@ func (m *Mover) targets(ctx context.Context) ([]machines.PhoneTarget, error) {
 		}
 	}
 	return list, nil
+}
+
+// about adds what an owner has to know before a move there.
+func (m *Mover) about(ctx context.Context, t *machines.PhoneTarget, from string, ways []db.WaysBack) error {
+	to, err := m.o.Ground.KeyOf(ctx, t.Machine)
+	if err != nil {
+		return err
+	}
+	t.Way = slices.ContainsFunc(ways, func(w db.WaysBack) bool { return w.Machine == to && w.DeleteAt > 0 })
+	if o := m.other(t.Machine); o != nil && (!o.Known || !o.Same) {
+		t.Problems = append(slices.Clone(t.Problems), machines.Problem{Code: machines.ProblemTaken, Hard: true})
+	}
+	if m.o.LineSpeed == nil || from == "" {
+		return nil
+	}
+	at, err := m.o.Ground.KeyOf(ctx, from)
+	if err != nil {
+		return err
+	}
+	speed := m.o.LineSpeed(ctx, at, to) / 8
+	if speed <= 0 {
+		return nil
+	}
+	if t.Bytes > 0 {
+		t.Seconds = max(1, t.Bytes/speed)
+	}
+	t.Pause = moveRests + min(carry.Enough, t.Bytes)/speed
+	if t.Crosses {
+		t.Pause += moveFits
+	}
+	return nil
 }
 
 // fits says that the data can be changed there for another type of processor.
@@ -400,7 +467,74 @@ func (m *Mover) Move(ctx context.Context, machine string) (machines.PhoneMove, e
 	if _, err := m.able(ctx, to, false); err != nil {
 		return machines.PhoneMove{}, err
 	}
+	if lies, err := m.lies(ctx, to); err == nil && lies != "" && lies != liesOld {
+		return machines.PhoneMove{}, machines.ErrTaken
+	}
 	return m.write(ctx, machines.PhoneMoves, to)
+}
+
+const (
+	// liesOld is what a move left, liesSame the phone of now where no move left it, liesOther any other one.
+	liesOld   = "old"
+	liesSame  = "same"
+	liesOther = "other"
+)
+
+// lies says which phone lies at a machine, nothing when there is none.
+func (m *Mover) lies(ctx context.Context, key string) (string, error) {
+	r, err := m.o.Store.Q.GetDevice(ctx, PhoneID)
+	if err != nil || r.DataID == "" || r.Machine == key {
+		return "", err
+	}
+	ways, err := m.o.Store.Q.WaysBackOf(ctx, MoveThing)
+	if err != nil {
+		return "", err
+	}
+	p, free, err := m.o.Ground.PhoneAt(ctx, key, r.Placement)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = free() }()
+	short, stop := context.WithTimeout(ctx, offAsk)
+	defer stop()
+	has, err := p.DataID(short, PhoneID)
+	switch {
+	case errors.Is(err, devices.ErrNotFound):
+		return "", nil
+	case err != nil:
+		return "", err
+	case has != r.DataID:
+		return liesOther, nil
+	case slices.ContainsFunc(ways, func(w db.WaysBack) bool { return w.Machine == key }):
+		return liesOld, nil
+	}
+	return liesSame, nil
+}
+
+func (m *Mover) Take(ctx context.Context, machine string) (machines.PhoneMove, error) {
+	to, err := m.o.Ground.KeyOf(ctx, machine)
+	if err != nil {
+		return machines.PhoneMove{}, err
+	}
+	list, err := m.o.Ground.Targets(ctx)
+	if err != nil {
+		return machines.PhoneMove{}, err
+	}
+	if removed(list) {
+		return machines.PhoneMove{}, machines.ErrKept
+	}
+	if lost(list) {
+		return machines.PhoneMove{}, wire.ErrAway
+	}
+	if slices.ContainsFunc(list, func(t machines.PhoneTarget) bool { return !t.Moves && (t.Here || t.Machine == machine) }) {
+		return machines.PhoneMove{}, machines.ErrNotBuilt
+	}
+	if lies, err := m.lies(ctx, to); err != nil {
+		return machines.PhoneMove{}, err
+	} else if lies != liesSame {
+		return machines.PhoneMove{}, machines.ErrNoWay
+	}
+	return m.write(ctx, machines.PhoneTakes, to)
 }
 
 // able refuses what cannot work before anything is ordered. With back a phone whose machine is lost is a reclaim.
@@ -539,13 +673,22 @@ func (m *Mover) again(ctx context.Context, id string) (machines.PhoneMove, error
 	return m.shown(ctx, j)
 }
 
-// Off waits for the step that asks for it, which would write over it.
+// Off ends the question the step that asks for it still has open, and waits for that step, which would write over it.
 func (m *Mover) Off(ctx context.Context) (machines.PhoneMove, error) {
 	if _, _, err := m.waitsForOff(ctx); err != nil {
 		return machines.PhoneMove{}, err
 	}
+	m.mu.Lock()
+	m.said = true
+	if m.asking != nil {
+		m.asking()
+	}
+	m.mu.Unlock()
 	m.turn.Lock()
 	defer m.turn.Unlock()
+	m.mu.Lock()
+	m.said = false
+	m.mu.Unlock()
 	j, d, err := m.waitsForOff(ctx)
 	if err != nil {
 		return machines.PhoneMove{}, err

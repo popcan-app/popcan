@@ -53,6 +53,7 @@ export const leftSilent = (job: Pick<MachinePhoneMove, "kind" | "step">): boolea
 const WHY = {
   apps: "machines.phone.move.why.apps",
   away: "machines.phone.move.why.away",
+  broken: "machines.phone.move.why.broken",
   busy: "machines.phone.move.why.busy",
   compare: "machines.phone.move.why.differs",
   differs: "machines.phone.move.why.differs",

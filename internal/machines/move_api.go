@@ -47,6 +47,13 @@ func RegisterMoves(s *api.Server, m PhoneMover, on func(context.Context) bool, r
 			}
 			return answer(m.Off(ctx))
 		})
+	api.Register(s, op("phone-move-take", http.MethodPost, "/{machine}/take", "Use the state this phone left on a machine it ran on. The one in use stays off as the way back (owner only, recent sign-in)"),
+		func(ctx context.Context, in *Path) (*body[PhoneMove], error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			return answer(m.Take(ctx, in.Machine))
+		})
 	api.Register(s, op("phone-move-apps", http.MethodGet, "/{machine}/apps", "What a move to this machine does to each app; empty when nothing changes (owner only)"),
 		func(ctx context.Context, in *Path) (*body[[]PhoneApp], error) { return answer(m.Apps(ctx, in.Machine)) })
 	api.Register(s, op("phone-move-discard", http.MethodDelete, "/{machine}/phone", "Delete the phone with its data that lies on a machine where the one in use is not (owner only, recent sign-in)"),

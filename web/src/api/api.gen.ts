@@ -4066,8 +4066,8 @@ export type MachineNewCode = {
 export type MachinePhoneApp = {
   /** What its files have code for, empty for an app without any */
   abis: string[]
-  /** runs needs nothing, store gets the same version from the catalogue, file gets the owner's file, off is switched off and keeps its data until a fitting file is installed over it */
-  fate: "runs" | "store" | "file" | "off"
+  /** runs needs nothing, store gets the same version from the catalogue, file gets the owner's file, kept gets the file it had there before, off is switched off and keeps its data until a fitting file is installed over it */
+  fate: "runs" | "store" | "file" | "kept" | "off"
   /** The version, as the app writes it */
   name?: string
   package: string
@@ -4114,8 +4114,8 @@ export type MachinePhoneMove = {
   ended: number
   from: string
   id: string
-  /** reclaim goes back because the machine of the phone is gone */
-  kind: "move" | "reclaim"
+  /** reclaim goes back because the machine of the phone is gone, take starts what the same phone left on a machine it ran on */
+  kind: "move" | "reclaim" | "take"
   started: number
   /** back undid what it had begun */
   status: "running" | "done" | "failed" | "back"
@@ -4139,12 +4139,12 @@ export type MachinePhoneMoveState = {
 }
 
 export type MachinePhoneOther = {
-  /** The owner's copies of the phone beside it, which go with it. While there are any, it does not go by itself */
+  /** The owner's copies of the phone beside it, which go with it. While there are any, it does not go by itself. -1 when they cannot be counted now */
   copies: number
   /** It is what the phone left behind in a move, and goes by itself after a week */
   known: boolean
   machine: string
-  /** It is the same phone as the one that is in use */
+  /** It is the same phone as the one that is in use. One that is not known ran there after the other one was left, so it may be the newer one, and phone-move-take starts it */
   same: boolean
   state: "stopped" | "starting" | "running" | "failed" | "missing"
 }
@@ -4178,6 +4178,8 @@ export type MachinePhoneTarget = {
   problems: MachineProblem[]
   /** How long the copy takes while the phone runs, 0 when the line was never measured */
   seconds: number
+  /** The way back leads there. A move writes over what it needs, so one that is undone leaves no way back */
+  way: boolean
 }
 
 export type MachinePlace = {
@@ -4188,8 +4190,8 @@ export type MachinePlace = {
 }
 
 export type MachineProblem = {
-  /** line is a slow one, move that this version cannot move a phone from or to it, engine that nothing there runs server apps; shared and connected are about an app on another machine */
-  code: "away" | "outdated" | "leaving" | "processor" | "binder" | "memory" | "disk" | "line" | "move" | "engine" | "shared" | "connected"
+  /** line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps; shared and connected are about an app on another machine */
+  code: "away" | "outdated" | "leaving" | "processor" | "binder" | "memory" | "disk" | "line" | "move" | "taken" | "engine" | "shared" | "connected"
   /** It cannot be placed there */
   hard: boolean
   /** What is there, in bytes */
@@ -4286,7 +4288,7 @@ export type MachineSwitch = {
 }
 
 export type MachineUse = {
-  /** Copies of the phone beside a kept one, which go too */
+  /** Copies of the phone beside a kept one, which go too; -1 when they cannot be counted now */
   copies?: number
   /** The id of the app or the task, or the package of the phone's app. Empty for exit and routed: every app without an exit of its own */
   id: string
@@ -10695,6 +10697,11 @@ export function phoneMoveStart(body: PhoneMoveStartRequest, options?: RequestOpt
 /** Ask the move of the phone to undo what it began (owner only) */
 export function phoneMoveStop(options?: RequestOptions): Promise<MachinePhoneMove> {
   return request<MachinePhoneMove>("POST", `/api/v1/device/move/stop`, undefined, undefined, options)
+}
+
+/** Use the state this phone left on a machine it ran on. The one in use stays off as the way back (owner only, recent sign-in) */
+export function phoneMoveTake(params: { machine: string }, options?: RequestOptions): Promise<MachinePhoneMove> {
+  return request<MachinePhoneMove>("POST", `/api/v1/device/move/${encodeURIComponent(String(params.machine))}/take`, undefined, undefined, options)
 }
 
 /** The machine the phone is on, or where a new one could be made (owner only) */

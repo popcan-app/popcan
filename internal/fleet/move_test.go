@@ -27,7 +27,9 @@ import (
 type side struct {
 	*fake.Provider
 	away atomic.Bool
-	arch string
+	// refuses is an engine that is there and stops nothing.
+	refuses atomic.Bool
+	arch    string
 	// point is told before and after every order, and may end the server there.
 	point func(what string)
 }
@@ -76,6 +78,9 @@ func (s *side) DataID(ctx context.Context, id string) (string, error) {
 }
 
 func (s *side) Stop(ctx context.Context, id string) error {
+	if s.refuses.Load() {
+		return devices.ErrUnavailable
+	}
 	return s.around("stop", func() error { return s.Provider.Stop(ctx, id) })
 }
 
@@ -242,7 +247,7 @@ func (w *world) boot() {
 		Fleet: w.f, Store: w.st, Ground: w, Carry: w.carry, Swaps: w.swaps, On: func(context.Context) bool { return w.on.Load() }, Now: w.now, Log: store.NopLogger(),
 		Moved: func(context.Context, bool) { w.moved.Add(1) },
 	})
-	w.m.poll, w.m.up = 5*time.Millisecond, 2*time.Second
+	w.m.poll, w.m.up, w.m.dueAfter = 5*time.Millisecond, 2*time.Second, 0
 	f := w.f
 	w.t.Cleanup(func() { _ = f.Close() })
 	if err := w.m.Hold(context.Background()); err != nil {
@@ -350,7 +355,10 @@ func TestThePhoneMovesAndComesBack(t *testing.T) {
 	}
 	ended(t, w.round(), "done", "")
 	w.onlyRuns("main")
-	if got := w.carry.Since(); !slices.Equal(got, []int64{7, 0}) {
+	if got := w.carry.Since(); !slices.Equal(got, []int64{7, 7}) {
+		t.Fatal("the phone is off while data from before is compared", got)
+	}
+	if got := w.carry.Overs(); !slices.Equal(got, []bool{false, true}) {
 		t.Fatal("data that was there before needs a full comparison", got)
 	}
 	if got := w.ways(); !slices.Equal(got, []string{"m1"}) || w.moved.Load() != 2 {
@@ -450,9 +458,14 @@ func TestWhatFailsIsUndone(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t)
-			x.do(w)
 			w.m.up = 200 * time.Millisecond
+			if name != "taken" {
+				x.do(w)
+			}
 			w.move("m1")
+			if name == "taken" {
+				x.do(w)
+			}
 			j := w.round()
 			if j.Status == "running" || j.Status == "done" || j.Code != x.code {
 				t.Fatalf("%+v", j)
@@ -578,13 +591,16 @@ func TestALostMachineLeavesTheOldSide(t *testing.T) {
 	}
 	w.sides["m1"].away.Store(false)
 	w.later.Store(int64(30 * 24 * time.Hour))
+	if _, err := w.m.Move(t.Context(), "m1"); !errors.Is(err, machines.ErrTaken) {
+		t.Fatal("a move that cannot end well was ordered:", err)
+	}
 	w.round()
 	w.onlyRuns("main")
-	w.move("m1")
-	ended(t, w.round(), statusFailed, codeTaken)
-	w.round()
 	s, err := w.m.State(t.Context())
-	if err != nil || len(s.Others) != 1 || s.Others[0] != (machines.PhoneOther{Machine: "m1", Same: true, State: "stopped"}) {
+	if err != nil || !slices.Contains(s.Targets[1].Problems, machines.Problem{Code: machines.ProblemTaken, Hard: true}) || len(s.Targets[2].Problems) != 0 {
+		t.Fatalf("%+v %v", s.Targets, err)
+	}
+	if len(s.Others) != 1 || s.Others[0] != (machines.PhoneOther{Machine: "m1", Same: true, State: "stopped"}) {
 		t.Fatalf("%+v %v", s.Others, err)
 	}
 	if _, err := w.sides["m1"].DataID(t.Context(), PhoneID); err != nil {

@@ -391,6 +391,21 @@ test("a phone that may still run on a silent server starts here only by the owne
   expect(sent[0]?.path).toBe("/device/move/off")
 })
 
+test("a server where another phone lies says what can be done, and the way back what a move does to it", async () => {
+  const some = [
+    targets[0]!,
+    target("m_attic", "Attic", { problems: [{ code: "taken", hard: true }] }),
+    target("m_barn", "Barn", { way: true }),
+  ]
+  const others = [{ machine: "m_attic", known: false, same: true, state: "stopped", copies: 0 }]
+  phone({ ...here, "/device/move": { targets: some, others } }, {})
+  app = await openPage("/phone/move", Phone)
+  await says(t("machines.problem.taken"))
+  await says(t("machines.phone.move.know.way", { name: "Barn" }))
+  expect(named(t("machines.phone.other.useAsk", { name: "Attic" }))).toBeDefined()
+  expect(named(t("machines.phone.other.ask", { name: "Attic" }))).toBeDefined()
+})
+
 test("a phone Popcan does not know on another server is deleted only after a question", async () => {
   const others = [{ machine: "m_attic", known: false, same: false, state: "stopped" }]
   const sent = phone({ ...here, "/device/move": { targets, others }, "DELETE /device/move/m_attic/phone": {} }, {})

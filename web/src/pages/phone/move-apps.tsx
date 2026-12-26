@@ -10,7 +10,7 @@ import { said } from "../machines/model"
 import { Act, Group, Row } from "../settings/quiet"
 import { usePhoneApps } from "../stash/apps"
 
-const GOES = ["runs", "store", "file"] as const
+const GOES = ["runs", "store", "file", "kept"] as const
 
 function SwitchedOff({
   app,

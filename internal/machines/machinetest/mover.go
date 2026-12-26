@@ -71,6 +71,23 @@ func (m *Mover) Back(ctx context.Context) (machines.PhoneMove, error) {
 	return m.Move(ctx, to.Machine)
 }
 
+func (m *Mover) Take(ctx context.Context, machine string) (machines.PhoneMove, error) {
+	m.mu.Lock()
+	lies := slices.ContainsFunc(m.others, func(o machines.PhoneOther) bool { return o.Machine == machine && o.Same && !o.Known })
+	m.mu.Unlock()
+	if !lies {
+		return machines.PhoneMove{}, machines.ErrNoWay
+	}
+	j, err := m.Move(ctx, machine)
+	if err != nil {
+		return j, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.job.Kind, m.job.Steps = machines.PhoneTakes, slices.Clone(machines.PhoneMoveSteps[machines.PhoneTakes])
+	return *m.job, nil
+}
+
 func (m *Mover) Stop(context.Context) (machines.PhoneMove, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

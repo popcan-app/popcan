@@ -30,6 +30,35 @@ test("an old side with copies says that it stays, and deleting it says that they
   await says(t("machines.phone.other.askCopies", { count: 2 }))
 })
 
+test("copies that cannot be counted are not said to be none", async () => {
+  serve({})
+  app = others({ copies: -1 })
+  await says(t("machines.phone.other.leftUnknown"))
+  await click(named(t("machines.phone.other.ask", { name: "Attic" }))!)
+  await says(t("machines.phone.other.askCopiesUnknown"))
+})
+
+test("a state of this phone that no move left can be used instead, after a question", async () => {
+  const sent = serve({ "POST /device/move/m_attic/take": {} })
+  app = others({ known: false })
+  await says(t("machines.phone.other.same"))
+  await click(named(t("machines.phone.other.useAsk", { name: "Attic" }))!)
+  await says(t("machines.phone.other.useText"))
+  expect(sent).toEqual([])
+  await click(named(t("machines.phone.other.use"), '[role="alertdialog"] button')!)
+  await until(() => sent.length === 1, "the order")
+})
+
+test("a phone of somebody else or a known one is only deleted", async () => {
+  serve({})
+  for (const more of [{ known: false, same: false }, {}]) {
+    app?.unmount()
+    app = others(more)
+    await says(t(`machines.phone.other.${more.same === false ? "unknown" : "left"}`))
+    expect(named(t("machines.phone.other.useAsk", { name: "Attic" }))).toBeUndefined()
+  }
+})
+
 test("an old side without copies goes by itself", async () => {
   serve({})
   app = others({})

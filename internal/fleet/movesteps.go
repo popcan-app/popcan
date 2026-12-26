@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/phonefit"
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
 	"github.com/popcan-app/popcan/internal/sidecar"
@@ -60,6 +63,7 @@ func (t *trip) save(ctx context.Context) error { return t.note(ctx, t.id, t.at, 
 
 func (m *Mover) work(ctx context.Context, j db.ServerJob, d moveData) error {
 	t := &trip{Mover: m, id: j.ID, kind: machines.PhoneMoveKind(j.Kind), at: machines.PhoneStep(j.Step), d: d}
+	t.inTime()
 	steps := machines.PhoneMoveSteps[t.kind]
 	i := slices.Index(steps, t.at)
 	if i < 0 {
@@ -202,9 +206,50 @@ func (t *trip) try(ctx context.Context) error {
 	return err
 }
 
+// inTime keeps the ends of the copy near although the clock was set back.
+func (t *trip) inTime() {
+	now := t.o.Now()
+	t.d.WarmBy, t.d.LastBy = min(t.d.WarmBy, now.Add(moveWarm).Unix()), min(t.d.LastBy, now.Add(moveLast).Unix())
+}
+
+// ask is a question to a machine that may be turned off. The owner's word ends it, and once that is there it is short.
+func (t *trip) ask(ctx context.Context, do func(context.Context) error) error {
+	most := time.Duration(math.MaxInt64)
+	if t.d.Off {
+		most = offAsk
+	}
+	within, cancel := context.WithTimeout(ctx, most)
+	defer cancel()
+	t.mu.Lock()
+	said := t.said
+	t.asking = cancel
+	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		t.asking = nil
+		t.mu.Unlock()
+	}()
+	if said {
+		return wire.ErrAway
+	}
+	err := do(within)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if _, answered := errors.AsType[moveWaits](err); err != nil && !answered && within.Err() != nil {
+		return wire.ErrAway
+	}
+	return err
+}
+
+// dark says that a machine gave no answer about its phone, for which the owner's word can stand.
+func dark(err error) bool {
+	return waits(err) || errors.Is(err, machines.ErrNotFound) || errors.Is(err, wire.ErrClosed)
+}
+
 // tooLong says that a phone that is off for its move waited long enough for the other side.
 func (t *trip) tooLong() bool {
-	return t.kind == machines.PhoneMoves && !t.d.Switched && t.d.LastBy > 0 && !t.o.Now().Before(time.Unix(t.d.LastBy, 0).Add(moveLast))
+	return t.kind != machines.PhoneReclaims && !t.d.Switched && t.d.LastBy > 0 && !t.o.Now().Before(time.Unix(t.d.LastBy, 0).Add(moveLast))
 }
 
 func (t *trip) step(ctx context.Context) error {
@@ -212,6 +257,9 @@ func (t *trip) step(ctx context.Context) error {
 	case machines.StepCheck:
 		if t.kind == machines.PhoneReclaims {
 			return t.checkLost(ctx)
+		}
+		if t.kind == machines.PhoneTakes {
+			return t.checkTaken(ctx)
 		}
 		return t.check(ctx)
 	case machines.StepPull:
@@ -381,7 +429,7 @@ func specOf(r db.Device, data string) devices.Spec {
 }
 
 func (t *trip) job() carry.Job {
-	return carry.Job{ID: t.id, From: t.d.From, To: t.d.To, Deep: moveDeep}
+	return carry.Job{ID: t.id, From: t.d.From, To: t.d.To, Deep: moveDeep, Over: t.d.Based}
 }
 
 // moveDeep has the databases of Android and its apps, relative to the data.
@@ -413,6 +461,8 @@ func (t *trip) copied(err error, by int64) error {
 		return err
 	case errors.Is(err, carry.ErrRoom), errors.Is(err, devices.ErrDiskFull):
 		return moveFails{code: codeDisk, err: err}
+	case errors.Is(err, carry.ErrBroken):
+		return moveFails{code: codeBroken, err: err}
 	case errors.Is(err, carry.ErrDiffers):
 		return moveFails{code: codeDiffers, err: err}
 	case errors.Is(err, carry.ErrRefused):
@@ -424,12 +474,10 @@ func (t *trip) copied(err error, by int64) error {
 }
 
 func (t *trip) warm(ctx context.Context) error {
-	if t.d.Cross != "" && t.o.Swaps != nil && t.d.Files == nil {
-		files, err := t.files(ctx)
-		if err != nil {
+	if t.d.Cross != "" && !t.d.Saved {
+		if err := t.files(ctx); err != nil {
 			return err
 		}
-		t.d.Files = files
 	}
 	if t.d.WarmBy == 0 {
 		t.d.WarmBy = t.o.Now().Add(moveWarm).Unix()
@@ -457,28 +505,77 @@ func (t *trip) warm(ctx context.Context) error {
 	}), t.d.WarmBy)
 }
 
-// files come to the phone before the copy, so they go over with its data.
-func (t *trip) files(ctx context.Context) ([]phonefit.Swap, error) {
+// files come to the phone before the copy, so they go over with its data. Those the other side has from before are put
+// aside there, since the copy writes over them.
+func (t *trip) files(ctx context.Context) error {
 	apps, err := t.look(ctx, t.from, t.d.Cross)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	found, err := t.o.Swaps.Find(ctx, t.d.Cross, apps)
+	found := map[string]machines.PhoneApp{}
+	if t.o.Swaps != nil {
+		if found, err = t.o.Swaps.Find(ctx, t.d.Cross, apps); err != nil {
+			return moveFails{code: codeApps, err: err}
+		}
+	}
+	if t.d.Based {
+		if err := t.aside(ctx, apps, found); err != nil {
+			return err
+		}
+	}
+	apps = slices.DeleteFunc(apps, func(a phonefit.App) bool {
+		_, ok := found[a.Package]
+		return a.Fate != phonefit.Off || !ok || slices.Contains(t.d.Kept, a.Package)
+	})
+	if len(apps) > 0 && !t.o.Fleet.Ready() {
+		return moveFails{code: codeApps, err: ErrNotRunning}
+	}
+	if len(apps) > 0 {
+		if t.d.Files, err = t.o.Swaps.Bring(ctx, t.d.Cross, apps); err != nil {
+			return moveFails{code: codeApps, err: err}
+		}
+	}
+	t.d.Saved = true
+	return nil
+}
+
+func (t *trip) aside(ctx context.Context, apps []phonefit.App, found map[string]machines.PhoneApp) error {
+	old, err := t.look(ctx, t.to, t.d.Cross)
 	if err != nil {
-		return nil, moveFails{code: codeApps, err: err}
+		if waits(err) || ctx.Err() != nil {
+			return err
+		}
+		t.o.Log.Warn("the apps the other side had before are not known", "error", err)
+		return nil
 	}
-	apps = slices.DeleteFunc(apps, func(a phonefit.App) bool { _, ok := found[a.Package]; return a.Fate != phonefit.Off || !ok })
-	if len(apps) == 0 {
-		return []phonefit.Swap{}, nil
+	kept := keeps(apps, old, found)
+	if len(kept) == 0 {
+		return nil
 	}
-	if !t.o.Fleet.Ready() {
-		return nil, moveFails{code: codeApps, err: ErrNotRunning}
+	f, _ := devices.As[devices.DataFitter](t.to)
+	if _, err := f.FitData(ctx, PhoneID, phonefit.Job{Save: true, Arch: t.d.Cross, Kept: kept}); err != nil {
+		if waits(err) || ctx.Err() != nil {
+			return err
+		}
+		t.o.Log.Warn("the files the other side had before are not kept", "error", err)
+		return nil
 	}
-	got, err := t.o.Swaps.Bring(ctx, t.d.Cross, apps)
-	if err != nil {
-		return nil, moveFails{code: codeApps, err: err}
+	t.d.Kept = kept
+	return nil
+}
+
+// keeps are the apps whose file for the other processor lies at the old side, in the same version and by the same signer.
+// A file of the owner comes first.
+func keeps(apps, old []phonefit.App, found map[string]machines.PhoneApp) []string {
+	var out []string
+	for _, a := range apps {
+		if a.Fate == phonefit.Off && found[a.Package].Fate != machines.AppFile && len(out) < phonefit.MaxSwaps && slices.ContainsFunc(old, func(b phonefit.App) bool {
+			return b.Package == a.Package && b.Code == a.Code && b.Fate == phonefit.Runs && len(a.Signers) > 0 && slices.Equal(a.Signers, b.Signers)
+		}) {
+			out = append(out, a.Package)
+		}
 	}
-	return got, nil
+	return out
 }
 
 func (m *Mover) look(ctx context.Context, p devices.Provider, arch string) ([]phonefit.App, error) {
@@ -491,7 +588,7 @@ func (m *Mover) look(ctx context.Context, p devices.Provider, arch string) ([]ph
 }
 
 func (t *trip) stop(ctx context.Context) error {
-	if !t.d.Halted {
+	if !t.d.Halted && t.kind == machines.PhoneMoves {
 		if err := t.level(ctx); err != nil {
 			return err
 		}
@@ -513,6 +610,9 @@ func (t *trip) stop(ctx context.Context) error {
 		return err
 	}
 	t.d.Halted = true
+	if t.kind == machines.PhoneTakes && t.d.LastBy == 0 {
+		t.d.LastBy = t.o.Now().Add(moveLast).Unix()
+	}
 	if err := t.save(ctx); err != nil {
 		return err
 	}
@@ -544,14 +644,10 @@ func (t *trip) last(ctx context.Context) error {
 			return err
 		}
 	}
-	since := t.d.Since
-	if t.d.Based {
-		since = 0
-	}
 	ctx, cancel := context.WithDeadline(ctx, time.Unix(t.d.LastBy, 0))
 	defer cancel()
 	return t.copied(t.with(ctx, func(c carry.Carrying) error {
-		r, err := c.Last(ctx, since)
+		r, err := c.Last(ctx, t.d.Since)
 		if err == nil && r.Bytes > 0 {
 			t.d.All = r.Bytes
 		}
@@ -582,14 +678,14 @@ func (t *trip) fit(ctx context.Context) error {
 		return err
 	}
 	// A repeat after an answer that was lost finds everything done.
-	_, err := f.FitData(ctx, PhoneID, phonefit.Job{Arch: t.d.Cross, Swaps: t.d.Files})
+	_, err := f.FitData(ctx, PhoneID, phonefit.Job{Arch: t.d.Cross, Swaps: t.d.Files, Kept: t.d.Kept})
 	return err
 }
 
 // trial starts the phone at the other side while the old one is off. Whatever happens to the line or to this server, it
 // stops there by itself unless confirm comes.
 func (t *trip) trial(ctx context.Context) error {
-	if t.kind == machines.PhoneMoves {
+	if t.kind != machines.PhoneReclaims {
 		if err := t.isOff(ctx, t.from); err != nil {
 			return err
 		}
@@ -611,7 +707,7 @@ func (t *trip) trial(ctx context.Context) error {
 		}
 	}
 	if p, ok := devices.As[devices.Trier](t.to); ok {
-		err = p.StartOnTrial(ctx, PhoneID, moveTrial)
+		err = p.StartOnTrial(ctx, PhoneID, t.o.Trial)
 	} else {
 		err = machines.ErrNotBuilt
 	}
@@ -621,6 +717,9 @@ func (t *trip) trial(ctx context.Context) error {
 	return err
 }
 
+// errEnded is a phone that was started and is off, as after a power cut of its machine. Nobody starts it there again.
+var errEnded = fmt.Errorf("%w: its trial is over", ErrNotRunning)
+
 // well waits until the phone at the other side answers as the one that was stopped, and after a change of the processor
 // also until what "ready" does not say: that Play services are there and a window of the browser stays open.
 func (t *trip) well(ctx context.Context, r db.Device) error {
@@ -628,10 +727,17 @@ func (t *trip) well(ctx context.Context, r db.Device) error {
 	defer cancel()
 	tick := time.NewTicker(t.poll)
 	defer tick.Stop()
+	ends := 0
 	for {
 		err := t.greets(limit, r)
 		if err == nil || ctx.Err() != nil {
 			return err
+		}
+		if ends++; !errors.Is(err, errEnded) {
+			ends = 0
+		}
+		if ends == moveEnds {
+			return moveFails{code: string(t.at), err: err}
 		}
 		select {
 		case <-limit.Done():
@@ -645,6 +751,9 @@ func (t *trip) greets(ctx context.Context, r db.Device) error {
 	d, err := t.to.Get(ctx, PhoneID)
 	if err != nil {
 		return err
+	}
+	if d.State == devices.Stopped || d.State == devices.Failed {
+		return errEnded
 	}
 	if d.State != devices.Running || d.Endpoint == "" {
 		return ErrNotRunning
@@ -732,7 +841,7 @@ func (t *trip) change(ctx context.Context) error {
 			}
 		}
 		// The data at a lost machine is no way back: it is newer, and nobody can reach it.
-		if t.kind == machines.PhoneMoves {
+		if t.kind != machines.PhoneReclaims {
 			if err := q.WayBackPut(ctx, db.WayBackPutParams{
 				Job: t.id, Thing: MoveThing, Kind: "move", Machine: d.From.Machine, Placement: d.From.Placement, LeftAt: now.Unix(), DeleteAt: now.Add(moveKeeps).Unix(),
 			}); err != nil {

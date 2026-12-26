@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/phonefit"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -26,31 +28,31 @@ func (gone) Delete(context.Context, string) error           { return machines.Er
 // undo leaves the phone where it was. The old side starts only after the other one said that its phone is off, or after
 // the owner said that this machine is.
 func (t *trip) undo(ctx context.Context) error {
+	silent := false
 	if t.d.Tried {
-		err := t.to.Stop(ctx, PhoneID)
-		if err == nil {
-			err = t.isOff(ctx, t.to)
-		}
-		if ctx.Err() != nil || err != nil && !errors.Is(err, devices.ErrNotFound) && !t.d.Off {
+		err := t.ask(ctx, func(ctx context.Context) error {
+			if err := t.to.Stop(ctx, PhoneID); err != nil {
+				return err
+			}
+			return t.isOff(ctx, t.to)
+		})
+		silent = t.d.Off && dark(err)
+		if ctx.Err() != nil || err != nil && !errors.Is(err, devices.ErrNotFound) && !silent {
 			return errors.Join(ctx.Err(), t.rest(ctx, codeOff))
 		}
 	}
 	t.d.Waits = ""
-	if t.kind == machines.PhoneMoves {
-		if t.d.Tried {
-			if err := t.renumber(ctx); err != nil {
-				return err
-			}
+	if t.kind != machines.PhoneReclaims && t.d.Tried {
+		if err := t.renumber(ctx); err != nil {
+			return err
 		}
-		if t.o.Carry != nil && t.d.Made {
-			if err := t.o.Carry.End(ctx, t.job()); err != nil {
-				t.o.Log.Warn("the containers of a copy of the phone stay for now", "error", err)
-			}
+	}
+	if t.d.Made {
+		if !silent {
+			t.endCopy(ctx)
 		}
-		if t.d.Made {
-			if err := t.discard(ctx); err != nil {
-				return err
-			}
+		if err := t.discard(ctx, silent); err != nil {
+			return err
 		}
 	}
 	if t.d.Halted {
@@ -59,6 +61,11 @@ func (t *trip) undo(ctx context.Context) error {
 			t.o.Fleet.resumed.Store(false)
 			t.o.Fleet.wakeUp()
 		}
+	}
+	if t.d.Made && silent {
+		short, stop := context.WithTimeout(ctx, offAsk)
+		t.endCopy(short)
+		stop()
 	}
 	if t.d.Cross != "" && t.o.Swaps != nil && t.o.Fleet.Ready() {
 		if err := t.o.Swaps.Clear(ctx, true); err != nil {
@@ -70,6 +77,15 @@ func (t *trip) undo(ctx context.Context) error {
 		status = statusBack
 	}
 	return t.end(ctx, t.id, status, t.d.Back)
+}
+
+func (t *trip) endCopy(ctx context.Context) {
+	if t.o.Carry == nil {
+		return
+	}
+	if err := t.o.Carry.End(ctx, t.job()); err != nil {
+		t.o.Log.Warn("the containers of a copy of the phone stay for now", "error", err)
+	}
 }
 
 // renumber gives the old side a placement above that of the trial, which no late order of it can pass.
@@ -104,8 +120,11 @@ func (t *trip) renumber(ctx context.Context) error {
 
 // discard deletes what the move made at the other side, or leaves it to watch when that machine does not answer or has
 // copies of the phone beside it.
-func (t *trip) discard(ctx context.Context) error {
-	has, err := t.to.DataID(ctx, PhoneID)
+func (t *trip) discard(ctx context.Context, silent bool) error {
+	has, err := "", wire.ErrAway
+	if !silent {
+		has, err = t.to.DataID(ctx, PhoneID)
+	}
 	if errors.Is(err, devices.ErrNotFound) || errors.Is(err, machines.ErrNotFound) {
 		return nil
 	}
@@ -147,7 +166,10 @@ func (t *trip) checkLost(ctx context.Context) error {
 	if r.DataID != t.d.Data || t.d.Way == "" {
 		return moveFails{code: codeGone}
 	}
-	_, err = t.from.Get(ctx, PhoneID)
+	err = t.ask(ctx, func(ctx context.Context) error {
+		_, err := t.from.Get(ctx, PhoneID)
+		return err
+	})
 	if errors.Is(err, machines.ErrNotFound) {
 		// The owner removed it as lost, and Back asked whether it is off.
 		return nil
@@ -159,6 +181,22 @@ func (t *trip) checkLost(ctx context.Context) error {
 		return moveWaits{codeOff}
 	}
 	return nil
+}
+
+// checkTaken never writes over the phone there: it is what no other machine has.
+func (t *trip) checkTaken(ctx context.Context) error {
+	r, err := t.o.Fleet.row(ctx)
+	if err != nil {
+		return err
+	}
+	if r.Maintenance != "" {
+		return moveWaits{codeBusy}
+	}
+	has, err := t.to.DataID(ctx, PhoneID)
+	if errors.Is(err, devices.ErrNotFound) || err == nil && (r.DataID != t.d.Data || has != t.d.Data || t.d.Way != "") {
+		return moveFails{code: codeGone}
+	}
+	return err
 }
 
 func (t *trip) prepareOld(ctx context.Context) error {
@@ -182,10 +220,13 @@ func (m *Mover) copies(ctx context.Context, p devices.Provider) (int, error) {
 	if errors.Is(err, devices.ErrNotFound) {
 		return 0, nil
 	}
+	if err != nil {
+		return -1, err
+	}
 	list = slices.DeleteFunc(list, func(s devices.Snapshot) bool {
 		return (s.Name == updateSnapshotName || s.Name == savedSnapshotName) && !m.o.Fleet.keeps(ctx, s.ID)
 	})
-	return len(list), err
+	return len(list), nil
 }
 
 // watch keeps phones off where this server does not have its phone, lists them, and deletes what a move left behind
@@ -296,7 +337,7 @@ func (m *Mover) oversee(ctx context.Context, id, key string, r db.Device, way *d
 	if err != nil {
 		return nil, err
 	}
-	o := &machines.PhoneOther{Machine: id, Known: way != nil, Same: data != "" && data == r.DataID, State: string(devices.Stopped)}
+	o := &machines.PhoneOther{Machine: id, Copies: -1, Known: way != nil, Same: data != "" && data == r.DataID, State: string(devices.Stopped)}
 	d, err := p.Get(ctx, PhoneID)
 	if err != nil && !errors.Is(err, devices.ErrNotFound) {
 		return o, err
@@ -313,7 +354,7 @@ func (m *Mover) oversee(ctx context.Context, id, key string, r db.Device, way *d
 	if o.Copies, err = m.copies(ctx, p); err != nil {
 		return o, err
 	}
-	if way == nil || o.Copies > 0 || way.DeleteAt > m.o.Now().Unix() || !m.settled(ctx, r) {
+	if way == nil || o.Copies > 0 || !m.over(*way) || !m.settled(ctx, r) {
 		return o, nil
 	}
 	if err := p.Delete(ctx, PhoneID); err != nil && !errors.Is(err, devices.ErrNotFound) {
@@ -321,6 +362,22 @@ func (m *Mover) oversee(ctx context.Context, id, key string, r db.Device, way *d
 	}
 	_, err = m.o.Store.Q.WayBackDelete(ctx, way.Job)
 	return nil, err
+}
+
+// over says that the week of an old side has been over for a while, by a clock nobody sets.
+func (m *Mover) over(w db.WaysBack) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if w.DeleteAt > m.o.Now().Unix() {
+		delete(m.due, w.Job)
+		return false
+	}
+	since, ok := m.due[w.Job]
+	if !ok {
+		since = time.Now()
+		m.due[w.Job] = since
+	}
+	return w.DeleteAt == 0 || time.Since(since) >= m.dueAfter
 }
 
 // settled says that the phone in use is well, or at least there while the owner has it off.
@@ -416,6 +473,9 @@ func (m *Mover) Apps(ctx context.Context, machine string) ([]machines.PhoneApp, 
 			return nil, err
 		}
 	}
+	for _, pkg := range m.lying(ctx, machine, arch, apps, found) {
+		found[pkg] = machines.PhoneApp{Fate: machines.AppKept}
+	}
 	out := make([]machines.PhoneApp, 0, len(apps))
 	for _, a := range apps {
 		x := machines.PhoneApp{Package: a.Package, ABIs: a.ABIs, Fate: machines.AppRuns}
@@ -428,6 +488,27 @@ func (m *Mover) Apps(ctx context.Context, machine string) ([]machines.PhoneApp, 
 		out = append(out, x)
 	}
 	return out, nil
+}
+
+// lying are the apps whose files an old side still has. What cannot be looked at now promises nothing.
+func (m *Mover) lying(ctx context.Context, machine, arch string, apps []phonefit.App, found map[string]machines.PhoneApp) []string {
+	key, err := m.o.Ground.KeyOf(ctx, machine)
+	if err != nil {
+		return nil
+	}
+	if lies, err := m.lies(ctx, key); err != nil || lies != liesOld {
+		return nil
+	}
+	p, free, err := m.o.Ground.PhoneAt(ctx, key, 0)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = free() }()
+	old, err := m.look(ctx, p, arch)
+	if err != nil {
+		return nil
+	}
+	return keeps(apps, old, found)
 }
 
 func (m *Mover) affected(ctx context.Context, machine string) ([]phonefit.App, string, error) {

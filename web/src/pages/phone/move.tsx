@@ -9,6 +9,7 @@ import {
   type MachinePhoneBack,
   type MachinePhoneMove,
   type MachinePhoneMoveState,
+  type MachinePhoneOther,
   type MachinePhoneTarget,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
@@ -39,6 +40,7 @@ import { phonePath } from "../phone-view"
 import { Act, Ask, Group, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { AppsThere } from "./move-apps"
+import { OtherPhones } from "./others"
 import { PhoneHead } from "./parts"
 
 const SLOW = 15_000
@@ -76,8 +78,13 @@ export function Moving() {
   )
 }
 
-const workTitle = (job: MachinePhoneMove, name: string): string =>
-  t(job.kind === "reclaim" ? "machines.phone.move.goingBack" : "machines.phone.move.working", { name })
+const TITLES = {
+  move: "machines.phone.move.working",
+  reclaim: "machines.phone.move.goingBack",
+  take: "machines.phone.move.taking",
+} as const
+
+const workTitle = (job: MachinePhoneMove, name: string): string => t(TITLES[job.kind], { name })
 
 const workText = (job: MachinePhoneMove): string =>
   t(isOff(job.step) || job.kind === "reclaim" ? "machines.phone.move.off" : "machines.phone.move.on")
@@ -220,6 +227,7 @@ function Facts({ target, from }: { target: MachinePhoneTarget; from: string }) {
     t("machines.phone.move.know.banks"),
     ...(target.main ? [] : [t("machines.phone.move.know.logins")]),
     t("machines.phone.move.know.back", { name: from }),
+    ...(target.way ? [t("machines.phone.move.know.way", { name: target.name })] : []),
   ]
   return (
     <>
@@ -248,7 +256,15 @@ function Facts({ target, from }: { target: MachinePhoneTarget; from: string }) {
   )
 }
 
-function Choose({ targets, reload }: { targets: readonly MachinePhoneTarget[]; reload: () => void }) {
+function Choose({
+  targets,
+  taken,
+  reload,
+}: {
+  targets: readonly MachinePhoneTarget[]
+  taken: readonly MachinePhoneOther[]
+  reload: () => void
+}) {
   const others = targets.filter((x) => !x.here)
   const [picked, setPicked] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -286,6 +302,11 @@ function Choose({ targets, reload }: { targets: readonly MachinePhoneTarget[]; r
           ))}
         </RadioGroup>
       )}
+      <OtherPhones
+        others={taken}
+        nameOf={(machine) => targets.find((x) => x.machine === machine)?.name ?? t("machines.unnamed")}
+        reload={reload}
+      />
       {target && <Facts target={target} from={from} />}
       {target?.crosses && <AppsThere key={target.machine} machine={target.machine} />}
       <div className="flex flex-wrap items-center gap-2">
@@ -327,7 +348,11 @@ export function MovePage() {
               ) : state.targets.length === 0 ? (
                 <Quiet>{t("machines.error.notBuilt")}</Quiet>
               ) : (
-                <Choose targets={state.targets} reload={q.reload} />
+                <Choose
+                  targets={state.targets}
+                  taken={(state.others ?? []).filter((o) => !o.known)}
+                  reload={q.reload}
+                />
               )
             }
           </Loaded>

@@ -223,19 +223,22 @@ func (s *Service) usedBy(ctx context.Context, id string) ([]machines.Use, error)
 	return out, nil
 }
 
-// copiesAt is 0 for a machine that does not answer, which is not removed before it does.
+// copiesAt is -1 while they cannot be counted.
 func (s *Service) copiesAt(ctx context.Context, id string) int {
 	if _, away := s.heard(id); away && s.keyOf(id) != "" {
-		return 0
+		return -1
 	}
 	p, free, err := s.PhoneAt(ctx, s.keyOf(id), 0)
 	if err != nil {
-		return 0
+		return -1
 	}
 	defer func() { _ = free() }()
 	list, err := p.ListSnapshots(ctx, s.o.Phone)
-	if err != nil {
+	if errors.Is(err, devices.ErrNotFound) {
 		return 0
+	}
+	if err != nil {
+		return -1
 	}
 	return len(list)
 }

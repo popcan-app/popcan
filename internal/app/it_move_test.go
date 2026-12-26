@@ -50,6 +50,9 @@ type housed struct {
 	engine *engine.Engine
 	// tried and kept count the trials that began and those that were confirmed while they went on.
 	tried, kept atomic.Int32
+	// silent is a phone whose containers run and that says nothing.
+	silent atomic.Bool
+	spec   devices.Spec
 }
 
 func newHoused(t *testing.T, name, socket string, p *fake.Provider) *housed {
@@ -92,6 +95,7 @@ func (h *housed) Create(ctx context.Context, s devices.Spec) (devices.Device, er
 	if _, err := h.real.Create(ctx, s); err != nil {
 		return devices.Device{}, err
 	}
+	h.spec = s
 	return h.Provider.Create(ctx, s)
 }
 
@@ -136,6 +140,9 @@ func (h *housed) StartOnTrial(ctx context.Context, id string, most time.Duration
 	}
 	if h.real.OnTrial(id) {
 		h.tried.Add(1)
+	}
+	if h.silent.Load() {
+		return nil
 	}
 	return h.Provider.Start(ctx, id)
 }
@@ -220,15 +227,117 @@ func (h *housed) is(t *testing.T, want devices.State) {
 	}
 }
 
-func TestITMoveThereAndBackBetweenTwoEngines(t *testing.T) {
+// pair is a server and a helper, each with a phone on an engine of its own.
+type pair struct {
+	t           *testing.T
+	a           *App
+	stop        context.CancelFunc
+	cfg         config.Config
+	db          string
+	handler     atomic.Pointer[http.Handler]
+	owner       string
+	here, there *housed
+	machine     string
+	trial       time.Duration
+}
+
+func (x *pair) build() {
+	x.t.Helper()
+	ctx, stop := context.WithCancel(context.WithoutCancel(x.t.Context()))
+	x.stop = stop
+	a, err := Build(ctx, x.cfg, x.db, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})), func(a *App) {
+		a.machines.facts, a.machines.trial = itFacts, x.trial
+		a.machines.around = func(p *fake.Provider) devices.Provider {
+			if x.here == nil {
+				x.here = newHoused(x.t, "near", engine.DefaultSocket, p)
+				return x.here
+			}
+			if _, err := p.Create(context.WithoutCancel(x.t.Context()), x.here.spec); err != nil {
+				x.t.Error(err)
+			}
+			x.here.Provider = p
+			return x.here
+		}
+	})
+	if err != nil {
+		x.t.Fatal(err)
+	}
+	x.a = a
+	h := a.Handler()
+	x.handler.Store(&h)
+}
+
+// down ends the server as the end of its process does.
+func (x *pair) down() {
+	x.a.Close()
+	x.stop()
+}
+
+func itFacts(context.Context) wire.Facts {
+	return wire.Facts{
+		Protocol: wire.Protocol, Version: Version, Arch: runtime.GOARCH, CPUs: 4, Binder: "binder", Memory: 8 << 30, MemoryFree: 4 << 30, Disk: 100 << 30, DiskFree: 50 << 30,
+	}
+}
+
+func (x *pair) do(method, path string, in, out any) {
+	x.t.Helper()
+	b, err := json.Marshal(in)
+	if err != nil {
+		x.t.Fatal(err)
+	}
+	r := httptest.NewRequest(method, "http://panel.example.com/api/v1"+path, bytes.NewReader(b))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set(api.CSRFHeader, "1")
+	r.AddCookie(&http.Cookie{Name: api.SessionCookie, Value: x.owner})
+	w := httptest.NewRecorder()
+	(*x.handler.Load()).ServeHTTP(w, r)
+	if w.Code >= http.StatusBadRequest {
+		x.t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+	}
+	if out != nil {
+		if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
+			x.t.Fatal(err)
+		}
+	}
+}
+
+func (x *pair) until(what string, ok func() bool) {
+	x.t.Helper()
+	for end := time.Now().Add(3 * time.Minute); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	x.t.Fatalf("never: %s", what)
+}
+
+func (x *pair) works() bool {
+	var d fleet.Device
+	x.do(http.MethodGet, "/device", nil, &d)
+	return d.State == devices.Running && d.Connected && d.Ready && d.Away == nil
+}
+
+func (x *pair) ends() machines.PhoneMoveState {
+	x.t.Helper()
+	var s machines.PhoneMoveState
+	x.until("the move ends", func() bool {
+		s = machines.PhoneMoveState{}
+		x.do(http.MethodGet, "/device/move", nil, &s)
+		return s.Job.Status != "running"
+	})
+	return s
+}
+
+func paired(t *testing.T, trial time.Duration) *pair {
+	t.Helper()
 	share := os.Getenv("POPCAN_IT_FAR")
 	if share == "" {
 		t.Skip("POPCAN_IT_FAR is not set (scripts/it-backup.sh runs this test in a container)")
 	}
-	ctx := t.Context()
-	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
-	db := storetest.In(t, cfg.DataDir)
-	a, err := Build(ctx, cfg, db, store.NopLogger())
+	ctx := context.WithoutCancel(t.Context())
+	x := &pair{t: t, cfg: config.Config{DataDir: t.TempDir(), Listen: ":0"}, trial: trial}
+	x.db = storetest.In(t, x.cfg.DataDir)
+	a, err := Build(ctx, x.cfg, x.db, store.NopLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,100 +346,51 @@ func TestITMoveThereAndBackBetweenTwoEngines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	facts := func(context.Context) wire.Facts {
-		return wire.Facts{
-			Protocol: wire.Protocol, Version: Version, Arch: runtime.GOARCH, CPUs: 4, Binder: "binder", Memory: 8 << 30, MemoryFree: 4 << 30, Disk: 100 << 30, DiskFree: 50 << 30,
-		}
-	}
-	var here *housed
-	if a, err = Build(ctx, cfg, db, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})), func(a *App) {
-		a.machines.facts = facts
-		a.machines.around = func(p *fake.Provider) devices.Provider {
-			here = newHoused(t, "near", engine.DefaultSocket, p)
-			return here
-		}
-	}); err != nil {
-		t.Fatal(err)
-	}
-	defer a.Close()
-	owner := apitest.SetUp(t, a.Store)
-	panel := httptest.NewServer(a.Handler())
-	defer panel.Close()
-
-	do := func(method, path string, in, out any) {
-		t.Helper()
-		b, err := json.Marshal(in)
-		if err != nil {
-			t.Fatal(err)
-		}
-		r := httptest.NewRequest(method, "http://panel.example.com/api/v1"+path, bytes.NewReader(b))
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set(api.CSRFHeader, "1")
-		r.AddCookie(&http.Cookie{Name: api.SessionCookie, Value: owner})
-		w := httptest.NewRecorder()
-		a.Handler().ServeHTTP(w, r)
-		if w.Code >= http.StatusBadRequest {
-			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
-		}
-		if out != nil {
-			if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	until := func(what string, ok func() bool) {
-		t.Helper()
-		for end := time.Now().Add(3 * time.Minute); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
-			if ok() {
-				return
-			}
-		}
-		t.Fatalf("never: %s", what)
-	}
+	x.build()
+	t.Cleanup(x.down)
+	x.owner = apitest.SetUp(t, x.a.Store)
+	panel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*x.handler.Load()).ServeHTTP(w, r) }))
+	t.Cleanup(panel.Close)
 
 	line := &cable{to: panel.Listener.Addr().String()}
 	client := &http.Client{Transport: &http.Transport{DialContext: line.dial}}
 	open := helper.Through(link.HelperOptions{HTTP: client, Bind: machinetest.NewNet(1).Bind(netip.MustParseAddrPort("198.51.100.2:20001"))})
 	fakeThere := fake.New(nil)
-	defer func() { _ = fakeThere.Close() }()
-	there := newHoused(t, "far", filepath.Join(share, "podman.sock"), fakeThere)
+	t.Cleanup(func() { _ = fakeThere.Close() })
+	x.there = newHoused(t, "far", filepath.Join(share, "podman.sock"), fakeThere)
 	var code machines.NewCode
-	do(http.MethodPost, "/machine-codes", nil, &code)
+	x.do(http.MethodPost, "/machine-codes", nil, &code)
 	word := strings.Fields(code.Command)
 	dir, wishes := filepath.Join(t.TempDir(), "machine"), filepath.Join(t.TempDir(), "host")
-	got, err := helper.Join(ctx, helper.Joining{Dir: dir, Wishes: wishes, Open: open, Facts: facts, HTTP: client, Phone: there}, word[1], word[2])
+	got, err := helper.Join(ctx, helper.Joining{Dir: dir, Wishes: wishes, Open: open, Facts: itFacts, HTTP: client, Phone: x.there}, word[1], word[2])
 	if err != nil {
 		t.Fatal(err)
 	}
+	x.machine = got.Machine
 	runs, stop := context.WithCancel(ctx)
 	ended := make(chan error, 1)
 	go func() {
-		ended <- helper.Run(runs, helper.Options{Dir: dir, Wishes: wishes, Phone: there, Open: open, Facts: facts})
+		ended <- helper.Run(runs, helper.Options{Dir: dir, Wishes: wishes, Phone: x.there, Open: open, Facts: itFacts})
 	}()
-	defer func() { stop(); <-ended }()
-	until("the machine works", func() bool {
+	t.Cleanup(func() { stop(); <-ended })
+	x.until("the machine works", func() bool {
 		var d machines.ServerDetail
-		do(http.MethodGet, "/machines/"+got.Machine, nil, &d)
+		x.do(http.MethodGet, "/machines/"+x.machine, nil, &d)
 		return d.State == machines.Works
 	})
+	return x
+}
 
-	works := func() bool {
-		var d fleet.Device
-		do(http.MethodGet, "/device", nil, &d)
-		return d.State == devices.Running && d.Connected && d.Ready && d.Away == nil
-	}
+func TestITMoveThereAndBackBetweenTwoEngines(t *testing.T) {
+	x := paired(t, 0)
+	here, there := x.here, x.there
 	moved := func() machines.PhoneMoveState {
 		t.Helper()
-		var s machines.PhoneMoveState
-		until("the move ends", func() bool {
-			s = machines.PhoneMoveState{}
-			do(http.MethodGet, "/device/move", nil, &s)
-			return s.Job.Status != "running"
-		})
+		s := x.ends()
 		if s.Job.Status != "done" || s.Job.Bytes == 0 {
 			t.Fatalf("%+v", s.Job)
 		}
-		until("the phone works after its move", works)
+		x.until("the phone works after its move", x.works)
 		return s
 	}
 	same := func(got, want []string) {
@@ -340,15 +400,15 @@ func TestITMoveThereAndBackBetweenTwoEngines(t *testing.T) {
 		}
 	}
 
-	do(http.MethodPost, "/device/start", nil, nil)
-	until("the phone runs here", works)
+	x.do(http.MethodPost, "/device/start", nil, nil)
+	x.until("the phone runs here", x.works)
 	here.put(t, map[string][]byte{"app/note": []byte("made here"), "app/big": bytes.Repeat([]byte("0123456789abcdef"), 1<<20)})
 	was := here.holds(t)
 	if len(was) != 2 {
 		t.Fatal(was)
 	}
 
-	do(http.MethodPost, "/device/move", map[string]string{"machine": got.Machine}, nil)
+	x.do(http.MethodPost, "/device/move", map[string]string{"machine": x.machine}, nil)
 	if s := moved(); s.Back == nil || s.Back.Machine != s.Job.From {
 		t.Fatalf("no way back: %+v", s.Back)
 	}
@@ -361,7 +421,7 @@ func TestITMoveThereAndBackBetweenTwoEngines(t *testing.T) {
 
 	there.put(t, map[string][]byte{"app/note": []byte("changed there"), "app/more": []byte("made there")})
 	was = there.holds(t)
-	do(http.MethodPost, "/device/move/back", nil, nil)
+	x.do(http.MethodPost, "/device/move/back", nil, nil)
 	moved()
 	here.is(t, devices.Running)
 	there.is(t, devices.Stopped)
@@ -369,4 +429,46 @@ func TestITMoveThereAndBackBetweenTwoEngines(t *testing.T) {
 		t.Fatalf("%d trials, %d confirmed", here.tried.Load(), here.kept.Load())
 	}
 	same(here.holds(t), was)
+}
+
+func TestITMoveTrialEndsWhileTheServerIsAway(t *testing.T) {
+	const trial = 30 * time.Second
+	x := paired(t, trial)
+	x.do(http.MethodPost, "/device/start", nil, nil)
+	x.until("the phone runs here", x.works)
+	x.here.put(t, map[string][]byte{"app/note": []byte("made here")})
+	was := x.here.holds(t)
+	x.there.silent.Store(true)
+	x.do(http.MethodPost, "/device/move", map[string]string{"machine": x.machine}, nil)
+	x.until("the phone runs there on trial", func() bool { return x.there.tried.Load() == 1 })
+	began := time.Now()
+	x.down()
+	x.here.is(t, devices.Stopped)
+	x.there.is(t, devices.Running)
+	for end := began.Add(trial + time.Minute); ; time.Sleep(200 * time.Millisecond) {
+		d, err := x.there.real.Get(t.Context(), fleet.PhoneID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.State != devices.Running && !x.there.real.OnTrial(fleet.PhoneID) {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("a phone nobody asked about runs on")
+		}
+	}
+	took := time.Since(began)
+	t.Log("the trial of", trial, "ended after", took)
+	if took < trial-10*time.Second || took > trial+25*time.Second || x.there.kept.Load() != 0 {
+		t.Fatal(took, x.there.kept.Load())
+	}
+	x.build()
+	if s := x.ends(); s.Job.Status != "back" || s.Job.Code == "" {
+		t.Fatalf("%+v", s.Job)
+	}
+	x.until("the phone runs here again", x.works)
+	x.here.is(t, devices.Running)
+	if got := x.here.holds(t); !slices.Equal(got, was) {
+		t.Fatal(got, was)
+	}
 }

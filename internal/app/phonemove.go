@@ -21,6 +21,7 @@ func (a *App) wirePhoneMove(ctx context.Context) error {
 	}
 	m := fleet.NewMover(fleet.MoverOptions{
 		Fleet: a.Fleet, Store: a.Store, Ground: a.machines.service, Carry: by, Swaps: phoneSwaps{a}, On: a.machinesOn, Now: time.Now, Log: a.Log,
+		LineSpeed: a.machines.service.LineSpeed, Trial: a.machines.trial,
 		Moved: func(_ context.Context, crossed bool) {
 			if ap := a.netApply.Load(); ap != nil {
 				ap.Kick()
