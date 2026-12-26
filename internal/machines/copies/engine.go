@@ -75,7 +75,7 @@ func (e *Engine) machine(ctx context.Context, v remote.Volume) (Machine, error) 
 }
 
 // open gives the area a key of its own for one run and lets the machine in. close takes both back.
-func (e *Engine) open(ctx context.Context, a engine.Area, m Machine, write bool) (b wire.Backup, r *Run, closed func(), err error) {
+func (e *Engine) open(ctx context.Context, a engine.Area, from netip.Addr, write bool) (b engine.Visit, r *Run, closed func(), err error) {
 	keys, err := e.Keys(ctx, a)
 	if err != nil {
 		return b, nil, nil, err
@@ -99,11 +99,11 @@ func (e *Engine) open(ctx context.Context, a engine.Area, m Machine, write bool)
 		// One that stays is removed before the next run.
 		_ = e.RemoveKey(ctx, a, hint)
 	}
-	if r, err = e.Door.Open(m.Address(), a.Reach.Folder, write); err != nil {
+	if r, err = e.Door.Open(from, a.Reach.Folder, write); err != nil {
 		drop()
 		return b, nil, nil, errors.Join(engine.ErrRefused, err)
 	}
-	return wire.Backup{Run: r.ID(), Password: password.Open(), Hint: hint}, r, func() { r.Close(); drop() }, nil
+	return engine.Visit{Run: r.ID(), Password: password, Hint: hint}, r, func() { r.Close(); drop() }, nil
 }
 
 func progress(said func(engine.Progress)) func(devices.Fetched) {
@@ -122,19 +122,36 @@ func (e *Engine) Backup(ctx context.Context, a engine.Area, src engine.Source, t
 	if err := errors.Join(a.Check(), src.Check(), engine.CheckTags(tags)); err != nil {
 		return engine.Snapshot{}, err
 	}
-	if a.Reach.Folder == "" {
-		return engine.Snapshot{}, engine.ErrInvalid
-	}
 	m, err := e.machine(ctx, v)
 	if err != nil {
 		return engine.Snapshot{}, err
 	}
-	b, run, closed, err := e.open(ctx, a, m, true)
+	return e.SaveBy(ctx, a, engine.Visitor{Address: m.Address(), Save: func(ctx context.Context, b engine.Visit, said func(engine.Progress)) (engine.Snapshot, error) {
+		s, err := m.Save(ctx, v.ID, v.Copy, backup(b), progress(said))
+		return engine.Snapshot{ID: s.Snapshot, Files: s.Files, Size: s.Size, Unread: s.Unread}, err
+	}}, tags, said)
+}
+
+func backup(b engine.Visit) wire.Backup {
+	return wire.Backup{Run: b.Run, Password: b.Password.Open(), Hint: b.Hint, Tags: b.Tags, At: b.At, Snapshot: b.Snapshot}
+}
+
+var _ engine.Visits = (*Engine)(nil)
+
+// SaveBy takes a snapshot in only when it is the one that was ordered.
+func (e *Engine) SaveBy(ctx context.Context, a engine.Area, by engine.Visitor, tags []string, said func(engine.Progress)) (engine.Snapshot, error) {
+	if err := errors.Join(a.Check(), engine.CheckTags(tags)); err != nil {
+		return engine.Snapshot{}, err
+	}
+	if a.Reach.Folder == "" {
+		return engine.Snapshot{}, engine.ErrInvalid
+	}
+	b, run, closed, err := e.open(ctx, a, by.Address, true)
 	if err != nil {
 		return engine.Snapshot{}, err
 	}
 	b.Tags, b.At = tags, e.Now().UTC().Truncate(time.Second)
-	saved, err := m.Save(ctx, v.ID, v.Copy, b, progress(said))
+	saved, err := by.Save(ctx, b, said)
 	closed()
 	left := run.left()
 	if err = there(ctx, err); err != nil && left.full {
@@ -149,7 +166,7 @@ func (e *Engine) Backup(ctx context.Context, a engine.Area, src engine.Source, t
 	}
 	if err != nil {
 		if undone := run.undo(); undone != nil {
-			run.door.log.Warn("a backup of the phone that failed is still in the area", "err", undone)
+			run.door.log.Warn("a backup that failed is still in the area", "err", undone)
 		}
 		return engine.Snapshot{}, err
 	}
@@ -161,7 +178,7 @@ func (e *Engine) Backup(ctx context.Context, a engine.Area, src engine.Source, t
 }
 
 // find looks for itself whether the snapshot the machine left is the one that was ordered.
-func (e *Engine) find(ctx context.Context, a engine.Area, id string, b wire.Backup) (engine.Snapshot, error) {
+func (e *Engine) find(ctx context.Context, a engine.Area, id string, b engine.Visit) (engine.Snapshot, error) {
 	all, err := e.List(ctx, a)
 	if err != nil {
 		return engine.Snapshot{}, err
@@ -189,6 +206,16 @@ func (e *Engine) Restore(ctx context.Context, a engine.Area, snapshot, folder st
 	if err != nil {
 		return err
 	}
+	return e.BringBy(ctx, a, snapshot, engine.Visitor{Address: m.Address(), Bring: func(ctx context.Context, b engine.Visit, said func(engine.Progress)) error {
+		return m.Bring(ctx, v.ID, v.Copy, backup(b), progress(said))
+	}}, said)
+}
+
+func (e *Engine) BringBy(ctx context.Context, a engine.Area, snapshot string, by engine.Visitor, said func(engine.Progress)) error {
+	err := errors.Join(a.Check(), engine.CheckIDs(snapshot))
+	if err != nil {
+		return err
+	}
 	if a.Reach.Folder == "" {
 		defer func() { _ = os.RemoveAll(e.Scratch) }()
 		if a, snapshot, err = e.fetch(ctx, a, snapshot); err != nil {
@@ -197,13 +224,13 @@ func (e *Engine) Restore(ctx context.Context, a engine.Area, snapshot, folder st
 	} else if _, err := os.Stat(a.Reach.Folder); errors.Is(err, fs.ErrNotExist) {
 		return engine.ErrNoArea
 	}
-	b, _, closed, err := e.open(ctx, a, m, false)
+	b, _, closed, err := e.open(ctx, a, by.Address, false)
 	if err != nil {
 		return err
 	}
 	defer closed()
 	b.Snapshot = snapshot
-	return there(ctx, m.Bring(ctx, v.ID, v.Copy, b, progress(said)))
+	return there(ctx, by.Bring(ctx, b, said))
 }
 
 // fetch brings one snapshot of a place elsewhere here: the keys of that place are not for the other machine.
