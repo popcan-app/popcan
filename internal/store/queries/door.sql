@@ -25,3 +25,6 @@ SELECT EXISTS (SELECT 1 FROM sessions s JOIN server_apps a ON a.id = sqlc.arg(ap
 
 -- name: DoorMemberMay :one
 SELECT EXISTS (SELECT 1 FROM people_sessions s JOIN people_apps p ON p.person = s.person WHERE p.app = sqlc.arg(app) AND s.token_hash = sqlc.arg(session) AND s.expires_at > sqlc.arg(now)) AS may;
+
+-- name: DoorSessionsMove :execrows
+UPDATE door_sessions SET owner_session = sqlc.arg(next) WHERE owner_session = sqlc.arg(session);

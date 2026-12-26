@@ -215,6 +215,18 @@ func (q *Queries) DeleteRecoveryCodes(ctx context.Context) error {
 	return err
 }
 
+const deleteReplacedSession = `-- name: DeleteReplacedSession :execrows
+DELETE FROM sessions WHERE token_hash = ? AND EXISTS (SELECT 1 FROM server_apps)
+`
+
+func (q *Queries) DeleteReplacedSession(ctx context.Context, tokenHash string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteReplacedSession, tokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM sessions WHERE token_hash = ?
 `

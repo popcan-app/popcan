@@ -196,6 +196,9 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt, fit func(context.C
 			if err != nil {
 				return nil, api.Err(err)
 			}
+			if err := a.Replace(ctx, r.Session, t); err != nil {
+				return nil, api.Err(err)
+			}
 			return signedIn(r, t, a.SessionTTL(ctx)), nil
 		})
 
@@ -222,6 +225,9 @@ func Register(s *api.Server, a *auth.Service, at api.SetUpAt, fit func(context.C
 			r := api.RequestFrom(ctx)
 			t, err := a.FinishPasskeyLogin(ctx, r.RP(), in.Body.Ceremony, in.Body.Response, r.UserAgent)
 			if err != nil {
+				return nil, api.Err(err)
+			}
+			if err := a.Replace(ctx, r.Session, t); err != nil {
 				return nil, api.Err(err)
 			}
 			return signedIn(r, t, a.SessionTTL(ctx)), nil

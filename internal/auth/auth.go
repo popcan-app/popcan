@@ -384,6 +384,21 @@ func (s *Service) newSession(ctx context.Context, ua string) (string, error) {
 	return t, err
 }
 
+// Replace ends the sign-in a browser had until its new one, and gives the server apps that were opened under it to the new
+// one, so that Logout closes them too. Without server apps the old one runs out by itself.
+func (s *Service) Replace(ctx context.Context, old, next string) error {
+	if !strings.HasPrefix(old, SessionPrefix) || old == next {
+		return nil
+	}
+	ctx = context.WithoutCancel(ctx)
+	of := func(token string) sql.NullString { return sql.NullString{String: HashToken(token), Valid: true} }
+	if _, err := s.q.DoorSessionsMove(ctx, db.DoorSessionsMoveParams{Next: of(next), Session: of(old)}); err != nil {
+		return err
+	}
+	_, err := s.q.DeleteReplacedSession(ctx, HashToken(old))
+	return err
+}
+
 func (s *Service) Logout(ctx context.Context, token string) error {
 	defer s.Ended(ctx)
 	return s.q.DeleteSession(ctx, HashToken(token))

@@ -35,6 +35,9 @@ SELECT * FROM sessions WHERE expires_at > ? ORDER BY created_at DESC;
 -- name: DeleteSession :exec
 DELETE FROM sessions WHERE token_hash = ?;
 
+-- name: DeleteReplacedSession :execrows
+DELETE FROM sessions WHERE token_hash = ? AND EXISTS (SELECT 1 FROM server_apps);
+
 -- name: DeleteAllSessions :exec
 DELETE FROM sessions;
 

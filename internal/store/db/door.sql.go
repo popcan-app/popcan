@@ -141,6 +141,23 @@ func (q *Queries) DoorSessionsKeep(ctx context.Context, arg DoorSessionsKeepPara
 	return result.RowsAffected()
 }
 
+const doorSessionsMove = `-- name: DoorSessionsMove :execrows
+UPDATE door_sessions SET owner_session = ?1 WHERE owner_session = ?2
+`
+
+type DoorSessionsMoveParams struct {
+	Next    sql.NullString
+	Session sql.NullString
+}
+
+func (q *Queries) DoorSessionsMove(ctx context.Context, arg DoorSessionsMoveParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, doorSessionsMove, arg.Next, arg.Session)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const doorSessionsPrune = `-- name: DoorSessionsPrune :execrows
 DELETE FROM door_sessions WHERE created_at <= ?
 `
