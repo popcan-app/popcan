@@ -30,7 +30,7 @@ The socket has mode 660 and the group of its folder, as that of `pipe`.
 
 - `since` is `Now` of the giving side from `Sizes`, and the job writes it down before the first `Warm` begins, since a `Warm` that ended early has copied files too. 0 compares everything and is always safe; it is the answer when the taking side had a folder before the job, as on the way back.
 - Files are written in place, so names the taking side still holds as one file would overwrite each other when they no longer are. `Last` therefore first takes away all names but one of such a file there, and links again what belongs together.
-- Every call can be repeated. A cut ends a part, and the next try begins with what is there, also in the middle of a file (`--inplace`). There is no end to trying but that of the context.
+- Every call can be repeated. A cut of one part ends all of them, for the next try is a new turn for every part and would wait for those that are not cut; it begins with what is there, also in the middle of a file (`--inplace`). There is no end to trying but that of the context.
 - An attempt has a turn. The first connection with a new one ends all work of the old and waits for it, so that two never write to one file.
 - Both sides say how a part ended, since a full disk is known only where it is.
 - Files that come and go during `Warm` are no error, during `Last` they are `ErrPartial`.
