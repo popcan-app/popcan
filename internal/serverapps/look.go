@@ -224,6 +224,8 @@ func seen(r db.ServerApp, st *run.AppState) (state State, code string, ok bool) 
 			code = r.Code
 		}
 		return Stopped, code, true
+	case st.Before:
+		return Failing, CodeBefore, true
 	case st.Placement != r.Placement:
 		return Failing, CodePlacement, true
 	case st.State == run.Healthy:

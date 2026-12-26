@@ -579,6 +579,8 @@ func TestAnAppFromBeforeAMachineJoinedIsNotTakenOver(t *testing.T) {
 	r, far, _ := moving(t)
 	r.ended(moveTo(attic)(r).ID)
 	far.Rejoin()
+	r.advance(time.Minute)
+	r.is(app, serverapps.Failing, serverapps.CodeBefore)
 	if err := r.m.DropBefore(t.Context(), "nothing", attic, owner); !errors.Is(err, serverapps.ErrNotFound) {
 		t.Fatal(err)
 	}
