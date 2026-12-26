@@ -2,6 +2,8 @@ package machines
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -38,4 +40,47 @@ func RegisterMoves(s *api.Server, m PhoneMover, on func(context.Context) bool, r
 			}
 			return answer(m.Back(ctx))
 		})
+	api.Register(s, op("phone-move-off", http.MethodPost, "/off", "Say that the machine the move waits for is turned off and stays off. If it is not, two phones run with one identity (owner only, recent sign-in)"),
+		func(ctx context.Context, _ *none) (*body[PhoneMove], error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			return answer(m.Off(ctx))
+		})
+	api.Register(s, op("phone-move-apps", http.MethodGet, "/{machine}/apps", "What a move to this machine does to each app; empty when nothing changes (owner only)"),
+		func(ctx context.Context, in *Path) (*body[[]PhoneApp], error) { return answer(m.Apps(ctx, in.Machine)) })
+	api.Register(s, op("phone-move-discard", http.MethodDelete, "/{machine}/phone", "Delete the phone with its data that lies on a machine where the one in use is not (owner only, recent sign-in)"),
+		func(ctx context.Context, in *Path) (*none, error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			if err := m.Discard(ctx, in.Machine); err != nil {
+				return nil, errHTTP(err)
+			}
+			return nil, nil
+		})
+	s.Mux.Handle("PUT /api/v1/device/move/{machine}/apps/{package}", s.RawObserved("", "phone-move-file", func(w http.ResponseWriter, r *http.Request) {
+		if !works(r.Context()) {
+			refuse(w, api.ErrOff())
+			return
+		}
+		if err := m.File(r.Context(), r.PathValue("machine"), r.PathValue("package"), r.ContentLength, http.MaxBytesReader(w, r.Body, max(r.ContentLength, 0))); err != nil {
+			refuse(w, errHTTP(err))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+}
+
+func refuse(w http.ResponseWriter, err error) {
+	status := http.StatusInternalServerError
+	se, ok := errors.AsType[huma.StatusError](err)
+	if ok {
+		status = se.GetStatus()
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	if ok {
+		_ = json.NewEncoder(w).Encode(se)
+	}
 }

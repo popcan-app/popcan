@@ -7,6 +7,7 @@ import (
 	"math"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/phonefit"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -87,8 +88,36 @@ func (m *Manager) restoreData(ctx context.Context, snap string) error {
 		}
 		return err
 	}
+	if err := m.fitHere(ctx); err != nil {
+		return errors.Join(ErrHalf, err)
+	}
 	err = errors.Join(m.q.SetDeviceCopyPeer(ctx, db.SetDeviceCopyPeerParams{PeerUid: peer, ID: PhoneID}), relist(ctx, m.q))
 	// A look at the phone that began before the restore may have left a connection with the old uid.
 	m.drop(PhoneID)
+	return err
+}
+
+// fitHere makes data that may come from a server with another type of processor run on this one. It changes nothing in
+// data that does already.
+func (m *Manager) fitHere(ctx context.Context) error {
+	f, ok := m.p.(devices.DataFitter)
+	arch := m.arch()
+	if !ok || arch == "" {
+		return nil
+	}
+	r, err := f.FitData(ctx, PhoneID, phonefit.Job{Arch: arch})
+	if errors.Is(err, phonefit.ErrFormat) || errors.Is(err, phonefit.ErrArch) || errors.Is(err, devices.ErrUnavailable) {
+		m.log.Warn("it is not known whether the apps of a copy fit this processor", "device", PhoneID, "error", err)
+		return nil
+	}
+	if r.Changed {
+		off := 0
+		for _, a := range r.Apps {
+			if a.Fate == phonefit.Off {
+				off++
+			}
+		}
+		m.log.Info("a copy was made for another processor and fits this one now", "device", PhoneID, "switchedOff", off)
+	}
 	return err
 }

@@ -526,6 +526,46 @@ func TestAMachineWithAPhoneNobodyKnowsHereIsNotRemoved(t *testing.T) {
 	}
 }
 
+func TestTheOldSideOfAMoveLeavesWithItsMachine(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	at, err := p.PlacePhone(ctx, m.id)
+	if err != nil || at.Machine != m.id {
+		t.Fatal(at, err)
+	}
+	p.make()
+	was, err := p.st.Q.PhonePlaced(ctx, fleet.PhoneID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.st.DB.ExecContext(ctx, "UPDATE devices SET machine = '', data_id = 'd1', placement = placement + 1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(p.readPlace(ctx),
+		p.st.Q.WayBackPut(ctx, db.WayBackPutParams{Job: "sjob_a", Thing: fleet.MoveThing, Kind: "move", Machine: m.id, Placement: was.Placement, LeftAt: 1, DeleteAt: 1 << 40}),
+		p.st.Q.ServerJobCreate(ctx, db.ServerJobCreateParams{ID: "sjob_b", Thing: fleet.MoveThing, Kind: "move", Step: "warm", Data: "{}", Actor: "owner", StartedAt: 1})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Remove(ctx, m.id, false); !errors.Is(err, machines.ErrState) {
+		t.Fatalf("while the phone moves: %v", err)
+	}
+	if _, err := p.st.Q.ServerJobEnd(ctx, db.ServerJobEndParams{Status: "done", EndedAt: 2, ID: "sjob_b"}); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := p.Remove(ctx, m.id, false); err != nil || v.State != machines.Leaving {
+		t.Fatal(v, err)
+	}
+	if _, err := m.phone.DataID(ctx, fleet.PhoneID); !errors.Is(err, devices.ErrNotFound) {
+		t.Fatal("the old side stays on a machine that is no longer Popcan's:", err)
+	}
+	if ways, err := p.st.Q.WaysBackOf(ctx, fleet.MoveThing); err != nil || len(ways) != 0 {
+		t.Fatal(ways, err)
+	}
+}
+
 func TestANewCodeBringsAMachineBackOrTakesItOver(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

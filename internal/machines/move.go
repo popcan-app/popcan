@@ -3,6 +3,7 @@ package machines
 import (
 	"context"
 	"errors"
+	"io"
 
 	"github.com/popcan-app/popcan/internal/devices"
 )
@@ -14,6 +15,8 @@ var (
 	ErrNoWay = errors.New("machines: there is nothing to go back to or to stop")
 	// ErrNoPhone: there is no phone with data that could move.
 	ErrNoPhone = errors.New("machines: there is no phone to move")
+	// ErrFile: the file is not this app for that processor with the same signer.
+	ErrFile = errors.New("machines: this file does not take the place of the app")
 )
 
 type PhoneStep string
@@ -27,6 +30,8 @@ const (
 	StepStop    PhoneStep = "stop"
 	StepLast    PhoneStep = "last"
 	StepCompare PhoneStep = "compare"
+	// StepFit is only there when the other machine has another type of processor.
+	StepFit     PhoneStep = "fit"
 	StepTrial   PhoneStep = "trial"
 	StepSwitch  PhoneStep = "switch"
 	StepConfirm PhoneStep = "confirm"
@@ -44,16 +49,19 @@ const (
 
 // PhoneMoveSteps are the steps of each kind in their order. StepSwitch changes the truth.
 var PhoneMoveSteps = map[PhoneMoveKind][]PhoneStep{
-	PhoneMoves:    {StepCheck, StepPull, StepPrepare, StepWarm, StepStop, StepLast, StepCompare, StepTrial, StepSwitch, StepConfirm, StepSweep},
+	PhoneMoves:    {StepCheck, StepPull, StepPrepare, StepWarm, StepStop, StepLast, StepCompare, StepFit, StepTrial, StepSwitch, StepConfirm, StepSweep},
 	PhoneReclaims: {StepCheck, StepPrepare, StepStart, StepSwitch, StepSweep},
 }
 
 // PhoneTarget is a machine the phone can move to.
 type PhoneTarget struct {
-	Machine  string    `json:"machine"`
-	Name     string    `json:"name" doc:"The owner's word for it"`
-	Main     bool      `json:"main" doc:"Popcan runs on this one"`
-	Here     bool      `json:"here" doc:"The phone is on this one"`
+	Machine string `json:"machine"`
+	Name    string `json:"name" doc:"The owner's word for it"`
+	Main    bool   `json:"main" doc:"Popcan runs on this one"`
+	Here    bool   `json:"here" doc:"The phone is on this one"`
+	Arch    string `json:"arch" enum:",amd64,arm64" doc:"Empty while it is not known"`
+	// Crosses is a move to another type of processor, for which phone-move-apps has what happens to each app.
+	Crosses  bool      `json:"crosses" doc:"It has another type of processor than the machine the phone is on, so some apps change"`
 	Problems []Problem `json:"problems" doc:"What speaks against the phone there"`
 	Bytes    int64     `json:"bytes" doc:"What has to go over, 0 when that is not known"`
 	Seconds  int64     `json:"seconds" doc:"How long the copy takes while the phone runs, 0 when the line was never measured"`
@@ -64,7 +72,7 @@ type PhoneTarget struct {
 type PhoneMove struct {
 	ID       string        `json:"id"`
 	Kind     PhoneMoveKind `json:"kind" enum:"move,reclaim" doc:"reclaim goes back because the machine of the phone is gone"`
-	Step     PhoneStep     `json:"step" enum:"check,pull,prepare,warm,stop,last,compare,trial,switch,confirm,start,sweep"`
+	Step     PhoneStep     `json:"step" enum:"check,pull,prepare,warm,stop,last,compare,fit,trial,switch,confirm,start,sweep"`
 	Steps    []PhoneStep   `json:"steps" doc:"All steps of this kind in their order"`
 	Status   string        `json:"status" enum:"running,done,failed,back" doc:"back undid what it had begun"`
 	Code     string        `json:"code" doc:"Why it failed or went back; while it runs, what it waits for or why it goes back"`
@@ -86,8 +94,35 @@ type PhoneBack struct {
 	Loses bool `json:"loses" doc:"What the phone wrote since then is lost, because the machine it is on is gone"`
 }
 
+// PhoneOther is a phone that lies on a machine where this server does not have it. It is kept off and never deleted
+// without the owner's word.
+type PhoneOther struct {
+	Machine string `json:"machine"`
+	Known   bool   `json:"known" doc:"It is what the phone left behind in a move, and goes by itself after a week"`
+	Same    bool   `json:"same" doc:"It is the same phone as the one that is in use"`
+	State   string `json:"state" enum:"stopped,starting,running,failed,missing"`
+}
+
+// AppFate is what a move to another type of processor does to an app.
+type AppFate string
+
+const (
+	AppRuns  AppFate = "runs"
+	AppStore AppFate = "store"
+	AppFile  AppFate = "file"
+	AppOff   AppFate = "off"
+)
+
+type PhoneApp struct {
+	Package string   `json:"package"`
+	Name    string   `json:"name,omitempty" doc:"The version, as the app writes it"`
+	ABIs    []string `json:"abis" doc:"What its files have code for, empty for an app without any"`
+	Fate    AppFate  `json:"fate" enum:"runs,store,file,off" doc:"runs needs nothing, store gets the same version from the catalogue, file gets the owner's file, off is switched off and keeps its data until a fitting file is installed over it"`
+}
+
 type PhoneMoveState struct {
 	Targets []PhoneTarget `json:"targets"`
+	Others  []PhoneOther  `json:"others" doc:"Phones that lie on machines where the phone in use is not"`
 	Job     *PhoneMove    `json:"job,omitempty" doc:"The move that runs, else the last one"`
 	Back    *PhoneBack    `json:"back,omitempty" doc:"The way back that is open now"`
 }
@@ -99,6 +134,13 @@ type PhoneMover interface {
 	Move(ctx context.Context, machine string) (PhoneMove, error)
 	Back(ctx context.Context) (PhoneMove, error)
 	Stop(ctx context.Context) (PhoneMove, error)
+	// Off is the owner's word that the machine the move waits for is turned off and stays so. It is ErrNoWay when none waits.
+	Off(ctx context.Context) (PhoneMove, error)
+	// Apps says what a move there would do to each app, and File takes the owner's file for one that would be switched off.
+	Apps(ctx context.Context, machine string) ([]PhoneApp, error)
+	File(ctx context.Context, machine, pkg string, size int64, body io.Reader) error
+	// Discard deletes the phone that lies on a machine where the one in use is not.
+	Discard(ctx context.Context, machine string) error
 }
 
 // PhoneGround is what a PhoneMover needs of the machines. The service implements it. A machine is named here as in the
@@ -109,6 +151,8 @@ type PhoneGround interface {
 	IDOf(ctx context.Context, key string) (string, error)
 	// PhoneAt is the provider of a machine for one placement, wherever the phone is now. close lets go of it.
 	PhoneAt(ctx context.Context, key string, placement int64) (p devices.Provider, free func() error, err error)
+	// Targets are all machines with what speaks against the phone there.
+	Targets(ctx context.Context) ([]PhoneTarget, error)
 	// PhoneMoved reads the place again after a switch wrote it down.
 	PhoneMoved(ctx context.Context) error
 }

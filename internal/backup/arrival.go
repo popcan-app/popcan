@@ -82,7 +82,7 @@ type BackupPhone struct {
 	Made   int64 `json:"made"`
 	Size   int64 `json:"size"`
 	Needed int64 `json:"needed" doc:"What it needs beside needed"`
-	Other  bool  `json:"other,omitempty" doc:"It is of a server with another processor and cannot run here"`
+	Other  bool  `json:"other,omitempty" doc:"It is of a server with another type of processor. It is made to fit this one, and apps that have no code for it are switched off with their data until they get a file that does"`
 }
 
 type leftIn struct {
@@ -608,7 +608,7 @@ func (p *Popcan) TakeArrival(ctx context.Context, id string, phone bool) (Backup
 	var ph *leftIn
 	if phone {
 		got, ok := p.phoneBeside(x)
-		if !ok || got.other {
+		if !ok {
 			return BackupArrival{}, ErrNotFound
 		}
 		ph, need = &got, need+got.phoneNeeds()

@@ -2,6 +2,7 @@ package machinetest
 
 import (
 	"context"
+	"io"
 	"slices"
 	"strconv"
 	"sync"
@@ -16,6 +17,9 @@ type Mover struct {
 	at   string
 	job  *machines.PhoneMove
 	back *machines.PhoneBack
+	// asks is a move that waits for the owner's word.
+	asks   bool
+	others []machines.PhoneOther
 }
 
 var _ machines.PhoneMover = (*Mover)(nil)
@@ -25,7 +29,10 @@ func NewMover() *Mover { return &Mover{at: MainID} }
 func (m *Mover) State(context.Context) (machines.PhoneMoveState, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := machines.PhoneMoveState{Targets: []machines.PhoneTarget{{Machine: m.at, Here: true, Problems: []machines.Problem{}}}}
+	out := machines.PhoneMoveState{Targets: []machines.PhoneTarget{{Machine: m.at, Here: true, Problems: []machines.Problem{}}}, Others: slices.Clone(m.others)}
+	if out.Others == nil {
+		out.Others = []machines.PhoneOther{}
+	}
 	if m.job != nil {
 		j := *m.job
 		out.Job = &j
@@ -83,4 +90,61 @@ func (m *Mover) End(status, code string) {
 		m.back = &machines.PhoneBack{Machine: m.job.From, Since: at, Until: at + 7*24*3600}
 		m.at = m.job.To
 	}
+}
+
+// Ask makes the move that runs wait for the word that the other machine is off.
+func (m *Mover) Ask() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.job != nil {
+		m.asks, m.job.Code = true, "off"
+	}
+}
+
+func (m *Mover) Off(context.Context) (machines.PhoneMove, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.job == nil || !m.asks {
+		return machines.PhoneMove{}, machines.ErrNoWay
+	}
+	m.asks, m.job.Code = false, ""
+	return *m.job, nil
+}
+
+// Lie puts a phone on a machine this server does not have it on.
+func (m *Mover) Lie(o machines.PhoneOther) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.others = append(m.others, o)
+}
+
+func (m *Mover) Discard(_ context.Context, machine string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := len(m.others)
+	m.others = slices.DeleteFunc(m.others, func(o machines.PhoneOther) bool { return o.Machine == machine })
+	if len(m.others) == n {
+		return machines.ErrNotFound
+	}
+	return nil
+}
+
+// Apps has one app of each kind.
+func (m *Mover) Apps(context.Context, string) ([]machines.PhoneApp, error) {
+	return []machines.PhoneApp{
+		{Package: "org.example.notes", ABIs: []string{}, Fate: machines.AppRuns},
+		{Package: "org.example.player", Name: "3.7.2", ABIs: []string{"x86_64"}, Fate: machines.AppStore},
+		{Package: "org.example.game", ABIs: []string{"x86_64"}, Fate: machines.AppOff},
+	}, nil
+}
+
+func (m *Mover) File(_ context.Context, _, pkg string, size int64, body io.Reader) error {
+	n, err := io.Copy(io.Discard, body)
+	if err != nil {
+		return err
+	}
+	if n != size || pkg != "org.example.game" {
+		return machines.ErrFile
+	}
+	return nil
 }

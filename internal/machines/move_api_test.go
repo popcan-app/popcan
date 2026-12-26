@@ -51,4 +51,21 @@ func TestOnlyTheOwnerMovesThePhone(t *testing.T) {
 	recent = huma.NewError(http.StatusPreconditionRequired, "sign in again")
 	do(owner, http.MethodPost, "", to, http.StatusPreconditionRequired, "")
 	do(owner, http.MethodPost, "/back", "", http.StatusPreconditionRequired, "")
+	recent = nil
+	do(owner, http.MethodPost, "/off", "", http.StatusConflict, `"code":"way"`)
+	m.Ask()
+	do(token, http.MethodPost, "/off", "", http.StatusForbidden, "")
+	do(owner, http.MethodPost, "/off", "", http.StatusOK, `"status":"running"`)
+	do(owner, http.MethodGet, "/m_attic/apps", "", http.StatusOK, `"fate":"off"`)
+	do(token, http.MethodGet, "/m_attic/apps", "", http.StatusForbidden, "")
+	do(token, http.MethodDelete, "/m_attic/phone", "", http.StatusForbidden, "")
+	m.Lie(machines.PhoneOther{Machine: "m_attic", State: "stopped"})
+	do(owner, http.MethodGet, "", "", http.StatusOK, `"others":[{"machine":"m_attic","known":false`)
+	do(owner, http.MethodDelete, "/m_attic/phone", "", http.StatusNoContent, "")
+	do(owner, http.MethodDelete, "/m_attic/phone", "", http.StatusNotFound, "")
+	do(owner, http.MethodPut, "/m_attic/apps/org.example.game", "PK", http.StatusNoContent, "")
+	do(owner, http.MethodPut, "/m_attic/apps/org.example.notes", "PK", http.StatusUnprocessableEntity, `"code":"file"`)
+	do(token, http.MethodPut, "/m_attic/apps/org.example.game", "PK", http.StatusForbidden, "")
+	on = false
+	do(owner, http.MethodPut, "/m_attic/apps/org.example.game", "PK", http.StatusConflict, `"code":"off"`)
 }

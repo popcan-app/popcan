@@ -342,6 +342,9 @@ func (s *Service) Remove(ctx context.Context, id string, lost bool) (machines.Se
 	if _, away := s.heard(id); away {
 		return machines.Server{}, wire.ErrAway
 	}
+	if err := s.dropOldPhone(ctx, id); err != nil {
+		return machines.Server{}, err
+	}
 	// Also when the phone is placed elsewhere: an older backup of this server knows nothing of one that runs there.
 	if there, err := s.phoneOn(ctx, f.phone); err != nil || there {
 		return machines.Server{}, errors.Join(err, usedIf(there))

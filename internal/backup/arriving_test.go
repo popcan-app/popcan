@@ -15,9 +15,10 @@ import (
 )
 
 // leaving is a server with an owner, a phone and both backed up, here and on a disk.
-func leaving(t *testing.T) (r *rig, h *handset, usb string, first OwnBackup, phone BackupItem) {
+func leaving(t *testing.T, arch ...string) (r *rig, h *handset, usb string, first OwnBackup, phone BackupItem) {
 	t.Helper()
 	r, h = phoned(t)
+	h.arch = strings.Join(arch, "")
 	if _, err := r.st.DB.ExecContext(t.Context(), "INSERT INTO owner (id, name, webauthn_id, created_at) VALUES (1, 'Me', x'00', 1)"); err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +73,26 @@ func (r *rig) settles(h *handset) {
 		r.c.t = r.c.t.Add(time.Hour)
 		r.tick(r.t.Context())
 		r.svc.Wait()
+	}
+}
+
+func TestThePhoneOfAnotherProcessorComesToo(t *testing.T) {
+	t.Parallel()
+	r, _, _, _, _ := leaving(t, "riscv64")
+	n, h := reaching(t, r)
+	chosen := n.Arrival(t.Context()).Found[0].ID
+	facts, err := n.ShowArrival(t.Context(), chosen)
+	if err != nil || facts.Phone == nil || !facts.Phone.Other {
+		t.Fatalf("%+v %v", facts, err)
+	}
+	if _, err := n.TakeArrival(t.Context(), chosen, true); err != nil {
+		t.Fatal(err)
+	}
+	n.wants("ready")
+	n.landed(h)
+	n.settles(h)
+	if st := n.PhoneStatus(t.Context()); st.Arriving || h.says() != "before" {
+		t.Fatalf("%+v %q", st, h.says())
 	}
 }
 

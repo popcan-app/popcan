@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/phonefit"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -317,5 +318,30 @@ func TestTheServerJoinsThePhonesNetworkBeforeItConnects(t *testing.T) {
 	t.Cleanup(func() { _ = m.Close() })
 	if err := m.Do(t.Context(), func(*deviceapi.Client) error { return nil }); err != nil || early || !p.joined.Load() {
 		t.Fatalf("connected before it joined: %v %v", early, err)
+	}
+}
+
+func TestACopyFromAnotherProcessorFitsThisOne(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if err := w.f.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	s, err := w.f.CreateSnapshot(t.Context(), "of another server")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.sides[""].OnFit(func(phonefit.Job) (phonefit.Report, error) {
+		return phonefit.Report{Was: "arm64", Changed: true, Apps: []phonefit.App{{Package: "org.example.game", Fate: phonefit.Off}}}, nil
+	})
+	if err := w.f.RestoreSnapshot(t.Context(), s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.sides[""].Fits(); len(got) != 1 || got[0].Look || got[0].Arch != "amd64" {
+		t.Fatalf("%+v", got)
+	}
+	w.sides[""].OnFit(func(phonefit.Job) (phonefit.Report, error) { return phonefit.Report{}, errors.New("cut") })
+	if err := w.f.RestoreSnapshot(t.Context(), s.ID); !errors.Is(err, ErrHalf) {
+		t.Fatal("data that does not fit counts as whole:", err)
 	}
 }

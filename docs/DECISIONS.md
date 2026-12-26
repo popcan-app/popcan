@@ -4799,3 +4799,15 @@ These details were decided by the agent and may be revisited.
 - **An app stands still for the last copy and the comparison, 30 minutes at most together.**
 - **A shared folder that has something in it at the other machine is refused.** Rejected: to merge the two, because nobody could say which file wins.
 - **What a machine has from an earlier bond is kept and turned off**, and an app of the same name is refused there until it is removed.
+
+## 416. The phone moves between servers, also to another type of processor (2026-12-26, amends 188, 401, 408)
+
+These details were decided by the agent and may be revisited.
+
+- **The data is changed while the phone is off**, before its first start on the other processor: the lists of apps, the files of the apps and what was compiled. Rejected: to have Android look at all apps again, because it takes no file with a lower version number, and to let the phone start first and install after, because everything with code is dead until then.
+- **An app gets the same version from its repository, else the owner's file, else it is switched off** and keeps its data. The list says so before the move. A file is taken only with the same signer, which Popcan checks, since Android does not in this case. An app from Google Play is switched off until the owner installs it again there.
+- **Files for apps travel in the phone's shared storage**, so the machine that gives and the one that takes need no other way for them. Rejected: an upload of its own to the other machine.
+- **Silence is not "stopped".** Without that word from the other machine the owner is asked to turn it off, and says so with a recent sign-in.
+- **A phone that lies where Popcan does not have it is stopped and shown**, never deleted without the owner's word. What a move left goes after 7 days, but only while the phone in use is well, and at once when its server is removed.
+- **A backup of a phone of another type of processor can be restored.** Apps without code for this one are switched off in the same way.
+- **The way back takes the changes along.** The copy at the old side is written over, so while that move runs there is no way back.

@@ -3755,7 +3755,7 @@
             "type": "integer"
           },
           "other": {
-            "description": "It is of a server with another processor and cannot run here",
+            "description": "It is of a server with another type of processor. It is made to fit this one, and apps that have no code for it are switched off with their data until they get a file that does",
             "type": "boolean"
           },
           "size": {
@@ -14928,6 +14928,41 @@
         ],
         "type": "object"
       },
+      "MachinePhoneApp": {
+        "additionalProperties": false,
+        "properties": {
+          "abis": {
+            "description": "What its files have code for, empty for an app without any",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fate": {
+            "description": "runs needs nothing, store gets the same version from the catalogue, file gets the owner's file, off is switched off and keeps its data until a fitting file is installed over it",
+            "enum": [
+              "runs",
+              "store",
+              "file",
+              "off"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The version, as the app writes it",
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "package",
+          "abis",
+          "fate"
+        ],
+        "type": "object"
+      },
       "MachinePhoneBack": {
         "additionalProperties": false,
         "properties": {
@@ -15074,6 +15109,7 @@
               "stop",
               "last",
               "compare",
+              "fit",
               "trial",
               "switch",
               "confirm",
@@ -15129,6 +15165,13 @@
             "$ref": "#/components/schemas/MachinePhoneMove",
             "description": "The move that runs, else the last one"
           },
+          "others": {
+            "description": "Phones that lie on machines where the phone in use is not",
+            "items": {
+              "$ref": "#/components/schemas/MachinePhoneOther"
+            },
+            "type": "array"
+          },
           "targets": {
             "items": {
               "$ref": "#/components/schemas/MachinePhoneTarget"
@@ -15137,7 +15180,41 @@
           }
         },
         "required": [
-          "targets"
+          "targets",
+          "others"
+        ],
+        "type": "object"
+      },
+      "MachinePhoneOther": {
+        "additionalProperties": false,
+        "properties": {
+          "known": {
+            "description": "It is what the phone left behind in a move, and goes by itself after a week",
+            "type": "boolean"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "same": {
+            "description": "It is the same phone as the one that is in use",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "stopped",
+              "starting",
+              "running",
+              "failed",
+              "missing"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine",
+          "known",
+          "same",
+          "state"
         ],
         "type": "object"
       },
@@ -15170,10 +15247,23 @@
       "MachinePhoneTarget": {
         "additionalProperties": false,
         "properties": {
+          "arch": {
+            "description": "Empty while it is not known",
+            "enum": [
+              "",
+              "amd64",
+              "arm64"
+            ],
+            "type": "string"
+          },
           "bytes": {
             "description": "What has to go over, 0 when that is not known",
             "format": "int64",
             "type": "integer"
+          },
+          "crosses": {
+            "description": "It has another type of processor than the machine the phone is on, so some apps change",
+            "type": "boolean"
           },
           "here": {
             "description": "The phone is on this one",
@@ -15213,6 +15303,8 @@
           "name",
           "main",
           "here",
+          "arch",
+          "crosses",
           "problems",
           "bytes",
           "seconds",
@@ -42841,6 +42933,37 @@
         ]
       }
     },
+    "/api/v1/device/move/off": {
+      "post": {
+        "operationId": "phone-move-off",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinePhoneMove"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say that the machine the move waits for is turned off and stays off. If it is not, two phones run with one identity (owner only, recent sign-in)",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
     "/api/v1/device/move/stop": {
       "post": {
         "operationId": "phone-move-stop",
@@ -42867,6 +42990,86 @@
           }
         },
         "summary": "Ask the move of the phone to undo what it began (owner only)",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/device/move/{machine}/apps": {
+      "get": {
+        "operationId": "phone-move-apps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "machine",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MachinePhoneApp"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What a move to this machine does to each app; empty when nothing changes (owner only)",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/device/move/{machine}/phone": {
+      "delete": {
+        "operationId": "phone-move-discard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "machine",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete the phone with its data that lies on a machine where the one in use is not (owner only, recent sign-in)",
         "tags": [
           "Servers"
         ]

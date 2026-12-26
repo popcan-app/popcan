@@ -166,3 +166,14 @@ func (m *Manager) silencesSoFar() int {
 	defer m.mu.Unlock()
 	return m.silences
 }
+
+// arrivedElsewhere forgets what was known of the phone at the machine it left.
+func (m *Manager) arrivedElsewhere() {
+	m.drop(PhoneID)
+	m.mu.Lock()
+	m.cache, m.read = map[string]devices.Device{}, time.Time{}
+	m.silent, m.silences, m.outdated, m.refusal, m.gone = time.Time{}, 0, false, nil, false
+	m.checked, m.finished, m.leaving = map[string]revival{}, revival{}, time.Time{}
+	m.mu.Unlock()
+	m.owesStop.Store(false)
+}

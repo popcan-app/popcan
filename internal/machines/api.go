@@ -32,6 +32,7 @@ func errHTTP(err error) error {
 		{ErrState, http.StatusConflict, "state", "this is not possible while the machine leaves or is updated"},
 		{ErrNoPhone, http.StatusConflict, "phone", "there is no phone with data"},
 		{ErrNoWay, http.StatusConflict, "way", "there is nothing to go back to or to stop"},
+		{ErrFile, http.StatusUnprocessableEntity, "file", "this file does not take the place of the app: it needs the same app and signer, and code for the other processor"},
 		{ErrNotBuilt, http.StatusNotImplemented, "not-built", "this version of Popcan cannot do this yet"},
 		{wire.ErrProtocol, http.StatusConflict, "outdated", "the machine needs an update of Popcan first"},
 		{devices.ErrState, http.StatusConflict, "busy", "Popcan is working on the phone; try again when that is done"},

@@ -1,0 +1,747 @@
+package fleet
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/phonefit"
+	"github.com/popcan-app/popcan/internal/serverapps/carry"
+	"github.com/popcan-app/popcan/internal/sidecar"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+// moveWaits is a step that is tried again: nothing is undone while it waits.
+type moveWaits struct{ code string }
+
+func (w moveWaits) Error() string { return "fleet: the move waits: " + w.code }
+
+// moveFails is a step that cannot be done, so what was begun is undone.
+type moveFails struct {
+	code string
+	err  error
+}
+
+func (f moveFails) Error() string {
+	if f.err == nil {
+		return "fleet: the move cannot go on: " + f.code
+	}
+	return "fleet: the move cannot go on: " + f.code + ": " + f.err.Error()
+}
+
+func (f moveFails) Unwrap() error { return f.err }
+
+// trip is one attempt at a move with both sides at hand.
+type trip struct {
+	*Mover
+	id       string
+	kind     machines.PhoneMoveKind
+	at       machines.PhoneStep
+	d        moveData
+	from, to devices.Provider
+}
+
+func (t *trip) save(ctx context.Context) error { return t.note(ctx, t.id, t.at, t.d) }
+
+func (m *Mover) work(ctx context.Context, j db.ServerJob, d moveData) error {
+	t := &trip{Mover: m, id: j.ID, kind: machines.PhoneMoveKind(j.Kind), at: machines.PhoneStep(j.Step), d: d}
+	steps := machines.PhoneMoveSteps[t.kind]
+	i := slices.Index(steps, t.at)
+	if i < 0 {
+		return m.end(ctx, j.ID, statusFailed, codeInterrupted)
+	}
+	if d.Halted {
+		if err := m.hold(); err != nil {
+			return t.rest(ctx, codeBusy)
+		}
+	}
+	var frees []func() error
+	defer func() {
+		for _, f := range frees {
+			_ = f()
+		}
+	}()
+	for _, side := range []struct {
+		slot carry.Slot
+		p    *devices.Provider
+	}{{d.From, &t.from}, {d.To, &t.to}} {
+		p, free, err := m.o.Ground.PhoneAt(ctx, side.slot.Machine, side.slot.Placement)
+		if errors.Is(err, machines.ErrNotFound) {
+			p, free, err = gone{}, func() error { return nil }, nil
+		}
+		if err != nil {
+			return err
+		}
+		*side.p = p
+		frees = append(frees, free)
+	}
+	for ; i < len(steps) && t.d.Back == ""; i++ {
+		if t.at = steps[i]; t.at == machines.StepFit && t.d.Cross == "" {
+			continue
+		}
+		if !t.d.Halted && !m.o.On(ctx) {
+			return nil
+		}
+		if err := t.save(ctx); err != nil {
+			return err
+		}
+		m.hook(t.at, "before")
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := t.try(ctx)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if waits, ok := errors.AsType[moveWaits](err); ok {
+			stopped, serr := t.stopping(ctx)
+			switch {
+			case serr != nil:
+				return serr
+			case stopped:
+				err = moveFails{code: codeStopped}
+			case t.tooLong():
+				err = moveFails{code: waits.code}
+			default:
+				return t.rest(ctx, waits.code)
+			}
+		}
+		if err != nil {
+			t.d.Back = string(t.at)
+			if fails, ok := errors.AsType[moveFails](err); ok {
+				t.d.Back = fails.code
+			} else if errors.Is(err, machines.ErrNotBuilt) {
+				t.d.Back = codeNotBuilt
+			}
+			if t.d.Switched {
+				// Only what is left at the old side can fail now, and the look after old phones takes care of that.
+				m.o.Log.Warn("a move of the phone left something behind", "step", string(t.at), "error", err)
+				t.d.Back = ""
+				continue
+			}
+			m.o.Log.Warn("a move of the phone failed and is undone", "step", string(t.at), "error", err)
+			t.d.Waits, t.d.Off = "", false
+			if err := t.save(ctx); err != nil {
+				return err
+			}
+			break
+		}
+		t.d.Waits = ""
+	}
+	if t.d.Back != "" {
+		return t.undo(ctx)
+	}
+	m.letGo()
+	return m.end(ctx, t.id, statusDone, "")
+}
+
+func (t *trip) rest(ctx context.Context, code string) error {
+	t.d.Waits = code
+	return t.save(ctx)
+}
+
+func (t *trip) stopping(ctx context.Context) (bool, error) {
+	j, err := t.o.Store.Q.ServerJobGet(ctx, t.id)
+	return j.Stopping == 1 && !t.d.Switched, err
+}
+
+// try does one step under a context that Stop ends.
+func (t *trip) try(ctx context.Context) error {
+	if stopped, err := t.stopping(ctx); err != nil {
+		return err
+	} else if stopped {
+		return moveFails{code: codeStopped}
+	}
+	cut, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if !t.d.Switched {
+		t.mu.Lock()
+		t.cut = cancel
+		t.mu.Unlock()
+		defer func() {
+			t.mu.Lock()
+			t.cut = nil
+			t.mu.Unlock()
+		}()
+		// A Stop between the look above and here found nothing to cut.
+		if stopped, err := t.stopping(ctx); err != nil || stopped {
+			return errors.Join(err, moveFails{code: codeStopped})
+		}
+	}
+	err := t.step(cut)
+	if err != nil && cut.Err() != nil && ctx.Err() == nil {
+		return moveFails{code: codeStopped, err: err}
+	}
+	if _, fails := errors.AsType[moveFails](err); !fails && waits(err) {
+		return moveWaits{codeAway}
+	}
+	return err
+}
+
+// tooLong says that a phone that is off for its move waited long enough for the other side.
+func (t *trip) tooLong() bool {
+	return t.kind == machines.PhoneMoves && !t.d.Switched && t.d.LastBy > 0 && !t.o.Now().Before(time.Unix(t.d.LastBy, 0).Add(moveLast))
+}
+
+func (t *trip) step(ctx context.Context) error {
+	switch t.at {
+	case machines.StepCheck:
+		if t.kind == machines.PhoneReclaims {
+			return t.checkLost(ctx)
+		}
+		return t.check(ctx)
+	case machines.StepPull:
+		return t.pull(ctx)
+	case machines.StepPrepare:
+		if t.kind == machines.PhoneReclaims {
+			return t.prepareOld(ctx)
+		}
+		return t.prepare(ctx)
+	case machines.StepWarm:
+		return t.warm(ctx)
+	case machines.StepStop:
+		return t.stop(ctx)
+	case machines.StepLast:
+		return t.last(ctx)
+	case machines.StepCompare:
+		return t.compare(ctx)
+	case machines.StepFit:
+		return t.fit(ctx)
+	case machines.StepTrial, machines.StepStart:
+		return t.trial(ctx)
+	case machines.StepSwitch:
+		return t.change(ctx)
+	case machines.StepConfirm:
+		return t.confirm(ctx)
+	case machines.StepSweep:
+		return t.sweep(ctx)
+	}
+	return machines.ErrNotBuilt
+}
+
+func (t *trip) check(ctx context.Context) error {
+	if t.o.Carry == nil {
+		return machines.ErrNotBuilt
+	}
+	r, err := t.o.Fleet.row(ctx)
+	if err != nil {
+		return err
+	}
+	if r.DataID != t.d.Data {
+		return moveFails{code: codeGone}
+	}
+	if r.Maintenance != "" {
+		return moveWaits{codeBusy}
+	}
+	list, err := t.targets(ctx)
+	if err != nil {
+		return err
+	}
+	to, err := t.o.Ground.IDOf(ctx, t.d.To.Machine)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(list, func(x machines.PhoneTarget) bool { return x.Machine == to })
+	if i < 0 {
+		return moveFails{code: codeGone}
+	}
+	for _, p := range list[i].Problems {
+		if p.Hard {
+			return moveFails{code: string(p.Code)}
+		}
+	}
+	if lost(list) {
+		return moveWaits{codeAway}
+	}
+	if _, ok := devices.As[devices.Trier](t.to); !ok {
+		return machines.ErrNotBuilt
+	}
+	if !list[i].Crosses {
+		return nil
+	}
+	if _, ok := devices.As[devices.DataFitter](t.to); !ok {
+		return moveFails{code: string(machines.ProblemProcessor)}
+	}
+	t.d.Cross = list[i].Arch
+	return nil
+}
+
+func (t *trip) pull(ctx context.Context) error {
+	p := devices.Fill(t.to)
+	there, err := p.HasImage(ctx)
+	if err != nil || there {
+		return err
+	}
+	return p.FetchImage(ctx, func(devices.Fetched) {})
+}
+
+func (t *trip) prepare(ctx context.Context) error {
+	has, err := t.to.DataID(ctx, PhoneID)
+	switch {
+	case err == nil && has != t.d.Data:
+		return moveFails{code: codeTaken}
+	case err == nil && !t.d.Made:
+		t.d.Based = true
+	case err != nil && !errors.Is(err, devices.ErrNotFound):
+		return err
+	}
+	t.d.Made = true
+	if err := t.save(ctx); err != nil {
+		return err
+	}
+	// From here on the old copy is written over, so it is no way back any more.
+	if t.d.Way != "" {
+		if _, err := t.o.Store.Q.WayBackDelete(ctx, t.d.Way); err != nil {
+			return err
+		}
+	}
+	at, err := t.to.Get(ctx, PhoneID)
+	if err == nil {
+		if at.State == devices.Stopped {
+			return nil
+		}
+		return t.to.Stop(ctx, PhoneID)
+	}
+	if !errors.Is(err, devices.ErrNotFound) {
+		return err
+	}
+	r, err := t.o.Fleet.row(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = t.to.Create(ctx, specOf(r, t.d.Data))
+	if errors.Is(err, devices.ErrExists) {
+		return moveFails{code: codeTaken, err: err}
+	}
+	return err
+}
+
+func specOf(r db.Device, data string) devices.Spec {
+	ident := map[string]string{}
+	_ = json.Unmarshal([]byte(r.Identity), &ident)
+	return devices.Spec{
+		ID: PhoneID, Name: r.Name, Kind: devices.Phone, Identity: ident, SidecarToken: r.SidecarToken, DataID: data,
+		Resources: devices.Resources{CPUMillis: int(r.CpuMillis), MemoryMiB: int(r.MemoryMib)},
+	}
+}
+
+func (t *trip) job() carry.Job {
+	return carry.Job{ID: t.id, From: t.d.From, To: t.d.To, Deep: moveDeep}
+}
+
+// moveDeep has the databases of Android and its apps, relative to the data.
+var moveDeep = []string{"system", "system_ce", "system_de", "misc", "misc_ce", "misc_de", "data", "user", "user_de"}
+
+// with opens both sides, and notes what went over however f ends.
+func (t *trip) with(ctx context.Context, f func(carry.Carrying) error) error {
+	c, err := t.o.Carry.Open(ctx, t.job())
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	t.copying = c
+	t.mu.Unlock()
+	err = f(c)
+	t.mu.Lock()
+	t.copying = nil
+	t.mu.Unlock()
+	t.d.Moved += c.Moved()
+	return errors.Join(err, c.Close())
+}
+
+// copied gives a line that was cut its time until by, for what will not get better it does not wait.
+func (t *trip) copied(err error, by int64) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, carry.ErrRoom):
+		return moveFails{code: codeDisk, err: err}
+	case errors.Is(err, carry.ErrDiffers):
+		return moveFails{code: codeDiffers, err: err}
+	case errors.Is(err, carry.ErrRefused):
+		return moveFails{code: string(t.at), err: err}
+	case t.o.Now().Unix() < by:
+		return moveWaits{codeLine}
+	}
+	return moveFails{code: codeLine, err: err}
+}
+
+func (t *trip) warm(ctx context.Context) error {
+	if t.d.Cross != "" && t.o.Swaps != nil && t.d.Files == nil {
+		files, err := t.files(ctx)
+		if err != nil {
+			return err
+		}
+		t.d.Files = files
+	}
+	if t.d.WarmBy == 0 {
+		t.d.WarmBy = t.o.Now().Add(moveWarm).Unix()
+	}
+	if err := t.save(ctx); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithDeadline(ctx, time.Unix(t.d.WarmBy, 0))
+	defer cancel()
+	return t.copied(t.with(ctx, func(c carry.Carrying) error {
+		if t.d.Since == 0 {
+			from, to, err := c.Sizes(ctx)
+			if err != nil {
+				return err
+			}
+			t.d.Since, t.d.All = from.Now, from.Disk
+			if to.Free > 0 && from.Disk > to.Disk+to.Free {
+				return carry.ErrRoom
+			}
+			if err := t.save(ctx); err != nil {
+				return err
+			}
+		}
+		return c.Warm(ctx)
+	}), t.d.WarmBy)
+}
+
+// files come to the phone before the copy, so they go over with its data.
+func (t *trip) files(ctx context.Context) ([]phonefit.Swap, error) {
+	apps, err := t.look(ctx, t.from, t.d.Cross)
+	if err != nil {
+		return nil, err
+	}
+	found, err := t.o.Swaps.Find(ctx, t.d.Cross, apps)
+	if err != nil {
+		return nil, moveFails{code: codeApps, err: err}
+	}
+	apps = slices.DeleteFunc(apps, func(a phonefit.App) bool { _, ok := found[a.Package]; return a.Fate != phonefit.Off || !ok })
+	if len(apps) == 0 {
+		return []phonefit.Swap{}, nil
+	}
+	if !t.o.Fleet.Ready() {
+		return nil, moveFails{code: codeApps, err: ErrNotRunning}
+	}
+	got, err := t.o.Swaps.Bring(ctx, t.d.Cross, apps)
+	if err != nil {
+		return nil, moveFails{code: codeApps, err: err}
+	}
+	return got, nil
+}
+
+func (m *Mover) look(ctx context.Context, p devices.Provider, arch string) ([]phonefit.App, error) {
+	f, ok := devices.As[devices.DataFitter](p)
+	if !ok {
+		return nil, moveFails{code: string(machines.ProblemProcessor)}
+	}
+	r, err := f.FitData(ctx, PhoneID, phonefit.Job{Look: true, Arch: arch})
+	return r.Apps, err
+}
+
+func (t *trip) stop(ctx context.Context) error {
+	if err := t.hold(); err != nil {
+		return moveWaits{codeBusy}
+	}
+	r, err := t.o.Fleet.row(ctx)
+	if err == nil && r.DataID != t.d.Data {
+		err = moveFails{code: codeGone}
+	}
+	if err == nil && r.Maintenance != "" {
+		err = moveWaits{codeBusy}
+	}
+	if err != nil {
+		if !t.d.Halted {
+			t.letGo()
+		}
+		return err
+	}
+	t.d.Halted = true
+	if err := t.save(ctx); err != nil {
+		return err
+	}
+	if err := t.o.Fleet.halt(ctx); err != nil {
+		return err
+	}
+	return t.isOff(ctx, t.from)
+}
+
+// isOff takes only the word of the machine itself.
+func (t *trip) isOff(ctx context.Context, p devices.Provider) error {
+	d, err := p.Get(ctx, PhoneID)
+	if errors.Is(err, devices.ErrNotFound) {
+		return nil
+	}
+	if err == nil && d.State != devices.Stopped && d.State != devices.Failed {
+		return moveWaits{codeAway}
+	}
+	return err
+}
+
+func (t *trip) last(ctx context.Context) error {
+	if err := t.isOff(ctx, t.from); err != nil {
+		return err
+	}
+	if t.d.LastBy == 0 {
+		t.d.LastBy = t.o.Now().Add(moveLast).Unix()
+		if err := t.save(ctx); err != nil {
+			return err
+		}
+	}
+	since := t.d.Since
+	if t.d.Based {
+		since = 0
+	}
+	ctx, cancel := context.WithDeadline(ctx, time.Unix(t.d.LastBy, 0))
+	defer cancel()
+	return t.copied(t.with(ctx, func(c carry.Carrying) error {
+		r, err := c.Last(ctx, since)
+		if err == nil && r.Bytes > 0 {
+			t.d.All = r.Bytes
+		}
+		return err
+	}), t.d.LastBy)
+}
+
+func (t *trip) compare(ctx context.Context) error {
+	err := t.with(ctx, func(c carry.Carrying) error {
+		_, err := c.Compare(ctx)
+		return err
+	})
+	if err := t.copied(err, t.d.LastBy); err != nil {
+		return err
+	}
+	// The containers have to let go of the data before a phone starts on it.
+	return t.o.Carry.End(ctx, t.job())
+}
+
+func (t *trip) fit(ctx context.Context) error {
+	f, ok := devices.As[devices.DataFitter](t.to)
+	if !ok {
+		return moveFails{code: string(machines.ProblemProcessor)}
+	}
+	if err := t.isOff(ctx, t.to); err != nil {
+		return err
+	}
+	r, err := f.FitData(ctx, PhoneID, phonefit.Job{Arch: t.d.Cross, Swaps: t.d.Files})
+	if err == nil && !r.Changed {
+		return moveFails{code: string(t.at)}
+	}
+	return err
+}
+
+// trial starts the phone at the other side while the old one is off. Whatever happens to the line or to this server, it
+// stops there by itself unless confirm comes.
+func (t *trip) trial(ctx context.Context) error {
+	if t.kind == machines.PhoneMoves {
+		if err := t.isOff(ctx, t.from); err != nil {
+			return err
+		}
+	}
+	t.d.Tried = true
+	if err := t.save(ctx); err != nil {
+		return err
+	}
+	if err := t.to.Stop(ctx, PhoneID); err != nil {
+		return err
+	}
+	r, err := t.o.Fleet.row(ctx)
+	if err != nil {
+		return err
+	}
+	if w, ok := devices.As[devices.TokenWriter](t.to); ok {
+		if err := w.WriteToken(ctx, PhoneID, r.SidecarToken); err != nil {
+			return err
+		}
+	}
+	if p, ok := devices.As[devices.Trier](t.to); ok {
+		err = p.StartOnTrial(ctx, PhoneID, moveTrial)
+	} else {
+		err = machines.ErrNotBuilt
+	}
+	if err == nil {
+		err = t.well(ctx, r)
+	}
+	return err
+}
+
+// well waits until the phone at the other side answers as the one that was stopped, and after a change of the processor
+// also until what "ready" does not say: that Play services are there and a window of the browser stays open.
+func (t *trip) well(ctx context.Context, r db.Device) error {
+	limit, cancel := context.WithTimeout(ctx, t.up)
+	defer cancel()
+	tick := time.NewTicker(t.poll)
+	defer tick.Stop()
+	for {
+		err := t.greets(limit, r)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		select {
+		case <-limit.Done():
+			return moveFails{code: string(t.at), err: err}
+		case <-tick.C:
+		}
+	}
+}
+
+func (t *trip) greets(ctx context.Context, r db.Device) error {
+	d, err := t.to.Get(ctx, PhoneID)
+	if err != nil {
+		return err
+	}
+	if d.State != devices.Running || d.Endpoint == "" {
+		return ErrNotRunning
+	}
+	cl, err := sidecar.NewClient(d.Endpoint, r.SidecarToken, dialer(t.to))
+	if err != nil {
+		return err
+	}
+	if uid := peerOf(r); uid != nil {
+		cl = cl.WithPeer(*uid)
+	}
+	c, err := cl.Dial(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = c.Close() }()
+	if !c.Hello().IsReady() {
+		return ErrNotRunning
+	}
+	if t.d.Cross == "" {
+		return nil
+	}
+	return lively(ctx, c, t.poll)
+}
+
+func lively(ctx context.Context, c *deviceapi.Client, pause time.Duration) error {
+	if c.Hello().Has(deviceapi.FeatureServices) {
+		if s, err := c.ServicesState(ctx); err != nil {
+			return err
+		} else if s.MicroG && s.Versions[deviceapi.PackageGoogleServices] == "" {
+			return ErrNotRunning
+		}
+	}
+	if !c.Hello().Has("browser") {
+		return nil
+	}
+	w, err := c.OpenBrowser(ctx, 0, "about:blank", true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = c.CloseBrowser(context.WithoutCancel(ctx), 0) }()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(pause):
+	}
+	open, err := c.Browsers(ctx)
+	if err == nil && !slices.ContainsFunc(open, func(x deviceapi.BrowserWindow) bool { return x.TaskID == w.TaskID }) {
+		err = ErrNotRunning
+	}
+	return err
+}
+
+// change is the one moment at which the phone is somewhere else.
+func (t *trip) change(ctx context.Context) error {
+	if t.d.Switched {
+		return nil
+	}
+	d := t.d
+	d.Switched, d.Waits = true, ""
+	now := t.o.Now()
+	err := t.o.Store.Tx(ctx, func(q *db.Queries) error {
+		n, err := q.PhoneMove(ctx, db.PhoneMoveParams{Machine: d.To.Machine, Placement: d.To.Placement, ID: PhoneID, Was: d.From.Placement})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return moveFails{code: codeGone}
+		}
+		ways, err := q.WaysBackOf(ctx, MoveThing)
+		if err != nil {
+			return err
+		}
+		for _, w := range ways {
+			if w.Machine == d.To.Machine {
+				if _, err := q.WayBackDelete(ctx, w.Job); err != nil {
+					return err
+				}
+			}
+		}
+		// The data at a lost machine is no way back: it is newer, and nobody can reach it.
+		if t.kind == machines.PhoneMoves {
+			if err := q.WayBackPut(ctx, db.WayBackPutParams{
+				Job: t.id, Thing: MoveThing, Kind: "move", Machine: d.From.Machine, Placement: d.From.Placement, LeftAt: now.Unix(), DeleteAt: now.Add(moveKeeps).Unix(),
+			}); err != nil {
+				return err
+			}
+		}
+		if d.To.Machine != "" {
+			if err := q.PhoneFillsForget(ctx, d.To.Machine); err != nil {
+				return err
+			}
+		}
+		n, err = q.ServerJobStep(ctx, db.ServerJobStepParams{Step: string(t.at), Data: d.encode(), ID: t.id})
+		return errors.Join(err, noWay(n))
+	})
+	if err != nil {
+		return err
+	}
+	t.d = d
+	t.o.Fleet.secure(ctx)
+	return t.arrive(ctx)
+}
+
+// arrive makes everything else follow the phone. It is repeated by confirm, for a server that ended right after change.
+func (t *trip) arrive(ctx context.Context) error {
+	if err := t.o.Ground.PhoneMoved(ctx); err != nil {
+		return moveWaits{codeAway}
+	}
+	t.o.Fleet.arrivedElsewhere()
+	return nil
+}
+
+func (t *trip) confirm(ctx context.Context) error {
+	if err := t.arrive(ctx); err != nil {
+		return err
+	}
+	if p, ok := devices.As[devices.Trier](t.to); ok {
+		// ErrState is a trial that is over: the phone stopped there, and starts again below as at any other time.
+		if err := p.ConfirmTrial(ctx, PhoneID); err != nil && !errors.Is(err, devices.ErrState) && !errors.Is(err, devices.ErrNotFound) {
+			return errors.Join(err, moveWaits{codeAway})
+		}
+	}
+	return nil
+}
+
+func (t *trip) sweep(ctx context.Context) error {
+	if t.kind == machines.PhoneReclaims {
+		if err := t.confirm(ctx); err != nil {
+			return err
+		}
+	}
+	r, err := t.o.Fleet.row(ctx)
+	if err != nil {
+		return err
+	}
+	if r.State == desiredRunning {
+		err = t.o.Fleet.power(ctx)
+	} else {
+		err = t.o.Fleet.halt(ctx)
+	}
+	if err != nil {
+		t.o.Log.Warn("the phone is not as it is wanted after its move", "device", PhoneID, "error", err)
+	}
+	t.letGo()
+	t.o.Moved(context.WithoutCancel(ctx), t.d.Cross != "")
+	if len(t.d.Files) > 0 && t.o.Swaps != nil {
+		err = errors.Join(err, t.o.Swaps.Clear(ctx))
+	}
+	if t.o.Carry != nil && t.kind == machines.PhoneMoves {
+		err = errors.Join(err, t.o.Carry.End(ctx, t.job()))
+	}
+	if err != nil {
+		return moveFails{code: string(t.at), err: err}
+	}
+	return nil
+}

@@ -1014,7 +1014,7 @@ export type BackupPhone = {
   made: number
   /** What it needs beside needed */
   needed: number
-  /** It is of a server with another processor and cannot run here */
+  /** It is of a server with another type of processor. It is made to fit this one, and apps that have no code for it are switched off with their data until they get a file that does */
   other?: boolean
   size: number
 }
@@ -4026,6 +4026,16 @@ export type MachineNewCode = {
   id: string
 }
 
+export type MachinePhoneApp = {
+  /** What its files have code for, empty for an app without any */
+  abis: string[]
+  /** runs needs nothing, store gets the same version from the catalogue, file gets the owner's file, off is switched off and keeps its data until a fitting file is installed over it */
+  fate: "runs" | "store" | "file" | "off"
+  /** The version, as the app writes it */
+  name?: string
+  package: string
+}
+
 export type MachinePhoneBack = {
   /** What the phone wrote since then is lost, because the machine it is on is gone */
   loses: boolean
@@ -4072,7 +4082,7 @@ export type MachinePhoneMove = {
   started: number
   /** back undid what it had begun */
   status: "running" | "done" | "failed" | "back"
-  step: "check" | "pull" | "prepare" | "warm" | "stop" | "last" | "compare" | "trial" | "switch" | "confirm" | "start" | "sweep"
+  step: "check" | "pull" | "prepare" | "warm" | "stop" | "last" | "compare" | "fit" | "trial" | "switch" | "confirm" | "start" | "sweep"
   /** All steps of this kind in their order */
   steps: string[]
   stopping: boolean
@@ -4086,7 +4096,18 @@ export type MachinePhoneMoveState = {
   back?: MachinePhoneBack
   /** The move that runs, else the last one */
   job?: MachinePhoneMove
+  /** Phones that lie on machines where the phone in use is not */
+  others: MachinePhoneOther[]
   targets: MachinePhoneTarget[]
+}
+
+export type MachinePhoneOther = {
+  /** It is what the phone left behind in a move, and goes by itself after a week */
+  known: boolean
+  machine: string
+  /** It is the same phone as the one that is in use */
+  same: boolean
+  state: "stopped" | "starting" | "running" | "failed" | "missing"
 }
 
 export type MachinePhonePlace = {
@@ -4099,8 +4120,12 @@ export type MachinePhonePlace = {
 }
 
 export type MachinePhoneTarget = {
+  /** Empty while it is not known */
+  arch: "" | "amd64" | "arm64"
   /** What has to go over, 0 when that is not known */
   bytes: number
+  /** It has another type of processor than the machine the phone is on, so some apps change */
+  crosses: boolean
   /** The phone is on this one */
   here: boolean
   machine: string
@@ -10504,9 +10529,24 @@ export function phoneMove(options?: RequestOptions): Promise<MachinePhoneMoveSta
   return request<MachinePhoneMoveState>("GET", `/api/v1/device/move`, undefined, undefined, options)
 }
 
+/** What a move to this machine does to each app; empty when nothing changes (owner only) */
+export function phoneMoveApps(params: { machine: string }, options?: RequestOptions): Promise<MachinePhoneApp[]> {
+  return request<MachinePhoneApp[]>("GET", `/api/v1/device/move/${encodeURIComponent(String(params.machine))}/apps`, undefined, undefined, options)
+}
+
 /** Take the phone back to the machine it left (owner only, recent sign-in) */
 export function phoneMoveBack(options?: RequestOptions): Promise<MachinePhoneMove> {
   return request<MachinePhoneMove>("POST", `/api/v1/device/move/back`, undefined, undefined, options)
+}
+
+/** Delete the phone with its data that lies on a machine where the one in use is not (owner only, recent sign-in) */
+export function phoneMoveDiscard(params: { machine: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/move/${encodeURIComponent(String(params.machine))}/phone`, undefined, undefined, options)
+}
+
+/** Say that the machine the move waits for is turned off and stays off. If it is not, two phones run with one identity (owner only, recent sign-in) */
+export function phoneMoveOff(options?: RequestOptions): Promise<MachinePhoneMove> {
+  return request<MachinePhoneMove>("POST", `/api/v1/device/move/off`, undefined, undefined, options)
 }
 
 /** Move the phone with its data to another machine. It is on until the last part goes over (owner only, recent sign-in) */
