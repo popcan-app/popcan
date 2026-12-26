@@ -64,6 +64,7 @@ func ends(t *testing.T, ws *websocket.Conn) time.Duration {
 func TestTheWebSocketIsNoPlaceForStrangers(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, quick, true)
+	until(t, "the door is open", w.main.busy)
 	good := initiation(w.key.Public())
 	bent := append([]byte(nil), good...)
 	bent[20]++
