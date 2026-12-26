@@ -1648,7 +1648,10 @@ export type MessageKey =
   | "auth.aside.late.look"
   | "auth.aside.late.text"
   | "auth.aside.late.title"
+  | "auth.aside.lost.text"
+  | "auth.aside.lost.title"
   | "auth.aside.moved.passkeys"
+  | "auth.aside.moved.point"
   | "auth.aside.moved.text"
   | "auth.aside.moved.title"
   | "auth.aside.moving.note"
@@ -1657,6 +1660,9 @@ export type MessageKey =
   | "auth.aside.open"
   | "auth.aside.point.text"
   | "auth.aside.point.title"
+  | "auth.aside.replaced.back"
+  | "auth.aside.replaced.backText"
+  | "auth.aside.replaced.other"
   | "auth.aside.replaced.text"
   | "auth.aside.replaced.title"
   | "auth.aside.starting.text"
@@ -3958,6 +3964,7 @@ export type MessageKey =
   | "machines.main.copy.do"
   | "machines.main.copy.gone"
   | "machines.main.copy.open"
+  | "machines.main.copy.saved"
   | "machines.main.copy.title"
   | "machines.main.copy.until"
   | "machines.main.do"
@@ -4014,6 +4021,8 @@ export type MessageKey =
   | "machines.main.todo.newKeys.text"
   | "machines.main.todo.passkeys.label"
   | "machines.main.todo.passkeys.text"
+  | "machines.main.todo.point.label"
+  | "machines.main.todo.point.text"
   | "machines.main.todo.signIns.label"
   | "machines.main.todo.signIns.text"
   | "machines.main.todo.snapshot"
@@ -4293,9 +4302,13 @@ export type MessageKey =
   | "machines.state.tight"
   | "machines.state.updating"
   | "machines.state.works"
+  | "machines.take.again.confirm"
+  | "machines.take.again.text"
+  | "machines.take.again.title"
   | "machines.take.answerFor"
   | "machines.take.app"
   | "machines.take.ask.text"
+  | "machines.take.ask.textOpen"
   | "machines.take.ask.title"
   | "machines.take.away"
   | "machines.take.command.text"
@@ -10844,6 +10857,8 @@ export interface MessageArgs {
   "apps.updates.playChecked": { time: string | number }
   "apps.work.after": { work: string | number }
   "apps.work.position": { position: string | number }
+  "auth.aside.lost.text": { date: string | number }
+  "auth.aside.moved.point": { address: string | number }
   "auth.aside.open": { address: string | number }
   "auth.aside.point.text": { address: string | number }
   "auth.back.left": { count: number }
@@ -11223,6 +11238,7 @@ export interface MessageArgs {
   "machines.main.problem.disk": { have: string | number; need: string | number }
   "machines.main.problem.memory": { have: string | number; need: string | number }
   "machines.main.returned": { name: string | number }
+  "machines.main.todo.point.label": { address: string | number }
   "machines.main.working": { name: string | number }
   "machines.one.away.text": { when: string | number }
   "machines.one.away.title": { name: string | number }
@@ -11293,6 +11309,7 @@ export interface MessageArgs {
   "machines.remove.kept.copies": { count: number }
   "machines.row.apps": { count: number }
   "machines.row.seen": { when: string | number }
+  "machines.take.again.text": { names: string | number }
   "machines.take.answerFor": { answer: string | number; name: string | number }
   "machines.take.ask.text": { when: string | number }
   "machines.take.command.title": { count: number }

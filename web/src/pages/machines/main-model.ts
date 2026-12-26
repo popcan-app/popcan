@@ -1,4 +1,5 @@
 import type {
+  MachineMainBefore,
   MachineMainChange,
   MachineMainFinding,
   MachineMainMove,
@@ -7,6 +8,7 @@ import type {
   MachineProblem,
 } from "../../api/api.gen"
 import { type MessageKey, t } from "../../i18n"
+import { isName, panelAt } from "../../lib/aside"
 import { bytes } from "../../lib/format"
 import { problemText } from "./model"
 import type { Phase } from "./progress"
@@ -62,6 +64,10 @@ export const mainWhy = (code: string): string =>
 export const notMovedLately = (job: MachineMainMove | undefined, now: number): job is MachineMainMove =>
   (job?.status === "failed" || job?.status === "back") && now / 1000 - job.ended < DAY
 
+/** The server before is still looked after, so there is no other move than the one back. */
+export const staysBefore = (b: Pick<MachineMainBefore, "keeps" | "back" | "heard" | "clearAt">): boolean =>
+  b.keeps || (b.back && (!b.heard || b.clearAt > 0))
+
 const OWN: ReadonlySet<string> = new Set(["memory", "disk", "line"])
 const KNOWN: ReadonlySet<string> = new Set(["away", "outdated", "leaving"])
 
@@ -89,14 +95,31 @@ export interface AddressAfter {
   text: string
   /** Nothing that hangs on the name of the panel breaks */
   same: boolean
+  /** The name the owner has to lead to the new server */
+  point?: string
 }
 
-export function addressAfter(target: Pick<MachineMainTarget, "panel" | "same">, here: string): AddressAfter {
+/** An address with a name keeps all that hangs on it, and only the owner can lead that name to the new server. */
+export function addressAfter(
+  target: Pick<MachineMainTarget, "panel" | "same">,
+  here: string,
+  changes: readonly MachineMainChange[] = [],
+): AddressAfter {
   const { panel, same } = target
-  if (same) return { text: t("machines.main.address.same", { address: hostOf(panel || here) }), same: true }
+  if (same)
+    return {
+      text: t("machines.main.address.same", { address: hostOf(panel || here) }),
+      same: true,
+    }
+  const [from, to] = [panelAt(here), panelAt(panel)]
+  const named = changes.some((c) => c.thing === "sign-ins" && c.fate === "goes")
+  if (from && isName(from.hostname) && (to ? to.host === from.host || (named && !isName(to.hostname)) : named))
+    return {
+      text: t("machines.main.address.point", { address: from.host }),
+      same: true,
+      point: from.host,
+    }
   if (panel === "") return { text: t("machines.phone.move.unknown"), same: false }
-  if (hostOf(panel) === hostOf(here))
-    return { text: t("machines.main.address.point", { address: hostOf(panel) }), same: true }
   return { text: hostOf(panel), same: false }
 }
 

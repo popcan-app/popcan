@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test"
 import { mainJob, mainState } from "../../testing/main-move"
-import { addressAfter, canStopMain, mainPhases, mainProblem, mainWhy, notMovedLately, toDo } from "./main-model"
+import {
+  addressAfter,
+  canStopMain,
+  mainPhases,
+  mainProblem,
+  mainWhy,
+  notMovedLately,
+  staysBefore,
+  toDo,
+} from "./main-model"
 
 test("a move can be stopped until the other server has the role", () => {
   const can = mainJob().steps.filter((step) => canStopMain({ ...mainJob(), step: step as "warm" }))
@@ -24,12 +33,33 @@ test("the address afterwards is said as far as it is known", () => {
   expect(addressAfter({ panel: "https://lab.example.net", same: false }, here)).toEqual({
     text: "Stays lab.example.net, once you point it to the new server",
     same: true,
+    point: "lab.example.net",
   })
   expect(addressAfter({ panel: "http://192.0.2.4:8080", same: false }, here)).toEqual({
     text: "192.0.2.4:8080",
     same: false,
   })
   expect(addressAfter({ panel: "", same: false }, here).same).toBe(false)
+})
+
+test("a name that only the owner can lead elsewhere stays the address", () => {
+  const goes = [{ thing: "sign-ins" as const, fate: "goes" as const }]
+  for (const panel of ["", "http://192.0.2.4:8080"]) {
+    expect(addressAfter({ panel, same: false }, "https://lab.example.net", goes).point).toBe("lab.example.net")
+    expect(addressAfter({ panel, same: false }, "http://192.0.2.1:8080", goes).same).toBe(false)
+  }
+  expect(addressAfter({ panel: "https://attic.example.com", same: false }, "https://lab.example.net", goes).same).toBe(
+    false,
+  )
+})
+
+test("Popcan can move on once the old copy is gone, although it could also go back", () => {
+  const b = { keeps: true, back: true, heard: true, clearAt: 1 }
+  expect(staysBefore(b)).toBe(true)
+  expect(staysBefore({ ...b, keeps: false })).toBe(true)
+  expect(staysBefore({ ...b, keeps: false, clearAt: 0 })).toBe(false)
+  expect(staysBefore({ ...b, keeps: false, clearAt: 0, heard: false })).toBe(true)
+  expect(staysBefore({ keeps: false, back: false, heard: false, clearAt: 1 })).toBe(false)
 })
 
 test("a problem is said about Popcan and never about the phone", () => {

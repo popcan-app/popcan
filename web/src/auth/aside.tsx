@@ -1,11 +1,12 @@
 import { useEffect, type ReactNode } from "react"
 import { t } from "../i18n"
-import { panelAt, useAside, type Aside } from "../lib/aside"
+import { isName, panelAt, useAside, type Aside } from "../lib/aside"
+import { shortDate } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import type { Art } from "./art"
 import { Actions, Big, Entry, ServerCommand } from "./frame"
 
-const TAKE_BACK_COMMAND = "podman exec popcan popcan take-back"
+const TAKE_BACK_COMMAND = "podman exec popcan popcan take-back --the-other-is-off"
 const LATE_S = 600
 
 interface Shown {
@@ -32,10 +33,25 @@ const Note = ({ children }: { children: ReactNode }) => (
   <p className="text-base text-pretty text-muted-foreground">{children}</p>
 )
 
+function TakeBack({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <details className="min-w-0">
+      <summary className="w-fit cursor-pointer py-2.5 text-base text-muted-foreground">{label}</summary>
+      <div className="grid min-w-0 gap-4 pt-2">
+        <p className="text-base text-pretty">{children}</p>
+        <ServerCommand>{TAKE_BACK_COMMAND}</ServerCommand>
+      </div>
+    </details>
+  )
+}
+
 function shown(aside: Aside, now: number): Shown {
   const { state, since } = aside
   const panel = panelAt(aside.panel)
   const here = window.location
+  const lost = (
+    <TakeBack label={t("auth.aside.lost.title")}>{t("auth.aside.lost.text", { date: shortDate(since) })}</TakeBack>
+  )
   const elsewhere = panel && panel.origin !== here.origin ? panel : undefined
   switch (state) {
     case "waits":
@@ -46,7 +62,13 @@ function shown(aside: Aside, now: number): Shown {
         art: "apart",
         title: t("auth.aside.replaced.title"),
         text: t("auth.aside.replaced.text"),
-        body: elsewhere && <Way panel={elsewhere} />,
+        body: (
+          <div className="grid min-w-0 gap-6">
+            <Note>{t("auth.aside.replaced.other")}</Note>
+            {elsewhere && <Way panel={elsewhere} />}
+            <TakeBack label={t("auth.aside.replaced.back")}>{t("auth.aside.replaced.backText")}</TakeBack>
+          </div>
+        ),
       }
     case "helps":
       if (!elsewhere)
@@ -55,6 +77,7 @@ function shown(aside: Aside, now: number): Shown {
           art: "apart",
           title: t("auth.aside.point.title"),
           text: t("auth.aside.point.text", { address: here.host }),
+          body: lost,
         }
       return {
         step: state,
@@ -62,9 +85,13 @@ function shown(aside: Aside, now: number): Shown {
         title: t("auth.aside.moved.title"),
         text: t("auth.aside.moved.text"),
         body: (
-          <div className="grid gap-6">
+          <div className="grid min-w-0 gap-6">
             <Way panel={elsewhere} />
             {elsewhere.hostname !== here.hostname && <Note>{t("auth.aside.moved.passkeys")}</Note>}
+            {isName(here.hostname) && !isName(elsewhere.hostname) && (
+              <Note>{t("auth.aside.moved.point", { address: here.host })}</Note>
+            )}
+            {lost}
           </div>
         ),
       }

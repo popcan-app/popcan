@@ -22,6 +22,9 @@ async function askAside(): Promise<Aside | null> {
 export const useAside = (on: boolean): Aside | null | undefined =>
   useQuery(`aside:${on}`, () => (on ? askAside() : Promise.resolve(undefined)), on ? ASK_MS : 0).data
 
+/** Whether an address has a name that its owner can lead elsewhere, and not only numbers. */
+export const isName = (hostname: string): boolean => hostname !== "localhost" && !/^[\d.]+$|:/.test(hostname)
+
 /** The address of the panel a server names, when it is one a link may lead to. */
 export function panelAt(panel: string): URL | undefined {
   try {

@@ -20,7 +20,7 @@ import { Act, Ask, Group, OpenRow, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { Headline, Mark } from "./bits"
 import { findingName, openFindings } from "./main-model"
-import { said } from "./model"
+import { listed, said } from "./model"
 import { lostPath, SERVERS, TAKE_OVER } from "./paths"
 
 const LOOK_MS = 5_000
@@ -131,14 +131,15 @@ function Finding({
   )
 }
 
-function Start({ reload }: { reload: () => void }) {
+function Start({ others, reload }: { others: readonly string[]; reload: () => void }) {
   const [off, setOff] = useState(false)
-  const [asked, setAsked] = useState(false)
+  const [asked, setAsked] = useState<"without" | "again">()
   const [busy, setBusy] = useState(false)
   const run = (what: () => Promise<unknown>) => {
     setBusy(true)
     void attempt(() => said(what).finally(reload)).then(() => setBusy(false))
   }
+  const take = () => run(() => mainTakingStart({ off }))
   return (
     <section className="grid min-w-0 gap-4">
       <label className="flex min-h-11 min-w-0 items-start gap-3 py-1.5 text-sm">
@@ -149,16 +150,30 @@ function Start({ reload }: { reload: () => void }) {
         </span>
       </label>
       <div className="flex flex-wrap items-center gap-2">
-        <Act variant="neutral" disabled={!off} loading={busy} onClick={() => run(() => mainTakingStart({ off }))}>
+        <Act
+          variant="neutral"
+          disabled={!off}
+          loading={busy}
+          onClick={() => (others.length > 0 ? setAsked("again") : take())}
+        >
           {t("machines.take.do")}
         </Act>
-        <Act variant="quiet" disabled={busy} onClick={() => setAsked(true)}>
+        <Act variant="quiet" disabled={busy} onClick={() => setAsked("without")}>
           {t("machines.take.without.do")}
         </Act>
       </div>
       <Ask
-        open={asked}
-        onClose={() => setAsked(false)}
+        open={asked === "again"}
+        onClose={() => setAsked(undefined)}
+        title={t("machines.take.again.title")}
+        description={t("machines.take.again.text", { names: listed(others) })}
+        confirm={t("machines.take.again.confirm")}
+        tone="danger"
+        onConfirm={take}
+      />
+      <Ask
+        open={asked === "without"}
+        onClose={() => setAsked(undefined)}
         title={t("machines.take.without.title")}
         description={t("machines.take.without.text")}
         confirm={t("machines.take.without.do")}
@@ -190,7 +205,13 @@ export function TakeOver({ now }: BodyProps) {
       <Headline
         status={state === "takes" ? "busy" : state === "taken" ? "ok" : undefined}
         title={t(`machines.take.${asks ? "ask" : state}.title`)}
-        text={t(`machines.take.${asks ? "ask" : state}.text`, { when: saidWhen(taking.backupAt, now) })}
+        text={
+          asks
+            ? t(taking.backupAt > 0 ? "machines.take.ask.text" : "machines.take.ask.textOpen", {
+                when: saidWhen(taking.backupAt, now),
+              })
+            : t(`machines.take.${state}.text`)
+        }
       >
         {state === "taken" || state === "left" ? (
           <Act onClick={() => navigate(SERVERS)}>{t("machines.one.back")}</Act>
@@ -232,7 +253,7 @@ export function TakeOver({ now }: BodyProps) {
         </Group>
       )}
       {same > 0 && goes && <Quiet>{t("machines.take.same", { count: same })}</Quiet>}
-      {asks && <Start reload={q.reload} />}
+      {asks && <Start others={machines.filter((m) => m.code === "term").map((m) => m.name)} reload={q.reload} />}
       {goes && !heard && <Quiet>{t("machines.take.unheard")}</Quiet>}
     </>
   )

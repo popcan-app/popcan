@@ -70,6 +70,31 @@ test("going on without them is asked first", async () => {
   expect(text()).not.toContain("popcan-address")
 })
 
+test("an old backup does not take servers from the Popcan that took over since without a question", async () => {
+  const machines = [
+    {
+      machine: "m_attic",
+      name: "Attic",
+      state: "refuses" as const,
+      code: "term" as const,
+    },
+  ]
+  page = openPage(TakeOver, {
+    [`GET ${API}`]: taking({ backupAt: 0, machines }),
+    [`POST ${API}`]: taking({ state: "takes" }),
+  })
+  await there(t("machines.take.do"))
+  expect(text()).not.toContain("1970")
+  await click(document.querySelector("[role=checkbox]")!)
+  await until(() => !disabled(t("machines.take.do")), "the button")
+  await click(control(t("machines.take.do"))!)
+  const box = await until(() => document.querySelector("[role=alertdialog]"), "the question")
+  expect(box.textContent).toContain("Attic")
+  expect(page.asked).toEqual([])
+  await click(control(t("machines.take.again.confirm"), box)!)
+  await until(() => page!.asked.length === 1, "the order")
+})
+
 test("what the backup does not know is answered one by one, and what it knows is only counted", async () => {
   let things = [
     thing({}),

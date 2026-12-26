@@ -1,6 +1,6 @@
-import { afterEach, expect, mock, test } from "bun:test"
+import { afterEach, expect, mock, setSystemTime, test } from "bun:test"
 import type { Aside } from "../lib/aside"
-import { button, heading, mount, until, type Mounted } from "../testing/dom"
+import { button, heading, mount, settle, until, type Mounted } from "../testing/dom"
 import { Refusal, serve } from "../testing/server"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -10,6 +10,7 @@ let app: Mounted | undefined
 let server: ReturnType<typeof serve> | undefined
 
 afterEach(() => {
+  setSystemTime()
   app?.unmount()
   server?.stop()
 })
@@ -55,11 +56,19 @@ test("the old address leads to the new one and warns of passkeys", async () => {
   await heading("Popcan moved")
   expect(document.querySelector('a[href="https://attic.example.com/"]')?.textContent).toBe("Open attic.example.com")
   expect(text()).toContain("Passkeys do not work at a new address")
+  expect(text()).toContain("popcan take-back --the-other-is-off")
 })
 
 test("an address that still leads here is for the owner to change", async () => {
   open(() => aside({ state: "helps", step: "", panel: window.location.origin }))
   await heading("Point your address to the other server")
+})
+
+test("a server that was replaced warns of somebody else's one, and can be opened again", async () => {
+  open(() => aside({ state: "replaced", step: "", panel: "https://attic.example.com" }))
+  await heading("Another server is your Popcan now")
+  expect(text()).toContain("do not sign in there")
+  expect(text()).toContain("popcan take-back --the-other-is-off")
 })
 
 test("no link is made from an address that is not one of the web", async () => {
@@ -86,6 +95,9 @@ test("the panel opens again once Popcan answers at the same address", async () =
     () => (back ? { hasOwner: true, hasPassword: true, passkeys: 0, signedIn: false } : new Refusal(503)),
   )
   await heading("Popcan is moving")
+  await settle()
   back = true
+  setSystemTime(Date.now() + 5_000)
+  document.dispatchEvent(new Event("visibilitychange"))
   await heading("Welcome back")
-}, 20_000)
+})

@@ -142,7 +142,10 @@ test("after the move the old copy goes only after a question, and the way back i
   page = openPage(MoveMain, {
     ...LIST,
     [`GET ${API}`]: () =>
-      mainState({ job: mainJob({ status: "done", step: "follow" }), before: before({ keeps: kept, back: kept }) }),
+      mainState({
+        job: mainJob({ status: "done", step: "follow" }),
+        before: before(kept ? {} : { keeps: false, clearAt: 0 }),
+      }),
     [`POST ${API}/clear`]: () => {
       kept = false
     },
@@ -159,7 +162,16 @@ test("after the move the old copy goes only after a question, and the way back i
   await click(await there(t("machines.main.copy.do")))
   await click(await until(() => box() && control(t("machines.main.copy.confirm"), box()!), "the question"))
   await says("Before you give Frankfurt away")
+  expect(control(t("machines.main.do"))).toBeDefined()
   expect(sent()).toEqual(["POST /back", "POST /clear"])
+})
+
+test("a copy whose day has passed goes with the next good backup", async () => {
+  page = openPage(MoveMain, {
+    ...LIST,
+    [`GET ${API}`]: mainState({ before: before({ clearAt: SEEN - 86_400 }) }),
+  })
+  await says(t("machines.main.copy.saved"))
 })
 
 test("a move that was undone says why, and Popcan can be moved again", async () => {

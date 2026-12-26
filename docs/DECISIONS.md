@@ -4927,6 +4927,8 @@ These details were decided by the agent and may be revisited. Only the frame is 
 - **The way back is the same move in the other direction.** The old data on the old server is only for the case that the new server is lost soon after, and is deleted after 7 days or by the owner's word.
 - **The panel says the consequences before the order**: what stops and for how long, the address afterwards, and only what the owner has to do because of it. A missing password is said when the address changes, because passkeys do not work under another name. Rejected: a second question behind the button, and a refusal.
 - **A page that gets no answer asks the server for its role**, and stands in for the panel until Popcan answers at the same address or a link leads to the new one. "Nobody took over" is said after 10 minutes, and only then the command that takes the role back.
+- **The page of a server that gave its role away or was replaced also names that command**, folded away, because it is the only way left when the new server is lost. One that was replaced also says that somebody else may hold the backup. Rejected: to show it only after 10 minutes there too, since both states last.
+- **A backup older than the last take-over is asked about once more** when a server already listens to a later Popcan. Otherwise it would take the servers from one that works.
 - **While the old copy is kept there is no other move than the one back.** The owner says first that all works.
 
 ## 424. How Popcan moves to another server (2026-12-26, amends 401, 421, 423)

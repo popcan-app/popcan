@@ -32,6 +32,7 @@ import {
   mainProblem,
   mainWhy,
   notMovedLately,
+  staysBefore,
   thingKey,
   toDo,
   workText,
@@ -123,7 +124,7 @@ function Work({ job, name, reload }: { job: MachineMainMove; name: string; reloa
   )
 }
 
-function Before({ before, reload }: { before: MachineMainBefore; reload: () => void }) {
+function Before({ before, now, reload }: { before: MachineMainBefore; now: number; reload: () => void }) {
   const [asked, setAsked] = useState<"back" | "clear">()
   const [busy, setBusy] = useState(false)
   const { name, keeps, back, clearAt } = before
@@ -138,7 +139,9 @@ function Before({ before, reload }: { before: MachineMainBefore; reload: () => v
         <Headline
           title={t("machines.main.copy.title", { name })}
           text={
-            clearAt > 0 ? t("machines.main.copy.until", { date: shortDate(clearAt) }) : t("machines.main.copy.open")
+            clearAt * 1000 > now
+              ? t("machines.main.copy.until", { date: shortDate(clearAt) })
+              : t(clearAt > 0 ? "machines.main.copy.saved" : "machines.main.copy.open")
           }
         >
           <Act variant="neutral" loading={busy} onClick={() => setAsked("clear")}>
@@ -177,10 +180,26 @@ function Before({ before, reload }: { before: MachineMainBefore; reload: () => v
   )
 }
 
-function ToDo({ title, things, links }: { title: string; things: MachineMainChange["thing"][]; links?: boolean }) {
-  if (things.length === 0) return null
+function ToDo({
+  title,
+  things,
+  point,
+  links,
+}: {
+  title: string
+  things: MachineMainChange["thing"][]
+  point?: string
+  links?: boolean
+}) {
+  if (things.length === 0 && !point) return null
   return (
     <Group title={title}>
+      {point && (
+        <Row
+          label={t("machines.main.todo.point.label", { address: point })}
+          hint={t("machines.main.todo.point.text")}
+        />
+      )}
       {things.map((thing) => {
         const key = links && thing === "passkeys" ? "newKeys" : thingKey(thing)
         const words = { label: t(`machines.main.todo.${key}.label`), hint: t(`machines.main.todo.${key}.text`) }
@@ -216,7 +235,7 @@ function Done({
             : t("machines.main.done.unheard", { name: before.name })
         }
       />
-      <Before before={before} reload={reload} />
+      <Before before={before} now={now} reload={reload} />
       <ToDo title={t("machines.main.todo.moved")} things={left} links />
       <Quiet>{t("machines.main.todo.snapshot")}</Quiet>
     </>
@@ -238,7 +257,7 @@ function NoPassword() {
 }
 
 function Facts({ target, changes }: { target: MachineMainTarget; changes: readonly MachineMainChange[] }) {
-  const after = addressAfter(target, window.location.origin)
+  const after = addressAfter(target, window.location.origin, changes)
   const unknown = t("machines.phone.move.unknown")
   const things = toDo(changes, after.same)
   return (
@@ -260,7 +279,7 @@ function Facts({ target, changes }: { target: MachineMainTarget; changes: readon
           ))}
         </ul>
       </section>
-      <ToDo title={t("machines.main.todo.title")} things={things} />
+      <ToDo title={t("machines.main.todo.title")} things={things} point={after.point} />
       {things.includes("passkeys") && <NoPassword />}
     </>
   )
@@ -365,7 +384,7 @@ export function MoveMain({ now }: BodyProps) {
           {mainWhy(job.code)} {job.status === "back" && t("machines.phone.move.why.undone")}
         </Callout>
       )}
-      {moved && (moved.keeps || moved.back) ? (
+      {moved && staysBefore(moved) ? (
         <Done before={moved} changes={changes} name={here} now={now} reload={q.reload} />
       ) : (
         <>
