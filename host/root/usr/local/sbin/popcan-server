@@ -71,11 +71,18 @@ if [ "$ROLE" != helper ]; then
 fi
 command=
 range=
+taken=
 if [ "$ROLE" = helper ]; then
 	command=helper
 else
 	case "${APP_PORTS:-}" in
-	8100-8163) range="-p $address:$APP_PORTS:$APP_PORTS" ;;
+	8100-8163)
+		range="-p $address:$APP_PORTS:$APP_PORTS"
+		for p in "$port" "$PAGES_PORT" "${APPS_PORT:-}" "$GIT_PORT"; do
+			case "$p" in 810[0-9] | 81[1-5][0-9] | 816[0-3]) taken="$p" range= ;; esac
+		done
+		[ -z "$taken" ] || say "Popcan itself uses port $taken, so server apps get no ports; change it in $conf"
+		;;
 	"") ;;
 	*) say "APP_PORTS is 8100-8163 or empty; server apps get no ports now" ;;
 	esac
@@ -135,7 +142,7 @@ started=1
 if [ -n "$range" ]; then
 	starts_with_ports "$@" || started=
 else
-	ports_are closed
+	ports_are "${taken:+taken }${taken:-closed}"
 	starts || started=
 fi
 if [ -z "$started" ]; then

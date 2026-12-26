@@ -35,7 +35,7 @@ Podman's OpenRC service starts the container at every boot, and the server start
 
 `popcan-server` writes the address and port the panel has in the home network to `/etc/conf.d/popcan.address` and shows that file to the container, so that `popcan setup-link` and `popcan recover-link` print a link that opens on another computer. Run it again when the machine gets another address. `ADDRESS` in the settings replaces that address: `lima.yaml` sets it to `localhost`, since the virtual machine's own address opens nowhere else. It also sets `APPS_PORT` to 8082, which it forwards to the Mac.
 
-`APP_PORTS=8100-8163` publishes a port for each server app on the address of the panel, and an empty value closes them. `popcan-server` tells the server in `/etc/conf.d/popcan.app-ports`: `open`, `closed`, or `taken 8101` when something else on the machine uses a port of that range. Then the server starts without any of them, since a taken port would keep it off; make the port free and run `popcan-server` again. The same happens at boot when the other program was first: Podman does not start the server then, and `/etc/local.d/popcan-ports.start` runs `popcan-server`, which also downloads the newest image.
+`APP_PORTS=8100-8163` publishes a port for each server app on the address of the panel, and an empty value closes them. `popcan-server` tells the server in `/etc/conf.d/popcan.app-ports`: `open`, `closed`, or `taken 8101` when something else on the machine uses a port of that range. Then the server starts without any of them, since a taken port would keep it off; make the port free and run `popcan-server` again. A port of Popcan itself in that range, such as `LISTEN=:8110`, closes them too. The same happens at boot when the other program was first: Podman does not start the server then, and `/etc/local.d/popcan-ports.start` runs `popcan-server`, which also downloads the newest image.
 
 The server's user reads these files and enters the folder of the disks, so these scripts set their modes themselves: at the first start they run with `umask 077`, which keeps the log with the setup link to root.
 
@@ -75,7 +75,7 @@ All apps together get the machine's memory less 768 MiB, or less 2560 MiB where 
 
 `/etc/popcan/apps.conf` holds the settings of this engine. It keeps the machine's name and its `/etc/hosts` out of the containers. A name server that has only an IPv6 address does not work for server apps.
 
-Before the engine starts, `popcan-apps` ends what an earlier one left in its cgroup, and Podman's pause process wherever it is. The engine joins that process, and one that somebody began by hand with `USER=root` in its environment knows only one user, so that no app could start. While a container of an app runs, nothing is ended, because its helpers are there too.
+Before the engine starts, `popcan-apps` ends what an earlier one left in its cgroup, and Podman's pause process wherever it is. The engine joins that process, and one that somebody began by hand with `USER=root` in its environment knows only one user, so that no app could start. While a container of an app runs, nothing is ended, because its helpers are there too. Turning server apps off ends everything with `cgroup.kill` and makes the engine's cgroup anew: the kernel remembers the kill, and an engine in the same cgroup could start no container.
 
 ## Podman's socket
 

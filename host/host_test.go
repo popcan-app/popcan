@@ -387,6 +387,12 @@ func TestThePortsOfServerAppsNeverKeepTheServerOff(t *testing.T) {
 			t.Errorf("%q: %v %s\n%s", conf, err, out, calls)
 		}
 	}
+	for _, conf := range []string{"LISTEN=:8110\n", "PAGES_PORT=8110\n", "APPS_PORT=8110\n", "GIT_PORT=8110\n"} {
+		calls, out, err := server(t, conf)
+		if err != nil || appPorts(t, calls) != (config.AppPorts{Taken: 8110}) || strings.Contains(calls, "8100-") || !strings.Contains(out, "uses port 8110") {
+			t.Errorf("%q: %v %s\n%s", conf, err, out, calls)
+		}
+	}
 	calls, out, err = server(t, "", "HERE=1", "TAKEN=8101")
 	if err != nil || appPorts(t, calls) != (config.AppPorts{Taken: 8101}) || !strings.Contains(out, "port 8101 is in use") || !strings.Contains(out, "/setup#abc_-1") {
 		t.Errorf("taken: %v %s\n%s", err, out, calls)
