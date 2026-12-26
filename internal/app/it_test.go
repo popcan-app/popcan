@@ -10,8 +10,11 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"slices"
@@ -24,6 +27,8 @@ import (
 	"github.com/popcan-app/popcan/internal/api/filesapi"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/engine/restic"
 	"github.com/popcan-app/popcan/internal/calendar"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -141,6 +146,42 @@ func leaveNoPhone(t *testing.T, a *App) {
 	})
 }
 
+// itBackups runs restic as root, as this test is too. Docker, the engine of these tests alone, gives the rights of a
+// container to no other user, so there restic as the user Podman runs it as cannot read the phone.
+func itBackups(t *testing.T, image string) engine.Engine {
+	t.Helper()
+	if os.Getuid() != 0 {
+		t.Fatal("the backups of this test belong to root; run scripts/it-phone.sh")
+	}
+	sock := strings.TrimPrefix(os.Getenv("POPCAN_IT_DOCKER_SOCKET"), "unix://")
+	proxy := httptest.NewServer(&httputil.ReverseProxy{
+		FlushInterval: -1,
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+		}},
+		Rewrite: func(p *httputil.ProxyRequest) {
+			p.Out.URL.Scheme, p.Out.URL.Host = "http", "docker"
+			if !strings.HasSuffix(p.In.URL.Path, "/containers/create") {
+				return
+			}
+			var c map[string]any
+			if err := json.NewDecoder(p.In.Body).Decode(&c); err != nil {
+				t.Error(err)
+				return
+			}
+			host := c["HostConfig"].(map[string]any)
+			caps, _ := host["CapAdd"].([]any)
+			c["User"], host["CapAdd"] = "0:0", append(caps, "DAC_OVERRIDE")
+			b, _ := json.Marshal(c)
+			p.Out.Body, p.Out.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
+		},
+	})
+	t.Cleanup(proxy.Close)
+	return restic.New(docker.NewBackups("it-phone", func(context.Context) docker.Config {
+		return docker.Config{Socket: proxy.URL, SidecarImage: image, Log: slog.Default()}
+	}))
+}
+
 func TestITDeviceScreens(t *testing.T) {
 	sidecarImage, apkPath := os.Getenv("POPCAN_IT_SIDECAR_IMAGE"), os.Getenv("POPCAN_IT_PROBE_APK")
 	if sidecarImage == "" || apkPath == "" {
@@ -151,7 +192,7 @@ func TestITDeviceScreens(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger(), WithScripts(runnertest.New(t)))
+	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger(), WithScripts(runnertest.New(t)), WithBackupEngine(itBackups(t, sidecarImage)))
 	if err != nil {
 		t.Fatal(err)
 	}

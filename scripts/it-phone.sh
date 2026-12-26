@@ -12,7 +12,6 @@ export POPCAN_IT_DOCKER_SOCKET="${POPCAN_IT_DOCKER_SOCKET:-/var/run/docker.sock}
 export POPCAN_IT_OUTSIDE_ADDR="${POPCAN_IT_OUTSIDE_ADDR:-198.51.100.77}"
 link=popcan-it-out
 made=""
-port_start=""
 
 fail() { echo "it-phone: $*" >&2; exit 1; }
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
@@ -42,7 +41,7 @@ cleanup() {
 	docker ps -aq --filter label=app.popcan.device | xargs -r docker rm -f -v >/dev/null || true
 	docker volume ls -q --filter label=app.popcan.device | xargs -r docker volume rm >/dev/null || true
 	docker network rm popcan-it popcan-it-uplink >/dev/null 2>&1 || true
-	[ -z "$port_start" ] || as_root sysctl -q -w "net.ipv4.ip_unprivileged_port_start=$port_start" || true
+	docker volume rm popcan-backup-cache-it-phone >/dev/null 2>&1 || true
 	[ -z "$made" ] || as_root ip link del "$link" || true
 	rm -rf "$work"
 }
@@ -64,13 +63,12 @@ if ! ip -o addr show to "$POPCAN_IT_OUTSIDE_ADDR" | grep -q .; then
 	as_root ip addr add "$POPCAN_IT_OUTSIDE_ADDR/32" dev "$link"
 	as_root ip link set "$link" up
 fi
-if [ "$(id -u)" != 0 ] && [ "$(sysctl -n net.ipv4.ip_unprivileged_port_start)" -gt 443 ]; then
-	port_start="$(sysctl -n net.ipv4.ip_unprivileged_port_start)"
-	as_root sysctl -q -w net.ipv4.ip_unprivileged_port_start=443
-fi
+# The tests run as root: they listen on ports below 1024 and share the folder of the backups with a container.
+runs=()
+[ "$(id -u)" = 0 ] || runs=(-exec "sudo -E env PATH=$PATH HOME=$HOME")
 
 status=0
-"${GO:-go}" test -tags 'it network' -count=1 -p 1 -v -timeout 60m -run "$tests" ./internal/devices/docker ./internal/app 2>&1 | tee "$work/log" || status=$?
+"${GO:-go}" test "${runs[@]}" -tags 'it network' -count=1 -p 1 -v -timeout 60m -run "$tests" ./internal/devices/docker ./internal/app 2>&1 | tee "$work/log" || status=$?
 if grep -E -- "^--- SKIP: $phone " "$work/log"; then
 	fail "a test of the phone was skipped"
 fi
