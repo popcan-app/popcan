@@ -131,7 +131,13 @@ func putAside(dataDir, id string) error {
 	return syncPath(dataDir)
 }
 
-func applied(dataDir, id string) error { return noteApplied(dataDir, id, "") }
+func applied(dataDir, id string) error {
+	// The key that was typed for this restore stays.
+	if err := os.Remove(filepath.Join(KeysDir(dataDir), fileKept)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return noteApplied(dataDir, id, "")
+}
 
 func noteApplied(dataDir, id string, trouble BackupTrouble) error {
 	file := filepath.Join(dataDir, ownLastFile)

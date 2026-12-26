@@ -191,16 +191,23 @@ func besides(t *testing.T) (next *rig, first OwnBackup, key string) {
 
 func TestABackupNobodyWaitsForGoes(t *testing.T) {
 	t.Parallel()
-	n, first, _ := besides(t)
+	n, first, key := besides(t)
+	mine := n.keyText()
 	if _, err := n.TakeArrival(t.Context(), first.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	n.wants("ready")
+	if n.keyText() != key {
+		t.Fatal("the key of the backup is not here for the restart")
+	}
 	if err := n.StopArrival(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}
+	if n.keyText() != mine || there(filepath.Join(KeysDir(n.data), fileKept)) {
+		t.Fatal("the typed key stays as the one of this server")
+	}
 	n.restart()
-	if n.numbered() != "fresh" {
+	if n.numbered() != "fresh" || n.keyText() != mine {
 		t.Fatal("a backup nobody waits for took its place")
 	}
 }
@@ -251,6 +258,7 @@ func TestAMoveStoppedAnywhereLeavesOneWholeServer(t *testing.T) {
 	seen := map[string]bool{}
 	for n := 1; ; n++ {
 		next, first, key := besides(t)
+		mine := next.keyText()
 		name := next.cutAt(n, func(r *rig) {
 			_, _ = r.TakeArrival(context.Background(), first.ID, false)
 			r.svc.Wait()
@@ -262,12 +270,18 @@ func TestAMoveStoppedAnywhereLeavesOneWholeServer(t *testing.T) {
 		next.restart()
 		switch next.numbered() {
 		case "fresh":
+			if next.keyText() != mine {
+				t.Errorf("%s: the typed key stays without its backup", name)
+			}
 		case "before":
 			if next.keyText() != key {
 				t.Errorf("%s: the key of the backup did not come", name)
 			}
 		default:
 			t.Errorf("%s: %q", name, next.numbered())
+		}
+		if there(filepath.Join(KeysDir(next.data), fileKept)) {
+			t.Errorf("%s: an earlier key is left", name)
 		}
 		next.made()
 	}

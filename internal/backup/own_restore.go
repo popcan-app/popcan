@@ -314,7 +314,7 @@ func (p *Popcan) CancelRestore(ctx context.Context) error {
 			return err
 		}
 	}
-	return errors.Join(p.clearStaging(), os.RemoveAll(p.at(ownLastFile)), os.RemoveAll(p.at(waitingApps)))
+	return errors.Join(p.clearStaging(), os.RemoveAll(p.at(ownLastFile)), os.RemoveAll(p.at(waitingApps)), p.keys.giveBack())
 }
 
 // ownRows are the lists of Popcan's own backups across a restore, which would bring back older ones.

@@ -609,7 +609,7 @@ func (p *Popcan) TakeArrival(ctx context.Context, id string, phone bool) (Backup
 			p.mu.Unlock()
 		}()
 		if err := p.bringIn(ctx, x, ph, key); err != nil {
-			return errors.Join(err, os.RemoveAll(p.at(dirPart)))
+			return errors.Join(err, os.RemoveAll(p.at(dirPart)), p.keys.giveBack())
 		}
 		p.noteLast(ownLast{ID: id, NeedsRestart: true, Finished: p.s.now().Unix()})
 		set(func(a *arrival) { a.at.State = "ready" })
@@ -704,7 +704,7 @@ func (p *Popcan) StopArrival(ctx context.Context, keep bool) error {
 		p.mu.Lock()
 		p.last = nil
 		p.mu.Unlock()
-		errs = append(errs, p.clearStaging(), os.RemoveAll(p.at(ownLastFile)))
+		errs = append(errs, p.clearStaging(), os.RemoveAll(p.at(ownLastFile)), p.keys.giveBack())
 	}
 	return errors.Join(errs...)
 }

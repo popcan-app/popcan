@@ -116,6 +116,11 @@ func (s *Service) Own(o Options) *Popcan {
 		keys:     &keyring{dir: KeysDir(s.data), rand: rand.Reader, now: s.now},
 		unlocked: map[string]bool{}, looked: map[string]bool{}, suspect: map[string]bool{}, rests: map[string]rest{},
 	}
+	if p.pendingID() == "" {
+		if err := p.keys.giveBack(); err != nil {
+			o.Log.Error("the key typed for a restore that did not come stays", "err", err)
+		}
+	}
 	p.recall()
 	p.recallPhone()
 	return p

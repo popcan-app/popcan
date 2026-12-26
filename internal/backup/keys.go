@@ -20,8 +20,10 @@ import (
 )
 
 const (
-	dirKeys    = "backup-keys"
-	fileKey    = "key.json"
+	dirKeys = "backup-keys"
+	fileKey = "key.json"
+	// fileKept is the key from before a restore that waits for the restart.
+	fileKept   = "key.before"
 	keyPrefix  = "PCBK2"
 	keyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 	keyLen     = 30
@@ -222,10 +224,14 @@ func (k *keyring) change(over, stolen bool) (keyState, error) {
 	return s, k.write(s)
 }
 
-// take makes a key the owner typed the present one. The one before stays while something here may open with it.
+// take makes a key the owner typed the present one. The one before stays while something here may open with it, and
+// giveBack undoes it until the restart put the backup in place.
 func (k *keyring) take(text string, needed bool) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if err := k.keep(); err != nil {
+		return err
+	}
 	s, err := k.load()
 	if err == nil && s.Key == text {
 		s.Saved = true
@@ -237,6 +243,36 @@ func (k *keyring) take(text string, needed bool) error {
 		next.Old = slices.DeleteFunc(append([]string{s.Key}, s.Old...), func(t string) bool { return t == text })
 	}
 	return k.write(next)
+}
+
+func (k *keyring) kept() string { return filepath.Join(k.dir, fileKept) }
+
+func (k *keyring) keep() error {
+	if _, err := os.Lstat(k.kept()); err == nil {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(k.dir, fileKey))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(os.WriteFile(k.kept()+".new", b, 0o600), syncPath(k.kept()+".new")); err != nil {
+		return err
+	}
+	return errors.Join(os.Rename(k.kept()+".new", k.kept()), syncPath(k.dir))
+}
+
+// giveBack makes the key from before take the present one again, when what it was typed for did not come.
+func (k *keyring) giveBack() error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	err := os.Rename(k.kept(), filepath.Join(k.dir, fileKey))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return errors.Join(err, syncPath(k.dir))
 }
 
 func (k *keyring) update(f func(*keyState)) error {
