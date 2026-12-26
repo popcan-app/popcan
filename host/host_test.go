@@ -358,15 +358,15 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 func TestAVirtualMachineOnAMacNamesItLocalhost(t *testing.T) {
 	t.Parallel()
 	lima := read(t, "lima.yaml")
-	before, after, ok := strings.Cut(lima, "      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/' /root/popcan/host/popcan.conf\n")
+	before, after, ok := strings.Cut(lima, "      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/; s/^APPS_PORT=.*/APPS_PORT=8082/' /root/popcan/host/popcan.conf\n")
 	if !ok || !strings.Contains(before, "tar -xzf") || !strings.HasPrefix(after, "      sh /root/popcan/host/setup.sh\n") {
 		t.Fatalf("lima.yaml does not name the Mac before setup.sh:\n%s", lima)
 	}
 	if !strings.Contains(after, "&& [ ! -e /etc/local.d/popcan-first.start ]\n") || !strings.Contains(read(t, "first.start"), "rm -f /etc/local.d/popcan-first.start\n") {
 		t.Error("lima.yaml calls it ready before the link is written")
 	}
-	calls, out, err := server(t, "ADDRESS=localhost\n")
-	if err != nil || !strings.Contains(calls, "-p 0.0.0.0:8080:8080") {
+	calls, out, err := server(t, "ADDRESS=localhost\nAPPS_PORT=8082\n")
+	if err != nil || !strings.Contains(calls, "-p 0.0.0.0:8080:8080") || !strings.Contains(calls, "-p 0.0.0.0:8082:8082") {
 		t.Fatalf("%v %s\n%s", err, out, calls)
 	}
 	if !strings.Contains(out, "http://localhost:8080/setup#abc_-1") || strings.Contains(out, "ssh -L") {
@@ -529,7 +529,7 @@ func TestTheMachineFiles(t *testing.T) {
 			t.Errorf("lima.yaml has no %q", want)
 		}
 	}
-	for _, want := range []string{"LISTEN=:8080\n", "PAGES_PORT=8081\n", "CALL_PORT=20000\n"} {
+	for _, want := range []string{"LISTEN=:8080\n", "PAGES_PORT=8081\n", "APPS_PORT=\n", "CALL_PORT=20000\n"} {
 		if !strings.Contains(conf, want) {
 			t.Errorf("popcan.conf has no %q", want)
 		}
@@ -571,6 +571,42 @@ func TestACloudMachineIsOpenToItselfOnly(t *testing.T) {
 	}
 	if ssh := read(t, "root/etc/ssh/sshd_config.d/popcan.conf"); !strings.Contains(ssh, "\nAllowTcpForwarding local\n") {
 		t.Error("Alpine's sshd refuses the tunnel")
+	}
+}
+
+func TestTheServersUserReadsWhatTheMachineWrites(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(read(t, "first.start"), "\numask 077\n") {
+		t.Error("the setup link is in a log everybody reads")
+	}
+	for _, before := range []string{"", "0600"} {
+		dir := t.TempDir()
+		conf := filepath.Join(dir, "conf")
+		write(t, conf, read(t, "popcan.conf")+"DATA="+filepath.Join(dir, "data")+"\n", 0o644)
+		if before != "" {
+			write(t, conf+".address", "192.0.2.9:8080\n", 0o600)
+			write(t, conf+".addresses", "192.0.2.9\n", 0o600)
+		}
+		cmd := exec.Command("sh", "-c", `umask 077; exec sh root/usr/local/sbin/popcan-server "$1"`, "sh", conf)
+		cmd.Env = append(programs(t, map[string]string{
+			"podman": podman, "getent": "echo docker:x:101:", "chown": "",
+			"ip": "case $1 in -o) echo '2: eth0    inet 192.0.2.7/24 scope global eth0' ;; *) echo '192.0.2.1 dev eth0 src 192.0.2.7 uid 0' ;; esac",
+		}), "CALLS="+filepath.Join(dir, "calls"), "LINK=")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatal(string(out), err)
+		}
+		for name, want := range map[string]fs.FileMode{"conf": 0o644, "conf.address": 0o644, "conf.addresses": 0o644, "data-places": 0o755, "data": 0o700} {
+			st, err := os.Stat(filepath.Join(dir, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st.Mode().Perm() != want {
+				t.Errorf("before %q: %s has %v, not %v", before, name, st.Mode().Perm(), want)
+			}
+		}
+		if got := read(t, conf+".address") + read(t, conf+".addresses"); got != "192.0.2.7:8080\n192.0.2.7\n" {
+			t.Errorf("%q", got)
+		}
 	}
 }
 

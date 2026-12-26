@@ -33,7 +33,9 @@ The container has no capability, `no-new-privileges` and a read-only root. It ca
 
 Podman's OpenRC service starts the container at every boot, and the server starts the phone. The container mounts `/run/podman` and not the socket, for the reason below.
 
-`popcan-server` writes the address and port the panel has in the home network to `/etc/conf.d/popcan.address` and shows that file to the container, so that `popcan setup-link` and `popcan recover-link` print a link that opens on another computer. Run it again when the machine gets another address. `ADDRESS` in the settings replaces that address: `lima.yaml` sets it to `localhost`, since the virtual machine's own address opens nowhere else.
+`popcan-server` writes the address and port the panel has in the home network to `/etc/conf.d/popcan.address` and shows that file to the container, so that `popcan setup-link` and `popcan recover-link` print a link that opens on another computer. Run it again when the machine gets another address. `ADDRESS` in the settings replaces that address: `lima.yaml` sets it to `localhost`, since the virtual machine's own address opens nowhere else. It also sets `APPS_PORT` to 8082, which it forwards to the Mac.
+
+The server's user reads both files of addresses and enters the folder of the disks, so these scripts set their modes themselves: at the first start they run with `umask 077`, which keeps the log with the setup link to root.
 
 `popcan-addresses` writes the machine's own addresses to `/etc/conf.d/popcan.addresses`, for a server and for a helper: with every run of `popcan-server`, at boot and every hour. The file is written in place with one write, blanks at its end when the list got shorter, because the container has this very file. The container sees none of them otherwise, and the server keeps the phone's apps from the public ones (DECISIONS 391).
 

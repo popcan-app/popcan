@@ -33,18 +33,18 @@ As soon as the server runs, it downloads the phone's Android, about 820 MB. The 
 
 The address of the panel, the ports, the data directory and the image are in `/etc/conf.d/popcan`. Set up by hand, the panel is open to every network of the machine: on a server with a public address, set `LISTEN=127.0.0.1:8080` and go through an SSH tunnel until you have [another way in](ACCESS.md). After a change run `popcan-server`; the data stays. What each file does is in [host/README.md](../host/README.md).
 
-| Setting in `/etc/conf.d/popcan` | At first          | Meaning                                                                                                                               |
-| ------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `LISTEN`                        | `:8080`           | address and port of the panel; `127.0.0.1:8080` opens it to this machine only                                                         |
-| `ADDRESS`                       |                   | name or address in the links Popcan prints; empty is the machine's own                                                                |
-| `PAGES_PORT`                    | `8081`            | port of published pages, on the same address; empty closes it                                                                         |
-| `APPS_PORT`                     |                   | port of the pages of server apps, on the same address, only while server apps are on; a Cloudflare tunnel needs none; empty closes it |
-| `CALL_PORT`                     | `20000`           | UDP port for the sound of calls, on every address; empty closes it                                                                    |
-| `GIT_PORT`                      |                   | port for [git over SSH](#git-access-to-your-skills)                                                                                   |
-| `MACHINES_PORT`                 |                   | `20001` opens the direct way for other machines of yours (UDP); empty sends them through the panel's address, which is slower         |
-| `APP_LINK`                      | `on`              | `off` turns off everything that comes from popcan.app                                                                                 |
-| `DATA`                          | `/var/lib/popcan` | folder with the database, backups and files                                                                                           |
-| `IMAGE`                         | `…/popcan:main`   | image of the server                                                                                                                   |
+| Setting in `/etc/conf.d/popcan` | At first          | Meaning                                                                                                                                                |
+| ------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `LISTEN`                        | `:8080`           | address and port of the panel; `127.0.0.1:8080` opens it to this machine only                                                                          |
+| `ADDRESS`                       |                   | name or address in the links Popcan prints; empty is the machine's own                                                                                 |
+| `PAGES_PORT`                    | `8081`            | port of published pages, on the same address; empty closes it                                                                                          |
+| `APPS_PORT`                     |                   | port of the pages of server apps, on the same address, only while server apps are on; a Cloudflare tunnel needs none; empty closes it; `8082` on a Mac |
+| `CALL_PORT`                     | `20000`           | UDP port for the sound of calls, on every address; empty closes it                                                                                     |
+| `GIT_PORT`                      |                   | port for [git over SSH](#git-access-to-your-skills)                                                                                                    |
+| `MACHINES_PORT`                 |                   | `20001` opens the direct way for other machines of yours (UDP); empty sends them through the panel's address, which is slower                          |
+| `APP_LINK`                      | `on`              | `off` turns off everything that comes from popcan.app                                                                                                  |
+| `DATA`                          | `/var/lib/popcan` | folder with the database, backups and files                                                                                                            |
+| `IMAGE`                         | `…/popcan:main`   | image of the server                                                                                                                                    |
 
 The panel speaks plain HTTP. Across the internet, use an SSH tunnel, a VPN, a Cloudflare tunnel or your own domain with TLS. Passkeys need HTTPS. [ACCESS.md](ACCESS.md) has the setup for Caddy, nginx and a tunnel, the check of it, and how to connect claude.ai.
 
@@ -105,7 +105,7 @@ limactl shell popcan sudo cat /var/log/popcan-setup.log
 
 The first command downloads Alpine's image, about 220 MB, sets the machine up and restarts it once. Lines about a connection that was closed or refused belong to that restart. It ends with `READY`. The second one prints the setup link, which opens on this Mac. The phone's Android, about 800 MB more, is downloaded from then on.
 
-Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwarded to its `localhost`. Pages you publish open at `http://pages.localhost:8081`, on this Mac only, until you set [an address](ACCESS.md) for them. The virtual machine sees no folder of the Mac.
+Only this Mac reaches the panel: the ports 8080, 8081, 8082 and 20000 (UDP) are forwarded to its `localhost`. Pages you publish open at `http://pages.localhost:8081`, on this Mac only, until you set [an address](ACCESS.md) for them. The virtual machine sees no folder of the Mac.
 
 The virtual machine does not reach programs that listen only on the Mac itself (`127.0.0.1`):
 

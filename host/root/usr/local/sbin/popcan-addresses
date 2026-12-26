@@ -5,6 +5,8 @@ set -eu
 file="${1:-/etc/conf.d/popcan}.addresses"
 now="$(ip -o addr show scope global 2>/dev/null | awk '$3 ~ /^inet6?$/ { sub("/.*", "", $4); print $4 }' | sort -u)"
 [ -e "$file" ] || : >"$file"
+# The server is no root and reads it, whatever umask this runs with.
+chmod 0644 "$file"
 # The container has this very file, so it is written and never replaced.
 if [ -n "$now" ] && [ "$now" != "$(awk NF "$file")" ]; then
 	# One write over the old list, with blanks where that was longer: nobody ever reads an empty file or half a list.

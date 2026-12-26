@@ -36,7 +36,7 @@ provision:
       wget -qO /root/popcan.tar.gz "$PARAM_source"
       tar -xzf /root/popcan.tar.gz -C /root/popcan --strip-components=1
       rm /root/popcan.tar.gz
-      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/' /root/popcan/host/popcan.conf
+      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/; s/^APPS_PORT=.*/APPS_PORT=8082/' /root/popcan/host/popcan.conf
       sh /root/popcan/host/setup.sh
 
 probes:
