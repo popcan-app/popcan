@@ -36,15 +36,13 @@ const (
 	regular  = 0o100000
 )
 
-// list writes every entry of a folder as a line, and a last line that says it is whole.
-func list(ctx context.Context, dir string, contents, devices bool, to io.Writer) (int64, error) {
-	w := bufio.NewWriterSize(to, 32<<10)
-	left, err := each(ctx, dir, contents, devices, func(e entry) error { return writeLine(w, e) })
-	if err != nil {
-		return left, err
+// list writes every entry of a folder as a line, each in one piece, and a last line that says it is whole.
+func list(ctx context.Context, dir string, contents bool, to io.Writer) error {
+	if _, err := each(ctx, dir, contents, true, func(e entry) error { return writeLine(to, e) }); err != nil {
+		return err
 	}
-	_, err = w.WriteString(listEnd + "\n")
-	return left, errors.Join(err, w.Flush())
+	_, err := io.WriteString(to, listEnd+"\n")
+	return err
 }
 
 type reader struct {
@@ -184,8 +182,8 @@ func Compare(ctx context.Context, a, b string, contents bool) (Report, error) {
 	in, out := io.Pipe()
 	defer in.Close()
 	go func() {
-		_, err := list(ctx, b, contents, true, out)
-		out.CloseWithError(err)
+		w := bufio.NewWriter(out)
+		out.CloseWithError(errors.Join(list(ctx, b, contents, w), w.Flush()))
 	}()
 	return compare(ctx, a, contents, in)
 }

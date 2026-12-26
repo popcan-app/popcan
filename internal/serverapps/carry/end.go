@@ -1,6 +1,7 @@
 package carry
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -73,7 +74,7 @@ func (e *End) answer(ctx context.Context, c net.Conn) {
 			return
 		}
 		_ = c.SetDeadline(time.Time{})
-		stopped := alive(c)
+		stopped := alive(func() error { _, err := c.Write([]byte{'\n'}); return err })
 		s, err := size(e.Dir)
 		stopped()
 		if err != nil {
@@ -175,10 +176,9 @@ func (e *End) take(ctx context.Context, c net.Conn, a ask) (int, error) {
 			return 0, err
 		}
 		defer context.AfterFunc(ctx, func() { _ = c.Close() })()
-		w := &lines{c: c}
-		defer w.keep()()
-		_, err := list(ctx, e.Dir, a.Kind == deep, false, w)
-		return 0, err
+		w := &lines{w: bufio.NewWriterSize(c, 32<<10)}
+		defer alive(w.empty)()
+		return 0, errors.Join(list(ctx, e.Dir, a.Kind == deep, w), w.flush())
 	}
 	f, err := file(c)
 	if err != nil {
@@ -231,22 +231,32 @@ func (s silence) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// lines writes a list and, while a large file is read, empty lines.
+// lines is a list on its way. An empty line between two others says that a large file is being read: it never comes
+// into the middle of one, and takes along what waits.
 type lines struct {
 	mu sync.Mutex
-	c  net.Conn
+	w  *bufio.Writer
 }
 
-func (l *lines) Write(p []byte) (int, error) {
+func (l *lines) Write(line []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.c.Write(p)
+	return l.w.Write(line)
 }
 
-func (l *lines) keep() func() { return alive(l) }
+func (l *lines) flush() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Flush()
+}
 
-// alive writes an empty line every beat until the returned function is called.
-func alive(w io.Writer) func() {
+func (l *lines) empty() error {
+	_, err := l.Write([]byte{'\n'})
+	return errors.Join(err, l.flush())
+}
+
+// alive says every beat that this side lives, until the returned function is called.
+func alive(say func() error) func() {
 	done := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -257,7 +267,7 @@ func alive(w io.Writer) func() {
 			case <-done:
 				return
 			case <-t.C:
-				if _, err := w.Write([]byte{'\n'}); err != nil {
+				if say() != nil {
 					return
 				}
 			}

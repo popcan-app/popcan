@@ -1,9 +1,11 @@
 package carry
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/netip"
@@ -106,6 +108,47 @@ func TestAListThatEndsEarlyIsNoList(t *testing.T) {
 		if !errors.Is(err, want) {
 			t.Errorf("%.40q: %v", text, err)
 		}
+	}
+}
+
+func TestASignOfLifeStaysBetweenTheLines(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	w := &lines{w: bufio.NewWriterSize(&out, 64)}
+	const names = 200
+	for i := range names {
+		if err := errors.Join(writeLine(w, entry{Name: fmt.Appendf(nil, "%04d", i)}), w.empty()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	over := make(chan struct{})
+	go func() {
+		defer close(over)
+		for range names {
+			_ = w.empty()
+		}
+	}()
+	for i := range names {
+		if err := writeLine(w, entry{Name: fmt.Appendf(nil, "a%04d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	<-over
+	_, _ = w.Write([]byte(listEnd + "\n"))
+	_ = w.flush()
+	r, n := newReader(&out), 0
+	for {
+		e, err := r.next()
+		if err != nil {
+			t.Fatal(n, err)
+		}
+		if e == nil {
+			break
+		}
+		n++
+	}
+	if n != 2*names {
+		t.Fatal(n)
 	}
 }
 
