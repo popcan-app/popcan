@@ -4996,7 +4996,7 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **The address of a target without a name is the one this server sees it at**, with the usual port. Another port there is not known.
 - **Not verified**: two real servers, the tunnel during the wait, and a lost server that shares its name with the new one: it is not told at that name, and learns of the new one only from the other servers.
 
-## 429. What the trial of moving the main server changed (2026-12-26, amends 401, 421, 424, 425, 426)
+## 429. A main server that moves, is lost or is removed: what goes, what stays and what is asked (2026-12-26, amends 401, 421, 424, 425, 426)
 
 These details were decided by the agent and may be revisited. Nothing of it runs while `machines.enabled` is off.
 
