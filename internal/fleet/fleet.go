@@ -138,6 +138,8 @@ type Manager struct {
 	startErr error
 	// leaving is since when a start is refused because the phone still goes down.
 	leaving time.Time
+	// halts counts the stops that go on. Parts of the phone run until they end, which looks like a start.
+	halts int
 	// ending is true once the server ends; what fails then is not the end of an order.
 	ending atomic.Bool
 	// silent is since when the machine of the phone does not answer, silences how often one of its answers did not come.
@@ -340,6 +342,9 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	if m.isLeaving() && out.State == devices.Stopped && out.Desired == desiredRunning {
 		out.State = devices.Starting
 	}
+	if m.halts > 0 && away == nil && (out.State == devices.Running || out.State == devices.Starting) {
+		out.State, out.Booting = devices.Stopped, false
+	}
 	out.GaveUp, out.Work, out.Download, out.Replacing = m.gaveUp, m.work, m.download, m.swapping
 	if out.Download == nil {
 		out.Download = m.renewal
@@ -368,9 +373,15 @@ func (m *Manager) Get(ctx context.Context) (Device, error) {
 // glanceWait is how long the panel waits for a machine that says nothing before it is told what was known last.
 const glanceWait = 2 * time.Second
 
+// Elsewhere says that the phone is on another machine.
+func (m *Manager) Elsewhere(ctx context.Context) bool {
+	v, err := m.volumes(ctx)
+	return err == nil && v.DataVolume(PhoneID) == ""
+}
+
 // Glance is Get for the panel, which gets an answer also while the phone's machine is about to be called away.
 func (m *Manager) Glance(ctx context.Context) (Device, error) {
-	if v, err := m.volumes(ctx); err != nil || v.DataVolume(PhoneID) != "" {
+	if !m.Elsewhere(ctx) {
 		return m.Get(ctx)
 	}
 	short, stop := context.WithTimeout(ctx, m.glance)
@@ -561,7 +572,7 @@ func (m *Manager) Stop(ctx context.Context) error {
 		return nil
 	}
 	m.drop(PhoneID)
-	if err := m.told(m.p.Stop(ctx, PhoneID)); err != nil && !errors.Is(err, devices.ErrNotFound) {
+	if err := m.told(m.stop(ctx)); err != nil && !errors.Is(err, devices.ErrNotFound) {
 		if later(err) {
 			m.owesStop.Store(true)
 			m.resumed.Store(false)
@@ -574,6 +585,17 @@ func (m *Manager) Stop(ctx context.Context) error {
 	}
 	m.refresh(ctx, PhoneID)
 	return nil
+}
+
+func (m *Manager) stop(ctx context.Context) error {
+	count := func(n int) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.halts += n
+	}
+	count(1)
+	defer count(-1)
+	return m.p.Stop(ctx, PhoneID)
 }
 
 func (m *Manager) Restart(ctx context.Context) error {
@@ -1230,7 +1252,7 @@ func (m *Manager) takenUp(ctx context.Context) bool {
 	m.unchecked = false
 	if stale {
 		m.log.Info("the phone was made for another boot of the host and starts again", "device", PhoneID)
-		if err := m.told(m.p.Stop(ctx, PhoneID)); err != nil {
+		if err := m.told(m.stop(ctx)); err != nil {
 			m.log.Warn("device did not stop", "device", PhoneID)
 			return false
 		}
@@ -1261,7 +1283,7 @@ func (m *Manager) stopLater(ctx context.Context, r db.Device) bool {
 	}
 	d, err := m.look(ctx)
 	if err == nil && d.State != devices.Stopped {
-		err = m.told(m.p.Stop(ctx, PhoneID))
+		err = m.told(m.stop(ctx))
 	}
 	if err != nil && !errors.Is(err, devices.ErrNotFound) {
 		return false

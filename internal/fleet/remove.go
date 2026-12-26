@@ -31,7 +31,7 @@ func (m *Manager) Remove(ctx context.Context) error {
 	}
 	m.forgetOrder()
 	m.drop(PhoneID)
-	err = m.told(m.p.Stop(ctx, PhoneID))
+	err = m.told(m.stop(ctx))
 	if err == nil || errors.Is(err, devices.ErrNotFound) {
 		err = m.told(m.p.Delete(ctx, PhoneID))
 	}

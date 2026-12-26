@@ -130,3 +130,53 @@ func TestTheOwnerStartsAPhoneThatStillGoesDown(t *testing.T) {
 		t.Fatalf("%+v %v", d, err)
 	}
 }
+
+// slowEnd is a phone whose parts end one after the other, as in Docker.
+type slowEnd struct {
+	*fake.Provider
+	ends chan chan struct{}
+}
+
+func (p *slowEnd) Stop(ctx context.Context, id string) error {
+	next := make(chan struct{})
+	p.ends <- next
+	<-next
+	return p.Provider.Stop(ctx, id)
+}
+
+func (p *slowEnd) Get(ctx context.Context, id string) (devices.Device, error) {
+	d, err := p.Provider.Get(ctx, id)
+	if d.State == devices.Running {
+		d.State = devices.Starting
+	}
+	return d, err
+}
+
+func TestAPhoneThatIsBeingStoppedDoesNotStart(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, fp, _ := clocked(t)
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p := &slowEnd{Provider: fp, ends: make(chan chan struct{})}
+	m.p = p
+	for name, stop := range map[string]func() error{
+		"for a backup": func() error { return m.Paused(ctx, WorkCopy, func() error { return nil }) },
+		"by its owner": func() error { return m.Stop(ctx) },
+	} {
+		if err := m.Start(ctx); err != nil {
+			t.Fatal(name, err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- stop() }()
+		next := <-p.ends
+		if d, err := m.Get(ctx); err != nil || d.State != devices.Stopped || d.Booting {
+			t.Errorf("%s: %s, booting %v: %v", name, d.State, d.Booting, err)
+		}
+		close(next)
+		if err := <-done; err != nil {
+			t.Fatal(name, err)
+		}
+	}
+}

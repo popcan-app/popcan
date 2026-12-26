@@ -131,7 +131,7 @@ func (m *Manager) Paused(ctx context.Context, kind WorkKind, f func() error) err
 func (m *Manager) halt(ctx context.Context) error {
 	defer m.lock(PhoneID)()
 	m.drop(PhoneID)
-	if err := m.told(m.p.Stop(ctx, PhoneID)); err != nil && !errors.Is(err, devices.ErrNotFound) {
+	if err := m.told(m.stop(ctx)); err != nil && !errors.Is(err, devices.ErrNotFound) {
 		if waits(err) {
 			m.resumed.Store(false)
 		}
