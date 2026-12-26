@@ -3967,7 +3967,6 @@ const messages: Messages = {
   "machines.phone.delete.away": "The server does not answer now. The phone can be deleted when it is back.",
   "machines.phone.delete.hint": "Afterwards you choose where a new one runs.",
   "machines.phone.delete.label": "Delete the phone",
-  "machines.phone.delete.noBackup": "This phone is in no backup.",
   "machines.phone.delete.text": "Its apps, everything in them and the copies of the phone on that server are deleted for good. Your accounts at other companies stay; sign out of them on the phone first. Popcan keeps your Stash, mail and messages.",
   "machines.phone.delete.title": "Delete the phone on {name}?",
   "machines.phone.logins.filled": "{when}, filled in",

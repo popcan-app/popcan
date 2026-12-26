@@ -149,7 +149,7 @@ function Choose({ place, reload }: { place: MachinePhonePlace; reload: () => voi
   )
 }
 
-function Remove({ name, main, away, reload }: { name: string; main: boolean; away: boolean; reload: () => void }) {
+function Remove({ name, away, reload }: { name: string; away: boolean; reload: () => void }) {
   const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
   const remove = () => {
@@ -173,9 +173,7 @@ function Remove({ name, main, away, reload }: { name: string; main: boolean; awa
         open={asked}
         onClose={() => setAsked(false)}
         title={t("machines.phone.delete.title", { name })}
-        description={[...(main ? [] : [t("machines.phone.delete.noBackup")]), t("machines.phone.delete.text")].join(
-          " ",
-        )}
+        description={t("machines.phone.delete.text")}
         confirm={t("machines.phone.delete.label")}
         tone="danger"
         onConfirm={remove}
@@ -214,12 +212,7 @@ export function ServerPage() {
             >
               <Act onClick={() => navigate(serverPath(data.machine))}>{t("machines.phone.away.look")}</Act>
             </Headline>
-            <Remove
-              name={name}
-              main={main}
-              away={at?.problems.some((p) => p.code === "away") === true}
-              reload={place.reload}
-            />
+            <Remove name={name} away={at?.problems.some((p) => p.code === "away") === true} reload={place.reload} />
           </>
         ) : (
           <Choose key={data.machine} place={data} reload={place.reload} />

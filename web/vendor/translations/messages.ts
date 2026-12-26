@@ -3982,7 +3982,6 @@ export type MessageKey =
   | "machines.phone.delete.away"
   | "machines.phone.delete.hint"
   | "machines.phone.delete.label"
-  | "machines.phone.delete.noBackup"
   | "machines.phone.delete.text"
   | "machines.phone.delete.title"
   | "machines.phone.logins.filled"

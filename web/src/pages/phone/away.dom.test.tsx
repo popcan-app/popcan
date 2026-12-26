@@ -204,7 +204,7 @@ test("a phone elsewhere cannot be moved, and is deleted after a question", async
   await says(t("machines.phone.place.onText"))
   await click(named(t("common.action.delete"))!)
   await says(t("machines.phone.delete.title", { name: "Attic" }))
-  await says(t("machines.phone.delete.noBackup"))
+  await says(t("machines.phone.delete.text"))
   expect(sent).toEqual([])
   await click(named(t("machines.phone.delete.label"))!)
   await until(() => sent.length === 1, "the deletion")
