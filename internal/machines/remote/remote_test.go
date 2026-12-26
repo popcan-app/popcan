@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -247,7 +248,7 @@ func TestAnAnswerThatCannotBeIsNotBelieved(t *testing.T) {
 	if err != nil || strings.ContainsAny(f.Refused+strings.Join(f.Lines, ""), "\x1b\u202e") || len(f.Lines) == 0 || len(f.Lines[0]) > maxLine+4 {
 		t.Fatalf("%+v %v", f, err)
 	}
-	h.set(func() { h.raw = func(string) string { return `{"protocol":9,"new":1}` } })
+	h.set(func() { h.raw = func(string) string { return fmt.Sprintf(`{"protocol":%d,"new":1}`, wire.Protocol+1) } })
 	if err := ask[wire.AskPhone](); !errors.Is(err, wire.ErrProtocol) {
 		t.Fatal(err)
 	}
