@@ -6,6 +6,7 @@ import { download } from "../../lib/download"
 import { Loaded } from "../../lib/loaded"
 import { useQuery } from "../../lib/use-query"
 import { CaptureDevices } from "../internet/capture-devices"
+import { ServerAppsFlip } from "../server-apps/switch"
 import type { BodyProps } from "./body"
 import { useHead } from "./head"
 import { Act, Ask, Dlg, Group, OpenRow, PageRow, Quiet, Row, SettingFlip } from "./quiet"
@@ -104,6 +105,7 @@ export function Advanced({ s }: BodyProps) {
           href="/internet"
         />
         <OpenRow label={t("apps.phone.newApps.title")} hint={t("settings.advanced.newApps")} href="/phone/new-apps" />
+        <ServerAppsFlip s={s} />
       </Group>
       <Group title={t("settings.advanced.data")}>
         <PageRow page="advanced/activity" />

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { click } from "../../testing/dom"
+import { click, until } from "../../testing/dom"
 import { control, field, openPage, says, there, type } from "../../testing/settings-page"
 import { Activity } from "./activity"
 import { Advanced } from "./advanced"
@@ -60,6 +60,25 @@ for (const narrow of [false, true])
     await says("Their chats, files and notes are deleted.")
     expect(page.asked).toEqual([])
   })
+
+test("apps on the server are off, and what they mean is said before they go on", async () => {
+  page = openPage(Advanced, {
+    "GET /api/v1/link": link,
+    "GET /api/v1/webhooks": [],
+    "GET /api/v1/git-access": git,
+    "GET /api/v1/system/about": { version: "1.12.0", migration: 214, os: "linux", arch: "amd64", go: "go1.27" },
+  })
+  const flip = await until(() => {
+    const found = control("Apps on the server")
+    return found?.hasAttribute("disabled") ? undefined : found
+  }, "the switch")
+  expect(flip.getAttribute("aria-checked")).toBe("false")
+  await click(flip)
+  await says("These are programs of other people.")
+  expect(page.asked).toEqual([])
+  await click(await there("I understand, turn it on"))
+  expect(page.asked).toEqual([{ method: "PUT", path: "/api/v1/settings/serverapps.enabled", body: { value: "true" } }])
+})
 
 test("popcan.app is information without a switch", async () => {
   page = openPage(PopcanLink, { "GET /api/v1/link": { ...link, enabled: false, receives: [] } })

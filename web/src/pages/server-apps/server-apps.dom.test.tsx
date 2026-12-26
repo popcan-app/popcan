@@ -1,0 +1,340 @@
+import { afterEach, expect, mock, test } from "bun:test"
+import { serverAppsRemove, type ServerAppDetail } from "../../api/api.gen"
+import { button, byText, click, type Mounted, type, until } from "../../testing/dom"
+import { named, openPage, restore, serve, setNarrow } from "../../testing/page"
+import { check, COMPOSE, detail, job, plan, serverApp } from "../../testing/server-apps"
+
+void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
+const { default: Apps } = await import("../apps")
+
+let page: Mounted | undefined
+afterEach(async () => {
+  page?.unmount()
+  page = undefined
+  serve({ "DELETE /server-apps/none": {} })
+  await serverAppsRemove({ app: "none" })
+  restore()
+})
+
+const setting = (key: string, value: string) => ({ key, value, kind: "string", group: "x", isSet: true })
+const settings = (on = true, origin = "https://apps.example.org") => [
+  setting("serverapps.enabled", String(on)),
+  setting("server.appsOrigin", origin),
+]
+const says = (text: string) => until(() => document.body.textContent?.includes(text), text)
+const link = (name: string) => until(() => named(name, "a"), name)
+const flip = (name: string) => until(() => named(name, '[role="switch"]'), name)
+const box = () => until(() => document.querySelector<HTMLElement>('[role="checkbox"]'), "the tick")
+
+async function app(
+  answers: Partial<ServerAppDetail>,
+  more: Parameters<typeof serve>[0] = {},
+  path = "/apps/server/app/notes",
+) {
+  const sent = serve({ "/settings": settings(), "/server-apps/notes": detail(answers), ...more })
+  page = await openPage(path, Apps)
+  return sent
+}
+
+async function paste(answers: Parameters<typeof serve>[0]) {
+  const sent = serve({ "/settings": settings(), "/server-apps": [], ...answers })
+  page = await openPage("/apps/server/add", Apps)
+  await type("textarea", COMPOSE)
+  await click(await button("Check it"))
+  return sent
+}
+
+test("with the setting off there is no part for the server", async () => {
+  serve({ "/settings": settings(false), "/server-apps": [serverApp()] })
+  page = await openPage("/apps/server", Apps)
+  await until(() => location.pathname === "/apps", "the apps of the phone")
+  expect(byText("[role=tab]", "On the server")).toBeUndefined()
+  expect(document.body.textContent).not.toContain("Notes")
+})
+
+test("the list says what each app does and opens it in a tab of its own", async () => {
+  serve({
+    "/settings": settings(),
+    "/server-apps": [
+      serverApp(),
+      serverApp({ id: "photos", title: "Photos", state: "draft", asks: true, address: "" }),
+      serverApp({ id: "old", title: "Old", state: "removed", address: "" }),
+      serverApp({ id: "wiki", title: "Wiki", state: "stopped", job: job({ kind: "start" }) }),
+    ],
+  })
+  page = await openPage("/apps/server", Apps)
+  const open = await link("Open: Notes")
+  expect(open.getAttribute("href")).toBe("https://notes.apps.example.org")
+  expect(open.getAttribute("target")).toBe("_blank")
+  for (const text of ["Runs", "Asks for your yes", "Starting", "Kept data"]) await says(text)
+  expect(document.querySelectorAll('a[href^="https:"]')).toHaveLength(1)
+})
+
+test("a refused line is shown at its place with a plain sentence", async () => {
+  const lines = [
+    {
+      answer: "refused",
+      code: "full-rights",
+      column: 5,
+      detail: "",
+      file: "compose.yaml",
+      line: 5,
+      path: "services.web.privileged",
+      service: "web",
+    },
+  ]
+  const sent = await paste({ "POST /server-apps/check": check({ plan: undefined, lines }) })
+  await says("One line cannot stay")
+  await says("Line 5. The app wants full power over the server.")
+  expect(document.querySelector("[data-fault]")?.textContent).toContain("privileged: true")
+  expect(sent.map((s) => s.path)).toEqual(["/server-apps/check"])
+  await type("textarea", COMPOSE.replace("    privileged: true\n", ""))
+  expect(document.querySelector("[data-fault]")).toBeNull()
+})
+
+test("an app that asks for more needs a tick, then it is kept and started", async () => {
+  const wishes = [{ code: "shared-folder", service: "web", subject: "photos", write: true }]
+  const answer = check({ plan: plan({ wishes, needsOwner: true }) })
+  const sent = await paste({
+    "POST /server-apps/check": answer,
+    "PUT /server-apps/notes/draft": answer,
+    "POST /server-apps/notes/apply": { asks: false, job: job() },
+    "/server-apps/notes": detail({ state: "installing", plan: "", job: job({ bytes: 50, total: 100 }) }),
+  })
+  await says("Notes can be installed")
+  await says("See, change and delete the files in the shared folder “photos”")
+  await click(await button("Install"))
+  await says("Tick this first if you agree.")
+  expect(sent).toHaveLength(1)
+  await click(await box())
+  await click(await button("Install"))
+  await until(() => location.pathname === "/apps/server/app/notes", "the page of the app")
+  expect(sent.slice(1)).toEqual([
+    { method: "PUT", path: "/server-apps/notes/draft", body: { compose: COMPOSE } },
+    { method: "POST", path: "/server-apps/notes/apply", body: { plan: "h1", yes: true } },
+  ])
+  await says("You can leave this page.")
+  expect(document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("50")
+})
+
+test("a plan that means something else by now is shown again", async () => {
+  const sent = await paste({
+    "POST /server-apps/check": check(),
+    "PUT /server-apps/notes/draft": check({ plan: plan({ hash: "h2" }) }),
+  })
+  await click(await button("Install"))
+  await says("Look once more, please.")
+  expect(sent.some((s) => s.path.endsWith("/apply"))).toBe(false)
+})
+
+test("a file without a name, values and a password are asked for one after the other", async () => {
+  const missing = {
+    answer: "refused",
+    code: "missing",
+    column: 1,
+    detail: "name",
+    file: "compose.yaml",
+    line: 1,
+    path: "",
+    service: "",
+  }
+  let asked = 0
+  const answer = check({ secrets: [{ name: "KEY", ask: "Key of the mail server", given: false }] })
+  const sent = await paste({
+    "POST /server-apps/check": () => {
+      asked += 1
+      if (asked === 1) return check({ app: "", title: "", plan: undefined, lines: [missing] })
+      return asked === 2 ? check({ plan: undefined, unanswered: ["ZONE"] }) : answer
+    },
+    "PUT /server-apps/notes/draft": answer,
+    "POST /server-apps/notes/apply": { asks: false, job: job() },
+    "/server-apps/notes": detail(),
+  })
+  await says("What should the app be called?")
+  await type("input", "notes")
+  await click(await button("Continue"))
+  await says("ZONE")
+  await type("input", "north")
+  await click(await button("Continue"))
+  await says("Key of the mail server")
+  await type('input[type="password"]', "hush")
+  await click(await button("Install"))
+  await until(() => sent.some((s) => s.path.endsWith("/apply")), "the start")
+  const files = { compose: COMPOSE, override: '{\n  "name": "notes"\n}\n', answers: { ZONE: "north" } }
+  expect(sent[1]?.body).toEqual({ compose: COMPOSE, override: files.override })
+  expect(sent.at(-2)?.body).toEqual(files)
+  expect(sent.at(-1)?.body).toEqual({ plan: "h1", yes: true, secrets: { KEY: "hush" } })
+})
+
+test("a name that is in use is asked for again", async () => {
+  await paste({ "/server-apps": [serverApp()], "POST /server-apps/check": check() })
+  await says("You have an app with this name already.")
+})
+
+test("an app that does not fit into the memory is not started but can be made smaller", async () => {
+  const small = check({ room: { disk: 40 * 2 ** 30, memory: 100 * 2 ** 20 } })
+  const sent = await paste({ "POST /server-apps/check": small })
+  await says("There is not enough memory for it")
+  expect(byText("button", "Install")?.hasAttribute("disabled")).toBe(true)
+  await click(await button("Change its memory"))
+  await type("input", "64")
+  await click(await button("Look at the change"))
+  await until(() => sent.length === 2, "a second check")
+  expect(JSON.stringify(sent[1]?.body)).toContain(`${64 * 2 ** 20}b`)
+})
+
+test("without an address for apps the owner hears it before the installation", async () => {
+  const dom = (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM
+  dom.setURL("http://panel.example/")
+  await paste({ "/settings": settings(true, ""), "POST /server-apps/check": check() })
+  await says("Your apps have no address yet")
+  await click(await button("Set the address"))
+  await until(() => location.pathname === "/apps/server/settings", "the settings of apps")
+  dom.setURL("http://localhost/")
+})
+
+test("the address of apps is set and taken back", async () => {
+  const sent = serve({
+    "/settings": settings(true, "https://old.example"),
+    "PUT /settings/server.appsOrigin": {},
+    "DELETE /settings/server.appsOrigin": {},
+  })
+  page = await openPage("/apps/server/settings", Apps)
+  await click(await button("Change"))
+  await type('input[type="url"]', "https://apps.example.org/")
+  await click(await button("Save"))
+  await until(() => sent.length === 1, "the new address")
+  expect(sent[0]?.body).toEqual({ value: "https://apps.example.org" })
+})
+
+test("what apps of others mean is said once, before the switch goes on", async () => {
+  const sent = serve({ "/settings": settings(), "PUT /settings/serverapps.enabled": {} })
+  page = await openPage("/apps/server/settings", Apps)
+  await click(await flip("Apps on the server"))
+  await says("All apps stop and their addresses no longer open.")
+  expect(sent).toEqual([])
+  await click(await button("Turn off"))
+  await until(() => sent.length === 1, "the switch")
+  expect(sent[0]?.body).toEqual({ value: "false" })
+})
+
+test("a running app is stopped, restarted and opened from its page", async () => {
+  const sent = await app(
+    {},
+    { "POST /server-apps/notes/stop": job({ kind: "stop" }), "POST /server-apps/notes/restart": job() },
+  )
+  await link("Open")
+  await click(await button("Restart"))
+  await click(await button("Stop"))
+  await until(() => sent.length === 2, "both")
+  expect(sent.map((s) => s.path)).toEqual(["/server-apps/notes/restart", "/server-apps/notes/stop"])
+})
+
+test("a job that failed for want of memory says how much and leads to the limits", async () => {
+  await app({
+    state: "stopped",
+    address: "",
+    job: job({ kind: "start", status: "failed", code: "memory", missing: 300 * 2 ** 20 }),
+  })
+  await says("The app did not start")
+  await says("more is needed")
+  serve({
+    "/settings": settings(),
+    "/server-apps/notes": detail(),
+    "POST /server-apps/check": check(),
+  })
+  await click(await button("Change its memory"))
+  await says("Memory of “web”")
+})
+
+test("a full disk is said in plain words", async () => {
+  await app({ state: "failing", plan: "", job: job({ status: "back", code: "disk" }) })
+  await says("The app was not installed")
+  await says("The server's disk is full.")
+  await button("Look and start")
+})
+
+test("removing keeps the data unless the owner says otherwise", async () => {
+  const gone = { "/server-apps": [], "DELETE /server-apps/notes": () => job({ kind: "remove" }) }
+  const sent = await app({}, gone)
+  await click(await button("Remove"))
+  await says("You can bring the app back later as it was.")
+  const data = await until(() => document.querySelectorAll<HTMLElement>('[role="radio"]')[1], "the second choice")
+  await click(data)
+  await click(await button("Remove and delete"))
+  await until(() => location.pathname === "/apps/server", "the list")
+  expect(sent).toEqual([{ method: "DELETE", path: "/server-apps/notes", body: undefined }])
+})
+
+test("a removed app comes back with the plan it had", async () => {
+  const sent = await app(
+    { state: "removed", plan: "", address: "", draft: plan({ hash: "h9" }) },
+    { "POST /server-apps/notes/apply": { asks: false, job: job() } },
+    "/apps/server/app/notes/change",
+  )
+  await click(await button("Bring it back"))
+  await until(() => sent.length === 1, "the start")
+  expect(sent[0]?.body).toEqual({ plan: "h9", yes: true, again: true })
+})
+
+test("a change an agent prepared is shown with what grows", async () => {
+  const changes = [
+    { what: "outside", service: "web", subject: "", old: "false", new: "true", weight: "more" },
+    { what: "image-version", service: "web", subject: "", old: "a", new: "example.org/notes:3", weight: "same" },
+  ]
+  const next = plan({ hash: "h2", changes, needsOwner: true })
+  const sent = await app(
+    { asks: true, draft: next },
+    {
+      "POST /server-apps/check": check({ plan: next }),
+      "POST /server-apps/notes/apply": { asks: false, job: job({ kind: "change" }) },
+    },
+    "/apps/server/app/notes/change",
+  )
+  await says("Another version of “web”: example.org/notes:3")
+  await click(await box())
+  await click(await button("Apply the change"))
+  await until(() => sent.length === 2, "the change")
+  expect(sent[1]).toEqual({
+    method: "POST",
+    path: "/server-apps/notes/apply",
+    body: { plan: "h2", yes: true },
+  })
+})
+
+test("the log is read by part", async () => {
+  const asked: string[] = []
+  await app(
+    {},
+    {
+      "/server-apps/notes/logs": (_: unknown, url: URL) => {
+        asked.push(url.search)
+        return { lines: [{ at: "2026-12-26T00:00:00Z", error: true, service: "web", text: "no such table" }] }
+      },
+    },
+    "/apps/server/app/notes/log",
+  )
+  await says("no such table")
+  expect(asked[0]).toBe("?most=500")
+})
+
+test("the settings of an app are looked at before they are used", async () => {
+  const sent = await app({}, { "POST /server-apps/check": check() }, "/apps/server/app/notes/settings")
+  await says("Name in the address")
+  expect(named("From outside too", '[role="switch"]')).toBeUndefined()
+  await click(await flip("Popcan's sign-in stands before it"))
+  await click(await flip("From outside too"))
+  await click(await button("Look at the change"))
+  await until(() => sent.length === 2, "the second check")
+  const body = sent[1]?.body as { override: string; app: string }
+  expect(body.app).toBe("notes")
+  expect(JSON.parse(body.override)).toEqual({
+    "x-popcan": { version: 1, web: { service: "web", port: 80, name: "notes", outside: true, signin: "app" } },
+  })
+})
+
+test("on a narrow screen the page of an app is whole", async () => {
+  setNarrow(true)
+  await app({ login: "admin", secrets: [{ name: "KEY", ask: "", given: true }] })
+  for (const text of ["Name: admin", "Password “KEY”", "Look after it", "What the app itself writes"]) await says(text)
+})

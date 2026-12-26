@@ -1,7 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react"
 import { appsOverview } from "../api/api.gen"
 import { t } from "../i18n"
 import { followLink, navigate, useLocation } from "../lib/router"
+import { useSettings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { APPS_EVENTS_PATH, useServerEvents } from "../lib/widget-events"
 import { ItemPlaceProvider, useItemPlace } from "../shell/item-head"
@@ -13,6 +14,9 @@ import type { Draft } from "./apps/now"
 import { StorePage } from "./apps/store"
 import { UploadPage } from "./apps/upload"
 import { Workspace } from "./apps/workspace"
+import { placesTabs, ServerApps } from "./server-apps"
+import { serverViewOf } from "./server-apps/paths"
+import { ENABLED } from "./server-apps/switch"
 import { searchPath, storePath } from "./store-model"
 
 const SAFETY_MS = 60_000
@@ -62,6 +66,7 @@ function AppsPanel({
   before,
   filter,
   onFilter,
+  places,
 }: {
   view: AppsView
   draft: Draft
@@ -69,6 +74,8 @@ function AppsPanel({
   before: string
   filter: Filter
   onFilter: (filter: Filter) => void
+  /** There are apps on the server too */
+  places: boolean
 }) {
   const overview = useQuery("apps:overview", () => appsOverview(), SAFETY_MS)
   useServerEvents(APPS_EVENTS_PATH, overview.reload)
@@ -118,6 +125,7 @@ function AppsPanel({
     <PageShell
       section="apps"
       inside={item.inside}
+      tabs={places && view.kind === "list" ? placesTabs("phone") : undefined}
       actions={view.kind === "list" ? <AddMenu onSourceAdded={() => setAdded((n) => n + 1)} /> : undefined}
       status={data ? t("apps.page.status", { apps: data.apps.length, updates: data.updates }) : undefined}
     >
@@ -152,6 +160,18 @@ function AppsPanel({
 
 export default function AppsPage() {
   const location = useLocation()
+  const settings = useSettings()
+  const on = settings.get(ENABLED) === "true"
+  const server = serverViewOf(location)
+  const nowhere = server !== undefined && settings.ready && !on
+  useEffect(() => {
+    if (nowhere) navigate(LIST_PATH, true)
+  }, [nowhere])
+  if (server && !nowhere) return on ? <ServerApps view={server} settings={settings} /> : null
+  return <PhoneApps location={nowhere ? LIST_PATH : location} places={on} />
+}
+
+function PhoneApps({ location, places }: { location: string; places: boolean }) {
   const view = viewOf(location)
   const app = view.kind === "app" ? view.app : ""
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({})
@@ -169,6 +189,7 @@ export default function AppsPage() {
       before={before}
       filter={filter}
       onFilter={setFilter}
+      places={places}
       draft={{ text: drafts[app] ?? "", onChange: (text) => setDrafts((d) => ({ ...d, [app]: text })) }}
     />
   )

@@ -143,6 +143,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
   ...rows(
     "advanced",
     "settings.network.capture.label",
+    "serverapps.switch.label",
     "settings.danger.export.label",
     "settings.danger.memory.label",
     "settings.about.licences.label",

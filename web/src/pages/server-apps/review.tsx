@@ -1,0 +1,255 @@
+import { Checkbox, CodeHighlight, Field, Input } from "@popcan/ui"
+import { useId, useState } from "react"
+import type { ServerAppCheck, ServerAppDetail, ServerAppFiles, ServerAppPlan } from "../../api/api.gen"
+import { t } from "../../i18n"
+import { ErrorLine } from "../../lib/act"
+import { bytes } from "../../lib/format"
+import { navigate } from "../../lib/router"
+import { useSettings } from "../../lib/settings"
+import { Act, Group, Row } from "../settings/quiet"
+import { Lead, Notice } from "./bits"
+import { Notes } from "./file"
+import { changeText, linesOf, roomFor, wishText } from "./model"
+import { AREA_PATH } from "./paths"
+
+export const APPS_ORIGIN = "server.appsOrigin"
+
+function Memory({ plan, free, onLess }: { plan: ServerAppPlan; free: number; onLess?: () => void }) {
+  const need = bytes(plan.memory)
+  const room = roomFor(plan.memory, free)
+  if (room === "full" || room === "none")
+    return (
+      <Notice
+        title={t("serverapps.review.memoryFull")}
+        end={onLess && <Act onClick={onLess}>{t("serverapps.action.limits")}</Act>}
+      >
+        {room === "full"
+          ? t("serverapps.review.memoryFullText", { need, have: bytes(free) })
+          : t("serverapps.review.memoryNone", { need })}
+      </Notice>
+    )
+  return (
+    <Row
+      label={t("serverapps.review.memory")}
+      value={
+        room === "fits"
+          ? t("serverapps.review.memoryText", { need, have: bytes(free) })
+          : t("serverapps.review.memoryUnknown", { need })
+      }
+    />
+  )
+}
+
+function Address({ check }: { check: ServerAppCheck }) {
+  const settings = useSettings()
+  const local = location.hostname === "localhost"
+  const missing = check.web && settings.ready && settings.get(APPS_ORIGIN) === "" && !local
+  return (
+    <Row
+      label={t("serverapps.review.address")}
+      hint={
+        !check.web
+          ? t("serverapps.review.addressNone")
+          : missing
+            ? t("serverapps.review.addressMissing")
+            : t("serverapps.review.addressIs", { name: check.web.name || check.app })
+      }
+    >
+      {missing && <Act onClick={() => navigate(AREA_PATH)}>{t("serverapps.review.addressSet")}</Act>}
+    </Row>
+  )
+}
+
+/** Everything a file would do, before anything is done. */
+export function Review({
+  check,
+  plan,
+  files,
+  detail,
+  moved,
+  busy,
+  onStart,
+  onSettings,
+  onFile,
+  onDiscard,
+}: {
+  check: ServerAppCheck
+  plan: ServerAppPlan
+  files: ServerAppFiles
+  detail?: ServerAppDetail
+  /** The file came to mean something else since it was looked at */
+  moved: boolean
+  busy: boolean
+  onStart: (secrets: Record<string, string>) => void
+  onSettings?: () => void
+  onFile?: () => void
+  onDiscard?: () => void
+}) {
+  const tick = useId()
+  const [agreed, setAgreed] = useState(false)
+  const [missed, setMissed] = useState(false)
+  const [secrets, setSecrets] = useState<Record<string, string>>({})
+  const title = check.title || check.app
+  const again = detail?.state === "removed"
+  const installed = !again && Boolean(detail?.plan)
+  const changes = installed ? plan.changes : []
+  const more = changes.some((c) => c.weight === "more")
+  const needsWord = installed ? more : plan.wishes.length > 0
+  const asked = check.secrets.filter((s) => s.ask !== "" && !s.given)
+  const made = check.secrets.some((s) => s.ask === "")
+  const room = roomFor(plan.memory, check.room.memory)
+  const tooBig = !installed && (room === "full" || room === "none")
+  const start = () => {
+    if (needsWord && !agreed) {
+      setMissed(true)
+      document.getElementById(tick)?.focus()
+      return
+    }
+    onStart(secrets)
+  }
+  return (
+    <form
+      className="grid min-w-0 gap-8"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!busy && !tooBig) start()
+      }}
+    >
+      <Lead title={installed ? t("serverapps.review.changeTitle", { title }) : t("serverapps.review.title", { title })}>
+        {again ? (
+          <p>{t("serverapps.review.againText")}</p>
+        ) : installed ? (
+          <p>{t("serverapps.review.restarts")}</p>
+        ) : (
+          <p>{t("serverapps.review.ready")}</p>
+        )}
+        {moved && (
+          <p role="alert" className="text-foreground">
+            {t("serverapps.review.moved")}
+          </p>
+        )}
+      </Lead>
+      {installed && (
+        <section aria-label={t("serverapps.review.changes")} className="grid min-w-0 gap-2">
+          <h2 className="text-title font-medium">{t("serverapps.review.changes")}</h2>
+          {changes.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("serverapps.review.noChanges")}</p>
+          ) : (
+            <ul className="grid gap-2 text-sm">
+              {changes.map((c) => (
+                <li key={`${c.what}:${c.service}:${c.subject}`} className="[overflow-wrap:anywhere]">
+                  {changeText(c)}
+                  {c.weight !== "same" && (
+                    <span className={c.weight === "more" ? "ms-2 text-warn" : "ms-2 text-muted-foreground"}>
+                      {t(c.weight === "more" ? "serverapps.change.more" : "serverapps.change.less")}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {(plan.wishes.length > 0 || needsWord) && (
+        <section aria-label={t("serverapps.review.wishes")} className="grid min-w-0 gap-3 border-s-2 border-warn ps-4">
+          {plan.wishes.length > 0 && (
+            <>
+              <h2 className="text-title font-medium">{t("serverapps.review.wishes")}</h2>
+              <p className="text-sm text-muted-foreground">{t("serverapps.review.wishesHint")}</p>
+              <ul className="grid list-disc gap-1.5 ps-5 text-sm">
+                {plan.wishes.map((w) => (
+                  <li key={`${w.code}:${w.service}:${w.subject}`} className="[overflow-wrap:anywhere]">
+                    {wishText(w)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {needsWord && (
+            <>
+              <label htmlFor={tick} className="flex min-h-8 items-center gap-2.5 text-sm font-medium max-md:min-h-11">
+                <Checkbox
+                  id={tick}
+                  checked={agreed}
+                  aria-invalid={missed && !agreed}
+                  onCheckedChange={(on) => setAgreed(on === true)}
+                />
+                {t(installed ? "serverapps.review.allowChanges" : "serverapps.review.allow")}
+              </label>
+              <ErrorLine text={missed && !agreed ? t("serverapps.review.allowFirst") : undefined} />
+            </>
+          )}
+        </section>
+      )}
+      {asked.length > 0 && (
+        <section aria-label={t("serverapps.review.passwords")} className="grid min-w-0 gap-4">
+          <h2 className="text-title font-medium">{t("serverapps.review.passwords")}</h2>
+          {asked.map((s) => (
+            <Field key={s.name} label={s.ask || s.name} description={t("serverapps.review.passwordHint")}>
+              <Input
+                type="password"
+                autoComplete="off"
+                value={secrets[s.name] ?? ""}
+                onChange={(e) => setSecrets({ ...secrets, [s.name]: e.target.value })}
+              />
+            </Field>
+          ))}
+        </section>
+      )}
+      <Group title={t("serverapps.review.parts")}>
+        {check.parts.map((p) => (
+          <Row
+            key={p.name}
+            label={p.name}
+            hint={<bdi dir="ltr">{p.image}</bdi>}
+            value={t("serverapps.review.partMemory", { memory: bytes(p.memory) })}
+          />
+        ))}
+        <Memory plan={plan} free={check.room.memory} onLess={onSettings} />
+        {check.room.disk > 1 && <Row label={t("serverapps.review.disk")} value={bytes(check.room.disk)} />}
+        <Address check={check} />
+        {made && <Row label={t("serverapps.review.passwords")} hint={t("serverapps.review.passwordsMade")} />}
+      </Group>
+      <div className="grid min-w-0 gap-1">
+        <Notes title={t("serverapps.notes.dropped")} lines={linesOf(check, "dropped")} />
+        <Notes title={t("serverapps.notes.said")} lines={linesOf(check, "said")} />
+        <details className="min-w-0">
+          <summary className="min-h-8 cursor-pointer py-1 text-sm font-medium max-md:min-h-11">
+            {t("serverapps.file.title")}
+          </summary>
+          {[files.compose, files.override ?? ""]
+            .filter((text) => text.trim() !== "")
+            .map((text) => (
+              <pre
+                key={text}
+                dir="ltr"
+                translate="no"
+                className="my-2 max-h-96 min-w-0 overflow-auto rounded-lg bg-hover p-3 text-xs [scrollbar-width:thin]"
+              >
+                <CodeHighlight code={text} language="yaml" />
+              </pre>
+            ))}
+        </details>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Act
+          type="submit"
+          variant="neutral"
+          loading={busy}
+          disabled={
+            tooBig || asked.some((s) => !secrets[s.name]) || (installed && changes.length === 0 && !detail?.asks)
+          }
+        >
+          {t(again ? "serverapps.review.again" : installed ? "serverapps.review.apply" : "serverapps.review.install")}
+        </Act>
+        {onSettings && <Act onClick={onSettings}>{t("serverapps.app.settings")}</Act>}
+        {onFile && <Act onClick={onFile}>{t("serverapps.file.edit")}</Act>}
+        {onDiscard && (
+          <Act variant="danger-ghost" className="ms-2" onClick={onDiscard}>
+            {t("serverapps.review.discard")}
+          </Act>
+        )}
+      </div>
+    </form>
+  )
+}

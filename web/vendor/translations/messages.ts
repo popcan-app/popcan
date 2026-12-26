@@ -1730,6 +1730,7 @@ export type MessageKey =
   | "auth.session.stay"
   | "auth.signIn.forgot"
   | "auth.signIn.insecure"
+  | "auth.signIn.invited"
   | "auth.signIn.passkey"
   | "auth.signIn.passkeyText"
   | "auth.signIn.passwordText"
@@ -4244,6 +4245,92 @@ export type MessageKey =
   | "mailp.tabs.label"
   | "mailp.tabs.mail"
   | "mailp.tabs.setup"
+  | "member.account.about"
+  | "member.account.browsers"
+  | "member.account.here"
+  | "member.account.keysAbout"
+  | "member.account.keysHere"
+  | "member.account.out"
+  | "member.account.outOthers"
+  | "member.account.outOthersHint"
+  | "member.account.outOthersQuestion"
+  | "member.account.passkeys"
+  | "member.account.removeHint"
+  | "member.account.sees"
+  | "member.account.seesHint"
+  | "member.account.since"
+  | "member.account.title"
+  | "member.add.again"
+  | "member.add.confirm"
+  | "member.add.confirmText"
+  | "member.add.stopped"
+  | "member.app.login"
+  | "member.app.loginHint"
+  | "member.app.loginName"
+  | "member.app.loginPassword"
+  | "member.app.loginShow"
+  | "member.app.noAddress"
+  | "member.app.open"
+  | "member.app.stopped"
+  | "member.error.generic"
+  | "member.error.refused"
+  | "member.error.stopped"
+  | "member.home.hello"
+  | "member.home.none"
+  | "member.home.noneText"
+  | "member.home.text"
+  | "member.home.title"
+  | "member.in.again"
+  | "member.in.againTitle"
+  | "member.in.apps"
+  | "member.in.cannot"
+  | "member.in.cannotTitle"
+  | "member.in.make"
+  | "member.in.noApps"
+  | "member.in.ready"
+  | "member.in.readyGo"
+  | "member.in.readyTitle"
+  | "member.in.stopped"
+  | "member.in.stranger"
+  | "member.in.title"
+  | "member.in.waiting"
+  | "member.in.waitingTitle"
+  | "member.link.checking"
+  | "member.link.gone"
+  | "member.link.goneTitle"
+  | "member.link.late"
+  | "member.link.lateTitle"
+  | "member.link.used"
+  | "member.link.usedTitle"
+  | "member.off.text"
+  | "member.off.title"
+  | "member.open.address"
+  | "member.open.addressTitle"
+  | "member.open.apps"
+  | "member.open.closed"
+  | "member.open.closedTitle"
+  | "member.open.gone"
+  | "member.open.goneTitle"
+  | "member.open.member"
+  | "member.open.opening"
+  | "member.open.owner"
+  | "member.open.stale"
+  | "member.open.staleTitle"
+  | "member.open.who"
+  | "member.open.whoTitle"
+  | "member.other.text"
+  | "member.other.title"
+  | "member.sign.again"
+  | "member.sign.againTitle"
+  | "member.sign.lost"
+  | "member.sign.lostTitle"
+  | "member.sign.noKey"
+  | "member.sign.out"
+  | "member.sign.outTitle"
+  | "member.sign.text"
+  | "member.sign.title"
+  | "member.unreachable.text"
+  | "member.unreachable.title"
   | "news.article.truncated"
   | "news.filter.images"
   | "news.filter.label"
@@ -4922,6 +5009,86 @@ export type MessageKey =
   | "pages.waiting.failed"
   | "pages.waiting.params"
   | "pages.waiting.title"
+  | "people.about"
+  | "people.address.missing"
+  | "people.address.missingHint"
+  | "people.address.open"
+  | "people.app.gone"
+  | "people.app.may"
+  | "people.apps.hint"
+  | "people.apps.none"
+  | "people.apps.onlyYou"
+  | "people.apps.title"
+  | "people.apps.who"
+  | "people.apps.youAnd"
+  | "people.empty"
+  | "people.field.email"
+  | "people.field.emailBad"
+  | "people.field.emailHint"
+  | "people.field.name"
+  | "people.field.nameHint"
+  | "people.field.nameMissing"
+  | "people.gone.back"
+  | "people.gone.text"
+  | "people.invite.about"
+  | "people.invite.apps"
+  | "people.invite.submit"
+  | "people.invite.title"
+  | "people.link.address"
+  | "people.link.addressHint"
+  | "people.link.copied"
+  | "people.link.copy"
+  | "people.link.label"
+  | "people.link.once"
+  | "people.link.onceHint"
+  | "people.link.shown"
+  | "people.link.shownHint"
+  | "people.link.text"
+  | "people.link.title"
+  | "people.list.title"
+  | "people.login.about"
+  | "people.login.change"
+  | "people.login.changeOf"
+  | "people.login.forget"
+  | "people.login.forgetHint"
+  | "people.login.forgetOf"
+  | "people.login.give"
+  | "people.login.giveOf"
+  | "people.login.given"
+  | "people.login.name"
+  | "people.login.none"
+  | "people.login.password"
+  | "people.login.title"
+  | "people.one.about"
+  | "people.one.apps"
+  | "people.one.appsHint"
+  | "people.one.change"
+  | "people.one.edit"
+  | "people.one.nameAndEmail"
+  | "people.one.noEmail"
+  | "people.one.passkeys"
+  | "people.one.passkeysHint"
+  | "people.one.remove"
+  | "people.one.removeHint"
+  | "people.one.removeQuestion"
+  | "people.one.signOut"
+  | "people.one.signOutConfirm"
+  | "people.one.signOutHint"
+  | "people.one.signOutQuestion"
+  | "people.one.withdraw"
+  | "people.one.withdrawConfirm"
+  | "people.one.withdrawHint"
+  | "people.one.withdrawQuestion"
+  | "people.relink.ask"
+  | "people.relink.hint"
+  | "people.relink.question"
+  | "people.state.ended"
+  | "people.state.endedHint"
+  | "people.state.here"
+  | "people.state.invited"
+  | "people.state.invitedHint"
+  | "people.state.may"
+  | "people.state.mayNone"
   | "requests.about.calendar.free"
   | "requests.about.calendar.unread"
   | "requests.about.deletes"
@@ -5073,6 +5240,359 @@ export type MessageKey =
   | "requests.until"
   | "requests.voice"
   | "requests.writes"
+  | "serverapps.action.again"
+  | "serverapps.action.continue"
+  | "serverapps.action.limits"
+  | "serverapps.action.log"
+  | "serverapps.action.open"
+  | "serverapps.action.restart"
+  | "serverapps.action.start"
+  | "serverapps.action.stop"
+  | "serverapps.add.check"
+  | "serverapps.add.checking"
+  | "serverapps.add.choose"
+  | "serverapps.add.drop"
+  | "serverapps.add.file"
+  | "serverapps.add.hint"
+  | "serverapps.add.lead"
+  | "serverapps.add.notText"
+  | "serverapps.add.placeholder"
+  | "serverapps.add.title"
+  | "serverapps.add.tooLarge"
+  | "serverapps.answers.hint"
+  | "serverapps.answers.title"
+  | "serverapps.app.care"
+  | "serverapps.app.draftText"
+  | "serverapps.app.file"
+  | "serverapps.app.fileHint"
+  | "serverapps.app.first"
+  | "serverapps.app.firstName"
+  | "serverapps.app.gone"
+  | "serverapps.app.goneBack"
+  | "serverapps.app.log"
+  | "serverapps.app.logHint"
+  | "serverapps.app.noAddress"
+  | "serverapps.app.open"
+  | "serverapps.app.page"
+  | "serverapps.app.part.failing"
+  | "serverapps.app.part.healthy"
+  | "serverapps.app.part.prepared"
+  | "serverapps.app.part.starting"
+  | "serverapps.app.part.stopped"
+  | "serverapps.app.part.unknown"
+  | "serverapps.app.partKilled"
+  | "serverapps.app.partMemory"
+  | "serverapps.app.parts"
+  | "serverapps.app.password"
+  | "serverapps.app.passwordMissing"
+  | "serverapps.app.removedText"
+  | "serverapps.app.settings"
+  | "serverapps.app.settingsHint"
+  | "serverapps.app.show"
+  | "serverapps.app.signIn"
+  | "serverapps.app.signInApp"
+  | "serverapps.app.signInAppOnly"
+  | "serverapps.app.signInPopcan"
+  | "serverapps.app.since"
+  | "serverapps.area.address"
+  | "serverapps.area.addressHint"
+  | "serverapps.area.addressLabel"
+  | "serverapps.area.addressLocal"
+  | "serverapps.area.addressNone"
+  | "serverapps.area.always"
+  | "serverapps.area.alwaysAgents"
+  | "serverapps.area.alwaysData"
+  | "serverapps.area.alwaysPhone"
+  | "serverapps.area.change"
+  | "serverapps.area.title"
+  | "serverapps.asks.change"
+  | "serverapps.asks.changeHint"
+  | "serverapps.asks.look"
+  | "serverapps.asks.row"
+  | "serverapps.change.admin"
+  | "serverapps.change.allShared"
+  | "serverapps.change.appearance"
+  | "serverapps.change.behaviour"
+  | "serverapps.change.command"
+  | "serverapps.change.config"
+  | "serverapps.change.copies"
+  | "serverapps.change.imageSource"
+  | "serverapps.change.imageVersion"
+  | "serverapps.change.internet"
+  | "serverapps.change.less"
+  | "serverapps.change.memory"
+  | "serverapps.change.more"
+  | "serverapps.change.openFiles"
+  | "serverapps.change.openPath"
+  | "serverapps.change.outside"
+  | "serverapps.change.ownFolder"
+  | "serverapps.change.page"
+  | "serverapps.change.processes"
+  | "serverapps.change.processor"
+  | "serverapps.change.protection"
+  | "serverapps.change.secret"
+  | "serverapps.change.serviceAdded"
+  | "serverapps.change.serviceRemoved"
+  | "serverapps.change.sharedFolder"
+  | "serverapps.change.signIn"
+  | "serverapps.change.user"
+  | "serverapps.change.variables"
+  | "serverapps.error.away"
+  | "serverapps.error.busy"
+  | "serverapps.error.changed"
+  | "serverapps.error.off"
+  | "serverapps.error.state"
+  | "serverapps.error.taken"
+  | "serverapps.error.value"
+  | "serverapps.error.yes"
+  | "serverapps.file.changed"
+  | "serverapps.file.edit"
+  | "serverapps.file.lineOf"
+  | "serverapps.file.own"
+  | "serverapps.file.ownHint"
+  | "serverapps.file.title"
+  | "serverapps.job.back.change"
+  | "serverapps.job.back.install"
+  | "serverapps.job.back.other"
+  | "serverapps.job.back.start"
+  | "serverapps.job.backHint"
+  | "serverapps.job.failed.change"
+  | "serverapps.job.failed.install"
+  | "serverapps.job.failed.remove"
+  | "serverapps.job.failed.restart"
+  | "serverapps.job.failed.start"
+  | "serverapps.job.failed.stop"
+  | "serverapps.job.leave"
+  | "serverapps.job.pulled"
+  | "serverapps.job.stepDone"
+  | "serverapps.job.stepNow"
+  | "serverapps.job.steps"
+  | "serverapps.job.stop"
+  | "serverapps.job.stopping"
+  | "serverapps.line.aboveLimit"
+  | "serverapps.line.allApps"
+  | "serverapps.line.allShared"
+  | "serverapps.line.alreadySo"
+  | "serverapps.line.alwaysRestart"
+  | "serverapps.line.appSignIn"
+  | "serverapps.line.badImage"
+  | "serverapps.line.badName"
+  | "serverapps.line.badTarget"
+  | "serverapps.line.badValue"
+  | "serverapps.line.badVariable"
+  | "serverapps.line.device"
+  | "serverapps.line.engineSocket"
+  | "serverapps.line.extraName"
+  | "serverapps.line.fileTooLarge"
+  | "serverapps.line.folderTwice"
+  | "serverapps.line.fullRights"
+  | "serverapps.line.graphics"
+  | "serverapps.line.hostGateway"
+  | "serverapps.line.hostNetwork"
+  | "serverapps.line.kernelRight"
+  | "serverapps.line.keyTwice"
+  | "serverapps.line.later"
+  | "serverapps.line.machineAddress"
+  | "serverapps.line.machinePart"
+  | "serverapps.line.machinePath"
+  | "serverapps.line.missing"
+  | "serverapps.line.mountOption"
+  | "serverapps.line.movingTag"
+  | "serverapps.line.nameTaken"
+  | "serverapps.line.needsItself"
+  | "serverapps.line.noImage"
+  | "serverapps.line.noPage"
+  | "serverapps.line.noValue"
+  | "serverapps.line.notSupported"
+  | "serverapps.line.notYaml"
+  | "serverapps.line.numberAsText"
+  | "serverapps.line.oldLine"
+  | "serverapps.line.oneNetwork"
+  | "serverapps.line.onlyOnRequest"
+  | "serverapps.line.openPath"
+  | "serverapps.line.other"
+  | "serverapps.line.otherAppFolder"
+  | "serverapps.line.otherBlock"
+  | "serverapps.line.otherName"
+  | "serverapps.line.otherNetwork"
+  | "serverapps.line.otherNote"
+  | "serverapps.line.otherStash"
+  | "serverapps.line.outside"
+  | "serverapps.line.ownNetwork"
+  | "serverapps.line.ownRules"
+  | "serverapps.line.pathUp"
+  | "serverapps.line.portClosed"
+  | "serverapps.line.propagation"
+  | "serverapps.line.repeated"
+  | "serverapps.line.secondDocument"
+  | "serverapps.line.secretHere"
+  | "serverapps.line.securityOption"
+  | "serverapps.line.sharedFolder"
+  | "serverapps.line.suggestIcon"
+  | "serverapps.line.suggestPort"
+  | "serverapps.line.suggestTitle"
+  | "serverapps.line.swapFixed"
+  | "serverapps.line.targetTwice"
+  | "serverapps.line.timeFile"
+  | "serverapps.line.tooDeep"
+  | "serverapps.line.tooMuch"
+  | "serverapps.line.unknownFolder"
+  | "serverapps.line.unknownLine"
+  | "serverapps.line.unknownService"
+  | "serverapps.line.unknownTag"
+  | "serverapps.line.unknownVariable"
+  | "serverapps.line.volumeDriver"
+  | "serverapps.line.wrongForm"
+  | "serverapps.list.about"
+  | "serverapps.list.add"
+  | "serverapps.list.apps"
+  | "serverapps.list.empty.text"
+  | "serverapps.list.empty.title"
+  | "serverapps.list.removed"
+  | "serverapps.list.removedHint"
+  | "serverapps.list.settings"
+  | "serverapps.list.status"
+  | "serverapps.list.title"
+  | "serverapps.list.waiting"
+  | "serverapps.log.about"
+  | "serverapps.log.all"
+  | "serverapps.log.copy"
+  | "serverapps.log.empty"
+  | "serverapps.log.error"
+  | "serverapps.log.part"
+  | "serverapps.log.title"
+  | "serverapps.name.ask"
+  | "serverapps.name.bad"
+  | "serverapps.name.hint"
+  | "serverapps.name.label"
+  | "serverapps.name.taken"
+  | "serverapps.name.title"
+  | "serverapps.notes.dropped"
+  | "serverapps.notes.said"
+  | "serverapps.refused.hint"
+  | "serverapps.refused.list"
+  | "serverapps.refused.title"
+  | "serverapps.remove.choice"
+  | "serverapps.remove.confirm"
+  | "serverapps.remove.confirmData"
+  | "serverapps.remove.data"
+  | "serverapps.remove.dataHint"
+  | "serverapps.remove.dataOnly"
+  | "serverapps.remove.dataOnlyTitle"
+  | "serverapps.remove.draft"
+  | "serverapps.remove.draftText"
+  | "serverapps.remove.keep"
+  | "serverapps.remove.keepHint"
+  | "serverapps.remove.text"
+  | "serverapps.remove.title"
+  | "serverapps.review.address"
+  | "serverapps.review.addressIs"
+  | "serverapps.review.addressMissing"
+  | "serverapps.review.addressNone"
+  | "serverapps.review.addressSet"
+  | "serverapps.review.again"
+  | "serverapps.review.againText"
+  | "serverapps.review.allow"
+  | "serverapps.review.allowChanges"
+  | "serverapps.review.allowFirst"
+  | "serverapps.review.apply"
+  | "serverapps.review.byAgent"
+  | "serverapps.review.changeTitle"
+  | "serverapps.review.changes"
+  | "serverapps.review.discard"
+  | "serverapps.review.disk"
+  | "serverapps.review.install"
+  | "serverapps.review.memory"
+  | "serverapps.review.memoryFull"
+  | "serverapps.review.memoryFullText"
+  | "serverapps.review.memoryNone"
+  | "serverapps.review.memoryText"
+  | "serverapps.review.memoryUnknown"
+  | "serverapps.review.moved"
+  | "serverapps.review.noChanges"
+  | "serverapps.review.partMemory"
+  | "serverapps.review.parts"
+  | "serverapps.review.passwordHint"
+  | "serverapps.review.passwords"
+  | "serverapps.review.passwordsMade"
+  | "serverapps.review.ready"
+  | "serverapps.review.restarts"
+  | "serverapps.review.title"
+  | "serverapps.review.titleBlocked"
+  | "serverapps.review.wishes"
+  | "serverapps.review.wishesHint"
+  | "serverapps.settings.byHand"
+  | "serverapps.settings.hasPage"
+  | "serverapps.settings.look"
+  | "serverapps.settings.memory"
+  | "serverapps.settings.memoryBad"
+  | "serverapps.settings.memoryHint"
+  | "serverapps.settings.memoryOf"
+  | "serverapps.settings.name"
+  | "serverapps.settings.nameHint"
+  | "serverapps.settings.outside"
+  | "serverapps.settings.outsideHint"
+  | "serverapps.settings.page"
+  | "serverapps.settings.pagePort"
+  | "serverapps.settings.pagePortHint"
+  | "serverapps.settings.part"
+  | "serverapps.settings.popcan"
+  | "serverapps.settings.popcanHint"
+  | "serverapps.settings.portBad"
+  | "serverapps.settings.toFile"
+  | "serverapps.state.draft"
+  | "serverapps.state.failing"
+  | "serverapps.state.installing"
+  | "serverapps.state.removed"
+  | "serverapps.state.running"
+  | "serverapps.state.stopped"
+  | "serverapps.step.check"
+  | "serverapps.step.prepare"
+  | "serverapps.step.pull"
+  | "serverapps.step.remove"
+  | "serverapps.step.start"
+  | "serverapps.step.stop"
+  | "serverapps.step.sweep"
+  | "serverapps.step.switch"
+  | "serverapps.switch.hint"
+  | "serverapps.switch.label"
+  | "serverapps.switch.offConfirm"
+  | "serverapps.switch.offText"
+  | "serverapps.switch.offTitle"
+  | "serverapps.switch.onConfirm"
+  | "serverapps.switch.onText"
+  | "serverapps.switch.onTitle"
+  | "serverapps.tabs.label"
+  | "serverapps.tabs.phone"
+  | "serverapps.tabs.server"
+  | "serverapps.why.away"
+  | "serverapps.why.disk"
+  | "serverapps.why.ended"
+  | "serverapps.why.gone"
+  | "serverapps.why.interrupted"
+  | "serverapps.why.memory"
+  | "serverapps.why.memoryLimit"
+  | "serverapps.why.memoryMissing"
+  | "serverapps.why.other"
+  | "serverapps.why.otherPlan"
+  | "serverapps.why.placement"
+  | "serverapps.why.pull"
+  | "serverapps.why.stopped"
+  | "serverapps.why.unhealthy"
+  | "serverapps.why.value"
+  | "serverapps.wish.allRead"
+  | "serverapps.wish.allWrite"
+  | "serverapps.wish.appSignIn"
+  | "serverapps.wish.openPath"
+  | "serverapps.wish.outside"
+  | "serverapps.wish.sharedRead"
+  | "serverapps.wish.sharedWrite"
+  | "serverapps.working.change"
+  | "serverapps.working.install"
+  | "serverapps.working.remove"
+  | "serverapps.working.restart"
+  | "serverapps.working.start"
+  | "serverapps.working.stop"
   | "services.away.about"
   | "services.away.site"
   | "services.away.title"
@@ -6148,6 +6668,14 @@ export type MessageKey =
   | "settings.map.notifications.about"
   | "settings.map.notifications.label"
   | "settings.map.paused"
+  | "settings.map.people.about"
+  | "settings.map.people.label"
+  | "settings.map.personApp.about"
+  | "settings.map.personApp.label"
+  | "settings.map.personInvite.about"
+  | "settings.map.personInvite.label"
+  | "settings.map.personOne.about"
+  | "settings.map.personOne.label"
   | "settings.map.popcan.about"
   | "settings.map.popcan.label"
   | "settings.map.rules.about"
@@ -10171,6 +10699,23 @@ export interface MessageArgs {
   "mailp.people.more": { count: number }
   "mailp.remove.title": { name: string | number }
   "mailp.search.none.title": { text: string | number }
+  "member.account.about": { host: string | number }
+  "member.account.sees": { host: string | number }
+  "member.account.seesHint": { host: string | number }
+  "member.account.since": { time: string | number }
+  "member.app.login": { app: string | number }
+  "member.app.loginHint": { app: string | number; host: string | number }
+  "member.app.noAddress": { host: string | number }
+  "member.app.stopped": { host: string | number }
+  "member.home.hello": { name: string | number }
+  "member.home.noneText": { host: string | number }
+  "member.home.text": { count: number; host: string | number }
+  "member.in.againTitle": { name: string | number }
+  "member.in.apps": { apps: string | number; host: string | number }
+  "member.in.noApps": { host: string | number }
+  "member.in.readyTitle": { name: string | number }
+  "member.in.stranger": { host: string | number }
+  "member.in.title": { host: string | number; name: string | number }
   "news.status.on": { ago: string | number; count: number }
   "numbers.account.checkedAt": { time: string | number }
   "numbers.account.connectedAt": { time: string | number }
@@ -10303,6 +10848,40 @@ export interface MessageArgs {
   "pages.shared.warning.codeValues": { count: number; names: string | number }
   "pages.shared.warning.opensReadable": { link: string | number }
   "pages.shared.warning.sends": { name: string | number }
+  "people.app.may": { app: string | number; name: string | number }
+  "people.apps.who": { names: string | number }
+  "people.apps.youAnd": { name: string | number }
+  "people.link.addressHint": { host: string | number }
+  "people.link.label": { name: string | number }
+  "people.link.once": { date: string | number }
+  "people.link.onceHint": { name: string | number }
+  "people.link.text": { name: string | number }
+  "people.link.title": { name: string | number }
+  "people.login.about": { name: string | number }
+  "people.login.changeOf": { app: string | number }
+  "people.login.forget": { app: string | number }
+  "people.login.forgetHint": { app: string | number; name: string | number }
+  "people.login.forgetOf": { app: string | number }
+  "people.login.giveOf": { app: string | number }
+  "people.login.given": { name: string | number }
+  "people.login.name": { app: string | number }
+  "people.login.password": { app: string | number }
+  "people.one.about": { name: string | number }
+  "people.one.apps": { name: string | number }
+  "people.one.passkeys": { count: number }
+  "people.one.passkeysHint": { name: string | number }
+  "people.one.remove": { name: string | number }
+  "people.one.removeHint": { name: string | number }
+  "people.one.removeQuestion": { name: string | number }
+  "people.one.signOutHint": { name: string | number }
+  "people.one.signOutQuestion": { name: string | number }
+  "people.one.withdrawHint": { name: string | number }
+  "people.one.withdrawQuestion": { name: string | number }
+  "people.relink.hint": { name: string | number }
+  "people.relink.question": { name: string | number }
+  "people.state.here": { last: string | number; since: string | number }
+  "people.state.invitedHint": { date: string | number }
+  "people.state.may": { apps: string | number }
   "requests.bell.seeCount": { count: number }
   "requests.bell.space": { free: string | number }
   "requests.bell.title": { count: number }
@@ -10341,6 +10920,83 @@ export interface MessageArgs {
   "requests.until": { time: string | number }
   "requests.voice": { code: string | number }
   "requests.writes": { who: string | number }
+  "serverapps.add.tooLarge": { size: string | number }
+  "serverapps.app.firstName": { name: string | number }
+  "serverapps.app.partMemory": { memory: string | number }
+  "serverapps.app.password": { name: string | number }
+  "serverapps.app.since": { when: string | number }
+  "serverapps.change.behaviour": { name: string | number }
+  "serverapps.change.command": { name: string | number }
+  "serverapps.change.config": { name: string | number }
+  "serverapps.change.imageSource": { after: string | number; name: string | number }
+  "serverapps.change.imageVersion": { after: string | number; name: string | number }
+  "serverapps.change.memory": { after: string | number; before: string | number; name: string | number }
+  "serverapps.change.openFiles": { name: string | number }
+  "serverapps.change.openPath": { name: string | number }
+  "serverapps.change.ownFolder": { name: string | number }
+  "serverapps.change.processes": { name: string | number }
+  "serverapps.change.processor": { name: string | number }
+  "serverapps.change.protection": { name: string | number }
+  "serverapps.change.secret": { name: string | number }
+  "serverapps.change.serviceAdded": { name: string | number }
+  "serverapps.change.serviceRemoved": { name: string | number }
+  "serverapps.change.sharedFolder": { name: string | number }
+  "serverapps.change.user": { name: string | number }
+  "serverapps.change.variables": { name: string | number }
+  "serverapps.file.lineOf": { line: string | number }
+  "serverapps.job.pulled": { done: string | number; total: string | number }
+  "serverapps.line.badImage": { name: string | number }
+  "serverapps.line.badName": { name: string | number }
+  "serverapps.line.badTarget": { name: string | number }
+  "serverapps.line.badValue": { name: string | number }
+  "serverapps.line.badVariable": { name: string | number }
+  "serverapps.line.folderTwice": { name: string | number }
+  "serverapps.line.kernelRight": { name: string | number }
+  "serverapps.line.keyTwice": { name: string | number }
+  "serverapps.line.later": { name: string | number }
+  "serverapps.line.machinePath": { name: string | number }
+  "serverapps.line.missing": { name: string | number }
+  "serverapps.line.mountOption": { name: string | number }
+  "serverapps.line.movingTag": { name: string | number }
+  "serverapps.line.nameTaken": { name: string | number }
+  "serverapps.line.noImage": { name: string | number }
+  "serverapps.line.noValue": { name: string | number }
+  "serverapps.line.notSupported": { name: string | number }
+  "serverapps.line.numberAsText": { name: string | number }
+  "serverapps.line.onlyOnRequest": { name: string | number }
+  "serverapps.line.openPath": { name: string | number }
+  "serverapps.line.otherAppFolder": { name: string | number }
+  "serverapps.line.otherName": { name: string | number }
+  "serverapps.line.pathUp": { name: string | number }
+  "serverapps.line.repeated": { name: string | number }
+  "serverapps.line.sharedFolder": { name: string | number }
+  "serverapps.line.suggestPort": { name: string | number }
+  "serverapps.line.suggestTitle": { name: string | number }
+  "serverapps.line.targetTwice": { name: string | number }
+  "serverapps.line.unknownFolder": { name: string | number }
+  "serverapps.line.unknownLine": { name: string | number }
+  "serverapps.line.unknownService": { name: string | number }
+  "serverapps.line.unknownTag": { name: string | number }
+  "serverapps.line.unknownVariable": { name: string | number }
+  "serverapps.list.status": { count: number }
+  "serverapps.refused.title": { count: number }
+  "serverapps.remove.dataOnlyTitle": { title: string | number }
+  "serverapps.remove.title": { title: string | number }
+  "serverapps.review.addressIs": { name: string | number }
+  "serverapps.review.changeTitle": { title: string | number }
+  "serverapps.review.memoryFullText": { have: string | number; need: string | number }
+  "serverapps.review.memoryNone": { need: string | number }
+  "serverapps.review.memoryText": { have: string | number; need: string | number }
+  "serverapps.review.memoryUnknown": { need: string | number }
+  "serverapps.review.partMemory": { memory: string | number }
+  "serverapps.review.title": { title: string | number }
+  "serverapps.review.titleBlocked": { title: string | number }
+  "serverapps.settings.memoryBad": { least: string | number }
+  "serverapps.settings.memoryOf": { name: string | number }
+  "serverapps.why.memoryMissing": { missing: string | number }
+  "serverapps.wish.openPath": { name: string | number }
+  "serverapps.wish.sharedRead": { name: string | number }
+  "serverapps.wish.sharedWrite": { name: string | number }
   "services.away.about": { time: string | number }
   "services.away.title": { host: string | number }
   "services.broken.at": { time: string | number }

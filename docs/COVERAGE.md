@@ -94,6 +94,12 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Install, progress, Open and why not in the list of a store (not in the design, DECISIONS 324) | /apps | apps-store-app, apps-store-install, apps-jobs, apps-jobs-cancel, apps-update | done |
 | panel: Add: an app file, a link, a place for apps (not in the design, DECISIONS 324) | /apps | apps-files-install, apps-store-search, apps-update-sources-add | done |
 | panel: Skills of the app that have nothing to run yet, and writing one (not in the design, DECISIONS 324) | /apps/:app | skills-list | done |
+| panel: Apps on the server, only with their switch on: the list, what waits and what was kept (not in the design) | /apps/server | server-apps-list, settings-list | partial |
+| panel: Add an app from its compose file: pasted, chosen or dropped, refused lines at their place, a name, open values, what it wishes with one tick, memory, disk and address before the start (not in the design) | /apps/server/add | server-apps-check, server-apps-draft-put, server-apps-apply | partial |
+| panel: An app on the server: state, steps of a job and cancel, why it is not well, open, start, stop, restart, passwords, remove with or without its data, bring back (not in the design) | /apps/server/app/:server | server-apps-get, server-apps-start, server-apps-stop, server-apps-restart, server-apps-remove, server-apps-secret-show, server-jobs-stop | partial |
+| panel: Log, file, memory and address of an app on the server, and a change that waits (not in the design) | /apps/server/app/:server/:part | server-apps-logs, server-apps-check, server-apps-draft-put, server-apps-apply | partial |
+| panel: The address of apps on the server and what always holds (not in the design) | /apps/server/settings | settings-list, settings-put, settings-reset | partial |
+| panel: The switch of apps on the server with one plain warning (not in the design) | /settings/:tab | settings-put | partial |
 
 ## Backups
 
