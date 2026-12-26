@@ -61,7 +61,7 @@ func TestNoSecretIsKept(t *testing.T) {
 	l, log := open(t, dir)
 	l.SetHide(func(s string) string { return strings.ReplaceAll(s, "correct horse", "[typed]") })
 	bad := []string{
-		"pc_abcdefghijklmnop1234", "pcs_abcdefghijklmnop1234", "PCBK2-K7QMD-3FXTR-VB4ZC-6HNRW-5JPEA-QWERT", "eyJ0dW5uZWwiOiJrZXkifQabc",
+		"pc_abcdefghijklmnop1234", "pcs_abcdefghijklmnop1234", "PCBK2-K7QMD-3FXTR-VB4ZC-6HNRW-5JPEA-QWERT-2MZKD", "eyJ0dW5uZWwiOiJrZXkifQabc",
 		"sk-abcdefghijklmnop", "Zm9vYmFyMTIzNDU2Nzg5MGFiY2RlZmdoaWprbG1ub3A", "hunter2", "alex:pw", "code=99887766", "correct horse",
 	}
 	log.Error("failed "+bad[0]+" and "+bad[1], "err", errors.New(bad[2]+" "+bad[3]+" "+bad[4]+" "+bad[5]), "password", bad[6], slog.Group("login", "apiKey", bad[6]))

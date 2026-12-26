@@ -501,7 +501,7 @@ test("backups that would not come back whole are told in their place", async () 
 test("the key is shown, with the one line about restic, and saved by a word of the owner", async () => {
   const b = open({ key: { id: "k1", created: NOW, saved: false, broken: false } })
   await click(await named(t("backups.key.show.label")))
-  await shows("PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF")
+  await shows("PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF-GGGGG")
   expect(text().match(/restic/g)).toHaveLength(1)
   await click(await inDialog(t("backups.key.show.saved")))
   await until(() => b.state.key.saved, "saved")
@@ -513,8 +513,8 @@ test("a saved key is compared", async () => {
   await row(t("backups.key.check.title"))
   for (const [key, answer] of [
     ["PCBK2-SHORT", "incomplete"],
-    ["PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-GGGGG", "none"],
-    ["PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF", "current"],
+    ["PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF-HHHHH", "none"],
+    ["PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF-GGGGG", "current"],
   ] as const) {
     await type("[role=dialog] textarea", key)
     await click(await inDialog(t("backups.key.check.action")))

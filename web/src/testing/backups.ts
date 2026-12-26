@@ -89,7 +89,7 @@ export function backupsServer(over: Partial<BackupState> = {}) {
     move: { state: "none", things: [], offered: ["popcan"] },
     plan: { preset: "light", schedule: "0 18 * * *", places: ["here"], rules: LIGHT, light: LIGHT, full: FULL },
     key: { id: "k1", created: NOW - 9 * DAY, saved: true, broken: false },
-    keyText: "PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF",
+    keyText: "PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF-GGGGG",
     host: { hostKey: "ssh-ed25519 AAAAhost", fingerprint: "SHA256:host", publicKey: "ssh-ed25519 AAAApopcan popcan" },
     status: {},
     ...over,
@@ -317,7 +317,7 @@ export function backupsServer(over: Partial<BackupState> = {}) {
         return { result: "current" }
       }
       if (key === state.oldKey) return { result: "old" }
-      return { result: /^PCBK2(-[A-Z2-7]{5}){6}$/.test(key) ? "none" : "incomplete" }
+      return { result: /^PCBK2(-[A-Z2-7]{5}){7}$/.test(key) ? "none" : "incomplete" }
     },
     "POST /backups-key/saved": () => {
       state.key = { ...state.key, saved: true }

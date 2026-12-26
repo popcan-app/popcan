@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	mrand "math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -48,7 +49,7 @@ func TestTheKeyIsWholeOrRefused(t *testing.T) {
 	seen := map[string]bool{}
 	for range 200 {
 		k, err := newKey(rand.Reader)
-		if err != nil || seen[k] || len(k) != len("PCBK2-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX") {
+		if err != nil || seen[k] || len(k) != len("PCBK2-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX") {
 			t.Fatal(k, err)
 		}
 		seen[k] = true
@@ -66,6 +67,66 @@ func TestTheKeyIsWholeOrRefused(t *testing.T) {
 			if _, err := parseKey(typed); !errors.Is(err, ErrKey) {
 				t.Fatalf("%q was taken: %v", typed, err)
 			}
+		}
+	}
+}
+
+func TestASlipInTheKeyIsAlwaysNoticed(t *testing.T) {
+	t.Parallel()
+	text, err := newKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	letters := []byte(strings.ReplaceAll(strings.TrimPrefix(text, keyPrefix), "-", ""))
+	refused := func(typed []byte) {
+		t.Helper()
+		if _, err := parseKey(keyPrefix + string(typed)); !errors.Is(err, ErrKey) {
+			t.Fatalf("%s was taken for %s", typed, letters)
+		}
+	}
+	for i := range letters {
+		for _, l := range []byte(keyLetters) {
+			if typed := slices.Clone(letters); typed[i] != l {
+				typed[i] = l
+				refused(typed)
+			}
+		}
+		for j := range i {
+			if typed := slices.Clone(letters); typed[i] != typed[j] {
+				typed[i], typed[j] = typed[j], typed[i]
+				refused(typed)
+			}
+		}
+	}
+	key := make([]byte, len(letters))
+	for i, l := range letters {
+		key[i] = byte(strings.IndexByte(keyLetters, l))
+	}
+	for i := range key {
+		for j := range i {
+			for a := byte(1); a < 32; a++ {
+				for b := byte(1); b < 32; b++ {
+					key[i] ^= a
+					key[j] ^= b
+					if keyCheck(key) == keyWhole {
+						t.Fatalf("letters %d and %d may be wrong together", j, i)
+					}
+					key[i] ^= a
+					key[j] ^= b
+				}
+			}
+		}
+	}
+	if keyCheck(key) != keyWhole {
+		t.Fatal("the key itself is refused")
+	}
+	guess := mrand.New(mrand.NewPCG(1, 2))
+	for range 200_000 {
+		for i := range key {
+			key[i] = byte(guess.IntN(32))
+		}
+		if keyCheck(key) == keyWhole {
+			t.Fatal("letters by chance are a key")
 		}
 	}
 }

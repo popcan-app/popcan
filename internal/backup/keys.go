@@ -1,14 +1,12 @@
 package backup
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
-	"math/big"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,9 +24,9 @@ const (
 	fileKept   = "key.before"
 	keyPrefix  = "PCBK2"
 	keyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
-	keyLen     = 30
-	keyRandom  = 134
-	keySum     = 16
+	keyLen     = 35
+	keySum     = 6
+	keyWhole   = 0x2bc830a3
 	maxKeyFile = 16 << 10
 )
 
@@ -37,26 +35,39 @@ var (
 	ErrKey     = errors.New("backup: this key does not open the backups")
 )
 
-// newKey makes a key of 134 random bits and 16 bits of a checksum. The text as it is shown is the password of the areas.
+// newKey makes a key of 145 random bits and six letters of a checksum. The text as it is shown is the password of the areas.
 func newKey(random io.Reader) (string, error) {
-	n, err := rand.Int(random, new(big.Int).Lsh(big.NewInt(1), keyRandom))
-	if err != nil {
+	key := make([]byte, keyLen)
+	if _, err := io.ReadFull(random, key[:keyLen-keySum]); err != nil {
 		return "", err
 	}
-	n.Or(new(big.Int).Lsh(n, keySum), keyCheck(n))
-	letters := make([]byte, keyLen)
-	five := big.NewInt(32)
-	for i := range slices.Backward(letters) {
-		var d big.Int
-		n.DivMod(n, five, &d)
-		letters[i] = keyLetters[d.Int64()]
+	for i := range key {
+		key[i] &= 31
 	}
-	return keyText(string(letters)), nil
+	sum := keyCheck(key) ^ keyWhole
+	for i := range keySum {
+		key[keyLen-1-i] = byte(sum>>(5*i)) & 31
+	}
+	for i, v := range key {
+		key[i] = keyLetters[v]
+	}
+	return keyText(string(key)), nil
 }
 
-func keyCheck(n *big.Int) *big.Int {
-	sum := sha256.Sum256(append([]byte("popcan backup key "), n.FillBytes(make([]byte, 17))...))
-	return new(big.Int).SetBytes(sum[:keySum/8])
+// keyCheck is the checksum of Bech32m (BIP 350), keyWhole for a whole key. Up to four wrong letters never pass, so
+// neither do two swapped ones; of anything else one in 2^30 does.
+func keyCheck(key []byte) uint32 {
+	sum := uint32(1)
+	for _, v := range key {
+		top := sum >> 25
+		sum = sum&0x1ffffff<<5 ^ uint32(v)
+		for i, g := range [...]uint32{0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3} {
+			if top>>i&1 == 1 {
+				sum ^= g
+			}
+		}
+	}
+	return sum
 }
 
 func keyText(letters string) string {
@@ -79,16 +90,15 @@ func parseKey(typed string) (string, error) {
 	if !ok || len(letters) != keyLen {
 		return "", ErrKey
 	}
-	n := new(big.Int)
-	for i := range len(letters) {
+	key := make([]byte, keyLen)
+	for i := range key {
 		d := strings.IndexByte(keyLetters, letters[i])
 		if d < 0 {
 			return "", ErrKey
 		}
-		n.Or(n.Lsh(n, 5), big.NewInt(int64(d)))
+		key[i] = byte(d)
 	}
-	random := new(big.Int).Rsh(n, keySum)
-	if new(big.Int).Or(new(big.Int).Lsh(random, keySum), keyCheck(random)).Cmp(n) != 0 {
+	if keyCheck(key) != keyWhole {
 		return "", ErrKey
 	}
 	return keyText(letters), nil
