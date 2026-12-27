@@ -5,6 +5,7 @@ import {
   mainTaking,
   mainTakingAnswer,
   mainTakingApp,
+  mainTakingBring,
   mainTakingLeave,
   mainTakingStart,
   type MachineMainFinding,
@@ -21,12 +22,12 @@ import { navigate } from "../../lib/router"
 import { useQuery, type Query } from "../../lib/use-query"
 import { Command } from "../backups/bits"
 import { TROUBLE } from "../backups/words"
-import { wishText } from "../server-apps/model"
+import { whyText, wishText } from "../server-apps/model"
 import type { BodyProps } from "../settings/body"
 import { Act, Ask, Group, OpenRow, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { Headline, Mark } from "./bits"
-import { findingName, openFindings } from "./main-model"
+import { appsToBring, findingName, missingApps, openFindings, otherOne, takingWaits } from "./main-model"
 import { listed, said } from "./model"
 import { lostPath, SERVERS, TAKE_OVER } from "./paths"
 
@@ -49,19 +50,25 @@ export const useTaking = (on = true, every = SLOW_MS): Query<MachineMainTaking |
 /** Said over the list of the servers while the owner has not finished it. */
 export function TakingNotice() {
   const taking = useTaking().data
-  if (!taking) return null
+  if (!taking || taking.state === "none") return null
+  const { state } = taking
   const open = openFindings(taking).some((f) => !f.answer)
-  if (taking.state !== "asks" && taking.state !== "takes" && !(taking.state === "taken" && open)) return null
+  const apps = missingApps(taking).some((f) => !f.answer)
+  if (state !== "asks" && state !== "takes" && !open && !apps) return null
   return (
     <Callout
       tone="warn"
       role="status"
       title={t(
-        taking.state === "asks"
+        state === "asks"
           ? "machines.take.ask.title"
-          : taking.state === "takes"
-            ? "machines.take.takes.title"
-            : "machines.take.things.title",
+          : takingWaits(taking)
+            ? "machines.take.takes.none.title"
+            : state === "takes"
+              ? "machines.take.takes.title"
+              : open
+                ? "machines.take.things.title"
+                : "machines.take.all.title",
       )}
       actions={<Act onClick={() => navigate(TAKE_OVER)}>{t("machines.phone.logins.stopped.look")}</Act>}
     />
@@ -107,29 +114,45 @@ function May({ app }: { app: MachineMainFoundApp }) {
   )
 }
 
+function copyText(f: MachineMainFinding, now: number): string {
+  if (f.copy === "has") return f.at > 0 ? t("machines.take.copy.has", { when: saidWhen(f.at, now) }) : ""
+  return f.copy ? t(COPY[f.copy]) : ""
+}
+
 function Finding({
   f,
-  place,
+  other,
+  names,
+  now,
   can,
   reload,
 }: {
   f: MachineMainFinding
-  place: string | undefined
+  /** What the same app left behind on another server */
+  other?: MachineMainFinding
+  names: ReadonlyMap<string, string>
+  now: number
   can: boolean
   reload: () => void
 }) {
-  const [busy, setBusy] = useState<boolean>()
+  const [busy, setBusy] = useState<"yes" | "no" | "other">()
   const [app, setApp] = useState<MachineMainFoundApp>()
   const [noStore, setNoStore] = useState(false)
-  const fate = f.fate as Exclude<MachineMainFinding["fate"], "known">
+  const fate = f.fate as Exclude<MachineMainFinding["fate"], "known" | "older">
   const name = findingName(f)
   const words = { yes: t(`machines.take.yes.${fate}`), no: t(`machines.take.no.${fate}`) }
-  const answer = (take: boolean) => {
-    setBusy(take)
+  const place = names.get(f.machine)
+  const answer = (which: "yes" | "no" | "other") => {
+    setBusy(which)
     setNoStore(false)
     void attempt(() =>
       said(() =>
-        mainTakingAnswer({ machine: f.machine, kind: f.kind, id: f.id, take }).catch((e: unknown) => {
+        mainTakingAnswer({
+          machine: which === "other" && other ? other.machine : f.machine,
+          kind: f.kind,
+          id: f.id,
+          take: which !== "no",
+        }).catch((e: unknown) => {
           setNoStore(codeOf(e) === "store")
           throw e
         }),
@@ -137,19 +160,61 @@ function Finding({
     ).then(() => setBusy(undefined))
   }
   const look = () => {
-    setBusy(true)
+    setBusy("yes")
     void attempt(() => said(() => mainTakingApp({ machine: f.machine, app: f.id })).then(setApp)).then(() =>
       setBusy(undefined),
     )
   }
   const asks = f.kind === "app" && (fate === "unknown" || fate === "newer")
-  const copy = f.copy && f.copy !== "has" && f.answer !== "leave" ? COPY[f.copy] : undefined
-  const what = `${t(`machines.take.fate.${fate}`)}${copy ? ` · ${t(copy)}` : ""}`
+  const elsewhere = other ? (names.get(other.machine) ?? "") : ""
+  const useOther = t("machines.take.older.do", { name: elsewhere })
+  const what = [
+    t(`machines.take.fate.${fate}`),
+    f.answer !== "leave" && f.copy && copyText(f, now),
+    f.back === "failed" && whyText(f.code),
+    other &&
+      (other.at > 0
+        ? t("machines.take.older.at", { name: elsewhere, when: saidWhen(other.at, now) })
+        : t("machines.take.older.somewhen", { name: elsewhere })),
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  const otherFirst = other !== undefined && other.at > f.at
+  const useIt = (
+    <Act
+      key="yes"
+      variant={otherFirst ? "quiet" : "ghost"}
+      aria-label={t("machines.take.answerFor", { answer: words.yes, name })}
+      loading={busy === "yes"}
+      disabled={busy !== undefined && busy !== "yes"}
+      onClick={() => (asks ? look() : answer("yes"))}
+    >
+      {words.yes}
+    </Act>
+  )
+  const useThat = other && (
+    <Act
+      key="other"
+      variant={otherFirst ? "ghost" : "quiet"}
+      aria-label={t("machines.take.answerFor", { answer: useOther, name })}
+      loading={busy === "other"}
+      disabled={busy !== undefined && busy !== "other"}
+      onClick={() => answer("other")}
+    >
+      {useOther}
+    </Act>
+  )
   return (
     <Row
       label={<bdi>{name}</bdi>}
       hint={place ? t("machines.take.place", { name: place, what }) : what}
-      value={f.answer ? words[f.answer === "take" ? "yes" : "no"] : undefined}
+      value={
+        !f.answer
+          ? undefined
+          : f.answer === "take" && f.back
+            ? t(`machines.take.back.${f.back}`)
+            : words[f.answer === "take" ? "yes" : "no"]
+      }
     >
       {!f.answer && can ? (
         <span className="flex flex-wrap items-center gap-2">
@@ -158,20 +223,13 @@ function Finding({
               {t("machines.take.store")}
             </Act>
           )}
-          <Act
-            aria-label={t("machines.take.answerFor", { answer: words.yes, name })}
-            loading={busy === true}
-            disabled={busy === false}
-            onClick={() => (asks ? look() : answer(true))}
-          >
-            {words.yes}
-          </Act>
+          {otherFirst ? [useThat, useIt] : [useIt, useThat]}
           <Act
             variant="quiet"
             aria-label={t("machines.take.answerFor", { answer: words.no, name })}
-            loading={busy === false}
-            disabled={busy === true}
-            onClick={() => answer(false)}
+            loading={busy === "no"}
+            disabled={busy !== undefined && busy !== "no"}
+            onClick={() => answer("no")}
           >
             {words.no}
           </Act>
@@ -182,7 +240,7 @@ function Finding({
             description={app && <May app={app} />}
             confirm={words.yes}
             tone="primary"
-            onConfirm={() => answer(true)}
+            onConfirm={() => answer("yes")}
           />
         </span>
       ) : undefined}
@@ -230,9 +288,56 @@ function Store({ s, reload }: { s: MachineMainStore; reload: () => void }) {
   )
 }
 
+/** Goes on without the servers that are not here, after a question. */
+function Without({ reload, disabled }: { reload: () => void; disabled?: boolean }) {
+  const [asked, setAsked] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const go = () => {
+    setBusy(true)
+    void attempt(() => said(() => mainTakingLeave()).finally(reload)).then(() => setBusy(false))
+  }
+  return (
+    <>
+      <Act variant="quiet" disabled={disabled} loading={busy} onClick={() => setAsked(true)}>
+        {t("machines.take.without.do")}
+      </Act>
+      <Ask
+        open={asked}
+        onClose={() => setAsked(false)}
+        title={t("machines.take.without.title")}
+        description={t("machines.take.without.text")}
+        confirm={t("machines.take.without.do")}
+        tone="danger"
+        onConfirm={go}
+      />
+    </>
+  )
+}
+
+function BringAll({ apps, reload }: { apps: readonly MachineMainFinding[]; reload: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const works = apps.some((f) => f.back === "waits" || f.back === "comes")
+  const bring = () => {
+    setBusy(true)
+    void attempt(() => said(() => mainTakingBring()).finally(reload)).then(() => setBusy(false))
+  }
+  return (
+    <>
+      {works && <Quiet>{t("machines.take.all.working")}</Quiet>}
+      {!works && appsToBring(apps).length > 0 && (
+        <div className="flex py-3">
+          <Act variant="neutral" loading={busy} onClick={bring}>
+            {t("machines.take.all.do")}
+          </Act>
+        </div>
+      )}
+    </>
+  )
+}
+
 function Start({ others, reload }: { others: readonly string[]; reload: () => void }) {
   const [off, setOff] = useState(false)
-  const [asked, setAsked] = useState<"without" | "again">()
+  const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
   const run = (what: () => Promise<unknown>) => {
     setBusy(true)
@@ -242,7 +347,7 @@ function Start({ others, reload }: { others: readonly string[]; reload: () => vo
     run(() =>
       mainTakingStart({ off, again }).catch((e: unknown) => {
         if (codeOf(e) !== "later" || again) throw e
-        setAsked("again")
+        setAsked(true)
       }),
     )
   return (
@@ -259,31 +364,20 @@ function Start({ others, reload }: { others: readonly string[]; reload: () => vo
           variant="neutral"
           disabled={!off}
           loading={busy}
-          onClick={() => (others.length > 0 ? setAsked("again") : take(false))}
+          onClick={() => (others.length > 0 ? setAsked(true) : take(false))}
         >
           {t("machines.take.do")}
         </Act>
-        <Act variant="quiet" disabled={busy} onClick={() => setAsked("without")}>
-          {t("machines.take.without.do")}
-        </Act>
+        <Without reload={reload} disabled={busy} />
       </div>
       <Ask
-        open={asked === "again" && others.length > 0}
-        onClose={() => setAsked(undefined)}
+        open={asked && others.length > 0}
+        onClose={() => setAsked(false)}
         title={t("machines.take.again.title")}
         description={t("machines.take.again.text", { names: listed(others) })}
         confirm={t("machines.take.again.confirm")}
         tone="danger"
         onConfirm={() => take(true)}
-      />
-      <Ask
-        open={asked === "without"}
-        onClose={() => setAsked(undefined)}
-        title={t("machines.take.without.title")}
-        description={t("machines.take.without.text")}
-        confirm={t("machines.take.without.do")}
-        tone="danger"
-        onConfirm={() => run(() => mainTakingLeave())}
       />
     </section>
   )
@@ -303,28 +397,39 @@ export function TakeOver({ now }: BodyProps) {
   const asks = state === "asks"
   const goes = state === "takes" || state === "taken"
   const missing = machines.filter((m) => m.state === "away").length
+  const works = !asks
+  const waits = takingWaits(taking)
   const things = openFindings(taking)
-  const same = taking.things.length - things.length
+  const apps = missingApps(taking)
+  const same = taking.things.filter((f) => f.fate === "known").length
+  const names = new Map(machines.map((m) => [m.machine, m.name]))
   return (
     <>
       <Headline
         status={state === "takes" ? "busy" : state === "taken" ? "ok" : undefined}
-        title={t(`machines.take.${asks ? "ask" : state}.title`)}
+        title={t(waits ? "machines.take.takes.none.title" : `machines.take.${asks ? "ask" : state}.title`)}
         text={
           asks
             ? t(taking.backupAt > 0 ? "machines.take.ask.text" : "machines.take.ask.textOpen", {
                 when: saidWhen(taking.backupAt, now),
               })
-            : t(`machines.take.${state}.text`)
+            : t(waits ? "machines.take.takes.none.text" : `machines.take.${state}.text`)
         }
       >
         {state === "taken" || state === "left" ? (
           <Act onClick={() => navigate(SERVERS)}>{t("machines.one.back")}</Act>
+        ) : waits ? (
+          <Without reload={q.reload} />
         ) : null}
       </Headline>
       {heard && (
         <Callout tone="neutral" role="status" title={t("machines.take.heard.title")}>
           {t("machines.take.heard.text")}
+        </Callout>
+      )}
+      {works && !heard && taking.lost.length === 0 && (
+        <Callout tone="warn" role="status" title={t("machines.take.lost.title")}>
+          {t("machines.take.lost.text")}
         </Callout>
       )}
       {machines.length > 0 && state !== "left" && (
@@ -344,10 +449,26 @@ export function TakeOver({ now }: BodyProps) {
           </div>
         </Group>
       )}
-      {taking.stores.length > 0 && goes && (
+      {taking.stores.length > 0 && works && (
         <Group title={t("machines.take.stores.title")} description={t("machines.take.stores.text")}>
           {taking.stores.map((s) => (
             <Store key={s.id} s={s} reload={q.reload} />
+          ))}
+        </Group>
+      )}
+      {apps.length > 0 && (
+        <Group title={t("machines.take.all.title")} description={t("machines.take.all.text")}>
+          {works && <BringAll apps={apps} reload={q.reload} />}
+          {apps.map((f) => (
+            <Finding
+              key={`${f.machine}:${f.id}`}
+              f={f}
+              other={otherOne(taking, f)}
+              names={names}
+              now={now}
+              can={works}
+              reload={q.reload}
+            />
           ))}
         </Group>
       )}
@@ -357,7 +478,8 @@ export function TakeOver({ now }: BodyProps) {
             <Finding
               key={`${f.machine}:${f.kind}:${f.id}`}
               f={f}
-              place={machines.find((m) => m.machine === f.machine)?.name}
+              names={names}
+              now={now}
               can={goes}
               reload={q.reload}
             />
@@ -366,7 +488,7 @@ export function TakeOver({ now }: BodyProps) {
       )}
       {same > 0 && goes && <Quiet>{t("machines.take.same", { count: same })}</Quiet>}
       {asks && <Start others={machines.filter((m) => m.code === "term").map((m) => m.name)} reload={q.reload} />}
-      {goes && !heard && <Quiet>{t("machines.take.unheard")}</Quiet>}
+      {works && !heard && taking.lost.length > 0 && <Quiet>{t("machines.take.unheard")}</Quiet>}
     </>
   )
 }

@@ -26,6 +26,9 @@ const thing = (over: Partial<MachineMainFinding>): MachineMainFinding => ({
   fate: "known",
   answer: "",
   copy: "",
+  at: 0,
+  back: "",
+  code: "",
   ...over,
 })
 
@@ -229,4 +232,76 @@ test("a place that is not used says why, and goes on with the owner's word", asy
   await says(t("machines.take.copy.none"))
   expect(page.asked).toEqual([{ method: "POST", path: "/api/v1/backups-places/bp_usb/accept", body: { off: true } }])
   expect(text()).not.toContain("USB disk")
+})
+
+test("a Popcan without other servers brings every app back with one button and says how far each is", async () => {
+  const app = (id: string, title: string, over: Partial<MachineMainFinding> = {}) =>
+    thing({ machine: "m_old", id, title, fate: "missing", copy: "has", ...over })
+  let things = [app("a1", "Notes"), app("a2", "Films", { copy: "none" })]
+  page = openPage(TakeOver, {
+    [`GET ${API}`]: () => taking({ state: "left", machines: [], things }),
+    [`POST ${API}/apps`]: () => {
+      things = [app("a1", "Notes", { answer: "take", back: "comes" }), things[1]!]
+      return taking({ state: "left", machines: [], things })
+    },
+  })
+  await click(await there(t("machines.take.all.do")))
+  await says(t("machines.take.back.comes"))
+  expect(page.asked).toEqual([{ method: "POST", path: `${API}/apps`, body: undefined }])
+  expect(text()).toContain(t("machines.take.copy.none"))
+  expect(text()).toContain(t("machines.take.all.working"))
+  expect(control(t("machines.take.all.do"))).toBeUndefined()
+  page.close()
+  things = [app("a1", "Notes", { answer: "take", back: "failed", code: "disk" })]
+  page = openPage(TakeOver, { [`GET ${API}`]: taking({ state: "left", machines: [], things }) })
+  await there(t("machines.take.all.do"))
+  expect(text()).toContain(t("serverapps.why.disk"))
+})
+
+test("while no other server came, the page says what it waits for and lets the owner go on", async () => {
+  page = openPage(TakeOver, {
+    [`GET ${API}`]: taking({
+      state: "takes",
+      machines: [{ machine: "m_attic", name: "Attic", state: "away", code: "" }],
+    }),
+    [`POST ${API}/leave`]: taking({ state: "left", machines: [] }),
+  })
+  await says(t("machines.take.takes.none.title"))
+  await click(control(t("machines.take.without.do"))!)
+  const box = await until(() => document.querySelector("[role=alertdialog]"), "the question")
+  await click(control(t("machines.take.without.do"), box)!)
+  await until(() => page!.asked.length === 1, "the order")
+  expect(page.asked[0]!.path).toBe(`${API}/leave`)
+})
+
+test("an old server whose address nobody knows is said, with what to do", async () => {
+  page = openPage(TakeOver, { [`GET ${API}`]: taking({ state: "taken", lost: [] }) })
+  await says(t("machines.take.lost.title"))
+  expect(text()).not.toContain(t("machines.take.unheard"))
+  page.close()
+  page = openPage(TakeOver, { [`GET ${API}`]: taking({ state: "taken" }) })
+  await says(t("machines.take.unheard"))
+  expect(text()).not.toContain(t("machines.take.lost.title"))
+})
+
+test("of an app that lies in two places the newer one is offered first", async () => {
+  const both = (copied: number) =>
+    taking({
+      state: "taken",
+      things: [
+        thing({ machine: "m_old", fate: "missing", copy: "has", at: copied }),
+        thing({ fate: "older", at: 1_700_000_000 }),
+      ],
+    })
+  const order = () =>
+    [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? "").filter((x) => x.endsWith(": Notes"))
+  page = openPage(TakeOver, { [`GET ${API}`]: both(1_700_100_000) })
+  await there("Bring it back: Notes")
+  expect(order()).toEqual(["Bring it back: Notes", "Use the one on Attic: Notes", "Leave it out: Notes"])
+  page.close()
+  page = openPage(TakeOver, { [`GET ${API}`]: both(1_600_000_000), [`POST ${API}/things`]: taking({ state: "taken" }) })
+  await click(await there("Use the one on Attic: Notes"))
+  expect(order()[0]).toBe("Use the one on Attic: Notes")
+  await until(() => page!.asked.length === 1, "the answer")
+  expect(page.asked[0]!.body).toEqual({ machine: "m_attic", kind: "app", id: "a1", take: true })
 })

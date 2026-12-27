@@ -138,7 +138,27 @@ export const toDo = (changes: readonly MachineMainChange[], same: boolean): Thin
 export const thingKey = (thing: Thing) => (thing === "sign-ins" ? "signIns" : thing)
 
 export const openFindings = (taking: Pick<MachineMainTaking, "things">): MachineMainFinding[] =>
-  taking.things.filter((f) => f.fate !== "known")
+  taking.things.filter((f) => f.fate !== "known" && f.fate !== "older" && !isMissingApp(f))
+
+const isMissingApp = (f: MachineMainFinding) => f.kind === "app" && f.fate === "missing"
+
+export const missingApps = (taking: Pick<MachineMainTaking, "things">): MachineMainFinding[] =>
+  taking.things.filter(isMissingApp)
+
+/** What an app left behind on another server, while the owner can still choose it. */
+export const otherOne = (
+  taking: Pick<MachineMainTaking, "things">,
+  f: MachineMainFinding,
+): MachineMainFinding | undefined =>
+  f.answer ? undefined : taking.things.find((o) => o.fate === "older" && o.kind === f.kind && o.id === f.id)
+
+/** The apps that one order brings back. */
+export const appsToBring = (apps: readonly MachineMainFinding[]): MachineMainFinding[] =>
+  apps.filter((f) => f.copy !== "none" && (!f.answer || f.back === "failed"))
+
+/** Popcan is taken over, and none of the other servers has come yet. */
+export const takingWaits = (taking: Pick<MachineMainTaking, "state" | "machines">): boolean =>
+  taking.state === "takes" && !taking.machines.some((m) => m.state === "taken")
 
 export const findingName = (f: Pick<MachineMainFinding, "kind" | "title">): string =>
   f.title || t(f.kind === "phone" ? "machines.one.runs.phone" : "machines.take.app")

@@ -15232,6 +15232,27 @@
             ],
             "type": "string"
           },
+          "at": {
+            "description": "How old it is: when the newest copy of a missing app was made, or when an older app was left behind. 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "back": {
+            "description": "How far a missing app is that main-taking-bring ordered back",
+            "enum": [
+              "",
+              "waits",
+              "comes",
+              "back",
+              "failed",
+              "none"
+            ],
+            "type": "string"
+          },
+          "code": {
+            "description": "Why it did not come back, one of the codes of server apps",
+            "type": "string"
+          },
           "copy": {
             "description": "For a missing app: whether a copy is known. looks: the backups are still read. waits: one of their places is not used yet. none: all were read and there is none",
             "enum": [
@@ -15244,11 +15265,12 @@
             "type": "string"
           },
           "fate": {
-            "description": "known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone",
+            "description": "known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone; older: what an app left behind when it moved to the lost server, and a copy may be newer",
             "enum": [
               "known",
               "newer",
               "elsewhere",
+              "older",
               "unknown",
               "missing"
             ],
@@ -15280,6 +15302,9 @@
           "title",
           "fate",
           "answer",
+          "at",
+          "back",
+          "code",
           "copy"
         ],
         "type": "object"
@@ -15512,6 +15537,13 @@
             "description": "The lost server came back, heard of this one and turned itself off",
             "type": "boolean"
           },
+          "lost": {
+            "description": "Where the lost server is looked for, to tell it that it is not the main one. Without any it goes on beside this one when it comes back",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "machine": {
             "description": "The lost server",
             "type": "string"
@@ -15558,6 +15590,7 @@
           "command",
           "machines",
           "things",
+          "lost",
           "stores",
           "heard"
         ],
@@ -50105,6 +50138,37 @@
           }
         },
         "summary": "Take over the servers of the lost one. If that still runs, two servers give orders until it hears of this; 422 with the code word without off (owner only, recent sign-in)",
+        "tags": [
+          "Servers"
+        ]
+      }
+    },
+    "/api/v1/main-server/taking/apps": {
+      "post": {
+        "operationId": "main-taking-bring",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineMainTaking"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Bring every missing app of the lost server back here from its newest copy, one after another, and turn server apps on (owner only, recent sign-in)",
         "tags": [
           "Servers"
         ]

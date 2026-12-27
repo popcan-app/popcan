@@ -56,6 +56,7 @@ export const taking = (over: Partial<MachineMainTaking> = {}): MachineMainTaking
   ],
   things: [],
   stores: [],
+  lost: ["https://192.0.2.7:8443"],
   heard: false,
   ...over,
 })

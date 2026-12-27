@@ -4113,10 +4113,16 @@ export type MachineMainChange = {
 export type MachineMainFinding = {
   /** Empty while the owner has to say. What is known needs no answer. What is left is kept off and never deleted */
   answer: "" | "take" | "leave"
+  /** How old it is: when the newest copy of a missing app was made, or when an older app was left behind. 0 when that is not known */
+  at: number
+  /** How far a missing app is that main-taking-bring ordered back */
+  back: "" | "waits" | "comes" | "back" | "failed" | "none"
+  /** Why it did not come back, one of the codes of server apps */
+  code: string
   /** For a missing app: whether a copy is known. looks: the backups are still read. waits: one of their places is not used yet. none: all were read and there is none */
   copy: "" | "has" | "looks" | "waits" | "none"
-  /** known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone */
-  fate: "known" | "newer" | "elsewhere" | "unknown" | "missing"
+  /** known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone; older: what an app left behind when it moved to the lost server, and a copy may be newer */
+  fate: "known" | "newer" | "elsewhere" | "older" | "unknown" | "missing"
   id: string
   kind: "phone" | "app"
   /** Where it lies, or where the backup has it when it is missing */
@@ -4190,6 +4196,8 @@ export type MachineMainTaking = {
   command: string
   /** The lost server came back, heard of this one and turned itself off */
   heard: boolean
+  /** Where the lost server is looked for, to tell it that it is not the main one. Without any it goes on beside this one when it comes back */
+  lost: string[]
   /** The lost server */
   machine: string
   machines: MachineMainFound[]
@@ -10418,6 +10426,11 @@ export function mainTakingAnswer(body: MainTakingAnswerRequest, options?: Reques
 /** What an app that was found may do, before it is taken (owner only) */
 export function mainTakingApp(params: { machine: string; app: string }, options?: RequestOptions): Promise<MachineMainFoundApp> {
   return request<MachineMainFoundApp>("GET", `/api/v1/main-server/taking/apps/${encodeURIComponent(String(params.machine))}/${encodeURIComponent(String(params.app))}`, undefined, undefined, options)
+}
+
+/** Bring every missing app of the lost server back here from its newest copy, one after another, and turn server apps on (owner only, recent sign-in) */
+export function mainTakingBring(options?: RequestOptions): Promise<MachineMainTaking> {
+  return request<MachineMainTaking>("POST", `/api/v1/main-server/taking/apps`, undefined, undefined, options)
 }
 
 /** Go on without the servers of the lost one (owner only, recent sign-in) */

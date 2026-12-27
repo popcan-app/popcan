@@ -4330,14 +4330,24 @@ export type MessageKey =
   | "machines.take.again.confirm"
   | "machines.take.again.text"
   | "machines.take.again.title"
+  | "machines.take.all.do"
+  | "machines.take.all.text"
+  | "machines.take.all.title"
+  | "machines.take.all.working"
   | "machines.take.answerFor"
   | "machines.take.app"
   | "machines.take.ask.text"
   | "machines.take.ask.textOpen"
   | "machines.take.ask.title"
   | "machines.take.away"
+  | "machines.take.back.back"
+  | "machines.take.back.comes"
+  | "machines.take.back.failed"
+  | "machines.take.back.none"
+  | "machines.take.back.waits"
   | "machines.take.command.text"
   | "machines.take.command.title"
+  | "machines.take.copy.has"
   | "machines.take.copy.looks"
   | "machines.take.copy.none"
   | "machines.take.copy.waits"
@@ -4350,6 +4360,8 @@ export type MessageKey =
   | "machines.take.heard.title"
   | "machines.take.left.text"
   | "machines.take.left.title"
+  | "machines.take.lost.text"
+  | "machines.take.lost.title"
   | "machines.take.may.from"
   | "machines.take.may.none"
   | "machines.take.may.text"
@@ -4361,6 +4373,10 @@ export type MessageKey =
   | "machines.take.none"
   | "machines.take.off.label"
   | "machines.take.off.text"
+  | "machines.take.older.at"
+  | "machines.take.older.do"
+  | "machines.take.older.somewhen"
+  | "machines.take.older.used"
   | "machines.take.place"
   | "machines.take.refuses.outdated"
   | "machines.take.refuses.removed"
@@ -4382,6 +4398,8 @@ export type MessageKey =
   | "machines.take.stores.unused"
   | "machines.take.taken.text"
   | "machines.take.taken.title"
+  | "machines.take.takes.none.text"
+  | "machines.take.takes.none.title"
   | "machines.take.takes.text"
   | "machines.take.takes.title"
   | "machines.take.things.text"
@@ -11463,8 +11481,13 @@ export interface MessageArgs {
   "machines.take.answerFor": { answer: string | number; name: string | number }
   "machines.take.ask.text": { when: string | number }
   "machines.take.command.title": { count: number }
+  "machines.take.copy.has": { when: string | number }
   "machines.take.may.from": { images: string | number }
   "machines.take.may.title": { name: string | number }
+  "machines.take.older.at": { name: string | number; when: string | number }
+  "machines.take.older.do": { name: string | number }
+  "machines.take.older.somewhen": { name: string | number }
+  "machines.take.older.used": { name: string | number }
   "machines.take.place": { name: string | number; what: string | number }
   "machines.take.same": { count: number }
   "machines.take.stores.ask.title": { name: string | number }
