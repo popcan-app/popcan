@@ -117,6 +117,40 @@ export const method = fn({ why: "Method", needs: ["traffic", "apps:lt.iki.app"] 
   traffic.replay(p.flow, { path: "/x", method: "POST" } as never))
 `
 
+func TestTheBrowsersTrafficIsNotReadByDefault(t *testing.T) {
+	t.Parallel()
+	ws := work.New(work.Options{Slots: slots.NewManager(nil, time.Now)})
+	w, _ := ws.Begin(work.KindRun, "owner:", "run", 0)
+	defer ws.End(w)
+	ctx := work.With(t.Context(), w)
+	ring := traffic.NewRing(50)
+	unread := true
+	seen := ring.Add(traffic.Flow{Work: w.ID, Package: traffic.Browser, Method: "GET", URL: "https://shop.example/", Host: "shop.example"})
+	mod := trafficModule(trafficSource{
+		ring: ring, work: runWork, mark: ring.Seq, granted: []string{"traffic", "apps:" + traffic.Browser}, hosts: []string{"shop.example"},
+		unread: func(context.Context) bool { return unread },
+	})
+	browser := map[string]any{"package": traffic.Browser}
+	short := map[string]any{"timeoutMs": 10.0}
+	for name, args := range map[string][]any{
+		"since": {0.0, browser}, "wait": {browser, map[string]any{"timeoutMs": 60000.0}}, "json": {float64(seen)}, "replay": {browser},
+	} {
+		if _, err := mod[name].Call(ctx, args); !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), "not read by default") || !strings.Contains(err.Error(), `via "browser"`) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := mod["wait"].Call(ctx, []any{map[string]any{"path": "/orders"}, short}); err == nil || !strings.Contains(err.Error(), "not read by default") {
+		t.Errorf("a run that may use the browser: %v", err)
+	}
+	if _, err := mod["wait"].Call(ctx, []any{map[string]any{"package": "com.example.shop"}, short}); err == nil || strings.Contains(err.Error(), "not read by default") {
+		t.Errorf("another app: %v", err)
+	}
+	unread = false
+	if got, err := mod["since"].Call(ctx, []any{0.0, browser}); err != nil || len(got.([]FlowView)) != 1 {
+		t.Errorf("after the owner chose Always: %v %v", got, err)
+	}
+}
+
 func TestTrafficReplay(t *testing.T) {
 	t.Parallel()
 	ws := work.New(work.Options{Slots: slots.NewManager(nil, time.Now)})

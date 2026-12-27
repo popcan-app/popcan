@@ -199,11 +199,13 @@ type Deps struct {
 	Asks  Asks
 	Rules Rules
 	// Hide is applied to what a run leaves behind: its artifacts and its tape.
-	Hide       func([]byte) []byte
-	Traffic    *traffic.Ring
-	Replay     Replayer
-	Traces     Traces
-	ScreenText func(ctx context.Context) bool
+	Hide    func([]byte) []byte
+	Traffic *traffic.Ring
+	Replay  Replayer
+	// BrowserUnread says that the browser's own traffic is not read, because the owner chose nothing for it.
+	BrowserUnread func(ctx context.Context) bool
+	Traces        Traces
+	ScreenText    func(ctx context.Context) bool
 	// May refuses a need the owner's answers about agents close, and every call while agents are paused. own marks a run the
 	// owner started themselves.
 	May func(ctx context.Context, own bool, need string) error

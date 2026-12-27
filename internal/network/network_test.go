@@ -139,6 +139,15 @@ func TestCaptureDefault(t *testing.T) {
 	if s.DefaultOn(ctx) || s.DeviceCapture(ctx) != CaptureRestart {
 		t.Fatal("a rotated CA is not the one the device trusts")
 	}
+	if c := s.Capture(ctx, traffic.Browser+"@10"); c.State != CaptureBrowser || c.Own || c.Default != traffic.Never {
+		t.Fatalf("the browser is not read by default: %+v", c)
+	}
+	if err := s.SetPolicy(ctx, traffic.AppPolicy{Package: traffic.Browser, Mode: traffic.Always, Consent: true}); err != nil {
+		t.Fatal(err)
+	}
+	if c := s.Capture(ctx, traffic.Browser); c.State != CaptureOn || !c.Own || c.Default != traffic.Never {
+		t.Fatalf("the owner's choice for the browser: %+v", c)
+	}
 	s.SetDefault(false)
 	if s.DeviceCapture(ctx) != CaptureGlobal {
 		t.Fatal("switched off device")

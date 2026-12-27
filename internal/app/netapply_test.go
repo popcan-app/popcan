@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/storetest"
+	"github.com/popcan-app/popcan/internal/traffic"
 )
 
 func TestLocalGuardCoversTheEgressNetwork(t *testing.T) {
@@ -167,7 +168,7 @@ func TestAppliedPlanStaysQuiet(t *testing.T) {
 	t.Fatal("the plan never reached the sidecar", rec.Applied, rec.Error, err)
 }
 
-func TestBuiltServerCapturesEveryAppByDefault(t *testing.T) {
+func TestBuiltServerCapturesEveryAppButTheBrowserByDefault(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
@@ -198,6 +199,12 @@ func TestBuiltServerCapturesEveryAppByDefault(t *testing.T) {
 			return 0, false
 		}
 		for _, app := range st.Apps {
+			if traffic.IsBrowser(app.Package) {
+				if app.Mitm || app.Decrypting {
+					return len(st.Apps), false
+				}
+				continue
+			}
 			if !app.Mitm || app.Decrypt != "always" {
 				return len(st.Apps), false
 			}

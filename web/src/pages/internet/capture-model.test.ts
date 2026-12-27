@@ -29,6 +29,12 @@ describe("capture model", () => {
     ])
   })
 
+  test("the browser has a default of its own", () => {
+    const c = cap({ package: "org.chromium.chrome@10", default: "never", mode: "never", state: "browser" })
+    expect(captureChoices(c)[0]).toEqual(["default", "apps.extras.capture.browserChoice"])
+    expect(captureNote(c)).toBe("apps.extras.capture.browser")
+  })
+
   test("the owner's choice is shown and task only when chosen", () => {
     expect(captureChoice(cap({ own: true, mode: "never", state: "owner-off" }))).toBe("never")
     expect(captureChoices(cap()).map(([c]) => c)).toEqual(["default", "always", "never"])

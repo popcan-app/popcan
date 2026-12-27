@@ -1585,8 +1585,8 @@ export type Capture = {
   package: string
   /** Hosts whose traffic passes through undecrypted, because the app refused our certificate or the server refused our connection */
   pinned: string[]
-  /** on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA; unsupported: the device's image cannot trust a system CA, so only an image update helps */
-  state: "on" | "window" | "owner-off" | "default-off" | "no-consent" | "restart" | "unsupported"
+  /** on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; browser: the browser is not read unless the owner chooses it; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA; unsupported: the device's image cannot trust a system CA, so only an image update helps */
+  state: "on" | "window" | "owner-off" | "default-off" | "browser" | "no-consent" | "restart" | "unsupported"
 }
 
 export type CardResult = {

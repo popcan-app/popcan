@@ -75,6 +75,9 @@ func (d Deps) getFlow(ctx context.Context, in getSpec, format string, budget int
 	if err != nil {
 		return "", err
 	}
+	if d.browserUnread(ctx, f) {
+		return flowHead(f) + "\n" + traffic.ErrBrowser.Error(), nil
+	}
 	head := flowHead(f) + "\n"
 	if in.Part == "headers" {
 		return sketch.Fit(head+"request\n"+headerLines(f.ReqHead)+"response\n"+headerLines(f.RespHead), budget), nil
@@ -132,6 +135,11 @@ func flowHead(f traffic.Flow) string {
 	return h
 }
 
+func (d Deps) browserUnread(ctx context.Context, f traffic.Flow) bool {
+	cp, ok := d.Traffic.(Capture)
+	return ok && !f.Decrypted && traffic.IsBrowser(f.Package) && cp.Capture(ctx, f.Package).State == "browser"
+}
+
 // captureNotes explains, per app the work holds, why its traffic may be missing.
 func (d Deps) captureNotes(ctx context.Context, flows []traffic.Flow) string {
 	w, ok := work.From(ctx)
@@ -158,6 +166,8 @@ func (d Deps) captureNotes(ctx context.Context, flows []traffic.Flow) string {
 				}
 			case "restart":
 				fmt.Fprintf(&b, "%s: not captured yet; the phone decrypts apps after its next restart. Read the screen instead.\n", pkg)
+			case "browser":
+				fmt.Fprintf(&b, "%s: %s.\n", pkg, traffic.ErrBrowser)
 			case "unsupported":
 				fmt.Fprintf(&b, "%s: not captured; the phone's image cannot decrypt apps until the owner updates it. Read the screen instead.\n", pkg)
 			default:
@@ -235,6 +245,9 @@ func replayTool(d Deps) Tool {
 			f, err := d.workFlow(ctx, in.Flow)
 			if err != nil {
 				return Result{}, err
+			}
+			if d.browserUnread(ctx, f) {
+				return Result{}, fmt.Errorf("%w: %w", ErrArgs, traffic.ErrBrowser)
 			}
 			w, _ := work.From(ctx)
 			out, err := rp.Replay(ctx, w.ID, f.ID, traffic.ReplayChange{Path: in.Path, Query: in.Query})

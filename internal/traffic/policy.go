@@ -27,6 +27,8 @@ var (
 	ErrNoWindow = errors.New("traffic: no such window")
 	ErrConsent  = errors.New("traffic: owner consent needed")
 	ErrPrivate  = errors.New("traffic: the traffic of this app is never decrypted")
+	// ErrBrowser is what someone who looks for the browser's traffic is told while the owner chose nothing for it.
+	ErrBrowser = errors.New(`the browser's own traffic is not read by default, so sites see an ordinary browser: read its page with web_page (devices.page in a skill), or ask for an address with http_fetch and via "browser" (http.fetch in a skill)`)
 )
 
 func (m Mode) Valid() bool { return m == Never || m == Task || m == Always }
@@ -74,6 +76,15 @@ func Private(target string) bool {
 	return ok && slices.Contains(deviceapi.BundledPackages, pkg)
 }
 
+// Browser is not read by default: sites then see the browser's own connection, and its pages are read with the page tools.
+const Browser = "org.chromium.chrome"
+
+// IsBrowser says whether an app target is the browser, in any Android profile. WebViews inside apps count as those apps.
+func IsBrowser(target string) bool {
+	pkg, _, ok := deviceapi.ParseAppTarget(target)
+	return ok && pkg == Browser
+}
+
 // SetDefault is the mode of every app without a choice of its own: Always or Never.
 func (p *Policies) SetDefault(m Mode) {
 	if m != Always {
@@ -100,6 +111,9 @@ func (p *Policies) effective(pkg string) AppPolicy {
 			ap.Default = true
 			return ap
 		}
+	}
+	if IsBrowser(pkg) {
+		return AppPolicy{Package: pkg, Mode: Never, Default: true}
 	}
 	return AppPolicy{Package: pkg, Mode: p.def, Consent: p.def == Always, Default: true}
 }

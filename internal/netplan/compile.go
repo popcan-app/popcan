@@ -445,6 +445,9 @@ func compileMitm(in Input) (Mitm, []MitmWindow, map[string]bool) {
 			off[ap.Package] = true
 		}
 	}
+	if _, on := modes[traffic.Browser]; !on {
+		off[traffic.Browser] = true
+	}
 	if in.Capture {
 		m.Default = traffic.Always
 		for pkg := range off {

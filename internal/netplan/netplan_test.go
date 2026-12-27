@@ -745,6 +745,60 @@ func TestCompileMitmMaterial(t *testing.T) {
 	}
 }
 
+func TestTheBrowserIsReadOnlyByTheOwnersChoice(t *testing.T) {
+	in := input()
+	in.Capture = true
+	in.UIDs = append(in.UIDs, UID{UID: 10150, Packages: []string{traffic.Browser}}, UID{UID: 1010150, Packages: []string{traffic.Browser}})
+	read := func(own ...traffic.AppPolicy) (first, second bool) {
+		t.Helper()
+		pol := traffic.NewPolicies(func() time.Time { return noon }, nil)
+		pol.SetDefault(traffic.Always)
+		for _, ap := range own {
+			if err := pol.Set(ap); err != nil {
+				t.Fatal(err)
+			}
+		}
+		in := in
+		in.Policies = pol.List()
+		p, err := Compile(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range p.Apps {
+			if a.Package != traffic.Browser {
+				continue
+			}
+			target := deviceapi.FormatAppTarget(a.Package, a.User)
+			if d := pol.Decide(target, "a.example"); d.Decrypt != *a.Mitm {
+				t.Errorf("%s with %+v: the server says %+v, the phone %v", target, own, d, *a.Mitm)
+			}
+			if a.User == 0 {
+				first = *a.Mitm
+			} else {
+				second = *a.Mitm
+			}
+		}
+		return first, second
+	}
+	always := traffic.AppPolicy{Package: traffic.Browser, Mode: traffic.Always, Consent: true}
+	there := always
+	there.Package += "@10"
+	for name, c := range map[string]struct {
+		own           []traffic.AppPolicy
+		first, second bool
+	}{
+		"no choice":         {},
+		"always":            {[]traffic.AppPolicy{always}, true, true},
+		"in one profile":    {[]traffic.AppPolicy{there}, false, true},
+		"never":             {[]traffic.AppPolicy{{Package: traffic.Browser, Mode: traffic.Never}}, false, false},
+		"another app alone": {[]traffic.AppPolicy{{Package: "com.example.free", Mode: traffic.Always, Consent: true}}, false, false},
+	} {
+		if first, second := read(c.own...); first != c.first || second != c.second {
+			t.Errorf("%s: %v %v", name, first, second)
+		}
+	}
+}
+
 func TestCompileCaptureByDefault(t *testing.T) {
 	in := input()
 	in.Policies = append(in.Policies, traffic.AppPolicy{Package: "com.example.video", Mode: traffic.Never})
@@ -754,7 +808,7 @@ func TestCompileCaptureByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := p.Sidecar.Mitm
-	if m.Default != traffic.Always || !slices.Equal(m.Never, []string{"com.example.chat", "com.example.video"}) || len(p.CAPEM) == 0 {
+	if m.Default != traffic.Always || !slices.Equal(m.Never, []string{"com.example.chat", "com.example.video", traffic.Browser}) || len(p.CAPEM) == 0 {
 		t.Fatalf("default capture: %+v", m)
 	}
 	for pkg, want := range map[string]string{"com.example.bank": "always", "com.example.suite.a": "always", "com.example.shop": "window", "com.example.video": "", "com.example.chat": ""} {

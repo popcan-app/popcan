@@ -5269,3 +5269,11 @@ These details were decided by the agent and may be revisited. A phone that is le
 - **Phones on another machine are left alone for now.** The orders between machines have no word for it.
   - With Popcan itself on one phone, one run each: a notification right after a pass came in 326 ms and the ring of a call sounded in 63 ms. An agent's task begun during a pass took 6.3 s and one right after a pass 6.9 s, 6.1 s without; no form, tab or app was lost.
 - **Not verified**: SMS after a pass, arm64, machines with 2 GiB, a phone with root.
+
+## 447. The browser's own traffic is not read by default, and a panic of the proxy ends one connection (2026-12-27, amends 117, 124)
+
+- **`org.chromium.chrome` passes through while the owner chose nothing for it.** Read traffic reaches a site with the handshake of the proxy and over HTTP/1.1, which no browser sends, so sites refused the phone's browser. Passed through, a site sees the browser itself, and nothing has to follow Chromium's releases. The owner's Always, While an agent works or Never wins as for any app, also for one Android profile. Apps, and the WebViews inside them, are read as before.
+- **The server and the sidecar decide the same.** The plan names the browser among the apps that are never read unless a choice says otherwise, and the sidecar now asks for the choice of the Android profile first, as the server did.
+- **Whoever looks for that traffic is told where the data is.** The capture state is `browser`; `traffic_list`, `traffic_grep`, `traffic_get`, `traffic_replay` and `traffic.*` in skills answer that it is not read by default and name the page tools and the request through the browser. A `traffic.wait` for the browser ends at once and not after its time.
+- **A panic while one connection is served ends that connection.** The proxy starts a goroutine for each, so the guard around its listener did not cover them and one malformed packet of an app could have ended the network of the phone. The log gets the stack without the value.
+- **Rejected**: copying the browser's handshake and relaying HTTP/2 in the proxy. The copy goes stale with each release of Chromium, the decoded headers and bodies need bounds of their own, and passing through is exact and costs less.

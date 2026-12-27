@@ -937,6 +937,8 @@ const messages: Messages = {
   "apps.event.used": "Used the app",
   "apps.event.version": "version {version}",
   "apps.extras.capture.always": "Always",
+  "apps.extras.capture.browser": "Not read by default, so that sites see an ordinary browser. Agents read its pages instead",
+  "apps.extras.capture.browserChoice": "Default for the browser (off)",
   "apps.extras.capture.defaultOff": "Not read, as for every app where you chose nothing (Settings › Advanced)",
   "apps.extras.capture.defaultOffChoice": "Same as others (off)",
   "apps.extras.capture.defaultOn": "Same as others (on)",

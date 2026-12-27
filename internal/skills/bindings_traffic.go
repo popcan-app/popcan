@@ -2,12 +2,14 @@ package skills
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -129,6 +131,20 @@ type trafficSource struct {
 	replay  Replayer
 	granted []string
 	hosts   []string
+	// unread says that the browser's own traffic is not read, because the owner chose nothing for it.
+	unread func(ctx context.Context) bool
+}
+
+func (src trafficSource) browserUnread(ctx context.Context, pkg string) bool {
+	return traffic.IsBrowser(pkg) && src.unread != nil && src.unread(ctx)
+}
+
+// nothing is why no request matched: a run that may use the browser is told that its traffic is not read.
+func (src trafficSource) nothing(ctx context.Context, q flowFilter, why error) error {
+	if (q.Package == "" && slices.Contains(src.granted, "apps:"+traffic.Browser) || q.Package != "") && src.browserUnread(ctx, cmp.Or(q.Package, traffic.Browser)) {
+		return fmt.Errorf("%w; %w", why, traffic.ErrBrowser)
+	}
+	return why
 }
 
 // Replayer sends a flow of a work again with another path or query (network.Service.Replay).
@@ -198,6 +214,9 @@ func trafficModule(src trafficSource) scripthost.Module {
 			if err != nil {
 				return nil, err
 			}
+			if src.browserUnread(ctx, q.Package) {
+				return nil, fmt.Errorf("%w: traffic.since: %w", scripthost.ErrScript, traffic.ErrBrowser)
+			}
 			fs, err := flowsAfter(ctx, uint64(max(0, optNum(a, 0))), q, maxSinceFlows)
 			out := make([]FlowView, 0, len(fs))
 			for _, f := range fs {
@@ -218,6 +237,9 @@ func trafficModule(src trafficSource) scripthost.Module {
 				if err := into(a, 1, &o); err != nil {
 					return nil, err
 				}
+			}
+			if src.browserUnread(ctx, q.Package) {
+				return nil, fmt.Errorf("%w: traffic.wait: %w", scripthost.ErrScript, traffic.ErrBrowser)
 			}
 			wait := trafficWaitDefault
 			if o.TimeoutMs > 0 {
@@ -241,7 +263,7 @@ func trafficModule(src trafficSource) scripthost.Module {
 				case <-ctx.Done():
 					return nil, ctx.Err()
 				case <-deadline.C:
-					return nil, fmt.Errorf("%w: traffic.wait: no matching flow in %s; the action did not make the app send it, or the app's traffic is not captured", scripthost.ErrScript, wait)
+					return nil, src.nothing(ctx, q, fmt.Errorf("%w: traffic.wait: no matching flow in %s; the action did not make the app send it, or the app's traffic is not captured", scripthost.ErrScript, wait))
 				case <-ch:
 				case <-tick.C:
 				}
@@ -255,6 +277,9 @@ func trafficModule(src trafficSource) scripthost.Module {
 			part := "resp"
 			if len(a) > 2 {
 				part = optStr(a, 2)
+			}
+			if !f.Decrypted && src.browserUnread(ctx, f.Package) {
+				return nil, fmt.Errorf("%w: traffic.json: %w", scripthost.ErrScript, traffic.ErrBrowser)
 			}
 			if !f.Decrypted {
 				return nil, fmt.Errorf("%w: traffic.json: the flow to %s was not decrypted (the app pins its certificate there, or its traffic is not captured); read the screen instead", scripthost.ErrScript, f.Host)
@@ -279,7 +304,7 @@ func trafficModule(src trafficSource) scripthost.Module {
 					}
 				}
 				if f.ID == 0 {
-					return nil, fmt.Errorf("%w: traffic.replay: the app sent no decrypted request like that in this run; trigger it once in the app first", scripthost.ErrScript)
+					return nil, src.nothing(ctx, filter, fmt.Errorf("%w: traffic.replay: the app sent no decrypted request like that in this run; trigger it once in the app first", scripthost.ErrScript))
 				}
 			} else if f, err = get(ctx, a); err != nil {
 				return nil, err

@@ -31,6 +31,8 @@ func (r *ring) Capture(_ context.Context, pkg string) toolbox.AppCapture {
 		return toolbox.AppCapture{State: "on", Pinned: []string{"pay.example"}}
 	case "com.example.old":
 		return toolbox.AppCapture{State: "unsupported"}
+	case traffic.Browser:
+		return toolbox.AppCapture{State: "browser"}
 	}
 	return toolbox.AppCapture{State: "restart"}
 }
@@ -164,7 +166,7 @@ func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
 	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	defer ws.End(w)
 	ctx := work.With(t.Context(), w)
-	if err := ws.Use(ctx, 0, []string{"com.example.shop", "com.example.bank", "lt.example.app", "com.example.old"}, nil, time.Second); err != nil {
+	if err := ws.Use(ctx, 0, []string{"com.example.shop", "com.example.bank", "lt.example.app", "com.example.old", traffic.Browser}, nil, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"7", "8"} {
@@ -174,11 +176,15 @@ func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
 		})
 	}
 	r.Add(traffic.Flow{Work: w.ID, Package: "com.example.shop", Method: "GET", URL: "https://pay.example/", Host: "pay.example", Status: 0})
+	page := r.Add(traffic.Flow{Work: w.ID, Package: traffic.Browser, Host: "news.example"})
+	if out, err := text(t, box, ctx, owner, "traffic_get", `{"flow":`+itoa(page)+`}`); err != nil || !strings.Contains(out, "not read by default") {
+		t.Fatalf("the browser's flow: %v %s", err, out)
+	}
 	out, err := text(t, box, ctx, owner, "traffic_list", `{}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"endpoint":"GET api.shop.example/v1/coupons/{id}"`, `"type":"application/json"`, `"bytes":28`, `"decrypted":true`, "com.example.shop: captured, 2 decrypted", "pins its certificates for pay.example", "com.example.bank: the owner keeps", "lt.example.app: not captured yet", "com.example.old: not captured; the phone's image cannot"} {
+	for _, want := range []string{`"endpoint":"GET api.shop.example/v1/coupons/{id}"`, `"type":"application/json"`, `"bytes":28`, `"decrypted":true`, "com.example.shop: captured, 2 decrypted", "pins its certificates for pay.example", "com.example.bank: the owner keeps", "lt.example.app: not captured yet", "com.example.old: not captured; the phone's image cannot", traffic.Browser + ": the browser's own traffic is not read by default", "http_fetch and via"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("%q missing:\n%s", want, out)
 		}
@@ -187,7 +193,7 @@ func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
 		t.Fatal(out)
 	}
 	out, _ = text(t, box, ctx, owner, "traffic_grep", `{"pattern":"balance"}`)
-	if !strings.Contains(out, "no match in 3 flows") || !strings.Contains(out, "Read the screen instead") {
+	if !strings.Contains(out, "no match in 4 flows") || !strings.Contains(out, "Read the screen instead") {
 		t.Fatal(out)
 	}
 }

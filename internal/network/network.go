@@ -264,6 +264,7 @@ const (
 	CaptureWindow      = "window"
 	CaptureOwner       = "owner-off"
 	CaptureGlobal      = "default-off"
+	CaptureBrowser     = "browser"
 	CaptureConsent     = "no-consent"
 	CaptureRestart     = "restart"
 	CaptureUnsupported = "unsupported"
@@ -275,19 +276,24 @@ type Capture struct {
 	Mode    traffic.Mode `json:"mode" enum:"never,task,always"`
 	Own     bool         `json:"own" doc:"The owner chose the mode for this app; otherwise the default applies"`
 	Default traffic.Mode `json:"default" enum:"never,always"`
-	State   string       `json:"state" enum:"on,window,owner-off,default-off,no-consent,restart,unsupported" doc:"on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA; unsupported: the device's image cannot trust a system CA, so only an image update helps"`
+	State   string       `json:"state" enum:"on,window,owner-off,default-off,browser,no-consent,restart,unsupported" doc:"on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; browser: the browser is not read unless the owner chooses it; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA; unsupported: the device's image cannot trust a system CA, so only an image update helps"`
 	Pinned  []string     `json:"pinned" doc:"Hosts whose traffic passes through undecrypted, because the app refused our certificate or the server refused our connection"`
 }
 
 func (s *Service) Capture(ctx context.Context, pkg string) Capture {
 	ap := s.Pol.Get(pkg)
 	c := Capture{Package: pkg, Mode: ap.Mode, Own: !ap.Default, Default: s.Pol.Default(), Pinned: []string{}}
+	if traffic.IsBrowser(pkg) {
+		c.Default = traffic.Never
+	}
 	for _, p := range s.Pins.List() {
 		if p.Package == pkg {
 			c.Pinned = append(c.Pinned, p.Host)
 		}
 	}
 	switch {
+	case ap.Mode == traffic.Never && ap.Default && traffic.IsBrowser(pkg):
+		c.State = CaptureBrowser
 	case ap.Mode == traffic.Never && ap.Default:
 		c.State = CaptureGlobal
 	case ap.Mode == traffic.Never:

@@ -662,7 +662,7 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	m["agent"] = agentModule(func(string) error { return ErrWaiting })
 	m["storage"] = s.livingStorage(storageModule(s.deps.Storage, slug, s.deps.Hide), slug)
 	m["mcp"] = (&mcpRun{mcp: s.mcpServers(), granted: granted, hide: s.deps.Hide}).module()
-	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark, replay: s.deps.Replay, granted: granted, hosts: hosts}); t != nil {
+	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark, replay: s.deps.Replay, granted: granted, hosts: hosts, unread: s.deps.BrowserUnread}); t != nil {
 		m["traffic"] = t
 	}
 	return m

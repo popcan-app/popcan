@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/mitm"
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/routing"
@@ -21,20 +22,30 @@ var errBlocked = errors.New("netdata: connection refused by policy")
 
 func (p *Plane) serveMitm(ctx context.Context, ln net.Listener) { p.accept(ctx, ln, p.handleMitm) }
 
-func (p *Plane) decrypt(st *state, pkgs []string, host string) traffic.Decision {
+// chosen is what holds for an app of an Android profile: the choice for it there, else the one for the app, else the default.
+func (st *state) chosen(pkg string, user int) (traffic.Mode, bool) {
+	for _, target := range []string{deviceapi.FormatAppTarget(pkg, user), pkg} {
+		if mode, ok := st.decrypt[target]; ok {
+			return mode, true
+		}
+		if st.never[target] {
+			return traffic.Never, false
+		}
+	}
+	return traffic.Always, st.all
+}
+
+func (p *Plane) decrypt(st *state, uid int, pkgs []string, host string) traffic.Decision {
 	if st.ca == nil {
 		return traffic.Decision{Reason: "policy"}
 	}
 	if len(pkgs) == 0 {
 		return traffic.Decision{Reason: "uid"}
 	}
-	now := p.now()
+	now, user := p.now(), uid/100000
 	reason := "always"
 	for _, pkg := range pkgs {
-		mode, ok := st.decrypt[pkg]
-		if !ok && st.all && !st.never[pkg] {
-			mode, ok = traffic.Always, true
-		}
+		mode, ok := st.chosen(pkg, user)
 		if !ok {
 			return traffic.Decision{Reason: "policy"}
 		}
@@ -44,7 +55,10 @@ func (p *Plane) decrypt(st *state, pkgs []string, host string) traffic.Decision 
 		if mode == traffic.Always {
 			continue
 		}
-		until, ok := st.windows[pkg]
+		until, ok := st.windows[deviceapi.FormatAppTarget(pkg, user)]
+		if !ok {
+			until, ok = st.windows[pkg]
+		}
 		if mode != traffic.Task || !ok || !now.Before(until) {
 			return traffic.Decision{Reason: "no-window"}
 		}
@@ -106,7 +120,7 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 				mc.host = mc2.Host
 				mc.mu.Unlock()
 			}
-			return p.decrypt(st, pkgs, mc2.PinHost())
+			return p.decrypt(st, uid, pkgs, mc2.PinHost())
 		},
 		Slot: func() bool {
 			decrypting = p.acquire(p.decrypts)

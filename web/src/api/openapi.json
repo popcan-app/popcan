@@ -5846,12 +5846,13 @@
             "type": "array"
           },
           "state": {
-            "description": "on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA; unsupported: the device's image cannot trust a system CA, so only an image update helps",
+            "description": "on: decrypted; window: decrypted while an agent's work holds the app; owner-off: the owner chose never; default-off: capture is off for apps without a choice; browser: the browser is not read unless the owner chooses it; no-consent: the owner's choice lacks consent; restart: decrypted after the device restarts and trusts its CA as a system CA; unsupported: the device's image cannot trust a system CA, so only an image update helps",
             "enum": [
               "on",
               "window",
               "owner-off",
               "default-off",
+              "browser",
               "no-consent",
               "restart",
               "unsupported"

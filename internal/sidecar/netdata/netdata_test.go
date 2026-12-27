@@ -883,17 +883,17 @@ func TestDecrypt(t *testing.T) {
 		{uidShared, "a.example", false, "policy"},
 		{-1, "a.example", false, "uid"},
 	} {
-		d := w.p.decrypt(st, pk(c.uid), c.host)
+		d := w.p.decrypt(st, c.uid, pk(c.uid), c.host)
 		if d.Decrypt != c.want || d.Reason != c.reason {
 			t.Fatalf("%+v: %+v", c, d)
 		}
 	}
 	w.p.pinning.Alert("com.example.free", "learned.example", 48)
 	w.p.pinning.Alert("com.example.free", "learned.example", 48)
-	if d := w.p.decrypt(st, pk(uidFree), "learned.example"); d.Decrypt {
+	if d := w.p.decrypt(st, uidFree, pk(uidFree), "learned.example"); d.Decrypt {
 		t.Fatal("decrypting a host that pinned")
 	}
-	if d := newWorld(t, testConfig()).p.decrypt(st2(t), []string{"com.example.free"}, "a.example"); d.Decrypt {
+	if d := newWorld(t, testConfig()).p.decrypt(st2(t), uidFree, []string{"com.example.free"}, "a.example"); d.Decrypt {
 		t.Fatal("decrypt without a CA")
 	}
 }
@@ -924,8 +924,37 @@ func TestDecryptByDefault(t *testing.T) {
 		{uidBank, "a.example", false, "policy"},
 		{-1, "a.example", false, "uid"},
 	} {
-		if d := w.p.decrypt(st, pk(c.uid), c.host); d.Decrypt != c.want || d.Reason != c.reason {
+		if d := w.p.decrypt(st, c.uid, pk(c.uid), c.host); d.Decrypt != c.want || d.Reason != c.reason {
 			t.Fatalf("%+v: %+v", c, d)
+		}
+	}
+}
+
+func TestAProfileHasItsOwnChoice(t *testing.T) {
+	cert, key, err := traffic.NewCA("Popcan test CA", func() time.Time { return noon })
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig()
+	cfg.Mitm = netplan.Mitm{
+		CertPEM: cert, KeyPEM: key, Default: traffic.Always, Never: []string{"com.example.shop@11", traffic.Browser},
+		Apps: []netplan.Decrypt{{Package: traffic.Browser + "@10", Mode: traffic.Always}},
+	}
+	w := newWorld(t, cfg)
+	st := w.p.cur.Load()
+	for _, c := range []struct {
+		pkg  string
+		user int
+		want bool
+	}{
+		{traffic.Browser, 0, false},
+		{traffic.Browser, 10, true},
+		{traffic.Browser, 11, false},
+		{"com.example.shop", 0, true},
+		{"com.example.shop", 11, false},
+	} {
+		if d := w.p.decrypt(st, c.user*100000+10150, []string{c.pkg}, "a.example"); d.Decrypt != c.want {
+			t.Errorf("%s in profile %d: %+v", c.pkg, c.user, d)
 		}
 	}
 }

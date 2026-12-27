@@ -952,6 +952,8 @@ export type MessageKey =
   | "apps.event.used"
   | "apps.event.version"
   | "apps.extras.capture.always"
+  | "apps.extras.capture.browser"
+  | "apps.extras.capture.browserChoice"
   | "apps.extras.capture.defaultOff"
   | "apps.extras.capture.defaultOffChoice"
   | "apps.extras.capture.defaultOn"

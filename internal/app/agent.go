@@ -30,6 +30,7 @@ import (
 	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/mcpservices"
 	"github.com/popcan-app/popcan/internal/models"
+	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/pages"
@@ -200,8 +201,12 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	var ring *traffic.Ring
 	var replay skills.Replayer
+	var browserUnread func(ctx context.Context) bool
 	if a.Network != nil {
 		ring, replay = a.Network.Ring, a.Network.Replay
+		browserUnread = func(ctx context.Context) bool {
+			return a.Network.Capture(ctx, traffic.Browser).State == network.CaptureBrowser
+		}
 	}
 	engine, forVisitors, err := a.scriptEngines(ctx)
 	if err != nil {
@@ -220,7 +225,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Registry: func(ctx context.Context) string { return a.Settings.Get(ctx, npmget.Registry) },
 	})
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
-		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Wallet: a.Surfaces.Wallet, Calendar: a.Surfaces.Bookings, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
+		Traffic: ring, Replay: replay, BrowserUnread: browserUnread, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Wallet: a.Surfaces.Wallet, Calendar: a.Surfaces.Bookings, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		Fetch:        a.skillFetch,
 		AI:           ag.Models,

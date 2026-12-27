@@ -7,9 +7,18 @@ export function captureChoice(c: Capture): CaptureChoice {
   return c.own ? c.mode : "default"
 }
 
+const BROWSER = "org.chromium.chrome"
+
+function defaultChoice(c: Capture): MessageKey {
+  if (c.default === "always") return "apps.extras.capture.defaultOn"
+  return c.package.split("@")[0] === BROWSER
+    ? "apps.extras.capture.browserChoice"
+    : "apps.extras.capture.defaultOffChoice"
+}
+
 export function captureChoices(c: Capture): readonly (readonly [CaptureChoice, MessageKey])[] {
   const out: (readonly [CaptureChoice, MessageKey])[] = [
-    ["default", c.default === "always" ? "apps.extras.capture.defaultOn" : "apps.extras.capture.defaultOffChoice"],
+    ["default", defaultChoice(c)],
     ["always", "apps.extras.capture.always"],
   ]
   if (c.own && c.mode === "task") out.push(["task", "apps.extras.capture.task"])
@@ -26,6 +35,7 @@ const NOTES: Record<Capture["state"], MessageKey> = {
   window: "apps.extras.capture.window",
   "owner-off": "apps.extras.capture.ownerOff",
   "default-off": "apps.extras.capture.defaultOff",
+  browser: "apps.extras.capture.browser",
   "no-consent": "apps.extras.capture.noConsent",
   restart: "apps.extras.capture.restart",
   unsupported: "apps.extras.capture.unsupported",
