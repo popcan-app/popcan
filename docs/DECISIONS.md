@@ -5239,3 +5239,13 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **A word for one side is never one for the other.** When the owner chooses the newer side, his earlier word for the copy ends, and a side that went with its server is not found any more.
 - **Not covered**: a server lost and replaced from a backup without ever having been a helper has no such bond, so its phone still has to go when it joins.
 - **Not verified**: two real servers, a real router that changes addresses.
+
+## 446. The owner hears at once that an app waits for him, and a build outlives a registry (2026-12-27, amends 440, 444, 445)
+
+These details were decided by the agent and may be revisited. Nothing of the first two runs while `serverapps.enabled` and `machines.enabled` are off, except the order in which backups are read.
+
+- **The copies of all apps are read before the first long download**, of an app or of the phone. The looks shared the turn of a place with the downloads, and each download ended a look that went on. So nobody knew which copy was the newest until the last app was back. Each look is one short question, so the first app waits a little. Rejected: a look beside a download, because the locks of an earlier run are taken away only with the turn of the place. Rejected: to take what was read while the place was accepted, since the lost server may have written until then.
+- **An app that waits says why**: its copies are still read, or something newer lies on another server and the owner has to choose. It is only said; whether a copy may come back is still decided by the one function, which asks anew. An app nobody has looked at yet counts as not read.
+- **A look at the phone's apps that began before one was copied or removed is made again.** It put a removed app back on the list, or took a new copy off it, until the next look.
+- **The scripts that build images for tests repeat a build after 10, 30 and 60 seconds when a registry answered 5xx or not in time.** A step of the build that fails is never repeated, also when it was the network that failed it.
+- **Not covered**: a copy that lies only on the server before a move is still not named. Nothing brings it from there, and the next backup makes it needless.
