@@ -152,6 +152,7 @@ type MainTaking struct {
 	Command  string        `json:"command" doc:"For a server that does not come by itself: what to run there"`
 	Machines []MainFound   `json:"machines"`
 	Things   []MainFinding `json:"things"`
+	Stores   []MainStore   `json:"stores" doc:"Places of its backups that are not used yet, so nothing comes back from them"`
 	// Heard says that the lost server came back and knows it is not the main one.
 	Heard bool `json:"heard" doc:"The lost server came back, heard of this one and turned itself off"`
 }
@@ -172,6 +173,15 @@ type MainFinding struct {
 	Title   string `json:"title" doc:"Display text, empty for one the backup does not know"`
 	Fate    string `json:"fate" enum:"known,newer,elsewhere,unknown,missing" doc:"known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone"`
 	Answer  string `json:"answer" enum:",take,leave" doc:"Empty while the owner has to say. What is known needs no answer. What is left is kept off and never deleted"`
+	Copy    string `json:"copy" enum:",has,looks,waits,none" doc:"For a missing app: whether a copy is known. looks: the backups are still read. waits: one of their places is not used yet. none: all were read and there is none"`
+}
+
+// MainStore is a place of the lost server's backups.
+type MainStore struct {
+	ID      string `json:"id" doc:"For backups-places-accept"`
+	Name    string `json:"name"`
+	Looks   bool   `json:"looks" doc:"It is being taken over, which takes a minute or two"`
+	Trouble string `json:"trouble" doc:"Why it is not used, one of the troubles of a place of backups. locked: the lost server was cut off there while it deleted, or another one works there"`
 }
 
 // MainFoundApp is what an app that was found would do here, from the plan the machine runs.

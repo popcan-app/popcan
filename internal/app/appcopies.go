@@ -209,7 +209,7 @@ func (c appCopies) bringer(ctx context.Context, rt run.Runtime, app string, plac
 func copyOf(x backup.AppCopy) serverapps.ServerAppCopy {
 	out := serverapps.ServerAppCopy{
 		ID: x.ID, Created: x.Created, Trigger: serverapps.CopyTrigger(x.Trigger), Status: x.Status, Error: string(x.Error), Size: x.Size, Plan: x.Plan,
-		Images: x.Images, Places: []string{},
+		Images: x.Images, Places: []string{}, Waiting: append([]string{}, x.Waiting...),
 	}
 	for _, s := range x.Places {
 		if s.State == "done" || s.State == "kept" {
@@ -256,16 +256,59 @@ func (a *App) planCopies(ctx context.Context, m *serverapps.Manager) {
 	t := time.NewTicker(copiesEvery)
 	defer t.Stop()
 	for {
+		known := false
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-a.serverSide.comes:
+			known = true
 		}
-		if a.serverAppsOn(ctx) {
-			a.bringAppsOnce(ctx, a.Surfaces.Own, m, a.appWord, came)
+		if err := a.appsOnForLost(ctx, a.Surfaces.Own, a.appWord); err != nil {
+			a.Log.Warn("server apps are not turned on for those of the other server yet", "err", err)
+		}
+		if !a.serverAppsOn(ctx) {
+			continue
+		}
+		a.bringAppsOnce(ctx, a.Surfaces.Own, m, a.appWord, came)
+		if !known {
 			a.planCopiesOnce(ctx, m, tried)
 		}
 	}
+}
+
+// appsCome wakes the clock: more is known of the apps of the other server.
+func (a *App) appsCome(context.Context) {
+	select {
+	case a.serverSide.comes <- struct{}{}:
+	default:
+	}
+}
+
+// appsOnForLost turns server apps on when one of the other server is to come back here. It does that only where nobody
+// ever chose: a restore on another server leaves no choice behind, and one the owner made since stays.
+func (a *App) appsOnForLost(ctx context.Context, own lostStore, says func(ctx context.Context, app string) appWord) error {
+	if a.serverAppsOn(ctx) {
+		return nil
+	}
+	for app := range own.ArrivingApps(ctx) {
+		row, err := a.Store.Q.ServerAppGet(ctx, app)
+		if err != nil || row.Machine != "" || serverapps.State(row.State) == serverapps.Removed || says(ctx, app) != wordFree {
+			continue
+		}
+		if _, err := a.Store.Q.GetSetting(ctx, serverapps.Setting); !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		return a.appsOn(ctx)
+	}
+	return nil
+}
+
+func (a *App) appsOn(ctx context.Context) error {
+	if a.serverAppsOn(ctx) {
+		return nil
+	}
+	return a.Settings.Set(ctx, serverapps.Setting, "true")
 }
 
 // bringAppsOnce puts the apps of the server this one follows back, once its machine said that they are not there. Those on

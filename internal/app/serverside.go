@@ -37,6 +37,8 @@ type serverSide struct {
 	closeStreams func()
 	// retry is againEvery in a test that does not wait for it.
 	retry time.Duration
+	// comes says that more is known of the apps another server left.
+	comes chan struct{}
 }
 
 func (a *App) wireServerSide(ctx context.Context) {

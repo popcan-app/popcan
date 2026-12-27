@@ -1075,7 +1075,7 @@ export type BackupPlace = {
   checked?: number
   /** Whole backups there */
   count: number
-  /** What is wrong there now; absent when it is well */
+  /** What is wrong there now, or why a suggested place is not used yet; absent when it is well */
   error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
   /** Of the host key the owner accepted */
   fingerprint?: string
@@ -1088,6 +1088,8 @@ export type BackupPlace = {
   kind: "here" | "disk" | "sftp" | "s3"
   /** When it last took a backup or passed the test */
   lastOk?: number
+  /** A suggested place is being taken over, which takes a while */
+  looks?: boolean
   /** Backups there that would not come back whole, also after a repair */
   lost: number
   /** Absent for this server */
@@ -1310,6 +1312,11 @@ export type BackupsOwnRestoreRequest = {
 
 export type BackupsPinRequest = {
   pinned: boolean
+}
+
+export type BackupsPlacesAcceptRequest = {
+  /** The owner says that whichever server worked there last is off for good, not only the one the backup is of, so what it locked is free */
+  off?: boolean
 }
 
 export type BackupsPlacesCheckRequest = {
@@ -4106,6 +4113,8 @@ export type MachineMainChange = {
 export type MachineMainFinding = {
   /** Empty while the owner has to say. What is known needs no answer. What is left is kept off and never deleted */
   answer: "" | "take" | "leave"
+  /** For a missing app: whether a copy is known. looks: the backups are still read. waits: one of their places is not used yet. none: all were read and there is none */
+  copy: "" | "has" | "looks" | "waits" | "none"
   /** known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone */
   fate: "known" | "newer" | "elsewhere" | "unknown" | "missing"
   id: string
@@ -4164,6 +4173,16 @@ export type MachineMainMoveState = {
   targets: MachineMainTarget[]
 }
 
+export type MachineMainStore = {
+  /** For backups-places-accept */
+  id: string
+  /** It is being taken over, which takes a minute or two */
+  looks: boolean
+  name: string
+  /** Why it is not used, one of the troubles of a place of backups. locked: the lost server was cut off there while it deleted, or another one works there */
+  trouble: string
+}
+
 export type MachineMainTaking = {
   /** When the backup was made */
   backupAt: number
@@ -4177,6 +4196,8 @@ export type MachineMainTaking = {
   name: string
   /** none: there is nothing to take over; asks: it waits for the owner and gives no orders */
   state: "none" | "asks" | "takes" | "taken" | "left"
+  /** Places of its backups that are not used yet, so nothing comes back from them */
+  stores: MachineMainStore[]
   things: MachineMainFinding[]
 }
 
@@ -6176,6 +6197,8 @@ export type ServerAppCopy = {
   trigger: "manual" | "schedule" | "before-update" | "before-restore"
   /** When it is deleted by itself; 0 for one that the plan keeps */
   until: number
+  /** The places it still has to come to; until then it is lost with those that have it */
+  waiting: string[]
 }
 
 export type ServerAppCopyPlan = {
@@ -9257,9 +9280,9 @@ export function backupsPin(params: { id: string }, body: BackupsPinRequest, opti
   return request<BackupItem>("PUT", `/api/v1/backups/${encodeURIComponent(String(params.id))}/pin`, undefined, body, options)
 }
 
-/** Go on in a suggested place with the backups of the server this one was restored from, which can write there no more (owner session signed in recently) */
-export function backupsPlacesAccept(params: { id: string }, options?: RequestOptions): Promise<BackupPlaceTest> {
-  return request<BackupPlaceTest>("POST", `/api/v1/backups-places/${encodeURIComponent(String(params.id))}/accept`, undefined, undefined, options)
+/** Go on in a suggested place with the backups of the server this one was restored from, which can write there no more. locked: something of another server works there or was cut off there (owner session signed in recently) */
+export function backupsPlacesAccept(params: { id: string }, body: BackupsPlacesAcceptRequest, options?: RequestOptions): Promise<BackupPlaceTest> {
+  return request<BackupPlaceTest>("POST", `/api/v1/backups-places/${encodeURIComponent(String(params.id))}/accept`, undefined, body, options)
 }
 
 /** Test a place, which takes up to a minute, and add it to the list and the plan when the test passes (owner session signed in recently) */

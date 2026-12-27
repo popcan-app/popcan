@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 var _ machines.MainTaker = (*Service)(nil)
@@ -79,6 +81,8 @@ type taking struct {
 	Obeys map[string]bool `json:"obeys"`
 	// Missing has the answers about what no machine has.
 	Missing map[string]string `json:"missing"`
+	// Told are the apps of which the owner knows that no copy is left.
+	Told []string `json:"told,omitempty"`
 }
 
 // thing is a phone or an app as the backup has it. Machine is empty for the lost server.
@@ -424,7 +428,7 @@ func (s *Service) gone(ctx context.Context, id string) bool {
 }
 
 func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
-	out := machines.MainTaking{State: "none", Machines: []machines.MainFound{}, Things: []machines.MainFinding{}}
+	out := machines.MainTaking{State: "none", Machines: []machines.MainFound{}, Things: []machines.MainFinding{}, Stores: []machines.MainStore{}}
 	t, asks := s.took()
 	if t == nil {
 		return out, nil
@@ -521,9 +525,55 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 				answer = answerTake
 			}
 		}
-		out.Things = append(out.Things, machines.MainFinding{Machine: at, Kind: kind, ID: x.ID, Title: x.Title, Fate: fateMissing, Answer: answer})
+		f := machines.MainFinding{Machine: at, Kind: kind, ID: x.ID, Title: x.Title, Fate: fateMissing, Answer: answer}
+		if kind == kindApp && !asks && s.o.CopyOf != nil {
+			if f.Copy, err = s.o.CopyOf(ctx, x.ID); err != nil {
+				return out, err
+			}
+		}
+		out.Things = append(out.Things, f)
+	}
+	if !asks && s.o.Stores != nil {
+		stores, err := s.o.Stores(ctx)
+		if err != nil {
+			return out, err
+		}
+		out.Stores = append(out.Stores, stores...)
 	}
 	return out, nil
+}
+
+// tellNoCopy tells the owner once which apps to be brought back have no copy, as soon as all backups were read.
+func (s *Service) tellNoCopy(ctx context.Context) {
+	t, asks := s.took()
+	if t == nil || asks || t.Left || s.o.CopyOf == nil {
+		return
+	}
+	var ids, names []string
+	for _, x := range t.Apps {
+		if t.Missing[kindApp+":"+x.ID] != answerTake || slices.Contains(t.Told, x.ID) {
+			continue
+		}
+		back, err := s.isBack(ctx, x)
+		if err == nil && back {
+			continue
+		}
+		is, cerr := s.o.CopyOf(ctx, x.ID)
+		if err = errors.Join(err, cerr); err != nil || is == "looks" || is == "waits" {
+			return
+		}
+		if is == "none" {
+			ids, names = append(ids, x.ID), append(names, textcap.Quote(cmp.Or(x.Title, x.ID), 80))
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	if err := s.change(func(t *taking) { t.Told = append(t.Told, ids...) }); err != nil {
+		s.o.Log.Warn("the owner is told later which apps have no copy", "error", err)
+		return
+	}
+	s.o.Tell(ctx, "Some apps have no copy", "All backups of the lost server were read, and none of them has a copy of "+strings.Join(names, ", ")+". It was made after the last backup, or it never came to a place outside that server. If you have backups in another place, add that place in Backups. Otherwise install the app anew.")
 }
 
 // nowhere are the things of the backup that no machine has, as far as is known. What was on the lost server is among them.

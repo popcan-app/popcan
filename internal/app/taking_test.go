@@ -7,10 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines"
@@ -34,7 +37,7 @@ func (o *oldStore) Places(context.Context) (backup.BackupPlaces, error) {
 	return backup.BackupPlaces{Items: append([]backup.BackupPlace{{ID: "here"}}, o.known...), Suggested: []backup.BackupPlace{{ID: "dead"}, {ID: "usb"}}}, nil
 }
 
-func (o *oldStore) AcceptPlace(_ context.Context, id string) (backup.BackupPlaceTest, error) {
+func (o *oldStore) AcceptPlace(_ context.Context, id string, _ places.Off) (backup.BackupPlaceTest, error) {
 	if id == "dead" {
 		return backup.BackupPlaceTest{}, errors.New("no answer")
 	}
@@ -61,7 +64,7 @@ func (o *oldStore) AppArrived(app string) error {
 // goneStore has no place that answers.
 type goneStore struct{ oldStore }
 
-func (o *goneStore) AcceptPlace(context.Context, string) (backup.BackupPlaceTest, error) {
+func (o *goneStore) AcceptPlace(context.Context, string, places.Off) (backup.BackupPlaceTest, error) {
 	return backup.BackupPlaceTest{Error: "unreachable"}, nil
 }
 
@@ -259,5 +262,100 @@ func TestTheSignInsOfAgentsDoNotGoAlong(t *testing.T) {
 	}
 	if !again() {
 		t.Error("the page does not say that an agent has to sign in again")
+	}
+}
+
+func TestTheAnswerForAnAppTurnsServerAppsOn(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a := serverIn(t, t.TempDir(), "").a
+	if err := a.Settings.Reset(ctx, serverapps.Setting); err != nil {
+		t.Fatal(err)
+	}
+	if a.serverAppsOn(ctx) {
+		t.Fatal("they are on already")
+	}
+	if err := a.bringMissing(ctx, "app", "notes", true); err != nil && !errors.Is(err, machines.ErrStore) {
+		t.Fatal(err)
+	}
+	if !a.serverAppsOn(ctx) {
+		t.Error("the app has nothing to run in")
+	}
+}
+
+func TestAServerWithoutHelpersTurnsServerAppsOnForThoseOfTheLostOne(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a := serverIn(t, t.TempDir(), "").a
+	if err := a.Settings.Reset(ctx, serverapps.Setting); err != nil {
+		t.Fatal(err)
+	}
+	o := &oldStore{arriving: map[string]string{}}
+	word := wordFree
+	pass := func(why string, want bool) {
+		t.Helper()
+		if err := a.appsOnForLost(ctx, o, func(context.Context, string) appWord { return word }); err != nil || a.serverAppsOn(ctx) != want {
+			t.Errorf("%s: %v %v", why, a.serverAppsOn(ctx), err)
+		}
+	}
+	pass("nothing comes", false)
+	o.arriving["notes"] = "bk_1"
+	pass("an app this server does not know", false)
+	if _, err := a.Store.DB.ExecContext(ctx, "INSERT INTO server_apps (id, title, machine, placement, wanted, state, since, created_at) VALUES ('notes', 'Notes', '', 1, 0, 'removed', 1, 1)"); err != nil {
+		t.Fatal(err)
+	}
+	pass("a removed app", false)
+	if _, err := a.Store.DB.ExecContext(ctx, "UPDATE server_apps SET state = 'stopped'"); err != nil {
+		t.Fatal(err)
+	}
+	word = wordNone
+	pass("nobody answered", false)
+	word = wordFree
+	if err := a.Settings.Set(ctx, serverapps.Setting, "false"); err != nil {
+		t.Fatal(err)
+	}
+	pass("the owner turned them off", false)
+	if err := a.Settings.Reset(ctx, serverapps.Setting); err != nil {
+		t.Fatal(err)
+	}
+	pass("it may come", true)
+}
+
+func TestThePlacesThatAreNotUsedSayWhy(t *testing.T) {
+	t.Parallel()
+	o := &troubled{}
+	got, err := storesOf(t.Context(), o)
+	want := []machines.MainStore{{ID: "usb", Name: "USB", Trouble: "locked"}, {ID: "nas", Name: "NAS", Looks: true}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("%+v %v", got, err)
+	}
+}
+
+type troubled struct{ oldStore }
+
+func (*troubled) Places(context.Context) (backup.BackupPlaces, error) {
+	return backup.BackupPlaces{Suggested: []backup.BackupPlace{{ID: "usb", Name: "USB", Error: backup.TroubleLocked}, {ID: "nas", Name: "NAS", Looks: true}}}, nil
+}
+
+func TestTheClockWakesWhenMoreIsKnownOfTheOtherServer(t *testing.T) {
+	t.Parallel()
+	a := serverIn(t, t.TempDir(), "").a
+	for range 3 {
+		a.appsCome(t.Context())
+	}
+	select {
+	case <-a.serverSide.comes:
+	default:
+		t.Error("it waits for the next round")
+	}
+}
+
+func TestTheDoctorNamesAppsWhoseCopyStaysBehind(t *testing.T) {
+	t.Parallel()
+	if r := copiesBehind(nil, nil); r.ID != "" {
+		t.Error(r)
+	}
+	if r := copiesBehind([]string{"notes", "wiki"}, nil); r.ID != "app-copies" || r.Status != doctor.Warn || !strings.Contains(r.Detail, "notes, wiki") {
+		t.Error(r)
 	}
 }

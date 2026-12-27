@@ -54,7 +54,20 @@ func (a *App) takesOver(o *service.Options) {
 			a.takePlaces(ctx, own)
 		}
 	}
-	o.AppsTurnOn = func(ctx context.Context) error { return a.Settings.Set(ctx, serverapps.Setting, "true") }
+	o.AppsTurnOn = a.appsOn
+	o.Stores = func(ctx context.Context) ([]machines.MainStore, error) {
+		if own := a.Surfaces.Own; own != nil {
+			return storesOf(ctx, own)
+		}
+		return nil, nil
+	}
+	o.CopyOf = func(ctx context.Context, app string) (string, error) {
+		if a.Surfaces.Own == nil {
+			return string(backup.LeftNone), nil
+		}
+		x, err := a.Surfaces.Own.LeftApp(ctx, app)
+		return string(x), err
+	}
 	o.Adopt = func(ctx context.Context, x service.Adoption) error {
 		m := a.serverSide.manager
 		if m == nil {
@@ -98,7 +111,7 @@ func RestoredFrom(dataDir string) int64 {
 // lostStore is what the backups know of the lost server.
 type lostStore interface {
 	Places(ctx context.Context) (backup.BackupPlaces, error)
-	AcceptPlace(ctx context.Context, id string) (backup.BackupPlaceTest, error)
+	AcceptPlace(ctx context.Context, id string, off places.Off) (backup.BackupPlaceTest, error)
 	AppCopies(ctx context.Context, app string) (backup.AppState, error)
 	ArrivingApps(ctx context.Context) map[string]string
 	AppArrived(app string) error
@@ -116,6 +129,19 @@ func (a *App) takePlaces(ctx context.Context, own lostStore) {
 	a.acceptPlaces(ctx, own)
 }
 
+// storesOf are the places of the lost server that are not used yet.
+func storesOf(ctx context.Context, own lostStore) ([]machines.MainStore, error) {
+	all, err := own.Places(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]machines.MainStore, 0, len(all.Suggested))
+	for _, p := range all.Suggested {
+		out = append(out, machines.MainStore{ID: p.ID, Name: p.Name, Looks: p.Looks, Trouble: string(p.Error)})
+	}
+	return out, nil
+}
+
 func (a *App) acceptPlaces(ctx context.Context, own lostStore) {
 	all, err := own.Places(ctx)
 	if err != nil {
@@ -123,7 +149,7 @@ func (a *App) acceptPlaces(ctx context.Context, own lostStore) {
 		return
 	}
 	for _, p := range all.Suggested {
-		got, err := own.AcceptPlace(ctx, p.ID)
+		got, err := own.AcceptPlace(ctx, p.ID, places.OffLost)
 		if err != nil || got.Error != "" {
 			a.Log.Warn("a place of the lost server is not used yet", "place", p.ID, "trouble", got.Error, "error", err)
 		}
@@ -147,6 +173,9 @@ func (a *App) bringMissing(ctx context.Context, kind, id string, back bool) erro
 	m := a.serverSide.manager
 	if m == nil {
 		return machines.ErrNotBuilt
+	}
+	if err := a.appsOn(ctx); err != nil {
+		return err
 	}
 	return a.bringApp(ctx, own, m, id)
 }

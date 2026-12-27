@@ -92,6 +92,10 @@ type Options struct {
 	BackupAt int64
 	// AppsTurnOn turns server apps on when a machine that was taken over has some.
 	AppsTurnOn func(ctx context.Context) error
+	// Stores are the places of the lost server's backups that are not used yet, and CopyOf says what is known of the copies of
+	// an app: has, looks, waits (for a place) or none.
+	Stores func(ctx context.Context) ([]machines.MainStore, error)
+	CopyOf func(ctx context.Context, app string) (string, error)
 	// Adopt gives an app the rows for what a machine has of it.
 	Adopt func(ctx context.Context, a Adoption) error
 	// Missing brings a phone or an app back that no machine has, or keeps it from coming back by itself.

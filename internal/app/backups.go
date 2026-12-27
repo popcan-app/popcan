@@ -101,8 +101,9 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	if eng, err = a.phoneElsewhere(eng); err != nil {
 		return err
 	}
+	a.serverSide.comes = make(chan struct{}, 1)
 	own := svc.Own(backup.Options{
-		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Failed: failed, Finished: finished, About: a.aboutServer, Phone: a.machinesOn, Came: handover.CameFile(machineDir(a.Config)),
+		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Failed: failed, Finished: finished, Coming: a.appsCome, About: a.aboutServer, Phone: a.machinesOn, Came: handover.CameFile(machineDir(a.Config)),
 	})
 	a.Surfaces.Own = own
 	own.SetWeekly(a.weeklyTry)

@@ -48,6 +48,7 @@ type ServerAppCopy struct {
 	Plan    string      `json:"plan" doc:"The hash of the plan that ran then; the copy goes back with it"`
 	Images  []string    `json:"images" doc:"What that plan runs, as name:tag"`
 	Places  []string    `json:"places" doc:"The places of the backups that have it"`
+	Waiting []string    `json:"waiting" doc:"The places it still has to come to; until then it is lost with those that have it"`
 	Until   int64       `json:"until" doc:"When it is deleted by itself; 0 for one that the plan keeps"`
 }
 

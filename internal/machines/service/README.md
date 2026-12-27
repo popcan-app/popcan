@@ -41,6 +41,7 @@ The machines of one Popcan on the main one (MOD-1): `machines.Service` for the p
 - While a machine proves a later main server, `TakeOver` answers `ErrLater` until it is told `again`.
 - `GoWithout` after the take-over keeps the machines that are there and only did not obey yet.
 - `Options.Taken` runs once in each run of the server after the owner's word. A lost app that has a higher placement than in the backup is back, and counts as answered.
+- `Options.Stores` are the places of the lost server that are not used yet, with the reason, and `Options.CopyOf` says what is known of the copies of a missing app. `tellNoCopy` tells the owner once which of those to be brought back have none.
 - `Options.Takes` comes before the term: the panel gets the address of this machine when that of the backup is only numbers. What the lost server had is in `taking.json` by then.
 
 ## Apps

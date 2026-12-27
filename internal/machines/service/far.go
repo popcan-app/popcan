@@ -233,6 +233,7 @@ func (s *Service) round(ctx context.Context) {
 	s.tellLost(ctx)
 	s.tellOther(ctx)
 	s.afterTaking()
+	s.tellNoCopy(ctx)
 }
 
 func (s *Service) look(ctx context.Context, row db.Machine, f *far) {

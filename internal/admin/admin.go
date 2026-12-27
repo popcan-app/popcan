@@ -121,8 +121,10 @@ type Options struct {
 	Phone func(context.Context) doctor.Result
 	// PhoneBackup answers the same way when the phone has no backup elsewhere.
 	PhoneBackup func(context.Context) doctor.Result
-	Secrets     []string
-	Forget      func(ctx context.Context) (Forgotten, error)
+	// AppCopies answers the same way when a copy of a server app stays behind.
+	AppCopies func(context.Context) doctor.Result
+	Secrets   []string
+	Forget    func(ctx context.Context) (Forgotten, error)
 	// Ended is told after sessions were ended.
 	Ended func(ctx context.Context)
 }
@@ -130,7 +132,7 @@ type Options struct {
 func New(o Options) *Service {
 	sec := slices.Clone(o.Secrets)
 	slices.Sort(sec)
-	return &Service{db: o.DB, q: o.Q, data: o.DataDir, version: o.Version, now: o.Now, started: o.Now(), probe: o.Probe, phones: []func(context.Context) doctor.Result{o.Phone, o.PhoneBackup}, secrets: sec, forget: o.Forget, ended: o.Ended}
+	return &Service{db: o.DB, q: o.Q, data: o.DataDir, version: o.Version, now: o.Now, started: o.Now(), probe: o.Probe, phones: []func(context.Context) doctor.Result{o.Phone, o.PhoneBackup, o.AppCopies}, secrets: sec, forget: o.Forget, ended: o.Ended}
 }
 
 // MayReset sets what can still speak against a reset, before anything is erased.

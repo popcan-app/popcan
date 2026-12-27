@@ -120,7 +120,7 @@ func (m *MainMover) End(status, code string) {
 }
 
 func NewMainTaker() *MainTaker {
-	return &MainTaker{state: machines.MainTaking{State: "none", Machines: []machines.MainFound{}, Things: []machines.MainFinding{}}}
+	return &MainTaker{state: machines.MainTaking{State: "none", Machines: []machines.MainFound{}, Things: []machines.MainFinding{}, Stores: []machines.MainStore{}}}
 }
 
 func (t *MainTaker) Find(m machines.MainFound, things ...machines.MainFinding) {

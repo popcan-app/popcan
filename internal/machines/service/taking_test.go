@@ -722,3 +722,33 @@ func TestTheOtherServerIsToldOnceAtTwoAddresses(t *testing.T) {
 		t.Error("it was told of twice, or is still looked for", tells, told())
 	}
 }
+
+func TestTheOwnerHearsOnceWhichAppsHaveNoCopy(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	copies := map[string]string{"notes": "none", "wiki": "looks", "photos": "none"}
+	var told []string
+	q := built(t, n, mainAt, t.TempDir(), clock, func(o *Options) {
+		o.CopyOf = func(_ context.Context, app string) (string, error) { return copies[app], nil }
+		o.Tell = func(_ context.Context, _, text string) { told = append(told, text) }
+		o.Stores = func(context.Context) ([]machines.MainStore, error) {
+			return []machines.MainStore{{ID: "usb", Name: "USB", Trouble: "locked"}}, nil
+		}
+	})
+	t.Cleanup(func() { _ = q.Close() })
+	q.taking = &taking{Apps: []thing{{ID: "notes", Title: "Notes"}, {ID: "wiki", Title: "Wiki"}, {ID: "photos", Title: "Photos"}}, Missing: map[string]string{"app:notes": answerTake, "app:wiki": answerTake, "app:photos": answerLeave}}
+	if s := q.taken(); len(s.Stores) != 1 || s.Stores[0].Trouble != "locked" || !slices.ContainsFunc(s.Things, func(f machines.MainFinding) bool { return f.ID == "wiki" && f.Copy == "looks" }) {
+		t.Errorf("%+v", s)
+	}
+	q.tellNoCopy(ctx)
+	if len(told) != 0 {
+		t.Fatal("before every backup was read:", told)
+	}
+	copies["wiki"] = "has"
+	q.tellNoCopy(ctx)
+	q.tellNoCopy(ctx)
+	if len(told) != 1 || !strings.Contains(told[0], "Notes") || strings.Contains(told[0], "Wiki") || strings.Contains(told[0], "Photos") {
+		t.Error(told)
+	}
+}
