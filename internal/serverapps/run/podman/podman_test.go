@@ -388,3 +388,13 @@ func TestTheSharedFoldersOfAnAppAreCountedOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestOnePlanWithOtherContainersIsToComeNext(t *testing.T) {
+	t.Parallel()
+	r := offline(t, t.TempDir())
+	for next, want := range map[string]string{"a": "", "b": "plan"} {
+		if s := r.state("notes", record{Runs: "plan", RunsMark: "a", Next: "plan", NextMark: next}, nil); s.Next != want {
+			t.Errorf("%s: %+v", next, s)
+		}
+	}
+}

@@ -243,9 +243,11 @@ func TestITMoveCopiesThePhoneWhileItRuns(t *testing.T) {
 		t.Fatal("the engine alone does not know that the copy is not finished:", err)
 	}
 	itMust(t, os.Rename(mark+".away", mark))
-	itMust(t, p.Whole(ctx, itTo, itJob))
-	if mark, err := p.Mark(ctx, itTo); mark.Half || err != nil || p.hasVolume(ctx, e, halfVolume(itTo)) {
-		t.Fatal("a mark stays:", mark, err)
+	old, err := os.ReadFile(mark)
+	itMust(t, errors.Join(err, p.Whole(ctx, itTo, itJob), p.Used(ctx, itTo, 4)))
+	itMust(t, os.WriteFile(mark, old, 0o600))
+	if m, err := p.Mark(ctx, itTo); m != (devices.Mark{Job: itJob, Number: 4}) || err != nil || p.hasVolume(ctx, e, halfVolume(itTo)) {
+		t.Fatal("a mark from before the end of the copy counts:", m, err)
 	}
 	itMust(t, p.StartOnTrial(ctx, itTo, time.Minute))
 	itMust(t, errors.Join(p.ConfirmTrial(ctx, itTo), p.Stop(ctx, itTo)))
