@@ -39,7 +39,7 @@ Wallet: write the skill before adding offers by hand. Without wallet.ts: wallet.
 Data, the first that fits:
 1. An app's: traffic.capture, then traffic.replay.
 2. A public address, an API with a key: http.fetch.
-3. The site refuses the server (403, 429, bot page) or needs the browser's sign-in: http.fetch with via: "browser".
+3. The site refuses the server (403, 429, bot page) or needs the browser's sign-in: http.fetch, via: "browser" (second accounts: session).
 4. Built by scripts: devices.open, then devices.page.
 5. To type, tap, sign in: devices.open.
 

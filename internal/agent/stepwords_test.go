@@ -25,10 +25,11 @@ func TestARequestThroughTheBrowserIsAskedAboutOnItsOwn(t *testing.T) {
 	t.Parallel()
 	tool := toolbox.Tool{Name: "http_fetch", Scope: "net.fetch"}
 	for args, want := range map[string][2]string{
-		`{"url":"https://shop.example/a"}`:                                 {"read a page of “shop.example”", "agent:http_fetch"},
-		`{"url":"https://shop.example/a","via":"server"}`:                  {"read a page of “shop.example”", "agent:http_fetch"},
-		`{"url":"https://shop.example/a","via":"browser"}`:                 {"read a page of “shop.example” with your sign-in in the phone's browser", "agent:http_fetch via browser"},
-		`{"url":"https://shop.example/a","via":"browser","method":"post"}`: {"send a POST request to “shop.example” with your sign-in in the phone's browser", "agent:http_fetch via browser"},
+		`{"url":"https://shop.example/a"}`:                                  {"read a page of “shop.example”", "agent:http_fetch"},
+		`{"url":"https://shop.example/a","via":"server"}`:                   {"read a page of “shop.example”", "agent:http_fetch"},
+		`{"url":"https://shop.example/a","via":"browser"}`:                  {"read a page of “shop.example” with your sign-in in the phone's browser", "agent:http_fetch via browser"},
+		`{"url":"https://shop.example/a","via":"browser","session":"work"}`: {"read a page of “shop.example” with your sign-in in the phone's browser, session “work”", "agent:http_fetch via browser"},
+		`{"url":"https://shop.example/a","via":"browser","method":"post"}`:  {"send a POST request to “shop.example” with your sign-in in the phone's browser", "agent:http_fetch via browser"},
 	} {
 		odd := strings.TrimSuffix(args, "}") + `,"args":1}`
 		if key := grantOf(tool, json.RawMessage(odd)); key != want[1] {

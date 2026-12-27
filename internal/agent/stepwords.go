@@ -28,6 +28,7 @@ type StepArgs struct {
 	URLs    []string          `json:"urls"`
 	Method  string            `json:"method"`
 	Via     string            `json:"via"`
+	Session string            `json:"session"`
 	Body    string            `json:"body"`
 	Command string            `json:"command"`
 	Args    map[string]string `json:"args"`
@@ -87,6 +88,9 @@ var stepWords = map[string]func(a StepArgs) (does, body string){
 		at, with := "Address: "+textcap.Quote(a.URL, maxNamedText), ""
 		if a.Via == viaBrowser {
 			at, with = at+"\nThe phone's browser asks, and the site sees whoever is signed in there.", " with your sign-in in the phone's browser"
+			if a.Session != "" {
+				at, with = at+"\nIt uses the separate browser session "+quoted(a.Session)+".", with+", session "+quoted(a.Session)
+			}
 		}
 		if m := strings.ToUpper(a.Method); m != "" && m != "GET" && m != "HEAD" {
 			return "send a " + textcap.Line(m, 10) + " request to " + hostOf(a.URL) + with, at + "\nIt can change something there, and carries this text: " + textcap.Quote(a.Body, maxNamedText)
