@@ -443,6 +443,19 @@ type browserFetcher interface {
 	Fetch(ctx context.Context, req fetch.BrowserRequest) (fetch.Response, error)
 }
 
+// CanFetch says whether a request through the browser is worth a try. It asks the owner nothing.
+func (l leasedWeb) CanFetch(ctx context.Context) bool {
+	f, ok := l.inner.(interface{ CanFetch(context.Context) bool })
+	if !ok || !f.CanFetch(ctx) {
+		return false
+	}
+	if l.dev.policy == nil {
+		return true
+	}
+	allowed, err := l.dev.policy.AgentsAllowed(ctx, agenttools.Browser)
+	return err == nil && allowed
+}
+
 // Fetch asks with the cookies of the shared session of the phone, or of the one the request names. It takes no display.
 func (l leasedWeb) Fetch(ctx context.Context, req fetch.BrowserRequest) (fetch.Response, error) {
 	f, ok := l.inner.(browserFetcher)

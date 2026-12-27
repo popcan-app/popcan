@@ -50,7 +50,7 @@ func fetchTool(d Deps) Tool {
 					return Result{}, err
 				}
 				if wired && d.screenText(ctx) {
-					resp.Hint = nextTry(resp, c)
+					resp.Hint = nextTry(ctx, browser, resp, c)
 				}
 				return fetchResult(resp, "", in.Format, in.MaxBytes)
 			}
@@ -77,11 +77,11 @@ func fetchTool(d Deps) Tool {
 	}
 }
 
-func nextTry(resp fetch.Response, c Caller) string {
+func nextTry(ctx context.Context, b fetch.Browser, resp fetch.Response, c Caller) string {
 	if !c.can("devices.control") || !strings.HasPrefix(resp.URL, "https:") {
 		return ""
 	}
-	return fetch.Hint(resp.Status)
+	return fetch.Hint(ctx, b, resp.Status)
 }
 
 func fetchLimit(maxBytes int) int {

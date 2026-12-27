@@ -47,10 +47,14 @@ type Browser interface {
 	Fetch(ctx context.Context, req BrowserRequest) (Response, error)
 }
 
-// Hint is the next try after an answer a site gives to what it takes for a robot, or nothing.
-func Hint(status int) string {
+// Hint is the next try after an answer a site gives to what it takes for a robot, or nothing. A browser that knows it
+// cannot send requests is not named.
+func Hint(ctx context.Context, b Browser, status int) string {
 	switch status {
 	case http.StatusForbidden, http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		if c, ok := b.(interface{ CanFetch(context.Context) bool }); ok && !c.CanFetch(ctx) {
+			return ""
+		}
 		return `the site may refuse the server: try the same request with via "browser"`
 	}
 	return ""

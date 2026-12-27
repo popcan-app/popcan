@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
@@ -51,4 +52,16 @@ func (s *Service) Fetch(ctx context.Context, req fetch.BrowserRequest) (fetch.Re
 		return nil
 	})
 	return out, err
+}
+
+// CanFetch says whether the phone is on and sends requests through its browser.
+func (s *Service) CanFetch(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	can := false
+	_ = s.do(ctx, func(c *deviceapi.Client) error {
+		can = c.Hello().Has(deviceapi.FeatureWebFetch)
+		return nil
+	})
+	return can
 }

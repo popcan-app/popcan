@@ -92,8 +92,13 @@ func TestLimitsAndMissingParts(t *testing.T) {
 
 func TestHintAndHeaderNames(t *testing.T) {
 	for status, want := range map[int]bool{200: false, 401: false, 403: true, 404: false, 429: true, 500: false, 503: true} {
-		if got := fetch.Hint(status); (got != "") != want || want && !strings.Contains(got, `via "browser"`) {
+		if got := fetch.Hint(t.Context(), nil, status); (got != "") != want || want && !strings.Contains(got, `via "browser"`) {
 			t.Errorf("%d: %q", status, got)
+		}
+	}
+	for _, can := range []bool{true, false} {
+		if got := fetch.Hint(t.Context(), knowing{can: can}, 403); (got != "") != can {
+			t.Errorf("a browser that can: %v, %q", can, got)
 		}
 	}
 	r := fetch.Answer(200, "https://shop.example/", map[string]string{"content-type": "text/html; charset=utf-8", "set-cookie": "s=1"}, []byte("<p>abc"), 4)
@@ -101,3 +106,10 @@ func TestHintAndHeaderNames(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+type knowing struct {
+	fetch.Browser
+	can bool
+}
+
+func (k knowing) CanFetch(context.Context) bool { return k.can }

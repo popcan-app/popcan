@@ -491,8 +491,8 @@ func httpModule(c httpDoer, browser *browserDoer, put putKey) scripthost.Module 
 				return withKey(ctx, c, put, opts.Key, opts.Request)
 			}
 			res, err := c.Do(ctx, opts.Request)
-			if err == nil && browser != nil {
-				res.Hint = fetch.Hint(res.Status)
+			if err == nil && browser != nil && browser.may(ctx) == nil {
+				res.Hint = fetch.Hint(ctx, browser.browser, res.Status)
 			}
 			return res, toolErr(err)
 		}},

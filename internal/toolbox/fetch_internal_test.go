@@ -24,11 +24,11 @@ func TestARefusedServerIsToldTheNextTry(t *testing.T) {
 		{"http://shop.example/", 403, may, false},
 		{"https://shop.example/", 403, Caller{Kind: "token", ID: "t", Can: func(s string) bool { return s == "net.fetch" }}, false},
 	} {
-		if got := nextTry(fetch.Response{Status: tc.status, URL: tc.url}, tc.c); (got != "") != tc.want {
+		if got := nextTry(t.Context(), nil, fetch.Response{Status: tc.status, URL: tc.url}, tc.c); (got != "") != tc.want {
 			t.Errorf("%s %d: %q", tc.url, tc.status, got)
 		}
 	}
-	res, err := fetchResult(fetch.Response{Status: 403, URL: "https://shop.example/", Body: "no", Encoding: "text", Hint: fetch.Hint(403)}, "", "", 0)
+	res, err := fetchResult(fetch.Response{Status: 403, URL: "https://shop.example/", Body: "no", Encoding: "text", Hint: fetch.Hint(t.Context(), nil, 403)}, "", "", 0)
 	if err != nil || !strings.Contains(res.Text, `via \"browser\"`) {
 		t.Fatal(err, res.Text)
 	}
