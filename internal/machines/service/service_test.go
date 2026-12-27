@@ -881,6 +881,8 @@ func TestATargetSaysWhetherAPhoneCanMoveThere(t *testing.T) {
 		t.Fatal("an engine that carries and tries:", there, ok)
 	}
 	f := p.farFor(m.id)
+	until(t, "no look at the machine goes on, which would bring its own answer back", func() bool { return f.busy.CompareAndSwap(false, true) })
+	defer f.busy.Store(false)
 	f.mu.Lock()
 	f.said.Facts.Moves, f.starts = false, time.Time{}
 	f.mu.Unlock()
