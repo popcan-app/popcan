@@ -421,3 +421,40 @@ func TestPanelsHearOfChangesOnly(t *testing.T) {
 		t.Fatal("a stream opened on a server that stops")
 	}
 }
+
+// TestALookFromBeforeAChangeDoesNotUndoIt has an app copied and another one removed while the phone is read.
+func TestALookFromBeforeAChangeDoesNotUndoIt(t *testing.T) {
+	e := newEnv(t)
+	e.view()
+	came := e.s.came
+	packages := []deviceapi.Package{{Package: "com.example.zebra", VersionCode: 2, Enabled: true, Users: []int{0}}, {Package: "com.example.ant", VersionCode: 1, Enabled: true, Users: []int{0}}}
+	list := []deviceapi.App{{Package: "com.example.zebra", Label: "Zebra"}, {Package: "com.example.ant", Label: "ant"}}
+	keep := func(came int) bool {
+		t.Helper()
+		stale, err := e.s.keep(t.Context(), came, list, packages, map[int64]bool{0: true, 10: true}, true, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stale
+	}
+	if keep(came) {
+		t.Fatal("nothing changed")
+	}
+	e.s.Copied(t.Context(), "com.example.ant", 10)
+	e.s.Removed(t.Context(), "com.example.zebra")
+	if !keep(came) {
+		t.Error("what the phone said before is taken for what it has now")
+	}
+	rows, err := e.st.Q.AppFaceList(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := []string{}
+	for _, r := range rows {
+		have = append(have, r.App)
+	}
+	slices.Sort(have)
+	if !slices.Contains(have, "com.example.ant@10") || slices.Contains(have, "com.example.zebra") {
+		t.Error(have)
+	}
+}

@@ -12,3 +12,5 @@ The Apps section's list (DECISIONS 159): every app of the phone as a workspace, 
 - **Asks.** Requests name their app when a skill run, or an agent that works in an app, makes them. An approval inside a chat is shown at the app that chat acted in last.
 - `Busy` and `Anyone` tell the installs who must not be disturbed. While the owner is there and the phone does not say in which app, every app counts as theirs.
 - `store` of the update list says when Google Play was last asked about the apps that came from it and why that did not work. It is missing while none did.
+
+A look at the phone that began before an app was copied or removed is thrown away and made again, so it cannot bring back or hide what changed meanwhile.

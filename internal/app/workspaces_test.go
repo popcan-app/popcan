@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -298,7 +299,14 @@ func TestCopiesAreRemembered(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(body, `"copies":["com.example.shop","com.example.shop@10"]`) || !strings.Contains(body, `"label":"Shop"`) {
 		t.Fatal(code, body)
 	}
+	// The server also looks at the phone by itself, right after it came on.
+	e.dev.Update(func(s *deviceapitest.State) {
+		s.Packages = slices.DeleteFunc(s.Packages, func(p deviceapi.Package) bool { return p.Package == ruledApp })
+	})
 	e.a.Workspaces.Removed(t.Context(), ruledApp)
+	if err := e.a.Workspaces.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if code, _ := e.send(e.owner, http.MethodGet, "/api/v1/apps/workspaces/"+ruledApp, ""); code != http.StatusNotFound {
 		t.Fatal(code)
 	}

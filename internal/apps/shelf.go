@@ -51,6 +51,18 @@ func (s *Service) refreshStale(ctx context.Context) {
 func (s *Service) refresh(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, refreshLimit)
 	defer cancel()
+	for {
+		if stale, err := s.shelve(ctx); !stale {
+			return err
+		}
+	}
+}
+
+// shelve is stale when an app came or went while the phone was read, so what it said may be from before that.
+func (s *Service) shelve(ctx context.Context) (stale bool, err error) {
+	s.shelving.Lock()
+	came := s.came
+	s.shelving.Unlock()
 	var list []deviceapi.App
 	var ps []deviceapi.Package
 	var storage *deviceapi.Storage
@@ -82,7 +94,7 @@ func (s *Service) refresh(ctx context.Context) error {
 		}
 		return nil
 	}); err != nil {
-		return err
+		return false, err
 	}
 	if profiles && s.o.Profiles != nil {
 		have := make([]int, 0, len(users))
@@ -92,11 +104,28 @@ func (s *Service) refresh(ctx context.Context) error {
 		s.o.Profiles(ctx, have)
 	}
 	if len(ps) == 0 {
-		return unread
+		return false, unread
+	}
+	if stale, err := s.keep(ctx, came, list, ps, users, profiles, every); stale || err != nil {
+		return stale, err
+	}
+	s.mu.Lock()
+	s.storage, s.refreshed = storage, s.o.Now()
+	s.mu.Unlock()
+	s.colours(ctx)
+	s.bell.Ring("")
+	return false, unread
+}
+
+func (s *Service) keep(ctx context.Context, came int, list []deviceapi.App, ps []deviceapi.Package, users map[int64]bool, profiles, every bool) (stale bool, err error) {
+	s.shelving.Lock()
+	defer s.shelving.Unlock()
+	if s.came != came {
+		return true, nil
 	}
 	rows, err := s.o.Queries.AppFaceList(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	known, packages := map[string]db.AppFace{}, map[string]bool{}
 	for _, r := range rows {
@@ -119,22 +148,17 @@ func (s *Service) refresh(ctx context.Context) error {
 		}
 		packages[p.Package], mains[p.Package] = true, p.In(0)
 		if err := s.face(ctx, p, a.Label, known, copies, every); err != nil {
-			return err
+			return false, err
 		}
 	}
 	for _, r := range rows {
 		if !packages[r.Package] || r.User > 0 && profiles && !users[r.User] || r.User > 0 && every && !copies[r.App] || r.User == 0 && every && !mains[r.Package] {
 			if err := s.o.Queries.AppFaceDrop(ctx, r.App); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
-	s.mu.Lock()
-	s.storage, s.refreshed = storage, s.o.Now()
-	s.mu.Unlock()
-	s.colours(ctx)
-	s.bell.Ring("")
-	return unread
+	return false, nil
 }
 
 // face keeps a row for every Android profile that has the app.
@@ -213,6 +237,9 @@ func (s *Service) Copied(ctx context.Context, pkg string, user int) {
 	if user <= 0 || !deviceapi.ValidPackage(pkg) {
 		return
 	}
+	s.shelving.Lock()
+	defer s.shelving.Unlock()
+	s.came++
 	n, err := s.o.Queries.AppFaceCopy(ctx, db.AppFaceCopyParams{App: deviceapi.FormatAppTarget(pkg, user), Package: pkg, User: int64(user), InstalledAt: s.o.Now().UnixMilli()})
 	if err == nil && n > 0 {
 		s.bell.Ring("")
@@ -221,6 +248,9 @@ func (s *Service) Copied(ctx context.Context, pkg string, user int) {
 
 // Removed forgets an app and its copies at once.
 func (s *Service) Removed(ctx context.Context, pkg string) {
+	s.shelving.Lock()
+	defer s.shelving.Unlock()
+	s.came++
 	if err := s.o.Queries.AppFaceDropPackage(ctx, pkg); err == nil {
 		s.bell.Ring("")
 	}

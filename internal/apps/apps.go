@@ -66,7 +66,10 @@ type Service struct {
 	o Options
 	// reading lets one look at the phone's apps run at a time.
 	reading sync.Mutex
-	bell    bell.Bell
+	// shelving is held while the list is written, came counts what was put on or taken off it without a look at the phone.
+	shelving sync.Mutex
+	came     int
+	bell     bell.Bell
 
 	mu        sync.Mutex
 	storage   *deviceapi.Storage
