@@ -73,6 +73,40 @@ func TestARestartWaitsForOneThatObeys(t *testing.T) {
 	}
 }
 
+func TestARestartWaitsForNobodyOnceAPlaceOutsideWasRead(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock, b := machinetest.NewNet(1), machinetest.NewClock(), newShelf()
+	p := begin(t, n, mainAt, t.TempDir(), clock, at(b, oldHome))
+	m := joined(t, n, p)
+	until(t, "its own note is there", func() bool {
+		clock.Advance(noteEvery)
+		p.Kick()
+		_, err := b.read(p)
+		return err == nil
+	})
+	dir := p.again()
+	_ = m.end()
+	p.dark.Store(true)
+	_ = p.Close()
+	clock.Advance(2 * time.Second)
+
+	disk := newShelf()
+	disk.apart = false
+	q := built(t, n, otherAt, dir, clock, at(disk, oldHome))
+	from := time.Now()
+	if replaced, err := q.Meet(ctx, 2*time.Second); replaced || err != nil || time.Since(from) < 2*time.Second {
+		t.Errorf("a disk in this server ended it: %v %v after %s", replaced, err, time.Since(from))
+	}
+	_ = q.Close()
+	q = built(t, n, thirdAt, dir, clock, at(b, oldHome))
+	defer func() { _ = q.Close() }()
+	from = time.Now()
+	if replaced, err := q.Meet(ctx, time.Minute); replaced || err != nil || time.Since(from) > 20*time.Second {
+		t.Errorf("%v %v after %s", replaced, err, time.Since(from))
+	}
+}
+
 func TestARestartLearnsOfALaterServerFromAHelper(t *testing.T) {
 	t.Parallel()
 	n, clock := machinetest.NewNet(1), machinetest.NewClock()

@@ -23,8 +23,8 @@ func Ordered(dir string) bool {
 }
 
 // Meet asks the other machines whom they obey, and the shared backup places whether a later main server left a note there,
-// before this server does anything else, and gives no order. It ends once one of the machines knows of no later one and the
-// places answered or had a moment for it, once a later one proved itself, or after most. It is true for a later one: this
+// before this server does anything else, and gives no order. It ends once one of the machines or a place
+// outside this one knows of no later one and the places answered or had a moment for it, once a later one proved itself, or after most. It is true for a later one: this
 // server is replaced then, and that is on the disk.
 func (s *Service) Meet(ctx context.Context, most time.Duration) (replaced bool, err error) {
 	others, err := s.fromBackup(ctx)
@@ -65,6 +65,10 @@ func (s *Service) Meet(ctx context.Context, most time.Duration) (replaced bool, 
 		}
 		if s.newer.Load() {
 			return true, nil
+		}
+		// The other servers get a moment too when a place outside this one was read.
+		if s.spoke.Load() && time.Since(begun) >= noteAgain {
+			return false, nil
 		}
 		if s.met.Load() || !others {
 			select {
