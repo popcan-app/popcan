@@ -96,6 +96,8 @@ type Book struct {
 
 	// broken is set by Open alone.
 	broken bool
+	// hangs has the folders of disks that a note was asked of and that did not answer yet.
+	hangs sync.Map
 }
 
 // Open reads the lists. With ErrFile the book still knows this server and refuses every change.

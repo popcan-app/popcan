@@ -42,14 +42,16 @@ func (b *Book) ReadNote(ctx context.Context, p Place, name string) ([]byte, erro
 	}
 	switch at := join(p.Folder, name); p.Kind {
 	case KindDisk:
-		raw, err := readSmall(filepath.Join(b.o.Disks, filepath.FromSlash(at)), MaxNote)
-		if errors.Is(err, fs.ErrNotExist) {
-			if _, err := os.ReadDir(filepath.Join(b.o.Disks, filepath.FromSlash(p.Folder))); err != nil {
-				return nil, refused(err)
+		return b.onDisk(ctx, p.Folder, func() ([]byte, error) {
+			raw, err := readSmall(filepath.Join(b.o.Disks, filepath.FromSlash(at)), MaxNote)
+			if errors.Is(err, fs.ErrNotExist) {
+				if _, err := os.ReadDir(filepath.Join(b.o.Disks, filepath.FromSlash(p.Folder))); err != nil {
+					return nil, refused(err)
+				}
+				return nil, nil
 			}
-			return nil, nil
-		}
-		return raw, err
+			return raw, err
+		})
 	case KindSFTP:
 		l, done, err := b.speakSFTP(ctx, p)
 		if err != nil {
@@ -70,10 +72,13 @@ func (b *Book) WriteNote(ctx context.Context, p Place, name string, raw []byte) 
 	}
 	switch at := join(p.Folder, name); p.Kind {
 	case KindDisk:
-		if err := put(filepath.Join(b.o.Disks, filepath.FromSlash(at)), raw, 0o600); err != nil {
-			return refused(err)
-		}
-		return nil
+		_, err := b.onDisk(ctx, p.Folder, func() ([]byte, error) {
+			if err := put(filepath.Join(b.o.Disks, filepath.FromSlash(at)), raw, 0o600); err != nil {
+				return nil, refused(err)
+			}
+			return nil, nil
+		})
+		return err
 	case KindSFTP:
 		l, done, err := b.speakSFTP(ctx, p)
 		if err != nil {
@@ -86,6 +91,30 @@ func (b *Book) WriteNote(ctx context.Context, p Place, name string, raw []byte) 
 		return err
 	}
 	return wrong("kind")
+}
+
+// onDisk leaves a disk alone that does not answer, such as the mounted folder of a NAS that is off: nothing ends such a call,
+// so no second one is made before the first came back.
+func (b *Book) onDisk(ctx context.Context, folder string, do func() ([]byte, error)) ([]byte, error) {
+	if _, hangs := b.hangs.LoadOrStore(folder, true); hangs {
+		return nil, engine.ErrPlaceGone
+	}
+	type said struct {
+		raw []byte
+		err error
+	}
+	c := make(chan said, 1)
+	go func() {
+		raw, err := do()
+		b.hangs.Delete(folder)
+		c <- said{raw, err}
+	}()
+	select {
+	case x := <-c:
+		return x.raw, x.err
+	case <-ctx.Done():
+		return nil, engine.ErrPlaceGone
+	}
 }
 
 func (l *sftpLister) open(at string, flags, mode uint32) (string, error) {

@@ -134,3 +134,28 @@ func FuzzNamesOfAnSFTPServer(f *testing.F) {
 		_, _ = left(context.Background(), Place{Folder: "x"}, func(context.Context, string) ([]string, error) { return names, nil })
 	})
 }
+
+func TestADiskThatHangsHoldsNobodyUp(t *testing.T) {
+	t.Parallel()
+	b, stuck := &Book{}, make(chan struct{})
+	ctx, stop := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer stop()
+	if _, err := b.onDisk(ctx, "nas", func() ([]byte, error) { <-stuck; return nil, nil }); !errors.Is(err, engine.ErrPlaceGone) {
+		t.Fatal(err)
+	}
+	asked := func() ([]byte, error) { return []byte("x"), nil }
+	if _, err := b.onDisk(t.Context(), "nas", asked); !errors.Is(err, engine.ErrPlaceGone) {
+		t.Error("a second call hangs beside the first:", err)
+	}
+	if raw, err := b.onDisk(t.Context(), "usb", asked); err != nil || string(raw) != "x" {
+		t.Error("another disk waits too:", err)
+	}
+	close(stuck)
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, err := b.onDisk(t.Context(), "nas", asked); err == nil {
+			return
+		} else if time.Now().After(end) {
+			t.Fatal("it is never asked again:", err)
+		}
+	}
+}
