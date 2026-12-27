@@ -25,6 +25,7 @@ case "$*" in
 "volume ls "*) echo "vol-${last#label=}" ;;
 "images --filter dangling=true --filter label=org.opencontainers.image.source=https://github.com/popcan-app/popcan --format {{.ID}}") echo d4 ;;
 "images --filter "*) ;;
+"ps -aq") [ "${OWN:-}" != 1 ] || echo c1 ;;
 "images "*) printf '%s\n' "ghcr.io/popcan-app/popcan main a1" "localhost/popcan/pinned 0123 b2" "ghcr.io/popcan-app/agents <none> b2" "docker.io/library/alpine 3.25 c3" ;;
 esac`
 
@@ -50,7 +51,7 @@ func (m machine) uninstall(t *testing.T, purge string, env ...string) (calls, ou
 	log := filepath.Join(t.TempDir(), "calls")
 	write(t, log, "", 0o644)
 	cmd := exec.Command("sh", sbin+"popcan-uninstall", purge, m.conf, m.root)
-	cmd.Env = append(programs(t, map[string]string{"podman": uninstallPodman, "id": "echo 0", "swapoff": "", "rc-service": "", "rc-update": ""}), append(env, "CALLS="+log)...)
+	cmd.Env = append(programs(t, map[string]string{"podman": uninstallPodman, "id": "echo 0", "swapoff": "", "nft": `echo "nft $*" >>"$CALLS"`, "delgroup": `echo "delgroup $*" >>"$CALLS"`, "deluser": "", "rc-service": "", "rc-update": ""}), append(env, "CALLS="+log)...)
 	b, err := cmd.CombinedOutput()
 	return read(t, log), string(b), err
 }
@@ -167,6 +168,37 @@ func TestPurgeSaysWhatStays(t *testing.T) {
 		}
 		if _, err := os.Stat(places); (err == nil) != disk {
 			t.Errorf("a disk is there: %v, the folder: %v", disk, err)
+		}
+	}
+}
+
+func TestPurgeEndsWhatWasMadeForPodmanAndNamesTheRest(t *testing.T) {
+	t.Parallel()
+	for _, own := range []bool{false, true} {
+		m := aMachine(t)
+		group, note, env := "docker:x:104:\n", "", []string{}
+		if own {
+			group, note, env = "docker:x:104:ann\n", "mine\n", []string{"OWN=1"}
+		}
+		file := filepath.Join(m.root, "etc/containers/nodocker")
+		write(t, filepath.Join(m.root, "etc/group"), group, 0o644)
+		write(t, file, note, 0o644)
+		calls, out, err := m.uninstall(t, "--purge", env...)
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		for _, gone := range []string{"nft delete table inet netavark\n", "delgroup docker\n"} {
+			if strings.Contains(calls, gone) == own {
+				t.Errorf("own %v: %q in\n%s", own, gone, calls)
+			}
+		}
+		if _, err := os.Stat(file); (err == nil) != own {
+			t.Errorf("own %v: the file: %v", own, err)
+		}
+		for _, want := range []string{"Podman stays too", "rc-update del podman", "rc_cgroup_mode", "backups in other places"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%q is not said:\n%s", want, out)
+			}
 		}
 	}
 }

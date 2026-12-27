@@ -214,7 +214,8 @@ popcan-uninstall --purge   # also the phone's data, external agents with their s
 - `/var/lib/popcan-places` when something is in it: the disks you mounted there, with the backups on them,
 - the folder `popcan-main`, where you unpacked it for the setup,
 - backups in other places,
-- Alpine's packages and the kernel with its option `psi=1`.
+- Alpine's packages, the kernel with its option `psi=1` and the line `rc_cgroup_mode` in `/etc/rc.conf`,
+- Podman, which goes on running and starts with the machine: `rc-update del podman` and `rc-service podman stop` end that.
 
 With [several servers](SERVERS.md#remove-a-server), move away what runs there and remove the server in the panel first.
 

@@ -96,6 +96,11 @@ for f in subuid subgid; do
 	[ ! -f "$root/etc/$f" ] || sed -i.old '/^popcan-apps:/d' "$root/etc/$f"
 	rm -f "$root/etc/$f.old"
 done
+# What setup.sh made for Podman goes only while it is as it was made.
+[ -s "$root/etc/containers/nodocker" ] || rm -f "$root/etc/containers/nodocker"
+! grep -q '^docker:[^:]*:[0-9]*:$' "$root/etc/group" 2>/dev/null || delgroup docker >/dev/null 2>&1 || true
+# Containers of the owner's need this table; Podman makes it anew for the next one.
+[ -n "$(podman ps -aq 2>/dev/null || echo unknown)" ] || nft delete table inet netavark >/dev/null 2>&1 || true
 swapoff /dev/zram0 2>/dev/null || true
 # Without this setup.sh cannot make zram again before a restart.
 [ ! -w "$root/sys/block/zram0/reset" ] || echo 1 >"$root/sys/block/zram0/reset" || true
@@ -113,5 +118,7 @@ rm -f "$conf" "$conf.address" "$conf.addresses" "$conf.card" "$conf.app-ports" "
 rmdir "$root/etc/popcan" 2>/dev/null || true
 # Other disks are mounted below it, so only an empty folder goes.
 rmdir "$DATA-places" 2>/dev/null || [ ! -d "$DATA-places" ] || say "$DATA-places stays, with the disks mounted there and the backups on them"
-say "removed Popcan with all its data; the packages, the kernel and its option psi=1 stay"
+say "removed Popcan with all its data; the packages, the kernel and its option psi=1 stay, and so does rc_cgroup_mode in /etc/rc.conf"
+say "Podman stays too: it runs now and starts with the machine; \"rc-update del podman\" and \"rc-service podman stop\" end that"
+say "backups in other places, such as a NAS or a cloud, stay there and open with your backup key; delete them there"
 say "the folder popcan-main that setup.sh came in stays too, where you unpacked it; delete it if you do not need it"
