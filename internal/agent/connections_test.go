@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/errtext"
@@ -608,5 +609,39 @@ func TestAServerWithoutAKey(t *testing.T) {
 	}
 	if err := e.svc.Disconnect(ctx, home.ID, false); err != nil || e.keys.Len() != before+1 {
 		t.Fatal(err, e.keys.Len())
+	}
+}
+
+func TestAQuestionAboutTheBrowserSaysWhatAlwaysCovers(t *testing.T) {
+	e := bareWith(t, false, func(d *agent.Deps) {
+		box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Fetch: fetch.New(func(context.Context) fetch.Policy { return fetch.Policy{} })})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Box = box
+	})
+	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key"}); err != nil {
+		t.Fatal(err)
+	}
+	e.set.Scopes = []string{"devices.read", "devices.control", "net.fetch"}
+	e.asks.ch = make(chan agent.Approval, 4)
+	e.model.turns = []agent.Response{toolUse("tu_1", "http_fetch", `{"url":"https://a.shop.example/me","via":"browser","session":"work"}`)}
+	c, _ := e.svc.Create(t.Context(), "Shop", agent.SourceChat, "")
+	if _, err := e.svc.Send(t.Context(), c.ID, "read it"); err != nil {
+		t.Fatal(err)
+	}
+	var a agent.Approval
+	select {
+	case a = <-e.asks.ch:
+	case <-time.After(10 * time.Second):
+		v, _ := e.svc.View(t.Context(), c.ID)
+		t.Fatal(viewText(v))
+	}
+	e.asks.answered("inb_" + a.Ref)
+	e.svc.Resolved(a.Ref, false)
+	_, _ = e.svc.Wait(t.Context(), c.ID, 5*time.Second)
+	if a.GrantKey != "agent:http_fetch via browser to read shop.example in session work" ||
+		!strings.Contains(a.Body, "“Always” counts only for reading pages of “shop.example” and its subdomains with the session “work”.") {
+		t.Fatalf("%+v", a)
 	}
 }

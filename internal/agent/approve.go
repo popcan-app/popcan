@@ -4,10 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
 
+	"golang.org/x/net/publicsuffix"
+
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -28,6 +33,8 @@ const (
 	ApprovalAsker   = "agent"
 	maxApprovalArgs = 8000
 	approvalRefBase = "apr_"
+	// maxGrantKey is what the Inbox keeps of a key: a longer one would be cut and cover something else too.
+	maxGrantKey = 200
 )
 
 var riskyScopes = []string{"net.fetch"}
@@ -96,15 +103,40 @@ func argSet(args json.RawMessage, name string) bool {
 	return false
 }
 
-// grantOf keeps a standing answer about the server's requests from covering those that carry the owner's sign-in.
-func grantOf(t toolbox.Tool, args json.RawMessage) string {
-	var a struct {
-		Via json.RawMessage `json:"via"`
+// grantOf is what a standing answer covers, and how the question says it when that is less than the whole tool. A request
+// with the owner's sign-in counts for one site, one session and one kind; without a site there is no standing answer.
+func grantOf(t toolbox.Tool, args json.RawMessage) (key, covers string) {
+	key = "agent:" + t.Name
+	if t.Name != "http_fetch" {
+		return key, ""
 	}
-	if t.Name == "http_fetch" && (json.Unmarshal(args, &a) != nil || a.Via != nil && string(a.Via) != `"server"`) {
-		return "agent:" + t.Name + " via browser"
+	var a struct{ URL, Via, Method, Session string }
+	if json.Unmarshal(args, &a) != nil {
+		return "", ""
 	}
-	return "agent:" + t.Name
+	if a.Via != viaBrowser {
+		return key, ""
+	}
+	u, err := url.Parse(a.URL)
+	if err != nil || net.ParseIP(u.Hostname()) != nil {
+		return "", ""
+	}
+	site, err := publicsuffix.EffectiveTLDPlusOne(strings.ToLower(strings.TrimSuffix(u.Hostname(), ".")))
+	if err != nil {
+		return "", ""
+	}
+	kind, does := "read", "reading pages of"
+	if fetch.Changes(a.Method) {
+		kind, does = "change", "requests that can change something at"
+	}
+	in, where := "", "your normal sign-in"
+	if a.Session != "" {
+		in, where = " in session "+a.Session, "the session "+quoted(a.Session)
+	}
+	if key += " via browser to " + kind + " " + site + in; len(key) > maxGrantKey {
+		return "", ""
+	}
+	return key, "“Always” counts only for " + does + " " + quoted(site) + " and its subdomains with " + where + "."
 }
 
 // Resolved gives an answer to the step that waits for it, if one does.
@@ -155,8 +187,9 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 		return nil
 	}
 	does, what := s.words(ctx, t, args)
+	grant, covers := grantOf(t, args)
 	a := Approval{
-		Sender: l.name, Title: l.name + " wants to " + does, Body: chat.Title, Details: string(args), GrantKey: grantOf(t, args), TTL: ApprovalTTL, Chat: chat.ID,
+		Sender: l.name, Title: l.name + " wants to " + does, Body: chat.Title, Details: string(args), GrantKey: grant, TTL: ApprovalTTL, Chat: chat.ID,
 		Tool: t.Name, Caller: caller.ID,
 	}
 	ask := st.Ask
@@ -191,6 +224,9 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 		if ask == AskNever {
 			ask = AskInbox
 		}
+	}
+	if covers != "" && a.GrantKey != "" {
+		what += "\n" + covers
 	}
 	if what != "" {
 		a.Body = what + "\n\n" + a.Body
