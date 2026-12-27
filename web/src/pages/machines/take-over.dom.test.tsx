@@ -319,7 +319,7 @@ test("an app that waits for another server says so and can come back at once", a
       taking({ state: "takes", things: [{ ...waits, answer: "take", back: "", code: "" }] }),
   })
   await says(t("machines.take.back.side"))
-  expect(control(t("machines.take.all.do"))).toBeNull()
+  expect(control(t("machines.take.all.do"))).toBeUndefined()
   await click(await there(t("machines.take.answerFor", { answer: t("machines.take.yes.missing"), name: "Notes" })))
   await until(() => page!.asked.length > 0, "the answer")
   expect(page.asked[0]!.body).toMatchObject({ machine: "m_old", id: "a1", take: true })
@@ -327,8 +327,8 @@ test("an app that waits for another server says so and can come back at once", a
 
 test("what an app left on another server stays on offer after its copy is back", async () => {
   const things = [
-    thing({ machine: "m_old", fate: "missing", answer: "take", copy: "has", at: 5, back: "back" }),
-    thing({ machine: "m_attic", fate: "older", at: 9 }),
+    thing({ id: "a9", machine: "m_old", fate: "missing", answer: "take", copy: "has", at: 5, back: "back" }),
+    thing({ id: "a9", machine: "m_attic", fate: "older", at: 9 }),
   ]
   page = openPage(TakeOver, {
     [`GET ${API}`]: () => taking({ state: "taken", things }),
@@ -340,7 +340,7 @@ test("what an app left on another server stays on offer after its copy is back",
   expect(page.asked).toEqual([])
   await click(control(t("machines.take.older.do", { name: "Attic" }), box)!)
   await until(() => page!.asked.length > 0, "the answer")
-  expect(page.asked[0]!.body).toMatchObject({ machine: "m_attic", id: "a1", take: true })
+  expect(page.asked[0]!.body).toMatchObject({ machine: "m_attic", id: "a9", take: true })
 })
 
 test("the phone is on the page also after the others were left", async () => {
