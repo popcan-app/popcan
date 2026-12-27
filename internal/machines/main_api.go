@@ -81,6 +81,13 @@ func RegisterMain(s *api.Server, m MainMover, t MainTaker, on func(context.Conte
 			}
 			return answer(t.GoWithout(ctx))
 		})
+	api.Register(s, takes("main-taking-bring", http.MethodPost, "/taking/apps", "Bring every missing app of the lost server back here from its newest copy, one after another, and turn server apps on (owner only, recent sign-in)"),
+		func(ctx context.Context, _ *none) (*body[MainTaking], error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			return answer(t.BringApps(ctx))
+		})
 	api.Register(s, takes("main-taking-app", http.MethodGet, "/taking/apps/{machine}/{app}", "What an app that was found may do, before it is taken (owner only)"),
 		func(ctx context.Context, in *struct {
 			Machine string `path:"machine" maxLength:"40"`

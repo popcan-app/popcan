@@ -33,6 +33,8 @@ const (
 	fateElsewhere = "elsewhere"
 	fateUnknown   = "unknown"
 	fateMissing   = "missing"
+	// fateOlder is what an app left behind when it moved to the lost server. A copy of it may be newer.
+	fateOlder = "older"
 
 	answerTake  = "take"
 	answerLeave = "leave"
@@ -65,8 +67,11 @@ type Adoption struct {
 
 // taking is what this server, made from a backup, knows of the lost one. It lies beside the term, in no backup.
 type taking struct {
-	BackupAt int64          `json:"backupAt"`
-	Lost     wire.Addresses `json:"lost"`
+	BackupAt int64 `json:"backupAt"`
+	// Lost are the panels the lost server had by its own word, Named those its machines remember, Heard where one answered.
+	Lost  []string `json:"lost"`
+	Named []string `json:"named,omitempty"`
+	Heard []string `json:"heard,omitempty"`
 	// Machines are those of the backup. One that is removed since does not count any more.
 	Machines []string `json:"machines"`
 	Phone    thing    `json:"phone"`
@@ -83,6 +88,8 @@ type taking struct {
 	Missing map[string]string `json:"missing"`
 	// Told are the apps of which the owner knows that no copy is left.
 	Told []string `json:"told,omitempty"`
+	// Bring are the apps that come back one after another by one word of the owner.
+	Bring []bringing `json:"bring,omitempty"`
 }
 
 // thing is a phone or an app as the backup has it. Machine is empty for the lost server.
@@ -93,8 +100,14 @@ type thing struct {
 	Placement int64  `json:"placement"`
 	// Is is the name of the data of the phone, or the hash of the plan. Without it there is nothing.
 	Is string `json:"is"`
-	// Sides are the machines that kept an older one, with its placement.
-	Sides map[string]int64 `json:"sides,omitempty"`
+	// Sides are the machines that kept an older one.
+	Sides map[string]oldSide `json:"sides,omitempty"`
+}
+
+// oldSide is what a thing left behind when it moved away at At.
+type oldSide struct {
+	Placement int64 `json:"placement"`
+	At        int64 `json:"at"`
 }
 
 type finding struct {
@@ -108,12 +121,14 @@ type finding struct {
 	Runs      bool   `json:"runs"`
 	// Owes says that it is to be turned off there, because the owner took another one.
 	Owes bool `json:"owes,omitempty"`
+	// At is when an older one was left behind.
+	At int64 `json:"at,omitempty"`
 }
 
 // leave is for one beside the one that was taken. The owner may still take it instead.
 func (f *finding) leave() { f.Fate, f.Answer, f.Owes = fateElsewhere, answerLeave, true }
 
-func (f finding) open() bool { return f.Fate != fateKnown && f.Answer == "" }
+func (f finding) open() bool { return f.Fate != fateKnown && f.Fate != fateOlder && f.Answer == "" }
 
 func (f finding) counts() bool { return f.Fate == fateKnown || f.Answer == answerTake }
 
@@ -122,7 +137,7 @@ func (t *taking) compare(machine string, held wire.Held, phone string) []finding
 	out := []finding{}
 	add := func(kind, id, is string, placement int64, runs bool, was thing) {
 		f := finding{Kind: kind, ID: id, Title: was.Title, Placement: placement, Is: is, Runs: runs}
-		switch side, kept := was.Sides[machine]; {
+		switch old, kept := was.Sides[machine]; {
 		case t.takenElsewhere(machine, kind, id):
 			f.leave()
 		case was.Is == "":
@@ -131,8 +146,10 @@ func (t *taking) compare(machine string, held wire.Held, phone string) []finding
 			f.Fate = fateKnown
 		case was.Machine == machine:
 			f.Fate = fateNewer
-		case kept && side == placement && was.Machine != "":
+		case kept && old.Placement == placement && was.Machine != "":
 			return
+		case kept && old.Placement == placement && kind == kindApp:
+			f.Fate, f.At = fateOlder, old.At
 		default:
 			f.Fate = fateElsewhere
 		}
@@ -270,7 +287,10 @@ func (s *Service) lostOne(ctx context.Context) (*taking, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &taking{Phone: thing{ID: s.o.Phone}, Apps: []thing{}, Lost: s.addresses(ctx)}
+	t := &taking{Phone: thing{ID: s.o.Phone}, Apps: []thing{}}
+	if t.Lost, err = s.lostPanels(ctx); err != nil {
+		return nil, err
+	}
 	if t.BackupAt = s.o.BackupAt; t.BackupAt == 0 {
 		if t.BackupAt, err = q.BackupMadeAt(ctx); err != nil {
 			return nil, err
@@ -281,11 +301,11 @@ func (s *Service) lostOne(ctx context.Context) (*taking, error) {
 			t.Machines = append(t.Machines, r.ID)
 		}
 	}
-	sides := func(name string) (map[string]int64, error) {
+	sides := func(name string) (map[string]oldSide, error) {
 		ways, err := q.WaysBackOf(ctx, name)
-		out := map[string]int64{}
-		for _, w := range ways {
-			out[w.Machine] = w.Placement
+		out := map[string]oldSide{}
+		for _, w := range slices.Backward(ways) {
+			out[w.Machine] = oldSide{w.Placement, w.LeftAt}
 		}
 		return out, err
 	}
@@ -428,7 +448,7 @@ func (s *Service) gone(ctx context.Context, id string) bool {
 }
 
 func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
-	out := machines.MainTaking{State: "none", Machines: []machines.MainFound{}, Things: []machines.MainFinding{}, Stores: []machines.MainStore{}}
+	out := machines.MainTaking{State: "none", Machines: []machines.MainFound{}, Things: []machines.MainFinding{}, Lost: []string{}, Stores: []machines.MainStore{}}
 	t, asks := s.took()
 	if t == nil {
 		return out, nil
@@ -460,10 +480,13 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 	if m, err := s.o.Store.Q.MachineMain(ctx); err == nil && !asks {
 		out.Heard = m.Way == "loss" && m.ToldAt != 0
 	}
-	if t.Left {
-		return out, nil
+	own := s.ownPanels(ctx)
+	out.Lost = slices.DeleteFunc(s.lostAt(ctx, t), func(a string) bool { return slices.Contains(own, a) })
+	rows := []db.Machine{}
+	var err error
+	if !t.Left {
+		rows, err = s.o.Store.Q.MachineList(ctx)
 	}
-	rows, err := s.o.Store.Q.MachineList(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -506,7 +529,7 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 			continue
 		}
 		for _, f := range t.Compared[id] {
-			out.Things = append(out.Things, machines.MainFinding{Machine: id, Kind: f.Kind, ID: f.ID, Title: f.Title, Fate: f.Fate, Answer: f.Answer})
+			out.Things = append(out.Things, machines.MainFinding{Machine: id, Kind: f.Kind, ID: f.ID, Title: f.Title, Fate: f.Fate, Answer: f.Answer, At: f.At})
 		}
 	}
 	for _, x := range s.nowhere(ctx, t) {
@@ -515,6 +538,9 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 			at = me.id
 		}
 		kind := t.kindOf(x)
+		if t.Left && kind == kindPhone {
+			continue
+		}
 		answer := t.Missing[kind+":"+x.ID]
 		if answer == "" && kind == kindApp {
 			back, err := s.isBack(ctx, x)
@@ -527,8 +553,11 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 		}
 		f := machines.MainFinding{Machine: at, Kind: kind, ID: x.ID, Title: x.Title, Fate: fateMissing, Answer: answer}
 		if kind == kindApp && !asks && s.o.CopyOf != nil {
-			if f.Copy, err = s.o.CopyOf(ctx, x.ID); err != nil {
+			if f.Copy, f.At, err = s.o.CopyOf(ctx, x.ID); err != nil {
 				return out, err
+			}
+			if i := slices.IndexFunc(t.Bring, func(b bringing) bool { return b.ID == x.ID }); i >= 0 {
+				f.Back, f.Code = t.Bring[i].State, t.Bring[i].Code
 			}
 		}
 		out.Things = append(out.Things, f)
@@ -551,14 +580,14 @@ func (s *Service) tellNoCopy(ctx context.Context) {
 	}
 	var ids, names []string
 	for _, x := range t.Apps {
-		if t.Missing[kindApp+":"+x.ID] != answerTake || slices.Contains(t.Told, x.ID) {
+		if t.Missing[kindApp+":"+x.ID] != answerTake || slices.ContainsFunc(t.Bring, func(b bringing) bool { return b.ID == x.ID }) || slices.Contains(t.Told, x.ID) {
 			continue
 		}
 		back, err := s.isBack(ctx, x)
 		if err == nil && back {
 			continue
 		}
-		is, cerr := s.o.CopyOf(ctx, x.ID)
+		is, _, cerr := s.o.CopyOf(ctx, x.ID)
 		if err = errors.Join(err, cerr); err != nil || is == "looks" || is == "waits" {
 			return
 		}
@@ -581,7 +610,9 @@ func (s *Service) nowhere(ctx context.Context, t *taking) []thing {
 	return slices.DeleteFunc(t.things(), func(x thing) bool {
 		kind := t.kindOf(x)
 		for _, list := range t.Compared {
-			if slices.ContainsFunc(list, func(f finding) bool { return f.Kind == kind && f.ID == x.ID }) {
+			if slices.ContainsFunc(list, func(f finding) bool {
+				return f.Kind == kind && f.ID == x.ID && (f.Fate != fateOlder || f.Answer == answerTake)
+			}) {
 				return true
 			}
 		}
@@ -686,7 +717,7 @@ func (s *Service) noteLoss(ctx context.Context, me self, t *taking) error {
 	if err != nil {
 		return err
 	}
-	b, err := json.Marshal(t.Lost)
+	b, err := json.Marshal(append([]string{}, t.Lost...))
 	if err != nil {
 		return err
 	}
@@ -714,6 +745,9 @@ func (s *Service) GoWithout(ctx context.Context) (machines.MainTaking, error) {
 			continue
 		}
 		if err := s.takeOut(ctx, id); err != nil && !errors.Is(err, machines.ErrNotFound) {
+			return machines.MainTaking{}, err
+		}
+		if err := s.bringHere(ctx, id); err != nil {
 			return machines.MainTaking{}, err
 		}
 	}
@@ -770,7 +804,12 @@ func (s *Service) admit(ctx context.Context, f *far) bool {
 		s.o.Log.Warn("what a machine has is compared later", "machine", f.id, "error", err)
 		return false
 	}
-	if err := s.change(func(t *taking) { t.Compared[f.id] = list }); err != nil {
+	named := s.notHere(ctx, origins(s.mainsOf(f.id)...))
+	err := s.change(func(t *taking) {
+		t.Compared[f.id], t.Named = list, origins(append(t.Named, named...)...)
+		t.Named = t.Named[:min(len(t.Named), wire.MaxAddresses)]
+	})
+	if err != nil {
 		s.o.Log.Warn("what a machine has is compared later", "machine", f.id, "error", err)
 		return false
 	}
@@ -832,6 +871,11 @@ func (s *Service) keepKnown(ctx context.Context, machine string, list []finding)
 				return err
 			}
 		}
+		if f.Fate == fateOlder {
+			if err := s.keepOlder(ctx, machine, f.ID); err != nil {
+				return err
+			}
+		}
 		if f.Fate == fateKnown && f.Kind == kindPhone {
 			if err := s.phoneIsThere(ctx); err != nil {
 				return err
@@ -858,6 +902,17 @@ func (s *Service) keepKnown(ctx context.Context, machine string, list []finding)
 	return s.o.Store.Flush()
 }
 
+// keepOlder gives the owner time: it may be all that is left of the app.
+func (s *Service) keepOlder(ctx context.Context, machine, app string) error {
+	ways, err := s.o.Store.Q.WaysBackOf(ctx, appThing+app)
+	for _, w := range ways {
+		if w.Machine == machine && err == nil {
+			_, err = s.o.Store.Q.WayBackKeep(ctx, db.WayBackKeepParams{DeleteAt: s.o.Now().Add(tellLostFor).Unix(), Job: w.Job})
+		}
+	}
+	return err
+}
+
 func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, take bool) (machines.MainTaking, error) {
 	s.answers.Lock()
 	defer s.answers.Unlock()
@@ -880,6 +935,12 @@ func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, t
 	if f.Fate == fateKnown || f.Answer == answerTake {
 		return machines.MainTaking{}, machines.ErrNoWay
 	}
+	if i := slices.IndexFunc(t.Apps, func(x thing) bool { return x.ID == id }); take && f.Fate == fateOlder && i >= 0 {
+		// The copy is back by now, and it is the one with what was made since.
+		if back, err := s.isBack(ctx, t.Apps[i]); err != nil || back {
+			return machines.MainTaking{}, cmp.Or(err, machines.ErrNoWay)
+		}
+	}
 	var err error
 	if kind == kindPhone {
 		err = s.answerPhone(ctx, t, machine, f, take)
@@ -900,6 +961,9 @@ func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, t
 		}
 		x := &t.Compared[machine][i]
 		x.Answer, x.Owes = answer, false
+		if take && kind == kindApp {
+			s.unbring(t, id)
+		}
 	})
 	if err != nil {
 		return machines.MainTaking{}, err
@@ -980,7 +1044,7 @@ func (s *Service) FoundApp(ctx context.Context, machine, id string) (machines.Ma
 // afterTaking does once in each run of this server what the word of the owner allows beside the machines.
 func (s *Service) afterTaking() {
 	t, asks := s.took()
-	if s.o.Taken == nil || t == nil || asks || t.Since == 0 || s.taken.Swap(true) {
+	if s.o.Taken == nil || t == nil || asks || t.Since == 0 || len(t.Machines) == 0 || s.taken.Swap(true) {
 		return
 	}
 	s.works.Go(func() { s.o.Taken(s.ctx) })
@@ -1276,45 +1340,6 @@ func (s *Service) loaded(ctx context.Context) (self, error) {
 	s.raise.Lock()
 	defer s.raise.Unlock()
 	return s.load(ctx)
-}
-
-// tellLost looks for the lost server at its old addresses, to tell it that it is not the main one any more.
-func (s *Service) tellLost(ctx context.Context) {
-	now := s.o.Now()
-	if s.o.HTTP == nil || now.Sub(s.lostTold) < tellLostEvery || s.asking() || s.newer.Load() {
-		return
-	}
-	m, err := s.o.Store.Q.MachineMain(ctx)
-	if err != nil {
-		// The loss may be written down in a moment.
-		return
-	}
-	s.lostTold = now
-	if m.Way != "loss" || m.ToldAt != 0 || m.TellUntil <= now.Unix() {
-		return
-	}
-	var at wire.Addresses
-	own := strings.TrimRight(s.addresses(ctx).Panel, "/")
-	if json.Unmarshal([]byte(m.Addresses), &at) != nil {
-		return
-	}
-	to := strings.TrimRight(at.Panel, "/")
-	if to == "" || to == own {
-		return
-	}
-	me := s.me()
-	n := me.key.SayNewer(me.term, own)
-	s.works.Go(func() {
-		ctx, stop := context.WithTimeout(ctx, tellLostWait)
-		defer stop()
-		if err := sayNewer(ctx, s.o.HTTP, me.key, to, n); err != nil {
-			s.o.Log.Debug("the lost server was not told", "error", err)
-			return
-		}
-		if n, err := s.o.Store.Q.MachineMainTold(ctx, s.o.Now().Unix()); err == nil && n > 0 {
-			s.o.Tell(ctx, "The lost server came back", "It heard that this server is the main one now, and turned itself off.")
-		}
-	})
 }
 
 // tellOther looks for the server this one took the role back from, which begins as the main one when it comes to life. One

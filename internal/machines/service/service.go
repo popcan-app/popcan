@@ -95,7 +95,15 @@ type Options struct {
 	// Stores are the places of the lost server's backups that are not used yet, and CopyOf says what is known of the copies of
 	// an app: has, looks, waits (for a place) or none.
 	Stores func(ctx context.Context) ([]machines.MainStore, error)
-	CopyOf func(ctx context.Context, app string) (string, error)
+	// at is when the newest one was made.
+	CopyOf func(ctx context.Context, app string) (is string, at int64, err error)
+	// Bring goes on with the way back of an app from its newest copy and says how far it is: waits, comes, back, failed with
+	// a code, or none without a copy. ordered says that it was under way before.
+	Bring func(ctx context.Context, app string, ordered bool) (state, code string, err error)
+	// Home is where this machine itself is found at home, whatever the address of the panel is.
+	Home func(ctx context.Context) string
+	// Restored says that this run of the server began with a backup. Its owner was asked before whether the old one is off.
+	Restored bool
 	// Adopt gives an app the rows for what a machine has of it.
 	Adopt func(ctx context.Context, a Adoption) error
 	// Missing brings a phone or an app back that no machine has, or keeps it from coming back by itself.
@@ -108,6 +116,8 @@ type Options struct {
 	Log      *slog.Logger
 
 	tick, away time.Duration
+	// loopback is for tests, whose servers have no other address.
+	loopback bool
 }
 
 type Service struct {
@@ -137,6 +147,8 @@ type Service struct {
 	// newer is true once another main machine proved itself, and that is on the disk.
 	newer atomic.Bool
 	taken atomic.Bool
+	// bringing says that somebody looks after the apps that come back.
+	bringing atomic.Bool
 	// takes is held while the state of taking over changes, answers while an answer is carried out, places while the role does.
 	takes, answers, places sync.Mutex
 	// lostTold is when the lost server was looked for last.
@@ -415,6 +427,9 @@ func (s *Service) term(ctx context.Context, me self) (wire.Term, error) {
 	}
 	if others, err := s.fromBackup(ctx); err != nil || others {
 		return wire.Term{}, errors.Join(err, s.beginToAsk(ctx))
+	}
+	if err := s.aloneAfterLoss(ctx); err != nil {
+		return wire.Term{}, err
 	}
 	t = me.key.Prove(wire.NextTerm(0, s.o.Now()), me.id)
 	if b, err = json.Marshal(t); err != nil {

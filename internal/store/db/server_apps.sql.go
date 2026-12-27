@@ -617,3 +617,21 @@ func (q *Queries) ServerAppsAsked(ctx context.Context) ([]string, error) {
 	}
 	return items, nil
 }
+
+const serverAppsBring = `-- name: ServerAppsBring :execrows
+UPDATE server_apps SET machine = '', wanted = 0, state = 'stopped', code = '', since = ?1
+WHERE machine = ?2 AND machine != '' AND state NOT IN ('draft', 'removed')
+`
+
+type ServerAppsBringParams struct {
+	Now     int64
+	Machine string
+}
+
+func (q *Queries) ServerAppsBring(ctx context.Context, arg ServerAppsBringParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppsBring, arg.Now, arg.Machine)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}

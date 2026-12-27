@@ -171,7 +171,7 @@ func built(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, cloc
 			return nil
 		},
 		HTTP: http.DefaultClient, Replaced: func(context.Context) { p.ended.Store(true) },
-		Port: at.Port(), Bind: n.Bind(at), Now: clock.Now, tick: 100 * time.Millisecond, away: 4 * time.Second,
+		Port: at.Port(), Bind: n.Bind(at), Now: clock.Now, loopback: true, tick: 100 * time.Millisecond, away: 4 * time.Second,
 	}
 	for _, f := range more {
 		f(&o)

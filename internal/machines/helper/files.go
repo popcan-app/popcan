@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/machines/wire"
@@ -37,6 +38,16 @@ func (b bond) same(o bond) bool {
 	x, err := json.Marshal(b)
 	y, oerr := json.Marshal(o)
 	return err == nil && oerr == nil && bytes.Equal(x, y)
+}
+
+func (b bond) mains() []string {
+	out := []string{}
+	for _, a := range append([]wire.Addresses{{Panel: b.Joined.Panel}, b.Last}, b.Former...) {
+		if a.Panel != "" && len(out) < wire.MaxAddresses && !slices.Contains(out, a.Panel) {
+			out = append(out, a.Panel)
+		}
+	}
+	return out
 }
 
 func (b bond) check() error {

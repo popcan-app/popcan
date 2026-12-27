@@ -249,12 +249,8 @@ func (a *App) joinedMachines(ctx context.Context) (bool, error) {
 	return len(list) > 1, err
 }
 
-func (a *App) machineName(ctx context.Context) string {
-	if name := strings.TrimSpace(a.Settings.Get(ctx, "server.name")); name != "" && len(name) <= machines.MaxName {
-		return name
-	}
-	return "Server 1"
-}
+// machineName is not the name of Popcan, which moves on and leaves this machine behind.
+func (a *App) machineName(context.Context) string { return "Server 1" }
 
 // machineAddresses are the panel's own address and the UDP port at the same names. Where that port is closed the panel's
 // address carries the tunnel as well.

@@ -230,7 +230,9 @@ func (s *Service) round(ctx context.Context) {
 			s.look(ctx, row, f)
 		})
 	}
+	s.noteAddresses(ctx)
 	s.tellLost(ctx)
+	s.bringNext(ctx)
 	s.tellOther(ctx)
 	s.afterTaking()
 	s.tellNoCopy(ctx)

@@ -7,7 +7,7 @@ ON CONFLICT (id) DO UPDATE SET way = excluded.way, was = excluded.was, name = ex
   addresses = excluded.addresses, tell_until = excluded.tell_until, told_at = 0, clear_at = excluded.clear_at;
 
 -- name: MachineMainTold :execrows
-UPDATE machine_main SET told_at = ?, tell_until = 0 WHERE id = 1 AND told_at = 0;
+UPDATE machine_main SET told_at = ? WHERE id = 1 AND told_at = 0;
 
 -- name: MachineMainClearAt :execrows
 UPDATE machine_main SET clear_at = ? WHERE id = 1 AND way = 'move';

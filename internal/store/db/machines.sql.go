@@ -566,6 +566,29 @@ func (q *Queries) MachineSelf(ctx context.Context) (MachineSelfRow, error) {
 	return i, err
 }
 
+const machineSelfAddresses = `-- name: MachineSelfAddresses :one
+SELECT addresses FROM machine_self WHERE id = 1
+`
+
+func (q *Queries) MachineSelfAddresses(ctx context.Context) (string, error) {
+	row := q.db.QueryRowContext(ctx, machineSelfAddresses)
+	var addresses string
+	err := row.Scan(&addresses)
+	return addresses, err
+}
+
+const machineSelfAddressesSet = `-- name: MachineSelfAddressesSet :execrows
+UPDATE machine_self SET addresses = ?1 WHERE id = 1 AND addresses != ?1
+`
+
+func (q *Queries) MachineSelfAddressesSet(ctx context.Context, addresses string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, machineSelfAddressesSet, addresses)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const machineSelfClear = `-- name: MachineSelfClear :exec
 DELETE FROM machine_self
 `

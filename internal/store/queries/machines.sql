@@ -5,6 +5,12 @@ SELECT machine, key_secret FROM machine_self WHERE id = 1;
 INSERT INTO machine_self (id, machine, key_secret) VALUES (1, ?, ?)
 ON CONFLICT (id) DO UPDATE SET machine = excluded.machine, key_secret = excluded.key_secret;
 
+-- name: MachineSelfAddresses :one
+SELECT addresses FROM machine_self WHERE id = 1;
+
+-- name: MachineSelfAddressesSet :execrows
+UPDATE machine_self SET addresses = sqlc.arg(addresses) WHERE id = 1 AND addresses != sqlc.arg(addresses);
+
 -- name: MachineRows :many
 SELECT * FROM machines ORDER BY joined_at, id;
 

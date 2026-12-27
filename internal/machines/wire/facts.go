@@ -1,6 +1,9 @@
 package wire
 
-import "net/netip"
+import (
+	"net/netip"
+	"slices"
+)
 
 const (
 	maxPrefixes = 32
@@ -33,6 +36,9 @@ type Facts struct {
 	Placed int64 `json:"placed"`
 	// Term is the newest one this machine was given. It is empty before it joined.
 	Term Term `json:"term"`
+	// Mains are the panels the main machine had as far as this machine remembers, the newest first. One that is lost may be
+	// found there.
+	Mains []string `json:"mains,omitempty"`
 	// Main is there on a machine that is to be the main one, or was it.
 	Main *MainSide `json:"main"`
 }
@@ -53,6 +59,9 @@ type Found struct {
 func (f Facts) Check() error {
 	if f.Protocol <= 0 || !word(f.Version, 64) || !word(f.Arch, 16) || !word(f.Binder, 64) || f.CPUs < 0 || f.Placed < 0 || f.CPUs > 1<<16 || f.Port < 0 || f.Port > 1<<16-1 ||
 		!room(f.Memory, f.MemoryFree) || !room(f.Disk, f.DiskFree) || f.Apps.Memory < 0 || f.Apps.Disk < 0 || !f.Held.ok() || !f.Main.ok() || len(f.Networks.Guard) > maxPrefixes || len(f.Networks.Home) > maxPrefixes || len(f.Checks) > maxChecks {
+		return ErrMessage
+	}
+	if len(f.Mains) > MaxAddresses || slices.ContainsFunc(f.Mains, func(a string) bool { return !word(a, 512) }) {
 		return ErrMessage
 	}
 	if f.Term != (Term{}) && f.Term.Check() != nil {

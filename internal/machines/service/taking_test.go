@@ -343,8 +343,8 @@ func TestAPhoneNobodyKnowsWaitsForTheOwner(t *testing.T) {
 
 func TestComparing(t *testing.T) {
 	t.Parallel()
-	b := &taking{Phone: thing{ID: "phone", Machine: "", Placement: 3, Is: "d1", Sides: map[string]int64{"m_b": 2}}, Apps: []thing{
-		{ID: "a", Machine: "m_a", Placement: 2, Is: "p1", Sides: map[string]int64{"m_b": 1}},
+	b := &taking{Phone: thing{ID: "phone", Machine: "", Placement: 3, Is: "d1", Sides: map[string]oldSide{"m_b": {Placement: 2}}}, Apps: []thing{
+		{ID: "a", Machine: "m_a", Placement: 2, Is: "p1", Sides: map[string]oldSide{"m_b": {Placement: 1}}},
 	}}
 	phone := func(data string, placement int64) wire.Held {
 		return wire.Held{Phones: []wire.HeldPhone{{ID: "phone", Data: data, Placement: placement, State: devices.Stopped}}}
@@ -539,9 +539,8 @@ func TestTheLostServerThatComesBackHearsOfTheNewOne(t *testing.T) {
 
 	clock.Advance(2 * time.Second)
 	q := begin(t, n, otherAt, dir, clock)
-	lost := wire.Addresses{Panel: p.panel.URL}
-	if err := q.change(func(t *taking) { t.Lost = lost }); err != nil {
-		t.Fatal(err)
+	if at := q.taken().Lost; !slices.Equal(at, []string{p.panel.URL}) {
+		t.Fatalf("the backup does not say where the lost server was: %q", at)
 	}
 	if _, err := q.TakeOver(ctx, true, false); err != nil {
 		t.Fatal(err)
@@ -730,7 +729,7 @@ func TestTheOwnerHearsOnceWhichAppsHaveNoCopy(t *testing.T) {
 	copies := map[string]string{"notes": "none", "wiki": "looks", "photos": "none"}
 	var told []string
 	q := built(t, n, mainAt, t.TempDir(), clock, func(o *Options) {
-		o.CopyOf = func(_ context.Context, app string) (string, error) { return copies[app], nil }
+		o.CopyOf = func(_ context.Context, app string) (string, int64, error) { return copies[app], 7, nil }
 		o.Tell = func(_ context.Context, _, text string) { told = append(told, text) }
 		o.Stores = func(context.Context) ([]machines.MainStore, error) {
 			return []machines.MainStore{{ID: "usb", Name: "USB", Trouble: "locked"}}, nil

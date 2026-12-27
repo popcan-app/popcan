@@ -41,7 +41,9 @@ func (a *App) takesOver(o *service.Options) {
 			a.Fleet.Arrived()
 		}
 	}
-	o.BackupAt = a.madeAt
+	o.BackupAt, o.Restored = a.madeAt, a.restored
+	o.Home = a.machineAtHome
+	o.Bring = a.bringInTurn
 	o.Comes = func(ctx context.Context) string { return cameTo(a.origin(ctx), a.machineAtHome(ctx)) }
 	o.Takes = func(ctx context.Context) error {
 		if to := o.Comes(ctx); to != "" {
@@ -61,12 +63,16 @@ func (a *App) takesOver(o *service.Options) {
 		}
 		return nil, nil
 	}
-	o.CopyOf = func(ctx context.Context, app string) (string, error) {
+	o.CopyOf = func(ctx context.Context, app string) (string, int64, error) {
 		if a.Surfaces.Own == nil {
-			return string(backup.LeftNone), nil
+			return string(backup.LeftNone), 0, nil
 		}
 		x, err := a.Surfaces.Own.LeftApp(ctx, app)
-		return string(x), err
+		if err != nil || x != backup.LeftHas {
+			return string(x), 0, err
+		}
+		at, err := copyAge(ctx, a.Surfaces.Own, app)
+		return string(x), at, err
 	}
 	o.Adopt = func(ctx context.Context, x service.Adoption) error {
 		m := a.serverSide.manager
@@ -197,6 +203,63 @@ func (a *App) bringApp(ctx context.Context, own lostStore, m appBringer, app str
 	return nil
 }
 
+// bringInTurn goes on with one app of the lost server until it is back.
+func (a *App) bringInTurn(ctx context.Context, app string, ordered bool) (state, code string, err error) {
+	own, m := a.Surfaces.Own, a.serverSide.manager
+	if own == nil || m == nil {
+		return "", "", machines.ErrNotBuilt
+	}
+	last, err := a.Store.Q.ServerJobLast(ctx, "app:"+app)
+	switch {
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		return "", "", err
+	case err == nil && last.Status == string(serverapps.JobRunning):
+		return "comes", "", nil
+	case err == nil && ordered && last.Status == string(serverapps.JobDone):
+		return "back", "", own.AppArrived(app)
+	case err == nil && ordered:
+		return "failed", last.Code, nil
+	}
+	known, err := own.LeftApp(ctx, app)
+	switch {
+	case err != nil:
+		return "", "", err
+	case known == backup.LeftNone:
+		return "none", "", nil
+	}
+	id, _, err := a.copyOfLost(ctx, own, app)
+	if err != nil && !errors.Is(err, machines.ErrStore) {
+		return "", "", err
+	}
+	if id == "" {
+		return "waits", "", nil
+	}
+	_, err = m.BringBack(ctx, app, id)
+	switch {
+	case errors.Is(err, serverapps.ErrThere):
+		return "back", "", own.AppArrived(app)
+	case passes(err):
+		return "waits", "", nil
+	case err != nil:
+		a.Log.Warn("an app of the lost server does not come back", "app", app, "error", err)
+		return "failed", "other", nil
+	}
+	return "comes", "", nil
+}
+
+func copyAge(ctx context.Context, own lostStore, app string) (int64, error) {
+	s, err := own.AppCopies(ctx, app)
+	if err != nil {
+		return 0, err
+	}
+	for _, c := range s.Copies {
+		if c.Status == "done" {
+			return c.Created, nil
+		}
+	}
+	return 0, nil
+}
+
 // appWord is what the owner said about an app of the lost server.
 type appWord int
 
@@ -212,6 +275,9 @@ func (a *App) appWord(ctx context.Context, app string) appWord {
 	}
 	if a.machines.service == nil {
 		return wordFree
+	}
+	if a.machines.service.Brings(app) {
+		return wordNone
 	}
 	t, err := a.machines.service.Taking(ctx)
 	if err != nil {

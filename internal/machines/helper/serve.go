@@ -248,6 +248,7 @@ func (h *Helper) Handler() http.Handler {
 		}
 		h.mu.Lock()
 		f.Term, f.Placed = h.bond.Joined.Term, h.placed.Placement
+		f.Mains = h.bond.mains()
 		h.mu.Unlock()
 		say(w, http.StatusOK, f)
 	})

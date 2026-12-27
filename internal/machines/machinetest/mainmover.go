@@ -120,7 +120,7 @@ func (m *MainMover) End(status, code string) {
 }
 
 func NewMainTaker() *MainTaker {
-	return &MainTaker{state: machines.MainTaking{State: "none", Machines: []machines.MainFound{}, Things: []machines.MainFinding{}, Stores: []machines.MainStore{}}}
+	return &MainTaker{state: machines.MainTaking{State: "none", Machines: []machines.MainFound{}, Things: []machines.MainFinding{}, Lost: []string{}, Stores: []machines.MainStore{}}}
 }
 
 func (t *MainTaker) Find(m machines.MainFound, things ...machines.MainFinding) {
@@ -193,6 +193,20 @@ func (t *MainTaker) AnswerFinding(_ context.Context, machine, kind, id string, t
 		}
 	}
 	return machines.MainTaking{}, machines.ErrNotFound
+}
+
+func (t *MainTaker) BringApps(context.Context) (machines.MainTaking, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.state.State == "none" || t.state.State == "asks" {
+		return machines.MainTaking{}, machines.ErrTaking
+	}
+	for i, x := range t.state.Things {
+		if x.Kind == "app" && x.Fate == "missing" && x.Answer != "leave" {
+			t.state.Things[i].Answer, t.state.Things[i].Back = "take", "waits"
+		}
+	}
+	return t.now(), nil
 }
 
 func (t *MainTaker) FoundApp(_ context.Context, machine, id string) (machines.MainFoundApp, error) {

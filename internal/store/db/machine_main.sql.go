@@ -95,7 +95,7 @@ func (q *Queries) MachineMainPut(ctx context.Context, arg MachineMainPutParams) 
 }
 
 const machineMainTold = `-- name: MachineMainTold :execrows
-UPDATE machine_main SET told_at = ?, tell_until = 0 WHERE id = 1 AND told_at = 0
+UPDATE machine_main SET told_at = ? WHERE id = 1 AND told_at = 0
 `
 
 func (q *Queries) MachineMainTold(ctx context.Context, toldAt int64) (int64, error) {

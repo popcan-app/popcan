@@ -52,6 +52,8 @@ type wholeServer struct {
 	app    atomic.Pointer[App]
 	// at is where others find this server when it says so itself.
 	at string
+	// restored says that its first start is that after a restore.
+	restored atomic.Bool
 }
 
 // lasting is a phone that goes on when the server ends.
@@ -135,6 +137,9 @@ func (s *wholeServer) serve(ctx context.Context) {
 		a.machines.around = func(*fake.Provider) devices.Provider { return lasting{s.phone} }
 		e := appsBeside{newAppsEngine(a), s.apps}
 		a.serverSide.ground = &serverAppGround{runtimes: e, digests: &serverappstest.Digests{}, room: e.roomAt, dialer: e}
+		if s.restored.Swap(false) {
+			WithRestored(time.Now().Unix())(a)
+		}
 	})
 	if err != nil {
 		if ctx.Err() == nil {

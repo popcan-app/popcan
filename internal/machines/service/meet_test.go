@@ -263,9 +263,6 @@ func TestAReplacedServerAnswersAgainWhenItsAnswerWasLost(t *testing.T) {
 	clock.Advance(2 * time.Second)
 	way := &cutOff{}
 	q := begin(t, n, otherAt, p.backup(), clock, func(o *Options) { o.HTTP = &http.Client{Transport: way} })
-	if err := q.change(func(t *taking) { t.Lost = wire.Addresses{Panel: p.panel.URL} }); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := q.TakeOver(t.Context(), true, false); err != nil {
 		t.Fatal(err)
 	}

@@ -80,6 +80,10 @@ AND NOT EXISTS (SELECT 1 FROM backup_items b WHERE b.thing = 'app:' || server_ap
 -- name: ServerAppsAsked :many
 SELECT DISTINCT app FROM server_app_plans WHERE asked_at > 0 AND approved_at = 0 ORDER BY app;
 
+-- name: ServerAppsBring :execrows
+UPDATE server_apps SET machine = '', wanted = 0, state = 'stopped', code = '', since = sqlc.arg(now)
+WHERE machine = sqlc.arg(machine) AND machine != '' AND state NOT IN ('draft', 'removed');
+
 -- name: ServerAppPlanPrune :execrows
 DELETE FROM server_app_plans WHERE app = sqlc.arg(app) AND server_app_plans.created_at < sqlc.arg(before)
 AND hash != (SELECT plan FROM server_apps a WHERE a.id = server_app_plans.app)

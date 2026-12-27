@@ -810,6 +810,7 @@ type MachineSelf struct {
 	ID        int64
 	Machine   string
 	KeySecret string
+	Addresses string
 }
 
 type MailAccount struct {
