@@ -46,6 +46,7 @@ const OWN = [
   'ERROR: failed to solve: process "/bin/sh -c make" did not complete successfully: exit code: 1',
   '#9 1.204 error: GET https://packages.example/a: 502 Bad Gateway\nERROR: failed to solve: process "/bin/sh -c bun install" did not complete successfully: exit code: 1',
   '#9 1.204 error: GET https://packages.example/a: 502 Bad Gateway\n#10 ERROR: failed to calculate checksum of ref: "/a": not found',
+  "error: GET https://packages.example/a: 502 Bad Gateway\nThe command '/bin/sh -c bun install' returned a non-zero code: 1",
   'fetch https://packages.example/a: 503 Service Unavailable\nError: building at STEP "RUN apk add rsync": while running runtime: exit status 1',
   "ERROR: failed to solve: registry.example/a:1: failed to resolve source metadata: https://registry.example/v2/a/manifests/1: not found",
   "ERROR: failed to solve: failed to authorize: unexpected status from GET request to https://auth.example/token: 401 Unauthorized",

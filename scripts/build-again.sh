@@ -7,7 +7,7 @@ trap 'rm -f "$said"' EXIT
 
 registry() {
 	local lines
-	! grep -qiE 'did not complete successfully|while running runtime|building at STEP "RUN|executor failed running' "$said" || return 1
+	! grep -qiE 'did not complete successfully|while running runtime|building at STEP "RUN|executor failed running|returned a non-zero code' "$said" || return 1
 	# What a step says stands after its number and seconds.
 	lines="$(grep -vE '^(#[0-9]+ )?[0-9]+\.[0-9]+ ' "$said" | grep -iE 'error|failed' | grep -iE 'https://|docker://|registry|manifest|blob|failed to (solve|resolve|copy)' || true)"
 	grep -qiE '\b5[0-9]{2} (bad gateway|service unavailable|gateway time-?out|internal server error)|\b(status|code)( code)?:? 5[0-9]{2}\b|i/o timeout|handshake timeout|deadline ?exceeded|client\.timeout exceeded|connection (reset by peer|timed out)' <<<"$lines"
