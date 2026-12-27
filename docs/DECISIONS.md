@@ -5270,7 +5270,7 @@ These details were decided by the agent and may be revisited. A phone that is le
   - With Popcan itself on one phone, one run each: a notification right after a pass came in 326 ms and the ring of a call sounded in 63 ms. An agent's task begun during a pass took 6.3 s and one right after a pass 6.9 s, 6.1 s without; no form, tab or app was lost.
 - **Not verified**: SMS after a pass, arm64, machines with 2 GiB, a phone with root.
 
-## 447. The browser's own traffic is not read by default, and a panic of the proxy ends one connection (2026-12-27, amends 117, 124)
+## 448. The browser's own traffic is not read by default, and a panic of the proxy ends one connection (2026-12-27, amends 117, 124)
 
 - **`org.chromium.chrome` passes through while the owner chose nothing for it.** Read traffic reaches a site with the handshake of the proxy and over HTTP/1.1, which no browser sends, so sites refused the phone's browser. Passed through, a site sees the browser itself, and nothing has to follow Chromium's releases. The owner's Always, While an agent works or Never wins as for any app, also for one Android profile. Apps, and the WebViews inside them, are read as before.
 - **The server and the sidecar decide the same.** The plan names the browser among the apps that are never read unless a choice says otherwise, and the sidecar now asks for the choice of the Android profile first, as the server did.
@@ -5278,7 +5278,7 @@ These details were decided by the agent and may be revisited. A phone that is le
 - **A panic while one connection is served ends that connection.** The proxy starts a goroutine for each, so the guard around its listener did not cover them and one malformed packet of an app could have ended the network of the phone. The log gets the stack without the value.
 - **Rejected**: copying the browser's handshake and relaying HTTP/2 in the proxy. The copy goes stale with each release of Chromium, the decoded headers and bodies need bounds of their own, and passing through is exact and costs less.
 
-## 448. A request can go through the phone's browser (2026-12-27, amends 86, 126)
+## 449. A request can go through the phone's browser (2026-12-27, amends 86, 126)
 
 - **One option, no new tool.** `http_fetch` and `http.fetch` take `via: "browser"`: Chromium on the phone sends the request, with its own connection and the cookies the site has there. It is for sites that refuse the server and for pages that need the sign-in made in the browser. Nothing is drawn, no page opens and no display is leased.
 - **The sign-in is that of the display the work holds, else of display 0.** Popcan always names the slot and never takes the last one used. A slot that does not exist is an error, not a new profile.
@@ -5289,7 +5289,7 @@ These details were decided by the agent and may be revisited. A phone that is le
 - **Until the phone has the feature `webFetch`** the answer is "not supported by this phone yet".
 - **Rejected**: a module and a tool of their own (another choice for the model and a second set of rules), pages no screen shows, a request in the context of an open page or of the WebView of an app, and a slot the caller names.
 
-## 449. One shared session of the browser, and separate ones by name (2026-12-27, amends 448)
+## 450. One shared session of the browser, and separate ones by name (2026-12-27, amends 449)
 
 - **Every page and request uses the same sign-ins unless it names a session.** Before, each display of the phone had a set of its own, so a site was signed in on one screen and not on another. The display a work holds no longer decides whose cookies go along.
 - **`session` is for a second account at one site.** The same word is in `web_navigate`, `http_fetch`, `http.fetch` and `devices.open`, with one parser and one description, which says that it is normally left out. In the tools it is flat, `session` and `keep`; skills also take `{ name, keep }`. `backup.ts` says `browserSessions`.

@@ -1,6 +1,6 @@
 # browsersessions
 
-The separate sign-in sessions of the phone's browser (DECISIONS 449). Without a name everything uses the one shared session of the phone; a name keeps another set of cookies, for a second account at a site. This package keeps the list, says who may use what, and removes on the phone what is over. It drives the phone through `deviceapi` (`browser.sessions.*`, feature `browserSessions`), which agents cannot call.
+The separate sign-in sessions of the phone's browser (DECISIONS 450). Without a name everything uses the one shared session of the phone; a name keeps another set of cookies, for a second account at a site. This package keeps the list, says who may use what, and removes on the phone what is over. It drives the phone through `deviceapi` (`browser.sessions.*`, feature `browserSessions`), which agents cannot call.
 
 - **Names.** Callers and the owner see the name they chose. The phone gets a random profile name for each session, so a new one is always empty, a name is free as soon as its session is removed, and two runs can use the same name without sharing anything. `display_*` and `default` are refused (`agenttools.Session`).
 - **Scope.** `Begin` puts one run, task or chat turn into the context; the lease of an MCP client is one too. A session kept for `run` belongs to its scope alone and goes with it, also after a crash: a scope this process did not begin is over. Agents outside it neither see nor reach its pages (`Others`).

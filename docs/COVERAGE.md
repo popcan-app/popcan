@@ -345,7 +345,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Settings of the widgets, pages and Wallet items of a skill, also from a page (not in the design, DECISIONS 154) | /skills | views-config, views-config-set | done |
 | panel: The quiet Develop page: editor, runs below, phone, changes and skill beside it, one part at a time in a narrow window (DECISIONS 326) | /skills | client | done |
 | panel: The phone beside the code follows the run at work; take over, give back, open the phone (DECISIONS 326) | /skills | device-get, slots-get, slots-action | done |
-| panel: Browser sessions in developer mode: the shared one and separate ones, who made each, how long it is kept, size, sites, open pages; open on the phone, sign out of one site or all, remove, remove unused (not in the design, DECISIONS 449) | /browser-sessions | browser-sessions-list, browser-sessions-keep, browser-sessions-clear, browser-sessions-show, browser-sessions-remove, browser-sessions-remove-unused | done |
+| panel: Browser sessions in developer mode: the shared one and separate ones, who made each, how long it is kept, size, sites, open pages; open on the phone, sign out of one site or all, remove, remove unused (not in the design, DECISIONS 450) | /browser-sessions | browser-sessions-list, browser-sessions-keep, browser-sessions-clear, browser-sessions-show, browser-sessions-remove, browser-sessions-remove-unused | done |
 | panel: Who or what started a run, with its profile (DECISIONS 326) | /skills | runs-list | done |
 | panel: The tree of skills and files as a piece of its own, with an address for every file (DECISIONS 326) | /skills/* | skills-list, skills-files | done |
 
