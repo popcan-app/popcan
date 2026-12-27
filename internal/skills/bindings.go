@@ -384,31 +384,98 @@ func (f fixedFetch) Do(ctx context.Context, req fetch.Request) (fetch.Response, 
 	return f.do(ctx, req)
 }
 
-func httpModule(c httpDoer, put putKey) scripthost.Module {
+const viaBrowser = "browser"
+
+// browserDoer sends the requests of a run through the phone's browser, under the policy of its other requests.
+type browserDoer struct {
+	policy  func(ctx context.Context) fetch.Policy
+	browser fetch.Browser
+	// may is what the caller and the function need beyond "net".
+	may func(ctx context.Context) error
+}
+
+func (b *browserDoer) Do(ctx context.Context, req fetch.Request) (fetch.Response, error) {
+	if b == nil {
+		return fetch.Response{}, fmt.Errorf("%w: http.fetch via \"browser\" is not available here", agenttools.ErrDenied)
+	}
+	if err := b.may(ctx); err != nil {
+		return fetch.Response{}, err
+	}
+	return fetch.ViaBrowser(ctx, b.policy(ctx), b.browser, req)
+}
+
+func (s *Service) browserClient(granted, hosts []string) *browserDoer {
+	b, ok := s.deps.WebContent.(fetch.Browser)
+	if !ok {
+		return nil
+	}
+	return &browserDoer{policy: s.httpPolicy(hosts), browser: b, may: func(ctx context.Context) error {
+		if !scripthost.Granted(granted, "web") {
+			return fmt.Errorf("%w: http.fetch via \"browser\" needs web", scripthost.ErrCapability)
+		}
+		c := runFrom(ctx).caller
+		if !c.mayBrowse() {
+			return fmt.Errorf("%w: http.fetch via \"browser\" is for callers with devices.control", scripthost.ErrCapability)
+		}
+		return s.may(ctx, c.owner(), "devices.control")
+	}}
+}
+
+type fetchOpts struct {
+	fetch.Request
+	Via string          `json:"via"`
+	Key json.RawMessage `json:"key"`
+}
+
+func (o fetchOpts) keyed() bool { return len(o.Key) > 0 && string(o.Key) != "null" }
+
+func fetchArgs(a []any) (fetchOpts, error) {
+	var opts fetchOpts
+	url, err := str(a, 0)
+	if err != nil {
+		return opts, err
+	}
+	if len(a) > 1 && a[1] != nil {
+		if err := into(a, 1, &opts); err != nil {
+			return opts, err
+		}
+	}
+	opts.URL = url
+	return opts, nil
+}
+
+// changesSite: the browser sends the owner's sign-in along, so there anything but a read is a change.
+func changesSite(a []any) bool {
+	o, err := fetchArgs(a)
+	return err == nil && o.Via == viaBrowser && fetch.Changes(o.Method)
+}
+
+func httpModule(c httpDoer, browser *browserDoer, put putKey) scripthost.Module {
 	var count atomic.Int32
 	return scripthost.Module{
-		"fetch": {Need: "net", Call: func(ctx context.Context, a []any) (any, error) {
+		"fetch": {Need: "net", Changes: changesSite, Call: func(ctx context.Context, a []any) (any, error) {
 			if count.Add(1) > MaxRequestsPerRun {
 				return nil, fmt.Errorf("%w: requests per run", scripthost.ErrTooLarge)
 			}
-			url, err := str(a, 0)
+			opts, err := fetchArgs(a)
 			if err != nil {
 				return nil, err
 			}
-			var opts struct {
-				fetch.Request
-				Key json.RawMessage `json:"key"`
-			}
-			if len(a) > 1 && a[1] != nil {
-				if err := into(a, 1, &opts); err != nil {
-					return nil, err
-				}
-			}
-			opts.URL = url
-			if len(opts.Key) > 0 && string(opts.Key) != "null" {
+			switch {
+			case opts.Via == viaBrowser && opts.keyed():
+				return nil, fmt.Errorf("%w: a key goes out with a request of the server; leave out via \"browser\"", agenttools.ErrInvalid)
+			case opts.Via == viaBrowser:
+				res, err := browser.Do(ctx, opts.Request)
+				return res, toolErr(err)
+			case opts.Via != "" && opts.Via != "server":
+				return nil, fmt.Errorf("%w: via is \"server\" or \"browser\"", agenttools.ErrInvalid)
+			case opts.keyed():
 				return withKey(ctx, c, put, opts.Key, opts.Request)
 			}
 			res, err := c.Do(ctx, opts.Request)
+			if err == nil && browser != nil {
+				res.Hint = fetch.Hint(res.Status)
+			}
 			return res, toolErr(err)
 		}},
 	}
@@ -620,8 +687,8 @@ func notifyModule(f func(ctx context.Context, owner, title, body string) error, 
 	}
 }
 
-func (s *Service) httpClient(hosts []string) httpDoer {
-	policy := func(ctx context.Context) fetch.Policy {
+func (s *Service) httpPolicy(hosts []string) func(ctx context.Context) fetch.Policy {
+	return func(ctx context.Context) fetch.Policy {
 		p := fetch.Policy{HTTPSOnly: true}
 		if s.deps.HTTPPolicy != nil {
 			p = s.deps.HTTPPolicy(ctx)
@@ -629,6 +696,10 @@ func (s *Service) httpClient(hosts []string) httpDoer {
 		p.Allow, p.Lists = hosts, "the skill's hosts"
 		return p
 	}
+}
+
+func (s *Service) httpClient(hosts []string) httpDoer {
+	policy := s.httpPolicy(hosts)
 	if s.deps.Fetch != nil {
 		return fixedFetch{policy: policy, do: s.deps.Fetch}
 	}
@@ -640,7 +711,7 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	m := map[string]scripthost.Module{
 		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, granted, defProfile),
 		"appdata": appDataModule(s.deps.AppData, granted, defProfile),
-		"http":    httpModule(s.httpClient(hosts), nil),
+		"http":    httpModule(s.httpClient(hosts), nil, nil),
 		"image":   imageModule(),
 		"notify":  notifyModule(s.deps.Notify, owner),
 	}
@@ -707,6 +778,20 @@ func (f fixtureHTTP) Do(_ context.Context, req fetch.Request) (fetch.Response, e
 	return r, nil
 }
 
+// browser answers from the same fixtures after the checks of a real request, so a test fails where the run would.
+func (f fixtureHTTP) browser() *browserDoer {
+	return &browserDoer{
+		policy:  func(context.Context) fetch.Policy { return fetch.Policy{Allow: []string{"*"}} },
+		browser: fixtureBrowser{f}, may: func(context.Context) error { return nil },
+	}
+}
+
+type fixtureBrowser struct{ fixtureHTTP }
+
+func (f fixtureBrowser) Fetch(ctx context.Context, req fetch.BrowserRequest) (fetch.Response, error) {
+	return f.Do(ctx, fetch.Request{Method: req.Method, URL: req.URL})
+}
+
 func testDevices(files scripthost.Files) *fake.Devices {
 	devs := fake.New()
 	if raw, ok := files["fixtures/ui.json"]; ok {
@@ -746,7 +831,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 		"devices":  testDeviceModule(devs),
 		"appdata":  appDataModule(nil, []string{"*"}, 0),
 		"traffic":  testTrafficModule(files),
-		"http":     httpModule(fx, testKeys),
+		"http":     httpModule(fx, fx.browser(), testKeys),
 		"image":    imageModule(),
 		"assets":   testAssetsModule(),
 		"wallet":   testWalletModule(),

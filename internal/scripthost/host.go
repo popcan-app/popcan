@@ -71,6 +71,8 @@ func (l Limits) WithDefaults() Limits {
 type Func struct {
 	Need    string
 	Mutates bool
+	// Changes, when set, says by its arguments that a call mutates although others of the function do not.
+	Changes func(args []any) bool
 	Call    func(ctx context.Context, args []any) (any, error)
 	// JS, when set, is a trusted JavaScript function expression run inside the script
 	// instead of a host call, with this bound to the module, so it can compose the

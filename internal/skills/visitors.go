@@ -195,7 +195,7 @@ func (s *Service) callVisitor(ctx context.Context, c Caller, slug, name string, 
 	owner := agentdata.Owner{Kind: agentdata.KindPage, ID: page}
 	comm := s.commModules(slug)
 	mods := map[string]scripthost.Module{
-		"http":   httpModule(s.httpClient(g.Hosts), nil),
+		"http":   httpModule(s.httpClient(g.Hosts), nil, nil),
 		"image":  imageModule(),
 		"mail":   {"send": comm["mail"]["send"]},
 		"sms":    {"send": comm["sms"]["send"]},

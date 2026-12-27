@@ -59,6 +59,7 @@ export const ask = fn({ needs: ["ai"] }, () => ai.text({ prompt: "Hi" }))
 export const big = fn({}, () => "x".repeat(70000))
 export const quiet = fn({}, () => { kv.set("a", 1); return 1 })
 export const key = fn({ needs: ["net"] }, () => http.fetch("https://api.example.com/", { key: { slot: "main" } }))
+export const browser = fn({ needs: ["net"], mutates: true }, () => http.fetch("https://api.example.com/", { via: "browser" }))
 export const enter = fn({ mutates: true }, () => signin.request({ app: "com.example.shop", fields: ["password"], reason: "x" }))
 export const hand = fn({ mutates: true }, () => agent.handoff("help"))
 export const tell = fn({ needs: ["notify"], mutates: true }, () => { for (let i = 0; i < 15; i++) notify.send("Booked"); return 1 })
@@ -74,7 +75,7 @@ func pageService(t *testing.T) (*skills.Service, *hungryAI, *watched, *skills.Pr
 	t.Cleanup(func() { _ = st.Close() })
 	models, engine := &hungryAI{}, &watched{Engine: runnertest.New(t)}
 	p := &skills.Program{Version: "v1", Source: pageSource, Hosts: []string{"api.example.com"}}
-	for name, needs := range map[string][]string{"ask": {"ai"}, "big": nil, "quiet": nil, "key": {"net"}, "enter": nil, "hand": nil, "slow": nil, "tell": {"notify"}} {
+	for name, needs := range map[string][]string{"ask": {"ai"}, "big": nil, "quiet": nil, "key": {"net"}, "browser": {"net"}, "enter": nil, "hand": nil, "slow": nil, "tell": {"notify"}} {
 		p.Functions = append(p.Functions, scripthost.FnSpec{Name: name, Needs: needs, Mutates: name == "enter" || name == "hand", Timeout: 600_000})
 	}
 	svc := skills.New(skills.MemoryRepo(clock), st.Q, ownEngine{engine, t}, skills.Deps{AI: models, Notify: func(context.Context, string, string, string) error { models.notices++; return nil }}, clock)
@@ -99,7 +100,7 @@ func TestAVisitorsRunHasOnlyWhatItsPageMayHave(t *testing.T) {
 	t.Parallel()
 	svc, _, engine, p := pageService(t)
 	c := visitorOf(p, "poll")
-	for fn, ok := range map[string]bool{"slow": true, "big": false, "quiet": false, "key": false, "enter": false, "hand": false} {
+	for fn, ok := range map[string]bool{"slow": true, "big": false, "quiet": false, "key": false, "browser": false, "enter": false, "hand": false} {
 		out, err := svc.Call(t.Context(), c, "public/poll#"+fn, nil, skills.Hooks{})
 		if (err == nil) != ok || errors.Is(err, skills.ErrHandoff) || errors.Is(err, skills.ErrWaiting) {
 			t.Errorf("%s: %.40s %v", fn, out, err)

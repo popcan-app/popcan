@@ -87,8 +87,9 @@ func (s *session) hostCall(ctx context.Context, m message) (json.RawMessage, err
 	if !scripthost.Granted(s.env.Granted, f.Need) {
 		return nil, fmt.Errorf("%w: %s needs %s", scripthost.ErrCapability, name, f.Need)
 	}
+	refused := fmt.Errorf("%w: %s", scripthost.ErrMutates, name)
 	if f.Mutates && !s.mutates {
-		return nil, fmt.Errorf("%w: %s", scripthost.ErrMutates, name)
+		return nil, refused
 	}
 	args := make([]any, len(m.Args))
 	for i, a := range m.Args {
@@ -98,6 +99,9 @@ func (s *session) hostCall(ctx context.Context, m message) (json.RawMessage, err
 		if json.Unmarshal(a, &args[i]) != nil {
 			return nil, fmt.Errorf("%w: argument", scripthost.ErrScript)
 		}
+	}
+	if f.Changes != nil && !s.mutates && f.Changes(args) {
+		return nil, refused
 	}
 	v, err := f.Call(ctx, args)
 	if err != nil {

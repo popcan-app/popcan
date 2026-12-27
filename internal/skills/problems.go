@@ -163,7 +163,13 @@ func (s *Service) SetTypeScript(bin string) {
 }
 
 func (s *Service) lint(ctx context.Context, files scripthost.Files, meta Meta, fns []scripthost.FnSpec) []scripthost.Problem {
-	found, err := s.host.Analyze(ctx, files, s.lintSpec(meta, fns))
+	spec := s.lintSpec(meta, fns)
+	found, err := s.host.Analyze(ctx, files, spec)
+	if err == nil {
+		var more []scripthost.Problem
+		more, err = s.lintBrowser(ctx, files, spec)
+		found = append(found, more...)
+	}
 	if err != nil {
 		return []scripthost.Problem{{File: entryOf(files), Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: "The code could not be analyzed: " + problemText(err)}}
 	}

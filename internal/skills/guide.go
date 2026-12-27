@@ -36,6 +36,13 @@ Views: over about 50 rows, give the widget or item table: { table, columns, orde
 
 Wallet: write the skill before adding offers by hand. Without wallet.ts: wallet.upsert, then one wallet.offers per card.
 
+Data, the first that fits:
+1. An app's: traffic.capture, then traffic.replay.
+2. A public address, an API with a key: http.fetch.
+3. The site refuses the server (403, 429, bot page) or needs the browser's sign-in: http.fetch with via: "browser".
+4. Built by scripts: devices.open, then devices.page.
+5. To type, tap, sign in: devices.open.
+
 Models: ai.extract reads text no parser can; check its answers.
 
 Sign-ins: signin.request({ slot }), then signin.fill, in a step.

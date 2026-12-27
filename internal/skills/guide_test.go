@@ -116,7 +116,7 @@ func TestSeedsFollowTheGuide(t *testing.T) {
 
 func TestGuideStaysShort(t *testing.T) {
 	t.Parallel()
-	if n := len(strings.Fields(skills.Guide)); n > 450 {
+	if n := len(strings.Fields(skills.Guide)); n > 505 {
 		t.Fatalf("the guide has %d words", n)
 	}
 	guide := skills.Guide

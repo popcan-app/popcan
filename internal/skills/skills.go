@@ -138,6 +138,9 @@ type Caller struct {
 
 func (c Caller) owner() bool { return c.Kind == "owner" }
 
+// mayBrowse says whether the caller may send requests with the owner's sign-in in the phone's browser.
+func (c Caller) mayBrowse() bool { return c.owner() || c.Allow == nil || c.Allow("devices.control") }
+
 // covers says whether the caller holds every need and host of the code itself, so running or applying it gives the caller nothing new.
 // Reading another skill's database or calling an MCP server is never covered: only the owner opens them.
 func (c Caller) covers(meta Meta, fns []scripthost.FnSpec) bool {
@@ -148,6 +151,9 @@ func (c Caller) covers(meta Meta, fns []scripthost.FnSpec) bool {
 		return false
 	}
 	for _, f := range fns {
+		if slices.Contains(f.Needs, "net") && slices.Contains(f.Needs, "web") && !c.mayBrowse() {
+			return false
+		}
 		for _, n := range f.Needs {
 			if !c.Allow(n) || strings.HasPrefix(n, DBReadNeed) || strings.HasPrefix(n, MCPNeed) {
 				return false
@@ -1061,7 +1067,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if Outside(c.Kind) && !st.has(riskSignsIn) {
 		mods["signin"] = closeSignIn(mods["signin"])
 	}
-	mods["http"] = httpModule(s.httpClient(workHosts(g.Function.FnSpec, g.Hosts)), s.keysOf(slug, h.Profile, h.Draft || g.Function.Status != StatusApproved))
+	mods["http"] = httpModule(s.httpClient(workHosts(g.Function.FnSpec, g.Hosts)), s.browserClient(g.Needs, workHosts(g.Function.FnSpec, g.Hosts)), s.keysOf(slug, h.Profile, h.Draft || g.Function.Status != StatusApproved))
 	mods["ask"] = st.askModule()
 	mods["hooks"] = s.hooksModule(slug, runApps(g.Skill.Meta, g.Needs), s.now())
 	mods["task"] = s.snapshotModule(slug, name, h)

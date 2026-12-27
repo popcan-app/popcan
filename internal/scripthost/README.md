@@ -18,7 +18,7 @@ A host `Func` may instead carry `JS`, a trusted function expression bound to its
 
 ## Guarantees and limits (`Limits`, defaults in `DefaultLimits`)
 
-- Capabilities: a host function with `Need` runs only when `Env.Granted` holds that need, `*`, or a `prefix:*` wildcard. Catching the error in the script does not grant anything. A host function with `Mutates` runs only from a call made with `mutates = true` (the function's spec says `mutates`).
+- Capabilities: a host function with `Need` runs only when `Env.Granted` holds that need, `*`, or a `prefix:*` wildcard. Catching the error in the script does not grant anything. A host function with `Mutates` runs only from a call made with `mutates = true` (the function's spec says `mutates`); `Changes` says the same of one call by its arguments.
 - Time: the whole session runs under `Timeout` (30 s); the script is stopped, whatever it does, when the time or the context ends (`ErrTimeout`). A promise that never settles is `ErrPending`.
 - Size: at most `MaxFiles` files of `MaxSourceBytes` each, `MaxHostCalls` host calls, `MaxValueBytes` for every value crossing the boundary (arguments, host results, the return value), `MaxLogLines` log lines of at most 2000 bytes.
 - Memory: a script that takes too much is stopped with `ErrTooLarge` and no other session notices.

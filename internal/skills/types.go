@@ -101,7 +101,14 @@ const Declarations = `declare module "popcan" {
     summary(pkg: string, opts?: { profile?: number }): string
   }
   export const http: {
-    fetch(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string; key?: FetchKey }): { status: number; url: string; headers: Record<string, string>; body: string; encoding: "text" | "base64"; truncated: boolean }
+    /**
+     * One request, at most 50 a run, to a host in meta.hosts (need "net"). By default the server sends it: no cookies, a plain
+     * client, key for an API key. via "browser" (needs "web" too) sends it through the phone's Chromium: its connection and the
+     * cookies the site has there, which code never sees. Use it when a site refuses the server or needs the sign-in made in the
+     * browser; then anything but GET and HEAD needs mutates: true, and key is refused. For data of an app use traffic.replay.
+     * In tests both answer from fixtures/http.json, keyed "METHOD url". hint names the next try after a 403, 429 or 503.
+     */
+    fetch(url: string, opts?: { via?: "server" | "browser"; method?: string; headers?: Record<string, string>; body?: string; key?: FetchKey }): { status: number; url: string; headers: Record<string, string>; body: string; encoding: "text" | "base64"; truncated: boolean; hint?: string }
   }
   /** The tools of the owner's MCP servers that skills may call, by server and tool; .popcan/mcp/<server>.d.ts fills it in. */
   export interface MCPTools {}

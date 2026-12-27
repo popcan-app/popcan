@@ -138,17 +138,19 @@ func maskArgs(name string, args []any, codes map[string]string) json.RawMessage 
 		if len(out) > 1 {
 			if m, ok := out[1].(map[string]any); ok {
 				m = maps.Clone(m)
-				if b, ok := m["body"].(string); ok {
-					m["body"] = hashText(stubbed(b))
-				}
-				if h, ok := m["headers"].(map[string]any); ok {
-					h = maps.Clone(h)
-					for k := range h {
-						if credentialHeader(k) {
-							h[k] = "***"
-						}
+				for name, v := range m {
+					if b, ok := v.(string); ok && strings.EqualFold(name, "body") {
+						m[name] = hashText(stubbed(b))
 					}
-					m["headers"] = h
+					if h, ok := v.(map[string]any); ok && strings.EqualFold(name, "headers") {
+						h = maps.Clone(h)
+						for k := range h {
+							if credentialHeader(k) {
+								h[k] = "***"
+							}
+						}
+						m[name] = h
+					}
 				}
 				out[1] = m
 			}
@@ -186,11 +188,8 @@ func withoutSecrets(v any, stubbed func(string) string) any {
 }
 
 func credentialHeader(k string) bool {
-	switch strings.ToLower(k) {
-	case "authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key":
-		return true
-	}
-	return false
+	k = strings.ToLower(k)
+	return slices.ContainsFunc([]string{"auth", "cookie", "key", "token", "secret", "session", "csrf", "xsrf", "password"}, func(w string) bool { return strings.Contains(k, w) })
 }
 
 type tapeRecorder struct {

@@ -31,6 +31,19 @@ func TestTapeKeepsNoRevealSecret(t *testing.T) {
 	}
 }
 
+func TestTapeKeepsNoBodyOrCredentialOfARequest(t *testing.T) {
+	t.Parallel()
+	for _, via := range []string{"server", "browser"} {
+		got := string(maskArgs("http.fetch", []any{"https://shop.example/", map[string]any{
+			"via": via, "method": "POST", "body": "card=4111", "headers": map[string]any{"authorization": "Bearer abc", "X-CSRF-Token": "abc"},
+			"Body": "4111", "Headers": map[string]any{"Authorization": "abc"},
+		}}, nil))
+		if strings.Contains(got, "4111") || strings.Contains(got, "abc") || !strings.Contains(got, via) {
+			t.Errorf("%s: %s", via, got)
+		}
+	}
+}
+
 func TestTapeKeepsNoTypedText(t *testing.T) {
 	t.Parallel()
 	act := map[string]any{"kind": "setText", "text": "471 902"}

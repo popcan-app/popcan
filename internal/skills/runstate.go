@@ -226,7 +226,7 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 			if f.Call == nil {
 				continue
 			}
-			call, mutates, full, need := f.Call, f.Mutates, mod+"."+name, f.Need
+			call, always, changes, full, need := f.Call, f.Mutates, f.Changes, mod+"."+name, f.Need
 			module, fn := mod, name
 			// What these send is never harmless, whatever the skill says.
 			sends := mod == "mail" || mod == "sms"
@@ -235,6 +235,7 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 				if err := st.s.may(ctx, runFrom(ctx).caller.owner(), need); err != nil {
 					return nil, err
 				}
+				mutates := always || changes != nil && changes(a)
 				if sends && mutates {
 					st.sendMu.Lock()
 					defer st.sendMu.Unlock()

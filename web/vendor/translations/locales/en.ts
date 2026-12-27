@@ -8505,7 +8505,7 @@ const messages: Messages = {
   "skillsp.need.traffic": "Read the network traffic of its runs",
   "skillsp.need.wallet": "Add, update and remove its own Wallet cards and offers",
   "skillsp.need.walletRead": "Read every Wallet card, order, ticket and pass, with their numbers",
-  "skillsp.need.web": "Read pages in device browsers",
+  "skillsp.need.web": "Read pages in the phone's browser and send requests from it to the listed sites, signed in there as you",
   "skillsp.need.widgets": "Show widgets on Home",
   "skillsp.new.message": "Create the skill",
   "skillsp.new.slug": "Folder name",
