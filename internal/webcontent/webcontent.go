@@ -279,6 +279,32 @@ func (s *Service) OpenBrowser(ctx context.Context, display int, want agenttools.
 	return page, opened, err
 }
 
+// Front brings the window with a page that is on the display already to the front, the page as it is, and says whether
+// there was one. hidden pages do not count.
+func (s *Service) Front(ctx context.Context, display int, hidden func(agenttools.WebPage) bool) (bool, error) {
+	there := false
+	err := s.do(ctx, func(c *deviceapi.Client) error {
+		ps, err := c.WebPages(ctx, &display)
+		if err != nil {
+			return err
+		}
+		mine := slices.DeleteFunc(ps.Pages, func(p deviceapi.WebPage) bool { return p.Kind != "chromium" || hidden(toPage(p)) })
+		if len(mine) == 0 {
+			return nil
+		}
+		s.mu.Lock()
+		last := s.last[display]
+		s.mu.Unlock()
+		at := slices.IndexFunc(mine, func(p deviceapi.WebPage) bool { return p.Visible != nil && *p.Visible })
+		if at < 0 {
+			at = max(0, slices.IndexFunc(mine, func(p deviceapi.WebPage) bool { return p.Page == last }))
+		}
+		there = true
+		return window(ctx, c, display, "", false, session(mine[at]), s.OpenWait/2, s.poll)
+	})
+	return there, err
+}
+
 var errNoSessions = fmt.Errorf("%w: separate browser sessions are not supported by this phone yet", agenttools.ErrUnsupported)
 
 func pageOf(ctx context.Context, c *deviceapi.Client, display int, name string) string {

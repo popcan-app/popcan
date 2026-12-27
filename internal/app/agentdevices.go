@@ -79,7 +79,9 @@ type agentDevices struct {
 	visited   func(ctx context.Context, host string)
 	wait      time.Duration
 	mask      *signin.Mask
-	log       *slog.Logger
+	// front brings a page the display has already to the front, but one that hidden names, and says whether there was one.
+	front func(ctx context.Context, display int, hidden func(agenttools.WebPage) bool) (bool, error)
+	log   *slog.Logger
 	// drove hears of every display the work of ctx is about to use.
 	drove func(ctx context.Context, display int)
 	// kept puts the owner's list of apps kept from agents on the phone before a call.
@@ -164,6 +166,23 @@ func (d agentDevices) unsure(ctx context.Context, what string, err error) error 
 		d.log.Warn("agent refused, a check could not be made", "check", what, "err", err)
 	}
 	return fmt.Errorf("%w: %s could not be read; try again", agenttools.ErrDenied, what)
+}
+
+// toFront shows the page Chromium has on the display instead of a new empty tab. Without one, and when it fails, the app
+// is started.
+func (d agentDevices) toFront(ctx context.Context, display int, pkg string, user int) bool {
+	if pkg != agenttools.Browser || user != 0 || d.front == nil {
+		return false
+	}
+	private := map[string]bool{}
+	if d.sessions != nil {
+		var err error
+		if private, err = d.sessions.Others(ctx, sessionScope(ctx)); err != nil {
+			return false
+		}
+	}
+	there, err := d.front(ctx, display, func(p agenttools.WebPage) bool { return private[p.Session] || d.bundled.page(p) })
+	return there && err == nil
 }
 
 func (d agentDevices) may(ctx context.Context, target string) error {
@@ -739,6 +758,9 @@ func (d agentDevices) LaunchApp(ctx context.Context, display int, pkg string, pr
 	if user == 0 {
 		user = d.leaseUser(ctx, pkg)
 	}
+	if d.toFront(ctx, display, pkg, user) {
+		return nil
+	}
 	return d.opened(ctx, pkg, user, d.do(ctx, func(c *deviceapi.Client) error {
 		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: pkg, User: user})
 		return err
@@ -778,6 +800,9 @@ func (d agentDevices) Open(ctx context.Context, display int, o agenttools.Open) 
 	user := o.Profile
 	if user == 0 {
 		user = d.leaseUser(ctx, o.Package)
+	}
+	if o.URI == "" && d.toFront(ctx, display, o.Package, user) {
+		return nil
 	}
 	use, done, err := d.session(ctx, o.Session, true)
 	if err != nil {

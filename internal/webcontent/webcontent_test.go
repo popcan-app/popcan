@@ -410,3 +410,34 @@ func FuzzContent(f *testing.F) {
 		}
 	})
 }
+
+func TestFront(t *testing.T) {
+	s, srv := setup(t, "web", deviceapi.FeatureBrowserSessions)
+	yes, no := true, false
+	pages := []deviceapi.WebPage{
+		{Page: "webview_devtools_remote_42/A", Kind: "webview", Visible: &yes},
+		{Page: "chrome_devtools_remote/B", Kind: "chromium", Session: deviceapi.SharedBrowser, Visible: &no},
+		{Page: "chrome_devtools_remote/C", Kind: "chromium", Session: "work", Visible: &yes},
+	}
+	srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) { return deviceapi.WebPages{Pages: pages}, nil })
+	var opened []string
+	srv.Handle("browser.open", func(c *deviceapitest.Call) (any, error) {
+		opened = append(opened, string(c.Params))
+		return map[string]any{"taskId": 1}, nil
+	})
+	for i, tc := range []struct {
+		hidden, want string
+		there        bool
+	}{{"", `"session":"work"`, true}, {"work", `"display":3`, true}, {"all", "", false}} {
+		there, err := s.Front(t.Context(), 3, func(p agenttools.WebPage) bool { return tc.hidden == "all" || tc.hidden != "" && p.Session == tc.hidden })
+		if err != nil || there != tc.there || len(opened) != min(i+1, 2) {
+			t.Fatal(tc, there, err, opened)
+		}
+		if got := opened[len(opened)-1]; tc.there && (!strings.Contains(got, tc.want) || strings.Contains(got, "about:blank")) {
+			t.Fatal(tc, got)
+		}
+	}
+	if strings.Contains(opened[1], "work") {
+		t.Fatal("the page of another run came to the front", opened)
+	}
+}

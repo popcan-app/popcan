@@ -467,3 +467,42 @@ func TestTheCauseOfARefusalIsLogged(t *testing.T) {
 		t.Fatal(log.String())
 	}
 }
+
+func TestOpeningChromiumShowsThePageItHas(t *testing.T) {
+	t.Parallel()
+	m, dev := fleetDevice(t)
+	there := true
+	var asked []int
+	ad := agentDevices{m: m, front: func(_ context.Context, display int, _ func(agenttools.WebPage) bool) (bool, error) {
+		asked = append(asked, display)
+		return there, nil
+	}}
+	launches := func() int {
+		n := 0
+		for _, c := range dev.Calls() {
+			if c == "display.launch" {
+				n++
+			}
+		}
+		return n
+	}
+	ctx := t.Context()
+	for _, open := range []func() error{
+		func() error { return ad.LaunchApp(ctx, 0, agenttools.Browser, 0) },
+		func() error { return ad.Open(ctx, 0, agenttools.Open{Package: agenttools.Browser}) },
+	} {
+		asked, there = nil, true
+		before := launches()
+		if err := open(); err != nil || launches() != before || len(asked) != 1 {
+			t.Fatal("an empty tab was opened over the page", err, asked)
+		}
+		there = false
+		if err := open(); err != nil || launches() != before+1 {
+			t.Fatal("Chromium without a page was not started", err)
+		}
+	}
+	asked = nil
+	if err := ad.LaunchApp(ctx, 0, "com.example.notes", 0); err != nil || len(asked) != 0 {
+		t.Fatal(err, asked)
+	}
+}
