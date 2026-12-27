@@ -100,8 +100,8 @@ func TestWhatAnAppLeftBehindDoesNotUndoTheAnswer(t *testing.T) {
 		t.Errorf("what may be the last of it goes soon: %+v %v", ways, err)
 	}
 
-	copied = left - 3600
-	at.Store(&copied)
+	before := left - 3600
+	at.Store(&before)
 	if s, err := q.BringApps(ctx); err != nil || q.Brings("wiki") || thingOf(s, me, "wiki").Answer != "" {
 		t.Errorf("a copy older than what was left behind comes back unasked: %+v %v", thingOf(s, me, "wiki"), err)
 	}
