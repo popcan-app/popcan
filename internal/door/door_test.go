@@ -517,7 +517,7 @@ func TestWhatTheAppHears(t *testing.T) {
 	}
 	r := h.last()
 	want := http.Header{
-		"Cookie": {"lang=en; __Host-own=1"}, "X-Forwarded-For": {"198.51.100.7"}, "X-Forwarded-Proto": {"https"}, "X-Forwarded-Host": {notes}, "Authorization": {"Basic eDp5"},
+		"Cookie": {"lang=en; __Host-own=1"}, "X-Forwarded-For": {"198.51.100.7"}, "X-Forwarded-Proto": {"https"}, "X-Forwarded-Host": {notes}, "X-Forwarded-Port": {"443"}, "Authorization": {"Basic eDp5"},
 		"X-Csrf-Token": {"t"}, "Origin": {"https://" + notes}, "Accept-Encoding": {"gzip"}, "User-Agent": {"Go-http-client/1.1"},
 	}
 	if r.Host != notes || r.RequestURI != "/a%2Fb//c?x=1;y=%zz" || fmt.Sprint(r.Header) != fmt.Sprint(want) {

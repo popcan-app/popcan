@@ -144,10 +144,8 @@ func (m *Manager) refuses(ctx context.Context, row db.ServerApp, x moving) bool 
 	if err != nil {
 		return false
 	}
-	if !x.web.Unforwarded {
-		q.Header.Set("X-Forwarded-For", "192.0.2.1")
-		q.Header.Set("X-Forwarded-Proto", to.Scheme)
-		q.Header.Set("X-Forwarded-Host", to.Host)
+	for k, v := range x.web.Forwarded(x.to, spec.Unknown) {
+		q.Header.Set(k, v)
 	}
 	q.Close = true
 	if q.Write(c) != nil {

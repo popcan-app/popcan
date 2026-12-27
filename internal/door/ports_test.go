@@ -360,7 +360,7 @@ func TestWhatAnAppHearsAtItsPort(t *testing.T) {
 	t.Parallel()
 	h, b := bothIn(t)
 	b.ask(http.MethodGet, notesAt+"/", accepts, "Accept-Encoding: br, gzip")
-	if r := h.last(); r.Host != homeHost+":8101" || r.Header.Get("X-Forwarded-Host") != homeHost+":8101" || r.Header.Get("X-Forwarded-Proto") != "http" || r.Header.Get("X-Forwarded-For") != "192.168.1.7" || r.Header.Get("Accept-Encoding") != "gzip" {
+	if r := h.last(); r.Host != homeHost+":8101" || r.Header.Get("X-Forwarded-Host") != homeHost+":8101" || r.Header.Get("X-Forwarded-Proto") != "http" || r.Header.Get("X-Forwarded-Port") != "8101" || r.Header.Get("X-Forwarded-For") != "192.168.1.7" || r.Header.Get("Accept-Encoding") != "gzip" {
 		t.Error(r.Host, r.Header)
 	}
 	b.ask(http.MethodGet, notesAt+"/a.js", "Accept: */*", "Accept-Encoding: br, gzip")

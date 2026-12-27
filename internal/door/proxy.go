@@ -130,15 +130,13 @@ func (d *Door) out(pr *httputil.ProxyRequest) {
 	} else {
 		out.Header.Del("Cookie")
 	}
-	if web.Unforwarded {
-		return
-	}
+	client := ""
 	if g.client.IsValid() {
-		out.Header.Set("X-Forwarded-For", g.client.String())
+		client = g.client.String()
 	}
-	proto, _, _ := strings.Cut(g.address, "://")
-	out.Header.Set("X-Forwarded-Proto", proto)
-	out.Header.Set("X-Forwarded-Host", host)
+	for k, x := range web.Forwarded(g.address, client) {
+		out.Header.Set(k, x)
+	}
 }
 
 func (d *Door) back(res *http.Response) error {

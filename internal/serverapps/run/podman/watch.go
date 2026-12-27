@@ -820,10 +820,7 @@ func (r *Runtime) knock(ctx context.Context, p spec.Plan, s *service) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, knockTime)
 	defer cancel()
-	heads := map[string]string{"X-Forwarded-For": "192.0.2.1", "X-Forwarded-Proto": u.Scheme, "X-Forwarded-Host": u.Host}
-	if p.Web.Unforwarded {
-		heads = nil
-	}
+	heads := p.Web.Forwarded(address, spec.Unknown)
 	host, sure := innerHost(u.Host, p.Web.Port, p.Web.SignIn == spec.SignInApp || len(p.Web.Open) > 0, func(host string) int { return r.visit(ctx, p, host, heads) })
 	if !sure {
 		return
