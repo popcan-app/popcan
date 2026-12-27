@@ -160,6 +160,27 @@ func TestTrafficTools(t *testing.T) {
 	}
 }
 
+func TestAnEmptyTrafficListSaysWhy(t *testing.T) {
+	t.Parallel()
+	box, ws, r := observeBox(t)
+	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	defer ws.End(w)
+	ctx := work.With(t.Context(), w)
+	says := func(args, want string) {
+		t.Helper()
+		if out, err := text(t, box, ctx, owner, "traffic_list", args); err != nil || !strings.HasPrefix(out, "[]\n") || !strings.Contains(out, want) {
+			t.Fatal(out, err)
+		}
+	}
+	says(`{}`, "holds no app")
+	if err := ws.Use(ctx, 0, []string{"com.example.shop"}, nil, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	says(`{}`, "No requests in this work yet")
+	r.Add(traffic.Flow{Work: w.ID, Package: "com.example.shop", Method: "GET", URL: "https://api.shop.example/v1/a", Host: "api.shop.example", Decrypted: true, Status: 200})
+	says(`{"host":"pay."}`, `No host contains "pay."; this work has 1 requests to other hosts`)
+}
+
 func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
 	t.Parallel()
 	box, ws, r := observeBox(t)

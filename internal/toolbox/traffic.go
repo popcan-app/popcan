@@ -181,6 +181,20 @@ func (d Deps) captureNotes(ctx context.Context, flows []traffic.Flow) string {
 	return b.String()
 }
 
+// whyEmpty says why no endpoint is listed when that is not a matter of one app.
+func (d Deps) whyEmpty(ctx context.Context, rows int, host string, flows []traffic.Flow) string {
+	switch {
+	case rows > 0:
+		return ""
+	case len(flows) > 0:
+		return fmt.Sprintf("No host contains %q; this work has %d requests to other hosts, leave host out to see them.\n", host, len(flows))
+	}
+	if w, ok := work.From(ctx); ok && d.Works != nil && !slices.ContainsFunc(d.Works.View(w).Leases, func(l work.LeaseView) bool { return len(l.Apps) > 0 }) {
+		return "This work holds no app, so there is no traffic of it: open the app first (requests through the browser are not listed).\n"
+	}
+	return "No requests in this work yet.\n"
+}
+
 type endpointRow struct {
 	Endpoint  string   `json:"endpoint"`
 	Package   string   `json:"package,omitempty"`
@@ -337,7 +351,7 @@ func trafficTools(d Deps) []Tool {
 						return Result{}, err
 					}
 					if len(s) <= getBudget || len(rows) == 0 {
-						return Result{Text: s + "\n" + d.captureNotes(ctx, flows)}, nil
+						return Result{Text: s + "\n" + d.whyEmpty(ctx, len(rows), in.Host, flows) + d.captureNotes(ctx, flows)}, nil
 					}
 					rows = rows[:len(rows)-1]
 				}
