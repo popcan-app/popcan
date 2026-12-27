@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/browsersessions"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
@@ -221,8 +223,8 @@ func (l listedWeb) Page(context.Context, int, agenttools.PageOptions) (agenttool
 	return agenttools.Page{ID: l[0].ID}, nil
 }
 
-func (listedWeb) Navigate(context.Context, int, string, string) (agenttools.Navigation, error) {
-	return agenttools.Navigation{}, agenttools.ErrUnavailable
+func (l listedWeb) Navigate(_ context.Context, _ int, page, _ string) (agenttools.Navigation, error) {
+	return agenttools.Navigation{ID: cmp.Or(page, l[0].ID)}, nil
 }
 
 func (listedWeb) OpenBrowser(context.Context, int, agenttools.Session) (string, bool, error) {
@@ -315,8 +317,17 @@ func TestSessionsOfTheBrowserFollowTheirWork(t *testing.T) {
 	if err := ask(ctx, "work"); !errors.Is(err, agenttools.ErrNotFound) || len(inner.sessions) != 0 {
 		t.Fatal(err, inner.sessions)
 	}
+	opens := dev.Handler("browser.open")
+	full := true
+	dev.Handle("browser.open", func(c *deviceapitest.Call) (any, error) {
+		if full {
+			full = false
+			return nil, &deviceapi.Error{Code: "too_many_windows"}
+		}
+		return opens(c)
+	})
 	if err := open(ctx, agenttools.Session{Name: "work", Keep: agenttools.KeepRun}); err != nil {
-		t.Fatal(err)
+		t.Fatal("the windows of a run that just ended were not waited for", err)
 	}
 	if err := ask(ctx, "work"); err != nil {
 		t.Fatal(err)
@@ -360,6 +371,9 @@ func TestSessionsOfTheBrowserFollowTheirWork(t *testing.T) {
 		ws.Release(w)
 		if p, err := web.Page(in, 0, agenttools.PageOptions{}); !errors.Is(err, c.err) || (p.ID == "mine") != (c.err == nil) {
 			t.Fatal("the page the display shows", p, err)
+		}
+		if n, err := web.Navigate(in, 0, "", "https://shop.example.com/"); err != nil || n.ID != c.ids[0] {
+			t.Fatal("navigated", n, err)
 		}
 		ps, err := web.Pages(in, nil)
 		ws.Release(c.w)

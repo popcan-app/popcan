@@ -22,6 +22,7 @@ import (
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/traffic"
+	"github.com/popcan-app/popcan/internal/webcontent"
 	"github.com/popcan-app/popcan/internal/work"
 )
 
@@ -785,8 +786,7 @@ func openIn(ctx context.Context, c *deviceapi.Client, display int, uri, session 
 	if !c.Hello().Has(deviceapi.FeatureBrowserSessions) {
 		return fmt.Errorf("%w: separate browser sessions are not supported by this phone yet", agenttools.ErrUnsupported)
 	}
-	_, err := c.OpenBrowser(ctx, display, uri, false, session)
-	return err
+	return webcontent.Window(ctx, c, display, uri, false, session)
 }
 
 const pasteKey = 279

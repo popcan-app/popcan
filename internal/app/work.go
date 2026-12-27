@@ -344,10 +344,36 @@ func (l leasedWeb) Navigate(ctx context.Context, display int, page, url string) 
 	if err := l.dev.leaseAgain(ctx, display, "web.navigate", []string{top}, nil, func() error { return l.dev.ruled(ctx, top) }); err != nil {
 		return agenttools.Navigation{}, err
 	}
-	if err := l.others(ctx, page); err != nil {
+	if page == "" {
+		page, err = l.own(ctx, display)
+	} else {
+		err = l.others(ctx, page)
+	}
+	if err != nil {
 		return agenttools.Navigation{}, err
 	}
 	return l.inner.Navigate(ctx, display, page, url)
+}
+
+// own is the page a navigation without one goes to when a page of another run is still on the display, else nothing.
+func (l leasedWeb) own(ctx context.Context, display int) (string, error) {
+	private, err := l.private(ctx)
+	if err != nil || len(private) == 0 {
+		return "", err
+	}
+	ps, err := l.inner.Pages(ctx, &display)
+	if err != nil {
+		return "", err
+	}
+	n := len(ps)
+	ps = slices.DeleteFunc(ps, func(p agenttools.WebPage) bool { return private[p.Session] })
+	switch {
+	case len(ps) == n:
+		return "", nil
+	case len(ps) == 0:
+		return "", fmt.Errorf("%w: only pages of another run are open on display %d", agenttools.ErrNotFound, display)
+	}
+	return ps[max(0, slices.IndexFunc(ps, func(p agenttools.WebPage) bool { return p.Visible }))].ID, nil
 }
 
 // mayBrowse is the owner's word on agents and the browser as an app.

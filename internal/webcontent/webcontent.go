@@ -49,7 +49,7 @@ type Service struct {
 }
 
 func New(d Doer) *Service {
-	return &Service{d: d, OpenWait: 20 * time.Second, poll: 250 * time.Millisecond, turn: make(chan struct{}, 1), last: map[int]string{}}
+	return &Service{d: d, OpenWait: openWait, poll: openPoll, turn: make(chan struct{}, 1), last: map[int]string{}}
 }
 
 func (s *Service) do(ctx context.Context, f func(*deviceapi.Client) error) error {
@@ -295,11 +295,21 @@ func pageOf(ctx context.Context, c *deviceapi.Client, display int, name string) 
 	return found
 }
 
-// window opens one. The windows of a run that just ended still count for a few seconds and may be all that Chromium takes.
-func (s *Service) window(ctx context.Context, c *deviceapi.Client, display int, name string) error {
+const (
+	openWait = 20 * time.Second
+	openPoll = 250 * time.Millisecond
+)
+
+// Window opens url in Chromium. The windows of a run that just ended still count for a few seconds and may be all that
+// Chromium takes.
+func Window(ctx context.Context, c *deviceapi.Client, display int, url string, fresh bool, session string) error {
+	return window(ctx, c, display, url, fresh, session, openWait/2, openPoll)
+}
+
+func window(ctx context.Context, c *deviceapi.Client, display int, url string, fresh bool, session string, wait, poll time.Duration) error {
 	again := true
-	for end := time.Now().Add(s.OpenWait / 2); ; {
-		_, err := c.OpenBrowser(ctx, display, "about:blank", name != "", name)
+	for end := time.Now().Add(wait); ; {
+		_, err := c.OpenBrowser(ctx, display, url, fresh, session)
 		switch code := deviceapi.Code(err); {
 		case code == "rejected" && again:
 			again = false
@@ -309,7 +319,7 @@ func (s *Service) window(ctx context.Context, c *deviceapi.Client, display int, 
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(s.poll):
+		case <-time.After(poll):
 		}
 	}
 }
@@ -320,7 +330,7 @@ func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int, na
 			return page, false, nil
 		}
 	}
-	if err := s.window(ctx, c, display, name); err != nil {
+	if err := window(ctx, c, display, "about:blank", name != "", name, s.OpenWait/2, s.poll); err != nil {
 		if errors.Is(deviceerr.Map(err), agenttools.ErrNotFound) {
 			return "", false, fmt.Errorf("%w: display %d is not there, so Chromium could not be opened on it", agenttools.ErrNotFound, display)
 		}
