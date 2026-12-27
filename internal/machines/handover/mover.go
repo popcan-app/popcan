@@ -495,7 +495,8 @@ func (m *Mover) freeze(ctx context.Context, j *db.ServerJob, d *Data) error {
 	return nil
 }
 
-// undo waits for the word of the other machine, but not for one that is away for long: another job clears it as well.
+// undo waits for the word of the other machine while that is there. Whoever is here has the role, so one that is away
+// holds up nothing: sweep clears its copy once it is back, and one that began hears of the later term.
 func (m *Mover) undo(ctx context.Context, j db.ServerJob, d Data, code string) error {
 	m.o.Ground.MainNews(ctx, nil)
 	if j.Step == string(machines.MainChecks) {
@@ -512,7 +513,7 @@ func (m *Mover) undo(ctx context.Context, j db.ServerJob, d Data, code string) e
 		err = to.MainDrop(ctx, j.ID)
 	}
 	late := m.o.Now().Sub(time.Unix(d.BackAt, 0)).Abs() >= m.pace.away
-	if err != nil && !late && !errors.Is(err, machines.ErrNotFound) && !errors.Is(err, devices.ErrState) {
+	if err != nil && !late && !errors.Is(err, devices.ErrUnavailable) && !errors.Is(err, machines.ErrNotFound) && !errors.Is(err, devices.ErrState) {
 		return err
 	}
 	return m.end(ctx, j.ID, statusBack, code)

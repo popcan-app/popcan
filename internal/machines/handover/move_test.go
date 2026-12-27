@@ -253,7 +253,11 @@ func TestTheOwnerTakesTheRoleBack(t *testing.T) {
 		defer b.mu.Unlock()
 		return b.term == now.Number
 	})
+	since := time.Now()
 	w.until("the end of the job it still had", func() bool { j := w.job(); return j != nil && j.Status == statusBack })
+	if took := time.Since(since); took > quickly.away/2 {
+		t.Errorf("a server that is away held up every order for %v", took)
+	}
 }
 
 func TestWhatGoesAlong(t *testing.T) {
