@@ -151,7 +151,7 @@ func (t *taking) compare(machine string, held wire.Held, phone string) []finding
 			f.Fate = fateKnown
 		case was.Machine == machine:
 			f.Fate = fateNewer
-		case kept && old.Placement == placement && was.Machine != "":
+		case kept && old.Placement == placement && was.Machine != "" && kind == kindPhone:
 			return
 		case kept && old.Placement == placement && kind == kindApp:
 			f.Fate, f.At = fateOlder, old.At
@@ -550,6 +550,9 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 			continue
 		}
 		for _, f := range t.Compared[id] {
+			if s.behind(ctx, t, f) {
+				continue
+			}
 			answer := f.Answer
 			if slices.Contains(t.Kept, kept{id, f.Kind, f.ID, true}) {
 				answer = answerTake
@@ -667,6 +670,13 @@ func (s *Service) nowhere(ctx context.Context, t *taking) []thing {
 		}
 		return x.Machine != "" && t.Compared[x.Machine] == nil && !s.gone(ctx, x.Machine)
 	})
+}
+
+// behind says that an app left this behind when it moved to a machine that still has it. It counts once that one is given up.
+func (s *Service) behind(ctx context.Context, t *taking, f finding) bool {
+	x, ok := t.app(f.ID)
+	return ok && f.Kind == kindApp && f.Fate == fateOlder && f.Answer == "" && x.Machine != "" &&
+		!slices.ContainsFunc(s.nowhere(ctx, t), func(n thing) bool { return n.ID == x.ID && t.kindOf(n) == kindApp })
 }
 
 // isBack says that a lost app got a place after the backup, whoever brought it back.
@@ -986,10 +996,18 @@ func (s *Service) answer(ctx context.Context, machine, kind, id string, take boo
 		answer = answerTake
 	}
 	i := slices.IndexFunc(t.Compared[machine], func(f finding) bool { return f.Kind == kind && f.ID == id })
-	if i < 0 || s.gone(ctx, machine) {
+	gone := s.gone(ctx, machine)
+	if x, ok := t.app(id); gone && i >= 0 && kind == kindApp && ok && x.Machine != machine {
+		// What was chosen went with its machine. That is no word for the copy.
+		return machines.MainTaking{}, machines.ErrNotFound
+	}
+	if i < 0 || gone {
 		return s.answerMissing(ctx, t, kind, id, answer)
 	}
 	f := t.Compared[machine][i]
+	if s.behind(ctx, t, f) {
+		return machines.MainTaking{}, machines.ErrNotFound
+	}
 	if f.Answer == answer {
 		return s.Taking(ctx)
 	}

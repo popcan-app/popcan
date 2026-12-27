@@ -103,9 +103,16 @@ func (t *taking) app(id string) (thing, bool) {
 // tellChoices says once for each app that the owner has to choose, whether he asked for it or not.
 func (s *Service) tellChoices(ctx context.Context) {
 	t, asks := s.took()
-	if t == nil || asks || t.Left {
+	if t == nil || asks || t.Left || !s.telling.CompareAndSwap(false, true) {
 		return
 	}
+	s.works.Go(func() {
+		defer s.telling.Store(false)
+		s.tellEach(ctx, t)
+	})
+}
+
+func (s *Service) tellEach(ctx context.Context, t *taking) {
 	for _, x := range s.nowhere(ctx, t) {
 		if t.kindOf(x) != kindApp || slices.Contains(t.Asked, x.ID) {
 			continue
@@ -137,6 +144,10 @@ func (t *taking) keeps(kind, id string) bool {
 	return slices.ContainsFunc(t.Kept, func(k kept) bool { return k.of(kind, id) && k.Take && t.Compared[k.Machine] != nil })
 }
 
+func (t *taking) lies(machine, kind, id string) bool {
+	return slices.ContainsFunc(t.Compared[machine], func(f finding) bool { return f.Kind == kind && f.ID == id })
+}
+
 func (s *Service) dropAnswer(kind, id string) error {
 	if t, _ := s.took(); t == nil || !slices.ContainsFunc(t.Kept, func(k kept) bool { return k.of(kind, id) }) {
 		return nil
@@ -151,6 +162,10 @@ func (s *Service) keepAnswer(k kept) error {
 		t.Kept = append(slices.DeleteFunc(t.Kept, func(x kept) bool { return x.of(k.Kind, k.ID) }), k)
 		if k.Kind == kindApp {
 			s.unbring(t, k.ID)
+			if t.lies(k.Machine, k.Kind, k.ID) {
+				// He chose the other one now, so an earlier word for the copy is over.
+				delete(t.Missing, k.Kind+":"+k.ID)
+			}
 		}
 	})
 }

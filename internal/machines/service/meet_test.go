@@ -101,8 +101,12 @@ func TestARestartWaitsForNobodyOnceAPlaceOutsideWasRead(t *testing.T) {
 	_ = q.Close()
 	q = built(t, n, thirdAt, dir, clock, at(b, oldHome))
 	defer func() { _ = q.Close() }()
+	if q.alone <= tellLostEvery {
+		t.Errorf("a new server tells this one every %s, and it begins after %s", tellLostEvery, q.alone)
+	}
+	q.alone = 3 * time.Second
 	from = time.Now()
-	if replaced, err := q.Meet(ctx, time.Minute); replaced || err != nil || time.Since(from) > 20*time.Second {
+	if replaced, err := q.Meet(ctx, time.Minute); replaced || err != nil || time.Since(from) < q.alone || time.Since(from) > 20*time.Second {
 		t.Errorf("%v %v after %s", replaced, err, time.Since(from))
 	}
 }

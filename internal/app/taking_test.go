@@ -120,6 +120,9 @@ func TestAnAnswerIsKeptUntilTheCopiesAreKnown(t *testing.T) {
 	a := &App{Log: store.NopLogger()}
 	b := &bringer{}
 	a.machines.places.Lock()
+	if a.mayBring(t.Context(), &oldStore{}, "notes", false) != wordNone {
+		t.Error("the clock brings a copy while the next place may have a newer one")
+	}
 	if err := a.bringApp(t.Context(), &oldStore{}, b, "notes"); !errors.Is(err, service.ErrSettles) {
 		t.Error("while a place is accepted:", err)
 	}

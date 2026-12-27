@@ -404,7 +404,7 @@ func (a *App) mayBring(ctx context.Context, own lostStore, app string, accepts b
 			return wordLeft
 		}
 	}
-	read, err := placesSettled(ctx, own)
+	read, err := a.placesSettled(ctx, own)
 	if accepts {
 		read, err = a.placesRead(ctx, own)
 	}
@@ -414,7 +414,12 @@ func (a *App) mayBring(ctx context.Context, own lostStore, app string, accepts b
 	return wordFree
 }
 
-func placesSettled(ctx context.Context, own lostStore) (bool, error) {
+// placesSettled says that nobody takes the places of the lost server over now: the next one may have a newer copy.
+func (a *App) placesSettled(ctx context.Context, own lostStore) (bool, error) {
+	if !a.machines.places.TryLock() {
+		return false, nil
+	}
+	a.machines.places.Unlock()
 	all, err := own.Places(ctx)
 	return err == nil && !slices.ContainsFunc(all.Suggested, func(p backup.BackupPlace) bool { return p.Looks }), err
 }

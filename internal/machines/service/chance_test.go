@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/apptest"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -180,12 +181,103 @@ func (w *settling) turn() {
 		time.Sleep(time.Millisecond)
 	}
 	w.q.tellChoices(ctx)
+	for w.q.telling.Load() {
+		time.Sleep(time.Millisecond)
+	}
 	row, err := w.q.st.Q.ServerAppGet(ctx, "notes")
 	if err != nil {
 		w.t.Fatal(err)
 	}
 	if w.known && row.Placement == 2 && !w.q.Held(ctx, kindApp, "notes") && !w.q.Brings("notes") {
 		w.comes("the clock")
+	}
+}
+
+// TestTheWordForTheOtherSideIsNoneForTheCopy has the owner choose the copy, then the newer side, which goes with its machine.
+func TestTheWordForTheOtherSideIsNoneForTheCopy(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	_ = m.end()
+	p.dark.Store(true)
+	dir := p.backup()
+	edit(t, dir, func(q *db.Queries) error { return rowOf(ctx, q, "notes", "", 2) })
+	left := clock.Now().Add(-time.Hour).Unix()
+	q := built(t, n, otherAt, dir, clock, func(o *Options) {
+		o.CopyOf = func(context.Context, string) (string, int64, error) { return "has", left - 60, nil }
+		o.Missing = func(context.Context, string, string, bool) error { return ErrSettles }
+	})
+	t.Cleanup(func() { _ = q.Close() })
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.change(func(t *taking) {
+		t.Compared[m.id] = []finding{{Kind: kindApp, ID: "notes", Fate: fateOlder, Placement: 1, Is: "x", At: left}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.AnswerFinding(ctx, q.me().id, kindApp, "notes", true); err != nil {
+		t.Fatal(err)
+	}
+	if q.Held(ctx, kindApp, "notes") {
+		t.Error("the copy the owner chose may not come")
+	}
+	if err := errors.Join(q.keepAnswer(kept{m.id, kindApp, "notes", true}), q.dropAnswer(kindApp, "notes")); err != nil {
+		t.Fatal(err)
+	}
+	if !q.Held(ctx, kindApp, "notes") {
+		t.Error("the older copy comes after the owner chose the newer side")
+	}
+	if err := q.takeOut(ctx, m.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "notes", true); !errors.Is(err, machines.ErrNotFound) {
+		t.Error(err)
+	}
+	if s, _ := q.took(); s.Missing[kindApp+":notes"] != "" {
+		t.Error("the word for the side was taken for the copy")
+	}
+}
+
+// TestAnOlderSideCountsOnceTheServerOfTheAppIsGivenUp has an app that moved from one helper to another one, which is lost too.
+func TestAnOlderSideCountsOnceTheServerOfTheAppIsGivenUp(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m, other := joined(t, n, p), joined(t, n, p)
+	_, _ = m.end(), other.end()
+	p.dark.Store(true)
+	left := clock.Now().Add(-time.Hour).Unix()
+	dir := p.backup()
+	edit(t, dir, func(q *db.Queries) error {
+		return errors.Join(rowOf(ctx, q, "notes", other.id, 2), q.WayBackPut(ctx, db.WayBackPutParams{Job: "job_notes", Thing: "app:notes", Kind: "move", Machine: m.id, Placement: 1, LeftAt: left, DeleteAt: 1 << 40}))
+	})
+	q := built(t, n, otherAt, dir, clock, func(o *Options) {
+		o.CopyOf = func(context.Context, string) (string, int64, error) { return "has", left - 60, nil }
+	})
+	t.Cleanup(func() { _ = q.Close() })
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.change(func(t *taking) {
+		t.Compared[m.id] = t.compare(m.id, wire.Held{Apps: []wire.HeldApp{{App: "notes", Placement: 1, Plan: "x"}}}, "")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if f := thingOf(q.taken(), m.id, "notes"); f.ID != "" {
+		t.Errorf("the owner is asked about an app that lives: %+v", f)
+	}
+	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "notes", true); !errors.Is(err, machines.ErrNotFound) {
+		t.Error(err)
+	}
+	if err := q.takeOut(ctx, other.id); err != nil {
+		t.Fatal(err)
+	}
+	if f := thingOf(q.taken(), m.id, "notes"); f.Fate != fateOlder || !q.Held(ctx, kindApp, "notes") {
+		t.Errorf("the older copy may come in silence: %+v", f)
 	}
 }
 

@@ -157,6 +157,10 @@ type Service struct {
 	bringing atomic.Bool
 	// keeping says the same of the answers that wait for their turn.
 	keeping atomic.Bool
+	// telling says it of the apps the owner has to choose about: their backup places may take long.
+	telling atomic.Bool
+	// alone is meetAlone.
+	alone time.Duration
 	// takes is held while the state of taking over changes, answers while an answer is carried out, places while the role does.
 	takes, answers, places sync.Mutex
 	// lostTold is when the lost server was looked for last.
@@ -228,7 +232,7 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	if o.Title == nil {
 		o.Title = func(context.Context, string) string { return "" }
 	}
-	s := &Service{o: o, wake: make(chan struct{}, 1), far: map[string]*far{}, denied: map[Login]time.Time{}}
+	s := &Service{o: o, wake: make(chan struct{}, 1), far: map[string]*far{}, denied: map[Login]time.Time{}, alone: meetAlone}
 	s.here = &maker{Full: devices.Fill(o.Here.Phone), s: s}
 	s.o.Here.Volumes, _ = o.Here.Phone.(devices.VolumeKeeper)
 	s.carrier, _ = devices.As[devices.DataCarrier](o.Here.Phone)

@@ -360,7 +360,7 @@ func TestComparing(t *testing.T) {
 		"as in the backup":                      {"m_a", app("p1", 2), fateKnown},
 		"another plan":                          {"m_a", app("p2", 2), fateNewer},
 		"came back after a move":                {"m_a", app("p1", 4), fateNewer},
-		"the old side the backup knows":         {"m_b", app("p1", 1), ""},
+		"the old side the backup knows":         {"m_b", app("p1", 1), fateOlder},
 		"moved there after the backup":          {"m_b", app("p1", 3), fateElsewhere},
 		"moved where nothing was":               {"m_c", app("p1", 3), fateElsewhere},
 		"the phone moved off the lost server":   {"m_a", phone("d1", 4), fateElsewhere},

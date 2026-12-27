@@ -102,7 +102,7 @@ Your main server asks this instead of starting when its address in your network 
 podman exec popcan popcan take-back --the-other-is-off
 ```
 
-A server whose others are only turned off keeps its address and is not asked. It waits for them for a minute at most, and its page says for which. Once a backup place on a NAS or in a cloud was read and names no later server, a few seconds are enough.
+A server whose others are only turned off keeps its address and is not asked. It waits for them for a minute at most, and its page says for which. Once a backup place on a NAS or in a cloud was read and names no later server, 20 seconds are enough.
 
 ## The lost server is found again
 
