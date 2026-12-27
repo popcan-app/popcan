@@ -626,6 +626,10 @@ func TestTheServerWithTheOnlyPhoneJoinsAsItself(t *testing.T) {
 		w.ask(attic, http.MethodGet, "/server-apps/notes", nil, &d)
 		return home.state() == role.Helps && d.State == serverapps.Running && d.Machine != ""
 	})
+	w.until("the move is over", func() bool {
+		var s machines.MainMoveState
+		return w.ask(attic, http.MethodGet, "/main-server/move", nil, &s) == http.StatusOK && s.Job != nil && s.Job.Status == "done"
+	})
 	self := handover.Self(machineDir(home.cfg))
 	atticEnds()
 	if err := TakeBack(home.cfg, io.Discard); err != nil {
