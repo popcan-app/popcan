@@ -462,3 +462,47 @@ func TestWhatIsKnownOfTheCopiesOfAnAppThatWasLost(t *testing.T) {
 	n.pumped()
 	is("wiki", LeftNone)
 }
+
+// pairs answers a list only while another one is asked for too.
+type pairs struct {
+	engine.Engine
+	meet chan struct{}
+}
+
+func (p pairs) List(ctx context.Context, a engine.Area) ([]engine.Snapshot, error) {
+	select {
+	case p.meet <- struct{}{}:
+	case <-p.meet:
+	case <-time.After(10 * time.Second):
+		return nil, engine.ErrLocked
+	}
+	return p.Engine.List(ctx, a)
+}
+
+func TestTheAreasOfAPlaceAreReadSideBySideAndKnownAtOnce(t *testing.T) {
+	r := withApps(t)
+	ctx := t.Context()
+	far := r.disk("far")
+	if err := r.SetAppPlan(ctx, "notes", presetLight, []string{far}); err != nil {
+		t.Fatal(err)
+	}
+	one := r.save("notes", "one", AppOrder{})
+	r.pumped()
+	n := r.follow(false)
+	id := n.suggested().ID
+	left, err := n.takeAll(ctx, n.book.Suggested()[0], engine.NewSecret(n.keyNow().Key), places.OffLost)
+	if err != nil || len(left) != 2 {
+		t.Fatalf("%+v %v", left, err)
+	}
+	n.eng = pairs{n.fake, make(chan struct{})}
+	if left, err = n.takeAll(ctx, n.book.Suggested()[0], engine.NewSecret(n.keyNow().Key), places.OffLost); err != nil || len(left) != 2 {
+		t.Fatalf("one after the other: %+v %v", left, err)
+	}
+	n.eng = n.fake
+	if x, err := n.AcceptPlace(ctx, id, places.OffLost); err != nil || x.Place == nil {
+		t.Fatalf("%+v %v", x, err)
+	}
+	if got := n.ArrivingApps(ctx); got["notes"] != one.ID {
+		t.Error("its copy waits for the next look:", got)
+	}
+}
