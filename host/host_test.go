@@ -727,3 +727,14 @@ func TestTheServerKnowsTheMachinesOwnAddresses(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestThePortOfTheMachinesIsTheOneOrNone(t *testing.T) {
+	t.Parallel()
+	calls, out, err := server(t, "MACHINES_PORT=20002\n")
+	if err == nil || calls != "" || !strings.Contains(out, "MACHINES_PORT is 20001 or empty") {
+		t.Errorf("another port was taken without a word: %v %q\n%s", err, out, calls)
+	}
+	if calls, out, err = server(t, "MACHINES_PORT=20001\n"); err != nil || !strings.Contains(calls, " -p 0.0.0.0:20001:20001/udp") {
+		t.Errorf("%v %q\n%s", err, out, calls)
+	}
+}
