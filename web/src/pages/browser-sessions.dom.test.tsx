@@ -44,7 +44,7 @@ const shared = session({
   keep: "always",
   days: undefined,
   sites: ["mail.example", "shop.example"],
-  pages: [{ id: "p", title: "Orders", url: "https://shop.example/orders", display: 0 }],
+  pages: [{ id: "p", title: "Orders", url: "https://shop.example/orders", display: 0, shown: true }],
 })
 
 async function open(over: Partial<BrowserSessions>, more: Parameters<typeof serve>[0] = {}) {
