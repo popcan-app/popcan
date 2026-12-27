@@ -252,7 +252,7 @@ func appDataModule(a agenttools.AppData, granted []string, defProfile int) scrip
 	}
 }
 
-func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []string, defProfile int) scripthost.Module {
+func deviceModule(d agenttools.Devices, wc agenttools.WebContent, pages func(ctx context.Context) error, granted []string, defProfile int) scripthost.Module {
 	d = agenttools.DevicesOr(d)
 	wc = agenttools.WebContentOr(wc)
 	read := func(f func(ctx context.Context, args []any) (any, error)) scripthost.Func {
@@ -272,7 +272,11 @@ func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []stri
 			return encodeImage(img)
 		}),
 		"tree": read(func(ctx context.Context, a []any) (any, error) {
-			return d.UITree(ctx, optNum(a, 0))
+			root, err := d.UITree(ctx, optNum(a, 0))
+			if err == nil && pages(ctx) != nil {
+				root = withoutPages(root)
+			}
+			return root, err
 		}),
 		"apps": read(func(ctx context.Context, a []any) (any, error) {
 			profile, err := optProfileArg(a, 0, defProfile)
@@ -363,6 +367,9 @@ func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []stri
 			return res, toolErr(err)
 		}},
 		"page": {Need: "web", Call: func(ctx context.Context, a []any) (any, error) {
+			if err := pages(ctx); err != nil {
+				return nil, toolErr(err)
+			}
 			p, err := wc.Page(ctx, optNum(a, 0), agenttools.PageOptions{Format: optStr(a, 1), MaxBytes: 1 << 20})
 			return p, toolErr(err)
 		}},
@@ -418,6 +425,9 @@ func (s *Service) browserClient(granted, hosts []string) *browserDoer {
 	return &browserDoer{policy: s.httpPolicy(hosts), browser: b, may: func(ctx context.Context) error {
 		if !scripthost.Granted(granted, "web") {
 			return fmt.Errorf("%w: http.fetch via \"browser\" needs web", scripthost.ErrCapability)
+		}
+		if err := s.pageText(ctx); err != nil {
+			return err
 		}
 		c := runFrom(ctx).caller
 		if !c.mayBrowse() {
@@ -717,7 +727,7 @@ func (s *Service) httpClient(hosts []string) httpDoer {
 func (s *Service) modules(slug string, granted, hosts []string, defProfile int) map[string]scripthost.Module {
 	owner := "skill:" + slug
 	m := map[string]scripthost.Module{
-		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, granted, defProfile),
+		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, s.pageText, granted, defProfile),
 		"appdata": appDataModule(s.deps.AppData, granted, defProfile),
 		"http":    httpModule(s.httpClient(hosts), nil, nil),
 		"image":   imageModule(),
@@ -812,7 +822,7 @@ func testDevices(files scripthost.Files) *fake.Devices {
 }
 
 func testDeviceModule(devs *fake.Devices) scripthost.Module {
-	m := deviceModule(devs, fake.WebContent{}, []string{"*"}, 0)
+	m := deviceModule(devs, fake.WebContent{}, func(context.Context) error { return nil }, []string{"*"}, 0)
 	maps.Copy(m, switchModule(devs, appScope{any: true}))
 	return m
 }

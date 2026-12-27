@@ -202,6 +202,7 @@ func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, para
 	}
 	if s.deps.ScreenText != nil {
 		st.screen = s.deps.ScreenText(ctx)
+		st.check.quiet = !st.screen
 	}
 	return st
 }

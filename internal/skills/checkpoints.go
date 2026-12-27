@@ -115,6 +115,8 @@ type checker struct {
 	profile int
 	display int
 	tick    time.Duration
+	// quiet keeps the text of pages out of what a checkpoint says; it still counts for the condition.
+	quiet bool
 }
 
 type checkFail struct {
@@ -298,7 +300,7 @@ func (k *checker) screen(ctx context.Context, o checkOpts) (*NodeView, *checkFai
 	}
 	if o.App != "" {
 		if top := topPackage(root); top != o.App {
-			return nil, &checkFail{kind: scripthost.FailApp, expected: o.App, observed: map[string]string{"package": top}, tree: &root}, nil
+			return nil, &checkFail{kind: scripthost.FailApp, expected: o.App, observed: map[string]string{"package": top}, tree: k.shown(root)}, nil
 		}
 	}
 	if o.UI == nil {
@@ -308,14 +310,14 @@ func (k *checker) screen(ctx context.Context, o checkOpts) (*NodeView, *checkFai
 	if found == o.UI.Gone {
 		obs := any(map[string]string{"screen": topPackage(root)})
 		if found {
-			obs = view(n)
+			obs = k.view(n)
 		}
-		return nil, &checkFail{kind: scripthost.FailUI, expected: o.UI, observed: obs, tree: &root}, nil
+		return nil, &checkFail{kind: scripthost.FailUI, expected: o.UI, observed: obs, tree: k.shown(root)}, nil
 	}
 	if !found {
 		return nil, nil, nil
 	}
-	v := view(n)
+	v := k.view(n)
 	return &v, nil, nil
 }
 
@@ -335,9 +337,10 @@ func (k *checker) rest(ctx context.Context, o checkOpts, since uint64) (checkRes
 			return res, nil, toolErr(err)
 		}
 		if !strings.Contains(strings.ToLower(p.Text+p.Markdown), strings.ToLower(o.Page.Text)) {
-			return res, &checkFail{kind: scripthost.FailPage, expected: o.Page, observed: pageView{URL: sketch.MaskURL(p.URL), Title: textcap.Line(p.Title, 200)}}, nil
+			return res, &checkFail{kind: scripthost.FailPage, expected: o.Page, observed: k.page(p)}, nil
 		}
-		res.Page = &pageView{URL: sketch.MaskURL(p.URL), Title: textcap.Line(p.Title, 200)}
+		at := k.page(p)
+		res.Page = &at
 	}
 	if o.Flow != nil {
 		f, fail, err := k.flow(ctx, *o.Flow, o.Shape, since)
