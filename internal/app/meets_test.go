@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/role"
+	"github.com/popcan-app/popcan/internal/machines/service"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -108,4 +110,84 @@ func TestOnlyAServerWithOthersWaitsBeforeItBegins(t *testing.T) {
 	if r, err := role.Read(machineDir(cfg)); err != nil || !r.Orders() {
 		t.Errorf("%+v %v", r, err)
 	}
+}
+
+// TestAServerAtANewAddressAsksItsOwner has a main server whose only helper does not answer. At its old address it begins.
+func TestAServerAtANewAddressAsksItsOwner(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	cfg := config.Config{DataDir: t.TempDir(), Listen: freeAddress(t)}
+	const old = "http://192.0.2.10:8080"
+	a, err := Build(ctx, cfg, cfg.DatabasePath(), store.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{"devices.provider": "fake", machines.Setting: "true", "server.origin": old} {
+		if err := a.Settings.Set(ctx, k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.machines.service.NewCode(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Store.DB.ExecContext(ctx, "INSERT INTO machines (id, name, address, public_key, joined_at) VALUES ('m_aaaaaaaaaaaaaaaa', 'Attic', '10.98.0.9', '"+strings.Repeat("A", 43)+"=', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.Store.Q.MachineSelfAddressesSet(ctx, `["`+old+`"]`)
+	if err := errors.Join(err, a.Store.Flush(), a.Close()); err != nil {
+		t.Fatal(err)
+	}
+	at := func(home string) func(*service.Options) {
+		return func(o *service.Options) { o.Home = func(context.Context) string { return home } }
+	}
+	if err := meets(ctx, cfg, store.NopLogger(), time.Second, at(old)); err != nil {
+		t.Fatal(err)
+	}
+	over := make(chan error, 1)
+	go func() {
+		over <- meets(ctx, cfg, store.NopLogger(), time.Second, at("http://192.0.2.20:8080"))
+	}()
+	page := func(words ...string) {
+		t.Helper()
+		b := ""
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			res, err := http.Get("http://" + cfg.Listen)
+			if err != nil {
+				continue
+			}
+			raw, _ := io.ReadAll(res.Body)
+			_ = res.Body.Close()
+			b = string(raw)
+			if !slices.ContainsFunc(words, func(x string) bool { return !strings.Contains(b, x) }) {
+				return
+			}
+		}
+		t.Fatalf("the page never says %q: %s", words, b)
+	}
+	page("Popcan is starting", "Attic", "seconds at most")
+	page("Did another server take over?", "Attic", takeBackCommand)
+	select {
+	case err := <-over:
+		t.Fatal("it begins without the owner's word:", err)
+	case <-time.After(time.Second):
+	}
+	if err := TakeBack(cfg, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-over; err != nil {
+		t.Fatal(err)
+	}
+	if err := TakeBack(cfg, io.Discard); err == nil {
+		t.Error("the word stays")
+	}
+}
+
+func freeAddress(t *testing.T) string {
+	t.Helper()
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	return l.Addr().String()
 }

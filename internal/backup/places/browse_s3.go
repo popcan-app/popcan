@@ -29,20 +29,7 @@ type s3Listing struct {
 }
 
 func (b *Book) listS3(p Place) listing {
-	client := &http.Client{
-		Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
-			h, port, err := net.SplitHostPort(addr)
-			if err != nil {
-				return nil, err
-			}
-			n, err := strconv.Atoi(port)
-			if err != nil {
-				return nil, err
-			}
-			return b.dial(ctx, h, n)
-		}},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	client := b.clientS3()
 	return func(ctx context.Context, folder string) ([]string, error) {
 		prefix := ""
 		if folder != "" {
@@ -68,6 +55,23 @@ func (b *Book) listS3(p Place) listing {
 	}
 }
 
+func (b *Book) clientS3() *http.Client {
+	return &http.Client{
+		Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			h, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			n, err := strconv.Atoi(port)
+			if err != nil {
+				return nil, err
+			}
+			return b.dial(ctx, h, n)
+		}},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
 func (p Place) askS3(ctx context.Context, c *http.Client, prefix, next string) (s3Listing, error) {
 	u, err := url.Parse(p.Address)
 	if err != nil {
@@ -83,7 +87,7 @@ func (p Place) askS3(ctx context.Context, c *http.Client, prefix, next string) (
 	if err != nil {
 		return s3Listing{}, engine.ErrInvalid
 	}
-	p.sign(r, time.Now().UTC())
+	p.sign(r, nil, time.Now().UTC())
 	res, err := c.Do(r)
 	if err != nil {
 		return s3Listing{}, engine.ErrPlaceGone
@@ -104,16 +108,17 @@ func (p Place) askS3(ctx context.Context, c *http.Client, prefix, next string) (
 	return out, nil
 }
 
-// sign is Amazon's signature of version 4 for a request without a body.
-func (p Place) sign(r *http.Request, now time.Time) {
-	const none = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+// sign is Amazon's signature of version 4.
+func (p Place) sign(r *http.Request, raw []byte, now time.Time) {
+	hash := sha256.Sum256(raw)
+	content := hex.EncodeToString(hash[:])
 	stamp, day := now.Format("20060102T150405Z"), now.Format("20060102")
 	r.Header.Set("X-Amz-Date", stamp)
-	r.Header.Set("X-Amz-Content-Sha256", none)
+	r.Header.Set("X-Amz-Content-Sha256", content)
 	signed := "host;x-amz-content-sha256;x-amz-date"
 	asked := strings.Join([]string{
 		r.Method, r.URL.EscapedPath(), r.URL.RawQuery,
-		"host:" + r.URL.Host, "x-amz-content-sha256:" + none, "x-amz-date:" + stamp, "", signed, none,
+		"host:" + r.URL.Host, "x-amz-content-sha256:" + content, "x-amz-date:" + stamp, "", signed, content,
 	}, "\n")
 	sum := sha256.Sum256([]byte(asked))
 	scope := day + "/" + p.Region + "/s3/aws4_request"

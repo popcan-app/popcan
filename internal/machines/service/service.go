@@ -80,6 +80,8 @@ type Options struct {
 	Copies func(machine netip.Addr) bool
 	// HTTP reaches the lost server at its old address. Without it nobody is told.
 	HTTP *http.Client
+	// Notes are the backup places that another server of this Popcan may share.
+	Notes func() []NotePlace
 	// Settled is told whenever phones and apps that were held may go on. The place of the phone may be another one.
 	Settled func()
 	// Takes comes before the first order of a taking server: the panel's address of the backup may be that of the lost one.
@@ -155,6 +157,7 @@ type Service struct {
 	lostTold time.Time
 	// otherTold is the same for the server this one took the role back from.
 	otherTold time.Time
+	notes
 	// heir is the machine that may fetch the data of this one.
 	heir atomic.Pointer[string]
 	// next is where that machine will be as the main one, for the others.
@@ -269,7 +272,7 @@ func (s *Service) Forget(ctx context.Context) error {
 	s.taking, s.asks = nil, false
 	s.mu.Unlock()
 	var errs []error
-	for _, f := range []string{s.termFile(), s.keyFile(), s.takingFile()} {
+	for _, f := range []string{s.termFile(), s.keyFile(), s.takingFile(), s.phoneFile()} {
 		if err := os.Remove(f); !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)
 		}

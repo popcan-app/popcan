@@ -117,6 +117,9 @@ func (s *Service) readPlace(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := s.keepPhone(ctx); err != nil {
+		s.o.Log.Warn("the number of the phone is kept later", "error", err)
+	}
 	s.mu.Lock()
 	s.placed = at
 	s.mu.Unlock()
@@ -231,6 +234,7 @@ func (s *Service) round(ctx context.Context) {
 		})
 	}
 	s.noteAddresses(ctx)
+	s.lookAtNotes(ctx)
 	s.tellLost(ctx)
 	s.bringNext(ctx)
 	s.tellOther(ctx)

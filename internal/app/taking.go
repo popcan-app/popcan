@@ -43,6 +43,12 @@ func (a *App) takesOver(o *service.Options) {
 	}
 	o.BackupAt, o.Restored = a.madeAt, a.restored
 	o.Home = a.machineAtHome
+	o.Notes = func() []service.NotePlace {
+		if a.machines.notes == nil {
+			return nil
+		}
+		return a.machines.notes()
+	}
 	o.Bring = func(ctx context.Context, app string, ordered bool) (string, string, error) {
 		own, m := a.Surfaces.Own, a.serverSide.manager
 		if own == nil || m == nil {
@@ -89,6 +95,24 @@ func (a *App) takesOver(o *service.Options) {
 	}
 	o.Missing = a.bringMissing
 	o.Replaced = a.replaced
+}
+
+// notesIn are the places besides this server. A disk may lie in this machine, where a server that took over cannot reach it.
+func notesIn(book *places.Book) func() []service.NotePlace {
+	return func() []service.NotePlace {
+		out := []service.NotePlace{}
+		for _, p := range book.List() {
+			if p.Kind == places.KindHere {
+				continue
+			}
+			out = append(out, service.NotePlace{
+				Apart: p.Kind != places.KindDisk,
+				Read:  func(ctx context.Context, name string) ([]byte, error) { return book.ReadNote(ctx, p, name) },
+				Write: func(ctx context.Context, name string, raw []byte) error { return book.WriteNote(ctx, p, name, raw) },
+			})
+		}
+		return out
+	}
 }
 
 // cameTo is the panel's address after a restore on another machine, empty when the one of the backup stays. A name goes

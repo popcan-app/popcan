@@ -27,7 +27,7 @@ const (
 	maxNames = 20_000
 )
 
-// sftpLister speaks the few words of SFTP that list a folder.
+// sftpLister speaks the few words of SFTP that list a folder and keep a note.
 type sftpLister struct {
 	in   io.Writer
 	out  io.Reader
@@ -35,6 +35,14 @@ type sftpLister struct {
 }
 
 func (b *Book) listSFTP(ctx context.Context, p Place) (listing, func(), error) {
+	l, done, err := b.speakSFTP(ctx, p)
+	if err != nil {
+		return nil, nil, err
+	}
+	return l.list, done, nil
+}
+
+func (b *Book) speakSFTP(ctx context.Context, p Place) (*sftpLister, func(), error) {
 	want, _, _, _, err := ssh.ParseAuthorizedKey([]byte(p.HostKey))
 	if err != nil {
 		return nil, nil, wrong("hostKey")
@@ -72,7 +80,7 @@ func (b *Book) listSFTP(ctx context.Context, p Place) (listing, func(), error) {
 		done()
 		return nil, nil, ErrNoSFTP
 	}
-	return l.list, done, nil
+	return l, done, nil
 }
 
 func (l *sftpLister) send(kind byte, body []byte) error {
@@ -97,12 +105,12 @@ func (l *sftpLister) read() (byte, []byte, error) {
 	return head[4], body, nil
 }
 
-// ask sends one request and answers what follows its number.
-func (l *sftpLister) ask(kind byte, text string) (byte, []byte, error) {
+// ask sends one request, with rest behind its text, and answers what follows its number.
+func (l *sftpLister) ask(kind byte, text string, rest ...byte) (byte, []byte, error) {
 	l.next++
 	body := binary.BigEndian.AppendUint32(nil, l.next)
 	body = append(binary.BigEndian.AppendUint32(body, uint32(len(text))), text...) //nolint:gosec // paths are capped
-	if err := l.send(kind, body); err != nil {
+	if err := l.send(kind, append(body, rest...)); err != nil {
 		return 0, nil, engine.ErrPlaceGone
 	}
 	got, answer, err := l.read()

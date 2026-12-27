@@ -63,16 +63,21 @@ func (s *Service) ownPanels(ctx context.Context) []string {
 	return origins(s.addresses(ctx).Panel, home)
 }
 
+// foundAt are the panels of this server that another one can reach.
+func (s *Service) foundAt(ctx context.Context) []string {
+	return slices.DeleteFunc(s.ownPanels(ctx), func(a string) bool {
+		u, _ := url.Parse(a)
+		ip, err := netip.ParseAddr(u.Hostname())
+		return u.Hostname() == "localhost" || err == nil && (ip.IsLoopback() && !s.o.loopback || ip.IsUnspecified())
+	})
+}
+
 // noteAddresses keeps in the database where this server is, so that a server made from its backup finds it.
 func (s *Service) noteAddresses(ctx context.Context) {
 	if s.asking() || s.newer.Load() {
 		return
 	}
-	own := slices.DeleteFunc(s.ownPanels(ctx), func(a string) bool {
-		u, _ := url.Parse(a)
-		ip, err := netip.ParseAddr(u.Hostname())
-		return u.Hostname() == "localhost" || err == nil && (ip.IsLoopback() && !s.o.loopback || ip.IsUnspecified())
-	})
+	own := s.foundAt(ctx)
 	if len(own) == 0 {
 		return
 	}

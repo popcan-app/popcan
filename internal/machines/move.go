@@ -143,6 +143,7 @@ type PhoneMoveState struct {
 	Others  []PhoneOther  `json:"others" doc:"Phones that lie on machines where the phone in use is not"`
 	Job     *PhoneMove    `json:"job,omitempty" doc:"The move that runs, else the last one"`
 	Back    *PhoneBack    `json:"back,omitempty" doc:"The way back that is open now"`
+	Asks    []string      `json:"asks" doc:"Machines that do not answer while one of them may have a newer phone than this server remembers. The phone waits for them, or for phone-move-off"`
 }
 
 // PhoneMover moves the phone. internal/fleet implements it.
@@ -155,7 +156,8 @@ type PhoneMover interface {
 	// off as a way back.
 	Take(ctx context.Context, machine string) (PhoneMove, error)
 	Stop(ctx context.Context) (PhoneMove, error)
-	// Off is the owner's word that the machine the move waits for is turned off and stays so. It is ErrNoWay when none waits.
+	// Off is the owner's word that the machine the move, or the phone at the start, waits for is turned off and stays so. It is
+	// ErrNoWay when none waits.
 	Off(ctx context.Context) (PhoneMove, error)
 	// Apps says what a move there would do to each app, and File takes the owner's file for one that would be switched off.
 	Apps(ctx context.Context, machine string) ([]PhoneApp, error)

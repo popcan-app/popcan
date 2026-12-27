@@ -405,6 +405,39 @@ func (m *Mover) freed(ctx context.Context) {
 	}
 }
 
+// highest is the highest number of the phone that is known outside the database.
+func (m *Mover) highest(data string) int64 {
+	if m.o.Highest == nil {
+		return 0
+	}
+	return m.o.Highest(data)
+}
+
+func (m *Mover) asks(on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.older != on && on {
+		m.o.Log.Warn("the phone was in use after what this server remembers, and a machine that may have it does not answer")
+	}
+	m.older = on
+}
+
+// silent are the machines that do not answer while one of them may have a newer phone.
+func (m *Mover) silent(targets []machines.PhoneTarget) []string {
+	out := []string{}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.older {
+		return out
+	}
+	for _, t := range targets {
+		if slices.ContainsFunc(t.Problems, func(p machines.Problem) bool { return p.Code == machines.ProblemAway }) {
+			out = append(out, t.Machine)
+		}
+	}
+	return out
+}
+
 // first looks for a newer phone before the one that is known starts, and says when that is settled.
 func (m *Mover) first(ctx context.Context) (bool, error) {
 	if !m.fresh {
@@ -428,7 +461,17 @@ func (m *Mover) first(ctx context.Context) (bool, error) {
 		if silent && time.Since(m.began) < bootAsk {
 			return false, nil
 		}
+		if n := m.highest(r.DataID); n > r.Placement {
+			if silent && !m.sure {
+				m.asks(true)
+				return false, nil
+			}
+			if err := m.goOn(ctx, r, n); err != nil {
+				return false, err
+			}
+		}
 	}
+	m.asks(false)
 	m.freed(ctx)
 	return true, nil
 }

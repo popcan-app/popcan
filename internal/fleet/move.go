@@ -114,6 +114,8 @@ type MoverOptions struct {
 	Moved func(ctx context.Context, crossed bool)
 	// LineSpeed is what a copy between two machines was measured with, in bits a second. It may be nil.
 	LineSpeed func(ctx context.Context, from, to string) int64
+	// Highest is the highest number that phone was given, as anything outside the database knows it. It may be nil.
+	Highest func(data string) int64
 	// Trial is how long a phone may run at the other side without a word, moveTrial when it is 0.
 	Trial time.Duration
 	On    func(ctx context.Context) bool
@@ -139,6 +141,8 @@ type Mover struct {
 	checked string
 	fresh   bool
 	began   time.Time
+	// sure is the owner's word that no newer phone lies on a machine that does not answer.
+	sure bool
 	// flush brings to the disk what was written down.
 	flush func() error
 
@@ -153,6 +157,8 @@ type Mover struct {
 	// asking ends a question to a machine that may be turned off, and said is the owner's word on its way.
 	asking context.CancelFunc
 	said   bool
+	// older says that the owner is asked because the phone was in use after what this server remembers.
+	older bool
 	// due is since when the week of an old side is over, by the job that left it.
 	due      map[string]time.Time
 	dueAfter time.Duration
@@ -348,12 +354,12 @@ func (m *Mover) secure() error {
 }
 
 func (m *Mover) State(ctx context.Context) (machines.PhoneMoveState, error) {
-	out := machines.PhoneMoveState{Targets: []machines.PhoneTarget{}, Others: []machines.PhoneOther{}}
+	out := machines.PhoneMoveState{Targets: []machines.PhoneTarget{}, Others: []machines.PhoneOther{}, Asks: []string{}}
 	targets, err := m.targets(ctx)
 	if err != nil {
 		return out, err
 	}
-	out.Targets = targets
+	out.Targets, out.Asks = targets, m.silent(targets)
 	at, err := m.o.Store.Q.PhonePlaced(ctx, PhoneID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return out, err
@@ -854,6 +860,16 @@ func (m *Mover) again(ctx context.Context, id string) (machines.PhoneMove, error
 
 // Off ends the question the step that asks for it still has open, and waits for that step, which would write over it.
 func (m *Mover) Off(ctx context.Context) (machines.PhoneMove, error) {
+	m.mu.Lock()
+	older := m.older
+	m.mu.Unlock()
+	if older {
+		m.turn.Lock()
+		m.sure = true
+		m.turn.Unlock()
+		m.kick()
+		return machines.PhoneMove{Steps: []machines.PhoneStep{}}, nil
+	}
 	if _, _, err := m.waitsForOff(ctx); err != nil {
 		return machines.PhoneMove{}, err
 	}

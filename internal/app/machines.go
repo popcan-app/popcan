@@ -64,6 +64,8 @@ type machineSide struct {
 	// client and home are how others are reached and where this server is, in tests.
 	client *http.Client
 	home   string
+	// notes are the backup places where main servers of this Popcan find each other.
+	notes func() []service.NotePlace
 	// digest is the image that runs here.
 	digest func(context.Context) (string, error)
 }

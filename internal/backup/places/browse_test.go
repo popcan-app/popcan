@@ -36,6 +36,25 @@ func leave(t *testing.T, e engine.Engine, old, now *Book, p Place) {
 	if len(now.List()) != 1 {
 		t.Fatal("a look put the place into the list")
 	}
+	const note = "popcan-main-0123456789abcdef0123456789abcdef"
+	if raw, err := now.ReadNote(t.Context(), p, note); err != nil || raw != nil {
+		t.Fatalf("a note nobody left: %q %v", raw, err)
+	}
+	for _, text := range []string{"a longer note", "short"} {
+		must(t, old.WriteNote(t.Context(), p, note, []byte(text)))
+		if raw, err := now.ReadNote(t.Context(), p, note); err != nil || string(raw) != text {
+			t.Fatalf("%q %v", raw, err)
+		}
+	}
+	if left, err := now.Browse(t.Context(), p); err != nil || len(left) != 1 || !slices.Equal(left[0].Things, got[0].Things) {
+		t.Fatalf("a note is taken for a server: %+v %v", left, err)
+	}
+	if _, err := now.ReadNote(t.Context(), p, "../"+note); !errors.Is(err, engine.ErrInvalid) {
+		t.Fatal(err)
+	}
+	if err := old.WriteNote(t.Context(), p, note, make([]byte, MaxNote+1)); !errors.Is(err, engine.ErrInvalid) {
+		t.Fatal(err)
+	}
 }
 
 func TestADiskShowsWhatAnotherServerLeft(t *testing.T) {

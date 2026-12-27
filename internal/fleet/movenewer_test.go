@@ -387,3 +387,71 @@ func TestANewerPhoneOnAMachineThatIsNotUpYetIsWaitedForAtTheStart(t *testing.T) 
 		}
 	}
 }
+
+// TestAnOldDatabaseAsksBeforeAnOlderPhoneStarts has a database of before the move while the machine with the newer phone is
+// silent for good.
+func TestAnOldDatabaseAsksBeforeAnOlderPhoneStarts(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	w := newWorld(t)
+	h := remembered(w)
+	last := h.after(w)
+	w.sides["m1"].away.Store(true)
+	h.back(0)
+	w.m.o.Highest = func(data string) int64 {
+		if data != w.data() {
+			t.Errorf("asked for %q", data)
+		}
+		return last
+	}
+	w.round()
+	if s := w.state(); len(s.Asks) != 0 {
+		t.Fatal("the owner is asked before the machine had its time:", s.Asks)
+	}
+	w.m.began = time.Time{}
+	w.round()
+	w.f.resume(ctx)
+	if s := w.state(); !slices.Equal(s.Asks, []string{"m1"}) {
+		t.Fatal(s.Asks)
+	}
+	if d, err := w.sides[""].Provider.Get(ctx, PhoneID); err == nil && d.State == devices.Running {
+		t.Fatal("the older phone runs unasked")
+	}
+	if _, err := w.m.Off(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.round()
+	w.f.resume(ctx)
+	if d, err := w.sides[""].Provider.Get(ctx, PhoneID); err != nil || d.State != devices.Running {
+		t.Fatalf("%+v %v", d, err)
+	}
+	if s := w.state(); len(s.Asks) != 0 || w.at().Placement <= last {
+		t.Errorf("%v %+v", s.Asks, w.at())
+	}
+}
+
+func TestAnOldDatabaseFindsTheNewerPhoneOnceItsMachineAnswers(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	h := remembered(w)
+	last := h.after(w)
+	w.sides["m1"].away.Store(true)
+	h.back(0)
+	w.m.o.Highest = func(string) int64 { return last }
+	w.m.began = time.Time{}
+	w.round()
+	w.sides["m1"].away.Store(false)
+	w.round()
+	w.f.resume(t.Context())
+	w.onlyRuns("m1")
+	if s := w.state(); len(s.Asks) != 0 {
+		t.Error(s.Asks)
+	}
+}
+
+// after moves the phone to m1 and answers its number there.
+func (h *history) after(w *world) int64 {
+	w.t.Helper()
+	w.after(h, []string{"m1"}, "end")
+	return w.at().Placement
+}

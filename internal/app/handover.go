@@ -555,6 +555,15 @@ func TakeBack(cfg config.Config, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if was.Orders() {
+		// The server waits for this word before it begins.
+		if err := os.Remove(filepath.Join(machineDir(cfg), askedFile)); err == nil {
+			_, err = fmt.Fprintln(out, "Popcan starts here now, with its phone and its apps")
+			return err
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	if err := handover.TakeBack(machineDir(cfg), cfg.DataDir, time.Now()); err != nil {
 		return err
 	}

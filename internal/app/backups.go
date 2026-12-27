@@ -59,6 +59,12 @@ func ownNetworks(addrs ifaceAddrs, contained bool) func(netip.Addr) bool {
 	}
 }
 
+func (a *App) openPlaces(contained bool) (*places.Book, error) {
+	return places.Open(places.Options{
+		Keys: backup.KeysDir(a.Config.DataDir), Areas: backup.AreasDir(a.Config.DataDir), Disks: backupDisks, Allow: ownNetworks(net.InterfaceAddrs, contained),
+	})
+}
+
 func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	svc := backup.New(a.Store.DB, a.Store.Q, a.Config.DataDir, now)
 	a.Surfaces.Backups = svc
@@ -74,12 +80,11 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 		a.emit(ctx, webhooks.EventBackupFinished, map[string]string{"backup": id})
 	}
 	contained := inContainer(os.Stat)
-	book, err := places.Open(places.Options{
-		Keys: backup.KeysDir(a.Config.DataDir), Areas: backup.AreasDir(a.Config.DataDir), Disks: backupDisks, Allow: ownNetworks(net.InterfaceAddrs, contained),
-	})
+	book, err := a.openPlaces(contained)
 	if err != nil {
 		a.Log.Error("the places of the backups cannot be read; only this server is used", "err", err)
 	}
+	a.machines.notes = notesIn(book)
 	eng, sweep := a.backupEngine, func(context.Context) error { return nil }
 	switch {
 	case eng != nil:

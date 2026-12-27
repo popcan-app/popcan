@@ -22,30 +22,63 @@ func Ordered(dir string) bool {
 	return !errors.Is(err, os.ErrNotExist)
 }
 
-// Meet asks the other machines whom they obey, before this server does anything else, and gives no order. It ends once one of
-// them knows of no later main server, once a later one proved itself, or after most. It is true for a later one: this server
-// is replaced then, and that is on the disk.
-func (s *Service) Meet(ctx context.Context, most time.Duration) (bool, error) {
-	if others, err := s.fromBackup(ctx); err != nil || !others || s.asking() {
+// Meet asks the other machines whom they obey, and the shared backup places whether a later main server left a note there,
+// before this server does anything else, and gives no order. It ends once one of the machines knows of no later one and the
+// places answered or had a moment for it, once a later one proved itself, or after most. It is true for a later one: this
+// server is replaced then, and that is on the disk.
+func (s *Service) Meet(ctx context.Context, most time.Duration) (replaced bool, err error) {
+	others, err := s.fromBackup(ctx)
+	if err != nil || s.asking() || !others && len(s.notePlaces()) == 0 {
 		return false, err
 	}
 	ctx, stop := context.WithTimeout(ctx, most)
 	defer stop()
+	begun, read := time.Now(), make(chan struct{})
+	go func() {
+		defer close(read)
+		for s.readNotes(ctx, false) != nil && !s.newer.Load() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(noteAgain):
+			}
+		}
+	}()
+	defer func() {
+		stop()
+		<-read
+		replaced = s.newer.Load()
+	}()
 	t := time.NewTicker(meetLook)
 	defer t.Stop()
 	said := false
 	for {
-		met, err := s.meet(ctx)
-		if err != nil && !said && ctx.Err() == nil {
-			said = true
-			s.o.Log.Warn("the other servers cannot be asked whom they obey", "error", err)
+		if others && !s.met.Load() {
+			met, err := s.meet(ctx)
+			if err != nil && !said && ctx.Err() == nil {
+				said = true
+				s.o.Log.Warn("the other servers cannot be asked whom they obey", "error", err)
+			}
+			if met {
+				s.met.Store(true)
+			}
 		}
-		if s.newer.Load() || met {
-			return s.newer.Load(), nil
+		if s.newer.Load() {
+			return true, nil
+		}
+		if s.met.Load() || !others {
+			select {
+			case <-read:
+				return false, nil
+			default:
+				if time.Since(begun) >= noteAgain {
+					return false, nil
+				}
+			}
 		}
 		select {
 		case <-ctx.Done():
-			return s.newer.Load(), nil
+			return false, nil
 		case <-t.C:
 		}
 	}
