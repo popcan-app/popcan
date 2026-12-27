@@ -232,12 +232,21 @@ func (s *Service) Navigate(ctx context.Context, display int, page, url string) (
 		return agenttools.Navigation{}, agenttools.ErrInvalid
 	}
 	var out agenttools.Navigation
+	gone := ""
 	err := s.do(ctx, func(c *deviceapi.Client) error {
 		target, err := s.pick(ctx, c, display, page)
 		if err != nil {
 			return err
 		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		n, err := c.WebNavigate(ctx, target, url, true)
+		if err != nil && ctx.Err() != nil {
+			// The phone answers in order, so this connection would keep the next caller waiting for the page.
+			_ = c.Close()
+			gone = target
+		}
 		if err != nil {
 			return pageGone(target, err)
 		}
@@ -245,10 +254,26 @@ func (s *Service) Navigate(ctx context.Context, display int, page, url string) (
 		out = agenttools.Navigation{ID: target, URL: line(n.URL, maxURL), Loaded: n.Loaded}
 		return nil
 	})
+	if gone != "" {
+		s.stop(ctx, gone)
+	}
 	if err != nil {
 		return agenttools.Navigation{}, err
 	}
 	return out, nil
+}
+
+// stop ends the load of a page nobody waits for any more. The phone has no call for it, so the page goes to an empty one.
+func (s *Service) stop(ctx context.Context, page string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopWait)
+	defer cancel()
+	_ = s.do(ctx, func(c *deviceapi.Client) error {
+		_, err := c.WebNavigate(ctx, page, "about:blank", false)
+		if err != nil && ctx.Err() != nil {
+			_ = c.Close()
+		}
+		return err
+	})
 }
 
 // OpenBrowser opens a page of the session that the phone knows by this name, or answers the one it has on the display.
@@ -324,6 +349,7 @@ func pageOf(ctx context.Context, c *deviceapi.Client, display int, name string) 
 const (
 	openWait = 20 * time.Second
 	openPoll = 250 * time.Millisecond
+	stopWait = 3 * time.Second
 )
 
 // Window opens url in Chromium. The windows of a run that just ended still count for a few seconds and may be all that

@@ -441,3 +441,55 @@ func TestFront(t *testing.T) {
 		t.Fatal("the page of another run came to the front", opened)
 	}
 }
+
+type redial struct {
+	t   *testing.T
+	srv *deviceapitest.Server
+	c   *deviceapi.Client
+}
+
+func (d *redial) Do(ctx context.Context, f func(*deviceapi.Client) error) error {
+	if d.c == nil || d.c.Err() != nil {
+		c, err := deviceapi.New(context.WithoutCancel(ctx), d.srv.Pipe(), deviceapi.Options{})
+		if err != nil {
+			return err
+		}
+		d.t.Cleanup(func() { _ = c.Close() })
+		d.c = c
+	}
+	return f(d.c)
+}
+
+func TestACancelledNavigationStopsTheLoad(t *testing.T) {
+	st := deviceapitest.Default()
+	st.Features = append(st.Features, "web")
+	srv := deviceapitest.New(st)
+	hostile(srv)
+	ctx, cancel := context.WithCancel(t.Context())
+	held := make(chan struct{})
+	t.Cleanup(func() { close(held) })
+	var mu sync.Mutex
+	var urls []string
+	srv.Handle("web.navigate", func(c *deviceapitest.Call) (any, error) {
+		var p struct{ Page, URL string }
+		_ = json.Unmarshal(c.Params, &p)
+		mu.Lock()
+		urls = append(urls, p.Page+" "+p.URL)
+		mu.Unlock()
+		if p.URL != "about:blank" {
+			cancel()
+			<-held
+		}
+		return map[string]any{"url": p.URL, "loaded": true}, nil
+	})
+	s := webcontent.New(&redial{t: t, srv: srv})
+	for range 2 {
+		_, err := s.Navigate(ctx, 0, "chrome_devtools_remote/AB12", "https://slow.example.com/")
+		mu.Lock()
+		got := slices.Clone(urls)
+		mu.Unlock()
+		if want := []string{"chrome_devtools_remote/AB12 https://slow.example.com/", "chrome_devtools_remote/AB12 about:blank"}; err == nil || !slices.Equal(got, want) {
+			t.Fatal(err, got)
+		}
+	}
+}
