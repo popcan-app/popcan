@@ -68,9 +68,15 @@ type Response struct {
 	Body      string            `json:"body"`
 	Encoding  string            `json:"encoding"`
 	Truncated bool              `json:"truncated"`
+	Hint      string            `json:"hint,omitempty"`
 }
 
-const maxRequestBody = 1 << 20
+const (
+	maxRequestBody = 1 << 20
+	maxURL         = 4096
+	maxHeaders     = 32
+	maxHeaderValue = 8192
+)
 
 var keptResponseHeaders = []string{"Content-Type", "Content-Length", "Content-Language", "Etag", "Last-Modified", "Cache-Control", "Location", "Date"}
 
@@ -141,7 +147,15 @@ func guard(allowPrivate bool) func(network, address string, _ syscall.RawConn) e
 	return dialguard.Public.Control(errPrivate)
 }
 
-func (c *Client) check(p Policy, u *url.URL) error {
+// rules is the policy in force; without one nothing is allowed.
+func (c *Client) rules(ctx context.Context) Policy {
+	if c == nil || c.policy == nil {
+		return Policy{}
+	}
+	return c.policy(ctx)
+}
+
+func check(p Policy, u *url.URL) error {
 	switch u.Scheme {
 	case "https":
 	case "http":
@@ -160,27 +174,40 @@ func (c *Client) check(p Policy, u *url.URL) error {
 	return nil
 }
 
+func methodOf(m string) (string, error) {
+	m = strings.ToUpper(m)
+	switch m {
+	case "":
+		return http.MethodGet, nil
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return m, nil
+	}
+	return "", fmt.Errorf("%w: method %s is not one of GET, HEAD, POST, PUT, PATCH, DELETE", agenttools.ErrInvalid, textcap.Line(m, 16))
+}
+
+// Changes says whether a request with this method may change something at the site.
+func Changes(method string) bool {
+	return method != "" && !strings.EqualFold(method, http.MethodGet) && !strings.EqualFold(method, http.MethodHead)
+}
+
 func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
-	p := c.policy(ctx)
+	p := c.rules(ctx)
 	if req.MaxBytes > 0 {
 		p.MaxBytes = req.MaxBytes
 	}
 	p = p.withDefaults()
-	if len(req.URL) > 4096 || len(req.Body) > maxRequestBody || len(req.Headers) > 32 {
+	if len(req.URL) > maxURL || len(req.Body) > maxRequestBody || len(req.Headers) > maxHeaders {
 		return Response{}, fmt.Errorf("%w: the URL is capped at 4096 bytes, the body at 1 MiB and headers at 32", agenttools.ErrTooLarge)
 	}
-	method := strings.ToUpper(req.Method)
-	if method == "" {
-		method = http.MethodGet
-	}
-	if !slices.Contains([]string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}, method) {
-		return Response{}, fmt.Errorf("%w: method %s is not one of GET, HEAD, POST, PUT, PATCH, DELETE", agenttools.ErrInvalid, textcap.Line(method, 16))
+	method, err := methodOf(req.Method)
+	if err != nil {
+		return Response{}, err
 	}
 	u, err := url.Parse(req.URL)
 	if err != nil {
 		return Response{}, fmt.Errorf("%w: the URL does not parse", agenttools.ErrInvalid)
 	}
-	if err := c.check(p, u); err != nil {
+	if err := check(p, u); err != nil {
 		return Response{}, err
 	}
 	if s := req.Secret; s != nil && (u.Scheme != "https" || !HeaderAllowed(s.Name) || s.Value == "" || len(s.Value) > 8192 || strings.ContainsFunc(s.Value, func(r rune) bool { return r < 0x20 || r > 0x7e })) {
@@ -210,7 +237,7 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 		if hops > p.MaxRedirects {
 			return fmt.Errorf("%w: stopped after %d redirects, the last one to %s", agenttools.ErrTooLarge, p.MaxRedirects, safeHost(r.URL))
 		}
-		if err := c.check(p, r.URL); err != nil {
+		if err := check(p, r.URL); err != nil {
 			return fmt.Errorf("redirected to %s: %w", safeHost(r.URL), err)
 		}
 		return nil
@@ -221,7 +248,7 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	}
 	for k, v := range req.Headers {
 		ck := http.CanonicalHeaderKey(k)
-		if droppedRequestHeaders[ck] || len(v) > 8192 || strings.ContainsAny(v, "\r\n") {
+		if droppedRequestHeaders[ck] || len(v) > maxHeaderValue || strings.ContainsAny(v, "\r\n") {
 			continue
 		}
 		hr.Header.Set(ck, v)
@@ -244,22 +271,31 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	if err != nil {
 		return Response{}, fmt.Errorf("%w: the response body broke off after the headers (status %d)", agenttools.ErrUnavailable, res.StatusCode)
 	}
-	out := Response{Status: res.StatusCode, URL: res.Request.URL.String(), Headers: map[string]string{}}
-	if int64(len(body)) > p.MaxBytes {
-		body = body[:p.MaxBytes]
+	head := map[string]string{}
+	for k := range res.Header {
+		head[k] = res.Header.Get(k)
+	}
+	return Answer(res.StatusCode, res.Request.URL.String(), head, body, int(p.MaxBytes)), nil
+}
+
+// Answer is what a caller gets of an answer: few headers, their names in one form, and at most limit bytes of the body.
+func Answer(status int, at string, head map[string]string, body []byte, limit int) Response {
+	out := Response{Status: status, URL: at, Headers: map[string]string{}}
+	if len(body) > limit {
+		body = body[:limit]
 		out.Truncated = true
 	}
-	for _, h := range keptResponseHeaders {
-		if v := res.Header.Get(h); v != "" {
-			out.Headers[h] = v
+	for k, v := range head {
+		if k = http.CanonicalHeaderKey(k); v != "" && slices.Contains(keptResponseHeaders, k) {
+			out.Headers[k] = v
 		}
 	}
-	if t, ok := Text(body, res.Header.Get("Content-Type")); ok {
+	if t, ok := Text(body, out.Headers["Content-Type"]); ok {
 		out.Body, out.Encoding = t, "text"
 	} else {
 		out.Body, out.Encoding = base64.StdEncoding.EncodeToString(body), "base64"
 	}
-	return out, nil
+	return out
 }
 
 func mapErr(err error, u *url.URL) error {

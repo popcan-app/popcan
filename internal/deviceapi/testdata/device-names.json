@@ -188,6 +188,7 @@
     "web.cookies",
     "web.cookies.clear",
     "web.dom",
+    "web.fetch",
     "web.forms",
     "web.html",
     "web.images",
@@ -346,6 +347,7 @@
     "uiBrief",
     "uiMoving",
     "uiWatchDisplays",
-    "web"
+    "web",
+    "webFetch"
   ]
 }

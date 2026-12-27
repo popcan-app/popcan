@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/work"
 )
@@ -201,5 +202,54 @@ func TestOnlyOpeningLeasesChromium(t *testing.T) {
 	ad.policy = gate{agenttools.Browser: true}
 	if _, err := (leasedWeb{inner: pagelessWeb{}, dev: ad}).OpenBrowser(ctx, 0); !errors.Is(err, agenttools.ErrDenied) || !strings.Contains(err.Error(), "may not open Chromium") {
 		t.Fatal(err)
+	}
+}
+
+type fetchingWeb struct {
+	agenttools.WebContent
+	slots []string
+}
+
+func (f *fetchingWeb) Fetch(_ context.Context, slot string, req fetch.BrowserRequest) (fetch.Response, error) {
+	f.slots = append(f.slots, slot)
+	return fetch.Response{Status: 200, URL: req.URL}, nil
+}
+
+func TestABrowserRequestUsesTheHeldDisplaysSignIn(t *testing.T) {
+	t.Parallel()
+	m, _ := fleetDevice(t)
+	sm := slots.NewManager(nil, time.Now)
+	sm.AddDisplay(2)
+	ws := work.New(work.Options{Slots: sm})
+	ad := agentDevices{m: m, slots: sm, works: ws, wait: 500 * time.Millisecond}
+	inner := &fetchingWeb{}
+	ask := func(ctx context.Context) error {
+		_, err := leasedWeb{inner: inner, dev: ad}.Fetch(ctx, fetch.BrowserRequest{URL: "https://shop.example.com/"})
+		return err
+	}
+	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	defer ws.End(w)
+	ctx := work.With(t.Context(), w)
+	if err := ask(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := ask(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(ws.View(w).Leases) != 0 {
+		t.Fatal("a request took a display")
+	}
+	if err := ws.Acquire(ctx, w, work.Need{Display: 2, DisplaySet: true}, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := ask(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"display_0", "display_0", "display_2"}; !slices.Equal(inner.slots, want) {
+		t.Fatalf("%q", inner.slots)
+	}
+	ad.policy = gate{agenttools.Browser: true}
+	if err := ask(ctx); !errors.Is(err, agenttools.ErrDenied) || len(inner.slots) != 3 {
+		t.Fatal(err, inner.slots)
 	}
 }

@@ -180,6 +180,7 @@ func FuzzDecodeWeb(f *testing.F) {
 	f.Add([]byte(`{"page":"p/1","format":"markdown","content":"# t","links":[{"url":"u","text":"t"}],"images":[{"alt":"a"}]}`))
 	f.Add([]byte(`{"forms":[{"fields":[{"tag":"input","options":[{"value":"v","text":"t"}]}]}]}`))
 	f.Add([]byte(`{"entries":[{"time":1,"level":"I","tag":"t","message":"m","buffer":"main"}]}`))
+	f.Add([]byte(`{"status":200,"url":"https://a.example.com/","headers":{"content-type":"text/plain"},"body":"aGVsbG8=","truncated":false}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if p, err := deviceapi.DecodeWebPages(data); err == nil {
 			for _, x := range p.Pages {
@@ -198,6 +199,9 @@ func FuzzDecodeWeb(f *testing.F) {
 		}
 		if fs, err := deviceapi.DecodeWebForms(data); err == nil && len(fs.Forms) > 200 {
 			t.Fatal("form caps")
+		}
+		if w, err := deviceapi.DecodeWebFetch(data, 4); err == nil && (len(w.Body) > 4 || len(w.Headers) > 64) {
+			t.Fatal("fetch caps")
 		}
 		if l, err := deviceapi.DecodeLogs(data, 100); err == nil {
 			if len(l.Entries) > 100 {

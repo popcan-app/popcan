@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/digest"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -284,14 +285,37 @@ func (l leasedWeb) Navigate(ctx context.Context, display int, page, url string) 
 	return l.inner.Navigate(ctx, display, page, url)
 }
 
+// mayBrowse is the owner's word on agents and the browser as an app.
+func (l leasedWeb) mayBrowse(ctx context.Context) error {
+	if l.dev.policy == nil {
+		return nil
+	}
+	if ok, err := l.dev.policy.AgentsAllowed(ctx, agenttools.Browser); err != nil || !ok {
+		return fmt.Errorf("%w: agents may not open Chromium on the phone (Apps settings)", agenttools.ErrDenied)
+	}
+	return l.dev.may(ctx, agenttools.Browser)
+}
+
+type browserFetcher interface {
+	Fetch(ctx context.Context, slot string, req fetch.BrowserRequest) (fetch.Response, error)
+}
+
+// Fetch asks with the cookies of the browser on the display the work holds, else on the first one. It takes no display.
+func (l leasedWeb) Fetch(ctx context.Context, req fetch.BrowserRequest) (fetch.Response, error) {
+	f, ok := l.inner.(browserFetcher)
+	if !ok {
+		return fetch.Response{}, agenttools.ErrUnavailable
+	}
+	if err := l.mayBrowse(ctx); err != nil {
+		return fetch.Response{}, err
+	}
+	res, err := f.Fetch(ctx, fmt.Sprintf("display_%d", l.dev.anyDisplay(ctx)), req)
+	return signin.Value(l.dev.mask, res), err
+}
+
 func (l leasedWeb) OpenBrowser(ctx context.Context, display int, slot ...string) (string, error) {
-	if l.dev.policy != nil {
-		if ok, err := l.dev.policy.AgentsAllowed(ctx, agenttools.Browser); err != nil || !ok {
-			return "", fmt.Errorf("%w: agents may not open Chromium on the phone (Apps settings)", agenttools.ErrDenied)
-		}
-		if err := l.dev.may(ctx, agenttools.Browser); err != nil {
-			return "", err
-		}
+	if err := l.mayBrowse(ctx); err != nil {
+		return "", err
 	}
 	top, err := l.dev.top(ctx, display, false, true)
 	if err != nil {
