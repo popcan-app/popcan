@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
@@ -249,6 +250,8 @@ func (r runLeases) need(ctx context.Context, req runs.Request) work.Need {
 type leasedWeb struct {
 	inner agenttools.WebContent
 	dev   agentDevices
+	// asks counts the requests under way, which hold no display.
+	asks *atomic.Int32
 }
 
 func (l leasedWeb) Pages(ctx context.Context, display *int) ([]agenttools.WebPage, error) {
@@ -420,6 +423,10 @@ func (l leasedWeb) Fetch(ctx context.Context, req fetch.BrowserRequest) (fetch.R
 		return fetch.Response{}, err
 	}
 	req.Session.Name = use.Profile
+	if l.asks != nil {
+		l.asks.Add(1)
+		defer l.asks.Add(-1)
+	}
 	res, err := f.Fetch(ctx, req)
 	done(err)
 	if use.Name != "" && errors.Is(err, fetch.ErrNoSession) {

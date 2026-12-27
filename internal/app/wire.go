@@ -56,7 +56,7 @@ func (a *App) wire(ctx context.Context) error {
 	if a.Surfaces.Wallet != nil && a.Fleet != nil {
 		a.Surfaces.Wallet.SetLauncher(walletLauncher{m: a.Fleet})
 	}
-	a.Agents.WebContent = leasedWeb{inner: webcontent.New(dev.phone()), dev: dev}
+	a.Agents.WebContent = leasedWeb{inner: webcontent.New(dev.phone()), dev: dev, asks: &a.browserAsks}
 	a.Agents.Logs = leasedLogs{inner: agentLogs{m: dev.phone()}, dev: dev}
 	live := applive.New(liveData{dev: dev}, applive.Options{})
 	a.Agents.Live = live

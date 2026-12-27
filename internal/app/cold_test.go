@@ -7,10 +7,23 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/work"
 )
+
+type heldWeb struct {
+	agenttools.WebContent
+	asked, answer chan struct{}
+}
+
+func (w heldWeb) Fetch(context.Context, fetch.BrowserRequest) (fetch.Response, error) {
+	w.asked <- struct{}{}
+	<-w.answer
+	return fetch.Response{Status: 200}, nil
+}
 
 func TestWhateverNeedsThePhoneKeepsItsMemoryWarm(t *testing.T) {
 	t.Parallel()
@@ -21,6 +34,9 @@ func TestWhateverNeedsThePhoneKeepsItsMemoryWarm(t *testing.T) {
 		_, _ = c.Write([]byte("{}\n"))
 		_, _ = io.Copy(io.Discard, c)
 	})
+	web := e.a.Agents.WebContent.(leasedWeb)
+	held := heldWeb{WebContent: web.inner, asked: make(chan struct{}), answer: make(chan struct{})}
+	web.inner = held
 	for name, begin := range map[string]func() func(){
 		"sound, a microphone, a camera or a file": func() func() {
 			c, err := e.a.Fleet.Socket(ctx, "audio")
@@ -38,6 +54,24 @@ func TestWhateverNeedsThePhoneKeepsItsMemoryWarm(t *testing.T) {
 				t.Fatal(err)
 			}
 			return func() { e.a.Works.Release(w) }
+		},
+		"a request through the browser, which holds no display": func() func() {
+			ended := make(chan error, 1)
+			go func() {
+				_, err := web.Fetch(ctx, fetch.BrowserRequest{URL: "https://shop.example/"})
+				ended <- err
+			}()
+			select {
+			case <-held.asked:
+			case err := <-ended:
+				t.Fatal(err)
+			}
+			return func() {
+				held.answer <- struct{}{}
+				if err := <-ended; err != nil {
+					t.Error(err)
+				}
+			}
 		},
 		"work that holds automations": e.a.Upkeep.Hold,
 	} {

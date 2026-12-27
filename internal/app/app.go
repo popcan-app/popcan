@@ -111,6 +111,7 @@ type App struct {
 	fakePhone    *fake.Provider
 	images       imageKeeper
 	own          devices.OwnReader
+	browserAsks  atomic.Int32
 	coolDown     func(ctx context.Context, id string, more func() bool) (string, error)
 	Notify       *notify.Router
 	Housekeeping *housekeeping.Service

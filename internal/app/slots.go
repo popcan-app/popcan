@@ -147,10 +147,10 @@ func (a *App) syncSlots(ctx context.Context) {
 	a.Slots.Sweep(ctx)
 }
 
-// phoneUses counts what a restart of the phone would cut off: work on a display, and an install, which can take long and
-// would start from nothing.
+// phoneUses counts what a restart of the phone would cut off: work on a display, a request through the browser, and an
+// install, which can take long and would start from nothing.
 func (a *App) phoneUses() int {
-	n := len(a.Slots.Snapshot().Leases)
+	n := len(a.Slots.Snapshot().Leases) + int(a.browserAsks.Load())
 	if a.Installs != nil && a.Installs.Working() {
 		n++
 	}
