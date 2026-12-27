@@ -542,6 +542,11 @@ func (w *world) order(ctx context.Context, term wire.Term, to string, kind wire.
 	case <-ctx.Done():
 		return devices.ErrUnavailable
 	case <-base.Done():
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if kind != "" && w.deaf == kind {
+			w.deaf = ""
+		}
 		return wire.ErrUnknown
 	}
 }
