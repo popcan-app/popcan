@@ -430,6 +430,9 @@ func TestACopyIsDoneOnlyWhereItLies(t *testing.T) {
 	behind([]string{far})
 	r.c.t = r.c.t.Add(behindAfter + time.Minute)
 	behind([]string{far}, "notes")
+	r.c.t = r.c.t.Add(24 * time.Hour)
+	r.save("notes", "two", AppOrder{})
+	behind([]string{far}, "notes")
 	r.pumped()
 	behind([]string{})
 }

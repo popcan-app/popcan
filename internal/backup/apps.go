@@ -623,7 +623,8 @@ func (p *Popcan) waits(plan BackupPlan, x OwnBackup, newest bool) []string {
 	return out
 }
 
-// AppsBehind are the apps whose newest copy is not in each of its places although it was made some time ago.
+// AppsBehind are the apps with a copy that was made some time ago and is not in each of its places, nor a newer one. A new
+// copy does not hide that the ones before it never left.
 func (p *Popcan) AppsBehind(ctx context.Context) ([]string, error) {
 	things, err := p.things(ctx)
 	if err != nil {
@@ -639,12 +640,32 @@ func (p *Popcan) AppsBehind(ctx context.Context) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		i := slices.IndexFunc(st.Copies, func(c AppCopy) bool { return c.Status == itemDone })
-		if i >= 0 && len(st.Copies[i].Waiting) > 0 && p.s.now().Sub(time.Unix(st.Copies[i].Finished, 0)) > behindAfter {
+		if slices.ContainsFunc(st.Plan.Places, func(place string) bool { return p.behind(st.Copies, place) }) {
 			out = append(out, app)
 		}
 	}
 	return out, nil
+}
+
+// behind looks through the copies, the newest first, until one lies in the place.
+func (p *Popcan) behind(copies []AppCopy, place string) bool {
+	if _, err := p.book.Get(place); err != nil {
+		return false
+	}
+	for _, c := range copies {
+		if c.Status != itemDone {
+			continue
+		}
+		if slices.ContainsFunc(c.Places, func(s BackupSpot) bool {
+			return s.Place == place && s.State != spotWaiting && s.State != spotFailed
+		}) {
+			return false
+		}
+		if p.s.now().Sub(time.Unix(c.Finished, 0)) > behindAfter {
+			return true
+		}
+	}
+	return false
 }
 
 // LeftApp says what is known of the copies of an app another server had.

@@ -31,6 +31,7 @@ var appTables = []string{
 // KeepApps settles the server apps and people after a restore, before anything reads them. A backup holds neither the
 // containers nor the data of an app, so on the server it was made on both stay as they were: a job of that time does not go
 // on, and who was removed since stays away. On another server its apps are there but do not run, and nobody is signed in.
+// Server apps are never on because the backup says so, but an owner who turned them off keeps them off.
 // files gets the folders with the workspace of before and of now when the apps stay.
 func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(before, now string)) error {
 	file := filepath.Join(dataDir, keptApps)
@@ -59,7 +60,7 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	run := []string{"PRAGMA defer_foreign_keys = ON", "DELETE FROM door_sessions", "DELETE FROM main.settings WHERE key = '" + serverapps.Setting + "'"}
+	run := []string{"PRAGMA defer_foreign_keys = ON", "DELETE FROM door_sessions", "DELETE FROM main.settings WHERE value <> 'false' AND key = '" + serverapps.Setting + "'"}
 	if same {
 		run = append(run, "DELETE FROM sessions WHERE token_hash NOT IN (SELECT token_hash FROM before.sessions)")
 	}
@@ -85,7 +86,7 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 		}
 	}
 	if wasOn.Valid {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO main.settings (key, value, updated_at) VALUES (?, ?, unixepoch())", serverapps.Setting, wasOn.String); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO main.settings (key, value, updated_at) VALUES (?, ?, unixepoch())", serverapps.Setting, wasOn.String); err != nil {
 			return err
 		}
 	}
