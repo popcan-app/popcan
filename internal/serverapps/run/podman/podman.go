@@ -404,7 +404,7 @@ func (r *Runtime) Pull(ctx context.Context, images []spec.Image, said func(devic
 			return run.ErrDisk
 		}
 		var last devices.Fetched
-		err := r.e.Pull(ctx, i.Source+"@"+i.Digest, func(f engine.Fetched) {
+		err := r.e.PullQuietly(ctx, i.Source+"@"+i.Digest, func(f engine.Fetched) {
 			last = devices.Fetched{Bytes: before.Bytes + f.Bytes, Total: before.Total + f.Total, Unpacking: f.Unpacking}
 			if said != nil {
 				said(last)

@@ -91,8 +91,20 @@ func (l layers) sum() Fetched {
 
 // Pull downloads an image. A name without a tag or digest would mean every tag of it.
 func (e *Engine) Pull(ctx context.Context, ref string, said func(Fetched)) error {
+	return e.pull(ctx, "/images/create", url.Values{"fromImage": {ref}}, said)
+}
+
+// PullQuietly is Pull at Podman, which then writes no line for each layer into the log of its machine.
+func (e *Engine) PullQuietly(ctx context.Context, ref string, said func(Fetched)) error {
+	if !e.Podman(ctx) {
+		return e.Pull(ctx, ref, said)
+	}
+	return e.pull(ctx, "/libpod/images/pull", url.Values{"reference": {ref}, "compatMode": {"true"}}, said)
+}
+
+func (e *Engine) pull(ctx context.Context, path string, q url.Values, said func(Fetched)) error {
 	failed, full, parts, last := "", false, layers{}, Fetched{}
-	err := e.Stream(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, nil, func(line []byte) error {
+	err := e.Stream(ctx, http.MethodPost, path, q, nil, func(line []byte) error {
 		var m pullLine
 		_ = json.Unmarshal(line, &m)
 		if m.Error != "" {

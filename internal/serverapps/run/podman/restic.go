@@ -29,6 +29,7 @@ const (
 	cacheName   = "popcan-copies-cache"
 	copyStop    = 30 * time.Second
 	fenceWait   = 30 * time.Second
+	attachEnds  = 10 * time.Second
 	// silence is how long a place may answer nothing, as with the backups of a phone elsewhere.
 	silence = backup.LineAway
 )
@@ -271,7 +272,8 @@ type streams struct {
 
 func (s streams) Close() error { return s.close() }
 
-// open starts a container and answers its standard streams.
+// open starts a container and answers its standard streams. Closing them ends the container first: an engine whose reader
+// goes while the container runs takes that for an error and writes it into the log of the machine.
 func (r *Runtime) open(ctx context.Context, s container) (io.ReadWriteCloser, error) {
 	s.Stdin = true
 	if err := r.create(ctx, s); err != nil {
@@ -281,22 +283,38 @@ func (r *Runtime) open(ctx context.Context, s container) (io.ReadWriteCloser, er
 	if err != nil {
 		return nil, r.mapErr("attach", err)
 	}
-	out, in := io.Pipe()
-	both := streams{out, rw, sync.OnceValue(func() error {
-		_ = out.Close()
-		return rw.Close()
-	})}
 	if err := r.act(ctx, s.Name, "start", nil); err != nil {
-		_ = both.Close()
+		_ = rw.Close()
 		return nil, err
 	}
+	out, in := io.Pipe()
+	ended := make(chan struct{})
+	both := streams{out, rw, sync.OnceValue(func() error {
+		_ = out.Close()
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), attachEnds)
+		defer cancel()
+		select {
+		case <-ended:
+		default:
+			_ = r.act(ctx, s.Name, "kill", nil)
+		}
+		select {
+		case <-ended:
+		case <-ctx.Done():
+		}
+		return rw.Close()
+	})}
 	go func() {
+		defer close(ended)
 		said := &tail{}
 		err := apart(in, said, rw)
 		if len(said.b) > 0 {
 			r.log.Warn("a container of the copies of server apps complains", "container", s.Name, "said", string(said.b))
 		}
 		_ = in.CloseWithError(err)
+		if err != nil {
+			_, _ = io.Copy(io.Discard, rw)
+		}
 	}()
 	return both, nil
 }
