@@ -122,7 +122,7 @@ func TestWhatAnAppLeftBehindDoesNotUndoTheAnswer(t *testing.T) {
 	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "notes", true); err != nil {
 		t.Error("what was left behind is on offer no more once the copy is back:", err)
 	}
-	if len(q.adopted) != 2 || !q.adopted[1].Off || !q.adopted[0].Runs || !q.adopted[1].Runs || q.adopted[0].App != "wiki" || q.adopted[0].Machine != m.id || thingOf(q.taken(), me, "wiki").ID != "" {
+	if len(q.adopted) != 2 || !q.adopted[1].Off || q.adopted[0].Runs || q.adopted[1].Runs || q.adopted[0].App != "wiki" || q.adopted[0].Machine != m.id || thingOf(q.taken(), me, "wiki").ID != "" {
 		t.Errorf("%+v", q.adopted)
 	}
 }
