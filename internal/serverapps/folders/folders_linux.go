@@ -20,11 +20,15 @@ const (
 	atOnce    = 1000
 )
 
-type tree struct{ apps, shared, doors, images, proc string }
+// tree is where a job works. root is the number of who makes the folders.
+type tree struct {
+	apps, shared, doors, images, proc string
+	root                              uint32
+}
 
 // Run does all a job names and stops at the first fault.
 func Run(j Job) Result {
-	return tree{Apps, Shared, Doors, Images, "/proc"}.run(j)
+	return tree{Apps, Shared, Doors, Images, "/proc", 0}.run(j)
 }
 
 func (t tree) run(j Job) Result {
@@ -253,18 +257,18 @@ func (t tree) fromImage(image int, name string) ([]byte, error) {
 
 // make gives a folder its owner when it is new. One with content keeps what it has.
 func (t tree) make(f Folder) error {
-	base := t.apps
 	if f.Shared {
-		base = t.shared
+		fd, err := t.makeShared(f.Path)
+		if err == nil {
+			_ = unix.Close(fd)
+		}
+		return err
 	}
-	fd, made, err := walk(base, f.Path, 0o755)
+	fd, made, err := walk(t.apps, f.Path, 0o755)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = unix.Close(fd) }()
-	if f.Shared {
-		return nil
-	}
 	uid, gid, err := t.numbers(f.Owner)
 	if err != nil {
 		return err
@@ -283,6 +287,101 @@ func (t tree) make(f Folder) error {
 		}
 	}
 	return unix.Fchownat(fd, "", uid, gid, unix.AT_EMPTY_PATH)
+}
+
+// makeShared makes a shared folder and those above it. Each is as open as the one it lies in.
+func (t tree) makeShared(path string) (int, error) {
+	names, err := parts(path)
+	if err != nil {
+		return -1, err
+	}
+	at, _, err := walk(t.shared, ".", 0)
+	if err != nil {
+		return -1, err
+	}
+	for _, n := range names {
+		err := unix.Mkdirat(at, n, 0o755)
+		made := err == nil
+		next := -1
+		if made || errors.Is(err, unix.EEXIST) {
+			next, err = below(at, n, unix.O_PATH|unix.O_DIRECTORY)
+		}
+		if err == nil {
+			if err = t.follow(at, next, made); err != nil {
+				_ = unix.Close(next)
+			}
+		}
+		_ = unix.Close(at)
+		if err != nil {
+			return -1, err
+		}
+		at = next
+	}
+	return at, nil
+}
+
+// follow gives a folder the owner of the one it lies in and lets in whoever may use that one. One that was there before
+// gets this only once and only while it is as Popcan makes them: what the owner of the server changed stays.
+func (t tree) follow(above, fd int, made bool) error {
+	var up, st unix.Stat_t
+	if err := errors.Join(unix.Fstat(above, &up), unix.Fstat(fd, &st)); err != nil {
+		return err
+	}
+	rules, err := getACL(t.handle(above), aclDefault, 0)
+	if err != nil || !slices.ContainsFunc(rules, func(e entry) bool { return e.Tag == aclMask }) {
+		return err
+	}
+	at := t.handle(fd)
+	if !made {
+		if _, err := unix.Getxattr(at, openedMark, nil); err == nil {
+			return nil
+		}
+		a, err := getACL(at, aclAccess, st.Mode)
+		if err != nil || st.Uid != t.root || !asMade(a, st.Mode) {
+			return err
+		}
+	}
+	for _, name := range []string{aclDefault, aclAccess} {
+		a, err := getACL(at, name, st.Mode)
+		if err != nil {
+			return err
+		}
+		for _, e := range rules {
+			if e.Tag == aclUser {
+				a = a.with(e.ID, e.Perm|a.perm(e.ID))
+			}
+		}
+		if err := unix.Setxattr(at, name, a.with(0, rules.others()).bytes(), 0); err != nil {
+			return err
+		}
+	}
+	if up.Uid != st.Uid || up.Gid != st.Gid {
+		if err := unix.Fchownat(fd, "", int(up.Uid), int(up.Gid), unix.AT_EMPTY_PATH); err != nil {
+			return err
+		}
+	}
+	t.opened(fd)
+	return nil
+}
+
+// openedMark says that a shared folder is open to whoever may write beside it, so later rights are somebody's own choice.
+const openedMark = "user.popcan.opened"
+
+func (t tree) handle(fd int) string { return t.proc + "/self/fd/" + strconv.Itoa(fd) }
+
+// opened leaves the mark. It is lost where the file system has no such marks, which costs no more than another look.
+func (t tree) opened(fd int) { _ = unix.Setxattr(t.handle(fd), openedMark, []byte("1"), 0) }
+
+// asMade says that the rights are those of a new folder, or what reading apps made of them.
+func asMade(a acl, mode uint32) bool {
+	most := uint32(0)
+	for _, e := range a {
+		if e.Tag == aclUser || e.Tag == aclGroupObj || e.Tag == aclGroup {
+			most |= uint32(e.Perm)
+		}
+	}
+	group := mode >> 3 & 7
+	return mode&0o7707 == 0o705 && (group == 5 || group == most)
 }
 
 func list(fd, most int) ([]string, error) {
@@ -420,6 +519,24 @@ func (a acl) lets(uid uint32, perm uint16) bool {
 	return slices.ContainsFunc(a, func(e entry) bool { return e.Tag == aclUser && e.ID == uid && e.Perm&perm == perm })
 }
 
+func (a acl) perm(uid uint32) uint16 {
+	for _, e := range a {
+		if e.Tag == aclUser && e.ID == uid {
+			return e.Perm
+		}
+	}
+	return 0
+}
+
+func (a acl) others() uint16 {
+	for _, e := range a {
+		if e.Tag == aclOther {
+			return e.Perm
+		}
+	}
+	return 0
+}
+
 func (a acl) letsAll(perm uint16) bool {
 	return slices.ContainsFunc(a, func(e entry) bool { return e.Tag == aclOther && e.Perm&perm == perm })
 }
@@ -485,16 +602,15 @@ func (t tree) share(s Share) error {
 	if s.Write {
 		perm = 7
 	}
-	handle := func(fd int) string { return t.proc + "/self/fd/" + strconv.Itoa(fd) }
 	var st unix.Stat_t
 	if err := unix.Fstat(fd, &st); err != nil {
 		return err
 	}
-	if a, err := getACL(handle(fd), aclDefault, st.Mode); err != nil || (uid == 0 || a.lets(uint32(uid), perm)) && a.letsAll(perm) {
+	if a, err := getACL(t.handle(fd), aclDefault, st.Mode); err != nil || (uid == 0 || a.lets(uint32(uid), perm)) && a.letsAll(perm) {
 		return err
 	}
 	set := func(fd int, st *unix.Stat_t) error {
-		at := handle(fd)
+		at := t.handle(fd)
 		names, perm := []string{aclAccess}, perm
 		switch st.Mode & unix.S_IFMT {
 		case unix.S_IFDIR:
@@ -514,6 +630,9 @@ func (t tree) share(s Share) error {
 			if err := unix.Setxattr(at, name, a.with(uint32(uid), perm).bytes(), 0); err != nil {
 				return err
 			}
+		}
+		if s.Write && len(names) > 1 {
+			t.opened(fd)
 		}
 		return nil
 	}

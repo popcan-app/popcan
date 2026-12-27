@@ -511,7 +511,7 @@ func (t tree) settle(s Settled) error {
 		return err
 	}
 	defer func() { _ = unix.Close(from) }()
-	to, _, err := walk(t.shared, s.Into, 0o755)
+	to, err := t.makeShared(s.Into)
 	if err != nil {
 		return err
 	}

@@ -12,7 +12,7 @@ import (
 func ground(t *testing.T) tree {
 	t.Helper()
 	dir := t.TempDir()
-	tr := tree{filepath.Join(dir, "data"), filepath.Join(dir, "shared"), filepath.Join(dir, "doors"), filepath.Join(dir, "images"), "/proc"}
+	tr := tree{filepath.Join(dir, "data"), filepath.Join(dir, "shared"), filepath.Join(dir, "doors"), filepath.Join(dir, "images"), "/proc", uint32(os.Getuid())}
 	for _, d := range []string{tr.apps, tr.shared, tr.doors, filepath.Join(tr.images, "0/etc")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
@@ -104,6 +104,87 @@ func TestASharedFolderLetsBothIn(t *testing.T) {
 			t.Errorf("%s: %v %v", at, a, err)
 		}
 	}
+}
+
+func TestAFolderBelowIsAsOpenAsTheSharedOne(t *testing.T) {
+	t.Parallel()
+	root := os.Getuid() == 0
+	all := Share{Path: ".", User: User{Name: "1000"}, Write: true}
+	music := Job{Make: []Folder{{Shared: true, Path: "Media/Music"}}, Share: []Share{{Path: "Media/Music", User: User{Name: "33"}}}}
+	begin := func(t *testing.T) tree {
+		tr := ground(t)
+		if err := unix.Setxattr(tr.shared, aclAccess, fromMode(0o755).with(1000, 7).bytes(), 0); errors.Is(err, unix.ENOTSUP) {
+			t.Skip("this file system has no rules")
+		}
+		if root {
+			if err := os.Chown(tr.shared, 70, 71); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return tr
+	}
+	open := func(t *testing.T, at string, owned bool) {
+		t.Helper()
+		var st unix.Stat_t
+		a, err := getACL(at, aclAccess, 0)
+		if err = errors.Join(err, unix.Stat(at, &st)); err != nil || !a.lets(1000, 7) || !a.letsAll(7) || st.Mode&0o777 != 0o777 {
+			t.Errorf("%s is closed: %o %v %v", at, st.Mode, a, err)
+		}
+		if root && owned && (st.Uid != 70 || st.Gid != 71) {
+			t.Errorf("%s belongs to %d:%d", at, st.Uid, st.Gid)
+		}
+	}
+	run := func(t *testing.T, tr tree, jobs ...Job) {
+		t.Helper()
+		for _, j := range jobs {
+			if r := tr.run(j); r.Fault() != nil {
+				t.Fatal(r)
+			}
+		}
+	}
+	t.Run("whoever comes first", func(t *testing.T) {
+		for name, jobs := range map[string][]Job{"files": {{Share: []Share{all}}, music}, "music": {music, {Share: []Share{all}}}} {
+			tr := begin(t)
+			run(t, tr, jobs...)
+			for _, at := range []string{"Media", "Media/Music"} {
+				open(t, filepath.Join(tr.shared, at), name == "files")
+			}
+		}
+	})
+	t.Run("one that was made before", func(t *testing.T) {
+		tr := begin(t)
+		run(t, tr, Job{Share: []Share{all}})
+		for _, at := range []string{"Media", "Media/Music"} {
+			if err := os.Mkdir(filepath.Join(tr.shared, at), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run(t, tr, Job{Share: music.Share}, music)
+		for _, at := range []string{"Media", "Media/Music"} {
+			open(t, filepath.Join(tr.shared, at), true)
+		}
+	})
+	t.Run("not what the owner changed", func(t *testing.T) {
+		tr := begin(t)
+		run(t, tr, Job{Share: []Share{all}}, music)
+		media, own, theirs := filepath.Join(tr.shared, "Media"), filepath.Join(tr.shared, "Own"), filepath.Join(tr.shared, "Theirs")
+		if err := errors.Join(os.Chmod(media, 0o755), os.Mkdir(own, 0o755), os.Chmod(own, 0o750), os.Mkdir(theirs, 0o755)); err != nil {
+			t.Fatal(err)
+		}
+		if root {
+			if err := os.Chown(theirs, 5, 5); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			theirs = own
+		}
+		run(t, tr, music, Job{Make: []Folder{{Shared: true, Path: "Own"}, {Shared: true, Path: "Theirs"}}})
+		for at, want := range map[string]os.FileMode{media: 0o755, theirs: 0o755, own: 0o750} {
+			if st, err := os.Stat(at); err != nil || st.Mode().Perm() != want {
+				t.Errorf("%s: %v %v", at, st.Mode(), err)
+			}
+		}
+	})
 }
 
 func TestErasingLeavesOnlyWhatIsOutside(t *testing.T) {
