@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -75,11 +76,21 @@ func (p *Proxy) Serve(ln net.Listener) error {
 		live[c] = struct{}{}
 		mu.Unlock()
 		wg.Go(func() {
+			defer func() {
+				mu.Lock()
+				delete(live, c)
+				mu.Unlock()
+			}()
+			defer p.survive()
 			p.handle(c)
-			mu.Lock()
-			delete(live, c)
-			mu.Unlock()
 		})
+	}
+}
+
+// survive ends one connection where the whole process would end: the proxy carries every app of the phone.
+func (p *Proxy) survive() {
+	if r := recover(); r != nil && p.Log != nil {
+		p.Log.Error("a connection of the proxy ended in a panic", "stack", string(debug.Stack()))
 	}
 }
 
@@ -221,6 +232,11 @@ func Copy(dst io.Writer, src io.Reader) (int64, error) {
 func pipe(a, b net.Conn) (up, down int64) {
 	var wg sync.WaitGroup
 	wg.Go(func() {
+		defer func() {
+			if recover() != nil {
+				_, _ = a.Close(), b.Close()
+			}
+		}()
 		up, _ = Copy(b, a)
 		if cw, ok := b.(interface{ CloseWrite() error }); ok {
 			_ = cw.CloseWrite()
@@ -342,10 +358,15 @@ type firstRead struct {
 func watchFirst(c net.Conn) *firstRead {
 	r := &firstRead{Conn: c, done: make(chan struct{})}
 	go func() {
+		defer close(r.done)
+		defer func() {
+			if recover() != nil {
+				r.err, r.at = io.ErrUnexpectedEOF, time.Now()
+			}
+		}()
 		b := make([]byte, 4096)
 		n, err := c.Read(b)
 		r.buf, r.got, r.err, r.at = b[:n], n, err, time.Now()
-		close(r.done)
 	}()
 	return r
 }

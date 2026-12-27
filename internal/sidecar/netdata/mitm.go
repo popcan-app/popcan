@@ -168,6 +168,7 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 			}
 			p.o.Emit(traffic.Event{Alert: &traffic.Alert{Package: first(pkgs), UID: uid, Host: mc2.PinHost(), Upstream: true}})
 		},
+		Log:     p.o.Log,
 		Timeout: 30 * time.Second,
 	}
 	ln := newOneConn(c)

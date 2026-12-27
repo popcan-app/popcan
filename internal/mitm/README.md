@@ -8,6 +8,7 @@ are reported as pinning evidence, and so is a client that completes the handshak
 that check the chain after the handshake, like OkHttp's `CertificatePinner`, do that and send no alert. Such a
 connection is recorded as a decrypted flow with the error `client-closed`. A client that sent anything, an HTTP/2
 preface included, or that kept the connection idle longer is not evidence. It keeps no state beyond one connection.
+A panic ends the connection it happened in and nothing else; the log gets its stack without the value, which may be what an app sent.
 
 A connection the proxy cannot decrypt passes through untouched, and its flow says so with `decrypted` false and a reason:
 `protocol` when the app's ALPN list has no `http/1.1` (an app that speaks only HTTP/2; HTTP/2 is never intercepted),
