@@ -338,6 +338,10 @@ test("an app with a newer one elsewhere says that its copies are read, then that
   await says(t("machines.take.back.asks"))
   await there(t("machines.take.answerFor", { answer: t("machines.take.older.do", { name: "Attic" }), name: "Notes" }))
   expect(control(t("machines.take.all.do"))).toBeUndefined()
+  page.close()
+  page = openPage(TakeOver, show({ code: "asks", copy: "none", at: 0 }))
+  await says(t("machines.take.copy.none"))
+  expect(text()).not.toContain(t("machines.take.back.asks"))
 })
 
 test("what an app left on another server stays on offer after its copy is back", async () => {

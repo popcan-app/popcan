@@ -597,7 +597,7 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 			if i := slices.IndexFunc(t.Bring, func(b bringing) bool { return b.ID == x.ID }); i >= 0 {
 				f.Back, f.Code = t.Bring[i].State, t.Bring[i].Code
 			}
-			if !t.Left && answer == "" && (f.Back == bringAsks || f.Back == bringWaits) {
+			if !t.Left && answer == "" && !t.keeps(kindApp, x.ID) && (f.Back == bringAsks || f.Back == bringWaits) {
 				code, err := s.waitsFor(ctx, now, x)
 				if err != nil {
 					return out, err

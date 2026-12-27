@@ -174,7 +174,7 @@ function Finding({
     f.answer !== "leave" && f.copy && copyText(f, now),
     f.back === "failed" && whyText(f.code),
     f.back === "waits" && f.code === "side" && t("machines.take.back.side"),
-    !f.answer && (f.code === "reads" || f.code === "asks") && t(`machines.take.back.${f.code}`),
+    !f.answer && (f.code === "reads" || (f.code === "asks" && f.copy === "has")) && t(`machines.take.back.${f.code}`),
     other &&
       (other.at > 0
         ? t("machines.take.older.at", { name: elsewhere, when: saidWhen(other.at, now) })

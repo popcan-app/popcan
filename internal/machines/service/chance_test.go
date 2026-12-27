@@ -396,6 +396,9 @@ func TestTheOlderSideIsTakenOnceTheJobIsOver(t *testing.T) {
 	if err != nil || thingOf(s, m.id, "notes").Answer != answerTake || !q.Held(ctx, kindApp, "notes") {
 		t.Fatalf("%+v %v", s, err)
 	}
+	if f := thingOf(s, q.me().id, "notes"); f.Code != "" {
+		t.Errorf("the page still wants a choice: %+v", f)
+	}
 	busy.Store(false)
 	until(t, "the answer is carried out", func() bool { return adopted.Load() == 1 && !q.Held(ctx, kindApp, "notes") })
 	if s := q.taken(); thingOf(s, m.id, "notes").Answer != answerTake || thingOf(s, q.me().id, "notes").ID != "" {
