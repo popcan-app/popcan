@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -71,7 +72,7 @@ type Attached struct {
 
 func fileName(name string) string {
 	name = strings.Map(func(r rune) rune {
-		if r == '/' || r == '\\' || r == utf8.RuneError || r == 0xfeff {
+		if r == '/' || deviceapi.HostileRune(r) {
 			return '_'
 		}
 		return r

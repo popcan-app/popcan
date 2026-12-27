@@ -44,7 +44,7 @@ type FileInfo struct {
 	Mtime int64  `json:"mtime"`
 }
 
-func hostileRune(r rune) bool {
+func HostileRune(r rune) bool {
 	switch {
 	case r < 0x20, r == 0x7f, r >= 0x80 && r < 0xa0:
 		return true
@@ -63,7 +63,7 @@ func ValidFileName(name string) bool {
 		return false
 	}
 	for _, r := range name {
-		if r == '/' || hostileRune(r) {
+		if r == '/' || HostileRune(r) {
 			return false
 		}
 	}

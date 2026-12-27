@@ -17,6 +17,8 @@ func FuzzUploadedFile(f *testing.F) {
 	f.Add("../..", []byte("\x89PNG\r\n\x1a\n"))
 	f.Add(strings.Repeat("\u0436", 300)+".pdf", []byte("%PDF-1.7\x00"))
 	f.Add("a\u202egnp.exe", []byte("GIF89a"))
+	f.Add("\u061c", []byte("0"))
+	f.Add("a\u200e\u200fb.txt", []byte("0"))
 	f.Fuzz(func(t *testing.T, name string, data []byte) {
 		if n := fileName(name); !deviceapi.ValidFileName(n) || len(n) > maxFileName {
 			t.Fatalf("%q became %q", name, n)
