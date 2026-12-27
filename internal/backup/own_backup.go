@@ -782,7 +782,7 @@ func (p *Popcan) Get(ctx context.Context, id string) (OwnBackup, error) {
 	if err != nil {
 		return OwnBackup{}, err
 	}
-	return out[0], nil
+	return out[0], p.promise(ctx, r.Thing, out)
 }
 
 func (p *Popcan) shown(ctx context.Context, rows ...db.BackupItem) ([]OwnBackup, error) {
@@ -843,8 +843,46 @@ func (p *Popcan) listOf(ctx context.Context, thing, cursor string, limit int) (O
 		rows = rows[:lim]
 		out.Next = page.Cursor{At: rows[lim-1].CreatedAt, ID: rows[lim-1].ID}.String()
 	}
-	out.Items, err = p.shown(ctx, rows...)
+	if out.Items, err = p.shown(ctx, rows...); err == nil {
+		err = p.promise(ctx, thing, out.Items)
+	}
 	return out, err
+}
+
+// promised are the places the newest whole backup of a thing still goes to although nothing there is written down for it,
+// because they have no area of the thing yet.
+func (p *Popcan) promised(ctx context.Context, thing string) (id string, to []string, err error) {
+	plan, err := p.planOf(ctx, thing)
+	if err != nil {
+		return "", nil, err
+	}
+	newest, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: thing, Limit: 1})
+	if err != nil || len(newest) == 0 {
+		return "", nil, err
+	}
+	spots, err := p.q.BackupSpotsOf(ctx, []string{newest[0].ID})
+	if err != nil {
+		return "", nil, err
+	}
+	for _, place := range plan.Places {
+		if _, err := p.book.Get(place); err != nil || place == places.Here || slices.ContainsFunc(spots, func(s db.BackupSpotsOfRow) bool { return s.Place == place && s.Old != areaLeft }) {
+			continue
+		}
+		to = append(to, place)
+	}
+	return newest[0].ID, to, nil
+}
+
+func (p *Popcan) promise(ctx context.Context, thing string, items []OwnBackup) error {
+	id, to, err := p.promised(ctx, thing)
+	for i := range items {
+		for _, place := range to {
+			if items[i].ID == id {
+				items[i].Places = append(items[i].Places, BackupSpot{Place: place, State: spotWaiting})
+			}
+		}
+	}
+	return err
 }
 
 func (p *Popcan) Pin(ctx context.Context, id string, pinned bool) (OwnBackup, error) {

@@ -54,10 +54,14 @@ func (p *Popcan) settled(ctx context.Context) bool {
 // first answers nothing when there is a backup of Popcan or none is planned.
 func (p *Popcan) first(ctx context.Context) First {
 	plan, err := p.Plan(ctx)
-	if err != nil || plan.Preset == presetOff {
+	if err != nil {
 		return ""
 	}
-	if none, _ := p.bare(ctx, ThingPopcan); !none {
+	return p.firstOf(ctx, ThingPopcan, plan)
+}
+
+func (p *Popcan) firstOf(ctx context.Context, thing string, plan BackupPlan) First {
+	if none, _ := p.bare(ctx, thing); !none || plan.Preset == presetOff {
 		return ""
 	}
 	switch {

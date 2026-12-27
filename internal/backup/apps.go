@@ -76,6 +76,8 @@ type AppState struct {
 	Copies  []AppCopy
 	Plan    BackupPlan
 	Problem string
+	// First is what the first copy waits for, empty when there is one or none is planned.
+	First First
 }
 
 // NewAppCopy names a copy before it is begun.
@@ -595,19 +597,17 @@ func (p *Popcan) AppCopies(ctx context.Context, app string) (AppState, error) {
 	if err != nil {
 		return AppState{}, err
 	}
-	out := AppState{Copies: []AppCopy{}, Plan: plan}
+	out := AppState{Copies: []AppCopy{}, Plan: plan, First: p.firstOf(ctx, thing, plan)}
 	l, err := p.listOf(ctx, thing, "", 100)
 	if err != nil {
 		return AppState{}, err
 	}
-	newest := true
 	for _, x := range l.Items {
 		if x.Status == itemDeleting {
 			continue
 		}
 		c := toApp(x)
-		c.Waiting = p.waits(plan, x, newest)
-		newest = newest && x.Status != itemDone
+		c.Waiting = waits(x)
 		out.Copies = append(out.Copies, c)
 	}
 	p.mu.Lock()
@@ -621,23 +621,13 @@ func (p *Popcan) AppCopies(ctx context.Context, app string) (AppState, error) {
 	return out, nil
 }
 
-// waits are the places a copy still has to come to. The newest one goes to each of the plan, also to one that has no area of
-// the app yet.
-func (p *Popcan) waits(plan BackupPlan, x OwnBackup, newest bool) []string {
+// waits are the places a copy still has to come to.
+func waits(x OwnBackup) []string {
 	out := []string{}
-	if x.Status != itemDone {
-		return out
-	}
 	for _, s := range x.Places {
-		if s.State == spotWaiting {
+		if x.Status == itemDone && s.State == spotWaiting {
 			out = append(out, s.Place)
 		}
-	}
-	for _, id := range plan.Places {
-		if _, err := p.book.Get(id); err != nil || !newest || slices.ContainsFunc(x.Places, func(s BackupSpot) bool { return s.Place == id }) {
-			continue
-		}
-		out = append(out, id)
 	}
 	return out
 }

@@ -438,6 +438,56 @@ func TestACopyIsDoneOnlyWhereItLies(t *testing.T) {
 	behind([]string{})
 }
 
+func TestAPlaceCountsAllThatIsOnItsWay(t *testing.T) {
+	t.Parallel()
+	r := withApps(t)
+	h := &handset{r: r.rig, dir: t.TempDir(), peers: map[string]*uint32{}, size: 1000}
+	r.fake.Volumes = h.dir
+	h.write("x")
+	r.SetPhone(h)
+	ctx := t.Context()
+	far := r.disk("far")
+	r.pumped()
+	shared := spec.SharedOf("")
+	if _, err := r.SetPhonePlan(ctx, BackupPlanChange{Preset: presetFull, Places: []string{places.Here, far}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range []string{"notes", "wiki", shared} {
+		if err := r.SetAppPlan(ctx, app, presetLight, []string{places.Here, far}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waits := func(want int) {
+		t.Helper()
+		if x, err := r.placeNow(ctx, far); err != nil || x.Waiting != want {
+			t.Errorf("%d wait, want %d: %v", x.Waiting, want, err)
+		}
+	}
+	waits(0)
+	r.save("notes", "one", AppOrder{})
+	waits(1)
+	r.save("wiki", "one", AppOrder{})
+	r.save(shared, "one", AppOrder{})
+	waits(3)
+	phone := r.phoneMade(r.beforeUpdate)
+	own := r.made()
+	waits(5)
+	if r.state(own.ID, far) != spotWaiting || r.state(phone.ID, far) != spotWaiting {
+		t.Error("a backup does not say that it is on its way:", r.state(own.ID, far), r.state(phone.ID, far))
+	}
+	r.pumped()
+	waits(0)
+	r.save("notes", "two", AppOrder{})
+	waits(1)
+	own = r.made()
+	waits(2)
+	r.pumped()
+	waits(0)
+	if r.state(own.ID, far) != spotDone {
+		t.Error(r.state(own.ID, far))
+	}
+}
+
 func TestWhatIsKnownOfTheCopiesOfAnAppThatWasLost(t *testing.T) {
 	r := withApps(t)
 	ctx := t.Context()

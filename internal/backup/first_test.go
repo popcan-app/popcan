@@ -140,9 +140,17 @@ func TestThePhoneAndEachAppGetAFirstBackup(t *testing.T) {
 			t.Fatalf("phone %v, app %v, want %v and %v: %v", is, got, phone, app, err)
 		}
 	}
+	first := func(want First) {
+		t.Helper()
+		if st, err := r.AppCopies(ctx, "notes"); err != nil || st.First != want {
+			t.Fatalf("the first copy waits for %q, want %q: %v", st.First, want, err)
+		}
+	}
 	due(false, false)
+	first(FirstKey)
 	r.saved()
 	due(true, false)
+	first(FirstNow)
 	r.c.t = r.c.t.Add(appSettles)
 	due(true, true)
 	if _, err := r.CreateWeekly(ctx); err != nil || h.stops != 1 {

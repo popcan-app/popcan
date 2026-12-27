@@ -38,10 +38,32 @@ func (p *Popcan) Places(ctx context.Context) (BackupPlaces, error) {
 	}
 	_, lerr := p.book.Export()
 	out.Broken = errors.Is(lerr, places.ErrFile)
+	coming, err := p.coming(ctx)
+	if err != nil {
+		return BackupPlaces{}, err
+	}
 	for _, pl := range p.book.List() {
-		out.Items = append(out.Items, p.showPlace(pl, plan, areas))
+		x := p.showPlace(pl, plan, areas)
+		x.Waiting += coming[pl.ID]
+		out.Items = append(out.Items, x)
 	}
 	return out, nil
+}
+
+// coming counts for each place the backups that go to it once it has an area for them.
+func (p *Popcan) coming(ctx context.Context) (map[string]int, error) {
+	things, err := p.things(ctx)
+	out := map[string]int{}
+	for _, thing := range things {
+		_, to, err := p.promised(ctx, thing)
+		if err != nil {
+			return nil, err
+		}
+		for _, place := range to {
+			out[place]++
+		}
+	}
+	return out, err
 }
 
 func (p *Popcan) showPlace(pl places.Place, plan BackupPlan, areas []db.BackupAreasRow) BackupPlace {
@@ -60,14 +82,14 @@ func (p *Popcan) showPlace(pl places.Place, plan BackupPlan, areas []db.BackupAr
 		if a.Old != 0 {
 			continue
 		}
+		x.KeepsAll, x.Waiting = x.KeepsAll || a.KeepsAll != 0, x.Waiting+int(a.Waiting)
+		if x.Error == "" || a.Thing == ThingPopcan && a.Error != "" {
+			x.Error, x.Since = BackupTrouble(a.Error), a.Since/1000
+		}
 		if a.Thing != ThingPopcan {
-			x.KeepsAll, x.Waiting = x.KeepsAll || a.KeepsAll != 0, x.Waiting+int(a.Waiting)
-			if x.Error == "" {
-				x.Error, x.Since = BackupTrouble(a.Error), a.Since/1000
-			}
 			continue
 		}
-		x.KeepsAll, x.Error, x.Since, x.LastOK, x.Waiting = a.KeepsAll != 0, BackupTrouble(a.Error), a.Since/1000, a.LastOk/1000, int(a.Waiting)
+		x.LastOK = a.LastOk / 1000
 		x.Checked, x.Part, x.Parts, x.Whole = a.CheckedAt/1000, int(a.Part), int(a.PartsOf), a.WholeAt/1000
 		if a.TriedAt != 0 {
 			x.Trial = &BackupTrial{At: a.TriedAt / 1000, Backup: a.TriedID, Error: BackupTrouble(a.TriedError)}

@@ -61,6 +61,7 @@ type ServerAppCopyPlan struct {
 type ServerAppCopies struct {
 	Copies []ServerAppCopy   `json:"copies" doc:"The newest first"`
 	Plan   ServerAppCopyPlan `json:"plan"`
+	First  string            `json:"first,omitempty" enum:"now,phone,key" doc:"When the first copy comes by itself; absent when there is one or none is planned. now: about ten minutes after the installation. phone: once the phone is ready. key: once the owner says that the backup key is saved or adds a place, and otherwise at the hour of the other backups"`
 	// Problem is there when no copy can be made now.
 	Problem string `json:"problem,omitempty" enum:"off,place,room,machine" doc:"Why no copy can be made now: backups are off, no place takes them, the disk is full, or the machine of the app cannot"`
 }
@@ -144,13 +145,18 @@ type copyData struct {
 }
 
 func (m *Manager) Copies(ctx context.Context, app string) (ServerAppCopies, error) {
-	if _, err := m.find(ctx, app); err != nil {
+	r, err := m.find(ctx, app)
+	if err != nil {
 		return ServerAppCopies{}, err
 	}
 	if m.o.Copier == nil {
 		return ServerAppCopies{}, ErrNotBuilt
 	}
-	return m.o.Copier.List(ctx, app)
+	out, err := m.o.Copier.List(ctx, app)
+	if r.runs == nil || State(r.State) == Removed || r.Code == CodeNoData {
+		out.First = ""
+	}
+	return out, err
 }
 
 func (m *Manager) SetCopyPlan(ctx context.Context, app string, in ServerAppCopyPlan) (ServerAppCopies, error) {

@@ -244,6 +244,9 @@ func (c appCopies) List(ctx context.Context, app string) (serverapps.ServerAppCo
 		return serverapps.ServerAppCopies{}, err
 	}
 	out := serverapps.ServerAppCopies{Copies: []serverapps.ServerAppCopy{}, Plan: serverapps.ServerAppCopyPlan{Preset: st.Plan.Preset, Places: st.Plan.Places}, Problem: st.Problem}
+	if _, shared := spec.SharedIn(app); !shared {
+		out.First = string(st.First)
+	}
 	if out.Plan.Preset == "own" {
 		out.Plan.Preset = "light"
 		if k := st.Plan.Rules.Keep; k.Daily > st.Plan.Light.Keep.Daily || k.Weekly > st.Plan.Light.Keep.Weekly || k.Monthly > st.Plan.Light.Keep.Monthly {
