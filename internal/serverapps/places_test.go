@@ -214,6 +214,27 @@ func (r *rig) forgets(id string) {
 	r.serve()
 }
 
+// TestALookFromBeforeTheRemovalDoesNotUndoIt has an app of a lost machine removed while a look goes on that read it before.
+func TestALookFromBeforeTheRemovalDoesNotUndoIt(t *testing.T) {
+	t.Parallel()
+	r, _ := withAttic(t)
+	if _, err := r.put(app, version("1"), attic); err != nil {
+		t.Fatal(err)
+	}
+	before := r.row()
+	r.forgets(attic)
+	r.until("the app is lost", func() bool { return r.row().Code == serverapps.CodeLost })
+	if j := r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	if err := r.m.MarkLost(t.Context(), before); err != nil {
+		t.Fatal(err)
+	}
+	if row := r.row(); row.State != string(serverapps.Removed) || len(r.notices()) != 1 {
+		t.Errorf("%+v %+v", row, r.notices())
+	}
+}
+
 func TestAnAppOfALostMachineComesBackOnAnother(t *testing.T) {
 	t.Parallel()
 	r, _ := withAttic(t)

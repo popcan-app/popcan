@@ -251,12 +251,23 @@ func (m *Manager) Uses(ctx context.Context, machine string) ([]machines.Use, err
 	return out, nil
 }
 
+// markLost leaves out an app that is not as it was when r was read: it may be removed by now.
 func (m *Manager) markLost(ctx context.Context, r db.ServerApp) error {
-	last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+r.ID))
-	if err != nil || last != nil && last.Status == string(JobRunning) || r.Code == CodeLost {
+	lost := false
+	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
+		row, err := some(q.ServerAppGet(ctx, r.ID))
+		if err != nil || row == nil || row.Code == CodeLost || row.State != r.State || row.Machine != r.Machine || row.Placement != r.Placement {
+			return err
+		}
+		last, err := some(q.ServerJobLast(ctx, thingPrefix+r.ID))
+		if err != nil || last != nil && last.Status == string(JobRunning) {
+			return err
+		}
+		lost = true
+		_, err = q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(Failing), Code: CodeLost, Now: m.o.Now().Unix(), ID: r.ID})
 		return err
-	}
-	if _, err := m.o.Store.Q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(Failing), Code: CodeLost, Now: m.o.Now().Unix(), ID: r.ID}); err != nil {
+	})
+	if err != nil || !lost {
 		return err
 	}
 	m.ring()

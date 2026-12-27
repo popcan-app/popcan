@@ -3,6 +3,8 @@ package serverapps
 import (
 	"context"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // Hook is called before, during and after every step of a job, and of going back, which is the step back.
@@ -19,3 +21,5 @@ func (m *Manager) FollowAddresses(ctx context.Context) { m.followAddresses(ctx, 
 func NextTag(tags []string, now string, big bool) string { return nextTag(tags, now, big) }
 
 func (m *Manager) CleanUp(ctx context.Context) { m.cleanUp(ctx) }
+
+func (m *Manager) MarkLost(ctx context.Context, r db.ServerApp) error { return m.markLost(ctx, r) }
