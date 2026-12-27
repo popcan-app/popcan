@@ -227,6 +227,9 @@ func (a *App) bringInTurn(ctx context.Context, own turnStore, m appBringer, app 
 	case err == nil && ordered:
 		return "failed", last.Code, nil
 	}
+	if read, err := a.placesRead(ctx, own); err != nil || !read {
+		return "waits", "", err
+	}
 	known, err := own.LeftApp(ctx, app)
 	switch {
 	case err != nil:
@@ -252,6 +255,27 @@ func (a *App) bringInTurn(ctx context.Context, own turnStore, m appBringer, app 
 		return "failed", "other", nil
 	}
 	return "comes", "", nil
+}
+
+// placesRead says that each place of the lost server was read or cannot be. Until then a newer copy than the known one may
+// come to light.
+func (a *App) placesRead(ctx context.Context, own lostStore) (bool, error) {
+	all, err := own.Places(ctx)
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(all.Suggested, func(p backup.BackupPlace) bool { return p.Looks }) {
+		return false, nil
+	}
+	if !slices.ContainsFunc(all.Suggested, func(p backup.BackupPlace) bool { return p.Error == "" }) {
+		return true, nil
+	}
+	if !a.machines.places.TryLock() {
+		return false, nil
+	}
+	defer a.machines.places.Unlock()
+	a.acceptPlaces(ctx, own)
+	return true, nil
 }
 
 func copyAge(ctx context.Context, own lostStore, app string) (int64, error) {

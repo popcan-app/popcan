@@ -412,3 +412,33 @@ func TestAnAppOfTheLostServerComesBackInItsTurn(t *testing.T) {
 		t.Error("the clock would bring it again", o.arriving)
 	}
 }
+
+type twoPlaces struct {
+	turned
+	looks, taken bool
+}
+
+func (o *twoPlaces) Places(context.Context) (backup.BackupPlaces, error) {
+	if o.taken {
+		return backup.BackupPlaces{Items: []backup.BackupPlace{{ID: "here"}, {ID: "nas"}}}, nil
+	}
+	return backup.BackupPlaces{Items: []backup.BackupPlace{{ID: "here"}}, Suggested: []backup.BackupPlace{{ID: "nas", Looks: o.looks}}}, nil
+}
+
+func (o *twoPlaces) AcceptPlace(context.Context, string, places.Off) (backup.BackupPlaceTest, error) {
+	o.taken, o.arriving["notes"] = true, "bk_newer"
+	return backup.BackupPlaceTest{}, nil
+}
+
+func TestAnAppDoesNotComeBackFromAnOlderCopyWhileAPlaceIsUnread(t *testing.T) {
+	t.Parallel()
+	a, b := serverIn(t, t.TempDir(), "").a, &bringer{}
+	o := &twoPlaces{turned: turned{oldStore{arriving: map[string]string{"notes": "bk_older"}}, backup.LeftHas}, looks: true}
+	if is, _, err := a.bringInTurn(t.Context(), o, b, "notes", false); err != nil || is != "waits" || len(b.asked) != 0 {
+		t.Fatalf("%q %v %q", is, err, b.asked)
+	}
+	o.looks = false
+	if is, _, err := a.bringInTurn(t.Context(), o, b, "notes", false); err != nil || is != "comes" || len(b.asked) != 1 || !strings.Contains(b.asked[0], "bk_newer") {
+		t.Fatalf("%q %v %q", is, err, b.asked)
+	}
+}
