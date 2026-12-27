@@ -54,7 +54,7 @@ type Options struct {
 	// Phone is the id of the phone in the rows.
 	Phone  string
 	Digest func(ctx context.Context) (string, error)
-	// Quiet is machines.ErrState while something runs that must come to its end before.
+	// Quiet is machines.ErrState, or ErrCopying for a backup, while something runs that must come to its end before.
 	Quiet func(ctx context.Context) error
 	// Same says that the address of the panel goes along with a tunnel, Origin what it is, and Changes what else hangs on it.
 	Same    func(ctx context.Context) bool
@@ -690,6 +690,11 @@ func (m *Mover) State(ctx context.Context) (machines.MainMoveState, error) {
 			}
 		}
 		m.estimate(ctx, list)
+		if errors.Is(m.o.Quiet(ctx), machines.ErrCopying) {
+			for i := range list {
+				list[i].Problems = append(list[i].Problems, machines.Problem{Code: machines.ProblemCopying, Hard: true})
+			}
+		}
 		out.Targets = list
 	}
 	j, err := m.o.Store.Q.ServerJobLast(ctx, Thing)

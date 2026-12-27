@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/engine"
@@ -53,10 +54,14 @@ func (a *App) wireMain() {
 	machines.RegisterMain(a.API, m, a.machines.service, a.machinesOn, a.recentOwner)
 }
 
-// mainQuiet is machines.ErrState while something runs that a stop of the server would break.
+// mainQuiet is machines.ErrCopying while a backup runs, and machines.ErrState while something runs that a stop of the server would break.
 func (a *App) mainQuiet(ctx context.Context) error {
 	_, err := os.Lstat(a.Config.Path("restore", "PENDING"))
-	if a.stop == nil || a.restartBusy(ctx) != "" || !errors.Is(err, os.ErrNotExist) {
+	busy := a.restartBusy(ctx)
+	if busy == admin.BusyBackup {
+		return machines.ErrCopying
+	}
+	if a.stop == nil || busy != "" || !errors.Is(err, os.ErrNotExist) {
 		return machines.ErrState
 	}
 	return nil

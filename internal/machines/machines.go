@@ -164,6 +164,8 @@ const (
 	ProblemMemory    ProblemCode = "memory"
 	ProblemDisk      ProblemCode = "disk"
 	ProblemLine      ProblemCode = "line"
+	// ProblemCopying is a backup that is made or brought back now, for a move of Popcan itself.
+	ProblemCopying ProblemCode = "copying"
 	// ProblemMove: Popcan cannot copy a phone from or to it yet.
 	ProblemMove ProblemCode = "move"
 	// ProblemTaken: a phone lies there that no move may write over.

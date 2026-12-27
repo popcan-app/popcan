@@ -36,6 +36,7 @@ func errHTTP(err error) error {
 		{ErrStore, http.StatusConflict, "store", "no copy of it is known here; accept or add the place of the backups first"},
 		{ErrMainMoves, http.StatusConflict, "main-moves", "Popcan moves to another server now; stop that or wait for its end"},
 		{ErrTaking, http.StatusConflict, "taking", "this server has not taken over the others yet"},
+		{ErrCopying, http.StatusConflict, "copying", "a backup is made or brought back now; try again when it is done"},
 		{ErrState, http.StatusConflict, "state", "this is not possible while the machine leaves or is updated"},
 		{ErrTaken, http.StatusConflict, "taken", "another phone lies on this machine; take it or delete it first"},
 		{ErrNewer, http.StatusConflict, "newer", "the phone on this machine was in use after it was left, so nothing is copied over it; take it with phone-move-take or delete it"},

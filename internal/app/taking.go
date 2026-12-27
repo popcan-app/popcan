@@ -207,7 +207,7 @@ func (a *App) bringMissing(ctx context.Context, kind, id string, back bool) erro
 	case own == nil:
 		return nil
 	case kind != thingOfApp && back:
-		return own.BringPhone(ctx)
+		return a.bringPhone(ctx, own)
 	case kind != thingOfApp:
 		return own.PhoneLeft()
 	case !back:
@@ -221,6 +221,22 @@ func (a *App) bringMissing(ctx context.Context, kind, id string, back bool) erro
 		return err
 	}
 	return a.bringApp(ctx, own, m, id)
+}
+
+type phoneStore interface {
+	BringPhone(ctx context.Context) error
+	Coming() bool
+}
+
+// bringPhone turns the phone on whether its data is already back or still comes.
+func (a *App) bringPhone(ctx context.Context, own phoneStore) error {
+	if err := own.BringPhone(ctx); err != nil || own.Coming() {
+		return err
+	}
+	if err := a.Fleet.Start(ctx); err != nil && !errors.Is(err, fleet.ErrComing) {
+		return err
+	}
+	return nil
 }
 
 // bringApp orders an app back from its copy. An answer whose copy is not known yet is kept: the app is among the arriving

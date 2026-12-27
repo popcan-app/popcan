@@ -90,6 +90,8 @@ type taking struct {
 	Told []string `json:"told,omitempty"`
 	// Bring are the apps that come back one after another by one word of the owner.
 	Bring []bringing `json:"bring,omitempty"`
+	// PhoneRan says that the phone ran since, so nobody waits for it any more.
+	PhoneRan bool `json:"phoneRan,omitempty"`
 }
 
 // thing is a phone or an app as the backup has it. Machine is empty for the lost server.
@@ -538,10 +540,13 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 			at = me.id
 		}
 		kind := t.kindOf(x)
-		if t.Left && kind == kindPhone {
+		if t.Left && kind == kindPhone && (t.PhoneRan || t.Missing[kind+":"+x.ID] == answerLeave) {
 			continue
 		}
 		answer := t.Missing[kind+":"+x.ID]
+		if answer == "" && kind == kindPhone && t.PhoneRan {
+			answer = answerTake
+		}
 		if answer == "" && kind == kindApp {
 			back, err := s.isBack(ctx, x)
 			if err != nil {
@@ -552,6 +557,12 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 			}
 		}
 		f := machines.MainFinding{Machine: at, Kind: kind, ID: x.ID, Title: x.Title, Fate: fateMissing, Answer: answer}
+		if kind == kindPhone && answer == answerTake {
+			f.Back = bringComes
+			if t.PhoneRan {
+				f.Back = bringBack
+			}
+		}
 		if kind == kindApp && !asks && s.o.CopyOf != nil {
 			if f.Copy, f.At, err = s.o.CopyOf(ctx, x.ID); err != nil {
 				return out, err
@@ -570,6 +581,21 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 		out.Stores = append(out.Stores, stores...)
 	}
 	return out, nil
+}
+
+// phoneRuns writes down that the phone is back, once it was seen on.
+func (s *Service) phoneRuns(ctx context.Context) {
+	t, asks := s.took()
+	if t == nil || asks || t.PhoneRan || t.Since == 0 {
+		return
+	}
+	d, err := s.o.Store.Q.GetDevice(ctx, s.o.Phone)
+	if err != nil || d.State != string(devices.Running) || s.Held(ctx, kindPhone, s.o.Phone) {
+		return
+	}
+	if err := s.change(func(t *taking) { t.PhoneRan = true }); err != nil {
+		s.o.Log.Warn("that the phone is back is written down later", "error", err)
+	}
 }
 
 // tellNoCopy tells the owner once which apps to be brought back have no copy, as soon as all backups were read.
@@ -918,7 +944,7 @@ func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, t
 	s.answers.Lock()
 	defer s.answers.Unlock()
 	t, asks := s.took()
-	if t == nil || asks || t.Left && kind != kindApp {
+	if t == nil || asks || t.Left && kind != kindApp && t.Compared[machine] != nil {
 		return machines.MainTaking{}, machines.ErrTaking
 	}
 	answer := answerLeave
@@ -935,12 +961,6 @@ func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, t
 	}
 	if f.Fate == fateKnown || f.Answer == answerTake {
 		return machines.MainTaking{}, machines.ErrNoWay
-	}
-	if i := slices.IndexFunc(t.Apps, func(x thing) bool { return x.ID == id }); take && f.Fate == fateOlder && i >= 0 {
-		// The copy is back by now, and it is the one with what was made since.
-		if back, err := s.isBack(ctx, t.Apps[i]); err != nil || back {
-			return machines.MainTaking{}, cmp.Or(err, machines.ErrNoWay)
-		}
 	}
 	var err error
 	if kind == kindPhone {
@@ -990,7 +1010,11 @@ func (s *Service) answerMissing(ctx context.Context, t *taking, kind, id, answer
 		}
 	}
 	was := t.Missing[kind+":"+id]
-	if err := s.change(func(t *taking) { t.Missing[kind+":"+id] = answer }); err != nil {
+	err := s.change(func(t *taking) {
+		t.Missing[kind+":"+id] = answer
+		t.Bring = slices.DeleteFunc(t.Bring, func(b bringing) bool { return b.ID == id && kind == kindApp && !b.Ordered })
+	})
+	if err != nil {
 		return machines.MainTaking{}, err
 	}
 	if s.o.Missing != nil {

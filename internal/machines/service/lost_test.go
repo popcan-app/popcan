@@ -5,10 +5,12 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/apptest"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
@@ -108,13 +110,13 @@ func TestWhatAnAppLeftBehindDoesNotUndoTheAnswer(t *testing.T) {
 	if _, err := q.st.DB.ExecContext(ctx, "UPDATE server_apps SET placement = 3 WHERE id = 'notes'"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "notes", true); !errors.Is(err, machines.ErrNoWay) {
-		t.Error("the older one takes the place of the copy that is back:", err)
-	}
 	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "wiki", true); err != nil {
 		t.Fatal(err)
 	}
-	if len(q.adopted) != 1 || q.adopted[0].App != "wiki" || q.adopted[0].Machine != m.id || thingOf(q.taken(), me, "wiki").ID != "" {
+	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "notes", true); err != nil {
+		t.Error("what was left behind is on offer no more once the copy is back:", err)
+	}
+	if len(q.adopted) != 2 || !q.adopted[1].Off || q.adopted[0].App != "wiki" || q.adopted[0].Machine != m.id || thingOf(q.taken(), me, "wiki").ID != "" {
 		t.Errorf("%+v", q.adopted)
 	}
 }
@@ -250,5 +252,162 @@ func TestATermAfterALossIsHigherAlsoWithASlowClock(t *testing.T) {
 	}
 	if got := q.me().term.Number; got <= was {
 		t.Errorf("the lost server would not believe %d after %d", got, was)
+	}
+}
+
+// TestAnAppWaitsForTheServerThatMayHaveANewerOne has the button pressed before the other server came.
+func TestAnAppWaitsForTheServerThatMayHaveANewerOne(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := newMachine(t, n)
+	apps := &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 1 << 30, Disk: 2 << 30}
+	m.apps = apps
+	if _, err := m.join(p.code().Command); err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range []string{"notes", "songs"} {
+		putApp(t, apps, runtest.Bench{Image: testImage}.Plan(app, "1"), 1)
+		if err := apps.Stop(ctx, app, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := p.backup()
+	left, due := clock.Now().Add(-time.Hour).Unix(), clock.Now().Add(time.Hour).Unix()
+	edit(t, dir, func(q *db.Queries) error {
+		way := func(app string) error {
+			return q.WayBackPut(ctx, db.WayBackPutParams{Job: "job_" + app, Thing: "app:" + app, Kind: "move", Machine: m.id, Placement: 1, LeftAt: left, DeleteAt: due})
+		}
+		return errors.Join(rowOf(ctx, q, "notes", "", 2), rowOf(ctx, q, "songs", "", 2), rowOf(ctx, q, "wiki", "", 1), way("notes"), way("songs"))
+	})
+	p.dark.Store(true)
+	var mu sync.Mutex
+	asked := []string{}
+	q := begin(t, n, otherAt, dir, clock, func(o *Options) {
+		o.CopyOf = func(_ context.Context, app string) (string, int64, error) {
+			if app == "songs" {
+				return "has", left + 60, nil
+			}
+			return "has", left - 60, nil
+		}
+		o.Bring = func(_ context.Context, app string, ordered bool) (string, string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if !ordered {
+				asked = append(asked, app)
+				return "comes", "", nil
+			}
+			return "back", "", nil
+		}
+	})
+	brought := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(asked)
+	}
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
+		t.Fatal(err)
+	}
+	me := q.me().id
+	if _, err := q.BringApps(ctx); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the one without an older side is back", func() bool { return thingOf(q.taken(), me, "wiki").Back == bringBack })
+	for _, app := range []string{"notes", "songs"} {
+		if f := thingOf(q.taken(), me, app); f.Back != bringWaits || f.Code != codeSide || f.Answer != "" {
+			t.Errorf("nobody says that %s waits for the other server: %+v", app, f)
+		}
+	}
+	if got := brought(); !slices.Equal(got, []string{"wiki"}) {
+		t.Fatalf("an older copy came in silence: %q", got)
+	}
+	m.goesTo(q)
+	until(t, "the copy that is newer comes", func() bool { return thingOf(q.taken(), me, "songs").Back == bringBack })
+	until(t, "the owner has to choose", func() bool { f := thingOf(q.taken(), me, "notes"); return f.Back == "" && f.Answer == "" })
+	if got := brought(); !slices.Equal(got, []string{"wiki", "songs"}) {
+		t.Errorf("%q", got)
+	}
+	if s := q.taken(); thingOf(s, m.id, "notes").Fate != fateOlder || q.Brings("notes") {
+		t.Errorf("%+v", s.Things)
+	}
+	if !slices.Contains(q.said(), "An app waits for your choice") {
+		t.Errorf("%q", q.said())
+	}
+}
+
+func TestAnAppComesFromItsCopyOnTheOwnersWordAlsoBeforeTheOtherServerCame(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	_ = m.end()
+	dir := p.backup()
+	edit(t, dir, func(q *db.Queries) error {
+		return errors.Join(rowOf(ctx, q, "notes", "", 2), q.WayBackPut(ctx, db.WayBackPutParams{Job: "job_notes", Thing: "app:notes", Kind: "move", Machine: m.id, Placement: 1, LeftAt: 5, DeleteAt: 1 << 40}))
+	})
+	var words []string
+	q := built(t, n, otherAt, dir, clock, func(o *Options) {
+		o.CopyOf = func(context.Context, string) (string, int64, error) { return "has", 7, nil }
+		o.Bring = func(context.Context, string, bool) (string, string, error) { return "comes", "", nil }
+		o.Missing = func(_ context.Context, _, id string, back bool) error {
+			if back {
+				words = append(words, id)
+			}
+			return nil
+		}
+	})
+	t.Cleanup(func() { _ = q.Close() })
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := q.BringApps(ctx); err != nil || thingOf(s, q.me().id, "notes").Code != codeSide {
+		t.Fatalf("%+v %v", s, err)
+	}
+	if s, err := q.AnswerFinding(ctx, q.me().id, kindApp, "notes", true); err != nil || thingOf(s, q.me().id, "notes").Answer != answerTake || !slices.Equal(words, []string{"notes"}) || q.Brings("notes") {
+		t.Errorf("%+v %q %v", s, words, err)
+	}
+}
+
+// TestThePhoneStaysOnThePageUntilItRuns goes on without the others, which hid it before.
+func TestThePhoneStaysOnThePageUntilItRuns(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	_ = joined(t, n, p)
+	dir := p.backup()
+	p.dark.Store(true)
+	edit(t, dir, func(q *db.Queries) error {
+		return q.SetDeviceData(ctx, db.SetDeviceDataParams{DataID: "d1", ID: fleet.PhoneID})
+	})
+	asked := 0
+	q := built(t, n, otherAt, dir, clock, func(o *Options) {
+		o.Missing = func(_ context.Context, kind, _ string, back bool) error {
+			if kind == kindPhone && back {
+				asked++
+			}
+			return nil
+		}
+	})
+	t.Cleanup(func() { _ = q.Close() })
+	s, err := q.GoWithout(ctx)
+	if err != nil || s.State != "left" || thingOf(s, q.me().id, fleet.PhoneID).Fate != fateMissing {
+		t.Fatalf("the phone is not named: %+v %v", s, err)
+	}
+	if s, err = q.AnswerFinding(ctx, q.me().id, kindPhone, fleet.PhoneID, true); err != nil || asked != 1 || thingOf(s, q.me().id, fleet.PhoneID).Back != bringComes {
+		t.Fatalf("%+v %v", s, err)
+	}
+	q.phoneRuns(ctx)
+	if thingOf(q.taken(), q.me().id, fleet.PhoneID).ID == "" {
+		t.Fatal("it is gone from the page before it runs")
+	}
+	if err := q.st.Q.SetDeviceState(ctx, db.SetDeviceStateParams{State: "running", ID: fleet.PhoneID}); err != nil {
+		t.Fatal(err)
+	}
+	q.phoneRuns(ctx)
+	if f := thingOf(q.taken(), q.me().id, fleet.PhoneID); f.ID != "" {
+		t.Errorf("%+v", f)
 	}
 }

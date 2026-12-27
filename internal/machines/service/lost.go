@@ -23,6 +23,10 @@ const (
 	bringBack   = "back"
 	bringFailed = "failed"
 	bringNone   = "none"
+	// bringAsks gives an app back to the owner, who has to choose. codeSide is one that waits because a server that has not
+	// come may have a newer one.
+	bringAsks = ""
+	codeSide  = "side"
 )
 
 // bringing is an app that comes back from its copy, or waits for its turn.
@@ -233,7 +237,11 @@ func (s *Service) BringApps(ctx context.Context) (machines.MainTaking, error) {
 			list = append(list, t.Bring[i])
 			continue
 		}
-		list = append(list, bringing{ID: x.ID, State: bringWaits})
+		b := bringing{ID: x.ID, State: bringWaits}
+		if s.sideAway(ctx, t, x) {
+			b.Code = codeSide
+		}
+		list = append(list, b)
 	}
 	if len(list) == 0 {
 		return s.Taking(ctx)
@@ -245,7 +253,9 @@ func (s *Service) BringApps(ctx context.Context) (machines.MainTaking, error) {
 	}
 	err := s.change(func(t *taking) {
 		for _, b := range list {
-			t.Missing[kindApp+":"+b.ID] = answerTake
+			if b.Code != codeSide {
+				t.Missing[kindApp+":"+b.ID] = answerTake
+			}
 			t.Bring = slices.DeleteFunc(t.Bring, func(x bringing) bool { return x.ID == b.ID })
 		}
 		t.Bring = append(t.Bring, list...)
@@ -275,6 +285,16 @@ func (s *Service) leftNewer(ctx context.Context, t *taking, app string) (bool, e
 	return at > copied, err
 }
 
+// sideAway says that an app left something behind on a server that has not come yet and was not given up.
+func (s *Service) sideAway(ctx context.Context, t *taking, x thing) bool {
+	for machine := range x.Sides {
+		if slices.Contains(t.Machines, machine) && t.Compared[machine] == nil && !s.gone(ctx, machine) {
+			return true
+		}
+	}
+	return false
+}
+
 // Brings says that an app waits for its turn, so nobody else brings it back.
 func (s *Service) Brings(app string) bool {
 	t, _ := s.took()
@@ -297,14 +317,20 @@ func (s *Service) bringNext(ctx context.Context) {
 			if b.ended() {
 				continue
 			}
-			now, err := s.bringOne(ctx, b)
+			now, err := s.bringOne(ctx, t, b)
 			if err != nil {
 				s.o.Log.Warn("an app of the lost server is brought back later", "app", b.ID, "error", err)
 				return
 			}
 			if now != b {
 				err := s.change(func(t *taking) {
-					if i := slices.IndexFunc(t.Bring, func(x bringing) bool { return x.ID == b.ID }); i >= 0 {
+					i := slices.IndexFunc(t.Bring, func(x bringing) bool { return x.ID == b.ID })
+					switch {
+					case i < 0:
+					case now.State == bringAsks:
+						s.unbring(t, b.ID)
+						delete(t.Missing, kindApp+":"+b.ID)
+					default:
 						t.Bring[i] = now
 					}
 				})
@@ -312,6 +338,9 @@ func (s *Service) bringNext(ctx context.Context) {
 					s.o.Log.Warn("how far the apps of the lost server are is written down later", "error", err)
 					return
 				}
+			}
+			if now.State == bringAsks {
+				s.o.Tell(ctx, "An app waits for your choice", "What "+textcap.Quote(t.titleOf(b.ID), 80)+" left on another server is newer than its copy. Choose one of the two on the page of the lost server, under Servers.")
 			}
 			if now.State == bringComes {
 				return
@@ -321,7 +350,37 @@ func (s *Service) bringNext(ctx context.Context) {
 	})
 }
 
-func (s *Service) bringOne(ctx context.Context, b bringing) (bringing, error) {
+// sideFirst looks right before an app comes back whether another server has a newer one, or one that has not come may.
+func (s *Service) sideFirst(ctx context.Context, app string) (wait, asks bool, err error) {
+	t, _ := s.took()
+	i := slices.IndexFunc(t.Apps, func(x thing) bool { return x.ID == app })
+	if i < 0 {
+		return false, false, nil
+	}
+	if s.sideAway(ctx, t, t.Apps[i]) {
+		return true, false, nil
+	}
+	if asks, err = s.leftNewer(ctx, t, app); err != nil || asks || t.Missing[kindApp+":"+app] == answerTake {
+		return false, asks, err
+	}
+	return false, false, s.change(func(t *taking) { t.Missing[kindApp+":"+app] = answerTake })
+}
+
+func (t *taking) titleOf(app string) string {
+	if i := slices.IndexFunc(t.Apps, func(x thing) bool { return x.ID == app }); i >= 0 {
+		return cmp.Or(t.Apps[i].Title, app)
+	}
+	return app
+}
+
+func (t *taking) placementOf(app string) int64 {
+	if i := slices.IndexFunc(t.Apps, func(x thing) bool { return x.ID == app }); i >= 0 {
+		return t.Apps[i].Placement
+	}
+	return 0
+}
+
+func (s *Service) bringOne(ctx context.Context, t *taking, b bringing) (bringing, error) {
 	row, err := s.o.Store.Q.ServerAppGet(ctx, b.ID)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && row.State == removed {
 		b.State = bringNone
@@ -337,6 +396,20 @@ func (s *Service) bringOne(ctx context.Context, b bringing) (bringing, error) {
 		}
 		if err := s.bringHere(ctx, row.Machine); err != nil {
 			return b, err
+		}
+	}
+	if !b.Ordered && row.Placement <= t.placementOf(b.ID) {
+		wait, asks, err := s.sideFirst(ctx, b.ID)
+		if err != nil {
+			return b, err
+		}
+		if asks {
+			b.State, b.Code = bringAsks, ""
+			return b, nil
+		}
+		if wait {
+			b.Code = codeSide
+			return b, nil
 		}
 	}
 	b.State, b.Code, err = s.o.Bring(ctx, b.ID, b.Ordered)
@@ -358,11 +431,7 @@ func (s *Service) tellBrought(ctx context.Context) {
 	}
 	names := map[string][]string{}
 	for _, b := range t.Bring {
-		title := b.ID
-		if i := slices.IndexFunc(t.Apps, func(x thing) bool { return x.ID == b.ID }); i >= 0 {
-			title = cmp.Or(t.Apps[i].Title, b.ID)
-		}
-		names[b.State] = append(names[b.State], textcap.Quote(title, 80))
+		names[b.State] = append(names[b.State], textcap.Quote(t.titleOf(b.ID), 80))
 	}
 	lines := []string{}
 	for _, x := range []struct{ state, text string }{
@@ -371,6 +440,9 @@ func (s *Service) tellBrought(ctx context.Context) {
 		if len(names[x.state]) > 0 {
 			lines = append(lines, x.text+strings.Join(names[x.state], ", ")+".")
 		}
+	}
+	if len(lines) == 0 {
+		return
 	}
 	s.o.Tell(ctx, "Popcan went through the apps of the lost server", strings.Join(lines, "\n"))
 }

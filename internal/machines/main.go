@@ -21,6 +21,8 @@ var (
 	ErrStore = errors.New("machines: no copy of it is known here")
 	// ErrMainMoves: Popcan itself moves now, so nothing else begins.
 	ErrMainMoves = errors.New("machines: Popcan moves to another server")
+	// ErrCopying: a backup is made or brought back now, and a move of Popcan would cut it.
+	ErrCopying = errors.New("machines: a backup is made or brought back now")
 	// ErrTaking: this server was made from a backup, and its owner has not said yet whether it takes over the others.
 	ErrTaking = errors.New("machines: the other servers were not taken over yet")
 )
@@ -172,11 +174,11 @@ type MainFinding struct {
 	Kind    string `json:"kind" enum:"phone,app"`
 	ID      string `json:"id"`
 	Title   string `json:"title" doc:"Display text, empty for one the backup does not know"`
-	Fate    string `json:"fate" enum:"known,newer,elsewhere,older,unknown,missing" doc:"known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone; older: what an app left behind when it moved to the lost server, and a copy may be newer"`
+	Fate    string `json:"fate" enum:"known,newer,elsewhere,older,unknown,missing" doc:"known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone; older: what an app left behind when it moved to the lost server, and a copy may be newer. It can be taken instead also after the copy is back"`
 	Answer  string `json:"answer" enum:",take,leave" doc:"Empty while the owner has to say. What is known needs no answer. What is left is kept off and never deleted"`
 	At      int64  `json:"at" doc:"How old it is: when the newest copy of a missing app was made, or when an older app was left behind. 0 when that is not known"`
-	Back    string `json:"back" enum:",waits,comes,back,failed,none" doc:"How far a missing app is that main-taking-bring ordered back"`
-	Code    string `json:"code" doc:"Why it did not come back, one of the codes of server apps"`
+	Back    string `json:"back" enum:",waits,comes,back,failed,none" doc:"How far a missing app is that main-taking-bring ordered back, or a phone that the owner wants back and that does not run yet (comes)"`
+	Code    string `json:"code" doc:"Why it did not come back, one of the codes of server apps. side, while it waits: a server that has not come may have a newer one, and main-taking-answer brings the copy all the same"`
 	Copy    string `json:"copy" enum:",has,looks,waits,none" doc:"For a missing app: whether a copy is known. looks: the backups are still read. waits: one of their places is not used yet. none: all were read and there is none"`
 }
 
