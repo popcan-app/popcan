@@ -431,7 +431,11 @@ func (s *Service) term(ctx context.Context, me self) (wire.Term, error) {
 	if err := s.aloneAfterLoss(ctx); err != nil {
 		return wire.Term{}, err
 	}
-	t = me.key.Prove(wire.NextTerm(0, s.o.Now()), me.id)
+	last := int64(0)
+	if lost, _ := s.took(); lost != nil {
+		last = lost.BackupAt
+	}
+	t = me.key.Prove(wire.NextTerm(last, s.o.Now()), me.id)
 	if b, err = json.Marshal(t); err != nil {
 		return wire.Term{}, err
 	}

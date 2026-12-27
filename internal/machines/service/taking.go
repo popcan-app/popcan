@@ -659,7 +659,8 @@ func (s *Service) takeTerm(ctx context.Context) error {
 		}
 	}
 	me := s.me()
-	last := int64(0)
+	// The lost server took its term before the backup was made. The clock of this one may be behind.
+	last := t.BackupAt
 	s.mu.Lock()
 	all := make([]*far, 0, len(s.far))
 	for _, f := range s.far {

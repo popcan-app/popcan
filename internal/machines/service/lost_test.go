@@ -228,3 +228,27 @@ func TestWhereTheLostServerMayBe(t *testing.T) {
 		t.Error(at, err)
 	}
 }
+
+func TestATermAfterALossIsHigherAlsoWithASlowClock(t *testing.T) {
+	t.Parallel()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	if _, err := p.List(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	was := p.me().term.Number
+	q := begin(t, n, otherAt, p.backup(), clock, func(o *Options) {
+		o.Restored = true
+		o.BackupAt = was + 60
+		o.Now = func() time.Time { return time.Unix(was-3600, 0) }
+	})
+	if s, err := q.Taking(t.Context()); err != nil || s.State != "left" && s.State != "none" {
+		t.Fatalf("%+v %v", s, err)
+	}
+	if _, err := q.List(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := q.me().term.Number; got <= was {
+		t.Errorf("the lost server would not believe %d after %d", got, was)
+	}
+}
