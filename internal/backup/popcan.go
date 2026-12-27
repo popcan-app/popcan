@@ -97,6 +97,7 @@ type Popcan struct {
 	mu       sync.Mutex
 	unlocked map[string]bool
 	looked   map[string]bool
+	unsized  map[string]bool
 	// suspect are areas another place or another machine found damage in while it read them.
 	suspect map[string]bool
 	found   bool
@@ -137,7 +138,7 @@ func (s *Service) Own(o Options) *Popcan {
 	p := &Popcan{
 		s: s, o: o, q: s.q, book: o.Places, eng: o.Engine, lim: DefaultLimits, began: s.now(), wake: make(chan struct{}, 1), step: func(string) {}, glance: 2 * time.Second, reachWait: 30 * time.Second,
 		keys:     &keyring{dir: KeysDir(s.data), rand: rand.Reader, now: s.now},
-		unlocked: map[string]bool{}, looked: map[string]bool{}, suspect: map[string]bool{}, rests: map[string]rest{},
+		unlocked: map[string]bool{}, looked: map[string]bool{}, unsized: map[string]bool{}, suspect: map[string]bool{}, rests: map[string]rest{},
 	}
 	if p.pendingID() == "" {
 		if err := p.keys.giveBack(); err != nil {
@@ -430,9 +431,23 @@ type piece struct {
 	// alone says that no place may work meanwhile, claims that the turn of that place is needed too.
 	alone  bool
 	claims string
+	// first is what says which copies of apps there are. It goes before all that may take long.
+	first bool
 }
 
-func (p *Popcan) next(ctx context.Context, place string, done map[string]bool) (more, did bool) {
+// lookFirst reads what is not known yet of the copies of apps, here and in the place whose turn the caller has.
+func (p *Popcan) lookFirst(ctx context.Context, place string) {
+	for _, at := range []string{"", place} {
+		if at == places.Here {
+			continue
+		}
+		for more, done := true, map[string]bool{}; more; {
+			more, _ = p.next(ctx, at, done, true)
+		}
+	}
+}
+
+func (p *Popcan) next(ctx context.Context, place string, done map[string]bool, first bool) (more, did bool) {
 	all, err := p.pieces(ctx, place)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -441,7 +456,7 @@ func (p *Popcan) next(ctx context.Context, place string, done map[string]bool) (
 		return false, false
 	}
 	for _, x := range all {
-		if done[x.key] || p.resting(x.key) {
+		if first && !x.first || done[x.key] || p.resting(x.key) {
 			continue
 		}
 		done[x.key] = true
@@ -522,6 +537,9 @@ func (p *Popcan) pieces(ctx context.Context, at string) ([]piece, error) {
 	}
 	if !p.known() {
 		add("", "find", p.find)
+		if len(out) > 0 {
+			out[0].first = true
+		}
 	}
 	if key.Over && at == "" {
 		out = append(out, piece{key: "start-over", do: p.startOver, alone: true})
@@ -554,7 +572,13 @@ func (p *Popcan) pieces(ctx context.Context, at string) ([]piece, error) {
 			on("key", p.rekey)
 		}
 		if !p.marked(p.looked, a.ID) {
+			n := len(out)
 			on("look", p.look)
+			if len(out) > n {
+				out[n].first = isApp(a.Thing) && !key.Over
+			}
+		} else if p.marked(p.unsized, a.ID) {
+			on("size", p.size)
 		}
 		if p.marked(p.suspect, a.ID) {
 			on("suspect", p.recheck)
@@ -608,5 +632,14 @@ func (p *Popcan) pieces(ctx context.Context, at string) ([]piece, error) {
 			}
 		}
 	}
+	slices.SortStableFunc(out, func(a, b piece) int {
+		switch {
+		case a.first == b.first:
+			return 0
+		case a.first:
+			return -1
+		}
+		return 1
+	})
 	return out, nil
 }

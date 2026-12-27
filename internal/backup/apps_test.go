@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
@@ -607,5 +608,66 @@ func TestTheDataOfAnAppComesBackWhileAnotherIsCopied(t *testing.T) {
 	r.text = ""
 	if err := r.BringApp(ctx, "notes", one.ID, r.by(), nil); err != nil || r.text != "one" {
 		t.Fatalf("%q %v", r.text, err)
+	}
+}
+
+// TestTheCopiesOfAppsAreKnownBeforeALongDownload has a server that knows of two apps only what its tables say, and brings the
+// first one back from a place whose turn that takes.
+func TestTheCopiesOfAppsAreKnownBeforeALongDownload(t *testing.T) {
+	for what, broken := range map[string]bool{"all are read": false, "one cannot be read": true} {
+		t.Run(what, func(t *testing.T) {
+			r := withApps(t)
+			ctx := t.Context()
+			far := r.disk("far")
+			ids := map[string]string{}
+			for _, app := range []string{"films", "notes"} {
+				if err := r.SetAppPlan(ctx, app, presetLight, []string{far}); err != nil {
+					t.Fatal(err)
+				}
+				ids[app] = r.save(app, app, AppOrder{}).ID
+			}
+			r.pumped()
+			for _, app := range []string{"films", "notes"} {
+				here, err := r.appHere(ctx, app)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := r.drop(ctx, &here); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.RemoveAll(AreasDir(r.data)); err != nil {
+				t.Fatal(err)
+			}
+			r.restart()
+			if err := r.svc.turn(ctx); err != nil {
+				t.Fatal(err)
+			}
+			err := r.prepare(ctx)
+			r.end()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if read, err := r.AppRead(ctx, "notes"); err != nil || read {
+				t.Fatal("known before anybody looked:", read, err)
+			}
+			if broken {
+				r.fake.Fail("app-notes-"+far, enginetest.List, engine.ErrPlaceGone)
+			}
+			by, looked := r.by(), false
+			bring := by.Bring
+			by.Bring = func(ctx context.Context, v engine.Visit, said func(engine.Progress)) error {
+				r.round(ctx)
+				read, err := r.AppRead(ctx, "notes")
+				if looked = true; err != nil || read == broken {
+					t.Errorf("while the first app comes back the copies of the other are known: %t %v", read, err)
+				}
+				return bring(ctx, v, said)
+			}
+			if err := r.BringApp(ctx, "films", ids["films"], by, nil); err != nil || r.text != "films" || !looked {
+				t.Fatal(r.text, looked, err)
+			}
+			r.svc.Wait()
+		})
 	}
 }

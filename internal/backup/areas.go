@@ -398,7 +398,7 @@ func (p *Popcan) look(ctx context.Context, row *db.BackupArea) error {
 	err := p.with(ctx, row, false, func(a engine.Area) error {
 		err := p.read(ctx, row, a)
 		if err == nil && row.Bytes == 0 {
-			p.measure(ctx, row, a)
+			p.mark(p.unsized, row.ID, true)
 		}
 		return err
 	})
@@ -422,6 +422,17 @@ func (p *Popcan) look(ctx context.Context, row *db.BackupArea) error {
 		}
 	}
 	return nil
+}
+
+// size is apart from the look, which others wait for.
+func (p *Popcan) size(ctx context.Context, row *db.BackupArea) error {
+	return p.with(ctx, row, false, func(a engine.Area) error {
+		p.measure(ctx, row, a)
+		if ctx.Err() == nil {
+			p.mark(p.unsized, row.ID, false)
+		}
+		return ctx.Err()
+	})
 }
 
 func (p *Popcan) read(ctx context.Context, row *db.BackupArea, a engine.Area) error {

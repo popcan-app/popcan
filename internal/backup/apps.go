@@ -480,6 +480,7 @@ func (p *Popcan) BringApp(ctx context.Context, app, id string, by engine.Visitor
 		return err
 	}
 	defer leave()
+	p.lookFirst(ctx, spot.Place)
 	row, err := p.q.BackupAreaGet(ctx, spot.AreaID)
 	if err != nil {
 		return err

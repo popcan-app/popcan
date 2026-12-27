@@ -915,6 +915,7 @@ func (p *Popcan) unpackPhone(ctx context.Context, l *lastRestore, it db.BackupIt
 		var leave func()
 		if ctx, leave, err = p.claim(ctx, spot.Place); err == nil {
 			defer leave()
+			p.lookFirst(ctx, spot.Place)
 			row, err = p.q.BackupAreaGet(ctx, spot.AreaID)
 		}
 	}

@@ -326,7 +326,7 @@ func (p *Popcan) pump(ctx context.Context, place string) bool {
 				return did
 			}
 		}
-		more, ok := p.next(mine, place, done)
+		more, ok := p.next(mine, place, done, false)
 		end()
 		if did = did || ok; !more {
 			return did
