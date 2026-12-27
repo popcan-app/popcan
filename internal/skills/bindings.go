@@ -73,7 +73,13 @@ func into(args []any, i int, v any) error {
 		return errArgs
 	}
 	b, err := json.Marshal(args[i])
-	if err != nil || json.Unmarshal(b, v) != nil {
+	if err != nil {
+		return errArgs
+	}
+	switch err = json.Unmarshal(b, v); {
+	case errors.Is(err, agenttools.ErrInvalid):
+		return toolErr(err)
+	case err != nil:
 		return errArgs
 	}
 	return nil
@@ -469,6 +475,8 @@ func httpModule(c httpDoer, browser *browserDoer, put putKey) scripthost.Module 
 				return res, toolErr(err)
 			case opts.Via != "" && opts.Via != "server":
 				return nil, fmt.Errorf("%w: via is \"server\" or \"browser\"", agenttools.ErrInvalid)
+			case opts.Session.Name != "":
+				return nil, toolErr(fetch.ErrSession)
 			case opts.keyed():
 				return withKey(ctx, c, put, opts.Key, opts.Request)
 			}

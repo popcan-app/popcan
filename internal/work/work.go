@@ -166,6 +166,8 @@ type Options struct {
 	Now    func() time.Time
 	Record Recorder
 	Ended  func(work string)
+	// Over hears of every work that ended, held or not. A lease that is let go in between is only Ended.
+	Over func(work string)
 }
 
 type Service struct {
@@ -369,6 +371,9 @@ func (s *Service) End(w *Work) {
 	w.cancel()
 	s.drop(w)
 	s.release(w, true)
+	if s.o.Over != nil {
+		s.o.Over(w.ID)
+	}
 	s.record(w.ID, "lease", map[string]string{"event": "ended"})
 }
 

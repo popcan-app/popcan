@@ -105,23 +105,21 @@ func TestOpenRejectsHostileInput(t *testing.T) {
 	for _, c := range []struct {
 		url     string
 		display int
-		slot    string
 	}{
-		{"javascript:alert(1)", 0, ""},
-		{"file:///data/data", 0, ""},
-		{"about:blank", 0, ""},
-		{"ftp://example.com/", 0, ""},
-		{"https://example.com/" + strings.Repeat("a", 2100), 0, ""},
-		{"https://user:pass@example.com/", 0, ""},
-		{"https://example.com/\u202e", 0, ""},
-		{"https://example.com/a b", 0, ""},
-		{"", 0, ""},
-		{"https://example.com/", -1, ""},
-		{"https://example.com/", deviceapi.MaxDisplayID + 1, ""},
-		{"https://example.com/", 0, "bad slot"},
+		{"javascript:alert(1)", 0},
+		{"file:///data/data", 0},
+		{"about:blank", 0},
+		{"ftp://example.com/", 0},
+		{"https://example.com/" + strings.Repeat("a", 2100), 0},
+		{"https://user:pass@example.com/", 0},
+		{"https://example.com/\u202e", 0},
+		{"https://example.com/a b", 0},
+		{"", 0},
+		{"https://example.com/", -1},
+		{"https://example.com/", deviceapi.MaxDisplayID + 1},
 	} {
-		if _, _, err := e.w.OpenWindow(t.Context(), c.display, c.url, false, c.slot); !errors.Is(err, deviceapi.ErrInvalid) {
-			t.Errorf("%q on %d (%q): %v", c.url, c.display, c.slot, err)
+		if _, _, err := e.w.OpenWindow(t.Context(), c.display, c.url, false); !errors.Is(err, deviceapi.ErrInvalid) {
+			t.Errorf("%q on %d: %v", c.url, c.display, err)
 		}
 	}
 	if n := e.opens(); n != 0 {
@@ -133,19 +131,19 @@ func TestReopensGoneWindows(t *testing.T) {
 	e := newEnv(t, browsers.Options{})
 	dev := e.start()
 	ctx := t.Context()
-	o, watched, err := e.w.OpenWindow(ctx, 0, "https://example.com/start", false, "work-1")
-	if err != nil || !watched || !o.Created || o.Slot != "work-1" {
+	o, watched, err := e.w.OpenWindow(ctx, 0, "https://example.com/start", false)
+	if err != nil || !watched || !o.Created {
 		t.Fatalf("%+v %v %v", o, watched, err)
 	}
 	dev.BrowserGone(0)
 	e.eventually("reopen", func() bool { return e.opens() == 2 })
 	e.eventually("window back", func() bool {
 		tab, ok := dev.State().Browsers[0]
-		return ok && tab.URL == "https://example.com/start" && tab.Slot == "work-1"
+		return ok && tab.URL == "https://example.com/start"
 	})
 	e.eventually("new task remembered", func() bool {
 		ws := e.w.Windows()
-		return len(ws) == 1 && ws[0].TaskID == dev.State().Browsers[0].TaskID && ws[0].TaskID != o.TaskID && ws[0].Slot == "work-1"
+		return len(ws) == 1 && ws[0].TaskID == dev.State().Browsers[0].TaskID && ws[0].TaskID != o.TaskID
 	})
 }
 
@@ -190,7 +188,7 @@ func TestForgetsClosedAndForeignWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := e.m.Do(ctx, func(c *deviceapi.Client) error {
-		_, err := c.OpenBrowser(ctx, 3, "https://example.org/", false)
+		_, err := c.OpenBrowser(ctx, 3, "https://example.org/", false, "")
 		return err
 	}); err != nil {
 		t.Fatal(err)

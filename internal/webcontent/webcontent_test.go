@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/agenttoolstest"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -206,7 +207,7 @@ func TestFeatureAndErrors(t *testing.T) {
 }
 
 func TestOpenBrowser(t *testing.T) {
-	s, srv := setup(t, "web")
+	s, srv := setup(t, "web", "browserSessions")
 	var mu sync.Mutex
 	var opened []string
 	srv.Handle("browser.open", func(c *deviceapitest.Call) (any, error) {
@@ -225,20 +226,20 @@ func TestOpenBrowser(t *testing.T) {
 		if polls++; polls < 3 {
 			return map[string]any{"pages": []any{}}, nil
 		}
-		return map[string]any{"pages": []map[string]any{{"page": "chrome_devtools_remote/T1", "kind": "chromium", "url": "about:blank", "display": 0}}}, nil
+		return map[string]any{"pages": []map[string]any{{"page": "chrome_devtools_remote/T1", "kind": "chromium", "url": "about:blank", "display": 0, "session": "work_1"}}}, nil
 	})
 	if _, err := s.Navigate(t.Context(), 0, "", "https://shop.example.com/"); !errors.Is(err, agenttools.ErrNotFound) || len(opened) != 0 {
 		t.Fatal("Navigate opened Chromium by itself", err)
 	}
-	page, err := s.OpenBrowser(t.Context(), 0, "work_1")
-	if err != nil || page != "chrome_devtools_remote/T1" {
+	page, made, err := s.OpenBrowser(t.Context(), 0, agenttools.Session{Name: "work_1"})
+	if err != nil || !made || page != "chrome_devtools_remote/T1" {
 		t.Fatal(err, page)
 	}
-	if len(opened) != 1 || !strings.Contains(opened[0], `"url":"about:blank"`) || !strings.Contains(opened[0], `"slot":"work_1"`) {
+	if len(opened) != 1 || !strings.Contains(opened[0], `"url":"about:blank"`) || !strings.Contains(opened[0], `"session":"work_1"`) {
 		t.Fatal(opened)
 	}
-	if _, err := s.OpenBrowser(t.Context(), 0, "bad slot"); !errors.Is(err, agenttools.ErrInvalid) {
-		t.Fatalf("bad slot: %v", err)
+	if _, _, err := s.OpenBrowser(t.Context(), 0, agenttools.Session{Name: "bad name"}); !errors.Is(err, agenttools.ErrInvalid) {
+		t.Fatal(err)
 	}
 	n, err := s.Navigate(t.Context(), 0, page, "https://shop.example.com/search?q=rack")
 	if err != nil || !n.Loaded || n.ID != "chrome_devtools_remote/T1" || n.URL != "https://shop.example.com/search?q=rack" || len(opened) != 1 {
@@ -246,62 +247,59 @@ func TestOpenBrowser(t *testing.T) {
 	}
 }
 
-func TestASlotKeepsItsWindow(t *testing.T) {
-	for _, named := range []bool{true, false} {
-		s, srv := setup(t, "web")
-		var mu sync.Mutex
-		pages := []map[string]any{{"page": "chrome_devtools_remote/OWN", "kind": "chromium", "display": 0}}
-		opened := 0
-		full := false
-		srv.Handle("browser.open", func(c *deviceapitest.Call) (any, error) {
-			mu.Lock()
-			defer mu.Unlock()
-			opened++
-			if full {
-				return deviceapi.BrowserWindow{TaskID: 1}, nil
-			}
-			var p struct{ Slot string }
-			_ = json.Unmarshal(c.Params, &p)
-			page := map[string]any{"page": fmt.Sprintf("chrome_devtools_remote/T%d", opened), "kind": "chromium", "display": 0}
-			if named {
-				page["slot"] = p.Slot
-			}
-			pages = append(pages, page)
-			return deviceapi.BrowserWindow{TaskID: 1 + opened, Created: true}, nil
-		})
-		srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) {
-			mu.Lock()
-			defer mu.Unlock()
-			return map[string]any{"pages": slices.Clone(pages)}, nil
-		})
-		open := func(slot, want string, windows int) {
-			t.Helper()
-			page, err := s.OpenBrowser(t.Context(), 0, slot)
-			mu.Lock()
-			defer mu.Unlock()
-			if err != nil || page != "chrome_devtools_remote/"+want || opened != windows {
-				t.Fatalf("named %v, slot %s: %q after %d windows, %v", named, slot, page, opened, err)
-			}
-		}
-		open("work", "T1", 1)
-		open("work", "T1", 1)
-		open("home", "T2", 2)
-		open("work", "T1", 2)
+func TestASessionKeepsItsWindow(t *testing.T) {
+	s, srv := setup(t, "web", "browserSessions")
+	var mu sync.Mutex
+	pages := []map[string]any{{"page": "chrome_devtools_remote/OWN", "kind": "chromium", "display": 0, "session": "display_0"}}
+	opened := 0
+	srv.Handle("browser.open", func(c *deviceapitest.Call) (any, error) {
 		mu.Lock()
-		pages = slices.Delete(pages, 1, 2)
-		mu.Unlock()
-		open("work", "T3", 3)
-		open("home", "T2", 3)
-		if !named {
-			mu.Lock()
-			full = true
-			mu.Unlock()
-			open("more", "OWN", 4)
-			mu.Lock()
-			full = false
-			mu.Unlock()
-			open("more", "T5", 5)
+		defer mu.Unlock()
+		opened++
+		var p struct{ Session string }
+		_ = json.Unmarshal(c.Params, &p)
+		pages = append(pages, map[string]any{"page": fmt.Sprintf("chrome_devtools_remote/T%d", opened), "kind": "chromium", "display": 0, "session": p.Session})
+		return deviceapi.BrowserWindow{TaskID: 1 + opened, Created: true}, nil
+	})
+	srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return map[string]any{"pages": slices.Clone(pages)}, nil
+	})
+	open := func(name, want string, windows int) {
+		t.Helper()
+		page, _, err := s.OpenBrowser(t.Context(), 0, agenttools.Session{Name: name})
+		mu.Lock()
+		defer mu.Unlock()
+		if err != nil || page != "chrome_devtools_remote/"+want || opened != windows {
+			t.Fatalf("session %s: %q after %d windows, %v", name, page, opened, err)
 		}
+	}
+	open("work", "T1", 1)
+	open("work", "T1", 1)
+	open("home", "T2", 2)
+	open("work", "T1", 2)
+	mu.Lock()
+	pages = slices.Delete(pages, 1, 2)
+	mu.Unlock()
+	open("work", "T3", 3)
+	open("home", "T2", 3)
+	ps, err := s.Pages(t.Context(), nil)
+	if err != nil || len(ps) != 3 || ps[0].Session != "" || ps[1].Session != "home" {
+		t.Fatalf("%+v %v", ps, err)
+	}
+}
+
+func TestAnOldPhoneHasNoSeparateSessions(t *testing.T) {
+	s, srv := setup(t, "web", "webFetch")
+	if _, _, err := s.OpenBrowser(t.Context(), 0, agenttools.Session{Name: "work"}); !errors.Is(err, agenttools.ErrUnsupported) {
+		t.Fatal(err)
+	}
+	if _, err := s.Fetch(t.Context(), fetch.BrowserRequest{URL: "https://shop.example.com/", Session: agenttools.Session{Name: "work"}}); !errors.Is(err, agenttools.ErrUnsupported) {
+		t.Fatal(err)
+	}
+	if slices.Contains(srv.Calls(), "browser.open") || slices.Contains(srv.Calls(), "web.fetch") {
+		t.Fatal(srv.Calls())
 	}
 }
 
@@ -309,7 +307,7 @@ func TestOpenBrowserTimesOut(t *testing.T) {
 	s, srv := setup(t, "web")
 	s.OpenWait = 300 * time.Millisecond
 	srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) { return map[string]any{"pages": []any{}}, nil })
-	_, err := s.OpenBrowser(t.Context(), 0)
+	_, _, err := s.OpenBrowser(t.Context(), 0, agenttools.Session{})
 	if !errors.Is(err, agenttools.ErrUnavailable) || !strings.Contains(err.Error(), "Chromium was opened on display 0 but showed no page within 300ms") {
 		t.Fatal(err)
 	}

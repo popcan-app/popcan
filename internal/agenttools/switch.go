@@ -16,6 +16,8 @@ type Open struct {
 	URI     string `json:"uri,omitempty"`
 	Action  string `json:"action,omitempty"`
 	Type    string `json:"type,omitempty"`
+	// Session is for a web address in the phone's browser alone.
+	Session Session `json:"session,omitzero"`
 }
 
 // Target is the app the open lands in: Package, else the browser for a web link, else
@@ -35,6 +37,9 @@ func (o Open) Valid() bool {
 		return false
 	}
 	if o.Package != "" && !ValidPackage(o.Package) {
+		return false
+	}
+	if o.Session.Name != "" && (o.Target() != Browser || !ValidNavigateURL(o.URI) || o.Type != "" || o.Profile != 0) {
 		return false
 	}
 	if o.URI == "" {

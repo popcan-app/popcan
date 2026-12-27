@@ -126,8 +126,8 @@ func (b DeclaredBackup) lines() []line {
 			out = append(out, line{text: "Backups take " + f + " of " + a.App + " from the phone", grants: true})
 		}
 	}
-	for _, s := range b.BrowserSlots {
-		out = append(out, line{text: "Backups take the browser slot " + s, grants: true, missed: true})
+	for _, s := range b.BrowserSessions {
+		out = append(out, line{text: "Backups take the browser session " + s, grants: true, missed: true})
 	}
 	return out
 }

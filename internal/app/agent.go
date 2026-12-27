@@ -284,7 +284,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 	})
 
-	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Workers: capacity.Max + capacity.Half(capacity.Max), Units: a.Capacity.Runs(), UnitWait: runLeaseWait, Outside: capacity.NewSem(func() int { return capacity.Half(a.Capacity.Limit()) }), Leases: runLeases{works: a.Works, skills: ag.Skills, begun: a.runBegun}, Hide: a.hide, TaskOf: a.chatTask, AppVersion: a.skillAppVersion})
+	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Workers: capacity.Max + capacity.Half(capacity.Max), Units: a.Capacity.Runs(), UnitWait: runLeaseWait, Outside: capacity.NewSem(func() int { return capacity.Half(a.Capacity.Limit()) }), Leases: runLeases{works: a.Works, skills: ag.Skills, sessions: a.Sessions, begun: a.runBegun}, Hide: a.hide, TaskOf: a.chatTask, AppVersion: a.skillAppVersion})
 	ag.VisitorRuns = runs.New(q, ag.Skills, now, runs.Config{Workers: visitorWorkers, Queue: visitorQueue, Hide: a.hide})
 	// Starting fails what the last server left unfinished, so both start before anything can run.
 	ag.VisitorRuns.Start(ctx)

@@ -352,5 +352,5 @@ type BrowserWindow struct {
 	TaskID  int    `json:"taskId"`
 	Created bool   `json:"created,omitempty"`
 	Routed  bool   `json:"routed,omitempty"`
-	Slot    string `json:"slot,omitempty"`
+	Session string `json:"session,omitempty"`
 }

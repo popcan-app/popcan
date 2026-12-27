@@ -915,7 +915,7 @@ func lively(ctx context.Context, c *deviceapi.Client, pause time.Duration) error
 	if !c.Hello().Has("browser") {
 		return nil
 	}
-	w, err := c.OpenBrowser(ctx, 0, "about:blank", true)
+	w, err := c.OpenBrowser(ctx, 0, "about:blank", true, "")
 	if err != nil {
 		return err
 	}

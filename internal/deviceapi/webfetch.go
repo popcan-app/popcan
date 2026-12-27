@@ -19,13 +19,13 @@ const (
 	webFetchGrace     = 10 * time.Second
 )
 
-// WebFetchRequest names the cookies it is sent with by Slot, a profile of the browser that exists.
+// WebFetchRequest is sent with the cookies of Session, one that exists, or of the shared one when it is empty.
 type WebFetchRequest struct {
 	URL        string            `json:"url"`
 	Method     string            `json:"method,omitempty"`
 	Headers    map[string]string `json:"headers,omitempty"`
 	Body       []byte            `json:"body,omitempty"`
-	Slot       string            `json:"slot"`
+	Session    string            `json:"session,omitempty"`
 	AllowHosts []string          `json:"allowHosts"`
 	DenyHosts  []string          `json:"denyHosts,omitempty"`
 	MaxBytes   int               `json:"maxBytes,omitempty"`
@@ -41,7 +41,7 @@ type WebFetched struct {
 }
 
 func (c *Client) WebFetch(ctx context.Context, req WebFetchRequest) (WebFetched, error) {
-	if req.URL == "" || len(req.URL) > maxNavigateURL || !utf8.ValidString(req.URL) || hasControl(req.URL) || !ValidBrowserSlot(req.Slot) ||
+	if req.URL == "" || len(req.URL) > maxNavigateURL || !utf8.ValidString(req.URL) || hasControl(req.URL) || req.Session != "" && !ValidBrowserSession(req.Session) ||
 		len(req.AllowHosts) == 0 || len(req.AllowHosts) > maxWebHosts || len(req.DenyHosts) > maxWebHosts || len(req.Headers) > maxWebHeaders || len(req.Body) > MaxWebFetchBody {
 		return WebFetched{}, ErrInvalid
 	}

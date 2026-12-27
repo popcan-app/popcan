@@ -33,6 +33,7 @@ import (
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/audit"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/browsersessions"
 	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/catalogue/play"
 	"github.com/popcan-app/popcan/internal/config"
@@ -87,9 +88,11 @@ type App struct {
 	frozenRead atomic.Bool
 	drives     drives
 	Works      *work.Service
-	Traces     *trace.Store
-	Signals    *signals.Service
-	Apps       *apppolicy.Service
+	// Sessions are the separate sessions of the phone's browser.
+	Sessions *browsersessions.Service
+	Traces   *trace.Store
+	Signals  *signals.Service
+	Apps     *apppolicy.Service
 	// Agreements is the owner's word about the services in the phone's image, Services keeps the phone to it.
 	Agreements     *agreements.Service
 	Services       *agreements.Keeper

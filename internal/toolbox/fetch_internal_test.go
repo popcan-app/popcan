@@ -28,7 +28,7 @@ func TestARefusedServerIsToldTheNextTry(t *testing.T) {
 			t.Errorf("%s %d: %q", tc.url, tc.status, got)
 		}
 	}
-	res, err := fetchResult(fetch.Response{Status: 403, URL: "https://shop.example/", Body: "no", Encoding: "text", Hint: fetch.Hint(403)}, "", 0)
+	res, err := fetchResult(fetch.Response{Status: 403, URL: "https://shop.example/", Body: "no", Encoding: "text", Hint: fetch.Hint(403)}, "", "", 0)
 	if err != nil || !strings.Contains(res.Text, `via \"browser\"`) {
 		t.Fatal(err, res.Text)
 	}

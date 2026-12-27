@@ -111,10 +111,10 @@ type DeclaredAppFiles struct {
 
 type DeclaredBackup struct {
 	// NoDatabases leaves the skill's databases out; they are in unless the skill says otherwise.
-	NoDatabases  bool               `json:"noDatabases,omitempty"`
-	Storage      []string           `json:"storage,omitempty"`
-	Apps         []DeclaredAppFiles `json:"apps,omitempty"`
-	BrowserSlots []string           `json:"browserSlots,omitempty"`
+	NoDatabases     bool               `json:"noDatabases,omitempty"`
+	Storage         []string           `json:"storage,omitempty"`
+	Apps            []DeclaredAppFiles `json:"apps,omitempty"`
+	BrowserSessions []string           `json:"browserSessions,omitempty"`
 }
 
 // HookKinds are the define functions of tasks.ts and the events they wait for.
@@ -535,26 +535,26 @@ func (p parser) media(raw json.RawMessage) (DeclaredMedia, error) {
 
 func (p parser) backup(raw json.RawMessage) (DeclaredBackup, error) {
 	var in struct {
-		Databases    *bool              `json:"databases"`
-		Storage      []string           `json:"storage"`
-		Apps         []DeclaredAppFiles `json:"apps"`
-		BrowserSlots []string           `json:"browserSlots"`
+		Databases       *bool              `json:"databases"`
+		Storage         []string           `json:"storage"`
+		Apps            []DeclaredAppFiles `json:"apps"`
+		BrowserSessions []string           `json:"browserSessions"`
 	}
 	if err := strict(raw, &in); err != nil {
 		return DeclaredBackup{}, err
 	}
-	b := DeclaredBackup{NoDatabases: in.Databases != nil && !*in.Databases, Storage: unique(in.Storage), BrowserSlots: unique(in.BrowserSlots)}
-	if len(b.Storage) > MaxGlobs || len(b.BrowserSlots) > MaxBrowser {
-		return b, bad("defineBackup: at most %d storage patterns and %d browser slots", MaxGlobs, MaxBrowser)
+	b := DeclaredBackup{NoDatabases: in.Databases != nil && !*in.Databases, Storage: unique(in.Storage), BrowserSessions: unique(in.BrowserSessions)}
+	if len(b.Storage) > MaxGlobs || len(b.BrowserSessions) > MaxBrowser {
+		return b, bad("defineBackup: at most %d storage patterns and %d browser sessions", MaxGlobs, MaxBrowser)
 	}
 	for _, g := range b.Storage {
 		if !ValidGlob(g) {
 			return b, bad(`defineBackup: the storage pattern %s must be a path inside storage, such as "invoices/**/*.pdf"`, quoted(g))
 		}
 	}
-	for _, s := range b.BrowserSlots {
+	for _, s := range b.BrowserSessions {
 		if !browserRe.MatchString(s) {
-			return b, bad("defineBackup: %s is not a browser slot", quoted(s))
+			return b, bad("defineBackup: %s is not the name of a browser session", quoted(s))
 		}
 	}
 	for _, a := range in.Apps {

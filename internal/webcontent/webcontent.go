@@ -38,18 +38,12 @@ type Service struct {
 	OpenWait time.Duration
 	poll     time.Duration
 
-	// slots has the page of each slot, for a Chromium that does not name the slot of a page. Whoever holds turn has it.
-	turn  chan struct{}
-	slots map[slotKey]string
-}
-
-type slotKey struct {
-	display int
-	slot    string
+	// turn is held while a page of a separate session is opened, so that two calls do not open two.
+	turn chan struct{}
 }
 
 func New(d Doer) *Service {
-	return &Service{d: d, OpenWait: 20 * time.Second, poll: 250 * time.Millisecond, turn: make(chan struct{}, 1), slots: map[slotKey]string{}}
+	return &Service{d: d, OpenWait: 20 * time.Second, poll: 250 * time.Millisecond, turn: make(chan struct{}, 1)}
 }
 
 func (s *Service) do(ctx context.Context, f func(*deviceapi.Client) error) error {
@@ -101,7 +95,7 @@ func toPage(p deviceapi.WebPage) agenttools.WebPage {
 	}
 	w := agenttools.WebPage{
 		ID: p.Page, Kind: kind, Title: line(p.Title, maxTitle), URL: line(p.URL, maxURL), Package: line(p.Package, 255),
-		Slot: line(p.Slot, 32), Visible: p.Visible != nil && *p.Visible,
+		Session: session(p), Visible: p.Visible != nil && *p.Visible,
 	}
 	switch {
 	case p.Display != nil:
@@ -112,6 +106,13 @@ func toPage(p deviceapi.WebPage) agenttools.WebPage {
 		w.Display = &d
 	}
 	return w
+}
+
+func session(p deviceapi.WebPage) string {
+	if p.Session == deviceapi.SharedBrowser {
+		return ""
+	}
+	return line(p.Session, agenttools.MaxSessionName)
 }
 
 func pick(ctx context.Context, c *deviceapi.Client, display int, page string) (string, error) {
@@ -230,69 +231,59 @@ func (s *Service) Navigate(ctx context.Context, display int, page, url string) (
 	return out, nil
 }
 
-func (s *Service) OpenBrowser(ctx context.Context, display int, slot ...string) (string, error) {
-	var wantSlot string
-	if len(slot) > 0 {
-		wantSlot = slot[0]
-		if wantSlot != "" && !deviceapi.ValidBrowserSlot(wantSlot) {
-			return "", agenttools.ErrInvalid
+// OpenBrowser opens a page of the session that the phone knows by this name, or answers the one it has on the display.
+func (s *Service) OpenBrowser(ctx context.Context, display int, want agenttools.Session) (string, bool, error) {
+	if want.Name != "" {
+		if !deviceapi.ValidBrowserSession(want.Name) {
+			return "", false, agenttools.ErrInvalid
 		}
-	}
-	var page string
-	if wantSlot != "" {
 		select {
 		case s.turn <- struct{}{}:
 			defer func() { <-s.turn }()
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return "", false, ctx.Err()
 		}
 	}
+	var page string
+	var opened bool
 	err := s.do(ctx, func(c *deviceapi.Client) error {
 		var err error
-		page, err = s.open(ctx, c, display, wantSlot)
+		if want.Name != "" && !c.Hello().Has(deviceapi.FeatureBrowserSessions) {
+			return errNoSessions
+		}
+		page, opened, err = s.open(ctx, c, display, want.Name)
 		return err
 	})
-	return page, err
+	return page, opened, err
 }
 
-// ofSlot is the page the slot has already, and all pages of Chromium there, nil when the phone does not say.
-func (s *Service) ofSlot(ctx context.Context, c *deviceapi.Client, k slotKey) (string, map[string]bool) {
-	open, page := map[string]bool{}, ""
-	ps, err := c.WebPages(ctx, &k.display)
+var errNoSessions = fmt.Errorf("%w: separate browser sessions are not supported by this phone yet", agenttools.ErrUnsupported)
+
+func pageOf(ctx context.Context, c *deviceapi.Client, display int, name string) string {
+	ps, err := c.WebPages(ctx, &display)
 	if err != nil {
-		return "", nil
+		return ""
 	}
+	found := ""
 	for _, p := range ps.Pages {
-		if p.Kind != "chromium" {
-			continue
-		}
-		open[p.Page] = true
-		if p.Slot == k.slot || p.Slot == "" && p.Page == s.slots[k] {
-			page = p.Page
+		if p.Kind == "chromium" && session(p) == name && (found == "" || p.Visible != nil && *p.Visible) {
+			found = p.Page
 		}
 	}
-	for other, id := range s.slots {
-		if other.display == k.display && !open[id] {
-			delete(s.slots, other)
-		}
-	}
-	return page, open
+	return found
 }
 
-func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int, wantSlot string) (string, error) {
-	key, before := slotKey{display, wantSlot}, map[string]bool{}
-	if wantSlot != "" {
-		var page string
-		if page, before = s.ofSlot(ctx, c, key); page != "" {
-			return page, nil
+func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int, name string) (string, bool, error) {
+	if name != "" {
+		if page := pageOf(ctx, c, display, name); page != "" {
+			return page, false, nil
 		}
 	}
-	window, err := c.OpenBrowser(ctx, display, "about:blank", wantSlot != "", wantSlot)
-	if err != nil {
+	if _, err := c.OpenBrowser(ctx, display, "about:blank", name != "", name); err != nil {
 		if errors.Is(deviceerr.Map(err), agenttools.ErrNotFound) {
-			return "", fmt.Errorf("%w: display %d is not there, so Chromium could not be opened on it", agenttools.ErrNotFound, display)
+			return "", false, fmt.Errorf("%w: display %d is not there, so Chromium could not be opened on it", agenttools.ErrNotFound, display)
 		}
-		return "", err
+		return "", false, err
 	}
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, s.OpenWait)
@@ -300,30 +291,15 @@ func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int, wa
 	tick := time.NewTicker(s.poll)
 	defer tick.Stop()
 	for {
-		ps, err := c.WebPages(ctx, &display)
-		if err == nil {
-			for _, p := range ps.Pages {
-				if p.Kind != "chromium" {
-					continue
-				}
-				if wantSlot == "" || p.Slot == wantSlot {
-					return p.Page, nil
-				}
-				if p.Slot == "" && (!before[p.Page] || !window.Created) {
-					// A page that may be somebody else's serves this call and is not kept for the slot.
-					if window.Created && before != nil {
-						s.slots[key] = p.Page
-					}
-					return p.Page, nil
-				}
-			}
+		if page := pageOf(ctx, c, display, name); page != "" {
+			return page, true, nil
 		}
 		select {
 		case <-ctx.Done():
 			if err := parent.Err(); err != nil {
-				return "", err
+				return "", false, err
 			}
-			return "", fmt.Errorf("%w: Chromium was opened on display %d but showed no page within %s; it may be starting slowly or not responding: look at device_screenshot or device_ui_tree, then try web_navigate again", agenttools.ErrUnavailable, display, s.OpenWait)
+			return "", false, fmt.Errorf("%w: Chromium was opened on display %d but showed no page within %s; it may be starting slowly or not responding: look at device_screenshot or device_ui_tree, then try web_navigate again", agenttools.ErrUnavailable, display, s.OpenWait)
 		case <-tick.C:
 		}
 	}

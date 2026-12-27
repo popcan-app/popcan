@@ -3317,7 +3317,7 @@
             "type": "string"
           },
           "path": {
-            "description": "The database, the storage pattern, the file of the app or the browser slot",
+            "description": "The database, the storage pattern, the file of the app or the browser session",
             "type": "string"
           }
         },
@@ -4937,6 +4937,152 @@
           "enabled",
           "domains",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "Browser-sessions-clearRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "site": {
+            "description": "One host of sites; without it everything goes",
+            "maxLength": 253,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Browser-sessions-keepRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "always": {
+            "type": "boolean"
+          },
+          "days": {
+            "description": "Days without use, when not always",
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "BrowserSession": {
+        "additionalProperties": false,
+        "properties": {
+          "byOwner": {
+            "description": "The owner chose how long it is kept, so no agent changes it",
+            "type": "boolean"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "days": {
+            "description": "Days without use after which it is removed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "shared for the one session of the whole phone",
+            "type": "string"
+          },
+          "inUse": {
+            "description": "A run or a chat uses it now, so it cannot be removed",
+            "type": "boolean"
+          },
+          "keep": {
+            "enum": [
+              "run",
+              "days",
+              "always"
+            ],
+            "type": "string"
+          },
+          "known": {
+            "description": "The phone told the size, the sites and the pages",
+            "type": "boolean"
+          },
+          "madeAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "madeBy": {
+            "$ref": "#/components/schemas/MadeBy"
+          },
+          "name": {
+            "description": "Empty for the shared one",
+            "type": "string"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/SessionPage"
+            },
+            "type": "array"
+          },
+          "removing": {
+            "description": "It is removed as soon as the phone answers",
+            "type": "boolean"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "sites": {
+            "description": "Hosts with cookies, never the cookies",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "usedAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "shared",
+          "keep",
+          "byOwner",
+          "inUse",
+          "removing",
+          "known",
+          "bytes",
+          "sites",
+          "pages"
+        ],
+        "type": "object"
+      },
+      "BrowserSessions": {
+        "additionalProperties": false,
+        "properties": {
+          "max": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sessions": {
+            "description": "The shared one first, then those used last",
+            "items": {
+              "$ref": "#/components/schemas/BrowserSession"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "old: this phone has no separate sessions yet",
+            "enum": [
+              "ready",
+              "off",
+              "old",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "max",
+          "sessions"
         ],
         "type": "object"
       },
@@ -7945,7 +8091,7 @@
             },
             "type": "array"
           },
-          "browserSlots": {
+          "browserSessions": {
             "items": {
               "type": "string"
             },
@@ -8805,10 +8951,6 @@
           "display": {
             "format": "int64",
             "type": "integer"
-          },
-          "slot": {
-            "description": "Chromium profile slot for this window",
-            "type": "string"
           },
           "taskId": {
             "format": "int64",
@@ -9965,12 +10107,6 @@
           "newWindow": {
             "description": "Open another window even if the display has one",
             "type": "boolean"
-          },
-          "slot": {
-            "description": "Isolated Chromium profile slot (1-32 ASCII letters, digits, - or _); defaults to display_\u003cid\u003e",
-            "maxLength": 32,
-            "pattern": "^[A-Za-z0-9_-]*$",
-            "type": "string"
           },
           "url": {
             "description": "An http or https URL",
@@ -16507,6 +16643,33 @@
           }
         },
         "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "MadeBy": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The slug of the skill, or the id of the chat, the task or the client",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "skill",
+              "chat",
+              "task",
+              "client"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
           "name"
         ],
         "type": "object"
@@ -24426,6 +24589,30 @@
         },
         "required": [
           "job"
+        ],
+        "type": "object"
+      },
+      "SessionPage": {
+        "additionalProperties": false,
+        "properties": {
+          "display": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "url"
         ],
         "type": "object"
       },
@@ -39211,6 +39398,249 @@
         "summary": "Put a backup of the phone back in the background, or its way back after a system update (owner session signed in recently); the result is in backups-status",
         "tags": [
           "Backups"
+        ]
+      }
+    },
+    "/api/v1/browser-sessions": {
+      "get": {
+        "operationId": "browser-sessions-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The shared session of the phone's browser and the separate ones (owner only)",
+        "tags": [
+          "Browser sessions"
+        ]
+      }
+    },
+    "/api/v1/browser-sessions/remove-unused": {
+      "post": {
+        "operationId": "browser-sessions-remove-unused",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove the separate sessions that nothing uses, that have no page open and that are not kept for good (owner only)",
+        "tags": [
+          "Browser sessions"
+        ]
+      }
+    },
+    "/api/v1/browser-sessions/{id}": {
+      "delete": {
+        "operationId": "browser-sessions-remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a separate session with its sign-ins, once the phone is on (owner only)",
+        "tags": [
+          "Browser sessions"
+        ]
+      }
+    },
+    "/api/v1/browser-sessions/{id}/clear": {
+      "post": {
+        "operationId": "browser-sessions-clear",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Browser-sessions-clearRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Sign a session out of one site, or of all of them with their data (owner only)",
+        "tags": [
+          "Browser sessions"
+        ]
+      }
+    },
+    "/api/v1/browser-sessions/{id}/keep": {
+      "put": {
+        "operationId": "browser-sessions-keep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Browser-sessions-keepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSessions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Choose how long a separate session is kept; no agent changes it afterwards (owner only)",
+        "tags": [
+          "Browser sessions"
+        ]
+      }
+    },
+    "/api/v1/browser-sessions/{id}/show": {
+      "post": {
+        "operationId": "browser-sessions-show",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open an empty page of a session on the phone's screen (owner only)",
+        "tags": [
+          "Browser sessions"
         ]
       }
     },

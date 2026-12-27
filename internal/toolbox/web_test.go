@@ -150,7 +150,7 @@ type searchWeb struct {
 	fake.WebContent
 	pages     []agenttools.WebPage
 	opens     int
-	lastSlot  string
+	last      agenttools.Session
 	page      string
 	navigated string
 	links     []agenttools.Link
@@ -160,19 +160,20 @@ func (s *searchWeb) Pages(context.Context, *int) ([]agenttools.WebPage, error) {
 	return s.pages, nil
 }
 
-func (s *searchWeb) OpenBrowser(_ context.Context, _ int, slot ...string) (string, error) {
+func (s *searchWeb) OpenBrowser(_ context.Context, _ int, want agenttools.Session) (string, bool, error) {
+	s.last = want
+	for _, p := range s.pages {
+		if want.Name != "" && p.Session == want.Name {
+			return p.ID, false, nil
+		}
+	}
 	s.opens++
-	var used string
-	if len(slot) > 0 {
-		used = slot[0]
+	id := "chrome_devtools_remote/S"
+	if want.Name != "" {
+		id += "_" + want.Name
 	}
-	s.lastSlot = used
-	pageID := "chrome_devtools_remote/S"
-	if used != "" {
-		pageID = "chrome_devtools_remote/S_" + used
-	}
-	s.pages = append(s.pages, agenttools.WebPage{ID: pageID, Kind: "chromium", Slot: used})
-	return pageID, nil
+	s.pages = append(s.pages, agenttools.WebPage{ID: id, Kind: "chromium", Session: want.Name})
+	return id, true, nil
 }
 
 func (s *searchWeb) Navigate(_ context.Context, _ int, page, url string) (agenttools.Navigation, error) {
@@ -236,16 +237,34 @@ func TestWebNavigateOpensOnlyWithoutPages(t *testing.T) {
 	if err != nil || web.opens != 1 || !strings.Contains(res.Text, `"opened":true`) {
 		t.Fatal(err, res.Text)
 	}
-	res, err = box.Call(t.Context(), owner, "web_navigate", json.RawMessage(`{"url":"https://b.example.com/","slot":"agent_b"}`))
-	if err != nil || web.opens != 2 || web.lastSlot != "agent_b" || !strings.Contains(res.Text, `"opened":true`) {
-		t.Fatalf("slot open: %v opens=%d slot=%q res=%s", err, web.opens, web.lastSlot, res.Text)
+	ask := func(args string) (toolbox.Result, error) {
+		return box.Call(t.Context(), owner, "web_navigate", json.RawMessage(args))
 	}
-	res, err = box.Call(t.Context(), owner, "web_navigate", json.RawMessage(`{"url":"https://b.example.com/2","slot":"agent_b"}`))
-	if err != nil || web.opens != 2 || web.page != "chrome_devtools_remote/S_agent_b" || strings.Contains(res.Text, `"opened"`) {
-		t.Fatalf("slot reuse: %v opens=%d page=%q res=%s", err, web.opens, web.page, res.Text)
+	res, err = ask(`{"url":"https://b.example.com/","session":"work","keep":"7"}`)
+	if err != nil || web.opens != 2 || web.last != (agenttools.Session{Name: "work", Keep: 7}) || !strings.Contains(res.Text, `"opened":true`) || !strings.Contains(res.Text, `"session":"work"`) {
+		t.Fatalf("%v opens=%d %+v %s", err, web.opens, web.last, res.Text)
 	}
-	if _, err := box.Call(t.Context(), owner, "web_navigate", json.RawMessage(`{"url":"https://b.example.com/","slot":"bad slot"}`)); !errors.Is(err, agenttools.ErrInvalid) {
-		t.Fatalf("bad slot: %v", err)
+	res, err = ask(`{"url":"https://b.example.com/2","session":"work"}`)
+	if err != nil || web.opens != 2 || web.page != "chrome_devtools_remote/S_work" || strings.Contains(res.Text, `"opened"`) {
+		t.Fatalf("%v opens=%d page=%q %s", err, web.opens, web.page, res.Text)
+	}
+	if res, err = ask(`{"url":"https://a.example.com/2"}`); err != nil || web.opens != 2 || web.page != "chrome_devtools_remote/S" || strings.Contains(res.Text, `"session"`) {
+		t.Fatalf("%v opens=%d page=%q %s", err, web.opens, web.page, res.Text)
+	}
+	web.pages = web.pages[1:]
+	if _, err = ask(`{"url":"https://a.example.com/3"}`); err != nil || web.opens != 3 || web.page != "chrome_devtools_remote/S" {
+		t.Fatalf("a call without a session went into one: %v %q", err, web.page)
+	}
+	web.pages = web.pages[:1]
+	if _, err = box.Call(t.Context(), owner, "web_search", json.RawMessage(`{"query":"x"}`)); err != nil || web.opens != 4 || web.page != "chrome_devtools_remote/S" {
+		t.Fatalf("a search went into a session: %v %q", err, web.page)
+	}
+	for _, args := range []string{
+		`"session":"bad name"`, `"session":"display_0"`, `"keep":"always"`, `"session":"work","keep":"soon"`, `"session":"work","keep":"366"`, `"session":"work","page":"chrome_devtools_remote/S"`,
+	} {
+		if _, err := ask(`{"url":"https://b.example.com/",` + args + `}`); !errors.Is(err, agenttools.ErrInvalid) && !errors.Is(err, toolbox.ErrArgs) {
+			t.Errorf("%s: %v", args, err)
+		}
 	}
 }
 

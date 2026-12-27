@@ -185,7 +185,7 @@ func (o Opener) OpenFor(ctx context.Context, display int, link string) error {
 	if err != nil || u.Scheme != "https" || u.User != nil || !o.public(ctx, u.Hostname()) {
 		return ErrRefused
 	}
-	page, err := o.Web.OpenBrowser(ctx, display)
+	page, _, err := o.Web.OpenBrowser(ctx, display, agenttools.Session{})
 	if err != nil {
 		return err
 	}
@@ -256,7 +256,8 @@ func (o Opener) page(ctx context.Context, display int) (string, error) {
 	if found != "" {
 		return found, nil
 	}
-	return o.Web.OpenBrowser(ctx, display)
+	page, _, err := o.Web.OpenBrowser(ctx, display, agenttools.Session{})
+	return page, err
 }
 
 // follow loads the link and says where it ended, also when the page went on by itself.

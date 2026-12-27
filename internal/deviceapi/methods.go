@@ -521,13 +521,13 @@ func (c *Client) CameraClear(ctx context.Context, camera string) error {
 	return c.Call(ctx, "camera.clear", map[string]string{"camera": camera}, nil)
 }
 
-func (c *Client) OpenBrowser(ctx context.Context, display int, url string, newWindow bool, slot ...string) (BrowserWindow, error) {
+func (c *Client) OpenBrowser(ctx context.Context, display int, url string, newWindow bool, session string) (BrowserWindow, error) {
 	req := map[string]any{"display": display, "url": url, "newWindow": newWindow}
-	if len(slot) > 0 && slot[0] != "" {
-		if !ValidBrowserSlot(slot[0]) {
+	if session != "" {
+		if !ValidBrowserSession(session) {
 			return BrowserWindow{}, ErrInvalid
 		}
-		req["slot"] = slot[0]
+		req["session"] = session
 	}
 	var out BrowserWindow
 	err := c.Call(ctx, "browser.open", req, &out)

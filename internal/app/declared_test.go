@@ -39,7 +39,7 @@ export const look = fn({ why: "Look", needs }, () => devices.tree() ? 1 : 1)
 	"stash.ts":   "import { stash } from \"popcan\"\nexport const account = stash.defineAccount({ key: \"shop\", title: \"Shop account\" })\n",
 	"network.ts": "import { network } from \"popcan\"\nexport const net = network.defineNetwork({ exitCountry: \"DE\", whenUnavailable: \"block\", inspect: false })\n",
 	"media.ts":   "import { media } from \"popcan\"\nexport const screen = media.defineMedia({ camera: \"disabled\", display: { width: 1280, height: 720, dpi: 240 } })\n",
-	"backup.ts":  "import { storage } from \"popcan\"\nexport const backup = storage.defineBackup({ storage: [\"invoices/**\"], apps: [{ paths: [\"data/files/notes.db\", \"data/files/gone\"] }], browserSlots: [\"main\"] })\n",
+	"backup.ts":  "import { storage } from \"popcan\"\nexport const backup = storage.defineBackup({ storage: [\"invoices/**\"], apps: [{ paths: [\"data/files/notes.db\", \"data/files/gone\"] }], browserSessions: [\"main\"] })\n",
 }
 
 func (e *signInEnv) declare(files scripthost.Files) {

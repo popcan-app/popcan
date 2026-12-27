@@ -35,13 +35,11 @@ type Options struct {
 type Window struct {
 	Display int
 	URL     string
-	Slot    string
 	TaskID  int
 }
 
 type window struct {
 	url     string
-	slot    string
 	task    int
 	reopens []time.Time
 }
@@ -76,25 +74,21 @@ func ValidURL(raw string) bool {
 	return raw != "about:blank" && agenttools.ValidNavigateURL(raw)
 }
 
-func (w *Watcher) OpenWindow(ctx context.Context, display int, url string, newWindow bool, slot ...string) (deviceapi.BrowserWindow, bool, error) {
-	var wantSlot string
-	if len(slot) > 0 {
-		wantSlot = slot[0]
-	}
-	if !ValidURL(url) || display < 0 || display > deviceapi.MaxDisplayID || (wantSlot != "" && !deviceapi.ValidBrowserSlot(wantSlot)) {
+func (w *Watcher) OpenWindow(ctx context.Context, display int, url string, newWindow bool) (deviceapi.BrowserWindow, bool, error) {
+	if !ValidURL(url) || display < 0 || display > deviceapi.MaxDisplayID {
 		return deviceapi.BrowserWindow{}, false, deviceapi.ErrInvalid
 	}
 	watched := w.watch(ctx)
 	var bw deviceapi.BrowserWindow
 	err := w.o.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
-		bw, err = c.OpenBrowser(ctx, display, url, newWindow, wantSlot)
+		bw, err = c.OpenBrowser(ctx, display, url, newWindow, "")
 		return err
 	})
 	if err != nil {
 		return deviceapi.BrowserWindow{}, false, err
 	}
-	return bw, watched && w.remember(display, url, wantSlot, bw.TaskID), nil
+	return bw, watched && w.remember(display, url, bw.TaskID), nil
 }
 
 func (w *Watcher) CloseWindow(ctx context.Context, display int) error {
@@ -111,7 +105,7 @@ func (w *Watcher) Windows() []Window {
 	out := []Window{}
 	for _, d := range slices.Sorted(maps.Keys(w.windows)) {
 		x := w.windows[d]
-		out = append(out, Window{Display: d, URL: x.url, Slot: x.slot, TaskID: x.task})
+		out = append(out, Window{Display: d, URL: x.url, TaskID: x.task})
 	}
 	return out
 }
@@ -214,14 +208,13 @@ func (w *Watcher) reopen(display int) {
 	}
 	x.reopens = append(x.reopens, now)
 	url := x.url
-	slot := x.slot
 	w.mu.Unlock()
 	ctx, cancel := context.WithTimeout(w.ctx, callWait)
 	defer cancel()
 	var bw deviceapi.BrowserWindow
 	err := w.o.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
-		bw, err = c.OpenBrowser(ctx, display, url, false, slot)
+		bw, err = c.OpenBrowser(ctx, display, url, false, "")
 		return err
 	})
 	w.mu.Lock()
@@ -238,7 +231,7 @@ func (w *Watcher) reopen(display int) {
 	x.task = bw.TaskID
 }
 
-func (w *Watcher) remember(display int, url, slot string, task int) bool {
+func (w *Watcher) remember(display int, url string, task int) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !w.watched {
@@ -247,7 +240,7 @@ func (w *Watcher) remember(display int, url, slot string, task int) bool {
 	if _, ok := w.windows[display]; !ok && len(w.windows) >= w.o.MaxDisplays {
 		return false
 	}
-	w.windows[display] = &window{url: url, slot: slot, task: task}
+	w.windows[display] = &window{url: url, task: task}
 	return true
 }
 

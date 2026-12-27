@@ -33,7 +33,7 @@ func TestParse(t *testing.T) {
 		{"__popcan":"network","transport":"cellular","country":"DE","exitCountry":"DE","inspect":false},
 		{"__popcan":"network","app":"com.mail.example","transport":"offline"},
 		{"__popcan":"media","camera":"disabled","microphone":"silent","audio":"muted","display":{"width":1080,"height":1920,"dpi":320}},
-		{"__popcan":"backup","storage":["invoices/**/*.pdf"],"apps":[{"app":"","paths":["data/files/a.db"]}],"browserSlots":["work"]}
+		{"__popcan":"backup","storage":["invoices/**/*.pdf"],"apps":[{"app":"","paths":["data/files/a.db"]}],"browserSessions":["work"]}
 	]`)
 	if len(d.Slots) != 3 || len(d.Networks) != 2 || len(d.Media) != 1 || d.Backup == nil {
 		t.Fatalf("%+v", d)
@@ -142,7 +142,7 @@ func TestParseRefuses(t *testing.T) {
 		"parent app path":       `[{"__popcan":"backup","apps":[{"paths":["data/../../x"]}]}]`,
 		"too long app path":     `[{"__popcan":"backup","apps":[{"paths":["data` + strings.Repeat("/aaaaaaaaa", 100) + `"]}]}]`,
 		"another root":          `[{"__popcan":"backup","apps":[{"paths":["system/build.prop"]}]}]`,
-		"browser slot":          `[{"__popcan":"backup","browserSlots":["../a"]}]`,
+		"browser session":       `[{"__popcan":"backup","browserSessions":["../a"]}]`,
 		"two backups":           `[{"__popcan":"backup"},{"__popcan":"backup"}]`,
 		"too long":              `["` + strings.Repeat("a", MaxRaw) + `"]`,
 	} {

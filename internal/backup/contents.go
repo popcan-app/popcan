@@ -44,7 +44,7 @@ type BackupContent struct {
 	Kind    string `json:"kind" enum:"database,storage,app,browser"`
 	Owner   string `json:"owner" doc:"Whose it is: skill:<slug>, task:<id>, agent:<id> or upload:<id>"`
 	App     string `json:"app,omitempty"`
-	Path    string `json:"path" doc:"The database, the storage pattern, the file of the app or the browser slot"`
+	Path    string `json:"path" doc:"The database, the storage pattern, the file of the app or the browser session"`
 	Files   int    `json:"files"`
 	Bytes   int64  `json:"bytes"`
 	Missing string `json:"missing,omitempty" enum:"missing,phone-off,app-missing,too-large,newer-image,failed" doc:"Why it is not in the backup"`

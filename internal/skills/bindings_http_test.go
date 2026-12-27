@@ -64,6 +64,11 @@ func TestRequestsThroughTheBrowser(t *testing.T) {
 		"plain http":         {fn: "read", params: `{"url":"http://shop.example.com/","opts":{"via":"browser"}}`, err: scripthost.ErrScript, words: "https"},
 		"a key":              {fn: "read", params: `{"opts":{"via":"browser","key":{"slot":"main"}}}`, err: scripthost.ErrScript, words: "key"},
 		"a cookie":           {fn: "read", params: `{"opts":{"via":"browser","headers":{"cookie":"a=1"}}}`, err: scripthost.ErrScript, words: "cookie"},
+		"a session":          {fn: "read", params: `{"opts":{"via":"browser","session":"work"}}`, want: `"status":200`, asked: 1},
+		"a kept session":     {fn: "read", params: `{"opts":{"via":"browser","session":{"name":"work","keep":7}}}`, want: `"status":200`, asked: 1},
+		"a bad session":      {fn: "read", params: `{"opts":{"via":"browser","session":"display_0"}}`, err: scripthost.ErrScript, words: "session name"},
+		"a bad keep":         {fn: "read", params: `{"opts":{"via":"browser","session":{"name":"work","keep":"soon"}}}`, err: scripthost.ErrScript, words: "with keep"},
+		"a server's session": {fn: "read", params: `{"opts":{"session":"work"}}`, err: scripthost.ErrScript, words: "session is for"},
 		"an unknown way":     {fn: "read", params: `{"opts":{"via":"phone"}}`, err: scripthost.ErrScript, words: "via is"},
 	} {
 		b.asked = nil
@@ -75,6 +80,9 @@ func TestRequestsThroughTheBrowser(t *testing.T) {
 			t.Errorf("%s: %s, asked %d times", name, out, len(b.asked))
 		}
 		for _, r := range b.asked {
+			if (r.Session.Name == "work") != strings.Contains(tc.params, "session") {
+				t.Errorf("%s: asked in %+v", name, r.Session)
+			}
 			if strings.Join(r.AllowHosts, " ") != "shop.example.com" || strings.Join(r.DenyHosts, " ") != "evil.example.com" {
 				t.Errorf("%s: the browser got the hosts %q and %q", name, r.AllowHosts, r.DenyHosts)
 			}

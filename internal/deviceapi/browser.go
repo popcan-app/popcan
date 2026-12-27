@@ -15,7 +15,7 @@ type BrowserClosed struct {
 	Reason  string `json:"reason"`
 }
 
-func ValidBrowserSlot(s string) bool {
+func ValidBrowserSession(s string) bool {
 	if len(s) < 1 || len(s) > 32 {
 		return false
 	}

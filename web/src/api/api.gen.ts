@@ -922,7 +922,7 @@ export type BackupContent = {
   missing?: "missing" | "phone-off" | "app-missing" | "too-large" | "newer-image" | "failed"
   /** Whose it is: skill:<slug>, task:<id>, agent:<id> or upload:<id> */
   owner: string
-  /** The database, the storage pattern, the file of the app or the browser slot */
+  /** The database, the storage pattern, the file of the app or the browser session */
   path: string
 }
 
@@ -1344,6 +1344,51 @@ export type Blocklist = {
   error?: string
   id: string
   updatedAt: string
+}
+
+export type BrowserSessionsClearRequest = {
+  /** One host of sites; without it everything goes */
+  site?: string
+}
+
+export type BrowserSessionsKeepRequest = {
+  always?: boolean
+  /** Days without use, when not always */
+  days?: number
+}
+
+export type BrowserSession = {
+  /** The owner chose how long it is kept, so no agent changes it */
+  byOwner: boolean
+  bytes: number
+  /** Days without use after which it is removed */
+  days?: number
+  /** shared for the one session of the whole phone */
+  id: string
+  /** A run or a chat uses it now, so it cannot be removed */
+  inUse: boolean
+  keep: "run" | "days" | "always"
+  /** The phone told the size, the sites and the pages */
+  known: boolean
+  madeAt?: number
+  madeBy?: MadeBy
+  /** Empty for the shared one */
+  name: string
+  pages: SessionPage[]
+  /** It is removed as soon as the phone answers */
+  removing: boolean
+  shared: boolean
+  /** Hosts with cookies, never the cookies */
+  sites: string[]
+  usedAt?: number
+}
+
+export type BrowserSessions = {
+  max: number
+  /** The shared one first, then those used last */
+  sessions: BrowserSession[]
+  /** old: this phone has no separate sessions yet */
+  state: "ready" | "off" | "old" | "error"
 }
 
 export type CA = {
@@ -2148,7 +2193,7 @@ export type DeclaredAppFiles = {
 
 export type DeclaredBackup = {
   apps?: DeclaredAppFiles[]
-  browserSlots?: string[]
+  browserSessions?: string[]
   noDatabases?: boolean
   storage?: string[]
 }
@@ -2395,8 +2440,6 @@ export type DeviceBrowserOpened = {
   /** Whether a new Chromium window was opened. False with newWindow means that Chromium takes no more and the newest window of the display got the address */
   created: boolean
   display: number
-  /** Chromium profile slot for this window */
-  slot?: string
   taskId: number
   /** Whether Popcan reopens this window at the same URL when it goes by itself */
   watched: boolean
@@ -2710,8 +2753,6 @@ export type DevicesAppsPermissionsSetRequest = {
 export type DevicesBrowserOpenRequest = {
   /** Open another window even if the display has one */
   newWindow?: boolean
-  /** Isolated Chromium profile slot (1-32 ASCII letters, digits, - or _); defaults to display_<id> */
-  slot?: string
   /** An http or https URL */
   url: string
 }
@@ -4479,6 +4520,13 @@ export type MachineUse = {
 }
 
 export type MachinesRenameRequest = {
+  name: string
+}
+
+export type MadeBy = {
+  /** The slug of the skill, or the id of the chat, the task or the client */
+  id: string
+  kind: "skill" | "chat" | "task" | "client"
   name: string
 }
 
@@ -6693,6 +6741,13 @@ export type ServiceTime = {
 export type ServiceTry = {
   job: string
   last?: ServiceJob
+}
+
+export type SessionPage = {
+  display?: number
+  id: string
+  title: string
+  url: string
 }
 
 export type SessionsRevokeOthersResponse = {
@@ -9436,6 +9491,36 @@ export function backupsStartOver(body: BackupStartOver, options?: RequestOptions
 /** The backups of the phone together, the next weekly one, the way back of a system update, and the last one put back */
 export function backupsStatus(options?: RequestOptions): Promise<BackupStatus> {
   return request<BackupStatus>("GET", `/api/v1/backups-status`, undefined, undefined, options)
+}
+
+/** Sign a session out of one site, or of all of them with their data (owner only) */
+export function browserSessionsClear(params: { id: string }, body: BrowserSessionsClearRequest, options?: RequestOptions): Promise<BrowserSessions> {
+  return request<BrowserSessions>("POST", `/api/v1/browser-sessions/${encodeURIComponent(String(params.id))}/clear`, undefined, body, options)
+}
+
+/** Choose how long a separate session is kept; no agent changes it afterwards (owner only) */
+export function browserSessionsKeep(params: { id: string }, body: BrowserSessionsKeepRequest, options?: RequestOptions): Promise<BrowserSessions> {
+  return request<BrowserSessions>("PUT", `/api/v1/browser-sessions/${encodeURIComponent(String(params.id))}/keep`, undefined, body, options)
+}
+
+/** The shared session of the phone's browser and the separate ones (owner only) */
+export function browserSessionsList(options?: RequestOptions): Promise<BrowserSessions> {
+  return request<BrowserSessions>("GET", `/api/v1/browser-sessions`, undefined, undefined, options)
+}
+
+/** Remove a separate session with its sign-ins, once the phone is on (owner only) */
+export function browserSessionsRemove(params: { id: string }, options?: RequestOptions): Promise<BrowserSessions> {
+  return request<BrowserSessions>("DELETE", `/api/v1/browser-sessions/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Remove the separate sessions that nothing uses, that have no page open and that are not kept for good (owner only) */
+export function browserSessionsRemoveUnused(options?: RequestOptions): Promise<BrowserSessions> {
+  return request<BrowserSessions>("POST", `/api/v1/browser-sessions/remove-unused`, undefined, undefined, options)
+}
+
+/** Open an empty page of a session on the phone's screen (owner only) */
+export function browserSessionsShow(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/browser-sessions/${encodeURIComponent(String(params.id))}/show`, undefined, undefined, options)
 }
 
 /** Create an event */

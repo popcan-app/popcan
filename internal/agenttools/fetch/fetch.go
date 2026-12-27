@@ -54,6 +54,8 @@ type Request struct {
 	MaxBytes int64             `json:"-"`
 	// Secret is a header with a value nobody else may get: it needs https, and a redirect is answered, not followed.
 	Secret *SecretHeader `json:"-"`
+	// Session is for a request through the browser.
+	Session agenttools.Session `json:"session,omitzero"`
 }
 
 type SecretHeader struct{ Name, Value string }

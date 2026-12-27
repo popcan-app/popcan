@@ -367,6 +367,20 @@ type Blocklist struct {
 	Error     string
 }
 
+type BrowserSession struct {
+	Profile   string
+	Name      string
+	Run       string
+	MakerKind string
+	MakerID   string
+	MakerName string
+	Keep      int64
+	ByOwner   int64
+	Removing  int64
+	CreatedAt int64
+	UsedAt    int64
+}
+
 type CalendarBooking struct {
 	ID         string
 	Owner      string

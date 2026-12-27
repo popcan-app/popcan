@@ -399,8 +399,8 @@ func (WebContent) Navigate(_ context.Context, _ int, page, url string) (agenttoo
 	return agenttools.Navigation{ID: fakePage, URL: url, Loaded: true}, nil
 }
 
-func (WebContent) OpenBrowser(_ context.Context, _ int, _ ...string) (string, error) {
-	return fakePage, nil
+func (WebContent) OpenBrowser(context.Context, int, agenttools.Session) (string, bool, error) {
+	return fakePage, false, nil
 }
 
 type Logs struct{}

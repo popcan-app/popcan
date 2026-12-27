@@ -32,6 +32,7 @@ func (a *App) wire(ctx context.Context) error {
 	dev := agentDevices{m: a.Fleet, times: a.settle, slots: a.Slots, works: a.Works, policy: a.Apps, record: func(wk, kind string, data any) {
 		_ = a.Traces.Add(context.WithoutCancel(ctx), wk, kind, data, nil)
 	}}
+	dev.sessions = a.Sessions
 	dev.enter, dev.bundled = a.enterApp, bundledGuard{a.Services, a.GoogleAccounts, a.Fleet}
 	dev.used, dev.updating = a.usedApps, a.Installs.Installing
 	dev.mask, dev.drove = a.Surfaces.Secrets, a.drives.noteWork

@@ -1,16 +1,19 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/browsersessions"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/digest"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -35,6 +38,9 @@ func (a *App) wireWork(ctx context.Context) {
 	record := func(wk, kind string, data any) {
 		_ = a.Traces.Add(context.WithoutCancel(ctx), wk, kind, data, nil)
 	}
+	a.Sessions = browsersessions.New(browsersessions.Options{Store: a.Store.Q, Phone: a.Fleet, Now: time.Now, Log: a.Log})
+	browsersessions.Register(a.API, a.Sessions)
+	a.background(ctx, a.Sessions.Run)
 	a.Works = work.New(work.Options{
 		Slots:  a.Slots,
 		Now:    time.Now,
@@ -44,6 +50,7 @@ func (a *App) wireWork(ctx context.Context) {
 				a.Network.LeaseEnded(wk)
 			}
 		},
+		Over: a.Sessions.End,
 	})
 	work.Register(a.API, a.Works)
 	if a.Network != nil {
@@ -115,9 +122,14 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 	if a.Works == nil {
 		return ctx, func() {}
 	}
+	by := browsersessions.Maker{Kind: browsersessions.MakerChat, ID: c.ID, Name: c.Title}
+	if c.TaskID != "" {
+		by.Kind, by.ID = browsersessions.MakerTask, c.TaskID
+	}
+	ctx, over := a.Sessions.Begin(ctx, by)
 	if a.Agents.Repairs != nil {
 		if w, ok := a.Agents.Repairs.WorkFor(c.ID); ok {
-			return work.With(ctx, w), func() {}
+			return work.With(ctx, w), over
 		}
 	}
 	kind := work.KindChat
@@ -126,7 +138,7 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 	}
 	w, err := a.Works.Begin(kind, callerKey("agent", c.CallerID()), c.Title, 0)
 	if err != nil {
-		return ctx, func() {}
+		return ctx, over
 	}
 	if m, ok := digest.ParseMode(c.Observe); ok {
 		digest.Of(w).SetMode(m)
@@ -136,12 +148,14 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 		if cur, ok := work.From(wctx); ok {
 			a.Works.Finish(cur)
 		}
+		over()
 	}
 }
 
 type runLeases struct {
-	works  *work.Service
-	skills *skills.Service
+	works    *work.Service
+	skills   *skills.Service
+	sessions *browsersessions.Service
 	// begun hears which run a new work is for, before it has or waits for the phone.
 	begun func(w *work.Work, run string, req runs.Request)
 }
@@ -183,7 +197,12 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 		}
 		return nil, "", nil, err
 	}
-	return work.With(ctx, w), w.ID, release, nil
+	if r.sessions == nil {
+		return work.With(ctx, w), w.ID, release, nil
+	}
+	slug, _, _ := strings.Cut(req.Ref, "#")
+	ctx, over := r.sessions.Begin(ctx, browsersessions.Maker{Kind: browsersessions.MakerSkill, ID: slug, Name: slug})
+	return work.With(ctx, w), w.ID, func() { release(); over() }, nil
 }
 
 // shape is the screen the skill declared, for a run that did not choose a display itself. One that goes on after a wait gets
@@ -241,20 +260,57 @@ func (l leasedWeb) Pages(ctx context.Context, display *int) ([]agenttools.WebPag
 		return nil, err
 	}
 	ps, err := l.inner.Pages(ctx, display)
-	ps = slices.DeleteFunc(ps, l.dev.bundled.page)
-	return signin.Value(l.dev.mask, ps), err
+	if err != nil {
+		return nil, err
+	}
+	private, err := l.private(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ps = slices.DeleteFunc(ps, func(p agenttools.WebPage) bool { return l.dev.bundled.page(p) || private[p.Session] })
+	l.name(ctx, ps)
+	return signin.Value(l.dev.mask, ps), nil
 }
 
-// others refuses a page named by its id when it is the owner's sign-in: an id reaches a page on any display.
+// private are the sessions that belong to other runs.
+func (l leasedWeb) private(ctx context.Context) (map[string]bool, error) {
+	if l.dev.sessions == nil {
+		return nil, nil
+	}
+	return l.dev.sessions.Others(ctx, sessionScope(ctx))
+}
+
+// name puts the names agents and the owner use on the sessions the phone knows by another one.
+func (l leasedWeb) name(ctx context.Context, ps []agenttools.WebPage) {
+	if l.dev.sessions == nil || !slices.ContainsFunc(ps, func(p agenttools.WebPage) bool { return p.Session != "" }) {
+		return
+	}
+	names, _ := l.dev.sessions.Names(ctx)
+	for i, p := range ps {
+		if p.Session != "" {
+			ps[i].Session = cmp.Or(names[p.Session], "unknown")
+		}
+	}
+}
+
+// others refuses a page named by its id when it is the owner's sign-in or of another run's session: an id reaches a page on
+// any display.
 func (l leasedWeb) others(ctx context.Context, id string) error {
-	if id == "" || !l.dev.bundled.signingIn() {
+	if id == "" {
 		return nil
+	}
+	private, err := l.private(ctx)
+	if err != nil || len(private) == 0 && !l.dev.bundled.signingIn() {
+		return err
 	}
 	ps, err := l.inner.Pages(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(ps, func(p agenttools.WebPage) bool { return p.ID == id && !l.dev.bundled.page(p) }) {
+	if slices.ContainsFunc(ps, func(p agenttools.WebPage) bool { return p.ID == id && private[p.Session] }) {
+		return fmt.Errorf("%w: this page is in the browser session of another run", agenttools.ErrDenied)
+	}
+	if l.dev.bundled.signingIn() && !slices.ContainsFunc(ps, func(p agenttools.WebPage) bool { return p.ID == id && !l.dev.bundled.page(p) }) {
 		return fmt.Errorf("%w: %s", agenttools.ErrUnavailable, ownerSigningIn)
 	}
 	return nil
@@ -296,11 +352,61 @@ func (l leasedWeb) mayBrowse(ctx context.Context) error {
 	return l.dev.may(ctx, agenttools.Browser)
 }
 
-type browserFetcher interface {
-	Fetch(ctx context.Context, slot string, req fetch.BrowserRequest) (fetch.Response, error)
+// session finds the browser session a call names, or makes it when a page is to be opened. No sessions are wired where
+// there is no phone.
+func (l leasedWeb) session(ctx context.Context, want agenttools.Session, open bool) (browsersessions.Use, func(error), error) {
+	return l.dev.session(ctx, want, open)
 }
 
-// Fetch asks with the cookies of the browser on the display the work holds, else on the first one. It takes no display.
+func (d agentDevices) session(ctx context.Context, want agenttools.Session, open bool) (browsersessions.Use, func(error), error) {
+	switch {
+	case want.Name == "":
+		return browsersessions.Use{}, func(error) {}, nil
+	case d.sessions == nil:
+		return browsersessions.Use{}, nil, agenttools.ErrUnavailable
+	}
+	take, act := d.sessions.Ask, "request"
+	if open {
+		take, act = d.sessions.Open, "page"
+	}
+	sc := sessionScope(ctx)
+	use, done, err := take(ctx, sc, want)
+	if w, ok := work.From(ctx); ok && w.ID == sc.ID && w.Ended() {
+		d.sessions.End(sc.ID)
+	}
+	if err != nil {
+		return browsersessions.Use{}, nil, err
+	}
+	return use, func(err error) {
+		done(err)
+		if w, ok := work.From(ctx); ok && err == nil && d.record != nil {
+			d.record(w.ID, "session", map[string]any{"session": use.Name, "for": act})
+		}
+	}, nil
+}
+
+// sessionScope is the run or chat turn of a call, else the lease of an MCP client. A call without either stands alone.
+func sessionScope(ctx context.Context) browsersessions.Scope {
+	if sc, ok := browsersessions.From(ctx); ok {
+		return sc
+	}
+	w, ok := work.From(ctx)
+	if !ok {
+		return browsersessions.Scope{By: browsersessions.Maker{Kind: browsersessions.MakerClient}}
+	}
+	_, id, _ := strings.Cut(w.Owner, ":")
+	sc := browsersessions.Scope{By: browsersessions.Maker{Kind: browsersessions.MakerClient, ID: id, Name: w.Label}}
+	if w.Idle > 0 {
+		sc.ID = w.ID
+	}
+	return sc
+}
+
+type browserFetcher interface {
+	Fetch(ctx context.Context, req fetch.BrowserRequest) (fetch.Response, error)
+}
+
+// Fetch asks with the cookies of the shared session of the phone, or of the one the request names. It takes no display.
 func (l leasedWeb) Fetch(ctx context.Context, req fetch.BrowserRequest) (fetch.Response, error) {
 	f, ok := l.inner.(browserFetcher)
 	if !ok {
@@ -309,22 +415,38 @@ func (l leasedWeb) Fetch(ctx context.Context, req fetch.BrowserRequest) (fetch.R
 	if err := l.mayBrowse(ctx); err != nil {
 		return fetch.Response{}, err
 	}
-	res, err := f.Fetch(ctx, fmt.Sprintf("display_%d", l.dev.anyDisplay(ctx)), req)
+	use, done, err := l.session(ctx, req.Session, false)
+	if err != nil {
+		return fetch.Response{}, err
+	}
+	req.Session.Name = use.Profile
+	res, err := f.Fetch(ctx, req)
+	done(err)
+	if use.Name != "" && errors.Is(err, fetch.ErrNoSession) {
+		err = l.dev.sessions.Gone(ctx, sessionScope(ctx), use.Name)
+	}
 	return signin.Value(l.dev.mask, res), err
 }
 
-func (l leasedWeb) OpenBrowser(ctx context.Context, display int, slot ...string) (string, error) {
+func (l leasedWeb) OpenBrowser(ctx context.Context, display int, want agenttools.Session) (string, bool, error) {
 	if err := l.mayBrowse(ctx); err != nil {
-		return "", err
+		return "", false, err
 	}
 	top, err := l.dev.top(ctx, display, false, true)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if err := l.dev.leaseAgain(ctx, display, "web.open", []string{top, agenttools.Browser}, nil, func() error { return l.dev.ruled(ctx, top, agenttools.Browser) }); err != nil {
-		return "", err
+		return "", false, err
 	}
-	return l.inner.OpenBrowser(ctx, display, slot...)
+	use, done, err := l.session(ctx, want, true)
+	if err != nil {
+		return "", false, err
+	}
+	want.Name = use.Profile
+	page, opened, err := l.inner.OpenBrowser(ctx, display, want)
+	done(err)
+	return page, opened, err
 }
 
 type leasedLogs struct {

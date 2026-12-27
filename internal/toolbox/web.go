@@ -28,6 +28,14 @@ func pageID() prop {
 	return str("Page id from web_pages; without it the visible page of the display is used", 256)
 }
 
+func session() prop {
+	return prop{"type": "string", "description": agenttools.SessionHelp}
+}
+
+func keep() prop {
+	return prop{"type": "string", "description": "run, always or days unused"}
+}
+
 func plainJSON(v any) (string, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
@@ -110,14 +118,15 @@ func webTools(d Deps) []Tool {
 			Schema: obj(map[string]prop{
 				"display": display(),
 				"page":    pageID(),
-				"slot":    str("Isolated Chromium profile slot (1-32 ASCII letters, digits, - or _)", 32),
+				"session": session(),
+				"keep":    keep(),
 				"url":     str("Absolute http or https URL, or about:blank", 2048),
 			}, "url"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					target
+					agenttools.FlatSession
 					Page string `json:"page"`
-					Slot string `json:"slot"`
 					URL  string `json:"url"`
 				}](args)
 				if err != nil {
@@ -126,11 +135,15 @@ func webTools(d Deps) []Tool {
 				if !agenttools.ValidNavigateURL(in.URL) {
 					return Result{}, agenttools.ErrInvalid
 				}
-				if in.Slot != "" && (!agenttools.ValidBrowserSlot(in.Slot) || in.Page != "") {
-					return Result{}, agenttools.ErrInvalid
+				want, err := in.Wish()
+				if err != nil {
+					return Result{}, err
+				}
+				if want.Name != "" && in.Page != "" {
+					return Result{}, fmt.Errorf("%w: a page has its session already; name the page or the session", agenttools.ErrInvalid)
 				}
 				display := d.displayFor(ctx, in.Display)
-				page, opened, err := browserPage(ctx, web, display, in.Page, false, in.Slot)
+				page, opened, err := browserPage(ctx, web, display, in.Page, false, want)
 				if err != nil {
 					return Result{}, err
 				}
@@ -143,7 +156,7 @@ func webTools(d Deps) []Tool {
 						d.Signals.Visits(ctx, w.ID, u.Hostname())
 					}
 				}
-				n.Opened = opened
+				n.Opened, n.Session = opened, want.Name
 				return plainText(n)
 			},
 		},
@@ -185,7 +198,7 @@ func searchTool(d Deps) Tool {
 				return Result{}, ErrScreenText
 			}
 			display := d.displayFor(ctx, in.Display)
-			page, opened, err := browserPage(ctx, d.Web, display, in.Page, true, "")
+			page, opened, err := browserPage(ctx, d.Web, display, in.Page, true, agenttools.Session{})
 			if err != nil {
 				return Result{}, err
 			}
@@ -223,9 +236,12 @@ func searchTool(d Deps) Tool {
 	}
 }
 
-func browserPage(ctx context.Context, web agenttools.WebContent, display int, page string, chromium bool, slot string) (string, bool, error) {
+func browserPage(ctx context.Context, web agenttools.WebContent, display int, page string, chromium bool, want agenttools.Session) (string, bool, error) {
 	if page != "" && !chromium {
 		return page, false, nil
+	}
+	if want.Name != "" {
+		return web.OpenBrowser(ctx, display, want)
 	}
 	ps, err := web.Pages(ctx, &display)
 	if err != nil {
@@ -241,20 +257,20 @@ func browserPage(ctx context.Context, web agenttools.WebContent, display int, pa
 		}
 		return page, false, nil
 	}
-	if !chromium && slot == "" && len(ps) > 0 {
+	shared := func(p agenttools.WebPage) bool { return p.Session == "" }
+	if !chromium && len(ps) > 0 && !slices.ContainsFunc(ps, func(p agenttools.WebPage) bool { return !shared(p) }) {
 		return "", false, nil
 	}
 	found := ""
 	for _, p := range ps {
-		if p.Kind == "chromium" && (slot == "" || p.Slot == slot) && (found == "" || p.Visible) {
+		if shared(p) && (p.Kind == "chromium" || !chromium) && (found == "" || p.Visible) {
 			found = p.ID
 		}
 	}
 	if found != "" {
 		return found, false, nil
 	}
-	id, err := web.OpenBrowser(ctx, display, slot)
-	return id, err == nil, err
+	return web.OpenBrowser(ctx, display, agenttools.Session{})
 }
 
 func pageResult(format string, p agenttools.Page) (Result, error) {
@@ -337,18 +353,19 @@ const (
 	maxFetchText     = 90 << 10
 )
 
-func fetchResult(resp fetch.Response, format string, maxBytes int) (Result, error) {
+func fetchResult(resp fetch.Response, session, format string, maxBytes int) (Result, error) {
 	maxBytes = fetchLimit(maxBytes)
 	head := struct {
 		Status    int               `json:"status"`
 		Hint      string            `json:"hint,omitempty"`
 		URL       string            `json:"url"`
+		Session   string            `json:"session,omitempty"`
 		Title     string            `json:"title,omitempty"`
 		Format    string            `json:"format"`
 		Encoding  string            `json:"encoding"`
 		Truncated bool              `json:"truncated"`
 		Headers   map[string]string `json:"headers"`
-	}{Status: resp.Status, Hint: resp.Hint, URL: resp.URL, Format: "raw", Encoding: resp.Encoding, Truncated: resp.Truncated, Headers: resp.Headers}
+	}{Status: resp.Status, Hint: resp.Hint, URL: resp.URL, Session: session, Format: "raw", Encoding: resp.Encoding, Truncated: resp.Truncated, Headers: resp.Headers}
 	body := resp.Body
 	if format != "raw" && resp.Encoding == "text" && fetch.IsHTML(resp.Headers["Content-Type"]) {
 		base, _ := url.Parse(resp.URL)

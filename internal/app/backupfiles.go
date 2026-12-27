@@ -79,7 +79,7 @@ func (b *backupFiles) Collect(ctx context.Context, p backup.Pack) error {
 				p.List(c)
 			}
 		}
-		for _, s := range d.BrowserSlots {
+		for _, s := range d.BrowserSessions {
 			p.List(backup.BackupContent{Kind: backup.ContentBrowser, Owner: owner, Path: s, Missing: backup.MissingImage})
 		}
 	}

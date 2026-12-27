@@ -210,7 +210,8 @@ type WebPage struct {
 	URL     string `json:"url"`
 	Package string `json:"package,omitempty"`
 	Display *int   `json:"display,omitempty"`
-	Slot    string `json:"slot,omitempty"`
+	// Session is empty for the shared one.
+	Session string `json:"session,omitempty"`
 	Visible bool   `json:"visible"`
 }
 
@@ -219,13 +220,16 @@ type Navigation struct {
 	URL    string `json:"url"`
 	Loaded bool   `json:"loaded"`
 	Opened bool   `json:"opened,omitempty"`
+	// Session is the separate one a caller named.
+	Session string `json:"session,omitempty"`
 }
 
 type WebContent interface {
 	Pages(ctx context.Context, display *int) ([]WebPage, error)
 	Page(ctx context.Context, display int, opts PageOptions) (Page, error)
 	Navigate(ctx context.Context, display int, page, url string) (Navigation, error)
-	OpenBrowser(ctx context.Context, display int, slot ...string) (string, error)
+	// OpenBrowser answers a page of the session on the display, and whether it had to be opened.
+	OpenBrowser(ctx context.Context, display int, session Session) (page string, opened bool, err error)
 }
 
 type LogQuery struct {

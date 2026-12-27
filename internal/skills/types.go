@@ -1,5 +1,7 @@
 package skills
 
+import "github.com/popcan-app/popcan/internal/agenttools"
+
 const Declarations = `declare module "popcan" {
   type Schema = Record<string, unknown>
   export interface FnSpec {
@@ -30,6 +32,8 @@ const Declarations = `declare module "popcan" {
     /** Other apps the skill moves to. */
     apps?: string[]
   }
+  /** ` + agenttools.SessionHelp + ` keep: "run" until this run ends, "always", or days without use; 30 days when left out. */
+  export type BrowserSession = string | { name: string; keep?: "run" | "always" | number }
   /** A key from Stash for one request: the value of a slot that stash.ts declares with defineSecret, in force once approved. Popcan puts it into the header (Authorization with "Bearer " when header is left out) and takes it out of the answer; code never sees it. It goes only over https to the sites the slot names, and redirects are not followed. In tests nothing is needed. */
   export interface FetchKey { slot: string; header?: string; prefix?: string }
   export function fn<P, R>(spec: FnSpec, impl: (params: P) => R | Promise<R>): (params: P) => Promise<R>
@@ -90,7 +94,8 @@ const Declarations = `declare module "popcan" {
     paste(display: number, text: string): void
     withApp<R>(pkg: string, f: () => R): R
     switchTo(pkg: string): void
-    open(uri: string, opts?: { package?: string; profile?: number; action?: string; type?: string }): void
+    /** session is for a web address in the browser. */
+    open(uri: string, opts?: { package?: string; profile?: number; action?: string; type?: string; session?: BrowserSession }): void
     atomic<R>(f: () => R): R
   }
   export const withApp: typeof devices.withApp
@@ -105,10 +110,11 @@ const Declarations = `declare module "popcan" {
      * One request, at most 50 a run, to a host in meta.hosts (need "net"). By default the server sends it: no cookies, a plain
      * client, key for an API key. via "browser" (needs "web" too) sends it through the phone's Chromium: its connection and the
      * cookies the site has there, which code never sees. Use it when a site refuses the server or needs the sign-in made in the
-     * browser; then anything but GET and HEAD needs mutates: true, and key is refused. For data of an app use traffic.replay.
+     * browser; then anything but GET and HEAD needs mutates: true, and key is refused. session goes with it and has to be opened
+     * in the browser before. For data of an app use traffic.replay.
      * In tests both answer from fixtures/http.json, keyed "METHOD url". hint names the next try after a 403, 429 or 503.
      */
-    fetch(url: string, opts?: { via?: "server" | "browser"; method?: string; headers?: Record<string, string>; body?: string; key?: FetchKey }): { status: number; url: string; headers: Record<string, string>; body: string; encoding: "text" | "base64"; truncated: boolean; hint?: string }
+    fetch(url: string, opts?: { via?: "server" | "browser"; session?: BrowserSession; method?: string; headers?: Record<string, string>; body?: string; key?: FetchKey }): { status: number; url: string; headers: Record<string, string>; body: string; encoding: "text" | "base64"; truncated: boolean; hint?: string }
   }
   /** The tools of the owner's MCP servers that skills may call, by server and tool; .popcan/mcp/<server>.d.ts fills it in. */
   export interface MCPTools {}
@@ -570,10 +576,10 @@ const Declarations = `declare module "popcan" {
    *
    * backup.ts: export const backup = storage.defineBackup({ storage: ["invoices/**"], apps: [{ paths: ["data/files/notes.db"] }] })
    * says what the server's backups take along. The skill's databases are in them unless databases is false. Paths of an app
-   * start with data/ or user_de/ and name one file. browserSlots needs a newer device image.
+   * start with data/ or user_de/ and name one file. browserSessions, by name, needs a newer device image.
    */
   export const storage: {
-    defineBackup<T extends { databases?: boolean; storage?: string[]; apps?: { app?: string; paths: string[] }[]; browserSlots?: string[] }>(spec: T): Declared<T>
+    defineBackup<T extends { databases?: boolean; storage?: string[]; apps?: { app?: string; paths: string[] }[]; browserSessions?: string[] }>(spec: T): Declared<T>
     write(path: string, data: string, opts?: { encoding?: "text" | "base64"; append?: boolean }): StoredFile
     read(path: string, opts?: { encoding?: "text" | "base64"; offset?: number; limit?: number }): { data: string; bytes: number; next?: number }
     stat(path: string): StoredFile | null

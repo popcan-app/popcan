@@ -5288,3 +5288,15 @@ These details were decided by the agent and may be revisited. A phone that is le
 - **The next try is in the answer.** A 403, 429 or 503 of the server's request carries a hint to `via: "browser"`; a small model follows that sooner than a description. The limits of the guide and of `PopcanRules` grew to 505 words and 3950 bytes for it.
 - **Until the phone has the feature `webFetch`** the answer is "not supported by this phone yet".
 - **Rejected**: a module and a tool of their own (another choice for the model and a second set of rules), pages no screen shows, a request in the context of an open page or of the WebView of an app, and a slot the caller names.
+
+## 449. One shared session of the browser, and separate ones by name (2026-12-27, amends 448)
+
+- **Every page and request uses the same sign-ins unless it names a session.** Before, each display of the phone had a set of its own, so a site was signed in on one screen and not on another. The display a work holds no longer decides whose cookies go along.
+- **`session` is for a second account at one site.** The same word is in `web_navigate`, `http_fetch`, `http.fetch` and `devices.open`, with one parser and one description, which says that it is normally left out. In the tools it is flat, `session` and `keep`; skills also take `{ name, keep }`. `backup.ts` says `browserSessions`.
+- **Opening a page makes a session, a request does not.** A request in one that is not there names those that are. At most 16 exist. Names like `display_*` and words for the shared one (`default`, `shared`, `main`) are refused.
+- **How long**: `keep` is `run`, 1 to 365 days without use, or `always`; 30 days without it. A session for a run is private to that run, task or chat turn and ends with it, also after a crash. A later call can only keep a session longer, and what the owner chose wins over every call.
+- **Popcan keeps the list, not the phone.** The phone gets a random name for each session. So a new session is always empty, a removed name can be used again before the phone has deleted the old data, and one run cannot open the session of another by guessing its name. Its pages are hidden from other runs too. What the phone has and the list has not is removed, never the shared session. An entry goes only after the phone has missed it for an hour: one short answer would otherwise make its sign-ins a stranger's.
+- **Nothing is removed under a run that uses it.** The owner sees that it is in use. Signing out of one site is allowed meanwhile. A removal while the phone is off is done at its next start.
+- **The owner sees them on a page of developer mode**, with hosts and open pages but never cookies. The trace of a run and the question about a request name the session. Agents have no tool to list, clear or remove sessions. There is no setting.
+- **Without a session a tool never takes a page of a separate one**, also when only such a page is open on the display.
+- **Rejected**: the public name as the name of the profile (a run could find the data of an earlier one, and a removal would block the name), a limit per skill, and a tool to manage sessions.

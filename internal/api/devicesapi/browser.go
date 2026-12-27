@@ -11,16 +11,15 @@ import (
 )
 
 type Browsers interface {
-	OpenWindow(ctx context.Context, display int, url string, newWindow bool, slot ...string) (deviceapi.BrowserWindow, bool, error)
+	OpenWindow(ctx context.Context, display int, url string, newWindow bool) (deviceapi.BrowserWindow, bool, error)
 	CloseWindow(ctx context.Context, display int) error
 }
 
 type BrowserOpened struct {
-	Display int    `json:"display"`
-	TaskID  int    `json:"taskId"`
-	Created bool   `json:"created" doc:"Whether a new Chromium window was opened. False with newWindow means that Chromium takes no more and the newest window of the display got the address"`
-	Watched bool   `json:"watched" doc:"Whether Popcan reopens this window at the same URL when it goes by itself"`
-	Slot    string `json:"slot,omitempty" doc:"Chromium profile slot for this window"`
+	Display int  `json:"display"`
+	TaskID  int  `json:"taskId"`
+	Created bool `json:"created" doc:"Whether a new Chromium window was opened. False with newWindow means that Chromium takes no more and the newest window of the display got the address"`
+	Watched bool `json:"watched" doc:"Whether Popcan reopens this window at the same URL when it goes by itself"`
 }
 
 func (h *Handler) registerBrowser(s *api.Server) {
@@ -31,7 +30,6 @@ func (h *Handler) registerBrowser(s *api.Server) {
 			Body struct {
 				URL       string `json:"url" minLength:"1" maxLength:"2048" doc:"An http or https URL"`
 				NewWindow bool   `json:"newWindow,omitempty" doc:"Open another window even if the display has one"`
-				Slot      string `json:"slot,omitempty" maxLength:"32" pattern:"^[A-Za-z0-9_-]*$" doc:"Isolated Chromium profile slot (1-32 ASCII letters, digits, - or _); defaults to display_<id>"`
 			}
 		},
 		) (*struct{ Body BrowserOpened }, error) {
@@ -41,11 +39,11 @@ func (h *Handler) registerBrowser(s *api.Server) {
 			h.m.Touch()
 			ctx, cancel := context.WithTimeout(ctx, callWait)
 			defer cancel()
-			w, watched, err := h.browsers.OpenWindow(ctx, in.Display, in.Body.URL, in.Body.NewWindow, in.Body.Slot)
+			w, watched, err := h.browsers.OpenWindow(ctx, in.Display, in.Body.URL, in.Body.NewWindow)
 			if err != nil {
 				return nil, Err(err)
 			}
-			return &struct{ Body BrowserOpened }{Body: BrowserOpened{Display: w.Display, TaskID: w.TaskID, Created: w.Created, Watched: watched, Slot: w.Slot}}, nil
+			return &struct{ Body BrowserOpened }{Body: BrowserOpened{Display: w.Display, TaskID: w.TaskID, Created: w.Created, Watched: watched}}, nil
 		})
 	api.Register(s, op("devices-browser-close", http.MethodDelete, path, "Close the display's Chromium window", scopeWrite),
 		func(ctx context.Context, in *DisplayPath) (*Empty, error) {

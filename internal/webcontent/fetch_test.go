@@ -18,7 +18,7 @@ import (
 func TestFetchThroughTheBrowser(t *testing.T) {
 	req := fetch.BrowserRequest{Method: "GET", URL: "https://shop.example/", AllowHosts: []string{"*"}, DenyHosts: []string{"bad.example"}, MaxBytes: 1 << 20, Timeout: time.Second}
 	s, srv := setup(t, "web")
-	if _, err := s.Fetch(t.Context(), "display_0", req); !errors.Is(err, agenttools.ErrUnsupported) || !strings.Contains(err.Error(), "not supported by this phone yet") {
+	if _, err := s.Fetch(t.Context(), req); !errors.Is(err, agenttools.ErrUnsupported) || !strings.Contains(err.Error(), "not supported by this phone yet") {
 		t.Fatal(err)
 	}
 	if slices.Contains(srv.Calls(), "web.fetch") {
@@ -31,7 +31,7 @@ func TestFetchThroughTheBrowser(t *testing.T) {
 			"headers": map[string]string{"content-type": "text/html", "SET-COOKIE": "sid=1", "x-token": "secret"},
 		}, nil
 	})
-	got, err := s.Fetch(t.Context(), "display_0", req)
+	got, err := s.Fetch(t.Context(), req)
 	if err != nil || got.Body != "<h1>Hi</h1>" || got.Encoding != "text" || !got.Truncated || !maps.Equal(got.Headers, map[string]string{"Content-Type": "text/html"}) {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -39,11 +39,11 @@ func TestFetchThroughTheBrowser(t *testing.T) {
 	srv.Handle("web.fetch", func(*deviceapitest.Call) (any, error) { <-hold; return nil, nil })
 	slow, end := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer end()
-	if _, err := s.Fetch(slow, "display_0", req); err == nil {
+	if _, err := s.Fetch(slow, req); err == nil {
 		t.Fatal("answered")
 	}
 	close(hold)
-	if _, err := s.Fetch(t.Context(), "display_0", req); err == nil {
+	if _, err := s.Fetch(t.Context(), req); err == nil {
 		t.Fatal("the connection of a caller that left is used again")
 	}
 	s, srv = setup(t, "web", deviceapi.FeatureWebFetch)
@@ -52,7 +52,7 @@ func TestFetchThroughTheBrowser(t *testing.T) {
 		"too_large": agenttools.ErrTooLarge, "network": agenttools.ErrUnavailable, "helper_unavailable": agenttools.ErrUnavailable,
 	} {
 		srv.Handle("web.fetch", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: code} })
-		if _, err := s.Fetch(t.Context(), "display_0", req); !errors.Is(err, want) {
+		if _, err := s.Fetch(t.Context(), req); !errors.Is(err, want) {
 			t.Errorf("%s: %v", code, err)
 		}
 	}

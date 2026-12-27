@@ -30,37 +30,39 @@ type State struct {
 	// DownloadsRetried are the uids of each net.downloads.retry.
 	DownloadsRetried [][]int
 	// BrowserFull refuses a display's first window and puts a new one's URL into the window that is there.
-	BrowserFull   bool
-	Dexopt        deviceapi.DexoptState
-	Displays      []deviceapi.Display
-	Windows       []deviceapi.Window
-	Apps          []deviceapi.App
-	AppColors     map[string]deviceapi.AppColors
-	Packages      []deviceapi.Package
-	Notifications []deviceapi.Notification
-	Device        deviceapi.DeviceState
-	Tasks         []deviceapi.Task
-	Opened        []string
-	Clipboard     string
-	ClipSensitive bool
-	UID           *uint32
-	SocketUID     *uint32
-	Ready         *bool
-	Isolated      []int
-	ExtraSubnets  []string
-	Net           deviceapi.NetState
-	NetUIDs       []deviceapi.NetUID
-	NetSystem     []string
-	NetAvailable  deviceapi.NetAvailable
-	NetDefault    NetDefault
-	NetChoices    map[string]NetChoice
-	NetSubnets    []string
-	CAs           []deviceapi.CACert
-	MitmWindows   map[string]int64
-	Visibility    map[string]deviceapi.ContactsVisibility
-	Running       map[string]bool
-	Frozen        map[string]bool
-	Profiles      []deviceapi.AndroidProfile
+	BrowserFull bool
+	// BrowserSessions are the browser's separate sessions; the shared one is always there.
+	BrowserSessions map[string]*deviceapi.BrowserSession
+	Dexopt          deviceapi.DexoptState
+	Displays        []deviceapi.Display
+	Windows         []deviceapi.Window
+	Apps            []deviceapi.App
+	AppColors       map[string]deviceapi.AppColors
+	Packages        []deviceapi.Package
+	Notifications   []deviceapi.Notification
+	Device          deviceapi.DeviceState
+	Tasks           []deviceapi.Task
+	Opened          []string
+	Clipboard       string
+	ClipSensitive   bool
+	UID             *uint32
+	SocketUID       *uint32
+	Ready           *bool
+	Isolated        []int
+	ExtraSubnets    []string
+	Net             deviceapi.NetState
+	NetUIDs         []deviceapi.NetUID
+	NetSystem       []string
+	NetAvailable    deviceapi.NetAvailable
+	NetDefault      NetDefault
+	NetChoices      map[string]NetChoice
+	NetSubnets      []string
+	CAs             []deviceapi.CACert
+	MitmWindows     map[string]int64
+	Visibility      map[string]deviceapi.ContactsVisibility
+	Running         map[string]bool
+	Frozen          map[string]bool
+	Profiles        []deviceapi.AndroidProfile
 	// StorageFails is how many starts of a profile leave it without shared storage.
 	StorageFails int
 	// Stopping is how often the apps of a profile are still there after its stop.
@@ -174,6 +176,7 @@ func New(st State) *Server {
 	s.netHandlers()
 	s.logHandlers()
 	s.browserHandlers()
+	s.sessionHandlers()
 	s.serviceHandlers()
 	s.storeHandlers()
 	return s

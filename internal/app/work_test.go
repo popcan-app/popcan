@@ -3,14 +3,20 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/browsersessions"
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/slots"
+	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/work"
 )
 
@@ -169,8 +175,8 @@ func (pagelessWeb) Navigate(_ context.Context, _ int, page, url string) (agentto
 	return agenttools.Navigation{ID: page, URL: url, Loaded: true}, nil
 }
 
-func (pagelessWeb) OpenBrowser(context.Context, int, ...string) (string, error) {
-	return "chrome_devtools_remote/T1", nil
+func (pagelessWeb) OpenBrowser(context.Context, int, agenttools.Session) (string, bool, error) {
+	return "chrome_devtools_remote/T1", true, nil
 }
 
 type gate map[string]bool
@@ -193,29 +199,51 @@ func TestOnlyOpeningLeasesChromium(t *testing.T) {
 	if slices.Contains(ws.View(w).Leases[0].Apps, agenttools.Browser) {
 		t.Fatal("navigating leased Chromium")
 	}
-	if page, err := (leasedWeb{inner: pagelessWeb{}, dev: ad}).OpenBrowser(ctx, 0); err != nil || page != "chrome_devtools_remote/T1" {
+	if page, _, err := (leasedWeb{inner: pagelessWeb{}, dev: ad}).OpenBrowser(ctx, 0, agenttools.Session{}); err != nil || page != "chrome_devtools_remote/T1" {
 		t.Fatal(err, page)
 	}
 	if !slices.Contains(ws.View(w).Leases[0].Apps, agenttools.Browser) {
 		t.Fatalf("Chromium not leased: %+v", ws.View(w))
 	}
 	ad.policy = gate{agenttools.Browser: true}
-	if _, err := (leasedWeb{inner: pagelessWeb{}, dev: ad}).OpenBrowser(ctx, 0); !errors.Is(err, agenttools.ErrDenied) || !strings.Contains(err.Error(), "may not open Chromium") {
+	if _, _, err := (leasedWeb{inner: pagelessWeb{}, dev: ad}).OpenBrowser(ctx, 0, agenttools.Session{}); !errors.Is(err, agenttools.ErrDenied) || !strings.Contains(err.Error(), "may not open Chromium") {
 		t.Fatal(err)
 	}
 }
 
-type fetchingWeb struct {
-	agenttools.WebContent
-	slots []string
+type listedWeb []agenttools.WebPage
+
+func (l listedWeb) Pages(context.Context, *int) ([]agenttools.WebPage, error) {
+	return slices.Clone(l), nil
 }
 
-func (f *fetchingWeb) Fetch(_ context.Context, slot string, req fetch.BrowserRequest) (fetch.Response, error) {
-	f.slots = append(f.slots, slot)
+func (listedWeb) Page(context.Context, int, agenttools.PageOptions) (agenttools.Page, error) {
+	return agenttools.Page{}, agenttools.ErrUnavailable
+}
+
+func (listedWeb) Navigate(context.Context, int, string, string) (agenttools.Navigation, error) {
+	return agenttools.Navigation{}, agenttools.ErrUnavailable
+}
+
+func (listedWeb) OpenBrowser(context.Context, int, agenttools.Session) (string, bool, error) {
+	return "", false, agenttools.ErrUnavailable
+}
+
+type fetchingWeb struct {
+	agenttools.WebContent
+	sessions []string
+	err      error
+}
+
+func (f *fetchingWeb) Fetch(_ context.Context, req fetch.BrowserRequest) (fetch.Response, error) {
+	f.sessions = append(f.sessions, req.Session.Name)
+	if f.err != nil {
+		return fetch.Response{}, f.err
+	}
 	return fetch.Response{Status: 200, URL: req.URL}, nil
 }
 
-func TestABrowserRequestUsesTheHeldDisplaysSignIn(t *testing.T) {
+func TestABrowserRequestUsesTheSharedSignIn(t *testing.T) {
 	t.Parallel()
 	m, _ := fleetDevice(t)
 	sm := slots.NewManager(nil, time.Now)
@@ -245,11 +273,187 @@ func TestABrowserRequestUsesTheHeldDisplaysSignIn(t *testing.T) {
 	if err := ask(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"display_0", "display_0", "display_2"}; !slices.Equal(inner.slots, want) {
-		t.Fatalf("%q", inner.slots)
+	if want := []string{"", "", ""}; !slices.Equal(inner.sessions, want) {
+		t.Fatalf("%q", inner.sessions)
 	}
 	ad.policy = gate{agenttools.Browser: true}
-	if err := ask(ctx); !errors.Is(err, agenttools.ErrDenied) || len(inner.slots) != 3 {
-		t.Fatal(err, inner.slots)
+	if err := ask(ctx); !errors.Is(err, agenttools.ErrDenied) || len(inner.sessions) != 3 {
+		t.Fatal(err, inner.sessions)
+	}
+}
+
+func TestSessionsOfTheBrowserFollowTheirWork(t *testing.T) {
+	t.Parallel()
+	m, dev := fleetDevice(t, deviceapi.FeatureBrowserSessions, "web")
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	sessions := browsersessions.New(browsersessions.Options{Store: st.Q, Phone: m})
+	sm := slots.NewManager(nil, time.Now)
+	ws := work.New(work.Options{Slots: sm, Over: sessions.End})
+	var told []string
+	ad := agentDevices{m: m, slots: sm, works: ws, sessions: sessions, wait: 500 * time.Millisecond, record: func(_, kind string, data any) {
+		if kind == "session" {
+			told = append(told, fmt.Sprint(data))
+		}
+	}}
+	inner := &fetchingWeb{}
+	ask := func(ctx context.Context, name string) error {
+		_, err := leasedWeb{inner: inner, dev: ad}.Fetch(ctx, fetch.BrowserRequest{URL: "https://shop.example.com/", Session: agenttools.Session{Name: name}})
+		return err
+	}
+	open := func(ctx context.Context, s agenttools.Session) error {
+		return ad.Open(ctx, 0, agenttools.Open{URI: "https://shop.example.com/", Session: s})
+	}
+	w, err := ws.Begin(work.KindMCP, "token:tok_1", "Desk", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := work.With(t.Context(), w)
+	if err := ask(ctx, "work"); !errors.Is(err, agenttools.ErrNotFound) || len(inner.sessions) != 0 {
+		t.Fatal(err, inner.sessions)
+	}
+	if err := open(ctx, agenttools.Session{Name: "work", Keep: agenttools.KeepRun}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ask(ctx, "work"); err != nil {
+		t.Fatal(err)
+	}
+	profile := inner.sessions[0]
+	if tab := dev.State().Browsers[0]; profile == "" || profile == "work" || tab.Session != profile {
+		t.Fatalf("%q %+v", profile, tab)
+	}
+	if want := []string{"map[for:page session:work]", "map[for:request session:work]"}; !slices.Equal(told, want) {
+		t.Fatal(told)
+	}
+	l, err := sessions.List(t.Context())
+	if err != nil || len(l.Sessions) != 2 || *l.Sessions[1].MadeBy != (browsersessions.MadeBy{Kind: "client", ID: "tok_1", Name: "Desk"}) {
+		t.Fatalf("%+v %v", l, err)
+	}
+	ps := []agenttools.WebPage{{Session: profile}, {}, {Session: "s_gone"}}
+	if (leasedWeb{dev: ad}).name(ctx, ps); ps[0].Session != "work" || ps[1].Session != "" || ps[2].Session != "unknown" {
+		t.Fatalf("%+v", ps)
+	}
+	inner.WebContent = listedWeb{{ID: "mine", Session: profile}, {ID: "shared"}}
+	foreign, err := ws.Begin(work.KindMCP, "token:tok_2", "Other", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		w   *work.Work
+		ids []string
+		err error
+	}{{w, []string{"mine", "shared"}, nil}, {foreign, []string{"shared"}, agenttools.ErrDenied}} {
+		in, web := work.With(t.Context(), c.w), leasedWeb{inner: inner, dev: ad}
+		private, err := web.private(in)
+		if err != nil || private[profile] != (c.err != nil) {
+			t.Fatal(private, err)
+		}
+		if err := web.others(in, "mine"); !errors.Is(err, c.err) {
+			t.Fatal(err)
+		}
+		if err := web.others(in, "shared"); err != nil {
+			t.Fatal(err)
+		}
+		ws.Release(w)
+		ps, err := web.Pages(in, nil)
+		ws.Release(c.w)
+		var ids []string
+		for _, p := range ps {
+			ids = append(ids, p.ID)
+		}
+		if err != nil || !slices.Equal(ids, c.ids) {
+			t.Fatal(ids, err)
+		}
+	}
+	inner.err = fetch.ErrNoSession
+	if err := ask(ctx, "work"); !errors.Is(err, agenttools.ErrNotFound) || !strings.Contains(err.Error(), "opening a page in it makes it") {
+		t.Fatal(err)
+	}
+	ws.End(w)
+	if err := sessions.Tidy(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := dev.State().BrowserSessions[profile]; ok {
+		t.Fatal("the session outlived the lease it was made for")
+	}
+	if _, done, err := ad.session(ctx, agenttools.Session{Name: "late", Keep: agenttools.KeepRun}, true); err != nil {
+		t.Fatal(err)
+	} else {
+		done(nil)
+	}
+	if err := sessions.Tidy(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := sessions.List(t.Context()); err != nil || len(l.Sessions) != 1 {
+		t.Fatalf("a call after the end of its lease left a session: %+v %v", l, err)
+	}
+}
+
+func TestARunAndAChatTurnAreScopesOfTheirOwn(t *testing.T) {
+	t.Parallel()
+	m, _ := fleetDevice(t, deviceapi.FeatureBrowserSessions)
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	sessions := browsersessions.New(browsersessions.Options{Store: st.Q, Phone: m})
+	sm := slots.NewManager(nil, time.Now)
+	a := &App{Works: work.New(work.Options{Slots: sm, Over: sessions.End}), Sessions: sessions}
+	want := agenttools.Session{Name: "login", Keep: agenttools.KeepRun}
+	open := func(ctx context.Context) string {
+		t.Helper()
+		sc, ok := browsersessions.From(ctx)
+		if !ok || sc.ID == "" {
+			t.Fatal("no scope")
+		}
+		use, done, err := sessions.Open(ctx, sc, want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done(nil)
+		return use.Profile
+	}
+	held := func() (out []string) {
+		l, err := sessions.List(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range l.Sessions {
+			if !s.Shared && !s.Removing {
+				out = append(out, s.MadeBy.Kind+":"+s.MadeBy.ID)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	turn, endTurn := a.chatWork(t.Context(), agent.Chat{ID: "chat_1", Title: "Orders"})
+	mine := open(turn)
+	w, _ := work.From(turn)
+	run, _, release, err := runLeases{works: a.Works, sessions: sessions}.Hold(turn, runs.Request{Ref: "shop#orders", Work: w}, "run_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if open(run) == mine || open(turn) != mine {
+		t.Fatal("a run and the chat that started it share a session of a run")
+	}
+	if got := held(); !slices.Equal(got, []string{"chat:chat_1", "skill:shop"}) {
+		t.Fatal(got)
+	}
+	release()
+	if got := held(); !slices.Equal(got, []string{"chat:chat_1"}) {
+		t.Fatal(got)
+	}
+	endTurn()
+	if got := held(); len(got) != 0 {
+		t.Fatal(got)
+	}
+	task, endTask := a.chatWork(t.Context(), agent.Chat{ID: "chat_2", Source: agent.SourceTask, TaskID: "task_1"})
+	defer endTask()
+	if open(task); !slices.Equal(held(), []string{"task:task_1"}) {
+		t.Fatal(held())
 	}
 }

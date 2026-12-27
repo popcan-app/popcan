@@ -2,6 +2,7 @@ package fetch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -32,7 +33,15 @@ type BrowserRequest struct {
 	DenyHosts  []string
 	MaxBytes   int
 	Timeout    time.Duration
+	// Session is the one whose cookies go along, the shared one without a name.
+	Session agenttools.Session
 }
+
+// ErrNoSession is a session the browser does not have. A request never makes one.
+var ErrNoSession = errors.New("no such browser session")
+
+// ErrSession is a session named for a request of the server, which has no cookies.
+var ErrSession = fmt.Errorf(`%w: session is for requests with via "browser"`, agenttools.ErrInvalid)
 
 type Browser interface {
 	Fetch(ctx context.Context, req BrowserRequest) (Response, error)
@@ -93,7 +102,7 @@ func ViaBrowser(ctx context.Context, p Policy, b Browser, req Request) (Response
 	}
 	res, err := b.Fetch(ctx, BrowserRequest{
 		Method: method, URL: u.String(), Headers: req.Headers, Body: []byte(req.Body), AllowHosts: allow, DenyHosts: deny,
-		MaxBytes: int(min(p.MaxBytes, MaxBrowserAnswer)), Timeout: p.Timeout,
+		MaxBytes: int(min(p.MaxBytes, MaxBrowserAnswer)), Timeout: p.Timeout, Session: req.Session,
 	})
 	if err != nil {
 		return Response{}, err

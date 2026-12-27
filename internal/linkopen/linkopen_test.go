@@ -56,7 +56,9 @@ func (w *web) Pages(context.Context, *int) ([]agenttools.WebPage, error) {
 	return []agenttools.WebPage{{ID: "p1", Kind: "chromium"}}, nil
 }
 
-func (w *web) OpenBrowser(context.Context, int, ...string) (string, error) { return "p1", w.fail }
+func (w *web) OpenBrowser(context.Context, int, agenttools.Session) (string, bool, error) {
+	return "p1", true, w.fail
+}
 
 func (w *web) Navigate(_ context.Context, _ int, page, to string) (agenttools.Navigation, error) {
 	w.went = append(w.went, to)
@@ -278,7 +280,9 @@ func TestTheOwnerOpensOnlyPublicHTTPS(t *testing.T) {
 
 type brokenPage struct{ *web }
 
-func (brokenPage) OpenBrowser(context.Context, int, ...string) (string, error) { return "p1", nil }
+func (brokenPage) OpenBrowser(context.Context, int, agenttools.Session) (string, bool, error) {
+	return "p1", true, nil
+}
 
 func TestAPageTheOwnerOpenedIsLeftWhenItFails(t *testing.T) {
 	_, w, _, o, _ := setup(signals.ClaimedLink{})

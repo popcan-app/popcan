@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/work"
 )
@@ -22,19 +23,28 @@ func fetchTool(d Deps) Tool {
 			"headers":  freeObject("Request headers"),
 			"body":     str("Request body", 1<<20),
 			"format":   enum("readable (default): HTML as text with links; raw: the body as sent", "readable", "raw"),
+			"session":  session(),
+			"keep":     keep(),
 			"maxBytes": integer("Cap of the returned body in bytes", 1024, maxFetchText),
 		}, "url"),
 		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 			in, err := decode[struct {
 				fetch.Request
-				Via      string `json:"via"`
-				Format   string `json:"format"`
-				MaxBytes int    `json:"maxBytes"`
+				Via      string          `json:"via"`
+				Keep     agenttools.Keep `json:"keep"`
+				Format   string          `json:"format"`
+				MaxBytes int             `json:"maxBytes"`
 			}](args)
 			if err != nil {
 				return Result{}, err
 			}
+			if in.Session, err = agenttools.NewSession(in.Session.Name, in.Keep); err != nil {
+				return Result{}, err
+			}
 			if in.Via != "browser" {
+				if in.Session.Name != "" {
+					return Result{}, fetch.ErrSession
+				}
 				resp, err := d.Fetch.Do(ctx, in.Request)
 				if err != nil {
 					return Result{}, err
@@ -42,7 +52,7 @@ func fetchTool(d Deps) Tool {
 				if wired && d.screenText(ctx) {
 					resp.Hint = nextTry(resp, c)
 				}
-				return fetchResult(resp, in.Format, in.MaxBytes)
+				return fetchResult(resp, "", in.Format, in.MaxBytes)
 			}
 			if !c.can("devices.control") {
 				return Result{}, fmt.Errorf("%w: via browser needs devices.control", ErrDenied)
@@ -62,7 +72,7 @@ func fetchTool(d Deps) Tool {
 			if err != nil {
 				return Result{}, err
 			}
-			return fetchResult(resp, in.Format, in.MaxBytes)
+			return fetchResult(resp, in.Session.Name, in.Format, in.MaxBytes)
 		},
 	}
 }

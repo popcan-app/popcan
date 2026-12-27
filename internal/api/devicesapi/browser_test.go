@@ -13,7 +13,7 @@ import (
 
 type unwiredBrowsers struct{}
 
-func (unwiredBrowsers) OpenWindow(context.Context, int, string, bool, ...string) (deviceapi.BrowserWindow, bool, error) {
+func (unwiredBrowsers) OpenWindow(context.Context, int, string, bool) (deviceapi.BrowserWindow, bool, error) {
 	return deviceapi.BrowserWindow{}, false, nil
 }
 
@@ -27,18 +27,18 @@ func TestBrowserWindows(t *testing.T) {
 	e.connected()
 	path := "/api/v1/device/displays/0/browser"
 	var o BrowserOpened
-	e.json(http.MethodPost, path, `{"url":"https://example.com/start","slot":"work-1"}`, http.StatusOK, &o)
-	if !o.Created || !o.Watched || o.Display != 0 || o.Slot != "work-1" {
+	e.json(http.MethodPost, path, `{"url":"https://example.com/start"}`, http.StatusOK, &o)
+	if !o.Created || !o.Watched || o.Display != 0 {
 		t.Fatalf("%+v", o)
 	}
 	dev := e.p.Device(id)
-	if tab := dev.State().Browsers[0]; tab.URL != "https://example.com/start" || tab.Slot != "work-1" {
+	if tab := dev.State().Browsers[0]; tab.URL != "https://example.com/start" {
 		t.Fatalf("%+v", tab)
 	}
 	dev.BrowserGone(0)
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		if tab, ok := dev.State().Browsers[0]; ok && tab.Slot == "work-1" {
+		if _, ok := dev.State().Browsers[0]; ok {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -68,7 +68,7 @@ func TestBrowserWindows(t *testing.T) {
 		`{"url":""}`,
 		`{}`,
 		`{"url":"https://example.com/\u0000"}`,
-		`{"url":"https://example.com/","slot":"bad slot"}`,
+		`{"url":"https://example.com/","session":"work"}`,
 	} {
 		if code, b := e.Do(http.MethodPost, path, body); code != http.StatusUnprocessableEntity {
 			t.Fatalf("%.60s: %d %s", body, code, b)

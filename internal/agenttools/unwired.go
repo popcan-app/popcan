@@ -83,8 +83,8 @@ func (u unavailable) Navigate(context.Context, int, string, string) (Navigation,
 	return Navigation{}, u.err
 }
 
-func (u unavailable) OpenBrowser(context.Context, int, ...string) (string, error) {
-	return "", u.err
+func (u unavailable) OpenBrowser(context.Context, int, Session) (string, bool, error) {
+	return "", false, u.err
 }
 
 func (u unavailable) Read(context.Context, LogQuery) (LogResult, error) {
@@ -104,19 +104,6 @@ func ValidPackage(pkg string) bool {
 			if !letter && (i == 0 || (c != '_' && (c < '0' || c > '9'))) {
 				return false
 			}
-		}
-	}
-	return true
-}
-
-func ValidBrowserSlot(s string) bool {
-	if len(s) < 1 || len(s) > 32 {
-		return false
-	}
-	for _, c := range s {
-		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
-		if !ok {
-			return false
 		}
 	}
 	return true

@@ -122,3 +122,27 @@ func TestHTTPFetchWithoutAPolicyRefuses(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPFetchInASeparateSession(t *testing.T) {
+	t.Parallel()
+	web := &askedWeb{}
+	box, err := toolbox.Default(toolbox.Deps{Fetch: publicFetch(), Web: web})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(args string) (toolbox.Result, error) {
+		return box.Call(t.Context(), toolbox.Caller{Kind: "owner"}, "http_fetch", json.RawMessage(`{"url":"https://shop.example.com/",`+args+`}`))
+	}
+	res, err := ask(`"via":"browser","session":"work","keep":"90"`)
+	if err != nil || !strings.Contains(res.Text, `"session":"work"`) || web.asked[0].Session != (agenttools.Session{Name: "work", Keep: 90}) {
+		t.Fatalf("%v %s %+v", err, res.Text, web.asked)
+	}
+	if res, err = ask(`"via":"browser"`); err != nil || strings.Contains(res.Text, `"session"`) || web.asked[1].Session != (agenttools.Session{}) {
+		t.Fatalf("%v %s %+v", err, res.Text, web.asked)
+	}
+	for _, args := range []string{`"session":"work"`, `"via":"browser","session":"display_0"`, `"via":"browser","keep":"run"`, `"via":"browser","session":"work","keep":"0"`} {
+		if _, err := ask(args); err == nil || len(web.asked) != 2 {
+			t.Errorf("%s went out: %v", args, err)
+		}
+	}
+}

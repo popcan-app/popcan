@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/deviceerr"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/browsersessions"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -56,13 +57,15 @@ type settleTimes struct {
 var defaultSettle = settleTimes{first: 700 * time.Millisecond, quiet: 400 * time.Millisecond, net: 500 * time.Millisecond, max: 3 * time.Second}
 
 type agentDevices struct {
-	m       *fleet.Manager
-	ring    *traffic.Ring
-	times   settleTimes
-	slots   *slots.Manager
-	works   *work.Service
-	policy  appGate
-	bundled bundledGuard
+	m      *fleet.Manager
+	ring   *traffic.Ring
+	times  settleTimes
+	slots  *slots.Manager
+	works  *work.Service
+	policy appGate
+	// sessions are the separate sessions of the browser.
+	sessions *browsersessions.Service
+	bundled  bundledGuard
 	// enter asks the owner when the app's rule says to.
 	enter func(ctx context.Context, target string, act asks.Act) error
 	// used hears of every app an agent holds, and whether it is known to be there. updating says that an app is being installed.
@@ -757,13 +760,29 @@ func (d agentDevices) Open(ctx context.Context, display int, o agenttools.Open) 
 	if user == 0 {
 		user = d.leaseUser(ctx, o.Package)
 	}
-	err := d.opened(ctx, o.Package, user, d.do(ctx, func(c *deviceapi.Client) error {
+	use, done, err := d.session(ctx, o.Session, true)
+	if err != nil {
+		return err
+	}
+	err = d.opened(ctx, o.Package, user, d.do(ctx, func(c *deviceapi.Client) error {
+		if use.Name != "" {
+			return openIn(ctx, c, display, o.URI, use.Profile)
+		}
 		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: o.Package, User: user, URI: o.URI, Action: o.Action, Type: o.Type})
 		return err
 	}))
+	done(err)
 	if u, perr := url.Parse(o.URI); err == nil && perr == nil && u.Scheme == "https" && d.visited != nil {
 		d.visited(ctx, u.Hostname())
 	}
+	return err
+}
+
+func openIn(ctx context.Context, c *deviceapi.Client, display int, uri, session string) error {
+	if !c.Hello().Has(deviceapi.FeatureBrowserSessions) {
+		return fmt.Errorf("%w: separate browser sessions are not supported by this phone yet", agenttools.ErrUnsupported)
+	}
+	_, err := c.OpenBrowser(ctx, display, uri, false, session)
 	return err
 }
 
