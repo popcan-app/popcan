@@ -493,3 +493,15 @@ func TestACancelledNavigationStopsTheLoad(t *testing.T) {
 		}
 	}
 }
+
+func TestCanFetch(t *testing.T) {
+	for _, features := range [][]string{{"web"}, {"web", deviceapi.FeatureWebFetch}} {
+		s, _ := setup(t, features...)
+		if got := s.CanFetch(t.Context()); got != (len(features) == 2) {
+			t.Error(features, got)
+		}
+	}
+	if webcontent.New(doer{err: fleet.ErrNotRunning}).CanFetch(t.Context()) {
+		t.Error("a phone that is off")
+	}
+}
