@@ -130,6 +130,10 @@ func (m *Manager) Paused(ctx context.Context, kind WorkKind, f func() error) err
 
 func (m *Manager) halt(ctx context.Context) error {
 	defer m.lock(PhoneID)()
+	return m.haltLocked(ctx)
+}
+
+func (m *Manager) haltLocked(ctx context.Context) error {
 	m.drop(PhoneID)
 	if err := m.told(m.stop(ctx)); err != nil && !errors.Is(err, devices.ErrNotFound) {
 		if waits(err) {
@@ -142,9 +146,14 @@ func (m *Manager) halt(ctx context.Context) error {
 }
 
 func (m *Manager) power(ctx context.Context) error {
+	return m.powerIf(ctx, func(db.Device) bool { return true })
+}
+
+// powerIf asks under the lock of the phone, so that a stop by the owner comes before or after it.
+func (m *Manager) powerIf(ctx context.Context, wanted func(db.Device) bool) error {
 	defer m.lock(PhoneID)()
 	r, err := m.row(ctx)
-	if err != nil {
+	if err != nil || !wanted(r) {
 		return err
 	}
 	err = m.ensureContainer(ctx)
@@ -163,14 +172,7 @@ func (m *Manager) power(ctx context.Context) error {
 }
 
 func (m *Manager) powerWanted(ctx context.Context) error {
-	r, err := m.row(ctx)
-	if err != nil {
-		return err
-	}
-	if r.State != desiredRunning || r.Maintenance != "" {
-		return nil
-	}
-	return m.power(ctx)
+	return m.powerIf(ctx, func(r db.Device) bool { return r.State == desiredRunning && r.Maintenance == "" })
 }
 
 // turnOn starts the container with the token of the phone's row, whatever the container had before.
@@ -257,6 +259,16 @@ func (m *Manager) copyData(ctx context.Context, name, was string) (devices.Snaps
 	return s, nil
 }
 
+// haltUnwanted turns the phone off when the owner stopped it during an update, whose Stop leaves that to the update.
+func (m *Manager) haltUnwanted(ctx context.Context) error {
+	defer m.lock(PhoneID)()
+	r, err := m.row(ctx)
+	if err != nil || r.State == desiredRunning {
+		return err
+	}
+	return m.haltLocked(ctx)
+}
+
 // settle keeps the new image if the phone comes up on it and goes back to the old image and data if not.
 func (m *Manager) settle(ctx context.Context, u devices.ImageUpdater, c chore, health time.Duration) error {
 	bg := context.WithoutCancel(ctx)
@@ -266,11 +278,7 @@ func (m *Manager) settle(ctx context.Context, u devices.ImageUpdater, c chore, h
 		m.forgetOrder()
 		m.tidyAfterUpdate(bg, c.Image, c.Snapshot)
 		m.conclude(bg, c, nil)
-		r, err := m.row(bg)
-		if err != nil || r.State == desiredRunning {
-			return err
-		}
-		return m.halt(bg)
+		return m.haltUnwanted(bg)
 	}
 	if ctx.Err() != nil {
 		err = ctx.Err()

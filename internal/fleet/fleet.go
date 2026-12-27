@@ -315,7 +315,8 @@ func (m *Manager) ensureContainer(ctx context.Context) error {
 	return m.started(err)
 }
 
-func (m *Manager) view(r db.Device, d *devices.Device) Device {
+// view joins the row with what was read of the phone after stops stops.
+func (m *Manager) view(r db.Device, d *devices.Device, stops int) Device {
 	away := m.away()
 	state := devices.Stopped
 	if r.State == desiredRunning && m.idle(r) && away == nil {
@@ -337,6 +338,10 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 		}
 	}
 	m.mu.Lock()
+	// The work that stopped it may be over since, and then nothing else here says that it is off.
+	if m.stops != stops && d != nil && d.State != devices.Failed {
+		out.State = devices.Stopped
+	}
 	if c, ok := m.conns[r.ID]; ok {
 		out.Connected, out.Features = c.status()
 		out.Ready = c.isReady()
@@ -369,12 +374,9 @@ func (m *Manager) Get(ctx context.Context) (Device, error) {
 	d, err := m.look(ctx)
 	switch {
 	case err == nil:
-		if m.stopsSoFar() != stops && d.State != devices.Failed {
-			d.State = devices.Stopped
-		}
-		return m.view(r, &d), nil
+		return m.view(r, &d, stops), nil
 	case errors.Is(err, devices.ErrNotFound):
-		return m.view(r, nil), nil
+		return m.view(r, nil, stops), nil
 	case !later(err):
 		return Device{}, err
 	}
@@ -426,11 +428,12 @@ func (m *Manager) last(ctx context.Context) (Device, error) {
 	}
 	m.mu.Lock()
 	d, ok := m.cache[PhoneID]
+	stops := m.stops
 	m.mu.Unlock()
 	if !ok {
-		return m.view(r, nil), nil
+		return m.view(r, nil, stops), nil
 	}
-	return m.view(r, &d), nil
+	return m.view(r, &d, stops), nil
 }
 
 // Watched is the manager with Seen as its Get.
