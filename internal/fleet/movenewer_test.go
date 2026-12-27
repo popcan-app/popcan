@@ -342,3 +342,48 @@ func TestOneTryOfAskingAPhoneOnTrialIsShort(t *testing.T) {
 		t.Fatal(most)
 	}
 }
+
+func TestANewerPhoneOnAMachineThatIsNotUpYetIsWaitedForAtTheStart(t *testing.T) {
+	t.Parallel()
+	for _, undone := range []bool{false, true} {
+		for _, at := range []string{"m1", "m2"} {
+			w := newWorld(t)
+			w.move("m1")
+			w.m.hook = func(s machines.PhoneStep, _ string) {
+				if s == machines.StepWarm {
+					runtime.Goexit()
+				}
+			}
+			over := make(chan struct{})
+			go func() {
+				defer close(over)
+				_ = w.m.round(context.Background())
+			}()
+			<-over
+			if undone {
+				j, d, err := w.m.running(t.Context())
+				d.Back = codeLine
+				if err := errors.Join(err, w.m.note(t.Context(), j.ID, machines.StepWarm, d)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			far := w.sides[at]
+			_, err := far.Create(t.Context(), devices.Spec{ID: PhoneID, Name: "Phone", Kind: devices.Phone, SidecarToken: "pcs_0123456789abcdef0123456789abcdef", DataID: w.data()})
+			if at == "m1" && errors.Is(err, devices.ErrExists) {
+				err = nil
+			}
+			if err := errors.Join(err, far.Used(t.Context(), PhoneID, 50), far.Provider.Start(t.Context(), PhoneID), w.sides[""].Provider.Stop(t.Context(), PhoneID)); err != nil {
+				t.Fatal(err)
+			}
+			far.away.Store(true)
+			w.boot()
+			w.round()
+			w.f.resume(t.Context())
+			w.onlyRuns(at)
+			far.away.Store(false)
+			w.settles()
+			w.onlyRuns(at)
+			ended(t, w.last(), statusFailed, codeNewer)
+		}
+	}
+}

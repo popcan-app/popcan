@@ -29,12 +29,16 @@ func (gone) Delete(context.Context, string) error           { return machines.Er
 // the owner said that this machine is.
 func (t *trip) undo(ctx context.Context) error {
 	if t.checked != t.id {
-		if over, err := t.outdated(ctx); err == nil && over {
-			return nil
-		} else if ctx.Err() != nil {
+		over, err := t.outdated(ctx)
+		switch {
+		case ctx.Err() != nil:
 			return ctx.Err()
-		} else if err == nil {
+		case err == nil && over:
+			return nil
+		case err == nil:
 			t.checked = t.id
+		case t.fresh && !t.d.Off && waits(err) && time.Since(t.began) < bootAsk:
+			return nil
 		}
 	}
 	silent := false

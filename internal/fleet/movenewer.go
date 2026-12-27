@@ -164,9 +164,12 @@ func (t *trip) outdated(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	if t.fresh {
-		more, _, err := t.around(ctx, t.d.Data, t.d.To.Machine, t.d.From.Machine)
+		more, silent, err := t.around(ctx, t.d.Data, t.d.To.Machine, t.d.From.Machine)
 		if err != nil {
 			return false, err
+		}
+		if silent && time.Since(t.began) < bootAsk {
+			return false, wire.ErrAway
 		}
 		seen = append(seen, more...)
 	}

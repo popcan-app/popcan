@@ -35,7 +35,7 @@ const (
 	// moveSoon is moveAgain while the phone is off for its move.
 	moveSoon = 5 * time.Second
 	// bootAsk is how long a phone waits at the start of this server for machines that may have a newer one.
-	bootAsk = 10 * time.Second
+	bootAsk = 20 * time.Second
 	// offAsk is the most one try of asking a machine takes.
 	offAsk = 5 * time.Second
 	// livelyAsk is the same for a look at a phone that opens a window.
