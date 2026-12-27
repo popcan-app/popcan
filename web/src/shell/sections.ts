@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   Bell,
   Bot,
   CalendarDays,
@@ -45,6 +46,7 @@ export type SectionId =
   | "vault"
   | "data"
   | "agentdata"
+  | "browsersessions"
   | "tasks"
   | "skills"
   | "usage"
@@ -101,6 +103,7 @@ export const SECTIONS: readonly Section[] = [
   { id: "skills", path: "/skills", icon: Code, placement: "develop" },
   { id: "agentdata", path: "/agent-data", icon: Bot, placement: "develop" },
   { id: "data", path: "/apps-data", icon: Database, placement: "develop" },
+  { id: "browsersessions", path: "/browser-sessions", icon: AppWindow, placement: "develop" },
   { id: "network", path: "/internet", icon: Globe, placement: "phoneSetup" },
   {
     id: "backups",

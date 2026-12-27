@@ -8,7 +8,7 @@ test("every section has one place and an address of its own", () => {
   expect(new Set(SECTIONS.map((s) => s.path)).size).toBe(SECTIONS.length)
   expect(ids(sectionsIn("main"))).toEqual(["home", "inbox", "phone", "apps"])
   expect(ids(sectionsIn("phoneSetup"))).toEqual(["network", "backups"])
-  expect(ids(sectionsIn("develop"))).toEqual(["skills", "agentdata", "data"])
+  expect(ids(sectionsIn("develop"))).toEqual(["skills", "agentdata", "data", "browsersessions"])
   expect(ids(SECTIONS.filter((s) => s.pinned && s.placement !== "yours"))).toEqual([])
 })
 
@@ -20,7 +20,12 @@ test("every section of Yours but Pages is pinned until the owner chooses", () =>
 })
 
 test("the mode follows the section, and the switch opens the last page of the other mode", () => {
-  expect(ids(SECTIONS.filter((s) => modeOf(s.id) === "develop"))).toEqual(["skills", "agentdata", "data"])
+  expect(ids(SECTIONS.filter((s) => modeOf(s.id) === "develop"))).toEqual([
+    "skills",
+    "agentdata",
+    "data",
+    "browsersessions",
+  ])
   expect(pageOfMode("develop", null)).toBe("/skills")
   expect(pageOfMode("develop", "/skills/shop/index.ts")).toBe("/skills/shop/index.ts")
   expect(pageOfMode("develop", "/wallet")).toBe("/skills")

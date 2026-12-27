@@ -71,6 +71,7 @@ export const ROUTES: readonly Route[] = [
   { path: "/stash", section: "vault", page: page(() => import("./pages/stash")) },
   { path: "/apps-data", section: "data", page: page(() => import("./pages/data")) },
   { path: "/agent-data", section: "agentdata", page: page(() => import("./pages/agentdata")) },
+  { path: "/browser-sessions", section: "browsersessions", page: page(() => import("./pages/browser-sessions")) },
   { path: "/agent/:id", section: "tasks", page: agentPage },
   { path: "/tasks", section: "tasks", page: tasksPage },
   { path: "/tasks/:id", section: "tasks", page: tasksPage },

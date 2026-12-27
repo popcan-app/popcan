@@ -64,6 +64,14 @@ test("traceSteps keeps the run's records and labels each kind", () => {
   expect(steps[7]?.label).toBe("mystery")
 })
 
+const sessionLabel = (what: string) =>
+  traceSteps([rec(1, 101_000, "session", { session: "work", for: what })], run())[0]?.label
+
+test("a page or a request in a separate browser session says which", () => {
+  expect(sessionLabel("page")).toBe("Opened a page in the browser session work")
+  expect(sessionLabel("request")).toBe("Sent a request in the browser session work")
+})
+
 test("inRun leaves runs that are still going open-ended", () => {
   const live = run({ finishedAt: undefined, status: "running" })
   expect(inRun(rec(1, 5_000_000, "flow", {}), live)).toBe(true)

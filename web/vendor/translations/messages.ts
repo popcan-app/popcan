@@ -2199,6 +2199,68 @@ export type MessageKey =
   | "backups.work.restore"
   | "backups.work.startOver"
   | "backups.work.trial"
+  | "browsersessions.back"
+  | "browsersessions.clear.confirm"
+  | "browsersessions.clear.label"
+  | "browsersessions.clear.question"
+  | "browsersessions.clear.text"
+  | "browsersessions.details"
+  | "browsersessions.error.inUse"
+  | "browsersessions.error.nameTaken"
+  | "browsersessions.error.old"
+  | "browsersessions.error.phone"
+  | "browsersessions.error.unknown"
+  | "browsersessions.inUse.label"
+  | "browsersessions.inUse.text"
+  | "browsersessions.keep.always"
+  | "browsersessions.keep.byOwner"
+  | "browsersessions.keep.days"
+  | "browsersessions.keep.hint"
+  | "browsersessions.keep.label"
+  | "browsersessions.keep.run"
+  | "browsersessions.keep.shared"
+  | "browsersessions.list"
+  | "browsersessions.madeAt"
+  | "browsersessions.madeBy.chat"
+  | "browsersessions.madeBy.client"
+  | "browsersessions.madeBy.label"
+  | "browsersessions.madeBy.skill"
+  | "browsersessions.madeBy.task"
+  | "browsersessions.none.text"
+  | "browsersessions.none.title"
+  | "browsersessions.open"
+  | "browsersessions.page.untitled"
+  | "browsersessions.pages.none"
+  | "browsersessions.pages.title"
+  | "browsersessions.phoneError.text"
+  | "browsersessions.phoneError.title"
+  | "browsersessions.phoneOff.text"
+  | "browsersessions.phoneOff.title"
+  | "browsersessions.phoneOld.text"
+  | "browsersessions.phoneOld.title"
+  | "browsersessions.remove.confirm"
+  | "browsersessions.remove.label"
+  | "browsersessions.remove.question"
+  | "browsersessions.remove.text"
+  | "browsersessions.removeUnused.label"
+  | "browsersessions.removeUnused.question"
+  | "browsersessions.removeUnused.text"
+  | "browsersessions.removing"
+  | "browsersessions.separate"
+  | "browsersessions.shared.clear.question"
+  | "browsersessions.shared.clear.text"
+  | "browsersessions.shared.name"
+  | "browsersessions.shared.text"
+  | "browsersessions.site.signOut.button"
+  | "browsersessions.site.signOut.label"
+  | "browsersessions.site.signOut.question"
+  | "browsersessions.site.signOut.text"
+  | "browsersessions.sites.hint"
+  | "browsersessions.sites.none"
+  | "browsersessions.sites.title"
+  | "browsersessions.size"
+  | "browsersessions.unknown"
+  | "browsersessions.usedAt"
   | "calendar.day.allDay"
   | "calendar.day.days"
   | "calendar.day.empty"
@@ -8400,6 +8462,7 @@ export type MessageKey =
   | "shell.section.agentdata"
   | "shell.section.apps"
   | "shell.section.backups"
+  | "shell.section.browsersessions"
   | "shell.section.calendar"
   | "shell.section.calls"
   | "shell.section.contacts"
@@ -8677,6 +8740,7 @@ export type MessageKey =
   | "skillsp.trace.lease"
   | "skillsp.trace.open"
   | "skillsp.trace.other"
+  | "skillsp.trace.session"
   | "skillsp.trace.signal"
   | "skillsp.trace.signalClaimed"
   | "skillsp.trace.step"
@@ -11168,6 +11232,21 @@ export interface MessageArgs {
   "backups.work.copy": { place: string | number }
   "backups.work.repair": { place: string | number }
   "backups.work.trial": { place: string | number }
+  "browsersessions.clear.question": { name: string | number }
+  "browsersessions.error.inUse": { name: string | number }
+  "browsersessions.error.nameTaken": { name: string | number }
+  "browsersessions.keep.days": { count: number }
+  "browsersessions.madeBy.chat": { name: "none" | (string & {}) }
+  "browsersessions.madeBy.client": { name: "none" | (string & {}) }
+  "browsersessions.madeBy.skill": { name: string | number }
+  "browsersessions.madeBy.task": { name: "none" | (string & {}) }
+  "browsersessions.remove.question": { name: string | number }
+  "browsersessions.removeUnused.question": { count: number }
+  "browsersessions.removeUnused.text": { names: string | number }
+  "browsersessions.shared.clear.text": { count: number }
+  "browsersessions.site.signOut.label": { site: string | number }
+  "browsersessions.site.signOut.question": { site: string | number }
+  "browsersessions.site.signOut.text": { name: string | number }
   "calendar.day.label": { count: number; day: string | number }
   "calendar.day.now": { time: string | number }
   "calendar.day.today": { day: string | number }
@@ -12300,6 +12379,7 @@ export interface MessageArgs {
   "skillsp.trace.flow": { host: string | number; method: string | number }
   "skillsp.trace.lease": { event: "atomic" | "ended" | "granted" | "lost" | "queued" | "requeued" | (string & {}) }
   "skillsp.trace.other": { kind: string | number }
+  "skillsp.trace.session": { for: "page" | (string & {}); session: string | number }
   "skillsp.trace.signal": { channel: string | number; kind: "code" | "link" | (string & {}) }
   "skillsp.trace.step": { name: string | number }
   "skillsp.trace.stepFailed": { name: string | number }

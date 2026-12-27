@@ -78,6 +78,8 @@ function stepOf(r: TraceRecord): Omit<RunStep, "id" | "startedAt"> | undefined {
       }
     case "action":
       return { label: t("skillsp.trace.action", { op: str(d, "op") }), status: "done" }
+    case "session":
+      return { label: t("skillsp.trace.session", { for: str(d, "for"), session: str(d, "session") }), status: "done" }
     case "tape":
       return { label: t("skillsp.trace.tape"), status: "done" }
     default:
