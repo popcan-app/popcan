@@ -391,6 +391,8 @@ func TestITShelf(t *testing.T) {
 	switch {
 	case d.Card == nil:
 		t.Fatal("nothing says how to sign in")
+	case d.Card.Refused:
+		t.Fatal("the app refused the try Popcan made of its own sign-in")
 	case d.Card.Kind == serverapps.CardPassword:
 		var shown serverapps.ServerAppShown
 		m.signIn()

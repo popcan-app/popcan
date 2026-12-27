@@ -5985,6 +5985,7 @@ export type MessageKey =
   | "serverapps.missing.copy"
   | "serverapps.missing.emptyText"
   | "serverapps.missing.emptyTitle"
+  | "serverapps.missing.lostTitle"
   | "serverapps.missing.none"
   | "serverapps.missing.title"
   | "serverapps.move.bytes"
@@ -6167,6 +6168,9 @@ export type MessageKey =
   | "serverapps.settings.popcanHint"
   | "serverapps.settings.portBad"
   | "serverapps.settings.toFile"
+  | "serverapps.shared.all"
+  | "serverapps.shared.noCopy"
+  | "serverapps.shared.some"
   | "serverapps.shelf.about"
   | "serverapps.shelf.fits.all"
   | "serverapps.shelf.fits.big"
@@ -6181,6 +6185,7 @@ export type MessageKey =
   | "serverapps.state.running"
   | "serverapps.state.starting"
   | "serverapps.state.stopped"
+  | "serverapps.state.updating"
   | "serverapps.step.check"
   | "serverapps.step.prepare"
   | "serverapps.step.pull"
@@ -6260,6 +6265,7 @@ export type MessageKey =
   | "serverapps.why.sharedTaken"
   | "serverapps.why.starting"
   | "serverapps.why.stopped"
+  | "serverapps.why.turn"
   | "serverapps.why.unhealthy"
   | "serverapps.why.unreadable"
   | "serverapps.why.value"
@@ -11881,6 +11887,7 @@ export interface MessageArgs {
   "serverapps.review.titleBlocked": { title: string | number }
   "serverapps.settings.memoryBad": { least: string | number }
   "serverapps.settings.memoryOf": { name: string | number }
+  "serverapps.shared.some": { names: string | number }
   "serverapps.shelf.fits.all": { memory: string | number }
   "serverapps.shelf.fits.big": { count: number; enough: string | number; memory: string | number; names: string | number }
   "serverapps.shelf.fits.none": { enough: string | number; memory: string | number }

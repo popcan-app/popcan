@@ -143,11 +143,11 @@ func (m *Manager) enter(ctx context.Context, app string, web spec.Web, address, 
 		} else if inner != "" {
 			r.Host = inner
 		}
-		if !web.Unforwarded {
-			heads["X-Forwarded-For"], heads["X-Forwarded-Proto"], heads["X-Forwarded-Host"] = "192.0.2.1", outer.Scheme, outer.Host
-		}
-		for k, x := range heads {
-			r.Header.Set(k, x)
+		at := outer.Scheme + "://" + outer.Host
+		for _, from := range []map[string]string{spec.Browser(at, q.Method), heads, web.Forwarded(at, spec.Unknown)} {
+			for k, x := range from {
+				r.Header.Set(k, x)
+			}
 		}
 		status, said, err := ask(&browser, r)
 		if err != nil {

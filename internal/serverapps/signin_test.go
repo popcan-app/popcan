@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -77,6 +78,36 @@ func (r *rig) card() serverapps.ServerAppCard {
 
 // TestALockedDatabaseDoesNotCostTheOwnerTheSignIn has an app that makes its account at its start and goes on without one when
 // the database is locked, as Paperless does.
+// Nextcloud answers a sign-in without the origin as it answers a wrong password.
+func TestTheTryOfASignInLooksLikeABrowserThroughTheDoor(t *testing.T) {
+	t.Parallel()
+	seen := make(chan http.Header, 1)
+	r := demo(t, func(w http.ResponseWriter, q *http.Request) {
+		select {
+		case seen <- q.Header.Clone():
+		default:
+		}
+		if q.Header.Get("Origin") != demoAt {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.WriteHeader(http.StatusSeeOther)
+	})
+	r.installDemo(false)
+	if n := r.starts(); n != 1 || r.card().Refused {
+		t.Errorf("%d starts, %+v", n, r.card())
+	}
+	h := <-seen
+	for name, want := range map[string]string{"Referer": demoAt + "/", "X-Forwarded-Port": "8101", "X-Forwarded-Proto": "http", "Sec-Fetch-Site": ""} {
+		if h.Get(name) != want {
+			t.Errorf("%s: %q", name, h.Get(name))
+		}
+	}
+	if !strings.HasPrefix(h.Get("User-Agent"), "Mozilla/") || h.Get("Accept-Language") == "" {
+		t.Error(h)
+	}
+}
+
 func TestALockedDatabaseDoesNotCostTheOwnerTheSignIn(t *testing.T) {
 	t.Parallel()
 	at := filepath.Join(t.TempDir(), "app.db")

@@ -124,7 +124,7 @@ func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
 }
 
 // serverAppRefused is what the panel says on the card.
-const serverAppRefused = "Popcan tried this name and password after the installation, and the app did not let it in. Restart the app, and Popcan tries them again. If that does not help either, remove the app with its data and install it again."
+const serverAppRefused = "Popcan tried this name and password by itself after the installation, and that did not work. Try them yourself: when the app lets you in, all is well. If it does not, restart the app and try once more."
 
 // serverAppNoCopy is what the panel says about a copy that was not made.
 const serverAppNoCopy = "No copy was made. The app and its data are as they were. Try again."
@@ -145,7 +145,7 @@ var serverAppTroubles = map[string]string{
 	serverapps.CodeUnreadable:    "Popcan cannot read what it kept of the app. Send its file again, or remove the app.",
 	serverapps.CodeDisk:          "The server's disk is nearly full. Make room, then try again.",
 	serverapps.CodeValue:         "A password of this app is no longer in Stash, and the app does not start without it. Enter it if you still have it. If not, remove the app with its data and install it again.",
-	serverapps.CodeLost:          "The server this app was on is gone from Popcan. Remove the app but keep its data, then bring it back on another server. After that you can bring back a copy, if there is one.",
+	serverapps.CodeLost:          "The server this app was on is gone from Popcan, and its data with it. Bring the app back from a copy, on a server you have.",
 	serverapps.CodeElsewhere:     "The app wants something of an app on another server. Shared folders and connections work only between apps on one server. Move one of the two first.",
 	serverapps.CodeBefore:        "An app of this name has data on that server already. Delete that first, or choose another server.",
 	serverapps.CodeTaken:         "A shared folder of this app has files in it on the other server already. Popcan does not mix the two. Move those files away, or choose another server.",
@@ -197,7 +197,7 @@ func serverAppNotice(n serverapps.Notice, home string) (title, body string) {
 		return "Server apps cannot start", serverAppTroubles[serverapps.CodeEngine]
 	case serverapps.NoticeReady:
 		if n.Refused {
-			return "Server app " + name + " is ready, but does not take its sign-in", serverAppRefused
+			return "Server app " + name + " is ready, but Popcan’s own try of its sign-in did not work", serverAppRefused
 		}
 		return "Server app " + name + " is ready", "You find it in Apps, On the server."
 	case serverapps.NoticeMoved:

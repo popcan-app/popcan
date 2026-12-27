@@ -61,7 +61,7 @@ func TestWhatTheOwnerReadsAboutAnApp(t *testing.T) {
 		"no plan":          {serverapps.Notice{Kind: trouble, Title: "Notes", Code: serverapps.CodeUnreadable}, "“Notes” needs a look", "Send its file again"},
 		"engine":           {serverapps.Notice{Kind: serverapps.NoticeEngine}, "cannot start", "refuses to start anything"},
 		"installed":        {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes"}, "“Notes” is ready", "You find it in Apps"},
-		"no sign-in":       {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes", Refused: true}, "does not take its sign-in", "Restart the app"},
+		"no sign-in":       {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes", Refused: true}, "own try of its sign-in did not work", "when the app lets you in, all is well"},
 		"another address":  {serverapps.Notice{Kind: serverapps.NoticeMoved, Apps: []string{"Notes"}}, "address of your server apps changed", "“Notes”"},
 		"no copy":          {serverapps.Notice{Kind: serverapps.NoticeJob, Job: serverapps.Copy, Title: "Notes", Code: serverapps.CodeCopy}, "“Notes” was not copied", "The app and its data are as they were."},
 	} {
