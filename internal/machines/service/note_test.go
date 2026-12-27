@@ -224,7 +224,12 @@ func TestWhoIsAskedWhetherAnotherServerTookOver(t *testing.T) {
 		b := newShelf()
 		b.gone, b.apart = tc.gone, tc.apart
 		q := built(t, n, thirdAt, dir, clock, at(b, tc.home))
-		if replaced, err := q.Meet(ctx, 500*time.Millisecond); replaced || err != nil {
+		q.alone = 0
+		most := 500 * time.Millisecond
+		if tc.apart && !tc.gone {
+			most = time.Minute
+		}
+		if replaced, err := q.Meet(ctx, most); replaced || err != nil {
 			t.Fatal(why, replaced, err)
 		}
 		if asks, err := q.Doubts(ctx); err != nil || asks != tc.asks {

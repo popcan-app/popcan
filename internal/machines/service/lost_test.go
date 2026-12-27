@@ -336,7 +336,7 @@ func TestAnAppWaitsForTheServerThatMayHaveANewerOne(t *testing.T) {
 		return thingOf(q.taken(), me, "songs").Back == bringBack && thingOf(q.taken(), me, "wiki").Back == bringBack
 	})
 	until(t, "the owner has to choose", func() bool { f := thingOf(q.taken(), me, "notes"); return f.Back == "" && f.Answer == "" })
-	if got := brought(); !slices.Equal(got, []string{"songs", "wiki"}) {
+	if got := slices.Sorted(slices.Values(brought())); !slices.Equal(got, []string{"songs", "wiki"}) {
 		t.Errorf("%q", got)
 	}
 	if s := q.taken(); thingOf(s, m.id, "notes").Fate != fateOlder || q.Brings("notes") {

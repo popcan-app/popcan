@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -42,6 +43,9 @@ func TestOlderDataRunsOnlyByItsName(t *testing.T) {
 	_ = m.end()
 	left := clock.Now().Add(-time.Hour).Unix()
 	source := p.backup()
+	edit(t, source, func(q *db.Queries) error {
+		return errors.Join(rowOf(ctx, q, "notes", "", 2), q.WayBackPut(ctx, db.WayBackPutParams{Job: "job_notes", Thing: "app:notes", Kind: "move", Machine: m.id, Placement: 1, LeftAt: left, DeleteAt: 1 << 40}))
+	})
 	p.dark.Store(true)
 	for _, tc := range []struct {
 		name   string
@@ -60,14 +64,13 @@ func TestOlderDataRunsOnlyByItsName(t *testing.T) {
 		for _, order := range orders(events) {
 			t.Run(tc.name+"/"+strings.Join(order, ","), func(t *testing.T) {
 				t.Parallel()
-				p := &popcan{t: t, st: p.st, dir: source}
-				dir := p.backup()
-				edit(t, dir, func(q *db.Queries) error {
-					return errors.Join(rowOf(ctx, q, "notes", "", 2), q.WayBackPut(ctx, db.WayBackPutParams{Job: "job_notes", Thing: "app:notes", Kind: "move", Machine: m.id, Placement: 1, LeftAt: left, DeleteAt: 1 << 40}))
-				})
-				w := &settling{t: t, n: machinetest.NewNet(1), clock: clock, dir: dir, copied: tc.copied, left: left, helper: m.id}
+				dir := t.TempDir()
+				if err := os.CopyFS(dir, os.DirFS(source)); err != nil {
+					t.Fatal(err)
+				}
+				w := &settling{t: t, n: machinetest.NewNet(1), clock: clock, dir: dir, copied: tc.copied, left: left, helper: m.id, line: p.line.Load()}
 				w.start()
-				defer func() { _ = w.q.Close() }()
+				defer w.stop()
 				if _, err := w.q.TakeOver(ctx, true, false); err != nil {
 					t.Fatal(err)
 				}
@@ -103,6 +106,13 @@ type settling struct {
 	known, named, sided bool
 	brought             int
 	said                []string
+	// line is one tunnel for all: with the race detector each costs seconds, and nobody comes through it here.
+	line *line
+}
+
+func (w *settling) stop() {
+	w.q.line.Store(nil)
+	_ = w.q.Close()
 }
 
 func (w *settling) start() {
@@ -124,6 +134,14 @@ func (w *settling) start() {
 		}
 		o.Tell = func(_ context.Context, title, _ string) { w.said = append(w.said, title) }
 	})
+	me, err := w.q.load(w.t.Context())
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.q.mu.Lock()
+	w.q.self = me
+	w.q.mu.Unlock()
+	w.q.line.Store(w.line)
 }
 
 func (w *settling) comes(by string) {
@@ -154,7 +172,7 @@ func (w *settling) happens(e, answer string) {
 	case "button":
 		_, err = w.q.BringApps(ctx)
 	case "restart":
-		_ = w.q.Close()
+		w.stop()
 		w.start()
 	case "answer":
 		if answer == "copy" {
