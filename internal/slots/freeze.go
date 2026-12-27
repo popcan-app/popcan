@@ -18,6 +18,8 @@ var looks = []time.Duration{300 * time.Millisecond, time.Second, 2 * time.Second
 var (
 	// ErrShown is the answer to freezing an app that the main screen shows.
 	ErrShown = errors.New("slots: the main screen shows this app")
+	// ErrAwake is the answer to freezing an app that never rests.
+	ErrAwake = errors.New("slots: this app is never frozen")
 	// ErrGone is the answer about an app that is not on the phone.
 	ErrGone = errors.New("slots: the phone does not have this app")
 )
@@ -89,7 +91,7 @@ func (m *Manager) rest(l Lease) {
 		}
 		err := profiles.FreezeApp(ctx, a.pkg, a.user, true)
 		m.mu.Lock()
-		if errors.Is(err, ErrShown) || errors.Is(err, ErrGone) {
+		if errors.Is(err, ErrShown) || errors.Is(err, ErrAwake) || errors.Is(err, ErrGone) {
 			delete(m.placed, a)
 		} else {
 			// An answer that got lost may still have frozen the app.

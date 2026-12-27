@@ -382,6 +382,9 @@ func (d agentDevices) FreezeApp(ctx context.Context, pkg string, profile int, fr
 	if !agenttools.ValidPackage(pkg) || !agenttools.ValidProfile(profile) {
 		return agenttools.ErrInvalid
 	}
+	if frozen && neverFrozen(pkg, profile) {
+		return fmt.Errorf("%w: Chromium is not frozen, because other work and requests use it at the same time", agenttools.ErrDenied)
+	}
 	target := deviceapi.FormatAppTarget(pkg, profile)
 	if err := d.bundled.app(ctx, target); err != nil {
 		return err

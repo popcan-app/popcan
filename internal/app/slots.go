@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/api/slotsapi"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -48,10 +49,16 @@ func (f fleetProfiles) EnsureClone(ctx context.Context, slotName, pkg string) (i
 	return user, err
 }
 
+// neverFrozen is the browser: one process serves every display, session and request, whoever's lease ends.
+func neverFrozen(pkg string, user int) bool { return pkg == agenttools.Browser && user == 0 }
+
 func (f fleetProfiles) FreezeApp(ctx context.Context, pkg string, user int, frozen bool) error {
 	return f.m.Do(ctx, func(c *deviceapi.Client) error {
 		if !c.Hello().Has(deviceapi.FeatureAppFreeze) {
 			return nil
+		}
+		if frozen && neverFrozen(pkg, user) {
+			return slots.ErrAwake
 		}
 		if frozen {
 			main := 0
