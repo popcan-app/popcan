@@ -182,6 +182,7 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   way: "machines.error.way",
   moving: "machines.error.moving",
   kept: "machines.error.kept",
+  newer: "machines.error.newer",
   taken: "machines.error.taken",
   unfinished: "machines.error.unfinished",
   again: "machines.error.again",

@@ -229,11 +229,15 @@ function Facts({ target, from }: { target: MachinePhoneTarget; from: string }) {
     t("machines.phone.move.know.back", { name: from }),
     ...(target.way ? [t("machines.phone.move.know.way", { name: target.name })] : []),
   ]
+  const time = target.seconds > 0 ? lasting(target.seconds) : unknown
   return (
     <>
       <Group title={t("machines.phone.move.facts")}>
         <Row label={t("machines.phone.move.bytes")} value={target.bytes > 0 ? bytes(target.bytes) : unknown} />
-        <Row label={t("machines.phone.move.time")} value={target.seconds > 0 ? lasting(target.seconds) : unknown} />
+        <Row
+          label={t("machines.phone.move.time")}
+          value={target.way && target.seconds > 0 ? t("machines.phone.move.timeLess", { time }) : time}
+        />
         <Row
           label={t("machines.phone.move.pause")}
           value={target.pause > 0 ? lasting(target.pause) : t("machines.phone.move.pauseUnknown")}

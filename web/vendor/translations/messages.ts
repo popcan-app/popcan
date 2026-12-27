@@ -3890,6 +3890,7 @@ export type MessageKey =
   | "machines.error.moves"
   | "machines.error.moving"
   | "machines.error.name"
+  | "machines.error.newer"
   | "machines.error.notBuilt"
   | "machines.error.off"
   | "machines.error.outdated"
@@ -4218,6 +4219,7 @@ export type MessageKey =
   | "machines.phone.move.taking"
   | "machines.phone.move.text"
   | "machines.phone.move.time"
+  | "machines.phone.move.timeLess"
   | "machines.phone.move.title"
   | "machines.phone.move.unknown"
   | "machines.phone.move.waits"
@@ -4230,6 +4232,7 @@ export type MessageKey =
   | "machines.phone.move.why.gone"
   | "machines.phone.move.why.interrupted"
   | "machines.phone.move.why.line"
+  | "machines.phone.move.why.newer"
   | "machines.phone.move.why.notBuilt"
   | "machines.phone.move.why.other"
   | "machines.phone.move.why.returned"
@@ -11433,6 +11436,7 @@ export interface MessageArgs {
   "machines.phone.move.stuck.wait": { name: string | number }
   "machines.phone.move.taking": { name: string | number }
   "machines.phone.move.text": { name: string | number }
+  "machines.phone.move.timeLess": { time: string | number }
   "machines.phone.move.working": { name: string | number }
   "machines.phone.old.title": { time: string | number }
   "machines.phone.other.ask": { name: string | number }

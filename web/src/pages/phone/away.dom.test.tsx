@@ -4,6 +4,7 @@ import { main, SEEN, server } from "../../testing/machines"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { heading, named, openPage, restore, serve, setNarrow } = await import("../../testing/page")
+const { lasting } = await import("../machines/move-model")
 const { t } = await import("../../i18n")
 const { default: Phone } = await import("../phone")
 const { default: Network } = await import("../network")
@@ -402,6 +403,7 @@ test("a server where another phone lies says what can be done, and the way back 
   app = await openPage("/phone/move", Phone)
   await says(t("machines.problem.taken"))
   await says(t("machines.phone.move.know.way", { name: "Barn" }))
+  await says(t("machines.phone.move.timeLess", { time: lasting(360) }))
   expect(named(t("machines.phone.other.useAsk", { name: "Attic" }))).toBeDefined()
   expect(named(t("machines.phone.other.ask", { name: "Attic" }))).toBeDefined()
 })

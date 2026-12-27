@@ -61,6 +61,7 @@ const WHY = {
   gone: "machines.phone.move.why.gone",
   interrupted: "machines.phone.move.why.interrupted",
   line: "machines.phone.move.why.line",
+  newer: "machines.phone.move.why.newer",
   "not-built": "machines.phone.move.why.notBuilt",
   returned: "machines.phone.move.why.returned",
   stopped: "machines.phone.move.why.stopped",
