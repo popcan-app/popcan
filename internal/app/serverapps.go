@@ -106,6 +106,9 @@ func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
 		home = (&appsHome{a: a}).address(ctx).String()
 	}
 	title, body := serverAppNotice(n, home)
+	if n.Kind == serverapps.NoticeMoved && a.movedHere(ctx) {
+		title, body = movedNotice(n, home)
+	}
 	if title == "" {
 		return
 	}

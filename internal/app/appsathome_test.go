@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
@@ -93,6 +94,13 @@ func TestAnAppOpensAtItsPortInTheHomeNetwork(t *testing.T) {
 	d.a.tellServerApp(t.Context(), serverapps.Notice{Kind: serverapps.NoticeMoved, Apps: []string{"Notes"}})
 	told, _, err := d.a.Surfaces.Inbox.List(t.Context(), inbox.FilterAll, "", 10)
 	if err != nil || len(told) != 1 || !strings.Contains(told[0].Title, "http://192.168.1.20:8080") || !strings.Contains(told[0].Body, serverAppAddress) || !strings.Contains(told[0].Body, "“Notes”") {
+		t.Errorf("%v %+v", err, told)
+	}
+	if err := d.a.Store.Q.MachineMainPut(t.Context(), db.MachineMainPutParams{Way: "move", Was: "m_old", Since: time.Now().Unix(), Addresses: "[]"}); err != nil {
+		t.Fatal(err)
+	}
+	d.a.tellServerApp(t.Context(), serverapps.Notice{Kind: serverapps.NoticeMoved, Apps: []string{"Notes"}})
+	if told, _, err = d.a.Surfaces.Inbox.List(t.Context(), inbox.FilterAll, "", 10); err != nil || !slices.ContainsFunc(told, func(x inbox.InboxItem) bool { return x.Title == "Popcan is on another server now" }) {
 		t.Errorf("%v %+v", err, told)
 	}
 	if !d.a.portOfApps(t.Context(), "8163") || d.a.portOfApps(t.Context(), "8164") {
