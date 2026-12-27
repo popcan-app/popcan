@@ -130,7 +130,7 @@ func TestThePhoneMovesWithPopcan(t *testing.T) {
 	if h.says() != "later" || h.made != 1 {
 		t.Fatal("the phone was brought back twice")
 	}
-	if _, err := n.AcceptPlace(t.Context(), usb); err != nil {
+	if _, err := n.AcceptPlace(t.Context(), usb, places.OffUnsaid); err != nil {
 		t.Fatal(err)
 	}
 	n.pumped()

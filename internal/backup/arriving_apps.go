@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/popcan-app/popcan/internal/backup/engine"
-	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/ids"
 )
 
@@ -146,52 +144,4 @@ func (p *Popcan) AppArrived(app string) error {
 		return errors.Join(os.RemoveAll(at), p.s.sync(p.at(dirBackups)))
 	}
 	return writeNote(at, l, p.s.sync, p.s.rename)
-}
-
-func (p *Popcan) takeApps(ctx context.Context, pl places.Place, key engine.Secret) (map[string][]leftArea, error) {
-	names, err := p.book.Things(ctx, pl)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string][]leftArea{}
-	for _, name := range names {
-		thing := thingOf(name)
-		if _, done := out[thing]; done || !isApp(thing) {
-			continue
-		}
-		if out[thing], err = p.takeAll(ctx, pl, thing, key); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
-// enterApps knows the areas of the apps in a place that was accepted. An app without a copy here is brought back from there.
-func (p *Popcan) enterApps(ctx context.Context, pl places.Place, apps map[string][]leftArea, keepsAll bool) error {
-	for thing, areas := range apps {
-		if len(areas) == 0 {
-			continue
-		}
-		_, err := p.earlier(ctx, thing)
-		missing := errors.Is(err, ErrNotFound)
-		if err != nil && !missing {
-			return err
-		}
-		for i, a := range areas {
-			row, err := p.enter(ctx, thing, pl, a.name, a.hint, keepsAll)
-			if err == nil && i > 0 {
-				row.Old = areaOld
-				err = p.put(ctx, &row)
-			}
-			if err != nil {
-				return err
-			}
-		}
-		if missing {
-			if err := p.awaitApps(thing); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }

@@ -149,9 +149,19 @@ func RegisterOwn(s *api.Server, own Own, signIns api.SignIns, window func(contex
 		func(ctx context.Context, in *placeIn) (*ownBody[BackupPlaceTest], error) {
 			return answer(own.TestPlace(ctx, in.ID))
 		})
-	route(s, op("backups-places-accept", http.MethodPost, "/api/v1/backups-places/{id}/accept", "Go on in a suggested place with the backups of the server this one was restored from, which can write there no more (owner session signed in recently)", write), recent,
-		func(ctx context.Context, in *placeIn) (*ownBody[BackupPlaceTest], error) {
-			return answer(own.AcceptPlace(ctx, in.ID))
+	route(s, op("backups-places-accept", http.MethodPost, "/api/v1/backups-places/{id}/accept", "Go on in a suggested place with the backups of the server this one was restored from, which can write there no more. locked: something of another server works there or was cut off there (owner session signed in recently)", write), recent,
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body *struct {
+				Off bool `json:"off,omitempty" doc:"The owner says that whichever server worked there last is off for good, not only the one the backup is of, so what it locked is free"`
+			}
+		},
+		) (*ownBody[BackupPlaceTest], error) {
+			off := places.OffLost
+			if in.Body != nil && in.Body.Off {
+				off = places.OffAll
+			}
+			return answer(own.AcceptPlace(ctx, in.ID, off))
 		})
 	route(s, op("backups-places-dismiss", http.MethodDelete, "/api/v1/backups-places-suggested", "Forget the suggested places and their secrets; the backups there stay (owner session)", write), owner,
 		func(ctx context.Context, _ *none) (*none, error) { return &none{}, ownErr(own.DismissPlaces(ctx)) })

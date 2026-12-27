@@ -62,7 +62,7 @@ The writer of an area is the last server that took it. That is written into the 
 
 ## A list out of a backup
 
-`Suggest` takes the `Export` of a restored backup. A server with places of its own ignores it. Else the places are kept in `places.found.json` and shown by `Suggested`; they can be read through `At`, and `Hold` refuses them once the other server held them. `Accept` takes one over in the folder of the other server; its test calls `Take` for every area there, and from then on the other server finds `ErrTaken`. Server name, writer id and key pair of the backup are not taken over; an accepted place keeps the key it signs in with. `Dismiss` deletes the rest with its secrets.
+`Suggest` takes the `Export` of a restored backup. A server with places of its own ignores it. Else the places are kept in `places.found.json` and shown by `Suggested`; they can be read through `At`, and `Hold` refuses them once the other server held them. `Accept` takes one over in the folder of the other server; its test calls `Take` for every area there, and from then on the other server finds `ErrTaken`. A server that was cut off while it deleted leaves an exclusive lock, and `Take` answers `engine.ErrLocked`. With `OffLost`, the owner's word that the server of the backup is off, the lock goes when that server is the last writer of the area. `OffAll` says it of whichever server wrote there last. Server name, writer id and key pair of the backup are not taken over; an accepted place keeps the key it signs in with. `Dismiss` deletes the rest with its secrets.
 
 ## Key files
 

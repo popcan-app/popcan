@@ -304,7 +304,8 @@ type BackupPlace struct {
 	Used     bool          `json:"used" doc:"The plan sends new backups there"`
 	SameDisk bool          `json:"sameDisk" doc:"It is lost together with the disk of this server"`
 	KeepsAll bool          `json:"keepsAll" doc:"It lets nothing be deleted, so old backups stay there"`
-	Error    BackupTrouble `json:"error,omitempty" doc:"What is wrong there now; absent when it is well"`
+	Error    BackupTrouble `json:"error,omitempty" doc:"What is wrong there now, or why a suggested place is not used yet; absent when it is well"`
+	Looks    bool          `json:"looks,omitempty" doc:"A suggested place is being taken over, which takes a while"`
 	Since    int64         `json:"since,omitempty" doc:"Since when"`
 	LastOK   int64         `json:"lastOk,omitempty" doc:"When it last took a backup or passed the test"`
 	Count    int           `json:"count" doc:"Whole backups there"`
@@ -400,8 +401,9 @@ type Own interface {
 	SavePlace(ctx context.Context, id string, in BackupPlaceInput) (BackupPlaceTest, error)
 	TestPlace(ctx context.Context, id string) (BackupPlaceTest, error)
 	RemovePlace(ctx context.Context, id string) error
-	// AcceptPlace goes on in a suggested place where the other server stopped, which can write there no more.
-	AcceptPlace(ctx context.Context, id string) (BackupPlaceTest, error)
+	// AcceptPlace goes on in a suggested place where the other server stopped, which can write there no more. A lock another
+	// server left there goes only when the owner said that it is off.
+	AcceptPlace(ctx context.Context, id string, off places.Off) (BackupPlaceTest, error)
 	DismissPlaces(ctx context.Context) error
 
 	Move(ctx context.Context) (BackupMove, error)

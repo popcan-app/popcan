@@ -398,6 +398,9 @@ func (p *Popcan) look(ctx context.Context, row *db.BackupArea) error {
 		return err
 	}
 	p.mark(p.looked, row.ID, true)
+	if isApp(row.Thing) {
+		p.tellComing(ctx)
+	}
 	if row.Old != 0 {
 		return nil
 	}
@@ -418,6 +421,11 @@ func (p *Popcan) read(ctx context.Context, row *db.BackupArea, a engine.Area) er
 	if err != nil {
 		return err
 	}
+	return p.know(ctx, row, a, snaps)
+}
+
+// know lists what lies in an area.
+func (p *Popcan) know(ctx context.Context, row *db.BackupArea, a engine.Area, snaps []engine.Snapshot) error {
 	spots, err := p.q.BackupSpotsIn(ctx, row.ID)
 	if err != nil {
 		return err

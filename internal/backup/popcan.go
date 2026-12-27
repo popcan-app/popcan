@@ -66,6 +66,8 @@ type Options struct {
 	KeyBack  func(context.Context)
 	Failed   func(ctx context.Context, id, code string)
 	Finished func(ctx context.Context, id string)
+	// Coming is told when more is known of the apps another server left.
+	Coming func(ctx context.Context)
 	// Phone says whether the owner is asked about the phone's backups with each new place.
 	Phone func(ctx context.Context) bool
 	// Came is a file that is there after Popcan moved to this server, until the backups here are known anew.
@@ -105,6 +107,7 @@ type Popcan struct {
 	ph        phoneState
 	move      move
 	arrival   arrival
+	accepting map[string]accepting
 	wish      func(ctx context.Context, app string) AppWish
 	appsMu    sync.Mutex
 	// glance is how long the panel waits for the machine of a phone elsewhere.

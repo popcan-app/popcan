@@ -313,7 +313,7 @@ func TestTheAppsComeFromAPlaceThatIsAccepted(t *testing.T) {
 	if err != nil || len(pl.Suggested) != 1 {
 		t.Fatalf("%+v %v", pl, err)
 	}
-	if x, err := n.AcceptPlace(ctx, pl.Suggested[0].ID); err != nil || x.Place == nil {
+	if x, err := n.AcceptPlace(ctx, pl.Suggested[0].ID, places.OffUnsaid); err != nil || x.Place == nil {
 		t.Fatalf("%+v %v", x, err)
 	}
 	n.pumped()
@@ -410,4 +410,55 @@ func TestACopyThatFailedGoesWithItsAppAndSaysWhy(t *testing.T) {
 	if len(r.of("notes")) != 0 || len(r.of("notes-2")) != 1 {
 		t.Error(r.of("notes"), r.of("notes-2"))
 	}
+}
+
+func TestACopyIsDoneOnlyWhereItLies(t *testing.T) {
+	r := withApps(t)
+	ctx := t.Context()
+	far := r.disk("far")
+	if err := r.SetAppPlan(ctx, "notes", presetLight, []string{places.Here, far}); err != nil {
+		t.Fatal(err)
+	}
+	r.save("notes", "one", AppOrder{})
+	behind := func(waiting []string, apps ...string) {
+		t.Helper()
+		got, err := r.AppsBehind(ctx)
+		if c := r.of("notes")[0]; err != nil || !slices.Equal(c.Waiting, waiting) || !slices.Equal(got, apps) {
+			t.Errorf("%v %v %v", c.Waiting, got, err)
+		}
+	}
+	behind([]string{far})
+	r.c.t = r.c.t.Add(behindAfter + time.Minute)
+	behind([]string{far}, "notes")
+	r.pumped()
+	behind([]string{})
+}
+
+func TestWhatIsKnownOfTheCopiesOfAnAppThatWasLost(t *testing.T) {
+	r := withApps(t)
+	ctx := t.Context()
+	far := r.disk("far")
+	if err := r.SetAppPlan(ctx, "notes", presetLight, []string{far}); err != nil {
+		t.Fatal(err)
+	}
+	r.save("notes", "one", AppOrder{})
+	r.pumped()
+	n := r.follow(false)
+	n.pumped()
+	is := func(app string, want LeftApp) {
+		t.Helper()
+		if got, err := n.LeftApp(ctx, app); err != nil || got != want {
+			t.Errorf("%s: %q, want %q: %v", app, got, want, err)
+		}
+	}
+	id := n.suggested().ID
+	is("notes", LeftWaits)
+	n.accepts(id, BackupPlaceTest{}, true)
+	is("notes", LeftLooks)
+	if x, err := n.AcceptPlace(ctx, id, places.OffLost); err != nil || x.Place == nil {
+		t.Fatalf("%+v %v", x, err)
+	}
+	is("notes", LeftHas)
+	n.pumped()
+	is("wiki", LeftNone)
 }

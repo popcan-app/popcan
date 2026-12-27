@@ -378,7 +378,10 @@ func TestSuggestionsWaitForAYes(t *testing.T) {
 	if err := b.Hold(t.Context(), fake, area(b, usb)); !errors.Is(err, ErrTaken) {
 		t.Fatal("a new server writes before a yes:", err)
 	}
-	got, err := b.Accept(t.Context(), usb.ID, func(ctx context.Context, p Place) error { return b.Take(ctx, fake, area(b, p)) })
+	got, err := b.Accept(t.Context(), usb.ID, func(ctx context.Context, p Place) error {
+		_, err := b.Take(ctx, fake, p, area(b, p), OffUnsaid)
+		return err
+	})
 	must(t, err)
 	if got.Server != usb.Server || len(b.Suggested()) != 1 || len(b.List()) != 2 {
 		t.Fatalf("%+v", got)
@@ -387,7 +390,8 @@ func TestSuggestionsWaitForAYes(t *testing.T) {
 	if err := old.Hold(t.Context(), fake, area(old, usb)); !errors.Is(err, ErrTaken) {
 		t.Fatal("the old server goes on writing:", err)
 	}
-	must(t, old.Take(t.Context(), fake, area(old, usb)))
+	_, err = old.Take(t.Context(), fake, usb, area(old, usb), OffUnsaid)
+	must(t, err)
 	if err := b.Hold(t.Context(), fake, area(b, got)); !errors.Is(err, ErrTaken) {
 		t.Fatal(err)
 	}

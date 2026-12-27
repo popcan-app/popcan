@@ -23,7 +23,12 @@ func (p *Popcan) Places(ctx context.Context) (BackupPlaces, error) {
 	}
 	out := BackupPlaces{Items: []BackupPlace{}, Suggested: []BackupPlace{}}
 	for _, pl := range p.book.Suggested() {
-		out.Suggested = append(out.Suggested, p.showPlace(pl, plan, nil))
+		x := p.showPlace(pl, plan, nil)
+		p.mu.Lock()
+		at := p.accepting[pl.ID]
+		p.mu.Unlock()
+		x.Looks, x.Error = at.looks, at.why
+		out.Suggested = append(out.Suggested, x)
 	}
 	if p.o.Phone != nil && p.o.Phone(ctx) && p.hasPhone(ctx) {
 		out.Phone = &BackupPhoneToo{}

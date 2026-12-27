@@ -26,6 +26,8 @@ const (
 	tagWarm = "popcan.warm"
 
 	turnEvery = 500 * time.Millisecond
+	// behindAfter is longer than a copy to a slow place takes.
+	behindAfter = 6 * time.Hour
 )
 
 func isApp(thing string) bool { return strings.HasPrefix(thing, appThing) }
@@ -58,6 +60,8 @@ type AppCopy struct {
 	Images []string
 	// Until is when it goes by itself, zero when the plan decides.
 	Until time.Time
+	// Waiting are the places it still has to come to.
+	Waiting []string
 }
 
 // AppWish is what the file of an app says about its copies. It holds until the owner chooses a plan.
@@ -577,10 +581,15 @@ func (p *Popcan) AppCopies(ctx context.Context, app string) (AppState, error) {
 	if err != nil {
 		return AppState{}, err
 	}
+	newest := true
 	for _, x := range l.Items {
-		if x.Status != itemDeleting {
-			out.Copies = append(out.Copies, toApp(x))
+		if x.Status == itemDeleting {
+			continue
 		}
+		c := toApp(x)
+		c.Waiting = p.waits(plan, x, newest)
+		newest = newest && x.Status != itemDone
+		out.Copies = append(out.Copies, c)
 	}
 	p.mu.Lock()
 	cannot := p.cannot
@@ -592,6 +601,86 @@ func (p *Popcan) AppCopies(ctx context.Context, app string) (AppState, error) {
 	}
 	return out, nil
 }
+
+// waits are the places a copy still has to come to. The newest one goes to each of the plan, also to one that has no area of
+// the app yet.
+func (p *Popcan) waits(plan BackupPlan, x OwnBackup, newest bool) []string {
+	out := []string{}
+	if x.Status != itemDone {
+		return out
+	}
+	for _, s := range x.Places {
+		if s.State == spotWaiting {
+			out = append(out, s.Place)
+		}
+	}
+	for _, id := range plan.Places {
+		if _, err := p.book.Get(id); err != nil || !newest || slices.ContainsFunc(x.Places, func(s BackupSpot) bool { return s.Place == id }) {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+// AppsBehind are the apps whose newest copy is not in each of its places although it was made some time ago.
+func (p *Popcan) AppsBehind(ctx context.Context) ([]string, error) {
+	things, err := p.things(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, thing := range things {
+		app, ok := strings.CutPrefix(thing, appThing)
+		if !ok {
+			continue
+		}
+		st, err := p.AppCopies(ctx, app)
+		if err != nil {
+			return nil, err
+		}
+		i := slices.IndexFunc(st.Copies, func(c AppCopy) bool { return c.Status == itemDone })
+		if i >= 0 && len(st.Copies[i].Waiting) > 0 && p.s.now().Sub(time.Unix(st.Copies[i].Finished, 0)) > behindAfter {
+			out = append(out, app)
+		}
+	}
+	return out, nil
+}
+
+// LeftApp says what is known of the copies of an app another server had.
+func (p *Popcan) LeftApp(ctx context.Context, app string) (LeftApp, error) {
+	_, err := p.earlier(ctx, appThing+app)
+	if err == nil {
+		return LeftHas, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return "", err
+	}
+	unused := p.book.Suggested()
+	p.mu.Lock()
+	looks := slices.ContainsFunc(unused, func(x places.Place) bool { return p.accepting[x.ID].looks })
+	p.mu.Unlock()
+	rows, err := p.q.BackupAreasAll(ctx, appThing+app)
+	switch {
+	case err != nil:
+		return "", err
+	case looks || !p.known() || slices.ContainsFunc(rows, func(a db.BackupArea) bool { return !p.marked(p.looked, a.ID) }):
+		return LeftLooks, nil
+	case len(unused) > 0:
+		return LeftWaits, nil
+	}
+	return LeftNone, nil
+}
+
+type LeftApp string
+
+const (
+	LeftHas LeftApp = "has"
+	// LeftLooks is while the backups are read, LeftWaits while one of their places is not in use.
+	LeftLooks LeftApp = "looks"
+	LeftWaits LeftApp = "waits"
+	LeftNone  LeftApp = "none"
+)
 
 // AppDue says that the plan wants a copy of the app now. began is when the app came here.
 func (p *Popcan) AppDue(ctx context.Context, app string, began time.Time) (bool, error) {

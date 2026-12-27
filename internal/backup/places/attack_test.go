@@ -123,7 +123,7 @@ func TestAWriterThatCannotBeFollowedIsAnError(t *testing.T) {
 	must(t, fake.Init(t.Context(), a, nil))
 	_, err := fake.AddKey(t.Context(), a, nobody(), "popcan-writer-999999999-"+strings.Repeat("a", 16))
 	must(t, err)
-	if err := b.Take(t.Context(), fake, a); !errors.Is(err, ErrTaken) {
+	if _, err := b.Take(t.Context(), fake, Place{}, a, OffAll); !errors.Is(err, ErrTaken) {
 		t.Fatal("the area counts as taken over and is not:", err)
 	}
 }

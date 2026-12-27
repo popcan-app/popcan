@@ -20,10 +20,11 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/backup/export"
+	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/fleet"
 )
 
-func (o *ownStub) AcceptPlace(_ context.Context, id string) (BackupPlaceTest, error) {
+func (o *ownStub) AcceptPlace(_ context.Context, id string, _ places.Off) (BackupPlaceTest, error) {
 	return BackupPlaceTest{}, o.did("accept", id)
 }
 func (o *ownStub) DismissPlaces(context.Context) error      { return o.did("dismiss") }
@@ -155,7 +156,7 @@ func TestResticMovesWithOneFile(t *testing.T) {
 	}
 	n.disks = r.disks
 	n.wire()
-	if x, err := n.AcceptPlace(t.Context(), usb); err != nil || x.Place == nil {
+	if x, err := n.AcceptPlace(t.Context(), usb, places.OffUnsaid); err != nil || x.Place == nil {
 		t.Fatalf("%+v %v", x, err)
 	}
 	n.pumped()

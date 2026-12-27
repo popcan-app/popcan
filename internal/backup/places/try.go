@@ -175,24 +175,58 @@ func (b *Book) Hold(ctx context.Context, e engine.Engine, a engine.Area) error {
 	return ErrTaken
 }
 
-// Take makes this server the writer of an area of another one, which finds ErrTaken from then on.
-func (b *Book) Take(ctx context.Context, e engine.Engine, a engine.Area) error {
+// Off is what the owner said about the server that wrote to an area before.
+type Off int
+
+const (
+	// OffUnsaid leaves every lock of another server alone.
+	OffUnsaid Off = iota
+	// OffLost is that the server the backup is of is off, so nothing it locked is in use.
+	OffLost
+	// OffAll says the same of whichever server wrote there last.
+	OffAll
+)
+
+// Take makes this server the writer of an area of another one, which finds ErrTaken from then on. It answers the id of the
+// key that opens it. A lock there goes only when off covers the last writer.
+func (b *Book) Take(ctx context.Context, e engine.Engine, p Place, a engine.Area, off Off) (hint string, err error) {
+	keys, err := e.Keys(ctx, a)
+	if err != nil {
+		return "", err
+	}
+	for _, k := range keys {
+		if k.Current {
+			hint = k.ID
+		}
+	}
 	if b.local(a) {
-		return nil
+		return hint, nil
 	}
 	self, err := b.self()
 	if err != nil {
-		return err
+		return "", err
 	}
-	me := self.Writer
-	n, last, err := writerOf(ctx, e, a)
-	if err != nil || last == me {
-		return err
+	n, last := writerIn(keys)
+	if last == self.Writer {
+		return hint, nil
 	}
 	if n == lastWriter {
-		return ErrTaken
+		return "", ErrTaken
 	}
-	return b.claim(ctx, e, a, n+1, me)
+	err = b.claim(ctx, e, a, n+1, self.Writer)
+	if errors.Is(err, engine.ErrLocked) && (off == OffAll || off == OffLost && b.lost(p, last)) {
+		if err = e.Unlock(ctx, a); err == nil {
+			err = b.claim(ctx, e, a, n+1, self.Writer)
+		}
+	}
+	return hint, err
+}
+
+// lost says that the last writer of an area is the server the suggestions are of.
+func (b *Book) lost(p Place, last string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.found.Writer != "" && (last == b.found.Writer || last == "" && p.Server == b.found.Server)
 }
 
 // local is an area no other server reaches. It stays usable when the list of places is damaged.
@@ -211,6 +245,11 @@ func writerOf(ctx context.Context, e engine.Engine, a engine.Area) (n int, id st
 	if err != nil {
 		return 0, "", err
 	}
+	n, id = writerIn(keys)
+	return n, id, nil
+}
+
+func writerIn(keys []engine.Key) (n int, id string) {
 	for _, k := range keys {
 		m := writerForm.FindStringSubmatch(k.Name)
 		if m == nil {
@@ -220,7 +259,7 @@ func writerOf(ctx context.Context, e engine.Engine, a engine.Area) (n int, id st
 			n, id = at, m[2]
 		}
 	}
-	return n, id, nil
+	return n, id
 }
 
 func refused(err error) error {
