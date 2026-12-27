@@ -34,7 +34,9 @@ func (p *Popcan) able(ctx context.Context) error {
 }
 
 func (p *Popcan) Create(ctx context.Context) (OwnBackup, error) {
-	if err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); errors.Is(err, ErrBusy) {
+		return p.queue(ctx)
+	} else if err != nil {
 		return OwnBackup{}, err
 	}
 	err := p.able(ctx)
@@ -50,6 +52,51 @@ func (p *Popcan) Create(ctx context.Context) (OwnBackup, error) {
 	it, err := p.Get(ctx, id)
 	p.background(func(ctx context.Context) { _ = p.make(ctx, id, triggerManual, false) })
 	return it, err
+}
+
+// queue lists a backup of Popcan that begins once the work going on is over. One that is being made, or waits already, is
+// the answer to another wish. While something is put back or moves the answer stays ErrBusy.
+func (p *Popcan) queue(ctx context.Context) (OwnBackup, error) {
+	p.asking.Lock()
+	defer p.asking.Unlock()
+	p.mu.Lock()
+	id, work, back := p.waiting, p.work, p.restoring != nil
+	p.mu.Unlock()
+	switch {
+	case id != "":
+	case back || work != nil && slices.Contains([]string{"restore", "move", "start-over"}, work.Kind):
+		return OwnBackup{}, ErrBusy
+	case work != nil && work.Kind == "backup" && work.Thing == "" && work.Backup != "":
+		id = work.Backup
+	}
+	if id != "" {
+		return p.Get(ctx, id)
+	}
+	id, err := p.record(ctx, ThingPopcan, triggerManual, "")
+	if err != nil {
+		return OwnBackup{}, err
+	}
+	p.waitsOwn(id)
+	it, err := p.Get(ctx, id)
+	p.s.spawn(func() {
+		ctx := p.s.life
+		err := p.turnOfApp(ctx)
+		p.waitsOwn("")
+		if err != nil {
+			p.failed(ctx, id, triggerManual, err)
+			return
+		}
+		defer p.kick()
+		defer p.end()
+		_ = p.make(ctx, id, triggerManual, false)
+	})
+	return it, err
+}
+
+func (p *Popcan) waitsOwn(id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.waiting = id
 }
 
 // CreateNow answers when the backup is over.

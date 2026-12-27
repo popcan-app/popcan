@@ -2,13 +2,19 @@ package app
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/settings"
+	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -29,27 +35,49 @@ func onlyOneCopy(only bool, err error) doctor.Result {
 
 // noBackupCheck warns when something that is planned has no backup at all after a day.
 func (a *App) noBackupCheck(ctx context.Context) doctor.Result {
-	if a.Surfaces.Own == nil {
+	own := a.Surfaces.Own
+	if own == nil {
 		return doctor.Result{}
 	}
-	var all []db.ServerApp
-	if a.serverAppsOn(ctx) {
-		var err error
-		if all, err = a.Store.Q.ServerAppList(ctx); err != nil {
-			return doctor.Result{}
-		}
+	kept, err := a.plannedApps(ctx, own.Shared)
+	if err != nil {
+		return doctor.Result{}
 	}
+	return neverBackedUp(own.Missing(ctx, kept))
+}
+
+func (a *App) plannedApps(ctx context.Context, shared func(context.Context) ([]string, error)) (map[string]time.Time, error) {
+	if !a.serverAppsOn(ctx) {
+		return map[string]time.Time{}, nil
+	}
+	all, err := a.Store.Q.ServerAppList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names, err := shared(ctx)
 	kept := keptApps(all)
-	if a.serverAppsOn(ctx) {
-		names, err := a.Surfaces.Own.Shared(ctx)
-		if err != nil {
-			return doctor.Result{}
-		}
-		for _, n := range names {
-			kept[n] = time.Time{}
-		}
+	for _, n := range names {
+		kept[n] = time.Time{}
 	}
-	return neverBackedUp(a.Surfaces.Own.Missing(ctx, kept))
+	return kept, err
+}
+
+// DoctorBackups is noBackupCheck for the command line, which runs beside the server.
+func DoctorBackups(ctx context.Context, cfg config.Config, now func() time.Time) (doctor.Result, error) {
+	if _, err := os.Stat(cfg.DatabasePath()); errors.Is(err, fs.ErrNotExist) || mainOnly(cfg) != nil {
+		return doctor.Result{}, nil
+	}
+	st, err := store.Open(ctx, cfg.DatabasePath())
+	if err != nil {
+		return doctor.Result{}, err
+	}
+	defer func() { _ = st.Close() }()
+	a := &App{Config: cfg, Store: st, Settings: settings.New(st.Q, now, settings.Builtin)}
+	kept, err := a.plannedApps(ctx, func(ctx context.Context) ([]string, error) { return backup.SharedAt(ctx, st.Q) })
+	if err != nil {
+		return doctor.Result{}, err
+	}
+	return neverBackedUp(backup.MissingAt(ctx, st.Q, cfg.DataDir, now, kept, a.appWish)), nil
 }
 
 func keptApps(all []db.ServerApp) map[string]time.Time {

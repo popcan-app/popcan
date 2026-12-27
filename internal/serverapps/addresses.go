@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -70,7 +71,7 @@ func (m *Manager) followAddresses(ctx context.Context, ended bool) {
 	}
 	restarted := func(row db.ServerApp) bool {
 		err := m.restartMoved(ctx, row.ID)
-		if err != nil && !errors.Is(err, ErrBusy) && !errors.Is(err, ErrState) {
+		if err != nil && !errors.Is(err, ErrBusy) && !errors.Is(err, ErrState) && !errors.Is(err, machines.ErrMainMoves) {
 			m.warn(ctx, "a server app was not restarted with its new address", row.ID, err)
 		}
 		return err == nil

@@ -210,8 +210,9 @@ func Evaluate(p Probe) []Result {
 	return out
 }
 
-func Run(_ context.Context, p Probe, w io.Writer) error {
-	rs := Evaluate(p)
+// Run prints the checks of the host and more, those of the server that were made elsewhere.
+func Run(_ context.Context, p Probe, w io.Writer, more ...Result) error {
+	rs := append(Evaluate(p), more...)
 	for _, r := range rs {
 		if _, err := fmt.Fprintf(w, "%-5s %-10s %s\n", r.Status, r.ID, r.Detail); err != nil {
 			return err

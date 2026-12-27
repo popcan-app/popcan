@@ -5974,6 +5974,13 @@ export type MessageKey =
   | "serverapps.list.about"
   | "serverapps.list.add"
   | "serverapps.list.apps"
+  | "serverapps.list.bring.ask"
+  | "serverapps.list.bring.askText"
+  | "serverapps.list.bring.confirm"
+  | "serverapps.list.bring.do"
+  | "serverapps.list.bring.none"
+  | "serverapps.list.bring.text"
+  | "serverapps.list.bring.title"
   | "serverapps.list.removed"
   | "serverapps.list.removedHint"
   | "serverapps.list.settings"
@@ -11880,6 +11887,7 @@ export interface MessageArgs {
   "serverapps.line.unknownService": { name: string | number }
   "serverapps.line.unknownTag": { name: string | number }
   "serverapps.line.unknownVariable": { name: string | number }
+  "serverapps.list.bring.title": { count: number }
   "serverapps.list.status": { count: number }
   "serverapps.missing.copy": { when: string | number }
   "serverapps.missing.emptyTitle": { title: string | number }

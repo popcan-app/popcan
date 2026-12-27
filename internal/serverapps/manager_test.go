@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/machines"
+	far "github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -863,5 +864,27 @@ func TestAConnectionToAnAppThatIsNotThereIsSaid(t *testing.T) {
 	}
 	if c := read("db"); !slices.Contains(c, spec.NotThere) {
 		t.Error(c)
+	}
+}
+
+func TestAnAppIsAwayAsSoonAsItsServerIsKnownToBe(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(version("1"))
+	r.advance(time.Minute)
+	r.box.fail("state", run.ErrUnavailable)
+	r.m.Look(t.Context())
+	if d := r.get(); d.State != serverapps.Starting || d.Code != "" {
+		t.Errorf("a call that failed once: %s %s", d.State, d.Code)
+	}
+	r.box.fail("state", far.ErrAway)
+	r.m.Look(t.Context())
+	if d := r.get(); d.State != serverapps.Running || d.Code != serverapps.CodeAway {
+		t.Errorf("%s %s", d.State, d.Code)
+	}
+	r.box.fail("state", nil)
+	r.m.Look(t.Context())
+	if d := r.get(); d.State != serverapps.Running || d.Code != "" {
+		t.Errorf("%s %s", d.State, d.Code)
 	}
 }

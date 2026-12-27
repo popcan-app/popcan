@@ -1,11 +1,13 @@
 package serverapps_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -249,4 +251,40 @@ func TestAnAppWhoseFileNamesNoFolderIsNotStartedEmptyEither(t *testing.T) {
 		t.Error(err)
 	}
 	r.nothing("a start")
+}
+
+func TestEveryAppWithoutItsDataComesBackAtOnce(t *testing.T) {
+	t.Parallel()
+	r := restored(t)
+	ctx := t.Context()
+	r.advance(time.Minute)
+	r.m.Look(ctx)
+	asked := []string{}
+	var bad error
+	r.returns = func(ctx context.Context, name string) error {
+		if asked = append(asked, name); bad != nil {
+			return bad
+		}
+		_, err := r.m.BringBack(ctx, name, byHand(r.copies()).ID)
+		return err
+	}
+	bad = machines.ErrStore
+	if _, err := r.m.BringAll(ctx); !errors.Is(err, machines.ErrStore) {
+		t.Error(err)
+	}
+	bad, r.held = nil, true
+	if _, err := r.m.BringAll(ctx); err != nil || len(asked) != 1 {
+		t.Error("an app nobody decided about:", asked, err)
+	}
+	r.held = false
+	all, err := r.m.BringAll(ctx)
+	if err != nil || len(all) != 1 || all[0].Job == nil || !slices.Equal(asked, []string{app, app}) {
+		t.Fatalf("%+v %v %v", all, asked, err)
+	}
+	if j := r.ended(all[0].Job.ID); j.Status != serverapps.JobDone || r.box.Text(app) != "then" {
+		t.Errorf("%+v %q", j, r.box.Text(app))
+	}
+	if _, err := r.m.BringAll(ctx); err != nil || len(asked) != 2 {
+		t.Error("an app that is here was asked for:", asked, err)
+	}
 }

@@ -11145,6 +11145,11 @@ export function serverAppsBeforeDelete(params: { app: string; machine: string },
   return request<void>("DELETE", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/before/${encodeURIComponent(String(params.machine))}`, undefined, undefined, options)
 }
 
+/** Bring every app whose data is not on its server back from its newest copy. Places of the lost server are used from then on, so that one has to be off (owner only, recent sign-in) */
+export function serverAppsBring(options?: RequestOptions): Promise<ServerApp[]> {
+  return request<ServerApp[]>("POST", `/api/v1/server-apps-bring`, undefined, undefined, options)
+}
+
 /** Say that the owner has seen how to sign in to an app for the first time (owner only) */
 export function serverAppsCardSeen(params: { app: string }, options?: RequestOptions): Promise<ServerAppDetail> {
   return request<ServerAppDetail>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/card/seen`, undefined, undefined, options)

@@ -913,8 +913,10 @@ func TestOneWorkAtATime(t *testing.T) {
 	if err != nil || st.Work == nil || st.Work.Kind != "backup" || st.Last == nil || st.Last.Status != itemRunning || !r.svc.Running() {
 		t.Fatalf("%+v %v", st, err)
 	}
+	if again, err := r.Create(t.Context()); err != nil || again.ID != st.Last.ID {
+		t.Fatalf("a second wish makes a second backup: %+v %v", again, err)
+	}
 	for name, err := range map[string]error{
-		"create":  func() error { _, err := r.Create(t.Context()); return err }(),
 		"restore": func() error { _, err := r.Restore(t.Context(), it.ID, ""); return err }(),
 		"cancel":  r.CancelRestore(t.Context()),
 		"check":   r.Check(t.Context(), places.Here, false),

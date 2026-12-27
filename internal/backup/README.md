@@ -69,7 +69,9 @@ Each app has an area of its own, `app-<id>`, under the same key (`apps.go`). The
 
 - `SaveApp` waits for its turn, since an app may stand still for it, and is over when the copy lies on this server. The same id goes on with a copy that was cut. `WarmApp` is a read before that which nobody sees and the next copy removes.
 - The plan of the owner comes first, then what the file of the app says (`AppWish`), then the light rules at the hour and in the places of Popcan's own backups. Copies before an update or a restore go by their day alone and count for no rule.
-- `AppDue` and `AppTrial` say what the plan wants now; the jobs of the app do it. `TryApp` reads a copy for a trial without the turn; whatever has to change the area cuts it.
+- `AppDue` and `AppTrial` say what the plan wants now; the jobs of the app do it. `TryApp` reads a copy for a trial without the turn; whatever has to change the area cuts it. `BringApp` reads the same way when it is not its turn and waits only when it was cut, since the app may stand still for its data.
+- `spec.SharedOf` names the shared folders of a server. They are kept like an app, but their plan is off until the owner chooses one.
+- `Create` while other work goes on lists the backup and begins after it; while something is put back or moves it is `ErrBusy`. `MissingAt` answers `popcan doctor`, which runs beside the server, from the database and the key.
 - **To another server** (`arriving_apps.go`): the file has the newest copy of each app that has one, none is made for it. The first start after the restore adopts these areas and notes the apps in `backups/apps-arriving.json`. From a place they come when the owner accepts it. `ArrivingApps` names them until `AppArrived`. `LeftApp` says what is known of the copies of one: it has some, they are looked for, a place is not used yet, or there is none.
 - `AppCopy.Waiting` are the places a copy still has to come to. `AppsBehind` names the apps whose newest copy still waits for one after 6 hours, for the doctor.
 

@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"runtime/debug"
 	"syscall"
+	"time"
 	_ "time/tzdata"
 
 	"github.com/popcan-app/popcan/internal/apigen"
@@ -129,7 +130,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if cmd == "doctor" {
-		return doctor.Run(ctx, doctor.Host(), stdout)
+		backups, err := app.DoctorBackups(ctx, cfg, time.Now)
+		if err != nil {
+			backups = doctor.Result{ID: "no-backup", Status: doctor.Warn, Detail: "the backups could not be looked at: " + err.Error()}
+		}
+		if backups.Detail == "" {
+			return doctor.Run(ctx, doctor.Host(), stdout)
+		}
+		return doctor.Run(ctx, doctor.Host(), stdout, backups)
 	}
 	if err := app.EnsureDataDir(cfg); err != nil {
 		return err

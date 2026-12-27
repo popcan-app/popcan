@@ -204,6 +204,7 @@ export function BackupsHero(p: HeroProps) {
       return (
         <Hero
           title={t("backups.hero.running")}
+          actions={busy ? undefined : backUp(false)}
           below={
             <Bar
               label={t("backups.hero.running")}

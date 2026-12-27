@@ -377,6 +377,15 @@ func TestITServerAppsPutSharedFoldersBack(t *testing.T) {
 			t.Errorf("%s: %q", what, got)
 		}
 	}
+	runs := func() run.ServiceState {
+		t.Helper()
+		got, err := b.State(ctx)
+		if err != nil || len(got) != 1 || len(got[0].Services) != 1 {
+			t.Fatalf("%+v %v", got, err)
+		}
+		return got[0].Services[0]
+	}
+	began := runs()
 	settle(empty, run.Settling{Into: ".", Over: true})
 	settle(then, run.Settling{Into: "."})
 	look("only what was missing", "now then own 1234")
@@ -389,7 +398,7 @@ func TestITServerAppsPutSharedFoldersBack(t *testing.T) {
 	if err := b.Settle(ctx, name, job, run.Settling{Into: "."}); !errors.Is(err, run.ErrNotFound) {
 		t.Error(err)
 	}
-	if got, err := b.State(ctx); err != nil || len(got) != 1 || got[0].State != run.Healthy {
-		t.Errorf("%+v %v", got, err)
+	if now := runs(); !now.Since.Equal(began.Since) || now.State != run.Starting && now.State != run.Healthy {
+		t.Errorf("the app did not run on: %+v %+v", began, now)
 	}
 }

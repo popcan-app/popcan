@@ -54992,6 +54992,40 @@
         ]
       }
     },
+    "/api/v1/server-apps-bring": {
+      "post": {
+        "operationId": "server-apps-bring",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServerApp"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Bring every app whose data is not on its server back from its newest copy. Places of the lost server are used from then on, so that one has to be off (owner only, recent sign-in)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
     "/api/v1/server-apps/check": {
       "post": {
         "operationId": "server-apps-check",

@@ -3,6 +3,8 @@ package serverapps_test
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"maps"
 	"net"
 	"slices"
@@ -165,6 +167,9 @@ func (m *machine) State(ctx context.Context) ([]run.AppState, error) {
 	all, err := m.Fake.State(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if bad := m.fails["state"]; bad != nil {
+		return nil, bad
+	}
 	for i := range all {
 		all[i].Disk, all[i].Shared, all[i].Images = m.takes.Disk, m.takes.Shared, m.takes.Images
 		if m.says != nil {
@@ -194,6 +199,8 @@ func (m *machine) Logs(ctx context.Context, app, service string, since time.Time
 }
 
 type rig struct {
+	log     io.Writer
+	returns func(ctx context.Context, app string) error
 	t       *testing.T
 	st      *store.Store
 	box     *machine
@@ -330,8 +337,14 @@ func (r *rig) server() {
 		},
 		Held:  func(context.Context, string) bool { return r.held },
 		Waits: func(context.Context, string) bool { return r.waits },
+		Returns: func(ctx context.Context, app string) error {
+			if r.returns != nil {
+				return r.returns(ctx, app)
+			}
+			return nil
+		},
 		Empty: func(_ context.Context, app string) { r.emptied = append(r.emptied, app) },
-		Now:   r.clock, Log: store.NopLogger(), Tags: r.tags, Shelf: r.shelf,
+		Now:   r.clock, Log: r.logger(), Tags: r.tags, Shelf: r.shelf,
 		Address: func(context.Context, string) string {
 			r.mu.Lock()
 			defer r.mu.Unlock()
@@ -526,4 +539,11 @@ func uncopied(t *testing.T) *rig {
 	r.server()
 	r.serve()
 	return r
+}
+
+func (r *rig) logger() *slog.Logger {
+	if r.log == nil {
+		return store.NopLogger()
+	}
+	return slog.New(slog.NewTextHandler(r.log, nil))
 }

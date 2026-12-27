@@ -543,3 +543,19 @@ func TestSharedFoldersAreCopiedOnlyWhenTheOwnerWants(t *testing.T) {
 		t.Fatalf("the plan did not come along: %+v %v", st.Plan, err)
 	}
 }
+
+func TestTheDataOfAnAppComesBackWhileAnotherIsCopied(t *testing.T) {
+	r := withApps(t)
+	ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+	defer stop()
+	one := r.save("notes", "one", AppOrder{})
+	if err := r.s.turn(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.doing(ctx, BackupWork{Kind: "backup", Thing: appThing + "wiki"})
+	defer r.end()
+	r.text = ""
+	if err := r.BringApp(ctx, "notes", one.ID, r.by(), nil); err != nil || r.text != "one" {
+		t.Fatalf("%q %v", r.text, err)
+	}
+}

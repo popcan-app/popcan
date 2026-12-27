@@ -104,12 +104,33 @@ func (p *Popcan) PhoneFirst(ctx context.Context) bool {
 // Missing are the things without any backup although they are here and planned for a day: popcan, phone and the apps with
 // the time they came.
 func (p *Popcan) Missing(ctx context.Context, apps map[string]time.Time) []string {
+	return p.missing(ctx, apps, p.phone() != nil, func(thing string) bool {
+		none, known := p.bare(ctx, thing)
+		return none && known
+	})
+}
+
+// MissingAt is Missing beside the server that works, by its database and its key.
+func MissingAt(ctx context.Context, q *db.Queries, dataDir string, now func() time.Time, apps map[string]time.Time, wish func(context.Context, string) AppWish) []string {
+	p := &Popcan{s: &Service{now: now}, q: q, book: &places.Book{}, keys: &keyring{dir: KeysDir(dataDir)}, wish: wish}
+	return p.missing(ctx, apps, true, func(thing string) bool {
+		n, err := q.BackupItemsCount(ctx, thing)
+		return err == nil && n.N == 0
+	})
+}
+
+// SharedAt is Shared beside the server that works.
+func SharedAt(ctx context.Context, q *db.Queries) ([]string, error) {
+	return (&Popcan{q: q}).Shared(ctx)
+}
+
+func (p *Popcan) missing(ctx context.Context, apps map[string]time.Time, phone bool, bare func(thing string) bool) []string {
 	k, err := p.keys.read()
 	if err != nil {
 		return nil
 	}
 	since := map[string]time.Time{ThingPopcan: {}}
-	if r, err := p.q.GetDevice(ctx, fleet.PhoneID); err == nil && r.PeerUid.Valid && p.phone() != nil {
+	if r, err := p.q.GetDevice(ctx, fleet.PhoneID); err == nil && r.PeerUid.Valid && phone {
 		since[ThingPhone] = time.Unix(r.CreatedAt, 0)
 	}
 	for app, at := range apps {
@@ -124,7 +145,7 @@ func (p *Popcan) Missing(ctx context.Context, apps map[string]time.Time) []strin
 			continue
 		}
 		plan, err := p.planOf(ctx, thing)
-		if none, known := p.bare(ctx, thing); err == nil && plan.Preset != presetOff && none && known {
+		if err == nil && plan.Preset != presetOff && bare(thing) {
 			out = append(out, thing)
 		}
 	}

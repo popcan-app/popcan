@@ -79,6 +79,8 @@ type CopyService interface {
 	Copy(ctx context.Context, app string, by By) (ServerJob, error)
 	DeleteCopy(ctx context.Context, app, id string) error
 	Restore(ctx context.Context, app string, in ServerAppRestore, by By) (ServerJob, error)
+	// BringAll orders every app without its data back from its newest copy.
+	BringAll(ctx context.Context) ([]ServerApp, error)
 }
 
 // CopyOrder is one copy to make. The same ID again goes on with it or answers the one that is there.
@@ -228,6 +230,31 @@ func (m *Manager) BringBack(ctx context.Context, app, copyID string) (ServerJob,
 		return ServerJob{}, firstOf(err, ErrThere)
 	}
 	return m.restore(ctx, app, ServerAppRestore{Copy: copyID}, By{Key: "owner", Owner: true}, true)
+}
+
+// BringAll leaves out what runs, what was removed and what waits for a word about another server. It goes on after an app
+// that cannot come, and answers its error when none could.
+func (m *Manager) BringAll(ctx context.Context) ([]ServerApp, error) {
+	rows, err := m.o.Store.Q.ServerAppList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var first error
+	some := false
+	for _, r := range rows {
+		if r.Code != CodeNoData || r.State == string(Removed) || m.held(ctx, r.ID) {
+			continue
+		}
+		if err := m.o.Returns(ctx, r.ID); err != nil {
+			first = firstOf(first, err)
+			continue
+		}
+		some = true
+	}
+	if !some && first != nil {
+		return nil, first
+	}
+	return m.List(ctx)
 }
 
 func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, by By, came bool) (ServerJob, error) {

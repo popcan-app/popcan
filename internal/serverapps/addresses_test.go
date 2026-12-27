@@ -1,6 +1,7 @@
 package serverapps_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -8,10 +9,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -402,4 +405,29 @@ func TestAnEngineThatRefusesIsToldAndRestartedOnce(t *testing.T) {
 		r.box.ill(h, run.ServiceState{State: run.Starting})
 	}
 	r.is("a", serverapps.Starting, "")
+}
+
+func TestAMoveOfPopcanIsNoTroubleOfANewAddress(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	var log bytes.Buffer
+	r.address, r.log = firstAddress, &log
+	r.server()
+	r.serve()
+	r.holds("a")
+	r.stop()
+	if err := r.st.Q.PutSetting(t.Context(), db.PutSettingParams{Key: machines.Setting, Value: "true"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.st.Q.ServerJobCreate(t.Context(), db.ServerJobCreateParams{ID: "sjob_aaaaaaaaaaaaaaaa", Thing: machines.MainJobs, Kind: "main-move", Step: "warm", Data: "{}", Actor: "owner", StartedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	r.advance(time.Minute)
+	r.opensAt(otherAddress)
+	for range 3 {
+		r.m.FollowAddresses(t.Context())
+	}
+	if r.restartsOf("a") != 0 || strings.Contains(log.String(), "was not restarted") {
+		t.Error(log.String())
+	}
 }

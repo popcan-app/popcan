@@ -17,6 +17,14 @@ func registerCopies(s *api.Server, svc CopyService, op operation, recent func(co
 		func(ctx context.Context, in *AppPath) (*body[ServerAppCopies], error) {
 			return answer(svc.Copies(ctx, in.App))
 		})
+	bring := op("server-apps-bring", http.MethodPost, "", "Bring every app whose data is not on its server back from its newest copy. Places of the lost server are used from then on, so that one has to be off (owner only, recent sign-in)", "")
+	bring.Path = "/api/v1/server-apps-bring"
+	api.Register(s, bring, func(ctx context.Context, _ *none) (*body[[]ServerApp], error) {
+		if err := recent(ctx); err != nil {
+			return nil, err
+		}
+		return answer(svc.BringAll(ctx))
+	})
 	api.Register(s, op("server-apps-copy", http.MethodPost, "/{app}/copies", "Copy the data of an app now. It goes on running", ScopeRun),
 		func(ctx context.Context, in *AppPath) (*body[ServerJob], error) {
 			return answer(svc.Copy(ctx, in.App, byOf(ctx)))

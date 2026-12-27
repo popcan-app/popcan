@@ -85,8 +85,10 @@ type Options struct {
 	// starts it without.
 	Waits func(ctx context.Context, app string) bool
 	Empty func(ctx context.Context, app string)
-	Now   func() time.Time
-	Log   *slog.Logger
+	// Returns orders one app without its data back from its newest copy, after the shared folders it uses.
+	Returns func(ctx context.Context, app string) error
+	Now     func() time.Time
+	Log     *slog.Logger
 
 	Copier Copier
 	Tags   Tags
@@ -185,6 +187,8 @@ type size struct{ own, shared, images int64 }
 type absence struct {
 	since time.Time
 	told  bool
+	// known is a machine that is away, and not only a call to it that failed.
+	known bool
 }
 
 var _ Service = (*Manager)(nil)
@@ -441,8 +445,13 @@ func (r record) asks() bool {
 func (m *Manager) isAway(machine string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	a := m.away[machine]
-	return a != nil && m.o.Now().Sub(a.since) >= awayShown
+	return m.shownAway(m.away[machine])
+}
+
+// shownAway has a while after a start of the server for the machines to come. The caller holds the lock.
+func (m *Manager) shownAway(a *absence) bool {
+	now := m.o.Now()
+	return a != nil && (now.Sub(a.since) >= awayShown || a.known && now.Sub(m.began) >= awayShown)
 }
 
 // now is the state of an app with what is not written down yet: after a start of the server or of the machine nobody
@@ -457,7 +466,7 @@ func (m *Manager) now(r record) (state State, disk int64) {
 		default:
 		}
 	}
-	if a := m.away[r.Machine]; state == Running && (!m.looked && r.Since < m.began.Unix() || a != nil && m.o.Now().Sub(a.since) < awayShown) {
+	if a := m.away[r.Machine]; state == Running && (!m.looked && r.Since < m.began.Unix() || a != nil && !m.shownAway(a)) {
 		state = Starting
 	}
 	return state, disk

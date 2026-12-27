@@ -5176,3 +5176,17 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **Apps get `X-Forwarded-Port`**, since some build their addresses from it alone.
 - **Files in shared folders are in no copy, and the pages say so.** A switch to back them up is not built: several apps share a folder, so it needs a backup of its own for each server and a way back that does not undo the work of the others.
 - **Not covered**: when a new version fails after its start, bringing the old data back waits for the turn of the backups with the app off.
+
+## 442. Shared folders have a backup of their own, and all apps come back from the list of apps (2026-12-27, amends 383, 412, 440, 441)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` is off.
+
+- **One backup thing for the shared folders of each server**, off by default. Several apps use one folder, so it belongs to none of their copies. Its name ends with a dash, which no app can have, so the engine, plan, places, keeping, list and doctor of the copies of apps work for it unchanged.
+- **No app stops for it.** A file that is written just then may be incomplete in the copy, and the pages say so. Rejected: to stop every app that uses the folders, because one copy would close half of them.
+- **A restore never deletes.** It puts the copy into a new folder beside, or over what is there after a question. What came after the copy stays.
+- **After a loss only what is missing is put there**, before the apps that use the folders, since nobody is asked. When that fails the apps come all the same.
+- **"Bring back all apps" stands over the list of server apps** whenever one there has no data. It needs neither other servers nor `machines.enabled`. It asks whether the old server is off, because its backup places are used from then on.
+- **Bringing data back does not wait for the copy of another app.** It is read without the turn, as a trial is, and waits only when that was cut.
+- **Popcan's own "Back up now" waits its turn** like that of the phone. While something is put back or moves it is refused.
+- **`popcan doctor` names what was never backed up** from the database and the key, and makes no database.
+- **Not covered**: no monthly trial of copies of shared folders. Those of a helper that was removed are brought back by hand, on their page.

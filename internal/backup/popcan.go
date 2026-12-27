@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -100,10 +101,12 @@ type Popcan struct {
 	suspect map[string]bool
 	found   bool
 
-	anew      bool
-	ready     bool
-	cannot    bool
-	work      *BackupWork
+	anew   bool
+	ready  bool
+	cannot bool
+	work   *BackupWork
+	// waiting is the backup of Popcan by hand that begins after the work going on.
+	waiting   string
 	restoring *OwnRestoring
 	last      *ownLast
 	rests     map[string]rest
@@ -406,13 +409,13 @@ func (p *Popcan) tick(ctx context.Context) {
 		p.o.Log.WarnContext(ctx, "the planned backup was not made", "err", err)
 	}
 	if p.s.shortTurn() {
-		err := p.prepare(ctx)
+		err, said := p.prepare(ctx), "the backups cannot begin yet"
 		if err == nil {
-			err = p.tidyPhone(ctx)
+			err, said = p.tidyPhone(ctx), "copies of the phone that nothing needs stay"
 		}
 		p.end()
-		if err != nil && ctx.Err() == nil {
-			p.o.Log.WarnContext(ctx, "copies of the phone that nothing needs stay", "err", err)
+		if err != nil && !errors.Is(err, devices.ErrUnavailable) && ctx.Err() == nil {
+			p.o.Log.WarnContext(ctx, said, "err", err)
 		}
 	}
 	p.dropOldMove()

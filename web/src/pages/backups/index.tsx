@@ -192,6 +192,8 @@ function BackupsPage({ match }: Partial<RouteProps>) {
   const { done, broken } = splitDone(items)
   const shown = items.filter((b) => b.status === "done" || b.status === "deleting")
   const held = working || pending !== undefined || busy
+  const waits = st?.work !== undefined && !["restore", "move", "start-over"].includes(st.work.kind)
+  const own = Boolean(st?.restoring) || (st?.work !== undefined && !waits) || items.some((b) => b.status === "running")
   const work = st?.work && st.work.kind !== "backup" && st.work.kind !== "restore" ? st.work : undefined
   const placeOf =
     asked?.kind === "place" || asked?.kind === "change" ? all?.items.find((p) => p.id === asked.id) : undefined
@@ -217,7 +219,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
           restarting={restarting !== undefined}
           restored={restored}
           read={read}
-          busy={held}
+          busy={own || pending !== undefined || busy}
           now={now}
           onBackUp={() => {
             setBusy(true)

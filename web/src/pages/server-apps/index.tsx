@@ -76,7 +76,7 @@ function ListPage() {
       status={q.data ? t("serverapps.list.status", { count: q.data.length }) : undefined}
     >
       <Column>
-        <Loaded q={q}>{(apps) => <ServerAppsList apps={apps} />}</Loaded>
+        <Loaded q={q}>{(apps) => <ServerAppsList apps={apps} reload={q.reload} />}</Loaded>
       </Column>
     </PageShell>
   )

@@ -18,7 +18,7 @@ An agent can look at apps, read their logs and prepare a file. To restart or ins
 
 Each app has copies of its own, encrypted with the backup key and in the places of your other backups. The first one is made some minutes after the installation once the backup key is saved, then one a day, and one before every update. An app is closed for a moment while its copy is made when its data cannot be read whole otherwise. Its page, "Copies", says when the last one was made and has the plan.
 
-**Files in shared folders are in no copy.** A copy holds what an app keeps in folders of its own. What you put into a shared folder, such as all files in FileBrowser or the music and books other apps read, lies once, on that server. Keep a second copy of these files yourself.
+**Files in shared folders are only copied when you turn that on.** A copy of an app holds what it keeps in folders of its own. What you put into a shared folder, such as all files in FileBrowser or the music and books other apps read, lies once, on that server. "Back up shared folders too" is on the page of FileBrowser, on its card after the installation and under Apps → On the server → Settings. It says first how much there is and how much room the backups have. The copies are made at the hour of your other backups, and no app closes for them, so a file that is being written just then may be incomplete in the copy. You bring a copy back beside what is there, in a folder of its own, or over it; Popcan asks which. Files that came after the copy stay either way.
 
 ## Updates
 
@@ -35,9 +35,9 @@ Turning the part off stops all apps and keeps everything.
 A new server made from your backup ([INSTALL.md](INSTALL.md#moving-here-from-another-server)) gets Popcan and the phone back. The apps come back from their copies:
 
 1. Accept the places of the old server in Backups → Places, or there is no copy to take.
-2. With "Servers" turned on, the page for taking over in Settings → Servers has the button **Bring back all apps**. It turns apps on and brings back every app that has a copy, one after another, and a message says at the end which came. If you had other servers, answer first whether you take them over or go on without them.
-3. Without that page, turn apps on in Settings → Advanced. The page of each app offers **Bring back** with its newest copy.
-4. Put the files of the shared folders back yourself.
+2. Apps → On the server says how many apps have no data here and has the button **Bring back all apps**. Popcan asks once whether the old server is off for good. If the list is not there, turn apps on in Settings → Advanced. The page of each app offers the same for it alone.
+3. If you had other servers, answer first on the page for taking over in Settings → Servers whether you take them over or go on without them. That page has the button too.
+4. Shared folders that were backed up come first, and only what is missing is put there. Without copies of them you put these files back yourself.
 
 An app whose data is not there never starts empty by itself. One without any copy stays off, and its page says so.
 

@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -213,7 +214,12 @@ func (m *Manager) answered(ctx context.Context, machine string, err error) {
 	case !a.told && now.Sub(a.since) >= tellAfter:
 		a.told, kind = true, NoticeAway
 	}
-	changed := err == nil && a != nil || err != nil && (a == nil || now.Sub(a.since) < awayShown+lookEvery)
+	turned := false
+	if a := m.away[machine]; a != nil {
+		known := errors.Is(err, wire.ErrAway)
+		turned, a.known = known != a.known, known
+	}
+	changed := turned || err == nil && a != nil || err != nil && (a == nil || now.Sub(a.since) < awayShown+lookEvery)
 	m.mu.Unlock()
 	if kind != "" {
 		m.o.Tell(ctx, Notice{Kind: kind, Machine: machine})

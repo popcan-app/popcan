@@ -11,6 +11,7 @@ import (
 
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/people"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -36,7 +37,14 @@ func (g serverAppGround) dial() func(ctx context.Context, app, service string, p
 }
 
 func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapps.Manager {
-	m := serverapps.New(serverapps.Options{
+	var m *serverapps.Manager
+	m = serverapps.New(serverapps.Options{
+		Returns: func(ctx context.Context, app string) error {
+			if a.Surfaces.Own == nil {
+				return machines.ErrStore
+			}
+			return a.bringApp(ctx, a.Surfaces.Own, m, app)
+		},
 		Store: a.Store, Runtimes: g.runtimes, Digests: g.digests, Files: g.files, Room: g.room,
 		Address: func(ctx context.Context, app string) string {
 			at, _ := a.theDoor().AddressOf(ctx, app)

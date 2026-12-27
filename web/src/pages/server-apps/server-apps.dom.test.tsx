@@ -1213,6 +1213,24 @@ for (const state of ["stopped", "failing", "removed"] as const)
     expect(sent[1]?.path).toBe("/server-apps/notes/start-empty")
   })
 
+test("all apps without their data come back at once, with one server too", async () => {
+  const bare = serverApp({ state: "stopped", code: "no-data" })
+  const sent = serve({
+    "/settings": settings(),
+    "/server-apps": [bare, serverApp({ id: "wiki", state: "removed", code: "no-data" })],
+    "POST /server-apps-bring": [bare],
+  })
+  page = await openPage("/apps/server", Apps)
+  await says("The data of 1 app is not on this server")
+  await click(await button("Bring back all apps"))
+  await says("Is the old server switched off for good?")
+  expect(sent).toHaveLength(0)
+  await click(await inDialog("It is off, bring them back"))
+  await until(() => sent.length === 1, "the order")
+  expect(sent[0]).toMatchObject({ method: "POST", path: "/server-apps-bring" })
+  await says("Popcan found no copy yet.")
+})
+
 test("an app whose data is missing says when no copy is known", async () => {
   await app(
     { state: "stopped", code: "no-data" },

@@ -193,6 +193,22 @@ test("a backup is made in the background and stands in the list when it is done"
   await shows(t("backups.places.oneDisk"))
 })
 
+test("a backup waits for that of something else, but not for another of Popcan", async () => {
+  const waiting = ownBackup({ id: "bk_9", trigger: "manual", status: "running", created: NOW })
+  const b = open(
+    { status: { work: { kind: "backup", thing: "phone" } } },
+    {
+      "POST /backups-own": () => {
+        b.state.items = [waiting, ...b.state.items]
+        return waiting
+      },
+    },
+  )
+  await click(await named(t("backups.page.backUpNow")))
+  await gone(t("backups.page.backUpNow"))
+  await shows(t("backups.hero.running"))
+})
+
 test("a busy server is told in plain words", async () => {
   open(
     { plan: { ...backupsServer().state.plan, preset: "off" } },

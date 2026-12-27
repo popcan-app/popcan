@@ -448,7 +448,15 @@ func (p *Popcan) BringApp(ctx context.Context, app, id string, by engine.Visitor
 	if _, err := p.App(ctx, app, id); err != nil {
 		return err
 	}
-	if err := p.turnOfApp(ctx); err != nil {
+	if err := p.s.turn(ctx); errors.Is(err, ErrBusy) {
+		// An app that stands still for its data does not wait for the copy of another one.
+		if err := p.readApp(ctx, app, id, by, said); !errors.Is(err, engine.ErrInterrupted) {
+			return err
+		}
+		if err := p.turnOfApp(ctx); err != nil {
+			return err
+		}
+	} else if err != nil {
 		return err
 	}
 	defer p.kick()
@@ -487,6 +495,13 @@ func (p *Popcan) BringApp(ctx context.Context, app, id string, by engine.Visitor
 // TryApp is BringApp for a trial. It takes no turn, so other copies go on meanwhile, and whatever has to change the area
 // cuts it. Cut, or not begun because the area is not free, it is engine.ErrInterrupted.
 func (p *Popcan) TryApp(ctx context.Context, app, id string, by engine.Visitor) error {
+	return p.readApp(ctx, app, id, by, nil)
+}
+
+func (p *Popcan) readApp(ctx context.Context, app, id string, by engine.Visitor, said func(engine.Progress)) error {
+	if said == nil {
+		said = func(engine.Progress) {}
+	}
 	if _, err := p.App(ctx, app, id); err != nil {
 		return err
 	}
@@ -519,7 +534,7 @@ func (p *Popcan) TryApp(ctx context.Context, app, id string, by engine.Visitor) 
 	}
 	a, err := p.peek(inner, &row)
 	if err == nil {
-		err = v.BringBy(inner, a, spot.Snapshot, by, func(engine.Progress) {})
+		err = v.BringBy(inner, a, spot.Snapshot, by, said)
 	}
 	if inner.Err() != nil || errors.Is(err, errLater) {
 		return engine.ErrInterrupted

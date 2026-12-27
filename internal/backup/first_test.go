@@ -1,15 +1,20 @@
 package backup
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/devices"
 )
 
 func (r *rig) saysFirst(want First) {
@@ -262,5 +267,62 @@ func TestAnotherServerInAPlaceIsToldOnce(t *testing.T) {
 	}
 	if told := r.told.take(); len(told) != 1 || told[0].Why != TroubleTaken || told[0].Place != place {
 		t.Fatalf("%+v", told)
+	}
+}
+
+func TestABackupOfPopcanByHandWaitsForItsTurn(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	ctx := t.Context()
+	r.made()
+	if err := r.svc.turn(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.doing(ctx, BackupWork{Kind: "backup", Thing: ThingPhone})
+	it, err := r.Create(ctx)
+	if err != nil || it.Status != itemRunning {
+		t.Fatalf("%+v %v", it, err)
+	}
+	if again, err := r.Create(ctx); err != nil || again.ID != it.ID {
+		t.Fatalf("%+v %v", again, err)
+	}
+	r.end()
+	r.svc.Wait()
+	if got, err := r.Get(ctx, it.ID); err != nil || got.Status != itemDone {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, kind := range []string{"restore", "move", "start-over"} {
+		if err := r.svc.turn(ctx); err != nil {
+			t.Fatal(err)
+		}
+		r.doing(ctx, BackupWork{Kind: kind})
+		if _, err := r.Create(ctx); !errors.Is(err, ErrBusy) {
+			t.Error(kind, err)
+		}
+		r.end()
+	}
+}
+
+type gonePhone struct {
+	*handset
+	err error
+}
+
+func (h gonePhone) Volumes(context.Context) ([]PhoneVolume, error) { return nil, h.err }
+
+func TestAPhoneThatIsNotThereYetLeavesNoCopiesBehind(t *testing.T) {
+	t.Parallel()
+	r, h := phoned(t)
+	var log bytes.Buffer
+	r.o.Log = slog.New(slog.NewTextHandler(&log, nil))
+	r.SetPhone(gonePhone{h, fmt.Errorf("%w: it starts", devices.ErrUnavailable)})
+	r.tick(t.Context())
+	if strings.Contains(log.String(), "nothing needs") {
+		t.Error(log.String())
+	}
+	r.SetPhone(gonePhone{h, errors.New("a broken disk")})
+	r.tick(t.Context())
+	if !strings.Contains(log.String(), "a broken disk") {
+		t.Error("what goes wrong is not said:", log.String())
 	}
 }
