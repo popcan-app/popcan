@@ -338,19 +338,17 @@ const (
 )
 
 func fetchResult(resp fetch.Response, format string, maxBytes int) (Result, error) {
-	if maxBytes <= 0 {
-		maxBytes = defaultFetchText
-	}
-	maxBytes = min(maxBytes, maxFetchText)
+	maxBytes = fetchLimit(maxBytes)
 	head := struct {
 		Status    int               `json:"status"`
+		Hint      string            `json:"hint,omitempty"`
 		URL       string            `json:"url"`
 		Title     string            `json:"title,omitempty"`
 		Format    string            `json:"format"`
 		Encoding  string            `json:"encoding"`
 		Truncated bool              `json:"truncated"`
 		Headers   map[string]string `json:"headers"`
-	}{Status: resp.Status, URL: resp.URL, Format: "raw", Encoding: resp.Encoding, Truncated: resp.Truncated, Headers: resp.Headers}
+	}{Status: resp.Status, Hint: resp.Hint, URL: resp.URL, Format: "raw", Encoding: resp.Encoding, Truncated: resp.Truncated, Headers: resp.Headers}
 	body := resp.Body
 	if format != "raw" && resp.Encoding == "text" && fetch.IsHTML(resp.Headers["Content-Type"]) {
 		base, _ := url.Parse(resp.URL)

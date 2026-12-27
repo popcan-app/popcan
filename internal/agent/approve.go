@@ -96,6 +96,17 @@ func argSet(args json.RawMessage, name string) bool {
 	return false
 }
 
+// grantOf keeps a standing answer about the server's requests from covering those that carry the owner's sign-in.
+func grantOf(t toolbox.Tool, args json.RawMessage) string {
+	var a struct {
+		Via json.RawMessage `json:"via"`
+	}
+	if t.Name == "http_fetch" && (json.Unmarshal(args, &a) != nil || a.Via != nil && string(a.Via) != `"server"`) {
+		return "agent:" + t.Name + " via browser"
+	}
+	return "agent:" + t.Name
+}
+
 // Resolved gives an answer to the step that waits for it, if one does.
 func (s *Service) Resolved(ref string, allowed bool) bool {
 	s.mu.Lock()
@@ -145,7 +156,7 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	}
 	does, what := s.words(ctx, t, args)
 	a := Approval{
-		Sender: l.name, Title: l.name + " wants to " + does, Body: chat.Title, Details: string(args), GrantKey: "agent:" + t.Name, TTL: ApprovalTTL, Chat: chat.ID,
+		Sender: l.name, Title: l.name + " wants to " + does, Body: chat.Title, Details: string(args), GrantKey: grantOf(t, args), TTL: ApprovalTTL, Chat: chat.ID,
 		Tool: t.Name, Caller: caller.ID,
 	}
 	ask := st.Ask

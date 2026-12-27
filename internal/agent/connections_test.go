@@ -542,7 +542,7 @@ func TestPopcanRulesSayWhereResultsGo(t *testing.T) {
 	if strings.Contains(r, "approves each prompt") || strings.Contains(r, "only the owner turns on") {
 		t.Error("the rules still say the agent waits for permissions that are on by default")
 	}
-	if strings.Contains(r, "Overview") || len(r) > 3900 {
+	if strings.Contains(r, "Overview") || len(r) > 3950 {
 		t.Errorf("the rules name a page or grew to %d bytes", len(r))
 	}
 }

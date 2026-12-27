@@ -34,6 +34,7 @@ func TestRiskyDependsOnArguments(t *testing.T) {
 		{schedule, caller("tasks.write"), `{"name":"IKI","cron":"0 8 * * *","prompt":"Refresh the IKI card"}`, true},
 		{schedule, caller("tasks.write"), `{"name":"IKI","cron":"0 8 * * *","skill":"iki#refresh"}`, false},
 		{toolbox.Tool{Name: "http_fetch", Scope: "net.fetch"}, caller("net.fetch"), `{}`, true},
+		{toolbox.Tool{Name: "http_fetch", Scope: "net.fetch"}, caller("net.fetch", "devices.control"), `{"url":"https://shop.example/","via":"browser"}`, true},
 	} {
 		if got := agent.Risky(tc.tool, tc.caller, json.RawMessage(tc.args)); got != tc.want {
 			t.Errorf("%s %s: %v, want %v", tc.tool.Name, tc.args, got, tc.want)
