@@ -5221,3 +5221,18 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **A disk that does not answer is asked by one call at a time and waited for 10 seconds**, because nothing ends a call to a mounted folder whose NAS is off.
 - **Not covered**: a lost server at its old address in a network the new one does not reach, with no shared place and every other server silent; it looks like an ordinary start. A whole disk that is put back or copied has the old `phone.json` too, and two copies of one disk have the same term, so neither stands aside.
 - **Not verified**: two real servers, a real NAS or cloud, a browser.
+
+## 445. Older data runs only by the owner's word, and a helper finds its main server at home (2026-12-27, amends 426, 428, 433, 440, 444)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` and `machines.enabled` are off.
+
+- **One function says whether a copy of an app may come back**, and the button, the clock, the single answer, the list of copies and the start all ask it. Each had its own rule before, so the order in which a helper, a copy and an answer came decided what ran. Older data runs only after the owner chose it by name.
+- **"Bring back all apps" waits for every server of the backup**, or for the owner's word to go on without it, since an app may have moved there after the backup. The price: one server that is off holds back all apps that are not answered one by one.
+- **An answer of the owner is never refused because a job runs.** It is written down and carried out afterwards, also after a restart.
+- **The owner is told once in Inbox that an app waits for a choice**, also without the button.
+- **A copy that lies in none of the places of this server is not offered**, neither as the newest nor in the list, and a trial does not take it. Rejected: to fetch it from the old server, because the next backup makes it needless.
+- **A helper that has lost its main server looks for it in its home network**: the ports its known panels had, in the private /24 beside them and beside itself. It asks the public page for its state, follows no redirect, and gives nothing away; the tunnel still needs the main key. No port opens. A server that was restored and still asks the owner is not taken. Rejected: a broadcast, which needs an open port on each helper. Not covered: larger networks than a /24, a panel only at HTTPS or at another port, and a helper elsewhere. For those the page names the command and the server to run it on.
+- **A machine keeps the bond it had as a helper when it becomes the main server.** Replaced later, it joins with it as itself and has its phone and apps. `--delete-phone` is asked for only when the other Popcan has its phone on another server; without that its phone stays even if the word is there. That question comes after the code was used, so it needs a new one.
+- **The wait at the start ends after 5 seconds once a place outside this server was read** and names no later one. A disk does not count.
+- **Not covered**: a server lost and replaced from a backup without ever having been a helper has no such bond, so its phone still has to go when it joins.
+- **Not verified**: two real servers, a real router that changes addresses.

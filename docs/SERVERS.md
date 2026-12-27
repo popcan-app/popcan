@@ -83,9 +83,9 @@ You need the **backup key** and a backup in a place that is not on the lost serv
    popcan-address http://192.168.1.30:8080
    ```
 
-   A server shows up within a minute. This is not needed where your Popcan has a name that leads to the new server by now.
+   A server shows up within a minute. This is not needed where your Popcan has a name that leads to the new server by now, nor for a server in the same home network: it looks for the main server there by itself and finds it within a few minutes, also when your router gave the main server a new address.
 
-5. The phone and the apps on those servers went on meanwhile and are yours again. The page lists what is not as in the backup and asks about each. What ran on the lost server is not anywhere now: **Bring back all apps** gets every app that has a copy, one after another, and **Bring it back** a single one. An app that may lie newer on a server that has not come yet waits for it, and you can bring its copy back without waiting. If an app that had moved to the lost server also left older data on another one, the page shows how old both are, and you choose. You can still take the older one after the copy is back.
+5. The phone and the apps on those servers went on meanwhile and are yours again. The page lists what is not as in the backup and asks about each. What ran on the lost server is not anywhere now: **Bring back all apps** gets every app that has a copy, one after another, and **Bring it back** a single one. Older data never replaces newer data by itself: an app waits until each of your other servers came or you said that you go on without it, because one of them may have it newer. You can bring its copy back without waiting. Your answer is kept while something else still works, and carried out after that. If an app that had moved to the lost server also left older data on another one, the page shows how old both are, and you choose. You can still take the older one after the copy is back.
 6. Afterwards: lead your own address to the new server, sign in to the agents again, test a call, and look at Backups → Places.
 
 What was made on the lost server after the last backup is gone.
@@ -102,12 +102,12 @@ Your main server asks this instead of starting when its address in your network 
 podman exec popcan popcan take-back --the-other-is-off
 ```
 
-A server whose others are only turned off keeps its address and is not asked. It waits for them for a minute at most, and its page says for which.
+A server whose others are only turned off keeps its address and is not asked. It waits for them for a minute at most, and its page says for which. Once a backup place on a NAS or in a cloud was read and names no later server, a few seconds are enough.
 
 ## The lost server is found again
 
 Leave it off the network until you know what you want.
 
-- **To use it as a helper:** make a code in the panel (Add a server) and run `popcan-join <address> <code>` there once it has stopped by itself, which its page says ("Another server took over"). The command asks first. Its old data moves to `/var/lib/popcan/replaced` and is not deleted. The phone of before has to be deleted for that, with `--delete-phone` at the end; look first whether the phone you use now has everything.
+- **To use it as a helper:** make a code in the panel (Add a server) and run `popcan-join <address> <code>` there once it has stopped by itself, which its page says ("Another server took over"). The command asks first. Its old data moves to `/var/lib/popcan/replaced` and is not deleted. A server that the new one knows, because Popcan moved between the two before, comes back under its old name with its phone and its apps. Only when you use another phone by now, or the new one does not know this server, the phone here has to be deleted, with `--delete-phone` at the end. The command says so and changes nothing before that; look first whether the phone you use now has everything.
 - **To go back to it:** only when the new one is off for good, with `podman exec popcan popcan take-back --the-other-is-off`.
 - **Otherwise** erase its disk.

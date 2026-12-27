@@ -21,7 +21,7 @@ Both ends of the tunnel between the machines of one Popcan. `Serve` is the main 
 ## Helper
 
 - UDP is asked first, at all addresses of the main machine at once, and the first that answers is used. After 5 s without an answer the WebSocket gets its turn for 10 s, and so on without end.
-- When nothing answers at the present addresses, the one that answered last and up to 3 places the main machine had before get a turn, one of them after each turn of the present ones.
+- When nothing answers at the present addresses, the one that answered last and up to 3 places the main machine had before get a turn, one of them after each turn of the present ones. `HelperOptions.Around` names panels found nearby meanwhile, at first after 10 s and then less often, up to every 2 minutes. Each gets a turn, and the main key decides as for every other address.
 - Both ends say hello every second. After 3 s of silence the helper starts a new handshake, again after 1.5 s, and after three tries every 4.5 s, so that a slow line can answer as well. WireGuard alone waits 15 s and more when the main machine lost its keys in a restart.
 - The WebSocket wins whenever the main machine begins to answer in its turn, as after two of three restarts. So on it the helper asks over UDP after 10 s, then after twice as long each time and every 5 minutes at the least, with a handshake of its own and changes when that is answered. Everything else stays on the WebSocket meanwhile. The main machine answers a handshake the way it came, whatever arrives over the other one.
 - The stack knows nothing of all this: connections outlive another way, another address and a cut of up to about two minutes. They end when one end restarts; a `Dial` that waits then asks again as soon as the line is back.
