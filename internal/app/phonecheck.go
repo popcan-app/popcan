@@ -7,6 +7,8 @@ import (
 
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/doctor"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 func (a *App) phoneBackupCheck(ctx context.Context) doctor.Result {
@@ -29,19 +31,24 @@ func (a *App) noBackupCheck(ctx context.Context) doctor.Result {
 	if a.Surfaces.Own == nil {
 		return doctor.Result{}
 	}
-	apps := map[string]time.Time{}
+	var all []db.ServerApp
 	if a.serverAppsOn(ctx) {
-		all, err := a.Store.Q.ServerAppList(ctx)
-		if err != nil {
+		var err error
+		if all, err = a.Store.Q.ServerAppList(ctx); err != nil {
 			return doctor.Result{}
 		}
-		for _, x := range all {
-			if x.Plan != "" {
-				apps[x.ID] = time.Unix(x.CreatedAt, 0)
-			}
+	}
+	return neverBackedUp(a.Surfaces.Own.Missing(ctx, keptApps(all)))
+}
+
+func keptApps(all []db.ServerApp) map[string]time.Time {
+	out := map[string]time.Time{}
+	for _, x := range all {
+		if x.Plan != "" && x.State != string(serverapps.Removed) {
+			out[x.ID] = time.Unix(x.CreatedAt, 0)
 		}
 	}
-	return neverBackedUp(a.Surfaces.Own.Missing(ctx, apps))
+	return out
 }
 
 func neverBackedUp(things []string) doctor.Result {

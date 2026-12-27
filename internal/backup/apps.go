@@ -186,7 +186,7 @@ func (p *Popcan) appsWithout(ctx context.Context, id string) error {
 	return err
 }
 
-// turnOfApp waits for other work on the backups: an app that stands still for its copy has to come first.
+// turnOfApp waits for other work on the backups. The app runs on meanwhile and stops only once its copy begins.
 func (p *Popcan) turnOfApp(ctx context.Context) error {
 	for {
 		err := p.s.turn(ctx)

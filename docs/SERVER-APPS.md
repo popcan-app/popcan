@@ -32,12 +32,13 @@ Turning the part off stops all apps and keeps everything.
 
 ## When the server is lost
 
-A new server made from your backup ([INSTALL.md](INSTALL.md#moving-here-from-another-server)) gets Popcan and the phone back. The apps need more:
+A new server made from your backup ([INSTALL.md](INSTALL.md#moving-here-from-another-server)) gets Popcan and the phone back. The apps come back from their copies:
 
-1. Apps on the server may be off there. Turn them on in Settings → Advanced.
-2. Accept the places of the old server in Backups → Places, or there is no copy to take.
-3. An app whose data is not there never starts empty by itself. Its page says so and offers **Bring back** with its newest copy.
-4. If apps use the same shared folder and one waits for another one that is gone, remove them **and keep their data**, then bring each one back from its copy.
-5. Put the files of the shared folders back yourself.
+1. Accept the places of the old server in Backups → Places, or there is no copy to take.
+2. With "Servers" turned on, the page for taking over in Settings → Servers has the button **Bring back all apps**. It turns apps on and brings back every app that has a copy, one after another, and a message says at the end which came. If you had other servers, answer first whether you take them over or go on without them.
+3. Without that page, turn apps on in Settings → Advanced. The page of each app offers **Bring back** with its newest copy.
+4. Put the files of the shared folders back yourself.
+
+An app whose data is not there never starts empty by itself. One without any copy stays off, and its page says so.
 
 Never turn the old server on again beside the new one. With other servers of yours, read [SERVERS.md](SERVERS.md#the-main-server-is-lost) first.

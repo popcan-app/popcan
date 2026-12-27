@@ -5151,3 +5151,28 @@ These details were decided by the agent and may be revisited.
 - **The engines log errors only.** The lines "Failed to write to fd container stdin" came from conmon, which warns about every full pipe. Shown with the packages of Alpine 3.25: 342 lines for 60 MB before and none after, with the same data arrived. The price: warnings of Podman itself are missing in the system log too. Rejected: a filter for the system log, which busybox does not have, and slower sending on our side, since the pipe is full whenever a disk is slower than the line.
 - **`popcan-uninstall` removes no folder it did not make.** The empty one for disks goes; a full one and the unpacked setup are named.
 - **Not verified**: a real server from the setup to the first backup, a real browser.
+
+## 440. A lost server is found without an address, and its apps come back with one button (2026-12-27, amends 424, 426, 428, 432, 433)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `machines.enabled` is off.
+
+- **Popcan writes down where its panel stands**, in the database and so in each backup, and its helpers name the last places of their main server. Before, the lost server was told only when the owner had set an address by hand; at home it went on as a second main server. It is told at all of these for 30 days, also after one of them answered, until one it wrote down itself does. The address of this server at home is never asked.
+- **Without any address the owner is told to keep it off**, and how to erase it without a network.
+- **The new term is always later than the backup.** With the clock of the new server behind, the lost one did not believe it.
+- **"Bring back all apps" turns apps on and goes one after another.** Nothing starts empty, and an app without a copy is named. Rejected: a list of advice for each app, because one of its steps started the app without its data.
+- **What an app left behind when it moved to the lost server is an older one, not an answer.** The page shows the age of both and offers the newer one first. An app whose data on another server is newer than its copy waits for the owner, also with the one button.
+- **A server that never had others asks nothing more**, since the restore asked already whether the old one is off. A living server whose backup is tried out elsewhere is told to stop too, when both have this part on.
+- `wire.Protocol` is 12. The migration is 391.
+- **Not verified**: real servers, a real engine, a real phone. A lost server that comes back at an address nobody knows cannot be told.
+
+## 441. An app stays open until its copy has its turn, and a try of a sign-in is that of a browser (2026-12-27, amends 383, 412, 413, 414, 430)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` is off.
+
+- **The copy itself stops the app, once it is its turn.** So an update has no step for stopping. Before, an app stood still for as long as the copy of another one took. Rejected: to keep the turn from the first copy to the second, because nothing else could be backed up while images are loaded.
+- **An app that stands still for a job is `updating`**, in the list and at the door.
+- **An app whose server is lost counts for nobody's shared folders.** It is offered its newest copy, and one that was removed with its data kept there does not start empty but by the owner's word.
+- **Popcan's own try of a sign-in sends what a browser through the door sends.** When it fails, the words say that only this try failed. They never advise to delete data.
+- **Apps get `X-Forwarded-Port`**, since some build their addresses from it alone.
+- **Files in shared folders are in no copy, and the pages say so.** A switch to back them up is not built: several apps share a folder, so it needs a backup of its own for each server and a way back that does not undo the work of the others.
+- **Not covered**: when a new version fails after its start, bringing the old data back waits for the turn of the backups with the app off.

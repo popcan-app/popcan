@@ -70,7 +70,7 @@ When a server is stolen, broken or sold, "Remove this server" on its page has a 
 
 ## The main server is lost
 
-**The lost server must not run again beside the new one.** Two main servers would work with the same accounts, answer the same calls and may run the same phone and apps twice. If you can reach it, run `popcan-off` there; if not, pull its plug and leave it off. The new server tells a lost one that comes back to stop, but only when the two can reach each other, so do not count on it. Before you use that computer for something else, erase its disk while it is not connected to your network.
+**The lost server must not run again beside the new one.** Two main servers would work with the same accounts, answer the same calls and may run the same phone and apps twice. If you can reach it, run `popcan-off` there; if not, pull its plug and leave it off. The new server tells a lost one that comes back to stop, for 30 days and at every address it is known to have had. That works only when the two can reach each other, so do not count on it. When no address is known the page says so. Before you use that computer for something else, erase its disk while it is not connected to your network.
 
 You need the **backup key** and a backup in a place that is not on the lost server. Then:
 
@@ -85,14 +85,14 @@ You need the **backup key** and a backup in a place that is not on the lost serv
 
    A server shows up within a minute. This is not needed where your Popcan has a name that leads to the new server by now.
 
-5. The phone and the apps on those servers went on meanwhile and are yours again. The page lists what is not as in the backup and asks about each. What ran on the lost server is not anywhere now: **Bring it back** gets it from its newest copy.
+5. The phone and the apps on those servers went on meanwhile and are yours again. The page lists what is not as in the backup and asks about each. What ran on the lost server is not anywhere now: **Bring back all apps** gets every app that has a copy, one after another, and **Bring it back** a single one. If an app that had moved to the lost server also left older data on another one, the page shows how old both are, and you choose.
 6. Afterwards: lead your own address to the new server, sign in to the agents again, test a call, and look at Backups → Places.
 
 What was made on the lost server after the last backup is gone.
 
 ## All servers are lost
 
-Steps 1 to 3 are the same. The servers of the backup will never come, and Popcan waits for them until you say so: press **Go on without them** on the page for taking over. Then the phone can come back, and the apps too, each from its copy: [the apps after a loss](SERVER-APPS.md#when-the-server-is-lost).
+Steps 1 to 3 are the same. The servers of the backup will never come, and Popcan waits for them until you say so: press **Go on without them** on the page for taking over. Then the phone can come back, and **Bring back all apps** on the same page brings the apps, each from its copy: [the apps after a loss](SERVER-APPS.md#when-the-server-is-lost).
 
 ## The lost server is found again
 

@@ -8,6 +8,8 @@ import (
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 func TestTheDoctorWarnsOfAPhoneThatIsOnlyHere(t *testing.T) {
@@ -38,5 +40,13 @@ func TestTheDoctorNamesWhatWasNeverBackedUp(t *testing.T) {
 	r := neverBackedUp([]string{"app:notes", backup.ThingPhone, backup.ThingPopcan})
 	if r.ID != "no-backup" || r.Status != doctor.Warn || !strings.Contains(r.Detail, "of notes, the phone, Popcan;") {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestTheDoctorDoesNotAskForBackupsOfRemovedApps(t *testing.T) {
+	t.Parallel()
+	got := keptApps([]db.ServerApp{{ID: "notes", Plan: "x", State: string(serverapps.Running)}, {ID: "old", Plan: "x", State: string(serverapps.Removed)}, {ID: "draft"}})
+	if _, ok := got["notes"]; !ok || len(got) != 1 {
+		t.Errorf("%v", got)
 	}
 }
