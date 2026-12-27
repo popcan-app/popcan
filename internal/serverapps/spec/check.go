@@ -39,8 +39,8 @@ func SharedOf(machine string) string {
 
 // SharedIn is the machine behind a name of SharedOf.
 func SharedIn(name string) (machine string, ok bool) {
-	rest, ok := strings.CutPrefix(name, sharedName)
-	if rest, ok = strings.CutSuffix(rest, "-"); !ok {
+	rest, ok := strings.CutSuffix(strings.TrimPrefix(name, sharedName), "-")
+	if !ok {
 		return "", false
 	}
 	if rest == sharedMain {
