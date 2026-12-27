@@ -1,9 +1,11 @@
 package handover
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 func rows(t *testing.T, st *store.Store, query string) []string {
@@ -97,5 +100,36 @@ func TestTheRowsTurnRoundOnce(t *testing.T) {
 	}
 	if got := rows(t, st, "SELECT id, machine FROM server_apps ORDER BY id"); !slices.Equal(got, []string{"draft=", "here=", "there=m_attic", "third=m_shed"}) {
 		t.Errorf("the way back: %v", got)
+	}
+}
+
+type oneTarget struct{ Ground }
+
+func (oneTarget) MainTargets(context.Context, int64, bool) ([]machines.MainTarget, error) {
+	return []machines.MainTarget{{Machine: "m_attic"}}, nil
+}
+
+func (oneTarget) MainAt(context.Context, string) (Orders, error) { return nil, machines.ErrState }
+
+func TestABackupInTheWayOfAMoveIsNamed(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	for busy, want := range map[error]string{machines.ErrCopying: "copying", machines.ErrState: "busy"} {
+		m := New(Options{Store: st, Ground: oneTarget{}, Data: t.TempDir(), Dir: t.TempDir(), Quiet: func(context.Context) error { return busy }})
+		if err := m.freeze(ctx, &db.ServerJob{}, &Data{}); err == nil || !strings.Contains(fmt.Sprintf("%+v", err), want) {
+			t.Errorf("%v: %v", busy, err)
+		}
+		s, err := m.State(ctx)
+		if err != nil || len(s.Targets) != 1 {
+			t.Fatalf("%+v %v", s, err)
+		}
+		if says := slices.ContainsFunc(s.Targets[0].Problems, func(p machines.Problem) bool { return p.Hard && p.Code == machines.ProblemCopying }); says != errors.Is(busy, machines.ErrCopying) {
+			t.Errorf("%v: %+v", busy, s.Targets[0].Problems)
+		}
 	}
 }

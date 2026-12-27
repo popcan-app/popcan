@@ -401,14 +401,14 @@ func TestThePhoneStaysOnThePageUntilItRuns(t *testing.T) {
 	if s, err = q.AnswerFinding(ctx, q.me().id, kindPhone, fleet.PhoneID, true); err != nil || asked != 1 || thingOf(s, q.me().id, fleet.PhoneID).Back != bringComes {
 		t.Fatalf("%+v %v", s, err)
 	}
-	q.phoneRuns(ctx)
+	q.round(ctx)
 	if thingOf(q.taken(), q.me().id, fleet.PhoneID).ID == "" {
 		t.Fatal("it is gone from the page before it runs")
 	}
 	if err := q.st.Q.SetDeviceState(ctx, db.SetDeviceStateParams{State: "running", ID: fleet.PhoneID}); err != nil {
 		t.Fatal(err)
 	}
-	q.phoneRuns(ctx)
+	q.round(ctx)
 	if f := thingOf(q.taken(), q.me().id, fleet.PhoneID); f.ID != "" {
 		t.Errorf("%+v", f)
 	}
