@@ -11,6 +11,10 @@ sh popcan-main/host/setup.sh   # restarts once, then the setup link is in /var/l
 
 What a machine needs for one phone, measured: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (minimum 1 vCPU, 2 GiB, 10 GB; recommended 2 vCPU, 4 GiB, 20 GB). [docs/INSTALL.md](docs/INSTALL.md) explains setup, updates, recovery and uninstall, also on a Mac. No other system is supported; [docs/ELSEWHERE.md](docs/ELSEWHERE.md) says what the containers need if you want to run them on one yourself.
 
+Two parts are new and off at first: [apps on the server](docs/SERVER-APPS.md), programs such as notes or photos that run beside the phone, and [several servers](docs/SERVERS.md), which share the work of one Popcan. The second page also says what to do when the main server is lost.
+
+Backups begin by themselves once the backup key is saved. [docs/INSTALL.md](docs/INSTALL.md#backups) says when they are made and what is in none.
+
 The address, the ports and the switch for everything that comes from popcan.app (news, achievements, hosting offers and support) are in `/etc/conf.d/popcan`; everything else is set in the panel. `podman exec popcan popcan doctor` checks the machine (binder, Podman, cgroups, memory). Lost the password? `podman exec popcan popcan recover-link` prints a one-time link.
 
 The sound of phone calls comes through UDP port 20000: open it in the firewall of a rented server. Set the public address in the SIP settings under Calls and messages, Numbers, when the panel is opened at another address than the one calls reach.

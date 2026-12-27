@@ -5137,3 +5137,17 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **A removed app that its machine never knew is not brought back empty.** The machine is asked with an order that changes nothing. "Start empty" stays the owner's way.
 - **An app whose image declares another place than before** starts with its new containers, and after a move or a restore the folders of places the image dropped are looked for at once.
 - **Not covered**: a phone whose volumes were pruned by hand has no such mark, and counts as not in use since. **Not verified**: a real engine, a real phone and a real line with it.
+
+## 439. The first backup comes by itself (2026-12-27, amends 369, 372, 387, 398, 414)
+
+These details were decided by the agent and may be revisited.
+
+- **The first backup waits for the key and not for the evening.** A server that broke on its first day had none, although its owner had chosen "Full" and saved the key. A backup is of use as soon as somebody can open it elsewhere: the key is saved, or there is a second place. Rejected: one right after the start without either, since it lies on the same disk under a key nobody has.
+- **It takes nothing from the start of the phone.** Popcan's own waits until the phone is up, half an hour at most, so that a machine without a phone has one too. The phone, which stops for its backup, has to be up for five minutes with nobody using it. An app is left alone for ten minutes, because its owner signs in for the first time then.
+- **It counts as a planned one**, so the rules thin it out like any other and two failures are told.
+- **The doctor speaks after a day**, for each thing apart. Not in the Inbox: a full disk or a missing key is told there already.
+- **A backup of the phone by hand waits for its turn.** It is in the list at once, and the phone stays on until it begins. A restore, a move and starting over still refuse it, because they change what would be backed up.
+- **What is wrong with a whole place is told once**, not for each area in it.
+- **The engines log errors only.** The lines "Failed to write to fd container stdin" came from conmon, which warns about every full pipe. Shown with the packages of Alpine 3.25: 342 lines for 60 MB before and none after, with the same data arrived. The price: warnings of Podman itself are missing in the system log too. Rejected: a filter for the system log, which busybox does not have, and slower sending on our side, since the pipe is full whenever a disk is slower than the line.
+- **`popcan-uninstall` removes no folder it did not make.** The empty one for disks goes; a full one and the unpacked setup are named.
+- **Not verified**: a real server from the setup to the first backup, a real browser.

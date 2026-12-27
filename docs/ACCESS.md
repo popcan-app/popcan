@@ -103,6 +103,8 @@ Do not set `httpHostHeader`: it changes the host name. TLS ends at the tunnel's 
 
 ## The apps on your server
 
+[Apps on the server](SERVER-APPS.md) are new and off at first; Settings → Advanced turns them on.
+
 At home you need nothing for them. Each app opens at the address of the panel with a number of its own at the end, for example `http://192.168.1.20:8101`, on every device in your home network. The page of the app has this address to copy and as a QR code for the phone, and Popcan names one before you install anything.
 
 - **Outside your home** this address does not open. For that, give the apps names, as below.
@@ -113,7 +115,7 @@ At home you need nothing for them. Each app opens at the address of the panel wi
 
 ### Names for them
 
-With a domain, a tunnel or `localhost`, every app with a page has a host name of its own, so that no app can read what another one or the panel keeps in your browser. Settings → Address → Your apps says how yours are reached, what is missing, and checks the way to each from your browser. Whoever opens such an address signs in at the panel first, and only you get in until you let somebody else in. This part of Popcan is not turned on yet.
+With a domain, a tunnel or `localhost`, every app with a page has a host name of its own, so that no app can read what another one or the panel keeps in your browser. Settings → Address → Your apps says how yours are reached, what is missing, and checks the way to each from your browser. Whoever opens such an address signs in at the panel first, and only you get in until you let somebody else in.
 
 | Way                            | Name of an app                     | What it needs                                                    |
 | ------------------------------ | ---------------------------------- | ---------------------------------------------------------------- |

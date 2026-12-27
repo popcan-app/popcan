@@ -173,9 +173,31 @@ Keep the port on your home network or behind a VPN such as WireGuard. Do not for
 - `podman exec popcan popcan doctor` checks the machine again.
 - `podman exec popcan popcan recover-link` prints a one-time link to set a new password, and `podman exec popcan popcan setup-link` a new setup link while there is no owner.
 - `podman logs popcan` shows the server log; it never contains screen content or secrets.
-- Backups are made in the panel (Backups) into `backups` in the data directory, always encrypted, and copied to the places you add there. Save the backup key from that page outside the server.
-- **When the server is lost**, install a new one and choose "I have a backup" on its first page: it finds the backups on your NAS, disk or S3 and opens them with the saved key ([moving](#moving-here-from-another-server)). The same key opens them with plain [restic](https://restic.net): `restic -r <place>/popcan-<name>/popcan --password-file key.txt restore latest --target out` (after starting over there may be two folders: `popcan`, which is empty and answers "wrong password", and `popcan-<four characters>`; try the other one).
+- [Backups](#backups) are made by themselves. Save the backup key outside the server.
+- **When the server is lost**, leave the old one off for good (`popcan-off` there, if you can still reach it): two servers with the same accounts, phone and numbers work against each other. Install a new one and choose "I have a backup" on its first page: it finds the backups on your NAS, disk or S3 and opens them with the saved key ([moving](#moving-here-from-another-server)). The same key opens them with plain [restic](https://restic.net): `restic -r <place>/popcan-<name>/popcan --password-file key.txt restore latest --target out` (after starting over there may be two folders: `popcan`, which is empty and answers "wrong password", and `popcan-<four characters>`; try the other one). [Apps on the server](SERVER-APPS.md#when-the-server-is-lost) have to be brought back after that, and with [other servers](SERVERS.md#the-main-server-is-lost) of yours there is more to do.
 - To keep backups on another disk, mount it in a folder of `/var/lib/popcan-places` (with an entry in `/etc/fstab`), give it to the server with `chown 65532:65532`, run `popcan-server` and add the place in the panel.
+
+## Backups
+
+They are made into `backups` in the data directory, always encrypted, and copied to the places you add in the panel: another disk, a NAS or another computer over SFTP, or S3. A backup that lies only on this server is lost together with it.
+
+| What            | The first one                                                                                                  | After that                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Popcan          | within minutes after you saved the backup key or added a place, once the phone is ready, or after half an hour | every day at 18:00, unless you choose another time                                           |
+| The phone       | under the same conditions, once the phone has run for five minutes and nobody uses it; it is off for a moment  | every week in the service time, before updates of apps if you turn that on, and when you ask |
+| Each server app | under the same conditions, ten minutes after it was installed                                                  | every day at the time of Popcan's own, before each update, and when you ask                  |
+
+Without a saved key and a second place the first one waits for the ordinary time. Backups that you turned off are not made at all. The page Backups says when the first one comes, Settings → System says when something has none after a day, and a new place gets the newest backup at once.
+
+**In no backup:**
+
+- files in shared folders of [server apps](SERVER-APPS.md#copies), for example everything in FileBrowser,
+- recordings of calls,
+- the sign-ins of agents that run in Popcan,
+- images: the phone's Android and the programs of the apps are downloaded again,
+- settings of the machine itself, such as `/etc/conf.d/popcan`.
+
+A backup by hand of the phone waits when other work on the backups goes on, and begins by itself after it.
 
 ## Uninstall
 
@@ -187,4 +209,13 @@ popcan-uninstall           # the server and every container it started; popcan-s
 popcan-uninstall --purge   # also the phone's data, external agents with their sign-in, the local speech models, the data directory, the images and Popcan's files
 ```
 
-A tunnel's helper and its key go too, but the tunnel and its DNS records stay in your Cloudflare account. Disconnect the tunnel in the panel first, or delete them at Cloudflare. Alpine's packages and the kernel with its option stay.
+`--purge` deletes the backups in the data directory too, also those a server kept from the time it was the main one. What stays, and is yours to delete:
+
+- `/var/lib/popcan-places` when something is in it: the disks you mounted there, with the backups on them,
+- the folder `popcan-main`, where you unpacked it for the setup,
+- backups in other places,
+- Alpine's packages and the kernel with its option `psi=1`.
+
+With [several servers](SERVERS.md#remove-a-server), move away what runs there and remove the server in the panel first.
+
+A tunnel's helper and its key go too, but the tunnel and its DNS records stay in your Cloudflare account. Disconnect the tunnel in the panel first, or delete them at Cloudflare.
