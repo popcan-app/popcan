@@ -379,6 +379,10 @@ func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
 			ask(from, http.MethodGet, "/main-server/move", nil, &s)
 			return slices.ContainsFunc(s.Targets, func(x machines.MainTarget) bool { return x.Machine == machine && len(x.Problems) == 0 })
 		})
+		until("nothing else goes on", func() bool {
+			jobs, err := from.app.Load().Store.Q.ServerJobsRunning(ctx)
+			return err == nil && len(jobs) == 0 && from.app.Load().mainQuiet(ctx) == nil
+		})
 		if got := ask(from, http.MethodPost, "/main-server/move", map[string]any{"machine": machine, "keep": true}, nil); got != http.StatusOK {
 			t.Fatal(got)
 		}
