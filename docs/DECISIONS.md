@@ -5108,3 +5108,17 @@ These details were decided by the agent and may be revisited. But for the addres
 - **What fits this server is said after the first app too**, counted as if none ran, and without apps that need a secure address while there is none.
 - **The disk is called slow only where the kernel says so** (`/proc/pressure/io`). A long job says how long it takes and which of its steps it is at in any case.
 - **Not verified**: a real VPN, a real router, a real slow disk with these words.
+
+## 437. A server that was lost while it deleted, and what the owner sees of the copies (2026-12-27, amends 401, 425, 431, 434)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` and `machines.enabled` are off, but for the restore without a lock and the reason beside a suggested place.
+
+- **A restore takes no lock, and the source of a copy neither.** Both only read. A server that is lost while it deletes old backups leaves an exclusive lock, and nothing came back from there until somebody removed it by hand. The price: a restore from a place where another server deletes at that moment can fail and has to be started again. It never brings wrong data, since every block is checked by its name. Within one server the queue of the place keeps the two apart.
+- **The lock of the lost server goes with the owner's word that it is off**, and only in an area it wrote to last. When another server wrote there last, the lock stays, because that one may live. Then the page says so and asks whether every other server is off. Rejected: to look at the age of a lock, because a long delete is old too, and clocks differ.
+- **The page for taking over names each place that is not used yet**, with the reason and a button. An app it could not find a copy of says whether Popcan still looks, waits for a place, or knows that there is none. Of the last the owner is told once.
+- **"Bring it back" turns server apps on.** On a server without helpers there is no such page, so they are turned on when an app of the lost server may come back. That happens only where the setting was never chosen: a restore removes it, and an owner who turned them off since keeps them off.
+- **Each app comes back as soon as its area is known.** The 4 areas read at a time are enough to hide the wait for a slow place, and an SSH server refuses the eleventh connection that signs in.
+- **A move that is taken back ends at once when the other server is away.** The job held every other order for 12 minutes. Its copy is cleared once it answers, as before, and one that began meanwhile hears of the later term. Rejected: to let other orders past a job that still runs, which every order would have to know of.
+- **A copy says to which places it still has to come**, and the doctor warns when the newest one of an app waits for 6 hours. A copy that is whole on this server alone is lost with it.
+- **`MACHINES_PORT` is 20001 or empty**, and `popcan-server` stops at anything else. Another number left all lines on the slow way without a word.
+- **Not verified**: two real servers with these mends, a real SFTP or S3 place with a lock, a real browser. A server that is cut off between keeping a place and noting its areas does not look for them again by itself.
