@@ -338,6 +338,43 @@ func TestACallWithoutAPageMeansWhatTheDisplayShows(t *testing.T) {
 	reads("another window came to the front", home)
 }
 
+func TestAWindowWaitsForThoseOfAnEndedRun(t *testing.T) {
+	s, srv := setup(t, "web", "browserSessions")
+	s.OpenWait = 4 * time.Second
+	var mu sync.Mutex
+	answers := []string{"too_many_windows", "rejected", "too_many_windows"}
+	open := false
+	srv.Handle("browser.open", func(*deviceapitest.Call) (any, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(answers) > 0 {
+			code := answers[0]
+			answers = answers[1:]
+			return nil, &deviceapi.Error{Code: code}
+		}
+		open = true
+		return deviceapi.BrowserWindow{TaskID: 1, Created: true}, nil
+	})
+	srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		pages := []map[string]any{}
+		if open {
+			pages = append(pages, map[string]any{"page": "chrome_devtools_remote/T1", "kind": "chromium", "display": 3, "session": "work"})
+		}
+		return map[string]any{"pages": pages}, nil
+	})
+	if page, opened, err := s.OpenBrowser(t.Context(), 3, agenttools.Session{Name: "work"}); err != nil || !opened || page != "chrome_devtools_remote/T1" {
+		t.Fatalf("%q %v %v", page, opened, err)
+	}
+	mu.Lock()
+	open, answers = false, []string{"rejected", "rejected"}
+	mu.Unlock()
+	if _, _, err := s.OpenBrowser(t.Context(), 3, agenttools.Session{Name: "work"}); err == nil {
+		t.Fatal("asked a third time")
+	}
+}
+
 func TestAnOldPhoneHasNoSeparateSessions(t *testing.T) {
 	s, srv := setup(t, "web", "webFetch")
 	if _, _, err := s.OpenBrowser(t.Context(), 0, agenttools.Session{Name: "work"}); !errors.Is(err, agenttools.ErrUnsupported) {

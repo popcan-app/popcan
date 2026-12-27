@@ -295,13 +295,32 @@ func pageOf(ctx context.Context, c *deviceapi.Client, display int, name string) 
 	return found
 }
 
+// window opens one. The windows of a run that just ended still count for a few seconds and may be all that Chromium takes.
+func (s *Service) window(ctx context.Context, c *deviceapi.Client, display int, name string) error {
+	again := true
+	for end := time.Now().Add(s.OpenWait / 2); ; {
+		_, err := c.OpenBrowser(ctx, display, "about:blank", name != "", name)
+		switch code := deviceapi.Code(err); {
+		case code == "rejected" && again:
+			again = false
+		case code != "too_many_windows" || time.Now().After(end):
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(s.poll):
+		}
+	}
+}
+
 func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int, name string) (string, bool, error) {
 	if name != "" {
 		if page := pageOf(ctx, c, display, name); page != "" {
 			return page, false, nil
 		}
 	}
-	if _, err := c.OpenBrowser(ctx, display, "about:blank", name != "", name); err != nil {
+	if err := s.window(ctx, c, display, name); err != nil {
 		if errors.Is(deviceerr.Map(err), agenttools.ErrNotFound) {
 			return "", false, fmt.Errorf("%w: display %d is not there, so Chromium could not be opened on it", agenttools.ErrNotFound, display)
 		}

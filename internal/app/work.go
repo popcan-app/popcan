@@ -327,6 +327,12 @@ func (l leasedWeb) Page(ctx context.Context, display int, opts agenttools.PageOp
 		return agenttools.Page{}, err
 	}
 	p, err := l.inner.Page(ctx, display, opts)
+	if err == nil && opts.Page == "" {
+		// A display that was just handed on may still show a page of the run before.
+		if err := l.others(ctx, p.ID); err != nil {
+			return agenttools.Page{}, err
+		}
+	}
 	return signin.Value(l.dev.mask, p), err
 }
 

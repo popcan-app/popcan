@@ -217,8 +217,8 @@ func (l listedWeb) Pages(context.Context, *int) ([]agenttools.WebPage, error) {
 	return slices.Clone(l), nil
 }
 
-func (listedWeb) Page(context.Context, int, agenttools.PageOptions) (agenttools.Page, error) {
-	return agenttools.Page{}, agenttools.ErrUnavailable
+func (l listedWeb) Page(context.Context, int, agenttools.PageOptions) (agenttools.Page, error) {
+	return agenttools.Page{ID: l[0].ID}, nil
 }
 
 func (listedWeb) Navigate(context.Context, int, string, string) (agenttools.Navigation, error) {
@@ -358,6 +358,9 @@ func TestSessionsOfTheBrowserFollowTheirWork(t *testing.T) {
 			t.Fatal(err)
 		}
 		ws.Release(w)
+		if p, err := web.Page(in, 0, agenttools.PageOptions{}); !errors.Is(err, c.err) || (p.ID == "mine") != (c.err == nil) {
+			t.Fatal("the page the display shows", p, err)
+		}
 		ps, err := web.Pages(in, nil)
 		ws.Release(c.w)
 		var ids []string
