@@ -24,7 +24,7 @@ type Adopted struct {
 }
 
 // Adopt is the owner's yes to an app that a machine has otherwise than the rows say, after a restore. It orders nothing but
-// the end of the one that runs elsewhere, when Off says so.
+// the end of the one that runs elsewhere, when Off says so, and the start of an old side whose app was on or lost its data.
 // A plan has no value of a secret: one that Stash lacks is asked for at the next change.
 func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 	if !spec.ValidApp(a.App) || a.Placement <= 0 || a.Plan != nil && (a.Plan.App != a.App || spec.Check(*a.Plan) != nil) {
@@ -37,7 +37,8 @@ func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 	}
 	now := m.o.Now().Unix()
 	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
-		if last, err := some(q.ServerJobLast(ctx, thingPrefix+a.App)); err != nil || last != nil && last.Status == string(JobRunning) {
+		last, err := some(q.ServerJobLast(ctx, thingPrefix+a.App))
+		if err != nil || last != nil && last.Status == string(JobRunning) {
 			return firstOf(err, ErrBusy)
 		}
 		row, err := some(q.ServerAppGet(ctx, a.App))
@@ -62,9 +63,16 @@ func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 				}
 			}
 		}
+		// An old side was turned off by the move that left it, not by the owner.
+		start := !a.Runs && a.Plan != nil && row != nil && a.Placement < row.Placement && State(row.State) != Removed && (row.Wanted == 1 || row.Code == CodeNoData)
 		wanted := int64(0)
-		if a.Runs {
+		if a.Runs || start {
 			wanted = 1
+		}
+		if start {
+			if err := m.startAdopted(ctx, q, a, last, now); err != nil {
+				return err
+			}
 		}
 		_, err = q.ServerAppMachineSet(ctx, db.ServerAppMachineSetParams{Machine: a.Machine, ID: a.App})
 		_, err2 := q.ServerAppPlacementSet(ctx, db.ServerAppPlacementSetParams{Placement: a.Placement, ID: a.App})
@@ -81,6 +89,21 @@ func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 	default:
 	}
 	return nil
+}
+
+// startAdopted writes the job itself: write refuses an app that waits for the very answer that is given here.
+func (m *Manager) startAdopted(ctx context.Context, q *db.Queries, a Adopted, last *db.ServerJob, now int64) error {
+	row, err := q.ServerAppGet(ctx, a.App)
+	if err != nil {
+		return err
+	}
+	d := jobData{Plan: row.Plan, Machine: a.Machine, Placement: a.Placement, Was: Stopped}
+	if last != nil {
+		d.Beside = m.beside(*last)
+	}
+	return q.ServerJobCreate(ctx, db.ServerJobCreateParams{
+		ID: newJobID(), Thing: thingPrefix + a.App, Kind: string(Start), Step: string(Steps[Start][0]), Data: d.encode(), Actor: "owner", StartedAt: now,
+	})
 }
 
 func (m *Manager) offBefore(ctx context.Context, a Adopted) error {

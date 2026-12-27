@@ -99,3 +99,30 @@ func TestTheAppThatIsTakenIsTheOnlyOneThatRuns(t *testing.T) {
 		t.Error("the data of the other one is gone")
 	}
 }
+
+func TestAnAppTakenFromItsOldSideIsAsItWas(t *testing.T) {
+	t.Parallel()
+	for name, on := range map[string]bool{"on": true, "off": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			r, _, _ := moving(t)
+			was := r.row()
+			p := did[spec.Plan](t)(r.box.Plan(ctx, app))
+			r.ended(moveTo(attic)(r).ID)
+			r.settled(attic)
+			if !on {
+				r.ended(did[serverapps.ServerJob](t)(r.m.Stop(ctx, app, owner)).ID)
+			}
+			if err := r.m.Adopt(ctx, serverapps.Adopted{App: app, Placement: was.Placement, Plan: &p, Off: true}); err != nil {
+				t.Fatal(err)
+			}
+			want := map[bool]serverapps.State{true: serverapps.Running, false: serverapps.Stopped}[on]
+			r.until("the app to be as it was", func() bool { r.m.Look(ctx); return r.row().State == string(want) })
+			r.settled("")
+			if row := r.row(); (row.Wanted == 1) != on || row.Placement != was.Placement || row.State != string(want) {
+				t.Fatalf("%+v", row)
+			}
+		})
+	}
+}
