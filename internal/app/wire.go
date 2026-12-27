@@ -51,6 +51,7 @@ func (a *App) wire(ctx context.Context) error {
 	if a.Network != nil {
 		dev.ring = a.Network.Ring
 	}
+	dev.log = a.Log
 	a.Agents.Devices = dev
 	a.Surfaces.SignIn.SetPhone(signInPhone{dev})
 	if a.Surfaces.Wallet != nil && a.Fleet != nil {

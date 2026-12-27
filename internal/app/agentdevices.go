@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/url"
 	"slices"
@@ -78,6 +79,7 @@ type agentDevices struct {
 	visited   func(ctx context.Context, host string)
 	wait      time.Duration
 	mask      *signin.Mask
+	log       *slog.Logger
 	// drove hears of every display the work of ctx is about to use.
 	drove func(ctx context.Context, display int)
 	// kept puts the owner's list of apps kept from agents on the phone before a call.
@@ -116,7 +118,7 @@ func (d agentDevices) top(ctx context.Context, display int, all, need bool) (str
 	if d.policy != nil {
 		var err error
 		if guarded, err = d.policy.Guarded(ctx); err != nil {
-			return "", agenttools.ErrDenied
+			return "", d.unsure(ctx, "the owner's rules for apps", err)
 		}
 	}
 	if len(guarded) == 0 && !need {
@@ -130,7 +132,7 @@ func (d agentDevices) top(ctx context.Context, display int, all, need bool) (str
 	err := d.do(ctx, func(c *deviceapi.Client) error {
 		tasks, err := c.Tasks(ctx, query)
 		if err != nil {
-			return agenttools.ErrDenied
+			return d.unsure(ctx, "the apps on the screen", err)
 		}
 		seen := map[int]bool{}
 		for _, t := range tasks {
@@ -153,6 +155,17 @@ func (d agentDevices) top(ctx context.Context, display int, all, need bool) (str
 	return top, err
 }
 
+// unsure refuses because something could not be read. The cause is for the owner's log.
+func (d agentDevices) unsure(ctx context.Context, what string, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if d.log != nil {
+		d.log.Warn("agent refused, a check could not be made", "check", what, "err", err)
+	}
+	return fmt.Errorf("%w: %s could not be read; try again", agenttools.ErrDenied, what)
+}
+
 func (d agentDevices) may(ctx context.Context, target string) error {
 	if err := d.bundled.app(ctx, target); err != nil {
 		return err
@@ -160,7 +173,9 @@ func (d agentDevices) may(ctx context.Context, target string) error {
 	if d.policy == nil {
 		return nil
 	}
-	if ok, err := d.policy.AgentsAllowed(ctx, target); err != nil || !ok {
+	if ok, err := d.policy.AgentsAllowed(ctx, target); err != nil {
+		return d.unsure(ctx, "the owner's rule for an app", err)
+	} else if !ok {
 		return agenttools.ErrDenied
 	}
 	if d.enter == nil {

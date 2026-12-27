@@ -381,7 +381,9 @@ func (l leasedWeb) mayBrowse(ctx context.Context) error {
 	if l.dev.policy == nil {
 		return nil
 	}
-	if ok, err := l.dev.policy.AgentsAllowed(ctx, agenttools.Browser); err != nil || !ok {
+	if ok, err := l.dev.policy.AgentsAllowed(ctx, agenttools.Browser); err != nil {
+		return l.dev.unsure(ctx, "the owner's rule for Chromium", err)
+	} else if !ok {
 		return fmt.Errorf("%w: agents may not open Chromium on the phone (Apps settings)", agenttools.ErrDenied)
 	}
 	return l.dev.may(ctx, agenttools.Browser)

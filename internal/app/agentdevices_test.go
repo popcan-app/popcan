@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -446,5 +448,22 @@ func TestAWatchedScreenTellsOfItsOwnChanges(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("a stopped watch goes on")
 		}
+	}
+}
+
+func TestTheCauseOfARefusalIsLogged(t *testing.T) {
+	t.Parallel()
+	m, dev := fleetDevice(t)
+	var log bytes.Buffer
+	ad := agentDevices{m: m, log: slog.New(slog.NewTextHandler(&log, nil))}
+	dev.Handle("tasks.list", func(*deviceapitest.Call) (any, error) {
+		return nil, &deviceapi.Error{Code: "internal", Message: "window manager gone"}
+	})
+	_, err := ad.top(t.Context(), 0, false, true)
+	if !errors.Is(err, agenttools.ErrDenied) || !strings.Contains(err.Error(), "try again") || strings.Contains(err.Error(), "window manager") {
+		t.Fatal(err)
+	}
+	if !strings.Contains(log.String(), "window manager gone") && !strings.Contains(log.String(), "internal") {
+		t.Fatal(log.String())
 	}
 }
