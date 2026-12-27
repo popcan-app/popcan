@@ -1330,6 +1330,11 @@ func (p *Provider) RestoreSnapshot(ctx context.Context, id, snap string) error {
 	if _, err := p.copyVolume(ctx, c, e, id, snapVolume(id, snap), dataVolume(id), true); err != nil {
 		return err
 	}
+	if m, err := p.markOf(ctx, c, e, id); err != nil || m.Half {
+		if err := p.keepWhole(ctx, e, id, devices.Mark{}); err != nil {
+			return err
+		}
+	}
 	return p.dropHalf(ctx, c, e, id)
 }
 

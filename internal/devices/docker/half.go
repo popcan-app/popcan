@@ -152,8 +152,12 @@ func (p *Provider) Whole(ctx context.Context, id, job string) error {
 	defer p.lock(id)()
 	c, e := p.config(ctx)
 	m, err := p.markOf(ctx, c, e, id)
-	if err != nil || !m.Half {
+	if err != nil {
 		return err
+	}
+	if !m.Half {
+		// A power cut after the last try can have left the old mark beside the new one.
+		return p.dropHalf(ctx, c, e, id)
 	}
 	if m.Job != job {
 		return devices.ErrState
@@ -183,6 +187,10 @@ func (p *Provider) Used(ctx context.Context, id string, number int64) error {
 		return nil
 	case !p.hasVolume(ctx, e, dataVolume(id)):
 		return devices.ErrNotFound
+	}
+	// Until the new volume is there an old mark would count again.
+	if err := p.dropHalf(ctx, c, e, id); err != nil {
+		return err
 	}
 	return p.keepWhole(ctx, e, id, devices.Mark{Job: m.Job, Number: number})
 }
