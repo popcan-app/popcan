@@ -123,14 +123,14 @@ func (q flowFilter) match(f traffic.Flow) bool {
 
 // trafficSource is what the traffic module reads: the flow ring, the work a call runs
 // under, and the mark new flows count from. replay sends a flow of the work again; granted
-// and hosts are the run's needs and meta.hosts, which a replay must be within.
+// and policy are the run's needs and hosts, which a replay must be within.
 type trafficSource struct {
 	ring    *traffic.Ring
 	work    func(ctx context.Context) (string, error)
 	mark    func() uint64
 	replay  Replayer
 	granted []string
-	hosts   []string
+	policy  func(ctx context.Context) fetch.Policy
 	// unread says that the browser's own traffic is not read, because the owner chose nothing for it.
 	unread func(ctx context.Context) bool
 }
@@ -312,8 +312,8 @@ func trafficModule(src trafficSource) scripthost.Module {
 			if !appGranted(src.granted, f.Package) {
 				return nil, fmt.Errorf("%w: traffic.replay needs apps:%s", scripthost.ErrCapability, f.Package)
 			}
-			if !fetch.HostAllowed(fetch.Policy{Allow: src.hosts}, f.Host) {
-				return nil, fmt.Errorf("%w: traffic.replay to %s needs the host in meta.hosts", scripthost.ErrCapability, f.Host)
+			if why := fetch.Denial(src.policy(ctx), f.Host); why != "" {
+				return nil, fmt.Errorf("%w: traffic.replay: %s", scripthost.ErrCapability, why)
 			}
 			ch, err := replayChange(a)
 			if err != nil {
@@ -481,7 +481,7 @@ func testWork(context.Context) (string, error) { return "test", nil }
 
 func testTrafficModule(files scripthost.Files) scripthost.Module {
 	ring := testRing(files)
-	return trafficModule(trafficSource{ring: ring, work: testWork, mark: func() uint64 { return 0 }, replay: fixtureReplay(ring), granted: []string{"*"}, hosts: []string{"*"}})
+	return trafficModule(trafficSource{ring: ring, work: testWork, mark: func() uint64 { return 0 }, replay: fixtureReplay(ring), granted: []string{"*"}, policy: func(context.Context) fetch.Policy { return fetch.Policy{Allow: []string{"*"}} }})
 }
 
 // fixtureReplay answers a replay in skill tests with the fixture flow of the same method

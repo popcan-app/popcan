@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/slots"
@@ -127,7 +128,7 @@ func TestTheBrowsersTrafficIsNotReadByDefault(t *testing.T) {
 	unread := true
 	seen := ring.Add(traffic.Flow{Work: w.ID, Package: traffic.Browser, Method: "GET", URL: "https://shop.example/", Host: "shop.example"})
 	mod := trafficModule(trafficSource{
-		ring: ring, work: runWork, mark: ring.Seq, granted: []string{"traffic", "apps:" + traffic.Browser}, hosts: []string{"shop.example"},
+		ring: ring, work: runWork, mark: ring.Seq, granted: []string{"traffic", "apps:" + traffic.Browser}, policy: within([]string{"shop.example"}),
 		unread: func(context.Context) bool { return unread },
 	})
 	browser := map[string]any{"package": traffic.Browser}
@@ -151,6 +152,12 @@ func TestTheBrowsersTrafficIsNotReadByDefault(t *testing.T) {
 	}
 }
 
+func within(hosts []string) func(context.Context) fetch.Policy {
+	return func(context.Context) fetch.Policy {
+		return fetch.Policy{Allow: hosts, Lists: "meta.hosts", Deny: []string{"*.blocked.iki.lt"}, DenyLists: "Agent settings"}
+	}
+}
+
 func TestTrafficReplay(t *testing.T) {
 	t.Parallel()
 	ws := work.New(work.Options{Slots: slots.NewManager(nil, time.Now)})
@@ -160,6 +167,7 @@ func TestTrafficReplay(t *testing.T) {
 	list := ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Status: 200, Decrypted: true})
 	other := ring.Add(traffic.Flow{Work: "wk_other", Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Status: 200, Decrypted: true})
 	foreign := ring.Add(traffic.Flow{Work: w.ID, Package: "com.example.bank", Method: "GET", URL: "https://bank.example/a", Host: "bank.example", Status: 200, Decrypted: true})
+	denied := ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "GET", URL: "https://a.blocked.iki.lt/a", Host: "a.blocked.iki.lt", Status: 200, Decrypted: true})
 	offHost := ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "GET", URL: "https://cdn.iki.lt/a", Host: "cdn.iki.lt", Status: 200, Decrypted: true})
 	ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "POST", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Status: 201, Decrypted: true})
 	ring.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Decrypted: true, Error: "reset"})
@@ -178,7 +186,7 @@ func TestTrafficReplay(t *testing.T) {
 		u, _ := traffic.ReplayURL("https://iki.lt/wp-json/iki-app/v1/orders", ch)
 		return traffic.Flow{Work: wk, Method: "GET", URL: u, Host: "iki.lt", Status: status, Decrypted: true, Replay: true, RespBody: []byte(`{"id":7,"items":[{"name":"Pienas"}]}`)}, nil
 	}
-	mod := trafficModule(trafficSource{ring: ring, work: runWork, mark: ring.Seq, replay: replay, granted: []string{"traffic", "apps:lt.iki.app"}, hosts: []string{"iki.lt"}})
+	mod := trafficModule(trafficSource{ring: ring, work: runWork, mark: ring.Seq, replay: replay, granted: []string{"traffic", "apps:lt.iki.app"}, policy: within([]string{"iki.lt", "a.blocked.iki.lt"})})
 	h := runnertest.New(t)
 	files := scripthost.Files{"index.ts": replaySkill}
 	call := func(name string, params any) (string, error) {
@@ -201,6 +209,7 @@ func TestTrafficReplay(t *testing.T) {
 		"other work's flow":     {"byId", map[string]any{"flow": other}, scripthost.ErrScript, "no such flow"},
 		"other app":             {"byId", map[string]any{"flow": foreign}, scripthost.ErrCapability, "apps:com.example.bank"},
 		"host not in meta":      {"byId", map[string]any{"flow": offHost}, scripthost.ErrCapability, "meta.hosts"},
+		"a blocked host":        {"byId", map[string]any{"flow": denied}, scripthost.ErrCapability, "blocked hosts of Agent settings"},
 		"method change":         {"method", map[string]any{"flow": list}, scripthost.ErrScript, "only path and query"},
 		"query with a fragment": {"byId", map[string]any{"flow": list, "query": "a=1#x"}, scripthost.ErrScript, "query"},
 	} {
@@ -217,7 +226,7 @@ func TestTrafficReplay(t *testing.T) {
 	if _, err := call("detail", map[string]any{"id": 8}); !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), "answered 401") {
 		t.Fatalf("expired session: %v", err)
 	}
-	noLease := trafficModule(trafficSource{ring: ring, work: runWork, mark: ring.Seq, replay: replay, granted: []string{"traffic"}, hosts: []string{"iki.lt"}})
+	noLease := trafficModule(trafficSource{ring: ring, work: runWork, mark: ring.Seq, replay: replay, granted: []string{"traffic"}, policy: within([]string{"iki.lt"})})
 	_, err := h.Call(work.With(t.Context(), w), files, "index.ts", "byId", []byte(`{"flow":`+strconv.FormatUint(list, 10)+`}`), false, scripthost.Env{Modules: map[string]scripthost.Module{"traffic": noLease}, Granted: []string{"traffic", "apps:lt.iki.app"}})
 	if !errors.Is(err, scripthost.ErrCapability) {
 		t.Fatalf("without apps: granted to the run: %v", err)

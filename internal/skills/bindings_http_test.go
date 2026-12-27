@@ -24,7 +24,7 @@ func (b *askedBrowser) Fetch(_ context.Context, req fetch.BrowserRequest) (fetch
 }
 
 const browserSkill = `import { fn, http, s } from "popcan"
-export const meta = { hosts: ["shop.example.com"] }
+export const meta = { hosts: ["shop.example.com", "evil.example.com"] }
 const ask = (p: any) => http.fetch(p.url ?? "https://shop.example.com/orders", p.opts)
 export const read = fn({ why: "Read", needs: ["net", "web"], params: s.any() }, ask)
 export const change = fn({ why: "Change", needs: ["net", "web"], mutates: true, params: s.any() }, ask)
@@ -37,7 +37,7 @@ func TestRequestsThroughTheBrowser(t *testing.T) {
 	e := newEnvWith(t, func(d *skills.Deps) {
 		d.WebContent = b
 		d.HTTPPolicy = func(context.Context) fetch.Policy {
-			return fetch.Policy{HTTPSOnly: true, Deny: []string{"evil.example.com"}}
+			return fetch.Policy{HTTPSOnly: true, Deny: []string{"evil.example.com"}, DenyLists: "Agent settings"}
 		}
 		d.Fetch = func(_ context.Context, r fetch.Request) (fetch.Response, error) {
 			return fetch.Response{Status: 403, URL: r.URL, Encoding: "text"}, nil
@@ -61,6 +61,8 @@ func TestRequestsThroughTheBrowser(t *testing.T) {
 		"refused server":     {fn: "read", params: `{}`, want: `"hint":"the site may refuse`},
 		"without web":        {fn: "noweb", params: `{"opts":{"via":"browser"}}`, err: scripthost.ErrCapability, words: "needs web"},
 		"another host":       {fn: "read", params: `{"url":"https://other.example.com/","opts":{"via":"browser"}}`, err: scripthost.ErrScript, words: "skill's hosts"},
+		"a blocked host":     {fn: "read", params: `{"url":"https://evil.example.com/"}`, err: scripthost.ErrScript, words: "blocked hosts of Agent settings"},
+		"blocked, browser":   {fn: "read", params: `{"url":"https://evil.example.com/","opts":{"via":"browser"}}`, err: scripthost.ErrScript, words: "blocked hosts of Agent settings"},
 		"plain http":         {fn: "read", params: `{"url":"http://shop.example.com/","opts":{"via":"browser"}}`, err: scripthost.ErrScript, words: "https"},
 		"a key":              {fn: "read", params: `{"opts":{"via":"browser","key":{"slot":"main"}}}`, err: scripthost.ErrScript, words: "key"},
 		"a cookie":           {fn: "read", params: `{"opts":{"via":"browser","headers":{"cookie":"a=1"}}}`, err: scripthost.ErrScript, words: "cookie"},
@@ -83,7 +85,7 @@ func TestRequestsThroughTheBrowser(t *testing.T) {
 			if (r.Session.Name == "work") != strings.Contains(tc.params, "session") {
 				t.Errorf("%s: asked in %+v", name, r.Session)
 			}
-			if strings.Join(r.AllowHosts, " ") != "shop.example.com" || strings.Join(r.DenyHosts, " ") != "evil.example.com" {
+			if strings.Join(r.AllowHosts, " ") != "evil.example.com shop.example.com" || strings.Join(r.DenyHosts, " ") != "evil.example.com" {
 				t.Errorf("%s: the browser got the hosts %q and %q", name, r.AllowHosts, r.DenyHosts)
 			}
 		}

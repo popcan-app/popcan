@@ -1,6 +1,7 @@
 package fetch
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -31,6 +32,8 @@ type Policy struct {
 	Timeout      time.Duration
 	MaxRedirects int
 	Lists        string
+	// DenyLists names the owner of Deny when it is not that of Allow.
+	DenyLists string
 }
 
 func (p Policy) withDefaults() Policy {
@@ -92,30 +95,31 @@ const (
 	accept    = "text/html,application/xhtml+xml,application/json;q=0.9,text/plain;q=0.9,*/*;q=0.8"
 )
 
-func HostAllowed(p Policy, host string) bool { return hostDenial(p, host) == "" }
+func HostAllowed(p Policy, host string) bool { return Denial(p, host) == "" }
 
-func hostDenial(p Policy, host string) string {
+// Denial says why the policy refuses a host, or nothing.
+func Denial(p Policy, host string) string {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	if host == "" || len(host) > 253 || strings.Trim(host, "abcdefghijklmnopqrstuvwxyz0123456789.-:") != "" {
 		return "the host name is not valid"
 	}
 	if i := slices.IndexFunc(p.Deny, func(pat string) bool { return MatchHost(pat, host) }); i >= 0 {
-		return fmt.Sprintf("%s matches %q in the blocked hosts%s", host, strings.TrimSpace(p.Deny[i]), p.lists())
+		return fmt.Sprintf("%s matches %q in the blocked hosts%s", host, strings.TrimSpace(p.Deny[i]), of(cmp.Or(p.DenyLists, p.Lists)))
 	}
 	if len(p.Allow) == 0 {
-		return "the allowed hosts" + p.lists() + " are empty, so no host is allowed"
+		return "the allowed hosts" + of(p.Lists) + " are empty, so no host is allowed"
 	}
 	if !slices.ContainsFunc(p.Allow, func(pat string) bool { return MatchHost(pat, host) }) {
-		return host + " is not in the allowed hosts" + p.lists()
+		return host + " is not in the allowed hosts" + of(p.Lists)
 	}
 	return ""
 }
 
-func (p Policy) lists() string {
-	if p.Lists == "" {
+func of(owner string) string {
+	if owner == "" {
 		return ""
 	}
-	return " of " + p.Lists
+	return " of " + owner
 }
 
 // MatchHost says whether a host pattern of a policy covers host.
@@ -170,7 +174,7 @@ func check(p Policy, u *url.URL) error {
 	if u.User != nil {
 		return fmt.Errorf("%w: URLs with a user name or password are refused", agenttools.ErrDenied)
 	}
-	if why := hostDenial(p, u.Hostname()); why != "" {
+	if why := Denial(p, u.Hostname()); why != "" {
 		return fmt.Errorf("%w: %s", agenttools.ErrDenied, why)
 	}
 	return nil

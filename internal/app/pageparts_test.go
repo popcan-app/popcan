@@ -331,3 +331,30 @@ func TestTakingAPublishedPageOfflineGoesByTheAnswerAboutDeleting(t *testing.T) {
 		t.Fatalf("%+v", it)
 	}
 }
+
+func TestTheOwnersBlockedHostsCountForSkills(t *testing.T) {
+	t.Parallel()
+	e := newSendEnv(t, func(a *App) {
+		a.skillFetch = func(context.Context, fetch.Request) (fetch.Response, error) {
+			return fetch.Response{Status: 200, Body: "ok"}, nil
+		}
+	})
+	const src = `import { fn, http } from "popcan"
+export const meta = { hosts: ["*.example.com"] }
+export const get = fn({ why: "Get", needs: ["net"] }, () => http.fetch("https://api.example.com/"))
+`
+	if _, err := e.a.Agents.Skills.Save(t.Context(), "shop", scripthost.Files{"index.ts": src}, "x", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	get := func() error {
+		_, err := e.a.Agents.Skills.Call(t.Context(), skills.Caller{Kind: "owner"}, "shop#get", nil, skills.Hooks{})
+		return err
+	}
+	if err := get(); err != nil {
+		t.Fatal(err)
+	}
+	e.set("agent.httpDeny", "*.example.com")
+	if err := get(); err == nil || !strings.Contains(err.Error(), "blocked hosts of Agent settings") {
+		t.Fatal(err)
+	}
+}

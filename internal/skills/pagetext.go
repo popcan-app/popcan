@@ -6,8 +6,8 @@ import (
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
-	"github.com/popcan-app/popcan/internal/traffic/sketch"
 	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/traffic/sketch"
 )
 
 var errPageText = fmt.Errorf("%w: the owner does not let agents read screen text, so a skill gets no text of pages and no answers through the browser", agenttools.ErrDenied)
