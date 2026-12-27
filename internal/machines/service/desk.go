@@ -215,8 +215,15 @@ func (s *Service) Join(ctx context.Context, by wire.Key, j wire.Join) (wire.Join
 		s.o.Tell(ctx, row.Name+" was added to your servers", where)
 	}
 	at, err := netip.ParseAddr(row.Address)
+	if err != nil {
+		return wire.Joined{}, err
+	}
+	phone, err := s.o.Store.Q.GetDevice(ctx, s.o.Phone)
+	if err = ignoreNone(err); err != nil {
+		return wire.Joined{}, err
+	}
 	a := s.addresses(ctx)
-	return wire.Joined{Machine: row.ID, Name: row.Name, Address: at, Main: me.key.Public(), Term: me.term, UDP: a.UDP, Panel: a.Panel}, err
+	return wire.Joined{Machine: row.ID, Name: row.Name, Address: at, Main: me.key.Public(), Term: me.term, UDP: a.UDP, Panel: a.Panel, PhoneElsewhere: phone.DataID != "" && phone.Machine != row.ID}, nil
 }
 
 func freeAddress(taken []string) (netip.Addr, error) {

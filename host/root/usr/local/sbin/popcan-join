@@ -29,9 +29,9 @@ is() { grep -q "$1" "$DATA/machine/role.json" 2>/dev/null; }
 if [ "$ROLE" != helper ] && is '"state":"replaced"'; then
 	say "another server took over from this one. To join it, this server gives up being a Popcan of its own:"
 	say "- its data moves to $DATA/replaced and is not deleted, but popcan take-back no longer works here;"
-	say "- its apps stay stopped, and the new Popcan offers what it can do with them;"
-	say "- its phone has to be deleted for good first, with --delete-phone at the end of this command; look in the new"
-	say "  Popcan before that whether the phone there has everything."
+	say "- its apps and its phone stay here when the new Popcan knows this server and has them on it;"
+	say "- else its apps stay stopped, and a phone here has to be deleted for good, with --delete-phone at the end of this"
+	say "  command. It says so first, and changes nothing."
 	if [ -z "$yes" ]; then
 		[ -t 0 ] || die "nothing changed; add --replaced at the end of the command to do that"
 		printf 'popcan: type yes to join the other server: '

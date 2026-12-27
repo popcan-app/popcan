@@ -23,7 +23,7 @@ import (
 const originSetting = "server.origin"
 
 // ofHelper are the files of a machine that helps, which the main one has not.
-var ofHelper = []string{"main.json", "placed.json", "orders.json", "heard.json", "removed.json", "joining.json"}
+var ofHelper = []string{"placed.json", "orders.json", "heard.json", "removed.json", "joining.json"}
 
 // CameFile is there from the moment Popcan came to this machine in a move until its backups here are known anew.
 func CameFile(dir string) string { return filepath.Join(dir, "came-here.json") }
@@ -95,7 +95,7 @@ func place(ctx context.Context, data, dir, wishes string, now time.Time, hook fu
 		return err
 	}
 	hook("term")
-	if err := errors.Join(drop(dir, ofHelper...), drop(wishes, "image"), settle(dir)); err != nil {
+	if err := errors.Join(keepBond(dir), drop(dir, ofHelper...), drop(wishes, "image"), settle(dir)); err != nil {
 		return err
 	}
 	hook("main")

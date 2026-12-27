@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/ids"
@@ -16,6 +17,9 @@ import (
 
 // Desk is a wire.Desk that remembers nothing after the test.
 type Desk struct {
+	// PhoneElsewhere is what a machine that comes back is told.
+	PhoneElsewhere atomic.Bool
+
 	clock *Clock
 	hello wire.Hello
 	term  wire.Term
@@ -100,7 +104,7 @@ func (d *Desk) Join(_ context.Context, by wire.Key, j wire.Join) (wire.Joined, e
 		if i < 0 {
 			return wire.Joined{}, wire.ErrClosed
 		}
-		c.by, c.got = j.Key, wire.Joined{Machine: j.Back, Name: "Helper", Address: d.joined[i].Address, Main: d.hello.Main, Term: d.term, UDP: d.hello.UDP}
+		c.by, c.got = j.Key, wire.Joined{Machine: j.Back, Name: "Helper", Address: d.joined[i].Address, Main: d.hello.Main, Term: d.term, UDP: d.hello.UDP, PhoneElsewhere: d.PhoneElsewhere.Load()}
 		d.change()
 		return c.got, nil
 	case slices.ContainsFunc(d.joined, func(p wire.Peer) bool { return p.Key == j.Key }):

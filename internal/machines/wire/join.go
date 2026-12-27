@@ -51,6 +51,8 @@ type Joined struct {
 	Term    Term       `json:"term"`
 	UDP     []string   `json:"udp"`
 	Panel   string     `json:"panel"`
+	// PhoneElsewhere says that the phone of this Popcan is on another machine.
+	PhoneElsewhere bool `json:"phoneElsewhere,omitempty"`
 }
 
 func (j Joined) Check() error {

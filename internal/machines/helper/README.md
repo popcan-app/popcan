@@ -60,7 +60,7 @@ After a start no app is started before this machine knows whether it was removed
 
 ## Files
 
-In `machine/` of the data directory: `main.json` (the key, all of `wire.Joined` and the address that worked last, mode 0600), `placed.json`, `orders.json`, `joining.json` while it joins, and `heard.json`, when the main machine was heard last. Each is replaced as a whole and synced. A broken `orders.json` begins anew; the others stop the start.
+In `machine/` of the data directory: `main.json` (the key, all of `wire.Joined` and the address that worked last, mode 0600), `placed.json`, `orders.json`, `joining.json` while it joins, `earlier.json`, the bond of a machine that became the main server (`Join` tries it when that one was replaced, so it comes back as itself), and `heard.json`, when the main machine was heard last. Each is replaced as a whole and synced. A broken `orders.json` begins anew; the others stop the start.
 
 In `phone/`: the end of a trial and the socket of a copy, both of the engine. `popcan helper` looks at the trials before it does anything else.
 

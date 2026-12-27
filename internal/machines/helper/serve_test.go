@@ -436,6 +436,40 @@ func TestJoining(t *testing.T) {
 		t.Errorf("after joining: %v", left)
 	}
 	refused("a used code", panel.URL, code.Open(), ErrPanel)
+
+	own := files(o.Dir)
+	was := func() {
+		t.Helper()
+		if err := os.Rename(filepath.Join(o.Dir, bondFile), filepath.Join(o.Dir, EarlierFile)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := o.Phone.Create(t.Context(), spec); err != nil {
+		t.Fatal(err)
+	}
+	phones := func() int {
+		t.Helper()
+		list, err := o.Phone.List(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+	was()
+	if back, err := Join(short(t), o, panel.URL, desk.NewCode(t).Open()); err != nil || back.Machine != got.Machine || phones() != 1 {
+		t.Fatalf("a main server that was replaced came in as %+v with %d phones: %v", back, phones(), err)
+	}
+	was()
+	desk.PhoneElsewhere.Store(true)
+	refused("a second phone", panel.URL, desk.NewCode(t).Open(), ErrSecond)
+	var b bond
+	if err := own.read(bondFile, &b); !errors.Is(err, os.ErrNotExist) || phones() != 1 {
+		t.Errorf("it was refused and has %+v, %d phones: %v", b, phones(), err)
+	}
+	o.DeletePhone = true
+	if back, err := Join(short(t), o, panel.URL, desk.NewCode(t).Open()); err != nil || back.Machine != got.Machine || phones() != 0 {
+		t.Errorf("without its phone it came in as %+v with %d phones: %v", back, phones(), err)
+	}
 }
 
 type machineFiles struct {

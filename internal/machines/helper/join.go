@@ -35,6 +35,8 @@ var (
 	ErrLine     = errors.New("helper: the panel answers, but the tunnel to it does not open")
 	// ErrPhone is a phone from before that nobody would command after the join.
 	ErrPhone = errors.New("helper: a phone from before is still on this machine; add --delete-phone at the end of the command to delete it with all its data and join")
+	// ErrSecond is an older phone here while the Popcan has its phone on another machine. The code is used by then.
+	ErrSecond = errors.New("helper: the phone of this Popcan is on another server, and an older one is still here; look in the panel whether the phone there has everything, then make a new code and add --delete-phone at the end of the command to delete the older one with all its data")
 )
 
 type Joining struct {
@@ -50,8 +52,8 @@ type Joining struct {
 	HTTP  *http.Client
 }
 
-// Join makes this machine one of the Popcan at address. One that belongs there already keeps its key, its place and its
-// phone; else any bond of before ends. Cut off anywhere, it can be run again with the same code.
+// Join makes this machine one of the Popcan at address. One that belongs there already, or did before it was the main
+// server itself, keeps its key, its place and its phone, unless the Popcan has its phone elsewhere; else any bond of before ends. Cut off anywhere, it can be run again with the same code.
 func Join(ctx context.Context, o Joining, address, code string) (wire.Joined, error) {
 	c, err := wire.ParseCode(code)
 	if err != nil {
@@ -82,19 +84,30 @@ func Join(ctx context.Context, o Joining, address, code string) (wire.Joined, er
 		}
 		return got, err
 	}
-	var was bond
-	if own.read(bondFile, &was) == nil && was.check() == nil && was.Joined.Main == hello.Main {
+	for _, file := range []string{bondFile, EarlierFile} {
+		var was bond
+		if own.read(file, &was) != nil || was.check() != nil || was.Joined.Main != hello.Main {
+			continue
+		}
 		k, err := wire.ParsePrivateKey(was.Key)
 		if err != nil {
 			return wire.Joined{}, err
 		}
 		got, err := join(k, was.Joined.Machine)
-		if err == nil {
-			return got, own.write(bondFile, bond{Key: was.Key, Joined: got, Last: wire.Addresses{Panel: address}})
+		if errors.Is(err, wire.ErrClosed) {
+			continue
 		}
-		if !errors.Is(err, wire.ErrClosed) {
+		if err == nil && file == EarlierFile && got.PhoneElsewhere {
+			err = o.alone(ctx)
+		}
+		if err != nil {
 			return wire.Joined{}, err
 		}
+		got.PhoneElsewhere = false
+		if err := own.write(bondFile, bond{Key: was.Key, Joined: got, Last: wire.Addresses{Panel: address}}); err != nil {
+			return wire.Joined{}, err
+		}
+		return got, own.remove(EarlierFile)
 	}
 	phone, err := o.before(ctx)
 	if err != nil {
@@ -108,20 +121,38 @@ func Join(ctx context.Context, o Joining, address, code string) (wire.Joined, er
 	if err != nil {
 		return wire.Joined{}, err
 	}
-	if o.DeletePhone {
-		ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), emptyWait)
-		defer stop()
-		if err := emptied(ctx, o.Phone, phone, true); err != nil {
-			return wire.Joined{}, err
-		}
+	if err := o.empty(ctx, phone); err != nil {
+		return wire.Joined{}, err
 	}
 	if err := errors.Join(own.remove(placedFile, ordersFile, heardFile, removedFile), files(o.Wishes).remove(wishApps, wishAddresses, wishImage)); err != nil {
 		return wire.Joined{}, err
 	}
+	got.PhoneElsewhere = false
 	if err := own.write(bondFile, bond{Key: key.Open(), Joined: got, Last: wire.Addresses{Panel: address}}); err != nil {
 		return wire.Joined{}, err
 	}
-	return got, own.remove(joiningFile)
+	return got, own.remove(joiningFile, EarlierFile)
+}
+
+// alone sees to it that no second phone stays here.
+func (o Joining) alone(ctx context.Context) error {
+	phone, err := o.before(ctx)
+	if errors.Is(err, ErrPhone) {
+		return ErrSecond
+	}
+	if err != nil {
+		return err
+	}
+	return o.empty(ctx, phone)
+}
+
+func (o Joining) empty(ctx context.Context, phone string) error {
+	if !o.DeletePhone {
+		return nil
+	}
+	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), emptyWait)
+	defer stop()
+	return emptied(ctx, o.Phone, phone, true)
 }
 
 // before is the phone the last order named. ErrPhone when one is here and may not go.

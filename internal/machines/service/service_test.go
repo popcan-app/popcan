@@ -394,6 +394,25 @@ func TestJoining(t *testing.T) {
 	if _, err := ask(open(), key); !errors.Is(err, wire.ErrClosed) {
 		t.Errorf("a machine that is there already: %v", err)
 	}
+	comes := func() wire.Joined {
+		t.Helper()
+		got, err := p.Join(ctx, open(), wire.Join{Protocol: wire.Protocol, Key: key, Facts: fits, Back: first.Machine})
+		if err != nil || got.Machine != first.Machine {
+			t.Fatalf("%+v %v", got, err)
+		}
+		return got
+	}
+	for at, elsewhere := range map[string]bool{"": true, first.Machine: false} {
+		if _, err := p.st.DB.ExecContext(ctx, "UPDATE devices SET data_id = 'd', machine = ? WHERE id = ?", at, fleet.PhoneID); err != nil {
+			t.Fatal(err)
+		}
+		if got := comes(); got.PhoneElsewhere != elsewhere {
+			t.Errorf("the phone is at %q: %+v", at, got)
+		}
+	}
+	if _, err := p.st.DB.ExecContext(ctx, "UPDATE devices SET data_id = '', machine = '' WHERE id = ?", fleet.PhoneID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := p.Remove(ctx, first.Machine, true); err != nil {
 		t.Fatal(err)
 	}

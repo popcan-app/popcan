@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,6 +44,7 @@ import (
 
 // wholeServer is a container with Popcan on a machine of its own, which begins anew when it ends.
 type wholeServer struct {
+	meets  time.Duration
 	t      *testing.T
 	cfg    config.Config
 	client *http.Client
@@ -117,7 +119,9 @@ func (s *wholeServer) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		x := &aside{
 			cfg: s.cfg, log: store.NopLogger(), old: &handover.Old{Data: s.cfg.DataDir, Dir: machineDir(s.cfg)}, look: 20 * time.Millisecond, rest: 50 * time.Millisecond, help: s.help, still: func(ctx context.Context) error { return phoneOff(ctx, s.phone) },
-			meet: func(ctx context.Context) error { return meets(ctx, s.cfg, store.NopLogger(), time.Minute) },
+			meet: func(ctx context.Context) error {
+				return meets(ctx, s.cfg, store.NopLogger(), cmp.Or(s.meets, time.Minute))
+			},
 		}
 		if aside, err := x.run(ctx); err != nil {
 			s.t.Error(err)
@@ -579,6 +583,80 @@ func TestTheOtherServerComesToLifeAfterTheRoleWasTakenBack(t *testing.T) {
 	}
 	if home.state() != role.Main || home.app.Load() == nil {
 		t.Error("home is not the main one any more")
+	}
+}
+
+// TestTheServerWithTheOnlyPhoneJoinsAsItself has Popcan go to the attic while the phone and an app stay at home. Home takes
+// the role back while the attic is off, and then the attic does while home is off.
+func TestTheServerWithTheOnlyPhoneJoinsAsItself(t *testing.T) {
+	t.Parallel()
+	w, home := newWholes(t)
+	defer w.end()
+	attic := w.server()
+	home.meets, attic.meets = 5*time.Second, 5*time.Second
+	homeEnds := w.begin(home.run)
+	w.until("the panel", func() bool { return home.app.Load() != nil })
+	inAttic := w.joins(home, attic)
+	atticEnds := w.begin(w.helpsFirst(attic))
+	var c serverapps.ServerAppCheck
+	w.until("room for the app", func() bool {
+		w.ask(home, http.MethodPut, "/server-apps/notes/draft", serverapps.ServerAppFiles{Compose: notesFile}, &c)
+		return c.Plan != nil && slices.ContainsFunc(c.Places, func(p serverapps.ServerAppPlace) bool { return p.Main && len(p.Problems) == 0 })
+	})
+	if got := w.ask(home, http.MethodPost, "/server-apps/notes/apply", serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true}, nil); got != http.StatusOK {
+		t.Fatal(got)
+	}
+	if got := w.ask(home, http.MethodPost, "/device/start", nil, nil); got >= http.StatusBadRequest {
+		t.Fatal(got)
+	}
+	w.until("the phone and the app run", func() bool {
+		d, err := home.app.Load().Store.Q.GetDevice(w.ctx, fleet.PhoneID)
+		return err == nil && d.DataID != "" && home.phoneRuns() && home.appRuns("notes")
+	})
+	w.until("the attic can take Popcan", func() bool {
+		var s machines.MainMoveState
+		w.ask(home, http.MethodGet, "/main-server/move", nil, &s)
+		return home.app.Load().mainQuiet(w.ctx) == nil && slices.ContainsFunc(s.Targets, func(x machines.MainTarget) bool { return x.Machine == inAttic && len(x.Problems) == 0 })
+	})
+	if got := w.ask(home, http.MethodPost, "/main-server/move", map[string]any{"machine": inAttic, "keep": true}, nil); got != http.StatusOK {
+		t.Fatal(got)
+	}
+	w.until("the attic has the app at home", func() bool {
+		var d serverapps.ServerAppDetail
+		w.ask(attic, http.MethodGet, "/server-apps/notes", nil, &d)
+		return home.state() == role.Helps && d.State == serverapps.Running && d.Machine != ""
+	})
+	self := handover.Self(machineDir(home.cfg))
+	atticEnds()
+	if err := TakeBack(home.cfg, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	w.until("home is the main one again", func() bool { return home.app.Load() != nil })
+	w.begin(attic.run)
+	w.until("the attic heard of it", func() bool { return attic.state() == role.Replaced })
+	homeEnds()
+	if err := TakeBack(attic.cfg, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	w.until("the attic is the main one again", func() bool { return attic.app.Load() != nil })
+	homeEnds = w.begin(home.run)
+	w.until("home heard of it", func() bool { return home.state() == role.Replaced && !home.phoneRuns() })
+	homeEnds()
+
+	if got := w.joins(attic, home); got != self {
+		t.Errorf("home came in as %s and was %s", got, self)
+	}
+	if err := handover.Retire(home.cfg.DataDir, machineDir(home.cfg), wishesDir(home.cfg), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	w.begin(func(ctx context.Context) { _ = home.help(ctx) })
+	w.until("the phone and the app run at home for the attic", func() bool {
+		var d serverapps.ServerAppDetail
+		w.ask(attic, http.MethodGet, "/server-apps/notes", nil, &d)
+		return home.phoneRuns() && home.appRuns("notes") && d.State == serverapps.Running && d.Machine == self
+	})
+	if attic.phoneRuns() || attic.appRuns("notes") {
+		t.Error("something runs twice")
 	}
 }
 

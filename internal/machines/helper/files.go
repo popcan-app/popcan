@@ -21,6 +21,9 @@ const (
 	heardFile   = "heard.json"
 	removedFile = "removed.json"
 
+	// EarlierFile is the bond this machine had as a helper before it became the main server.
+	EarlierFile = "earlier.json"
+
 	maxFile = 16 << 20
 )
 

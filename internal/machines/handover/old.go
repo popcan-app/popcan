@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/link"
 	"github.com/popcan-app/popcan/internal/machines/remote"
 	"github.com/popcan-app/popcan/internal/machines/role"
@@ -472,7 +473,19 @@ func takeBack(dir string, key wire.PrivateKey, was string, r role.Role, owner bo
 	if err := role.Change(dir, role.Role{}, owner, now); err != nil {
 		return err
 	}
-	return drop(dir, "main.json", "placed.json", "orders.json", "heard.json", "removed.json")
+	if !owner {
+		return drop(dir, append([]string{"main.json"}, ofHelper...)...)
+	}
+	return errors.Join(keepBond(dir), drop(dir, ofHelper...))
+}
+
+// keepBond lets this machine join again as itself when it is replaced later.
+func keepBond(dir string) error {
+	err := os.Rename(filepath.Join(dir, "main.json"), filepath.Join(dir, helper.EarlierFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // TakeBack is the owner's word on this machine that the other server is off.
