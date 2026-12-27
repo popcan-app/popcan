@@ -24,6 +24,8 @@ const (
 var (
 	ErrNoSource = errors.New("appstore: no such source")
 	ErrVersion  = errors.New("appstore: this version cannot be installed")
+	// ErrInstalled: the phone has this version, so there is nothing to do.
+	ErrInstalled = errors.New("appstore: this version is installed already")
 )
 
 type Pictures interface {
@@ -395,7 +397,7 @@ func (s *Service) Install(ctx context.Context, source, id string, code int64, by
 		// Another Android profile can still get what the main phone has.
 		has := a.Installed.Users
 		if !slices.ContainsFunc(how.Users, func(u int) bool { return !slices.Contains(has, u) }) || len(has) == 0 && !slices.ContainsFunc(how.Users, func(u int) bool { return u > 0 }) {
-			return appinstall.AppJob{}, ErrVersion
+			return appinstall.AppJob{}, ErrInstalled
 		}
 	default:
 		return appinstall.AppJob{}, ErrVersion

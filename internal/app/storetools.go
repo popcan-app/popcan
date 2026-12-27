@@ -41,6 +41,8 @@ func storeErr(err error) error {
 		return agenttools.ErrNotFound
 	case errors.Is(err, catalogue.ErrInvalid), errors.Is(err, appinstall.ErrInvalid):
 		return agenttools.ErrInvalid
+	case errors.Is(err, appstore.ErrInstalled):
+		return fmt.Errorf("%w: this version is installed already, there is nothing to do", agenttools.ErrRejected)
 	case errors.Is(err, appstore.ErrVersion):
 		return fmt.Errorf("%w: this version cannot be installed; store_details says why", agenttools.ErrRejected)
 	case errors.Is(err, appinstall.ErrDaily):

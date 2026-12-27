@@ -181,7 +181,12 @@ func TestVersionsAreMeasuredAgainstThePhone(t *testing.T) {
 		}
 	}
 	for _, code := range []int64{5, 3, 2, 1, 99} {
-		if _, err := r.s.Install(t.Context(), FDroid, "com.example.maps", code, appinstall.By{}, appinstall.How{}); !errors.Is(err, ErrVersion) {
+		want := ErrVersion
+		if code == 2 {
+			want = ErrInstalled
+		}
+		_, err := r.s.Install(t.Context(), FDroid, "com.example.maps", code, appinstall.By{}, appinstall.How{})
+		if !errors.Is(err, want) || !strings.Contains(apiErr(err).Error(), strings.TrimPrefix(want.Error(), "appstore: ")) {
 			t.Fatal(code, err)
 		}
 	}

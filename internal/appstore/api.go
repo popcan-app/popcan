@@ -28,6 +28,8 @@ func apiErr(err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, catalogue.ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid request")
+	case errors.Is(err, ErrInstalled):
+		return huma.Error409Conflict("this version is installed already")
 	case errors.Is(err, ErrVersion):
 		return huma.Error409Conflict("this version cannot be installed")
 	}
