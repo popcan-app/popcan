@@ -86,12 +86,26 @@ func (a *App) takesOver(o *service.Options) {
 		at, err := copyAge(ctx, a.Surfaces.Own, app)
 		return string(x), at, err
 	}
+	o.CopiesRead = func(ctx context.Context, app string) (bool, error) {
+		own := a.Surfaces.Own
+		if own == nil {
+			return true, nil
+		}
+		if read, err := a.placesRead(ctx, own); err != nil || !read {
+			return false, err
+		}
+		return own.AppRead(ctx, app)
+	}
 	o.Adopt = func(ctx context.Context, x service.Adoption) error {
 		m := a.serverSide.manager
 		if m == nil {
 			return machines.ErrNotBuilt
 		}
-		return serverapps.AdoptedError(m.Adopt(ctx, serverapps.Adopted{App: x.App, Machine: x.Machine, Placement: x.Placement, Runs: x.Runs, Plan: x.Plan, Off: x.Off}))
+		err := m.Adopt(ctx, serverapps.Adopted{App: x.App, Machine: x.Machine, Placement: x.Placement, Runs: x.Runs, Plan: x.Plan, Off: x.Off})
+		if errors.Is(err, serverapps.ErrBusy) {
+			return service.ErrSettles
+		}
+		return serverapps.AdoptedError(err)
 	}
 	o.Missing = a.bringMissing
 	o.Replaced = a.replaced
@@ -244,9 +258,13 @@ func (a *App) bringPhone(ctx context.Context, own phoneStore) error {
 	return nil
 }
 
-// bringApp orders an app back from its copy. An answer whose copy is not known yet is kept: the app is among the arriving
-// ones as soon as the copies of its place were read, and the clock brings those.
+// bringApp orders an app back from its copy on the owner's word for this one. service.ErrSettles means that it has to be asked
+// again. An answer whose copy is not known yet is kept: the app is among the arriving ones as soon as the copies of its place
+// were read, and the clock brings those.
 func (a *App) bringApp(ctx context.Context, own lostStore, m appBringer, app string) error {
+	if a.mayBring(ctx, own, app, true) != wordFree {
+		return service.ErrSettles
+	}
 	c, comes, err := a.copyOfLost(ctx, own, app)
 	if err != nil || c == "" {
 		return err
@@ -258,6 +276,8 @@ func (a *App) bringApp(ctx context.Context, own lostStore, m appBringer, app str
 	switch {
 	case errors.Is(err, serverapps.ErrThere), comes && passes(err):
 		return nil
+	case passes(err):
+		return service.ErrSettles
 	case err != nil:
 		return serverapps.AdoptedError(err)
 	}
@@ -277,8 +297,8 @@ func (a *App) bringInTurn(ctx context.Context, own turnStore, m appBringer, app 
 	case err == nil && ordered:
 		return "failed", last.Code, nil
 	}
-	if read, err := a.placesRead(ctx, own); err != nil || !read {
-		return "waits", "", err
+	if a.mayBring(ctx, own, app, true) != wordFree {
+		return "waits", "", nil
 	}
 	known, err := own.LeftApp(ctx, app)
 	switch {
@@ -331,13 +351,18 @@ func (a *App) placesRead(ctx context.Context, own lostStore) (bool, error) {
 	return true, nil
 }
 
+// liesNowhere is a copy that was made right before Popcan moved here and stayed on the disk of the other server.
+func liesNowhere(c backup.AppCopy) bool {
+	return c.Status == "done" && !slices.ContainsFunc(c.Places, func(s backup.BackupSpot) bool { return s.State != "waiting" && s.State != "failed" })
+}
+
 func copyAge(ctx context.Context, own lostStore, app string) (int64, error) {
 	s, err := own.AppCopies(ctx, app)
 	if err != nil {
 		return 0, err
 	}
 	for _, c := range s.Copies {
-		if c.Status == "done" {
+		if c.Status == "done" && !liesNowhere(c) {
 			return c.Created, nil
 		}
 	}
@@ -353,26 +378,45 @@ const (
 	wordLeft
 )
 
+// appWord is for the clock, which leaves alone what waits for its turn elsewhere.
 func (a *App) appWord(ctx context.Context, app string) appWord {
+	if s := a.machines.service; s != nil && s.Brings(app) {
+		return wordNone
+	}
+	return a.mayBring(ctx, a.Surfaces.Own, app, false)
+}
+
+// mayBring is asked by every way to a copy of the lost server right before it: the clock, the button and the answer for one
+// app. Whether something newer lies elsewhere is Held, which every order for an app asks once more. accepts says that the
+// owner gave his word that the lost server is off, so its places may be taken over.
+func (a *App) mayBring(ctx context.Context, own lostStore, app string, accepts bool) appWord {
 	if a.serverAppHeld(ctx, app) {
 		return wordNone
 	}
-	if a.machines.service == nil {
-		return wordFree
+	if s := a.machines.service; s != nil {
+		t, err := s.Taking(ctx)
+		if err != nil {
+			return wordNone
+		}
+		if slices.ContainsFunc(t.Things, func(f machines.MainFinding) bool {
+			return f.Kind == thingOfApp && f.ID == app && f.Fate == "missing" && f.Answer == "leave"
+		}) {
+			return wordLeft
+		}
 	}
-	if a.machines.service.Brings(app) {
+	read, err := placesSettled(ctx, own)
+	if accepts {
+		read, err = a.placesRead(ctx, own)
+	}
+	if err != nil || !read {
 		return wordNone
-	}
-	t, err := a.machines.service.Taking(ctx)
-	if err != nil {
-		return wordNone
-	}
-	if slices.ContainsFunc(t.Things, func(f machines.MainFinding) bool {
-		return f.Kind == thingOfApp && f.ID == app && f.Fate == "missing" && f.Answer == "leave"
-	}) {
-		return wordLeft
 	}
 	return wordFree
+}
+
+func placesSettled(ctx context.Context, own lostStore) (bool, error) {
+	all, err := own.Places(ctx)
+	return err == nil && !slices.ContainsFunc(all.Suggested, func(p backup.BackupPlace) bool { return p.Looks }), err
 }
 
 // passes says that the clock tries again soon.
@@ -413,7 +457,7 @@ func knownCopy(ctx context.Context, own lostStore, app string) (id string, comes
 		return "", false, err
 	}
 	for _, c := range s.Copies {
-		if c.Status == "done" {
+		if c.Status == "done" && !liesNowhere(c) {
 			return c.ID, false, nil
 		}
 	}

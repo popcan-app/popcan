@@ -243,7 +243,7 @@ func (c appCopies) List(ctx context.Context, app string) (serverapps.ServerAppCo
 	if err != nil {
 		return serverapps.ServerAppCopies{}, err
 	}
-	out := serverapps.ServerAppCopies{Copies: []serverapps.ServerAppCopy{}, Plan: serverapps.ServerAppCopyPlan{Preset: st.Plan.Preset, Places: st.Plan.Places}, Problem: st.Problem}
+	out := serverapps.ServerAppCopies{Copies: offered(st.Copies), Plan: serverapps.ServerAppCopyPlan{Preset: st.Plan.Preset, Places: st.Plan.Places}, Problem: st.Problem}
 	if _, shared := spec.SharedIn(app); !shared {
 		out.First = string(st.First)
 	}
@@ -253,10 +253,17 @@ func (c appCopies) List(ctx context.Context, app string) (serverapps.ServerAppCo
 			out.Plan.Preset = "full"
 		}
 	}
-	for _, x := range st.Copies {
-		out.Copies = append(out.Copies, copyOf(x))
-	}
 	return out, nil
+}
+
+func offered(all []backup.AppCopy) []serverapps.ServerAppCopy {
+	out := []serverapps.ServerAppCopy{}
+	for _, x := range all {
+		if !liesNowhere(x) {
+			out = append(out, copyOf(x))
+		}
+	}
+	return out
 }
 
 func (c appCopies) SetPlan(ctx context.Context, app string, in serverapps.ServerAppCopyPlan) error {

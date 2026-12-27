@@ -321,19 +321,22 @@ func TestAnAppWaitsForTheServerThatMayHaveANewerOne(t *testing.T) {
 	if _, err := q.BringApps(ctx); err != nil {
 		t.Fatal(err)
 	}
-	until(t, "the one without an older side is back", func() bool { return thingOf(q.taken(), me, "wiki").Back == bringBack })
-	for _, app := range []string{"notes", "songs"} {
+	q.round(ctx)
+	// Nothing is known of an older side of wiki, but it may have moved there after the backup.
+	for _, app := range []string{"notes", "songs", "wiki"} {
 		if f := thingOf(q.taken(), me, app); f.Back != bringWaits || f.Code != codeSide || f.Answer != "" {
 			t.Errorf("nobody says that %s waits for the other server: %+v", app, f)
 		}
 	}
-	if got := brought(); !slices.Equal(got, []string{"wiki"}) {
-		t.Fatalf("an older copy came in silence: %q", got)
+	if got := brought(); len(got) != 0 {
+		t.Fatalf("a copy came in silence: %q", got)
 	}
 	m.goesTo(q)
-	until(t, "the copy that is newer comes", func() bool { return thingOf(q.taken(), me, "songs").Back == bringBack })
+	until(t, "the copies come that are not older", func() bool {
+		return thingOf(q.taken(), me, "songs").Back == bringBack && thingOf(q.taken(), me, "wiki").Back == bringBack
+	})
 	until(t, "the owner has to choose", func() bool { f := thingOf(q.taken(), me, "notes"); return f.Back == "" && f.Answer == "" })
-	if got := brought(); !slices.Equal(got, []string{"wiki", "songs"}) {
+	if got := brought(); !slices.Equal(got, []string{"songs", "wiki"}) {
 		t.Errorf("%q", got)
 	}
 	if s := q.taken(); thingOf(s, m.id, "notes").Fate != fateOlder || q.Brings("notes") {

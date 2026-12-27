@@ -1,0 +1,294 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/apptest"
+	"github.com/popcan-app/popcan/internal/machines/machinetest"
+	"github.com/popcan-app/popcan/internal/serverapps/runtest"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+func orders(all []string) [][]string {
+	if len(all) == 0 {
+		return [][]string{nil}
+	}
+	var out [][]string
+	for i, x := range all {
+		for _, rest := range orders(slices.Concat(all[:i], all[i+1:])) {
+			out = append(out, append([]string{x}, rest...))
+		}
+	}
+	return out
+}
+
+// TestOlderDataRunsOnlyByItsName has a server that has not come with an older side of an app, copies that are still read, the
+// button for all apps, the answer for this one and a restart, in every order. After each the clock and the queue get a turn.
+func TestOlderDataRunsOnlyByItsName(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	_ = m.end()
+	left := clock.Now().Add(-time.Hour).Unix()
+	source := p.backup()
+	p.dark.Store(true)
+	for _, tc := range []struct {
+		name   string
+		copied int64
+		answer string
+	}{
+		{"an older copy", left - 60, ""},
+		{"a newer copy", left + 60, ""},
+		{"an older copy the owner takes", left - 60, "copy"},
+		{"an older side the owner takes", left - 60, "side"},
+	} {
+		events := []string{"heard", "known", "button", "restart"}
+		if tc.answer != "" {
+			events = append(events, "answer")
+		}
+		for _, order := range orders(events) {
+			t.Run(tc.name+"/"+strings.Join(order, ","), func(t *testing.T) {
+				t.Parallel()
+				p := &popcan{t: t, st: p.st, dir: source}
+				dir := p.backup()
+				edit(t, dir, func(q *db.Queries) error {
+					return errors.Join(rowOf(ctx, q, "notes", "", 2), q.WayBackPut(ctx, db.WayBackPutParams{Job: "job_notes", Thing: "app:notes", Kind: "move", Machine: m.id, Placement: 1, LeftAt: left, DeleteAt: 1 << 40}))
+				})
+				w := &settling{t: t, n: machinetest.NewNet(1), clock: clock, dir: dir, copied: tc.copied, left: left, helper: m.id}
+				w.start()
+				defer func() { _ = w.q.Close() }()
+				if _, err := w.q.TakeOver(ctx, true, false); err != nil {
+					t.Fatal(err)
+				}
+				w.turn()
+				for _, e := range order {
+					w.happens(e, tc.answer)
+					w.turn()
+				}
+				w.turn()
+				wants := 1
+				if tc.copied < left && !w.named {
+					wants = 0
+				}
+				if w.brought != wants {
+					t.Errorf("the copy came back %d times instead of %d", w.brought, wants)
+				}
+				if told := slices.Contains(w.said, "An app waits for your choice"); told && tc.copied > left || !told && tc.copied < left && tc.answer == "" {
+					t.Errorf("the owner heard of a choice: %v", told)
+				}
+			})
+		}
+	}
+}
+
+// settling is a server that took over while it learns what there is.
+type settling struct {
+	t                   *testing.T
+	n                   *machinetest.Net
+	clock               *machinetest.Clock
+	q                   *popcan
+	dir, helper         string
+	copied, left        int64
+	known, named, sided bool
+	brought             int
+	said                []string
+}
+
+func (w *settling) start() {
+	w.q = built(w.t, w.n, thirdAt, w.dir, w.clock, func(o *Options) {
+		o.HTTP, o.Bind = nil, w.n.Bind(thirdAt)
+		o.CopyOf = func(context.Context, string) (string, int64, error) {
+			if w.known {
+				return "has", w.copied, nil
+			}
+			return "looks", 0, nil
+		}
+		o.CopiesRead = func(context.Context, string) (bool, error) { return w.known, nil }
+		o.Bring = func(context.Context, string, bool) (string, string, error) {
+			if !w.known {
+				return bringWaits, "", nil
+			}
+			w.comes("the queue")
+			return bringBack, "", nil
+		}
+		o.Tell = func(_ context.Context, title, _ string) { w.said = append(w.said, title) }
+	})
+}
+
+func (w *settling) comes(by string) {
+	w.brought++
+	if w.copied < w.left && !w.named {
+		w.t.Errorf("%s put the older copy back, and nobody chose it", by)
+	}
+	if w.sided {
+		w.t.Errorf("%s put the copy back over what the owner chose", by)
+	}
+	if _, err := w.q.st.DB.ExecContext(w.t.Context(), "UPDATE server_apps SET placement = 3 WHERE id = 'notes'"); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *settling) happens(e, answer string) {
+	w.t.Helper()
+	ctx := w.t.Context()
+	var err error
+	switch e {
+	case "heard":
+		err = w.q.change(func(t *taking) {
+			t.Compared[w.helper] = []finding{{Kind: kindApp, ID: "notes", Fate: fateOlder, Placement: 1, Is: "x", At: w.left}}
+			t.Obeys[w.helper] = true
+		})
+	case "known":
+		w.known = true
+	case "button":
+		_, err = w.q.BringApps(ctx)
+	case "restart":
+		_ = w.q.Close()
+		w.start()
+	case "answer":
+		if answer == "copy" {
+			w.named = true
+			_, err = w.q.AnswerFinding(ctx, w.q.me().id, kindApp, "notes", true)
+			break
+		}
+		if t, _ := w.q.took(); t.Compared[w.helper] == nil {
+			return
+		}
+		w.sided = true
+		err = w.q.keepAnswer(kept{w.helper, kindApp, "notes", true})
+	}
+	if err != nil {
+		w.t.Fatal(fmt.Errorf("%s: %w", e, err))
+	}
+}
+
+// turn is what the minute brings: the queue of the button, and the clock that puts back whatever nothing speaks against.
+func (w *settling) turn() {
+	ctx := w.t.Context()
+	w.q.bringNext(ctx)
+	for w.q.bringing.Load() {
+		time.Sleep(time.Millisecond)
+	}
+	w.q.tellChoices(ctx)
+	row, err := w.q.st.Q.ServerAppGet(ctx, "notes")
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if w.known && row.Placement == 2 && !w.q.Held(ctx, kindApp, "notes") && !w.q.Brings("notes") {
+		w.comes("the clock")
+	}
+}
+
+func TestTheOwnersAnswerIsKeptWhileAJobWorksOnTheApp(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	_ = m.end()
+	p.dark.Store(true)
+	dir := p.backup()
+	edit(t, dir, func(q *db.Queries) error { return rowOf(ctx, q, "notes", "", 2) })
+	busy, asked := true, 0
+	q := built(t, n, otherAt, dir, clock, func(o *Options) {
+		o.Missing = func(context.Context, string, string, bool) error {
+			if busy {
+				return ErrSettles
+			}
+			asked++
+			return nil
+		}
+	})
+	t.Cleanup(func() { _ = q.Close() })
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
+		t.Fatal(err)
+	}
+	me := q.me().id
+	s, err := q.AnswerFinding(ctx, me, kindApp, "notes", true)
+	if err != nil || thingOf(s, me, "notes").Answer != answerTake {
+		t.Fatalf("%+v %v", s, err)
+	}
+	pass := func() {
+		q.carryOut(ctx)
+		for q.keeping.Load() {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	pass()
+	if asked != 0 {
+		t.Fatal("it was done while a job worked on the app")
+	}
+	busy = false
+	pass()
+	pass()
+	if asked != 1 {
+		t.Errorf("the answer was carried out %d times", asked)
+	}
+	if _, err := q.AnswerFinding(ctx, me, kindApp, "nothing", true); !errors.Is(err, machines.ErrNotFound) {
+		t.Error(err)
+	}
+}
+
+// TestTheOlderSideIsTakenOnceTheJobIsOver gives the answer while the copy is on its way back.
+func TestTheOlderSideIsTakenOnceTheJobIsOver(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := newMachine(t, n)
+	apps := &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 1 << 30, Disk: 2 << 30}
+	m.apps = apps
+	if _, err := m.join(p.code().Command); err != nil {
+		t.Fatal(err)
+	}
+	putApp(t, apps, runtest.Bench{Image: testImage}.Plan("notes", "1"), 1)
+	if err := apps.Stop(ctx, "notes", 1); err != nil {
+		t.Fatal(err)
+	}
+	left := clock.Now().Add(-time.Hour).Unix()
+	dir := p.backup()
+	edit(t, dir, func(q *db.Queries) error {
+		return errors.Join(rowOf(ctx, q, "notes", "", 2), q.WayBackPut(ctx, db.WayBackPutParams{Job: "job_notes", Thing: "app:notes", Kind: "move", Machine: m.id, Placement: 1, LeftAt: left, DeleteAt: 1 << 40}))
+	})
+	p.dark.Store(true)
+	var busy atomic.Bool
+	var adopted atomic.Int32
+	busy.Store(true)
+	q := begin(t, n, otherAt, dir, clock, func(o *Options) {
+		o.CopyOf = func(context.Context, string) (string, int64, error) { return "has", left - 60, nil }
+		o.Adopt = func(_ context.Context, a Adoption) error {
+			if busy.Load() {
+				return ErrSettles
+			}
+			adopted.Add(1)
+			return nil
+		}
+	})
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
+		t.Fatal(err)
+	}
+	m.goesTo(q)
+	until(t, "the machine obeys", func() bool { return q.taken().State == "taken" })
+	if !q.Held(ctx, kindApp, "notes") {
+		t.Error("the older copy may come in silence")
+	}
+	s, err := q.AnswerFinding(ctx, m.id, kindApp, "notes", true)
+	if err != nil || thingOf(s, m.id, "notes").Answer != answerTake || !q.Held(ctx, kindApp, "notes") {
+		t.Fatalf("%+v %v", s, err)
+	}
+	busy.Store(false)
+	until(t, "the answer is carried out", func() bool { return adopted.Load() == 1 && !q.Held(ctx, kindApp, "notes") })
+	if s := q.taken(); thingOf(s, m.id, "notes").Answer != answerTake || thingOf(s, q.me().id, "notes").ID != "" {
+		t.Errorf("%+v", s.Things)
+	}
+}

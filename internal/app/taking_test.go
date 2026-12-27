@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/service"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/store"
@@ -95,10 +96,14 @@ func (b *bringer) BringBack(_ context.Context, app, id string) (serverapps.Serve
 func TestTheStoreOfTheLostServerIsTakenOver(t *testing.T) {
 	t.Parallel()
 	a := &App{Log: store.NopLogger()}
-	o := &oldStore{copies: []backup.AppCopy{{ID: "b_half", Status: "running"}, {ID: "b_new", Status: "done"}}}
+	waits, done := []backup.BackupSpot{{Place: "usb", State: "waiting"}}, []backup.BackupSpot{{Place: "usb", State: "done"}}
+	o := &oldStore{copies: []backup.AppCopy{{ID: "b_half", Status: "running"}, {ID: "b_behind", Status: "done", Places: waits}, {ID: "b_new", Status: "done", Places: done}}}
 	a.takePlaces(t.Context(), o)
 	if !slices.Equal(o.accepted, []string{"usb"}) {
 		t.Errorf("%v", o.accepted)
+	}
+	if all := offered(o.copies); len(all) != 2 || all[1].ID != "b_new" {
+		t.Errorf("a copy nobody can read is offered: %+v", all)
 	}
 	o.accepted = nil
 	b := &bringer{}
@@ -115,7 +120,7 @@ func TestAnAnswerIsKeptUntilTheCopiesAreKnown(t *testing.T) {
 	a := &App{Log: store.NopLogger()}
 	b := &bringer{}
 	a.machines.places.Lock()
-	if err := a.bringApp(t.Context(), &oldStore{}, b, "notes"); err != nil {
+	if err := a.bringApp(t.Context(), &oldStore{}, b, "notes"); !errors.Is(err, service.ErrSettles) {
 		t.Error("while a place is accepted:", err)
 	}
 	a.machines.places.Unlock()
@@ -149,6 +154,11 @@ func TestTheAnswerOrdersTheRestoreOfEveryApp(t *testing.T) {
 	b.err = serverapps.ErrState
 	if err := a.bringApp(t.Context(), o, b, "notes"); !errors.Is(err, machines.ErrState) {
 		t.Error(err)
+	}
+	b.err, o.arriving, o.accepted = serverapps.ErrBusy, nil, []string{"usb"}
+	o.copies = []backup.AppCopy{{ID: "bk_1", Status: "done", Places: []backup.BackupSpot{{State: "kept"}}}}
+	if err := a.bringApp(t.Context(), o, b, "notes"); !errors.Is(err, service.ErrSettles) {
+		t.Error("nobody asks again:", err)
 	}
 }
 

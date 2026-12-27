@@ -99,6 +99,8 @@ type Options struct {
 	Stores func(ctx context.Context) ([]machines.MainStore, error)
 	// at is when the newest one was made.
 	CopyOf func(ctx context.Context, app string) (is string, at int64, err error)
+	// CopiesRead says that no newer copy of an app than the known one can come to light any more.
+	CopiesRead func(ctx context.Context, app string) (bool, error)
 	// Bring goes on with the way back of an app from its newest copy and says how far it is: waits, comes, back, failed with
 	// a code, or none without a copy. ordered says that it was under way before.
 	Bring func(ctx context.Context, app string, ordered bool) (state, code string, err error)
@@ -151,6 +153,8 @@ type Service struct {
 	taken atomic.Bool
 	// bringing says that somebody looks after the apps that come back.
 	bringing atomic.Bool
+	// keeping says the same of the answers that wait for their turn.
+	keeping atomic.Bool
 	// takes is held while the state of taking over changes, answers while an answer is carried out, places while the role does.
 	takes, answers, places sync.Mutex
 	// lostTold is when the lost server was looked for last.

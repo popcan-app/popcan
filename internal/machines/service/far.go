@@ -237,6 +237,8 @@ func (s *Service) round(ctx context.Context) {
 	s.lookAtNotes(ctx)
 	s.tellLost(ctx)
 	s.bringNext(ctx)
+	s.carryOut(ctx)
+	s.tellChoices(ctx)
 	s.phoneRuns(ctx)
 	s.tellOther(ctx)
 	s.afterTaking()

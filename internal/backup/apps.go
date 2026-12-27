@@ -686,20 +686,26 @@ func (p *Popcan) LeftApp(ctx context.Context, app string) (LeftApp, error) {
 	if !errors.Is(err, ErrNotFound) {
 		return "", err
 	}
+	read, err := p.AppRead(ctx, app)
+	switch {
+	case err != nil:
+		return "", err
+	case !read:
+		return LeftLooks, nil
+	case len(p.book.Suggested()) > 0:
+		return LeftWaits, nil
+	}
+	return LeftNone, nil
+}
+
+// AppRead says that the copies of an app are known in every place in use, and that no place of the other server is being read.
+func (p *Popcan) AppRead(ctx context.Context, app string) (bool, error) {
 	unused := p.book.Suggested()
 	p.mu.Lock()
 	looks := slices.ContainsFunc(unused, func(x places.Place) bool { return p.accepting[x.ID].looks })
 	p.mu.Unlock()
 	rows, err := p.q.BackupAreasAll(ctx, appThing+app)
-	switch {
-	case err != nil:
-		return "", err
-	case looks || !p.known() || slices.ContainsFunc(rows, func(a db.BackupArea) bool { return !p.marked(p.looked, a.ID) }):
-		return LeftLooks, nil
-	case len(unused) > 0:
-		return LeftWaits, nil
-	}
-	return LeftNone, nil
+	return err == nil && !looks && p.known() && !slices.ContainsFunc(rows, func(a db.BackupArea) bool { return !p.marked(p.looked, a.ID) }), err
 }
 
 type LeftApp string
@@ -762,6 +768,9 @@ func (p *Popcan) AppTrial(ctx context.Context, app string) string {
 	}
 	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: thing, Limit: 1})
 	if err != nil || len(rows) == 0 {
+		return ""
+	}
+	if whole, _, err := p.lies(ctx, rows); err != nil || !whole[rows[0].ID] {
 		return ""
 	}
 	return rows[0].ID

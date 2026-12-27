@@ -12,6 +12,7 @@ import (
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/machines/service"
 	"github.com/popcan-app/popcan/internal/people"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -43,7 +44,11 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 			if a.Surfaces.Own == nil {
 				return machines.ErrStore
 			}
-			return a.bringApp(ctx, a.Surfaces.Own, m, app)
+			// One that settles comes with the clock.
+			if err := a.bringApp(ctx, a.Surfaces.Own, m, app); !errors.Is(err, service.ErrSettles) {
+				return err
+			}
+			return nil
 		},
 		Store: a.Store, Runtimes: g.runtimes, Digests: g.digests, Files: g.files, Room: g.room,
 		Address: func(ctx context.Context, app string) string {

@@ -90,6 +90,9 @@ type taking struct {
 	Told []string `json:"told,omitempty"`
 	// Bring are the apps that come back one after another by one word of the owner.
 	Bring []bringing `json:"bring,omitempty"`
+	// Asked are the apps of which the owner knows that he has to choose, Kept his answers that wait for their turn.
+	Asked []string `json:"asked,omitempty"`
+	Kept  []kept   `json:"kept,omitempty"`
 	// PhoneRan says that the phone ran since, so nobody waits for it any more.
 	PhoneRan bool `json:"phoneRan,omitempty"`
 }
@@ -405,7 +408,8 @@ func (s *Service) termFor(id string) wire.Term {
 	return term
 }
 
-// Held says that nobody knows yet which of several is the phone or the app, or whether a machine that has not come has it.
+// Held says that nobody knows yet which of several is the phone or the app, that a machine that has not come may have it, or
+// that the owner has to choose between the copy of an app and what is newer. Nothing is started or put back then.
 func (s *Service) Held(ctx context.Context, kind, id string) bool {
 	if !s.o.On(ctx) {
 		return false
@@ -416,6 +420,9 @@ func (s *Service) Held(ctx context.Context, kind, id string) bool {
 	}
 	if t == nil || t.Left {
 		return false
+	}
+	if t.keeps(kind, id) {
+		return true
 	}
 	found := false
 	for _, list := range t.Compared {
@@ -429,10 +436,19 @@ func (s *Service) Held(ctx context.Context, kind, id string) bool {
 			found = found || f.counts()
 		}
 	}
-	if found || t.Missing[kind+":"+id] != "" || kind == kindApp && !slices.ContainsFunc(t.Apps, func(x thing) bool { return x.ID == id }) {
+	if found {
 		return false
 	}
-	return !s.allCame(ctx, t)
+	if kind == kindApp {
+		x, ok := t.app(id)
+		if !ok {
+			return false
+		}
+		c, err := s.chanceOf(ctx, t, x, false)
+		w := c.word()
+		return err != nil || w != copyMay && w != copyLeft
+	}
+	return t.Missing[kind+":"+id] == "" && !s.allCame(ctx, t)
 }
 
 func (s *Service) allCame(ctx context.Context, t *taking) bool {
@@ -531,7 +547,11 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 			continue
 		}
 		for _, f := range t.Compared[id] {
-			out.Things = append(out.Things, machines.MainFinding{Machine: id, Kind: f.Kind, ID: f.ID, Title: f.Title, Fate: f.Fate, Answer: f.Answer, At: f.At})
+			answer := f.Answer
+			if slices.Contains(t.Kept, kept{id, f.Kind, f.ID, true}) {
+				answer = answerTake
+			}
+			out.Things = append(out.Things, machines.MainFinding{Machine: id, Kind: f.Kind, ID: f.ID, Title: f.Title, Fate: f.Fate, Answer: answer, At: f.At})
 		}
 	}
 	for _, x := range s.nowhere(ctx, t) {
@@ -943,6 +963,17 @@ func (s *Service) keepOlder(ctx context.Context, machine, app string) error {
 func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, take bool) (machines.MainTaking, error) {
 	s.answers.Lock()
 	defer s.answers.Unlock()
+	if err := s.dropAnswer(kind, id); err != nil {
+		return machines.MainTaking{}, err
+	}
+	out, err := s.answer(ctx, machine, kind, id, take)
+	if errors.Is(err, ErrSettles) {
+		return s.takingAfter(ctx, s.keepAnswer(kept{machine, kind, id, take}))
+	}
+	return out, err
+}
+
+func (s *Service) answer(ctx context.Context, machine, kind, id string, take bool) (machines.MainTaking, error) {
 	t, asks := s.took()
 	if t == nil || asks || t.Left && kind != kindApp && t.Compared[machine] != nil {
 		return machines.MainTaking{}, machines.ErrTaking
@@ -1018,7 +1049,11 @@ func (s *Service) answerMissing(ctx context.Context, t *taking, kind, id, answer
 		return machines.MainTaking{}, err
 	}
 	if s.o.Missing != nil {
-		if err := s.o.Missing(ctx, kind, id, answer == answerTake); err != nil {
+		err := s.o.Missing(ctx, kind, id, answer == answerTake)
+		if errors.Is(err, ErrSettles) {
+			return machines.MainTaking{}, err
+		}
+		if err != nil {
 			return machines.MainTaking{}, errors.Join(err, s.change(func(t *taking) { t.Missing[kind+":"+id] = was }))
 		}
 	}
