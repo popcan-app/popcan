@@ -74,6 +74,8 @@ Each app has an area of its own, `app-<id>`, under the same key (`apps.go`). The
 - `Create` while other work goes on lists the backup and begins after it; while something is put back or moves it is `ErrBusy`. `MissingAt` answers `popcan doctor`, which runs beside the server, from the database and the key.
 - **To another server** (`arriving_apps.go`): the file has the newest copy of each app that has one, none is made for it. The first start after the restore adopts these areas and notes the apps in `backups/apps-arriving.json`. From a place they come when the owner accepts it. `ArrivingApps` names them until `AppArrived`. `LeftApp` says what is known of the copies of one: it has some, they are looked for, a place is not used yet, or there is none.
 - `AppCopy.Waiting` are the places a copy still has to come to. `AppsBehind` names the apps whose newest copy still waits for one after 6 hours, for the doctor.
+- The newest whole backup of a thing also waits for a place of the plan that has none of it yet (`promise`). `Places` sums these of apps, shared folders, the phone and Popcan.
+- `AppState.First` says when an app without a copy gets its first: `now`, `phone` after that of the phone, or `key` once the backup key is there.
 
 ## Backups of the phone
 

@@ -5192,3 +5192,16 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **Popcan's own "Back up now" waits its turn** like that of the phone. While something is put back or moves it is refused.
 - **`popcan doctor` names what was never backed up** from the database and the key, and makes no database.
 - **Not covered**: no monthly trial of copies of shared folders. Those of a helper that was removed are brought back by hand, on their page.
+
+## 443. What a backup still waits for is counted, and an app taken from its old side runs again (2026-12-27, amends 383, 412, 440, 442)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` is off, except what is said about the phone, Popcan and the uninstall.
+
+- **A folder below the shared one gets its open rules and its owner**, whoever asks for it first. One that is there already gets them once, and only while its owner, mode and rules are as Popcan makes them. A mark on the folder says that this was done, so a later change of the owner's stays. Not told apart: a folder without the mark that the owner himself gave exactly the mode Popcan uses.
+- **The newest whole backup is on its way to each place of the plan that has none of it yet**, also before the first try. Places sums apps, shared folders, the phone and Popcan.
+- **An app says when its first copy comes**: now, after that of the phone, or once the backup key is there.
+- **Images of apps load through Podman's own pull in its compatible mode.** It gives the same progress and writes no line for each layer. Rejected: its quiet mode, which takes the progress away too. The image of the phone loads as before.
+- **A container of ours is ended before its reader goes**, since Podman writes two error lines when the reader leaves first.
+- **A restore that was cut calls the phone damaged only when it is half there**, not before anything is known.
+- **An app taken from its old side starts** when it was on or its data was lost. The move turned that side off, not the owner. One that the owner stopped on the newer side stays off.
+- **The uninstall takes back what it made for Podman while it is untouched**: the empty `nodocker`, the group `docker` without members, and the table `inet netavark` when no container is left. It leaves `rc_cgroup_mode`, because other services may count on it by now, and Podman itself, and names both. It also says that backups in other places stay.

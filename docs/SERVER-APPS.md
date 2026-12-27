@@ -20,6 +20,10 @@ Each app has copies of its own, encrypted with the backup key and in the places 
 
 **Files in shared folders are only copied when you turn that on.** A copy of an app holds what it keeps in folders of its own. What you put into a shared folder, such as all files in FileBrowser or the music and books other apps read, lies once, on that server. "Back up shared folders too" is on the page of FileBrowser, on its card after the installation and under Apps → On the server → Settings. It says first how much there is and how much room the backups have. The copies are made at the hour of your other backups, and no app closes for them, so a file that is being written just then may be incomplete in the copy. You bring a copy back beside what is there, in a folder of its own, or over it; Popcan asks which. Files that came after the copy stay either way. A copy that would fill the disk of the server is not made, and Popcan tells you.
 
+**A backup is on its way to a place until it lies there.** The page of the backup names the place, and Places counts everything that still has to go to each.
+
+**A folder inside the shared one is open to the same apps as the shared one**, whichever app asks for it first. Rights you changed yourself stay as you set them.
+
 ## Updates
 
 Popcan looks for new versions once a day and says what is new. It copies the app before an update and brings that copy back when the new version does not start. For 7 days you can go back yourself.
