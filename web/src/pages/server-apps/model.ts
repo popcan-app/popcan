@@ -20,7 +20,7 @@ import { codeOf } from "../../api/problem"
 import { has, t, type MessageKey } from "../../i18n"
 import { bytes } from "../../lib/format"
 import { hasMoved, isOff } from "../machines/move-model"
-import { hard, problemText } from "../machines/model"
+import { hard, listed, problemText } from "../machines/model"
 import type { Phase } from "../machines/progress"
 import type { Part as AppPart } from "./paths"
 
@@ -125,6 +125,7 @@ const DOTS: Readonly<Record<ServerApp["state"], Status>> = {
   running: "ok",
   stopped: "off",
   failing: "error",
+  updating: "busy",
   removed: "off",
 }
 
@@ -261,8 +262,16 @@ export function opensText(at: AddressAppsNow): string {
   return at.used ? t("settings.address.apps.portsUsed", { used: String(at.used) }) : t("settings.address.apps.off")
 }
 
+/** Where files of an app lie that no copy has. */
+export const sharedText = (shared: readonly string[]): string =>
+  shared.includes(".") ? t("serverapps.shared.all") : t("serverapps.shared.some", { names: listed(shared) })
+
 /** An app whose data is still to come from a copy. Nothing starts it but the owner's word. */
 export const lacksData = (a: { code?: string }) => a.code === "no-data"
+
+/** An app whose server is gone for good. Its copy is what is left, unless it can start where it was before. */
+export const isLost = (a: { code?: string; state: string; back?: unknown }) =>
+  a.code === "lost" && a.state !== "removed" && !a.back
 
 /** What can be done with the app itself now. Without a plan there is nothing to start: its file is looked at again. */
 export function doable(a: Pick<ServerApp, "state" | "job"> & { plan: string; code?: string }) {
@@ -357,6 +366,7 @@ export function placeIn(phases: readonly Phase[], job: Pick<ServerJob, "step" | 
 /** What people of the app notice of a job, when it carries data. */
 export function openText(job: ServerJob): string | undefined {
   if (job.kind === "copy" || !CARRIES.has(job.kind)) return undefined
+  if (job.code === "turn") return t("serverapps.job.open")
   const closed = isOff(job.step) || job.step === "copy" || job.step === "swap" || job.kind === "reclaim"
   return t(closed ? "serverapps.job.closed" : "serverapps.job.open")
 }

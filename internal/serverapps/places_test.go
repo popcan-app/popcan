@@ -149,10 +149,15 @@ func TestWhatSpeaksAgainstAMachine(t *testing.T) {
 	}
 }
 
+// sharing is an app that uses the shared folder Media.
+func sharing() string {
+	return strings.NewReplacer("    deploy:", "    volumes: ['media:/media']\n    deploy:", "x-popcan:\n  version", "volumes:\n  media: {x-popcan: {folder: Media}}\nx-popcan:\n  version").Replace(version("1"))
+}
+
 func TestAppsShareOnlyOnOneMachine(t *testing.T) {
 	t.Parallel()
 	r, _ := withAttic(t)
-	shares := strings.NewReplacer("    deploy:", "    volumes: ['media:/media']\n    deploy:", "x-popcan:\n  version", "volumes:\n  media: {x-popcan: {folder: Media}}\nx-popcan:\n  version").Replace(version("1"))
+	shares := sharing()
 	if c := did[serverapps.ServerAppCheck](t)(r.m.Check(t.Context(), "", serverapps.ServerAppFiles{Compose: shares}, owner)); c.Plan == nil || len(c.Plan.Wishes) == 0 {
 		t.Fatalf("the file shares nothing: %+v", c.Lines)
 	}
@@ -196,19 +201,26 @@ func TestAnInstallationThatGoesBackLeavesNothingOnTheMachine(t *testing.T) {
 	}
 }
 
+// forgets removes the second machine as lost.
+func (r *rig) forgets(id string) {
+	r.t.Helper()
+	if _, err := r.st.Q.MachineRemove(r.t.Context(), db.MachineRemoveParams{RemovedAt: 5, ID: id}); err != nil {
+		r.t.Fatal(err)
+	}
+	r.server()
+	r.far[id] = nil
+	r.list = r.list[:1]
+	r.server()
+	r.serve()
+}
+
 func TestAnAppOfALostMachineComesBackOnAnother(t *testing.T) {
 	t.Parallel()
 	r, _ := withAttic(t)
 	if _, err := r.put(app, version("1"), attic); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.st.Q.MachineRemove(t.Context(), db.MachineRemoveParams{RemovedAt: 5, ID: attic}); err != nil {
-		t.Fatal(err)
-	}
-	r.far[attic] = nil
-	r.list = r.list[:1]
-	r.server()
-	r.serve()
+	r.forgets(attic)
 	r.until("the app is lost", func() bool {
 		row := r.row()
 		return row.State == string(serverapps.Failing) && row.Code == serverapps.CodeLost
@@ -220,9 +232,43 @@ func TestAnAppOfALostMachineComesBackOnAnother(t *testing.T) {
 		t.Fatalf("%+v", j)
 	}
 	d := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), app))
-	a := did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: d.Draft.Hash, Yes: true, Again: true}, owner))
-	if j := r.ended(a.Job.ID); j.Status != serverapps.JobDone || r.row().Machine != "" || !r.box.Data(app) {
+	if d.Code != serverapps.CodeNoData {
+		t.Errorf("%+v", d.ServerApp)
+	}
+	if _, err := r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: d.Draft.Hash, Yes: true, Again: true}, owner); !errors.Is(err, serverapps.ErrNoData) || r.box.Data(app) {
+		t.Fatal("an app whose data is gone would start empty", err)
+	}
+	if j := r.ended(did[serverapps.ServerJob](t)(r.m.StartEmpty(t.Context(), app, owner)).ID); j.Status != serverapps.JobDone || r.row().Machine != "" || !r.box.Data(app) {
 		t.Fatalf("%+v %+v", j, r.row())
+	}
+}
+
+func TestAppsOfALostMachineThatShareComeBackInAnyOrder(t *testing.T) {
+	t.Parallel()
+	names := []string{"films", "music", "photos"}
+	for _, removed := range []bool{false, true} {
+		r, far := withAttic(t)
+		ids := map[string]string{}
+		for _, name := range names {
+			if _, err := r.put(name, sharing(), attic); err != nil {
+				t.Fatal(err)
+			}
+			far.Write(name, name)
+			r.ended(did[serverapps.ServerJob](t)(r.m.Copy(t.Context(), name, owner)).ID)
+			ids[name] = did[serverapps.ServerAppCopies](t)(r.m.Copies(t.Context(), name)).Copies[0].ID
+		}
+		r.box.ShareBackups(far.Fake)
+		r.forgets(attic)
+		for _, name := range []string{"music", "photos", "films"} {
+			if removed {
+				r.good(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), name, false, owner)).ID)
+			}
+			r.good(did[serverapps.ServerJob](t)(r.m.Restore(t.Context(), name, serverapps.ServerAppRestore{Copy: ids[name]}, owner)).ID)
+			d := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), name))
+			if d.Machine != "" || d.State != serverapps.Running || r.box.Text(name) != name || !slices.Equal(d.Shared, []string{"Media"}) {
+				t.Errorf("%s: %+v %q", name, d.ServerApp, r.box.Text(name))
+			}
+		}
 	}
 }
 

@@ -23,7 +23,9 @@ const (
 	CodeStopped     = "stopped"
 	CodeAway        = "away"
 	// CodeQueued is a job that waits for others to end, two at a time work on a machine.
-	CodeQueued    = "queued"
+	CodeQueued = "queued"
+	// CodeTurn is a job that waits for another backup before it stops the app.
+	CodeTurn      = "turn"
 	CodeMemory    = "memory"
 	CodeDisk      = "disk"
 	CodeValue     = "value"
@@ -103,6 +105,30 @@ func decodeJob(s string) jobData {
 // uses says that the job works on a machine. A move works on both.
 func (d jobData) uses(machine string) bool {
 	return d.Machine == machine || d.Move != nil && (d.Move.From.Machine == machine || d.Move.To.Machine == machine)
+}
+
+// Still says that the app stands still for a job that changes, updates, restores or moves it. Until then it works on.
+func Still(j db.ServerJob) bool {
+	kind, d := JobKind(j.Kind), decodeJob(j.Data)
+	first, last := StepStop, StepSwitch
+	switch kind {
+	case Change, Downgrade:
+	case Restore:
+		if d.Copy != nil && d.Copy.Keep && !d.Copy.Halted {
+			return false
+		}
+	case Update:
+		if d.Update == nil || d.Update.Stopped == 0 {
+			return false
+		}
+		first = StepCopy
+	case Move:
+		last = StepConfirm
+	default:
+		return false
+	}
+	at := slices.Index(Steps[kind], Step(j.Step))
+	return j.Status == string(JobRunning) && at >= slices.Index(Steps[kind], first) && at <= slices.Index(Steps[kind], last)
 }
 
 func (d jobData) actor() secrets.Actor {

@@ -612,13 +612,17 @@ func TestPagesOfAnAppThatIsClosed(t *testing.T) {
 	h.must(err)
 	see("a change", "Notes is being updated")
 	for kind, steps := range map[string]map[string]bool{
-		"update":    {"warm": false, "prepare": false, "stop": true, "copy": true, "start": true, "switch": true, "sweep": false},
+		"update":    {"warm": false, "prepare": false, "copy": true, "start": true, "switch": true, "sweep": false},
 		"move":      {"warm": false, "stop": true, "last": true, "compare": true, "trial": true, "switch": true, "confirm": true, "sweep": false},
 		"reclaim":   {"check": true, "prepare": true, "start": true, "switch": true, "sweep": false},
 		"downgrade": {"bring": false, "stop": true, "swap": true, "start": true, "switch": true, "sweep": false},
 	} {
 		for step, shut := range steps {
-			_, err = h.store.DB.ExecContext(t.Context(), "UPDATE server_jobs SET kind = ?, step = ?", kind, step)
+			data := "{}"
+			if kind == "update" && shut {
+				data = `{"update":{"stopped":30}}`
+			}
+			_, err = h.store.DB.ExecContext(t.Context(), "UPDATE server_jobs SET kind = ?, step = ?, data = ?", kind, step, data)
 			h.must(err)
 			if shut {
 				title := "Notes is being updated"
@@ -630,6 +634,11 @@ func TestPagesOfAnAppThatIsClosed(t *testing.T) {
 				t.Errorf("closed at %s of %s: %d", step, kind, a.StatusCode)
 			}
 		}
+	}
+	_, err = h.store.DB.ExecContext(t.Context(), `UPDATE server_jobs SET kind = 'update', step = 'copy', data = '{"code":"turn","update":{}}'`)
+	h.must(err)
+	if a := h.ask(http.MethodGet, notes, "/", cookie); a.StatusCode != http.StatusOK {
+		t.Error("closed while the update waits for another copy", a.StatusCode)
 	}
 	_, err = h.store.DB.ExecContext(t.Context(), "UPDATE server_jobs SET kind = 'restart'")
 	h.must(err)

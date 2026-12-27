@@ -98,6 +98,45 @@ func (w *work) order(p spec.Plan, hash string, why CopyTrigger, mode CopyMode, d
 	return o
 }
 
+// inTurn has stop called once the copy has the turn of the backups, so that no other one keeps the app off. open says that
+// the app still runs. What the copy answers goes through done.
+func (w *work) inTurn(ctx context.Context, o *CopyOrder, open bool, stop func(ctx context.Context) error) (done func(error) error, _ error) {
+	var called bool
+	var failed error
+	o.Begins = func(context.Context) error {
+		called = true
+		if failed = w.waits(ctx, ""); failed == nil {
+			failed = stop(ctx)
+		}
+		return failed
+	}
+	done = func(err error) error {
+		switch {
+		case failed != nil:
+			return failed
+		case err == nil && !called:
+			// The copy was whole already when the server stopped.
+			return stop(ctx)
+		}
+		return err
+	}
+	if !open {
+		return done, nil
+	}
+	return done, w.waits(ctx, CodeTurn)
+}
+
+// halted is a stop for the copy of this job, which a job taken up again has to know of.
+func (w *work) halted(ctx context.Context) error {
+	if !w.d.Copy.Halted {
+		w.d.Copy.Halted = true
+		if err := w.save(ctx); err != nil {
+			return err
+		}
+	}
+	return w.halt(ctx)
+}
+
 func (w *work) moved(f devices.Fetched) {
 	w.m.mu.Lock()
 	w.m.fetched[w.id] = f
@@ -160,19 +199,18 @@ func (w *work) copyNow(ctx context.Context) error {
 		if err := w.copied(ctx, w.order(p, w.d.Plan, c.Trigger, CopyWarm, 0)); err != nil {
 			return err
 		}
-		c.Halted = true
-		if err := w.save(ctx); err != nil {
-			return err
-		}
 	} else if err := w.m.at(ctx, w.step, "during"); err != nil {
 		return err
 	}
-	if c.Halted {
-		if err := w.halt(ctx); err != nil {
-			return err
-		}
+	o, stop := w.order(p, w.d.Plan, c.Trigger, CopyCold, 0), w.halted
+	if !runs && !c.Halted {
+		stop = func(context.Context) error { return nil }
 	}
-	if err := w.copied(ctx, w.order(p, w.d.Plan, c.Trigger, CopyCold, 0)); err != nil {
+	done, err := w.inTurn(ctx, &o, runs && !c.Halted, stop)
+	if err != nil {
+		return err
+	}
+	if err := done(w.copied(ctx, o)); err != nil {
 		return err
 	}
 	if !c.Halted {
@@ -279,7 +317,9 @@ func (w *work) restore(ctx context.Context) error {
 		}
 		w.count()
 	case StepStop:
-		return w.stop(ctx)
+		if !w.d.Copy.Keep {
+			return w.stop(ctx)
+		}
 	case StepCopy:
 		if !w.d.Copy.Keep {
 			break
@@ -291,7 +331,12 @@ func (w *work) restore(ctx context.Context) error {
 		if err := w.name(ctx); err != nil {
 			return err
 		}
-		if err := w.copied(ctx, w.order(p, w.d.Old, CopyBeforeRestore, CopyCold, restoreDays)); err != nil {
+		o := w.order(p, w.d.Old, CopyBeforeRestore, CopyCold, restoreDays)
+		done, err := w.inTurn(ctx, &o, w.d.Wanted && !w.d.Copy.Again && !w.d.Copy.Halted, w.halted)
+		if err != nil {
+			return err
+		}
+		if err := done(w.copied(ctx, o)); err != nil {
 			return err
 		}
 	case StepSwap:

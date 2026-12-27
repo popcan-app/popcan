@@ -171,11 +171,27 @@ func (c appCopies) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOr
 	if o.Mode == serverapps.CopyWarm {
 		return serverapps.ServerAppCopy{}, copyFault(ctx, c.own.WarmApp(ctx, o.App, by, fetched(said)))
 	}
+	by = begun(by, o.Begins)
 	x, err := c.own.SaveApp(ctx, backup.AppOrder{ID: o.ID, App: o.App, Plan: o.Plan, Images: o.Images, Trigger: string(o.Trigger), Days: o.Days}, by, fetched(said))
 	if err != nil {
 		return serverapps.ServerAppCopy{}, copyFault(ctx, err)
 	}
 	return whole(o, x)
+}
+
+// begun calls begins before by reads the app. The backups ask by only once it is their turn.
+func begun(by engine.Visitor, begins func(ctx context.Context) error) engine.Visitor {
+	if begins == nil {
+		return by
+	}
+	save := by.Save
+	by.Save = func(ctx context.Context, v engine.Visit, said func(engine.Progress)) (engine.Snapshot, error) {
+		if err := begins(ctx); err != nil {
+			return engine.Snapshot{}, errors.Join(engine.ErrElsewhere, err)
+		}
+		return save(ctx, v, said)
+	}
+	return by
 }
 
 // whole refuses the copy of an update that has not all of the data: going back would delete the rest.

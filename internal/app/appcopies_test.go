@@ -62,6 +62,27 @@ func TestWhatAMachineSaysAboutACopy(t *testing.T) {
 	}
 }
 
+func TestAnAppIsStoppedRightBeforeItIsRead(t *testing.T) {
+	t.Parallel()
+	c := &illCopies{Fake: runtest.NewFake(time.Now), saved: run.Saved{Snapshot: "s"}}
+	by, err := visitor(c, "notes", 1, "", false, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	no := errors.New("no")
+	for _, fails := range []error{no, nil} {
+		s, err := begun(by, func(context.Context) error {
+			if c.vault.Run != "" {
+				t.Error("it was read before")
+			}
+			return fails
+		}).Save(t.Context(), engine.Visit{Run: "r"}, nil)
+		if !errors.Is(err, fails) || (s.ID == "s") != (fails == nil) || (c.vault.Run == "r") != (fails == nil) {
+			t.Error(s, err, c.vault)
+		}
+	}
+}
+
 func TestAnUpdateTakesNoCopyWithAGap(t *testing.T) {
 	t.Parallel()
 	x := backup.AppCopy{ID: "bk_1", Unread: 1}

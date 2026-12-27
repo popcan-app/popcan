@@ -16,6 +16,8 @@ import (
 type Copier struct {
 	// Trying goes on in a trial after the copy came back.
 	Trying func(ctx context.Context) error
+	// Turn is waited for before a copy that stops its app begins.
+	Turn func(ctx context.Context) error
 
 	mu    sync.Mutex
 	kept  map[string][]kept
@@ -102,6 +104,20 @@ func (c *Copier) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOrde
 	c.saves = append(c.saves, o)
 	if c.fail != nil {
 		return serverapps.ServerAppCopy{}, c.fail
+	}
+	if hold := c.Turn; o.Begins != nil {
+		c.mu.Unlock()
+		err := error(nil)
+		if hold != nil {
+			err = hold(ctx)
+		}
+		if err == nil {
+			err = o.Begins(ctx)
+		}
+		c.mu.Lock()
+		if err != nil {
+			return serverapps.ServerAppCopy{}, err
+		}
 	}
 	if c.cold != nil && o.Mode == serverapps.CopyCold {
 		return serverapps.ServerAppCopy{}, c.cold

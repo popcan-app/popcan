@@ -224,12 +224,6 @@ func updatePart() part {
 			switch w.step {
 			case StepWarm:
 				return w.saveOld(ctx, CopyWarm)
-			case StepStop:
-				if err := w.stop(ctx); err != nil {
-					return err
-				}
-				w.d.Update.Stopped = w.m.o.Now().Unix()
-				return nil
 			case StepCopy:
 				return w.saveOld(ctx, CopyCold)
 			case StepSwitch:
@@ -350,12 +344,27 @@ func (w *work) saveOld(ctx context.Context, mode CopyMode) error {
 		i.Digest = ""
 		o.Images = append(o.Images, i.String())
 	}
+	done := func(err error) error { return err }
+	if mode == CopyCold {
+		if done, err = w.inTurn(ctx, &o, w.d.Wanted && w.d.Update.Stopped == 0, func(ctx context.Context) error {
+			w.d.Update.Stopped = w.m.o.Now().Unix()
+			if err := w.save(ctx); err != nil {
+				return err
+			}
+			if err := w.halt(ctx); err != nil {
+				return err
+			}
+			return w.m.at(ctx, w.step, "stopped")
+		}); err != nil {
+			return err
+		}
+	}
 	size := int64(0)
-	if err := w.data(ctx, func(rt run.Runtime) error {
+	if err := done(w.data(ctx, func(rt run.Runtime) error {
 		c, err := w.m.o.Copier.Save(ctx, rt, o, w.said(ctx))
 		size = c.Size
 		return err
-	}); err != nil {
+	})); err != nil {
 		return err
 	}
 	// Going back puts the copy beside the data first.

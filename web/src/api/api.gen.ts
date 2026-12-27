@@ -6104,7 +6104,8 @@ export type ServerApp = {
   /** The owner's word for the machine; absent while all apps are on the one of the server */
   server?: string
   since: number
-  state: "draft" | "installing" | "starting" | "running" | "stopped" | "failing" | "removed"
+  /** updating stands still while a job changes, updates, moves or restores it */
+  state: "draft" | "installing" | "starting" | "running" | "stopped" | "failing" | "updating" | "removed"
   title: string
 }
 
@@ -6261,8 +6262,13 @@ export type ServerAppDetail = {
   /** The owner's word for the machine; absent while all apps are on the one of the server */
   server?: string
   services: ServerAppService[]
+  /** The shared folders it uses, . for all of them. What lies there is in no copy */
+  shared: string[]
+  /** What lies in them, in bytes; 0 when that is not known */
+  sharedDisk: number
   since: number
-  state: "draft" | "installing" | "starting" | "running" | "stopped" | "failing" | "removed"
+  /** updating stands still while a job changes, updates, moves or restores it */
+  state: "draft" | "installing" | "starting" | "running" | "stopped" | "failing" | "updating" | "removed"
   title: string
   web?: ServerAppWeb
 }

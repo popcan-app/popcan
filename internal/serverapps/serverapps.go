@@ -66,6 +66,8 @@ const (
 	Running  State = "running"
 	Stopped  State = "stopped"
 	Failing  State = "failing"
+	// Updating stands still for a job that changes, updates, moves or restores it. No row has it.
+	Updating State = "updating"
 	// Removed keeps its name, data and secrets until they are deleted too.
 	Removed State = "removed"
 )
@@ -113,7 +115,7 @@ const (
 	StepConfirm Step = "confirm"
 )
 
-// Steps are the steps of each kind in their order.
+// Steps are the steps of each kind in their order. StepCopy of an Update stops the app itself, once the copy has its turn.
 var Steps = map[JobKind][]Step{
 	Install: {StepCheck, StepPull, StepPrepare, StepStart, StepSwitch, StepSweep},
 	Change:  {StepCheck, StepPull, StepPrepare, StepStop, StepStart, StepSwitch, StepSweep},
@@ -124,7 +126,7 @@ var Steps = map[JobKind][]Step{
 
 	Copy:      {StepCopy, StepSweep},
 	Restore:   {StepCheck, StepPull, StepBring, StepStop, StepCopy, StepSwap, StepStart, StepSwitch, StepSweep},
-	Update:    {StepCheck, StepPull, StepWarm, StepPrepare, StepStop, StepCopy, StepStart, StepSwitch, StepSweep},
+	Update:    {StepCheck, StepPull, StepWarm, StepPrepare, StepCopy, StepStart, StepSwitch, StepSweep},
 	Downgrade: {StepCheck, StepPull, StepBring, StepStop, StepSwap, StepStart, StepSwitch, StepSweep},
 	Move:      {StepCheck, StepPull, StepPrepare, StepWarm, StepStop, StepLast, StepCompare, StepTrial, StepSwitch, StepConfirm, StepSweep},
 	Reclaim:   {StepCheck, StepPrepare, StepStart, StepSwitch, StepSweep},
@@ -168,7 +170,7 @@ type ServerApp struct {
 	Icon    string  `json:"icon"`
 	Machine string  `json:"machine" doc:"Empty is the machine of the server"`
 	Server  string  `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
-	State   State   `json:"state" enum:"draft,installing,starting,running,stopped,failing,removed"`
+	State   State   `json:"state" enum:"draft,installing,starting,running,stopped,failing,updating,removed" doc:"updating stands still while a job changes, updates, moves or restores it"`
 	Code    string  `json:"code" doc:"Why it is in this state, when there is more to say"`
 	Since   int64   `json:"since"`
 	Page    bool    `json:"page" doc:"The app has a page to open"`
@@ -234,7 +236,10 @@ type ServerAppDetail struct {
 	Card     *ServerAppCard     `json:"card,omitempty" doc:"How somebody gets in for the first time; only for the owner, absent when there is nothing to say"`
 	QR       []string           `json:"qr,omitempty" doc:"Opens as a QR code, a row of 0 and 1 for each line; absent when another device cannot open it"`
 	Secrets  []ServerAppSecret  `json:"secrets"`
-	Files    ServerAppFiles     `json:"files" doc:"The newest draft"`
+	Shared   []string           `json:"shared" doc:"The shared folders it uses, . for all of them. What lies there is in no copy"`
+	// SharedDisk is measured with the app, for all of Shared together.
+	SharedDisk int64          `json:"sharedDisk" doc:"What lies in them, in bytes; 0 when that is not known"`
+	Files      ServerAppFiles `json:"files" doc:"The newest draft"`
 	// Draft is there when the newest plan is not the one that runs.
 	Draft  *ServerAppPlan   `json:"draft,omitempty"`
 	Places []ServerAppPlace `json:"places" doc:"The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner"`

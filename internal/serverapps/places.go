@@ -135,6 +135,12 @@ func (m *Manager) elsewhere(ctx context.Context, q *db.Queries, p spec.Plan, mac
 		if s := State(row.State); row.ID == p.App || row.Machine == machine || s == Draft || s == Removed {
 			continue
 		}
+		if gone, err := lost(ctx, q, row.Machine); err != nil || gone {
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
 		r, err := recordOf(ctx, q, row)
 		if err != nil {
 			return nil, err

@@ -33,12 +33,14 @@ import {
   askedOf,
   askText,
   doable,
+  isLost,
   lacksData,
   opensAt,
   pageOf,
   readOverride,
   remedyOf,
   replaceable,
+  sharedText,
   whyText,
   works,
   type Remedy,
@@ -211,7 +213,7 @@ function Trouble({
   const told =
     away || detail.state === "failing" || detail.state === "stopped" || (running && detail.code === "part-ended")
   const code = failed?.code || (told ? detail.code : "")
-  if (works(job) || (!failed && !code) || code === "no-data") return null
+  if (works(job) || (!failed && !code) || code === "no-data" || (code === "lost" && !way)) return null
   const undone = failed?.status === "back"
   const back = failed && isUndone(failed.kind) ? failed.kind : "other"
   const remedy = remedyOf(code, detail, failed)
@@ -360,6 +362,13 @@ function YourData({ detail }: { detail: ServerAppDetail }) {
         value={detail.server ? t("serverapps.place.on", { name: detail.server }) : t("serverapps.app.dataHere")}
       />
       {detail.disk > 0 && <Row label={t("serverapps.app.disk")} value={bytes(detail.disk)} />}
+      {detail.shared.length > 0 && (
+        <Row
+          label={sharedText(detail.shared)}
+          hint={t("serverapps.shared.noCopy")}
+          value={detail.sharedDisk > 0 ? bytes(detail.sharedDisk) : undefined}
+        />
+      )}
       {detail.plan !== "" && (
         <OpenRow
           label={t("serverapps.copies.row")}
@@ -507,7 +516,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           reload={reload}
         />
       )}
-      {lacksData(detail) && !busy && <MissingData detail={detail} reload={reload} />}
+      {(lacksData(detail) || isLost(detail)) && !busy && <MissingData detail={detail} reload={reload} />}
       <Trouble detail={detail} nameOf={nameOf} reload={reload} />
       {detail.card?.refused && detail.state === "running" && !busy && (
         <Notice

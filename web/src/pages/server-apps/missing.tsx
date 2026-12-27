@@ -7,6 +7,7 @@ import { useQuery } from "../../lib/use-query"
 import { Act, Ask } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { Notice, tried } from "./bits"
+import { isLost } from "./model"
 
 const AGAIN = 5_000
 
@@ -15,11 +16,12 @@ export function MissingData({ detail, reload }: { detail: ServerAppDetail; reloa
   const now = useNow(60_000)
   const [asking, setAsking] = useState(false)
   const q = useQuery(`server-app-missing:${detail.id}`, () => serverAppsCopies({ app: detail.id }), AGAIN)
+  const lost = isLost(detail)
   const last = q.data?.copies.find((c) => c.status === "done")
   const act = (run: () => Promise<unknown>) => void tried(() => run().finally(reload))
   return (
     <Notice
-      title={t("serverapps.missing.title")}
+      title={t(lost ? "serverapps.missing.lostTitle" : "serverapps.missing.title")}
       end={
         <>
           {last && (
@@ -28,11 +30,11 @@ export function MissingData({ detail, reload }: { detail: ServerAppDetail; reloa
             </Act>
           )}
           {q.data && !last && <Act onClick={() => navigate("/backups")}>{t("serverapps.copies.toBackups")}</Act>}
-          <Act onClick={() => setAsking(true)}>{t("serverapps.action.startEmpty")}</Act>
+          {!lost && <Act onClick={() => setAsking(true)}>{t("serverapps.action.startEmpty")}</Act>}
         </>
       }
     >
-      <p>{t("serverapps.why.noData")}</p>
+      <p>{t(lost ? "serverapps.why.lost" : "serverapps.why.noData")}</p>
       {last && <p>{t("serverapps.missing.copy", { when: saidWhen(last.created, now) })}</p>}
       {q.data && !last && <p>{t("serverapps.missing.none")}</p>}
       <Ask

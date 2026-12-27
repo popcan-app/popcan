@@ -107,6 +107,8 @@ export const detail = (more: Partial<ServerAppDetail> = {}): ServerAppDetail => 
   places: [],
   plan: "h0",
   secrets: [],
+  shared: [],
+  sharedDisk: 0,
   services: [
     {
       exit: 0,

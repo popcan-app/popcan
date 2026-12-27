@@ -16,13 +16,16 @@ import {
   lineText,
   MB,
   nameFits,
+  openText,
   phasesOf,
   readOverride,
   remedyOf,
   replaceable,
   roomFor,
+  stateText,
   tagOf,
   versionText,
+  waitsText,
   wantedOf,
   whyText,
   wishText,
@@ -250,4 +253,13 @@ test("a new version is said by its step, also when only the program behind the n
   expect(news("a/b:1.2", "1.3", "small")).toBe("A small step, from 1.2 to 1.3")
   expect(news("a/b:latest", "latest", "same")).toBe("The same version, made anew by its maker")
   expect(news("a/b:1", "")).toBe("Nothing new")
+})
+
+test("an app that waits for its turn is still open, and one that is copied is not", () => {
+  const update = job({ kind: "update", step: "copy", steps: ["check", "copy", "switch"] })
+  expect(openText({ ...update, code: "turn" })).toContain("You can go on using the app")
+  expect(openText({ ...update, code: "turn" })).not.toBe(openText(update))
+  expect(waitsText({ ...update, code: "turn" })).toContain("making another copy first")
+  expect(stateText({ state: "updating", code: "", asks: false })).toBe("Being updated")
+  expect(canOpen({ state: "updating", address: "http://192.0.2.1:8101" })).toBe(false)
 })

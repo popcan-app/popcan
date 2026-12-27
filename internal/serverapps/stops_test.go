@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -27,9 +28,14 @@ func order(f func(m *serverapps.Manager, ctx context.Context, app string, by ser
 	}
 }
 
+// slower is version 1 with another setting: another image would be an update.
+func slower() string {
+	return strings.Replace(version("1"), "    environment:", "    stop_grace_period: 20s\n    environment:", 1)
+}
+
 var scenes = []scene{
 	{serverapps.Install, func(*rig) {}, func(r *rig) serverapps.ServerJob { return r.apply(version("1")) }},
-	{serverapps.Change, func(r *rig) { r.installed(version("1")) }, func(r *rig) serverapps.ServerJob { return r.apply(version("2")) }},
+	{serverapps.Change, func(r *rig) { r.installed(version("1")) }, func(r *rig) serverapps.ServerJob { return r.apply(slower()) }},
 	{serverapps.Start, func(r *rig) {
 		r.installed(version("1"))
 		r.ended(order((*serverapps.Manager).Stop)(r).ID)

@@ -93,6 +93,8 @@ type CopyOrder struct {
 	Mode      CopyMode
 	// Days is how long it stays, 0 when the plan decides.
 	Days int
+	// Begins is called when no other backup is in the way any more, right before the app is read. Its error ends the copy.
+	Begins func(ctx context.Context) error
 }
 
 // Copier keeps the copies of apps with the other backups. The rows are those of the backups with the thing app:<id>.

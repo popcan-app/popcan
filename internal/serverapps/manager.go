@@ -470,8 +470,14 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 		out.Title = p.Title
 	}
 	out.State, out.Code = r.told(out.State, out.Code)
-	if out.State == Removed && m.o.Waits(ctx, r.ID) {
-		out.Code = CodeNoData
+	if out.State == Removed {
+		gone, err := m.goneWithData(ctx, r)
+		if err != nil {
+			return out, err
+		}
+		if gone || m.o.Waits(ctx, r.ID) {
+			out.Code = CodeNoData
+		}
 	}
 	if out.State != Draft && out.State != Removed && m.isAway(r.Machine) {
 		out.Code = CodeAway
@@ -497,6 +503,11 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	if last != nil {
 		j := m.job(*last)
 		out.Job = &j
+		if slices.Contains([]State{Running, Starting, Failing}, out.State) && Still(*last) {
+			if out.State = Updating; out.Code != CodeAway {
+				out.Code = ""
+			}
+		}
 	}
 	return out, nil
 }
@@ -553,7 +564,10 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	}
 	a.Server = m.names(ctx, r.ServerApp)[r.Machine]
 	p := r.shown()
-	out := ServerAppDetail{ServerApp: a, Created: r.CreatedAt, Plan: r.Plan, Services: m.services(ctx, r), Web: p.Web, Places: []ServerAppPlace{}}
+	out := ServerAppDetail{ServerApp: a, Created: r.CreatedAt, Plan: r.Plan, Services: m.services(ctx, r), Web: p.Web, Places: []ServerAppPlace{}, Shared: sharedOf(p)}
+	m.mu.Lock()
+	out.SharedDisk = m.sizes[app].shared
+	m.mu.Unlock()
 	if out.Back, err = m.backOf(ctx, app); err != nil {
 		return ServerAppDetail{}, err
 	}

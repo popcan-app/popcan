@@ -271,9 +271,9 @@ func busy(j db.ServerJob) (State, bool) {
 	}
 	switch kind {
 	case serverapps.Change, serverapps.Update, serverapps.Downgrade, serverapps.Restore:
-		return Updating, between(serverapps.StepStop, serverapps.StepSwitch)
+		return Updating, serverapps.Still(j)
 	case serverapps.Move:
-		return Moving, between(serverapps.StepStop, serverapps.StepConfirm)
+		return Moving, serverapps.Still(j)
 	case serverapps.Reclaim:
 		return Moving, between(serverapps.StepCheck, serverapps.StepSwitch)
 	case serverapps.Install:

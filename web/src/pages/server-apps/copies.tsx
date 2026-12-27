@@ -25,7 +25,7 @@ import { Act, Ask, Dlg, DlgActions, Group, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { Lead, Notice, tried } from "./bits"
 import { Read } from "./failed"
-import { works } from "./model"
+import { sharedText, works } from "./model"
 import { serverAppPath } from "./paths"
 
 const SLOW = 30_000
@@ -243,6 +243,7 @@ function Copies({
       >
         <p>{t("serverapps.copies.about")}</p>
       </Lead>
+      {detail.shared.length > 0 && <Notice title={sharedText(detail.shared)}>{t("serverapps.shared.noCopy")}</Notice>}
       {problem && (
         <Notice
           title={t("serverapps.copies.problem.title")}

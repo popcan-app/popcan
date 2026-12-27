@@ -10,6 +10,8 @@ import (
 
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // keeping is a version with a folder of its own.
@@ -161,6 +163,72 @@ func TestAnAppOnlyStandsStillWhenItHasTo(t *testing.T) {
 				t.Fatalf("%+v %v %+v", j, modes, r.row())
 			}
 		})
+	}
+}
+
+func TestAnAppStaysOpenUntilItsCopyHasItsTurn(t *testing.T) {
+	t.Parallel()
+	for kind, x := range map[serverapps.JobKind]struct {
+		before func(r *rig)
+		begin  func(r *rig) serverapps.ServerJob
+		still  serverapps.State
+	}{
+		serverapps.Update:  {func(r *rig) { r.offered() }, (*rig).update, serverapps.Updating},
+		serverapps.Restore: {restores, func(r *rig) serverapps.ServerJob { return r.restore(true) }, serverapps.Updating},
+		serverapps.Copy: {func(r *rig) {
+			r.installed(keeping("1"))
+			r.box.fail("dump", errors.ErrUnsupported)
+		}, order((*serverapps.Manager).Copy), serverapps.Running},
+	} {
+		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
+			r := started(t)
+			copier := &serverappstest.Copier{}
+			r.saver = copier
+			r.server()
+			r.serve()
+			x.before(r)
+			waits, free := make(chan struct{}), make(chan struct{})
+			copier.Turn = func(ctx context.Context) error {
+				close(waits)
+				select {
+				case <-free:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			var closed serverapps.ServerApp
+			r.server()
+			r.m.Hook(func(step serverapps.Step, when string) {
+				if step == serverapps.StepStart && when == "before" {
+					closed = did[serverapps.ServerAppDetail](t)(r.m.Get(context.Background(), app)).ServerApp
+				}
+			})
+			r.serve()
+			j := x.begin(r)
+			<-waits
+			if d := r.get(); d.State != serverapps.Running || d.Job.Code != serverapps.CodeTurn || serverapps.Still(did[db.ServerJob](t)(r.st.Q.ServerJobGet(t.Context(), j.ID))) || r.onMachine().State != run.Healthy {
+				t.Errorf("%+v %+v %s", d.ServerApp, d.Job, r.onMachine().State)
+			}
+			close(free)
+			r.good(j.ID)
+			r.sound()
+			if kind != serverapps.Copy && (closed.State != x.still || closed.Job.Code != "") || r.get().State != serverapps.Running {
+				t.Errorf("%+v", closed)
+			}
+		})
+	}
+}
+
+func TestAnUpdateThatIsCutWithTheAppOffGoesOn(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.offered()
+	j := r.cut(serverapps.StepCopy, "stopped", (*rig).update)
+	r.sound()
+	if j.Status != serverapps.JobDone || r.get().State != serverapps.Running {
+		t.Fatalf("%+v %+v", j, r.row())
 	}
 }
 

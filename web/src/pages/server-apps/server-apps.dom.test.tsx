@@ -580,6 +580,39 @@ test("going back from a move loses nothing, and from an update it says what is l
   await says("What was added since then is lost.")
 })
 
+test("an app of a lost server is offered its copy first, and never an empty start", async () => {
+  const sent = await app(
+    { state: "failing", code: "lost", machine: "m_gone" },
+    {
+      ...several,
+      "/server-apps/notes/copies": { copies: [copy()], plan: { preset: "light", places: [] } },
+      "POST /server-apps/notes/restore": job({ kind: "restore" }),
+    },
+  )
+  await says("The server of this app is gone")
+  await click(await button("Bring it back from the copy"))
+  await until(() => sent.length === 1, "the restore")
+  expect(sent[0]).toMatchObject({ path: "/server-apps/notes/restore", body: { copy: "c1" } })
+  expect(byText("button", "Start it empty")).toBeUndefined()
+  expect(document.querySelectorAll('[role="group"].border-warn')).toHaveLength(1)
+})
+
+test("an app says that its files in shared folders are in no copy", async () => {
+  await app({ shared: ["."], sharedDisk: 3 * 2 ** 30 })
+  await says("Its files are in all shared folders")
+  await says("Popcan makes no copy of files in shared folders")
+  await says("3.0 GB")
+})
+
+test("the page of copies says which files are in none", async () => {
+  await app(
+    { shared: ["Films", "Music"] },
+    { "/server-apps/notes/copies": { copies: [copy()], plan: { preset: "light", places: [] } } },
+    "/apps/server/app/notes/copies",
+  )
+  await says("It has files in shared folders: Films and Music")
+})
+
 test("an app of a lost server says that it can start where it was before", async () => {
   await app({ state: "failing", code: "lost", machine: "m_gone", back: { ...way, kind: "move", loses: true } }, several)
   await says("The app can start again on Living room")
@@ -1157,11 +1190,12 @@ test("a sign-in the app does not take is said on its page and at the first Open"
     { first: true, checked: "checked", card: { ...PASSWORD, refused: true } },
     { "POST /server-apps/notes/secrets/ADMIN_PASSWORD/show": { value: "correct horse" } },
   )
-  await says("The app does not take this sign-in")
-  await says("Restart the app, and Popcan tries them again.")
+  await says("Popcan’s own try of this sign-in did not work")
+  await says("when the app lets you in, all is well")
+  expect(document.body.textContent).not.toMatch(/remove the app|with its data/i)
   await click(await button("Open"))
   await until(
-    () => document.querySelector('[role="dialog"]')?.textContent?.includes("did not let it in"),
+    () => document.querySelector('[role="dialog"]')?.textContent?.includes("Try them yourself"),
     "the word at the first Open",
   )
 })

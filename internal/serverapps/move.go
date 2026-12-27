@@ -93,12 +93,7 @@ func (m *Manager) Targets(ctx context.Context, app string) ([]ServerAppTarget, e
 	takes := m.sizes[app]
 	m.mu.Unlock()
 	bytes := takes.own + takes.shared
-	shared := []string{}
-	for _, f := range p.Folders {
-		if f.Kind == spec.Shared {
-			shared = append(shared, f.Name)
-		}
-	}
+	shared := sharedOf(p)
 	out := []ServerAppTarget{}
 	for _, x := range m.machines(ctx) {
 		t := ServerAppTarget{Here: key(x) == r.Machine, Bytes: bytes, Shared: shared}
@@ -281,4 +276,15 @@ func (m *Manager) moveBack(ctx context.Context, app string, r db.WaysBack, by By
 		}
 		return err
 	}, states...)
+}
+
+// sharedOf are the shared folders of a plan, . for all of them.
+func sharedOf(p spec.Plan) []string {
+	out := []string{}
+	for _, f := range p.Folders {
+		if f.Kind == spec.Shared {
+			out = append(out, f.Name)
+		}
+	}
+	return out
 }

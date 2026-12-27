@@ -17,6 +17,14 @@ var ErrNoData = errors.New("serverapps: the data of the app is not here; it come
 // mayHaveData is true for whatever ran: an image can keep data at places its file does not name.
 func (r record) mayHaveData() bool { return r.runs != nil }
 
+// goneWithData says that the machine that kept the data of a removed app is no longer one of Popcan's.
+func (m *Manager) goneWithData(ctx context.Context, r record) (bool, error) {
+	if !r.mayHaveData() || r.Placement == 0 {
+		return false, nil
+	}
+	return lost(ctx, m.o.Store.Q, r.Machine)
+}
+
 func (m *Manager) presentNow(ctx context.Context, app string) error {
 	r, err := m.find(ctx, app)
 	if err != nil {
@@ -34,6 +42,9 @@ func (m *Manager) present(ctx context.Context, r record) error {
 	case State(r.State) == Removed:
 		if m.o.Waits(ctx, r.ID) {
 			return ErrNoData
+		}
+		if gone, err := m.goneWithData(ctx, r); err != nil || gone {
+			return firstOf(err, ErrNoData)
 		}
 		if !r.mayHaveData() || r.Placement == 0 {
 			return nil
