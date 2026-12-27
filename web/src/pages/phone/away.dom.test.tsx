@@ -331,15 +331,6 @@ test("a phone of a lost server starts where it was before only when the owner sa
   expect(sent[0]).toMatchObject({ path: "/device/move/back" })
 })
 
-test("an older phone starts only by the owner's word while a newer one may be on a silent server", async () => {
-  const sent = phone({ ...here, "/device/move": { targets, asks: ["m_attic"] }, "POST /device/move/off": {} }, {})
-  app = await openPage("/phone/server", Phone)
-  await says(t("machines.phone.older.title", { names: "Attic" }))
-  await click(named(t("machines.phone.older.do"))!)
-  await until(() => sent.length === 1, "the word")
-  expect(sent[0]?.path).toBe("/device/move/off")
-})
-
 test("a move to another processor says what happens to each app, and takes a file for one that would be off", async () => {
   const across = [targets[0]!, target("m_attic", "Attic", { crosses: true })]
   let fate = "off"
@@ -427,6 +418,15 @@ test("a phone Popcan does not know on another server is deleted only after a que
   expect(sent).toEqual([])
   await click(named(t("common.action.delete"), '[role="alertdialog"] button')!)
   await until(() => sent.length === 1, "the deletion")
+})
+
+test("an older phone starts only by the owner's word while a newer one may be on a silent server", async () => {
+  const sent = phone({ ...here, "/device/move": { targets, asks: ["m_attic"] }, "POST /device/move/off": {} }, {})
+  app = await openPage("/phone/server", Phone)
+  await says(t("machines.phone.older.title", { names: "Attic" }))
+  await click(named(t("machines.phone.older.do"))!)
+  await until(() => sent.length === 1, "the word")
+  expect(sent[0]?.path).toBe("/device/move/off")
 })
 
 test("a phone that is off for its move is not offered to be turned on", async () => {

@@ -242,7 +242,7 @@ export function ServerPage() {
             <Choose key={data.machine} place={data} reload={place.reload} />
           </>
         )}
-        {waitsForOlder(move.data) && <Older state={move.data} reload={reload} />}
+        {move.data && waitsForOlder(move.data) && <Older state={move.data} reload={reload} />}
         {data && !phoneMoves(job) && <OtherPhones others={move.data?.others ?? []} nameOf={nameOf} reload={reload} />}
         {logins.data?.machine ? <Logins logins={logins.data} name={name} now={now} reload={logins.reload} /> : null}
       </Page>

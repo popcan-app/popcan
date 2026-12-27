@@ -114,7 +114,7 @@ function Stuck({ name, lost, reload }: { name: string; lost: boolean; reload: ()
   )
 }
 
-export const waitsForOlder = (state: MachinePhoneMoveState | undefined): state is MachinePhoneMoveState =>
+export const waitsForOlder = (state: Pick<MachinePhoneMoveState, "asks"> | undefined): boolean =>
   (state?.asks ?? []).length > 0
 
 /** Popcan remembers less than the phone did, and only the owner can say that the server with the newer one is gone. */
