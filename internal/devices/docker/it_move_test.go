@@ -244,8 +244,8 @@ func TestITMoveCopiesThePhoneWhileItRuns(t *testing.T) {
 	}
 	itMust(t, os.Rename(mark+".away", mark))
 	itMust(t, p.Whole(ctx, itTo, itJob))
-	if half, err := p.Half(ctx, itTo); half || err != nil || p.hasVolume(ctx, e, halfVolume(itTo)) {
-		t.Fatal("a mark stays:", half, err)
+	if mark, err := p.Mark(ctx, itTo); mark.Half || err != nil || p.hasVolume(ctx, e, halfVolume(itTo)) {
+		t.Fatal("a mark stays:", mark, err)
 	}
 	itMust(t, p.StartOnTrial(ctx, itTo, time.Minute))
 	itMust(t, errors.Join(p.ConfirmTrial(ctx, itTo), p.Stop(ctx, itTo)))

@@ -28,6 +28,15 @@ func (gone) Delete(context.Context, string) error           { return machines.Er
 // undo leaves the phone where it was. The old side starts only after the other one said that its phone is off, or after
 // the owner said that this machine is.
 func (t *trip) undo(ctx context.Context) error {
+	if t.checked != t.id {
+		if over, err := t.outdated(ctx); err == nil && over {
+			return nil
+		} else if ctx.Err() != nil {
+			return ctx.Err()
+		} else if err == nil {
+			t.checked = t.id
+		}
+	}
 	silent := false
 	if t.d.Tried {
 		var err error
@@ -153,6 +162,13 @@ func (t *trip) discard(ctx context.Context, silent bool) error {
 	}
 	copies := 0
 	if err == nil && has == t.d.Data {
+		made, merr := t.made(ctx)
+		if merr == nil && !made {
+			return nil
+		}
+		err = merr
+	}
+	if err == nil && has == t.d.Data {
 		if copies, err = t.copies(ctx, t.to); err == nil && copies == 0 {
 			err = t.to.Delete(ctx, PhoneID)
 		}
@@ -162,6 +178,20 @@ func (t *trip) discard(ctx context.Context, silent bool) error {
 	}
 	// A time of 0 is due at once and is no way back: the data there may be half a copy.
 	return t.o.Store.Q.WayBackPut(ctx, left)
+}
+
+// made says that what lies at the other side is what this move made there, and nobody used it since.
+func (t *trip) made(ctx context.Context) (bool, error) {
+	mark, err := markOf(ctx, t.to)
+	switch {
+	case err != nil:
+		return false, err
+	case mark == devices.Mark{}:
+		return !t.d.Based, nil
+	case mark.Half && mark.Job != t.id:
+		return t.knows(ctx, mark.Job)
+	}
+	return mark.Job == t.id && mark.Number == 0, nil
 }
 
 // whole says that the copy at the other side was compared, and that nothing changed half of it since.
@@ -387,7 +417,20 @@ func (m *Mover) inspect(ctx context.Context, id string, p devices.Provider, r db
 	if err != nil {
 		return nil, err
 	}
-	half, herr := unfinished(ctx, p)
+	mark, herr := markOf(ctx, p)
+	half := mark.Half
+	if way != nil && herr == nil {
+		mine, err := m.mayGo(ctx, mark, *way)
+		if err != nil {
+			return nil, err
+		}
+		if !mine {
+			if _, err := m.o.Store.Q.WayBackDelete(ctx, way.Job); err != nil {
+				return nil, err
+			}
+			way = nil
+		}
+	}
 	o := &machines.PhoneOther{Machine: id, Copies: -1, Known: way != nil, Half: half, Same: herr == nil && !half && data != "" && data == r.DataID, State: string(devices.Stopped)}
 	d, err := p.Get(ctx, PhoneID)
 	if err != nil && !errors.Is(err, devices.ErrNotFound) {
@@ -404,6 +447,11 @@ func (m *Mover) inspect(ctx context.Context, id string, p devices.Provider, r db
 	}
 	if herr != nil {
 		return nil, herr
+	}
+	if o.Same && mark.Number > r.Placement {
+		if err := m.goOn(ctx, r, mark.Number); err != nil {
+			return o, err
+		}
 	}
 	if half && way != nil && way.DeleteAt > 0 {
 		if _, err := m.o.Store.Q.WayBackKeep(ctx, db.WayBackKeepParams{Job: way.Job}); err != nil {
@@ -422,6 +470,15 @@ func (m *Mover) inspect(ctx context.Context, id string, p devices.Provider, r db
 	}
 	_, err = m.o.Store.Q.WayBackDelete(ctx, way.Job)
 	return nil, err
+}
+
+// mayGo says that what a way back leads to may be deleted without another word: half a copy of a move that is known, or
+// a phone as it was left. One that was in use since is the owner's to decide on.
+func (m *Mover) mayGo(ctx context.Context, mark devices.Mark, w db.WaysBack) (bool, error) {
+	if mark.Half {
+		return m.knows(ctx, mark.Job)
+	}
+	return mark.Number <= w.Placement && (w.DeleteAt > 0 || mark.Number == 0), nil
 }
 
 // over says that the week of an old side has been over for a while, by a clock nobody sets.

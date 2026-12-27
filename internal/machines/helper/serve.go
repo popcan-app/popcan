@@ -247,7 +247,7 @@ func (h *Helper) Handler() http.Handler {
 			f.Main = h.o.Main.Side()
 		}
 		h.mu.Lock()
-		f.Term = h.bond.Joined.Term
+		f.Term, f.Placed = h.bond.Joined.Term, h.placed.Placement
 		h.mu.Unlock()
 		say(w, http.StatusOK, f)
 	})

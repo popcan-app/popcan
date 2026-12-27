@@ -137,7 +137,7 @@ func TestTheMainMachineWorksThroughTheTunnel(t *testing.T) {
 	if _, a := call[wire.Answer](t, c, http.MethodPost, wire.AskPath, wire.Question{Protocol: wire.Protocol, Kind: wire.AskPhone, Phone: phone(wire.Phone{})}); a.Refusal != nil {
 		t.Errorf("%+v", a.Refusal)
 	}
-	if _, f := call[wire.Facts](t, c, http.MethodGet, wire.FactsPath, nil); f.Protocol != wire.Protocol {
+	if _, f := call[wire.Facts](t, c, http.MethodGet, wire.FactsPath, nil); f.Protocol != wire.Protocol || f.Placed != 3 {
 		t.Errorf("%+v", f)
 	}
 

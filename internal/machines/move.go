@@ -22,6 +22,8 @@ var (
 	ErrKept = errors.New("machines: a move left an older phone there")
 	// ErrTaken: a phone lies there that no move of this one may write over.
 	ErrTaken = errors.New("machines: another phone lies there")
+	// ErrNewer: the phone there was in use after it was left, so nothing is copied over it.
+	ErrNewer = errors.New("machines: the phone there is newer than the one that was left")
 	// ErrFile: the file is not this app for that processor with the same signer.
 	ErrFile = errors.New("machines: this file does not take the place of the app")
 )

@@ -29,23 +29,52 @@ func (p *Provider) Begin(id, job string) {
 		p.halves = map[string]string{}
 	}
 	p.halves[id] = job
+	delete(p.marks, id)
 }
 
-func (p *Provider) Half(_ context.Context, id string) (bool, error) {
+func (p *Provider) Mark(_ context.Context, id string) (devices.Mark, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	_, half := p.halves[id]
-	return half, nil
+	if job, half := p.halves[id]; half {
+		return devices.Mark{Job: job, Half: true}, nil
+	}
+	return p.marks[id], nil
 }
 
 func (p *Provider) Whole(_ context.Context, id, job string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if of, half := p.halves[id]; half && of != job {
+	of, half := p.halves[id]
+	if half && of != job {
 		return devices.ErrState
+	}
+	if half {
+		p.mark(id, devices.Mark{Job: job})
 	}
 	delete(p.halves, id)
 	return nil
+}
+
+func (p *Provider) Used(_ context.Context, id string, number int64) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, err := p.get(id); err != nil {
+		return err
+	}
+	if _, half := p.halves[id]; half {
+		return devices.ErrUnfinished
+	}
+	m := p.marks[id]
+	m.Number = max(m.Number, number)
+	p.mark(id, m)
+	return nil
+}
+
+func (p *Provider) mark(id string, m devices.Mark) {
+	if p.marks == nil {
+		p.marks = map[string]devices.Mark{}
+	}
+	p.marks[id] = m
 }
 
 func (p *Provider) DropCarry(context.Context, string) error {

@@ -53,6 +53,7 @@ type Provider struct {
 	onPull  func(context.Context, func(devices.Fetched)) error
 	trials  map[string]bool
 	halves  map[string]string
+	marks   map[string]devices.Mark
 	drops   int
 	fit     func(phonefit.Job) (phonefit.Report, error)
 	fits    []phonefit.Job
@@ -297,6 +298,7 @@ func (p *Provider) Delete(_ context.Context, id string) error {
 	p.stop(d)
 	delete(p.devs, id)
 	delete(p.halves, id)
+	delete(p.marks, id)
 	p.emit(id, devices.Missing)
 	return nil
 }

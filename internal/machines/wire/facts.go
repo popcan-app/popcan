@@ -29,6 +29,8 @@ type Facts struct {
 	Moves bool `json:"moves"`
 	// Held is what lies here for the main machine. It is nil while that is not known. A machine that joins again tells it too.
 	Held *Held `json:"held"`
+	// Placed is the highest placement of the phone this machine was given, also when no phone lies there.
+	Placed int64 `json:"placed"`
 	// Term is the newest one this machine was given. It is empty before it joined.
 	Term Term `json:"term"`
 	// Main is there on a machine that is to be the main one, or was it.
@@ -49,7 +51,7 @@ type Found struct {
 }
 
 func (f Facts) Check() error {
-	if f.Protocol <= 0 || !word(f.Version, 64) || !word(f.Arch, 16) || !word(f.Binder, 64) || f.CPUs < 0 || f.CPUs > 1<<16 || f.Port < 0 || f.Port > 1<<16-1 ||
+	if f.Protocol <= 0 || !word(f.Version, 64) || !word(f.Arch, 16) || !word(f.Binder, 64) || f.CPUs < 0 || f.Placed < 0 || f.CPUs > 1<<16 || f.Port < 0 || f.Port > 1<<16-1 ||
 		!room(f.Memory, f.MemoryFree) || !room(f.Disk, f.DiskFree) || f.Apps.Memory < 0 || f.Apps.Disk < 0 || !f.Held.ok() || !f.Main.ok() || len(f.Networks.Guard) > maxPrefixes || len(f.Networks.Home) > maxPrefixes || len(f.Checks) > maxChecks {
 		return ErrMessage
 	}

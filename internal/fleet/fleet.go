@@ -805,9 +805,9 @@ func (m *Manager) give(ctx context.Context, v devices.VolumeKeeper, image string
 		return devices.ErrState
 	}
 	if c, ok := v.(devices.CopyMarker); ok {
-		if half, err := c.Half(ctx, PhoneID); err != nil {
+		if mark, err := c.Mark(ctx, PhoneID); err != nil {
 			return err
-		} else if half {
+		} else if mark.Half {
 			return devices.ErrUnfinished
 		}
 	}

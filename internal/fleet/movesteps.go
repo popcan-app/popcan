@@ -123,6 +123,9 @@ func (m *Mover) work(ctx context.Context, j db.ServerJob, d moveData) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if errors.Is(err, errOver) {
+			return nil
+		}
 		if errors.Is(err, errNotKept) {
 			return err
 		}
@@ -203,6 +206,11 @@ func (t *trip) try(ctx context.Context) error {
 		// A Stop between the look above and here found nothing to cut.
 		if stopped, err := t.stopping(ctx); err != nil || stopped {
 			return errors.Join(err, moveFails{code: codeStopped})
+		}
+	}
+	if t.fresh || t.at != machines.StepCheck {
+		if err := t.gate(cut); err != nil {
+			return err
 		}
 	}
 	err := t.step(cut)
@@ -756,6 +764,8 @@ func (t *trip) sure(ctx context.Context) error {
 	}
 	t.asked = dark(err)
 	switch {
+	case !t.asked && t.checked != t.id:
+		return moveWaits{codeAway}
 	case t.kind == machines.PhoneReclaims && !t.asked:
 		return moveFails{code: codeReturned}
 	case t.kind != machines.PhoneReclaims && t.asked:
@@ -837,10 +847,10 @@ func (t *trip) well(ctx context.Context, r db.Device) error {
 	}
 }
 
-func (t *trip) word() bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.said
+func (m *Mover) word() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.said
 }
 
 // question asks the owner to turn the other side off once it was silent for a while, and takes that back when it speaks.
@@ -855,7 +865,9 @@ func (t *trip) question(ctx context.Context) error {
 	return t.rest(ctx, code)
 }
 
-func (t *trip) greets(ctx context.Context, r db.Device) error {
+func (t *trip) greets(long context.Context, r db.Device) error {
+	ctx, stop := context.WithTimeout(long, offAsk)
+	defer stop()
 	d, err := t.to.Get(ctx, PhoneID)
 	if !waits(err) && ctx.Err() == nil {
 		t.heard = time.Now()
@@ -887,7 +899,9 @@ func (t *trip) greets(ctx context.Context, r db.Device) error {
 	if t.d.Cross == "" {
 		return nil
 	}
-	return lively(ctx, c, t.poll)
+	slow, end := context.WithTimeout(long, livelyAsk)
+	defer end()
+	return lively(slow, c, t.poll)
 }
 
 func lively(ctx context.Context, c *deviceapi.Client, pause time.Duration) error {
@@ -989,6 +1003,10 @@ func (t *trip) arrive(ctx context.Context) error {
 func (t *trip) confirm(ctx context.Context) error {
 	if err := t.arrive(ctx); err != nil {
 		return err
+	}
+	// Before the trial ends well, so that no phone goes on that its machine does not know as the one in use.
+	if err := inUse(ctx, t.to, t.d.To.Placement); err != nil && !errors.Is(err, machines.ErrNotFound) {
+		return errors.Join(err, moveWaits{codeAway})
 	}
 	if p, ok := devices.As[devices.Trier](t.to); ok {
 		// ErrState is a trial that is over: the phone stopped there, and starts again below as at any other time.

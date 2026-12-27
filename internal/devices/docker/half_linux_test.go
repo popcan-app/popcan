@@ -36,9 +36,9 @@ func TestNothingUsesDataThatACopyDidNotFinish(t *testing.T) {
 	}
 	refused := func(when string) {
 		t.Helper()
-		half, err := r.p.Half(ctx, "phone")
-		if err != nil || !half {
-			t.Fatal(when, half, err)
+		mark, err := r.p.Mark(ctx, "phone")
+		if err != nil || !mark.Half {
+			t.Fatal(when, mark, err)
 		}
 		_, serr := r.p.CreateSnapshot(ctx, "phone", "Mine", nil)
 		_, gerr := r.p.StartCarry(ctx, "phone", devices.Carry{Job: "sjob_b", Side: devices.Give})
@@ -50,9 +50,9 @@ func TestNothingUsesDataThatACopyDidNotFinish(t *testing.T) {
 	}
 	whole := func(when string) {
 		t.Helper()
-		half, err := r.p.Half(ctx, "phone")
-		if err := errors.Join(err, r.p.Start(ctx, "phone"), r.p.Stop(ctx, "phone")); err != nil || half || r.f.volumes["popcan-phone-half"] != nil {
-			t.Fatal(when, half, err)
+		mark, err := r.p.Mark(ctx, "phone")
+		if err := errors.Join(err, r.p.Start(ctx, "phone"), r.p.Stop(ctx, "phone")); err != nil || mark.Half || r.f.volumes["popcan-phone-half"] != nil {
+			t.Fatal(when, mark, err)
 		}
 	}
 
@@ -84,8 +84,8 @@ func TestNothingUsesDataThatACopyDidNotFinish(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(r.dir, "half-phone.json"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if half, err := r.p.Half(ctx, "phone"); half || !errors.Is(err, devices.ErrUnavailable) || !errors.Is(r.p.Start(ctx, "phone"), devices.ErrUnavailable) {
-		t.Fatal("a mark that cannot be read:", half, err)
+	if mark, err := r.p.Mark(ctx, "phone"); mark.Half || !errors.Is(err, devices.ErrUnavailable) || !errors.Is(r.p.Start(ctx, "phone"), devices.ErrUnavailable) {
+		t.Fatal("a mark that cannot be read:", mark, err)
 	}
 	if err := os.Remove(filepath.Join(r.dir, "half-phone.json")); err != nil {
 		t.Fatal(err)
@@ -103,4 +103,37 @@ func TestNothingUsesDataThatACopyDidNotFinish(t *testing.T) {
 		t.Fatal(err)
 	}
 	whole("a new phone")
+}
+
+func TestAMarkOfTheFolderFromBeforeAFinishedCopyIsOld(t *testing.T) {
+	r := newTrial(t)
+	carrying(t, r)
+	ctx := t.Context()
+	if _, err := r.p.StartCarry(ctx, "phone", devices.Carry{Job: "sjob_a", Side: devices.Take, Deep: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	mark := filepath.Join(r.dir, "half-phone.json")
+	old, err := os.ReadFile(mark)
+	if err := errors.Join(err, r.p.EndCarry(ctx, "phone", "sjob_a"), r.p.Used(ctx, "phone", 4)); !errors.Is(err, devices.ErrUnfinished) {
+		t.Fatal("half a copy is in use:", err)
+	}
+	if err := errors.Join(r.p.Whole(ctx, "phone", "sjob_a"), r.p.Used(ctx, "phone", 4), r.p.Used(ctx, "phone", 3), os.WriteFile(mark, old, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	r.p = r.process()
+	if m, err := r.p.Mark(ctx, "phone"); err != nil || m != (devices.Mark{Job: "sjob_a", Number: 4}) {
+		t.Fatal(m, err)
+	}
+	if err := errors.Join(r.p.Start(ctx, "phone"), r.p.Stop(ctx, "phone")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.p.StartCarry(ctx, "phone", devices.Carry{Job: "sjob_b", Side: devices.Take, Deep: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := r.p.Mark(ctx, "phone"); err != nil || m != (devices.Mark{Job: "sjob_b", Half: true}) {
+		t.Fatal("a new copy begins:", m, err)
+	}
+	if err := r.p.Delete(ctx, "phone"); err != nil || r.f.volumes[wholeVolume("phone")] != nil {
+		t.Fatal(err, r.f.volumes)
+	}
 }

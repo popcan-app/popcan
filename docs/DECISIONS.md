@@ -5122,3 +5122,18 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **A copy says to which places it still has to come**, and the doctor warns when one of an app waits for 6 hours and no newer one arrived. A new copy each day does not hide that. A copy that is whole on this server alone is lost with it.
 - **`MACHINES_PORT` is 20001 or empty**, and `popcan-server` stops at anything else. Another number left all lines on the slow way without a word.
 - **Not verified**: two real servers with these mends, a real SFTP or S3 place with a lock, a real browser. A server that is cut off between keeping a place and noting its areas does not look for them again by itself.
+
+## 438. A server whose memory is older than the phone does not touch the newer one (2026-12-27, amends 412, 416, 432, 433, 435)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` and `machines.enabled` are off.
+
+- **Each machine knows how new its phone is.** Beside the data it keeps the last copy into it and the number under which the phone was last taken into use there. It is a volume of the engine, because the folder of a server can be put back to an older state and the volumes not. While it says that the data is whole, an older mark of half a copy in the folder counts no more.
+- **A move asks before it touches anything**, once for each job and start of the server: both sides, and at the start every other machine. Whatever is newer than the job ends it. Nothing is deleted then.
+- **The newer phone goes on and is the one in use from then on**; the older one stays off and is listed. Rejected: to stop the newer one and let the owner choose, because the older one would take messages and calls that the newer one then lacks.
+- **The phone waits for that answer when the server starts**, 10 s at most when no move had begun something on the other side, else until the other side answers or the owner says that it is off. Copies by plan wait with it. A newer phone that turns up after our own started is stopped and listed, never deleted: both have something of their own then, and the owner decides. Rejected: to wait for every silent machine without an end, because one that is off for good would keep the phone off.
+- **A phone in use since it was left is no old side.** It is neither written over nor deleted after its week. "Go back" and a move to it say so and offer to go on with that one.
+- **A machine names its number also without a phone**, so a new move takes a higher one at once.
+- **Asking takes 5 s for one try**, the owner's word goes before the next step, and a move that keeps the phone off is tried again after 5 s.
+- **A removed app that its machine never knew is not brought back empty.** The machine is asked with an order that changes nothing. "Start empty" stays the owner's way.
+- **An app whose image declares another place than before** starts with its new containers, and after a move or a restore the folders of places the image dropped are looked for at once.
+- **Not covered**: a phone whose volumes were pruned by hand has no such mark, and counts as not in use since. **Not verified**: a real engine, a real phone and a real line with it.

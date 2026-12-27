@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -17,11 +16,16 @@ import (
 // unfinished says that the data at a machine is a copy that did not come to its end. The machine itself knows it, since
 // everything here can be of an older time.
 func unfinished(ctx context.Context, p devices.Provider) (bool, error) {
+	mark, err := markOf(ctx, p)
+	return mark.Half, err
+}
+
+func markOf(ctx context.Context, p devices.Provider) (devices.Mark, error) {
 	c, ok := devices.As[devices.CopyMarker](p)
 	if !ok {
-		return false, nil
+		return devices.Mark{}, nil
 	}
-	return c.Half(ctx, PhoneID)
+	return c.Mark(ctx, PhoneID)
 }
 
 func (t *trip) complete(ctx context.Context) error {
@@ -51,24 +55,25 @@ func (m *Mover) halfAt(ctx context.Context, key string) (bool, error) {
 	return unfinished(short, p)
 }
 
-// named is the number under which a machine has the phone, 0 when it does not say. This server may have forgotten numbers
-// it gave, and never gives one of them again.
+type facts interface {
+	Facts(ctx context.Context) (wire.Facts, error)
+}
+
+// named is the highest number a machine knows of the phone, also when none lies there, 0 when it does not say. This server
+// may have forgotten numbers it gave, and never gives one of them again.
 func (m *Mover) named(ctx context.Context, p devices.Provider) int64 {
-	x, ok := p.(interface {
-		Facts(ctx context.Context) (wire.Facts, error)
-	})
-	if !ok {
+	n := int64(0)
+	if x, ok := p.(facts); ok {
+		if f, err := x.Facts(ctx); err == nil {
+			n = f.Placed
+		}
+	}
+	if mark, err := markOf(ctx, p); err == nil {
+		n = max(n, mark.Number)
+	}
+	if n <= 0 {
 		return 0
 	}
-	f, err := x.Facts(ctx)
-	if err != nil || f.Held == nil {
-		return 0
-	}
-	i := slices.IndexFunc(f.Held.Phones, func(h wire.HeldPhone) bool { return h.ID == PhoneID })
-	if i < 0 || f.Held.Phones[i].Placement <= 0 {
-		return 0
-	}
-	n := f.Held.Phones[i].Placement
 	if err := m.o.Store.Q.PhonePlacementRaise(ctx, db.PhonePlacementRaiseParams{Placement: n, ID: PhoneID}); err != nil {
 		m.o.Log.Warn("the number a machine has for the phone was not kept", "error", err)
 		return 0

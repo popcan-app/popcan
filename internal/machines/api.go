@@ -38,6 +38,7 @@ func errHTTP(err error) error {
 		{ErrTaking, http.StatusConflict, "taking", "this server has not taken over the others yet"},
 		{ErrState, http.StatusConflict, "state", "this is not possible while the machine leaves or is updated"},
 		{ErrTaken, http.StatusConflict, "taken", "another phone lies on this machine; take it or delete it first"},
+		{ErrNewer, http.StatusConflict, "newer", "the phone on this machine was in use after it was left, so nothing is copied over it; take it with phone-move-take or delete it"},
 		{devices.ErrUnfinished, http.StatusConflict, "unfinished", "a copy of the phone that was not finished lies on this machine; delete it first"},
 		{wire.ErrPlacement, http.StatusConflict, "again", "this machine knows a newer place of the phone than Popcan does; try again in a minute"},
 		{ErrNoPhone, http.StatusConflict, "phone", "there is no phone with data"},

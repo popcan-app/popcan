@@ -164,7 +164,13 @@ func (h *housed) EndCarry(ctx context.Context, id, job string) error {
 	return h.real.EndCarry(ctx, id, job)
 }
 
-func (h *housed) Half(ctx context.Context, id string) (bool, error) { return h.real.Half(ctx, id) }
+func (h *housed) Mark(ctx context.Context, id string) (devices.Mark, error) {
+	return h.real.Mark(ctx, id)
+}
+
+func (h *housed) Used(ctx context.Context, id string, number int64) error {
+	return h.real.Used(ctx, id, number)
+}
 
 func (h *housed) Whole(ctx context.Context, id, job string) error { return h.real.Whole(ctx, id, job) }
 

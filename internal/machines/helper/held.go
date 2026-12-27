@@ -43,9 +43,11 @@ func (h *Helper) heldPhones(ctx context.Context) ([]wire.HeldPhone, error) {
 		}
 		p := wire.HeldPhone{ID: d.ID, Data: data, State: d.State, Trial: trials != nil && trials.OnTrial(d.ID)}
 		if m, ok := devices.As[devices.CopyMarker](h.o.Phone); ok {
-			if p.Half, err = m.Half(ctx, d.ID); err != nil {
+			mark, err := m.Mark(ctx, d.ID)
+			if err != nil {
 				return nil, err
 			}
+			p.Half = mark.Half
 		}
 		if d.ID == at.Phone {
 			p.Placement = at.Placement

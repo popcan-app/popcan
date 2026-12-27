@@ -37,12 +37,23 @@ type DataCarrier interface {
 	EndCarry(ctx context.Context, id, job string) error
 }
 
+// Mark is what lies beside the data of a device since a copy between machines, nothing for data that was never copied.
+type Mark struct {
+	// Job is the last copy into the data, and Half says that it did not come to its end.
+	Job  string `json:"job"`
+	Half bool   `json:"half"`
+	// Number is the placement under which the data was last taken into use here, 0 while it was not since that copy.
+	Number int64 `json:"number"`
+}
+
 // CopyMarker knows data that a copy did not finish. StartCarry of the side that takes marks it on that machine before the
 // first byte. Until Whole, a restored copy or Delete takes the mark off, whatever would use the data is ErrUnfinished.
 type CopyMarker interface {
-	Half(ctx context.Context, id string) (bool, error)
+	Mark(ctx context.Context, id string) (Mark, error)
 	// Whole is for a copy that was compared. A mark that is gone is no error, and one of another job is ErrState.
 	Whole(ctx context.Context, id, job string) error
+	// Used says that the device is in use here from now on under this placement. A lower number changes nothing.
+	Used(ctx context.Context, id string, number int64) error
 	// DropCarry removes the container of a copy whatever its job is.
 	DropCarry(ctx context.Context, id string) error
 }

@@ -82,23 +82,50 @@ func TestHalfACopyIsNoPhone(t *testing.T) {
 
 func TestAnOldSideThatIsHalfWrittenOverIsNoWayBack(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t)
-	w.move("m1")
-	ended(t, w.round(), "done", "")
-	w.sides[""].Begin(PhoneID, "sjob_of_a_time_that_was_forgotten")
-	w.f.resumed.Store(true)
-	w.round()
-	if s := w.state(); s.Back != nil || len(s.Others) > 1 {
-		t.Fatalf("%+v %+v", s.Back, s.Others)
+	for _, mine := range []bool{true, false} {
+		w := newWorld(t)
+		w.move("m1")
+		ended(t, w.round(), "done", "")
+		job := "sjob_of_a_time_that_was_forgotten"
+		if mine {
+			w.carry.Fail("last", carry.ErrDiffers)
+			w.move("main")
+			ended(t, w.round(), statusBack, codeDiffers)
+			w.carry.Fail("last", nil)
+			job = w.last().ID
+			if _, err := w.sides[""].Create(t.Context(), devices.Spec{ID: PhoneID, Name: "Phone", Kind: devices.Phone, SidecarToken: "pcs_0123456789abcdef0123456789abcdef", DataID: w.data()}); err != nil && !errors.Is(err, devices.ErrExists) {
+				t.Fatal(err)
+			}
+			if err := w.st.Q.WayBackPut(t.Context(), db.WayBackPutParams{Job: "sjob_left", Thing: MoveThing, Kind: "move", Placement: w.at().Placement, DeleteAt: 1 << 40}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w.sides[""].Begin(PhoneID, job)
+		w.f.resumed.Store(true)
+		if err := w.f.WaitReady(t.Context(), 5*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		w.round()
+		w.round()
+		s := w.state()
+		_, err := w.sides[""].DataID(t.Context(), PhoneID)
+		if s.Back != nil || errors.Is(err, devices.ErrNotFound) != mine {
+			t.Fatalf("%v: %+v %+v %v", mine, s.Back, s.Others, err)
+		}
+		if !mine && (len(s.Others) != 1 || !s.Others[0].Half || s.Others[0].Known) {
+			t.Fatalf("%+v", s.Others)
+		}
+		w.onlyRuns("m1")
 	}
-	if err := w.f.WaitReady(t.Context(), 5*time.Second); err != nil {
-		t.Fatal(err)
+}
+
+func (w *world) data() string {
+	w.t.Helper()
+	r, err := w.st.Q.GetDevice(w.t.Context(), PhoneID)
+	if err != nil {
+		w.t.Fatal(err)
 	}
-	w.round()
-	if _, err := w.sides[""].DataID(t.Context(), PhoneID); !errors.Is(err, devices.ErrNotFound) {
-		t.Fatal("it stays:", err)
-	}
-	w.onlyRuns("m1")
+	return r.DataID
 }
 
 // A server that was put back can take a half copy for the phone in use while the whole one is the way back.
@@ -161,7 +188,7 @@ func TestACopyForAnotherProcessorIsHalfUntilItFits(t *testing.T) {
 	half := false
 	w.m.hook = func(s machines.PhoneStep, _ string) {
 		if s == machines.StepFit {
-			half, _ = w.sides["m1"].Half(context.Background(), PhoneID)
+			half, _ = unfinished(context.Background(), w.sides["m1"])
 		}
 	}
 	w.move("m1")
@@ -300,7 +327,7 @@ type numbered struct {
 }
 
 func (x numbered) Facts(context.Context) (wire.Facts, error) {
-	return wire.Facts{Held: &wire.Held{Phones: []wire.HeldPhone{{ID: PhoneID, Placement: *x.held}}}}, nil
+	return wire.Facts{Placed: *x.held}, nil
 }
 
 func (x numbered) order(exact bool) error {

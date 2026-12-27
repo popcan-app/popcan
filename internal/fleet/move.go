@@ -32,8 +32,14 @@ const (
 	// moveUp is less than moveTrial, so that the word to go on comes before the phone there stops by itself.
 	moveUp    = 5 * time.Minute
 	moveAgain = time.Minute
-	// offAsk is how long a machine is asked once more that is turned off, as the owner said.
+	// moveSoon is moveAgain while the phone is off for its move.
+	moveSoon = 5 * time.Second
+	// bootAsk is how long a phone waits at the start of this server for machines that may have a newer one.
+	bootAsk = 10 * time.Second
+	// offAsk is the most one try of asking a machine takes.
 	offAsk = 5 * time.Second
+	// livelyAsk is the same for a look at a phone that opens a window.
+	livelyAsk = 20 * time.Second
 	// offNow is that question right before another phone starts. offMinute is how long the machine is asked on beside the
 	// start, every offEach.
 	offNow    = 2 * time.Second
@@ -76,6 +82,8 @@ const (
 	codeBroken = "broken"
 	// codeUnfinished is data that a copy did not finish.
 	codeUnfinished = "unfinished"
+	// codeNewer is a phone that was in use after what this server remembers.
+	codeNewer = "newer"
 )
 
 // errNotKept is a step that could not be brought to the disk. Nothing is undone or done after it before that works.
@@ -126,6 +134,11 @@ type Mover struct {
 	hushes                sync.WaitGroup
 	// met are the machines on which copies nobody knows were ended. The turn guards it.
 	met map[string]bool
+	// checked is the job whose machines were asked whether the phone is newer than it. fresh says that the phone is held
+	// since began because this server is just up and did not ask yet. The turn guards them.
+	checked string
+	fresh   bool
+	began   time.Time
 	// flush brings to the disk what was written down.
 	flush func() error
 
@@ -201,13 +214,29 @@ func (d moveData) encode() string {
 	return string(b)
 }
 
-// Hold takes the phone for a move that had stopped it when the last server ended. It has to come before Manager.Run,
-// which would start the phone at its old side.
+// Hold takes the phone until the other machines were asked for a newer one, or for a move that had stopped it when the
+// last server ended. It has to come before Manager.Run, which would start the phone at its old side.
 func (m *Mover) Hold(ctx context.Context) error {
 	j, d, err := m.running(ctx)
-	if err != nil || j.ID == "" || !d.Halted {
+	if err != nil {
 		return err
 	}
+	if j.ID == "" || !d.Halted {
+		if !m.o.On(ctx) {
+			return nil
+		}
+		r, err := m.o.Store.Q.GetDevice(ctx, PhoneID)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && r.DataID == "" {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if list, err := m.o.Ground.Targets(ctx); err != nil || len(list) < 2 {
+			return err
+		}
+	}
+	m.fresh, m.began = true, time.Now()
 	return m.hold()
 }
 
@@ -251,8 +280,6 @@ func (m *Mover) running(ctx context.Context) (j db.ServerJob, d moveData, err er
 // Run does the moves that are written down until ctx ends. A move that has stopped the phone goes on although the part
 // is turned off meanwhile.
 func (m *Mover) Run(ctx context.Context) {
-	t := time.NewTicker(moveAgain)
-	defer t.Stop()
 	defer m.hushes.Wait()
 	for {
 		if err := m.round(ctx); err != nil && ctx.Err() == nil {
@@ -262,25 +289,47 @@ func (m *Mover) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-m.wake:
-		case <-t.C:
+		case <-time.After(m.pause()):
 		}
 	}
+}
+
+func (m *Mover) pause() time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.release != nil {
+		return moveSoon
+	}
+	return moveAgain
 }
 
 func (m *Mover) round(ctx context.Context) error {
 	m.turn.Lock()
 	defer m.turn.Unlock()
+	// The owner's word waits for the turn and comes first.
+	if m.word() {
+		return nil
+	}
 	j, d, err := m.running(ctx)
 	if err != nil {
 		return err
 	}
 	if on := m.o.On(ctx); !on && !d.Halted {
+		if m.fresh {
+			m.freed(ctx)
+		}
 		return nil
 	} else if j.ID == "" {
+		if ok, err := m.first(ctx); err != nil || !ok {
+			return err
+		}
 		return m.watch(ctx)
 	}
 	err = m.work(ctx, j, d)
 	if now, _, rerr := m.running(ctx); rerr == nil && now.ID == "" {
+		if m.fresh {
+			m.freed(ctx)
+		}
 		m.kick()
 	}
 	return err
@@ -510,6 +559,9 @@ func (m *Mover) Move(ctx context.Context, machine string) (machines.PhoneMove, e
 	if _, err := m.able(ctx, to, false); err != nil {
 		return machines.PhoneMove{}, err
 	}
+	if j, _, err := m.running(ctx); err != nil || j.ID != "" {
+		return machines.PhoneMove{}, errors.Join(err, movingIf(j.ID != ""))
+	}
 	if at, err := m.o.Store.Q.PhonePlaced(ctx, PhoneID); err == nil && at.Machine != to {
 		if half, err := m.halfAt(ctx, at.Machine); err == nil && half {
 			return machines.PhoneMove{}, devices.ErrUnfinished
@@ -517,6 +569,8 @@ func (m *Mover) Move(ctx context.Context, machine string) (machines.PhoneMove, e
 	}
 	if lies, err := m.lies(ctx, to); err == nil && lies == liesHalf {
 		return machines.PhoneMove{}, devices.ErrUnfinished
+	} else if err == nil && lies == liesNewer {
+		return machines.PhoneMove{}, m.unlink(ctx, to)
 	} else if err == nil && lies != "" && lies != liesOld {
 		return machines.PhoneMove{}, machines.ErrTaken
 	}
@@ -531,6 +585,8 @@ const (
 	liesOther = "other"
 	// liesHalf is a copy that was not finished and that no way back leads to.
 	liesHalf = "half"
+	// liesNewer is one a move left that was in use again since.
+	liesNewer = "newer"
 )
 
 // lies says which phone lies at a machine, nothing when there is none.
@@ -558,15 +614,46 @@ func (m *Mover) lies(ctx context.Context, key string) (string, error) {
 		return "", err
 	case has != r.DataID:
 		return liesOther, nil
-	case slices.ContainsFunc(ways, func(w db.WaysBack) bool { return w.Machine == key }):
-		return liesOld, nil
 	}
-	if half, err := unfinished(short, p); err != nil {
+	mark, err := markOf(short, p)
+	i := slices.IndexFunc(ways, func(w db.WaysBack) bool { return w.Machine == key })
+	switch {
+	case err != nil:
 		return "", err
-	} else if half {
+	case i >= 0 && !mark.Half && mark.Number > ways[i].Placement:
+		return liesNewer, nil
+	case i >= 0:
+		return liesOld, nil
+	case mark.Half:
 		return liesHalf, nil
 	}
 	return liesSame, nil
+}
+
+// unlink keeps a phone that was in use after it was left from being written over or deleted as an old side. It is listed as
+// one the owner can use instead.
+func (m *Mover) unlink(ctx context.Context, key string) error {
+	ways, err := m.o.Store.Q.WaysBackOf(ctx, MoveThing)
+	if err != nil {
+		return err
+	}
+	for _, w := range ways {
+		if w.Machine == key {
+			if _, err := m.o.Store.Q.WayBackDelete(ctx, w.Job); err != nil {
+				return err
+			}
+		}
+	}
+	id, err := m.o.Ground.IDOf(ctx, key)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.others = slices.DeleteFunc(m.others, func(o machines.PhoneOther) bool { return o.Machine == id })
+	m.others = append(m.others, machines.PhoneOther{Machine: id, Same: true, State: string(devices.Stopped), Copies: -1})
+	m.mu.Unlock()
+	m.kick()
+	return errors.Join(machines.ErrNewer, m.secure())
 }
 
 func (m *Mover) Take(ctx context.Context, machine string) (machines.PhoneMove, error) {
@@ -634,6 +721,11 @@ func (m *Mover) Back(ctx context.Context) (machines.PhoneMove, error) {
 	kind, err := m.able(ctx, w.Machine, true)
 	if err != nil {
 		return machines.PhoneMove{}, err
+	}
+	if kind == machines.PhoneMoves {
+		if lies, err := m.lies(ctx, w.Machine); err == nil && lies == liesNewer {
+			return machines.PhoneMove{}, m.unlink(ctx, w.Machine)
+		}
 	}
 	m.learn(ctx, w.Machine)
 	at, err := m.o.Store.Q.PhonePlaced(ctx, PhoneID)
@@ -776,6 +868,7 @@ func (m *Mover) Off(ctx context.Context) (machines.PhoneMove, error) {
 	m.mu.Lock()
 	m.said = false
 	m.mu.Unlock()
+	m.kick()
 	j, d, err := m.waitsForOff(ctx)
 	if err != nil {
 		return machines.PhoneMove{}, err

@@ -40,7 +40,7 @@ func (h *Helper) carryPhone(ctx context.Context, e *entry, a wire.Phone) error {
 	return h.lend(name, dial, true)
 }
 
-// copied is the end of a copy: it is whole, or nobody knows its job any more.
+// copied is what follows a copy: it is whole, it is in use, or nobody knows its job any more.
 func (h *Helper) copied(ctx context.Context, e *entry, a wire.Phone) error {
 	m, ok := devices.As[devices.CopyMarker](h.o.Phone)
 	if !ok {
@@ -48,6 +48,9 @@ func (h *Helper) copied(ctx context.Context, e *entry, a wire.Phone) error {
 	}
 	if e.Order.Kind == wire.PhoneWhole {
 		return m.Whole(ctx, a.ID, a.Carry.Job)
+	}
+	if e.Order.Kind == wire.PhoneUsed {
+		return m.Used(ctx, a.ID, e.Order.Placement)
 	}
 	h.mu.Lock()
 	for name, l := range h.lends {

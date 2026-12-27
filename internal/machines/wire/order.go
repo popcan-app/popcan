@@ -50,6 +50,8 @@ const (
 	// PhoneWhole says that the copy of a job was compared, PhoneCarryDrop ends one whose job nobody knows any more.
 	PhoneWhole     Kind = "phone.whole"
 	PhoneCarryDrop Kind = "phone.carry-drop"
+	// PhoneUsed says that the phone is in use there from now on, under the placement of the order.
+	PhoneUsed Kind = "phone.used"
 	// PhoneFit makes the data of a phone that is off fit another type of processor. A look changes nothing.
 	PhoneFit Kind = "phone.fit"
 
@@ -61,7 +63,7 @@ const (
 	AskPhone    Kind = "phone.get"
 	AskPhones   Kind = "phone.list"
 	AskData     Kind = "phone.data"
-	AskHalf     Kind = "phone.half"
+	AskMark     Kind = "phone.mark"
 	AskCopies   Kind = "phone.copies"
 	AskHasImage Kind = "phone.has-image"
 	AskStale    Kind = "phone.stale"
@@ -94,12 +96,12 @@ var phoneOrders = map[Kind]need{
 	PhoneToken: needID | needToken, PhoneCopy: needID | needName, PhoneCopyRemove: needID | needSnapshot, PhoneRestore: needID | needSnapshot,
 	PhoneCopyEmpty: needID | needName, PhoneSave: needID | needSnapshot | needSave, PhoneBring: needID | needSnapshot | needBring,
 	PhoneConfirm: needID, PhoneCarry: needID | needCarry, PhoneCarryEnd: needID | needCarry,
-	PhoneWhole: needID | needCarry, PhoneCarryDrop: needID,
+	PhoneWhole: needID | needCarry, PhoneCarryDrop: needID, PhoneUsed: needID,
 	PhoneFit: needID | needFit,
 }
 
 var phoneQuestions = map[Kind]need{
-	AskPhone: needID, AskPhones: 0, AskData: needID, AskHalf: needID, AskCopies: needID, AskHasImage: 0, AskStale: needID, AskFault: needID,
+	AskPhone: needID, AskPhones: 0, AskData: needID, AskMark: needID, AskCopies: needID, AskHasImage: 0, AskStale: needID, AskFault: needID,
 	AskSize: needID, AskDisk: 0, AskEgress: 0,
 }
 

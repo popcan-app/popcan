@@ -201,8 +201,14 @@ func cutAt(t *testing.T, way, disk string, at int) {
 		if err := w.toTheEnd(nil); err != nil {
 			t.Fatal(err)
 		}
-	} else if taken && w.last().Status != "done" {
-		t.Fatalf("an order that was answered is gone: %+v", w.last())
+	} else {
+		w.m.began = time.Time{}
+		w.round()
+		w.f.resume(t.Context())
+		twice()
+		if taken && w.last().Status != "done" {
+			t.Fatalf("an order that was answered is gone: %+v", w.last())
+		}
 	}
 	place, _ := w.IDOf(t.Context(), w.at().Machine)
 	if way == "reclaim" && place == "m1" {

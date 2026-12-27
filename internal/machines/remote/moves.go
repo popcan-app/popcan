@@ -39,8 +39,14 @@ func (p *Provider) EndCarry(ctx context.Context, id string, c wire.Carry) error 
 	return err
 }
 
-func (p *Provider) Half(ctx context.Context, id string) (bool, error) {
-	return ask[bool](ctx, p, wire.AskHalf, wire.Phone{ID: id}, nil)
+func (p *Provider) Mark(ctx context.Context, id string) (devices.Mark, error) {
+	return ask(ctx, p, wire.AskMark, wire.Phone{ID: id}, func(m devices.Mark) bool { return m.Number >= 0 && len(m.Job) <= 64 })
+}
+
+// Used takes the number of the placement this provider was made for.
+func (p *Provider) Used(ctx context.Context, id string, _ int64) error {
+	_, err := again(ctx, p, wire.PhoneUsed, wire.Phone{ID: id}, nil, nothing)
+	return err
 }
 
 func (p *Provider) Whole(ctx context.Context, id, job string) error {

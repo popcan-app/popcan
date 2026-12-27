@@ -706,7 +706,7 @@ func (p *Provider) Create(ctx context.Context, spec devices.Spec) (devices.Devic
 		}
 	}
 	if !left {
-		if err := p.dropHalf(ctx, c, e, m.ID); err != nil {
+		if err := p.forget(ctx, c, e, m.ID); err != nil {
 			return devices.Device{}, err
 		}
 	}
@@ -1079,7 +1079,7 @@ func (p *Provider) Delete(ctx context.Context, id string) error {
 			return err
 		}
 	}
-	return errors.Join(p.removeVolume(ctx, e, runVolume(id)), p.dropHalf(ctx, c, e, id))
+	return errors.Join(p.removeVolume(ctx, e, runVolume(id)), p.forget(ctx, c, e, id))
 }
 
 func (p *Provider) Update(ctx context.Context, id string, r devices.Resources) error {

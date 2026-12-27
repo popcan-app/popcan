@@ -79,6 +79,7 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 | `phone.confirm`                                    | `ConfirmTrial`                       | `id`                       | none                                 |
 | `phone.carry`, `phone.carry-end`                   | one side of a copy between machines  | `id`, `carry`              | none                                 |
 | `phone.whole`                                      | the copy was compared: its mark goes | `id`, `carry`              | none                                 |
+| `phone.used`                                       | it is in use there under this number | `id`                       | none                                 |
 | `phone.carry-drop`                                 | ends a copy whose job is not known   | `id`                       | none                                 |
 | `phone.fit`                                        | the data fits another processor      | `id`, `fit`                | `phonefit.Report`                    |
 | `machine.addresses`, `.wants`, `.update`, `.leave` |                                      | their own message          | none                                 |
@@ -90,7 +91,7 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 | `phone.get`       | `Get`                  | `id`   | `devices.Device`     |
 | `phone.list`      | `List`                 |        | `[]devices.Device`   |
 | `phone.data`      | `DataID`               | `id`   | `string`             |
-| `phone.half`      | `CopyMarker.Half`      | `id`   | `bool`               |
+| `phone.mark`      | `CopyMarker.Mark`      | `id`   | `devices.Mark`       |
 | `phone.copies`    | `ListSnapshots`        | `id`   | `[]devices.Snapshot` |
 | `phone.has-image` | `HasImage`             |        | `bool`               |
 | `phone.stale`     | `Stale`                | `id`   | `bool`               |
@@ -119,6 +120,6 @@ They are the methods of `run.Runtime`. `App` in an order names the app, for a tr
 
 `app.carry` and `app.carry-end` are one side of a copy between machines, `app.save`, `app.bring`, `app.swap` and `app.drop` the methods of `run.Copies`; all of them need the app with its placement. `carry` names the folder with `part`, and `drop` the shared folders that go with an old side. What a machine has no part for is `unsupported`, and an app from an earlier bond of the machine is `app-before`.
 
-The questions are `app.state` (every app of the machine) and `app.logs` (the newest lines that fit an answer). A refusal has a code for each error of `run`; `Missing` says how much memory is lacking. `Facts.Apps` is the room apps have there, empty while nothing runs them. `Facts.Held` is what lies there for the main machine, with its placements; it is never kept in a row. A connection at 7410 begins with one line, `AppPort`: `app/service:port`.
+The questions are `app.state` (every app of the machine) and `app.logs` (the newest lines that fit an answer). A refusal has a code for each error of `run`; `Missing` says how much memory is lacking. `Facts.Apps` is the room apps have there, empty while nothing runs them. `Facts.Held` is what lies there for the main machine, with its placements; it is never kept in a row. `Facts.Placed` is the highest placement of the phone the machine was given, also when none lies there. A connection at 7410 begins with one line, `AppPort`: `app/service:port`.
 
 Fuzzed: `FuzzDecode`, `FuzzParseCode`.
