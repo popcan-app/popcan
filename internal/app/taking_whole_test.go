@@ -63,6 +63,7 @@ func serverIn(t *testing.T, dir, owner string) *oneServer {
 		a.Close()
 	}
 	a, err := Build(ctx, cfg, db, store.NopLogger(), WithStop(func() { s.ended.Store(true) }), func(a *App) {
+		(&door{t: t, a: a}).at(t, withAppsPort(ports("0.0.0.0:8080", "0.0.0.0:8081"), "0.0.0.0:8085"), "localhost:8080")
 		e := newAppsEngine(a)
 		a.serverSide.ground = &serverAppGround{runtimes: e, digests: &serverappstest.Digests{}, room: e.room, dialer: e}
 	})
@@ -74,7 +75,6 @@ func serverIn(t *testing.T, dir, owner string) *oneServer {
 	if owner == "" {
 		s.owner = apitest.SetUp(t, a.Store)
 	}
-	(&door{t: t, a: a}).at(t, withAppsPort(ports("0.0.0.0:8080", "0.0.0.0:8081"), "0.0.0.0:8085"), "localhost:8080")
 	s.panel = httptest.NewServer(a.Handler())
 	t.Cleanup(s.panel.Close)
 	return s

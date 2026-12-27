@@ -102,6 +102,7 @@ func TestAServerAppOnAnotherMachine(t *testing.T) {
 	}
 	a.Close()
 	if a, err = Build(ctx, cfg, db, slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})), WithBackupEngine(restic.New(enginetest.Local{Program: enginetest.Program(t, restic.Version), Cache: t.TempDir()})), func(a *App) {
+		(&door{t: t, a: a}).at(t, withAppsPort(ports("0.0.0.0:8080", "0.0.0.0:8081"), "0.0.0.0:8085"), "localhost:8080")
 		e := newAppsEngine(a)
 		a.serverSide.ground = &serverAppGround{runtimes: e, digests: &serverappstest.Digests{}, room: e.room, dialer: e}
 	}); err != nil {
@@ -111,7 +112,6 @@ func TestAServerAppOnAnotherMachine(t *testing.T) {
 	if err := a.Surfaces.Own.EnsureKey(ctx); err != nil {
 		t.Fatal(err)
 	}
-	(&door{t: t, a: a}).at(t, withAppsPort(ports("0.0.0.0:8080", "0.0.0.0:8081"), "0.0.0.0:8085"), "localhost:8080")
 	owner := apitest.SetUp(t, a.Store)
 	panel := httptest.NewServer(a.Handler())
 	defer panel.Close()
