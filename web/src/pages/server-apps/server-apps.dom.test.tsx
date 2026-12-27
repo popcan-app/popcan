@@ -641,7 +641,7 @@ test("FileBrowser offers to back up the shared folders, with their size and the 
 
 test("the first card of an app offers it too", async () => {
   await app(
-    { shared: ["."], first: true, card: { kind: "password", login: "me", refused: false } },
+    { shared: ["."], first: true, card: { kind: "password", login: "me", refused: false, seen: 0 } },
     { "/server-apps": [serverApp()], "/server-shared": [files()] },
   )
   await click(await button("Open"))
@@ -661,7 +661,7 @@ test("files of shared folders come back only where the owner says", async () => 
   await click(await until(() => byText("button", "Bring back"), "the copy"))
   const go = await inDialog("Bring back")
   expect((go as HTMLButtonElement).disabled).toBe(true)
-  await click(await until(() => byText('[role="radio"], label', "Over what is there"), "the choice"))
+  await click(await radio("Over what is there"))
   await says("replaced and lost")
   await click(await inDialog("Bring back"))
   await until(() => sent.length === 1, "the restore")
