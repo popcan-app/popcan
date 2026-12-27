@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
@@ -106,7 +108,9 @@ func (s *Service) lintApps(ctx context.Context, files scripthost.Files, meta *Me
 
 // appScope is what the app switching functions of one run may reach.
 type appScope struct {
-	apps    []string
+	apps []string
+	// policy is that of the run's requests: a page of its hosts opens in the browser without the browser in apps.
+	policy  func(ctx context.Context) fetch.Policy
 	any     bool
 	display int
 	profile int
@@ -118,6 +122,21 @@ func (a appScope) allow(pkg string) error {
 	}
 	if !a.any && !slices.Contains(a.apps, pkg) {
 		return fmt.Errorf("%w: %s is not in meta.apps", scripthost.ErrCapability, pkg)
+	}
+	return nil
+}
+
+func (a appScope) allowOpen(ctx context.Context, o agenttools.Open) error {
+	err := a.allow(o.Target())
+	if err == nil || a.policy == nil || (agenttools.Open{URI: o.URI, Action: o.Action}).Target() != agenttools.Browser || o.Target() != agenttools.Browser || o.Type != "" || !agenttools.ValidNavigateURL(o.URI) {
+		return err
+	}
+	u, bad := url.Parse(o.URI)
+	if bad != nil || u.Scheme != "https" {
+		return fmt.Errorf("%w; without it devices.open takes only https pages of meta.hosts", err)
+	}
+	if why := fetch.Denial(a.policy(ctx), u.Hostname()); why != "" {
+		return fmt.Errorf("%w: devices.open: %s", scripthost.ErrCapability, why)
 	}
 	return nil
 }
@@ -204,7 +223,7 @@ func switchModule(sw agenttools.Switcher, a appScope) scripthost.Module {
 			if !o.Valid() || o.Target() == "" {
 				return nil, errArgs
 			}
-			if err := a.allow(o.Target()); err != nil {
+			if err := a.allowOpen(ctx, o); err != nil {
 				return nil, err
 			}
 			return nil, sw.Open(ctx, a.display, o)

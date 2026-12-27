@@ -168,7 +168,7 @@ func (s *Service) lint(ctx context.Context, files scripthost.Files, meta Meta, f
 	if err == nil {
 		var more []scripthost.Problem
 		more, err = s.lintBrowser(ctx, files, spec)
-		found = append(found, more...)
+		found = append(append(found, more...), lintOpens(files, meta, fns)...)
 	}
 	if err != nil {
 		return []scripthost.Problem{{File: entryOf(files), Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: "The code could not be analyzed: " + problemText(err)}}

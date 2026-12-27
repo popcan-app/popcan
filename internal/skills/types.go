@@ -94,7 +94,7 @@ const Declarations = `declare module "popcan" {
     paste(display: number, text: string): void
     withApp<R>(pkg: string, f: () => R): R
     switchTo(pkg: string): void
-    /** session is for a web address in the browser. */
+    /** https pages of meta.hosts open in the browser; other apps must be in meta.apps. session is for a page. */
     open(uri: string, opts?: { package?: string; profile?: number; action?: string; type?: string; session?: BrowserSession }): void
     atomic<R>(f: () => R): R
   }

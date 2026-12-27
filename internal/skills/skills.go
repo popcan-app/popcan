@@ -1052,7 +1052,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		defer sd.close()
 		mods["db"] = data
 	}
-	maps.Copy(mods["devices"], switchModule(s.switcher(), appScope{apps: runApps(g.Skill.Meta, g.Needs), display: h.Display, profile: h.Profile}))
+	maps.Copy(mods["devices"], switchModule(s.switcher(), appScope{apps: runApps(g.Skill.Meta, g.Needs), policy: s.httpPolicy(workHosts(g.Function.FnSpec, g.Hosts)), display: h.Display, profile: h.Profile}))
 	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
 	if h.DryRun {
 		s.dryWrites(mods, slug)
