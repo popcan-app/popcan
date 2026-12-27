@@ -34,6 +34,7 @@ var (
 		look: 20 * time.Millisecond, hello: 100 * time.Millisecond, quiet: slow * 800 * time.Millisecond, knock: slow * 500 * time.Millisecond,
 		udp: slow * 900 * time.Millisecond, web: slow * 5 * time.Second, soon: 300 * time.Millisecond, better: 300 * time.Millisecond, fit: slow * 500 * time.Millisecond, small: slow * 500 * time.Millisecond,
 		again: slow * 500 * time.Millisecond, stale: slow * 2 * time.Second,
+		around: slow * 500 * time.Millisecond, widest: slow * time.Second,
 	}
 )
 
@@ -370,6 +371,38 @@ func TestAnAddressThatLeadsNowhereDoesNotEndTheLine(t *testing.T) {
 	said(t, w.dial(), 1)
 	if at := <-reached; at.Panel != other.URL {
 		t.Fatal(at)
+	}
+}
+
+// TestAMainMachineAtANewAddressIsFoundByItsKey has another panel near by, which does not have it.
+func TestAMainMachineAtANewAddressIsFoundByItsKey(t *testing.T) {
+	t.Parallel()
+	w, other := newWorld(t, quick, true), newWorld(t, quick, true)
+	_ = w.helper.Close()
+	known, reached := make(chan []string, 100), make(chan wire.Addresses, 100)
+	nowhere := "http://127.0.0.1:1"
+	h, err := Connect(HelperOptions{
+		Key: w.own, Address: w.joined.Address, Main: w.joined.Main, Panel: nowhere, Bind: w.net.Bind(helperAt), pace: quick,
+		Around: func(_ context.Context, at []string) []string {
+			select {
+			case known <- at:
+			default:
+			}
+			return []string{other.panel.URL, w.panel.URL}
+		},
+		Reached: func(a wire.Addresses) { reached <- a },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = h.Close() })
+	w.helper = h
+	said(t, w.dial(), 1)
+	if at := <-reached; at.Panel != w.panel.URL {
+		t.Error(at)
+	}
+	if at := <-known; len(at) != 1 || at[0] != nowhere {
+		t.Error(at)
 	}
 }
 

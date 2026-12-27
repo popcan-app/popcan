@@ -28,6 +28,8 @@ const (
 	mostAsks = 10
 	// mostFormer is how many places of a main machine before this one are kept.
 	mostFormer = 3
+	// mostFound is how many panels around may have a turn.
+	mostFound = 4
 )
 
 // pace is how long a helper waits. Everything runs on the real clock, as WireGuard does.
@@ -39,11 +41,14 @@ type pace struct {
 	fit, small time.Duration
 	// again is after how long a way that works is asked anew, stale when it no longer works without an answer.
 	again, stale time.Duration
+	// around is how long the main machine is silent before it is looked for elsewhere, and widest the longest between two looks.
+	around, widest time.Duration
 }
 
 var usual = pace{
 	look: 250 * time.Millisecond, hello: time.Second, quiet: 3 * time.Second, knock: 1500 * time.Millisecond,
 	udp: 5 * time.Second, web: 10 * time.Second, soon: 10 * time.Second, better: 5 * time.Minute, fit: 4 * time.Second, small: time.Hour, again: measureEvery, stale: Away,
+	around: 10 * time.Second, widest: 2 * time.Minute,
 }
 
 type HelperOptions struct {
@@ -61,6 +66,9 @@ type HelperOptions struct {
 	Reached func(wire.Addresses)
 	// Former is where the main machine was before, the newest first. They share the turn of Last.
 	Former []wire.Addresses
+	// Around looks for other panels near the known ones when nobody answers there. What it finds gets a turn, and only the
+	// main machine can answer: it needs its key.
+	Around func(ctx context.Context, known []string) []string
 
 	Bind    conn.Bind
 	HTTP    *http.Client
@@ -83,6 +91,7 @@ type Helper struct {
 	resolved chan []conn.Endpoint
 	dialled  chan *socket
 	broken   chan *socket
+	around   chan []string
 
 	// These belong to run alone.
 	connected                     bool
@@ -98,6 +107,10 @@ type Helper struct {
 	at    string
 	old   bool
 	turns int
+	// silent is since when the main machine is looked for, looked when that was done around it the last time, and looks how often.
+	silent, looked time.Time
+	looks          int
+	looking        bool
 	// trial says that the WebSocket waits until UDP has shown that it carries packets of the full size.
 	trial bool
 
@@ -106,9 +119,11 @@ type Helper struct {
 	panel  string
 	last   wire.Addresses
 	former []wire.Addresses
-	way    Way
-	seen   heard
-	heard  time.Time
+	// found are the panels around it.
+	found []wire.Addresses
+	way   Way
+	seen  heard
+	heard time.Time
 	// good is when the main machine was heard over a way that works. small says that UDP loses packets of the full size.
 	good  time.Time
 	small bool
@@ -141,7 +156,7 @@ func Connect(o HelperOptions) (*Helper, error) {
 	}
 	h := &Helper{
 		o: o, card: newChosen(o.Bind), udp: o.UDP, panel: o.Panel, last: o.Last, former: o.Former, heard: time.Now(), good: time.Now(),
-		moved: make(chan struct{}, 1), resolved: make(chan []conn.Endpoint), dialled: make(chan *socket), broken: make(chan *socket), renewed: make(chan struct{}),
+		moved: make(chan struct{}, 1), resolved: make(chan []conn.Endpoint), dialled: make(chan *socket), broken: make(chan *socket), around: make(chan []string), renewed: make(chan struct{}),
 	}
 	var err error
 	if h.line, err = newLine(o.Key, o.Address, h.card, 0); err != nil {
@@ -201,7 +216,9 @@ func (h *Helper) where() (udp []string, panel string) {
 	defer h.mu.Unlock()
 	if h.old {
 		at := h.last
-		if n := h.turns % (len(h.former) + 1); n > 0 {
+		if n := h.turns % (len(h.former) + len(h.found) + 1); n > len(h.former) {
+			at = h.found[n-len(h.former)-1]
+		} else if n > 0 {
 			at = h.former[n-1]
 		}
 		return at.UDP, at.Panel
@@ -263,6 +280,9 @@ func (h *Helper) run() {
 			if h.card.setAddresses(all) {
 				h.knocked = time.Time{}
 			}
+		case all := <-h.around:
+			h.looking = false
+			h.try(all)
 		case s := <-h.dialled:
 			h.dialling = false
 			if s == nil {
@@ -342,7 +362,7 @@ func (h *Helper) stay(now time.Time) {
 	h.mu.Lock()
 	h.good = h.heard
 	h.mu.Unlock()
-	h.measuring = time.Time{}
+	h.measuring, h.silent, h.looks = time.Time{}, time.Time{}, 0
 	if h.trial {
 		h.trial = false
 		h.take(UDP)
@@ -429,6 +449,7 @@ func (h *Helper) search(now time.Time) {
 	if h.turn.IsZero() {
 		h.turn = now
 	}
+	h.lookAround(now)
 	limit := h.o.pace.udp
 	if h.way == Web {
 		limit = h.o.pace.web
@@ -458,6 +479,51 @@ func (h *Helper) search(now time.Time) {
 			h.dial()
 		}
 	}
+}
+
+// lookAround is for a main machine that got another address from the router while this one was off or alone.
+func (h *Helper) lookAround(now time.Time) {
+	if h.silent.IsZero() {
+		h.silent, h.looked = now, now
+	}
+	if h.o.Around == nil || h.looking || now.Sub(h.looked) < min(h.o.pace.around<<h.looks, h.o.pace.widest) {
+		return
+	}
+	h.looking, h.looked, h.looks = true, now, min(h.looks+1, mostAsks)
+	h.mu.Lock()
+	known := []string{}
+	for _, a := range append([]wire.Addresses{{Panel: h.panel}, h.last}, h.former...) {
+		if a.Panel != "" && !slices.Contains(known, a.Panel) {
+			known = append(known, a.Panel)
+		}
+	}
+	h.mu.Unlock()
+	h.wg.Go(func() {
+		all := h.o.Around(h.ctx, known)
+		select {
+		case h.around <- all:
+		case <-h.ctx.Done():
+		}
+	})
+}
+
+// try gives the first of the panels that were found its turn at once, and the others theirs after it. The same ones again
+// change nothing, else a stranger would have every turn.
+func (h *Helper) try(all []string) {
+	all = all[:min(len(all), mostFound)]
+	h.mu.Lock()
+	same := slices.EqualFunc(h.found, all, func(a wire.Addresses, at string) bool { return a.Panel == at })
+	h.found = nil
+	for _, a := range all {
+		h.found = append(h.found, wire.Addresses{Panel: a})
+	}
+	h.mu.Unlock()
+	if same || h.connected || h.silent.IsZero() {
+		return
+	}
+	h.old, h.turns = true, len(h.former)+1
+	h.turn, h.knocked = time.Now(), time.Time{}
+	h.take(Web)
 }
 
 // renew begins with a new handshake at once. WireGuard by itself waits 15 seconds and more when the other end lost its

@@ -138,12 +138,15 @@ type MainAside struct {
 	Since int64  `json:"since"`
 	// Panel is told to anybody who opens the old address, as a redirect would.
 	Panel string `json:"panel" doc:"Where the panel is now, empty when that is not known"`
-	Code  string `json:"code" doc:"What it waits for. silent: the other server says nothing and was not asked to begin; asked: it was, and may be the main one already"`
+	Code  string `json:"code" doc:"What it waits for. silent: the other server says nothing and was not asked to begin; asked: it was, and may be the main one already; restored: it was made from a backup and gives no orders before its owner says so"`
 	Until int64  `json:"until,omitempty" doc:"With silent: when this server is the main one again by itself, in Unix seconds"`
 }
 
 // AsidePath is where a server answers a MainAside in each of its roles.
 const AsidePath = "/api/v1/main-server/aside"
+
+// AsideRestored is the code of a server made from a backup that did not take over.
+const AsideRestored = "restored"
 
 // MainTaking is how a server made from a backup takes over the machines of a lost one.
 type MainTaking struct {

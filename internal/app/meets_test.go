@@ -165,7 +165,7 @@ func TestAServerAtANewAddressAsksItsOwner(t *testing.T) {
 		t.Fatalf("the page never says %q: %s", words, b)
 	}
 	page("Popcan is starting", "Attic", "seconds at most")
-	page("Did another server take over?", "Attic", takeBackCommand)
+	page("Did another server take over?", "Attic does not answer", takeBackCommand, "run this on that server: popcan-address http://192.0.2.20:8080")
 	select {
 	case err := <-over:
 		t.Fatal("it begins without the owner's word:", err)
@@ -190,4 +190,14 @@ func freeAddress(t *testing.T) string {
 	}
 	defer func() { _ = l.Close() }()
 	return l.Addr().String()
+}
+
+func TestThePageNamesTheCommandForSeveralServers(t *testing.T) {
+	t.Parallel()
+	p := meetsPage{names: []string{"Attic", "Cellar", "Shed"}, home: "http://192.0.2.20:8080"}
+	p.asks.Store(true)
+	said := p.said(time.Now())
+	if !strings.Contains(said.Text, "Attic, Cellar and Shed do not answer") || !strings.Contains(said.Join, "on one of them: popcan-address http://192.0.2.20:8080") {
+		t.Errorf("%+v", said)
+	}
 }

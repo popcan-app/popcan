@@ -87,6 +87,9 @@ func meets(ctx context.Context, cfg config.Config, log *slog.Logger, most time.D
 		return err
 	}
 	page := meetsPage{service: s, names: a.othersNames(ctx), until: time.Now().Add(most)}
+	if o.Home != nil {
+		page.home = strings.TrimRight(o.Home(ctx), "/")
+	}
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
 	if err != nil {
 		return err
@@ -190,23 +193,29 @@ type meetsPage struct {
 	names   []string
 	until   time.Time
 	asks    atomic.Bool
+	// home is where this server is found at home now.
+	home string
 }
 
 func (p *meetsPage) said(now time.Time) asideSaid {
-	who := "its backup places"
+	who, one, does := "its backup places", "that server", "do not answer"
 	switch n := len(p.names); {
 	case n == 1:
-		who = p.names[0]
+		who, does = p.names[0], "does not answer"
 	case n > 1:
-		who = strings.Join(p.names[:n-1], ", ") + " and " + p.names[n-1]
+		who, one = strings.Join(p.names[:n-1], ", ")+" and "+p.names[n-1], "one of them"
 	}
 	if p.asks.Load() {
-		return asideSaid{
+		said := asideSaid{
 			Title: "Did another server take over?", Again: true,
-			Text: "This server has a new address, and " + who + " does not answer. If you made a new server from a backup meanwhile, turn this one off: else both run your phone and your apps, and messages, calls and new data end up in two places. So nothing starts here yet.",
-			Join: "If no other server took over, turn on " + who + ". Popcan then goes on by itself.",
-			Back: "Or, only if you are sure, run this here: " + takeBackCommand,
+			Text: "This server has a new address, and " + who + " " + does + ". If you made a new server from a backup meanwhile, turn this one off: else both run your phone and your apps, and messages, calls and new data end up in two places. So nothing starts here yet.",
+			Join: "If no other server took over, turn on " + who + ", or your NAS if your backups go there. They look for this server in your network by themselves, and Popcan goes on within a few minutes.",
+			Back: "Or, only if you are sure that no other server took over, run this here: " + takeBackCommand,
 		}
+		if p.home != "" {
+			said.Join += " If it does not, run this on " + one + ": popcan-address " + p.home
+		}
+		return said
 	}
 	left := max(1, int((p.until.Sub(now)+time.Second-1)/time.Second))
 	return asideSaid{Title: "Popcan is starting", Again: true, Text: fmt.Sprintf("It asks %s first whether another server took over. It goes on as soon as it has an answer, in %d seconds at most.", who, left)}

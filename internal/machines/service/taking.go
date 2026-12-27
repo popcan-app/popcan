@@ -379,6 +379,9 @@ func (s *Service) asking() bool {
 	return s.asks
 }
 
+// Asking says that this server was made from a backup and waits for its owner's word.
+func (s *Service) Asking() bool { return s.asking() }
+
 func (s *Service) mayOrder() error {
 	if s.asking() {
 		return machines.ErrTaking

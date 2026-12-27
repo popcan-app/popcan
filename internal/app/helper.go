@@ -106,7 +106,7 @@ func runHelper(ctx context.Context, cfg config.Config, log *slog.Logger, server 
 	}
 	apps, lost := helperApps(cfg, log)
 	err := helper.Run(ctx, helper.Options{
-		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Apps: apps, AppsLost: lost, Backups: func(dial helper.Dial) engine.Engine { return restic.New(runner.Through(dial, helperAway)) }, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log}), Facts: helperFacts(cfg, phone.EgressAddr), HTTP: helperHTTP(), Public: wayOut(), Log: log,
+		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Apps: apps, AppsLost: lost, Backups: func(dial helper.Dial) engine.Engine { return restic.New(runner.Through(dial, helperAway)) }, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log, Around: mainsAround(helperHTTP(), func() string { return standsAt().Panel })}), Facts: helperFacts(cfg, phone.EgressAddr), HTTP: helperHTTP(), Public: wayOut(), Log: log,
 		Main:  &handover.Successor{Data: cfg.DataDir, Dir: machineDir(cfg), Wishes: wishesDir(cfg), Digest: phone.OwnDigest, Server: server, Addresses: standsAt, Look: looks},
 		Heard: func(t wire.Term) error { return handover.Heard(machineDir(cfg), t, time.Now()) },
 	})

@@ -56,7 +56,11 @@ func RegisterMain(s *api.Server, m MainMover, t MainTaker, on func(context.Conte
 	aside := moves("main-aside", http.MethodGet, "", "Whether this server is the main one, for a page that waits for the end of a move")
 	aside.Path = AsidePath
 	api.Register(s, api.Public(aside), func(context.Context, *none) (*body[MainAside], error) {
-		return &body[MainAside]{MainAside{State: "main"}}, nil
+		out := MainAside{State: "main"}
+		if x, ok := t.(interface{ Asking() bool }); ok && x.Asking() {
+			out.Code = AsideRestored
+		}
+		return &body[MainAside]{out}, nil
 	})
 
 	api.Register(s, takes("main-taking", http.MethodGet, "/taking", "What this server, made from a backup, found on the servers of the lost one (owner only)"),
