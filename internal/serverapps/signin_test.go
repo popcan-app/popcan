@@ -76,8 +76,6 @@ func (r *rig) card() serverapps.ServerAppCard {
 	return *d.Card
 }
 
-// TestALockedDatabaseDoesNotCostTheOwnerTheSignIn has an app that makes its account at its start and goes on without one when
-// the database is locked, as Paperless does.
 // Nextcloud answers a sign-in without the origin as it answers a wrong password.
 func TestTheTryOfASignInLooksLikeABrowserThroughTheDoor(t *testing.T) {
 	t.Parallel()
@@ -108,6 +106,8 @@ func TestTheTryOfASignInLooksLikeABrowserThroughTheDoor(t *testing.T) {
 	}
 }
 
+// TestALockedDatabaseDoesNotCostTheOwnerTheSignIn has an app that makes its account at its start and goes on without one when
+// the database is locked, as Paperless does.
 func TestALockedDatabaseDoesNotCostTheOwnerTheSignIn(t *testing.T) {
 	t.Parallel()
 	at := filepath.Join(t.TempDir(), "app.db")
