@@ -92,6 +92,8 @@ Podman makes its socket `0600 root:root` every time it starts: at boot, on `rc-s
 
 The server also sees `/sys/fs/cgroup` read-only at `/run/popcan-cgroups`: only the counters there say that a process inside an app was ended for want of memory while the app went on. The whole tree is mounted, since the one of the apps exists only after their engine began.
 
+Both engines run with `--log-level error`. Each container's `conmon` takes that level and always writes to the system log, and conmon 2.2.1 of Alpine 3.25 warns there whenever the standard input of a program is full for a moment, though it sends the rest later and nothing is lost. All that restic downloads goes through such an input ([fence](../internal/tunnel/fence/README.md)), so a restore wrote hundreds of lines and pushed the rest out of the log. Newer versions of conmon are silent about it.
+
 The server mounts the directory, because a mounted socket file would stay the old one when Podman makes a new one, and because `/var/run/docker.sock` does not exist yet when Podman starts the containers at boot (DECISIONS 193).
 
 `popcan-engine.conf` chooses `netavark` with `nftables`, `crun` and `k8s-file` logs beside Alpine's own `containers.conf`, and `force_port_listen`, without which Podman 6 does not listen on the TCP ports it publishes and Lima does not see them.
@@ -100,7 +102,7 @@ The server mounts the directory, because a mounted socket file would stay the ol
 
 `popcan-off` stops the server, the phone and every container they started, and takes the server's restart policy away, so that Podman does not start it at the next boot. It removes nothing, `popcan-server` turns all of it on again, and a helper refuses it.
 
-`popcan-uninstall` removes the server and every container it started. The data, the phone's volumes, the agents' sign-in and the settings stay, and `popcan-server` brings all of it back. `popcan-uninstall --purge` removes those too, with Popcan's images, networks and files of this folder; it leaves the packages, the kernel with `psi=1`, `/etc/conf.d/podman` and `/etc/conf.d/syslog`, images the owner gave a name of his own, and a data directory without a `popcan.db`. A tunnel at Cloudflare stays there.
+`popcan-uninstall` removes the server and every container it started. The data, the phone's volumes, the agents' sign-in and the settings stay, and `popcan-server` brings all of it back. `popcan-uninstall --purge` removes those too, with Popcan's images, networks and files of this folder; it leaves the packages, the kernel with `psi=1`, `/etc/conf.d/podman` and `/etc/conf.d/syslog`, images the owner gave a name of his own, a data directory without a `popcan.db`, `/var/lib/popcan-places` when something is in it, and the folder this one was unpacked to. It names the last two. A tunnel at Cloudflare stays there.
 
 ## Reaching the panel
 

@@ -111,4 +111,7 @@ rm -f "$conf" "$conf.address" "$conf.addresses" "$conf.card" "$conf.app-ports" "
 	"$root/etc/init.d/popcan-apps" "$root/etc/init.d/popcan-apps-fence" "$root/etc/init.d/popcan-apps-ground" "$root/etc/popcan/apps.conf" \
 	"$root/usr/local/sbin/popcan-server" "$root/usr/local/sbin/popcan-off" "$root/usr/local/sbin/popcan-uninstall"
 rmdir "$root/etc/popcan" 2>/dev/null || true
+# Other disks are mounted below it, so only an empty folder goes.
+rmdir "$DATA-places" 2>/dev/null || [ ! -d "$DATA-places" ] || say "$DATA-places stays, with the disks mounted there and the backups on them"
 say "removed Popcan with all its data; the packages, the kernel and its option psi=1 stay"
+say "the folder popcan-main that setup.sh came in stays too, where you unpacked it; delete it if you do not need it"

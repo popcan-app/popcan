@@ -150,6 +150,38 @@ func TestPurgeLeavesAFolderThatIsNotPopcans(t *testing.T) {
 	read(t, filepath.Join(m.data, "letters.txt"))
 }
 
+func TestPurgeSaysWhatStays(t *testing.T) {
+	t.Parallel()
+	for _, disk := range []bool{false, true} {
+		m := aMachine(t)
+		places := m.data + "-places"
+		if err := os.MkdirAll(places, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if disk {
+			write(t, filepath.Join(places, "usb", "config"), "x", 0o600)
+		}
+		_, out, err := m.uninstall(t, "--purge")
+		if err != nil || !strings.Contains(out, "popcan-main") || strings.Contains(out, places+" stays") != disk {
+			t.Fatal(err, out)
+		}
+		if _, err := os.Stat(places); (err == nil) != disk {
+			t.Errorf("a disk is there: %v, the folder: %v", disk, err)
+		}
+	}
+}
+
+// conmon 2.2 writes a warning to the system log for every full pipe, and all that a program behind the fence downloads
+// goes through one.
+func TestTheEnginesLeaveWarningsOutOfTheSystemLog(t *testing.T) {
+	t.Parallel()
+	for _, f := range []string{"root/etc/conf.d/podman", sbin + "popcan-apps"} {
+		if !strings.Contains(read(t, f), "--log-level error") {
+			t.Error(f)
+		}
+	}
+}
+
 func TestUninstallRefusesAnotherWord(t *testing.T) {
 	t.Parallel()
 	if calls, out, err := aMachine(t).uninstall(t, "purge"); err == nil || calls != "" {

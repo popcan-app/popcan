@@ -135,7 +135,7 @@ engine() {
 			until [ -S "$sock" ]; do sleep 0.2; done
 			chmod 0660 "$sock"
 		) &
-		exec podman --root "$HOME/storage" --runroot "$XDG_RUNTIME_DIR/containers" system service --time 0 "unix://$sock"' sh "$pause"
+		exec podman --log-level error --root "$HOME/storage" --runroot "$XDG_RUNTIME_DIR/containers" system service --time 0 "unix://$sock"' sh "$pause"
 }
 
 # rest stops the apps in peace. Without the number the server knows that they do not end by themselves.
