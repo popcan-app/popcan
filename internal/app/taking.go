@@ -136,6 +136,8 @@ type turnStore interface {
 
 type appBringer interface {
 	BringBack(ctx context.Context, app, id string) (serverapps.ServerJob, error)
+	RestoreShared(ctx context.Context, in serverapps.ServerSharedRestore, by serverapps.By) (serverapps.ServerSharedJob, error)
+	SharedBack(ctx context.Context, machine, copyID string) (serverapps.JobStatus, error)
 }
 
 // takePlaces goes on in the places of the lost server, whose owner said that it is off. One that does not answer stays a
@@ -204,6 +206,9 @@ func (a *App) bringApp(ctx context.Context, own lostStore, m appBringer, app str
 	if err != nil || c == "" {
 		return err
 	}
+	if comes && a.sharedFirst(ctx, own, m, app) {
+		return nil
+	}
 	_, err = m.BringBack(ctx, app, c)
 	switch {
 	case errors.Is(err, serverapps.ErrThere), comes && passes(err):
@@ -236,6 +241,9 @@ func (a *App) bringInTurn(ctx context.Context, own turnStore, m appBringer, app 
 		return "", "", err
 	case known == backup.LeftNone:
 		return "none", "", nil
+	}
+	if a.sharedFirst(ctx, own, m, app) {
+		return "waits", "", nil
 	}
 	id, _, err := a.copyOfLost(ctx, own, app)
 	if err != nil && !errors.Is(err, machines.ErrStore) {

@@ -89,6 +89,8 @@ type jobData struct {
 	Total int64 `json:"total,omitempty"`
 	// Beside are the jobs of this app that may have left folders beside its own, this one too.
 	Beside []string `json:"beside,omitempty"`
+	// Shared is a copy or a restore of the shared folders of Machine.
+	Shared *sharedData `json:"shared,omitempty"`
 }
 
 func (d jobData) encode() string {
@@ -163,6 +165,10 @@ func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
 		return
 	}
 	for _, j := range jobs {
+		if strings.HasPrefix(j.Thing, sharedPrefix) {
+			m.beginShared(ctx, wg, j)
+			continue
+		}
 		app, ours := strings.CutPrefix(j.Thing, thingPrefix)
 		m.mu.Lock()
 		if !ours || m.working[j.ID] {

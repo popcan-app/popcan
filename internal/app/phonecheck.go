@@ -8,6 +8,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -38,7 +39,17 @@ func (a *App) noBackupCheck(ctx context.Context) doctor.Result {
 			return doctor.Result{}
 		}
 	}
-	return neverBackedUp(a.Surfaces.Own.Missing(ctx, keptApps(all)))
+	kept := keptApps(all)
+	if a.serverAppsOn(ctx) {
+		names, err := a.Surfaces.Own.Shared(ctx)
+		if err != nil {
+			return doctor.Result{}
+		}
+		for _, n := range names {
+			kept[n] = time.Time{}
+		}
+	}
+	return neverBackedUp(a.Surfaces.Own.Missing(ctx, kept))
 }
 
 func keptApps(all []db.ServerApp) map[string]time.Time {
@@ -64,6 +75,7 @@ func neverBackedUp(things []string) doctor.Result {
 			x = "the phone"
 		default:
 			_, x, _ = strings.Cut(x, ":")
+			x = copiedName(x)
 		}
 		names = append(names, x)
 	}
@@ -78,11 +90,21 @@ func (a *App) appCopyCheck(ctx context.Context) doctor.Result {
 	return copiesBehind(a.Surfaces.Own.AppsBehind(ctx))
 }
 
+func copiedName(app string) string {
+	if _, shared := spec.SharedIn(app); shared {
+		return "the shared folders"
+	}
+	return app
+}
+
 func copiesBehind(apps []string, err error) doctor.Result {
 	if err != nil || len(apps) == 0 {
 		return doctor.Result{}
 	}
-	return doctor.Result{ID: "app-copies", Status: doctor.Warn, Detail: "the newest copy of these apps is not in every place yet: " + strings.Join(apps, ", ") + "; see in Backups what is wrong with the place"}
+	for i, x := range apps {
+		apps[i] = copiedName(x)
+	}
+	return doctor.Result{ID: "app-copies", Status: doctor.Warn, Detail: "the newest copy of these is not in every place yet: " + strings.Join(apps, ", ") + "; see in Backups what is wrong with the place"}
 }
 
 func (a *App) phoneCheck(ctx context.Context) doctor.Result {

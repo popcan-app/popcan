@@ -92,7 +92,7 @@ func (m *Manager) lookAt(ctx context.Context, machine string, rows []db.ServerAp
 	if m.answered(ctx, machine, err); err != nil {
 		return m.absent(machine) < tellAfter
 	}
-	m.measured(rows, all)
+	m.measured(machine, rows, all)
 	short := []Notice{}
 	for _, r := range rows {
 		state, told, err := m.note(ctx, r.ID, pick(all, r.ID), began)
@@ -179,9 +179,12 @@ func (m *Manager) absent(machine string) time.Duration {
 	return 0
 }
 
-func (m *Manager) measured(rows []db.ServerApp, all []run.AppState) {
+func (m *Manager) measured(machine string, rows []db.ServerApp, all []run.AppState) {
 	m.mu.Lock()
 	news := false
+	if len(all) > 0 {
+		m.shared[machine] = all[0].AllShared
+	}
 	for _, r := range rows {
 		if a := pick(all, r.ID); a != nil {
 			news = news || (m.sizes[r.ID].own == 0) != (a.Disk == 0)

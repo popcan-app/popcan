@@ -130,6 +130,8 @@ const (
 	NoticeMoved  = "moved"
 	// NoticeReady is an app whose installation is done.
 	NoticeReady = "ready"
+	// NoticeShared is a copy or a restore of shared folders that failed.
+	NoticeShared = "shared"
 )
 
 // Manager is the Service. Nothing it wrote down is done before Run.
@@ -154,6 +156,8 @@ type Manager struct {
 	away     map[string]*absence
 	troubled map[string]time.Time
 	sizes    map[string]size
+	// shared is what all shared folders of a machine take.
+	shared map[string]int64
 	// looked says that the machines were asked since began, the start of the server or the last look while the part was off.
 	looked bool
 	began  time.Time
@@ -233,7 +237,7 @@ func New(o Options) *Manager {
 	}
 	return &Manager{
 		o: o, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
-		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{},
+		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{}, shared: map[string]int64{},
 		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, swept: map[string]time.Time{},
 		trials: map[string]*trial{}, cleared: map[string]bool{},
 		engines: map[string]*refusal{}, moves: addresses{seen: map[string]string{}, tried: map[string]string{}}, shelved: map[shelfKey]*fromShelf{},
@@ -689,3 +693,5 @@ func (m *Manager) job(j db.ServerJob) ServerJob {
 }
 
 func newJobID() string { return ids.New("sjob_") }
+
+func newCopyID() string { return ids.New("bk_") }

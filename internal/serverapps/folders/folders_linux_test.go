@@ -181,3 +181,54 @@ func TestACopyFromElsewhereStaysInItsApp(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+func TestACopySettlesAmongWhatIsThere(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		into string
+		over bool
+		want map[string]string
+	}{
+		"fill":   {".", false, map[string]string{"same": "now", "sub/both": "now", "sub/new": "then", "gone": "then", "kind/x": "now", "own": "now"}},
+		"over":   {".", true, map[string]string{"same": "then", "sub/both": "then", "sub/new": "then", "gone": "then", "kind/x": "now", "own": "now"}},
+		"beside": {"Restored 1", false, map[string]string{"same": "now", "Restored 1/same": "then", "Restored 1/sub/new": "then", "Restored 1/kind": "then", "sub/both": "now"}},
+	} {
+		tr := ground(t)
+		put := func(at, text string) {
+			t.Helper()
+			if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o755), os.WriteFile(at, []byte(text), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		job := Job{Settle: &Settled{From: "files-main-.job/files", Into: c.into, Over: c.over}}
+		if r := tr.run(job); !errors.Is(r.Fault(), ErrNone) {
+			t.Fatal(name, r)
+		}
+		for range 2 {
+			for _, f := range []string{"same", "sub/both", "sub/new", "gone", "kind"} {
+				put(filepath.Join(tr.apps, job.Settle.From, f), "then")
+			}
+			for _, f := range []string{"same", "sub/both", "kind/x", "own"} {
+				put(filepath.Join(tr.shared, f), "now")
+			}
+			if r := tr.run(job); r.Fault() != nil {
+				t.Fatal(name, r)
+			}
+			for f, want := range c.want {
+				if b, err := os.ReadFile(filepath.Join(tr.shared, f)); err != nil || string(b) != want {
+					t.Errorf("%s: %s is %q %v", name, f, b, err)
+				}
+			}
+		}
+	}
+	tr := ground(t)
+	if err := errors.Join(os.MkdirAll(filepath.Join(tr.apps, "a.b/files/media"), 0o755), os.WriteFile(filepath.Join(tr.apps, "a.b/files/media/x"), nil, 0o600), os.Symlink(tr.apps, filepath.Join(tr.shared, "media"))); err != nil {
+		t.Fatal(err)
+	}
+	if r := tr.run(Job{Settle: &Settled{From: "a.b/files", Into: ".", Over: true}}); r.Fault() != nil {
+		t.Fatal(r)
+	}
+	if _, err := os.Stat(filepath.Join(tr.apps, "x")); err == nil {
+		t.Error("a link was followed")
+	}
+}

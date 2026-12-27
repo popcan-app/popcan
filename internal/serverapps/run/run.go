@@ -158,6 +158,8 @@ type AppState struct {
 	// Shared is what the shared folders it uses took then, Images its images. A move needs room for both too.
 	Shared int64 `json:"shared"`
 	Images int64 `json:"images"`
+	// AllShared is what all shared folders of the machine took then, whichever app uses them.
+	AllShared int64 `json:"allShared"`
 	// Memory is the room it takes beside the other apps now, 0 while it should not run.
 	Memory   int64          `json:"memory"`
 	Services []ServiceState `json:"services"`

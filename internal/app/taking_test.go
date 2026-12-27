@@ -69,8 +69,22 @@ func (o *goneStore) AcceptPlace(context.Context, string, places.Off) (backup.Bac
 }
 
 type bringer struct {
-	asked []string
-	err   error
+	asked  []string
+	err    error
+	shared serverapps.JobStatus
+}
+
+func (b *bringer) RestoreShared(_ context.Context, in serverapps.ServerSharedRestore, by serverapps.By) (serverapps.ServerSharedJob, error) {
+	if !by.Owner || in.How != serverapps.SharedFill || in.To != "" {
+		return serverapps.ServerSharedJob{}, serverapps.ErrInvalid
+	}
+	b.asked = append(b.asked, "shared "+in.Copy)
+	b.shared = serverapps.JobRunning
+	return serverapps.ServerSharedJob{}, nil
+}
+
+func (b *bringer) SharedBack(context.Context, string, string) (serverapps.JobStatus, error) {
+	return b.shared, nil
 }
 
 func (b *bringer) BringBack(_ context.Context, app, id string) (serverapps.ServerJob, error) {

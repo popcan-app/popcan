@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 // folders are what Copies and Carries of the fake work on: the data of an app is one text.
@@ -36,6 +37,7 @@ type shelf struct {
 var (
 	_ run.Copies  = (*Fake)(nil)
 	_ run.Carries = (*Fake)(nil)
+	_ run.Shares  = (*Fake)(nil)
 )
 
 func newFolders() *folders {
@@ -89,6 +91,9 @@ func (f *Fake) known(ctx context.Context, app string, placement int64) error {
 		return err
 	}
 	defer leave()
+	if _, ok := spec.SharedIn(app); ok {
+		return nil
+	}
 	_, err = f.find(app, placement)
 	return err
 }
@@ -97,7 +102,11 @@ func (f *Fake) Save(ctx context.Context, app string, placement int64, _ run.Vaul
 	if err := f.known(ctx, app, placement); err != nil {
 		return run.Saved{}, err
 	}
-	text, s := f.Text(app), f.folders.shelf
+	at := app
+	if _, ok := spec.SharedIn(app); ok {
+		at = SharedText(".")
+	}
+	text, s := f.Text(at), f.folders.shelf
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sum := sha256.Sum256([]byte(app + text + strconv.Itoa(len(s.saved))))
@@ -168,6 +177,32 @@ func (f *Fake) DropBeside(ctx context.Context, app string, placement int64, job 
 	delete(f.folders.beside, app+" "+job)
 	delete(f.folders.swapped, app+" "+job)
 	return nil
+}
+
+// Settle keeps what the shared folders hold, by the folder it came into: "." for where it was.
+func (f *Fake) Settle(ctx context.Context, name, job string, to run.Settling) error {
+	if err := f.known(ctx, name, 1); err != nil {
+		return err
+	}
+	x := f.folders
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	text, ok := x.beside[name+" "+job]
+	if !ok {
+		return run.ErrNotFound
+	}
+	if at := SharedText(to.Into); to.Over || x.text[at] == "" {
+		x.text[at] = text
+	}
+	return nil
+}
+
+// SharedText is the name for Write and Text of what lies in a shared folder, "." for all of them.
+func SharedText(folder string) string {
+	if folder == "." {
+		return spec.SharedOf("")
+	}
+	return spec.SharedOf("") + folder
 }
 
 // StartCarry only remembers the side. What it answers opens nothing.

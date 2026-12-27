@@ -15,6 +15,7 @@ var (
 	_ devices.CopyMarker = (*Provider)(nil)
 	_ run.Copies         = Apps{}
 	_ run.EndsCarry      = Apps{}
+	_ run.Shares         = Apps{}
 )
 
 func (p *Provider) StartOnTrial(ctx context.Context, id string, trial time.Duration) error {
@@ -70,7 +71,7 @@ func (a Apps) EndCarry(ctx context.Context, app string, placement int64, c run.C
 }
 
 func (a Apps) Save(ctx context.Context, app string, placement int64, v run.Vault, said func(devices.Fetched)) (run.Saved, error) {
-	if placement <= 0 || !spec.ValidApp(app) {
+	if placement <= 0 || !spec.ValidCopied(app) {
 		return run.Saved{}, run.ErrInvalid
 	}
 	b := wire.Backup(v)
@@ -82,7 +83,7 @@ func (a Apps) Save(ctx context.Context, app string, placement int64, v run.Vault
 }
 
 func (a Apps) Bring(ctx context.Context, app string, placement int64, job string, v run.Vault, said func(devices.Fetched)) error {
-	if placement <= 0 || !spec.ValidApp(app) {
+	if placement <= 0 || !spec.ValidCopied(app) {
 		return run.ErrInvalid
 	}
 	b := wire.Backup(v)
@@ -95,4 +96,8 @@ func (a Apps) Swap(ctx context.Context, app string, placement int64, job string,
 
 func (a Apps) DropBeside(ctx context.Context, app string, placement int64, job string) error {
 	return a.one(ctx, wire.AppDrop, app, placement, wire.App{Job: job})
+}
+
+func (a Apps) Settle(ctx context.Context, name, job string, to run.Settling) error {
+	return a.one(ctx, wire.AppSettle, name, 1, wire.App{Job: job, Settle: &to})
 }

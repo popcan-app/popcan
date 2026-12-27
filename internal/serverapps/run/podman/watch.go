@@ -945,7 +945,7 @@ func (r *Runtime) endTakes(ctx context.Context) (some bool) {
 }
 
 // besideSize is what a move of an app takes beside its own folders.
-type besideSize struct{ shared, images int64 }
+type besideSize struct{ shared, images, all int64 }
 
 func (r *Runtime) measured(ctx context.Context) (map[string]int64, map[string]besideSize, error) {
 	got, err := r.folders(ctx, folders.Job{Measure: true}, nil, 0)
@@ -956,7 +956,7 @@ func (r *Runtime) measured(ctx context.Context) (map[string]int64, map[string]be
 	if out == nil {
 		out = map[string]int64{}
 	}
-	var all []struct {
+	var boxes []struct {
 		Labels  map[string]string
 		ImageID string
 		Size    *struct {
@@ -964,7 +964,7 @@ func (r *Runtime) measured(ctx context.Context) (map[string]int64, map[string]be
 		}
 	}
 	q := url.Values{"all": {"true"}, "size": {"true"}}
-	if err := r.e.Do(ctx, http.MethodGet, "/libpod/containers/json", q, nil, &all); err != nil {
+	if err := r.e.Do(ctx, http.MethodGet, "/libpod/containers/json", q, nil, &boxes); err != nil {
 		return nil, nil, r.mapErr("measured", err)
 	}
 	var images []struct {
@@ -978,7 +978,7 @@ func (r *Runtime) measured(ctx context.Context) (map[string]int64, map[string]be
 	for _, i := range images {
 		sizes[plainID(i.ID)] = i.Size
 	}
-	for _, c := range all {
+	for _, c := range boxes {
 		n := c.Labels[labelApp]
 		if n == "" {
 			continue
@@ -991,9 +991,13 @@ func (r *Runtime) measured(ctx context.Context) (map[string]int64, map[string]be
 		}
 		uses[n][plainID(c.ImageID)] = true
 	}
+	all := int64(0)
+	for _, n := range got.Shared {
+		all += n
+	}
 	others := map[string]besideSize{}
 	for n, x := range r.records() {
-		o := besideSize{}
+		o := besideSize{all: all}
 		if p, err := r.f.plan(n, or(x.Runs, x.Next)); err == nil {
 			o.shared = sharedSize(p, got.Shared)
 		}

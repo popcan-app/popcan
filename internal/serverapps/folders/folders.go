@@ -13,6 +13,8 @@ import (
 
 // Where the container has what it works on.
 const (
+	// Root holds Apps and Shared, for a job that moves files between them.
+	Root   = "/apps"
 	Apps   = "/apps/data"
 	Shared = "/apps/shared"
 	Doors  = "/doors"
@@ -83,6 +85,16 @@ type Job struct {
 	// Mark notes which folders a Swap puts in place.
 	Mark *Swap `json:"mark,omitempty"`
 	Swap *Swap `json:"swap,omitempty"`
+	// Settle moves files that lie beside into the shared folders. Both have to be in one mount.
+	Settle *Settled `json:"settle,omitempty"`
+}
+
+// Settled is a folder below Apps whose files go into the shared folder Into, "." for all of them. What is there stays,
+// unless Over is set: then a file takes the place of a file of the same name. A folder never takes that of a file.
+type Settled struct {
+	From string `json:"from"`
+	Into string `json:"into"`
+	Over bool   `json:"over,omitempty"`
 }
 
 // Place is a path in the image with this number, or in another folder below Images.

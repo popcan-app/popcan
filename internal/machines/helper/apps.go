@@ -44,7 +44,7 @@ func (h *Helper) app(ctx context.Context, e *entry, a wire.App) (any, error) {
 	switch e.Order.Kind {
 	case wire.AppCarry, wire.AppCarryEnd:
 		return nil, h.carryApp(ctx, e, a)
-	case wire.AppSave, wire.AppBring, wire.AppSwap, wire.AppDrop:
+	case wire.AppSave, wire.AppBring, wire.AppSwap, wire.AppDrop, wire.AppSettle:
 		return h.appCopies(ctx, e, a)
 	case wire.AppPull:
 		return nil, r.Pull(ctx, a.Images, func(f devices.Fetched) { h.said(e, f) })

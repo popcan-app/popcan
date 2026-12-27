@@ -28,6 +28,8 @@ const (
 	AppBring    Kind = "app.bring"
 	AppSwap     Kind = "app.swap"
 	AppDrop     Kind = "app.drop"
+	// AppSettle is run.Shares.
+	AppSettle Kind = "app.settle"
 
 	AskApps    Kind = "app.state"
 	AskAppLogs Kind = "app.logs"
@@ -44,6 +46,9 @@ const (
 	needAppSave
 	needAppBring
 	needJob
+	needSettling
+	// orShared is an order that takes the shared folders of a machine for an app too.
+	orShared
 )
 
 const maxImages = 1024
@@ -51,8 +56,9 @@ const maxImages = 1024
 var appOrders = map[Kind]need{
 	AppPull: needImages, AppPrepare: needSlot | needPlace, AppStart: needApp | needPlace, AppConfirm: needApp | needPlace, AppStop: needApp | needPlace,
 	AppRemove: needApp | needPlace, AppDump: needApp | needPlace | needDatabase, AppSweep: 0, AppErase: 0,
-	AppCarry: needApp | needPlace | needAppCarry, AppCarryEnd: needApp | needPlace | needAppCarry, AppSave: needApp | needPlace | needAppSave,
-	AppBring: needApp | needPlace | needAppBring | needJob, AppSwap: needApp | needPlace | needJob, AppDrop: needApp | needPlace | needJob,
+	AppCarry: needApp | needPlace | needAppCarry, AppCarryEnd: needApp | needPlace | needAppCarry, AppSave: needApp | needPlace | needAppSave | orShared,
+	AppBring: needApp | needPlace | needAppBring | needJob | orShared, AppSwap: needApp | needPlace | needJob, AppDrop: needApp | needPlace | needJob | orShared,
+	AppSettle: needApp | needPlace | needJob | needSettling | orShared,
 }
 
 // App says that the kind is an order about server apps.
@@ -76,6 +82,15 @@ type App struct {
 	// Job names what lies beside the folders of the app. Back is for AppSwap: the other way round.
 	Job  string `json:"job"`
 	Back bool   `json:"back"`
+	// Settle is for AppSettle.
+	Settle *run.Settling `json:"settle"`
+}
+
+func validName(app string, n need) bool {
+	if _, shared := spec.SharedIn(app); shared {
+		return n&orShared != 0
+	}
+	return n&needSettling == 0 && spec.ValidApp(app)
 }
 
 func readApp(o Order, n need) (any, error) {
@@ -86,7 +101,7 @@ func readApp(o Order, n need) (any, error) {
 	has := func(want need, there bool) bool { return (n&want != 0) == there }
 	if !has(needSlot, a.Slot != nil) || !has(needApp, a.App != "") || !has(needDatabase, a.Database != nil) || !has(needPlace, o.Placement > 0) ||
 		!has(needAppCarry, a.Carry != nil) || !a.Carry.ok() || !has(needJob, a.Job != "") || a.Job != "" && !ids.Valid(a.Job, JobID) || a.Back && o.Kind != AppSwap || !vault(a.Backup, n) ||
-		a.App != "" && !spec.ValidApp(a.App) || a.Trial < 0 || a.Trial > run.MaxTrial || len(a.Images) > maxImages {
+		!has(needSettling, a.Settle != nil) || a.App != "" && !validName(a.App, n) || a.Trial < 0 || a.Trial > run.MaxTrial || len(a.Images) > maxImages {
 		return nil, ErrMessage
 	}
 	if s := a.Slot; s != nil && (s.Placement != o.Placement || s.Check() != nil || spec.Check(s.Plan) != nil) {

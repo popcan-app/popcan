@@ -346,3 +346,50 @@ func TestITNightVeryManyFilesOfAServerAppComeBack(t *testing.T) {
 		t.Errorf("%s files", got)
 	}
 }
+
+func TestITServerAppsPutSharedFoldersBack(t *testing.T) {
+	b := itRuntime(t)
+	v := b.vault(t)
+	ctx, name := t.Context(), spec.SharedOf("")
+	job := "sjob_aaaaaaaaaaaaaaaa"
+	empty := v.save(t, name)
+	if err := b.start(t, b.shell("one", "mkdir -p /m/sub; echo then >/m/x; echo then >/m/sub/y; chown 1234 /m/x; sleep 1000", func(p *spec.Plan) {
+		p.Folders = append(p.Folders, spec.Folder{Kind: spec.Shared, Name: "media", From: "web"})
+		p.Services[0].Mounts = append(p.Services[0].Mounts, spec.Mount{Kind: spec.FromShared, Name: "media", Target: "/m"})
+	})); err != nil {
+		t.Fatal(err)
+	}
+	b.until(t, "one", "its files", func(run.AppState) bool { return b.ran(t, "one", "web", "cat /m/sub/y /m/x 2>/dev/null | wc -l") == "2" })
+	then := v.save(t, name)
+	if b.ran(t, "one", "web", "echo now >/m/x; rm /m/sub/y; echo own >/m/z; cat /m/x") != "now" {
+		t.Fatal("the app does not run on")
+	}
+	settle := func(snapshot string, s run.Settling) {
+		t.Helper()
+		v.bring(t, name, job, snapshot)
+		if err := errors.Join(b.Settle(ctx, name, job, s), b.DropBeside(ctx, name, 1, job)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	look := func(what, want string) {
+		t.Helper()
+		if got := b.ran(t, "one", "web", "cat /m/x /m/sub/y /m/z; stat -c %u /m/x"); strings.Join(strings.Fields(got), " ") != want {
+			t.Errorf("%s: %q", what, got)
+		}
+	}
+	settle(empty, run.Settling{Into: ".", Over: true})
+	settle(then, run.Settling{Into: "."})
+	look("only what was missing", "now then own 1234")
+	settle(then, run.Settling{Into: ".", Over: true})
+	look("over it", "then then own 1234")
+	settle(then, run.Settling{Into: "media/Restored 1"})
+	if got := b.ran(t, "one", "web", "cat '/m/Restored 1/media/sub/y'"); got != "then" {
+		t.Error(got)
+	}
+	if err := b.Settle(ctx, name, job, run.Settling{Into: "."}); !errors.Is(err, run.ErrNotFound) {
+		t.Error(err)
+	}
+	if got, err := b.State(ctx); err != nil || len(got) != 1 || got[0].State != run.Healthy {
+		t.Errorf("%+v %v", got, err)
+	}
+}

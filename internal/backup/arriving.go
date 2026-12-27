@@ -50,7 +50,7 @@ func thingOf(name string) string {
 		if i := len(app) - 6; i > 0 && app[i:i+2] == "--" {
 			app = app[:i]
 		}
-		if spec.ValidApp(app) {
+		if spec.ValidCopied(app) {
 			return appThing + app
 		}
 		return ""

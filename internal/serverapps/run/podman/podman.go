@@ -934,7 +934,7 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 	for _, n := range slices.Sorted(maps.Keys(names)) {
 		if names[n] {
 			s := r.state(n, records[n], there)
-			s.Disk, s.Shared, s.Images = sizes[n], others[n].shared, others[n].images
+			s.Disk, s.Shared, s.Images, s.AllShared = sizes[n], others[n].shared, others[n].images, others[n].all
 			if x := records[n]; x.Wanted {
 				s.Memory = r.takes(n, x)
 			}

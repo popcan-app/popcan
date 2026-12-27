@@ -264,6 +264,10 @@ func (c appCopies) Delete(ctx context.Context, app, id string) error {
 	return copyFault(ctx, c.own.DeleteApp(ctx, app, id))
 }
 
+func (c appCopies) Shared(ctx context.Context) ([]string, error) { return c.own.Shared(ctx) }
+
+func (c appCopies) Free() int64 { return c.own.Free() }
+
 func (c appCopies) Forget(ctx context.Context, app string) error { return c.own.ForgetApp(ctx, app) }
 
 // planCopies orders the copies the plans want, while the part is on.
@@ -331,7 +335,12 @@ func (a *App) appsOn(ctx context.Context) error {
 // other machines stay where they are. One that nobody decided about waits without a rest, and a removed one for its
 // owner. One the owner left does not come, also when its copy was found later.
 func (a *App) bringAppsOnce(ctx context.Context, own lostStore, m appBringer, says func(ctx context.Context, app string) appWord, tried map[string]time.Time) {
-	for app, id := range own.ArrivingApps(ctx) {
+	left := own.ArrivingApps(ctx)
+	waits := a.bringShared(ctx, own, m, left, tried)
+	for app, id := range left {
+		if _, shared := spec.SharedIn(app); shared || waits && a.usesShared(ctx, app) {
+			continue
+		}
 		row, err := a.Store.Q.ServerAppGet(ctx, app)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			continue
@@ -360,6 +369,7 @@ func (a *App) bringAppsOnce(ctx context.Context, own lostStore, m appBringer, sa
 }
 
 func (a *App) planCopiesOnce(ctx context.Context, m *serverapps.Manager, tried map[string]time.Time) {
+	a.planSharedOnce(ctx, m, tried)
 	all, err := a.Store.Q.ServerAppList(ctx)
 	if err != nil {
 		return

@@ -105,6 +105,10 @@ func (p *Popcan) appPlan(ctx context.Context, app string) (BackupPlan, error) {
 		return BackupPlan{}, err
 	}
 	out := BackupPlan{Preset: presetLight, Schedule: own.Schedule, Places: withHere(own.Places), Light: RulesLight, Full: RulesFull, Rules: RulesLight}
+	if _, shared := spec.SharedIn(app); shared {
+		out.Preset, out.Rules = presetOff, BackupRules{}
+		return out, nil
+	}
 	w := p.wished(ctx, app)
 	if w.Keep != (BackupKeep{}) {
 		out.Preset, out.Rules.Keep = presetOwn, w.Keep
@@ -141,7 +145,7 @@ func placeWord(name string) string {
 
 // SetAppPlan takes no places for those of Popcan itself. An app is always copied to this server first.
 func (p *Popcan) SetAppPlan(ctx context.Context, app, preset string, in []string) error {
-	if !spec.ValidApp(app) || !slices.Contains([]string{presetLight, presetFull, presetOff}, preset) {
+	if !spec.ValidCopied(app) || !slices.Contains([]string{presetLight, presetFull, presetOff}, preset) {
 		return ErrInvalid
 	}
 	own, err := p.Plan(ctx)
@@ -280,7 +284,7 @@ func (p *Popcan) App(ctx context.Context, app, id string) (AppCopy, error) {
 // SaveApp copies an app and is over when the copy lies on this server. The same ID goes on with a copy that was cut and
 // answers one that is whole.
 func (p *Popcan) SaveApp(ctx context.Context, o AppOrder, by engine.Visitor, said func(engine.Progress)) (AppCopy, error) {
-	if !spec.ValidApp(o.App) || !ids.Valid(o.ID, idPrefix) || engine.CheckTags(appTags(o)) != nil {
+	if !spec.ValidCopied(o.App) || !ids.Valid(o.ID, idPrefix) || engine.CheckTags(appTags(o)) != nil {
 		return AppCopy{}, ErrInvalid
 	}
 	thing := appThing + o.App
@@ -401,7 +405,7 @@ func (p *Popcan) warm(ctx context.Context, a engine.Area) ([]string, error) {
 
 // WarmApp reads an app that runs, so that the copy made while it stands still finds nearly everything there already.
 func (p *Popcan) WarmApp(ctx context.Context, app string, by engine.Visitor, said func(engine.Progress)) error {
-	if !spec.ValidApp(app) {
+	if !spec.ValidCopied(app) {
 		return ErrInvalid
 	}
 	if err := p.turnOfApp(ctx); err != nil {
@@ -803,3 +807,19 @@ func (p *Popcan) ForgetApp(ctx context.Context, app string) error {
 	p.kick()
 	return err
 }
+
+// Shared are the shared folders with copies or a plan, by the names of spec.SharedOf.
+func (p *Popcan) Shared(ctx context.Context) ([]string, error) {
+	all, err := p.things(ctx)
+	out := []string{}
+	for _, thing := range all {
+		name, ok := strings.CutPrefix(thing, appThing)
+		if _, shared := spec.SharedIn(name); ok && shared {
+			out = append(out, name)
+		}
+	}
+	return out, err
+}
+
+// Free is what this server has for backups, 0 when that is not known.
+func (p *Popcan) Free() int64 { return p.s.freeBytes() }

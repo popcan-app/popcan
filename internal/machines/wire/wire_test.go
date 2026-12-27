@@ -220,6 +220,7 @@ func TestOrdersAboutAppsCarryWhatTheirKindNeeds(t *testing.T) {
 		AppRemove: {App: "demo", Data: true}, AppDump: {App: "demo", Database: &spec.Database{Service: "web", Kind: "sqlite"}}, AppSweep: {}, AppErase: {},
 		AppCarry: {App: "demo", Carry: &side}, AppCarryEnd: {App: "demo", Carry: &side}, AppSave: {App: "demo", Backup: &save}, AppBring: {App: "demo", Job: side.Job, Backup: &bring},
 		AppSwap: {App: "demo", Job: side.Job, Back: true}, AppDrop: {App: "demo", Job: side.Job},
+		AppSettle: {App: spec.SharedOf(""), Job: side.Job, Settle: &run.Settling{Into: "."}},
 	}
 	if len(good) != len(appOrders) {
 		t.Fatalf("%d kinds are tried, there are %d", len(good), len(appOrders))

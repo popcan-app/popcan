@@ -91,6 +91,11 @@ func (t tree) copies(j Job, r *Result) error {
 			return err
 		}
 	}
+	if j.Settle != nil {
+		if err := t.settle(*j.Settle); err != nil {
+			return err
+		}
+	}
 	if j.Swap != nil {
 		var err error
 		r.In, err = t.swap(*j.Swap)
@@ -494,4 +499,76 @@ func (t tree) swap(s Swap) (bool, error) {
 		return false, t.exchange(s.App, s.fresh())
 	}
 	return true, nil
+}
+
+// settle can be cut anywhere and done again with the same files.
+func (t tree) settle(s Settled) error {
+	from, _, err := walk(t.apps, s.From, 0)
+	if errors.Is(err, unix.ENOENT) {
+		return ErrNone
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(from) }()
+	to, _, err := walk(t.shared, s.Into, 0o755)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(to) }()
+	if err := merge(from, to, s.Over, 0); err != nil {
+		return err
+	}
+	unix.Sync()
+	return nil
+}
+
+func merge(from, to int, over bool, depth int) error {
+	if depth > maxDepth {
+		return ErrJob
+	}
+	names, err := list(from, -1)
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		err := unix.Renameat2(from, n, to, n, unix.RENAME_NOREPLACE)
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, unix.EEXIST) {
+			return err
+		}
+		var a, b unix.Stat_t
+		if err := errors.Join(unix.Fstatat(from, n, &a, unix.AT_SYMLINK_NOFOLLOW), unix.Fstatat(to, n, &b, unix.AT_SYMLINK_NOFOLLOW)); err != nil {
+			return err
+		}
+		here, there := a.Mode&unix.S_IFMT == unix.S_IFDIR, b.Mode&unix.S_IFMT == unix.S_IFDIR
+		switch {
+		case here && there:
+			err = mergeIn(from, to, n, over, depth)
+		case over && !here && !there:
+			err = unix.Renameat(from, n, to, n)
+		default:
+			err = nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func mergeIn(from, to int, name string, over bool, depth int) error {
+	a, err := below(from, name, unix.O_PATH|unix.O_DIRECTORY)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(a) }()
+	b, err := below(to, name, unix.O_PATH|unix.O_DIRECTORY)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(b) }()
+	return merge(a, b, over, depth+1)
 }

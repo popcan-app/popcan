@@ -21,6 +21,12 @@ func (h *Helper) appCopies(ctx context.Context, e *entry, a wire.App) (any, erro
 		return nil, c.Bring(ctx, a.App, placement, a.Job, apprun.Vault(*a.Backup), said)
 	case wire.AppSwap:
 		return nil, c.Swap(ctx, a.App, placement, a.Job, a.Back)
+	case wire.AppSettle:
+		s, err := apprun.SharesOf(h.o.Apps)
+		if err != nil {
+			return nil, err
+		}
+		return nil, s.Settle(ctx, a.App, a.Job, *a.Settle)
 	case wire.AppDrop:
 		return nil, c.DropBeside(ctx, a.App, placement, a.Job)
 	}

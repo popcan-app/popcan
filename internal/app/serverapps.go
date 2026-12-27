@@ -203,6 +203,11 @@ func serverAppNotice(n serverapps.Notice, home string) (title, body string) {
 			return "Server app " + name + " is ready, but Popcan’s own try of its sign-in did not work", serverAppRefused
 		}
 		return "Server app " + name + " is ready", "You find it in Apps, On the server."
+	case serverapps.NoticeShared:
+		if n.Job == serverapps.Restore {
+			return "The shared folders were not brought back", why + " Files that were there before are still there."
+		}
+		return "The shared folders were not copied", why + " The files are as they were."
 	case serverapps.NoticeMoved:
 		names := []string{}
 		for _, t := range n.Apps {

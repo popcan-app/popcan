@@ -322,6 +322,9 @@ func far(said func(devices.Fetched)) func(backup.Progress) {
 
 // Save puts an empty folder over each one that does not belong into the copy.
 func (r *Runtime) Save(ctx context.Context, app string, placement int64, v run.Vault, said func(devices.Fetched)) (run.Saved, error) {
+	if _, ok := spec.SharedIn(app); ok {
+		return r.saveShared(ctx, app, v, said)
+	}
 	done, err := r.alone(ctx, app)
 	if err != nil {
 		return run.Saved{}, err
@@ -396,6 +399,9 @@ func (r *Runtime) Bring(ctx context.Context, app string, placement int64, job st
 		return err
 	}
 	defer done()
+	if _, ok := spec.SharedIn(app); ok {
+		return r.bringShared(ctx, app, to, v, said)
+	}
 	x, err := r.find(app, placement)
 	if err != nil {
 		return err

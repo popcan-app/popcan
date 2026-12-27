@@ -74,6 +74,22 @@ type Copies interface {
 	DropBeside(ctx context.Context, app string, placement int64, job string) error
 }
 
+// Settling is where the files of a copy of the shared folders go: into the folder Into among them, "." for where they were.
+// What is there stays, unless Over is set.
+type Settling struct {
+	Into string `json:"into"`
+	Over bool   `json:"over"`
+}
+
+// Shares is what a Runtime can do beside Copies for its shared folders. Save, Bring and DropBeside take the name of
+// spec.SharedOf for them, with any placement. No app stops for it.
+type Shares interface {
+	// Settle moves what Bring left beside. It can be repeated.
+	Settle(ctx context.Context, name, job string, to Settling) error
+}
+
+func SharesOf(r Runtime) (Shares, error) { return part[Shares](r) }
+
 // CarriesOf and CopiesOf answer errors.ErrUnsupported for a runtime that has no such part.
 func CarriesOf(r Runtime) (Carries, error) { return part[Carries](r) }
 

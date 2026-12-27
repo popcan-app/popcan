@@ -15,6 +15,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 // visited lets a Visitor work on the fake: its data is the text of one file.
@@ -507,5 +508,38 @@ func TestTheAreasOfAPlaceAreReadSideBySideAndKnownAtOnce(t *testing.T) {
 	}
 	if got := n.ArrivingApps(ctx); got["notes"] != one.ID {
 		t.Error("its copy waits for the next look:", got)
+	}
+}
+
+func TestSharedFoldersAreCopiedOnlyWhenTheOwnerWants(t *testing.T) {
+	r := &appRig{rig: realRig(t)}
+	r.with(r.real)
+	ctx, name := t.Context(), spec.SharedOf("")
+	if st, err := r.AppCopies(ctx, name); err != nil || st.Plan.Preset != presetOff {
+		t.Fatalf("%+v %v", st.Plan, err)
+	}
+	if due, err := r.AppDue(ctx, name, time.Time{}); due || err != nil {
+		t.Fatal(due, err)
+	}
+	if err := r.SetAppPlan(ctx, name, presetLight, nil); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := r.AppDue(ctx, name, time.Time{}); !due || err != nil {
+		t.Fatal(due, err)
+	}
+	one := r.save(name, "one", AppOrder{Trigger: triggerSchedule})
+	if all, err := r.Shared(ctx); err != nil || !slices.Equal(all, []string{name}) {
+		t.Fatal(all, err)
+	}
+	n := r.follow(true)
+	n.pumped()
+	if got := n.ArrivingApps(ctx); len(got) != 1 || got[name] != one.ID {
+		t.Fatalf("%+v", got)
+	}
+	if err := n.BringApp(ctx, name, one.ID, n.by(), nil); err != nil || n.text != "one" {
+		t.Fatal(n.text, err)
+	}
+	if st, err := n.AppCopies(ctx, name); err != nil || st.Plan.Preset != presetLight {
+		t.Fatalf("the plan did not come along: %+v %v", st.Plan, err)
 	}
 }

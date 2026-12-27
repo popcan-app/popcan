@@ -323,6 +323,7 @@ type Service interface {
 	// StopJob asks a job to go back. It answers before that is done.
 	StopJob(ctx context.Context, id string) (ServerJob, error)
 	CopyService
+	SharedService
 	UpdateService
 	MoveService
 	ShelfService

@@ -87,7 +87,7 @@ func (a Apps) do(ctx context.Context, kind wire.Kind, placement int64, body wire
 }
 
 func (a Apps) one(ctx context.Context, kind wire.Kind, app string, placement int64, body wire.App) error {
-	if placement <= 0 || !spec.ValidApp(app) {
+	if placement <= 0 || !spec.ValidCopied(app) {
 		return run.ErrInvalid
 	}
 	body.App = app
@@ -201,7 +201,7 @@ func validApps(list []run.AppState) bool {
 var innerHost = regexp.MustCompile(`^(localhost(:[0-9]{1,5})?)?$`)
 
 func validApp(a run.AppState) bool {
-	if !spec.ValidApp(a.App) || a.Placement < 0 || a.Disk < 0 || a.Shared < 0 || a.Images < 0 || a.Memory < 0 || !validHash(a.Plan) || !validHash(a.Next) || !validState(a.State) || len(a.Services) > maxServices ||
+	if !spec.ValidApp(a.App) || a.Placement < 0 || a.Disk < 0 || a.Shared < 0 || a.Images < 0 || a.AllShared < 0 || a.Memory < 0 || !validHash(a.Plan) || !validHash(a.Next) || !validState(a.State) || len(a.Services) > maxServices ||
 		!slices.Contains(run.Whys, a.Why) || !innerHost.MatchString(a.Host) {
 		return false
 	}

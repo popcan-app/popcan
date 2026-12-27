@@ -232,6 +232,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		})
 
 	registerCopies(s, svc, op, recent)
+	registerShared(s, svc, op, recent)
 	registerUpdates(s, svc, op)
 	registerMoves(s, svc, op, recent)
 	registerShelf(s, svc, op)

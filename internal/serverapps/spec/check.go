@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/ids"
 )
 
 var (
@@ -18,6 +20,40 @@ var (
 // ValidApp leaves out the names whose inner names the engine uses for the machine itself.
 func ValidApp(name string) bool {
 	return appForm.MatchString(name) && name != "containers" && name != "docker"
+}
+
+// The shared folders of a machine are copied under a name of their own, which ends as the name of no app does.
+const (
+	sharedName = "files-"
+	sharedMain = "main"
+	machineID  = "m_"
+)
+
+// SharedOf is the name of the shared folders of a machine, empty for that of the server.
+func SharedOf(machine string) string {
+	if machine == "" {
+		return sharedName + sharedMain + "-"
+	}
+	return sharedName + strings.TrimPrefix(machine, machineID) + "-"
+}
+
+// SharedIn is the machine behind a name of SharedOf.
+func SharedIn(name string) (machine string, ok bool) {
+	rest, ok := strings.CutPrefix(name, sharedName)
+	if rest, ok = strings.CutSuffix(rest, "-"); !ok {
+		return "", false
+	}
+	if rest == sharedMain {
+		return "", SharedOf("") == name
+	}
+	machine = machineID + rest
+	return machine, ids.Valid(machine, machineID) && SharedOf(machine) == name
+}
+
+// ValidCopied is a name copies are kept under.
+func ValidCopied(name string) bool {
+	_, shared := SharedIn(name)
+	return shared || ValidApp(name)
 }
 
 func ValidService(name string) bool { return serviceForm.MatchString(name) }

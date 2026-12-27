@@ -57,7 +57,7 @@ func longest(kind wire.Kind) time.Duration {
 		return 0
 	case wire.PhoneSave, wire.PhoneBring, wire.AppSave, wire.AppBring, wire.MainFetch:
 		return copyMost
-	case wire.PhoneCopy, wire.PhoneCopyRemove, wire.PhoneRestore, wire.PhoneFit, wire.PhoneDelete, wire.AppRemove, wire.AppErase, wire.AppDump, wire.AppDrop:
+	case wire.PhoneCopy, wire.PhoneCopyRemove, wire.PhoneRestore, wire.PhoneFit, wire.PhoneDelete, wire.AppRemove, wire.AppErase, wire.AppDump, wire.AppDrop, wire.AppSettle:
 		return dataMost
 	}
 	return orderMost
