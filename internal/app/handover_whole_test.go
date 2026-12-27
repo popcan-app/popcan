@@ -52,6 +52,8 @@ type wholeServer struct {
 	phone  *fake.Provider
 	apps   *apptest.Fake
 	app    atomic.Pointer[App]
+	// asked is held while the test asks app, which the server that listens would wait for before it ends.
+	asked sync.RWMutex
 	// at is where others find this server when it says so itself.
 	at string
 	// restored says that its first start is that after a restore.
@@ -151,7 +153,11 @@ func (s *wholeServer) serve(ctx context.Context) {
 		}
 		return
 	}
-	defer a.Close()
+	defer func() {
+		s.asked.Lock()
+		defer s.asked.Unlock()
+		_ = a.Close()
+	}()
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", s.cfg.Listen)
 	if err != nil {
 		s.t.Error(err)
@@ -242,6 +248,8 @@ func (w *wholes) ask(s *wholeServer, method, path string, in, out any) int {
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	s.asked.RLock()
+	defer s.asked.RUnlock()
 	a := s.app.Load()
 	if a == nil {
 		return 0
