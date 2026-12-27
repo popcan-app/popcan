@@ -112,6 +112,8 @@ type Options struct {
 	Adopt func(ctx context.Context, a Adoption) error
 	// Missing brings a phone or an app back that no machine has, or keeps it from coming back by itself.
 	Missing func(ctx context.Context, kind, id string, back bool) error
+	// Returned is told of a machine that joined again as itself.
+	Returned func(machine string)
 	// Replaced ends what this server does: another one took over.
 	Replaced func(ctx context.Context)
 	Port     uint16

@@ -204,6 +204,10 @@ func (s *Service) Join(ctx context.Context, by wire.Key, j wire.Join) (wire.Join
 	}
 	if back {
 		s.peers.fire()
+		s.Kick()
+		if s.o.Returned != nil {
+			s.o.Returned(row.ID)
+		}
 	}
 	if fresh {
 		s.peers.fire()

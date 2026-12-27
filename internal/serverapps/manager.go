@@ -166,6 +166,8 @@ type Manager struct {
 	swept  map[string]time.Time
 	// trials are the copies that are put back now to see whether they work, by app.
 	trials map[string]*trial
+	// returned are the machines that came back and whose apps nobody started yet.
+	returned map[string]bool
 	// cleared are the jobs that have nothing beside the folders of their app any more.
 	cleared map[string]bool
 
@@ -242,7 +244,7 @@ func New(o Options) *Manager {
 	return &Manager{
 		o: o, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{}, shared: map[string]int64{},
-		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, swept: map[string]time.Time{},
+		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, swept: map[string]time.Time{}, returned: map[string]bool{},
 		trials: map[string]*trial{}, cleared: map[string]bool{},
 		engines: map[string]*refusal{}, moves: addresses{seen: map[string]string{}, tried: map[string]string{}}, shelved: map[shelfKey]*fromShelf{},
 		left: leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},

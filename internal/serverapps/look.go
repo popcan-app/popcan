@@ -94,6 +94,7 @@ func (m *Manager) lookAt(ctx context.Context, machine string, rows []db.ServerAp
 		return m.absent(machine) < tellAfter
 	}
 	m.measured(machine, rows, all)
+	m.startReturned(ctx, machine, rows, all)
 	short := []Notice{}
 	for _, r := range rows {
 		state, told, err := m.note(ctx, r.ID, pick(all, r.ID), began)
@@ -227,6 +228,41 @@ func (m *Manager) answered(ctx context.Context, machine string, err error) {
 	if changed {
 		m.ring()
 	}
+}
+
+// Returned is told that a machine came back as itself after it had been a server of its own. That stopped its apps, and
+// those that should run start again.
+func (m *Manager) Returned(machine string) {
+	m.mu.Lock()
+	m.returned[machine] = true
+	m.mu.Unlock()
+	m.kick()
+}
+
+func (m *Manager) startReturned(ctx context.Context, machine string, rows []db.ServerApp, all []run.AppState) {
+	m.mu.Lock()
+	back := m.returned[machine]
+	m.mu.Unlock()
+	if !back {
+		return
+	}
+	again := false
+	for _, r := range rows {
+		st := pick(all, r.ID)
+		if r.Wanted != 1 || st == nil || st.State != run.Stopped || st.Why != "" || st.Before || st.Placement != r.Placement {
+			continue
+		}
+		if _, err := m.Restart(ctx, r.ID, By{Key: "owner", Owner: true}); err != nil {
+			again = again || !errors.Is(err, ErrState)
+			m.warn(ctx, "a server app on a server that came back did not start", r.ID, err)
+		}
+	}
+	if again {
+		return
+	}
+	m.mu.Lock()
+	delete(m.returned, machine)
+	m.mu.Unlock()
 }
 
 // passing are the troubles of an app that are over when its machine says that it starts.

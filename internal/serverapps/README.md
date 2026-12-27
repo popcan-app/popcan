@@ -146,3 +146,5 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 ## Rights
 
 Agents have six tools over the same rights (`internal/toolbox/serverapps.go`), which are never the owner to this service. `server.read` lists apps, jobs and logs, `server.draft` checks and keeps files, looks for new versions and asks the owner for them, `server.run` applies, starts, stops and restarts; these four ask the owner by the answers for all agents. Updating, removing, showing a password, agreeing, refusing a draft, giving passwords, bringing back and stopping a job are the owner's session's; deleting data and showing a password need a recent sign-in.
+
+`Manager.Returned` is told of a server that joined again as itself: at the next look its apps that should run and were stopped there are restarted.

@@ -150,6 +150,11 @@ func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
 		Settings: func(ctx context.Context, device string) wire.PhoneSettings {
 			return wire.PhoneSettings{Image: a.Settings.Get(ctx, "devices.image"), CA: string(a.deviceCA(ctx, device))}
 		},
+		Returned: func(machine string) {
+			if m := a.serverSide.manager; m != nil {
+				m.Returned(machine)
+			}
+		},
 		On: a.machinesOn, AppsOn: a.serverAppsOn, Name: a.machineName, Addresses: a.machineAddresses, Version: Version,
 		Title: func(ctx context.Context, entry string) string {
 			e, err := a.Surfaces.Stash.Get(ctx, entry)

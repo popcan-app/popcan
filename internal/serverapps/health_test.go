@@ -190,3 +190,34 @@ func TestWhatTheOwnerDecidesIsHeard(t *testing.T) {
 		t.Errorf("%q", r.decided)
 	}
 }
+
+func TestAppsOfAServerThatCameBackStartAgain(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.installed(version("1"))
+	row := r.row()
+	turnedOff := func() {
+		t.Helper()
+		if err := r.box.Stop(t.Context(), app, row.Placement); err != nil {
+			t.Fatal(err)
+		}
+		r.advance(time.Minute)
+	}
+	turnedOff()
+	r.m.Returned(row.Machine)
+	r.m.Look(t.Context())
+	r.until("the app runs again", func() bool {
+		s := r.onMachine()
+		return s != nil && s.State == run.Healthy && r.listed() == serverapps.Running
+	})
+	if n := r.notices(); len(n) != 0 {
+		t.Errorf("the owner was told: %+v", n)
+	}
+	r.done(r.m.Stop(t.Context(), app, owner))
+	r.advance(time.Minute)
+	r.m.Returned(row.Machine)
+	r.m.Look(t.Context())
+	if s := r.onMachine(); s.State != run.Stopped || r.job().Kind != serverapps.Stop {
+		t.Errorf("an app its owner stopped: %+v %+v", s, r.job())
+	}
+}
