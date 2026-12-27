@@ -4367,7 +4367,6 @@ const messages: Messages = {
   "machines.take.older.at": "Another one lies on {name}, from {when}",
   "machines.take.older.do": "Use the one on {name}",
   "machines.take.older.somewhen": "Another one lies on {name}",
-  "machines.take.older.used": "The one on {name} is used",
   "machines.take.place": "On {name}. {what}",
   "machines.take.refuses.outdated": "It needs the new Popcan first. You can update it after you took over.",
   "machines.take.refuses.removed": "It was removed after the backup. Let it join again with a new command.",

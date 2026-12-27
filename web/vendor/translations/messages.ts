@@ -4382,7 +4382,6 @@ export type MessageKey =
   | "machines.take.older.at"
   | "machines.take.older.do"
   | "machines.take.older.somewhen"
-  | "machines.take.older.used"
   | "machines.take.place"
   | "machines.take.refuses.outdated"
   | "machines.take.refuses.removed"
@@ -11500,7 +11499,6 @@ export interface MessageArgs {
   "machines.take.older.at": { name: string | number; when: string | number }
   "machines.take.older.do": { name: string | number }
   "machines.take.older.somewhen": { name: string | number }
-  "machines.take.older.used": { name: string | number }
   "machines.take.place": { name: string | number; what: string | number }
   "machines.take.same": { count: number }
   "machines.take.stores.ask.title": { name: string | number }
