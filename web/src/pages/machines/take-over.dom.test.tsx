@@ -310,3 +310,43 @@ test("of an app that lies in two places the newer one is offered first", async (
   await until(() => page!.asked.length === 1, "the answer")
   expect(page.asked[0]!.body).toEqual({ machine: "m_attic", kind: "app", id: "a1", take: true })
 })
+
+test("an app that waits for another server says so and can come back at once", async () => {
+  const waits = thing({ machine: "m_old", fate: "missing", copy: "has", at: 5, back: "waits", code: "side" })
+  page = openPage(TakeOver, {
+    [`GET ${API}`]: () => taking({ state: "takes", things: [waits] }),
+    [`POST ${API}/answer`]: () =>
+      taking({ state: "takes", things: [{ ...waits, answer: "take", back: "", code: "" }] }),
+  })
+  await says(t("machines.take.back.side"))
+  expect(control(t("machines.take.all.do"))).toBeNull()
+  await click(await there(t("machines.take.answerFor", { answer: t("machines.take.yes.missing"), name: "Notes" })))
+  await until(() => page!.asked.length > 0, "the answer")
+  expect(page.asked[0]!.body).toMatchObject({ machine: "m_old", id: "a1", take: true })
+})
+
+test("what an app left on another server stays on offer after its copy is back", async () => {
+  const things = [
+    thing({ machine: "m_old", fate: "missing", answer: "take", copy: "has", at: 5, back: "back" }),
+    thing({ machine: "m_attic", fate: "older", at: 9 }),
+  ]
+  page = openPage(TakeOver, {
+    [`GET ${API}`]: () => taking({ state: "taken", things }),
+    [`POST ${API}/answer`]: () => taking({ state: "taken" }),
+  })
+  const instead = t("machines.take.instead.do", { name: "Attic" })
+  await click(await there(t("machines.take.answerFor", { answer: instead, name: "Notes" })))
+  const box = await until(() => document.querySelector("[role=alertdialog]"), "the question")
+  expect(page.asked).toEqual([])
+  await click(control(t("machines.take.older.do", { name: "Attic" }), box)!)
+  await until(() => page!.asked.length > 0, "the answer")
+  expect(page.asked[0]!.body).toMatchObject({ machine: "m_attic", id: "a1", take: true })
+})
+
+test("the phone is on the page also after the others were left", async () => {
+  const phone = thing({ machine: "m_old", kind: "phone", id: "p1", title: "", fate: "missing" })
+  page = openPage(TakeOver, { [`GET ${API}`]: () => taking({ state: "left", things: [phone] }) })
+  await there(
+    t("machines.take.answerFor", { answer: t("machines.take.yes.missing"), name: t("machines.one.runs.phone") }),
+  )
+})

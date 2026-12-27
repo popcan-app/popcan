@@ -57,6 +57,7 @@ type popcan struct {
 	off    atomic.Bool
 	dark   atomic.Bool
 	mu     sync.Mutex
+	bodies []string
 	told   []string
 	asked  []Login
 	placed *remote.Placed
@@ -151,9 +152,10 @@ func built(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, cloc
 		Addresses: func(context.Context) wire.Addresses {
 			return wire.Addresses{UDP: []string{at.String()}, Panel: p.panel.URL}
 		},
-		Tell: func(_ context.Context, title, _ string) {
+		Tell: func(_ context.Context, title, body string) {
 			p.mu.Lock()
 			defer p.mu.Unlock()
+			p.bodies = append(p.bodies, body)
 			p.told = append(p.told, title)
 		},
 		Ask: func(_ context.Context, l Login) error {

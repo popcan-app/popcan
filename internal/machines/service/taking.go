@@ -1243,7 +1243,7 @@ func (s *Service) offAt(ctx context.Context, machine string, placement int64) er
 }
 
 func (s *Service) answerApp(ctx context.Context, t *taking, machine string, f finding, take bool) error {
-	a := Adoption{Machine: machine, App: f.ID, Placement: f.Placement, Runs: take && f.Runs}
+	a := Adoption{Machine: machine, App: f.ID, Placement: f.Placement, Runs: take && (f.Runs || f.Fate == fateOlder)}
 	if take || f.Fate == fateNewer {
 		if s.o.Adopt == nil {
 			return machines.ErrNotBuilt

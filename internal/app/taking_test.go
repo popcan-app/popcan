@@ -456,3 +456,106 @@ func TestAnAppDoesNotComeBackFromAnOlderCopyWhileAPlaceIsUnread(t *testing.T) {
 		t.Fatalf("%q %v %q", is, err, b.asked)
 	}
 }
+
+type phoneOf struct {
+	coming, during bool
+	asked          int
+}
+
+func (p *phoneOf) BringPhone(context.Context) error {
+	p.asked++
+	if p.during {
+		p.coming = false
+	}
+	return nil
+}
+
+func (p *phoneOf) Coming() bool { return p.coming }
+
+// TestThePhoneThatCameBackIsTurnedOn has its data arrive before the owner's word, after it and in the same moment.
+func TestThePhoneThatCameBackIsTurnedOn(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		p    phoneOf
+		runs bool
+	}{
+		"the data is back already": {phoneOf{}, true},
+		"it comes just then":       {phoneOf{coming: true, during: true}, true},
+		"it is still on its way":   {phoneOf{coming: true}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := serverIn(t, t.TempDir(), "").a
+			if err := a.Fleet.Start(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.Fleet.Stop(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.bringPhone(t.Context(), &tc.p); err != nil || tc.p.asked != 1 {
+				t.Fatal(err, tc.p.asked)
+			}
+			d, err := a.Fleet.Get(t.Context())
+			if on := err == nil && d.State != "stopped"; on != tc.runs {
+				t.Errorf("%+v %v", d.State, err)
+			}
+		})
+	}
+}
+
+func TestARestoreSaysWhatWaits(t *testing.T) {
+	t.Parallel()
+	if got := restoredWords(nil, nil, false, false); got != "" {
+		t.Errorf("nothing waits: %q", got)
+	}
+	got := restoredWords([]backup.BackupPlace{{Name: "NAS"}}, []string{"Memos"}, true, false)
+	for _, x := range []string{"NAS", "Memos", "Bring back all apps", "Your phone"} {
+		if !strings.Contains(got, x) {
+			t.Errorf("%q does not name %s", got, x)
+		}
+	}
+	if strings.Contains(got, "Your other servers") {
+		t.Error("a single server has no others:", got)
+	}
+	for restored, want := range map[bool]int{true: 1, false: 0} {
+		a := serverIn(t, t.TempDir(), "").a
+		if _, err := a.Store.DB.ExecContext(t.Context(), "INSERT INTO server_apps (id, title, machine, placement, wanted, state, since, created_at, plan) VALUES ('notes', 'Notes', '', 1, 0, 'stopped', 1, 1, 'x')"); err != nil {
+			t.Fatal(err)
+		}
+		a.restored = restored
+		a.tellRestored(t.Context())
+		var n int
+		if err := a.Store.DB.QueryRowContext(t.Context(), "SELECT count(*) FROM inbox_items WHERE body LIKE '%Bring back all apps%'").Scan(&n); err != nil || n != want {
+			t.Errorf("restored %v: %d messages, %v", restored, n, err)
+		}
+	}
+}
+
+func TestANoteLiesInEveryPlaceButThisServer(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "disks", "usb"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	book, err := places.Open(places.Options{Keys: filepath.Join(dir, "keys"), Areas: filepath.Join(dir, "areas"), Disks: filepath.Join(dir, "disks")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notesIn(book)()) != 0 {
+		t.Error("this server is a place of its own")
+	}
+	if _, err := book.Save(t.Context(), places.Place{Name: "USB", Kind: places.KindDisk, Folder: "usb"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	const name = "popcan-main-0123456789abcdef0123456789abcdef"
+	list := notesIn(book)()
+	if len(list) != 1 || list[0].Apart {
+		t.Fatalf("%+v", list)
+	}
+	if err := list[0].Write(t.Context(), name, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := list[0].Read(t.Context(), name); err != nil || string(raw) != "x" {
+		t.Error(raw, err)
+	}
+}

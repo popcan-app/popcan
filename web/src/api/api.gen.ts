@@ -4119,13 +4119,13 @@ export type MachineMainFinding = {
   answer: "" | "take" | "leave"
   /** How old it is: when the newest copy of a missing app was made, or when an older app was left behind. 0 when that is not known */
   at: number
-  /** How far a missing app is that main-taking-bring ordered back */
+  /** How far a missing app is that main-taking-bring ordered back, or a phone that the owner wants back and that does not run yet (comes) */
   back: "" | "waits" | "comes" | "back" | "failed" | "none"
-  /** Why it did not come back, one of the codes of server apps */
+  /** Why it did not come back, one of the codes of server apps. side, while it waits: a server that has not come may have a newer one, and main-taking-answer brings the copy all the same */
   code: string
   /** For a missing app: whether a copy is known. looks: the backups are still read. waits: one of their places is not used yet. none: all were read and there is none */
   copy: "" | "has" | "looks" | "waits" | "none"
-  /** known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone; older: what an app left behind when it moved to the lost server, and a copy may be newer */
+  /** known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone; older: what an app left behind when it moved to the lost server, and a copy may be newer. It can be taken instead also after the copy is back */
   fate: "known" | "newer" | "elsewhere" | "older" | "unknown" | "missing"
   id: string
   kind: "phone" | "app"
@@ -4305,6 +4305,8 @@ export type MachinePhoneMove = {
 }
 
 export type MachinePhoneMoveState = {
+  /** Machines that do not answer while one of them may have a newer phone than this server remembers. The phone waits for them, or for phone-move-off */
+  asks: string[]
   /** The way back that is open now */
   back?: MachinePhoneBack
   /** The move that runs, else the last one */

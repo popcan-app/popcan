@@ -175,6 +175,7 @@ const ERRORS: Readonly<Record<string, MessageKey>> = {
   busy: "machines.error.busy",
   fit: "machines.error.fit",
   state: "machines.error.state",
+  copying: "machines.error.copying",
   outdated: "machines.error.outdated",
   away: "machines.error.away",
   name: "machines.error.name",

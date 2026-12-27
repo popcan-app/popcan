@@ -21,7 +21,7 @@ import { useSettings } from "../../lib/settings"
 import { useQuery, type Query } from "../../lib/use-query"
 import { Page } from "../apps/parts"
 import { Headline } from "../machines/bits"
-import { hard, machinesOn, problemText } from "../machines/model"
+import { hard, listed, machinesOn, problemText } from "../machines/model"
 import {
   canStopPhone,
   isOff,
@@ -63,7 +63,8 @@ const nameIn = (state: MachinePhoneMoveState, machine: string): string =>
 
 /** Said on the page of the phone while it moves. */
 export function Moving() {
-  const { data } = usePhoneMove(machinesOn(useSettings()))
+  const { data, reload } = usePhoneMove(machinesOn(useSettings()))
+  if (data && waitsForOlder(data)) return <Older state={data} reload={reload} />
   if (!data || !phoneMoves(data.job)) return null
   const { job } = data
   return (
@@ -109,6 +110,32 @@ function Stuck({ name, lost, reload }: { name: string; lost: boolean; reload: ()
     >
       {t(lost ? "machines.phone.back.askLostText" : "machines.phone.move.stuck.text")}{" "}
       {t("machines.phone.move.stuck.wait", { name })}
+    </Callout>
+  )
+}
+
+export const waitsForOlder = (state: MachinePhoneMoveState | undefined): state is MachinePhoneMoveState =>
+  (state?.asks ?? []).length > 0
+
+/** Popcan remembers less than the phone did, and only the owner can say that the server with the newer one is gone. */
+export function Older({ state, reload }: { state: MachinePhoneMoveState; reload: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const start = () => {
+    setBusy(true)
+    void attempt(() => saidMove(() => phoneMoveOff()).finally(reload)).then(() => setBusy(false))
+  }
+  return (
+    <Callout
+      tone="danger"
+      role="status"
+      title={t("machines.phone.older.title", { names: listed((state.asks ?? []).map((m) => nameIn(state, m))) })}
+      actions={
+        <Act variant="neutral" loading={busy} onClick={start}>
+          {t("machines.phone.older.do")}
+        </Act>
+      }
+    >
+      {t("machines.phone.older.text")}
     </Callout>
   )
 }
@@ -347,6 +374,8 @@ export function MovePage() {
             {(state) =>
               !state ? (
                 <Skeleton className="h-40 w-full rounded-xl" />
+              ) : waitsForOlder(state) ? (
+                <Older state={state} reload={q.reload} />
               ) : phoneMoves(state.job) ? (
                 <MoveWork job={state.job} nameOf={(machine) => nameIn(state, machine)} reload={q.reload} />
               ) : state.targets.length === 0 ? (

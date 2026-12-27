@@ -138,6 +138,7 @@ function Finding({
   const [busy, setBusy] = useState<"yes" | "no" | "other">()
   const [app, setApp] = useState<MachineMainFoundApp>()
   const [noStore, setNoStore] = useState(false)
+  const [instead, setInstead] = useState(false)
   const fate = f.fate as Exclude<MachineMainFinding["fate"], "known" | "older">
   const name = findingName(f)
   const words = { yes: t(`machines.take.yes.${fate}`), no: t(`machines.take.no.${fate}`) }
@@ -172,6 +173,7 @@ function Finding({
     t(`machines.take.fate.${fate}`),
     f.answer !== "leave" && f.copy && copyText(f, now),
     f.back === "failed" && whyText(f.code),
+    f.back === "waits" && f.code === "side" && t("machines.take.back.side"),
     other &&
       (other.at > 0
         ? t("machines.take.older.at", { name: elsewhere, when: saidWhen(other.at, now) })
@@ -243,6 +245,29 @@ function Finding({
             onConfirm={() => answer("yes")}
           />
         </span>
+      ) : other && f.answer === "take" && can ? (
+        <>
+          <Act
+            variant="quiet"
+            aria-label={t("machines.take.answerFor", {
+              answer: t("machines.take.instead.do", { name: elsewhere }),
+              name,
+            })}
+            loading={busy === "other"}
+            onClick={() => setInstead(true)}
+          >
+            {t("machines.take.instead.do", { name: elsewhere })}
+          </Act>
+          <Ask
+            open={instead}
+            onClose={() => setInstead(false)}
+            title={t("machines.take.instead.title", { app: name, name: elsewhere })}
+            description={t("machines.take.instead.text")}
+            confirm={useOther}
+            tone="danger"
+            onConfirm={() => answer("other")}
+          />
+        </>
       ) : undefined}
     </Row>
   )
@@ -472,7 +497,7 @@ export function TakeOver({ now }: BodyProps) {
           ))}
         </Group>
       )}
-      {things.length > 0 && state !== "left" && (
+      {things.length > 0 && (
         <Group title={t("machines.take.things.title")} description={t("machines.take.things.text")}>
           {things.map((f) => (
             <Finding
@@ -480,7 +505,7 @@ export function TakeOver({ now }: BodyProps) {
               f={f}
               names={names}
               now={now}
-              can={goes}
+              can={works}
               reload={q.reload}
             />
           ))}

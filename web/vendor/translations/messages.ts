@@ -3887,6 +3887,7 @@ export type MessageKey =
   | "machines.error.again"
   | "machines.error.away"
   | "machines.error.busy"
+  | "machines.error.copying"
   | "machines.error.exits"
   | "machines.error.fit"
   | "machines.error.full"
@@ -4005,6 +4006,7 @@ export type MessageKey =
   | "machines.main.phase.ready"
   | "machines.main.phase.start"
   | "machines.main.phase.warm"
+  | "machines.main.problem.copying"
   | "machines.main.problem.disk"
   | "machines.main.problem.diskShort"
   | "machines.main.problem.image"
@@ -4250,6 +4252,9 @@ export type MessageKey =
   | "machines.phone.move.working"
   | "machines.phone.old.text"
   | "machines.phone.old.title"
+  | "machines.phone.older.do"
+  | "machines.phone.older.text"
+  | "machines.phone.older.title"
   | "machines.phone.other.ask"
   | "machines.phone.other.askCopies"
   | "machines.phone.other.askCopiesUnknown"
@@ -4350,6 +4355,7 @@ export type MessageKey =
   | "machines.take.back.comes"
   | "machines.take.back.failed"
   | "machines.take.back.none"
+  | "machines.take.back.side"
   | "machines.take.back.waits"
   | "machines.take.command.text"
   | "machines.take.command.title"
@@ -4364,6 +4370,9 @@ export type MessageKey =
   | "machines.take.fate.unknown"
   | "machines.take.heard.text"
   | "machines.take.heard.title"
+  | "machines.take.instead.do"
+  | "machines.take.instead.text"
+  | "machines.take.instead.title"
   | "machines.take.left.text"
   | "machines.take.left.title"
   | "machines.take.lost.text"
@@ -11502,6 +11511,7 @@ export interface MessageArgs {
   "machines.phone.move.timeLess": { time: string | number }
   "machines.phone.move.working": { name: string | number }
   "machines.phone.old.title": { time: string | number }
+  "machines.phone.older.title": { names: string | number }
   "machines.phone.other.ask": { name: string | number }
   "machines.phone.other.askCopies": { count: number }
   "machines.phone.other.askDelete": { name: string | number }
@@ -11527,6 +11537,8 @@ export interface MessageArgs {
   "machines.take.ask.text": { when: string | number }
   "machines.take.command.title": { count: number }
   "machines.take.copy.has": { when: string | number }
+  "machines.take.instead.do": { name: string | number }
+  "machines.take.instead.title": { app: string | number; name: string | number }
   "machines.take.may.from": { images: string | number }
   "machines.take.may.title": { name: string | number }
   "machines.take.older.at": { name: string | number; when: string | number }

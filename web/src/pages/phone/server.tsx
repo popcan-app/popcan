@@ -24,7 +24,7 @@ import { serverPath } from "../machines/paths"
 import { Act, Ask, Group, NoRows, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { phonePath } from "../phone-view"
-import { MoveNotice, PhoneWayBack, usePhoneMove, MoveWork } from "./move"
+import { MoveNotice, PhoneWayBack, usePhoneMove, MoveWork, Older, waitsForOlder } from "./move"
 import { OtherPhones } from "./others"
 import { PhoneHead } from "./parts"
 
@@ -242,6 +242,7 @@ export function ServerPage() {
             <Choose key={data.machine} place={data} reload={place.reload} />
           </>
         )}
+        {waitsForOlder(move.data) && <Older state={move.data} reload={reload} />}
         {data && !phoneMoves(job) && <OtherPhones others={move.data?.others ?? []} nameOf={nameOf} reload={reload} />}
         {logins.data?.machine ? <Logins logins={logins.data} name={name} now={now} reload={logins.reload} /> : null}
       </Page>

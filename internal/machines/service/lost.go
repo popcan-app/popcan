@@ -27,6 +27,8 @@ const (
 	// come may have a newer one.
 	bringAsks = ""
 	codeSide  = "side"
+	// codeHere is one that nobody had to bring.
+	codeHere = "here"
 )
 
 // bringing is an app that comes back from its copy, or waits for its turn.
@@ -431,11 +433,15 @@ func (s *Service) tellBrought(ctx context.Context) {
 	}
 	names := map[string][]string{}
 	for _, b := range t.Bring {
-		names[b.State] = append(names[b.State], textcap.Quote(t.titleOf(b.ID), 80))
+		state := b.State
+		if state == bringBack && !b.Ordered {
+			state = codeHere
+		}
+		names[state] = append(names[state], textcap.Quote(t.titleOf(b.ID), 80))
 	}
 	lines := []string{}
 	for _, x := range []struct{ state, text string }{
-		{bringBack, "Back from their copies: "}, {bringFailed, "Not back, look at their pages: "}, {bringNone, "Without a copy: "},
+		{bringBack, "Back from their copies: "}, {codeHere, "Here already: "}, {bringFailed, "Not back, look at their pages: "}, {bringNone, "Without a copy: "},
 	} {
 		if len(names[x.state]) > 0 {
 			lines = append(lines, x.text+strings.Join(names[x.state], ", ")+".")

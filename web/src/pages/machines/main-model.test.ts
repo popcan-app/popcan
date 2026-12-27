@@ -67,6 +67,7 @@ test("Popcan can move on once the old copy is gone, although it could also go ba
 test("a problem is said about Popcan and never about the phone", () => {
   const codes = ["memory", "disk", "line", "root", "image", "binder", "processor", "engine", "move", "new-one"]
   for (const code of codes) expect(mainProblem({ code, hard: true })).not.toMatch(/phone|Android|machines\./)
+  expect(mainProblem({ code: "copying", hard: true })).not.toBe(mainProblem({ code: "new-one", hard: true }))
   expect(mainProblem({ code: "memory", hard: true, need: 2 * 1024 ** 3, have: 1024 ** 3 })).toContain("2")
 })
 
@@ -83,6 +84,7 @@ test("every reason for a move that ended is said in words of its own", () => {
     "address",
     "away",
     "busy",
+    "copying",
     "data",
     "differs",
     "disk",

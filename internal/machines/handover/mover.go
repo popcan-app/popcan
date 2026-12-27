@@ -300,8 +300,8 @@ func (m *Mover) check(ctx context.Context, d *Data) (string, error) {
 	if p := hard(list[i]); p != "" && p != machines.ProblemAway {
 		return "", halted(p)
 	}
-	if m.o.Quiet(ctx) != nil {
-		return "", halted(codeBusy)
+	if err := m.o.Quiet(ctx); err != nil {
+		return "", halted(busyCode(err))
 	}
 	if m.o.Digest == nil {
 		return "", halted(codeImage)
@@ -445,10 +445,17 @@ func (m *Mover) warm(ctx context.Context, to Orders, j *db.ServerJob, d *Data) e
 	return nil
 }
 
+func busyCode(err error) string {
+	if errors.Is(err, machines.ErrCopying) {
+		return string(machines.ProblemCopying)
+	}
+	return codeBusy
+}
+
 // freeze writes down all that the standing server needs, and then what it is.
 func (m *Mover) freeze(ctx context.Context, j *db.ServerJob, d *Data) error {
-	if m.o.Quiet(ctx) != nil {
-		return halted(codeBusy)
+	if err := m.o.Quiet(ctx); err != nil {
+		return halted(busyCode(err))
 	}
 	row, err := m.o.Store.Q.MachineGet(ctx, d.To)
 	if err != nil {

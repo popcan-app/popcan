@@ -15246,7 +15246,7 @@
             "type": "integer"
           },
           "back": {
-            "description": "How far a missing app is that main-taking-bring ordered back",
+            "description": "How far a missing app is that main-taking-bring ordered back, or a phone that the owner wants back and that does not run yet (comes)",
             "enum": [
               "",
               "waits",
@@ -15258,7 +15258,7 @@
             "type": "string"
           },
           "code": {
-            "description": "Why it did not come back, one of the codes of server apps",
+            "description": "Why it did not come back, one of the codes of server apps. side, while it waits: a server that has not come may have a newer one, and main-taking-answer brings the copy all the same",
             "type": "string"
           },
           "copy": {
@@ -15273,7 +15273,7 @@
             "type": "string"
           },
           "fate": {
-            "description": "known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone; older: what an app left behind when it moved to the lost server, and a copy may be newer",
+            "description": "known: as in the backup; newer: changed after it; elsewhere: the backup has it on another server; unknown: made after the backup; missing: it was on the lost server or is gone; older: what an app left behind when it moved to the lost server, and a copy may be newer. It can be taken instead also after the copy is back",
             "enum": [
               "known",
               "newer",
@@ -15911,6 +15911,13 @@
       "MachinePhoneMoveState": {
         "additionalProperties": false,
         "properties": {
+          "asks": {
+            "description": "Machines that do not answer while one of them may have a newer phone than this server remembers. The phone waits for them, or for phone-move-off",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "back": {
             "$ref": "#/components/schemas/MachinePhoneBack",
             "description": "The way back that is open now"
@@ -15935,7 +15942,8 @@
         },
         "required": [
           "targets",
-          "others"
+          "others",
+          "asks"
         ],
         "type": "object"
       },

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/engine"
@@ -354,5 +355,17 @@ func TestTheOldServerSaysWhatHappensWhenTheOtherOneIsSilent(t *testing.T) {
 	got = standing(r, &handover.Waiting{Asked: true}, now)
 	if !strings.Contains(got.Text, "does not take over by itself") || !strings.Contains(got.Back, takeBackCommand) || !got.Again {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestAMoveSaysThatABackupIsInItsWay(t *testing.T) {
+	t.Parallel()
+	for busy, want := range map[string]error{admin.BusyBackup: machines.ErrCopying, admin.BusyPhone: machines.ErrState, "": nil} {
+		if err := quiet(busy, true); !errors.Is(err, want) {
+			t.Errorf("%q: %v", busy, err)
+		}
+	}
+	if err := quiet("", false); !errors.Is(err, machines.ErrState) {
+		t.Error(err)
 	}
 }

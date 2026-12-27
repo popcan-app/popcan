@@ -90,3 +90,5 @@ The phone manager of `popcan server`. It keeps the single-phone row (`PhoneID = 
 - `ErrKept`: nothing starts or makes a phone where a move left an old one that nobody decided about, nor for a phone whose machine was removed while its old side is there. The row keeps the data name and the placement until the owner goes back or deletes the old side; then `PhoneFree` frees it.
 - A file the owner gave for another processor waits 7 days for the next try, for that version of the app only.
 - A copy that is put back goes through `phonefit` too, so one of a server with another type of processor works. A look comes first: when it does not work, or finds nothing to change, the copy stays as it is.
+
+A phone whose number in the database is lower than `MoverOptions.Highest` was in use after what this server remembers. When a machine does not answer then, it stays off, `PhoneMoveState.Asks` names the silent ones, and it starts once they answered or after `Off`.

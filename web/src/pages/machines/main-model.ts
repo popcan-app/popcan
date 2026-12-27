@@ -46,6 +46,7 @@ const WHY: Readonly<Record<string, MessageKey>> = {
   address: "machines.main.why.address",
   away: "machines.phone.move.why.away",
   busy: "machines.main.why.busy",
+  copying: "machines.error.copying",
   data: "machines.main.why.data",
   differs: "machines.phone.move.why.differs",
   disk: "machines.phone.move.why.disk",
@@ -76,7 +77,7 @@ const KNOWN: ReadonlySet<string> = new Set(["away", "outdated", "leaving"])
 
 /** What speaks against a server for Popcan itself. The words of the phone's page are about the phone. */
 export function mainProblem(p: Omit<MachineProblem, "code"> & { code: string }): string {
-  if (p.code === "root" || p.code === "image") return t(`machines.main.problem.${p.code}`)
+  if (p.code === "root" || p.code === "image" || p.code === "copying") return t(`machines.main.problem.${p.code}`)
   if (KNOWN.has(p.code)) return problemText(p as MachineProblem)
   if (!OWN.has(p.code)) return t("machines.main.problem.other")
   if (p.code === "line") return t("machines.main.problem.line")
@@ -137,24 +138,33 @@ export const toDo = (changes: readonly MachineMainChange[], same: boolean): Thin
 
 export const thingKey = (thing: Thing) => (thing === "sign-ins" ? "signIns" : thing)
 
-export const openFindings = (taking: Pick<MachineMainTaking, "things">): MachineMainFinding[] =>
-  taking.things.filter((f) => f.fate !== "known" && f.fate !== "older" && !isMissingApp(f))
+/** After the others were left only the phone still waits for the owner here. */
+export const openFindings = (taking: Pick<MachineMainTaking, "things" | "state">): MachineMainFinding[] =>
+  taking.things.filter(
+    (f) =>
+      f.fate !== "known" &&
+      f.fate !== "older" &&
+      !isMissingApp(f) &&
+      (taking.state !== "left" || (f.kind === "phone" && f.fate === "missing")),
+  )
 
 const isMissingApp = (f: MachineMainFinding) => f.kind === "app" && f.fate === "missing"
 
 export const missingApps = (taking: Pick<MachineMainTaking, "things">): MachineMainFinding[] =>
   taking.things.filter(isMissingApp)
 
-/** What an app left behind on another server, while the owner can still choose it. */
+/** What an app left behind on another server, which the owner can choose also after its copy is back. */
 export const otherOne = (
   taking: Pick<MachineMainTaking, "things">,
   f: MachineMainFinding,
 ): MachineMainFinding | undefined =>
-  f.answer ? undefined : taking.things.find((o) => o.fate === "older" && o.kind === f.kind && o.id === f.id)
+  f.answer === "leave" || f.back === "comes"
+    ? undefined
+    : taking.things.find((o) => o.fate === "older" && o.kind === f.kind && o.id === f.id)
 
 /** The apps that one order brings back. */
 export const appsToBring = (apps: readonly MachineMainFinding[]): MachineMainFinding[] =>
-  apps.filter((f) => f.copy !== "none" && (!f.answer || f.back === "failed"))
+  apps.filter((f) => f.copy !== "none" && ((!f.answer && f.back === "") || f.back === "failed"))
 
 /** Popcan is taken over, and none of the other servers has come yet. */
 export const takingWaits = (taking: Pick<MachineMainTaking, "state" | "machines">): boolean =>

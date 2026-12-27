@@ -392,6 +392,15 @@ test("a phone that may still run on a silent server starts here only by the owne
   expect(sent[0]?.path).toBe("/device/move/off")
 })
 
+test("an older phone starts only by the owner's word while a newer one may be on a silent server", async () => {
+  const sent = phone({ ...here, "/device/move": { targets, asks: ["m_attic"] }, "POST /device/move/off": {} }, {})
+  app = await openPage("/phone/server", Phone)
+  await says(t("machines.phone.older.title", { names: "Attic" }))
+  await click(named(t("machines.phone.older.do"))!)
+  await until(() => sent.length === 1, "the word")
+  expect(sent[0]?.path).toBe("/device/move/off")
+})
+
 test("a server where another phone lies says what can be done, and the way back what a move does to it", async () => {
   const some = [
     targets[0]!,

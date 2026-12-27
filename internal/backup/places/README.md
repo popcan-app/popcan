@@ -71,3 +71,7 @@ The writer of an area is the last server that took it. That is written into the 
 ## Tests
 
 `servers_test.go` runs restic against `versitygw`, `rest-server --append-only` and an SSH server in the test with the system's `sftp-server`. A program that is not on `PATH` skips its test, and fails it in CI.
+
+## The note of the main server
+
+`ReadNote` and `WriteNote` keep one small file beside the folders of the servers in a disk, an SFTP server or a bucket, `popcan-main-<32 hex digits>`. They take no lock and no turn of the place. What it says is made and checked by `internal/machines/wire`; here it is only bytes, 4 KiB at most.

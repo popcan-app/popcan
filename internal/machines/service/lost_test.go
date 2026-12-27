@@ -116,7 +116,7 @@ func TestWhatAnAppLeftBehindDoesNotUndoTheAnswer(t *testing.T) {
 	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "notes", true); err != nil {
 		t.Error("what was left behind is on offer no more once the copy is back:", err)
 	}
-	if len(q.adopted) != 2 || !q.adopted[1].Off || q.adopted[0].App != "wiki" || q.adopted[0].Machine != m.id || thingOf(q.taken(), me, "wiki").ID != "" {
+	if len(q.adopted) != 2 || !q.adopted[1].Off || !q.adopted[0].Runs || !q.adopted[1].Runs || q.adopted[0].App != "wiki" || q.adopted[0].Machine != m.id || thingOf(q.taken(), me, "wiki").ID != "" {
 		t.Errorf("%+v", q.adopted)
 	}
 }
@@ -201,9 +201,11 @@ func TestEveryAppComesBackAfterTheOther(t *testing.T) {
 			t.Errorf("%+v", f)
 		}
 	}
-	if said := q.said(); len(said) != 1 {
-		t.Errorf("%q", said)
+	q.mu.Lock()
+	if len(q.bodies) != 1 || !strings.Contains(q.bodies[0], "Here already: “Notes”") || strings.Contains(strings.Split(q.bodies[0], "\n")[0], "Notes") {
+		t.Errorf("%q", q.bodies)
 	}
+	q.mu.Unlock()
 	if s, err = q.BringApps(ctx); err != nil || !q.Brings("songs") {
 		t.Errorf("what failed is not tried again: %+v %v", s, err)
 	}

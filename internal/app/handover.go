@@ -57,11 +57,14 @@ func (a *App) wireMain() {
 // mainQuiet is machines.ErrCopying while a backup runs, and machines.ErrState while something runs that a stop of the server would break.
 func (a *App) mainQuiet(ctx context.Context) error {
 	_, err := os.Lstat(a.Config.Path("restore", "PENDING"))
-	busy := a.restartBusy(ctx)
-	if busy == admin.BusyBackup {
+	return quiet(a.restartBusy(ctx), a.stop != nil && errors.Is(err, os.ErrNotExist))
+}
+
+func quiet(busy string, may bool) error {
+	switch {
+	case busy == admin.BusyBackup:
 		return machines.ErrCopying
-	}
-	if a.stop == nil || busy != "" || !errors.Is(err, os.ErrNotExist) {
+	case busy != "" || !may:
 		return machines.ErrState
 	}
 	return nil
