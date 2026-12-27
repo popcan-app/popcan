@@ -517,16 +517,17 @@ func TestARestoreSaysWhatWaits(t *testing.T) {
 	if strings.Contains(got, "Your other servers") {
 		t.Error("a single server has no others:", got)
 	}
-	for restored, want := range map[bool]int{true: 1, false: 0} {
-		a := serverIn(t, t.TempDir(), "").a
-		if _, err := a.Store.DB.ExecContext(t.Context(), "INSERT INTO server_apps (id, title, machine, placement, wanted, state, since, created_at, plan) VALUES ('notes', 'Notes', '', 1, 0, 'stopped', 1, 1, 'x')"); err != nil {
-			t.Fatal(err)
-		}
-		a.restored = restored
-		a.tellRestored(t.Context())
+	a := serverIn(t, t.TempDir(), "").a
+	if _, err := a.Store.DB.ExecContext(t.Context(), "INSERT INTO server_apps (id, title, machine, placement, wanted, state, since, created_at, plan) VALUES ('notes', 'Notes', '', 1, 0, 'stopped', 1, 1, 'x')"); err != nil {
+		t.Fatal(err)
+	}
+	for want := range 2 {
 		var n int
 		if err := a.Store.DB.QueryRowContext(t.Context(), "SELECT count(*) FROM inbox_items WHERE body LIKE '%Bring back all apps%'").Scan(&n); err != nil || n != want {
-			t.Errorf("restored %v: %d messages, %v", restored, n, err)
+			t.Errorf("%d messages, not %d: %v", n, want, err)
+		}
+		if want == 0 {
+			a.tellRestored(t.Context())
 		}
 	}
 }

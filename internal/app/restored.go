@@ -15,7 +15,7 @@ import (
 // tellRestored says once, at the first start after a restore, what does not come back by itself. It asks no switch: a restore
 // turns off what the owner would look at.
 func (a *App) tellRestored(ctx context.Context) {
-	if !a.restored || a.Surfaces.Own == nil {
+	if a.Surfaces.Own == nil {
 		return
 	}
 	all, err := a.Surfaces.Own.Places(ctx)

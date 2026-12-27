@@ -228,9 +228,14 @@ type phoneStore interface {
 	Coming() bool
 }
 
-// bringPhone turns the phone on whether its data is already back or still comes.
+// bringPhone turns the phone on whether its data is already back or still comes. Without any data nothing starts: that
+// would be an empty phone.
 func (a *App) bringPhone(ctx context.Context, own phoneStore) error {
 	if err := own.BringPhone(ctx); err != nil || own.Coming() {
+		return err
+	}
+	d, err := a.Store.Q.GetDevice(ctx, fleet.PhoneID)
+	if err != nil || d.DataID == "" {
 		return err
 	}
 	if err := a.Fleet.Start(ctx); err != nil && !errors.Is(err, fleet.ErrComing) {
