@@ -6173,9 +6173,35 @@ export type MessageKey =
   | "serverapps.settings.popcanHint"
   | "serverapps.settings.portBad"
   | "serverapps.settings.toFile"
+  | "serverapps.shared.about"
   | "serverapps.shared.all"
+  | "serverapps.shared.beside"
+  | "serverapps.shared.besideHint"
+  | "serverapps.shared.copied"
+  | "serverapps.shared.delete"
+  | "serverapps.shared.fails.away"
+  | "serverapps.shared.fails.copy"
+  | "serverapps.shared.fails.disk"
+  | "serverapps.shared.fails.restore"
+  | "serverapps.shared.free"
+  | "serverapps.shared.gone"
+  | "serverapps.shared.into"
   | "serverapps.shared.noCopy"
+  | "serverapps.shared.noRoom"
+  | "serverapps.shared.offerText"
+  | "serverapps.shared.offerTitle"
+  | "serverapps.shared.offerUnknown"
+  | "serverapps.shared.over"
+  | "serverapps.shared.overHint"
+  | "serverapps.shared.planOff"
+  | "serverapps.shared.restoreText"
+  | "serverapps.shared.restored"
+  | "serverapps.shared.restoring"
+  | "serverapps.shared.size"
   | "serverapps.shared.some"
+  | "serverapps.shared.title"
+  | "serverapps.shared.turnOn"
+  | "serverapps.shared.unknown"
   | "serverapps.shelf.about"
   | "serverapps.shelf.fits.all"
   | "serverapps.shelf.fits.big"
@@ -11892,6 +11918,9 @@ export interface MessageArgs {
   "serverapps.review.titleBlocked": { title: string | number }
   "serverapps.settings.memoryBad": { least: string | number }
   "serverapps.settings.memoryOf": { name: string | number }
+  "serverapps.shared.into": { folder: string | number }
+  "serverapps.shared.offerText": { free: string | number; size: string | number }
+  "serverapps.shared.restoreText": { when: string | number }
   "serverapps.shared.some": { names: string | number }
   "serverapps.shelf.fits.all": { memory: string | number }
   "serverapps.shelf.fits.big": { count: number; enough: string | number; memory: string | number; names: string | number }

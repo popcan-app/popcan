@@ -13,6 +13,7 @@ import { useQuery } from "../../lib/use-query"
 import { Act, Dlg } from "../settings/quiet"
 import { Notice, tried } from "./bits"
 import { FirstSignIn, Says } from "./card"
+import { SharedOffer } from "./shared"
 import { advises, canOpen, opensAt } from "./model"
 
 function CardText({ detail }: { detail: ServerAppDetail }) {
@@ -61,7 +62,14 @@ function FirstOpen({ app, onClose }: { app: ServerApp; onClose: () => void }) {
         </>
       }
     >
-      <Loaded q={q}>{(detail) => <CardText detail={detail} />}</Loaded>
+      <Loaded q={q}>
+        {(detail) => (
+          <>
+            <CardText detail={detail} />
+            <SharedOffer detail={detail} />
+          </>
+        )}
+      </Loaded>
       {all && advises(app, all) && (
         <section aria-label={t("serverapps.card.addressTitle")} className="grid min-w-0 gap-1 text-sm">
           <h3 className="font-medium">{t("serverapps.card.addressTitle")}</h3>

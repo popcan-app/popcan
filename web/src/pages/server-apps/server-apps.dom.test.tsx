@@ -1,5 +1,5 @@
 import { afterEach, expect, mock, test } from "bun:test"
-import { serverAppsRemove, serverAppsRestart, type ServerAppDetail } from "../../api/api.gen"
+import { serverAppsRemove, serverAppsRestart, type ServerAppDetail, type ServerShared } from "../../api/api.gen"
 import { button, byText, click, mount, type Mounted, type, until } from "../../testing/dom"
 import { useFailure } from "../../lib/act"
 import { holding, named, openPage, restore, serve, setNarrow } from "../../testing/page"
@@ -600,8 +600,76 @@ test("an app of a lost server is offered its copy first, and never an empty star
 test("an app says that its files in shared folders are in no copy", async () => {
   await app({ shared: ["."], sharedDisk: 3 * 2 ** 30 })
   await says("Its files are in all shared folders")
-  await says("Popcan makes no copy of files in shared folders")
+  await says("No copy has these files")
   await says("3.0 GB")
+})
+
+const files = (more: Partial<ServerShared> = {}): ServerShared => ({
+  copies: [],
+  free: 40 * 2 ** 30,
+  gone: false,
+  machine: "",
+  name: "",
+  plan: { preset: "off", places: [] },
+  size: 3 * 2 ** 30,
+  ...more,
+})
+
+test("FileBrowser offers to back up the shared folders, with their size and the free space first", async () => {
+  const sent = await app(
+    { shared: ["."] },
+    {
+      "/server-shared": [files()],
+      "PUT /server-shared/plan": [files({ plan: { preset: "light", places: [] } })],
+    },
+  )
+  await says("They take 3.0 GB, and 40 GB is free for backups.")
+  await click(await button("Back up shared folders too"))
+  await says("Free for backups")
+  await click(await inDialog("Save"))
+  await until(() => sent.length === 1, "the plan")
+  expect(sent[0]).toEqual({
+    method: "PUT",
+    path: "/server-shared/plan",
+    body: { machine: "", preset: "light", places: [] },
+  })
+  page?.unmount()
+  await app({ shared: ["."] }, { "/server-shared": [files({ plan: { preset: "light", places: [] } })] })
+  await says("Popcan copies these files with your other backups.")
+  expect(byText("button", "Back up shared folders too")).toBeUndefined()
+})
+
+test("the first card of an app offers it too", async () => {
+  await app(
+    { shared: ["."], first: true, card: { kind: "password", login: "me", refused: false } },
+    { "/server-apps": [serverApp()], "/server-shared": [files()] },
+  )
+  await click(await button("Open"))
+  await until(
+    () => document.querySelector('[role="dialog"]')?.textContent?.includes("Back up shared folders too"),
+    "it",
+  )
+})
+
+test("files of shared folders come back only where the owner says", async () => {
+  const sent = serve({
+    "/settings": settings(),
+    "/server-shared": [files({ copies: [copy()], plan: { preset: "light", places: [] } })],
+    "POST /server-shared/restore": {},
+  })
+  page = await openPage("/apps/server/shared", Apps)
+  await click(await until(() => byText("button", "Bring back"), "the copy"))
+  const go = await inDialog("Bring back")
+  expect((go as HTMLButtonElement).disabled).toBe(true)
+  await click(await until(() => byText('[role="radio"], label', "Over what is there"), "the choice"))
+  await says("replaced and lost")
+  await click(await inDialog("Bring back"))
+  await until(() => sent.length === 1, "the restore")
+  expect(sent[0]).toEqual({
+    method: "POST",
+    path: "/server-shared/restore",
+    body: { copy: "c1", from: "", to: "", how: "over" },
+  })
 })
 
 test("the page of copies says which files are in none", async () => {

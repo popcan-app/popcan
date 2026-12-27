@@ -20,6 +20,7 @@ import { ServerAppsList } from "./list"
 import { works } from "./model"
 import { OfferPage } from "./offer"
 import { ADD_PATH, AREA_PATH, SERVER_PATH, serverAppPath, type Part, type ServerView } from "./paths"
+import { SharedFolders } from "./shared"
 import { Shelf } from "./shelf"
 
 const SLOW = 30_000
@@ -159,6 +160,12 @@ export function ServerApps({ view, settings }: { view: ServerView; settings: Set
       return (
         <Page pageKey="server-settings" title={t("serverapps.area.title")} back={SERVER_PATH}>
           <Area s={settings} />
+        </Page>
+      )
+    case "shared":
+      return (
+        <Page pageKey="server-shared" title={t("serverapps.shared.title")} back={SERVER_PATH}>
+          <SharedFolders />
         </Page>
       )
     default:

@@ -1,8 +1,9 @@
 import { useState } from "react"
 import { t } from "../../i18n"
 import type { Settings } from "../../lib/settings"
-import { Act, Group, PageRow, Row } from "../settings/quiet"
+import { Act, Group, OpenRow, PageRow, Row } from "../settings/quiet"
 import { AddressDialog } from "./address-dialog"
+import { SHARED_PATH } from "./paths"
 import { APPS_ORIGIN } from "./review"
 import { ServerAppsFlip } from "./switch"
 
@@ -23,6 +24,11 @@ export function Area({ s }: { s: Settings }) {
         </Row>
         {s.get("serverapps.enabled") === "true" && <PageRow page="address/apps" />}
       </Group>
+      {s.get("serverapps.enabled") === "true" && (
+        <Group>
+          <OpenRow label={t("serverapps.shared.title")} hint={t("serverapps.shared.turnOn")} href={SHARED_PATH} />
+        </Group>
+      )}
       <Group title={t("serverapps.area.always")}>
         <Row label={<span className="font-normal">{t("serverapps.area.alwaysData")}</span>} />
         <Row label={<span className="font-normal">{t("serverapps.area.alwaysPhone")}</span>} />

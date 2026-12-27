@@ -23933,6 +23933,199 @@
         ],
         "type": "object"
       },
+      "ServerShared": {
+        "additionalProperties": false,
+        "properties": {
+          "copies": {
+            "description": "The newest first",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppCopy"
+            },
+            "type": "array"
+          },
+          "free": {
+            "description": "What is free for copies on the server, in bytes; 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "gone": {
+            "description": "The machine is no longer one of Popcan's. Its copies can be brought to another",
+            "type": "boolean"
+          },
+          "job": {
+            "$ref": "#/components/schemas/ServerSharedJob",
+            "description": "The last copy or restore"
+          },
+          "machine": {
+            "description": "The id of the machine; empty is the one of the server",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ServerAppCopyPlan"
+          },
+          "problem": {
+            "description": "Why no copy can be made now: backups are off, no place takes them, the disk is full, or the machine of the app cannot",
+            "enum": [
+              "off",
+              "place",
+              "room",
+              "machine"
+            ],
+            "type": "string"
+          },
+          "size": {
+            "description": "What all shared folders there take, in bytes; 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "machine",
+          "name",
+          "gone",
+          "size",
+          "free",
+          "copies",
+          "plan"
+        ],
+        "type": "object"
+      },
+      "ServerSharedAt": {
+        "additionalProperties": false,
+        "properties": {
+          "machine": {
+            "description": "The id of the machine; empty is the one of the server",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ServerSharedJob": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "ended": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "into": {
+            "description": "The new folder a restore beside puts the files in",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "copy",
+              "restore"
+            ],
+            "type": "string"
+          },
+          "started": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "code",
+          "into",
+          "started",
+          "ended",
+          "bytes",
+          "total"
+        ],
+        "type": "object"
+      },
+      "ServerSharedPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "machine": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "places": {
+            "description": "The places of the backups; empty is all that Popcan itself uses",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "preset": {
+            "description": "light keeps fewer copies than full, as with the other backups",
+            "enum": [
+              "light",
+              "full",
+              "off"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset",
+          "places"
+        ],
+        "type": "object"
+      },
+      "ServerSharedRestore": {
+        "additionalProperties": false,
+        "properties": {
+          "copy": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "from": {
+            "description": "The machine the copy is of",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "how": {
+            "description": "beside puts all of it into a new folder; over puts it where it was, and a file there of the same name is replaced",
+            "enum": [
+              "beside",
+              "over"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "description": "The machine it goes to",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "copy",
+          "how"
+        ],
+        "type": "object"
+      },
       "ServerShelf": {
         "additionalProperties": false,
         "properties": {
@@ -56287,6 +56480,210 @@
           }
         },
         "summary": "Ask a job to undo what it began (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-shared": {
+      "get": {
+        "operationId": "server-shared-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServerShared"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The shared folders of each server: how much they hold, whether they are copied, and the copies (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-shared/copies": {
+      "post": {
+        "operationId": "server-shared-copy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerSharedAt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSharedJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Copy the shared folders of a server now. No app stops for it (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-shared/copies/{id}": {
+      "delete": {
+        "operationId": "server-shared-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "machine",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a copy of shared folders for good (owner only, recent sign-in)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-shared/plan": {
+      "put": {
+        "operationId": "server-shared-plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerSharedPlan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServerShared"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say whether the shared folders of a server are copied, how long copies stay and where (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-shared/restore": {
+      "post": {
+        "operationId": "server-shared-restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerSharedRestore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSharedJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Put a copy of shared folders beside what is there, or over it (owner only, recent sign-in)",
         "tags": [
           "Server apps"
         ]

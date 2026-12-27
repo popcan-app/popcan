@@ -1,5 +1,5 @@
 import { Checkbox, Field, RadioGroup, RadioGroupItem } from "@popcan/ui"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import {
   backupsPlacesList,
   serverAppsCopies,
@@ -25,8 +25,9 @@ import { Act, Ask, Dlg, DlgActions, Group, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { Lead, Notice, tried } from "./bits"
 import { Read } from "./failed"
-import { sharedText, works } from "./model"
+import { works } from "./model"
 import { serverAppPath } from "./paths"
+import { SharedRow } from "./shared"
 
 const SLOW = 30_000
 const FAST = 2_000
@@ -42,15 +43,21 @@ const TRIGGER = {
 const isOther = (c: ServerAppCopy, d: ServerAppDetail): boolean =>
   c.images.length > 0 && c.plan !== d.plan && c.images.some((i) => !d.services.some((s) => s.image === i))
 
-function PlanDialog({
-  detail,
+export function PlanDialog({
+  title,
   plan,
+  offText,
   places,
+  save: put,
   onSaved,
   onClose,
+  children,
 }: {
-  detail: ServerAppDetail
+  title: string
   plan: ServerAppCopyPlan
+  offText?: string
+  save: (plan: ServerAppCopyPlan) => Promise<unknown>
+  children?: ReactNode
   places: readonly BackupPlace[]
   onSaved: () => void
   onClose: () => void
@@ -58,12 +65,11 @@ function PlanDialog({
   const [preset, setPreset] = useState(plan.preset)
   const [to, setTo] = useState<readonly string[]>()
   const [busy, setBusy] = useState(false)
-  const title = t("serverapps.copies.plan.ask", { title: detail.title || detail.id })
   const chosen = to ?? (plan.places.length > 0 ? plan.places : places.filter((p) => p.used).map((p) => p.id))
   const save = () => {
     setBusy(true)
     void tried(async () => {
-      await serverAppsCopyPlan({ app: detail.id }, { preset, places: [...(to?.length ? to : plan.places)] })
+      await put({ preset, places: [...(to?.length ? to : plan.places)] })
       onSaved()
       onClose()
     }).then(() => setBusy(false))
@@ -82,6 +88,7 @@ function PlanDialog({
         />
       }
     >
+      {children}
       <RadioGroup
         variant="row"
         aria-label={title}
@@ -93,7 +100,7 @@ function PlanDialog({
             key={id}
             value={id}
             label={t(PRESET[id].name)}
-            description={t(`serverapps.copies.plan.${id}`)}
+            description={(id === "off" && offText) || t(`serverapps.copies.plan.${id}`)}
           />
         ))}
       </RadioGroup>
@@ -150,7 +157,7 @@ function RestoreDialog({
   )
 }
 
-function CopyRow({
+export function CopyRow({
   copy,
   detail,
   places,
@@ -160,7 +167,7 @@ function CopyRow({
   onDelete,
 }: {
   copy: ServerAppCopy
-  detail: ServerAppDetail
+  detail?: ServerAppDetail
   places: readonly BackupPlace[]
   now: number
   busy: boolean
@@ -174,7 +181,7 @@ function CopyRow({
     copy.status === "done"
       ? [
           t(TRIGGER[copy.trigger]),
-          isOther(copy, detail) && t("serverapps.copies.other"),
+          detail && isOther(copy, detail) && t("serverapps.copies.other"),
           names.length > 0 && t("serverapps.copies.places", { names: listed(names) }),
           coming.length > 0 && t("serverapps.copies.waiting", { names: listed(coming) }),
           copy.until > 0 && t("serverapps.copies.until", { date: shortDate(copy.until) }),
@@ -243,7 +250,11 @@ function Copies({
       >
         <p>{t("serverapps.copies.about")}</p>
       </Lead>
-      {detail.shared.length > 0 && <Notice title={sharedText(detail.shared)}>{t("serverapps.shared.noCopy")}</Notice>}
+      {detail.shared.length > 0 && (
+        <Group>
+          <SharedRow detail={detail} />
+        </Group>
+      )}
       {problem && (
         <Notice
           title={t("serverapps.copies.problem.title")}
@@ -278,7 +289,14 @@ function Copies({
         </Group>
       )}
       {asked?.kind === "plan" && (
-        <PlanDialog detail={detail} plan={plan} places={places} onSaved={reload} onClose={close} />
+        <PlanDialog
+          title={t("serverapps.copies.plan.ask", { title: detail.title || detail.id })}
+          plan={plan}
+          places={places}
+          save={(next) => serverAppsCopyPlan({ app: detail.id }, next)}
+          onSaved={reload}
+          onClose={close}
+        />
       )}
       {asked?.kind === "restore" && (
         <RestoreDialog

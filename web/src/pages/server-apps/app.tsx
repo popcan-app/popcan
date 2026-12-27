@@ -40,7 +40,6 @@ import {
   readOverride,
   remedyOf,
   replaceable,
-  sharedText,
   whyText,
   works,
   type Remedy,
@@ -52,6 +51,7 @@ import { SecureAct } from "./opens"
 import { ADD_PATH, AREA_PATH, SERVER_PATH, serverAppPath, type Part } from "./paths"
 import { useServerNames } from "./servers"
 import { SettingsForm } from "./settings"
+import { SharedOffer, SharedRow } from "./shared"
 import { AppVersions } from "./versions"
 
 const MINUTE = 60_000
@@ -362,13 +362,7 @@ function YourData({ detail }: { detail: ServerAppDetail }) {
         value={detail.server ? t("serverapps.place.on", { name: detail.server }) : t("serverapps.app.dataHere")}
       />
       {detail.disk > 0 && <Row label={t("serverapps.app.disk")} value={bytes(detail.disk)} />}
-      {detail.shared.length > 0 && (
-        <Row
-          label={sharedText(detail.shared)}
-          hint={t("serverapps.shared.noCopy")}
-          value={detail.sharedDisk > 0 ? bytes(detail.sharedDisk) : undefined}
-        />
-      )}
+      {detail.shared.length > 0 && <SharedRow detail={detail} />}
       {detail.plan !== "" && (
         <OpenRow
           label={t("serverapps.copies.row")}
@@ -536,6 +530,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
       )}
       {!removed && !draft && (
         <>
+          {!busy && <SharedOffer detail={detail} />}
           <HowToOpen detail={detail} />
           <YourData detail={detail} />
           {!detail.checked && <Parts detail={detail} />}

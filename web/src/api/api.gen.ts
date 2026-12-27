@@ -6551,6 +6551,61 @@ export type ServerJob = {
   total: number
 }
 
+export type ServerShared = {
+  /** The newest first */
+  copies: ServerAppCopy[]
+  /** What is free for copies on the server, in bytes; 0 when that is not known */
+  free: number
+  /** The machine is no longer one of Popcan's. Its copies can be brought to another */
+  gone: boolean
+  /** The last copy or restore */
+  job?: ServerSharedJob
+  /** The id of the machine; empty is the one of the server */
+  machine: string
+  name: string
+  plan: ServerAppCopyPlan
+  /** Why no copy can be made now: backups are off, no place takes them, the disk is full, or the machine of the app cannot */
+  problem?: "off" | "place" | "room" | "machine"
+  /** What all shared folders there take, in bytes; 0 when that is not known */
+  size: number
+}
+
+export type ServerSharedAt = {
+  /** The id of the machine; empty is the one of the server */
+  machine?: string
+}
+
+export type ServerSharedJob = {
+  bytes: number
+  code: string
+  ended: number
+  id: string
+  /** The new folder a restore beside puts the files in */
+  into: string
+  kind: "copy" | "restore"
+  started: number
+  status: "running" | "done" | "failed"
+  total: number
+}
+
+export type ServerSharedPlan = {
+  machine?: string
+  /** The places of the backups; empty is all that Popcan itself uses */
+  places: string[]
+  /** light keeps fewer copies than full, as with the other backups */
+  preset: "light" | "full" | "off"
+}
+
+export type ServerSharedRestore = {
+  copy: string
+  /** The machine the copy is of */
+  from?: string
+  /** beside puts all of it into a new folder; over puts it where it was, and a file there of the same name is replaced */
+  how: "beside" | "over"
+  /** The machine it goes to */
+  to?: string
+}
+
 export type ServerShelf = {
   apps: ServerAppOffer[]
   /** What fits the memory of this server, counted as if no app ran; absent when that is not known */
@@ -11223,6 +11278,31 @@ export function serverJobsGet(params: { id: string }, options?: RequestOptions):
 /** Ask a job to undo what it began (owner only) */
 export function serverJobsStop(params: { id: string }, options?: RequestOptions): Promise<ServerJob> {
   return request<ServerJob>("POST", `/api/v1/server-jobs/${encodeURIComponent(String(params.id))}/stop`, undefined, undefined, options)
+}
+
+/** Copy the shared folders of a server now. No app stops for it (owner only) */
+export function serverSharedCopy(body: ServerSharedAt, options?: RequestOptions): Promise<ServerSharedJob> {
+  return request<ServerSharedJob>("POST", `/api/v1/server-shared/copies`, undefined, body, options)
+}
+
+/** Delete a copy of shared folders for good (owner only, recent sign-in) */
+export function serverSharedDelete(params: { id: string; machine?: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/server-shared/copies/${encodeURIComponent(String(params.id))}`, { "machine": params.machine }, undefined, options)
+}
+
+/** The shared folders of each server: how much they hold, whether they are copied, and the copies (owner only) */
+export function serverSharedList(options?: RequestOptions): Promise<ServerShared[]> {
+  return request<ServerShared[]>("GET", `/api/v1/server-shared`, undefined, undefined, options)
+}
+
+/** Say whether the shared folders of a server are copied, how long copies stay and where (owner only) */
+export function serverSharedPlan(body: ServerSharedPlan, options?: RequestOptions): Promise<ServerShared[]> {
+  return request<ServerShared[]>("PUT", `/api/v1/server-shared/plan`, undefined, body, options)
+}
+
+/** Put a copy of shared folders beside what is there, or over it (owner only, recent sign-in) */
+export function serverSharedRestore(body: ServerSharedRestore, options?: RequestOptions): Promise<ServerSharedJob> {
+  return request<ServerSharedJob>("POST", `/api/v1/server-shared/restore`, undefined, body, options)
 }
 
 /** One checked app with its file, which is installed like any other */
