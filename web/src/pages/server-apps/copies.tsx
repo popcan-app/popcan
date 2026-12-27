@@ -169,12 +169,14 @@ function CopyRow({
 }) {
   const when = saidWhen(copy.created, now)
   const names = copy.places.map((id) => nameIn(places, id))
+  const coming = copy.waiting.map((id) => nameIn(places, id))
   const facts =
     copy.status === "done"
       ? [
           t(TRIGGER[copy.trigger]),
           isOther(copy, detail) && t("serverapps.copies.other"),
           names.length > 0 && t("serverapps.copies.places", { names: listed(names) }),
+          coming.length > 0 && t("serverapps.copies.waiting", { names: listed(coming) }),
           copy.until > 0 && t("serverapps.copies.until", { date: shortDate(copy.until) }),
         ].filter((x) => x !== false)
       : [t(copy.status === "running" ? "serverapps.copies.running" : "serverapps.copies.failed")]

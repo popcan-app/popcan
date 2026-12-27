@@ -1,6 +1,7 @@
 import { type MessageKey, t } from "../../i18n"
 
 const doctorKeys: Readonly<Record<string, MessageKey>> = {
+  "app-copies": "settings.panel.doctor.appCopies",
   binder: "settings.panel.doctor.binder",
   "dma-heap": "settings.panel.doctor.dmaHeap",
   "cgroup-v2": "settings.panel.doctor.cgroupV2",

@@ -128,6 +128,7 @@ export const copy = (more: Partial<ServerAppCopy> = {}): ServerAppCopy => ({
   id: "c1",
   images: ["example.org/notes:2"],
   places: ["here"],
+  waiting: [],
   plan: "h0",
   size: 5 * MB,
   status: "done",

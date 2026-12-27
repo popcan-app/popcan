@@ -55,6 +55,7 @@ export const taking = (over: Partial<MachineMainTaking> = {}): MachineMainTaking
     { machine: "m_parents", name: "Mum and Dad", state: "away", code: "" },
   ],
   things: [],
+  stores: [],
   heard: false,
   ...over,
 })

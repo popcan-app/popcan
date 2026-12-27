@@ -84,6 +84,33 @@ test("a place of the old server is used only after a yes", async () => {
   expect(b.state.places.map((p) => p.id)).toEqual(["here", "nas"])
 })
 
+test("a place where a server was cut off goes on after the owner's word about every server", async () => {
+  const sent: unknown[] = []
+  const b = open(
+    { suggested: [backupPlace({ id: "nas", kind: "sftp", name: "Hallway", error: "locked" })] },
+    {
+      "POST /backups-places/nas/accept": (body: unknown) => {
+        sent.push(body)
+        return { place: backupPlace({ id: "nas" }) }
+      },
+    },
+  )
+  app = mount(
+    <StatusProvider>
+      <SuggestedPlaces places={b.state.suggested} onChanged={() => undefined} />
+    </StatusProvider>,
+  )
+  await click(await until(() => document.querySelector("[aria-label='Use Hallway']"), "the place"))
+  expect(document.body.textContent).toContain(t("machines.take.stores.locked"))
+  await until(
+    () => byText("[role=alertdialog] h2", t("machines.take.stores.ask.title", { name: "Hallway" })),
+    "the question",
+  )
+  await click(await button("It is off, go on there"))
+  await until(() => sent.length === 1, "the word")
+  expect(sent).toEqual([{ off: true }])
+})
+
 const on = (key: string) => ({ key, value: "true", kind: "bool", group: "x", isSet: true })
 
 test("apps that stay on this server are named before the file is made, with the way to move them", async () => {

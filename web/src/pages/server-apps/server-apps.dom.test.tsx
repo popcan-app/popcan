@@ -650,7 +650,15 @@ test("a copy is brought back with a copy of now, and one is deleted after a ques
       "/server-apps/notes/copies": {
         copies: [
           copy({ places: ["here", "nas"] }),
-          copy({ id: "c0", created: 900_000, plan: "old", images: ["example.org/notes:1"], trigger: "before-update" }),
+          copy({
+            id: "c0",
+            created: 900_000,
+            places: ["here"],
+            waiting: ["nas"],
+            plan: "old",
+            images: ["example.org/notes:1"],
+            trigger: "before-update",
+          }),
           copy({ id: "c9", created: 800_000, status: "failed", size: 0 }),
         ],
         plan: held,
@@ -661,6 +669,7 @@ test("a copy is brought back with a copy of now, and one is deleted after a ques
     "/apps/server/app/notes/copies",
   )
   await says("Where: This server and Hallway")
+  await says("On its way to Hallway")
   await says("Another version of the app")
   await says("This copy was not made, so there is nothing to bring back.")
   const all = [...document.querySelectorAll<HTMLElement>('button[aria-label^="Bring back the copy"]')]

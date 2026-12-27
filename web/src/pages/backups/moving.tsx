@@ -200,6 +200,12 @@ export function MovePage() {
   )
 }
 
+function whyNot(p: BackupPlace): string | undefined {
+  if (p.looks) return t("machines.take.stores.looks")
+  if (p.error === "locked") return t("machines.take.stores.locked")
+  return p.error && t(TROUBLE[p.error])
+}
+
 /** The places the server knew that this one was restored from. Nothing goes there before the owner says so. */
 export function SuggestedPlaces({ places, onChanged }: { places: readonly BackupPlace[]; onChanged: () => void }) {
   const [asked, setAsked] = useState<BackupPlace | "all">()
@@ -208,7 +214,7 @@ export function SuggestedPlaces({ places, onChanged }: { places: readonly Backup
   const use = (p: BackupPlace) => {
     setBusy(p.id)
     void ask(async () => {
-      const test = await backupsPlacesAccept({ id: p.id })
+      const test = await backupsPlacesAccept({ id: p.id }, { off: p.error === "locked" })
       if (!test.place) throw new Error(t(TROUBLE[test.error ?? "failed"]))
     }).then(() => {
       setBusy(undefined)
@@ -223,11 +229,11 @@ export function SuggestedPlaces({ places, onChanged }: { places: readonly Backup
     >
       <Rows>
         {places.map((p) => (
-          <Row key={p.id} label={<bdi>{placeName(p)}</bdi>}>
+          <Row key={p.id} label={<bdi>{placeName(p)}</bdi>} hint={whyNot(p)}>
             <Act
               aria-label={t("backups.suggested.useIn", { place: placeName(p) })}
               loading={busy === p.id}
-              disabled={busy !== undefined}
+              disabled={busy !== undefined || p.looks}
               onClick={() => setAsked(p)}
             >
               {t("backups.suggested.use")}
@@ -250,8 +256,12 @@ export function SuggestedPlaces({ places, onChanged }: { places: readonly Backup
             {...kitProps.alertDialogContent}
             className={alertClass}
             tone="primary"
-            title={t("backups.suggested.offTitle")}
-            description={t("backups.suggested.off")}
+            title={
+              asked.error === "locked"
+                ? t("machines.take.stores.ask.title", { name: placeName(asked) })
+                : t("backups.suggested.offTitle")
+            }
+            description={t(asked.error === "locked" ? "machines.take.stores.ask.text" : "backups.suggested.off")}
             confirmLabel={t("backups.suggested.confirm")}
             onConfirm={() => use(asked)}
           />

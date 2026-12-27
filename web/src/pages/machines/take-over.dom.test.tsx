@@ -25,6 +25,7 @@ const thing = (over: Partial<MachineMainFinding>): MachineMainFinding => ({
   title: "Notes",
   fate: "known",
   answer: "",
+  copy: "",
   ...over,
 })
 
@@ -194,4 +195,38 @@ test("the list of servers leads to taking over, and says nothing without a loss"
   page = openPage(Servers, { ...list, [`GET ${API}`]: taking({ state: "none", machines: [] }) })
   await says(t("machines.list.one.title"))
   expect(text()).not.toContain(t("machines.take.ask.title"))
+})
+
+test("a place that is not used says why, and goes on with the owner's word", async () => {
+  let now = taking({
+    state: "taken",
+    things: [thing({ machine: "", fate: "missing", answer: "take", copy: "waits" })],
+    stores: [
+      { id: "bp_usb", name: "USB disk", looks: false, trouble: "locked" },
+      { id: "bp_nas", name: "NAS", looks: true, trouble: "" },
+      { id: "bp_far", name: "Far", looks: false, trouble: "away" },
+    ],
+  })
+  page = openPage(TakeOver, {
+    [`GET ${API}`]: () => now,
+    "POST /api/v1/backups-places/bp_usb/accept": () => {
+      now = taking({
+        state: "taken",
+        things: [thing({ machine: "", fate: "missing", answer: "take", copy: "none" })],
+      })
+      return { place: null }
+    },
+  })
+  const name = t("machines.take.answerFor", { answer: t("machines.take.stores.go"), name: "USB disk" })
+  await click(await there(name))
+  expect(text()).toContain(t("machines.take.stores.locked"))
+  expect(text()).toContain(t("machines.take.stores.looks"))
+  expect(text()).toContain(t("backups.trouble.away"))
+  expect(text()).toContain(t("machines.take.copy.waits"))
+  const box = await until(() => document.querySelector("[role=alertdialog]"), "the question")
+  expect(page.asked).toEqual([])
+  await click(control(t("machines.take.stores.go"), box)!)
+  await says(t("machines.take.copy.none"))
+  expect(page.asked).toEqual([{ method: "POST", path: "/api/v1/backups-places/bp_usb/accept", body: { off: true } }])
+  expect(text()).not.toContain("USB disk")
 })

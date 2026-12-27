@@ -4335,6 +4335,9 @@ export type MessageKey =
   | "machines.take.away"
   | "machines.take.command.text"
   | "machines.take.command.title"
+  | "machines.take.copy.looks"
+  | "machines.take.copy.none"
+  | "machines.take.copy.waits"
   | "machines.take.do"
   | "machines.take.fate.elsewhere"
   | "machines.take.fate.missing"
@@ -4365,6 +4368,15 @@ export type MessageKey =
   | "machines.take.state.refuses"
   | "machines.take.state.taken"
   | "machines.take.store"
+  | "machines.take.stores.ask.text"
+  | "machines.take.stores.ask.title"
+  | "machines.take.stores.go"
+  | "machines.take.stores.locked"
+  | "machines.take.stores.looks"
+  | "machines.take.stores.retry"
+  | "machines.take.stores.text"
+  | "machines.take.stores.title"
+  | "machines.take.stores.unused"
   | "machines.take.taken.text"
   | "machines.take.taken.title"
   | "machines.take.takes.text"
@@ -5791,6 +5803,7 @@ export type MessageKey =
   | "serverapps.copies.trigger.manual"
   | "serverapps.copies.trigger.schedule"
   | "serverapps.copies.until"
+  | "serverapps.copies.waiting"
   | "serverapps.error.away"
   | "serverapps.error.broken"
   | "serverapps.error.busy"
@@ -7458,6 +7471,7 @@ export type MessageKey =
   | "settings.panel.copied"
   | "settings.panel.danger.export.description"
   | "settings.panel.danger.reset.description"
+  | "settings.panel.doctor.appCopies"
   | "settings.panel.doctor.binder"
   | "settings.panel.doctor.cgroupV2"
   | "settings.panel.doctor.dmaHeap"
@@ -11449,6 +11463,7 @@ export interface MessageArgs {
   "machines.take.may.title": { name: string | number }
   "machines.take.place": { name: string | number; what: string | number }
   "machines.take.same": { count: number }
+  "machines.take.stores.ask.title": { name: string | number }
   "machines.way.last": { when: string | number }
   "mailp.account.edit.title": { name: string | number }
   "mailp.alias.plain": { address: string | number }
@@ -11755,6 +11770,7 @@ export interface MessageArgs {
   "serverapps.copies.restoreOf": { when: string | number }
   "serverapps.copies.restoreText": { title: string | number; when: string | number }
   "serverapps.copies.until": { date: string | number }
+  "serverapps.copies.waiting": { names: string | number }
   "serverapps.file.lineOf": { line: string | number }
   "serverapps.job.long": { minutes: number; step: string | number; steps: string | number }
   "serverapps.line.addressHere": { name: string | number }

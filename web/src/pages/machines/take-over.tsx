@@ -1,6 +1,7 @@
 import { Callout, Checkbox, LoadError, Skeleton } from "@popcan/ui"
 import { useState } from "react"
 import {
+  backupsPlacesAccept,
   mainTaking,
   mainTakingAnswer,
   mainTakingApp,
@@ -9,15 +10,17 @@ import {
   type MachineMainFinding,
   type MachineMainFound,
   type MachineMainFoundApp,
+  type MachineMainStore,
   type MachineMainTaking,
 } from "../../api/api.gen"
 import { codeOf } from "../../api/problem"
-import { t } from "../../i18n"
+import { type MessageKey, t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
 import { navigate } from "../../lib/router"
 import { useQuery, type Query } from "../../lib/use-query"
 import { Command } from "../backups/bits"
+import { TROUBLE } from "../backups/words"
 import { wishText } from "../server-apps/model"
 import type { BodyProps } from "../settings/body"
 import { Act, Ask, Group, OpenRow, Quiet, Row } from "../settings/quiet"
@@ -29,6 +32,14 @@ import { lostPath, SERVERS, TAKE_OVER } from "./paths"
 
 const LOOK_MS = 5_000
 const SLOW_MS = 30_000
+
+const TROUBLES: Readonly<Partial<Record<string, MessageKey>>> = TROUBLE
+
+const COPY = {
+  looks: "machines.take.copy.looks",
+  waits: "machines.take.copy.waits",
+  none: "machines.take.copy.none",
+} as const
 
 const MARKS = { away: "warn", here: "ok", taken: "ok", refuses: "error" } as const
 
@@ -132,7 +143,8 @@ function Finding({
     )
   }
   const asks = f.kind === "app" && (fate === "unknown" || fate === "newer")
-  const what = t(`machines.take.fate.${fate}`)
+  const copy = f.copy && f.copy !== "has" && f.answer !== "leave" ? COPY[f.copy] : undefined
+  const what = `${t(`machines.take.fate.${fate}`)}${copy ? ` · ${t(copy)}` : ""}`
   return (
     <Row
       label={<bdi>{name}</bdi>}
@@ -174,6 +186,46 @@ function Finding({
           />
         </span>
       ) : undefined}
+    </Row>
+  )
+}
+
+function Store({ s, reload }: { s: MachineMainStore; reload: () => void }) {
+  const [asked, setAsked] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const locked = s.trouble === "locked"
+  const words = t(locked ? "machines.take.stores.go" : "machines.take.stores.retry")
+  const use = () => {
+    setBusy(true)
+    void attempt(() => said(() => backupsPlacesAccept({ id: s.id }, { off: locked })).finally(reload)).then(() =>
+      setBusy(false),
+    )
+  }
+  const why = locked
+    ? t("machines.take.stores.locked")
+    : t(s.trouble === "" ? "machines.take.stores.unused" : (TROUBLES[s.trouble] ?? TROUBLE.failed))
+  return (
+    <Row label={<bdi>{s.name}</bdi>} hint={s.looks ? t("machines.take.stores.looks") : why}>
+      {s.looks ? undefined : (
+        <>
+          <Act
+            aria-label={t("machines.take.answerFor", { answer: words, name: s.name })}
+            loading={busy}
+            onClick={() => (locked ? setAsked(true) : use())}
+          >
+            {words}
+          </Act>
+          <Ask
+            open={asked}
+            onClose={() => setAsked(false)}
+            title={t("machines.take.stores.ask.title", { name: s.name })}
+            description={t("machines.take.stores.ask.text")}
+            confirm={words}
+            tone="danger"
+            onConfirm={use}
+          />
+        </>
+      )}
     </Row>
   )
 }
@@ -290,6 +342,13 @@ export function TakeOver({ now }: BodyProps) {
           <div className="py-3">
             <Command text={command} label={t("machines.add.go.command")} />
           </div>
+        </Group>
+      )}
+      {taking.stores.length > 0 && goes && (
+        <Group title={t("machines.take.stores.title")} description={t("machines.take.stores.text")}>
+          {taking.stores.map((s) => (
+            <Store key={s.id} s={s} reload={q.reload} />
+          ))}
         </Group>
       )}
       {things.length > 0 && state !== "left" && (
