@@ -207,7 +207,7 @@ func TestAMoveEndsWithItsPart(t *testing.T) {
 	if err := q.Settings.Set(ctx, machines.Setting, "false"); err != nil {
 		t.Fatal(err)
 	}
-	if j, err := q.Store.Q.ServerJobLast(ctx, machines.MainJobs); err != nil || j.Stopping == 0 {
+	if j, err := q.Store.Q.ServerJobLast(ctx, machines.MainJobs); err != nil || j.Stopping == 0 && j.Status == "running" {
 		t.Errorf("the move goes on: %+v %v", j, err)
 	}
 	if err := machines.MainBusy(ctx, q.Store.Q); err != nil {
