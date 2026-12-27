@@ -205,6 +205,7 @@ test("a backup waits for that of something else, but not for another of Popcan",
     },
   )
   await shows(t("backups.hero.running"))
+  await until(() => net!.sent("GET", "/backups-own/status").length > 1, "a second look at the page that is busy")
   await click(await named(t("backups.page.backUpNow")))
   await sent("POST", "/backups-own")
   await until(() => !byText("button", t("backups.page.backUpNow")), "no button")
