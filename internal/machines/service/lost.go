@@ -217,6 +217,11 @@ func (s *Service) BringApps(ctx context.Context) (machines.MainTaking, error) {
 		if err != nil || row.State == removed || row.Placement > x.Placement {
 			continue
 		}
+		if newer, err := s.leftNewer(ctx, t, x.ID); err != nil {
+			return machines.MainTaking{}, err
+		} else if newer {
+			continue
+		}
 		if i := slices.IndexFunc(t.Bring, func(b bringing) bool { return b.ID == x.ID && !b.ended() }); i >= 0 {
 			list = append(list, t.Bring[i])
 			continue
@@ -244,6 +249,23 @@ func (s *Service) BringApps(ctx context.Context) (machines.MainTaking, error) {
 	s.settled()
 	s.Kick()
 	return s.Taking(ctx)
+}
+
+// leftNewer says that what an app left behind is newer than its copy. Only the owner chooses between the two.
+func (s *Service) leftNewer(ctx context.Context, t *taking, app string) (bool, error) {
+	at := int64(0)
+	for machine, list := range t.Compared {
+		for _, f := range list {
+			if f.Kind == kindApp && f.ID == app && f.Fate == fateOlder && !s.gone(ctx, machine) {
+				at = max(at, f.At)
+			}
+		}
+	}
+	if at == 0 || s.o.CopyOf == nil {
+		return false, nil
+	}
+	_, copied, err := s.o.CopyOf(ctx, app)
+	return at > copied, err
 }
 
 // Brings says that an app waits for its turn, so nobody else brings it back.

@@ -609,8 +609,8 @@ func (s *Service) tellNoCopy(ctx context.Context) {
 func (s *Service) nowhere(ctx context.Context, t *taking) []thing {
 	return slices.DeleteFunc(t.things(), func(x thing) bool {
 		kind := t.kindOf(x)
-		for _, list := range t.Compared {
-			if slices.ContainsFunc(list, func(f finding) bool {
+		for machine, list := range t.Compared {
+			if !s.gone(ctx, machine) && slices.ContainsFunc(list, func(f finding) bool {
 				return f.Kind == kind && f.ID == x.ID && (f.Fate != fateOlder || f.Answer == answerTake)
 			}) {
 				return true
@@ -917,7 +917,7 @@ func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, t
 	s.answers.Lock()
 	defer s.answers.Unlock()
 	t, asks := s.took()
-	if t == nil || asks || t.Left {
+	if t == nil || asks || t.Left && kind != kindApp {
 		return machines.MainTaking{}, machines.ErrTaking
 	}
 	answer := answerLeave
@@ -925,7 +925,7 @@ func (s *Service) AnswerFinding(ctx context.Context, machine, kind, id string, t
 		answer = answerTake
 	}
 	i := slices.IndexFunc(t.Compared[machine], func(f finding) bool { return f.Kind == kind && f.ID == id })
-	if i < 0 {
+	if i < 0 || s.gone(ctx, machine) {
 		return s.answerMissing(ctx, t, kind, id, answer)
 	}
 	f := t.Compared[machine][i]

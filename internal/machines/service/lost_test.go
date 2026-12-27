@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -62,8 +63,12 @@ func TestWhatAnAppLeftBehindDoesNotUndoTheAnswer(t *testing.T) {
 	})
 	p.dark.Store(true)
 	asked := []string{}
+	at := atomic.Pointer[int64]{}
+	copied := left + 3600
+	at.Store(&copied)
 	q := begin(t, n, otherAt, dir, clock, func(o *Options) {
-		o.CopyOf = func(context.Context, string) (string, int64, error) { return "has", left + 3600, nil }
+		o.CopyOf = func(context.Context, string) (string, int64, error) { return "has", *at.Load(), nil }
+		o.Bring = func(context.Context, string, bool) (string, string, error) { return "comes", "", nil }
 		o.Missing = func(_ context.Context, _, id string, back bool) error {
 			if back {
 				asked = append(asked, id)
@@ -95,6 +100,11 @@ func TestWhatAnAppLeftBehindDoesNotUndoTheAnswer(t *testing.T) {
 		t.Errorf("what may be the last of it goes soon: %+v %v", ways, err)
 	}
 
+	copied = left - 3600
+	at.Store(&copied)
+	if s, err := q.BringApps(ctx); err != nil || q.Brings("wiki") || thingOf(s, me, "wiki").Answer != "" {
+		t.Errorf("a copy older than what was left behind comes back unasked: %+v %v", thingOf(s, me, "wiki"), err)
+	}
 	if _, err := q.st.DB.ExecContext(ctx, "UPDATE server_apps SET placement = 3 WHERE id = 'notes'"); err != nil {
 		t.Fatal(err)
 	}
@@ -154,6 +164,12 @@ func TestEveryAppComesBackAfterTheOther(t *testing.T) {
 		if r, err := q.st.Q.ServerAppGet(ctx, app); err != nil || r.Machine != "" {
 			t.Errorf("%s waits on a server that is gone: %+v %v", app, r, err)
 		}
+	}
+	if s, err = q.AnswerFinding(ctx, q.me().id, kindApp, "films", false); err != nil || thingOf(s, q.me().id, "films").Answer != answerLeave {
+		t.Fatalf("an app cannot be left out: %+v %v", s, err)
+	}
+	if s, err = q.AnswerFinding(ctx, q.me().id, kindApp, "films", true); err != nil {
+		t.Fatal(err)
 	}
 	if s, err = q.BringApps(ctx); err != nil || !q.appsOn.Load() || thingOf(s, q.me().id, "wiki").Back != "waits" || !q.Brings("wiki") {
 		t.Fatalf("%+v %v", s, err)
