@@ -28,7 +28,7 @@ import { failureOf, splitDone, whyOf } from "../backups-model"
 import { Act, alertClass, Column, Hero, momentOf, Note, Open, Row, Rows, rowTime, Section } from "../backups/bits"
 import { BrokenList } from "../backups/list"
 import { readFailed, writeFailed } from "../backups/restored"
-import { PRESET } from "../backups/words"
+import { onWay, PRESET } from "../backups/words"
 import { comesBack } from "../machines/model"
 import { phonePath } from "../phone-view"
 import { copiesState, cutOff } from "./copies-model"
@@ -341,7 +341,12 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
                     label={when}
                     hint={
                       <>
-                        {[whyText(b, overview.apps), b.size > 0 && bytes(b.size), b.pinned && t("backups.list.kept")]
+                        {[
+                          whyText(b, overview.apps),
+                          b.size > 0 && bytes(b.size),
+                          onWay(b, places.data?.items ?? []),
+                          b.pinned && t("backups.list.kept"),
+                        ]
                           .filter(Boolean)
                           .join(" · ")}
                         {isWhole(b) ? null : <span className="block text-warn">{t("backups.spot.damaged")}</span>}

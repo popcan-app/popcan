@@ -157,6 +157,10 @@ function RestoreDialog({
   )
 }
 
+/** Until a copy is there, it is lost with the places that have it. */
+export const onItsWay = (copy: ServerAppCopy, places: readonly BackupPlace[]): string =>
+  t("backups.spot.onWay", { names: listed(copy.waiting.map((id) => nameIn(places, id))) })
+
 export function CopyRow({
   copy,
   detail,
@@ -176,14 +180,13 @@ export function CopyRow({
 }) {
   const when = saidWhen(copy.created, now)
   const names = copy.places.map((id) => nameIn(places, id))
-  const coming = copy.waiting.map((id) => nameIn(places, id))
   const facts =
     copy.status === "done"
       ? [
           t(TRIGGER[copy.trigger]),
           detail && isOther(copy, detail) && t("serverapps.copies.other"),
           names.length > 0 && t("serverapps.copies.places", { names: listed(names) }),
-          coming.length > 0 && t("serverapps.copies.waiting", { names: listed(coming) }),
+          copy.waiting.length > 0 && onItsWay(copy, places),
           Boolean(copy.unread) && t("backups.own.unread", { count: copy.unread ?? 0 }),
           copy.until > 0 && t("serverapps.copies.until", { date: shortDate(copy.until) }),
         ].filter((x) => x !== false)
@@ -249,6 +252,8 @@ function Copies({
           </Act>
         }
       >
+        {last && last.waiting.length > 0 && <p>{onItsWay(last, places)}</p>}
+        {!last && data.first && <p>{t(`serverapps.copies.first.${data.first}`)}</p>}
         <p>{t("serverapps.copies.about")}</p>
       </Lead>
       {detail.shared.length > 0 && (

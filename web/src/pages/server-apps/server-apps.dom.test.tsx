@@ -788,6 +788,28 @@ test("a copy is brought back with a copy of now, and one is deleted after a ques
   expect(sent[1]?.body).toEqual({ copy: "c0", keep: true })
 })
 
+for (const [first, text] of [
+  ["now", "about ten minutes after the installation"],
+  ["key", "once you have saved your backup key"],
+  ["phone", "once your phone is ready"],
+] as const)
+  test(`an app without a copy says when the first one comes: ${first}`, async () => {
+    const all = { "/backups-places": places2, "/server-apps/notes/copies": { copies: [], plan: held, first } }
+    await app({}, all, "/apps/server/app/notes/copies")
+    await says(text)
+  })
+
+test("the newest copy of an app says at once where it still goes", async () => {
+  const copies = [copy({ places: ["here"], waiting: ["nas"] })]
+  const all = { "/backups-places": places2, "/server-apps/notes/copies": { copies, plan: held } }
+  await app({}, all, "/apps/server/app/notes/copies")
+  await says("Last copied")
+  await until(
+    () => document.body.textContent?.split("On its way to Hallway").length === 3,
+    "the place above the list and in it",
+  )
+})
+
 test("how often an app is copied is changed without naming places nobody touched", async () => {
   const sent = await app(
     {},

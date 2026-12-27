@@ -6194,6 +6194,8 @@ export type ServerAppCheck = {
 export type ServerAppCopies = {
   /** The newest first */
   copies: ServerAppCopy[]
+  /** When the first copy comes by itself; absent when there is one or none is planned. now: about ten minutes after the installation. phone: once the phone is ready. key: once the owner says that the backup key is saved or adds a place, and otherwise at the hour of the other backups */
+  first?: "now" | "phone" | "key"
   plan: ServerAppCopyPlan
   /** Why no copy can be made now: backups are off, no place takes them, the disk is full, or the machine of the app cannot */
   problem?: "off" | "place" | "room" | "machine"
@@ -6558,6 +6560,8 @@ export type ServerJob = {
 export type ServerShared = {
   /** The newest first */
   copies: ServerAppCopy[]
+  /** When the first copy comes by itself; absent when there is one or none is planned. now: about ten minutes after the installation. phone: once the phone is ready. key: once the owner says that the backup key is saved or adds a place, and otherwise at the hour of the other backups */
+  first?: "now" | "phone" | "key"
   /** What is free for copies on the server, in bytes; 0 when that is not known */
   free: number
   /** The machine is no longer one of Popcan's. Its copies can be brought to another */

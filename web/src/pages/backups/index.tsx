@@ -15,6 +15,7 @@ import {
   systemRestart,
   systemRestartState,
   type BackupStatus,
+  type BackupPlace,
   type OwnBackup,
   type OwnBackupStatus,
 } from "../../api/api.gen"
@@ -44,7 +45,7 @@ import { PlaceDialog, PlaceForm, PlaceRows } from "./places"
 import { PlanDialog, planOf } from "./plan"
 import { readFailed, readRestored, writeFailed, writeRestored, writeSuggested } from "./restored"
 import { RestoreDialog } from "./restore"
-import { TROUBLE } from "./words"
+import { onWay, TROUBLE } from "./words"
 
 const SLOW = 15_000
 const FAST = 2_000
@@ -72,11 +73,13 @@ type Asked =
 function Things({
   st,
   good,
+  places,
   phone,
   now,
 }: {
   st: OwnBackupStatus
   good: OwnBackup | undefined
+  places: readonly BackupPlace[]
   phone: BackupStatus | undefined
   now: number
 }) {
@@ -94,9 +97,10 @@ function Things({
           hint={[
             st.next ? nextText(st.next, now, "next") : t("backups.preset.off"),
             whole > 0 && t("backups.spot.in", { count: whole }),
+            good && onWay(good, places),
           ]
             .filter(Boolean)
-            .join(" ")}
+            .join(" · ")}
           value={lastOf(st.lastGood)}
           href={LIST}
         />
@@ -260,7 +264,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
               </p>
             ) : null}
             <SuggestedPlaces places={all.suggested} onChanged={reload} />
-            <Things st={st} good={done[0]} phone={phone.data} now={now} />
+            <Things st={st} good={done[0]} places={all.items} phone={phone.data} now={now} />
             <PlaceRows
               places={all}
               onOpen={(p) => setAsked({ kind: "place", id: p.id })}
@@ -304,6 +308,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
         {shown.length > 0 ? (
           <BackupList
             backups={shown}
+            places={all?.items ?? []}
             size={st.bytes}
             busy={held}
             now={now}

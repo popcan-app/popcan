@@ -22659,6 +22659,15 @@
             },
             "type": "array"
           },
+          "first": {
+            "description": "When the first copy comes by itself; absent when there is one or none is planned. now: about ten minutes after the installation. phone: once the phone is ready. key: once the owner says that the backup key is saved or adds a place, and otherwise at the hour of the other backups",
+            "enum": [
+              "now",
+              "phone",
+              "key"
+            ],
+            "type": "string"
+          },
           "plan": {
             "$ref": "#/components/schemas/ServerAppCopyPlan"
           },
@@ -23955,6 +23964,15 @@
               "$ref": "#/components/schemas/ServerAppCopy"
             },
             "type": "array"
+          },
+          "first": {
+            "description": "When the first copy comes by itself; absent when there is one or none is planned. now: about ten minutes after the installation. phone: once the phone is ready. key: once the owner says that the backup key is saved or adds a place, and otherwise at the hour of the other backups",
+            "enum": [
+              "now",
+              "phone",
+              "key"
+            ],
+            "type": "string"
           },
           "free": {
             "description": "What is free for copies on the server, in bytes; 0 when that is not known",

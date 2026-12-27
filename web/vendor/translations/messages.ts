@@ -2137,6 +2137,7 @@ export type MessageKey =
   | "backups.spot.failed"
   | "backups.spot.in"
   | "backups.spot.kept"
+  | "backups.spot.onWay"
   | "backups.spot.waiting"
   | "backups.status.running"
   | "backups.strip.label"
@@ -5805,6 +5806,9 @@ export type MessageKey =
   | "serverapps.copies.deleteText"
   | "serverapps.copies.deleteTitle"
   | "serverapps.copies.failed"
+  | "serverapps.copies.first.key"
+  | "serverapps.copies.first.now"
+  | "serverapps.copies.first.phone"
   | "serverapps.copies.keep"
   | "serverapps.copies.keepHint"
   | "serverapps.copies.keepNot"
@@ -5838,7 +5842,6 @@ export type MessageKey =
   | "serverapps.copies.trigger.manual"
   | "serverapps.copies.trigger.schedule"
   | "serverapps.copies.until"
-  | "serverapps.copies.waiting"
   | "serverapps.error.away"
   | "serverapps.error.broken"
   | "serverapps.error.busy"
@@ -11151,6 +11154,7 @@ export interface MessageArgs {
   "backups.row.today": { time: string | number }
   "backups.row.yesterday": { time: string | number }
   "backups.spot.in": { count: number }
+  "backups.spot.onWay": { names: string | number }
   "backups.suggested.useIn": { place: string | number }
   "backups.when.date": { date: string | number; time: string | number }
   "backups.when.today": { time: string | number }
@@ -11853,7 +11857,6 @@ export interface MessageArgs {
   "serverapps.copies.restoreOf": { when: string | number }
   "serverapps.copies.restoreText": { title: string | number; when: string | number }
   "serverapps.copies.until": { date: string | number }
-  "serverapps.copies.waiting": { names: string | number }
   "serverapps.file.lineOf": { line: string | number }
   "serverapps.job.long": { minutes: number; step: string | number; steps: string | number }
   "serverapps.line.addressHere": { name: string | number }

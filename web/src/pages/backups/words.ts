@@ -10,6 +10,7 @@ import type {
   OwnRestoring,
 } from "../../api/api.gen"
 import { t, type MessageKey } from "../../i18n"
+import { listed } from "../machines/model"
 
 export type Trouble = NonNullable<OwnBackup["error"]>
 export type Step = NonNullable<BackupPlaceTest["step"]>
@@ -117,6 +118,12 @@ export const KEY_ANSWER: Record<BackupKeyAnswer["result"], MessageKey> = {
 
 /** The name the owner gave a place. */
 export const placeName = (p: Pick<BackupPlace, "kind" | "name">): string => p.name ?? t(PLACE_KIND[p.kind])
+
+/** The places a backup is not in yet, although it goes there. */
+export function onWay(b: { places: readonly BackupSpot[] }, places: readonly BackupPlace[]): string | undefined {
+  const names = b.places.filter((s) => s.state === "waiting").map((s) => nameIn(places, s.place))
+  return names.length > 0 ? t("backups.spot.onWay", { names: listed(names) }) : undefined
+}
 
 export function nameIn(places: readonly BackupPlace[], id: string | undefined): string {
   const p = places.find((x) => x.id === id)

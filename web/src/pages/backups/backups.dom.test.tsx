@@ -121,6 +121,18 @@ async function menu(label: string, entry: string) {
   await click(await until(() => byText("[role=menuitem]", entry), entry))
 }
 
+test("a backup says where it is still on its way to, until it is there", async () => {
+  const places = [
+    { place: "here", state: "done" as const },
+    { place: "nas", state: "waiting" as const },
+  ]
+  open({ ...twoPlaces(), items: [ownBackup({ places })] })
+  await shows("On its way to Hallway")
+  app?.unmount()
+  open({ ...twoPlaces(), items: [ownBackup({ places })] }, {}, theList)
+  await shows("On its way to Hallway")
+})
+
 for (const small of [false, true])
   test(`everything about the backups stands on one page, ${small ? "narrow" : "wide"}`, async () => {
     if (small) narrow()

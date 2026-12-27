@@ -1,12 +1,12 @@
 import { AlertDialog, AlertDialogContent, MoreMenu } from "@popcan/ui"
 import { useState } from "react"
-import type { OwnBackup } from "../../api/api.gen"
+import type { BackupPlace, OwnBackup } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { bytes } from "../../lib/format"
 import { wholeIn } from "../backups-model"
 import { Act, alertClass, Row, Rows, rowTime, Section } from "./bits"
-import { TRIGGER } from "./words"
+import { onWay, TRIGGER } from "./words"
 
 export interface BackupActions {
   onRestore: (b: OwnBackup) => void
@@ -15,13 +15,14 @@ export interface BackupActions {
   onDelete: (b: OwnBackup) => void
 }
 
-function about(b: OwnBackup): string {
+function about(b: OwnBackup, places: readonly BackupPlace[]): string {
   const whole = wholeIn(b).length
   if (b.status === "deleting") return `${t("backups.own.deleting")}. ${t("backups.own.deletingHint")}`
   return [
     t(TRIGGER[b.trigger]),
     t("backups.own.added", { size: bytes(b.added) }),
     whole > 0 ? t("backups.spot.in", { count: whole }) : "",
+    onWay(b, places),
     b.pinned ? t("backups.list.kept") : "",
   ]
     .filter(Boolean)
@@ -30,6 +31,7 @@ function about(b: OwnBackup): string {
 
 export function BackupList({
   backups,
+  places,
   size,
   busy,
   now,
@@ -37,7 +39,13 @@ export function BackupList({
   onContents,
   onPin,
   onDelete,
-}: { backups: readonly OwnBackup[]; size: number; busy: boolean; now: number } & BackupActions) {
+}: {
+  backups: readonly OwnBackup[]
+  places: readonly BackupPlace[]
+  size: number
+  busy: boolean
+  now: number
+} & BackupActions) {
   const count = backups.filter((b) => b.status === "done").length
   return (
     <Section title={t("backups.list.title")} hint={t("backups.list.hint", { count, size: bytes(size) })}>
@@ -51,7 +59,7 @@ export function BackupList({
               value={bytes(b.size)}
               hint={
                 <>
-                  {about(b)}
+                  {about(b, places)}
                   {b.status === "done" && wholeIn(b).length === 0 ? (
                     <span className="block text-warn">{t("backups.spot.damaged")}</span>
                   ) : null}

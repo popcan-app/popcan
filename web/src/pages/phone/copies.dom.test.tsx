@@ -111,6 +111,20 @@ const props = {
   reload: () => undefined,
 }
 
+test("a copy says where it is still on its way to", async () => {
+  const { nameIn } = await import("../backups/words")
+  phone = [
+    item({
+      places: [
+        { place: "here", state: "done" },
+        { place: "nas", state: "waiting" },
+      ],
+    }),
+  ]
+  open(<CopiesPage {...props} />)
+  await shows(t("backups.spot.onWay", { names: nameIn([backupPlace({ id: "nas", kind: "sftp" })], "nas") }))
+})
+
 test("a copy made before an update stands with its reason and can be kept", async () => {
   phone = [item({ id: "ph_1", trigger: "before-update", label: "app:com.example.notes" })]
   open(<CopiesPage {...props} />)

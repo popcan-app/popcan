@@ -21,7 +21,7 @@ import { PRESET } from "../backups/words"
 import { Act, Ask, Dlg, DlgActions, Group, OpenRow, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { JOBS_EVENTS_PATH, Lead, Notice, tried } from "./bits"
-import { CopyRow, PlanDialog } from "./copies"
+import { CopyRow, onItsWay, PlanDialog } from "./copies"
 import { Read } from "./failed"
 import { sharedText } from "./model"
 import { SHARED_PATH } from "./paths"
@@ -197,6 +197,7 @@ function One({ s, several, reload }: { s: ServerShared; several: boolean; reload
       >
         <p>{t(s.gone ? "serverapps.shared.gone" : "serverapps.shared.about")}</p>
         <p>{last ? t("serverapps.copies.last", { when: saidWhen(last.created, now) }) : t("serverapps.copies.none")}</p>
+        {last && last.waiting.length > 0 && <p>{onItsWay(last, places)}</p>}
       </Lead>
       {s.problem && (
         <Notice
