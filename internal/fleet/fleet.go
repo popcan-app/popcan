@@ -114,6 +114,8 @@ type Manager struct {
 	// read is when cache was last filled from the provider.
 	read time.Time
 
+	uploads atomic.Int32
+
 	act      sync.Mutex
 	activity map[string]activity
 	updating sync.Map
@@ -1134,6 +1136,8 @@ func (m *Manager) Upload(ctx context.Context, h deviceapi.UploadHeader, body io.
 	if err != nil {
 		return deviceapi.UploadResult{}, err
 	}
+	m.uploads.Add(1)
+	defer m.uploads.Add(-1)
 	return c.sidecar().Upload(ctx, h, body)
 }
 
@@ -1161,6 +1165,14 @@ func (m *Manager) Socket(ctx context.Context, name string) (net.Conn, error) {
 		return nil, err
 	}
 	return &sideConn{Conn: conn, release: func() { <-c.side }}, nil
+}
+
+// Streaming says that a socket of the phone is open: its screen, sound, microphone, camera or files, or a call that waits.
+func (m *Manager) Streaming() bool {
+	m.mu.Lock()
+	c, ok := m.conns[PhoneID]
+	m.mu.Unlock()
+	return m.uploads.Load() > 0 || ok && len(c.side)+len(c.long) > 0
 }
 
 type sideConn struct {

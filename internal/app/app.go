@@ -108,6 +108,7 @@ type App struct {
 	fakePhone    *fake.Provider
 	images       imageKeeper
 	own          devices.OwnReader
+	coolDown     func(ctx context.Context, id string, more func() bool) (string, error)
 	Notify       *notify.Router
 	Housekeeping *housekeeping.Service
 	// Upkeep is service time: the owner's window for heavy work.
@@ -316,6 +317,7 @@ func (a *App) Serve(ctx context.Context) error {
 	}
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Own.Run(ctx, time.Minute) })
 	a.background(ctx, a.tidyStash)
+	a.keepCold(ctx)
 	a.background(ctx, a.servePages)
 	a.serveServerSide(ctx)
 	a.background(ctx, a.tunnel.Run)

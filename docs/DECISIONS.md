@@ -5250,3 +5250,22 @@ These details were decided by the agent and may be revisited. Nothing of the fir
 - **A look that finds the machine of an app gone does not touch an app that changed meanwhile.** It showed an app that was just removed as lost, and the next look left it so.
 - **The scripts that build images for tests repeat a build after 10, 30 and 60 seconds when a registry answered 5xx or not in time.** A step of the build that fails is never repeated, also when it was the network that failed it.
 - **Not covered**: a copy that lies only on the server before a move is still not named. Nothing brings it from there, and the next backup makes it needless.
+
+## 447. Cold memory of a phone nobody uses goes to zram (2026-12-27, amends 175)
+
+These details were decided by the agent and may be revisited. A phone that is left alone keeps everything its apps and the browser ever touched in RAM, because Linux moves pages to zram only when the machine runs short.
+
+- **Popcan decides, and the phone is not asked.** Only the server knows of open screens, sound, microphones, cameras, files on their way, agents, skill runs, installs, updates and service time. Rejected: a pass the phone makes by itself after some quiet. The server's own polls look like use to it, and some files of the cgroup it would need can also raise its limit of memory.
+- **A container for one pass** gets one file of the phone's cgroup, `memory.reclaim`, which can only ask for memory back. It has no network and no capability, and it is gone after the pass. The server itself is no root and sees the cgroups read-only, so it cannot do it alone. Nothing in the image of the phone changes, so every version of it works.
+- **One pass for each use**, after 5 quiet minutes, 1.5 GiB at most in steps of 16 MiB. It stops between two steps as soon as anything begins, also when the phone says anything at all, such as a notification.
+- **Only to zram, only anonymous memory.** A machine with a swap on a disk is left alone, and so is one with a kernel before 6.16 or without figures of pressure. Phones with a limit of memory have no swap, so they are left alone too.
+- **No setting.** There is nothing to choose: where it cannot work it is off.
+- **Measured** on Alpine 3.25 with Podman and zram, 4 processors and 8 GiB, amd64, after four apps and three pages. "Free" is the machine's `MemAvailable`, so what zram takes is already counted.
+  - 1.5 GiB moved after use freed 1.5 GiB, and 1.4 GiB were still free three minutes later. A pass of 768 MiB freed half of that: it takes the parts of Android that were idle longest, and the apps nobody looks at stay in RAM. Without any app about 600 MiB are cold, and the pass ends there by itself.
+  - A notification reached the server in 284 to 359 ms after a pass and in 295 to 318 ms without one. The first picture came after 182 to 215 ms (93 to 183 ms), the first tap showed after 207 to 242 ms (135 to 217 ms), the later ones as before. An app that was still open came back in 80 to 199 ms (62 to 153 ms).
+  - Started anew, those apps take 440 to 1730 ms, so closing them would cost more than their memory in zram.
+  - A pass takes 56 seconds and 8 seconds of one processor at most. Android saw no pressure of memory and closed nothing. A notification during a pass ended it within one step.
+- **Apps nobody looks at stay open.** After a pass all of them together cost less than 100 MiB, since they lie in zram. A limit of 8 was tried before and closed the browser.
+- **Phones on another machine are left alone for now.** The orders between machines have no word for it.
+  - With Popcan itself on one phone, one run each: a notification right after a pass came in 326 ms and the ring of a call sounded in 63 ms. An agent's task begun during a pass took 6.3 s and one right after a pass 6.9 s, 6.1 s without; no form, tab or app was lost.
+- **Not verified**: SMS after a pass, arm64, machines with 2 GiB, a phone with root.

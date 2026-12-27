@@ -54,7 +54,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 			c.Dir = dir
 			return c
 		}, now)
-		p, a.images = dp, dp
+		p, a.images, a.coolDown = dp, dp, dp.CoolDown
 		if a.own == nil {
 			a.own = dp
 		}

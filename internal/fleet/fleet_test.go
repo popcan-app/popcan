@@ -279,9 +279,13 @@ func TestUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := bytes.Repeat([]byte("a"), 1000)
-	res, err := e.m.Upload(ctx, deviceapi.UploadHeader{ID: "base", Name: "base.apk", Size: int64(len(body))}, bytes.NewReader(body))
+	counted := false
+	res, err := e.m.Upload(ctx, deviceapi.UploadHeader{ID: "base", Name: "base.apk", Size: int64(len(body))}, io.TeeReader(bytes.NewReader(body), watching(func() { counted = counted || e.m.Streaming() })))
 	if err != nil || res.Size != 1000 {
 		t.Fatalf("%+v %v", res, err)
+	}
+	if !counted || e.m.Streaming() {
+		t.Fatal("an upload does not count while it goes on, or still does after it")
 	}
 }
 
@@ -453,6 +457,9 @@ func TestSideSocketsAreBounded(t *testing.T) {
 		_, _ = c.Write([]byte("{\"ok\":true}\n"))
 		_, _ = io.Copy(io.Discard, c)
 	})
+	if e.m.Streaming() {
+		t.Fatal("a socket is open before anybody asked for one")
+	}
 	var open []net.Conn
 	for range 6 {
 		c, err := e.m.Socket(ctx, "logs")
@@ -479,7 +486,13 @@ func TestSideSocketsAreBounded(t *testing.T) {
 		t.Fatal("unhandled socket opened")
 	}
 	for _, c := range open[1:] {
+		if !e.m.Streaming() {
+			t.Fatal("a socket is open and nobody knows")
+		}
 		_ = c.Close()
+	}
+	if e.m.Streaming() {
+		t.Fatal("a closed socket still counts")
 	}
 }
 
@@ -511,3 +524,7 @@ func TestTheMemoryLimitIsReadWithoutTheEngine(t *testing.T) {
 		t.Fatal("a stalled engine holds up the memory limit")
 	}
 }
+
+type watching func()
+
+func (w watching) Write(b []byte) (int, error) { w(); return len(b), nil }
