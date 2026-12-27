@@ -50,11 +50,11 @@ trap cleanup EXIT
 arch="$(docker version -f '{{.Server.Arch}}')"
 if [ -z "${POPCAN_IT_SIDECAR_IMAGE:-}" ]; then
 	export POPCAN_IT_SIDECAR_IMAGE=popcan:it
-	docker buildx build --load -f images/popcan/Dockerfile --cache-from "type=registry,ref=ghcr.io/popcan-app/popcan:cache-$arch" -t "$POPCAN_IT_SIDECAR_IMAGE" .
+	scripts/build-again.sh docker buildx build --load -f images/popcan/Dockerfile --cache-from "type=registry,ref=ghcr.io/popcan-app/popcan:cache-$arch" -t "$POPCAN_IT_SIDECAR_IMAGE" .
 fi
 if [ -z "${POPCAN_IT_PROBE_APK:-}" ]; then
 	[ -f "$device/apps/probe/AndroidManifest.xml" ] || fail "no checkout of popcan-app/device at $device; clone it, set DEVICE_DIR or set POPCAN_IT_PROBE_APK"
-	docker buildx build --target probe --cache-from "type=registry,ref=ghcr.io/popcan-app/device:cache-16-$arch" -o "$work" "$device"
+	scripts/build-again.sh docker buildx build --target probe --cache-from "type=registry,ref=ghcr.io/popcan-app/device:cache-16-$arch" -o "$work" "$device"
 	export POPCAN_IT_PROBE_APK="$work/probe.apk"
 fi
 if [ -z "$(ip -o addr show to "$POPCAN_IT_OUTSIDE_ADDR")" ]; then

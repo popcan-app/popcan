@@ -88,7 +88,7 @@ printf '%s' "$overlay" >"$work/overlay.json"
 CGO_ENABLED=0 "$go" build -overlay "$work/overlay.json" -o "$work/" ./cmd/popcan ./cmd/popcan-pipe
 CGO_ENABLED=0 "$go" test -tags it -overlay "$work/overlay.json" -c -o "$work/shelf.test" ./internal/serverapps/shelf
 cp -R host/root host/packages host/popcan.conf "$work/"
-"${root[@]}" docker build -q --target restic -t "$name-server" -f images/popcan/Dockerfile images/popcan >/dev/null
+scripts/build-again.sh "${root[@]}" docker build -q --target restic -t "$name-server" -f images/popcan/Dockerfile images/popcan >/dev/null
 "${root[@]}" docker create --name "$name-server" "$name-server" true >/dev/null
 "${root[@]}" docker cp "$name-server:/out/restic" - | tar -xf - -C "$work"
 "${root[@]}" docker rm "$name-server" >/dev/null
@@ -179,10 +179,10 @@ if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ] && comma
 	confined=(--security-opt "apparmor=$name")
 fi
 
-"${root[@]}" docker build -q --build-arg "NAME=$name" --target server -t "localhost/$name:latest" -f "$work/Containerfile" "$work" >/dev/null
+scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" --target server -t "localhost/$name:latest" -f "$work/Containerfile" "$work" >/dev/null
 "${root[@]}" docker save "localhost/$name:latest" >"$work/server.tar"
 "${root[@]}" docker rmi "localhost/$name:latest" >/dev/null
-"${root[@]}" docker build -q --build-arg "NAME=$name" -t "$name" -f "$work/Containerfile" "$work" >/dev/null
+scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" -t "$name" -f "$work/Containerfile" "$work" >/dev/null
 
 for a in "${tested[@]}"; do
 	echo "== $a"

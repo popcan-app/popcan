@@ -57,10 +57,10 @@ ENTRYPOINT ["/usr/local/bin/popcan"]
 BOX
 
 sudo podman info --format 'Podman {{.Version.Version}}, {{.Host.OCIRuntime.Name}}'
-sudo podman build -q --target restic -t localhost/popcan-it-restic -f images/popcan/Dockerfile .
-sudo podman build -q --target image -t localhost/popcan-it-backup "$work"
-sudo podman build -q --target phone -t localhost/popcan-it-phone "$work"
-sudo podman build -q --target server -t localhost/popcan-it-server "$work"
+scripts/build-again.sh sudo podman build -q --target restic -t localhost/popcan-it-restic -f images/popcan/Dockerfile .
+scripts/build-again.sh sudo podman build -q --target image -t localhost/popcan-it-backup "$work"
+scripts/build-again.sh sudo podman build -q --target phone -t localhost/popcan-it-phone "$work"
+scripts/build-again.sh sudo podman build -q --target server -t localhost/popcan-it-server "$work"
 mkdir "$work/data"
 sudo chown 65532:65532 "$work/data"
 sudo chmod 0700 "$work/data"

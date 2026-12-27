@@ -27,7 +27,7 @@ CGO_ENABLED=0 "${GO:-go}" test -c -o "$work/carry.test" ./internal/serverapps/ca
 CGO_ENABLED=0 "${GO:-go}" test -tags it -c -o "$work/apps.test" ./internal/serverapps/run/podman
 cp -R host/root "$work/root"
 grep -v '^linux-' host/packages >"$work/packages"
-"${root[@]}" docker build -q --target restic -t "$name-restic" -f images/popcan/Dockerfile images/popcan >/dev/null
+scripts/build-again.sh "${root[@]}" docker build -q --target restic -t "$name-restic" -f images/popcan/Dockerfile images/popcan >/dev/null
 "${root[@]}" docker create --name "$name-restic" "$name-restic" true >/dev/null
 "${root[@]}" docker cp "$name-restic:/out/restic" - | tar -xf - -C "$work"
 cat >"$work/own" <<'BOX'
@@ -87,6 +87,6 @@ if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ] && comma
 	confined=(--security-opt "apparmor=$name")
 fi
 
-"${root[@]}" docker build -q -t "$name" -f "$work/Containerfile" "$work"
+scripts/build-again.sh "${root[@]}" docker build -q -t "$name" -f "$work/Containerfile" "$work"
 "${root[@]}" docker run --name "$name" --privileged --cgroupns private "${confined[@]}" --tmpfs /run:exec --tmpfs /tmp:exec --tmpfs /var/tmp \
 	-v /var/lib/containers -v /var/lib/popcan-apps "$name" /it/inside "$tests"
