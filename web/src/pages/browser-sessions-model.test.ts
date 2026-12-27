@@ -44,16 +44,17 @@ test("the time a session has now is always one of the choices", () => {
 })
 
 test("only what nothing uses is unused", () => {
-  const page = { id: "p", title: "", url: "https://shop.example/" }
+  const page = { id: "p", title: "", url: "https://shop.example/", shown: false }
   const all = [
     session({ id: "shared", shared: true }),
     session({ id: "idle" }),
     session({ id: "busy", inUse: true }),
     session({ id: "kept", keep: "always" }),
-    session({ id: "shown", pages: [page] }),
+    session({ id: "open", pages: [page] }),
+    session({ id: "shown", pages: [page, { ...page, shown: true }] }),
     session({ id: "going", removing: true }),
   ]
-  expect(unused(all).map((s) => s.id)).toEqual(["idle"])
+  expect(unused(all).map((s) => s.id)).toEqual(["idle", "open"])
 })
 
 test("a refusal is said in words of the panel", () => {

@@ -41,7 +41,7 @@ export function keepRequest(value: string): BrowserSessionsKeepRequest | undefin
 
 /** What Remove unused removes; the server decides the same way. */
 export function unused(sessions: readonly BrowserSession[]): BrowserSession[] {
-  return sessions.filter((s) => !s.shared && !s.removing && !s.inUse && s.keep !== "always" && s.pages.length === 0)
+  return sessions.filter((s) => !s.shared && !s.removing && !s.inUse && s.keep !== "always" && !s.pages.some((p) => p.shown))
 }
 
 export function problem(err: unknown, name: string): string {

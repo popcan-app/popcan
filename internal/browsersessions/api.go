@@ -83,7 +83,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return list(ctx)
 		})
-	api.Register(s, op("browser-sessions-remove-unused", http.MethodPost, "/remove-unused", "Remove the separate sessions that nothing uses, that have no page open and that are not kept for good"),
+	api.Register(s, op("browser-sessions-remove-unused", http.MethodPost, "/remove-unused", "Remove the separate sessions that no run or chat uses, with their pages, but those kept for good and the one on the screen"),
 		func(ctx context.Context, _ *struct{}) (*out, error) {
 			if _, err := svc.RemoveUnused(ctx); err != nil {
 				return nil, apiErr(err)

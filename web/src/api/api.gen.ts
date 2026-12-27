@@ -6746,6 +6746,8 @@ export type ServiceTry = {
 export type SessionPage = {
   display?: number
   id: string
+  /** The owner's screen shows it now */
+  shown: boolean
   title: string
   url: string
 }
@@ -9513,7 +9515,7 @@ export function browserSessionsRemove(params: { id: string }, options?: RequestO
   return request<BrowserSessions>("DELETE", `/api/v1/browser-sessions/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Remove the separate sessions that nothing uses, that have no page open and that are not kept for good (owner only) */
+/** Remove the separate sessions that no run or chat uses, with their pages, but those kept for good and the one on the screen (owner only) */
 export function browserSessionsRemoveUnused(options?: RequestOptions): Promise<BrowserSessions> {
   return request<BrowserSessions>("POST", `/api/v1/browser-sessions/remove-unused`, undefined, undefined, options)
 }

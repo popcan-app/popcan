@@ -502,17 +502,26 @@ func TestRemoveUnused(t *testing.T) {
 	e := newEnv(t)
 	alone := browsersessions.Scope{}
 	idle, always, shown := e.open(alone, "idle", 0), e.open(alone, "always", agenttools.KeepAlways), e.open(alone, "shown", 0)
+	left := e.open(alone, "left", 0)
 	sc, end := e.run("one")
 	defer end()
 	busy := e.open(sc, "busy", 0)
 	e.srv.Update(func(st *deviceapitest.State) {
-		st.Browsers = map[int]deviceapitest.BrowserTab{0: {TaskID: 9, Session: shown}}
+		st.Browsers = map[int]deviceapitest.BrowserTab{0: {TaskID: 9, Session: shown}, 2: {TaskID: 10, Session: left}, 3: {TaskID: 11, Session: busy}}
 	})
-	if n, err := e.svc.RemoveUnused(t.Context()); n != 1 || err != nil {
+	visible := true
+	e.srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) {
+		return deviceapi.WebPages{Pages: []deviceapi.WebPage{{Page: "chrome_devtools_remote/T9", Visible: &visible}}}, nil
+	})
+	if n, err := e.svc.RemoveUnused(t.Context()); n != 2 || err != nil {
 		t.Fatal(n, err)
 	}
-	if e.onPhone(idle) || !e.onPhone(always) || !e.onPhone(shown) || !e.onPhone(busy) || !e.onPhone("") {
+	if e.onPhone(idle) || e.onPhone(left) || !e.onPhone(always) || !e.onPhone(shown) || !e.onPhone(busy) || !e.onPhone("") {
 		t.Fatal(e.srv.State().BrowserSessions)
+	}
+	visible = false
+	if n, err := e.svc.RemoveUnused(t.Context()); n != 1 || err != nil || e.onPhone(shown) {
+		t.Fatal("a page behind the one on the screen keeps its session", n, err)
 	}
 }
 

@@ -40,6 +40,7 @@ type SessionPage struct {
 	Title   string `json:"title"`
 	URL     string `json:"url"`
 	Display *int   `json:"display,omitempty"`
+	Shown   bool   `json:"shown" doc:"The owner's screen shows it now"`
 }
 
 type BrowserSession struct {
@@ -69,6 +70,7 @@ type BrowserSessions struct {
 func (s *Service) List(ctx context.Context) (BrowserSessions, error) {
 	out := BrowserSessions{State: StateReady, Max: Max}
 	var there []deviceapi.BrowserSession
+	shown := func(string) bool { return false }
 	if !s.o.Phone.Ready() {
 		out.State = StateOff
 	} else {
@@ -76,7 +78,9 @@ func (s *Service) List(ctx context.Context) (BrowserSessions, error) {
 		defer cancel()
 		err := s.phone(ctx, func(c *deviceapi.Client) error {
 			var err error
-			there, err = c.BrowserSessions(ctx)
+			if there, err = c.BrowserSessions(ctx); err == nil {
+				shown = onScreen(ctx, c, there)
+			}
 			return err
 		})
 		switch {
@@ -93,9 +97,9 @@ func (s *Service) List(ctx context.Context) (BrowserSessions, error) {
 	if err != nil {
 		return BrowserSessions{}, err
 	}
-	out.Sessions = append(out.Sessions, seen(BrowserSession{ID: SharedID, Shared: true, Keep: agenttools.KeepAlways.String()}, "", there))
+	out.Sessions = append(out.Sessions, seen(BrowserSession{ID: SharedID, Shared: true, Keep: agenttools.KeepAlways.String()}, "", there, shown))
 	for _, r := range rows {
-		out.Sessions = append(out.Sessions, seen(s.view(r), r.Profile, there))
+		out.Sessions = append(out.Sessions, seen(s.view(r), r.Profile, there, shown))
 	}
 	return out, nil
 }
@@ -111,7 +115,21 @@ func (s *Service) view(r db.BrowserSession) BrowserSession {
 	return v
 }
 
-func seen(v BrowserSession, profile string, there []deviceapi.BrowserSession) BrowserSession {
+// onScreen tells the pages the owner looks at from those behind them. When the phone does not say, all of them count.
+func onScreen(ctx context.Context, c *deviceapi.Client, there []deviceapi.BrowserSession) func(string) bool {
+	main := 0
+	if !slices.ContainsFunc(there, func(x deviceapi.BrowserSession) bool {
+		return x.Name != "" && slices.ContainsFunc(x.Pages, func(p deviceapi.SessionPage) bool { return p.Display != nil && *p.Display == main })
+	}) {
+		return func(string) bool { return true }
+	}
+	ps, err := c.WebPages(ctx, &main)
+	return func(id string) bool {
+		return err != nil || slices.ContainsFunc(ps.Pages, func(p deviceapi.WebPage) bool { return p.Page == id && (p.Visible == nil || *p.Visible) })
+	}
+}
+
+func seen(v BrowserSession, profile string, there []deviceapi.BrowserSession, shown func(id string) bool) BrowserSession {
 	v.Sites, v.Pages = []string{}, []SessionPage{}
 	i := slices.IndexFunc(there, func(x deviceapi.BrowserSession) bool { return x.Name == profile })
 	if i < 0 {
@@ -126,7 +144,7 @@ func seen(v BrowserSession, profile string, there []deviceapi.BrowserSession) Br
 	v.Sites = slices.Compact(v.Sites)
 	v.Sites = v.Sites[:min(len(v.Sites), maxSites)]
 	for _, p := range x.Pages[:min(len(x.Pages), maxPages)] {
-		v.Pages = append(v.Pages, SessionPage{ID: textcap.Line(p.ID, maxPageID), Title: textcap.Line(p.Title, maxTitle), URL: textcap.Line(p.URL, maxURL), Display: p.Display})
+		v.Pages = append(v.Pages, SessionPage{ID: textcap.Line(p.ID, maxPageID), Title: textcap.Line(p.Title, maxTitle), URL: textcap.Line(p.URL, maxURL), Display: p.Display, Shown: p.Display != nil && *p.Display == 0 && shown(p.ID)})
 	}
 	return v
 }
@@ -189,7 +207,8 @@ func (s *Service) now(ctx context.Context) {
 	}
 }
 
-// RemoveUnused removes the sessions nobody uses now, that have no page open and that are not kept for good.
+// RemoveUnused removes the sessions no run or chat holds, with their pages. Those kept for good stay, and the one the owner
+// looks at.
 func (s *Service) RemoveUnused(ctx context.Context) (int, error) {
 	l, err := s.List(ctx)
 	if err != nil {
@@ -225,7 +244,7 @@ func (s *Service) RemoveUnused(ctx context.Context) (int, error) {
 }
 
 func Unused(v BrowserSession) bool {
-	return !v.Shared && !v.Removing && !v.InUse && v.Keep != agenttools.KeepAlways.String() && len(v.Pages) == 0
+	return !v.Shared && !v.Removing && !v.InUse && v.Keep != agenttools.KeepAlways.String() && !slices.ContainsFunc(v.Pages, func(p SessionPage) bool { return p.Shown })
 }
 
 // Clear signs a session out of everything, or of one site. A separate one that is in use is not emptied under its run.

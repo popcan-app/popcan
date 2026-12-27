@@ -24602,6 +24602,10 @@
           "id": {
             "type": "string"
           },
+          "shown": {
+            "description": "The owner's screen shows it now",
+            "type": "boolean"
+          },
           "title": {
             "type": "string"
           },
@@ -24612,7 +24616,8 @@
         "required": [
           "id",
           "title",
-          "url"
+          "url",
+          "shown"
         ],
         "type": "object"
       },
@@ -39457,7 +39462,7 @@
             "description": "Error"
           }
         },
-        "summary": "Remove the separate sessions that nothing uses, that have no page open and that are not kept for good (owner only)",
+        "summary": "Remove the separate sessions that no run or chat uses, with their pages, but those kept for good and the one on the screen (owner only)",
         "tags": [
           "Browser sessions"
         ]
