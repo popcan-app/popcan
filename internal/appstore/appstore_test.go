@@ -221,7 +221,7 @@ func TestAnAppOfAProfileIsNewForTheMainPhone(t *testing.T) {
 	for _, c := range []struct {
 		users []int
 		want  error
-	}{{nil, ErrVersion}, {[]int{0}, ErrVersion}, {[]int{10}, ErrVersion}, {[]int{11}, nil}} {
+	}{{nil, ErrInstalled}, {[]int{0}, ErrInstalled}, {[]int{10}, ErrInstalled}, {[]int{11}, nil}} {
 		if err := install(c.users...); !errors.Is(err, c.want) {
 			t.Errorf("%v: %v", c.users, err)
 		}
