@@ -64,6 +64,7 @@ func TestWhatAnAppLeftBehindDoesNotUndoTheAnswer(t *testing.T) {
 		return errors.Join(rowOf(ctx, q, "notes", "", 2), rowOf(ctx, q, "wiki", "", 2), way("notes"), way("wiki"))
 	})
 	p.dark.Store(true)
+	var mu sync.Mutex
 	asked := []string{}
 	at := atomic.Pointer[int64]{}
 	copied := left + 3600
@@ -73,6 +74,8 @@ func TestWhatAnAppLeftBehindDoesNotUndoTheAnswer(t *testing.T) {
 		o.Bring = func(context.Context, string, bool) (string, string, error) { return "comes", "", nil }
 		o.Missing = func(_ context.Context, _, id string, back bool) error {
 			if back {
+				mu.Lock()
+				defer mu.Unlock()
 				asked = append(asked, id)
 			}
 			return nil
@@ -94,8 +97,11 @@ func TestWhatAnAppLeftBehindDoesNotUndoTheAnswer(t *testing.T) {
 	if f := thingOf(s, m.id, "notes"); f.Fate != fateOlder || f.At != left || f.Answer != "" {
 		t.Errorf("%+v", f)
 	}
-	if q.Held(ctx, kindApp, "notes") || !slices.Equal(asked, []string{"notes"}) {
-		t.Error("the app is held, or its copy was not asked for", asked)
+	mu.Lock()
+	brought := slices.Clone(asked)
+	mu.Unlock()
+	if q.Held(ctx, kindApp, "notes") || !slices.Equal(brought, []string{"notes"}) {
+		t.Error("the app is held, or its copy was not asked for", brought)
 	}
 	ways, err := q.st.Q.WaysBackOf(ctx, "app:wiki")
 	if err != nil || len(ways) != 1 || ways[0].DeleteAt < clock.Now().Add(20*24*time.Hour).Unix() {
