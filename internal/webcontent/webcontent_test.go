@@ -429,7 +429,9 @@ func TestFront(t *testing.T) {
 		hidden, want string
 		there        bool
 	}{{"", `"session":"work"`, true}, {"work", `"display":3`, true}, {"all", "", false}} {
-		there, err := s.Front(t.Context(), 3, func(p agenttools.WebPage) bool { return tc.hidden == "all" || tc.hidden != "" && p.Session == tc.hidden })
+		there, err := s.Front(t.Context(), 3, func(p agenttools.WebPage) bool {
+			return tc.hidden == "all" || tc.hidden != "" && p.Session == tc.hidden
+		})
 		if err != nil || there != tc.there || len(opened) != min(i+1, 2) {
 			t.Fatal(tc, there, err, opened)
 		}
