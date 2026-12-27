@@ -234,14 +234,29 @@ test("a place that is not used says why, and goes on with the owner's word", asy
   expect(text()).not.toContain("USB disk")
 })
 
+const lostApp = (id: string, title: string, over: Partial<MachineMainFinding> = {}) =>
+  thing({ machine: "m_old", id, title, fate: "missing", copy: "has", ...over })
+
+const both = (copied: number) =>
+  taking({
+    state: "taken",
+    things: [
+      thing({ machine: "m_old", fate: "missing", copy: "has", at: copied }),
+      thing({ fate: "older", at: 1_700_000_000 }),
+    ],
+  })
+
+const buttons = () =>
+  [...document.querySelectorAll("button")]
+    .map((b) => b.getAttribute("aria-label") ?? "")
+    .filter((x) => x.endsWith(": Notes"))
+
 test("a Popcan without other servers brings every app back with one button and says how far each is", async () => {
-  const app = (id: string, title: string, over: Partial<MachineMainFinding> = {}) =>
-    thing({ machine: "m_old", id, title, fate: "missing", copy: "has", ...over })
-  let things = [app("a1", "Notes"), app("a2", "Films", { copy: "none" })]
+  let things = [lostApp("a1", "Notes"), lostApp("a2", "Films", { copy: "none" })]
   page = openPage(TakeOver, {
     [`GET ${API}`]: () => taking({ state: "left", machines: [], things }),
     [`POST ${API}/apps`]: () => {
-      things = [app("a1", "Notes", { answer: "take", back: "comes" }), things[1]!]
+      things = [lostApp("a1", "Notes", { answer: "take", back: "comes" }), things[1]!]
       return taking({ state: "left", machines: [], things })
     },
   })
@@ -252,7 +267,7 @@ test("a Popcan without other servers brings every app back with one button and s
   expect(text()).toContain(t("machines.take.all.working"))
   expect(control(t("machines.take.all.do"))).toBeUndefined()
   page.close()
-  things = [app("a1", "Notes", { answer: "take", back: "failed", code: "disk" })]
+  things = [lostApp("a1", "Notes", { answer: "take", back: "failed", code: "disk" })]
   page = openPage(TakeOver, { [`GET ${API}`]: taking({ state: "left", machines: [], things }) })
   await there(t("machines.take.all.do"))
   expect(text()).toContain(t("serverapps.why.disk"))
@@ -285,23 +300,13 @@ test("an old server whose address nobody knows is said, with what to do", async 
 })
 
 test("of an app that lies in two places the newer one is offered first", async () => {
-  const both = (copied: number) =>
-    taking({
-      state: "taken",
-      things: [
-        thing({ machine: "m_old", fate: "missing", copy: "has", at: copied }),
-        thing({ fate: "older", at: 1_700_000_000 }),
-      ],
-    })
-  const order = () =>
-    [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? "").filter((x) => x.endsWith(": Notes"))
   page = openPage(TakeOver, { [`GET ${API}`]: both(1_700_100_000) })
   await there("Bring it back: Notes")
-  expect(order()).toEqual(["Bring it back: Notes", "Use the one on Attic: Notes", "Leave it out: Notes"])
+  expect(buttons()).toEqual(["Bring it back: Notes", "Use the one on Attic: Notes", "Leave it out: Notes"])
   page.close()
   page = openPage(TakeOver, { [`GET ${API}`]: both(1_600_000_000), [`POST ${API}/things`]: taking({ state: "taken" }) })
   await click(await there("Use the one on Attic: Notes"))
-  expect(order()[0]).toBe("Use the one on Attic: Notes")
+  expect(buttons()[0]).toBe("Use the one on Attic: Notes")
   await until(() => page!.asked.length === 1, "the answer")
   expect(page.asked[0]!.body).toEqual({ machine: "m_attic", kind: "app", id: "a1", take: true })
 })

@@ -3,7 +3,9 @@ package service
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -316,12 +318,12 @@ func (s *Service) bringNext(ctx context.Context) {
 
 func (s *Service) bringOne(ctx context.Context, b bringing) (bringing, error) {
 	row, err := s.o.Store.Q.ServerAppGet(ctx, b.ID)
-	if ignoreNone(err) != nil {
-		return b, err
-	}
-	if err != nil || row.State == removed {
+	if errors.Is(err, sql.ErrNoRows) || err == nil && row.State == removed {
 		b.State = bringNone
 		return b, nil
+	}
+	if err != nil {
+		return b, err
 	}
 	if row.Machine != "" {
 		if !s.gone(ctx, row.Machine) {

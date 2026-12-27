@@ -55,7 +55,7 @@ func TestEveryOperationOfMachinesIsOff(t *testing.T) {
 	want := []string{
 		"machines-check", "machines-code-create", "machines-code-drop", "machines-code-get", "machines-exit-put", "machines-get", "machines-hello", "machines-list",
 		"machines-remove", "machines-rename", "machines-update", "machines-uses",
-		"main-aside", "main-move", "main-move-back", "main-move-clear", "main-move-start", "main-move-stop", "main-taking", "main-taking-answer", "main-taking-app", "main-taking-leave", "main-taking-start",
+		"main-aside", "main-move", "main-move-back", "main-move-clear", "main-move-start", "main-move-stop", "main-taking", "main-taking-answer", "main-taking-app", "main-taking-bring", "main-taking-leave", "main-taking-start",
 		"phone-delete", "phone-logins", "phone-logins-put", "phone-move", "phone-move-apps", "phone-move-back", "phone-move-discard", "phone-move-off", "phone-move-start", "phone-move-stop", "phone-move-take", "phone-place", "phone-place-put",
 	}
 	if !slices.Equal(seen, want) {
