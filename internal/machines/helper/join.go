@@ -53,7 +53,8 @@ type Joining struct {
 }
 
 // Join makes this machine one of the Popcan at address. One that belongs there already, or did before it was the main
-// server itself, keeps its key, its place and its phone, unless the Popcan has its phone elsewhere; else any bond of before ends. Cut off anywhere, it can be run again with the same code.
+// server itself, keeps its key, its place and its phone, unless the Popcan has its phone elsewhere; else any bond of before
+// ends. Cut off anywhere, it can be run again with the same code.
 func Join(ctx context.Context, o Joining, address, code string) (wire.Joined, error) {
 	c, err := wire.ParseCode(code)
 	if err != nil {
