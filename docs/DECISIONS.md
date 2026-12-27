@@ -5205,3 +5205,19 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **A restore that was cut calls the phone damaged only when it is half there**, not before anything is known.
 - **An app taken from its old side starts** when it was on or its data was lost. The move turned that side off, not the owner. One that the owner stopped on the newer side stays off.
 - **The uninstall takes back what it made for Podman while it is untouched**: the empty `nodocker`, the group `docker` without members, and the table `inet netavark` when no container is left. It leaves `rc_cgroup_mode`, because other services may count on it by now, and Podman itself, and names both. It also says that backups in other places stay.
+
+## 444. A note in the shared backup places says who the main server is (2026-12-27, amends 424, 426, 428, 433, 438, 440)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `machines.enabled` is off, except the message after a restore.
+
+- **A main server leaves a small file in each of its backup places but its own folder**: its term, where it is found and the highest number of the phone, sealed with the main key. It is read before anything starts and once a minute, without a lock, and written only when it says something else. A later term makes the reader stand aside. What was not sealed with that key is no note, and an older one is overwritten. Rejected: a look at who wrote to the backups last, because a restore that is only tried out reads them too. Places of a restored backup are not used before the owner says that the old server is off, so a trial leaves no note.
+- **An older note also tells the new server where the lost one is**, so it is told there too.
+- **The owner is asked "Did another server take over?" only when three things come together**: no other server answered within the minute, no place on a NAS or in a cloud did, and the address at home is not one this server had. A helper or a NAS that is off changes no address, so its owner is not stopped. At its old address a lost server is told by the new one. A disk does not count as an answer, since it may be in this very machine. The answer is `take-back` on the server: the page has no sign-in, so it has no button.
+- **The highest number of the phone is kept in `phone.json` beside the term and in the note.** A database that knows a lower one starts the phone at once when every server answered, and asks the owner when one is silent.
+- **An app whose older side lies on a server that has not come yet waits for it**, and the owner can bring its copy back without waiting. The older side can be taken also after the copy is back, after a question.
+- **The phone stays on the page of the lost server until it ran once.** An answer starts it whether its data is there already or still comes. Without data nothing starts.
+- **A message after each restore says what waits**: places, apps, the phone and other servers. It asks no switch, because an owner with one server saw no page at all.
+- **A backup that runs is named as the reason why Popcan cannot move.** Rejected: to wait for it, because a first copy can take hours.
+- **A disk that does not answer is asked by one call at a time and waited for 10 seconds**, because nothing ends a call to a mounted folder whose NAS is off.
+- **Not covered**: a lost server at its old address in a network the new one does not reach, with no shared place and every other server silent; it looks like an ordinary start. A whole disk that is put back or copied has the old `phone.json` too, and two copies of one disk have the same term, so neither stands aside.
+- **Not verified**: two real servers, a real NAS or cloud, a browser.

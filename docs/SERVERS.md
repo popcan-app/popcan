@@ -70,7 +70,7 @@ When a server is stolen, broken or sold, "Remove this server" on its page has a 
 
 ## The main server is lost
 
-**The lost server must not run again beside the new one.** Two main servers would work with the same accounts, answer the same calls and may run the same phone and apps twice. If you can reach it, run `popcan-off` there; if not, pull its plug and leave it off. The new server tells a lost one that comes back to stop, for 30 days and at every address it is known to have had. That works only when the two can reach each other, so do not count on it. When no address is known the page says so. Before you use that computer for something else, erase its disk while it is not connected to your network.
+**The lost server must not run again beside the new one.** Two main servers would work with the same accounts, answer the same calls and may run the same phone and apps twice. If you can reach it, run `popcan-off` there; if not, pull its plug and leave it off. The new server tells a lost one that comes back to stop, for 30 days and at every address it is known to have had. It also leaves a note in each backup place that is not on its own disk, and a lost server that uses the same place reads it before anything starts there, and once a minute while it runs. That works only when the two can reach each other or the same place, so do not count on it. Before you use that computer for something else, erase its disk while it is not connected to your network.
 
 You need the **backup key** and a backup in a place that is not on the lost server. Then:
 
@@ -85,7 +85,7 @@ You need the **backup key** and a backup in a place that is not on the lost serv
 
    A server shows up within a minute. This is not needed where your Popcan has a name that leads to the new server by now.
 
-5. The phone and the apps on those servers went on meanwhile and are yours again. The page lists what is not as in the backup and asks about each. What ran on the lost server is not anywhere now: **Bring back all apps** gets every app that has a copy, one after another, and **Bring it back** a single one. If an app that had moved to the lost server also left older data on another one, the page shows how old both are, and you choose.
+5. The phone and the apps on those servers went on meanwhile and are yours again. The page lists what is not as in the backup and asks about each. What ran on the lost server is not anywhere now: **Bring back all apps** gets every app that has a copy, one after another, and **Bring it back** a single one. An app that may lie newer on a server that has not come yet waits for it, and you can bring its copy back without waiting. If an app that had moved to the lost server also left older data on another one, the page shows how old both are, and you choose. You can still take the older one after the copy is back.
 6. Afterwards: lead your own address to the new server, sign in to the agents again, test a call, and look at Backups → Places.
 
 What was made on the lost server after the last backup is gone.
@@ -93,6 +93,16 @@ What was made on the lost server after the last backup is gone.
 ## All servers are lost
 
 Steps 1 to 3 are the same. The servers of the backup will never come, and Popcan waits for them until you say so: press **Go on without them** on the page for taking over. Then the phone can come back, and **Bring back all apps** on the same page brings the apps, each from its copy: [the apps after a loss](SERVER-APPS.md#when-the-server-is-lost).
+
+## "Did another server take over?"
+
+Your main server asks this instead of starting when its address in your network is a new one, none of your other servers answers and neither does a backup place on a NAS or in a cloud. It could be a lost server that comes back. Nothing starts until one of them answers, so turn one on. Only when you are sure that no other server took over, run this on it:
+
+```sh
+podman exec popcan popcan take-back --the-other-is-off
+```
+
+A server whose others are only turned off keeps its address and is not asked. It waits for them for a minute at most, and its page says for which.
 
 ## The lost server is found again
 
