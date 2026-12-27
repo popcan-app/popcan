@@ -45,7 +45,7 @@ const (
 )
 
 var locks = map[Op]lock{
-	AddKey: shared, Backup: shared, Restore: shared, Copy: shared,
+	AddKey: shared, Backup: shared, Copy: shared,
 	RemoveKey: exclusive, Forget: exclusive, Prune: exclusive, Repair: exclusive,
 }
 

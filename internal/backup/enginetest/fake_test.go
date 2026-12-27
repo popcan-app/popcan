@@ -87,6 +87,11 @@ func TestAStopLeavesALockAndHalfARestore(t *testing.T) {
 		t.Fatal(n)
 	}
 	f.Start()
+	must(t, f.Prune(t.Context(), a))
+	f.StopBefore(1)
+	_, err := f.Backup(t.Context(), a, engine.Source{Folder: src}, nil, nil)
+	want(t, err, engine.ErrInterrupted)
+	f.Start()
 	want(t, f.Prune(t.Context(), a), engine.ErrLocked)
 	x.backup(t, a, src)
 	must(t, f.Unlock(t.Context(), a))

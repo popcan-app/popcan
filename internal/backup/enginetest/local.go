@@ -25,6 +25,8 @@ type Local struct {
 	Volumes map[string]string
 	// Kill ends each run without a warning after this time, if set.
 	Kill time.Duration
+	// Started is told of each run, for a test that ends one at a point of its own.
+	Started func(*os.Process)
 }
 
 var _ engine.Runner = Local{}
@@ -84,6 +86,9 @@ func (l Local) Run(ctx context.Context, c engine.Command) (code int, err error) 
 			return 0, context.Cause(ctx)
 		}
 		return 0, engine.ErrCannotRun
+	}
+	if l.Started != nil {
+		l.Started(cmd.Process)
 	}
 	all := -cmd.Process.Pid
 	if l.Kill > 0 {

@@ -261,7 +261,7 @@ func TestEveryCommand(t *testing.T) {
 		if strings.Contains(fmt.Sprintf("%+v", c), "key of") {
 			t.Error("a secret can be read in", line)
 		}
-		locks := !strings.Contains(line, " --no-lock")
+		locks := !strings.Contains(line, " --no-lock") || strings.Contains(line, " copy")
 		for _, m := range c.Mounts {
 			if m.Name == engine.NameArea && m.Write != locks {
 				t.Error("a run writes to the area exactly when it takes a lock:", line)

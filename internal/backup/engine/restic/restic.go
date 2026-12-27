@@ -98,9 +98,9 @@ func (j *job) secret(flag, name string, s engine.Secret) {
 	j.Files = append(j.Files, engine.File{Name: name, Data: s})
 }
 
-// from adds the area that is only read; a lock is written there all the same.
+// from adds the area that is only read.
 func (j *job) from(a engine.Area) {
-	j.reach(a, true, "--from-repo", engine.NameFrom)
+	j.reach(a, false, "--from-repo", engine.NameFrom)
 	j.secret("--from-password-file", engine.NameFromKey, a.Key)
 	if a.Hint != "" {
 		j.Args = append(j.Args, engine.Text("--from-key-hint="+a.Hint))

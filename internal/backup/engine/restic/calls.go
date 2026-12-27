@@ -341,7 +341,7 @@ func (e *Engine) Restore(ctx context.Context, a engine.Area, snapshot, folder st
 	if below := inside(folder); below != "/" {
 		snapshot += ":" + below
 	}
-	j := on(a, true, "restore", "--json", "--sparse", "--verify", snapshot)
+	j := on(a, false, "restore", "--json", "--sparse", "--verify", snapshot)
 	if to.Volume != "" {
 		// Only the kernel's own policy may set this label, and the attributes after it are lost with it.
 		j.Args = append(j.Args, engine.Text("--exclude-xattr=security.selinux"))
@@ -567,7 +567,8 @@ func (e *Engine) Copy(ctx context.Context, from, to engine.Area, ids []string) e
 	if err := open(from, to); err != nil || len(ids) == 0 {
 		return err
 	}
-	j := on(to, true, append([]string{"copy"}, ids...)...)
+	// Without a lock is only the area it reads from.
+	j := on(to, true, append([]string{"copy", "--no-lock"}, ids...)...)
 	j.from(from)
 	return e.run(ctx, j)
 }
