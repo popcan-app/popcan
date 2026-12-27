@@ -565,7 +565,7 @@ func TestAServerThatEndsWhileThePhoneIsPutBack(t *testing.T) {
 			if !c.ordered {
 				r.tick(ctx)
 				st := r.PhoneStatus(ctx)
-				if len(h.volumes) != 0 || st.LastRestore == nil || st.LastRestore.Error != TroubleInterrupted || st.Restoring != nil {
+				if len(h.volumes) != 0 || st.LastRestore == nil || st.LastRestore.Error != TroubleInterrupted || st.LastRestore.CopySkipped != "" || st.Restoring != nil {
 					t.Fatalf("%v %+v", h.volumes, st)
 				}
 				if res := r.phoneBack(it.ID); res.Error != "" || h.says() != "before" {

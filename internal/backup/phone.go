@@ -825,10 +825,11 @@ func (p *Popcan) fetchPhone(ctx context.Context, l *lastRestore, it db.BackupIte
 	}
 	// A phone that was not made yet has nothing to back up, and one whose data is not whole nothing worth it.
 	copies, away := false, p.there(ctx)
-	if l.CopySkipped = TroubleDamaged; none || p.blank(l.ID, now) {
-		l.CopySkipped = ""
-	} else if !l.Half {
-		copies = true
+	l.CopySkipped = ""
+	if !none && !p.blank(l.ID, now) {
+		if copies = !l.Half; l.Half {
+			l.CopySkipped = TroubleDamaged
+		}
 	}
 	said := p.doing(ctx, BackupWork{Kind: "restore", Thing: ThingPhone, Backup: l.ID, Place: spot.Place})
 	if l.Ref == "" {
