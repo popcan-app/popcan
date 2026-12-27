@@ -308,7 +308,7 @@ func (l leasedWeb) others(ctx context.Context, id string) error {
 		return err
 	}
 	if slices.ContainsFunc(ps, func(p agenttools.WebPage) bool { return p.ID == id && private[p.Session] }) {
-		return fmt.Errorf("%w: this page is in the browser session of another run", agenttools.ErrDenied)
+		return fmt.Errorf("%w: this page is in a browser session that this call does not hold: of another run, or of a work the call did not name", agenttools.ErrDenied)
 	}
 	if l.dev.bundled.signingIn() && !slices.ContainsFunc(ps, func(p agenttools.WebPage) bool { return p.ID == id && !l.dev.bundled.page(p) }) {
 		return fmt.Errorf("%w: %s", agenttools.ErrUnavailable, ownerSigningIn)

@@ -290,6 +290,54 @@ func TestASessionKeepsItsWindow(t *testing.T) {
 	}
 }
 
+func TestACallWithoutAPageMeansWhatTheDisplayShows(t *testing.T) {
+	s, srv := setup(t, "web", "browserSessions")
+	const work, home, owner = "chrome_devtools_remote/WORK", "chrome_devtools_remote/HOME", "chrome_devtools_remote/OWN"
+	var mu sync.Mutex
+	visible := map[string]any{}
+	srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		var ps []map[string]any
+		for _, id := range []string{owner, home, work} {
+			p := map[string]any{"page": id, "kind": "chromium", "display": 0, "session": map[string]string{owner: "display_0", home: "home", work: "work"}[id]}
+			if v, ok := visible[id]; ok {
+				p["visible"] = v
+			}
+			ps = append(ps, p)
+		}
+		return map[string]any{"pages": ps}, nil
+	})
+	srv.Handle("web.navigate", func(c *deviceapitest.Call) (any, error) {
+		var p struct{ Page string }
+		_ = json.Unmarshal(c.Params, &p)
+		return map[string]any{"page": p.Page, "url": "https://shop.example/", "loaded": true}, nil
+	})
+	reads := func(when, want string) {
+		t.Helper()
+		if p, err := s.Page(t.Context(), 0, agenttools.PageOptions{}); err != nil || p.ID != want {
+			t.Errorf("%s: read %q, %v", when, p.ID, err)
+		}
+	}
+	reads("nothing is known", owner)
+	if _, _, err := s.OpenBrowser(t.Context(), 0, agenttools.Session{Name: "home"}); err != nil {
+		t.Fatal(err)
+	}
+	reads("a session was opened", home)
+	if _, err := s.Navigate(t.Context(), 0, work, "https://shop.example/"); err != nil {
+		t.Fatal(err)
+	}
+	reads("a page was navigated", work)
+	mu.Lock()
+	visible[work], visible[home] = true, true
+	mu.Unlock()
+	reads("the phone tells two apart from the third", work)
+	mu.Lock()
+	visible[work] = false
+	mu.Unlock()
+	reads("another window came to the front", home)
+}
+
 func TestAnOldPhoneHasNoSeparateSessions(t *testing.T) {
 	s, srv := setup(t, "web", "webFetch")
 	if _, _, err := s.OpenBrowser(t.Context(), 0, agenttools.Session{Name: "work"}); !errors.Is(err, agenttools.ErrUnsupported) {

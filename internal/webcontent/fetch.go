@@ -16,7 +16,7 @@ var fetchCodes = map[string]error{
 	"host_refused": fmt.Errorf("%w: the site, or an address it redirects to, is not in the allowed hosts or leads into a private network", agenttools.ErrDenied),
 	"timeout":      fmt.Errorf("%w: the site did not answer the phone's browser in time", agenttools.ErrUnavailable),
 	"too_large":    fmt.Errorf("%w: the phone's browser takes no request or answer of this size", agenttools.ErrTooLarge),
-	"network":      fmt.Errorf("%w: the phone's browser got no complete answer from the site", agenttools.ErrUnavailable),
+	"network":      fmt.Errorf("%w: the phone's browser got no complete answer from the site; a name that leads into a private network ends the same way", agenttools.ErrUnavailable),
 }
 
 // Fetch has the browser send req with the cookies of its session, by the name the phone knows.

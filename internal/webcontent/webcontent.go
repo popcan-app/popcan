@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -40,10 +42,14 @@ type Service struct {
 
 	// turn is held while a page of a separate session is opened, so that two calls do not open two.
 	turn chan struct{}
+
+	mu sync.Mutex
+	// last is the page of each display that was navigated or opened last.
+	last map[int]string
 }
 
 func New(d Doer) *Service {
-	return &Service{d: d, OpenWait: 20 * time.Second, poll: 250 * time.Millisecond, turn: make(chan struct{}, 1)}
+	return &Service{d: d, OpenWait: 20 * time.Second, poll: 250 * time.Millisecond, turn: make(chan struct{}, 1), last: map[int]string{}}
 }
 
 func (s *Service) do(ctx context.Context, f func(*deviceapi.Client) error) error {
@@ -115,7 +121,15 @@ func session(p deviceapi.WebPage) string {
 	return line(p.Session, agenttools.MaxSessionName)
 }
 
-func pick(ctx context.Context, c *deviceapi.Client, display int, page string) (string, error) {
+func (s *Service) went(display int, page string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.last[display] = page
+}
+
+// pick answers the page a call without one means: what the display shows, and among pages that the phone cannot tell apart
+// the one navigated last.
+func (s *Service) pick(ctx context.Context, c *deviceapi.Client, display int, page string) (string, error) {
 	if page != "" {
 		if !deviceapi.ValidPageID(page) {
 			return "", agenttools.ErrInvalid
@@ -129,12 +143,17 @@ func pick(ctx context.Context, c *deviceapi.Client, display int, page string) (s
 	if len(ps.Pages) == 0 {
 		return "", noPage(display)
 	}
-	for _, p := range ps.Pages {
-		if p.Visible != nil && *p.Visible {
-			return p.Page, nil
-		}
+	s.mu.Lock()
+	last := s.last[display]
+	s.mu.Unlock()
+	shown := slices.DeleteFunc(slices.Clone(ps.Pages), func(p deviceapi.WebPage) bool { return p.Visible == nil || !*p.Visible })
+	if len(shown) == 0 {
+		shown = ps.Pages
 	}
-	return ps.Pages[0].Page, nil
+	if slices.ContainsFunc(shown, func(p deviceapi.WebPage) bool { return p.Page == last }) {
+		return last, nil
+	}
+	return shown[0].Page, nil
 }
 
 func (s *Service) Page(ctx context.Context, display int, opts agenttools.PageOptions) (agenttools.Page, error) {
@@ -152,7 +171,7 @@ func (s *Service) Page(ctx context.Context, display int, opts agenttools.PageOpt
 	limit = min(limit, MaxBytes)
 	var out agenttools.Page
 	err := s.do(ctx, func(c *deviceapi.Client) error {
-		page, err := pick(ctx, c, display, opts.Page)
+		page, err := s.pick(ctx, c, display, opts.Page)
 		if err != nil {
 			return err
 		}
@@ -214,7 +233,7 @@ func (s *Service) Navigate(ctx context.Context, display int, page, url string) (
 	}
 	var out agenttools.Navigation
 	err := s.do(ctx, func(c *deviceapi.Client) error {
-		target, err := pick(ctx, c, display, page)
+		target, err := s.pick(ctx, c, display, page)
 		if err != nil {
 			return err
 		}
@@ -222,6 +241,7 @@ func (s *Service) Navigate(ctx context.Context, display int, page, url string) (
 		if err != nil {
 			return pageGone(target, err)
 		}
+		s.went(display, target)
 		out = agenttools.Navigation{ID: target, URL: line(n.URL, maxURL), Loaded: n.Loaded}
 		return nil
 	})
@@ -251,7 +271,9 @@ func (s *Service) OpenBrowser(ctx context.Context, display int, want agenttools.
 		if want.Name != "" && !c.Hello().Has(deviceapi.FeatureBrowserSessions) {
 			return errNoSessions
 		}
-		page, opened, err = s.open(ctx, c, display, want.Name)
+		if page, opened, err = s.open(ctx, c, display, want.Name); err == nil {
+			s.went(display, page)
+		}
 		return err
 	})
 	return page, opened, err
