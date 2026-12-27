@@ -115,7 +115,7 @@ func TestITServerAppsTellWhoRefuses(t *testing.T) {
 }
 
 // threadfin declares conf, and its file in the list names two folders below it.
-var threadfin = spec.Image{Source: "docker.io/fyb3roptik/threadfin", Digest: "sha256:863fb0c2945617b4aa48b79eaa655954df72d68fbee6e49a1465934ceb3f057e"}
+var threadfin = spec.Image{Source: "docker.io/fyb3roptik/threadfin", Digest: "sha256:96122ab220e14b881cbd40d7f8c7b022e1f9c6ecfe05aca2ab801e0321dc0d61"}
 
 func (b *bench) nameless(t *testing.T) int {
 	t.Helper()
