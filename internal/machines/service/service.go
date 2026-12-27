@@ -179,6 +179,8 @@ type Service struct {
 	// taking is nil on a server that was never made from a backup, asks true until its owner says that it takes over.
 	taking *taking
 	asks   bool
+	// read are the apps whose copies were all known at the last look.
+	read   map[string]bool
 	far    map[string]*far
 	mine   said
 	denied map[Login]time.Time

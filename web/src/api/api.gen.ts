@@ -4121,7 +4121,7 @@ export type MachineMainFinding = {
   at: number
   /** How far a missing app is that main-taking-bring ordered back, or a phone that the owner wants back and that does not run yet (comes) */
   back: "" | "waits" | "comes" | "back" | "failed" | "none"
-  /** Why it did not come back, one of the codes of server apps. side, while it waits: a server that has not come may have a newer one, and main-taking-answer brings the copy all the same */
+  /** Why it did not come back, one of the codes of server apps. side, while it waits: a server that has not come may have a newer one, and main-taking-answer brings the copy all the same. reads: what lies on another server may be newer, and the copies are still read. asks: that is newer than the copy, and the owner has to choose */
   code: string
   /** For a missing app: whether a copy is known. looks: the backups are still read. waits: one of their places is not used yet. none: all were read and there is none */
   copy: "" | "has" | "looks" | "waits" | "none"

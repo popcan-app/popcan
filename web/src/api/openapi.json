@@ -15258,7 +15258,7 @@
             "type": "string"
           },
           "code": {
-            "description": "Why it did not come back, one of the codes of server apps. side, while it waits: a server that has not come may have a newer one, and main-taking-answer brings the copy all the same",
+            "description": "Why it did not come back, one of the codes of server apps. side, while it waits: a server that has not come may have a newer one, and main-taking-answer brings the copy all the same. reads: what lies on another server may be newer, and the copies are still read. asks: that is newer than the copy, and the owner has to choose",
             "type": "string"
           },
           "copy": {

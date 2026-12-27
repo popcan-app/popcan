@@ -402,3 +402,70 @@ func TestTheOlderSideIsTakenOnceTheJobIsOver(t *testing.T) {
 		t.Errorf("%+v", s.Things)
 	}
 }
+
+// TestThePageSaysAtOnceWhatAnAppWaitsFor has an app that is behind another one in the queue, with an older side elsewhere.
+func TestThePageSaysAtOnceWhatAnAppWaitsFor(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	n, clock := machinetest.NewNet(1), machinetest.NewClock()
+	p := begin(t, n, mainAt, t.TempDir(), clock)
+	m := joined(t, n, p)
+	_ = m.end()
+	p.dark.Store(true)
+	dir := p.backup()
+	edit(t, dir, func(q *db.Queries) error {
+		return errors.Join(rowOf(ctx, q, "films", "", 2), rowOf(ctx, q, "notes", "", 2))
+	})
+	left := clock.Now().Add(-time.Hour).Unix()
+	read, said := false, []string{}
+	q := built(t, n, otherAt, dir, clock, func(o *Options) {
+		o.CopyOf = func(context.Context, string) (string, int64, error) { return "has", left - 60, nil }
+		o.CopiesRead = func(context.Context, string) (bool, error) { return read, nil }
+		o.Bring = func(_ context.Context, app string, _ bool) (string, string, error) {
+			if app == "notes" {
+				t.Error("the older copy comes, and nobody chose it")
+			}
+			return bringComes, "", nil
+		}
+		o.Tell = func(_ context.Context, title, _ string) { said = append(said, title) }
+	})
+	t.Cleanup(func() { _ = q.Close() })
+	if _, err := q.TakeOver(ctx, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.change(func(t *taking) {
+		t.Compared[m.id] = []finding{{Kind: kindApp, ID: "notes", Fate: fateOlder, Placement: 1, Is: "x", At: left}}
+		t.Obeys[m.id] = true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	me := q.me().id
+	if f := thingOf(q.taken(), me, "notes"); f.Back != "" || f.Code != codeReads {
+		t.Errorf("before the order: %+v", f)
+	}
+	if _, err := q.BringApps(ctx); err != nil {
+		t.Fatal(err)
+	}
+	q.bringNext(ctx)
+	for q.bringing.Load() {
+		time.Sleep(time.Millisecond)
+	}
+	s := q.taken()
+	if f := thingOf(s, me, "notes"); f.Back != bringWaits || f.Code != codeReads {
+		t.Errorf("while the copies are read: %+v", f)
+	}
+	if f := thingOf(s, me, "films"); f.Back != bringComes || f.Code != "" {
+		t.Errorf("%+v", f)
+	}
+	read = true
+	q.tellChoices(ctx)
+	for q.telling.Load() {
+		time.Sleep(time.Millisecond)
+	}
+	if f := thingOf(q.taken(), me, "notes"); f.Back != "" || f.Code != codeAsks || !slices.Equal(said, []string{"An app waits for your choice"}) {
+		t.Errorf("once both ages are known: %+v %v", f, said)
+	}
+	if !q.Held(ctx, kindApp, "notes") {
+		t.Error("the older copy may come in silence")
+	}
+}

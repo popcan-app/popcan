@@ -477,6 +477,7 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 	if _, err := s.up(ctx); err != nil {
 		return out, err
 	}
+	now := t
 	t = t.clone()
 	me := s.me()
 	out.State, out.Machine, out.BackupAt = "takes", me.id, t.BackupAt
@@ -595,6 +596,15 @@ func (s *Service) Taking(ctx context.Context) (machines.MainTaking, error) {
 			}
 			if i := slices.IndexFunc(t.Bring, func(b bringing) bool { return b.ID == x.ID }); i >= 0 {
 				f.Back, f.Code = t.Bring[i].State, t.Bring[i].Code
+			}
+			if !t.Left && answer == "" && (f.Back == bringAsks || f.Back == bringWaits) {
+				code, err := s.waitsFor(ctx, now, x)
+				if err != nil {
+					return out, err
+				}
+				if f.Code = cmp.Or(code, f.Code); code == codeAsks {
+					f.Back = bringAsks
+				}
 			}
 		}
 		out.Things = append(out.Things, f)

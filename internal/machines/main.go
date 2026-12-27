@@ -181,7 +181,7 @@ type MainFinding struct {
 	Answer  string `json:"answer" enum:",take,leave" doc:"Empty while the owner has to say. What is known needs no answer. What is left is kept off and never deleted"`
 	At      int64  `json:"at" doc:"How old it is: when the newest copy of a missing app was made, or when an older app was left behind. 0 when that is not known"`
 	Back    string `json:"back" enum:",waits,comes,back,failed,none" doc:"How far a missing app is that main-taking-bring ordered back, or a phone that the owner wants back and that does not run yet (comes)"`
-	Code    string `json:"code" doc:"Why it did not come back, one of the codes of server apps. side, while it waits: a server that has not come may have a newer one, and main-taking-answer brings the copy all the same"`
+	Code    string `json:"code" doc:"Why it did not come back, one of the codes of server apps. side, while it waits: a server that has not come may have a newer one, and main-taking-answer brings the copy all the same. reads: what lies on another server may be newer, and the copies are still read. asks: that is newer than the copy, and the owner has to choose"`
 	Copy    string `json:"copy" enum:",has,looks,waits,none" doc:"For a missing app: whether a copy is known. looks: the backups are still read. waits: one of their places is not used yet. none: all were read and there is none"`
 }
 

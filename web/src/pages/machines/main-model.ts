@@ -164,7 +164,7 @@ export const otherOne = (
 
 /** The apps that one order brings back. */
 export const appsToBring = (apps: readonly MachineMainFinding[]): MachineMainFinding[] =>
-  apps.filter((f) => f.copy !== "none" && ((!f.answer && f.back === "") || f.back === "failed"))
+  apps.filter((f) => f.copy !== "none" && ((!f.answer && f.back === "" && f.code !== "asks") || f.back === "failed"))
 
 /** Popcan is taken over, and none of the other servers has come yet. */
 export const takingWaits = (taking: Pick<MachineMainTaking, "state" | "machines">): boolean =>

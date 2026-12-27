@@ -27,6 +27,9 @@ const (
 	// come may have a newer one.
 	bringAsks = ""
 	codeSide  = "side"
+	// codeReads is one whose copies are still read, codeAsks one that waits for the owner.
+	codeReads = "reads"
+	codeAsks  = "asks"
 	// codeHere is one that nobody had to bring.
 	codeHere = "here"
 )

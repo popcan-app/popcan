@@ -85,11 +85,43 @@ func (s *Service) chanceOf(ctx context.Context, t *taking, x thing, reads bool) 
 	var err error
 	if reads && s.o.CopiesRead != nil {
 		if c.read, err = s.o.CopiesRead(ctx, x.ID); err != nil || !c.read {
+			s.noteRead(x.ID, false)
 			return c, err
 		}
+		s.noteRead(x.ID, true)
 	}
 	_, c.copied, err = s.o.CopyOf(ctx, x.ID)
 	return c, err
+}
+
+func (s *Service) noteRead(app string, read bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.read == nil {
+		s.read = map[string]bool{}
+	}
+	s.read[app] = read
+}
+
+// waitsFor is only what the page says of an app. The last look at the copies counts here: a new one may take a while.
+func (s *Service) waitsFor(ctx context.Context, t *taking, x thing) (string, error) {
+	c, err := s.chanceOf(ctx, t, x, false)
+	if err != nil {
+		return "", err
+	}
+	if s.o.CopiesRead != nil {
+		s.mu.Lock()
+		c.read = s.read[x.ID]
+		s.mu.Unlock()
+	}
+	switch c.word() {
+	case copyReads:
+		return codeReads, nil
+	case copyAsks:
+		return codeAsks, nil
+	case copyMay, copySide, copyLeft:
+	}
+	return "", nil
 }
 
 func (t *taking) app(id string) (thing, bool) {

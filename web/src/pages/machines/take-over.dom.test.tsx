@@ -325,6 +325,21 @@ test("an app that waits for another server says so and can come back at once", a
   expect(page.asked[0]!.body).toMatchObject({ machine: "m_old", id: "a1", take: true })
 })
 
+test("an app with a newer one elsewhere says that its copies are read, then that the owner has to choose", async () => {
+  const older = thing({ machine: "m_attic", fate: "older", at: 9 })
+  const show = (over: object) => {
+    const missing = thing({ machine: "m_old", fate: "missing", copy: "has", at: 5, ...over })
+    return { [`GET ${API}`]: () => taking({ state: "takes", things: [missing, older] }) }
+  }
+  page = openPage(TakeOver, show({ back: "waits", code: "reads" }))
+  await says(t("machines.take.back.reads"))
+  page.close()
+  page = openPage(TakeOver, show({ code: "asks" }))
+  await says(t("machines.take.back.asks"))
+  await there(t("machines.take.answerFor", { answer: t("machines.take.older.do", { name: "Attic" }), name: "Notes" }))
+  expect(control(t("machines.take.all.do"))).toBeUndefined()
+})
+
 test("what an app left on another server stays on offer after its copy is back", async () => {
   const things = [
     thing({ id: "a9", machine: "m_old", fate: "missing", answer: "take", copy: "has", at: 5, back: "back" }),
