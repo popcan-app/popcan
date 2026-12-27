@@ -494,7 +494,7 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	if r.almostFull() {
 		return run.ErrDisk
 	}
-	kept, err := r.keeps(ctx, s.Plan, was, images)
+	kept, err := r.keeps(ctx, s.Plan, was, images, s.Came)
 	if err != nil {
 		return err
 	}
@@ -946,7 +946,7 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 
 func (r *Runtime) state(name string, x record, there map[string]found) run.AppState {
 	s := run.AppState{App: name, Placement: x.Placement, Plan: or(x.Runs, x.Next), State: run.Prepared, Trial: !x.Until.IsZero(), Before: x.Before, Services: []run.ServiceState{}}
-	if x.Next != s.Plan {
+	if x.Next != s.Plan || x.Runs != "" && x.RunsMark != x.NextMark {
 		s.Next = x.Next
 	}
 	p, err := r.f.plan(name, s.Plan)

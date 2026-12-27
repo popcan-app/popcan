@@ -186,6 +186,9 @@ func TestAnAppMovesAndGoesBack(t *testing.T) {
 	was := r.row()
 	j := r.ended(moveTo(attic)(r).ID)
 	r.settled(attic)
+	if !far.Came(app) {
+		t.Fatal("the machine that takes does not look for places the image names no more")
+	}
 	if j.Bytes == 0 || j.Total < j.Bytes {
 		t.Fatalf("what went over is forgotten: %+v", j)
 	}

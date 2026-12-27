@@ -22,7 +22,7 @@ const seedTime = 2 * time.Hour
 
 // keeps are the places of the images that get a folder of the app, by service. A folder that is there already stays
 // mounted when an image declares its place no more: the app may still look for its data there.
-func (r *Runtime) keeps(ctx context.Context, p spec.Plan, was record, images []imageConfig) (map[string][]string, error) {
+func (r *Runtime) keeps(ctx context.Context, p spec.Plan, was record, images []imageConfig, came bool) (map[string][]string, error) {
 	out := map[string][]string{}
 	look := folders.Look{}
 	refs := make([]string, len(images))
@@ -36,7 +36,7 @@ func (r *Runtime) keeps(ctx context.Context, p spec.Plan, was record, images []i
 		}
 	}
 	before, err := r.f.plan(p.App, or(was.Runs, was.Next))
-	if len(out) == 0 && err == nil && len(before.Kept()) == 0 {
+	if !came && len(out) == 0 && err == nil && len(before.Kept()) == 0 {
 		return out, nil
 	}
 	look.Dir = p.App + "/" + spec.KeptDir

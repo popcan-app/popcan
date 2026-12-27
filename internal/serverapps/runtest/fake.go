@@ -28,9 +28,12 @@ type Fake struct {
 }
 
 type fakeApp struct {
-	placement int64
-	next      spec.Plan
-	runs      *spec.Plan
+	// adds are the places its image has now, made those of the next containers, added those of the ones that run.
+	adds, made, added int
+	came              bool
+	placement         int64
+	next              spec.Plan
+	runs              *spec.Plan
 	// address and runsAt are those the containers of next and runs were made with, empty when they hold none.
 	address, runsAt string
 	state           run.State
@@ -70,6 +73,20 @@ func (f *Fake) Rejoin() {
 	for _, a := range f.apps {
 		a.before, a.state, a.until = true, run.Stopped, time.Time{}
 	}
+}
+
+// Adds is an image that turns out to declare one more place: the next Prepare makes other containers for the same plan.
+func (f *Fake) Adds(app string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.apps[app].adds++
+}
+
+// Came says that the last Prepare of an app looked for places its image does not name.
+func (f *Fake) Came(app string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.apps[app] != nil && f.apps[app].came
 }
 
 // Data says whether folders of the app are here.
@@ -157,6 +174,7 @@ func (f *Fake) Prepare(ctx context.Context, s run.Slot) error {
 	if s.Plan.HoldsAddress() {
 		a.address = s.Address
 	}
+	a.made, a.came = a.adds, s.Came
 	f.last[app], f.data[app] = s.Placement, true
 	return nil
 }
@@ -175,12 +193,12 @@ func (f *Fake) Start(ctx context.Context, app string, placement int64, trial tim
 		return err
 	}
 	if a.state == run.Healthy {
-		if hash(*a.runs) != hash(a.next) || a.runsAt != a.address {
+		if hash(*a.runs) != hash(a.next) || a.runsAt != a.address || a.added != a.made {
 			return run.ErrState
 		}
 	} else {
 		plan := a.next
-		a.runs, a.runsAt, a.state, a.since = &plan, a.address, run.Healthy, f.now()
+		a.runs, a.runsAt, a.added, a.state, a.since = &plan, a.address, a.made, run.Healthy, f.now()
 	}
 	a.until = time.Time{}
 	if trial > 0 {
@@ -259,7 +277,7 @@ func (f *Fake) State(ctx context.Context) ([]run.AppState, error) {
 			plan = *a.runs
 		}
 		s := run.AppState{App: name, Placement: a.placement, Plan: hash(plan), State: a.state, Trial: !a.until.IsZero(), Before: a.before, Services: []run.ServiceState{}}
-		if next := hash(a.next); next != s.Plan {
+		if next := hash(a.next); next != s.Plan || a.runs != nil && a.added != a.made {
 			s.Next = next
 		}
 		if a.state == run.Healthy {

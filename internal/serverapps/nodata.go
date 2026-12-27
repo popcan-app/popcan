@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
 
 // CodeNoData is an app that had data and whose machine has nothing of it, as after a restore on another server.
@@ -33,6 +35,12 @@ func (m *Manager) present(ctx context.Context, r record) error {
 		if m.o.Waits(ctx, r.ID) {
 			return ErrNoData
 		}
+		if !r.mayHaveData() || r.Placement == 0 {
+			return nil
+		}
+		if never, err := m.neverHere(ctx, r.ID, r.Machine); err == nil && never {
+			return ErrNoData
+		}
 		return nil
 	case !r.mayHaveData() || r.Placement == 0:
 		return nil
@@ -43,10 +51,40 @@ func (m *Manager) present(ctx context.Context, r record) error {
 	return nil
 }
 
+// neverHere says that the machine of a removed app does not know it, so that nothing of its data can lie there. To remove
+// once more what is removed changes nothing, and under the first number it only asks.
+func (m *Manager) neverHere(ctx context.Context, app, machine string) (bool, error) {
+	rt, err := m.o.Runtimes.Apps(ctx, machine)
+	if err != nil {
+		return false, err
+	}
+	switch err = rt.Remove(ctx, app, 1, false); {
+	case errors.Is(err, run.ErrNotFound):
+		return true, nil
+	case errors.Is(err, run.ErrPlacement):
+		return false, nil
+	}
+	return false, err
+}
+
 // fromData are the jobs that begin with the data an app has.
 var fromData = []JobKind{Start, Restart, Change, Copy, Update, Downgrade, Move, Restore}
 
 func (w *work) present(ctx context.Context) error {
+	if w.kind == Install {
+		if !w.d.Left {
+			return nil
+		}
+		never := false
+		err := w.call(ctx, func(run.Runtime) (err error) {
+			never, err = w.m.neverHere(ctx, w.app, w.d.Machine)
+			return err
+		})
+		if err == nil && never {
+			err = ErrNoData
+		}
+		return err
+	}
 	if !slices.Contains(fromData, w.kind) || w.d.Empty || w.d.Copy != nil && w.d.Copy.Again {
 		return nil
 	}

@@ -59,6 +59,8 @@ type Slot struct {
 	// Address is where the page of the app opens, scheme, host and port, or nothing while it has none. Containers depend on
 	// it only when Plan.HoldsAddress.
 	Address string `json:"address,omitzero"`
+	// Came says that the folders came from another machine or a copy, so they can have places that no image here names.
+	Came bool `json:"came,omitempty"`
 }
 
 // Fill writes the secrets and the address into a text.
@@ -139,7 +141,7 @@ type AppState struct {
 	App       string `json:"app"`
 	Placement int64  `json:"placement"`
 	// Plan is the spec.Hash of what was started last, or prepared when nothing was. Next is what the next Start runs,
-	// when that is another plan.
+	// when that is another plan, or the same one with folders this machine added since.
 	Plan string `json:"plan"`
 	Next string `json:"next"`
 	// State is Healthy while the page is, also when a service at its side ended or fails: that one says so in Services. An

@@ -131,6 +131,7 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 		if kind != Install {
 			return d, nil
 		}
+		d.Left = d.Was == Removed && to == r.Machine && now.Placement > 0 && r.mayHaveData() && !empty
 		if d.Was == Draft || d.Was == Removed || d.Placement == 0 {
 			if d.Placement, err = q.ServerAppPlacementNext(ctx, app); err != nil {
 				return d, err

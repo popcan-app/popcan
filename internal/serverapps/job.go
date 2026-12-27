@@ -71,6 +71,8 @@ type jobData struct {
 	Claim *claim `json:"claim,omitempty"`
 	// Moved is a restart because the address of the app changed.
 	Moved bool `json:"moved,omitempty"`
+	// Left is an app that was removed on this machine and kept its data there.
+	Left bool `json:"left,omitempty"`
 	// Empty is a start without the data that is missing, as the owner said.
 	Empty bool `json:"empty,omitempty"`
 	// Again is an installation that restarted its app because it refused the sign-in Popcan made. It does so once.
@@ -526,7 +528,7 @@ func (w *work) slot(ctx context.Context, p spec.Plan) (run.Slot, error) {
 	if err != nil {
 		return run.Slot{}, err
 	}
-	s := run.Slot{Plan: p, Placement: w.d.Placement, Secrets: map[string]string{}}
+	s := run.Slot{Plan: p, Placement: w.d.Placement, Secrets: map[string]string{}, Came: w.kind == Move || w.kind == Restore}
 	for _, x := range p.Secrets {
 		v, ok := have[x.Name]
 		if !ok {
@@ -619,7 +621,7 @@ func (w *work) start(ctx context.Context, hash string) error {
 	if err != nil {
 		return err
 	}
-	if st != nil && (st.Plan != hash || row.Address != w.address) && slices.Contains([]run.State{run.Starting, run.Healthy, run.Failing}, st.State) {
+	if st != nil && (st.Plan != hash || st.Next != "" || row.Address != w.address) && slices.Contains([]run.State{run.Starting, run.Healthy, run.Failing}, st.State) {
 		if err := w.halt(ctx); err != nil {
 			return err
 		}

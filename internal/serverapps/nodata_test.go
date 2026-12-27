@@ -156,6 +156,50 @@ func TestARemovedAppOfAnotherServerWaitsForItsCopy(t *testing.T) {
 	}
 }
 
+// Nobody knows yet that a copy exists, as before the first place of the backups was read.
+func TestARemovedAppIsNotBroughtBackEmptyBeforeItsCopyIsKnown(t *testing.T) {
+	t.Parallel()
+	for _, lost := range []bool{true, false} {
+		r := started(t)
+		restores(r)
+		r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID)
+		if lost {
+			if err := r.box.Erase(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: r.row().Plan, Again: true}, owner)
+		if lost {
+			if !errors.Is(err, serverapps.ErrNoData) {
+				t.Error(err)
+			}
+			r.nothing("an order")
+			j := r.ended(did[serverapps.ServerJob](t)(r.m.StartEmpty(t.Context(), app, owner)).ID)
+			if j.Status != serverapps.JobDone {
+				t.Errorf("%+v", j)
+			}
+			continue
+		}
+		if err != nil || r.ended(got.Job.ID).Status != serverapps.JobDone {
+			t.Error("an app whose data lies here:", err)
+		}
+	}
+}
+
+func TestAnAppWhoseImageHasOneMorePlaceStartsAgain(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	restores(r)
+	r.box.Adds(app)
+	if _, err := r.st.Q.ServerAppStateSet(t.Context(), db.ServerAppStateSetParams{State: string(serverapps.Failing), ID: app}); err != nil {
+		t.Fatal(err)
+	}
+	if j := r.ended(did[serverapps.ServerJob](t)(r.m.Start(t.Context(), app, owner)).ID); j.Status != serverapps.JobDone {
+		t.Errorf("%+v", j)
+	}
+	r.sound()
+}
+
 func TestDataThatVanishedIsToldAndDataOfABackupIsNot(t *testing.T) {
 	t.Parallel()
 	r := started(t)
