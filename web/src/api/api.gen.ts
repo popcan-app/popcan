@@ -4080,7 +4080,7 @@ export type MachineHello = {
 }
 
 export type MachineMainAside = {
-  /** What it waits for. silent: the other server says nothing and was not asked to begin; asked: it was, and may be the main one already */
+  /** What it waits for. silent: the other server says nothing and was not asked to begin; asked: it was, and may be the main one already; restored: it was made from a backup and gives no orders before its owner says so */
   code: string
   /** Where the panel is now, empty when that is not known */
   panel: string

@@ -15094,7 +15094,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "What it waits for. silent: the other server says nothing and was not asked to begin; asked: it was, and may be the main one already",
+            "description": "What it waits for. silent: the other server says nothing and was not asked to begin; asked: it was, and may be the main one already; restored: it was made from a backup and gives no orders before its owner says so",
             "type": "string"
           },
           "panel": {
