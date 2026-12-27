@@ -56,10 +56,10 @@ func TestOpenVPNImport(t *testing.T) {
 	}
 	var ex network.Exit
 	_ = json.Unmarshal([]byte(b), &ex)
-	if c, b := e.Do(http.MethodPatch, "/api/v1/network/exits/"+ex.ID, `{"password":"n3w"}`); c != 200 || strings.Contains(b, "n3w") {
+	if c, b := e.Do(http.MethodPatch, "/api/v1/network/exits/"+ex.ID, `{"password":"new-pass!"}`); c != 200 || strings.Contains(b, "new-pass!") {
 		t.Fatalf("password change %d %s", c, b)
 	}
-	if c, b := e.Do(http.MethodGet, "/api/v1/network/exits/"+ex.ID+"/config", ""); c != 200 || strings.Contains(b, "n3w") || !strings.Contains(b, "remote vpn.example.com 1194 udp") {
+	if c, b := e.Do(http.MethodGet, "/api/v1/network/exits/"+ex.ID+"/config", ""); c != 200 || strings.Contains(b, "new-pass!") || !strings.Contains(b, "remote vpn.example.com 1194 udp") {
 		t.Fatalf("config %d %s", c, b)
 	}
 }

@@ -101,16 +101,16 @@ func TestOpenVPNExits(t *testing.T) {
 	if specs[0].Login != (exits.Login{Username: user, Password: "s3cret"}) {
 		t.Fatalf("username change lost the password: %+v", specs[0].Login)
 	}
-	pw := "n3w"
+	pw := "new-pass!"
 	if _, err := s.ChangeExit(ctx, e.ID, ExitChange{Password: &pw}); err != nil {
 		t.Fatal(err)
 	}
 	specs, _ = s.ExitSpecs(ctx)
-	if specs[0].Login.Password != "n3w" {
+	if specs[0].Login.Password != "new-pass!" {
 		t.Fatalf("password not replaced: %+v", specs[0].Login)
 	}
 	text, err := s.ExitConfig(ctx, e.ID)
-	if err != nil || strings.Contains(text, "n3w") || !strings.Contains(text, "remote vpn.example.com 443 tcp") {
+	if err != nil || strings.Contains(text, "new-pass!") || !strings.Contains(text, "remote vpn.example.com 443 tcp") {
 		t.Fatalf("config %q %v", text, err)
 	}
 

@@ -575,7 +575,7 @@ func TestRecordingIsTurnedOnDuringACall(t *testing.T) {
 		_ = far.WriteFrame(frame(voice.PCMA, i))
 		_ = near.WriteFrame(frame(voice.PCMU, i))
 	}
-	waitFor(t, "the frames", func() bool { return len(near.in) >= 20 })
+	waitFor(t, "the frames", func() bool { return len(near.in) >= 20 && e.svc.find(id).recorder().samples() > 0 })
 	d.send(wire.Hangup{Req: 5, Call: id})
 	d.wants(wire.OK{Req: 5})
 	waitFor(t, "the recording", func() bool {
