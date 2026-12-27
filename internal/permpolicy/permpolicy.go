@@ -434,7 +434,9 @@ func (a *Applier) Scan(ctx context.Context) {
 		return
 	}
 	if changed, err := a.Apply(ctx); err != nil {
-		a.o.Log.Warn("permission policy", "err", err)
+		if ctx.Err() == nil {
+			a.o.Log.Warn("the permissions of the phone's apps are set later", "error", err)
+		}
 	} else if changed {
 		a.o.Log.Info("permission policy pushed")
 	}

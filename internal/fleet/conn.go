@@ -229,7 +229,9 @@ func (c *conn) isolate(ctx context.Context, cl *deviceapi.Client) {
 	if cl.Hello().Has("isolationSubnets") {
 		st, err := cl.NetIsolation(ictx)
 		if err != nil {
-			c.log.Warn("device isolation unreadable", "device", c.id, "code", deviceapi.Code(err))
+			if ctx.Err() == nil {
+				c.log.Warn("device isolation unreadable", "device", c.id, "code", deviceapi.Code(err), "error", err)
+			}
 			return
 		}
 		keep = make([]string, 0, len(st.Extra))
@@ -238,7 +240,9 @@ func (c *conn) isolate(ctx context.Context, cl *deviceapi.Client) {
 		}
 	}
 	if _, err := cl.IsolationSet(ictx, netplan.IsolationPorts(port), keep); err != nil {
-		c.log.Warn("device isolation refused", "device", c.id, "code", deviceapi.Code(err))
+		if ctx.Err() == nil {
+			c.log.Warn("device isolation refused", "device", c.id, "code", deviceapi.Code(err), "error", err)
+		}
 		return
 	}
 	c.isolated = true
