@@ -279,7 +279,7 @@ func (p *Popcan) ShowKey(ctx context.Context) (BackupKeyText, error) {
 	return out, nil
 }
 
-func (p *Popcan) CheckKey(_ context.Context, typed string) (BackupKeyAnswer, error) {
+func (p *Popcan) CheckKey(ctx context.Context, typed string) (BackupKeyAnswer, error) {
 	text, err := parseKey(typed)
 	if err != nil {
 		return BackupKeyAnswer{Result: "incomplete"}, nil //nolint:nilerr // a key that is not whole is an answer
@@ -287,7 +287,7 @@ func (p *Popcan) CheckKey(_ context.Context, typed string) (BackupKeyAnswer, err
 	k, err := p.keys.read()
 	switch {
 	case err == nil && text == k.Key:
-		return BackupKeyAnswer{Result: "current"}, p.keys.update(func(k *keyState) { k.Saved = k.Saved || k.Key == text })
+		return BackupKeyAnswer{Result: "current"}, p.KeySaved(ctx, k.id())
 	case err == nil && slices.Contains(k.Old, text):
 		return BackupKeyAnswer{Result: "old"}, nil
 	}
@@ -306,6 +306,7 @@ func (p *Popcan) KeySaved(_ context.Context, id string) error {
 	if !known {
 		return ErrNotFound
 	}
+	p.kick()
 	return nil
 }
 

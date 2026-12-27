@@ -187,7 +187,7 @@ They are made into `backups` in the data directory, always encrypted, and copied
 | The phone       | under the same conditions, once the phone has run for five minutes and nobody uses it; it is off for a moment  | every week in the service time, before updates of apps if you turn that on, and when you ask |
 | Each server app | under the same conditions, ten minutes after it was installed                                                  | every day at the time of Popcan's own, before each update, and when you ask                  |
 
-Without a saved key and a second place the first one waits for the ordinary time. Backups that you turned off are not made at all. The page Backups says when the first one comes, Settings → System says when something has none after a day, and a new place gets the newest backup at once.
+With neither a saved key nor a second place the first one waits for the ordinary time. Backups that you turned off are not made at all. The page Backups says when the first one comes, Settings → System says when something has none after a day, and a new place gets the newest backup at once. The phone's backups go to another place only when you choose it for them (Phone → Copies).
 
 **In no backup:**
 

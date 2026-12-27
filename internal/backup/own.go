@@ -163,6 +163,7 @@ type OwnBackupStatus struct {
 	Blocked     BackupTrouble `json:"blocked,omitempty" doc:"Why no backup can be made now: key, engine or places"`
 	Work        *BackupWork   `json:"work,omitempty" doc:"What goes on on this server; each place elsewhere has its own"`
 	Next        int64         `json:"next,omitempty" doc:"When the next planned backup is made; absent when none is planned"`
+	First       First         `json:"first,omitempty" enum:"now,phone,key" doc:"What the first backup waits for; absent when there is one or none is planned. now: it begins within minutes. phone: until the phone is ready. key: until the owner says that the key is saved or adds a place, and otherwise until next"`
 	Last        *OwnBackup    `json:"last,omitempty" doc:"The newest backup, also one that failed or runs"`
 	LastGood    int64         `json:"lastGood,omitempty" doc:"When the newest finished backup was made"`
 	Count       int           `json:"count" doc:"Finished backups"`

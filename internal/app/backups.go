@@ -103,7 +103,7 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	}
 	a.serverSide.comes = make(chan struct{}, 1)
 	own := svc.Own(backup.Options{
-		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Failed: failed, Finished: finished, Coming: a.appsCome, About: a.aboutServer, Phone: a.machinesOn, Came: handover.CameFile(machineDir(a.Config)),
+		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Failed: failed, Finished: finished, Coming: a.appsCome, About: a.aboutServer, Phone: a.machinesOn, Settled: a.phoneIsUp, Came: handover.CameFile(machineDir(a.Config)),
 	})
 	a.Surfaces.Own = own
 	own.SetWeekly(a.weeklyTry)
@@ -128,6 +128,11 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	})
 	a.stopArrival = func(ctx context.Context) error { return own.StopArrival(ctx, false) }
 	return nil
+}
+
+// phoneIsUp says that the phone is up or is not to be.
+func (a *App) phoneIsUp(ctx context.Context) bool {
+	return a.Fleet == nil || a.Fleet.Ready() || a.Fleet.Off(ctx)
 }
 
 func (a *App) aboutServer(ctx context.Context) (owner, address string) {

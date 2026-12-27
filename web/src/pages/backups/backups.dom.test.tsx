@@ -139,6 +139,9 @@ for (const small of [false, true])
 
 const heroes: [string, Partial<BackupState>, string, string?][] = [
   ["no backup yet", { items: [] }, "backups.empty.title"],
+  ["the first waits for the phone", { items: [], status: { first: "phone" } }, "backups.hero.empty.phone"],
+  ["the first waits for the key", { items: [], status: { first: "key" } }, "backups.hero.empty.key"],
+  ["the first comes now", { items: [], status: { first: "now" } }, "backups.hero.empty.now"],
   ["one disk", {}, "backups.places.oneDisk", "backups.places.add"],
   ["the key is not saved", { key: { id: "k1", saved: false, broken: false } }, "backups.hero.unsavedText"],
   ["the key is gone", { key: { saved: false, broken: true } }, "backups.blocked.key", "backups.own.key.putBack"],

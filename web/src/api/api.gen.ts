@@ -1225,6 +1225,8 @@ export type BackupStatus = {
   /** The phone came with a move and is brought back as soon as its Android and enough room are here. Until then the phone does not start, unless backups-arriving-empty says so */
   arriving?: boolean
   devicesReady: boolean
+  /** There is no backup of the phone yet, and one is made as soon as the phone runs and nobody uses it */
+  first?: boolean
   /** Free bytes on the disk of the backups */
   free?: number
   lastRestore?: BackupRestore
@@ -1245,6 +1247,8 @@ export type BackupStatus = {
   restoring?: BackupRestoreState
   /** Work on a backup goes on, Popcan's own included */
   running: boolean
+  /** A backup of the phone by hand begins once the work going on is over. The phone stays on until then */
+  waiting?: boolean
   /** The phone from before the last update of its system */
   wayBack?: BackupWayBack
   /** How service time ended with the weekly backup last time */
@@ -5216,6 +5220,8 @@ export type OwnBackupStatus = {
   bytes: number
   /** Finished backups */
   count: number
+  /** What the first backup waits for; absent when there is one or none is planned. now: it begins within minutes. phone: until the phone is ready. key: until the owner says that the key is saved or adds a place, and otherwise until next */
+  first?: "now" | "phone" | "key"
   /** Free bytes on the disk of this server */
   free?: number
   /** The same for full */

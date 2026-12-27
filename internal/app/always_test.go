@@ -166,13 +166,44 @@ func TestAnUpdateWithoutSpaceForItsCopyStopsNothing(t *testing.T) {
 	}
 }
 
+func TestTheFirstBackupOfThePhoneIsMadeOnceItIsUpAndFree(t *testing.T) {
+	t.Parallel()
+	e, _ := copyEnv(t)
+	ctx := t.Context()
+	own := e.a.Surfaces.Own
+	if _, err := own.CreateNow(ctx); err != nil {
+		t.Fatal(err)
+	}
+	k, err := own.Key(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := own.KeySaved(ctx, k.ID); err != nil {
+		t.Fatal(err)
+	}
+	running, stop := context.WithCancel(ctx)
+	defer stop()
+	go own.Run(running, 20*time.Millisecond)
+	waitUntil(t, "the first backup of the phone is due", func() bool { return own.PhoneFirst(ctx) })
+	copies := func(first bool, want int) {
+		t.Helper()
+		e.a.renewPhoneCopies(ctx, first)
+		if l, err := own.ListPhone(ctx, "", 50); err != nil || len(l.Items) != want {
+			t.Fatalf("%+v %v", l.Items, err)
+		}
+	}
+	copies(false, 0)
+	copies(true, 1)
+	copies(true, 1)
+}
+
 func TestDamagedBackupsOfThePhoneAreReplacedOnceItIsFree(t *testing.T) {
 	t.Parallel()
 	e, _ := copyEnv(t)
 	ctx := t.Context()
 	copies := func(want int) {
 		t.Helper()
-		e.a.renewPhoneCopies(ctx)
+		e.a.renewPhoneCopies(ctx, false)
 		l, err := e.a.Surfaces.Own.ListPhone(ctx, "", 50)
 		if err != nil || len(l.Items) != want {
 			t.Fatalf("%+v %v", l.Items, err)

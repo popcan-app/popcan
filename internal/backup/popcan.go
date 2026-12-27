@@ -72,7 +72,9 @@ type Options struct {
 	Phone func(ctx context.Context) bool
 	// Came is a file that is there after Popcan moved to this server, until the backups here are known anew.
 	Came string
-	Log  *slog.Logger
+	// Settled says that the phone is up or is not to be, so that the first backup takes nothing from its start.
+	Settled func(ctx context.Context) bool
+	Log     *slog.Logger
 }
 
 // Popcan is Popcan's own backup. It shares the turn for work with the copies of the phone.
@@ -87,6 +89,7 @@ type Popcan struct {
 	began  time.Time
 	wake   chan struct{}
 	plans  sync.Mutex
+	asking sync.Mutex
 	source Source
 	step   func(string)
 

@@ -2,8 +2,10 @@ package app
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/machines"
 )
@@ -25,5 +27,16 @@ func TestTheDoctorWarnsOfAPhoneThatIsOnlyHere(t *testing.T) {
 	}
 	if r := a.phoneBackupCheck(t.Context()); r.Detail != "" {
 		t.Errorf("without a backup of the phone: %+v", r)
+	}
+}
+
+func TestTheDoctorNamesWhatWasNeverBackedUp(t *testing.T) {
+	t.Parallel()
+	if r := neverBackedUp(nil); r.Detail != "" {
+		t.Fatalf("%+v", r)
+	}
+	r := neverBackedUp([]string{"app:notes", backup.ThingPhone, backup.ThingPopcan})
+	if r.ID != "no-backup" || r.Status != doctor.Warn || !strings.Contains(r.Detail, "of notes, the phone, Popcan;") {
+		t.Fatalf("%+v", r)
 	}
 }

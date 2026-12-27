@@ -3,6 +3,7 @@ import { weeklyMiss } from "../backups-model"
 import { comesBack } from "../machines/model"
 
 export type CopiesState =
+  | "waiting"
   | "copying"
   | "bringing"
   | "back"
@@ -27,6 +28,7 @@ export function copiesState({
   since: number
 }): CopiesState {
   if (work === "restore" || st.restoring) return "bringing"
+  if (st.waiting) return "waiting"
   if (work === "copy" || items.some((b) => b.status === "running")) return "copying"
   const back = st.lastRestore
   if (back?.half) return "restoreFailed"

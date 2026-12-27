@@ -219,10 +219,18 @@ func (p *Popcan) note(ctx context.Context, row *db.BackupArea, err error) error 
 		return err
 	}
 	row.Error, row.Since = string(t), p.s.now().UnixMilli()
-	if t != TroubleDamaged {
+	if t != TroubleDamaged && !p.saidOf(ctx, row, t) {
 		p.tell(ctx, Notice{Place: row.Place, Why: t})
 	}
 	return errors.Join(err, p.put(ctx, row))
+}
+
+// saidOf says that the owner heard of this trouble already by another area of the place.
+func (p *Popcan) saidOf(ctx context.Context, row *db.BackupArea, t BackupTrouble) bool {
+	all, err := p.areas(ctx)
+	return err == nil && slices.ContainsFunc(all, func(a db.BackupArea) bool {
+		return a.Place == row.Place && a.ID != row.ID && a.Error == string(t)
+	})
 }
 
 // areaIn answers the area new backups in a place go to and makes the first one. An area that was there and is gone is

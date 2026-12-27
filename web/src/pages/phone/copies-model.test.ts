@@ -11,6 +11,7 @@ test("the page of the copies tells what goes on, then what went wrong", () => {
   expect(state({})).toBe("ok")
   expect(state({ work: "copy" })).toBe("copying")
   expect(state({ items: [item({ status: "running" })] })).toBe("copying")
+  expect(state({ items: [item({ status: "running" })], st: st({ waiting: true }) })).toBe("waiting")
   expect(state({ work: "restore" })).toBe("bringing")
   expect(state({ items: [item({ status: "failed", created: 60 }), item({})] })).toBe("failed")
   expect(state({ items: [item({ status: "failed", created: 60, error: "no-space" })] })).toBe("noRoom")

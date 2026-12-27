@@ -719,6 +719,9 @@ func (p *Popcan) AppDue(ctx context.Context, app string, began time.Time) (bool,
 		return false, err
 	}
 	now := p.s.now()
+	if none, known := p.bare(ctx, thing); last == 0 && none && known && p.opens(plan) && now.Sub(began) >= appSettles && p.settled(ctx) {
+		return true, nil
+	}
 	if last > 0 {
 		began = time.UnixMilli(last)
 		if p.wished(ctx, app).When == "weekly" && now.Sub(began) < 6*24*time.Hour+12*time.Hour {

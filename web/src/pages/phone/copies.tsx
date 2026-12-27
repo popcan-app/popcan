@@ -90,6 +90,15 @@ function CopiesHero({
   )
   const lastGood = lastAt ? <p>{t("apps.phone.copies.lastGood", { time: lastAt })}</p> : null
   switch (state) {
+    case "waiting":
+      return (
+        <Hero
+          title={t("apps.phone.copies.waits")}
+          below={<Progress value={null} label={t("apps.phone.copies.waits")} className="h-1.5" />}
+        >
+          <p>{t("apps.phone.copies.waitsText")}</p>
+        </Hero>
+      )
     case "copying":
     case "bringing": {
       const title = t(`apps.phone.copies.${state}`)
@@ -197,6 +206,7 @@ function CopiesHero({
       return (
         <Hero title={t("apps.phone.copies.empty")} actions={save}>
           <p>{t(st.devicesReady ? "apps.phone.copies.about" : "backups.phone.none")}</p>
+          {st.first ? <p>{t("backups.phone.first")}</p> : null}
         </Hero>
       )
     default:

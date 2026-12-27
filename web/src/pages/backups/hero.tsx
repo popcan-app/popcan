@@ -295,7 +295,13 @@ export function BackupsHero(p: HeroProps) {
     case "empty":
       return (
         <Hero title={t("backups.empty.title")} actions={backUp()}>
-          <p>{st.next ? nextText(st.next, now, "empty") : t("backups.hero.empty.off")}</p>
+          <p>
+            {st.first
+              ? t(`backups.hero.empty.${st.first}`)
+              : st.next
+                ? nextText(st.next, now, "empty")
+                : t("backups.hero.empty.off")}
+          </p>
         </Hero>
       )
     case "unsaved":

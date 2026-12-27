@@ -97,6 +97,8 @@ type BackupWayBack struct {
 
 type BackupStatus struct {
 	Running      bool                `json:"running" doc:"Work on a backup goes on, Popcan's own included"`
+	Waiting      bool                `json:"waiting,omitempty" doc:"A backup of the phone by hand begins once the work going on is over. The phone stays on until then"`
+	First        bool                `json:"first,omitempty" doc:"There is no backup of the phone yet, and one is made as soon as the phone runs and nobody uses it"`
 	DevicesReady bool                `json:"devicesReady"`
 	PhoneThere   bool                `json:"phoneThere,omitempty" doc:"The phone runs on another server, so it is off only for the first part of a backup"`
 	PhoneCopy    int64               `json:"phoneCopy,omitempty" doc:"When the newest whole backup of the phone was made; absent when there is none"`
@@ -136,6 +138,8 @@ type phoneState struct {
 	order  *lastRestore
 	handed bool
 	tidied time.Time
+	// waiting is the backup by hand that begins when the work going on is over.
+	waiting string
 	// listed are the volumes of the last look, for the panel while the phone's machine says nothing.
 	listed []PhoneVolume
 }
@@ -247,7 +251,9 @@ func (p *Popcan) StartPhone(ctx context.Context) (BackupItem, error) {
 	if p.half() {
 		return BackupItem{}, fleet.ErrHalf
 	}
-	if err := p.s.turn(ctx); err != nil {
+	if err := p.s.turn(ctx); errors.Is(err, ErrBusy) {
+		return p.queuePhone(ctx)
+	} else if err != nil {
 		return BackupItem{}, err
 	}
 	err, id := ErrInvalid, ""
@@ -264,6 +270,58 @@ func (p *Popcan) StartPhone(ctx context.Context) (BackupItem, error) {
 	it, err := p.GetPhone(ctx, id)
 	p.background(func(ctx context.Context) { _ = p.makePhone(ctx, id, triggerManual, "") })
 	return it, err
+}
+
+// queuePhone lists a backup of the phone that begins once the work going on is over. One that is being made, or waits
+// already, is the answer to another wish. While something is put back the answer stays ErrBusy.
+func (p *Popcan) queuePhone(ctx context.Context) (BackupItem, error) {
+	if p.phone() == nil {
+		return BackupItem{}, ErrInvalid
+	}
+	p.asking.Lock()
+	defer p.asking.Unlock()
+	p.mu.Lock()
+	id, work, back := p.ph.waiting, p.work, p.restoring != nil || p.ph.progress != nil || p.ph.order != nil
+	p.mu.Unlock()
+	switch {
+	case id != "":
+	case back || work != nil && slices.Contains([]string{"restore", "move", "start-over"}, work.Kind):
+		return BackupItem{}, ErrBusy
+	case work != nil && work.Kind == "backup" && work.Thing == ThingPhone && work.Backup != "":
+		id = work.Backup
+	}
+	if id != "" {
+		return p.GetPhone(ctx, id)
+	}
+	id, err := p.record(ctx, ThingPhone, triggerManual, "")
+	if err != nil {
+		return BackupItem{}, err
+	}
+	p.waitsPhone(id)
+	it, err := p.GetPhone(ctx, id)
+	p.s.spawn(func() {
+		ctx := p.s.life
+		err := p.turnOfApp(ctx)
+		p.waitsPhone("")
+		if err != nil {
+			p.phoneFailed(ctx, id, err)
+			return
+		}
+		defer p.kick()
+		defer p.end()
+		if p.half() {
+			p.phoneFailed(ctx, id, fleet.ErrHalf)
+			return
+		}
+		_ = p.makePhone(ctx, id, triggerManual, "")
+	})
+	return it, err
+}
+
+func (p *Popcan) waitsPhone(id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.ph.waiting = id
 }
 
 // CreatePhone backs the phone up before an update of what label names.
@@ -571,7 +629,7 @@ func (p *Popcan) PhoneStatus(ctx context.Context) BackupStatus {
 		st.Weekly = p.ph.weekly(ctx)
 	}
 	st.Running, st.Arriving = p.s.Running(), p.arriving() != ""
-	st.PhoneAnew = p.phoneAnew(ctx)
+	st.PhoneAnew, st.First = p.phoneAnew(ctx), p.PhoneFirst(ctx)
 	if x := p.phone(); x != nil {
 		st.DevicesReady, st.PhoneThere = true, p.there(ctx)
 		p.mu.Lock()
@@ -590,6 +648,7 @@ func (p *Popcan) PhoneStatus(ctx context.Context) BackupStatus {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	st.Waiting = p.ph.waiting != ""
 	if p.ph.progress != nil {
 		x := *p.ph.progress
 		st.Restoring = &x

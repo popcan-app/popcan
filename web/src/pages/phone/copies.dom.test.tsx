@@ -260,6 +260,27 @@ test("copies that are damaged for good say that a new one is on its way", async 
   await shows(t("apps.phone.copies.anew"))
 })
 
+test("a copy that waits says that the phone stays on, and the page says when the first one comes", async () => {
+  st = { ...st, phoneCopy: undefined, phoneCount: 0, waiting: true, first: true }
+  phone = [item({ id: "ph_2", status: "running", places: [] })]
+  app = mount(
+    <StatusProvider>
+      <CopiesPage {...props} />
+    </StatusProvider>,
+  )
+  await shows(t("apps.phone.copies.waitsText"))
+  expect(document.body.textContent).not.toContain(t("apps.phone.copies.offText"))
+  app.unmount()
+  st = { ...st, waiting: false }
+  phone = []
+  app = mount(
+    <StatusProvider>
+      <CopiesPage {...props} />
+    </StatusProvider>,
+  )
+  await shows(t("backups.phone.first"))
+})
+
 test("the owner may begin with an empty phone while the one of the other server is awaited", async () => {
   st = { ...st, arriving: true }
   open(<CopiesPage {...props} />)

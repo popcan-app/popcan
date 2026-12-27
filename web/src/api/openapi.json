@@ -4555,6 +4555,10 @@
           "devicesReady": {
             "type": "boolean"
           },
+          "first": {
+            "description": "There is no backup of the phone yet, and one is made as soon as the phone runs and nobody uses it",
+            "type": "boolean"
+          },
           "free": {
             "description": "Free bytes on the disk of the backups",
             "format": "int64",
@@ -4601,6 +4605,10 @@
           },
           "running": {
             "description": "Work on a backup goes on, Popcan's own included",
+            "type": "boolean"
+          },
+          "waiting": {
+            "description": "A backup of the phone by hand begins once the work going on is over. The phone stays on until then",
             "type": "boolean"
           },
           "wayBack": {
@@ -19240,6 +19248,15 @@
             "description": "Finished backups",
             "format": "int64",
             "type": "integer"
+          },
+          "first": {
+            "description": "What the first backup waits for; absent when there is one or none is planned. now: it begins within minutes. phone: until the phone is ready. key: until the owner says that the key is saved or adds a place, and otherwise until next",
+            "enum": [
+              "now",
+              "phone",
+              "key"
+            ],
+            "type": "string"
           },
           "free": {
             "description": "Free bytes on the disk of this server",

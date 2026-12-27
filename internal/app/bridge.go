@@ -48,6 +48,7 @@ func (a *App) wireBridge(ctx context.Context) {
 	a.Surfaces.Inbox.SetDevices(notifyActions{m: a.Fleet, hide: a.hideText, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
 	a.watchNotifications = b.ensure
 	a.background(ctx, a.watchOff)
+	a.background(ctx, a.watchCopies)
 	a.wireZone(ctx)
 }
 

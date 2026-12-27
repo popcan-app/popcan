@@ -107,7 +107,13 @@ function Things({
               bad ? (
                 <span className="text-warn">{bad}</span>
               ) : (
-                t(phone.devicesReady ? "backups.phone.line" : "backups.phone.none")
+                t(
+                  !phone.devicesReady
+                    ? "backups.phone.none"
+                    : phone.first
+                      ? "backups.phone.first"
+                      : "backups.phone.line",
+                )
               )
             }
             value={phone.devicesReady ? lastOf(phone.phoneCopy) : undefined}

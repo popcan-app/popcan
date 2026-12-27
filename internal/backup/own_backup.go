@@ -709,6 +709,9 @@ func (p *Popcan) nextPlanned(ctx context.Context) (time.Time, error) {
 }
 
 func (p *Popcan) planned(ctx context.Context) error {
+	if did, err := p.begin(ctx); did {
+		return err
+	}
 	next, err := p.nextPlanned(ctx)
 	if err != nil || next.IsZero() || p.s.now().Before(next) {
 		return err
@@ -897,7 +900,7 @@ func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 			st.OneDisk = false
 		}
 	}
-	st.KeySaved = err == nil && key.Saved
+	st.KeySaved, st.First = err == nil && key.Saved, p.first(ctx)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch _, lerr := p.book.Export(); {

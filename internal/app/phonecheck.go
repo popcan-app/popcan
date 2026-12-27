@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"strings"
+	"time"
 
+	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/doctor"
 )
 
@@ -20,6 +22,45 @@ func onlyOneCopy(only bool, err error) doctor.Result {
 		return doctor.Result{}
 	}
 	return doctor.Result{ID: "phone-backup", Status: doctor.Warn, Detail: "the backups of the phone lie only on this server; choose another place for them in Backups"}
+}
+
+// noBackupCheck warns when something that is planned has no backup at all after a day.
+func (a *App) noBackupCheck(ctx context.Context) doctor.Result {
+	if a.Surfaces.Own == nil {
+		return doctor.Result{}
+	}
+	apps := map[string]time.Time{}
+	if a.serverAppsOn(ctx) {
+		all, err := a.Store.Q.ServerAppList(ctx)
+		if err != nil {
+			return doctor.Result{}
+		}
+		for _, x := range all {
+			if x.Plan != "" {
+				apps[x.ID] = time.Unix(x.CreatedAt, 0)
+			}
+		}
+	}
+	return neverBackedUp(a.Surfaces.Own.Missing(ctx, apps))
+}
+
+func neverBackedUp(things []string) doctor.Result {
+	if len(things) == 0 {
+		return doctor.Result{}
+	}
+	names := make([]string, 0, len(things))
+	for _, x := range things {
+		switch x {
+		case backup.ThingPopcan:
+			x = "Popcan"
+		case backup.ThingPhone:
+			x = "the phone"
+		default:
+			_, x, _ = strings.Cut(x, ":")
+		}
+		names = append(names, x)
+	}
+	return doctor.Result{ID: "no-backup", Status: doctor.Warn, Detail: "there is no backup yet of " + strings.Join(names, ", ") + "; open Backups to see why, or make one there"}
 }
 
 // appCopyCheck warns while the newest copy of an app is not where its plan wants it.

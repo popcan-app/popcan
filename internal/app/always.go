@@ -17,9 +17,11 @@ import (
 )
 
 const (
-	offEvery  = 15 * time.Minute
-	copyRoom  = 15 * time.Minute
-	usedSince = 5 * time.Minute
+	offEvery = 15 * time.Minute
+	// firstAfter are the minutes a phone is up before its first backup stops it.
+	firstAfter = 5
+	copyRoom   = 15 * time.Minute
+	usedSince  = 5 * time.Minute
 
 	codeNoSpace  = "no-space"
 	jobPhoneCopy = "phoneCopy"
@@ -72,7 +74,24 @@ func (a *App) watchOff(ctx context.Context) {
 	for {
 		a.remindOff(ctx)
 		a.notePhoneVersion(ctx)
-		a.renewPhoneCopies(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// watchCopies backs the phone up outside service time when it has no whole backup. A phone that just came up is left alone
+// for some minutes.
+func (a *App) watchCopies(ctx context.Context) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for up := 0; ; up++ {
+		if a.Fleet == nil || !a.Fleet.Ready() {
+			up = 0
+		}
+		a.renewPhoneCopies(ctx, up >= firstAfter)
 		select {
 		case <-ctx.Done():
 			return
@@ -99,9 +118,9 @@ func (a *App) phoneFree(ctx context.Context) bool {
 }
 
 // renewPhoneCopies backs the phone up outside service time when its backups here are damaged for good, so that there is
-// a whole one again.
-func (a *App) renewPhoneCopies(ctx context.Context) {
-	if a.Fleet == nil || a.Surfaces.Own == nil || a.Upkeep == nil || !a.Surfaces.Own.PhoneAnew(ctx) {
+// a whole one again, and with first when it has none yet.
+func (a *App) renewPhoneCopies(ctx context.Context, first bool) {
+	if a.Fleet == nil || a.Surfaces.Own == nil || a.Upkeep == nil || !a.Surfaces.Own.PhoneAnew(ctx) && (!first || !a.Surfaces.Own.PhoneFirst(ctx)) {
 		return
 	}
 	if a.Fleet.Off(ctx) || !a.Fleet.Ready() || a.Surfaces.Own.PhoneRoom(ctx) != nil || !a.phoneFree(ctx) {
