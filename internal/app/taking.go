@@ -43,7 +43,13 @@ func (a *App) takesOver(o *service.Options) {
 	}
 	o.BackupAt, o.Restored = a.madeAt, a.restored
 	o.Home = a.machineAtHome
-	o.Bring = a.bringInTurn
+	o.Bring = func(ctx context.Context, app string, ordered bool) (string, string, error) {
+		own, m := a.Surfaces.Own, a.serverSide.manager
+		if own == nil || m == nil {
+			return "", "", machines.ErrNotBuilt
+		}
+		return a.bringInTurn(ctx, own, m, app, ordered)
+	}
 	o.Comes = func(ctx context.Context) string { return cameTo(a.origin(ctx), a.machineAtHome(ctx)) }
 	o.Takes = func(ctx context.Context) error {
 		if to := o.Comes(ctx); to != "" {
@@ -121,6 +127,11 @@ type lostStore interface {
 	AppCopies(ctx context.Context, app string) (backup.AppState, error)
 	ArrivingApps(ctx context.Context) map[string]string
 	AppArrived(app string) error
+}
+
+type turnStore interface {
+	lostStore
+	LeftApp(ctx context.Context, app string) (backup.LeftApp, error)
 }
 
 type appBringer interface {
@@ -204,11 +215,7 @@ func (a *App) bringApp(ctx context.Context, own lostStore, m appBringer, app str
 }
 
 // bringInTurn goes on with one app of the lost server until it is back.
-func (a *App) bringInTurn(ctx context.Context, app string, ordered bool) (state, code string, err error) {
-	own, m := a.Surfaces.Own, a.serverSide.manager
-	if own == nil || m == nil {
-		return "", "", machines.ErrNotBuilt
-	}
+func (a *App) bringInTurn(ctx context.Context, own turnStore, m appBringer, app string, ordered bool) (state, code string, err error) {
 	last, err := a.Store.Q.ServerJobLast(ctx, "app:"+app)
 	switch {
 	case err != nil && !errors.Is(err, sql.ErrNoRows):

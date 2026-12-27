@@ -359,3 +359,56 @@ func TestTheDoctorNamesAppsWhoseCopyStaysBehind(t *testing.T) {
 		t.Error(r)
 	}
 }
+
+type turned struct {
+	oldStore
+	left backup.LeftApp
+}
+
+func (o *turned) LeftApp(context.Context, string) (backup.LeftApp, error) { return o.left, nil }
+
+func TestAnAppOfTheLostServerComesBackInItsTurn(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a := serverIn(t, t.TempDir(), "").a
+	o := &turned{oldStore{arriving: map[string]string{}}, backup.LeftLooks}
+	b := &bringer{}
+	pass := func(why string, ordered bool, state, code string, asked int) {
+		t.Helper()
+		is, why2, err := a.bringInTurn(ctx, o, b, "notes", ordered)
+		if err != nil || is != state || why2 != code || len(b.asked) != asked {
+			t.Errorf("%s: %q %q %v, asked %q", why, is, why2, err, b.asked)
+		}
+	}
+	job := func(status, code string) {
+		t.Helper()
+		if _, err := a.Store.DB.ExecContext(ctx, "DELETE FROM server_jobs WHERE thing = 'app:notes'"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Store.DB.ExecContext(ctx, "INSERT INTO server_jobs (id, thing, kind, step, status, code, data, actor, started_at) VALUES ('sjob_1', 'app:notes', 'restore', 'bring', ?, ?, '{}', 'owner', 1)", status, code); err != nil {
+			t.Fatal(err)
+		}
+	}
+	job("failed", "restored")
+	pass("its backups are still read", false, "waits", "", 0)
+	o.left = backup.LeftNone
+	pass("there is no copy", false, "none", "", 0)
+	o.left, o.arriving["notes"] = backup.LeftHas, "bk_1"
+	b.err = run.ErrUnavailable
+	pass("the engine only starts", false, "waits", "", 1)
+	b.err = serverapps.ErrThere
+	pass("it is here", false, "back", "", 2)
+	b.err, o.arriving["notes"] = serverapps.ErrFit, "bk_1"
+	pass("it is refused", false, "failed", "other", 3)
+	b.err = nil
+	pass("the order", false, "comes", "", 4)
+	job("running", "")
+	pass("under way", true, "comes", "", 4)
+	job("failed", "disk")
+	pass("it did not work", true, "failed", "disk", 4)
+	job("done", "")
+	pass("it worked", true, "back", "", 4)
+	if len(o.arriving) != 0 {
+		t.Error("the clock would bring it again", o.arriving)
+	}
+}
