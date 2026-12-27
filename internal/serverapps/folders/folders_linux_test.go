@@ -190,7 +190,7 @@ func TestACopySettlesAmongWhatIsThere(t *testing.T) {
 		want map[string]string
 	}{
 		"fill":   {".", false, map[string]string{"same": "now", "sub/both": "now", "sub/new": "then", "gone": "then", "kind/x": "now", "own": "now"}},
-		"over":   {".", true, map[string]string{"same": "then", "sub/both": "then", "sub/new": "then", "gone": "then", "kind/x": "now", "own": "now"}},
+		"over":   {".", true, map[string]string{"same": "then", "sub/both": "then", "sub/new": "then", "gone": "then", "kind/x": "now", "kind.restored": "then", "own": "now"}},
 		"beside": {"Restored 1", false, map[string]string{"same": "now", "Restored 1/same": "then", "Restored 1/sub/new": "then", "Restored 1/kind": "then", "sub/both": "now"}},
 	} {
 		tr := ground(t)
@@ -230,5 +230,8 @@ func TestACopySettlesAmongWhatIsThere(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(tr.apps, "x")); err == nil {
 		t.Error("a link was followed")
+	}
+	if _, err := os.Stat(filepath.Join(tr.shared, "media"+Clash, "x")); err != nil {
+		t.Error("the folder of the copy is lost without a word:", err)
 	}
 }

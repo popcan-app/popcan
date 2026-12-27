@@ -6210,6 +6210,8 @@ export type ServerAppCopy = {
   size: number
   status: "running" | "done" | "failed"
   trigger: "manual" | "schedule" | "before-update" | "before-restore"
+  /** Files that could not be read and are missing in it */
+  unread?: number
   /** When it is deleted by itself; 0 for one that the plan keeps */
   until: number
   /** The places it still has to come to; until then it is lost with those that have it */

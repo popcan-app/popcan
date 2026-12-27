@@ -2,6 +2,7 @@ package serverappstest
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -19,6 +20,9 @@ type Copier struct {
 	// Turn is waited for before a copy that stops its app begins.
 	Turn func(ctx context.Context) error
 
+	// Room is what Free answers.
+	Room int64
+
 	mu    sync.Mutex
 	kept  map[string][]kept
 	plans map[string]serverapps.ServerAppCopyPlan
@@ -35,8 +39,9 @@ type kept struct {
 }
 
 var (
-	_ serverapps.Copier = (*Copier)(nil)
-	_ serverapps.Trier  = (*Copier)(nil)
+	_ serverapps.Copier       = (*Copier)(nil)
+	_ serverapps.Trier        = (*Copier)(nil)
+	_ serverapps.SharedCopier = (*Copier)(nil)
 )
 
 // Fail makes Save and Bring fail until it is told nil.
@@ -163,6 +168,14 @@ func (c *Copier) Bring(ctx context.Context, rt run.Runtime, app string, placemen
 		return err
 	}
 	return f.Bring(ctx, app, placement, job, run.Vault{Snapshot: c.kept[app][i].snapshot}, said)
+}
+
+func (c *Copier) Free() int64 { return c.Room }
+
+func (c *Copier) Shared(context.Context) ([]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.DeleteFunc(slices.Collect(maps.Keys(c.kept)), func(name string) bool { _, ok := spec.SharedIn(name); return !ok }), nil
 }
 
 func (c *Copier) List(_ context.Context, app string) (serverapps.ServerAppCopies, error) {

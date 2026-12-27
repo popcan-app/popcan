@@ -30,6 +30,18 @@ WHERE machine = CAST(sqlc.arg(now) AS TEXT) OR machine = '' AND state != 'draft'
 UPDATE ways_back SET machine = CASE WHEN machine = '' THEN CAST(sqlc.arg(was) AS TEXT) ELSE '' END
 WHERE machine = CAST(sqlc.arg(now) AS TEXT) OR machine = '';
 
+-- name: BackupItemsRename :exec
+UPDATE backup_items SET thing = sqlc.arg(after) WHERE thing = sqlc.arg(before);
+
+-- name: BackupAreasRename :exec
+UPDATE backup_areas SET thing = sqlc.arg(after) WHERE thing = sqlc.arg(before);
+
+-- name: BackupPlansRename :exec
+UPDATE backup_plans SET thing = sqlc.arg(after) WHERE thing = sqlc.arg(before);
+
+-- name: ServerJobsRename :exec
+UPDATE server_jobs SET thing = sqlc.arg(after) WHERE thing = sqlc.arg(before);
+
 -- name: PhoneFillsDrop :exec
 DELETE FROM phone_fills WHERE machine = ?;
 

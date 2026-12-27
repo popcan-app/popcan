@@ -45,6 +45,7 @@ type ServerAppCopy struct {
 	Status  string      `json:"status" enum:"running,done,failed"`
 	Error   string      `json:"error,omitempty"`
 	Size    int64       `json:"size"`
+	Unread  int         `json:"unread,omitempty" doc:"Files that could not be read and are missing in it"`
 	Plan    string      `json:"plan" doc:"The hash of the plan that ran then; the copy goes back with it"`
 	Images  []string    `json:"images" doc:"What that plan runs, as name:tag"`
 	Places  []string    `json:"places" doc:"The places of the backups that have it"`

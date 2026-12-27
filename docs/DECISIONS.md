@@ -5183,7 +5183,9 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 
 - **One backup thing for the shared folders of each server**, off by default. Several apps use one folder, so it belongs to none of their copies. Its name ends with a dash, which no app can have, so the engine, plan, places, keeping, list and doctor of the copies of apps work for it unchanged.
 - **No app stops for it.** A file that is written just then may be incomplete in the copy, and the pages say so. Rejected: to stop every app that uses the folders, because one copy would close half of them.
-- **A restore never deletes.** It puts the copy into a new folder beside, or over what is there after a question. What came after the copy stays.
+- **A restore never deletes.** It puts the copy into a new folder beside, or over what is there after a question. What came after the copy stays. Over a file where the copy has a folder, or the other way round, the one of the copy goes beside it with `.restored` at its end.
+- **A copy that would fill the disk is not begun.** What the folders hold beyond their newest copy has to fit into what is free on the server, less 1 GB.
+- **The copies follow the folders when Popcan moves.** Their plan and their copies then belong to the server these folders are on, not to the one that is the main one now.
 - **After a loss only what is missing is put there**, before the apps that use the folders, since nobody is asked. When that fails the apps come all the same.
 - **"Bring back all apps" stands over the list of server apps** whenever one there has no data. It needs neither other servers nor `machines.enabled`. It asks whether the old server is off, because its backup places are used from then on.
 - **Bringing data back does not wait for the copy of another app.** It is read without the turn, as a trial is, and waits only when that was cut.

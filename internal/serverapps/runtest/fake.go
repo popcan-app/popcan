@@ -276,7 +276,7 @@ func (f *Fake) State(ctx context.Context) ([]run.AppState, error) {
 		if a.runs != nil {
 			plan = *a.runs
 		}
-		s := run.AppState{App: name, Placement: a.placement, Plan: hash(plan), State: a.state, Trial: !a.until.IsZero(), Before: a.before, Services: []run.ServiceState{}}
+		s := run.AppState{App: name, Placement: a.placement, Plan: hash(plan), State: a.state, AllShared: int64(len(f.Text(SharedText(".")))), Trial: !a.until.IsZero(), Before: a.before, Services: []run.ServiceState{}}
 		if next := hash(a.next); next != s.Plan || a.runs != nil && a.added != a.made {
 			s.Next = next
 		}

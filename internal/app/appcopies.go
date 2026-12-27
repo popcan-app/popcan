@@ -224,7 +224,7 @@ func (c appCopies) bringer(ctx context.Context, rt run.Runtime, app string, plac
 
 func copyOf(x backup.AppCopy) serverapps.ServerAppCopy {
 	out := serverapps.ServerAppCopy{
-		ID: x.ID, Created: x.Created, Trigger: serverapps.CopyTrigger(x.Trigger), Status: x.Status, Error: string(x.Error), Size: x.Size, Plan: x.Plan,
+		ID: x.ID, Created: x.Created, Trigger: serverapps.CopyTrigger(x.Trigger), Status: x.Status, Error: string(x.Error), Size: x.Size, Unread: x.Unread, Plan: x.Plan,
 		Images: x.Images, Places: []string{}, Waiting: append([]string{}, x.Waiting...),
 	}
 	for _, s := range x.Places {

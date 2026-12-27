@@ -532,25 +532,11 @@ func merge(from, to int, over bool, depth int) error {
 		return err
 	}
 	for _, n := range names {
-		err := unix.Renameat2(from, n, to, n, unix.RENAME_NOREPLACE)
-		if err == nil {
-			continue
-		}
-		if !errors.Is(err, unix.EEXIST) {
-			return err
-		}
-		var a, b unix.Stat_t
-		if err := errors.Join(unix.Fstatat(from, n, &a, unix.AT_SYMLINK_NOFOLLOW), unix.Fstatat(to, n, &b, unix.AT_SYMLINK_NOFOLLOW)); err != nil {
-			return err
-		}
-		here, there := a.Mode&unix.S_IFMT == unix.S_IFDIR, b.Mode&unix.S_IFMT == unix.S_IFDIR
-		switch {
-		case here && there:
-			err = mergeIn(from, to, n, over, depth)
-		case over && !here && !there:
-			err = unix.Renameat(from, n, to, n)
-		default:
-			err = nil
+		err := put(from, to, n, n, over, depth)
+		if errors.Is(err, errClash) {
+			if err = put(from, to, n, n+Clash, over, depth); errors.Is(err, errClash) {
+				err = ErrJob
+			}
 		}
 		if err != nil {
 			return err
@@ -559,13 +545,36 @@ func merge(from, to int, over bool, depth int) error {
 	return nil
 }
 
-func mergeIn(from, to int, name string, over bool, depth int) error {
+var errClash = errors.New("a file and a folder have one name")
+
+func put(from, to int, n, as string, over bool, depth int) error {
+	err := unix.Renameat2(from, n, to, as, unix.RENAME_NOREPLACE)
+	if !errors.Is(err, unix.EEXIST) {
+		return err
+	}
+	var a, b unix.Stat_t
+	if err := errors.Join(unix.Fstatat(from, n, &a, unix.AT_SYMLINK_NOFOLLOW), unix.Fstatat(to, as, &b, unix.AT_SYMLINK_NOFOLLOW)); err != nil {
+		return err
+	}
+	here, there := a.Mode&unix.S_IFMT == unix.S_IFDIR, b.Mode&unix.S_IFMT == unix.S_IFDIR
+	switch {
+	case here && there:
+		return mergeIn(from, to, n, as, over, depth)
+	case !over:
+		return nil
+	case here != there:
+		return errClash
+	}
+	return unix.Renameat(from, n, to, as)
+}
+
+func mergeIn(from, to int, name, as string, over bool, depth int) error {
 	a, err := below(from, name, unix.O_PATH|unix.O_DIRECTORY)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = unix.Close(a) }()
-	b, err := below(to, name, unix.O_PATH|unix.O_DIRECTORY)
+	b, err := below(to, as, unix.O_PATH|unix.O_DIRECTORY)
 	if err != nil {
 		return err
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -120,6 +121,7 @@ func Turn(ctx context.Context, st *store.Store, t Turned) error {
 			q.PhoneTurn(ctx, db.PhoneTurnParams{Was: t.Was, Now: t.To}),
 			q.ServerAppsTurn(ctx, db.ServerAppsTurnParams{Was: t.Was, Now: t.To}),
 			q.WaysBackTurn(ctx, db.WaysBackTurnParams{Was: t.Was, Now: t.To}),
+			sharedTurn(ctx, q, "", t.Was), sharedTurn(ctx, q, t.To, ""),
 			q.PhoneFillsDrop(ctx, t.To), q.MachineCodesClear(ctx),
 		); err != nil {
 			return err
@@ -142,6 +144,17 @@ func Turn(ctx context.Context, st *store.Store, t Turned) error {
 		}
 		return q.MachineMainPut(ctx, db.MachineMainPutParams{Way: "move", Was: t.Was, Name: t.Name, Since: t.Since.Unix(), Addresses: string(addresses), ClearAt: clearAt})
 	})
+}
+
+// sharedTurn lets the copies of shared folders follow the machine these folders are on.
+func sharedTurn(ctx context.Context, q *db.Queries, from, to string) error {
+	before, after := "app:"+spec.SharedOf(from), "app:"+spec.SharedOf(to)
+	return errors.Join(
+		q.BackupItemsRename(ctx, db.BackupItemsRenameParams{After: after, Before: before}),
+		q.BackupAreasRename(ctx, db.BackupAreasRenameParams{After: after, Before: before}),
+		q.BackupPlansRename(ctx, db.BackupPlansRenameParams{After: after, Before: before}),
+		q.ServerJobsRename(ctx, db.ServerJobsRenameParams{After: "shared:" + to, Before: "shared:" + from}),
+	)
 }
 
 func notOne(n int64) error {

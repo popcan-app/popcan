@@ -22723,6 +22723,11 @@
             ],
             "type": "string"
           },
+          "unread": {
+            "description": "Files that could not be read and are missing in it",
+            "format": "int64",
+            "type": "integer"
+          },
           "until": {
             "description": "When it is deleted by itself; 0 for one that the plan keeps",
             "format": "int64",

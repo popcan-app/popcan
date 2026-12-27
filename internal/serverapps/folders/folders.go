@@ -89,8 +89,12 @@ type Job struct {
 	Settle *Settled `json:"settle,omitempty"`
 }
 
+// Clash ends the name of what could not take its place.
+const Clash = ".restored"
+
 // Settled is a folder below Apps whose files go into the shared folder Into, "." for all of them. What is there stays,
-// unless Over is set: then a file takes the place of a file of the same name. A folder never takes that of a file.
+// unless Over is set: then a file takes the place of a file of the same name. Where a file and a folder have one name, the
+// one of the copy goes beside it with Clash at its end.
 type Settled struct {
 	From string `json:"from"`
 	Into string `json:"into"`

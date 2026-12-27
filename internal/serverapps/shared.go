@@ -73,6 +73,9 @@ type SharedService interface {
 	RestoreShared(ctx context.Context, in ServerSharedRestore, by By) (ServerSharedJob, error)
 }
 
+// sharedSpare is what a copy of shared folders leaves free on the server, whose own database is on that disk.
+const sharedSpare = 1 << 30
+
 // SharedCopier is a Copier that knows more of the copies of shared folders.
 type SharedCopier interface {
 	// Shared are the names of spec.SharedOf that have copies.
@@ -318,8 +321,12 @@ func (m *Manager) moveShared(ctx context.Context, j db.ServerJob, d jobData) err
 		m.fetched[j.ID] = f
 		m.mu.Unlock()
 	}
+	m.clearShared(ctx, j, d.Machine)
 	x := *d.Shared
 	if JobKind(j.Kind) == Copy {
+		if err := m.sharedFits(ctx, d.Machine, x.Copy); err != nil {
+			return err
+		}
 		_, err := m.o.Copier.Save(ctx, rt, CopyOrder{ID: x.Copy, App: spec.SharedOf(d.Machine), Machine: d.Machine, Placement: 1, Trigger: x.Trigger, Mode: CopyCold}, said)
 		return err
 	}
@@ -343,6 +350,53 @@ func (m *Manager) moveShared(ctx context.Context, j db.ServerJob, d jobData) err
 		m.warn(ctx, "what was left of a copy of shared folders stays", d.Machine, left)
 	}
 	return err
+}
+
+// sharedFits refuses a copy that would fill the disk of the server: what is there beyond the newest copy has to fit.
+func (m *Manager) sharedFits(ctx context.Context, machine, id string) error {
+	c, ok := m.o.Copier.(SharedCopier)
+	if !ok {
+		return nil
+	}
+	m.mu.Lock()
+	need := m.shared[machine]
+	m.mu.Unlock()
+	st, err := m.o.Copier.List(ctx, spec.SharedOf(machine))
+	if err != nil {
+		return err
+	}
+	done := func(x ServerAppCopy) bool { return x.Status == "done" }
+	if slices.ContainsFunc(st.Copies, func(x ServerAppCopy) bool { return x.ID == id && done(x) }) {
+		return nil
+	}
+	if i := slices.IndexFunc(st.Copies, done); i >= 0 {
+		need -= st.Copies[i].Size
+	}
+	if free := c.Free(); need > 0 && free > 0 && need > free-sharedSpare {
+		return run.ErrDisk
+	}
+	return nil
+}
+
+// clearShared drops what a restore left beside when its machine went away before the end.
+func (m *Manager) clearShared(ctx context.Context, now db.ServerJob, machine string) {
+	all, err := m.o.Store.Q.ServerJobsOf(ctx, now.Thing)
+	if err != nil {
+		m.warn(ctx, "the jobs on shared folders were not read", machine, err)
+		return
+	}
+	for _, j := range all {
+		d := decodeJob(j.Data).Shared
+		m.mu.Lock()
+		cleared := m.cleared[j.ID]
+		m.mu.Unlock()
+		if cleared || j.ID == now.ID || j.Kind != string(Restore) || j.Status != string(JobFailed) || d == nil {
+			continue
+		}
+		if err := m.dropBeside(ctx, machine, spec.SharedOf(d.From), 1, j.ID); err != nil {
+			m.warn(ctx, "what was left of a copy of shared folders stays", machine, err)
+		}
+	}
 }
 
 func sharedCode(err error) string {

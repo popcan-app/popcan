@@ -9,6 +9,34 @@ import (
 	"context"
 )
 
+const backupAreasRename = `-- name: BackupAreasRename :exec
+UPDATE backup_areas SET thing = ?1 WHERE thing = ?2
+`
+
+type BackupAreasRenameParams struct {
+	After  string
+	Before string
+}
+
+func (q *Queries) BackupAreasRename(ctx context.Context, arg BackupAreasRenameParams) error {
+	_, err := q.db.ExecContext(ctx, backupAreasRename, arg.After, arg.Before)
+	return err
+}
+
+const backupItemsRename = `-- name: BackupItemsRename :exec
+UPDATE backup_items SET thing = ?1 WHERE thing = ?2
+`
+
+type BackupItemsRenameParams struct {
+	After  string
+	Before string
+}
+
+func (q *Queries) BackupItemsRename(ctx context.Context, arg BackupItemsRenameParams) error {
+	_, err := q.db.ExecContext(ctx, backupItemsRename, arg.After, arg.Before)
+	return err
+}
+
 const backupMadeAt = `-- name: BackupMadeAt :one
 SELECT CAST(COALESCE(MAX(created_at), 0) / 1000 AS INTEGER) FROM backup_items WHERE thing = 'popcan'
 `
@@ -18,6 +46,20 @@ func (q *Queries) BackupMadeAt(ctx context.Context) (int64, error) {
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const backupPlansRename = `-- name: BackupPlansRename :exec
+UPDATE backup_plans SET thing = ?1 WHERE thing = ?2
+`
+
+type BackupPlansRenameParams struct {
+	After  string
+	Before string
+}
+
+func (q *Queries) BackupPlansRename(ctx context.Context, arg BackupPlansRenameParams) error {
+	_, err := q.db.ExecContext(ctx, backupPlansRename, arg.After, arg.Before)
+	return err
 }
 
 const machineMain = `-- name: MachineMain :one
@@ -160,6 +202,20 @@ type ServerAppsTurnParams struct {
 
 func (q *Queries) ServerAppsTurn(ctx context.Context, arg ServerAppsTurnParams) error {
 	_, err := q.db.ExecContext(ctx, serverAppsTurn, arg.Was, arg.Now)
+	return err
+}
+
+const serverJobsRename = `-- name: ServerJobsRename :exec
+UPDATE server_jobs SET thing = ?1 WHERE thing = ?2
+`
+
+type ServerJobsRenameParams struct {
+	After  string
+	Before string
+}
+
+func (q *Queries) ServerJobsRename(ctx context.Context, arg ServerJobsRenameParams) error {
+	_, err := q.db.ExecContext(ctx, serverJobsRename, arg.After, arg.Before)
 	return err
 }
 

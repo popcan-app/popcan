@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 func (r *rig) shared() serverapps.ServerShared {
@@ -100,5 +101,56 @@ func TestACopyOfSharedFoldersGoesOnAfterAStop(t *testing.T) {
 	}
 	if n := r.notices(); len(n) != 2 || n[0].Kind != serverapps.NoticeShared {
 		t.Errorf("%+v", n)
+	}
+}
+
+func TestACopyOfSharedFoldersDoesNotFillTheDisk(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	ctx := t.Context()
+	r.install("notes")
+	r.box.Write(runtest.SharedText("."), "then")
+	r.copier.Room = 1 << 20
+	r.m.Look(ctx)
+	order := func(want serverapps.JobStatus, code string) {
+		t.Helper()
+		if _, err := r.m.CopyShared(ctx, "", serverapps.CopyByHand, owner); err != nil {
+			t.Fatal(err)
+		}
+		if j := r.sharedEnds(); j.Status != want || j.Code != code {
+			t.Fatalf("%+v", j)
+		}
+	}
+	order(serverapps.JobFailed, serverapps.CodeDisk)
+	r.copier.Room = 2 << 30
+	order(serverapps.JobDone, "")
+	r.copier.Room = 1 << 20
+	order(serverapps.JobDone, "")
+}
+
+func TestWhatARestoreOfSharedFoldersLeftGoesWithTheNextJob(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	ctx, name := t.Context(), spec.SharedOf("")
+	r.box.Write(runtest.SharedText("."), "then")
+	if _, err := r.m.CopyShared(ctx, "", serverapps.CopyByHand, owner); err != nil {
+		t.Fatal(err)
+	}
+	r.sharedEnds()
+	r.copier.Fail(run.ErrUnavailable)
+	if _, err := r.m.RestoreShared(ctx, serverapps.ServerSharedRestore{Copy: r.shared().Copies[0].ID, How: serverapps.SharedOver}, owner); err != nil {
+		t.Fatal(err)
+	}
+	j := r.sharedEnds()
+	saved := did[run.Saved](t)(r.box.Save(ctx, name, 1, run.Vault{}, nil))
+	if err := r.box.Bring(ctx, name, 1, j.ID, run.Vault{Snapshot: saved.Snapshot}, nil); err != nil || len(r.box.Beside()) != 1 {
+		t.Fatal(err, r.box.Beside())
+	}
+	r.copier.Fail(nil)
+	if _, err := r.m.CopyShared(ctx, "", serverapps.CopyByHand, owner); err != nil {
+		t.Fatal(err)
+	}
+	if r.sharedEnds(); len(r.box.Beside()) != 0 {
+		t.Error("it stays:", r.box.Beside())
 	}
 }

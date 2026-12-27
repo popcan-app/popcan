@@ -654,10 +654,11 @@ test("the first card of an app offers it too", async () => {
 test("files of shared folders come back only where the owner says", async () => {
   const sent = serve({
     "/settings": settings(),
-    "/server-shared": [files({ copies: [copy()], plan: { preset: "light", places: [] } })],
+    "/server-shared": [files({ copies: [copy({ unread: 2 })], plan: { preset: "light", places: [] } })],
     "POST /server-shared/restore": {},
   })
   page = await openPage("/apps/server/shared", Apps)
+  await says("2 files could not be read")
   await click(await until(() => byText("button", "Bring back"), "the copy"))
   const go = await inDialog("Bring back")
   expect((go as HTMLButtonElement).disabled).toBe(true)

@@ -184,6 +184,7 @@ export function CopyRow({
           detail && isOther(copy, detail) && t("serverapps.copies.other"),
           names.length > 0 && t("serverapps.copies.places", { names: listed(names) }),
           coming.length > 0 && t("serverapps.copies.waiting", { names: listed(coming) }),
+          Boolean(copy.unread) && t("backups.own.unread", { count: copy.unread ?? 0 }),
           copy.until > 0 && t("serverapps.copies.until", { date: shortDate(copy.until) }),
         ].filter((x) => x !== false)
       : [t(copy.status === "running" ? "serverapps.copies.running" : "serverapps.copies.failed")]
