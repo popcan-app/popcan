@@ -135,7 +135,11 @@ func (a appScope) allowOpen(ctx context.Context, o agenttools.Open) error {
 	if bad != nil || u.Scheme != "https" {
 		return fmt.Errorf("%w; without it devices.open takes only https pages of meta.hosts", err)
 	}
-	if why := fetch.Denial(a.policy(ctx), u.Hostname()); why != "" {
+	p := a.policy(ctx)
+	if why := fetch.Blocked(p, u.Hostname()); why != "" {
+		return withCause(fmt.Errorf("%w: devices.open: %s", scripthost.ErrCapability, why), fetch.ErrBlocked)
+	}
+	if why := fetch.Denial(p, u.Hostname()); why != "" {
 		return fmt.Errorf("%w: devices.open: %s", scripthost.ErrCapability, why)
 	}
 	return nil

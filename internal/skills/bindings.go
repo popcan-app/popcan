@@ -394,7 +394,11 @@ func (f fixedFetch) Do(ctx context.Context, req fetch.Request) (fetch.Response, 
 	if err != nil || u.Scheme != "https" {
 		return fetch.Response{}, fmt.Errorf("%w: only https URLs are fetched", agenttools.ErrDenied)
 	}
-	if why := fetch.Denial(f.policy(ctx), u.Hostname()); why != "" {
+	p := f.policy(ctx)
+	if why := fetch.Blocked(p, u.Hostname()); why != "" {
+		return fetch.Response{}, fmt.Errorf("%w: %s", fetch.ErrBlocked, why)
+	}
+	if why := fetch.Denial(p, u.Hostname()); why != "" {
 		return fetch.Response{}, fmt.Errorf("%w: %s", agenttools.ErrDenied, why)
 	}
 	return f.do(ctx, req)

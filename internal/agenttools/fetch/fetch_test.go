@@ -162,3 +162,28 @@ func FuzzHostAllowed(f *testing.F) {
 		}
 	})
 }
+
+func TestBlockedHostsWrapErrBlocked(t *testing.T) {
+	p := fetch.Policy{Allow: []string{"allowed.example"}, Deny: []string{"*.blocked.example"}, DenyLists: "Agent settings", AllowPrivate: true}
+	if got := fetch.Blocked(p, "A.BLOCKED.EXAMPLE."); !strings.Contains(got, "blocked hosts of Agent settings") {
+		t.Fatalf("Blocked=%q", got)
+	}
+	if got := fetch.Blocked(p, "other.example"); got != "" {
+		t.Fatalf("absent from Allow reported blocked: %q", got)
+	}
+	srv := server(t)
+	deny := fetch.Policy{Allow: []string{"*"}, Deny: []string{"127.0.0.1"}, AllowPrivate: true}
+	if _, err := fetch.New(func(context.Context) fetch.Policy { return deny }).Do(t.Context(), fetch.Request{URL: srv.URL + "/ok"}); !errors.Is(err, fetch.ErrBlocked) || !errors.Is(err, agenttools.ErrDenied) {
+		t.Fatalf("server deny err=%v", err)
+	}
+	absent := fetch.Policy{Allow: []string{"other.example"}, AllowPrivate: true}
+	if _, err := fetch.New(func(context.Context) fetch.Policy { return absent }).Do(t.Context(), fetch.Request{URL: srv.URL + "/ok"}); !errors.Is(err, agenttools.ErrDenied) || errors.Is(err, fetch.ErrBlocked) {
+		t.Fatalf("server absent err=%v", err)
+	}
+	if _, err := fetch.ViaBrowser(t.Context(), p, &browser{}, fetch.Request{URL: "https://a.blocked.example/"}); !errors.Is(err, fetch.ErrBlocked) || !errors.Is(err, agenttools.ErrDenied) {
+		t.Fatalf("browser deny err=%v", err)
+	}
+	if _, err := fetch.ViaBrowser(t.Context(), p, &browser{}, fetch.Request{URL: "https://other.example/"}); !errors.Is(err, agenttools.ErrDenied) || errors.Is(err, fetch.ErrBlocked) {
+		t.Fatalf("browser absent err=%v", err)
+	}
+}

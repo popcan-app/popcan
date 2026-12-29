@@ -205,16 +205,23 @@ func TestTrafficReplay(t *testing.T) {
 		params any
 		want   error
 		text   string
+		class  string
 	}{
-		"other work's flow":     {"byId", map[string]any{"flow": other}, scripthost.ErrScript, "no such flow"},
-		"other app":             {"byId", map[string]any{"flow": foreign}, scripthost.ErrCapability, "apps:com.example.bank"},
-		"host not in meta":      {"byId", map[string]any{"flow": offHost}, scripthost.ErrCapability, "meta.hosts"},
-		"a blocked host":        {"byId", map[string]any{"flow": denied}, scripthost.ErrCapability, "blocked hosts of Agent settings"},
-		"method change":         {"method", map[string]any{"flow": list}, scripthost.ErrScript, "only path and query"},
-		"query with a fragment": {"byId", map[string]any{"flow": list, "query": "a=1#x"}, scripthost.ErrScript, "query"},
+		"other work's flow":     {"byId", map[string]any{"flow": other}, scripthost.ErrScript, "no such flow", ""},
+		"other app":             {"byId", map[string]any{"flow": foreign}, scripthost.ErrCapability, "apps:com.example.bank", ""},
+		"host not in meta":      {"byId", map[string]any{"flow": offHost}, scripthost.ErrCapability, "meta.hosts", ""},
+		"a blocked host":        {"byId", map[string]any{"flow": denied}, scripthost.ErrCapability, "blocked hosts of Agent settings", ClassLocal},
+		"method change":         {"method", map[string]any{"flow": list}, scripthost.ErrScript, "only path and query", ""},
+		"query with a fragment": {"byId", map[string]any{"flow": list, "query": "a=1#x"}, scripthost.ErrScript, "query", ""},
 	} {
 		if _, err := call(c.fn, c.params); !errors.Is(err, c.want) || !strings.Contains(err.Error(), c.text) {
 			t.Errorf("%s: %v", name, err)
+		}
+		if name == "host not in meta" || name == "a blocked host" {
+			_, err := mod["replay"].Call(work.With(t.Context(), w), []any{float64(map[string]uint64{"host not in meta": offHost, "a blocked host": denied}[name])})
+			if !errors.Is(err, c.want) || ClassOf(causeOf(err)) != c.class {
+				t.Errorf("%s class: err=%v got=%q want=%q", name, err, ClassOf(causeOf(err)), c.class)
+			}
 		}
 	}
 	blocked = true

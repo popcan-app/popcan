@@ -312,7 +312,11 @@ func trafficModule(src trafficSource) scripthost.Module {
 			if !appGranted(src.granted, f.Package) {
 				return nil, fmt.Errorf("%w: traffic.replay needs apps:%s", scripthost.ErrCapability, f.Package)
 			}
-			if why := fetch.Denial(src.policy(ctx), f.Host); why != "" {
+			policy := src.policy(ctx)
+			if why := fetch.Blocked(policy, f.Host); why != "" {
+				return nil, withCause(fmt.Errorf("%w: traffic.replay: %s", scripthost.ErrCapability, why), fetch.ErrBlocked)
+			}
+			if why := fetch.Denial(policy, f.Host); why != "" {
 				return nil, fmt.Errorf("%w: traffic.replay: %s", scripthost.ErrCapability, why)
 			}
 			ch, err := replayChange(a)

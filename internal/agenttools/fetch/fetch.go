@@ -95,7 +95,20 @@ const (
 	accept    = "text/html,application/xhtml+xml,application/json;q=0.9,text/plain;q=0.9,*/*;q=0.8"
 )
 
+var ErrBlocked = fmt.Errorf("%w: blocked host", agenttools.ErrDenied)
+
 func HostAllowed(p Policy, host string) bool { return Denial(p, host) == "" }
+
+func Blocked(p Policy, host string) string {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "" || len(host) > 253 || strings.Trim(host, "abcdefghijklmnopqrstuvwxyz0123456789.-:") != "" {
+		return ""
+	}
+	if i := slices.IndexFunc(p.Deny, func(pat string) bool { return MatchHost(pat, host) }); i >= 0 {
+		return fmt.Sprintf("%s matches %q in the blocked hosts%s", host, strings.TrimSpace(p.Deny[i]), of(cmp.Or(p.DenyLists, p.Lists)))
+	}
+	return ""
+}
 
 // Denial says why the policy refuses a host, or nothing.
 func Denial(p Policy, host string) string {
@@ -103,8 +116,8 @@ func Denial(p Policy, host string) string {
 	if host == "" || len(host) > 253 || strings.Trim(host, "abcdefghijklmnopqrstuvwxyz0123456789.-:") != "" {
 		return "the host name is not valid"
 	}
-	if i := slices.IndexFunc(p.Deny, func(pat string) bool { return MatchHost(pat, host) }); i >= 0 {
-		return fmt.Sprintf("%s matches %q in the blocked hosts%s", host, strings.TrimSpace(p.Deny[i]), of(cmp.Or(p.DenyLists, p.Lists)))
+	if why := Blocked(p, host); why != "" {
+		return why
 	}
 	if len(p.Allow) == 0 {
 		return "the allowed hosts" + of(p.Lists) + " are empty, so no host is allowed"
@@ -173,6 +186,9 @@ func check(p Policy, u *url.URL) error {
 	}
 	if u.User != nil {
 		return fmt.Errorf("%w: URLs with a user name or password are refused", agenttools.ErrDenied)
+	}
+	if why := Blocked(p, u.Hostname()); why != "" {
+		return fmt.Errorf("%w: %s", ErrBlocked, why)
 	}
 	if why := Denial(p, u.Hostname()); why != "" {
 		return fmt.Errorf("%w: %s", agenttools.ErrDenied, why)
