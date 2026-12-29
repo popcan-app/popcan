@@ -74,6 +74,60 @@ type Approvals interface {
 	Later(ctx context.Context, a Approval) (StepAnswer, error)
 }
 
+type GrantLister interface {
+	StandingGrants(ctx context.Context) ([]string, error)
+}
+
+func browserReadSite(key, session string) (string, bool) {
+	rest, ok := strings.CutPrefix(key, "agent:http_fetch via browser to read ")
+	if !ok {
+		return "", false
+	}
+	site := rest
+	if session == "" {
+		if strings.Contains(rest, " ") {
+			return "", false
+		}
+	} else {
+		site, ok = strings.CutSuffix(rest, " in session "+session)
+		if !ok || strings.Contains(site, " ") {
+			return "", false
+		}
+	}
+	if site == "" || strings.ContainsAny(site, "\t\r\n*") {
+		return "", false
+	}
+	return site, true
+}
+
+func browserSitesFor(ctx context.Context, approvals Approvals, ask string, onlyOwner bool, args json.RawMessage) (context.Context, bool) {
+	if ask == AskNever {
+		return ctx, false
+	}
+	var a struct{ URL, Via, Method, Session string }
+	if json.Unmarshal(args, &a) != nil || a.Via != viaBrowser {
+		return ctx, false
+	}
+	var sites []string
+	if u, err := url.Parse(a.URL); err == nil && net.ParseIP(u.Hostname()) == nil {
+		if site, err := publicsuffix.EffectiveTLDPlusOne(strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))); err == nil && site != "" {
+			sites = append(sites, site)
+		}
+	}
+	if len(sites) > 0 && !onlyOwner && !fetch.Changes(a.Method) {
+		if gl, ok := approvals.(GrantLister); ok {
+			if keys, err := gl.StandingGrants(ctx); err == nil {
+				for _, k := range keys {
+					if other, ok := browserReadSite(k, a.Session); ok && !slices.Contains(sites, other) {
+						sites = append(sites, other)
+					}
+				}
+			}
+		}
+	}
+	return fetch.WithBrowserSites(ctx, sites), true
+}
+
 func Risky(t toolbox.Tool, c toolbox.Caller, args json.RawMessage) bool {
 	if slices.Contains(riskyScopes, t.Scope) || t.Asks {
 		return true
@@ -171,11 +225,11 @@ func outlives(tool string, args json.RawMessage) bool {
 	return tool == "tasks_schedule" || tool == "store_install" || tool == "store_updates" && argSet(args, "install")
 }
 
-func (s *Service) approve(ctx context.Context, st Settings, l *live, caller toolbox.Caller, name string, args json.RawMessage) error {
+func (s *Service) approve(ctx context.Context, st Settings, l *live, caller toolbox.Caller, name string, args json.RawMessage) (context.Context, error) {
 	chat := l.chat
 	t, ok := s.d.Box.Find(name)
 	if ok && t.Group == toolbox.GroupExternal && !caller.ReachesExternal() {
-		return nil
+		return ctx, nil
 	}
 	// A schedule and an app outlive the chat, so a message may not plant one, nor change something through the owner's MCP servers.
 	plants := chat.Event != "" && (outlives(t.Name, args) || t.Group == toolbox.GroupExternal && t.Mutates)
@@ -184,7 +238,7 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 		title, assisted = s.assistStep(ctx, t, args)
 	}
 	if !ok || !caller.Can(t.Scope) || !plants && !assisted && !Risky(t, caller, args) {
-		return nil
+		return ctx, nil
 	}
 	does, what := s.words(ctx, t, args)
 	grant, covers := grantOf(t, args)
@@ -235,22 +289,30 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 		if s.d.Approvals != nil {
 			s.d.Approvals.Passed(ctx, a)
 		}
-		return nil
+		return ctx, nil
 	}
 	if s.d.Approvals == nil {
-		return ErrStepBlocked
+		return ctx, ErrStepBlocked
 	}
 	if len(args) > maxApprovalArgs {
-		return ErrStepTooLong
+		return ctx, ErrStepTooLong
+	}
+	approvedCtx := func() context.Context {
+		if name == "http_fetch" {
+			if c, ok := browserSitesFor(ctx, s.d.Approvals, ask, a.OnlyOwner, args); ok {
+				return c
+			}
+		}
+		return ctx
 	}
 	if chat.unattended() {
 		switch v, err := s.d.Approvals.Later(ctx, a); {
 		case err != nil || v == StepDenied:
-			return ErrStepDenied
+			return ctx, ErrStepDenied
 		case v == StepAllowed:
-			return nil
+			return approvedCtx(), nil
 		}
-		return ErrStepWaits
+		return ctx, ErrStepWaits
 	}
 	ref := ids.New(approvalRefBase)
 	ch := make(chan bool, 1)
@@ -265,23 +327,23 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	a.Ref = ref
 	item, always, err := s.d.Approvals.Request(ctx, a)
 	if err != nil {
-		return ErrStepDenied
+		return ctx, ErrStepDenied
 	}
 	if always {
-		return nil
+		return approvedCtx(), nil
 	}
 	timer := time.NewTimer(ApprovalTTL + time.Minute)
 	defer timer.Stop()
 	select {
 	case ok := <-ch:
 		if ok {
-			return nil
+			return approvedCtx(), nil
 		}
-		return ErrStepDenied
+		return ctx, ErrStepDenied
 	case <-timer.C:
-		return ErrStepDenied
+		return ctx, ErrStepDenied
 	case <-ctx.Done():
 		s.d.Approvals.Withdraw(context.WithoutCancel(ctx), item)
-		return ctx.Err()
+		return ctx, ctx.Err()
 	}
 }

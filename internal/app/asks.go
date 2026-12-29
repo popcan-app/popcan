@@ -231,6 +231,21 @@ func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, 
 	return t.ID, t.Decision == inbox.AllowAlways, err
 }
 
+func (x agentApprovals) StandingGrants(ctx context.Context) ([]string, error) {
+	if x.in == nil {
+		return nil, nil
+	}
+	gs, err := x.in.Grants(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(gs))
+	for _, g := range gs {
+		out = append(out, g.Key)
+	}
+	return out, nil
+}
+
 func (x agentApprovals) Withdraw(ctx context.Context, item string) {
 	_ = x.in.TakeBack(ctx, item, stoppedChat)
 }

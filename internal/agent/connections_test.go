@@ -645,3 +645,117 @@ func TestAQuestionAboutTheBrowserSaysWhatAlwaysCovers(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 }
+
+type recordingBrowser struct {
+	fake.WebContent
+	mu    sync.Mutex
+	asked []fetch.BrowserRequest
+}
+
+func (b *recordingBrowser) Fetch(_ context.Context, req fetch.BrowserRequest) (fetch.Response, error) {
+	b.mu.Lock()
+	b.asked = append(b.asked, req)
+	b.mu.Unlock()
+	return fetch.Response{Status: 200, URL: req.URL, Headers: map[string]string{"Content-Type": "text/plain"}, Body: "ok", Encoding: "text"}, nil
+}
+
+func TestSignedInBrowserRedirectsStayWithinAllowedSites(t *testing.T) {
+	cases := []struct {
+		name      string
+		ask       string
+		event     string
+		args      string
+		grants    []string
+		grantsErr error
+		want      string
+	}{
+		{
+			name:   "normal read includes same-session read grants only",
+			ask:    agent.AskInbox,
+			args:   `{"url":"https://a.shop.example/me","via":"browser"}`,
+			grants: []string{"agent:http_fetch via browser to read shop.example", "agent:http_fetch via browser to read cdn.example", "agent:http_fetch via browser to read work.example in session work", "agent:http_fetch via browser to change pay.example"},
+			want:   "shop.example *.shop.example cdn.example *.cdn.example",
+		},
+		{
+			name:   "named session matches only that session",
+			ask:    agent.AskInbox,
+			args:   `{"url":"https://shop.example/me","via":"browser","session":"work"}`,
+			grants: []string{"agent:http_fetch via browser to read cdn.example", "agent:http_fetch via browser to read work.example in session work", "agent:http_fetch via browser to read other.example in session work2"},
+			want:   "shop.example *.shop.example work.example *.work.example",
+		},
+		{
+			name:   "mutating request stays on its own site",
+			ask:    agent.AskInbox,
+			args:   `{"url":"https://shop.example/buy","via":"browser","method":"POST"}`,
+			grants: []string{"agent:http_fetch via browser to read cdn.example"},
+			want:   "shop.example *.shop.example",
+		},
+		{
+			name:      "grant list error fails closed to initial site",
+			ask:       agent.AskInbox,
+			args:      `{"url":"https://shop.example/me","via":"browser"}`,
+			grants:    []string{"agent:http_fetch via browser to read cdn.example"},
+			grantsErr: errors.New("db down"),
+			want:      "shop.example *.shop.example",
+		},
+		{
+			name:   "event-started chat ignores standing grants",
+			ask:    agent.AskInbox,
+			event:  "mail",
+			args:   `{"url":"https://shop.example/me","via":"browser"}`,
+			grants: []string{"agent:http_fetch via browser to read cdn.example"},
+			want:   "shop.example *.shop.example",
+		},
+		{
+			name:   "ask never keeps policy allow",
+			ask:    agent.AskNever,
+			args:   `{"url":"https://shop.example/me","via":"browser"}`,
+			grants: []string{"agent:http_fetch via browser to read cdn.example"},
+			want:   "*",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rb := &recordingBrowser{}
+			e := bareWith(t, false, func(d *agent.Deps) {
+				box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Web: rb, Fetch: fetch.New(func(context.Context) fetch.Policy { return fetch.Policy{Allow: []string{"*"}, HTTPSOnly: true} })})
+				if err != nil {
+					t.Fatal(err)
+				}
+				d.Box = box
+			})
+			if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key"}); err != nil {
+				t.Fatal(err)
+			}
+			e.set.Scopes = []string{"devices.read", "devices.control", "net.fetch"}
+			e.set.Ask = tc.ask
+			e.asks.always = true
+			e.asks.answer = agent.StepAllowed
+			e.asks.grants = tc.grants
+			e.asks.grantsErr = tc.grantsErr
+			e.model.turns = []agent.Response{toolUse("tu_1", "http_fetch", tc.args)}
+			c, err := e.svc.CreateOn(t.Context(), "Shop", agent.SourceChat, "", tc.event)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.event != "" {
+				e.asks.ch = make(chan agent.Approval, 2)
+			}
+			if _, err := e.svc.Send(t.Context(), c.ID, "read it"); err != nil {
+				t.Fatal(err)
+			}
+			if tc.event != "" {
+				a := <-e.asks.ch
+				e.asks.answered("inb_" + a.Ref)
+				e.svc.Resolved(a.Ref, true)
+			}
+			_, _ = e.svc.Wait(t.Context(), c.ID, 5*time.Second)
+			rb.mu.Lock()
+			asked := rb.asked
+			rb.mu.Unlock()
+			if len(asked) != 1 || strings.Join(asked[0].AllowHosts, " ") != tc.want {
+				t.Fatalf("asked=%+v want=%q", asked, tc.want)
+			}
+		})
+	}
+}

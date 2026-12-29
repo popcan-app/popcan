@@ -56,6 +56,57 @@ func TestTheBrowserIsNotFollowedToARefusedHost(t *testing.T) {
 	}
 }
 
+type failingBrowser struct{ err error }
+
+func (b failingBrowser) Fetch(context.Context, fetch.BrowserRequest) (fetch.Response, error) {
+	return fetch.Response{}, b.err
+}
+
+func TestWithBrowserSitesIntersectsAllowAndExplainsRedirectDenial(t *testing.T) {
+	cases := []struct {
+		name  string
+		allow []string
+		sites []string
+		url   string
+		want  []string
+		deny  bool
+	}{
+		{"wildcard", []string{"*"}, []string{"shop.example"}, "", []string{"shop.example", "*.shop.example"}, false},
+		{"subdomain allow", []string{"a.shop.example"}, []string{"shop.example"}, "", []string{"a.shop.example"}, false},
+		{"parent wildcard", []string{"*.example"}, []string{"shop.example"}, "", []string{"shop.example", "*.shop.example"}, false},
+		{"same wildcard", []string{"*.shop.example"}, []string{"shop.example"}, "", []string{"*.shop.example"}, false},
+		{"deeper wildcard", []string{"*.a.shop.example"}, []string{"shop.example"}, "https://b.a.shop.example/", []string{"*.a.shop.example"}, false},
+		{"other host", []string{"other.example"}, []string{"shop.example"}, "", nil, true},
+		{"multiple sites", []string{"*"}, []string{"shop.example", "cdn.example"}, "", []string{"shop.example", "*.shop.example", "cdn.example", "*.cdn.example"}, false},
+		{"empty sites", []string{"*"}, nil, "", nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &browser{}
+			u := tc.url
+			if u == "" {
+				u = "https://a.shop.example/"
+			}
+			ctx := fetch.WithBrowserSites(t.Context(), tc.sites)
+			_, err := fetch.ViaBrowser(ctx, fetch.Policy{Allow: tc.allow}, b, fetch.Request{URL: u})
+			if tc.deny {
+				if !errors.Is(err, agenttools.ErrDenied) || len(b.asked) != 0 {
+					t.Fatalf("got err=%v asked=%d", err, len(b.asked))
+				}
+				return
+			}
+			if err != nil || len(b.asked) != 1 || strings.Join(b.asked[0].AllowHosts, " ") != strings.Join(tc.want, " ") {
+				t.Fatalf("err=%v asked=%+v want=%v", err, b.asked, tc.want)
+			}
+		})
+	}
+	ctx := fetch.WithBrowserSites(t.Context(), []string{"shop.example"})
+	_, err := fetch.ViaBrowser(ctx, fetch.Policy{Allow: []string{"*"}}, failingBrowser{err: agenttools.ErrDenied}, fetch.Request{URL: "https://shop.example/"})
+	if !errors.Is(err, agenttools.ErrDenied) || !strings.Contains(err.Error(), "redirected to another site that is not allowed yet for signed-in browser requests") {
+		t.Fatalf("redirect err=%v", err)
+	}
+}
+
 func TestTheBrowserSetsItsOwnHeaders(t *testing.T) {
 	p := fetch.Policy{Allow: []string{"*"}}
 	for _, h := range []string{"Cookie", "cookie", "HOST", "Origin", "referer", "User-Agent", "user-agent", "Sec-Fetch-Site", "sec-ch-ua", "bad name", ""} {

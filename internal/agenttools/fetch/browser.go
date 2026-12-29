@@ -64,6 +64,43 @@ func (c *Client) ViaBrowser(ctx context.Context, b Browser, req Request) (Respon
 	return ViaBrowser(ctx, c.rules(ctx), b, req)
 }
 
+type browserSitesKey struct{}
+
+func WithBrowserSites(ctx context.Context, sites []string) context.Context {
+	return context.WithValue(ctx, browserSitesKey{}, slices.Clone(sites))
+}
+
+func browserSites(ctx context.Context) ([]string, bool) {
+	sites, ok := ctx.Value(browserSitesKey{}).([]string)
+	return sites, ok
+}
+
+func intersectSites(allow, sites []string) []string {
+	var out []string
+	for _, a := range patterns(allow) {
+		for _, s := range patterns(sites) {
+			if s == "" || strings.Contains(s, "*") {
+				continue
+			}
+			if a == "*" {
+				out = append(out, s, "*."+s)
+			} else if x, ok := strings.CutPrefix(a, "*."); ok {
+				switch {
+				case s == x:
+					out = append(out, "*."+s)
+				case strings.HasSuffix(s, "."+x):
+					out = append(out, s, "*."+s)
+				case strings.HasSuffix(x, "."+s):
+					out = append(out, a)
+				}
+			} else if a == s || strings.HasSuffix(a, "."+s) {
+				out = append(out, a)
+			}
+		}
+	}
+	return patterns(out)
+}
+
 // ViaBrowser has the browser send req under the same policy as a request of the server, over https only and never to an
 // address or a local name.
 func ViaBrowser(ctx context.Context, p Policy, b Browser, req Request) (Response, error) {
@@ -75,6 +112,10 @@ func ViaBrowser(ctx context.Context, p Policy, b Browser, req Request) (Response
 	}
 	p = p.withDefaults()
 	p.HTTPSOnly = true
+	sites, restricted := browserSites(ctx)
+	if restricted {
+		p.Allow = intersectSites(p.Allow, sites)
+	}
 	if len(req.URL) > maxURL || len(req.Body) > MaxBrowserBody || len(req.Headers) > maxHeaders {
 		return Response{}, fmt.Errorf("%w: through the browser the URL is capped at 4096 bytes, the body at 512 KiB and headers at 32", agenttools.ErrTooLarge)
 	}
@@ -109,6 +150,9 @@ func ViaBrowser(ctx context.Context, p Policy, b Browser, req Request) (Response
 		MaxBytes: int(min(p.MaxBytes, MaxBrowserAnswer)), Timeout: p.Timeout, Session: req.Session,
 	})
 	if err != nil {
+		if restricted && errors.Is(err, agenttools.ErrDenied) {
+			return Response{}, fmt.Errorf("%w: the request redirected to another site that is not allowed yet for signed-in browser requests", agenttools.ErrDenied)
+		}
 		return Response{}, err
 	}
 	at, err := url.Parse(res.URL)

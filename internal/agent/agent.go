@@ -811,7 +811,8 @@ func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (r
 	if slices.Contains(skillWork, name) {
 		j.skill.Store(true)
 	}
-	if err := j.s.approve(ctx, j.st, j.l, j.caller, name, args); err != nil {
+	actx, err := j.s.approve(ctx, j.st, j.l, j.caller, name, args)
+	if err != nil {
 		if ctx.Err() != nil {
 			return toolbox.Result{}, true, ctx.Err()
 		}
@@ -825,7 +826,7 @@ func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (r
 			return toolbox.Result{Text: errtext.Of(ErrExternalCalls)}, true, nil
 		}
 	}
-	tctx, cancel := context.WithTimeout(ctx, ToolTimeout)
+	tctx, cancel := context.WithTimeout(actx, ToolTimeout)
 	defer cancel()
 	res, err = j.s.d.Box.Call(tctx, j.caller, name, args)
 	if err != nil {

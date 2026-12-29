@@ -90,15 +90,26 @@ type gotProvider struct {
 }
 
 type asker struct {
-	mu     sync.Mutex
-	asked  []agent.Approval
-	always bool
-	err    error
-	ch     chan agent.Approval
-	open   []inbox.InboxItem
-	passed []agent.Approval
-	later  []agent.Approval
-	answer agent.StepAnswer
+	mu        sync.Mutex
+	asked     []agent.Approval
+	always    bool
+	err       error
+	ch        chan agent.Approval
+	open      []inbox.InboxItem
+	passed    []agent.Approval
+	later     []agent.Approval
+	answer    agent.StepAnswer
+	grants    []string
+	grantsErr error
+}
+
+func (a *asker) StandingGrants(context.Context) ([]string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.grantsErr != nil {
+		return nil, a.grantsErr
+	}
+	return slices.Clone(a.grants), nil
 }
 
 func (a *asker) Passed(_ context.Context, r agent.Approval) {
