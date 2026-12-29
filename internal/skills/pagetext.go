@@ -10,7 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/traffic/sketch"
 )
 
-var errPageText = fmt.Errorf("%w: the owner does not let agents read screen text, so a skill gets no text of pages and no answers through the browser", agenttools.ErrDenied)
+var errPageText = fmt.Errorf("%w: the owner does not let agents read screen text, so a skill gets no screen text, screenshots, pages, or answers through the browser", agenttools.ErrDenied)
 
 // pageText is the owner's rule for agents, which counts for skills too: what a run answers goes to them.
 func (s *Service) pageText(ctx context.Context) error {
@@ -20,21 +20,12 @@ func (s *Service) pageText(ctx context.Context) error {
 	return nil
 }
 
-// withoutPages is the tree without the text of what the browser shows.
+// withoutPages clears text on every node of every app while keeping structure, ids, roles, and bounds.
 func withoutPages(n agenttools.UINode) agenttools.UINode {
-	return blanked(n, false)
-}
-
-func blanked(n agenttools.UINode, inside bool) agenttools.UINode {
-	if n.Package != "" {
-		inside = n.Package == agenttools.Browser
-	}
-	if inside {
-		n.Name, n.Text, n.Desc = "", "", ""
-	}
+	n.Name, n.Text, n.Desc = "", "", ""
 	n.Children = slices.Clone(n.Children)
 	for i, c := range n.Children {
-		n.Children[i] = blanked(c, inside)
+		n.Children[i] = withoutPages(c)
 	}
 	return n
 }
@@ -48,7 +39,7 @@ func (k *checker) shown(root agenttools.UINode) *agenttools.UINode {
 
 func (k *checker) view(n agenttools.UINode) NodeView {
 	v := view(n)
-	if k.quiet && (n.Package == "" || n.Package == agenttools.Browser) {
+	if k.quiet {
 		v.Text, v.Desc = "", ""
 	}
 	return v

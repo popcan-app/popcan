@@ -264,6 +264,9 @@ func deviceModule(d agenttools.Devices, wc agenttools.WebContent, pages func(ctx
 	return scripthost.Module{
 		"status": read(func(ctx context.Context, _ []any) (any, error) { return d.Status(ctx) }),
 		"screenshot": read(func(ctx context.Context, a []any) (any, error) {
+			if err := pages(ctx); err != nil {
+				return nil, err
+			}
 			display := optNum(a, 0)
 			img, err := d.Screenshot(ctx, display)
 			if err != nil {
