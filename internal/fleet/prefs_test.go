@@ -48,6 +48,7 @@ func TestPrefs(t *testing.T) {
 		patch PrefsPatch
 		want  error
 	}{
+		{"keyboard device", PrefsPatch{KeyboardMode: new("device")}, nil},
 		{"keyboard", PrefsPatch{KeyboardMode: new("passthrough")}, nil},
 		{"camera", PrefsPatch{Camera: new("front"), CameraMode: new("file")}, nil},
 		{"bad keyboard", PrefsPatch{KeyboardMode: new("raw")}, devices.ErrInvalid},

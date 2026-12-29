@@ -25,7 +25,7 @@ type PrefsPatch struct {
 }
 
 func DefaultPrefs() Prefs {
-	return Prefs{KeyboardMode: "device", Camera: "back", CameraMode: "test-card", Grants: "default"}
+	return Prefs{KeyboardMode: "passthrough", Camera: "back", CameraMode: "test-card", Grants: "default"}
 }
 
 func (p Prefs) Valid() bool {

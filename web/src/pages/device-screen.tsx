@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
+import { useId, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent } from "react"
 import { t } from "../i18n"
 import { announce } from "../lib/announcer"
 import { gesture, keyInput, toDevice, type DeviceStream, type StreamInput } from "../lib/device-stream"
@@ -49,12 +49,17 @@ export function DeviceScreen({
       aria-describedby={keys ? hintId : undefined}
       tabIndex={0}
       className="group relative flex size-full min-h-0 min-w-0 touch-none items-center justify-center bg-stage outline-hidden select-none focus-visible:ring-2 focus-visible:ring-ring"
-      onBlur={() => setActive(false)}
+      onBlur={(e) => {
+        if (e.relatedTarget !== null || document.activeElement !== e.currentTarget) setActive(false)
+      }}
       onPointerDown={(e) => {
+        if (keys) {
+          setActive(true)
+          e.currentTarget.focus({ preventScroll: true })
+        }
         const p = point(e)
         if (!p) return
-        if (keys) setActive(true)
-        e.currentTarget.setPointerCapture(e.pointerId)
+        e.currentTarget.setPointerCapture?.(e.pointerId)
         start.current = { ...p, at: e.timeStamp }
       }}
       onPointerUp={(e) => {
@@ -63,6 +68,14 @@ export function DeviceScreen({
         const p = point(e)
         if (!s || !p) return
         stream.send(gesture(s, p, e.timeStamp - s.at))
+        onInput?.()
+      }}
+      onPaste={(e: ClipboardEvent<HTMLDivElement>) => {
+        if (!keys || !active) return
+        const text = e.clipboardData.getData("text")
+        if (!text) return
+        e.preventDefault()
+        stream.send({ type: "text", text })
         onInput?.()
       }}
       onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {

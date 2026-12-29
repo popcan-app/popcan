@@ -81,7 +81,7 @@ func TestPrefs(t *testing.T) {
 	base := "/api/v1/device/prefs"
 	var p Prefs
 	e.json(http.MethodGet, base, "", http.StatusOK, &p)
-	if p.KeyboardMode != "device" || !p.ForwardNotifications || p.CameraMode != "test-card" {
+	if p.KeyboardMode != "passthrough" || !p.ForwardNotifications || p.CameraMode != "test-card" {
 		t.Fatalf("defaults %+v", p)
 	}
 	for _, tc := range []struct {

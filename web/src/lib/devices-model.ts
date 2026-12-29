@@ -34,7 +34,7 @@ export const VIEWER_FPS = [15, 24, 30] as const
 export const AGENT_FPS = [5, 10, 15] as const
 
 export function forwardsKeys(keyboard: DevicePrefs["keyboardMode"] | undefined): boolean {
-  return keyboard === "passthrough"
+  return keyboard !== "device"
 }
 
 export function storagePercent(used: number, total: number | undefined): number | undefined {

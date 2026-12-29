@@ -531,7 +531,7 @@ export function PhoneScreen({
               ? undefined
               : t("devices.sound.browser"),
         }}
-        keyboardMode={prefs?.keyboardMode ?? "device"}
+        keyboardMode={prefs?.keyboardMode ?? "passthrough"}
         onKeyboardModeChange={(keyboardMode) => setPrefs({ keyboardMode })}
         disabledReason={live ? undefined : t("apps.phone.notReady")}
       />

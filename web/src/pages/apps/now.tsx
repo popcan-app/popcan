@@ -246,7 +246,7 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp" | "copies">
       onBack={() => pressGlobal("back")}
       onRotate={() => act("rotate", rotateScreen)}
       onScreenshot={() => window.open(`/api/v1/device/displays/${display}/screenshot`, "_blank", "noopener,noreferrer")}
-      keyboardMode={prefs.data?.keyboardMode ?? "device"}
+      keyboardMode={prefs.data?.keyboardMode ?? "passthrough"}
       onKeyboardModeChange={(keyboardMode) =>
         act("keyboard", () => devicesPrefsUpdate({ keyboardMode }).then(prefs.reload))
       }

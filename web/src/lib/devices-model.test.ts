@@ -60,10 +60,10 @@ test("a place is two numbers on Earth", () => {
   for (const bad of ["", "52.5", "91, 0", "0, 181", "Berlin", "1,2,3"]) expect(readPlace(bad)).toBeUndefined()
 })
 
-test("only passthrough forwards keys", () => {
+test("keys are forwarded unless device mode is chosen", () => {
   expect(forwardsKeys("passthrough")).toBe(true)
+  expect(forwardsKeys(undefined)).toBe(true)
   expect(forwardsKeys("device")).toBe(false)
-  expect(forwardsKeys(undefined)).toBe(false)
 })
 
 test("storage percent needs a total and stays in range", () => {
