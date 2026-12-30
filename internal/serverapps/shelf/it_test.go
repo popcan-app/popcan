@@ -461,6 +461,9 @@ func TestITShelf(t *testing.T) {
 	m.restore(full)
 	still("after the second copy")
 
+	m.putAway()
+	still("after it was put away")
+
 	m.signIn()
 	m.call(http.MethodDelete, "/server-apps/"+a.Name+"?data=true", nil, &j)
 	m.job(j)
@@ -509,6 +512,33 @@ func (m *machine) restore(id string) {
 	var j serverapps.ServerJob
 	m.call(http.MethodPost, "/server-apps/"+*app+"/restore", serverapps.ServerAppRestore{Copy: id}, &j)
 	m.job(j)
+}
+
+// putAway puts the app away, looks that nothing of it is left on the machine, and brings it back.
+func (m *machine) putAway() {
+	m.t.Helper()
+	m.signIn()
+	var look serverapps.ServerAppAwayLook
+	m.call(http.MethodGet, "/server-apps/"+*app+"/put-away", nil, &look)
+	if look.Problem != "" || look.Broken {
+		m.t.Fatalf("it cannot be put away: %+v", look)
+	}
+	var j serverapps.ServerJob
+	m.call(http.MethodPost, "/server-apps/"+*app+"/put-away", serverapps.ServerAppPutAway{}, &j)
+	m.job(j)
+	m.nothingLeft()
+	var all []serverapps.ServerAppAway
+	m.call(http.MethodGet, "/server-apps-away", nil, &all)
+	if len(all) != 1 || all[0].App != *app || !all[0].Proved || all[0].Way != "" || all[0].Taken {
+		m.t.Fatalf("put away: %+v", all)
+	}
+	m.signIn()
+	m.call(http.MethodPost, "/server-apps-away/"+all[0].ID+"/bring", serverapps.ServerAppBringAway{}, &j)
+	m.job(j)
+	m.call(http.MethodGet, "/server-apps-away", nil, &all)
+	if len(all) != 0 {
+		m.t.Fatalf("it is back and still put away: %+v", all)
+	}
 }
 
 const appsEngine = "unix:///run/popcan-apps/podman.sock"
