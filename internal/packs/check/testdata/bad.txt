@@ -39,10 +39,10 @@ take-fails.call
   takes/parcels/list.json:0 take-fails: The code does not follow it: no recorded answer to http.fetch("https://api.parcels.example/v2/parcels"). Record it again if this was meant.
 test-fails
   files/workflows/parcels/parse.test.ts:0 test-fails: The test "parse.test.ts › counts nothing at first" fails: scripthost: script error: expected 0 to be 1
+untested.scene
+  files/workflows/parcels/index.ts:0 untested: parcels#count has neither a take nor a test that calls it.
 untested.take
   files/workflows/parcels/index.ts:0 untested: parcels#list has no take. Run it once and record it.
-untested.test
-  files/workflows/parcels/index.ts:0 untested: parcels#count has neither a take nor a test that calls it.
 wide-hosts
   files/workflows/parcels/index.ts:0 wide-hosts: *.co.uk lets in the pages of anybody. Name the hosts of the app.
   files/workflows/parcels/index.ts:12 wide-hosts: *.co.uk lets in the pages of anybody. Name the hosts of the app.

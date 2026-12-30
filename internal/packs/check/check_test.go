@@ -150,7 +150,7 @@ func badPacks() map[string]bad {
 		"code":                 {pack: edit(good(), entry, "from \"./parse\"", "from \"./parsed\""), runs: true},
 		"test-fails":           {pack: edit(good(), testOf, "toBe(0)", "toBe(1)"), runs: true},
 		"untested.take":        {pack: func() files { f := good(); delete(f, takeOf); return f }(), runs: true},
-		"untested.test":        {pack: func() files { f := good(); delete(f, testOf); return f }(), runs: true},
+		"untested.scene":        {pack: func() files { f := good(); delete(f, testOf); return f }(), runs: true},
 		"setup":                {pack: edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\nsetup:\n  ready: parcels#list"), runs: true},
 		"setup.home":           {pack: edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\nsetup:\n  home: [parcels#count]"), runs: true},
 		"migration":            {pack: next(edit(good(), entry, "id text primary key", "id text primary key, shop text")), main: map[string]files{parcels: good()}, runs: true},

@@ -1,5 +1,12 @@
 # check
 
-Checks a pack, on the owner's server and in a repository alike: its form, its tests and takes, and what it can do.
+Checks a pack, on the owner's server and in a repository alike. `packfile` has judged its form before; this is what needs more than one file or has to run.
 
-Built so far is the contract alone: `Pack` answers `errors.ErrUnsupported`. `Skills` is what it needs of `internal/skills`, whose `Service` fulfils it.
+- **Without running anything** (`Pack` with no `Skills`): private things in any file, hosts that are too wide, code that is minified or fetched while it runs, names beside the other packs, what changed since the version before.
+- **With `Skills`**, which `skills.Service` fulfils: types, tests, every take replayed, a take or test for each function, the setup, the migrations from the version before, and what the pack can do. The code runs in the container for scripts, without a network.
+- `Report.Problems` refuse a pack. `Report.Look` is for a person: things that are often fine.
+- `MakeTake` cleans a recorded run and replays it at once. `ErrMattered` comes with the texts that had to stay.
+
+`testdata/bad` has a pack for each refusal and `testdata/bad.txt` what is said about it; `testdata/good` is a pack without one. `go test ./internal/packs/check -run Bad -update` writes them all.
+
+`popcan pack check` in `cmd/popcan` is this for a folder.
