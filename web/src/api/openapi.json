@@ -21026,6 +21026,7 @@
               "telnyx",
               "vonage",
               "plivo",
+              "fritzbox",
               "sip"
             ],
             "type": "string"
@@ -21129,6 +21130,296 @@
           "monthSpend",
           "checkedAt",
           "priceUnknown"
+        ],
+        "type": "object"
+      },
+      "NumbersBox": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "certificate": {
+            "description": "SHA-256 of the certificate the box is known by, in hex",
+            "type": "string"
+          },
+          "confirm": {
+            "$ref": "#/components/schemas/NumbersBoxConfirm"
+          },
+          "id": {
+            "description": "The id of the account of Numbers",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "numbers": {
+            "items": {
+              "$ref": "#/components/schemas/NumbersBoxNumber"
+            },
+            "type": "array"
+          },
+          "offered": {
+            "description": "SHA-256 of another certificate it shows now; nothing is sent to it before the owner accepts that",
+            "type": "string"
+          },
+          "steps": {
+            "description": "In their order",
+            "items": {
+              "$ref": "#/components/schemas/NumbersBoxStep"
+            },
+            "type": "array"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "address",
+          "user",
+          "certificate",
+          "steps",
+          "numbers",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "NumbersBoxChange": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "maxLength": 253,
+            "type": "string"
+          },
+          "certificate": {
+            "description": "The offered certificate the owner accepts; needs a recent sign-in",
+            "pattern": "^([0-9a-f]{64})?$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "password": {
+            "description": "Empty keeps the stored one",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "user": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "NumbersBoxConfirm": {
+        "additionalProperties": false,
+        "properties": {
+          "hasCode": {
+            "description": "The secret of an authenticator app is stored",
+            "type": "boolean"
+          },
+          "heldUntil": {
+            "description": "Two confirmations failed, and Popcan starts no more before this, because the box would lock",
+            "format": "int64",
+            "type": "integer"
+          },
+          "on": {
+            "description": "The box has its second confirmation on, without which it sends no SMS",
+            "type": "boolean"
+          },
+          "pressBy": {
+            "description": "The box waits for a press of any of its buttons until then",
+            "format": "int64",
+            "type": "integer"
+          },
+          "way": {
+            "enum": [
+              "phone",
+              "code",
+              "press"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "way",
+          "hasCode"
+        ],
+        "type": "object"
+      },
+      "NumbersBoxConfirmInput": {
+        "additionalProperties": false,
+        "properties": {
+          "secret": {
+            "description": "The secret of the authenticator app or its otpauth link, for the way code; empty keeps the stored one",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "way": {
+            "enum": [
+              "phone",
+              "code",
+              "press"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "way"
+        ],
+        "type": "object"
+      },
+      "NumbersBoxInput": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "A name or an address in the home network, such as fritz.box or 192.168.178.1",
+            "maxLength": 253,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "user": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "user",
+          "password"
+        ],
+        "type": "object"
+      },
+      "NumbersBoxNumber": {
+        "additionalProperties": false,
+        "properties": {
+          "full": {
+            "description": "With its country; missing when the owner has to say it",
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "number": {
+            "description": "As the box names it",
+            "type": "string"
+          },
+          "phone": {
+            "description": "Popcan's own telephone on the box for this number",
+            "enum": [
+              "none",
+              "making",
+              "ready"
+            ],
+            "type": "string"
+          },
+          "sim": {
+            "description": "The number of the SIM card in the box, which alone has SMS",
+            "type": "boolean"
+          },
+          "trunk": {
+            "description": "The SIP account of that telephone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "sim",
+          "phone"
+        ],
+        "type": "object"
+      },
+      "NumbersBoxPhoneInput": {
+        "additionalProperties": false,
+        "properties": {
+          "full": {
+            "description": "The same number with its country, needed when the box does not say it",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "number": {
+            "description": "The number as the box names it",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "type": "object"
+      },
+      "NumbersBoxStep": {
+        "additionalProperties": false,
+        "properties": {
+          "fault": {
+            "enum": [
+              "address",
+              "away",
+              "certificate",
+              "apps-off",
+              "auth",
+              "sign-in-blocked",
+              "rights",
+              "old",
+              "box",
+              "refused",
+              "input",
+              "no-sms",
+              "phones-full",
+              "confirm-off",
+              "confirm-nobody",
+              "confirm-busy",
+              "confirm-expired",
+              "confirm-held",
+              "confirm-blocked",
+              "sip",
+              "secret",
+              "number"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "waiting is for a press at the box, none that the box does not have this",
+            "enum": [
+              "open",
+              "running",
+              "waiting",
+              "done",
+              "none",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "sign-in",
+              "numbers",
+              "sms",
+              "phone",
+              "calls"
+            ],
+            "type": "string"
+          },
+          "until": {
+            "description": "When the press runs out, or when it can be tried again",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "state"
         ],
         "type": "object"
       },
@@ -21239,6 +21530,7 @@
               "telnyx",
               "vonage",
               "plivo",
+              "fritzbox",
               "sip"
             ],
             "type": "string"
@@ -21349,6 +21641,10 @@
             },
             "type": "array"
           },
+          "homeBoxes": {
+            "description": "A box in the home network can be connected",
+            "type": "boolean"
+          },
           "hookOrigin": {
             "type": "string"
           },
@@ -21380,7 +21676,8 @@
           "unread",
           "threads",
           "blocked",
-          "paused"
+          "paused",
+          "homeBoxes"
         ],
         "type": "object"
       },
@@ -64892,6 +65189,364 @@
           }
         ],
         "summary": "Block or unblock a number; SMS from it are put aside, unread and in no notice, and its calls refused",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/boxes": {
+      "post": {
+        "operationId": "numbers-boxes-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NumbersBoxInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersBox"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Sign in to a FRITZ!Box in the home network and read its numbers; makes no telephone yet",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/boxes/{id}": {
+      "get": {
+        "operationId": "numbers-boxes-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersBox"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "A box with the steps of its setup, its numbers and how it confirms",
+        "tags": [
+          "Numbers"
+        ]
+      },
+      "put": {
+        "operationId": "numbers-boxes-update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NumbersBoxChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersBox"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Change the address, the sign-in or the accepted certificate of a box",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/boxes/{id}/confirm": {
+      "put": {
+        "operationId": "numbers-boxes-confirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NumbersBoxConfirmInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersBox"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Choose how Popcan confirms an SMS on the box: its own telephone, a code of an authenticator app or a press",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/boxes/{id}/phone": {
+      "post": {
+        "operationId": "numbers-boxes-phone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NumbersBoxPhoneInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersBox"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Make Popcan a telephone on the box for one number; the box waits about two minutes for a press of any button, so call it when the owner is there",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/boxes/{id}/phone/stop": {
+      "post": {
+        "operationId": "numbers-boxes-phone-stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersBox"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Stop waiting for the press; the box counts it as failed",
+        "tags": [
+          "Numbers"
+        ]
+      }
+    },
+    "/api/v1/numbers/boxes/{id}/refresh": {
+      "post": {
+        "operationId": "numbers-boxes-refresh",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersBox"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Sign in again and read the box anew, also after it refused the password",
         "tags": [
           "Numbers"
         ]

@@ -15,5 +15,6 @@ Which addresses the server's own outgoing connections may open: one list of poli
 - `Within` compares an address, with what is inside it, with networks of the caller's own. A translation prefix out of a provider's or an owner's own range cannot be recognised by its form.
 - `Control` goes into `net.Dialer.Control`: it sees the address a connection is about to open, after the name was resolved and for every redirect. It takes TCP only and answers the caller's own error. `Control(allow, refused)` is the same for a rule of the caller.
 - A client with a guard must not use a proxy (`Transport.Proxy` nil), or only the proxy's address is checked.
+- `internal/telephony/fritzbox` takes what both `Near` and `Network` allow: the home network alone, without this machine.
 
 Tests: `TestPolicies`, `TestControl`, `TestADialerIsRefusedAfterTheNameResolved`, and the tests of each caller.

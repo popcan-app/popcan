@@ -5886,3 +5886,16 @@ These details were decided by the agent and may be revisited.
 - **An app of an own place never stands among the checked ones** and leads to the page of its pack, which says where it comes from.
 - **Every conflict wants an answer of its own.** Nothing is chosen beforehand; "all of mine" and "all new" are there when each file takes them.
 - **What stays when a pack is taken away is asked each time**, and keeping is the answer that is set.
+## NEXT. A FRITZ!Box is a provider of numbers, and Popcan a telephone on it (2026-12-30, amends 81, 276, 295)
+
+Decided by the owner as a direction, the details by the agent and may be revisited.
+
+- **One more provider, nothing beside it.** The box is an account of Numbers of the kind `fritzbox`; its numbers are lines, its SMS come by polling, and calls go over an ordinary SIP account that Popcan makes on the box. What only a box has stands in `tel_boxes` and `tel_box_phones`.
+- **The setup has operations of its own** (`numbers-boxes-*`), because it takes steps and waits for a person, which the form of a provider does not.
+- **A press is asked for only when the owner starts it.** The first telephone cannot confirm itself. After that Popcan dials the code of each SMS on that telephone. A code of an authenticator app is the second way, a press the last.
+- **Popcan stops after two failed confirmations in an hour.** The box locks at the third for everybody, so that one is left to the owner. The count outlives a restart.
+- **Only a code is dialled**: `*1` and 3 to 6 digits. What a box names could otherwise be an expensive number.
+- **The pages of the box are read without encryption, in the home network alone.** They have SMS, TR-064 does not. The password never travels there. The password of the telephone goes over TR-064, whose certificate is pinned at the first contact; another one is shown to the owner and gets nothing.
+- **A telephone per number**, up to the ten a box has, as a line has one SIP account. Rejected: one telephone for all numbers, which would need a new way to tell lines apart.
+- **A text of more than 70 characters goes as up to four SMS**, each confirmed by itself, because the page of the box takes no more.
+- **Not built:** the setup answers `not-built` and the panel shows nothing of it (`homeBoxes`). **Not tried:** sending an SMS and making a telephone on a real box.

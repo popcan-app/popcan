@@ -28,6 +28,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/recent`: the one list of agent chats and skill runs of the Tasks page, with the rights of the two lists it joins (DECISIONS 327)
 - `internal/bell`: the one stream of events that tells open panels to read a list or a chat again
 - `internal/binder`: which binder the host's kernel has, for the provider and the doctor alike
+- `internal/telephony/fritzbox`: a FRITZ!Box in the home network, its numbers, SMS, telephones and second confirmation; `fritzboxtest` is a box in memory; `internal/numbers/homebox` is the setup, not built yet
 - `internal/weather`: the weather for views, from one source, only for a place the owner chose (DECISIONS 154)
 - `internal/workspace`: layout, imports, merge and editing rules of the git repository agents write in; `internal/skills` stores it (DECISIONS 142)
 - `internal/gitssh`: the SSH server for the owner's git, and `gitpack`, its decoder of packs; what a push may do is decided in `internal/skills/push.go` (DECISIONS 155)

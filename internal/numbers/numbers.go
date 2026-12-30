@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/telephony"
+	"github.com/popcan-app/popcan/internal/telephony/fritzbox"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
@@ -84,7 +85,7 @@ type NumbersAccountInput struct {
 
 type NumbersAccount struct {
 	ID        string `json:"id"`
-	Provider  string `json:"provider" enum:"zadarma,twilio,telnyx,vonage,plivo,sip"`
+	Provider  string `json:"provider" enum:"zadarma,twilio,telnyx,vonage,plivo,fritzbox,sip"`
 	Name      string `json:"name"`
 	Account   string `json:"account,omitempty"`
 	HasSecret bool   `json:"hasSecret"`
@@ -103,7 +104,7 @@ type NumbersAccount struct {
 type NumbersLine struct {
 	ID       string   `json:"id"`
 	Account  string   `json:"account"`
-	Provider string   `json:"provider" enum:"zadarma,twilio,telnyx,vonage,plivo,sip"`
+	Provider string   `json:"provider" enum:"zadarma,twilio,telnyx,vonage,plivo,fritzbox,sip"`
 	Number   string   `json:"number"`
 	Label    string   `json:"label"`
 	Accent   string   `json:"accent" enum:"primary,ok,warn,danger,agent,brand"`
@@ -130,6 +131,7 @@ type NumbersOverview struct {
 	Paused     bool             `json:"paused"`
 	SignupLine string           `json:"signupLine,omitempty"`
 	HookOrigin string           `json:"hookOrigin,omitempty"`
+	HomeBoxes  bool             `json:"homeBoxes" doc:"A box in the home network can be connected"`
 }
 
 type SmsThread struct {
@@ -219,8 +221,10 @@ type Options struct {
 	// Gate decides what agents send without asking, and counts it. Without one everything waits for the owner.
 	Gate    sendlimits.Gate
 	Drafter Drafter
-	Now     func() time.Time
-	Log     *slog.Logger
+	// HomeBoxes says that a box in the home network can be set up.
+	HomeBoxes bool
+	Now       func() time.Time
+	Log       *slog.Logger
 }
 
 type Service struct {
@@ -236,6 +240,8 @@ type Service struct {
 	onNew     func(ctx context.Context, m NewSMS)
 	onGone    func(ctx context.Context)
 	onDrop    func(ctx context.Context, sip string) error
+	onDropBox func(ctx context.Context, account string)
+	homeBoxes bool
 	sendMu    sync.Mutex
 	resending map[string]bool
 }
@@ -251,7 +257,7 @@ func New(o Options) *Service {
 	for _, p := range o.Providers {
 		ps[p.Kind()] = p
 	}
-	return &Service{resending: map[string]bool{}, st: o.Store, secrets: o.Secrets, providers: ps, settings: o.Settings, approvals: o.Approvals, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Closed{}), drafter: o.Drafter, now: o.Now, log: o.Log}
+	return &Service{homeBoxes: o.HomeBoxes, resending: map[string]bool{}, st: o.Store, secrets: o.Secrets, providers: ps, settings: o.Settings, approvals: o.Approvals, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Closed{}), drafter: o.Drafter, now: o.Now, log: o.Log}
 }
 
 // NewSMS is an inbound text just stored, for signals.
@@ -273,6 +279,9 @@ func (s *Service) OnLinesGone(f func(ctx context.Context)) { s.onGone = f }
 
 // OnDropSIP removes a SIP account when its provider is disconnected together with it.
 func (s *Service) OnDropSIP(f func(ctx context.Context, sip string) error) { s.onDrop = f }
+
+// OnDropBox is told before a box in the home network is disconnected, while its telephones can still call.
+func (s *Service) OnDropBox(f func(ctx context.Context, account string)) { s.onDropBox = f }
 
 func (s *Service) linesGone(ctx context.Context, numbers ...string) {
 	if err := s.forgetTraces(ctx, s.st.Q); err != nil {
@@ -334,7 +343,7 @@ func (s *Service) Overview(ctx context.Context) (NumbersOverview, error) {
 	if err != nil {
 		return NumbersOverview{}, err
 	}
-	out := NumbersOverview{Accounts: make([]NumbersAccount, 0, len(accs)), Lines: make([]NumbersLine, 0, len(lines)), Blocked: []string{}}
+	out := NumbersOverview{Accounts: make([]NumbersAccount, 0, len(accs)), Lines: make([]NumbersLine, 0, len(lines)), Blocked: []string{}, HomeBoxes: s.homeBoxes}
 	prov := map[string]string{}
 	for _, a := range accs {
 		out.Accounts = append(out.Accounts, s.toAccount(a))
@@ -372,7 +381,7 @@ func (s *Service) cleanAccount(in NumbersAccountInput, creating bool) (NumbersAc
 	in.Account = textcap.Line(in.Account, 200)
 	in.PublicKey = strings.TrimSpace(in.PublicKey)
 	in.SigSecret = strings.TrimSpace(in.SigSecret)
-	if _, ok := s.providers[in.Provider]; !ok || in.Name == "" {
+	if _, ok := s.providers[in.Provider]; !ok || in.Name == "" || in.Provider == fritzbox.Kind {
 		return in, ErrInvalid
 	}
 	switch in.Provider {
@@ -403,6 +412,13 @@ func (s *Service) creds(ctx context.Context, r db.TelAccount) (telephony.Credent
 	c := telephony.Credentials{Account: r.Account, Secret: sec, Key: r.PublicKey}
 	if r.Provider == "vonage" {
 		c.Secret, c.Key = splitVonage(sec)
+	}
+	if r.Provider == fritzbox.Kind {
+		b, err := s.st.Q.TelBoxGet(ctx, r.ID)
+		if err != nil {
+			return telephony.Credentials{}, err
+		}
+		c.Host, c.Key = b.Address, b.Certificate
 	}
 	return c, nil
 }
@@ -585,6 +601,9 @@ func (s *Service) Disconnect(ctx context.Context, id string, sip bool) error {
 		if trunks, err = s.st.Q.CallTrunksOfAccount(ctx, id); err != nil {
 			return err
 		}
+	}
+	if r.Provider == fritzbox.Kind && s.onDropBox != nil {
+		s.onDropBox(ctx, id)
 	}
 	for _, t := range trunks {
 		if s.onDrop == nil {

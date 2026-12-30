@@ -2090,6 +2090,29 @@ type TelBlocked struct {
 	CreatedAt int64
 }
 
+type TelBox struct {
+	AccountID   string
+	Address     string
+	Certificate string
+	Offered     string
+	Numbers     string
+	Sms         int64
+	Confirms    int64
+	Way         string
+	CodeSecret  string
+	Failed      string
+	CreatedAt   int64
+}
+
+type TelBoxPhone struct {
+	AccountID string
+	Number    string
+	Username  string
+	SecretID  string
+	TrunkID   sql.NullString
+	CreatedAt int64
+}
+
 type TelCall struct {
 	ID            string
 	LineID        string

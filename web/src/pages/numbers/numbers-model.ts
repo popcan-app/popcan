@@ -13,14 +13,14 @@ import type {
 } from "../../api/api.gen"
 import type { MessageKey } from "../../i18n"
 
-export type Provider = Exclude<NumbersAccount["provider"], "sip">
+export type Provider = Exclude<NumbersAccount["provider"], "fritzbox" | "sip">
 
 export const providers: readonly Provider[] = ["twilio", "telnyx", "vonage", "plivo", "zadarma"]
 
 export type ProviderAccount = NumbersAccount & { provider: Provider }
 
 export function isProviderAccount(a: NumbersAccount): a is ProviderAccount {
-  return a.provider !== "sip"
+  return a.provider !== "sip" && a.provider !== "fritzbox"
 }
 
 export interface ProviderFields {

@@ -5754,7 +5754,7 @@ export type NumbersAccount = {
   id: string
   name: string
   polls: boolean
-  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo" | "sip"
+  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo" | "fritzbox" | "sip"
   publicKey?: string
   releases: boolean
   signsUrl: boolean
@@ -5779,6 +5779,88 @@ export type NumbersAccountUsage = {
   priceUnknown: boolean
 }
 
+export type NumbersBox = {
+  address: string
+  /** SHA-256 of the certificate the box is known by, in hex */
+  certificate: string
+  confirm: NumbersBoxConfirm
+  /** The id of the account of Numbers */
+  id: string
+  name: string
+  numbers: NumbersBoxNumber[]
+  /** SHA-256 of another certificate it shows now; nothing is sent to it before the owner accepts that */
+  offered?: string
+  /** In their order */
+  steps: NumbersBoxStep[]
+  user: string
+}
+
+export type NumbersBoxChange = {
+  address?: string
+  /** The offered certificate the owner accepts; needs a recent sign-in */
+  certificate?: string
+  name?: string
+  /** Empty keeps the stored one */
+  password?: string
+  user?: string
+}
+
+export type NumbersBoxConfirm = {
+  /** The secret of an authenticator app is stored */
+  hasCode: boolean
+  /** Two confirmations failed, and Popcan starts no more before this, because the box would lock */
+  heldUntil?: number
+  /** The box has its second confirmation on, without which it sends no SMS */
+  on: boolean
+  /** The box waits for a press of any of its buttons until then */
+  pressBy?: number
+  way: "phone" | "code" | "press"
+}
+
+export type NumbersBoxConfirmInput = {
+  /** The secret of the authenticator app or its otpauth link, for the way code; empty keeps the stored one */
+  secret?: string
+  way: "phone" | "code" | "press"
+}
+
+export type NumbersBoxInput = {
+  /** A name or an address in the home network, such as fritz.box or 192.168.178.1 */
+  address: string
+  name?: string
+  password: string
+  user: string
+}
+
+export type NumbersBoxNumber = {
+  /** With its country; missing when the owner has to say it */
+  full?: string
+  line?: string
+  /** As the box names it */
+  number: string
+  /** Popcan's own telephone on the box for this number */
+  phone: "none" | "making" | "ready"
+  /** The number of the SIM card in the box, which alone has SMS */
+  sim: boolean
+  /** The SIP account of that telephone */
+  trunk?: string
+}
+
+export type NumbersBoxPhoneInput = {
+  /** The same number with its country, needed when the box does not say it */
+  full?: string
+  /** The number as the box names it */
+  number: string
+}
+
+export type NumbersBoxStep = {
+  fault?: "address" | "away" | "certificate" | "apps-off" | "auth" | "sign-in-blocked" | "rights" | "old" | "box" | "refused" | "input" | "no-sms" | "phones-full" | "confirm-off" | "confirm-nobody" | "confirm-busy" | "confirm-expired" | "confirm-held" | "confirm-blocked" | "sip" | "secret" | "number"
+  /** waiting is for a press at the box, none that the box does not have this */
+  state: "open" | "running" | "waiting" | "done" | "none" | "failed"
+  step: "sign-in" | "numbers" | "sms" | "phone" | "calls"
+  /** When the press runs out, or when it can be tried again */
+  until?: number
+}
+
 export type NumbersCall = {
   at: number
   blocked: boolean
@@ -5801,7 +5883,7 @@ export type NumbersLine = {
   label: string
   number: string
   polledAt: number
-  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo" | "sip"
+  provider: "zadarma" | "twilio" | "telnyx" | "vonage" | "plivo" | "fritzbox" | "sip"
   sms: boolean
 }
 
@@ -5826,6 +5908,8 @@ export type NumbersMoney = {
 export type NumbersOverview = {
   accounts: NumbersAccount[]
   blocked: string[]
+  /** A box in the home network can be connected */
+  homeBoxes: boolean
   hookOrigin?: string
   lines: NumbersLine[]
   paused: boolean
@@ -13636,6 +13720,41 @@ export function numbersAccountsUpdate(params: { id: string }, body: NumbersAccou
 /** Block or unblock a number; SMS from it are put aside, unread and in no notice, and its calls refused */
 export function numbersBlock(body: NumbersBlockRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/numbers/blocked`, undefined, body, options)
+}
+
+/** Choose how Popcan confirms an SMS on the box: its own telephone, a code of an authenticator app or a press */
+export function numbersBoxesConfirm(body: NumbersBoxConfirmInput, options?: RequestOptions): Promise<NumbersBox> {
+  return request<NumbersBox>("PUT", `/api/v1/numbers/boxes/{id}/confirm`, undefined, body, options)
+}
+
+/** Sign in to a FRITZ!Box in the home network and read its numbers; makes no telephone yet */
+export function numbersBoxesCreate(body: NumbersBoxInput, options?: RequestOptions): Promise<NumbersBox> {
+  return request<NumbersBox>("POST", `/api/v1/numbers/boxes`, undefined, body, options)
+}
+
+/** A box with the steps of its setup, its numbers and how it confirms */
+export function numbersBoxesGet(params: { id: string }, options?: RequestOptions): Promise<NumbersBox> {
+  return request<NumbersBox>("GET", `/api/v1/numbers/boxes/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Make Popcan a telephone on the box for one number; the box waits about two minutes for a press of any button, so call it when the owner is there */
+export function numbersBoxesPhone(body: NumbersBoxPhoneInput, options?: RequestOptions): Promise<NumbersBox> {
+  return request<NumbersBox>("POST", `/api/v1/numbers/boxes/{id}/phone`, undefined, body, options)
+}
+
+/** Stop waiting for the press; the box counts it as failed */
+export function numbersBoxesPhoneStop(params: { id: string }, options?: RequestOptions): Promise<NumbersBox> {
+  return request<NumbersBox>("POST", `/api/v1/numbers/boxes/${encodeURIComponent(String(params.id))}/phone/stop`, undefined, undefined, options)
+}
+
+/** Sign in again and read the box anew, also after it refused the password */
+export function numbersBoxesRefresh(params: { id: string }, options?: RequestOptions): Promise<NumbersBox> {
+  return request<NumbersBox>("POST", `/api/v1/numbers/boxes/${encodeURIComponent(String(params.id))}/refresh`, undefined, undefined, options)
+}
+
+/** Change the address, the sign-in or the accepted certificate of a box */
+export function numbersBoxesUpdate(body: NumbersBoxChange, options?: RequestOptions): Promise<NumbersBox> {
+  return request<NumbersBox>("PUT", `/api/v1/numbers/boxes/{id}`, undefined, body, options)
 }
 
 /** Recent calls, newest first */

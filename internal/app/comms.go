@@ -15,8 +15,10 @@ import (
 	"github.com/popcan-app/popcan/internal/mailbox/imap"
 	"github.com/popcan-app/popcan/internal/mailbox/smtp"
 	"github.com/popcan-app/popcan/internal/numbers"
+	"github.com/popcan-app/popcan/internal/numbers/homebox"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/telephony"
+	"github.com/popcan-app/popcan/internal/telephony/fritzbox"
 	"github.com/popcan-app/popcan/internal/telephony/plivo"
 	"github.com/popcan-app/popcan/internal/telephony/telnyx"
 	"github.com/popcan-app/popcan/internal/telephony/twilio"
@@ -61,14 +63,17 @@ func (a *App) wireComms(ctx context.Context) {
 	codes.Register(a.API, a.Surfaces.Codes)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Codes.Run(ctx, time.Minute) })
 
+	box := fritzbox.New(fritzbox.Options{})
 	a.Surfaces.Numbers = numbers.New(numbers.Options{
 		Store: a.Store, Secrets: sec, Settings: a.Settings, Approvals: sendApprovals{a.Surfaces.Inbox}, Gate: sendGate{a}, Drafter: numbersDrafter{a}, Now: time.Now, Log: a.Log,
-		Providers: append([]telephony.Provider{zadarma.New("", nil), twilio.New("", nil), telnyx.New("", nil), vonage.New("", nil), plivo.New("", nil)}, a.telephony...),
+		Providers: append([]telephony.Provider{zadarma.New("", nil), twilio.New("", nil), telnyx.New("", nil), vonage.New("", nil), plivo.New("", nil), box}, a.telephony...),
+		HomeBoxes: homebox.Built,
 	})
 	a.Surfaces.Numbers.OnNew(a.signalSMS)
 	a.Surfaces.Inbox.OnResolved(numbers.Asker, inbox.CallbackFunc(a.Surfaces.Numbers.Resolved))
 	a.Surfaces.Numbers.TellUntold(ctx)
 	numbers.Register(a.API, a.Surfaces.Numbers, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") })
+	homebox.Register(a.API, nil, a.recentOwner)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Numbers.Run(ctx, numbersPollEvery) })
 	a.Shell.Add(count("calls", "numbers.read", a.Surfaces.Numbers.Unread))
 	sound := a.soundPort()

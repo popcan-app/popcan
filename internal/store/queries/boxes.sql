@@ -1,0 +1,35 @@
+-- name: TelBoxInsert :exec
+INSERT INTO tel_boxes (account_id, address, certificate, numbers, sms, confirms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- name: TelBoxGet :one
+SELECT * FROM tel_boxes WHERE account_id = ?;
+
+-- name: TelBoxesAt :many
+SELECT * FROM tel_boxes WHERE address = ? ORDER BY created_at, account_id LIMIT 20;
+
+-- name: TelBoxSetAddress :execrows
+UPDATE tel_boxes SET address = ?, certificate = ?, offered = '' WHERE account_id = ?;
+
+-- name: TelBoxSetOffered :execrows
+UPDATE tel_boxes SET offered = ? WHERE account_id = ?;
+
+-- name: TelBoxSetRead :execrows
+UPDATE tel_boxes SET numbers = ?, sms = ?, confirms = ? WHERE account_id = ?;
+
+-- name: TelBoxSetWay :execrows
+UPDATE tel_boxes SET way = ?, code_secret = ? WHERE account_id = ?;
+
+-- name: TelBoxSetFailed :execrows
+UPDATE tel_boxes SET failed = ? WHERE address = ?;
+
+-- name: TelBoxPhoneInsert :exec
+INSERT INTO tel_box_phones (account_id, number, username, secret_id, created_at) VALUES (?, ?, ?, ?, ?);
+
+-- name: TelBoxPhones :many
+SELECT * FROM tel_box_phones WHERE account_id = ? ORDER BY created_at, number LIMIT 10;
+
+-- name: TelBoxPhoneReady :execrows
+UPDATE tel_box_phones SET trunk_id = ?, secret_id = '' WHERE account_id = ? AND number = ?;
+
+-- name: TelBoxPhoneDelete :execrows
+DELETE FROM tel_box_phones WHERE account_id = ? AND number = ?;
