@@ -127,20 +127,35 @@ func (b *Box) ready(ctx context.Context) (confirming, error) {
 	return confirming{by, way, free}, nil
 }
 
-func (b *Box) fail(ctx context.Context, v venue) {
+// count notes a confirmation as failed before it begins, so that one a stopped server left behind counts too.
+func (b *Box) count(ctx context.Context) time.Time {
+	at := b.o.Now()
+	b.o.Keeper.SetTries(ctx, b.cred.Host, b.o.Keeper.Tries(ctx, b.cred.Host).Failed(at))
+	return at
+}
+
+func (b *Box) uncount(ctx context.Context, at time.Time) {
+	ctx = context.WithoutCancel(ctx)
+	b.o.Keeper.SetTries(ctx, b.cred.Host, b.o.Keeper.Tries(ctx, b.cred.Host).without(at))
+}
+
+// fail ends a confirmation there; it counts from now on instead of from its beginning.
+func (b *Box) fail(ctx context.Context, v venue, began time.Time) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 	v.cancel(ctx)
-	b.o.Keeper.SetTries(ctx, b.cred.Host, b.o.Keeper.Tries(ctx, b.cred.Host).Failed(b.o.Now()))
+	b.o.Keeper.SetTries(ctx, b.cred.Host, b.o.Keeper.Tries(ctx, b.cred.Host).without(began).Failed(b.o.Now()))
 }
 
 // confirm answers a confirmation that runs on the box. One that fails is ended there and counted.
-func (b *Box) confirm(ctx context.Context, c confirming, a Ask, v venue) error {
+func (b *Box) confirm(ctx context.Context, c confirming, a Ask, v venue, began time.Time) error {
 	err := b.answer(ctx, c, a, v)
 	if err != nil {
-		b.fail(ctx, v)
+		b.fail(ctx, v, began)
+		return err
 	}
-	return err
+	b.uncount(ctx, began)
+	return nil
 }
 
 func (b *Box) answer(ctx context.Context, c confirming, a Ask, v venue) error {

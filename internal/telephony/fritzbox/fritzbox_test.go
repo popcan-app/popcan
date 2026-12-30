@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/telephony/fritzbox"
@@ -24,6 +25,7 @@ type hand struct {
 	lazy   bool
 	dialed []string
 	until  time.Time
+	after  func()
 }
 
 func (h *hand) Ready(context.Context) (fritzbox.Way, error) {
@@ -35,6 +37,9 @@ func (h *hand) Ready(context.Context) (fritzbox.Way, error) {
 
 func (h *hand) Dial(_ context.Context, code string) error {
 	h.dialed = append(h.dialed, code)
+	if h.after != nil {
+		h.after()
+	}
 	if !h.lazy {
 		h.box.DialCode(code)
 	}
@@ -234,11 +239,17 @@ func TestLongTextsGoInParts(t *testing.T) {
 	b, _, p := start(t)
 	text := strings.TrimSpace(strings.Repeat("Meet me at the harbour. 🙂 ", 7))
 	m, err := p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", text)
-	var got strings.Builder
-	for _, s := range b.Sent() {
-		got.WriteString(s.Text)
+	joined, n := "", len(b.Sent())
+	for i, s := range b.Sent() {
+		part, ok := strings.CutPrefix(s.Text, strconv.Itoa(i+1)+"/"+strconv.Itoa(n)+" ")
+		if !ok || len(utf16.Encode([]rune(s.Text))) > fritzbox.MaxPart {
+			t.Errorf("part %d: %q", i, s.Text)
+		}
+		joined += part
 	}
-	joined := got.String()
+	if len(m.Parts) != n || slices.ContainsFunc(m.Parts, func(p telephony.PartState) bool { return p != telephony.PartSent }) {
+		t.Error(m.Parts)
+	}
 	if err != nil || joined != text || m.Text != text || len(b.Sent()) != len(fritzbox.Parts(text)) || b.Started() != len(b.Sent()) {
 		t.Fatal(err, joined)
 	}
@@ -442,5 +453,70 @@ func TestOnlyTheHomeNetworkIsReached(t *testing.T) {
 		want(t, err, fritzbox.FaultAddress, telephony.ErrConnect)
 		_, err = p.Box(telephony.Credentials{Host: host}).Certificate(t.Context())
 		want(t, err, fritzbox.FaultAddress, telephony.ErrConnect)
+	}
+}
+
+func TestPartsKeepWhatIsDrawnAsOneTogether(t *testing.T) {
+	family := "👨‍👩‍👧"
+	for _, text := range []string{strings.Repeat(family, 20), strings.Repeat("e\u0301", 90), strings.Repeat("ž", 100)} {
+		parts := fritzbox.Parts(text)
+		if len(parts) < 2 || len(parts) > fritzbox.MaxParts {
+			t.Fatal(len(parts))
+		}
+		for i, p := range parts {
+			body := []rune(p)[4:]
+			if len(utf16.Encode([]rune(p))) > fritzbox.MaxPart || body[0] == '\u200d' || body[0] == '\u0301' || body[len(body)-1] == '\u200d' {
+				t.Errorf("part %d of %d is torn", i+1, len(parts))
+			}
+		}
+	}
+	if p := fritzbox.Parts(strings.Repeat("ž", 70)); len(p) != 1 {
+		t.Fatal(len(p))
+	}
+}
+
+func TestTheStateOfEachPart(t *testing.T) {
+	b, h, p := start(t)
+	text := strings.Repeat("word ", 35)
+	n := 0
+	h.after = func() {
+		if n++; n == 2 {
+			b.Set(func(f *fritzboxtest.Faults) { f.CutSend = true })
+		}
+	}
+	m, err := p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", text)
+	if !errors.Is(err, telephony.ErrPartial) || !slices.Equal(m.Parts, []telephony.PartState{telephony.PartSent, telephony.PartUnsure, telephony.PartStayed}) {
+		t.Fatal(m.Parts, err)
+	}
+}
+
+type keeper struct {
+	mu    sync.Mutex
+	tries fritzbox.Tries
+}
+
+func (k *keeper) Tries(context.Context, string) fritzbox.Tries {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.tries
+}
+
+func (k *keeper) SetTries(_ context.Context, _ string, t fritzbox.Tries) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.tries = t
+}
+
+func TestAConfirmationCountsWhileItRuns(t *testing.T) {
+	b := fritzboxtest.New(t)
+	k, during := &keeper{}, 0
+	h := &hand{box: b, way: fritzbox.WayPhone}
+	h.after = func() { during = len(k.Tries(t.Context(), "")) }
+	p := fritzbox.New(fritzbox.Options{Dial: b.Dial, Now: b.Clock, Wait: b.Wait, Keeper: k, Confirmer: func(telephony.Credentials) fritzbox.Confirmer { return h }})
+	if _, err := p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", "hi"); err != nil || during != 1 || len(k.tries) != 0 {
+		t.Fatal(err, during, k.tries)
+	}
+	if _, err := p.Box(b.Cred()).SetPhone(t.Context(), phone()); err != nil || during != 1 || len(k.tries) != 0 {
+		t.Fatal(err, during, k.tries)
 	}
 }

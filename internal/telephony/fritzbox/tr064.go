@@ -350,25 +350,30 @@ func (b *Box) confirmed(ctx context.Context, action string, args ...arg) error {
 		return err
 	}
 	defer c.free()
+	began := b.count(ctx)
 	st, err := b.call(ctx, auth, "SetConfig", "", arg{"Action", "start"})
 	if err != nil {
-		if !errors.Is(err, telephony.ErrRejected) {
-			b.fail(ctx, tokenVenue{b, ""})
+		if errors.Is(err, telephony.ErrUnsure) || errors.Is(err, telephony.ErrProvider) {
+			b.fail(ctx, tokenVenue{b, ""}, began)
+		} else {
+			b.uncount(ctx, began)
 		}
 		return err
 	}
 	switch st["NewState"] {
 	case "waitingforauth":
 	case "anotherauthprocess":
+		b.uncount(ctx, began)
 		return fault(FaultConfirmBusy, telephony.ErrRejected)
 	case "blocked":
+		b.uncount(ctx, began)
 		return fault(FaultConfirmBlocked, telephony.ErrRejected)
 	default:
-		b.fail(ctx, tokenVenue{b, st["NewToken"]})
+		b.fail(ctx, tokenVenue{b, st["NewToken"]}, began)
 		return fault(FaultBox, telephony.ErrProvider)
 	}
 	token := st["NewToken"]
-	if err := b.confirm(ctx, c, ParseAsk(st["NewMethods"]), tokenVenue{b, token}); err != nil {
+	if err := b.confirm(ctx, c, ParseAsk(st["NewMethods"]), tokenVenue{b, token}, began); err != nil {
 		return err
 	}
 	if _, err = b.call(ctx, voip, action, token, args...); errors.Is(err, errConfirm) {

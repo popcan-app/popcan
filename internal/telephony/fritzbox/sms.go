@@ -5,13 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -40,7 +43,15 @@ type smsRow struct {
 
 var brokenZone = regexp.MustCompile(`([+-])(\d{1,2}):?(\d{2})?$`)
 
+// readDate answers no time also for one from before SMS of today, which a box without a clock yet may write.
 func readDate(s string) time.Time {
+	if t := parseDate(s); t.Year() >= 2020 {
+		return t
+	}
+	return time.Time{}
+}
+
+func parseDate(s string) time.Time {
 	if len(s) > 40 {
 		return time.Time{}
 	}
@@ -117,26 +128,58 @@ func (b *Box) Received(ctx context.Context, since time.Time) ([]telephony.Messag
 	return out[max(0, len(out)-maxMessages):], nil
 }
 
-// Parts splits a text into what the box takes, at a space where there is one.
+// Parts splits a text into what the box takes, at a space where there is one. More than one say which they are.
 func Parts(text string) []string {
+	if units(text) <= MaxPart {
+		if text == "" {
+			return nil
+		}
+		return []string{text}
+	}
+	parts := split(text, MaxPart-len("1/2 "))
+	if len(parts) > MaxParts {
+		return parts
+	}
+	for i := range parts {
+		parts[i] = fmt.Sprintf("%d/%d %s", i+1, len(parts), parts[i])
+	}
+	return parts
+}
+
+func units(s string) int {
+	n := 0
+	for _, r := range s {
+		n += utf16.RuneLen(r)
+	}
+	return n
+}
+
+func split(text string, most int) []string {
 	var out []string
 	for text != "" {
-		units, end, space := 0, len(text), 0
+		n, end, space, whole, before := 0, len(text), 0, 0, rune(0)
 		for i, r := range text {
-			if units += utf16.RuneLen(r); units > MaxPart {
-				end = i
-				if space > 0 {
-					end = space
-				}
+			if i > 0 && !joins(before, r) {
+				whole = i
+			}
+			if n += utf16.RuneLen(r); n > most {
+				end = cmp.Or(space, whole, i)
 				break
 			}
-			if r == ' ' && units > MaxPart/2 {
-				space = i + 1
+			if unicode.IsSpace(r) && n > most/2 {
+				space = i + utf8.RuneLen(r)
 			}
+			before = r
 		}
 		out, text = append(out, text[:end]), text[end:]
 	}
 	return out
+}
+
+// joins says that two characters are drawn as one, as an accent or the parts of an emoji are.
+func joins(before, r rune) bool {
+	const joiner = '\u200d'
+	return before == joiner || r == joiner || unicode.Is(unicode.M, r) || r >= 0x1f3fb && r <= 0x1f3ff
 }
 
 type applied struct {
@@ -189,17 +232,22 @@ func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
 	form := func() url.Values { return url.Values{"recipient": {to}, "newMessage": {text}} }
 	// A confirmation that began goes on when the asker is gone, because one that is dropped counts as failed.
 	ctx = context.WithoutCancel(ctx)
+	began := b.count(ctx)
 	first := form()
 	first.Set("apply", "")
 	d, sid, err := b.smsPage(ctx, first)
 	if err != nil {
 		if err = maySent(err); errors.Is(err, telephony.ErrUnsure) {
-			b.fail(ctx, sidVenue{b, sid})
+			b.fail(ctx, sidVenue{b, sid}, began)
+		} else {
+			b.uncount(ctx, began)
 		}
 		return "", err
 	}
-	if d.Apply == "twofactor" {
-		if err := b.confirm(ctx, c, ParseAsk(string(d.Ask)), sidVenue{b, sid}); err != nil {
+	if d.Apply != "twofactor" {
+		b.uncount(ctx, began)
+	} else {
+		if err := b.confirm(ctx, c, ParseAsk(string(d.Ask)), sidVenue{b, sid}, began); err != nil {
 			return "", notSent(err)
 		}
 		again := form()
@@ -210,7 +258,7 @@ func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
 			return "", maySent(err)
 		}
 		if d.Apply == "twofactor" {
-			b.fail(ctx, sidVenue{b, sid})
+			b.fail(ctx, sidVenue{b, sid}, time.Time{})
 		}
 	}
 	if d.Apply != "ok" {

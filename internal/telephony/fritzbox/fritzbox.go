@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -154,19 +155,38 @@ func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, t
 		return telephony.Message{}, fault(FaultInput, telephony.ErrInvalid)
 	}
 	m := telephony.Message{From: from, To: to, Text: text, At: p.o.Now(), Direction: telephony.Out}
+	if len(parts) > 1 {
+		m.Parts = slices.Repeat([]telephony.PartState{telephony.PartStayed}, len(parts))
+	}
 	for i, part := range parts {
 		uid, err := p.Box(cred).SendSMS(ctx, to, part)
-		if err != nil && i > 0 {
-			return m, errors.Join(telephony.ErrPartial, err)
-		}
 		if err != nil {
-			return telephony.Message{}, err
+			if m.Parts != nil && errors.Is(err, telephony.ErrUnsure) {
+				m.Parts[i] = telephony.PartUnsure
+			}
+			if i > 0 {
+				err = errors.Join(telephony.ErrPartial, err)
+			}
+			return m, err
 		}
+		if m.Parts != nil {
+			m.Parts[i] = telephony.PartSent
+		}
+		// The rest goes even when the asker is gone, as half a text is worse than none.
+		ctx = context.WithoutCancel(ctx)
 		if i == 0 && uid != "" {
 			m.RemoteID = remoteID(uid, m.At)
 		}
 	}
 	return m, nil
+}
+
+// Pieces is how many SMS a text becomes, 0 when it is too long.
+func (p *Provider) Pieces(text string) int {
+	if n := len(Parts(text)); n <= MaxParts {
+		return n
+	}
+	return 0
 }
 
 func (p *Provider) Poll(ctx context.Context, cred telephony.Credentials, number string, since time.Time) ([]telephony.Message, error) {

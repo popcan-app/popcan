@@ -75,6 +75,11 @@ func FuzzAnswers(f *testing.F) {
 		_, _ = readSession(200, []byte(s))
 		_, _ = CleanAddress(s)
 		parts := Parts(s)
+		if n := len(parts); n > 1 && n <= MaxParts {
+			for i := range parts {
+				parts[i] = parts[i][len("1/2 "):]
+			}
+		}
 		if strings.Join(parts, "") != s {
 			t.Fatal("a text lost something")
 		}

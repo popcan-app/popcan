@@ -12,12 +12,12 @@ Credentials: `Host` is the address, `Account` and `Secret` the user and the pass
 - **A wrong password is sent once.** A refusal is kept for ten minutes or as long as the box says, over all of Popcan's own tries; `Retry` is for an owner who says that it is right now. While the box blocks the sign-in nothing is sent.
 - **Sessions** are kept and made anew once when the box answers a page of its sign-in, which means that it did nothing.
 - **Nothing is confirmed by accident.** A `Confirmer` is asked with `Ready` before anything is started on the box. A code is dialled only when it is `*1` with 3 to 6 digits. A confirmation of somebody else is not touched (`confirm-busy`), and Popcan's own go one after the other.
-- **Popcan never locks the box.** Every confirmation that is not given is ended there and counted in the `Keeper`. After two within an hour Popcan starts no more (`confirm-held`); the box locks at the third. One that worked in between changes nothing, as nobody knows whether the box starts to count anew.
+- **Popcan never locks the box.** Every confirmation that is not given is ended there and counted in the `Keeper`. It counts from its beginning and is taken off when it worked, so that one a stopped server left behind counts too. After two within an hour Popcan starts no more (`confirm-held`); the box locks at the third. One that worked in between changes nothing, as nobody knows whether the box starts to count anew.
 - **A message that may have left is `ErrUnsure`**, any other error of a send means that it stayed. A confirmation that runs is not dropped when the asker goes away.
-- **Sizes.** 4 MiB an answer, 15 s a request, 1000 messages a list (the newest), 1600 characters a text, 50 numbers, 10 telephones. An SMS holds 70 UTF-16 units; a longer text goes in at most 4, each with its own confirmation.
+- **Sizes.** 4 MiB an answer, 15 s a request, 1000 messages a list (the newest), 1600 characters a text, 50 numbers, 10 telephones. An SMS holds 70 UTF-16 units; a longer text goes in at most 4 of 66, marked `1/3 ` and so on, each with its own confirmation; `Message.Parts` says what became of each. Letters with their accents and emoji of several characters stay together. Once the first part left, the others go even when the asker is gone.
 - Errors are `Error` with a `Fault` out of a closed list and never hold text, addresses or numbers.
 
-A message has the id `<uid>-<time>`, because a box may give a uid again. One with a date nobody can read has no time and is always listed; whoever stores it knows it by its id. A number without its country is in `Box.Numbers` with an empty `Full` and not in `Provider.Numbers`.
+A message has the id `<uid>-<time>`, because a box may give a uid again. One with a date nobody can read, or from before 2020 as a box without a clock writes it, has no time and is always listed; whoever stores it knows it by its id. A number without its country is in `Box.Numbers` with an empty `Full` and not in `Provider.Numbers`.
 
 ## Not known yet
 

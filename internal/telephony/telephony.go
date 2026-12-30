@@ -61,7 +61,19 @@ type Message struct {
 	At        time.Time
 	Direction Direction
 	Cost      Money
+	// Parts are the SMS of one sent text in their order, empty when it was one or nobody knows. Send answers them with
+	// an error too.
+	Parts []PartState
 }
+
+// PartState is what became of one SMS of a longer text.
+type PartState string
+
+const (
+	PartSent   PartState = "sent"
+	PartUnsure PartState = "unsure"
+	PartStayed PartState = "stayed"
+)
 
 type Money struct {
 	Micros   int64
@@ -130,6 +142,20 @@ type Provider interface {
 type Poller interface {
 	Poll(ctx context.Context, cred Credentials, number string, since time.Time) ([]Message, error)
 }
+
+// Splitter is a provider that sends a longer text as several SMS. Pieces is how many, 0 for a text it does not take.
+type Splitter interface {
+	Pieces(text string) int
+}
+
+type personKey struct{}
+
+// WithPerson marks a send the owner makes by hand and waits for, so that a provider may ask for a press.
+func WithPerson(ctx context.Context) context.Context {
+	return context.WithValue(ctx, personKey{}, true)
+}
+
+func PersonWaits(ctx context.Context) bool { return ctx.Value(personKey{}) != nil }
 
 type CallLister interface {
 	Calls(ctx context.Context, cred Credentials, since, now time.Time) ([]Call, error)

@@ -116,3 +116,11 @@ func (t Tries) Failed(now time.Time) Tries {
 	r := append(t.recent(now), now)
 	return r[max(0, len(r)-MaxFailed-1):]
 }
+
+func (t Tries) without(at time.Time) Tries {
+	i := slices.IndexFunc(t, func(x time.Time) bool { return x.Unix() == at.Unix() })
+	if i < 0 || at.IsZero() {
+		return t
+	}
+	return slices.Delete(slices.Clone(t), i, i+1)
+}
