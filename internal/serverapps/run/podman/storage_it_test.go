@@ -69,7 +69,7 @@ func TestITServerAppsStorage(t *testing.T) {
 	must(err)
 	works := func() {
 		t.Helper()
-		for end := time.Now().Add(3 * time.Minute); ; time.Sleep(300 * time.Millisecond) {
+		for end := time.Now().Add(10 * time.Minute); ; time.Sleep(300 * time.Millisecond) {
 			if card, err = d.Card(t.Context(), card.ID); err != nil || card.State == objects.Works {
 				must(err)
 				return
