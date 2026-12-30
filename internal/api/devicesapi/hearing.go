@@ -295,8 +295,8 @@ func (h *Handler) runCaptions(ctx context.Context, ws *websocket.Conn, c *device
 	defer stop()
 	top := &topApp{c: c}
 	send := func(o hear.Out) {
+		o.Text = cutText(o.Text, maxCaption)
 		if o.Type == "transcript" {
-			o.Text = cutText(o.Text, maxCaption)
 			o.App = top.name(ctx)
 		}
 		b, err := json.Marshal(o)

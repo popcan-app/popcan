@@ -75,6 +75,7 @@ func (a *App) startUpkeep(ctx context.Context) {
 	u.Add(upkeep.Job{Name: "dexopt", Run: a.upkeepDexopt})
 	u.Add(upkeep.Job{Name: "cleanup", Run: a.upkeepCleanup, MakeUp: a.upkeepCleanup})
 	u.Add(upkeep.Job{Name: "blocklists", Run: a.upkeepBlocklists, MakeUp: a.upkeepBlocklists})
+	u.Add(upkeep.Job{Name: "speech", Run: a.upkeepSpeech, MakeUp: a.upkeepSpeech})
 	u.Add(upkeep.Job{Name: "phoneImage", Room: imageRoom, Run: a.upkeepPhoneImage, MakeUp: a.askPhoneImage})
 	u.Add(upkeep.Job{Name: jobBackups, Room: backupRoom, Run: a.upkeepBackups})
 	u.Add(upkeep.Job{Name: jobPhoneCopy, Room: copyRoom, Run: a.upkeepPhoneCopy, MakeUp: a.askPhoneCopy})

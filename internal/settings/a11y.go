@@ -50,31 +50,3 @@ func shortcut(v string) error {
 	}
 	return errors.New("not a shortcut")
 }
-
-var (
-	imagePattern      = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:@-]{0,254}$`)
-	connectionPattern = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
-	voicePattern      = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
-)
-
-func imageRef(v string) error {
-	if !imagePattern.MatchString(v) || strings.Contains(v, "..") {
-		return errors.New("not an image reference")
-	}
-	return nil
-}
-
-func connectionID(v string) error {
-	if v != "" && !connectionPattern.MatchString(v) {
-		return errors.New("not a connection id")
-	}
-	return nil
-}
-
-// voiceName is what the router lets through to a speech model: letters, digits, '-' and '_'.
-func voiceName(v string) error {
-	if v != "" && !voicePattern.MatchString(v) {
-		return errors.New("not a voice name")
-	}
-	return nil
-}

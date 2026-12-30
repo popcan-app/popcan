@@ -16,9 +16,6 @@ import (
 	"github.com/popcan-app/popcan/internal/weather"
 )
 
-// VoiceImage is the speech server that "Install local voice" runs next to Popcan.
-const VoiceImage = "ghcr.io/speaches-ai/speaches:latest-cpu"
-
 // AgentsImage is the image skills run in. Its protocol must be runner.Version.
 const AgentsImage = "ghcr.io/popcan-app/agents@sha256:7f9d5f176d8468912421fa1a8a7f75bbbf04c3284ecb1caeb71739ba5fbbb69e"
 
@@ -75,10 +72,6 @@ var Builtin = []Def{
 	{Key: "a11y.captions", Kind: Bool, Default: "false", Group: "accessibility"},
 	{Key: "a11y.visualAlerts", Kind: Bool, Default: "false", Group: "accessibility"},
 	{Key: "voice.cloud", Kind: Bool, Default: "false", Group: "voice", Owner: true, Fresh: func(v string) bool { return v != "false" }},
-	{Key: "voice.image", Kind: String, Default: VoiceImage, Group: "voice", Owner: true, Check: imageRef, Fresh: always},
-	{Key: "voice.connection", Kind: String, Default: "", Group: "voice", Owner: true, Check: connectionID},
-	{Key: "voice.language", Kind: Enum, Default: "en", Options: []string{"en", "auto"}, Group: "voice"},
-	{Key: "voice.ttsVoice", Kind: String, Default: "", Group: "voice", Check: voiceName},
 	{Key: "voice.versions", Kind: Enum, Default: "newest", Options: []string{"newest", "fixed"}, Group: "voice", Owner: true},
 	{Key: "voice.mode", Kind: Enum, Default: "pushToTalk", Options: []string{"pushToTalk", "conversation"}, Group: "voice"},
 	{Key: "voice.speakReplies", Kind: Bool, Default: "false", Group: "voice"},

@@ -174,7 +174,6 @@ var steps = map[string]Act{
 	"traffic-window-close":          Work,
 	"voice-phrase-delete":           Work,
 	"voice-phrases-forget":          Work,
-	"voice-remove":                  Work,
 	"webhooks-delete":               Work,
 	"widgets-delete":                Work,
 

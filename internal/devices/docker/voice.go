@@ -1,158 +1,221 @@
 package docker
 
 import (
+	"archive/tar"
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"maps"
 	"net/http"
-	"net/netip"
 	"net/url"
+	"os"
+	"path"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/speech/local"
 )
 
 const (
-	VoiceNetwork   = "popcan-voice"
-	VoiceContainer = "popcan-voice"
-	VoiceCache     = "popcan-voice-cache"
-	VoicePort      = "8000"
+	labelVoice       = "app.popcan.voice"
+	labelVoiceModels = labelVoice + ".models"
 
-	labelVoice = "app.popcan.voice"
-
-	voiceMemory = 4 << 30
-	voiceCPUs   = 4_000_000_000
-	voicePids   = 1024
-	voiceHome   = "/home/ubuntu/.cache/huggingface/hub"
+	voiceUser    = 65532
+	voiceMemory  = 1200 << 20
+	voicePids    = 128
+	voiceCores   = 4
+	voiceSockets = "/run/voice"
+	voiceModels  = "/models"
+	voiceList    = "/opt/voice/share/voice/languages.json"
+	voiceStop    = 30 * time.Second
 )
 
-// Voice runs the local speech server next to Popcan: one container of a Speaches image on a network of its own,
-// with a volume that keeps the models it downloads.
+// Voice runs the program of local speech: a container without a network and without rights that sees the models and the
+// folder of its two sockets. It ends by itself when nobody needs it.
 type Voice struct {
-	p *Provider
+	p     *Provider
+	owner string
 }
 
-func NewVoice(cfg func(context.Context) Config) *Voice {
-	return &Voice{p: New(func(ctx context.Context) Config {
-		c := cfg(ctx)
-		c.Network, c.Uplink = VoiceNetwork, VoiceNetwork
-		return c
-	}, time.Now)}
+// NewVoice takes the name of this server for good, as NewRunners does.
+func NewVoice(owner string, cfg func(context.Context) Config) *Voice {
+	return &Voice{p: New(cfg, time.Now), owner: owner}
 }
 
-// VoiceState is what the engine says about the speech server.
-type VoiceState struct {
-	Exists  bool
-	Running bool
-	Image   string
-}
+func (v *Voice) name(role string) string { return "popcan-voice-" + v.owner + role }
 
-func voiceConfig(image string) containerConfig {
-	cc := containerConfig{
-		Image:  image,
-		Env:    []string{"WHISPER__COMPUTE_TYPE=int8", "WHISPER__INFERENCE_DEVICE=cpu", "ENABLE_UI=false"},
-		Labels: map[string]string{labelVoice: "server"},
-	}
+func (v *Voice) config(image, models string) containerConfig {
+	cc := confined(image, "none", map[string]string{labelVoice: v.owner, labelVoiceModels: path.Base(models)})
 	hc := &cc.HostConfig
-	hc.NetworkMode = VoiceNetwork
-	hc.CapDrop = []string{"ALL"}
-	hc.SecurityOpt = []string{"no-new-privileges"}
-	hc.Tmpfs = map[string]string{"/tmp": "rw,nosuid,nodev,mode=1777,size=512m"}
-	hc.PidsLimit = voicePids
-	hc.Memory = voiceMemory
-	hc.MemorySwap = hc.Memory
-	hc.NanoCpus = voiceCPUs
-	hc.Init = true
+	hc.Memory, hc.MemorySwap, hc.PidsLimit = voiceMemory, voiceMemory, voicePids
+	hc.NanoCpus = int64(min(voiceCores, runtime.NumCPU())) * 1_000_000_000
 	hc.LogConfig = cappedLog()
-	hc.RestartPolicy.Name = "unless-stopped"
-	hc.Mounts = []mount{{Type: "volume", Source: VoiceCache, Target: voiceHome}}
 	return cc
 }
 
-// Up makes sure the speech server runs on image and answers with its base address for the OpenAI-compatible API. A
-// server in a container joins the network and uses the container's name; a server on the host uses its address there.
-func (v *Voice) Up(ctx context.Context, image string) (string, error) {
-	if image == "" || !validImageRef(image) {
-		return "", devices.ErrInvalid
+func (v *Voice) Image(ctx context.Context, ref string) (local.Program, error) {
+	if !validImageRef(ref) {
+		return local.Program{}, devices.ErrInvalid
 	}
-	c, e := v.p.config(ctx)
-	if err := v.p.network(ctx, e, VoiceNetwork, false); err != nil {
-		return "", err
-	}
-	ci, err := v.p.inspect(ctx, e, VoiceContainer)
-	switch {
-	case err == nil && ci.Config.Labels[labelVoice] != "server":
-		return "", devices.ErrExists
-	case err == nil && ci.Config.Image != image:
-		if err := v.p.removeContainer(ctx, e, VoiceContainer); err != nil {
-			return "", err
-		}
-		err = devices.ErrNotFound
-	}
-	switch {
-	case errors.Is(err, devices.ErrNotFound):
-		if err := v.p.ensureImage(ctx, e, image); err != nil {
-			return "", err
-		}
-		if err := v.p.createVolume(ctx, e, VoiceCache, map[string]string{labelVoice: "cache"}); err != nil {
-			return "", err
-		}
-		if err := v.p.createContainer(ctx, e, VoiceContainer, voiceConfig(image)); err != nil && !errors.Is(err, devices.ErrExists) {
-			return "", err
-		}
-	case err != nil:
-		return "", err
-	}
-	if err := mapErr(v.p.startContainer(ctx, e, VoiceContainer)); err != nil {
-		return "", err
-	}
-	if c.Self != "" {
-		_ = v.p.joinSelf(ctx, c, e)
-		return "http://" + VoiceContainer + ":" + VoicePort + "/v1", nil
-	}
-	if ci, err = v.p.inspect(ctx, e, VoiceContainer); err != nil {
-		return "", err
-	}
-	a, err := netip.ParseAddr(ci.NetworkSettings.Networks[VoiceNetwork].IPAddress)
-	if err != nil || !a.Unmap().IsPrivate() {
-		return "", devices.ErrUnavailable
-	}
-	return "http://" + netip.AddrPortFrom(a.Unmap(), 8000).String() + "/v1", nil
-}
-
-func (v *Voice) State(ctx context.Context) (VoiceState, error) {
 	_, e := v.p.config(ctx)
-	ci, err := v.p.inspect(ctx, e, VoiceContainer)
-	if errors.Is(err, devices.ErrNotFound) {
-		return VoiceState{}, nil
+	var img struct {
+		Size int64 `json:"Size"`
 	}
-	if err != nil {
-		return VoiceState{}, err
+	err := e.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, &img)
+	if errors.Is(err, errMissing) {
+		return local.Program{}, nil
 	}
-	if ci.Config.Labels[labelVoice] != "server" {
-		return VoiceState{}, nil
-	}
-	return VoiceState{Exists: true, Running: ci.State.Running, Image: ci.Config.Image}, nil
+	return local.Program{Here: err == nil, Bytes: img.Size}, mapErr(err)
 }
 
-// Remove takes the speech server away. The downloaded models stay unless models is set.
-func (v *Voice) Remove(ctx context.Context, models bool) error {
-	c, e := v.p.config(ctx)
-	st, err := v.State(ctx)
+// Fetch downloads an image. One named localhost/ was built here and is never downloaded.
+func (v *Voice) Fetch(ctx context.Context, ref string, said func(done, total int64)) error {
+	at, err := v.Image(ctx, ref)
 	if err != nil {
 		return err
 	}
-	if st.Exists {
-		if err := v.p.removeContainer(ctx, e, VoiceContainer); err != nil && !errors.Is(err, devices.ErrNotFound) {
+	_, e := v.p.config(ctx)
+	if at.Here {
+		return v.p.ensureImage(ctx, e, ref)
+	}
+	if strings.HasPrefix(ref, "localhost/") {
+		return devices.ErrDownload
+	}
+	return v.p.pull(ctx, e, ref, func(f devices.Fetched) { said(f.Bytes, f.Total) })
+}
+
+// List reads the list of languages out of an image without starting it.
+func (v *Voice) List(ctx context.Context, ref string) ([]byte, error) {
+	_, e := v.p.config(ctx)
+	name := randomID("popcan-voice-list-")
+	if err := v.p.createContainer(ctx, e, name, confined(ref, "none", map[string]string{labelVoice: v.owner})); err != nil {
+		return nil, err
+	}
+	defer v.drop(ctx, e, name)
+	res, err := e.request(ctx, http.MethodGet, "/containers/"+url.PathEscape(name)+"/archive", url.Values{"path": {voiceList}}, nil, "")
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	tr := tar.NewReader(io.LimitReader(res.Body, 2*local.MaxList))
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			return nil, devices.ErrInvalid
+		}
+		if h.Typeflag == tar.TypeReg {
+			return io.ReadAll(io.LimitReader(tr, local.MaxList+1))
+		}
+	}
+}
+
+func (v *Voice) drop(ctx context.Context, e *engine, name string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), voiceStop)
+	defer cancel()
+	if err := v.p.removeContainer(ctx, e, name); err != nil && !errors.Is(err, devices.ErrNotFound) {
+		c, _ := v.p.config(ctx)
+		c.Log.Warn("a speech container stays", "container", name, "err", err)
+	}
+}
+
+// Start makes sure the container of role runs with this image and these folders, and says nothing of its sockets.
+func (v *Voice) Start(ctx context.Context, role string, r local.Run) error {
+	if !validImageRef(r.Image) {
+		return devices.ErrInvalid
+	}
+	name := v.name(role)
+	defer v.p.lock(name)()
+	c, e := v.p.config(ctx)
+	want := v.config(r.Image, r.Models)
+	ci, err := v.p.inspect(ctx, e, name)
+	switch {
+	case err == nil && ci.Config.Labels[labelVoice] != v.owner:
+		return devices.ErrExists
+	case err == nil && ci.Config.Image == r.Image && maps.Equal(voiceLabels(ci.Config.Labels), want.Labels):
+		return mapErr(v.p.startContainer(ctx, e, name))
+	case err == nil:
+		if err := v.p.removeContainer(ctx, e, name); err != nil {
+			return err
+		}
+	case !errors.Is(err, devices.ErrNotFound):
+		return err
+	}
+	if err := v.place(ctx, c, e, &want, r); err != nil {
+		return err
+	}
+	if err := v.p.createContainer(ctx, e, name, want); err != nil {
+		return err
+	}
+	return mapErr(v.p.startContainer(ctx, e, name))
+}
+
+func voiceLabels(all map[string]string) map[string]string {
+	return map[string]string{labelVoice: all[labelVoice], labelVoiceModels: all[labelVoiceModels]}
+}
+
+// place gives the program the folders and the user they belong to.
+func (v *Voice) place(ctx context.Context, c Config, e *engine, cc *containerConfig, r local.Run) error {
+	uid, gid := os.Getuid(), os.Getgid()
+	if uid == 0 {
+		uid, gid = voiceUser, voiceUser
+		if err := os.Chown(r.Sockets, uid, gid); err != nil {
 			return err
 		}
 	}
+	cc.User = fmt.Sprintf("%d:%d", uid, gid)
+	models, sockets := r.Models, r.Sockets
 	if c.Self != "" {
-		_ = e.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(VoiceNetwork)+"/disconnect", nil, map[string]any{"Container": c.Self, "Force": true}, nil)
-	}
-	if models {
-		if err := v.p.removeVolume(ctx, e, VoiceCache); err != nil && !errors.Is(err, devices.ErrNotFound) {
+		self, err := v.p.inspect(ctx, e, c.Self)
+		if err != nil {
 			return err
 		}
+		if models, err = onHost(self, models); err != nil {
+			return err
+		}
+		if sockets, err = onHost(self, sockets); err != nil {
+			return err
+		}
+	}
+	cc.HostConfig.Mounts = []mount{
+		{Type: "bind", Source: sockets, Target: voiceSockets},
+		{Type: "bind", Source: models, Target: voiceModels, ReadOnly: true},
 	}
 	return nil
 }
+
+func (v *Voice) Stop(ctx context.Context, role string) error {
+	name := v.name(role)
+	defer v.p.lock(name)()
+	_, e := v.p.config(ctx)
+	ci, err := v.p.inspect(ctx, e, name)
+	if errors.Is(err, devices.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if ci.Config.Labels[labelVoice] != v.owner {
+		return devices.ErrExists
+	}
+	return v.p.removeContainer(ctx, e, name)
+}
+
+// Said is the end of what the program wrote to its log.
+func (v *Voice) Said(ctx context.Context, role string) []string {
+	_, e := v.p.config(ctx)
+	res, err := e.request(ctx, http.MethodGet, "/containers/"+url.PathEscape(v.name(role))+"/logs", url.Values{"stdout": {"1"}, "stderr": {"1"}, "tail": {"20"}}, nil, "")
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, err := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	if err != nil {
+		return nil
+	}
+	return lastLines(b)
+}
+
+func (v *Voice) RemoveImage(ctx context.Context, ref string) error { return v.p.RemoveImage(ctx, ref) }

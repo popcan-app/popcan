@@ -30,6 +30,19 @@ type Transcriber interface {
 	Transcribe(ctx context.Context, pcm []int16) (string, error)
 }
 
+// Early is a Transcriber that can write down a phrase while it is still being said. Without a Phrase it cannot now.
+type Early interface {
+	Transcriber
+	Begin(ctx context.Context, partial func(string)) Phrase
+}
+
+// Phrase gets the sound of one phrase, 16 kHz mono, as it comes. Audio never waits.
+type Phrase interface {
+	Audio(pcm []int16)
+	End(ctx context.Context) (string, error)
+	Close()
+}
+
 // Out is one message to the panel.
 type Out struct {
 	Type          string `json:"type"`
@@ -43,8 +56,9 @@ type Out struct {
 }
 
 type phrase struct {
-	id  int
-	pcm []int16
+	id    int
+	pcm   []int16
+	early Phrase
 }
 
 // Session is one microphone of the panel: push to talk sends what was said between start and end, conversation finds
@@ -63,6 +77,10 @@ type Session struct {
 	held      []int16
 	ep        Endpointer
 	next      int
+	// early is set for captions alone: words show while somebody speaks.
+	early Early
+	now   Phrase
+	sent  int
 
 	mu      sync.Mutex
 	dropped int
@@ -81,6 +99,65 @@ func NewSession(ctx context.Context, t Transcriber, endMs int, send func(Out)) *
 func (s *Session) Close() {
 	s.cancel()
 	<-s.done
+	s.drop()
+	for {
+		select {
+		case p := <-s.queue:
+			if p.early != nil {
+				p.early.Close()
+			}
+		default:
+			return
+		}
+	}
+}
+
+func (s *Session) drop() {
+	if s.now != nil {
+		s.now.Close()
+	}
+	s.now, s.sent = nil, 0
+}
+
+// follow sends what is new of the phrase that is being said to whoever writes it down already.
+func (s *Session) follow(r Result) {
+	if s.early == nil {
+		return
+	}
+	if r.Started && s.now == nil {
+		id := s.next + 1
+		s.now = s.early.Begin(s.ctx, func(text string) {
+			if text = strings.TrimSpace(text); text != "" && s.ctx.Err() == nil {
+				s.send(Out{Type: "partial", ID: id, Text: text})
+			}
+		})
+	}
+	if s.now != nil {
+		if said := s.ep.Speaking(); len(said) > s.sent {
+			s.now.Audio(append([]int16(nil), said[s.sent:]...))
+			s.sent = len(said)
+		}
+	}
+}
+
+// finish hands over the early words of a phrase that ended, with the rest of its sound.
+func (s *Session) finish(pcm []int16) Phrase {
+	p := s.now
+	if p != nil && len(pcm) > s.sent {
+		p.Audio(append([]int16(nil), pcm[s.sent:]...))
+	}
+	s.now, s.sent = nil, 0
+	return p
+}
+
+func (s *Session) write(ctx context.Context, p phrase) (string, error) {
+	if p.early != nil {
+		defer p.early.Close()
+		if text, err := p.early.End(ctx); err == nil || ctx.Err() != nil {
+			return text, err
+		}
+	}
+	return s.t.Transcribe(ctx, p.pcm)
 }
 
 func (s *Session) work() {
@@ -101,11 +178,14 @@ func (s *Session) transcribe(p phrase) {
 	s.mu.Lock()
 	if p.id <= s.dropped {
 		s.mu.Unlock()
+		if p.early != nil {
+			p.early.Close()
+		}
 		return
 	}
 	s.current = cancel
 	s.mu.Unlock()
-	text, err := s.t.Transcribe(ctx, p.pcm)
+	text, err := s.write(ctx, p)
 	s.mu.Lock()
 	s.current = nil
 	gone := p.id <= s.dropped
@@ -139,13 +219,16 @@ func Code(err error) string {
 	return "failed"
 }
 
-func (s *Session) enqueue(pcm []int16) {
+func (s *Session) enqueue(pcm []int16, early Phrase) {
 	s.next++
 	id := s.next
 	select {
-	case s.queue <- phrase{id: id, pcm: pcm}:
+	case s.queue <- phrase{id: id, pcm: pcm, early: early}:
 		s.send(Out{Type: "heard", ID: id})
 	default:
+		if early != nil {
+			early.Close()
+		}
 		s.send(Out{Type: "error", ID: id, Code: "busy"})
 	}
 }
@@ -203,7 +286,7 @@ func (s *Session) endHeld() {
 		s.send(Out{Type: "nothing", ID: s.next})
 		return
 	}
-	s.enqueue(pcm)
+	s.enqueue(pcm, nil)
 }
 
 // Audio handles a binary message: 16 kHz mono PCM, signed 16-bit little-endian, at most a second.
@@ -233,6 +316,10 @@ func (s *Session) Audio(b []byte) {
 		s.send(Out{Type: "speech"})
 	}
 	for _, p := range r.Ended {
-		s.enqueue(p)
+		s.enqueue(p, s.finish(p))
 	}
+	if s.now != nil && s.ep.Speaking() == nil {
+		s.drop()
+	}
+	s.follow(r)
 }

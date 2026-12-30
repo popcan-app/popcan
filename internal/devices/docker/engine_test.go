@@ -52,6 +52,7 @@ type fakeEngine struct {
 	stopping          string
 	stuck             string
 	started           func(c *fakeContainer)
+	carried           map[string][]byte
 	copyStatus        int
 	failUpdate        bool
 	updates           int
@@ -465,7 +466,10 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		f.seq++
-		f.containers[name] = &fakeContainer{ID: fmt.Sprintf("c%d", f.seq), Name: name, Image: f.idOf(cc.Image), Config: cc, Status: "created", IPs: map[string]string{}, Archive: map[string][]byte{}}
+		f.containers[name] = &fakeContainer{ID: fmt.Sprintf("c%d", f.seq), Name: name, Image: f.idOf(cc.Image), Config: cc, Status: "created", IPs: map[string]string{}, Archive: maps.Clone(f.carried)}
+		if f.carried == nil {
+			f.containers[name].Archive = map[string][]byte{}
+		}
 		if nm := cc.HostConfig.NetworkMode; f.networks[nm] {
 			f.containers[name].IPs[nm] = fmt.Sprintf("172.30.0.%d", f.seq)
 		}
@@ -594,6 +598,10 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 		f.updates++
 		writeJSON(w, 200, map[string]any{})
 	case "archive":
+		if b, ok := c.Archive[r.URL.Query().Get("path")]; ok && r.Method == http.MethodGet {
+			_, _ = w.Write(b)
+			return
+		}
 		if r.Method != http.MethodPut {
 			fail(w, 500, "test: archive method")
 			return

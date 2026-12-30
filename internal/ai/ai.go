@@ -122,7 +122,16 @@ type Audio struct {
 type Local interface {
 	Ready(ctx context.Context, role Role) bool
 	Transcribe(ctx context.Context, r AudioCall) (string, error)
+	// Listen writes down sound of 16 kHz while it is still coming. partial gets all words so far each time there are more.
+	Listen(ctx context.Context, language string, partial func(string)) (Listening, error)
 	Speak(ctx context.Context, r SpeechCall) (Audio, error)
+}
+
+// Listening is one phrase on its way. Audio never waits; End gives the final words and Close drops them.
+type Listening interface {
+	Audio(pcm []int16)
+	End(ctx context.Context) (string, error)
+	Close()
 }
 
 // Service makes the calls of skills. The int64 is the tokens the call counted for. Everything it answers is untrusted.

@@ -1,30 +1,65 @@
 package local
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
-// Program is the container behind local speech, as the engine sees it.
+// Program is an image as the engine sees it.
 type Program struct {
 	Here  bool
-	Image string
 	Bytes int64
 }
 
-// Programs runs that container. It has no network and no rights, and starts when somebody needs it.
+// Run is what a container of the program is made of: its image, the folder of the models and the one of its sockets.
+type Run struct {
+	Image   string
+	Models  string
+	Sockets string
+}
+
+const TrialRole = "-trial"
+
+var (
+	// ErrFull is a disk that filled up while something arrived.
+	ErrFull = errors.New("speech: the disk is full")
+	// ErrNetwork is an image that did not arrive.
+	ErrNetwork = errors.New("speech: the image did not arrive")
+	// ErrTrial is a version that does not hear or speak as it should.
+	ErrTrial = errors.New("speech: the trial failed")
+)
+
+// Trial is what a version is tried with.
+type Trial struct {
+	// Hear are the languages that can be understood, Speak has the voice for each language that is spoken.
+	Hear  []string
+	Speak map[string]string
+}
+
+// Programs runs the container behind local speech. It has no network and no rights, and starts when somebody needs it.
 type Programs interface {
-	Present(ctx context.Context) (Program, error)
-	Fetch(ctx context.Context, image string, progress func(done, total int64)) error
-	// Try starts image beside the one in use, over the same models, and lets it hear the test recording and speak.
-	Try(ctx context.Context, image string) error
-	// Use makes image the one that starts from now on and keeps the one before it until the next Use.
-	Use(ctx context.Context, image string) error
-	// Reload makes a running program see that models or voices changed.
-	Reload(ctx context.Context) error
-	Remove(ctx context.Context) error
+	Image(ctx context.Context, image string) (Program, error)
+	Fetch(ctx context.Context, image string, said func(done, total int64)) error
+	// List is the file languages.json that image carries.
+	List(ctx context.Context, image string) ([]byte, error)
+	// Try starts image over models beside the one in use, and lets it hear and speak.
+	Try(ctx context.Context, image, models string, t Trial) error
+	// Use makes this image over these models the one that starts from now on. Without an image nothing starts.
+	Use(ctx context.Context, image, models string) error
+	// Changed says that models or voices came or went.
+	Changed()
+	RemoveImage(ctx context.Context, image string) error
 }
 
 // Installed says what the program can do now, for whoever sends it sound or text.
 type Installed interface {
-	Understood(ctx context.Context) ([]string, error)
+	// Understood has the codes of the languages, the one the owner added first in front.
+	Understood() []string
 	// Voices has the id of the voice in use for each language.
-	Voices(ctx context.Context) (map[string]string, error)
+	Voices() map[string]string
+}
+
+// Releases knows the versions of the program that were published.
+type Releases interface {
+	Newest(ctx context.Context) (version, image string, err error)
 }

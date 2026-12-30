@@ -1,89 +1,127 @@
 package docker
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/speech/local"
 )
 
-const voiceImage = "ghcr.io/speaches-ai/speaches:latest-cpu"
+const voiceImage = "ghcr.io/popcan-app/voice@sha256:7f9d5f176d8468912421fa1a8a7f75bbbf04c3284ecb1caeb71739ba5fbbb69e"
 
-func TestVoiceRunsHardenedOnItsOwnNetwork(t *testing.T) {
+func voiceBench(t *testing.T) (*fakeEngine, *Voice, local.Run) {
+	t.Helper()
 	f, hs := startFake(t)
-	v := NewVoice(func(context.Context) Config { return Config{Socket: hs.URL} })
-	base, err := v.Up(t.Context(), voiceImage)
-	if err != nil {
+	v := NewVoice("x1", func(context.Context) Config { return Config{Socket: hs.URL} })
+	return f, v, local.Run{Image: voiceImage, Models: t.TempDir(), Sockets: t.TempDir()}
+}
+
+func TestVoiceHasNoNetworkAndNoRights(t *testing.T) {
+	f, v, r := voiceBench(t)
+	if at, err := v.Image(t.Context(), voiceImage); err != nil || at.Here {
+		t.Fatal(at, err)
+	}
+	if err := v.Start(t.Context(), "", r); err == nil {
+		t.Fatal("an image that is not here was started")
+	}
+	if err := v.Fetch(t.Context(), voiceImage, func(int64, int64) {}); err != nil {
 		t.Fatal(err)
 	}
-	c := f.containers[VoiceContainer]
-	if c == nil || c.Status != "running" || base != "http://"+c.IPs[VoiceNetwork]+":8000/v1" {
-		t.Fatalf("%q %+v", base, c)
+	if at, err := v.Image(t.Context(), voiceImage); err != nil || !at.Here {
+		t.Fatal(at, err)
 	}
-	if f.internal[VoiceNetwork] {
-		t.Fatal("the speech server needs a route out to download its models")
+	if err := v.Start(t.Context(), "", r); err != nil {
+		t.Fatal(err)
+	}
+	c := f.containers["popcan-voice-x1"]
+	if c == nil || c.Status != "running" {
+		t.Fatalf("%+v", c)
 	}
 	hc := c.Config.HostConfig
-	if hc.NetworkMode != VoiceNetwork || !slices.Equal(hc.CapDrop, []string{"ALL"}) || len(hc.CapAdd) != 0 || !slices.Equal(hc.SecurityOpt, []string{"no-new-privileges"}) ||
-		hc.Memory == 0 || hc.MemorySwap != hc.Memory || hc.NanoCpus == 0 || hc.PidsLimit == 0 || len(hc.Devices) != 0 || hc.LogConfig == nil || hc.RestartPolicy.Name != "unless-stopped" {
+	if hc.NetworkMode != "none" || !hc.ReadonlyRootfs || !slices.Equal(hc.CapDrop, []string{"ALL"}) || len(hc.CapAdd) != 0 || !slices.Equal(hc.SecurityOpt, []string{"no-new-privileges"}) ||
+		hc.Memory != voiceMemory || hc.MemorySwap != hc.Memory || hc.NanoCpus < 1e9 || hc.PidsLimit != voicePids || len(hc.Devices) != 0 || hc.LogConfig == nil || hc.RestartPolicy.Name != "no" {
 		t.Fatalf("%+v", hc)
 	}
-	if len(hc.Mounts) != 1 || hc.Mounts[0].Source != VoiceCache || c.Config.Labels[labelVoice] != "server" || c.Config.Labels[labelDevice] != "" {
-		t.Fatalf("%+v", c.Config)
+	if len(c.Config.Env) != 0 || c.Config.User == "" || strings.HasPrefix(c.Config.User, "0:") {
+		t.Fatalf("%q %v", c.Config.User, c.Config.Env)
 	}
-	if again, err := v.Up(t.Context(), voiceImage); err != nil || again != base || len(f.created) != 1 {
-		t.Fatal("a second Up makes another container", again, err, len(f.created))
+	if len(hc.Mounts) != 2 || hc.Mounts[0].Source != r.Sockets || hc.Mounts[1].Source != r.Models || !hc.Mounts[1].ReadOnly {
+		t.Fatalf("%+v", hc.Mounts)
 	}
-	st, err := v.State(t.Context())
-	if err != nil || !st.Exists || !st.Running || st.Image != voiceImage {
-		t.Fatal(st, err)
+	made := len(f.created)
+	c.Status = "exited"
+	if err := v.Start(t.Context(), "", r); err != nil || len(f.created) != made || c.Status != "running" {
+		t.Fatal("one that rested was made anew", err)
 	}
-	if _, err := v.Up(t.Context(), voiceImage+"-new"); err != nil || len(f.created) != 2 || f.containers[VoiceContainer].Config.Image != voiceImage+"-new" {
-		t.Fatal("a new image does not replace the container", err)
+	r.Models = t.TempDir()
+	if err := v.Start(t.Context(), "", r); err != nil || len(f.created) != made+1 {
+		t.Fatal("other models did not make another container", err)
 	}
-	if _, ok := f.volumes[VoiceCache]; !ok {
-		t.Fatal("the models went with the container")
+	if err := v.Start(t.Context(), local.TrialRole, r); err != nil || f.containers["popcan-voice-x1-trial"] == nil || f.containers["popcan-voice-x1"] == nil {
+		t.Fatal("a trial does not run beside the one in use", err)
 	}
-	if err := v.Remove(t.Context(), false); err != nil || f.containers[VoiceContainer] != nil {
-		t.Fatal(err)
+	for _, role := range []string{"", local.TrialRole, local.TrialRole} {
+		if err := v.Stop(t.Context(), role); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, ok := f.volumes[VoiceCache]; !ok {
-		t.Fatal("Remove without models took the models")
-	}
-	if err := v.Remove(t.Context(), true); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := f.volumes[VoiceCache]; ok {
-		t.Fatal("the models stay")
+	if len(f.containers) != 0 {
+		t.Fatal(f.containers)
 	}
 }
 
-func TestVoiceInAContainerUsesItsName(t *testing.T) {
-	f, hs := startFake(t)
-	f.containers["popcan-server"] = &fakeContainer{ID: "s", Name: "popcan-server", Status: "running", IPs: map[string]string{}}
-	v := NewVoice(func(context.Context) Config { return Config{Socket: hs.URL, Self: "popcan-server"} })
-	base, err := v.Up(t.Context(), voiceImage)
-	if err != nil || base != "http://popcan-voice:8000/v1" {
-		t.Fatal(base, err)
+func TestAVoiceBuiltHereIsNeverDownloaded(t *testing.T) {
+	f, v, _ := voiceBench(t)
+	if err := v.Fetch(t.Context(), "localhost/voice:own", nil); !errors.Is(err, devices.ErrDownload) {
+		t.Fatal(err)
 	}
-	if f.containers["popcan-server"].IPs[VoiceNetwork] == "" {
-		t.Fatal("the server did not join the speech server's network")
+	if slices.Contains(f.requests, "POST /images/create") {
+		t.Fatal(f.requests)
 	}
 }
 
 func TestVoiceLeavesOtherContainersAlone(t *testing.T) {
-	f, hs := startFake(t)
-	f.containers[VoiceContainer] = &fakeContainer{ID: "x", Name: VoiceContainer, Status: "running", IPs: map[string]string{}, Config: containerConfig{Image: voiceImage, Labels: map[string]string{}}}
-	v := NewVoice(func(context.Context) Config { return Config{Socket: hs.URL} })
-	if _, err := v.Up(t.Context(), voiceImage); !errors.Is(err, devices.ErrExists) {
+	f, v, r := voiceBench(t)
+	f.images[voiceImage] = true
+	f.containers["popcan-voice-x1"] = &fakeContainer{ID: "x", Name: "popcan-voice-x1", Status: "running", IPs: map[string]string{}, Config: containerConfig{Image: voiceImage, Labels: map[string]string{}}}
+	if err := v.Start(t.Context(), "", r); !errors.Is(err, devices.ErrExists) {
 		t.Fatal(err)
 	}
-	if st, err := v.State(t.Context()); err != nil || st.Exists {
-		t.Fatal(st, err)
-	}
-	if _, err := v.Up(t.Context(), "bad image ref"); !errors.Is(err, devices.ErrInvalid) {
+	if err := v.Stop(t.Context(), ""); !errors.Is(err, devices.ErrExists) || f.containers["popcan-voice-x1"] == nil {
 		t.Fatal(err)
+	}
+	r.Image = "bad image ref"
+	if err := v.Start(t.Context(), "", r); !errors.Is(err, devices.ErrInvalid) {
+		t.Fatal(err)
+	}
+}
+
+func TestTheListIsReadOutOfTheImage(t *testing.T) {
+	f, v, _ := voiceBench(t)
+	f.images[voiceImage] = true
+	var b bytes.Buffer
+	tw := tar.NewWriter(&b)
+	if err := errors.Join(tw.WriteHeader(&tar.Header{Name: "languages.json", Typeflag: tar.TypeReg, Mode: 0o644, Size: 2})); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = tw.Write([]byte("{}"))
+	_ = tw.Close()
+	f.carried = map[string][]byte{voiceList: b.Bytes()}
+	got, err := v.List(t.Context(), voiceImage)
+	if err != nil || string(got) != "{}" {
+		t.Fatalf("%q %v", got, err)
+	}
+	f.carried = map[string][]byte{voiceList: []byte("no tar")}
+	if _, err := v.List(t.Context(), voiceImage); !errors.Is(err, devices.ErrInvalid) {
+		t.Fatal(err)
+	}
+	if len(f.containers) != 0 || slices.ContainsFunc(f.requests, func(r string) bool { return strings.HasSuffix(r, "/start") }) {
+		t.Fatal("reading the list started or left a container", f.requests)
 	}
 }

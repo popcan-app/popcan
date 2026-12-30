@@ -107,6 +107,10 @@ func (r *Router) describe(ctx context.Context, role ai.Role) (ModelRole, error) 
 	out := ModelRole{Role: role}
 	rt, err := r.find(ctx, role)
 	if errors.Is(err, ai.ErrUnset) {
+		if r.own(ctx, role) != nil {
+			out.Builtin, out.Local = true, true
+			return out, nil
+		}
 		out.Problem = "unset"
 		return out, nil
 	}

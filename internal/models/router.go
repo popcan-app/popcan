@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/ai"
+	"github.com/popcan-app/popcan/internal/audio"
 	"github.com/popcan-app/popcan/internal/modelhttp"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -58,6 +59,7 @@ type Router struct {
 	mu    sync.Mutex
 	held  int64
 	conns Connections
+	local ai.Local
 }
 
 var _ ai.Service = (*Router)(nil)
@@ -69,6 +71,40 @@ func (r *Router) Connect(c Connections) {
 	r.mu.Lock()
 	r.conns = c
 	r.mu.Unlock()
+}
+
+// Speech hands over what answers for the roles stt and tts while the owner gave them to no model.
+func (r *Router) Speech(l ai.Local) {
+	r.mu.Lock()
+	r.local = l
+	r.mu.Unlock()
+}
+
+// own is Popcan's own speech while it does the work of a role.
+func (r *Router) own(ctx context.Context, role ai.Role) ai.Local {
+	r.mu.Lock()
+	l := r.local
+	r.mu.Unlock()
+	if l == nil || role != ai.STT && role != ai.TTS || !l.Ready(ctx, role) {
+		return nil
+	}
+	if _, err := r.find(ctx, role); !errors.Is(err, ai.ErrUnset) {
+		return nil
+	}
+	return l
+}
+
+// at asks for the consent a call to this server needs and waits for its turn.
+func (r *Router) at(ctx context.Context, c ai.Caller) (func(), error) {
+	if c.Consent != nil && !c.Consent(ctx, true) {
+		return nil, ai.ErrConsent
+	}
+	select {
+	case r.slots <- struct{}{}:
+		return func() { <-r.slots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (r *Router) connections() (Connections, error) {
@@ -373,6 +409,10 @@ func (r *Router) Transcribe(ctx context.Context, c ai.Caller, q ai.AudioCall) (s
 	if r.hide(string(q.Audio)) != string(q.Audio) || r.hide(q.Language) != q.Language {
 		return "", 0, ai.ErrSecret
 	}
+	if l := r.own(ctx, ai.STT); l != nil {
+		out, err := r.transcribeHere(ctx, c, l, q)
+		return textcap.Clean(out, maxAnswer), 0, err
+	}
 	var out string
 	n, err := r.call(ctx, c, ai.STT, mediaTimeout, int64(len(q.Audio)/500+1), 500, func(ctx context.Context, p agent.Provider, model string) (agent.Usage, error) {
 		listener, ok := p.(Listener)
@@ -398,6 +438,10 @@ func (r *Router) Speak(ctx context.Context, c ai.Caller, q ai.SpeechCall) (ai.Au
 		return ai.Audio{}, 0, ai.ErrSecret
 	}
 	q.Text = r.hide(q.Text)
+	if l := r.own(ctx, ai.TTS); l != nil {
+		out, err := r.speakHere(ctx, c, l, q)
+		return out, 0, err
+	}
 	var out ai.Audio
 	n, err := r.call(ctx, c, ai.TTS, mediaTimeout, tokensIn(q.Text), int64(2*len(q.Text)), func(ctx context.Context, p agent.Provider, model string) (agent.Usage, error) {
 		speaker, ok := p.(Speaker)
@@ -415,6 +459,62 @@ func (r *Router) Speak(ctx context.Context, c ai.Caller, q ai.SpeechCall) (ai.Au
 		return ai.Audio{}, n, err
 	}
 	return out, n, nil
+}
+
+func (r *Router) transcribeHere(ctx context.Context, c ai.Caller, l ai.Local, q ai.AudioCall) (string, error) {
+	done, err := r.at(ctx, c)
+	if err != nil {
+		return "", err
+	}
+	defer done()
+	tctx, cancel := context.WithTimeout(ctx, mediaTimeout)
+	defer cancel()
+	out, err := l.Transcribe(tctx, q)
+	return out, publicErr(ctx, err)
+}
+
+// speakHere keeps the sound for a skill within the limit of an answer: long text gets less of its brightness first.
+func (r *Router) speakHere(ctx context.Context, c ai.Caller, l ai.Local, q ai.SpeechCall) (ai.Audio, error) {
+	done, err := r.at(ctx, c)
+	if err != nil {
+		return ai.Audio{}, err
+	}
+	defer done()
+	tctx, cancel := context.WithTimeout(ctx, mediaTimeout)
+	defer cancel()
+	out, err := l.Speak(tctx, q)
+	if err != nil {
+		return ai.Audio{}, publicErr(ctx, err)
+	}
+	if c.Popcan != "" || len(out.Data) <= ai.MaxAudio {
+		return out, nil
+	}
+	pcm, rate, err := audio.DecodeWAV(out.Data, len(out.Data))
+	if err != nil {
+		return ai.Audio{}, ai.ErrAnswer
+	}
+	for _, to := range []int{16000, 8000} {
+		if to < rate {
+			if b := audio.EncodedAt(to, audio.Resample(pcm, rate, to)); len(b) <= ai.MaxAudio {
+				return ai.Audio{Format: "wav", Data: b}, nil
+			}
+		}
+	}
+	return ai.Audio{}, ai.ErrTooLarge
+}
+
+// Listen writes down a phrase while it is still being said, where Popcan's own speech does the work. ErrAssignment means that
+// the role has a model, which takes whole recordings alone.
+func (r *Router) Listen(ctx context.Context, c ai.Caller, language string, partial func(string)) (ai.Listening, error) {
+	l := r.own(ctx, ai.STT)
+	if l == nil {
+		return nil, ai.ErrAssignment
+	}
+	if c.Consent != nil && !c.Consent(ctx, true) {
+		return nil, ai.ErrConsent
+	}
+	out, err := l.Listen(ctx, language, func(s string) { partial(textcap.Clean(s, maxAnswer)) })
+	return out, publicErr(ctx, err)
 }
 
 func (r *Router) Embed(ctx context.Context, c ai.Caller, texts []string) ([][]float64, int64, error) {

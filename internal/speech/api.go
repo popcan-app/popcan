@@ -40,10 +40,6 @@ func httpErr(err error) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrEmpty), errors.Is(err, ErrRefused):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, ErrBusy):
-		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, ErrNoHost):
-		return huma.Error501NotImplemented(err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		return huma.Error504GatewayTimeout("the speech model did not answer in time")
 	case errors.Is(err, ErrFailed):
@@ -55,7 +51,7 @@ func httpErr(err error) error {
 func Register(s *api.Server, v *Service) {
 	s.PrefixSchemas(reflect.TypeFor[Status]().PkgPath(), "Voice")
 	tags := []string{"Voice"}
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "voice-status", Method: http.MethodGet, Path: "/api/v1/voice", Summary: "Whether voice can listen and speak, where the sound goes, and the local voice (owner only)", Tags: tags}, scope),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "voice-status", Method: http.MethodGet, Path: "/api/v1/voice", Summary: "Whether voice can listen and speak, and where the sound goes (owner only)", Tags: tags}, scope),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body Status }, error) {
 			if err := owner(ctx); err != nil {
 				return nil, err
@@ -98,35 +94,6 @@ func Register(s *api.Server, v *Service) {
 			Body         []byte
 		}{ContentType: ct, CacheControl: "no-store", Body: a.Data}, nil
 	})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "voice-install", Method: http.MethodPost, Path: "/api/v1/voice/local", Summary: "Install local voice: a speech server next to Popcan with the roles stt and tts (owner only)", Description: "Runs in the background; voice-status follows it. Downloads the server's image and its models the first time.", Tags: tags}, "settings.write"),
-		func(ctx context.Context, _ *struct{}) (*struct{ Body Install }, error) {
-			if err := owner(ctx); err != nil {
-				return nil, err
-			}
-			if v.install == nil {
-				return nil, httpErr(ErrNoHost)
-			}
-			if err := v.install.Start(ctx); err != nil {
-				return nil, httpErr(err)
-			}
-			return &struct{ Body Install }{Body: v.install.State(ctx)}, nil
-		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "voice-remove", Method: http.MethodDelete, Path: "/api/v1/voice/local", Summary: "Remove the local voice, its connection and the roles it had (owner only)", Tags: tags}, "settings.write"),
-		func(ctx context.Context, in *struct {
-			Models bool `query:"models" doc:"Also delete the downloaded models"`
-		},
-		) (*struct{ Body Install }, error) {
-			if err := owner(ctx); err != nil {
-				return nil, err
-			}
-			if v.install == nil {
-				return nil, httpErr(ErrNoHost)
-			}
-			if err := v.install.Remove(ctx, in.Models); err != nil {
-				return nil, httpErr(err)
-			}
-			return &struct{ Body Install }{Body: v.install.State(ctx)}, nil
-		})
 	s.Mux.Handle("GET /api/v1/voice/listen", s.Raw(scope, func(w http.ResponseWriter, r *http.Request) { listen(w, r, v) }))
 }
 

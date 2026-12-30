@@ -76,6 +76,14 @@ func (e *Endpointer) Push(samples []int16) Result {
 	return r
 }
 
+// Speaking is the phrase so far, nil while nobody speaks. The next Push changes it.
+func (e *Endpointer) Speaking() []int16 {
+	if !e.speaking {
+		return nil
+	}
+	return e.phrase
+}
+
 func (e *Endpointer) learn(l float64) {
 	switch {
 	case e.noise == 0:

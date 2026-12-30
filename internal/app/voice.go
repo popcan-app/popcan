@@ -2,48 +2,100 @@ package app
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/popcan-app/popcan/internal/devices/docker"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/speech"
 	"github.com/popcan-app/popcan/internal/speech/hear"
 	"github.com/popcan-app/popcan/internal/speech/local"
+	"github.com/popcan-app/popcan/internal/speech/local/engine"
+	"github.com/popcan-app/popcan/internal/upkeep"
 )
 
-// voiceRuntime runs the local speech server as a container next to Popcan.
-type voiceRuntime struct{ v *docker.Voice }
-
-func (r voiceRuntime) Up(ctx context.Context, image string) (string, error) {
-	return r.v.Up(ctx, image)
-}
-
-func (r voiceRuntime) Present(ctx context.Context) (bool, bool, error) {
-	st, err := r.v.State(ctx)
-	return st.Exists, st.Running, err
-}
-
-func (r voiceRuntime) Remove(ctx context.Context, models bool) error { return r.v.Remove(ctx, models) }
-
-// wireVoice gives the panel speech through the roles stt and tts, and "Install local voice" where Popcan can run
-// containers.
-func (a *App) wireVoice(ctx context.Context) {
+// wireVoice gives the panel speech through the roles stt and tts, and Popcan's own speech where it can run containers.
+func (a *App) wireVoice(ctx context.Context) error {
 	ag := &a.Agents
 	v := speech.New(speech.Deps{AI: ag.Models, Roles: ag.Models, Settings: a.Settings, Usage: a.Store.Q})
 	a.speech = v
 	if a.Surfaces.Calls != nil {
 		a.Surfaces.Calls.SetSpeaker(v)
 	}
-	var rt speech.Runtime
-	if a.Settings.Get(ctx, "devices.provider") != "fake" {
-		rt = voiceRuntime{docker.NewVoice(a.engineConfig())}
-	}
-	in := v.Installer(speech.InstallerDeps{Runtime: rt, Connections: ag.Agent, Log: a.Log})
 	speech.Register(a.API, v)
-	local.Register(a.API, local.NotBuilt{})
-	go func() {
-		if err := in.Resume(ctx); err != nil {
-			a.Log.Warn("voice: the local speech server did not come back", "err", err)
+	dir := a.Config.Path("speech")
+	o := local.Options{
+		Q: a.Store.Q, Dir: dir, Releases: voiceReleases{serverapps.NewRegistry()}, Log: a.Log,
+		Fixed: func(ctx context.Context) bool { return a.Settings.Get(ctx, "voice.versions") == "fixed" },
+	}
+	var e *engine.Engine
+	if a.Settings.Get(ctx, "devices.provider") != "fake" {
+		owner, err := a.engineOwner(ctx)
+		if err != nil {
+			return err
 		}
-	}()
+		used, trial := local.Sockets(dir)
+		e = engine.New(engine.Options{Containers: docker.NewVoice(owner, a.engineConfig()), Sockets: used, Trial: trial, Log: a.Log})
+		o.Programs = e
+	}
+	m, err := local.Open(ctx, o)
+	if err != nil {
+		return err
+	}
+	if e != nil {
+		ag.Models.Speech(e.Speech(m))
+	}
+	a.localSpeech = m
+	a.closers = append(a.closers, func() error { m.Close(); return nil })
+	local.Register(a.API, m)
+	a.background(ctx, m.Run)
+	return nil
+}
+
+const voiceSource = "ghcr.io/popcan-app/voice"
+
+var voiceTag = regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$`)
+
+type voiceRegistry interface {
+	Tags(ctx context.Context, i spec.Image) ([]string, error)
+	Digest(ctx context.Context, i spec.Image) (string, error)
+}
+
+// voiceReleases knows the published versions of the program from its registry. An image is named by its digest.
+type voiceReleases struct{ r voiceRegistry }
+
+func (v voiceReleases) Newest(ctx context.Context) (version, image string, err error) {
+	tags, err := v.r.Tags(ctx, spec.Image{Source: voiceSource})
+	if err != nil {
+		return "", "", err
+	}
+	for _, t := range tags {
+		if voiceTag.MatchString(t) && (version == "" || local.Newer(t, version)) {
+			version = t
+		}
+	}
+	if version == "" {
+		return "", "", local.ErrSource
+	}
+	digest, err := v.r.Digest(ctx, spec.Image{Source: voiceSource, Tag: version})
+	if err != nil {
+		return "", "", err
+	}
+	return version, voiceSource + "@" + digest, nil
+}
+
+func (a *App) upkeepSpeech(ctx context.Context) (upkeep.Outcome, error) {
+	if a.localSpeech == nil {
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
+	}
+	began, err := a.localSpeech.Night(ctx)
+	if err != nil {
+		return upkeep.Outcome{}, err
+	}
+	if !began {
+		return upkeep.Outcome{Status: upkeep.Nothing}, nil
+	}
+	return upkeep.Outcome{Count: 1}, nil
 }
 
 // lateVoice is the phone's captions and typed speech before the models are wired: the device API is registered first.

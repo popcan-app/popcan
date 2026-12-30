@@ -24,17 +24,14 @@ var (
 	ErrRefused = hear.ErrRefused
 )
 
-// Settings is the part of the settings store voice reads and writes.
+// Settings is the part of the settings store voice reads.
 type Settings interface {
 	Get(ctx context.Context, key string) string
-	Set(ctx context.Context, key, value string) error
 }
 
 // Roles is the part of the router of models voice needs.
 type Roles interface {
 	Roles(ctx context.Context) ([]models.ModelRole, error)
-	Assign(ctx context.Context, role ai.Role, connection, model string) (models.ModelRole, error)
-	Clear(ctx context.Context, role ai.Role) (models.ModelRole, error)
 }
 
 type Deps struct {
@@ -50,7 +47,6 @@ type Deps struct {
 // when the owner said so.
 type Service struct {
 	d         Deps
-	install   *Installer
 	captioned minutes
 }
 
@@ -63,13 +59,6 @@ func New(d Deps) *Service {
 // consent lets audio and text reach a model on this server or the home network, and others only with voice.cloud.
 func (s *Service) consent(ctx context.Context, local bool) bool {
 	return local || s.d.Settings.Get(ctx, "voice.cloud") == "true"
-}
-
-func (s *Service) language(ctx context.Context) string {
-	if l := s.d.Settings.Get(ctx, "voice.language"); l != "auto" {
-		return l
-	}
-	return ""
 }
 
 func mapErr(err error) error {
@@ -96,17 +85,17 @@ func (s *Service) Transcribe(ctx context.Context, pcm []int16) (string, error) {
 	if len(pcm) > hear.MaxPhrase {
 		pcm = pcm[:hear.MaxPhrase]
 	}
-	text, _, err := s.d.AI.Transcribe(ctx, ai.Caller{Popcan: caller, Consent: s.consent}, ai.AudioCall{Audio: audio.EncodedAt(hear.Rate, pcm), Language: s.language(ctx)})
+	text, _, err := s.d.AI.Transcribe(ctx, ai.Caller{Popcan: caller, Consent: s.consent}, ai.AudioCall{Audio: audio.EncodedAt(hear.Rate, pcm)})
 	return text, mapErr(err)
 }
 
-// Speak reads text aloud through the role tts, in the voice of voice.ttsVoice.
+// Speak reads text aloud through the role tts. On this server the voice of its language reads it.
 func (s *Service) Speak(ctx context.Context, text string) (ai.Audio, error) {
 	if text == "" {
 		return ai.Audio{}, ErrEmpty
 	}
 	text = cut(text, ai.MaxSpeech)
-	out, _, err := s.d.AI.Speak(ctx, ai.Caller{Popcan: caller, Consent: s.consent}, ai.SpeechCall{Text: text, Voice: s.d.Settings.Get(ctx, "voice.ttsVoice")})
+	out, _, err := s.d.AI.Speak(ctx, ai.Caller{Popcan: caller, Consent: s.consent}, ai.SpeechCall{Text: text})
 	return out, mapErr(err)
 }
 
@@ -129,25 +118,24 @@ type Side struct {
 	Model      string `json:"model,omitempty"`
 	Address    string `json:"address,omitempty" doc:"The host that gets the audio or the text"`
 	Local      bool   `json:"local" doc:"The host is on this server or the home network"`
-	Installed  bool   `json:"installed" doc:"The role goes to the speech server Popcan installed"`
+	Installed  bool   `json:"installed" doc:"Popcan's own speech on this server does it"`
 }
 
 type Status struct {
-	Listen  Side    `json:"listen"`
-	Speak   Side    `json:"speak"`
-	Cloud   bool    `json:"cloud" doc:"voice.cloud: audio and text may go to models outside this server and the home network"`
-	Install Install `json:"install"`
+	Listen Side `json:"listen"`
+	Speak  Side `json:"speak"`
+	Cloud  bool `json:"cloud" doc:"voice.cloud: audio and text may go to models outside this server and the home network"`
 	// CaptionSeconds is the sound sent for captions today, of the phone and of calls.
 	CaptionSeconds int `json:"captionSeconds" doc:"Seconds of sound sent to the role stt for captions today, of the phone and of calls"`
 }
 
-func (s *Service) side(ctx context.Context, roles []models.ModelRole, role ai.Role, ours string) Side {
+func (s *Service) side(ctx context.Context, roles []models.ModelRole, role ai.Role) Side {
 	i := slices.IndexFunc(roles, func(r models.ModelRole) bool { return r.Role == role })
 	if i < 0 {
 		return Side{Problem: "unset"}
 	}
 	r := roles[i]
-	out := Side{Connection: r.ConnectionName, Model: r.UsedModel, Address: r.Address, Local: r.Local, Installed: ours != "" && r.Connection == ours}
+	out := Side{Connection: r.ConnectionName, Model: r.UsedModel, Address: r.Address, Local: r.Local, Installed: r.Builtin}
 	switch {
 	case r.Problem == "unset" || r.Problem == "external" || r.Problem == "key":
 		out.Problem = r.Problem
@@ -164,12 +152,5 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	ours := s.d.Settings.Get(ctx, "voice.connection")
-	out := Status{Listen: s.side(ctx, roles, ai.STT, ours), Speak: s.side(ctx, roles, ai.TTS, ours), Cloud: s.d.Settings.Get(ctx, "voice.cloud") == "true", CaptionSeconds: s.CaptionSeconds()}
-	if s.install != nil {
-		out.Install = s.install.State(ctx)
-	} else {
-		out.Install = Install{State: InstallUnavailable}
-	}
-	return out, nil
+	return Status{Listen: s.side(ctx, roles, ai.STT), Speak: s.side(ctx, roles, ai.TTS), Cloud: s.d.Settings.Get(ctx, "voice.cloud") == "true", CaptionSeconds: s.CaptionSeconds()}, nil
 }

@@ -18,6 +18,9 @@ func (a *App) pinnedImages(ctx context.Context) []string {
 	if a.tunnel != nil && a.tunnel.On(ctx) {
 		refs = append(refs, tunnel.Image)
 	}
+	if a.localSpeech != nil {
+		refs = append(refs, a.localSpeech.Images()...)
+	}
 	if a.Agents.Agent == nil || a.Agents.External == nil {
 		return refs
 	}

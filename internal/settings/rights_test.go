@@ -20,8 +20,8 @@ var tokenKeys = []string{
 	"retention.artifactRuns", "retention.diskPercent", "retention.runDays",
 	"screen.agentFps", "screen.viewerFps", "server.name", "server.ownerName", "server.timeZone",
 	"usage.cacheWarnBelow", "usage.monthlyBudgetUsd", "usage.prices",
-	"voice.endOfSpeechMs", "voice.intent", "voice.keys.stop", "voice.keys.talk", "voice.language", "voice.mode",
-	"voice.noiseSuppression", "voice.speakReplies", "voice.ttsVoice",
+	"voice.endOfSpeechMs", "voice.intent", "voice.keys.stop", "voice.keys.talk", "voice.mode",
+	"voice.noiseSuppression", "voice.speakReplies",
 }
 
 func TestTokensWriteOnlyListedSettings(t *testing.T) {
@@ -51,7 +51,7 @@ func TestTokensWriteOnlyListedSettings(t *testing.T) {
 }
 
 func TestWhatTheHostRunsNeedsARecentSignIn(t *testing.T) {
-	want := []string{"docker.socket", "devices.image", "devices.sidecarImage", "agents.image", "voice.image"}
+	want := []string{"docker.socket", "devices.image", "devices.sidecarImage", "agents.image"}
 	for _, d := range Builtin {
 		if slices.Contains(want, d.Key) && (!d.Owner || d.Fresh == nil || !d.Fresh(d.Default) || !d.Fresh("example/other:1")) {
 			t.Errorf("%s changes without a recent sign-in", d.Key)

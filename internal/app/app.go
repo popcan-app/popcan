@@ -61,6 +61,7 @@ import (
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/speech"
+	"github.com/popcan-app/popcan/internal/speech/local"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/trace"
@@ -144,6 +145,7 @@ type App struct {
 	presence           atomic.Pointer[presence]
 	alerts             *alerts
 	speech             *speech.Service
+	localSpeech        *local.Manager
 	declared           atomic.Pointer[inForce]
 	declaredMu         sync.Mutex
 	netApply           atomic.Pointer[netapply.Applier]

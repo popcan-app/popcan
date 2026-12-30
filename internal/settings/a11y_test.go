@@ -52,21 +52,8 @@ func TestAccessibilityAndVoiceValues(t *testing.T) {
 		{"a11y.keys.view", "Alt+Shift+b", false},
 		{"a11y.keys.view", "Hyper+B", false},
 		{"voice.cloud", "true", true},
-		{"voice.image", VoiceImage, true},
-		{"voice.image", "ghcr.io/speaches-ai/speaches@sha256:abc", true},
-		{"voice.image", "ghcr.io/../x", false},
-		{"voice.image", "Speaches latest", false},
-		{"voice.connection", "", true},
-		{"voice.connection", "conn_01abc", true},
-		{"voice.connection", "conn 1", false},
-		{"voice.language", "auto", true},
-		{"voice.language", "de", false},
-		{"voice.ttsVoice", "", true},
-		{"voice.ttsVoice", "Systran/faster", false},
-		{"voice.ttsVoice", "two words", false},
 		{"voice.keys.talk", "Alt+Shift+V", true},
 		{"voice.keys.stop", "Shift+X", false},
-		{"voice.ttsVoice", "af_heart", true},
 		{"voice.mode", "conversation", true},
 		{"voice.mode", "always", false},
 		{"voice.endOfSpeechMs", "250", true},
@@ -90,7 +77,7 @@ func TestTooManyExcludedPackages(t *testing.T) {
 }
 
 func TestWhereVoiceGoesIsTheOwners(t *testing.T) {
-	for _, k := range []string{"voice.cloud", "voice.image", "voice.connection", "a11y.excludePackages", "a11y.reading"} {
+	for _, k := range []string{"voice.cloud", "a11y.excludePackages", "a11y.reading"} {
 		if !def(t, k).Owner {
 			t.Errorf("%s can be changed by an API token", k)
 		}
@@ -98,7 +85,7 @@ func TestWhereVoiceGoesIsTheOwners(t *testing.T) {
 }
 
 func TestAccessibilityIsOffByDefault(t *testing.T) {
-	for k, want := range map[string]string{"a11y.mode": "off", "a11y.reading": "hidden", "a11y.forwardTab": "false", "a11y.fullResolution": "false", "a11y.excludePackages": "", "voice.cloud": "false", "voice.connection": ""} {
+	for k, want := range map[string]string{"a11y.mode": "off", "a11y.reading": "hidden", "a11y.forwardTab": "false", "a11y.fullResolution": "false", "a11y.excludePackages": "", "voice.cloud": "false"} {
 		if got := def(t, k).Default; got != want {
 			t.Errorf("%s = %q, want %q", k, got, want)
 		}
@@ -106,13 +93,10 @@ func TestAccessibilityIsOffByDefault(t *testing.T) {
 }
 
 func FuzzAccessibilityChecks(f *testing.F) {
-	for _, s := range []string{"", "com.example.bank", "ghcr.io/speaches-ai/speaches:latest-cpu", "a\x00b", "conn_1"} {
+	for _, s := range []string{"", "com.example.bank", "a\x00b"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, v string) {
 		_ = packageList(v)
-		_ = imageRef(v)
-		_ = connectionID(v)
-		_ = voiceName(v)
 	})
 }

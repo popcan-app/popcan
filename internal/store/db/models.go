@@ -1572,6 +1572,35 @@ type SkillTest struct {
 	RanAt    int64
 }
 
+type SpeechJob struct {
+	ID        string
+	Job       string
+	Choices   string
+	Open      int64
+	CreatedAt int64
+}
+
+type SpeechLanguage struct {
+	Code       string
+	Understood int64
+	Voice      string
+	AddedAt    int64
+}
+
+type SpeechProgram struct {
+	ID            int64
+	Image         string
+	List          []byte
+	NewestVersion string
+	NewestImage   string
+	CheckedAt     int64
+}
+
+type SpeechTerm struct {
+	Sha256     string
+	AcceptedAt int64
+}
+
 type StashApart struct {
 	A string
 	B string

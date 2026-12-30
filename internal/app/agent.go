@@ -466,7 +466,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 		waiting = a.Surfaces.Inbox.ChatsWaiting
 	}
 	recent.Register(a.API, recent.New(ag.Agent, ag.Runs, waiting))
-	a.wireVoice(ctx)
+	if err := a.wireVoice(ctx); err != nil {
+		return err
+	}
 	a.wireA11y(ctx)
 	a.Shell.Add(ag.Agent)
 	ag.Tasks.SetAgent(ag.Agent)
