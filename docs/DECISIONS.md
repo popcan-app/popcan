@@ -5506,3 +5506,18 @@ The owner decided on original pictures for every app and on the notice; the deta
 - **Who makes an app** is on its page: maker, site, source code, documentation, help and licence with the day it was read. It comes from the list where the list says it, else from what a person read. Nothing is guessed.
 - **No listed app starts with a password everybody knows** where its file sets one. Popcan makes it and keeps it in Stash, also for databases inside an app.
 - **Rejected**: all pictures in the binary (66 MiB, and they would be ours to pass on), the browser fetching them itself (GitHub would see the owner), and a fetch for every card (GitHub would learn of every look at the shop).
+
+## 465. An app on the server is set up in a chat with an agent, which proves nothing by its own word (2026-12-30, amends 454, 456)
+
+The owner decided that "Set up with an agent" is the main button of every app, checked or not, and that installing without an agent stays as the quiet way. The details were decided by the agent and may be revisited.
+
+- **The server starts the chat**, never an address or a link, and there is one setup for each app. A second press leads to the same chat or goes on after a stop. Without an agent the plain installation is the main button.
+- **The chat has tools for this app alone** and none for the phone, mail, Stash, skills, a shell or other apps, whatever else agents may do. It reads the text of strangers, so what it could be talked into has to be harmless. Pages are only read, without a browser that is signed in anywhere.
+- **Nothing is installed without the owner's yes to the plan**, also when agents may take every other step alone. It is one yes, to the plan in Popcan's words. The images of an app nobody checked stand beside it.
+- **A sign-in is data and is proved.** Popcan makes and keeps the password and fills it in. A recipe is kept only when a wrong password fails, the right one works and no answer holds it. After the password it only reads, or the words of a stranger could make a second user in the owner's session. The agent learns a code and a step.
+- **What Popcan checked and what the agent says stand apart** at the end. A page that ought to work in a frame is only likely to, since no browser looked at it.
+- **Popcan's messages to the agent are marked as such** and are not shown as words of the owner.
+- **It goes on by itself** after a job, five times at most without a word of the owner.
+- **The guide the agent leaves is given only to later setups of the same app**, framed as data. An agent with more rights would read the words of strangers in it.
+- **Rejected**: a script by the agent on the page of the app, requests of the agent to the app, a widget or a service made in the same chat (offers open a new one with a task that is not sent), and updates within a setup.
+- **Not verified**: a real model, the frame in a real browser, and an app whose own documentation tries to steer the agent.
