@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"errors"
 	"net/http"
 	"regexp"
 	"slices"
@@ -175,9 +176,40 @@ func (t *trying) reads(g *guest, p pageAt) (asksFor, bool) {
 	return asksFor{}, false
 }
 
-// finds looks for a form with a password, at the page of the app first.
+var (
+	leadsIn = regexp.MustCompile(`(?i)(^|[^a-z])(log|sign)[-_ ]?in($|[^a-z])`)
+	leadsUp = regexp.MustCompile(`(?i)(^|[^a-z])(sign[-_ ]?up|register)($|[^a-z])`)
+)
+
+// leads are the links of a page whose address or text says where they go.
+func (t *trying) leads(g *guest, p pageAt, to *regexp.Regexp) (out []string) {
+	doc, err := html.Parse(strings.NewReader(p.body))
+	if err != nil {
+		return nil
+	}
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode || n.Data != "a" {
+			continue
+		}
+		href, _ := attr(n, "href")
+		var text strings.Builder
+		for x := range n.Descendants() {
+			if x.Type == html.TextNode && text.Len() < maxName {
+				text.WriteString(x.Data)
+			}
+		}
+		if path, ok := t.inside(g, p.path, href); href != "" && ok && (to.MatchString(path) || to.MatchString(text.String())) && !slices.Contains(out, path) && len(out) < maxLeads {
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
+// finds looks for a form with a password, at the page of the app first and where it leads to a login.
 func (t *trying) finds(ctx context.Context, pages []string) (asksFor, error) {
-	for _, page := range pages {
+	pages = slices.Clone(pages)
+	for i := 0; i < len(pages); i++ {
+		page := pages[i]
 		g, err := t.guest("")
 		if err != nil {
 			return asksFor{}, err
@@ -185,7 +217,10 @@ func (t *trying) finds(ctx context.Context, pages []string) (asksFor, error) {
 		p, err := t.follow(ctx, g, page)
 		x, ok := asksFor{}, false
 		if err == nil && p.status == http.StatusOK {
-			x, ok = t.reads(g, p)
+			if x, ok = t.reads(g, p); !ok && i == 0 {
+				more := slices.DeleteFunc(t.leads(g, p, leadsIn), func(x string) bool { return slices.Contains(pages, x) })
+				pages = slices.Insert(pages, 1, more...)
+			}
 		}
 		g.leave()
 		if ctx.Err() != nil {
@@ -209,8 +244,18 @@ func (t *trying) guess(ctx context.Context) (*Recipe, error) {
 	}
 	pages := append([]string{t.web.Path}, usualPages...)
 	x, err := t.finds(ctx, pages)
+	if errors.Is(err, ErrNoPage) {
+		return t.byScript(ctx)
+	}
 	if err != nil {
 		return nil, err
+	}
+	if !x.makes && !t.owned() {
+		if y, err := t.signsUp(ctx, x.page); err == nil {
+			x = y
+		} else if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 	}
 	if x.makes && !t.owned() {
 		login := ownersLogin
@@ -231,6 +276,25 @@ func (t *trying) guess(ctx context.Context) (*Recipe, error) {
 		return nil, ErrNoPage
 	}
 	return t.recipe(ctx, x)
+}
+
+// signsUp is the form for a new account that the page of a login leads to.
+func (t *trying) signsUp(ctx context.Context, login string) (asksFor, error) {
+	g, err := t.guest("")
+	if err != nil {
+		return asksFor{}, err
+	}
+	defer g.leave()
+	p, err := t.follow(ctx, g, login)
+	if err != nil {
+		return asksFor{}, err
+	}
+	for _, page := range t.leads(g, p, leadsUp) {
+		if x, err := t.finds(ctx, []string{page}); err == nil && x.makes {
+			return x, nil
+		}
+	}
+	return asksFor{}, ErrNoPage
 }
 
 // ownersMail is the name of the owner's account in an app that wants an address. Nothing is ever sent there.
@@ -366,6 +430,10 @@ func (t *trying) recipe(ctx context.Context, x asksFor) (*Recipe, error) {
 	if err != nil {
 		return nil, err
 	}
+	return t.proven(ctx, steps)
+}
+
+func (t *trying) proven(ctx context.Context, steps []RecipeStep) (*Recipe, error) {
 	wrong, home, err := t.sees(ctx, steps, rand.Text())
 	if err != nil {
 		return nil, err

@@ -85,7 +85,12 @@ func atDoorOf(t *testing.T, d *door, compose string) *rig {
 	if d.users == nil {
 		d.users = map[string]string{}
 	}
-	page := httptest.NewServer(d)
+	return atPageOf(t, d, compose)
+}
+
+func atPageOf(t *testing.T, h http.Handler, compose string) *rig {
+	t.Helper()
+	page := httptest.NewServer(h)
 	t.Cleanup(page.Close)
 	r := newRig(t)
 	r.address = "http://notes.apps.localhost:8085"

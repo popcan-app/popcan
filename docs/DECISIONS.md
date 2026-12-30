@@ -5531,5 +5531,6 @@ The owner decided that "Set up with an agent" is the main button of every app, c
 - **A copy from before the change brings the old password back**, so the warning comes back with it.
 - **An account the owner made themselves** goes the same way into the Stash, also before Popcan knows how to sign in to that app. A setup then finds the way in for it.
 - **A word of the owner after the report goes on with the setup**, with its tools.
+- **Popcan's own guess of a sign-in** goes by links and by the addresses in the scripts of a page, and knows no names of apps. Where these give no single answer the agent writes the recipe.
 - **Rejected**: changing it by running something inside the container, since each app keeps passwords in its own way; and refusing to install such an app at all.
 - **Not verified**: a change at the real apps. An app that takes a new password only inside a list, not in a field of its own, cannot be done by a recipe.
