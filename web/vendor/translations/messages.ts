@@ -6749,6 +6749,8 @@ export type MessageKey =
   | "serverapps.review.discard"
   | "serverapps.review.disk"
   | "serverapps.review.install"
+  | "serverapps.review.keep"
+  | "serverapps.review.keepText"
   | "serverapps.review.memory"
   | "serverapps.review.memoryFull"
   | "serverapps.review.memoryFullText"

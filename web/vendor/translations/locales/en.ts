@@ -6768,6 +6768,8 @@ const messages: Messages = {
   "serverapps.review.discard": "Do not install",
   "serverapps.review.disk": "Free on the disk",
   "serverapps.review.install": "Install",
+  "serverapps.review.keep": "Keep the files",
+  "serverapps.review.keepText": "The app goes on as it is. Popcan keeps your files as their newest version.",
   "serverapps.review.memory": "Memory",
   "serverapps.review.memoryFull": "There is not enough memory for it",
   "serverapps.review.memoryFullText": "Popcan needs {need} for it, but only {have} is left. Give it less, or stop another app first.",

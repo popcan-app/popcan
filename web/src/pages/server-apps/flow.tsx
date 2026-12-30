@@ -285,6 +285,7 @@ export function Flow({
           plan={check.plan}
           files={files}
           detail={detail}
+          edited={desk.dirty}
           moved={moved}
           busy={busy}
           onStart={start}

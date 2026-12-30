@@ -17,6 +17,7 @@ import { Lead, Notice } from "./bits"
 import { Changes, Wishes } from "./changes"
 import { FileText } from "./file"
 import { KnownPassword } from "./known"
+import { onlyKeeps } from "./install"
 import { Notes } from "./notes"
 import { askedOf, askText, firstPlace, linesOf, needsTick, partMemory, placeText, roomFor } from "./model"
 import { Opens } from "./opens"
@@ -125,6 +126,7 @@ export function Review({
   plan,
   files,
   detail,
+  edited,
   moved,
   busy,
   onStart,
@@ -136,6 +138,8 @@ export function Review({
   plan: ServerAppPlan
   files: ServerAppFiles
   detail?: ServerAppDetail
+  /** There is something the server does not have yet */
+  edited: boolean
   /** The file came to mean something else since it was looked at */
   moved: boolean
   busy: boolean
@@ -155,6 +159,7 @@ export function Review({
   const again = detail?.state === "removed"
   const installed = !again && Boolean(detail?.plan)
   const changes = installed ? plan.changes : []
+  const same = onlyKeeps(check, detail)
   const more = changes.some(needsTick)
   const needsWord = installed ? more : plan.wishes.length > 0
   const asked = askedOf(check.secrets)
@@ -182,7 +187,7 @@ export function Review({
         {again ? (
           <p>{t("serverapps.review.againText")}</p>
         ) : installed ? (
-          <p>{t("serverapps.review.restarts")}</p>
+          <p>{t(same && edited ? "serverapps.review.keepText" : "serverapps.review.restarts")}</p>
         ) : (
           <p>{t("serverapps.review.ready")}</p>
         )}
@@ -226,11 +231,17 @@ export function Review({
           type="submit"
           variant="neutral"
           loading={busy}
-          disabled={
-            blocked || asked.some((s) => !secrets[s.name]) || (installed && changes.length === 0 && !detail?.asks)
-          }
+          disabled={blocked || asked.some((s) => !secrets[s.name]) || (same && !edited)}
         >
-          {t(again ? "serverapps.review.again" : installed ? "serverapps.review.apply" : "serverapps.review.install")}
+          {t(
+            again
+              ? "serverapps.review.again"
+              : same && edited
+                ? "serverapps.review.keep"
+                : installed
+                  ? "serverapps.review.apply"
+                  : "serverapps.review.install",
+          )}
         </Act>
         {onSettings && <Act onClick={onSettings}>{t("serverapps.app.settings")}</Act>}
         {onFile && <Act onClick={onFile}>{t("serverapps.file.edit")}</Act>}

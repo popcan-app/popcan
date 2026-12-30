@@ -15,6 +15,14 @@ import {
 import { needsTick, sameFiles } from "./model"
 import { asksNothing } from "./shop-model"
 
+/** The app that runs would not notice, so there is nothing to apply. */
+export const onlyKeeps = ({ plan }: ServerAppCheck, detail: ServerAppDetail | undefined): boolean =>
+  detail !== undefined &&
+  detail.state !== "removed" &&
+  detail.plan !== "" &&
+  !detail.asks &&
+  plan?.changes.length === 0
+
 /** Keeps the file and starts the job. Answers with a check when the file means something else than the one that was looked at. */
 export async function install({
   check,
@@ -48,6 +56,7 @@ export async function install({
         : await serverAppsDraftPut({ app }, files)
     onKept?.()
     if (put.plan?.hash !== plan.hash || put.plan.needsOwner !== plan.needsOwner) return put
+    if (onlyKeeps(check, detail)) return undefined
   }
   await serverAppsApply(
     { app },

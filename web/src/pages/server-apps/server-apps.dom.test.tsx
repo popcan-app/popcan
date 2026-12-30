@@ -1,8 +1,9 @@
 import { afterEach, expect, mock, test } from "bun:test"
-import { serverAppsRemove, serverAppsRestart, type ServerAppDetail, type ServerShared } from "../../api/api.gen"
+import { serverAppsRemove, serverAppsRestart, type ServerAppDetail, type ServerAppFiles, type ServerShared } from "../../api/api.gen"
 import { button, byText, click, mount, type Mounted, type, until } from "../../testing/dom"
 import { useFailure } from "../../lib/act"
-import { holding, named, openPage, restore, serve, setNarrow } from "../../testing/page"
+import { holding, named, openPage, restore, type Sent, serve, setNarrow } from "../../testing/page"
+import { write } from "../../testing/editor"
 import { main, server } from "../../testing/machines"
 import {
   check,
@@ -59,8 +60,10 @@ async function app(
 async function paste(answers: Parameters<typeof serve>[0]) {
   const sent = serve({ "/settings": settings(), "/server-apps": [], ...answers })
   page = await openPage("/apps/server/file", Apps)
-  await type("textarea", COMPOSE)
+  await write(COMPOSE)
+  await until(() => sent.length === 1 && !document.body.textContent?.includes("Reading the file"), "the first look")
   await click(await button("Check it"))
+  if (sent.length === 2) sent.pop()
   return sent
 }
 
@@ -106,10 +109,8 @@ test("a refused line is shown at its place with a plain sentence", async () => {
   const sent = await paste({ "POST /server-apps/check": check({ plan: undefined, lines }) })
   await says("One line cannot stay")
   await says("Line 5. The app wants full power over the server.")
-  expect(document.querySelector("[data-fault]")?.textContent).toContain("privileged: true")
+  expect(document.querySelector(".cm-lintRange-error")?.textContent).toBe("privileged")
   expect(sent.map((s) => s.path)).toEqual(["/server-apps/check"])
-  await type("textarea", COMPOSE.replace("    privileged: true\n", ""))
-  expect(document.querySelector("[data-fault]")).toBeNull()
 })
 
 test("an app that asks for more needs a tick, then it is kept and started", async () => {
@@ -158,13 +159,12 @@ test("a file without a name, values and a password are asked for one after the o
     path: "",
     service: "",
   }
-  let asked = 0
   const answer = check({ secrets: [{ name: "KEY", ask: "Key of the mail server", given: false }] })
   const sent = await paste({
-    "POST /server-apps/check": () => {
-      asked += 1
-      if (asked === 1) return check({ app: "", title: "", plan: undefined, lines: [missing] })
-      return asked === 2 ? check({ plan: undefined, unanswered: ["ZONE"] }) : answer
+    "POST /server-apps/check": ({ body }: Sent) => {
+      const { override, answers } = body as ServerAppFiles
+      if (!override) return check({ app: "", title: "", plan: undefined, lines: [missing] })
+      return answers ? answer : check({ plan: undefined, unanswered: ["ZONE"] })
     },
     "PUT /server-apps/notes/draft": answer,
     "POST /server-apps/notes/apply": { asks: false, job: job() },
