@@ -51,8 +51,11 @@ func beside(all []serverapps.ServerAppCopy, at int64) (serverapps.ServerAppCopy,
 // copies follows the copies of the apps: a bucket is copied once a newer one of its app is there.
 func (c *Care) copies(ctx context.Context) error {
 	from, err := c.copier()
-	if err != nil {
+	if errors.Is(err, objects.ErrNotBuilt) {
 		return nil
+	}
+	if err != nil {
+		return err
 	}
 	all, err := c.o.Desk.Kept(ctx)
 	if err != nil {
