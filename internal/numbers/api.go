@@ -24,6 +24,8 @@ func apiErr(err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("check the fields")
+	case errors.Is(err, ErrLong):
+		return api.Coded(http.StatusUnprocessableEntity, "too-long", "the text is too long for this line; it takes 264 characters as four SMS")
 	case errors.Is(err, ErrEmergency):
 		return api.Coded(http.StatusUnprocessableEntity, "emergency", "this is an emergency number; Popcan sends no SMS to it, use a phone with a SIM card")
 	case errors.Is(err, ErrFull):
@@ -74,6 +76,11 @@ func ownerOnly(ctx context.Context) error {
 func viewer(ctx context.Context) Viewer {
 	p, _ := api.PrincipalFrom(ctx)
 	return Viewer{Owner: p.Kind == "owner", TokenID: p.TokenID}
+}
+
+// NumbersDisconnected is what a removed service leaves behind.
+type NumbersDisconnected struct {
+	PhonesLeft int `json:"phonesLeft" doc:"How many telephones of Popcan stay on a box in the home network because it did not let Popcan remove them"`
 }
 
 type idIn struct {
@@ -136,11 +143,15 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 			ID  string `path:"id" maxLength:"40"`
 			SIP bool   `query:"sip" doc:"Remove the SIP accounts that carry the calls of its lines too; without it they stay and have no line"`
 		},
-		) (*struct{}, error) {
+		) (*struct{ Body NumbersDisconnected }, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, apiErr(svc.Disconnect(ctx, in.ID, in.SIP))
+			left, err := svc.Disconnect(ctx, in.ID, in.SIP)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body NumbersDisconnected }{NumbersDisconnected{PhonesLeft: left}}, nil
 		})
 	api.Register(s, op("numbers-lines-update", http.MethodPut, "/api/v1/numbers/lines/{id}", "Rename a line, change its colour, turn it on or off", "numbers.write"),
 		func(ctx context.Context, in *struct {

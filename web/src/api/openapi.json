@@ -21385,7 +21385,8 @@
               "confirm-blocked",
               "sip",
               "secret",
-              "number"
+              "number",
+              "phone-gone"
             ],
             "type": "string"
           },
@@ -21477,6 +21478,20 @@
           "duration",
           "blocked",
           "at"
+        ],
+        "type": "object"
+      },
+      "NumbersDisconnected": {
+        "additionalProperties": false,
+        "properties": {
+          "phonesLeft": {
+            "description": "How many telephones of Popcan stay on a box in the home network because it did not let Popcan remove them",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "phonesLeft"
         ],
         "type": "object"
       },
@@ -32424,6 +32439,18 @@
           },
           "lure": {
             "type": "boolean"
+          },
+          "parts": {
+            "description": "What became of each SMS of a text that went as several, in their order",
+            "items": {
+              "enum": [
+                "sent",
+                "unsure",
+                "stayed"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           },
           "source": {
             "enum": [
@@ -65008,8 +65035,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersDisconnected"
+                }
+              }
+            },
+            "description": "OK"
           },
           "default": {
             "content": {

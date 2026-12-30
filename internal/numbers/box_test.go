@@ -68,9 +68,9 @@ func TestABoxInTheHomeNetworkIsAProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	told := ""
-	svc.OnDropBox(func(_ context.Context, account string) { told = account })
-	if err := svc.Disconnect(ctx, "ta_box", true); err != nil || told != "ta_box" {
-		t.Fatal(err, told)
+	svc.OnDropBox(func(_ context.Context, account string) int { told = account; return 2 })
+	if left, err := svc.Disconnect(ctx, "ta_box", false); err != nil || told != "ta_box" || left != 2 {
+		t.Fatal(err, told, left)
 	}
 	if l, err := q.TelBoxPhones(ctx, "ta_box"); err != nil || len(l) != 0 {
 		t.Fatal(l, err)

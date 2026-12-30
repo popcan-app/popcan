@@ -5853,7 +5853,7 @@ export type NumbersBoxPhoneInput = {
 }
 
 export type NumbersBoxStep = {
-  fault?: "address" | "away" | "certificate" | "apps-off" | "auth" | "sign-in-blocked" | "rights" | "old" | "box" | "refused" | "input" | "no-sms" | "phones-full" | "confirm-off" | "confirm-nobody" | "confirm-busy" | "confirm-expired" | "confirm-held" | "confirm-blocked" | "sip" | "secret" | "number"
+  fault?: "address" | "away" | "certificate" | "apps-off" | "auth" | "sign-in-blocked" | "rights" | "old" | "box" | "refused" | "input" | "no-sms" | "phones-full" | "confirm-off" | "confirm-nobody" | "confirm-busy" | "confirm-expired" | "confirm-held" | "confirm-blocked" | "sip" | "secret" | "number" | "phone-gone"
   /** waiting is for a press at the box, none that the box does not have this */
   state: "open" | "running" | "waiting" | "done" | "none" | "failed"
   step: "sign-in" | "numbers" | "sms" | "phone" | "calls"
@@ -5871,6 +5871,11 @@ export type NumbersCall = {
   name?: string
   peer: string
   status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed"
+}
+
+export type NumbersDisconnected = {
+  /** How many telephones of Popcan stay on a box in the home network because it did not let Popcan remove them */
+  phonesLeft: number
 }
 
 export type NumbersLine = {
@@ -8981,6 +8986,8 @@ export type SmsMessage = {
   direction: "in" | "out"
   id: string
   lure: boolean
+  /** What became of each SMS of a text that went as several, in their order */
+  parts?: ("sent" | "unsure" | "stayed")[]
   source: "hook" | "poll" | "sent"
   status?: "failed" | "partial" | "unsure"
   text: string
@@ -13703,8 +13710,8 @@ export function numbersAccountsCreate(body: NumbersAccountInput, options?: Reque
 }
 
 /** Disconnect a provider: its lines, messages, calls and Stash entry go, and with sip the SIP accounts of its lines too */
-export function numbersAccountsDelete(params: { id: string; sip?: boolean }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/numbers/accounts/${encodeURIComponent(String(params.id))}`, { "sip": params.sip }, undefined, options)
+export function numbersAccountsDelete(params: { id: string; sip?: boolean }, options?: RequestOptions): Promise<NumbersDisconnected> {
+  return request<NumbersDisconnected>("DELETE", `/api/v1/numbers/accounts/${encodeURIComponent(String(params.id))}`, { "sip": params.sip }, undefined, options)
 }
 
 /** Check the credentials and import new numbers */

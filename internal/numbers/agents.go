@@ -90,9 +90,21 @@ func (s *Service) AgentsMayReadEverything(ctx context.Context) bool {
 	return s.readPolicy(ctx, Viewer{}) == ReadEverything
 }
 
-func message(l db.TelLine, to, text string) sendlimits.Message {
+// pieces is how many SMS leave the line for a text, 0 when it is too long for it.
+func (s *Service) pieces(ctx context.Context, l db.TelLine, text string) int {
+	a, err := s.st.Q.TelAccountGet(ctx, l.AccountID)
+	if err != nil {
+		return 1
+	}
+	if p, ok := s.providers[a.Provider].(telephony.Splitter); ok {
+		return p.Pieces(text)
+	}
+	return 1
+}
+
+func (s *Service) message(ctx context.Context, l db.TelLine, to, text string) sendlimits.Message {
 	return sendlimits.Message{
-		Channel: sendlimits.SMS, Count: 1, Sender: "An API token", Key: l.ID + "\n" + to + "\n" + text,
+		Channel: sendlimits.SMS, Count: max(s.pieces(ctx, l, text), 1), Sender: "An API token", Key: l.ID + "\n" + to + "\n" + text,
 		Title: sendlimits.SMSTitle(to), Body: text, Details: "From " + l.Label + " (" + l.Number + ")", To: []string{to},
 	}
 }
@@ -109,7 +121,7 @@ func (s *Service) askToSend(ctx context.Context, v Viewer, l db.TelLine, to, tex
 	if err != nil {
 		return SmsSendResult{}, err
 	}
-	m := message(l, to, text)
+	m := s.message(ctx, l, to, text)
 	if name, err := s.st.Q.MailTokenName(ctx, token); err == nil && name != "" {
 		m.Sender = name
 	}
@@ -276,6 +288,8 @@ func failReason(err error) string {
 		return "The line cannot send SMS"
 	case errors.Is(err, ErrEmergency):
 		return "It is an emergency number, and Popcan sends no SMS to those"
+	case errors.Is(err, ErrLong):
+		return "The text is too long for this line"
 	case errors.Is(err, ErrPartial):
 		return "Only part of the message was sent"
 	case errors.Is(err, ErrUnsure):
@@ -296,6 +310,8 @@ func errName(err error) string {
 		return "no-sms"
 	case errors.Is(err, ErrEmergency):
 		return "emergency"
+	case errors.Is(err, ErrLong):
+		return "too-long"
 	case errors.Is(err, ErrPartial):
 		return "partial"
 	case errors.Is(err, ErrPriceUnknown):

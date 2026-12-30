@@ -2177,6 +2177,7 @@ type TelMessage struct {
 	Status        string
 	BlockedReason string
 	Folded        string
+	Parts         string
 }
 
 type TelPending struct {

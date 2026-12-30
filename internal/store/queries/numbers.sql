@@ -92,8 +92,8 @@ SELECT CAST(COALESCE(SUM(unread), 0) AS INTEGER) FROM tel_threads WHERE unread >
 SELECT COUNT(*) FROM tel_threads WHERE last_at > 0;
 
 -- name: TelMessageInsert :execrows
-INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked_reason, status, folded)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked_reason, status, folded, parts)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;
 
 -- name: TelMessages :many

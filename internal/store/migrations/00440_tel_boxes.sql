@@ -23,3 +23,5 @@ CREATE TABLE tel_box_phones (
   PRIMARY KEY (account_id, number)
 ) STRICT;
 CREATE UNIQUE INDEX tel_box_phones_trunk ON tel_box_phones (trunk_id) WHERE trunk_id IS NOT NULL;
+
+ALTER TABLE tel_messages ADD COLUMN parts TEXT NOT NULL DEFAULT '';

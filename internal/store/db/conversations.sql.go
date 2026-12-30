@@ -354,7 +354,7 @@ func (q *Queries) ConversationHead(ctx context.Context, arg ConversationHeadPara
 }
 
 const conversationMessages = `-- name: ConversationMessages :many
-SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, status, blocked_reason, folded FROM tel_messages WHERE id IN (/*SLICE:ids*/?)
+SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, status, blocked_reason, folded, parts FROM tel_messages WHERE id IN (/*SLICE:ids*/?)
 `
 
 func (q *Queries) ConversationMessages(ctx context.Context, ids []string) ([]TelMessage, error) {
@@ -391,6 +391,7 @@ func (q *Queries) ConversationMessages(ctx context.Context, ids []string) ([]Tel
 			&i.Status,
 			&i.BlockedReason,
 			&i.Folded,
+			&i.Parts,
 		); err != nil {
 			return nil, err
 		}

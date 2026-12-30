@@ -195,7 +195,7 @@ func TestDisconnectingTakesTheSIPAccountsOnlyWhenAsked(t *testing.T) {
 			path += "?sip=true"
 			want = []string{"ta_linked"}
 		}
-		if c, body := e.a.Do(http.MethodDelete, path, ""); c != 204 {
+		if c, body := e.a.Do(http.MethodDelete, path, ""); c != 200 {
 			t.Fatal(c, body)
 		}
 		if !slices.Equal(dropped, want) {

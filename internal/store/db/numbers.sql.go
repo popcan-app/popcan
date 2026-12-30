@@ -690,8 +690,8 @@ func (q *Queries) TelMessageDelete(ctx context.Context, id string) error {
 }
 
 const telMessageInsert = `-- name: TelMessageInsert :execrows
-INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked_reason, status, folded)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tel_messages (id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, blocked_reason, status, folded, parts)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING
 `
 
@@ -709,6 +709,7 @@ type TelMessageInsertParams struct {
 	BlockedReason string
 	Status        string
 	Folded        string
+	Parts         string
 }
 
 func (q *Queries) TelMessageInsert(ctx context.Context, arg TelMessageInsertParams) (int64, error) {
@@ -726,6 +727,7 @@ func (q *Queries) TelMessageInsert(ctx context.Context, arg TelMessageInsertPara
 		arg.BlockedReason,
 		arg.Status,
 		arg.Folded,
+		arg.Parts,
 	)
 	if err != nil {
 		return 0, err
@@ -766,8 +768,8 @@ func (q *Queries) TelMessagePrune(ctx context.Context, limit int64) error {
 }
 
 const telMessages = `-- name: TelMessages :many
-SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, status, blocked_reason, folded FROM (
-  SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, status, blocked_reason, folded FROM tel_messages WHERE thread_id = ?1
+SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, status, blocked_reason, folded, parts FROM (
+  SELECT seq, id, thread_id, direction, text, code, lure, remote_id, source, at, created_at, status, blocked_reason, folded, parts FROM tel_messages WHERE thread_id = ?1
     AND (CAST(?2 AS INTEGER) = 1 OR blocked_reason != 'blocked') ORDER BY at DESC, seq DESC LIMIT ?3
 ) ORDER BY at, seq
 `
@@ -802,6 +804,7 @@ func (q *Queries) TelMessages(ctx context.Context, arg TelMessagesParams) ([]Tel
 			&i.Status,
 			&i.BlockedReason,
 			&i.Folded,
+			&i.Parts,
 		); err != nil {
 			return nil, err
 		}
