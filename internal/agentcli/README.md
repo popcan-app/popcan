@@ -19,6 +19,7 @@ The contract of external agents: published agent CLIs that bring their own loop 
 - A CLI without `Capabilities.Files` never gets the workspace: its file tools cannot be held inside one folder. It edits with Popcan's `workspace_` and `skills_` tools.
 - Files of a workspace are data: a CLI gets them in `WorkspaceDir` (`Turn.Workspace`), never starts there and takes no settings, hooks, plugins, MCP servers or instructions from them by itself.
 - Commands run beside the CLI, never in its container: `RoleShell` has no sign-in, no token, no volume of another container and only the package registry on its way out.
+- `Info.Answer` is how many bytes of one answer the CLI passes on to its model, measured with the published CLI; zero is more than Popcan gives. `TestITAnswersArrive` (`internal/app`, tag `it`, a scripted model, no account) proves it, and with `POPCAN_IT_MEASURE=1` finds it: run it for every new version.
 - `Failed`, `Limited` and `SignedOut` carry no text, so a vendor's error cannot reach a log, a chat or an API answer.
 
 ## How to add an agent

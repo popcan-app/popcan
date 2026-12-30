@@ -5639,3 +5639,17 @@ The first real setup of an app Popcan had checked itself took 191 seconds, 26 ca
 - **"Install without an agent" stays**, named "Only install" for these apps. It is for somebody who wants to choose the server or type a password, and it makes no chat, no sign-in and no trial of a copy.
 - **Rejected**: the sentence of a model in the report of an app that needed none, and reading documentation in advance for checked apps.
 - **Not verified**: a real model with these messages, and the page in a real browser.
+
+## 479. An answer of a tool is as long as its reader passes on, and comes in parts beyond that (2026-12-30, amends 92, 468)
+
+These details were decided by the agent and may be revisited.
+
+- **Why**: an agent app got four pages as empty text in one setup. It puts a long answer into a file that Popcan rightly keeps it from reading, and nothing said so.
+- **Measured with the published programs and a scripted model**, without an account. One answer arrives whole up to: Antigravity 1.5.29 10,240 bytes; Codex 0.178.0 40,000 bytes for models that call tools from JavaScript, at least 300,000 for the others with its setting; Copilot 1.0.128 about 400,000 bytes with its variable; Claude Code 2.1.332 at least 300,000 characters with its two. As somebody else sets them up: Antigravity the same, Codex about 47,900 bytes, Copilot 20,480 bytes, Claude Code about 50,000 characters.
+- **One place decides the length** (`Caller.room`). Every client Popcan does not run gets the least of these, 10,000 bytes, since it does not say what it is in a way that could be trusted. claude.ai and ChatGPT were not tried.
+- **A longer answer comes in parts**, with one tool for the rest of all of them. A part is kept in memory for ten minutes, for the same caller and chat, and the rights are asked again for each.
+- **A page comes without its menus**, headers and side columns, and with its code as it was written. An agent goes on by a heading or a place in the text.
+- **Headers of a response** are shown when asked for, when a request failed or when it has no body.
+- **The same address in one chat within ten minutes comes from memory** and says so, unless the site forbids keeping it.
+- **An answer that did not arrive is an error in the record** of the chat, with its size.
+- **Rejected**: letting the app read the files it writes itself, since they lie outside the folders it may read; and one short length for all, which would cost the others many calls.

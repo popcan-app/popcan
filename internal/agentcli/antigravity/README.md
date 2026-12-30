@@ -14,6 +14,7 @@ The adapter of the Antigravity CLI (`agy`), Google's own CLI, unmodified and sig
 
 ## Limits
 
+- **It passes on 10,240 bytes of one answer.** A longer one goes into a file `guard.js` refuses, and the model gets an empty text that is not marked as failed. No setting of the CLI for it is known, so `Info.Answer` is 10,000.
 - The CLI goes on without the hook when it fails or takes over 30 s. Then the rules alone hold: a path none of them names is refused too, but by ending the turn, and the CLI may report that call and others of the moment as done, without an output, so the host's tripwire ends the run as failed (DECISIONS 244, 246). This did not happen in any run of the pinned version.
 - Its container reaches any public host on port 443: no list of the hosts it needs is recorded yet.
 - Its web search, plans and subagents have no rule. They use the same Google service as the conversation.

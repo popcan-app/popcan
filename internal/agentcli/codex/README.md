@@ -15,6 +15,7 @@ The adapter of Codex, OpenAI's own CLI, unmodified and signed in by the owner.
 
 ## Limits
 
+- **Models that call tools from JavaScript get 40,000 bytes of one answer**, with the middle cut out, whatever `tool_output_token_limit` says. The setting lifts it for the other models only, so `Info.Answer` is 32,000 for all.
 - The CLI tells tokens once, at the end of an answer. A budget stops the next message, not the one that runs, and a cancelled answer is counted with the next one of that chat. When it was the first answer, the next one begins a new conversation and the cancelled one is never counted.
 - It counts from the beginning of a conversation. The session Popcan keeps is `<thread>_<input>_<cached>_<written>_<output>`, so a resumed run counts only itself.
 - The CLI finds Popcan's tools through its own tool search, it does not list them all to the model.
