@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -32,8 +33,13 @@ func echo(t *testing.T) string {
 	return l.Addr().String()
 }
 
+// umask belongs to the whole process, and Listen changes it for a moment.
+var umask sync.Mutex
+
 func served(t *testing.T, targets ...string) func() net.Conn {
 	t.Helper()
+	umask.Lock()
+	defer umask.Unlock()
 	dir, err := os.MkdirTemp("", "pipe")
 	if err != nil {
 		t.Fatal(err)
