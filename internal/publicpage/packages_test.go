@@ -48,6 +48,9 @@ func TestAPageIsBuiltWithThePackagesItPins(t *testing.T) {
 	if !strings.Contains(head, "canvas-confetti@1.9.3") || !strings.Contains(code, "a lot of paper") || strings.Contains(p.Server, "import confetti") {
 		t.Fatalf("notice %q", head)
 	}
+	if !slices.Contains(p.Packages, "canvas-confetti@1.9.3") {
+		t.Fatalf("packages %v", p.Packages)
+	}
 }
 
 func TestPackagesOfAPageAreRefusedAsThoseOfWidgets(t *testing.T) {

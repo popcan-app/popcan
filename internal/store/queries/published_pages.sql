@@ -5,9 +5,10 @@ SELECT p.name, p.version, p.title, p.description, p.functions, p.hosts, p.bookin
 FROM public_pages p LEFT JOIN published_pages s ON s.name = p.name ORDER BY p.name;
 
 -- name: PublishPage :exec
-INSERT INTO published_pages (name, version, title, description, script, server, functions, hosts, bookings, ask, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO published_pages (name, version, title, description, script, server, functions, hosts, bookings, ask, published_at, packages) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(name) DO UPDATE SET version = excluded.version, title = excluded.title, description = excluded.description, script = excluded.script,
-  server = excluded.server, functions = excluded.functions, hosts = excluded.hosts, bookings = excluded.bookings, ask = excluded.ask, published_at = excluded.published_at;
+  server = excluded.server, functions = excluded.functions, hosts = excluded.hosts, bookings = excluded.bookings, ask = excluded.ask, published_at = excluded.published_at,
+  packages = excluded.packages;
 
 -- name: PublishedState :one
 SELECT version, functions, hosts, bookings, ask, asked, asked_item FROM published_pages WHERE name = ?;

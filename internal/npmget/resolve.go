@@ -29,6 +29,7 @@ type pick struct {
 type resolver struct {
 	reg    registry
 	now    time.Time
+	closes func(ctx context.Context, name, version string) bool
 	docs   map[string]*Packument
 	forced map[string]Version
 }
@@ -40,7 +41,7 @@ type conflict struct {
 }
 
 // resolve picks one version of every package the pins need: each pin as written, each dependency the highest
-// version its ranges allow that is at least MinAge old. A package appears once; when two ranges disagree, the
+// version its ranges allow that is at least MinAge old or closes a known hole. A package appears once; when two ranges disagree, the
 // highest version both allow is tried before giving up.
 func (r *resolver) resolve(ctx context.Context, pins Pins) (map[string]pick, error) {
 	r.docs, r.forced = map[string]*Packument{}, map[string]Version{}
@@ -52,7 +53,7 @@ func (r *resolver) resolve(ctx context.Context, pins Pins) (map[string]pick, err
 		if _, pinned := pins[c.name]; pinned {
 			return nil, fmt.Errorf("%w: %s is pinned at %s but another package needs %s", ErrConflict, c.name, pins[c.name], strings.Join(c.texts, " and "))
 		}
-		v, ok := r.best(r.docs[c.name], c.ranges...)
+		v, ok := r.best(ctx, c.name, r.docs[c.name], c.ranges...)
 		if prev, seen := r.forced[c.name]; !ok || seen && prev.Compare(v) == 0 {
 			return nil, fmt.Errorf("%w: no version of %s that is a week old satisfies %s", ErrConflict, c.name, strings.Join(c.texts, " and "))
 		}
@@ -76,24 +77,25 @@ func (r *resolver) doc(ctx context.Context, name string) (*Packument, error) {
 	return d, nil
 }
 
-func (r *resolver) old(d *Packument, v string) bool {
+// ripe says whether a version has been out long enough, or closes a known hole of one that is installed.
+func (r *resolver) ripe(ctx context.Context, name string, d *Packument, v string) bool {
 	t, ok := d.Time[v]
-	return ok && !t.After(r.now.Add(-MinAge))
+	return ok && (!t.After(r.now.Add(-MinAge)) || r.closes != nil && r.closes(ctx, name, v))
 }
 
-func (r *resolver) best(d *Packument, ranges ...Range) (Version, bool) {
+func (r *resolver) best(ctx context.Context, name string, d *Packument, ranges ...Range) (Version, bool) {
 	var best Version
 	found := false
 	for text, m := range d.Versions {
 		v, err := ParseVersion(text)
-		if err != nil || m == nil || !r.old(d, text) {
+		if err != nil || m == nil {
 			continue
 		}
 		ok := true
 		for _, rg := range ranges {
 			ok = ok && rg.Satisfies(v)
 		}
-		if ok && (!found || v.Compare(best) > 0) {
+		if ok && (!found || v.Compare(best) > 0) && r.ripe(ctx, name, d, text) {
 			best, found = v, true
 		}
 	}
@@ -113,7 +115,7 @@ func (r *resolver) once(ctx context.Context, pins Pins) (map[string]pick, *confl
 		if !ok || m == nil {
 			return nil, nil, fmt.Errorf("%w: %s has no version %s", ErrNotFound, name, pins[name])
 		}
-		if !r.old(d, pins[name]) {
+		if !r.ripe(ctx, name, d, pins[name]) {
 			return nil, nil, fmt.Errorf("%w: %s@%s is younger than a week", ErrYoung, name, pins[name])
 		}
 		v, _ := ParseVersion(pins[name])
@@ -150,7 +152,7 @@ func (r *resolver) once(ctx context.Context, pins Pins) (map[string]pick, *confl
 			}
 			v, ok := r.forced[name]
 			if !ok || !rg.Satisfies(v) {
-				if v, ok = r.best(d, rg); !ok {
+				if v, ok = r.best(ctx, name, d, rg); !ok {
 					return nil, nil, fmt.Errorf("%w: no version of %s that is a week old satisfies %q (%s)", ErrConflict, name, clipText(text), from)
 				}
 			}

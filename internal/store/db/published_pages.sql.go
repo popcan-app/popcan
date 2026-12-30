@@ -286,9 +286,10 @@ func (q *Queries) PathTaken(ctx context.Context, path string) (int64, error) {
 }
 
 const publishPage = `-- name: PublishPage :exec
-INSERT INTO published_pages (name, version, title, description, script, server, functions, hosts, bookings, ask, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO published_pages (name, version, title, description, script, server, functions, hosts, bookings, ask, published_at, packages) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(name) DO UPDATE SET version = excluded.version, title = excluded.title, description = excluded.description, script = excluded.script,
-  server = excluded.server, functions = excluded.functions, hosts = excluded.hosts, bookings = excluded.bookings, ask = excluded.ask, published_at = excluded.published_at
+  server = excluded.server, functions = excluded.functions, hosts = excluded.hosts, bookings = excluded.bookings, ask = excluded.ask, published_at = excluded.published_at,
+  packages = excluded.packages
 `
 
 type PublishPageParams struct {
@@ -303,6 +304,7 @@ type PublishPageParams struct {
 	Bookings    string
 	Ask         int64
 	PublishedAt int64
+	Packages    string
 }
 
 func (q *Queries) PublishPage(ctx context.Context, arg PublishPageParams) error {
@@ -318,6 +320,7 @@ func (q *Queries) PublishPage(ctx context.Context, arg PublishPageParams) error 
 		arg.Bookings,
 		arg.Ask,
 		arg.PublishedAt,
+		arg.Packages,
 	)
 	return err
 }

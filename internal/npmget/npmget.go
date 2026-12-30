@@ -68,6 +68,8 @@ type Options struct {
 	// Client is for tests; without it the registry is reached on public addresses only.
 	Client *http.Client
 	Now    func() time.Time
+	// Closes says that a version closes a known hole of one installed here, so it may be younger than MinAge.
+	Closes func(ctx context.Context, name, version string) bool
 	// Cache is how many bytes of bundles are kept, MaxCache when 0.
 	Cache int64
 }
@@ -210,6 +212,12 @@ func (s *Service) Cached(ctx context.Context, pins Pins) (Bundle, error) {
 	return Bundle{}, ErrNotReady
 }
 
+// Locked is the lock kept for pins, as Get made it. It never reaches the registry.
+func (s *Service) Locked(ctx context.Context, pins Pins) (Lock, bool, error) {
+	lock, _, found, err := s.kept(ctx, pins.Key())
+	return lock, found, err
+}
+
 func (s *Service) kept(ctx context.Context, key string) (Lock, db.NpmLock, bool, error) {
 	row, err := s.o.Q.GetNpmLock(ctx, key)
 	switch {
@@ -253,7 +261,7 @@ func (s *Service) lock(ctx context.Context, pins Pins) (Lock, error) {
 	if err != nil {
 		return Lock{}, err
 	}
-	r := &resolver{reg: reg, now: s.o.Now()}
+	r := &resolver{reg: reg, now: s.o.Now(), closes: s.o.Closes}
 	picks, err := r.resolve(ctx, pins)
 	if err != nil {
 		return Lock{}, err

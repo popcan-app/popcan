@@ -214,13 +214,14 @@ func (s *Service) published(p publicpage.Page) (db.PublishPageParams, error) {
 	functions, ferr := json.Marshal(append([]scripthost.FnSpec{}, p.Functions...))
 	hosts, herr := json.Marshal(append([]string{}, p.Hosts...))
 	booked, berr := json.Marshal(p.Bookings)
+	packages, perr := json.Marshal(append([]string{}, p.Packages...))
 	script, serr := pack(p.Browser)
-	if errors.Join(ferr, herr, berr, serr) != nil {
+	if errors.Join(ferr, herr, berr, serr, perr) != nil {
 		return db.PublishPageParams{}, ErrStorage
 	}
 	return db.PublishPageParams{
 		Name: p.Name, Version: p.Version, Title: p.Title, Description: p.Description, Script: script, Server: p.Server,
-		Functions: string(functions), Hosts: string(hosts), Bookings: string(booked), PublishedAt: s.d.Now().Unix(),
+		Functions: string(functions), Hosts: string(hosts), Bookings: string(booked), PublishedAt: s.d.Now().Unix(), Packages: string(packages),
 	}, nil
 }
 

@@ -1,6 +1,7 @@
 package publicpage
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -30,7 +31,7 @@ const (
 	React = "19.3.1"
 
 	// recipe is part of a page's version: raise it to have every kept page built again.
-	recipe = "4"
+	recipe = "5"
 
 	maxTitle       = 120
 	maxDescription = 300
@@ -87,6 +88,8 @@ type Page struct {
 	Shared []string
 	// SecretFields says that the page has a field for a password or a card number, or one that cannot be told from these.
 	SecretFields bool
+	// Packages are those the page is built from, React with it, as name@version.
+	Packages []string
 	// Browser is the script visitors get, with the licences of what it holds. It is a file of its own, never part of HTML.
 	Browser string
 	// Server never leaves this server.
@@ -113,8 +116,9 @@ type Service struct {
 }
 
 type react struct {
-	files  map[string][]byte
-	notice string
+	files    map[string][]byte
+	packages []string
+	notice   string
 }
 
 func New(o Options) *Service {
@@ -204,7 +208,8 @@ func (s *Service) put(ctx context.Context, name string, p Page) error {
 	bookings, berr := json.Marshal(p.Bookings)
 	shared, serr := json.Marshal(p.Shared)
 	hosts, herr := json.Marshal(append([]string{}, p.Hosts...))
-	if err := errors.Join(ferr, berr, serr, herr); err != nil {
+	packages, perr := json.Marshal(append([]string{}, p.Packages...))
+	if err := errors.Join(ferr, berr, serr, herr, perr); err != nil {
 		return err
 	}
 	secret := int64(0)
@@ -213,7 +218,7 @@ func (s *Service) put(ctx context.Context, name string, p Page) error {
 	}
 	return s.o.Q.PutPublicPage(ctx, db.PutPublicPageParams{
 		Name: name, Version: p.Version, Title: p.Title, Description: p.Description, Functions: string(functions),
-		Bookings: string(bookings), Shared: string(shared), Browser: p.Browser, Server: p.Server, Hosts: string(hosts), SecretFields: secret, BuiltAt: s.o.Now().Unix(),
+		Bookings: string(bookings), Shared: string(shared), Browser: p.Browser, Server: p.Server, Hosts: string(hosts), SecretFields: secret, BuiltAt: s.o.Now().Unix(), Packages: string(packages),
 	})
 }
 
@@ -224,7 +229,7 @@ func (s *Service) Get(ctx context.Context, name string) (Page, error) {
 		return Page{}, err
 	}
 	p := Page{Name: r.Name, Version: r.Version, Title: r.Title, Description: r.Description, Browser: r.Browser, Server: r.Server, SecretFields: r.SecretFields == 1, BuiltAt: time.Unix(r.BuiltAt, 0)}
-	return p, errors.Join(json.Unmarshal([]byte(r.Functions), &p.Functions), json.Unmarshal([]byte(r.Bookings), &p.Bookings), json.Unmarshal([]byte(r.Shared), &p.Shared), json.Unmarshal([]byte(r.Hosts), &p.Hosts))
+	return p, errors.Join(json.Unmarshal([]byte(r.Functions), &p.Functions), json.Unmarshal([]byte(r.Bookings), &p.Bookings), json.Unmarshal([]byte(r.Shared), &p.Shared), json.Unmarshal([]byte(r.Hosts), &p.Hosts), json.Unmarshal([]byte(cmp.Or(r.Packages, "[]")), &p.Packages))
 }
 
 func broken(ps []scripthost.Problem) bool {
@@ -304,7 +309,7 @@ func (s *Service) make(ctx context.Context, source string) (b built, whole bool,
 	case err != nil:
 		return built{}, false, unavailable(err)
 	}
-	b.page = Page{Bookings: halves.Bookings, Shared: append([]string{}, halves.Shared...), Browser: r.notice + halves.Browser, Server: halves.Server, SecretFields: len(SecretKinds(halves.Browser)) > 0}
+	b.page = Page{Bookings: halves.Bookings, Packages: r.packages, Shared: append([]string{}, halves.Shared...), Browser: r.notice + halves.Browser, Server: halves.Server, SecretFields: len(SecretKinds(halves.Browser)) > 0}
 	var why string
 	if b.page.Title, b.page.Description, why = heading(halves.Meta); why != "" {
 		b.problems = append(b.problems, problem(scripthost.SeverityError, why))
@@ -433,7 +438,7 @@ func (s *Service) reactFiles(ctx context.Context) (*react, error) {
 }
 
 func treeOf(t npmget.Tree) *react {
-	r := &react{files: map[string][]byte{}, notice: notice(t.Licences)}
+	r := &react{files: map[string][]byte{}, packages: slices.Sorted(maps.Keys(t.Licences)), notice: notice(t.Licences)}
 	for p, b := range t.Files {
 		if !unused.MatchString(p) {
 			r.files[p] = b

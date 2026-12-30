@@ -712,6 +712,39 @@ type HelpLink struct {
 	Inputs     int64
 }
 
+type HolesAnswer struct {
+	Ecosystem string
+	Name      string
+	Version   string
+	Found     string
+	AskedAt   int64
+}
+
+type HolesKnown struct {
+	ID       string
+	Modified string
+	Doc      string
+}
+
+type HolesState struct {
+	ID        int64
+	CheckedAt int64
+	TriedAt   int64
+	Problem   string
+	Attacked  string
+	AttacksAt int64
+}
+
+type HolesThing struct {
+	Kind      string
+	ID        string
+	Told      string
+	Away      string
+	Chat      string
+	GivenAt   int64
+	NoticedAt int64
+}
+
 type HomeLayout struct {
 	WidgetID string
 	Position int64
@@ -1314,6 +1347,7 @@ type PublicPage struct {
 	BuiltAt      int64
 	Hosts        string
 	SecretFields int64
+	Packages     string
 }
 
 type PublishedPage struct {
@@ -1330,6 +1364,7 @@ type PublishedPage struct {
 	Ask         int64
 	Asked       string
 	AskedItem   string
+	Packages    string
 }
 
 type RecoveryCode struct {
