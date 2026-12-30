@@ -1,5 +1,5 @@
 import { Field, Input } from "@popcan/ui"
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import {
   serverAppsCheck,
   serverShelfGet,
@@ -26,6 +26,8 @@ import { Opens, SecureAct } from "./opens"
 import { serverAppPath } from "./paths"
 import { Insides, Places } from "./review"
 import { useServerNames } from "./servers"
+import { Cannot, useAgentWay, useSetup } from "./setup"
+import { agentFirst, isGoing, pressText, setupWords } from "./setup-model"
 import { asksNothing, lackOf, type Lack } from "./shop-model"
 
 type Offered = ServerAppOffered | ServerAppMoreOffered
@@ -62,7 +64,7 @@ const Allows = ({ wishes }: Pick<ServerAppPlan, "wishes">) =>
     </Notice>
   )
 
-/** An app before it is installed: what it is, what it may reach and takes, and one button. */
+/** An app before it is installed: what it is, what it may reach and takes, and its two ways: with an agent, or alone. */
 export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDetail }) {
   const form = useId()
   const { several } = useServerNames()
@@ -78,6 +80,15 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   const [chosen, setMachine] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [stepwise, setStepwise] = useState(false)
+  const [alone, setAlone] = useState(false)
+  const setup = useSetup(lack ? undefined : offer.app)
+  const way = useAgentWay(offer.app, setup.data, setup.reload)
+  useEffect(() => {
+    if (!alone) return
+    const fields = document.getElementById(form)
+    const target = fields?.querySelector("input") ?? document.querySelector<HTMLElement>(`button[form="${form}"]`)
+    target?.focus()
+  }, [alone, form])
   if (stepwise)
     return (
       <>
@@ -98,6 +109,11 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   const steps = !offer.checked && check !== undefined && !asksNothing(check)
   const failed = !lack && !steps && ((check && !plan) || (!check && q.error && !q.loading))
   const waits = !lack && !check && !failed
+  const agent = !lack && !alone && (setup.data ? agentFirst(setup.data) : setup.loading)
+  const withoutAgent = () => {
+    if (steps || (check && !failed && asksNothing(check))) start()
+    else setAlone(true)
+  }
   const start = () => {
     if (steps) {
       setStepwise(true)
@@ -107,14 +123,27 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
     setBusy(true)
     void tried(async () => {
       const next = await install({ check, files, detail, secrets, yes: plan.wishes.length > 0, machine })
-      if (next) setOther(next)
-      else navigate(serverAppPath(check.app), true)
+      if (next) {
+        setOther(next)
+        setAlone(true)
+      } else navigate(serverAppPath(check.app), true)
     }).then(() => setBusy(false))
   }
   return (
     <>
       <Head app={offer} chip={offer.checked ? <Checked /> : <Unchecked />} text={offer.text}>
+        {agent && (
+          <>
+            {way.press}
+            {setup.data && !isGoing(setup.data) && (
+              <Act size="lg" variant="quiet" loading={busy} onClick={withoutAgent}>
+                {setupWords.without()}
+              </Act>
+            )}
+          </>
+        )}
         {!lack &&
+          !agent &&
           (failed ? (
             <Act
               size="lg"
@@ -138,14 +167,21 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
               {t("serverapps.review.install")}
             </Act>
           ))}
+        {alone && setup.data?.can && (
+          <Act size="lg" variant="quiet" onClick={() => setAlone(false)}>
+            {pressText(setup.data)}
+          </Act>
+        )}
       </Head>
-      {waits && (
+      {agent && way.below}
+      {!agent && setup.data?.cannot === "agent" && <Cannot s={setup.data} />}
+      {!agent && waits && (
         <p role="status" className="text-sm text-muted-foreground">
           {t("serverapps.offer.ready")}
         </p>
       )}
       {lack && <Lacks offer={offer} lack={lack} />}
-      {failed && (
+      {!agent && failed && (
         <Notice title={t("serverapps.offer.failed")}>
           <Refusal error={q.error} other={t("serverapps.offer.failedText")} />
         </Notice>
@@ -162,8 +198,8 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
         }}
       >
         {other && <p role="alert">{t("serverapps.review.moved")}</p>}
-        {plan && !steps && <Allows wishes={plan.wishes} />}
-        {!steps && asked.length > 0 && (
+        {!agent && plan && !steps && <Allows wishes={plan.wishes} />}
+        {!agent && !steps && asked.length > 0 && (
           <section aria-label={t("serverapps.offer.asks")} className="grid min-w-0 gap-4">
             <h2 className="text-title font-medium">{t("serverapps.offer.asks")}</h2>
             {asked.map((s) => (
@@ -178,10 +214,10 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
             ))}
           </section>
         )}
-        {check && !steps && check.places.length > 0 && (
+        {!agent && check && !steps && check.places.length > 0 && (
           <Places places={check.places} value={machine} onValue={setMachine} />
         )}
-        {plan && !steps && full && !place && (
+        {!agent && plan && !steps && full && !place && (
           <Notice title={t("serverapps.offer.titleMissing")}>
             {t("serverapps.offer.missingText.memory", { need: bytes(plan.memory) })}
           </Notice>

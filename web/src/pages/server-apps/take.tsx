@@ -62,12 +62,15 @@ export function Going({ app, className }: { app: ServerApp; className?: string }
 export function Take({
   offer,
   app,
+  agent = false,
   onChanged,
   ...look
 }: {
   offer: { app: string; title: string; checked: boolean }
   /** The same app when it is on the server already */
   app: ServerApp | undefined
+  /** An agent is connected, so the page of the app comes first with both ways */
+  agent?: boolean
   onChanged: () => void
 } & Look) {
   const [busy, setBusy] = useState(false)
@@ -104,6 +107,15 @@ export function Take({
         to={offerPath(offer.app, false)}
         label={t("serverapps.shop.look")}
         name={t("serverapps.shop.lookAt", { title })}
+      />
+    )
+  if (agent)
+    return (
+      <Goes
+        {...look}
+        to={offerPath(offer.app)}
+        label={t("serverapps.setup.short")}
+        name={t("serverapps.setup.shortOf", { title })}
       />
     )
   const install = () => {

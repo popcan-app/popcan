@@ -63,6 +63,7 @@ import { SecureAct } from "./opens"
 import { AREA_PATH, MINE_PATH, SERVER_PATH, serverAppPath, type Part } from "./paths"
 import { useServerNames } from "./servers"
 import { SettingsForm } from "./settings"
+import { SetupFound, SetupFurther, SetupNow, useSetup } from "./setup"
 import { SharedOffer, SharedRow } from "./shared"
 import { AppVersions } from "./versions"
 
@@ -545,6 +546,8 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
   const draft = detail.state === "draft"
   const missed = detail.job?.status === "back" || detail.job?.status === "failed"
   const title = detail.title || detail.id
+  const setup = useSetup(removed ? undefined : detail.id, `${detail.state}:${detail.job?.id}:${detail.job?.status}`)
+  const s = setup.data
   const menu: MoreMenuItem[] = [
     ...(canOpen(detail) ? [{ id: "tab", label: t("serverapps.menu.tab"), onSelect: () => openTab(detail.id) }] : []),
     ...(can.restart
@@ -598,6 +601,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
       {(draft || removed) && !busy && (
         <Quiet>{t(draft ? "serverapps.app.draftText" : "serverapps.app.removedText")}</Quiet>
       )}
+      {s && s.state !== "none" && s.state !== "done" && <SetupNow app={detail.id} s={s} reload={setup.reload} />}
       {works(detail.job) && (
         <JobSteps
           job={detail.job}
@@ -627,11 +631,15 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           {t("serverapps.asks.changeHint")}
         </Notice>
       )}
+      {s && draft && !busy && <SetupFurther app={detail.id} s={s} reload={setup.reload} />}
       {!removed && !draft && (
         <>
           {!busy && <SharedOffer detail={detail} />}
           <HowToOpen detail={detail} />
           <YourData detail={detail} />
+          {s && <SetupFound app={{ title }} s={s} />}
+          {s?.state === "done" && s.chat && <SetupNow app={detail.id} s={s} reload={setup.reload} />}
+          {s && <SetupFurther app={detail.id} s={s} reload={setup.reload} />}
           {!detail.checked && <Parts detail={detail} />}
           {(detail.plan !== "" || !detail.checked) && (
             <Group title={t("serverapps.app.care")}>

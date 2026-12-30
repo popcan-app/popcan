@@ -1,5 +1,14 @@
-import type { ServerApp, ServerAppFact, ServerAppSetup, ServerAppSetupOffer } from "../../api/api.gen"
-import { t } from "../../i18n"
+import type {
+  ServerApp,
+  ServerAppCheck,
+  ServerAppDetail,
+  ServerAppFact,
+  ServerAppSetup,
+  ServerAppSetupOffer,
+} from "../../api/api.gen"
+import { t, type MessageKey } from "../../i18n"
+import { faultsOf } from "./model"
+import { asksNothing } from "./shop-model"
 
 type Cannot = NonNullable<ServerAppSetup["cannot"]>
 type Why = NonNullable<ServerAppSetup["why"]>
@@ -69,6 +78,46 @@ export const offerTask = (kind: ServerAppSetupOffer["kind"], { title }: Pick<Ser
     connection: t("serverapps.setup.task.connection", { title }),
   })[kind]
 
+const STEPS: Readonly<Record<string, MessageKey>> = {
+  server_apps: "serverapps.setup.step.apps",
+  server_app_look: "serverapps.setup.step.look",
+  server_app_check: "serverapps.setup.step.check",
+  server_app_draft: "serverapps.setup.step.draft",
+  server_app_apply: "serverapps.setup.step.apply",
+  server_app_log: "serverapps.setup.step.log",
+  server_app_signin: "serverapps.setup.step.signin",
+  server_app_backup: "serverapps.setup.step.backup",
+  server_app_report: "serverapps.setup.step.report",
+  http_fetch: "serverapps.setup.step.read",
+  ask_owner: "serverapps.setup.step.ask",
+}
+
+/** Agents from outside put the name of the server before that of a tool. */
+const bare = (tool: string) => tool.split("__").at(-1) ?? tool
+
+export function stepText(tool: string): string {
+  const key = STEPS[bare(tool)]
+  return key ? t(key) : tool
+}
+
+export const isReport = (tool: { name: string; status: string }) =>
+  tool.status === "ok" && bare(tool.name) === "server_app_report"
+
+export const isGoing = (s: ServerAppSetup) => s.state === "working" || s.state === "waits"
+
+const isCannot = (code: string | undefined): code is Cannot => code !== undefined && Object.hasOwn(CANNOTS, code)
+
+/** Why the server did not begin, in the words the page has for it. */
+export const refusedText = (code: string | undefined) => (isCannot(code) ? t(CANNOTS[code]) : undefined)
+
+/** Whether one press in the chat is enough: nothing to type, to choose or to tick. */
+export function isPlainYes(detail: ServerAppDetail, check: ServerAppCheck, hash: string): boolean {
+  const { plan } = check
+  if (!plan || plan.hash !== hash || detail.plan !== "" || detail.state === "removed") return false
+  if (faultsOf(check).length > 0 || (plan.wishes.length > 0 && detail.checked !== "checked")) return false
+  return asksNothing({ ...check, plan: { ...plan, wishes: [] } })
+}
+
 export const stateText = (s: ServerAppSetup) => (s.state === "none" ? "" : t(STATES[s.state]))
 export const whyText = (s: ServerAppSetup) => (s.state === "stopped" && s.why ? t(WHYS[s.why]) : "")
 export const cannotText = (s: ServerAppSetup) => (s.cannot ? t(CANNOTS[s.cannot]) : "")
@@ -85,6 +134,7 @@ export function pressText(s: ServerAppSetup): string {
 
 /** The words of the parts that `setup.tsx` and the strip over the chat are made of. */
 export const setupWords = {
+  does: (s: ServerAppSetup) => t(s.kind === "further" ? "serverapps.setup.doesFurther" : "serverapps.setup.does"),
   without: () => t("serverapps.setup.without"),
   wish: () => t("serverapps.setup.wish"),
   wishHint: () => t("serverapps.setup.wishHint"),

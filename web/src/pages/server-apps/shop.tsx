@@ -1,11 +1,17 @@
 import { appColor, appInk, Button, ChipGroup, cn } from "@popcan/ui"
 import { useState, type ReactNode } from "react"
-import type { ServerApp, ServerAppOffer, ServerShelf, ServerShelfMore } from "../../api/api.gen"
+import {
+  agentStatus,
+  type ServerApp,
+  type ServerAppOffer,
+  type ServerShelf,
+  type ServerShelfMore,
+} from "../../api/api.gen"
 import { t } from "../../i18n"
 import { Loaded } from "../../lib/loaded"
 import { followLink, navigate } from "../../lib/router"
 import { useNarrow } from "../../lib/use-narrow"
-import type { Query } from "../../lib/use-query"
+import { useQuery, type Query } from "../../lib/use-query"
 import { agentPath } from "../addresses"
 import { Act, OpenRow } from "../settings/quiet"
 import { Icon, Out, Section, StateLine, Unchecked } from "./bits"
@@ -24,6 +30,7 @@ const NO_MORE: Pick<ServerShelfMore, "apps" | "categories"> = { apps: [], catego
 
 interface Seen {
   mine: ReadonlyMap<string, ServerApp>
+  agent: boolean
   onChanged: () => void
 }
 
@@ -59,7 +66,7 @@ const Name = ({ offer, className }: { offer: Found; className: string }) => (
   </h3>
 )
 
-function Card({ offer, mine, onChanged }: { offer: ServerAppOffer } & Seen) {
+function Card({ offer, mine, agent, onChanged }: { offer: ServerAppOffer } & Seen) {
   const app = mine.get(offer.app)
   return (
     <li className="group relative grid min-w-0 content-start gap-3.5">
@@ -78,7 +85,7 @@ function Card({ offer, mine, onChanged }: { offer: ServerAppOffer } & Seen) {
           )}
         </div>
         <span className="relative">
-          <Take offer={offer} app={app} onChanged={onChanged} />
+          <Take offer={offer} app={app} agent={agent} onChanged={onChanged} />
         </span>
       </div>
       <p dir="auto" className="-mt-1 line-clamp-2 min-h-[2lh] text-base text-pretty text-muted-foreground">
@@ -119,7 +126,7 @@ const Smalls = ({ label, children }: { label: string; children: ReactNode }) => 
 )
 
 /** The app Popcan shows first, large and in a colour of its own. */
-function Featured({ offer, mine, onChanged }: { offer: ServerAppOffer } & Seen) {
+function Featured({ offer, mine, agent, onChanged }: { offer: ServerAppOffer } & Seen) {
   const [broken, setBroken] = useState(false)
   const [picture] = offer.pictures
   const ink = appInk(appColor(offer.title)) === "dark" ? "var(--color-app-ink-dark)" : "var(--color-app-ink)"
@@ -144,6 +151,7 @@ function Featured({ offer, mine, onChanged }: { offer: ServerAppOffer } & Seen) 
           <Take
             offer={offer}
             app={mine.get(offer.app)}
+            agent={agent}
             onChanged={onChanged}
             size="lg"
             className="bg-paper px-6 text-paper-foreground not-disabled:not-aria-disabled:hover:bg-paper not-disabled:not-aria-disabled:hover:text-paper-foreground"
@@ -256,7 +264,7 @@ function Results({
                 <Small
                   key={o.app}
                   offer={o}
-                  end={<Take offer={o} app={seen.mine.get(o.app)} onChanged={seen.onChanged} />}
+                  end={<Take offer={o} app={seen.mine.get(o.app)} agent={seen.agent} onChanged={seen.onChanged} />}
                 />
               ))}
             </Smalls>
@@ -338,6 +346,7 @@ export function Shop({
   onChanged: () => void
 }) {
   const kind = kindOf(of)
+  const agent = (useQuery("agent-status", () => agentStatus()).data?.connections ?? 0) > 0
   const mine = new Map(apps.filter((a) => a.state !== "removed").map((a) => [a.id, a]))
   return (
     <>
@@ -366,6 +375,7 @@ export function Shop({
             kind={kind}
             several={several}
             mine={mine}
+            agent={agent}
             onChanged={onChanged}
           />
         )}

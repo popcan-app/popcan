@@ -6555,12 +6555,15 @@ export type MessageKey =
   | "serverapps.settings.toFile"
   | "serverapps.setup.again"
   | "serverapps.setup.cannot.agent"
+  | "serverapps.setup.cannot.agentFurther"
   | "serverapps.setup.cannot.broken"
   | "serverapps.setup.cannot.budget"
   | "serverapps.setup.cannot.full"
   | "serverapps.setup.cannot.kept"
   | "serverapps.setup.cannot.rights"
   | "serverapps.setup.cannot.secure"
+  | "serverapps.setup.does"
+  | "serverapps.setup.doesFurther"
   | "serverapps.setup.fact.copy"
   | "serverapps.setup.fact.door"
   | "serverapps.setup.fact.frame"
@@ -6577,6 +6580,7 @@ export type MessageKey =
   | "serverapps.setup.is.off"
   | "serverapps.setup.is.unknown"
   | "serverapps.setup.is.works"
+  | "serverapps.setup.links"
   | "serverapps.setup.lookAtPlan"
   | "serverapps.setup.offer.connection"
   | "serverapps.setup.offer.service"
@@ -6588,17 +6592,33 @@ export type MessageKey =
   | "serverapps.setup.report.offers"
   | "serverapps.setup.report.works"
   | "serverapps.setup.reportBy"
+  | "serverapps.setup.short"
+  | "serverapps.setup.shortOf"
   | "serverapps.setup.start"
   | "serverapps.setup.state.done"
   | "serverapps.setup.state.stopped"
   | "serverapps.setup.state.waits"
   | "serverapps.setup.state.working"
+  | "serverapps.setup.step.apply"
+  | "serverapps.setup.step.apps"
+  | "serverapps.setup.step.ask"
+  | "serverapps.setup.step.backup"
+  | "serverapps.setup.step.check"
+  | "serverapps.setup.step.draft"
+  | "serverapps.setup.step.log"
+  | "serverapps.setup.step.look"
+  | "serverapps.setup.step.read"
+  | "serverapps.setup.step.report"
+  | "serverapps.setup.step.signin"
   | "serverapps.setup.strip"
   | "serverapps.setup.task.connection"
   | "serverapps.setup.task.service"
   | "serverapps.setup.task.widget"
+  | "serverapps.setup.title"
   | "serverapps.setup.toAgents"
+  | "serverapps.setup.toBackups"
   | "serverapps.setup.toRights"
+  | "serverapps.setup.toSettings"
   | "serverapps.setup.why.budget"
   | "serverapps.setup.why.error"
   | "serverapps.setup.why.owner"
@@ -6607,6 +6627,10 @@ export type MessageKey =
   | "serverapps.setup.wish"
   | "serverapps.setup.wishHint"
   | "serverapps.setup.without"
+  | "serverapps.setup.yes.changes"
+  | "serverapps.setup.yes.review"
+  | "serverapps.setup.yes.text"
+  | "serverapps.setup.yes.title"
   | "serverapps.shared.about"
   | "serverapps.shared.all"
   | "serverapps.shared.beside"
@@ -12789,11 +12813,15 @@ export interface MessageArgs {
   "serverapps.review.titleBlocked": { title: string | number }
   "serverapps.settings.memoryBad": { least: string | number }
   "serverapps.settings.memoryOf": { name: string | number }
+  "serverapps.setup.links": { title: string | number }
   "serverapps.setup.reportBy": { agent: string | number }
+  "serverapps.setup.shortOf": { title: string | number }
   "serverapps.setup.strip": { title: string | number }
   "serverapps.setup.task.connection": { title: string | number }
   "serverapps.setup.task.service": { title: string | number }
   "serverapps.setup.task.widget": { title: string | number }
+  "serverapps.setup.yes.changes": { title: string | number }
+  "serverapps.setup.yes.title": { title: string | number }
   "serverapps.shared.into": { folder: string | number }
   "serverapps.shared.offerText": { free: string | number; size: string | number }
   "serverapps.shared.restoreText": { when: string | number }
