@@ -38,11 +38,12 @@ func TestITResticBehindTheDoor(t *testing.T) {
 		kind  places.Kind
 		world *cloudtest.World
 		open  func(*http.Client) clouds.Provider
+		who   string
 	}{
-		{places.KindGoogle, googletest.New(t), google.New},
-		{places.KindDropbox, dropboxtest.New(t), dropbox.New},
-		{places.KindOneDrive, onedrivetest.New(t), onedrive.New},
-		{places.KindWebDAV, webdavtest.New(t, true), nil},
+		{places.KindGoogle, googletest.New(t), google.New, googletest.Account},
+		{places.KindDropbox, dropboxtest.New(t), dropbox.New, dropboxtest.Account},
+		{places.KindOneDrive, onedrivetest.New(t), onedrive.New, onedrivetest.Account},
+		{places.KindWebDAV, webdavtest.New(t, true), nil, ""},
 	} {
 		t.Run(string(c.kind), func(t *testing.T) {
 			door := rest.New(time.Now)
@@ -55,7 +56,7 @@ func TestITResticBehindTheDoor(t *testing.T) {
 			p := places.Place{Name: "Far", Kind: c.kind}
 			if c.open != nil {
 				o.Providers[clouds.Cloud(c.kind)], o.Clients[clouds.Cloud(c.kind)] = c.open(c.world.Client()), clouds.Client{ID: "it"}
-				p.Account, p.Grant = "0123456789", backup.NewSecret(c.world.Auth.Grant())
+				p.Account, p.Grant = c.who, backup.NewSecret(c.world.Auth.Grant())
 			} else {
 				p.Address, p.User, p.Password = "https://cloud.example.com", webdavtest.User, backup.NewSecret(webdavtest.Password)
 			}
