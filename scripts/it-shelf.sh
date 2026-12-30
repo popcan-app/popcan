@@ -182,7 +182,7 @@ mkdir -p /run/podman
 podman system service --time 0 unix:///run/podman/podman.sock >/var/log/podman.log 2>&1 &
 popcan-podman-sock &
 popcan-wishes >/var/log/popcan-wishes.log 2>&1 &
-podman load -q -i /it/server.tar
+for i in /it/servers/*.tar; do podman load -q -i "$i"; done
 echo ready
 wait
 SH
@@ -219,11 +219,12 @@ ENTRYPOINT ["/usr/local/bin/popcan"]
 CMD ["server"]
 
 FROM machine
-COPY boot test shelf.test server.tar /it/
+COPY boot test shelf.test /it/
+COPY servers /it/servers
 COPY before /it/before
 COPY now /it/now
 BOX
-: >"$work/server.tar"
+mkdir "$work/servers"
 
 # The profiles of the host's AppArmor go by the path of a program and would hold those in the container too. Under a
 # profile that allows everything and is handed on, they do not.
@@ -232,15 +233,14 @@ if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ] && comma
 	confined=(--security-opt "apparmor=$name")
 fi
 
-images=()
+# One file for each: of an archive with two images Podman makes images of another form, whose id does not last.
 for tag in "${servers[@]}"; do
 	from=.
 	[ "$tag" = latest ] || from=old
 	scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" --build-arg "AT=$from" --target server -t "localhost/$name:$tag" -f "$work/Containerfile" "$work" >/dev/null
-	images+=("localhost/$name:$tag")
+	"${root[@]}" docker save "localhost/$name:$tag" >"$work/servers/$tag.tar"
+	"${root[@]}" docker rmi "localhost/$name:$tag" >/dev/null
 done
-"${root[@]}" docker save "${images[@]}" >"$work/server.tar"
-"${root[@]}" docker rmi "${images[@]}" >/dev/null
 scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" -t "$name" -f "$work/Containerfile" "$work" >/dev/null
 
 for a in "${tested[@]}"; do
