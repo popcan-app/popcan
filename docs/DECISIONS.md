@@ -5779,10 +5779,11 @@ Community is read out of the binary as long as the repository cannot be reached 
 
 The owner asked for it; the details were decided by the agent and may be revisited.
 
-- **Putting away replaces "remove with its data" as the usual way.** That removal took every copy with it. The old operation stays until the panel uses the new one.
+- **Putting away replaces "remove with its data" as the usual way.** That removal took every copy with it. The old operation stays for apps whose data was left on the machine.
 - **The copy is proved before anything goes.** It is brought beside the app, which takes the room of the app once more for a while. Without that room nothing is put away, unless the owner says "as it is".
-- **It leaves the list of apps entirely** and is a row of its own, so its name is free at once. All its copies go under a name of their own, in the same places, and no plan thins them out.
-- **90 days by itself, at most ten years, or for ever.** The owner is told a week before the end. After a restore on another server the full time begins again.
+- **It leaves the list of apps entirely** and is a row of its own, so its name is free at once. All its copies go under a name of their own, in the same places, and no plan thins them out. A part of them is read back once a month, since nothing else reads them.
+- **Without its data, the newest copy counts as the last.** When the data is there again before the app has left, nothing is put away: the data is newer than that copy.
+- **90 days by itself, at most ten years, or for ever.** The owner is told a week before the end, and nothing goes before that week is over, also when the server was off meanwhile or its clock jumped. Only a time of a week or less ends without a word. After a restore on another server the full time begins again.
 - **Coming back is a restore into an app that is not there.** It fails as a whole: the app is then put away as before, with the same end of its time.
 - **Passwords stay in the Stash** under their entries, until the app is deleted for good. One the owner deleted there has to be given again.
 - **"Erase everything" takes the folders of these copies on this server.** Copies in other places stay, like all other backups there.
@@ -5797,6 +5798,7 @@ Decided by the agent and may be revisited.
 - **Packages without a restart, the kernel only with one.** A kernel replaced under a running machine can load no module any more, and that can hit the phone at any time.
 - **A restart waits like an update of the phone does**: for the phone, calls, chats and runs, and for backups and moves. The owner may cut off the first four, never the others. At night it happens only with a setting that is off.
 - **The way back is a copy of the files that change**, put back when binder, Podman or the server does not come up. Rejected: `apk` with older versions, since Alpine's mirrors keep only the newest; a second kernel beside it, since Alpine's package has fixed names and `/boot` of a rented server has room for little more than one; an image with two systems, which is a system of our own.
+- **Files that could not be put back are kept** and tried again at the next start or press, before anything else is installed.
 - **A kernel that did not work is not tried again at night.** The owner can still ask for it.
 - **Not covered:** a kernel that hangs before the start scripts. The start menus differ between the machines, and none of them is told to try a kernel once.
 
