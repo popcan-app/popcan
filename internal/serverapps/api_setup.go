@@ -131,7 +131,10 @@ type SetupService interface {
 	BeginSetup(ctx context.Context, app string, in ServerAppSetupStart) (ServerAppSetup, error)
 	SetupLook(ctx context.Context, app string) (ServerAppLook, error)
 	// SetupFiles is the file Popcan already has: the last one kept, else the one of a list.
-	SetupFiles(ctx context.Context, app string) (ServerAppFiles, error)
+	// The text is its version, the base of an edit, and empty for a list.
+	SetupFiles(ctx context.Context, app string) (ServerAppFiles, string, error)
+	// SetupText is one of the files beside it, without the passwords of the app. ErrNoText: it is not text.
+	SetupText(ctx context.Context, app, path string) (ServerAppText, error)
 	SetupForms(ctx context.Context, app, page string) ([]ServerAppForm, error)
 	// SetupSignIn tries a recipe and keeps it once it worked; nil lets Popcan guess one.
 	SetupSignIn(ctx context.Context, app string, r *Recipe, by By) (RecipeTried, error)

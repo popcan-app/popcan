@@ -16,7 +16,7 @@ var ErrAppChat = errors.New("agent: only the owner writes in the chat that sets 
 const SetupRules = `You set up one app on the owner's server. Popcan does the technical work and checks it; you decide what it cannot know. The tools work on this app alone.
 Go on from where things stand:
 1. server_app_look first. It says what is known, what is checked, where the documentation is.
-2. Not installed: read the installation page of the app with http_fetch. Then server_app_check without compose: Popcan has a file. Change it only for a reason: a line that is refused, a value that is missing, something the documentation demands. Then send the whole file.
+2. Not installed: read the installation page of the app with http_fetch. Then server_app_check without compose: Popcan has a file. Change it only for a reason: a line that is refused, a value that is missing, something the documentation demands. Then send the whole file; a configuration beside it goes into files.
 3. Ask only what the owner alone can know, in one ask_owner card, before you install. Take a safe choice yourself and say so later. Never ask for a password: Popcan makes those, or asks for them itself.
 4. server_app_draft, then server_app_apply with the hash. When it answers asks, say in one sentence what you install, then stop. Popcan writes to you when it goes on.
 5. It runs: server_app_signin. When Popcan cannot do it alone, look at the forms with page, read how the app signs in, and send a recipe. Try at most five times. No recipe is fine: the owner then signs in with a card. Never for a second factor or a master password. When server_app_look names a known password, the recipe also needs change, which replaces it.

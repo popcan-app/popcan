@@ -66,7 +66,7 @@ A configuration of the app is a file of its own in server/<app>/files/, and the 
     x-popcan:
       fill: [files/nginx.conf]
 
-- Write it with workspace_edit; server_app_draft without compose keeps it with the compose file. Send no compose then: files travel only with your draft of the workspace.
+- Write it with workspace_edit; server_app_draft without compose keeps it with the compose file. Send no compose then: files travel only with your draft of the workspace. The chat that sets an app up has no workspace: there server_app_draft takes them in files, and server_app_look with read shows one.
 - They are part of the plan. A changed file is a new version of the app, and going back brings the old one back.
 - ./<name> without files/ is a folder of the app's own, empty at first: a compose file from elsewhere that mounts ./nginx.conf needs ./files/nginx.conf here. own-beside and own-file-missing in lines name such a mount.
 - The app can read them and never write them. One that has to change its file gets a first copy: start: [{from: files/config.yaml, to: ./config/config.yaml}] puts it into the app's own folder once, while nothing is there. A later change of the file does not reach that copy.

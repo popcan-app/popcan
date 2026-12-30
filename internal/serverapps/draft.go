@@ -421,6 +421,9 @@ func (m *Manager) RefuseDraft(ctx context.Context, app string, by By) (ServerApp
 	if err != nil {
 		return ServerAppDetail{}, err
 	}
+	if f.Own == nil {
+		f.Own = map[string]OwnFile{}
+	}
 	tree, err := m.o.Files.Put(ctx, app, f, by)
 	if err != nil {
 		return ServerAppDetail{}, err

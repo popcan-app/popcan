@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -59,37 +60,76 @@ type serverFileArgs struct {
 	Compose  string            `json:"compose"`
 	Override string            `json:"override"`
 	Answers  map[string]string `json:"answers"`
+	Files    map[string]string `json:"files"`
+	Remove   []string          `json:"remove"`
 }
 
-// serverFiles are the files a caller sent, or those of its draft of the workspace when it sent none. The
-// chat of an app has no workspace and gets the file Popcan already has.
-func serverFiles(ctx context.Context, d Deps, s serverapps.Service, c Caller, in serverFileArgs) (serverapps.ServerAppFiles, error) {
-	if in.Compose != "" && c.App != "" && in.Override == "" {
-		// What Popcan mended in the file of a list stays, and so do answers given before.
-		f, err := s.SetupFiles(ctx, in.App)
-		if err != nil && !errors.Is(err, serverapps.ErrNotFound) {
-			return serverapps.ServerAppFiles{}, err
+// takeFiles checks what a caller sent, or keeps it as the newest draft. The chat of an app changes the version it read and
+// nothing newer.
+func takeFiles(ctx context.Context, d Deps, s serverapps.Service, c Caller, in serverFileArgs, keep bool) (serverapps.ServerAppCheck, serverapps.ServerAppFiles, error) {
+	if c.App != "" {
+		e, err := setupEdit(ctx, s, in)
+		if err != nil {
+			return serverapps.ServerAppCheck{}, serverapps.ServerAppFiles{}, err
 		}
-		if f.Compose = in.Compose; in.Answers != nil {
-			f.Answers = in.Answers
+		do := s.CheckEdit
+		if keep {
+			do = s.Edit
 		}
-		return f, nil
+		out, err := do(ctx, in.App, e, serverBy(c))
+		return out, *e.Files, err
+	}
+	if in.Files != nil || in.Remove != nil {
+		return serverapps.ServerAppCheck{}, serverapps.ServerAppFiles{}, fmt.Errorf("%w: write files beside the compose file with workspace_edit, and leave compose out", ErrArgs)
+	}
+	f, err := serverFiles(d, c, in)
+	if err != nil {
+		return serverapps.ServerAppCheck{}, f, err
+	}
+	do := s.Check
+	if keep {
+		do = s.PutDraft
+	}
+	out, err := do(ctx, in.App, f, serverBy(c))
+	return out, f, err
+}
+
+// setupEdit is what the chat of an app changes in the files Popcan already has. What Popcan mended in the file of a list
+// stays, and so do answers given before.
+func setupEdit(ctx context.Context, s serverapps.Service, in serverFileArgs) (serverapps.ServerAppEdit, error) {
+	f, base, err := s.SetupFiles(ctx, in.App)
+	if err != nil && (in.Compose == "" || !errors.Is(err, serverapps.ErrNotFound)) {
+		return serverapps.ServerAppEdit{}, err
 	}
 	if in.Compose != "" {
-		return serverapps.ServerAppFiles{Compose: in.Compose, Override: in.Override, Answers: in.Answers}, nil
+		f.Compose = in.Compose
 	}
-	if c.App != "" {
-		f, err := s.SetupFiles(ctx, in.App)
-		if err != nil {
-			return serverapps.ServerAppFiles{}, err
-		}
-		if in.Override != "" {
-			f.Override = in.Override
-		}
-		if in.Answers != nil {
-			f.Answers = in.Answers
-		}
-		return f, nil
+	if in.Override != "" {
+		f.Override = in.Override
+	}
+	if in.Answers != nil || in.Compose != "" && in.Override != "" {
+		f.Answers = in.Answers
+	}
+	e := serverapps.ServerAppEdit{Base: base, Files: &f}
+	for _, name := range in.Remove {
+		e.Changes = append(e.Changes, serverapps.ServerAppFileChange{Do: serverapps.FileRemove, Path: ownName(name)})
+	}
+	for _, name := range slices.Sorted(maps.Keys(in.Files)) {
+		text := in.Files[name]
+		e.Changes = append(e.Changes, serverapps.ServerAppFileChange{Do: serverapps.FilePut, Path: ownName(name), Text: &text})
+	}
+	return e, nil
+}
+
+// ownName takes a file by the name it has in the compose file too.
+func ownName(name string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(name, "./"), "files/")
+}
+
+// serverFiles are the files a caller sent, or those of its draft of the workspace when it sent none.
+func serverFiles(d Deps, c Caller, in serverFileArgs) (serverapps.ServerAppFiles, error) {
+	if in.Compose != "" {
+		return serverapps.ServerAppFiles{Compose: in.Compose, Override: in.Override, Answers: in.Answers}, nil
 	}
 	none := fmt.Errorf("%w: send compose, or write %s/<app>/%s with workspace_edit and name the app", ErrArgs, workspace.Server, workspace.ComposeFile)
 	if in.App == "" || in.Override != "" || d.Skills == nil {
@@ -221,11 +261,7 @@ func serverTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				f, err := serverFiles(ctx, d, s, c, in)
-				if err != nil {
-					return Result{}, err
-				}
-				out, err := s.Check(ctx, in.App, f, serverBy(c))
+				out, f, err := takeFiles(ctx, d, s, c, in, false)
 				if err != nil {
 					return Result{}, err
 				}
@@ -247,11 +283,7 @@ func serverTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				f, err := serverFiles(ctx, d, s, c, in)
-				if err != nil {
-					return Result{}, err
-				}
-				out, err := s.PutDraft(ctx, in.App, f, serverBy(c))
+				out, f, err := takeFiles(ctx, d, s, c, in, true)
 				if err != nil {
 					return Result{}, err
 				}

@@ -124,7 +124,7 @@ func (m *Manager) Edit(ctx context.Context, app string, in ServerAppEdit, by By)
 		return ServerAppCheck{}, err
 	}
 	out, err := m.putDraft(ctx, app, f, by, base)
-	if err == nil && !unseen(out.Lines) {
+	if err == nil && !unseen(out.Lines) && (by.Owner || !spec.Blocked(out.Lines)) {
 		m.drafting.Lock()
 		defer m.drafting.Unlock()
 		for _, c := range in.Changes {

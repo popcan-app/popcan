@@ -16,6 +16,7 @@ import { Icon, tried } from "./bits"
 import { install } from "./install"
 import { wishText } from "./model"
 import { OpenApp } from "./open"
+import { OwnDiff } from "./own-diff"
 import { offerPath, serverAppPath } from "./paths"
 import { Goes, SetupDot, SetupFound, useAgain, useBegin, useSetup } from "./setup"
 import { isPlainYes, pressText, setupWords, stateText, whyText } from "./setup-model"
@@ -174,6 +175,7 @@ function Yes({ app, hash, title, reload }: { app: string; hash: string; title: s
           </ul>
         </div>
       )}
+      {detail?.draft && <OwnDiff app={app} hash={detail.draft.hash} fresh={detail.plan === ""} />}
       <div className="flex min-w-0 flex-wrap gap-2">
         {plain && (
           <Act variant="neutral" loading={busy} onClick={agree}>

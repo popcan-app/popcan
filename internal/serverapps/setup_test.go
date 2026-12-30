@@ -498,7 +498,11 @@ func TestAFileNobodyCanRunLeavesTheOneOfTheList(t *testing.T) {
 		if _, err := r.m.PutDraft(t.Context(), "album", serverapps.ServerAppFiles{Compose: compose}, agent); err != nil {
 			t.Fatal(err)
 		}
-		return did[serverapps.ServerAppFiles](t)(r.m.SetupFiles(t.Context(), "album"))
+		f, _, err := r.m.SetupFiles(t.Context(), "album")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
 	}
 	if f := put(bad); f.Compose != shelftest.Album || f.Override == "" {
 		t.Fatalf("%+v", f)

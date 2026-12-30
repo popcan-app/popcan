@@ -17,6 +17,8 @@ var (
 	ErrRoom = errors.New("serverapps: the disk of the server has not enough room for this file")
 	// ErrFileThere: a file would take the place of another one, and nobody said it may.
 	ErrFileThere = errors.New("serverapps: a file of this name is there already")
+	// ErrNoText: only text is shown to an agent.
+	ErrNoText = errors.New("serverapps: this file is not text")
 )
 
 const (

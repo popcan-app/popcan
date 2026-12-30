@@ -81,6 +81,15 @@ type ServerAppLook struct {
 	Says   string           `json:"-"`
 	// Files are for reading alone: a first password that Popcan replaced stands in none of them.
 	Files *ServerAppFiles `json:"-"`
+	// Beside are the own files of the app, by name.
+	Beside []ServerAppOwnFile `json:"-"`
+}
+
+// ServerAppText is an own file as an agent reads it.
+type ServerAppText struct {
+	Text string
+	// Hidden: a password was taken out, so this is not what stands in the file.
+	Hidden bool
 }
 
 type ServerAppLink struct {
@@ -400,6 +409,11 @@ func (m *Manager) SetupLook(ctx context.Context, app string) (ServerAppLook, err
 		}
 		if f, err := m.o.Files.Get(ctx, app, ""); err == nil {
 			out.File, files = "kept", &f
+			own, err := m.OwnFiles(ctx, app, "")
+			if err != nil {
+				return out, err
+			}
+			out.Beside = own.Files
 		} else if !errors.Is(err, ErrNotFound) {
 			return out, err
 		}
@@ -418,19 +432,39 @@ func (m *Manager) SetupLook(ctx context.Context, app string) (ServerAppLook, err
 	return out, nil
 }
 
-func (m *Manager) SetupFiles(ctx context.Context, app string) (ServerAppFiles, error) {
-	f, err := m.o.Files.Get(ctx, app, "")
-	if err == nil || !errors.Is(err, ErrNotFound) {
-		return f, err
+func (m *Manager) SetupFiles(ctx context.Context, app string) (ServerAppFiles, string, error) {
+	trees, err := m.o.Files.Newest(ctx)
+	if err != nil {
+		return ServerAppFiles{}, "", err
+	}
+	if version := trees[app]; version != "" {
+		f, err := m.o.Files.Get(ctx, app, version)
+		return f, version, err
 	}
 	x, err := m.setupOf(ctx, app)
 	if err != nil {
-		return ServerAppFiles{}, err
+		return ServerAppFiles{}, "", err
 	}
 	if x.files == nil {
-		return ServerAppFiles{}, ErrNotFound
+		return ServerAppFiles{}, "", ErrNotFound
 	}
-	return *x.files, nil
+	return *x.files, "", nil
+}
+
+func (m *Manager) SetupText(ctx context.Context, app, path string) (ServerAppText, error) {
+	data, err := m.o.Files.Data(ctx, app, "", path)
+	if err != nil {
+		return ServerAppText{}, err
+	}
+	if !isText(data) {
+		return ServerAppText{}, ErrNoText
+	}
+	have, _, err := m.values(ctx, app)
+	if err != nil {
+		return ServerAppText{}, err
+	}
+	text := m.o.Hide(hider(m.o.Now, have).Text(string(data)))
+	return ServerAppText{Text: text, Hidden: text != string(data)}, nil
 }
 
 // EndSetup hides the passwords of the app, which an agent may have from elsewhere.

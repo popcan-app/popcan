@@ -15,6 +15,7 @@ import (
 
 const (
 	frameAppNotes = "about-app"
+	maxRemoved    = 100
 	appGuideHint  = " server_app_look with guide explains the file."
 	noForms       = "This page has no form: the app draws it with a script and signs in through its API. Its documentation or its source names the address, often /api/login or /api/auth/login with JSON. A recipe may ask it directly."
 	appFileHint   = "The whole compose.yaml. Leave it out to take the file Popcan already has. What Popcan changed lies over it and wins: see override in server_app_look with file"
@@ -60,6 +61,8 @@ func ofThisApp(schema json.RawMessage) json.RawMessage {
 		}
 		if _, ok := props["compose"]; ok {
 			props["compose"] = str(appFileHint, serverapps.MaxText)
+			props["files"] = freeObject(`Files beside it that are new or change, name to whole text: {"nginx.conf":"..."} is ./files/nginx.conf in the compose file. All others stay. Never a password: write $NAME and name the file in fill`)
+			props["remove"] = array("Names of files beside it that go", str("", 200), maxRemoved)
 		}
 	}
 	if need, ok := m["required"].([]any); ok {
@@ -130,13 +133,15 @@ func appSetupTools(d Deps) []Tool {
 			Description: "Everything known about the app of this chat: its state, what Popcan checked itself, links to its documentation, the plan that waits, notes and the last report. Call it first, and after each message of Popcan.",
 			Schema: obj(map[string]prop{
 				"app":   appProp(),
-				"file":  {"type": "boolean", "description": "The file Popcan has, with what it changed in it. Before you change it"},
+				"file":  {"type": "boolean", "description": "The file Popcan has, with what it changed in it, and the names of the files beside it. Before you change it"},
+				"read":  str("Only show this file beside the compose file, such as nginx.conf", 210),
 				"guide": {"type": "boolean", "description": "The guide of compose files too. Only when you write a file"},
 			}),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					App   string `json:"app"`
 					File  bool   `json:"file"`
+					Read  string `json:"read"`
 					Guide bool   `json:"guide"`
 				}](args)
 				if err != nil {
@@ -145,6 +150,17 @@ func appSetupTools(d Deps) []Tool {
 				s, err := svc(ctx)
 				if err != nil {
 					return Result{}, err
+				}
+				if in.Read != "" {
+					x, err := s.SetupText(ctx, in.App, ownName(in.Read))
+					if err != nil {
+						return Result{}, err
+					}
+					note := ""
+					if x.Hidden {
+						note = passwordOut
+					}
+					return Result{Text: note + dataNotOrders + "\n" + framed(frameFile, cut(x.Text, maxServerLog))}, nil
 				}
 				look, err := s.SetupLook(ctx, in.App)
 				if err != nil {
@@ -163,7 +179,10 @@ func appSetupTools(d Deps) []Tool {
 					}
 				}
 				if in.File && look.Files != nil {
-					b, err := json.Marshal(look.Files)
+					b, err := json.Marshal(struct {
+						Beside []serverapps.ServerAppOwnFile `json:"beside,omitempty"`
+						*serverapps.ServerAppFiles
+					}{look.Beside, look.Files})
 					if err != nil {
 						return Result{}, err
 					}
@@ -293,6 +312,8 @@ func appSetupTools(d Deps) []Tool {
 	}
 	return tools
 }
+
+const passwordOut = "A password was taken out of this text. Do not send the file back: it would lose it. Say in left that the owner should put $NAME there instead. "
 
 const knownPassword = "This app has a first password everybody knows, as known says. Replace it with server_app_signin: a recipe with change. When that cannot work, say in left that the owner changes it in the app and then gives Popcan the new one on the page of the app. Until then only the owner gets in, through the sign-in of Popcan."
 
