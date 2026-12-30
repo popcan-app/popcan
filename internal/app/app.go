@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/apppolicy"
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/backup/engine"
@@ -305,6 +306,12 @@ func (a *App) EnsureSetupLink(ctx context.Context, out io.Writer) error {
 	st, err := a.Auth.State(ctx)
 	if err != nil || st.HasOwner {
 		return err
+	}
+	// A backup the next owner brings would be erased with the rest at the start after this one.
+	if left, err := admin.ResetUnfinished(ctx, a.Store.Q, a.Config.DataDir); err != nil {
+		return err
+	} else if left {
+		return errEraseLeft
 	}
 	return a.PrintLink(ctx, out, auth.PurposeSetup)
 }

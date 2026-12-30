@@ -6,15 +6,19 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/backup/export"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/stats"
@@ -40,8 +44,68 @@ var eraseStays = []string{
 
 // eraseBelow says which names stay in a folder that stays only in part.
 var eraseBelow = map[string]func(name string) bool{
-	"backups": func(name string) bool { return name == "areas" },
+	// The owner puts files for moving there by hand.
+	"backups": func(name string) bool { return name == "areas" || export.Valid(name) },
 	"machine": func(name string) bool { return name != "bring" },
+}
+
+func erases(name string) bool {
+	top, below, _ := strings.Cut(name, "/")
+	if keep, partly := eraseBelow[top]; partly {
+		first, _, _ := strings.Cut(below, "/")
+		return below != "" && !keep(first)
+	}
+	return !slices.Contains(eraseStays, top)
+}
+
+var unescapeMount = strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
+
+// mountedIn finds in the lines of mountinfo what is mounted where a reset erases.
+func mountedIn(data, info string) string {
+	for l := range strings.Lines(info) {
+		f := strings.Fields(l)
+		if len(f) < 5 {
+			continue
+		}
+		name, err := filepath.Rel(data, unescapeMount.Replace(f[4]))
+		if err == nil && name != "." && filepath.IsLocal(name) && erases(filepath.ToSlash(name)) {
+			return name
+		}
+	}
+	return ""
+}
+
+// mounted names a folder of the data folder that is mounted from elsewhere. Erasing would empty that disk and then fail.
+func mounted(data string) (string, error) {
+	info, err := os.ReadFile("/proc/self/mountinfo")
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err == nil {
+		data, err = filepath.EvalSymlinks(data)
+	}
+	if err != nil {
+		return "", err
+	}
+	return mountedIn(data, string(info)), nil
+}
+
+// mayErase refuses while something would be lost or cut, and ends the work of the owner.
+func (a *App) mayErase(ctx context.Context) error {
+	name, err := mounted(a.Config.DataDir)
+	if err != nil {
+		return err
+	}
+	if name != "" {
+		return api.Coded(http.StatusConflict, "mounted", "another folder or disk is mounted in Popcan's data folder at "+name+"; unmount it first, or what is on it would be erased")
+	}
+	switch a.restartBusy(ctx) {
+	case admin.BusyBackup:
+		return api.Coded(http.StatusConflict, "busy", "a backup is being made or restored; wait until it is done")
+	case admin.BusyPhone:
+		return api.Coded(http.StatusConflict, "busy", "something is being done with the phone; wait until it is done")
+	}
+	return a.endWork(ctx)
 }
 
 // eraseOpen are what a running server has open or in memory and begins anew itself.
@@ -57,6 +121,14 @@ func eraseFiles(data string, running bool) error {
 		return err
 	}
 	defer func() { _ = root.Close() }()
+	if st, err := root.Lstat("popcan.db"); err != nil || !st.Mode().IsRegular() {
+		return errors.Join(errors.New("this is not the data folder of a Popcan"), err)
+	}
+	if name, err := mounted(data); err != nil {
+		return err
+	} else if name != "" {
+		return fmt.Errorf("another folder or disk is mounted at %s; unmount it first", name)
+	}
 	top, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return err
@@ -133,6 +205,12 @@ func FinishErase(ctx context.Context, cfg config.Config, log *slog.Logger) error
 	if err = errors.Join(err, st.Close()); err != nil || !left {
 		return err
 	}
+	// A server that runs may be at it, and has open what would go here.
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = ln.Close() }()
 	if err := eraseFiles(cfg.DataDir, false); err != nil {
 		return fmt.Errorf("popcan was erased and some files of before cannot be removed: %w", err)
 	}
@@ -167,7 +245,6 @@ func (a *App) endWork(ctx context.Context) error {
 
 // eraseRest does what follows once the database is empty. Every part is tried, also after one that failed.
 func (a *App) eraseRest(ctx context.Context, keyring *vault.Keyring) error {
-	// A request that ends early must not leave half of it.
 	ctx = context.WithoutCancel(ctx)
 	a.Settings.Forget()
 	a.earlier.forget()

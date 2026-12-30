@@ -487,12 +487,26 @@ func (s *Service) Reset(ctx context.Context, confirm string) error {
 	if err := errors.Join(tx.Commit(), conn.Close()); err != nil {
 		return err
 	}
-	// What was deleted still stands in the write-ahead log until it is cut.
-	if _, err := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+	// The database is empty: from here a request that ends early or a step that fails must not keep the rest.
+	ctx = context.WithoutCancel(ctx)
+	s.sessionsEnded(ctx)
+	cut := s.cutLog(ctx)
+	if err := s.runResets(ctx); err != nil || cut != nil {
+		return errors.Join(cut, err)
+	}
+	return os.Remove(s.resetMark())
+}
+
+// cutLog empties the write-ahead log, where what was deleted still stands. SQLite tells a busy database in the row alone.
+func (s *Service) cutLog(ctx context.Context) error {
+	var busy, all, done int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &all, &done); err != nil {
 		return err
 	}
-	s.sessionsEnded(ctx)
-	return s.afterReset(ctx)
+	if busy != 0 {
+		return errors.New("the log of the database is in use and was not emptied")
+	}
+	return nil
 }
 
 // ResetMark is there from the moment a reset empties the database until nothing of the former owner is left.
@@ -515,19 +529,17 @@ func (s *Service) markReset() error {
 	return errors.Join(dir.Sync(), dir.Close())
 }
 
-func (s *Service) afterReset(ctx context.Context) error {
+func (s *Service) runResets(ctx context.Context) error {
 	var errs []error
 	for _, f := range s.resets {
 		errs = append(errs, f(ctx))
 	}
-	if err := errors.Join(errs...); err != nil {
-		return err
-	}
-	return os.Remove(s.resetMark())
+	return errors.Join(errs...)
 }
 
 // ResetUnfinished says that a reset emptied the database and was cut off before the rest was gone. With an owner the
-// database was never emptied, or somebody has set the server up since, and the mark goes.
+// database was never emptied, or somebody has set the server up since. It leaves the mark, since a reset of a running server
+// may be about to empty the database.
 func ResetUnfinished(ctx context.Context, q *db.Queries, data string) (bool, error) {
 	mark := filepath.Join(data, ResetMark)
 	if _, err := os.Stat(mark); errors.Is(err, os.ErrNotExist) {
@@ -537,7 +549,7 @@ func ResetUnfinished(ctx context.Context, q *db.Queries, data string) (bool, err
 	}
 	switch _, err := q.GetOwner(ctx); {
 	case err == nil:
-		return false, os.Remove(mark)
+		return false, nil
 	case !errors.Is(err, sql.ErrNoRows):
 		return false, err
 	}
@@ -546,8 +558,15 @@ func ResetUnfinished(ctx context.Context, q *db.Queries, data string) (bool, err
 
 // FinishReset does at a start what a reset that was cut off left undone.
 func (s *Service) FinishReset(ctx context.Context) error {
-	if left, err := ResetUnfinished(ctx, s.q, s.data); err != nil || !left {
+	left, err := ResetUnfinished(ctx, s.q, s.data)
+	if err == nil && left {
+		err = s.runResets(ctx)
+	}
+	if err != nil {
 		return err
 	}
-	return s.afterReset(ctx)
+	if err := os.Remove(s.resetMark()); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }

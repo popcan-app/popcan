@@ -292,3 +292,31 @@ func TestReset(t *testing.T) {
 		t.Fatalf("old session survived: %d", c)
 	}
 }
+
+func TestAResetGoesOnWhenTheRequestEnds(t *testing.T) {
+	t.Parallel()
+	e, svc, _, _ := env(t)
+	e.Owner()
+	ctx, cancel := context.WithCancel(t.Context())
+	svc.ended = func(context.Context) { cancel() }
+	called := false
+	svc.OnReset(func(ctx context.Context) error { called = true; return ctx.Err() })
+	if err := svc.Reset(ctx, ResetPhrase); err != nil || !called {
+		t.Fatal(err, called)
+	}
+}
+
+func TestLookingAtAResetLeavesItsMark(t *testing.T) {
+	t.Parallel()
+	e, svc, _, _ := env(t)
+	e.Owner()
+	if err := svc.markReset(); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := ResetUnfinished(t.Context(), svc.q, svc.data); err != nil || left {
+		t.Fatal(left, err)
+	}
+	if _, err := os.Stat(svc.resetMark()); err != nil {
+		t.Fatal("a reset about to empty the database lost its mark", err)
+	}
+}

@@ -20,6 +20,7 @@ import (
 func TestAResetWaitsForTheTunnel(t *testing.T) {
 	t.Parallel()
 	d := openDoor(t)
+	fill(t, d.a.Config.DataDir, []string{"popcan.db"})
 	at := "http://192.0.2.10:8080"
 	owner := d.setUp(at, nil).Cookies()[0]
 	if err := d.a.Store.Q.TunnelAdd(t.Context(), db.TunnelAddParams{Account: "a", Zone: "z", ZoneName: "example.com", Name: "n", Panel: "panel.example.com", TokenSecret: "s"}); err != nil {
@@ -56,6 +57,7 @@ func (o *oldApps) Erase(context.Context) error {
 func TestAResetErasesTheServerApps(t *testing.T) {
 	t.Parallel()
 	d := openDoor(t)
+	fill(t, d.a.Config.DataDir, []string{"popcan.db"})
 	at := "http://192.0.2.10:8080"
 	owner := d.setUp(at, nil).Cookies()[0]
 	e, old := d.a.serverSide.engine, &oldApps{}

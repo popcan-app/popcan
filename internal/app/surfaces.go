@@ -161,7 +161,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		return a.endWork(ctx)
+		return a.mayErase(ctx)
 	})
 	a.Surfaces.Admin.OnReset(func(ctx context.Context) error { return a.eraseRest(ctx, keyring) })
 	a.Surfaces.Admin.SetRestart(admin.Restart{Possible: a.restartable, Busy: a.restartBusy, Do: a.restart, Stopped: a.stoppedHalfway})

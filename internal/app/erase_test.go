@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,7 +39,7 @@ var eraseGoes = []string{
 }
 
 var eraseKept = []string{
-	"backups/areas/popcan/config", "backup-keys/key.json", "shelf/a/config", "phone/a.json", "machine/note.json", "host/image",
+	"backups/areas/popcan/config", "backups/popcan-2026-12-01.popcan", "backup-keys/key.json", "shelf/a/config", "phone/a.json", "machine/note.json", "host/image",
 	"lost+found/a",
 }
 
@@ -95,12 +96,7 @@ func leaveTraces(t *testing.T, a *App) {
 }
 
 func staysAfterErase(name string) bool {
-	top, below, _ := strings.Cut(name, "/")
-	if keep, partly := eraseBelow[top]; partly {
-		first, _, _ := strings.Cut(below, "/")
-		return below == "" || keep(first)
-	}
-	return slices.Contains(eraseStays, top)
+	return !erases(name)
 }
 
 // left are the names in a data folder apart from what stays by name.
@@ -334,5 +330,68 @@ func TestAResetFollowsNoLink(t *testing.T) {
 		if err := a.Close(); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestAResetSeesWhatIsMountedWhereItErases(t *testing.T) {
+	t.Parallel()
+	line := func(at string) string { return "36 35 98:0 /x " + at + " rw,noatime master:1 - ext4 /dev/sdb rw\n" }
+	for at, want := range map[string]string{
+		"/": "", "/data": "", "/data2/speech": "", "/other": "", "/data/phone": "", "/data/backups": "", "/data/backups/areas/nas": "",
+		"/data/speech": "speech", `/data/my\040disk`: "my disk", "/data/storage/shop/nas": "storage/shop/nas", "/data/backups/stage": "backups/stage",
+	} {
+		if got := mountedIn("/data", line("/proc")+line(at)); got != want {
+			t.Errorf("%s: %q, want %q", at, got, want)
+		}
+	}
+	if got := mountedIn("/", line("/proc")); got != "proc" {
+		t.Error("the root of the machine can be erased", got)
+	}
+}
+
+func TestOnlyADataFolderIsErased(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	fill(t, dir, []string{"photos/a"})
+	for _, running := range []bool{false, true} {
+		if err := eraseFiles(dir, running); err == nil {
+			t.Error("a folder without the database of Popcan is erased")
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "photos", "a")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestASecondServerErasesNothingUnderTheFirst(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	a := eraseServer(t, dir)
+	owned(t, a)
+	cutReset(t, a)
+	fill(t, dir, []string{"storage/shop/a"})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	cfg := config.Config{DataDir: dir, Listen: ln.Addr().String()}
+	if err := FinishErase(t.Context(), cfg, store.NopLogger()); err == nil {
+		t.Error("two servers erase one folder")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "storage", "shop", "a")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestNoLinkWhileAResetIsNotFinished(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	a := eraseServer(t, dir)
+	defer a.Close()
+	fill(t, dir, []string{admin.ResetMark})
+	var out bytes.Buffer
+	if err := a.EnsureSetupLink(t.Context(), &out); !errors.Is(err, errEraseLeft) || out.Len() > 0 {
+		t.Error("the next owner can come before the former one is gone", err)
 	}
 }

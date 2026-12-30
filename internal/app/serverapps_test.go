@@ -324,6 +324,7 @@ func TestTheEngineIsAskedForOnlyWhileServerAppsAreOn(t *testing.T) {
 	e.mu.Lock()
 	e.open = func(context.Context) (appsEraser, error) { return old, nil }
 	e.mu.Unlock()
+	fill(t, d.a.Config.DataDir, []string{"popcan.db"})
 	if err := d.a.Surfaces.Admin.Reset(t.Context(), admin.ResetPhrase); err != nil {
 		t.Fatal(err)
 	}
