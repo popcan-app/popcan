@@ -5,11 +5,11 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"io"
 	"math"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -33,8 +33,14 @@ type own struct {
 	off      bool
 	heard    int
 	language string
-	said     string
 	early    atomic.Int32
+
+	mu   sync.Mutex
+	said []ai.SpeechCall
+	// refuse is a word the voice cannot read; slow holds each sentence until something comes or the caller leaves.
+	refuse string
+	slow   chan struct{}
+	left   chan struct{}
 }
 
 func (o *own) Ready(context.Context, ai.Role) bool { return !o.off }
@@ -53,9 +59,29 @@ func (o *own) Listen(context.Context, string, func(string)) (ai.Listening, error
 	return nil, ai.ErrFailed
 }
 
-func (o *own) Speak(_ context.Context, r ai.SpeechCall) (ai.Audio, error) {
-	o.said = r.Text
-	return ai.Audio{Format: "wav", Data: audio.EncodedAt(24000, make([]int16, 2400))}, nil
+func (o *own) Speak(ctx context.Context, r ai.SpeechCall) (ai.Audio, error) {
+	o.mu.Lock()
+	o.said = append(o.said, r)
+	refuse := o.refuse
+	o.mu.Unlock()
+	if o.slow != nil {
+		select {
+		case <-o.slow:
+		case <-ctx.Done():
+			close(o.left)
+			return ai.Audio{}, ctx.Err()
+		}
+	}
+	if refuse != "" && strings.Contains(r.Text, refuse) {
+		return ai.Audio{}, ai.ErrRejected
+	}
+	return ai.Audio{Format: "wav", Data: audio.EncodedAt(24000, make([]int16, 2400)), Language: "lt"}, nil
+}
+
+func (o *own) spoken() []ai.SpeechCall {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return slices.Clone(o.said)
 }
 
 type bench struct {
@@ -113,9 +139,6 @@ func TestOurOwnSpeechWorksWhileNoModelHasTheRole(t *testing.T) {
 	if text, err := b.voice.Transcribe(ctx, voice(500)); err != nil || text != "tap send" || b.own.language != "" {
 		t.Fatal(text, err, b.own.language)
 	}
-	if a, err := b.voice.Speak(ctx, "Opening WhatsApp"); err != nil || a.Format != "wav" || b.own.said != "Opening WhatsApp" {
-		t.Fatal(a.Format, err, b.own.said)
-	}
 }
 
 func TestAudioStaysHomeUnlessTheOwnerSaysSo(t *testing.T) {
@@ -146,7 +169,7 @@ func TestAudioStaysHomeUnlessTheOwnerSaysSo(t *testing.T) {
 	if st, _ := b.voice.Status(ctx); !st.Listen.Ready || !st.Cloud {
 		t.Fatalf("%+v", st)
 	}
-	if _, err := b.voice.Speak(ctx, "hello"); !errors.Is(err, speech.ErrUnset) {
+	if _, err := b.voice.SpeakPCM(ctx, "hello", 16000); !errors.Is(err, speech.ErrUnset) {
 		t.Fatal(err)
 	}
 }
@@ -205,27 +228,11 @@ func TestTheAPIIsTheOwners(t *testing.T) {
 		t.Fatal(code)
 	}
 	b.env.Owner()
-	if code, body := b.env.Do(http.MethodPost, "/api/v1/voice/speak", `{"text":"hi"}`); code != http.StatusConflict {
-		t.Fatal(code, body)
-	}
 	b.own.off = false
 	code, body := b.env.Do(http.MethodGet, "/api/v1/voice", "")
 	if code != http.StatusOK || !strings.Contains(body, `"installed":true`) {
 		t.Fatal(code, body)
 	}
-	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, b.env.Server.URL+"/api/v1/voice/speak", strings.NewReader(`{"text":"hello"}`))
-	req.Header.Set("Authorization", "Bearer "+b.env.Token)
-	req.Header.Set("Content-Type", "application/json")
-	res, err := b.env.Server.Client().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wav, _ := io.ReadAll(res.Body)
-	_ = res.Body.Close()
-	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "audio/wav" || ai.AudioFormat(wav) != "wav" {
-		t.Fatal(res.StatusCode, res.Header.Get("Content-Type"))
-	}
-
 	ws, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(b.env.Server.URL, "http")+"/api/v1/voice/listen", &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + b.env.Token}}})
 	if err != nil {
 		t.Fatal(err)

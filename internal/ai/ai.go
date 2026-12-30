@@ -109,6 +109,8 @@ type AudioCall struct {
 type SpeechCall struct {
 	Text  string
 	Voice string
+	// After is the language of the text before this one. It decides where the text alone does not.
+	After string
 	// WAV asks for 16-bit PCM WAV, for a caller that plays the sound itself instead of handing it to a browser.
 	WAV bool
 }
@@ -116,6 +118,8 @@ type SpeechCall struct {
 type Audio struct {
 	Format string
 	Data   []byte
+	// Language is what Popcan's own speech read the text in, empty from a model.
+	Language string
 }
 
 // Local is Popcan's own speech on this server. It answers for STT and TTS while the owner has given the role to no model.
@@ -195,7 +199,7 @@ func (r AudioCall) Check() error {
 
 func (r SpeechCall) Check() error {
 	switch {
-	case r.Text == "" || !name(r.Voice):
+	case r.Text == "" || !name(r.Voice) || !name(r.After):
 		return ErrInvalid
 	case len(r.Text) > MaxSpeech:
 		return ErrTooLarge

@@ -17,7 +17,7 @@ import (
 // wireVoice gives the panel speech through the roles stt and tts, and Popcan's own speech where it can run containers.
 func (a *App) wireVoice(ctx context.Context) error {
 	ag := &a.Agents
-	v := speech.New(speech.Deps{AI: ag.Models, Roles: ag.Models, Settings: a.Settings, Usage: a.Store.Q})
+	v := speech.New(speech.Deps{AI: ag.Models, Roles: ag.Models, Settings: a.Settings, Usage: a.Store.Q, Hide: a.hideText})
 	a.speech = v
 	if a.Surfaces.Calls != nil {
 		a.Surfaces.Calls.SetSpeaker(v)

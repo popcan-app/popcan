@@ -25,7 +25,7 @@ import (
 const homePanel = "http://192.168.1.20:8080"
 
 var sockets = []string{
-	"/api/v1/device/displays/0/stream", "/api/v1/device/displays/0/video", "/api/v1/device/displays/0/a11y", "/api/v1/device/audio", "/api/v1/device/microphone", "/api/v1/voice/listen",
+	"/api/v1/device/displays/0/stream", "/api/v1/device/displays/0/video", "/api/v1/device/displays/0/a11y", "/api/v1/device/audio", "/api/v1/device/microphone", "/api/v1/voice/listen", "/api/v1/voice/speak",
 }
 
 func withAppPorts(o ownOf) ownOf {

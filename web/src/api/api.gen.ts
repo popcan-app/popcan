@@ -9563,10 +9563,6 @@ export type VoicePhraseAddRequest = {
   said: string
 }
 
-export type VoiceSpeakRequest = {
-  text: string
-}
-
 export type VoiceApp = {
   label: string
   package: string
@@ -13763,11 +13759,6 @@ export function voicePhrases(options?: RequestOptions): Promise<PhrasesOutBody> 
 /** Forget every phrase and recording the owner kept (owner only) */
 export function voicePhrasesForget(options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/voice/phrases`, undefined, undefined, options)
-}
-
-/** Read a text aloud through the role tts (owner only) */
-export function voiceSpeak(body: VoiceSpeakRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/voice/speak`, undefined, body, options)
 }
 
 /** Whether voice can listen and speak, and where the sound goes (owner only) */

@@ -10,6 +10,7 @@ import (
 	"net"
 
 	"github.com/popcan-app/popcan/internal/ai"
+	"github.com/popcan-app/popcan/internal/speech/local"
 )
 
 const (
@@ -52,14 +53,14 @@ func line(r *bufio.Reader) (h spokenHead, err error) {
 	return h, h.err()
 }
 
-// speak has a text read aloud and gives the samples and how many of them a second has.
-func (p *program) speak(ctx context.Context, q say) (pcm []int16, rate int, err error) {
+// speak has a text read aloud and gives the samples, the language it was read in and how many samples a second has.
+func (p *program) speak(ctx context.Context, q say) (pcm []int16, language string, rate int, err error) {
 	b, err := json.Marshal(q)
 	if err != nil {
-		return nil, 0, err
+		return nil, "", 0, err
 	}
 	if b = append(b, '\n'); len(b) > maxLine {
-		return nil, 0, ai.ErrTooLarge
+		return nil, "", 0, ai.ErrTooLarge
 	}
 	err = p.talk(ctx, speakSocket, func(c net.Conn) error {
 		pcm = nil
@@ -74,7 +75,7 @@ func (p *program) speak(ctx context.Context, q say) (pcm []int16, rate int, err 
 		if h.Rate < 8000 || h.Rate > 48000 {
 			return ai.ErrAnswer
 		}
-		rate = h.Rate
+		rate, language = h.Rate, local.Code(h.Language)
 		for {
 			var head [4]byte
 			if _, err := io.ReadFull(r, head[:]); err != nil {
@@ -97,5 +98,5 @@ func (p *program) speak(ctx context.Context, q say) (pcm []int16, rate int, err 
 			}
 		}
 	})
-	return pcm, rate, err
+	return pcm, language, rate, err
 }

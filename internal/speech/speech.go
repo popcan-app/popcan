@@ -40,6 +40,8 @@ type Deps struct {
 	Settings Settings
 	// Usage keeps the captions' daily count; nil keeps it in memory.
 	Usage Usage
+	// Hide replaces the secrets Popcan knows in a text.
+	Hide func(string) string
 }
 
 // Service turns what the owner says into text and text into sound, through the roles stt and tts. Popcan is the
@@ -87,16 +89,6 @@ func (s *Service) Transcribe(ctx context.Context, pcm []int16) (string, error) {
 	}
 	text, _, err := s.d.AI.Transcribe(ctx, ai.Caller{Popcan: caller, Consent: s.consent}, ai.AudioCall{Audio: audio.EncodedAt(hear.Rate, pcm)})
 	return text, mapErr(err)
-}
-
-// Speak reads text aloud through the role tts. On this server the voice of its language reads it.
-func (s *Service) Speak(ctx context.Context, text string) (ai.Audio, error) {
-	if text == "" {
-		return ai.Audio{}, ErrEmpty
-	}
-	text = cut(text, ai.MaxSpeech)
-	out, _, err := s.d.AI.Speak(ctx, ai.Caller{Popcan: caller, Consent: s.consent}, ai.SpeechCall{Text: text})
-	return out, mapErr(err)
 }
 
 // cut keeps at most n bytes of text without splitting a character.

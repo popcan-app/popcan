@@ -118,12 +118,18 @@ func (s *Speech) Speak(ctx context.Context, r ai.SpeechCall) (ai.Audio, error) {
 	}
 	if q.Voice == "" {
 		q.Prefer = s.prefer(voices)
+		if voices[r.After] != "" {
+			q.Prefer = append([]string{r.After}, slices.DeleteFunc(q.Prefer, func(c string) bool { return c == r.After })...)
+		}
 	}
-	pcm, rate, err := s.e.used.speak(ctx, q)
+	pcm, language, rate, err := s.e.used.speak(ctx, q)
 	if err != nil {
 		return ai.Audio{}, public(err)
 	}
-	return ai.Audio{Format: "wav", Data: audio.EncodedAt(rate, pcm)}, nil
+	if voices[language] == "" {
+		language = ""
+	}
+	return ai.Audio{Format: "wav", Data: audio.EncodedAt(rate, pcm), Language: language}, nil
 }
 
 // prefer has the languages that are understood first, in the order the owner added them.

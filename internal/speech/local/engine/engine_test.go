@@ -107,6 +107,17 @@ func TestTheVoiceOfTheTextIsTaken(t *testing.T) {
 	if q := c.Spoken()[0]; q.Voice != "" || !slices.Equal(q.Prefer, []string{"lt", "en"}) || q.Text != "Labas" {
 		t.Fatalf("%+v", q)
 	}
+	if a.Language != "en" {
+		t.Fatal(a.Language)
+	}
+	for i, after := range []string{a.Language, "xx"} {
+		if _, err := s.Speak(t.Context(), ai.SpeechCall{Text: "OK", After: after}); err != nil {
+			t.Fatal(err)
+		}
+		if q, want := c.Spoken()[i+1], [][]string{{"en", "lt"}, {"lt", "en"}}[i]; !slices.Equal(q.Prefer, want) {
+			t.Fatalf("after %s: %+v", after, q)
+		}
+	}
 }
 
 func TestOneHangUpIsTriedAgainAndTwoAreNot(t *testing.T) {

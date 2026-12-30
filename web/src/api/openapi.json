@@ -34668,20 +34668,6 @@
         ],
         "type": "object"
       },
-      "Voice-speakRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "text": {
-            "maxLength": 4000,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "text"
-        ],
-        "type": "object"
-      },
       "VoiceApp": {
         "additionalProperties": false,
         "properties": {
@@ -73645,67 +73631,6 @@
           }
         ],
         "summary": "Forget one phrase (owner only)",
-        "tags": [
-          "Voice"
-        ]
-      }
-    },
-    "/api/v1/voice/speak": {
-      "post": {
-        "operationId": "voice-speak",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Voice-speakRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "audio/mpeg": {},
-              "audio/ogg": {},
-              "audio/wav": {}
-            },
-            "description": "The sound",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "Content-Type": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "voice.use"
-            ]
-          }
-        ],
-        "summary": "Read a text aloud through the role tts (owner only)",
         "tags": [
           "Voice"
         ]

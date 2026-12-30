@@ -434,7 +434,7 @@ func (r *Router) Speak(ctx context.Context, c ai.Caller, q ai.SpeechCall) (ai.Au
 	if err := q.Check(); err != nil {
 		return ai.Audio{}, 0, err
 	}
-	if r.hide(q.Voice) != q.Voice {
+	if r.hide(q.Voice) != q.Voice || r.hide(q.After) != q.After {
 		return ai.Audio{}, 0, ai.ErrSecret
 	}
 	q.Text = r.hide(q.Text)

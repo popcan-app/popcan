@@ -80,7 +80,7 @@ func (p *program) trial(ctx context.Context, t local.Trial) error {
 		}
 	}
 	for _, code := range slices.Sorted(maps.Keys(t.Speak)) {
-		pcm, rate, err := p.speak(ctx, say{Text: trialSays, Voice: t.Speak[code]})
+		pcm, _, rate, err := p.speak(ctx, say{Text: trialSays, Voice: t.Speak[code]})
 		if err != nil {
 			return err
 		}

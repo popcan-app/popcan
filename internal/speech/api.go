@@ -3,7 +3,6 @@ package speech
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"reflect"
 	"strconv"
@@ -32,22 +31,6 @@ func owner(ctx context.Context) error {
 	return nil
 }
 
-func httpErr(err error) error {
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, ErrUnset), errors.Is(err, ErrCloud):
-		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, ErrEmpty), errors.Is(err, ErrRefused):
-		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, context.DeadlineExceeded):
-		return huma.Error504GatewayTimeout("the speech model did not answer in time")
-	case errors.Is(err, ErrFailed):
-		return huma.Error502BadGateway(err.Error())
-	}
-	return api.Fail(err, "voice failed")
-}
-
 func Register(s *api.Server, v *Service) {
 	s.PrefixSchemas(reflect.TypeFor[Status]().PkgPath(), "Voice")
 	tags := []string{"Voice"}
@@ -62,38 +45,7 @@ func Register(s *api.Server, v *Service) {
 			}
 			return &struct{ Body Status }{Body: st}, nil
 		})
-	speak := api.Scoped(huma.Operation{OperationID: "voice-speak", Method: http.MethodPost, Path: "/api/v1/voice/speak", Summary: "Read a text aloud through the role tts (owner only)", Tags: tags}, scope)
-	speak.Responses = map[string]*huma.Response{"200": {Description: "The sound", Content: map[string]*huma.MediaType{"audio/wav": {}, "audio/mpeg": {}, "audio/ogg": {}}}}
-	api.Register(s, speak, func(ctx context.Context, in *struct {
-		Body struct {
-			Text string `json:"text" minLength:"1" maxLength:"4000"`
-		}
-	},
-	) (*struct {
-		ContentType  string `header:"Content-Type"`
-		CacheControl string `header:"Cache-Control"`
-		Body         []byte
-	}, error,
-	) {
-		if err := owner(ctx); err != nil {
-			return nil, err
-		}
-		ctx, cancel := context.WithTimeout(ctx, speakWait)
-		defer cancel()
-		a, err := v.Speak(ctx, in.Body.Text)
-		if err != nil {
-			return nil, httpErr(err)
-		}
-		ct, ok := audioTypes[a.Format]
-		if !ok {
-			return nil, huma.Error502BadGateway("the speech model sent sound the panel cannot play")
-		}
-		return &struct {
-			ContentType  string `header:"Content-Type"`
-			CacheControl string `header:"Cache-Control"`
-			Body         []byte
-		}{ContentType: ct, CacheControl: "no-store", Body: a.Data}, nil
-	})
+	s.Mux.Handle("GET /api/v1/voice/speak", s.Raw(scope, func(w http.ResponseWriter, r *http.Request) { readAloud(w, r, v) }))
 	s.Mux.Handle("GET /api/v1/voice/listen", s.Raw(scope, func(w http.ResponseWriter, r *http.Request) { listen(w, r, v) }))
 }
 
