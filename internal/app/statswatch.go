@@ -185,7 +185,7 @@ func (a *App) isAway(place string) bool {
 		return false
 	}
 	p, err := a.watch.places.Get(place)
-	return err == nil && (p.Kind == places.KindSFTP || p.Kind == places.KindS3)
+	return err == nil && p.Kind != places.KindHere && p.Kind != places.KindDisk
 }
 
 func (a *App) countSizes(ctx context.Context) {
