@@ -5745,3 +5745,11 @@ People will share packs: one folder about one app with its skill, widgets, servi
 - **`app.tried` is worked out from the takes** and compared, never believed.
 - **Names are compared by what people see.** Letters of other alphabets, digits and signs that look alike count as the same. One or two other letters are only shown to a person, since real words differ by that.
 - **The server apps become packs through `scripts/packs`**, which goes away with them. Links to the manual and the support of an app and the day its licence was read have no place in a pack and are left out.
+
+## NEXT. A recorded run is replaced first and kept only where the code needs it (2026-12-30)
+
+- **Everything is replaced unless the code names it**, instead of searching for what looks personal: a search misses names, streets and the contents of a parcel.
+- **The code decides twice.** Its strings, patterns and names say what may stay; then it runs over the replaced answers, and only a run with the same shape becomes a take. Otherwise the owner is shown the texts that mattered.
+- **A take holds what the code asked and returned over the replaced answers**, never the originals, so a replay compares like with like.
+- **Reading may change its order, changing something may not.** A better skill that reads less still passes its old takes.
+- **One check for everybody.** The server, the author's machine and a repository run the same `popcan pack check`; without a container engine it still does the static half.
