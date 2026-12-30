@@ -2,6 +2,25 @@ package serverapps
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/popcan-app/popcan/internal/serverapps/compose"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
+)
+
+const (
+	// maxTrialCopy is the size of an app whose copy is tried within a setup, and trialRoom how often that has to be free.
+	maxTrialCopy = 2 << 30
+	trialRoom    = 3
 )
 
 // SetupError says why no setup begins. It is a conflict with the code Why.
@@ -19,9 +38,13 @@ type ChatState struct {
 type SetupChats interface {
 	// Can answers empty when a chat could begin now.
 	Can(ctx context.Context) SetupWhy
-	Begin(ctx context.Context, app, title string, kind SetupKind, wish string) (chat string, err error)
-	// GoOn sends a fixed message. One the owner stopped goes on only when owner is set.
+	// Begin has keep called with the chat before the first message goes out.
+	Begin(ctx context.Context, app, title string, kind SetupKind, wish string, keep func(chat string) error) error
+	// GoOn sends a fixed message. One the owner stopped goes on only when owner is set. ErrNotFound: the chat is gone or full.
 	GoOn(ctx context.Context, chat string, said SetupWord, code string, owner bool) error
+	// Wish is GoOn with the owner's own words.
+	Wish(ctx context.Context, chat, wish string) error
+	// State is SetupNone for a chat that rests and has asked nothing.
 	State(ctx context.Context, chat string) (ChatState, error)
 }
 
@@ -33,6 +56,8 @@ const (
 	SayRuns    SetupWord = "runs"
 	SayFailed  SetupWord = "failed"
 	SayRefused SetupWord = "refused"
+	// SayCopied follows a copy the agent asked for, and its trial.
+	SayCopied SetupWord = "copied"
 )
 
 // ServerAppLook is all an agent needs to know before its next step. Guide, Notes, Says and Links are of others.
@@ -44,11 +69,11 @@ type ServerAppLook struct {
 	State     State            `json:"state,omitempty"`
 	Code      string           `json:"code,omitempty"`
 	File      string           `json:"file" enum:"kept,list,none"`
+	Job       *ServerJob       `json:"job,omitempty"`
 	Draft     *ServerAppPlan   `json:"draft,omitempty"`
 	Facts     []ServerAppFact  `json:"facts"`
 	Links     []ServerAppLink  `json:"links"`
 	Recipe    bool             `json:"recipe"`
-	Wish      string           `json:"wish,omitempty"`
 	Report    *ServerAppReport `json:"report,omitempty"`
 	Guide     string           `json:"-"`
 	Notes     string           `json:"-"`
@@ -63,7 +88,8 @@ type ServerAppLink struct {
 // ServerAppForm is a form of a page of an app: names alone, no text of the page and no value.
 type ServerAppForm struct {
 	Method string           `json:"method"`
-	Path   string           `json:"path"`
+	Path   string           `json:"path" doc:"Where it is sent"`
+	Page   string           `json:"page" doc:"Where it stands, after redirects"`
 	Fields []ServerAppField `json:"fields"`
 }
 
@@ -94,39 +120,336 @@ const (
 	TrialBig CopyTrial = "big"
 )
 
-func (m *Manager) Setup(context.Context, string) (ServerAppSetup, error) {
-	return ServerAppSetup{}, ErrNotBuilt
+// setupOf is an app as a setup sees it: of this server, of a list, or both.
+type setupOf struct {
+	title  string
+	r      *record
+	files  *ServerAppFiles
+	links  []ServerAppLink
+	cannot SetupWhy
 }
 
-func (m *Manager) BeginSetup(context.Context, string, ServerAppSetupStart) (ServerAppSetup, error) {
-	return ServerAppSetup{}, ErrNotBuilt
+func (x setupOf) kind() SetupKind {
+	if x.r != nil && x.r.runs != nil && State(x.r.State) != Removed {
+		return SetupFurther
+	}
+	return SetupInstall
 }
 
-func (m *Manager) SetupLook(context.Context, string) (ServerAppLook, error) {
-	return ServerAppLook{}, ErrNotBuilt
-}
-
-func (m *Manager) SetupFiles(context.Context, string) (ServerAppFiles, error) {
-	return ServerAppFiles{}, ErrNotBuilt
-}
-
-func (m *Manager) SetupForms(context.Context, string, string) ([]ServerAppForm, error) {
-	return nil, ErrNotBuilt
-}
-
-func (m *Manager) SetupSignIn(_ context.Context, _ string, r *Recipe, _ By) (RecipeTried, error) {
-	if r != nil {
-		if err := r.Check(); err != nil {
-			return RecipeTried{}, err
+func (m *Manager) setupOf(ctx context.Context, app string) (setupOf, error) {
+	out, plan := setupOf{links: []ServerAppLink{}}, spec.Plan{}
+	broken := false
+	row, err := some(m.o.Store.Q.ServerAppGet(ctx, app))
+	if err != nil {
+		return out, err
+	}
+	if a, ok := m.o.Shelf.App(app); ok {
+		out.files, broken = &ServerAppFiles{Compose: a.Compose}, a.Broken
+		plan, _ = m.parse(ctx, app, *out.files)
+		out.links = linksOf("site", a.About.Site, "source", a.About.Code)
+	} else if taken, err := m.listed(); err != nil {
+		return out, err
+	} else if i := slices.IndexFunc(taken, func(x listedApp) bool { return x.Name == app }); i >= 0 {
+		out.files, plan = &taken[i].files, taken[i].plan
+		out.links = listedLinks(taken[i].files.Compose)
+	}
+	if row == nil && out.files == nil {
+		return out, ErrNotFound
+	}
+	out.title = cmpTitle(plan.Title, app)
+	if row != nil {
+		r, err := m.record(ctx, *row)
+		if err != nil {
+			return out, err
+		}
+		if out.r, out.title = &r, cmpTitle(r.Title, app); r.newest != nil {
+			plan, out.title = r.newest.plan, cmpTitle(r.newest.plan.Title, out.title)
 		}
 	}
-	return RecipeTried{}, ErrNotBuilt
+	install := out.kind() == SetupInstall
+	switch {
+	case row != nil && State(row.State) == Removed:
+		out.cannot = WhyKept
+	case install && broken:
+		out.cannot = WhyBroken
+	case install && plan.Web != nil && plan.Web.Secure && !m.o.Secure(ctx):
+		out.cannot = WhySecure
+	case m.o.Chats == nil:
+		out.cannot = WhyAgent
+	default:
+		out.cannot = m.o.Chats.Can(ctx)
+	}
+	return out, nil
 }
 
-func (m *Manager) SetupCopy(context.Context, string, bool, By) (ServerAppCopyLook, error) {
-	return ServerAppCopyLook{}, ErrNotBuilt
+func cmpTitle(title, app string) string {
+	if title = textcap.Line(title, 80); title == "" {
+		return app
+	}
+	return title
 }
 
-func (m *Manager) EndSetup(context.Context, string, string, ServerAppReport, string) (ServerAppSetup, error) {
-	return ServerAppSetup{}, ErrNotBuilt
+// linksOf takes kinds and addresses in turn and leaves out what is no https address.
+func linksOf(pairs ...string) []ServerAppLink {
+	out := []ServerAppLink{}
+	for p := range slices.Chunk(pairs, 2) {
+		u, err := url.Parse(strings.TrimSpace(p[1]))
+		if err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && len(p[1]) <= 500 && plain(p[1]) {
+			out = append(out, ServerAppLink{p[0], u.String()})
+		}
+	}
+	return out
+}
+
+func listedLinks(file string) []ServerAppLink {
+	var x struct {
+		Casa struct {
+			Site string `yaml:"website"`
+			Docs string `yaml:"docs"`
+			Code string `yaml:"repo"`
+		} `yaml:"x-casaos"`
+	}
+	_ = yaml.Unmarshal([]byte(file), &x)
+	return linksOf("docs", x.Casa.Docs, "site", x.Casa.Site, "source", x.Casa.Code)
+}
+
+func (m *Manager) Setup(ctx context.Context, app string) (ServerAppSetup, error) {
+	x, err := m.setupOf(ctx, app)
+	if err != nil {
+		return ServerAppSetup{}, err
+	}
+	row, err := some(m.o.Store.Q.ServerAppSetupGet(ctx, app))
+	if err != nil {
+		return ServerAppSetup{}, err
+	}
+	return m.setupState(ctx, x, app, row)
+}
+
+func (m *Manager) setupState(ctx context.Context, x setupOf, app string, row *db.ServerAppSetup) (ServerAppSetup, error) {
+	out := ServerAppSetup{Can: x.cannot == "", Cannot: x.cannot, Kind: x.kind(), State: SetupNone, Facts: []ServerAppFact{}}
+	var err error
+	if x.r != nil {
+		if out.Facts, err = m.facts(ctx, *x.r); err != nil {
+			return out, err
+		}
+		if x.r.asks() {
+			out.Plan = x.r.newest.Hash
+		}
+	}
+	if row == nil {
+		return out, nil
+	}
+	out.Began, out.Ended, out.Report = row.BeganAt, row.EndedAt, reportOf(row.Report)
+	st, err := ChatState{State: SetupStopped}, ErrNotFound
+	if m.o.Chats != nil && row.Chat != "" {
+		st, err = m.o.Chats.State(ctx, row.Chat)
+	}
+	switch {
+	case errors.Is(err, ErrNotFound):
+		st = ChatState{State: SetupStopped}
+	case err != nil:
+		return out, err
+	default:
+		out.Chat = row.Chat
+	}
+	if row.EndedAt > 0 {
+		out.State = SetupDone
+		return out, nil
+	}
+	n, err := m.setupNews(ctx, *row)
+	if err != nil {
+		return out, err
+	}
+	switch {
+	case st.State != SetupNone:
+		out.State, out.Why = st.State, st.Why
+	case out.Plan != "":
+		out.State = SetupWaits
+	case row.Rounds >= MaxRounds:
+		out.State, out.Why = SetupStopped, WhyRounds
+	case n.comes || n.word != "":
+		out.State = SetupWorking
+	default:
+		out.State = SetupStopped
+	}
+	return out, nil
+}
+
+func reportOf(text string) *ServerAppReport {
+	var r ServerAppReport
+	if text == "" || json.Unmarshal([]byte(text), &r) != nil {
+		return nil
+	}
+	return &r
+}
+
+func (m *Manager) BeginSetup(ctx context.Context, app string, in ServerAppSetupStart) (ServerAppSetup, error) {
+	if utf8.RuneCountInString(in.Wish) > MaxWish || !utf8.ValidString(in.Wish) {
+		return ServerAppSetup{}, ErrInvalid
+	}
+	x, err := m.setupOf(ctx, app)
+	if err != nil {
+		return ServerAppSetup{}, err
+	}
+	leave, err := m.locks.take(ctx, "setup:"+app)
+	if err != nil {
+		return ServerAppSetup{}, err
+	}
+	defer leave()
+	q := m.o.Store.Q
+	row, err := some(q.ServerAppSetupGet(ctx, app))
+	if err != nil {
+		return ServerAppSetup{}, err
+	}
+	is, err := m.setupState(ctx, x, app, row)
+	if err != nil || is.State == SetupWorking || is.State == SetupWaits {
+		return is, err
+	}
+	if x.cannot != "" {
+		return ServerAppSetup{}, &SetupError{x.cannot}
+	}
+	went := false
+	if is.State == SetupStopped && is.Chat != "" {
+		if strings.TrimSpace(in.Wish) != "" {
+			err = m.o.Chats.Wish(ctx, is.Chat, in.Wish)
+		} else {
+			err = m.o.Chats.GoOn(ctx, is.Chat, SayGoOn, "", true)
+		}
+		if went = err == nil; err != nil && !errors.Is(err, ErrNotFound) {
+			return ServerAppSetup{}, err
+		}
+	}
+	if !went {
+		// The new row is there before the first word, since an agent may end its work at once.
+		if err := m.o.Chats.Begin(ctx, app, x.title, x.kind(), in.Wish, func(chat string) error {
+			return errors.Join(q.ServerAppSetupPut(ctx, db.ServerAppSetupPutParams{App: app, Kind: string(x.kind()), Chat: chat, Now: m.o.Now().Unix()}), m.setupKnows(ctx, app))
+		}); err != nil {
+			return ServerAppSetup{}, err
+		}
+	} else if err := m.setupKnows(ctx, app); err != nil {
+		return ServerAppSetup{}, err
+	}
+	m.ring()
+	return m.Setup(ctx, app)
+}
+
+// setupKnows notes that the agent looks at everything anew, so that what ended before is not told again.
+func (m *Manager) setupKnows(ctx context.Context, app string) error {
+	last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+app))
+	if err == nil && last != nil && last.Status != string(JobRunning) {
+		_, err = m.o.Store.Q.ServerAppSetupTold(ctx, db.ServerAppSetupToldParams{Job: last.ID, App: app})
+	}
+	return errors.Join(err, m.SetupHeard(ctx, app))
+}
+
+func (m *Manager) SetupLook(ctx context.Context, app string) (ServerAppLook, error) {
+	x, err := m.setupOf(ctx, app)
+	if err != nil {
+		return ServerAppLook{}, err
+	}
+	out := ServerAppLook{App: app, Title: x.title, File: "none", Facts: []ServerAppFact{}, Links: x.links}
+	if x.files != nil {
+		out.File = "list"
+	}
+	row, err := some(m.o.Store.Q.ServerAppSetupGet(ctx, app))
+	if err != nil {
+		return out, err
+	}
+	if row != nil {
+		out.Report, out.Guide = reportOf(row.Report), row.Guide
+	}
+	files := x.files
+	if x.r != nil {
+		a, err := m.app(ctx, *x.r)
+		if err != nil {
+			return out, err
+		}
+		out.Checked, out.Installed, out.State, out.Code, out.Job = a.Checked, x.r.runs != nil && a.State != Removed, a.State, a.Code, a.Job
+		if out.Facts, err = m.facts(ctx, *x.r); err != nil {
+			return out, err
+		}
+		if x.r.newest != nil && x.r.newest.Hash != x.r.Plan {
+			given, err := m.secretsOf(ctx, app, x.r.newest.plan)
+			if err != nil {
+				return out, err
+			}
+			d := describe(*x.r, x.r.newest.plan, x.r.newest.ServerAppPlan, given)
+			out.Draft = &d
+		}
+		if f, err := m.o.Files.Get(ctx, app, ""); err == nil {
+			out.File, files = "kept", &f
+		} else if !errors.Is(err, ErrNotFound) {
+			return out, err
+		}
+		if x.r.runs != nil && x.r.runs.plan.Web != nil {
+			_, t, err := m.enters(ctx, app)
+			out.Recipe = err == nil && t.Enter != nil
+		}
+	} else if _, ok := m.o.Shelf.App(app); ok {
+		out.Checked, out.Recipe = CheckedAsIs, m.o.Shelf.Test(app).Enter != nil
+	}
+	if files != nil {
+		out.Says = compose.Tips([]byte(files.Compose))
+	}
+	return out, nil
+}
+
+func (m *Manager) SetupFiles(ctx context.Context, app string) (ServerAppFiles, error) {
+	f, err := m.o.Files.Get(ctx, app, "")
+	if err == nil || !errors.Is(err, ErrNotFound) {
+		return f, err
+	}
+	x, err := m.setupOf(ctx, app)
+	if err != nil {
+		return ServerAppFiles{}, err
+	}
+	if x.files == nil {
+		return ServerAppFiles{}, ErrNotFound
+	}
+	return *x.files, nil
+}
+
+// EndSetup hides the passwords of the app, which an agent may have from elsewhere.
+func (m *Manager) EndSetup(ctx context.Context, app, chat string, r ServerAppReport, guide string) (ServerAppSetup, error) {
+	row, err := found(m.o.Store.Q.ServerAppSetupGet(ctx, app))
+	if err != nil {
+		return ServerAppSetup{}, err
+	}
+	if chat == "" || row.Chat != chat {
+		return ServerAppSetup{}, ErrNotFound
+	}
+	have, _, err := m.values(ctx, app)
+	if err != nil {
+		return ServerAppSetup{}, err
+	}
+	hide := hider(m.o.Now, have)
+	line := func(s string) string { return textcap.Line(m.o.Hide(hide.Text(s)), MaxReportRow) }
+	lines := func(in []string) []string {
+		out := []string{}
+		for _, s := range in {
+			if s = line(s); s != "" && len(out) < MaxReport {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	out := ServerAppReport{Works: lines(r.Works), Fails: lines(r.Fails), Left: lines(r.Left), Offers: []ServerAppSetupOffer{}, By: textcap.Line(r.By, 80), At: m.o.Now().Unix()}
+	for _, o := range r.Offers {
+		if o.Text = line(o.Text); slices.Contains([]OfferKind{OfferWidget, OfferService, OfferConnection}, o.Kind) && o.Text != "" && len(out.Offers) < 3 {
+			out.Offers = append(out.Offers, o)
+		}
+	}
+	if len(out.Works)+len(out.Fails)+len(out.Left) == 0 {
+		return ServerAppSetup{}, ErrInvalid
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return ServerAppSetup{}, err
+	}
+	n, err := m.o.Store.Q.ServerAppSetupEnd(ctx, db.ServerAppSetupEndParams{Report: string(b), Guide: textcap.Clean(m.o.Hide(hide.Text(guide)), MaxGuide), Now: out.At, App: app, Chat: chat})
+	if err != nil || n == 0 {
+		return ServerAppSetup{}, firstOf(err, ErrNotFound)
+	}
+	m.ring()
+	return m.Setup(ctx, app)
 }

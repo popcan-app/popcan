@@ -1,0 +1,179 @@
+package serverapps
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+// setupNews is what happened to an app that its agent does not know: a word for it, or comes while it still happens.
+type setupNews struct {
+	word      SetupWord
+	code, job string
+	comes     bool
+}
+
+func (m *Manager) setupNews(ctx context.Context, row db.ServerAppSetup) (setupNews, error) {
+	last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+row.App))
+	if err != nil || last == nil || last.ID == row.ToldJob {
+		return setupNews{}, err
+	}
+	n := setupNews{job: last.ID, code: last.Code}
+	kind, over := JobKind(last.Kind), last.Status != string(JobRunning)
+	switch {
+	case slices.Contains([]JobKind{Install, Change, Update}, kind):
+		n.word = SayFailed
+		if last.Status == string(JobDone) {
+			n.word = SayRuns
+		}
+	case kind == Copy:
+		if d := decodeJob(last.Data); d.Copy == nil || !d.Copy.Setup {
+			return setupNews{}, nil
+		}
+		m.mu.Lock()
+		over = over && !m.trialled[last.ID]
+		m.mu.Unlock()
+		n.word = SayCopied
+	case kind == Remove:
+		// A plan of an app that never ran is refused by removing it.
+		at, err := some(m.o.Store.Q.ServerAppGet(ctx, row.App))
+		if err != nil || over && at != nil {
+			return setupNews{}, err
+		}
+		n.word = SayRefused
+	default:
+		return setupNews{}, nil
+	}
+	if !over {
+		return setupNews{comes: true}, nil
+	}
+	return n, nil
+}
+
+func (m *Manager) trialling(job string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.trialled[job] = true
+}
+
+func (m *Manager) trialOver(job string) {
+	m.mu.Lock()
+	delete(m.trialled, job)
+	m.mu.Unlock()
+	m.SetupRests()
+}
+
+// SetupHeard notes that the owner said something, so the setup may go on by itself for a while again.
+func (m *Manager) SetupHeard(ctx context.Context, app string) error {
+	_, err := m.o.Store.Q.ServerAppSetupHeard(ctx, app)
+	return err
+}
+
+// SetupRests says that the chat of a setup came to rest, or that something else happened it may have to hear.
+func (m *Manager) SetupRests() {
+	select {
+	case m.setups <- struct{}{}:
+	default:
+	}
+}
+
+func (m *Manager) keepSetups(ctx context.Context) {
+	for {
+		m.followSetups(ctx)
+		wait, done := context.WithTimeout(ctx, lookEvery)
+		select {
+		case <-m.setups:
+		case <-wait.Done():
+		}
+		done()
+		if ctx.Err() != nil {
+			return
+		}
+	}
+}
+
+func (m *Manager) followSetups(ctx context.Context) {
+	if m.o.Chats == nil || !m.o.On(ctx) {
+		return
+	}
+	rows, err := m.o.Store.Q.ServerAppSetupsOpen(ctx)
+	if err != nil {
+		m.warn(ctx, "the setups of server apps were not read", "", err)
+		return
+	}
+	for _, row := range rows {
+		if err := m.followSetup(ctx, row.App); err != nil && !errors.Is(err, ErrNotFound) {
+			m.warn(ctx, "the agent of a setup was not told how it goes on, and is told later", row.App, err)
+		}
+	}
+}
+
+// followSetup tells the agent only while its chat rests. One that was stopped, failed or waits for an answer is left alone.
+func (m *Manager) followSetup(ctx context.Context, app string) error {
+	leave, err := m.locks.take(ctx, "setup:"+app)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	row, err := some(m.o.Store.Q.ServerAppSetupGet(ctx, app))
+	if err != nil || row == nil || row.EndedAt > 0 {
+		return err
+	}
+	n, err := m.setupNews(ctx, *row)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	if n.word == "" && m.refused[app] {
+		n = setupNews{word: SayRefused}
+	}
+	m.mu.Unlock()
+	if n.word == "" || row.Rounds >= MaxRounds {
+		return nil
+	}
+	st, err := m.o.Chats.State(ctx, row.Chat)
+	if err != nil || st.State != SetupNone {
+		return err
+	}
+	if err := m.o.Chats.GoOn(ctx, row.Chat, n.word, n.code, false); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	delete(m.refused, app)
+	m.mu.Unlock()
+	if n.job != "" {
+		_, err = m.o.Store.Q.ServerAppSetupTold(context.WithoutCancel(ctx), db.ServerAppSetupToldParams{Job: n.job, App: app})
+	}
+	m.ring()
+	return err
+}
+
+func (m *Manager) setupRefused(ctx context.Context, app string) {
+	m.mu.Lock()
+	m.refused[app] = true
+	m.mu.Unlock()
+	m.setupSaid(ctx, app)
+}
+
+func (m *Manager) setupSaid(ctx context.Context, app string) {
+	if err := m.SetupHeard(ctx, app); err != nil {
+		m.warn(ctx, "what the owner said was not counted for a setup", app, err)
+	}
+	m.SetupRests()
+}
+
+// forgetSetup leaves the setup of an app that never ran, whose agent still hears that the owner refused it.
+func (m *Manager) forgetSetup(ctx context.Context, app string) error {
+	q := m.o.Store.Q
+	if _, err := q.ServerAppRecipeDelete(ctx, app); err != nil {
+		return err
+	}
+	at, err := some(q.ServerAppGet(ctx, app))
+	if err != nil || at == nil || at.Plan == "" {
+		return err
+	}
+	_, err = q.ServerAppSetupDelete(ctx, app)
+	return err
+}

@@ -115,7 +115,49 @@ func (w *work) tries(ctx context.Context, p spec.Plan, steps []shelf.Request) er
 
 // enter goes through the steps as a new browser that the door let in, and answers the cookies the app gave it.
 func (m *Manager) enter(ctx context.Context, app string, web spec.Web, address, inner string, steps []shelf.Request, words map[string]string, v visitor) ([]string, error) {
-	set := []string{}
+	g, err := m.guest(app, web, address, inner, words, v)
+	if err != nil {
+		return nil, err
+	}
+	defer g.leave()
+	for _, q := range steps {
+		a, err := g.ask(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		if err := q.Takes(a.status, a.body, words); err != nil {
+			if q.Holds("password") && refuses(a.status) {
+				return nil, errors.Join(errRefused, err)
+			}
+			return nil, err
+		}
+	}
+	return g.set, nil
+}
+
+func refuses(status int) bool {
+	return status == http.StatusBadRequest || status == http.StatusUnauthorized || status == http.StatusForbidden
+}
+
+// guest is a new browser at an app that the door let in. set are the cookies it got.
+type guest struct {
+	web     spec.Web
+	at      *url.URL
+	inner   string
+	browser http.Client
+	words   map[string]string
+	v       visitor
+	set     []string
+	leave   func()
+}
+
+type answered struct {
+	status int
+	body   string
+	heads  http.Header
+}
+
+func (m *Manager) guest(app string, web spec.Web, address, inner string, words map[string]string, v visitor) (*guest, error) {
 	outer, err := url.Parse(address)
 	if err != nil || outer.Host == "" {
 		outer = &url.URL{Scheme: "http", Host: "localhost"}
@@ -132,43 +174,46 @@ func (m *Manager) enter(ctx context.Context, app string, web spec.Web, address, 
 		return c, err
 	}
 	way := &http.Transport{DialContext: dial, DialTLSContext: dial}
-	defer way.CloseIdleConnections()
-	browser := http.Client{
-		Jar: jar, Timeout: signInAsk, Transport: way,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	return &guest{
+		web: web, at: outer, inner: inner, words: words, v: v, set: []string{}, leave: way.CloseIdleConnections,
+		browser: http.Client{
+			Jar: jar, Timeout: signInAsk, Transport: way,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}, nil
+}
+
+// ask is errSilent when nothing answered, or an app that is not up yet.
+func (g *guest) ask(ctx context.Context, q shelf.Request) (answered, error) {
+	path, heads, body := q.Filled(g.words)
+	at := g.at.Scheme + "://" + g.at.Host
+	r, err := http.NewRequestWithContext(ctx, q.Method, at+path, strings.NewReader(body))
+	if err != nil {
+		return answered{}, shelf.ErrShelf
 	}
-	for _, q := range steps {
-		path, heads, body := q.Filled(words)
-		r, err := http.NewRequestWithContext(ctx, q.Method, outer.Scheme+"://"+outer.Host+path, strings.NewReader(body))
-		if err != nil {
-			return nil, shelf.ErrShelf
-		}
-		if r.Host = outer.Host; web.Host != "" {
-			r.Host = web.Host
-		} else if inner != "" {
-			r.Host = inner
-		}
-		at := outer.Scheme + "://" + outer.Host
-		for _, from := range []map[string]string{spec.Browser(at, q.Method), v.heads(), heads, web.Forwarded(at, cmp.Or(v.client, spec.Unknown))} {
-			for k, x := range from {
-				r.Header.Set(k, x)
-			}
-		}
-		status, said, given, err := ask(&browser, r)
-		if err != nil || status != q.Status && loads(status) {
-			return nil, fmt.Errorf("%s %s: %w", q.Method, q.Path, errSilent)
-		}
-		for _, line := range given {
-			set = append(set, withPath(line, r.URL.Path))
-		}
-		if err := q.Takes(status, said, words); err != nil {
-			if q.Holds("password") && (status == http.StatusBadRequest || status == http.StatusUnauthorized || status == http.StatusForbidden) {
-				return nil, errors.Join(errRefused, err)
-			}
-			return nil, err
+	if r.Host = g.at.Host; g.web.Host != "" {
+		r.Host = g.web.Host
+	} else if g.inner != "" {
+		r.Host = g.inner
+	}
+	for _, from := range []map[string]string{spec.Browser(at, q.Method), g.v.heads(), heads, g.web.Forwarded(at, cmp.Or(g.v.client, spec.Unknown))} {
+		for k, x := range from {
+			r.Header.Set(k, x)
 		}
 	}
-	return set, nil
+	res, err := g.browser.Do(r)
+	if err != nil {
+		return answered{}, fmt.Errorf("%s %s: %w", q.Method, q.Path, errSilent)
+	}
+	defer res.Body.Close()
+	said, err := io.ReadAll(io.LimitReader(res.Body, maxPage))
+	if err != nil || res.StatusCode != q.Status && loads(res.StatusCode) {
+		return answered{}, fmt.Errorf("%s %s: %w", q.Method, q.Path, errSilent)
+	}
+	for _, line := range res.Header.Values("Set-Cookie") {
+		g.set = append(g.set, withPath(line, r.URL.Path))
+	}
+	return answered{res.StatusCode, string(said), res.Header}, nil
 }
 
 // loads is an answer for an app that has none itself yet.
@@ -188,14 +233,4 @@ func withPath(line, asked string) string {
 		at = "/"
 	}
 	return line + "; Path=" + at
-}
-
-func ask(browser *http.Client, r *http.Request) (status int, body string, set []string, err error) {
-	res, err := browser.Do(r)
-	if err != nil {
-		return 0, "", nil, err
-	}
-	defer res.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(res.Body, maxPage))
-	return res.StatusCode, string(b), res.Header.Values("Set-Cookie"), err
 }

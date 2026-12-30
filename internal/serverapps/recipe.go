@@ -123,7 +123,9 @@ type RecipeTried struct {
 	Status  int        `json:"status,omitempty"`
 	Missing string     `json:"missing,omitempty"`
 	Guessed bool       `json:"guessed,omitempty"`
-	Frame   FactState  `json:"frame,omitempty"`
+	// Owned says that Popcan knows an account of the owner in the app. Without one a recipe needs first.
+	Owned bool      `json:"owned"`
+	Frame FactState `json:"frame,omitempty"`
 }
 
 var (
@@ -142,7 +144,7 @@ func secretField(name string) bool {
 // Check refuses what could carry the password anywhere but into the login of the app itself, or use the session of the owner
 // for more than an opening.
 func (r Recipe) Check() error {
-	if b, err := json.Marshal(r); err != nil || len(b) > maxRecipeSize || len(r.Steps) == 0 || len(r.First)+len(r.Steps) > maxRecipeSteps || len(r.Login) > 64 || len(r.Store) > maxRecipeMap || len(r.Cookies) > maxRecipeMap {
+	if b, err := json.Marshal(r); err != nil || len(b) > maxRecipeSize || len(r.Steps) == 0 || len(r.First)+len(r.Steps) > maxRecipeSteps || len(r.Login) > 64 || !plain(r.Login) || strings.ContainsAny(r.Login, "{}") || len(r.Store) > maxRecipeMap || len(r.Cookies) > maxRecipeMap {
 		return &RecipeError{PartEnd, 0, FaultSize}
 	}
 	if len(r.First) > 0 {

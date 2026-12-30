@@ -151,6 +151,7 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 	}
 	if by.Owner {
 		m.o.Decided(ctx, app)
+		m.setupSaid(ctx, app)
 	}
 	return ServerAppApplied{Job: &j}, nil
 }
@@ -314,6 +315,7 @@ func (m *Manager) Remove(ctx context.Context, app string, data bool, by By) (Ser
 	})
 	if err == nil {
 		m.o.Decided(ctx, app)
+		m.setupSaid(ctx, app)
 	}
 	return j, err
 }

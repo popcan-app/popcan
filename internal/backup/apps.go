@@ -777,6 +777,12 @@ func (p *Popcan) AppTrial(ctx context.Context, app string) string {
 	return rows[0].ID
 }
 
+// AppLastTrial says whether a copy of the app was ever put back in a trial, and whether the last one came back whole.
+func (p *Popcan) AppLastTrial(ctx context.Context, app string) (done, works bool) {
+	row, err := p.appHere(ctx, app)
+	return err == nil && row.TriedAt > 0, err == nil && row.TriedError == ""
+}
+
 func (p *Popcan) AppTried(ctx context.Context, app, id string, why error) error {
 	row, err := p.appHere(ctx, app)
 	if err != nil {

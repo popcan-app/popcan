@@ -406,6 +406,7 @@ func (m *Manager) RefuseDraft(ctx context.Context, app string, by By) (ServerApp
 		return ServerAppDetail{}, err
 	}
 	m.o.Decided(ctx, app)
+	m.setupRefused(ctx, app)
 	m.ring()
 	return m.Get(ctx, app)
 }

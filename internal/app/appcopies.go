@@ -95,6 +95,17 @@ func (c appCopies) Tried(ctx context.Context, app, id string, err error) error {
 	return c.own.AppTried(ctx, app, id, err)
 }
 
+func (c appCopies) LastTrial(ctx context.Context, app string) serverapps.CopyTrial {
+	done, works := c.own.AppLastTrial(ctx, app)
+	switch {
+	case !done:
+		return serverapps.TrialNone
+	case works:
+		return serverapps.TrialWorks
+	}
+	return serverapps.TrialFails
+}
+
 func visitor(rt run.Runtime, app string, placement int64, job string, dumped bool, size int64) (engine.Visitor, error) {
 	c, err := run.CopiesOf(rt)
 	if err != nil {

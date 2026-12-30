@@ -64,7 +64,7 @@ func (m *Manager) enters(ctx context.Context, app string) (record, shelf.Test, e
 	}
 	from := m.shelfOf(ctx, app, r.runs.Tree)
 	if from == nil {
-		return r, shelf.Test{}, nil
+		return r, m.keptRecipe(ctx, r), nil
 	}
 	return r, m.o.Shelf.Test(from.app.Name), nil
 }

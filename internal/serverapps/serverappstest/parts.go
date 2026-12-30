@@ -89,6 +89,18 @@ func (c *Copier) Tried(_ context.Context, _, _ string, err error) error {
 	return nil
 }
 
+func (c *Copier) LastTrial(context.Context, string) serverapps.CopyTrial {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case len(c.tried) == 0:
+		return serverapps.TrialNone
+	case c.tried[len(c.tried)-1] == nil:
+		return serverapps.TrialWorks
+	}
+	return serverapps.TrialFails
+}
+
 // Trials is how each trial ended.
 func (c *Copier) Trials() []error {
 	c.mu.Lock()

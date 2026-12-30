@@ -229,7 +229,10 @@ func (w *work) chooseTrial(ctx context.Context) error {
 	if !ok {
 		return nil
 	}
-	if w.d.Copy.Try = t.Trial(ctx, w.app); w.d.Copy.Try == "" {
+	if w.d.Copy.Try = t.Trial(ctx, w.app); w.d.Copy.Setup {
+		w.d.Copy.Try = w.d.Copy.Made
+	}
+	if w.d.Copy.Try == "" {
 		return nil
 	}
 	p, err := w.plan(ctx, w.d.Plan)
@@ -247,7 +250,10 @@ func copyPart() part {
 	return part{
 		perform: func(ctx context.Context, w *work) error {
 			if w.step == StepSweep {
-				if w.d.Copy.Trigger == CopyPlanned {
+				if w.d.Copy.Setup {
+					w.m.trialling(w.id)
+				}
+				if w.d.Copy.Trigger == CopyPlanned || w.d.Copy.Setup {
 					if err := w.chooseTrial(ctx); err != nil {
 						return err
 					}

@@ -191,6 +191,9 @@ func (m *Manager) forget(ctx context.Context, app string) error {
 		return err
 	}
 	m.forgetOpenings(app)
+	if err := m.forgetSetup(ctx, app); err != nil {
+		return err
+	}
 	_, err = q.ServerAppDelete(ctx, app)
 	return err
 }

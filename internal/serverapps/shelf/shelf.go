@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html"
 	"io/fs"
+	"maps"
 	"net/url"
 	"path"
 	"regexp"
@@ -194,8 +195,7 @@ func (q Request) Takes(status int, body string, words map[string]string) error {
 		return fmt.Errorf("%s: %d", at, status)
 	}
 	for _, has := range q.Has {
-		has = strings.ReplaceAll(has, "{login}", html.EscapeString(words["login"]))
-		if !strings.Contains(body, has) {
+		if !holds(body, has, words) {
 			return fmt.Errorf("%s: %q is not in the answer", at, has)
 		}
 	}
@@ -209,8 +209,30 @@ func (q Request) Takes(status int, body string, words map[string]string) error {
 			return fmt.Errorf("%s: no %s in the answer", at, name)
 		}
 		words[name] = found[1]
+		if strings.HasPrefix(strings.TrimSpace(body), "<") {
+			words[name] = html.UnescapeString(found[1])
+		}
 	}
 	return nil
+}
+
+func holds(body, has string, words map[string]string) bool {
+	return strings.Contains(body, strings.ReplaceAll(has, "{login}", html.EscapeString(words["login"])))
+}
+
+// Lacks is the first text or word of the request that is not in the answer, as the request has it.
+func (q Request) Lacks(body string, words map[string]string) string {
+	for _, has := range q.Has {
+		if !holds(body, has, words) {
+			return has
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(q.Keep)) {
+		if re, err := regexp.Compile(q.Keep[name]); err != nil || len(re.FindStringSubmatch(body)) < 2 {
+			return name
+		}
+	}
+	return ""
 }
 
 // Test is what a machine does with an app: it signs in, writes, and reads that again after a restart, a new address, an

@@ -44,6 +44,8 @@ var (
 	ErrFull = errors.New("serverapps: too many apps wait to be installed; the owner has to install or remove one first")
 	// ErrOften: MaxDraftsAnHour files were kept, or MaxChecksAnHour checked.
 	ErrOften = errors.New("serverapps: too many files were kept or checked in the last hour; go on later")
+	// ErrNoPage: the app has no page, or not where it was looked for.
+	ErrNoPage = errors.New("serverapps: the app has no such page")
 	// ErrUnavailable: the machine or its engine does not answer.
 	ErrUnavailable = errors.New("serverapps: the machine of the app does not answer")
 )
