@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
-import type { RecentTask, Skill, SkillRun, Status } from "../api/api.gen"
+import type { RecentTask, Skill, SkillRun, Status, TicketHelp } from "../api/api.gen"
 import { click, mount, press, settle, until, type Mounted } from "../testing/dom"
 import { sectionOf, sectionsIn, SECTIONS, type SectionId } from "./sections"
 
@@ -72,6 +72,20 @@ const asked = {
   actions: [],
 }
 
+const noHelp: TicketHelp = {
+  shown: false,
+  link: "on",
+  topics: [],
+  limits: { active: 0, unanswered: 0, perDay: 0, text: 8000 },
+  articles: [],
+  talks: [],
+  unread: 0,
+  onTheirWay: 0,
+  clockWrong: false,
+  version: "1",
+}
+
+let help: TicketHelp
 let decided = ""
 let tasksReady: Promise<void> | undefined
 let status: Status
@@ -89,6 +103,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     return json({ signedIn: true, hasOwner: true, hasPassword: true, passkeys: 1, name: "Ada", expires: 4e9 })
   if (path === "agreements") return json({ services: [], consents: [], pending: false, leftover: false })
   if (path === "shell") return down ? json({ detail: "down" }, 503) : json(status)
+  if (path === "tickets") return json(help)
   if (path === "inbox") return json({ items: [asked], counts: { needs: 2, unread: 4 } })
   if (path === "inbox/n1") return json({ ...asked, status: decided ? "allowed" : "pending" })
   if (path === "inbox/n1/decision" && typeof init?.body === "string") {
@@ -186,6 +201,7 @@ async function start(id: SectionId, go: Go) {
 
 beforeEach(() => {
   status = structuredClone(base)
+  help = { ...noHelp, shown: true, mode: "open" }
   down = false
   saved = {}
   decided = ""
@@ -211,6 +227,27 @@ for (const [way, go] of [
       document.body.replaceChildren()
     }
   }, 60_000)
+
+test("a new answer of support is marked beside the account, and leads to Help", async () => {
+  help.unread = 1
+  await open("/files")
+  const mark = await until(() => named(t("shell.help.unread", { count: 1 }), "button", place()), "the mark")
+  await click(mark)
+  await arrived("help")
+})
+
+test("where popcan.app offers no help nothing in the menu or the commands leads there", async () => {
+  help = { ...noHelp, unread: 1 }
+  await open("/files")
+  await click(await until(() => one('[data-slot="account-menu-trigger"]', place()), "the account"))
+  await until(() => named(headingOf("support"), '[role="menuitem"] [title]'), "the menu")
+  expect(named(headingOf("help"), '[role="menuitem"] [title]')).toBeUndefined()
+  expect(named(t("shell.help.unread", { count: 1 }), "button")).toBeUndefined()
+  await press("Escape")
+  await click(await until(() => named(t("ui.sidebarTop.searchLabel"), "button", place()), "the search"))
+  await until(() => named(headingOf("support"), '[role="option"]'), "the commands")
+  expect(named(headingOf("help"), '[role="option"]')).toBeUndefined()
+}, 30_000)
 
 test("in the narrow menu every way closes it, the page already open too", async () => {
   await open("/")

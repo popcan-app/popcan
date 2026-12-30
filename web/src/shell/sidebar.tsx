@@ -11,7 +11,7 @@ import {
   type ShellSection,
 } from "@popcan/ui"
 import { findLook } from "@popcan/tokens/looks"
-import { Moon, Plus, Sun } from "lucide-react"
+import { LifeBuoy, Moon, Plus, Sun } from "lucide-react"
 import { lazy, useState } from "react"
 import {
   linkAchievements,
@@ -32,6 +32,7 @@ import { NEW_SKILL_PATH } from "../pages/skills-address"
 import { PINNED_KEY, pinnedSections, sectionOf, sectionsIn, type Section, type SectionId } from "./sections"
 import { money, tokens as tokenCount } from "../pages/usage-model"
 import { agentPath, recentPath } from "../pages/addresses"
+import { HELP_PATH, helpShown, useHelp } from "./help"
 import { recentLook } from "./tasks"
 import { Later } from "./later"
 
@@ -211,7 +212,10 @@ export function Account({
 }) {
   const usage = useQuery("shell-usage", () => usageGet({ days: 1 }), NOTES_MS)
   const achievements = useQuery("shell-achievements", () => linkAchievements({ locale }), NOTES_MS)
+  const help = useHelp().data
+  const answers = help && helpShown(help) ? help.unread : 0
   const notes: Partial<Record<SectionId, string>> = {
+    help: answers > 0 ? t("shell.count.help", { count: answers }) : undefined,
     usage: spentNote(usage.data),
     achievements: earnedNote(achievements.data),
   }
@@ -228,22 +232,36 @@ export function Account({
       {...kitProps.accountMenu}
       name={owner?.trim() || "Popcan"}
       server={server}
-      items={sectionsIn("account").map((s) => {
-        const Icon = s.icon
-        const count = s.countKey ? (status?.counts[s.id] ?? 0) : 0
-        return {
-          id: s.id,
-          label: t(`shell.section.${s.id}`),
-          icon: <Icon aria-hidden />,
-          note: s.countKey && count > 0 ? t(s.countKey, { count }) : notes[s.id],
-          separated: s.id === "news",
-          onSelect: () => go(s.path),
-        }
-      })}
+      items={sectionsIn("account")
+        .filter((s) => s.id !== "help" || helpShown(help))
+        .map((s) => {
+          const Icon = s.icon
+          const count = s.countKey ? (status?.counts[s.id] ?? 0) : 0
+          return {
+            id: s.id,
+            label: t(`shell.section.${s.id}`),
+            icon: <Icon aria-hidden />,
+            note: s.countKey && count > 0 ? t(s.countKey, { count }) : notes[s.id],
+            separated: s.id === "news",
+            onSelect: () => go(s.path),
+          }
+        })}
       action={
-        <IconButton label={t("shell.look.switch", { look: name })} onClick={() => void switchLook()}>
-          {findLook(next)?.scheme === "dark" ? <Moon aria-hidden /> : <Sun aria-hidden />}
-        </IconButton>
+        <>
+          {answers > 0 && (
+            <IconButton
+              label={t("shell.help.unread", { count: answers })}
+              className="relative text-primary"
+              onClick={() => go(HELP_PATH)}
+            >
+              <LifeBuoy aria-hidden />
+              <span aria-hidden className="absolute end-1 top-1 size-1.5 rounded-full bg-primary" />
+            </IconButton>
+          )}
+          <IconButton label={t("shell.look.switch", { look: name })} onClick={() => void switchLook()}>
+            {findLook(next)?.scheme === "dark" ? <Moon aria-hidden /> : <Sun aria-hidden />}
+          </IconButton>
+        </>
       }
     />
   )

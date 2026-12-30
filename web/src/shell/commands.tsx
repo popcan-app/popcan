@@ -5,6 +5,7 @@ import { deleteSession } from "./session"
 import { t } from "../i18n"
 import { shortcutsOn } from "../lib/prefs"
 import { navigate } from "../lib/router"
+import { helpShown, useHelp } from "./help"
 import { useShellStatus } from "./status"
 import { pagesToFind, placeOf, settingsPath } from "../pages/settings/map"
 import { SECTIONS } from "./sections"
@@ -40,7 +41,8 @@ export function Commands() {
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [shortcuts])
-  const go: PaletteCommand[] = SECTIONS.map((s) => {
+  const help = helpShown(useHelp().data)
+  const go: PaletteCommand[] = SECTIONS.filter((s) => help || s.id !== "help").map((s) => {
     const Icon = s.icon
     return { id: `go:${s.path}`, label: t(`shell.section.${s.id}`), icon: <Icon /> }
   })
