@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -62,9 +63,7 @@ func lates(t *testing.T, kept map[string]KeptThing) *lateRig {
 	r := &lateRig{rig: rigged(t)}
 	r.SetKept(func(context.Context) (map[string]KeptThing, error) {
 		out := map[string]KeptThing{}
-		for k, v := range kept {
-			out[k] = v
-		}
+		maps.Copy(out, kept)
 		return out, nil
 	})
 	r.o.Late = func(_ context.Context, late []LateThing, again bool) error {
