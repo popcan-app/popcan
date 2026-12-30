@@ -1109,6 +1109,64 @@ type OwnerAsk struct {
 	Follows    string
 }
 
+type Pack struct {
+	ID         string
+	Source     string
+	SourceName string
+	Version    int64
+	Digest     string
+	CommitHash string
+	Header     string
+	BaseRef    string
+	State      string
+	Step       string
+	Code       string
+	Stopped    string
+	RunAnyway  int64
+	Next       string
+	AddedAt    int64
+	UpdatedAt  int64
+}
+
+type PackFork struct {
+	Source    string
+	Address   string
+	Login     string
+	Secret    string
+	PublicKey string
+	HostKey   string
+}
+
+type PackSeen struct {
+	Source  string
+	Pack    string
+	Version int64
+	Digest  string
+	SeenAt  int64
+}
+
+type PackShare struct {
+	ID        string
+	Pack      string
+	State     string
+	CreatedAt int64
+}
+
+type PackSource struct {
+	ID         string
+	Name       string
+	Address    string
+	Access     string
+	Secret     string
+	PublicKey  string
+	HostKey    string
+	IsOff      int64
+	CommitHash string
+	ReadAt     int64
+	Error      string
+	CreatedAt  int64
+}
+
 type PageLink struct {
 	ID        string
 	Page      string
@@ -1643,6 +1701,13 @@ type SkillRemote struct {
 	LastPushedAt int64
 	LastError    string
 	UpdatedAt    int64
+}
+
+type SkillSetting struct {
+	Slug   string
+	Name   string
+	Value  string
+	GoneAt int64
 }
 
 type SkillTest struct {
