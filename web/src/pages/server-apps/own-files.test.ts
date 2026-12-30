@@ -34,6 +34,12 @@ function applied(paths: readonly string[], changes: readonly ServerAppFileChange
   return Object.fromEntries([...files].toSorted(([a], [b]) => (a < b ? -1 : 1)))
 }
 
+test("no file lies where agents look for directions", () => {
+  for (const path of ["a/CLAUDE.md", ".claude/settings.json", "x/.Agents/rules/a.md", "skills/a/SKILL.md", ".mcp.json"])
+    expect(nameFault(path, [])).toBe("serverapps.files.name.kept")
+  for (const path of ["claude.conf", ".config/mcp.json"]) expect(nameFault(path, [])).toBeUndefined()
+})
+
 test("two files change their names with each other", () => {
   const edits: OwnEdits = { a: { path: "b" }, b: { path: "a" }, c: { path: "d", text: "new" }, d: { removed: true } }
   expect(applied(["a", "b", "c", "d"], changesOf(kept("a", "b", "c", "d"), edits))).toEqual({

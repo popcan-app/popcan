@@ -54,3 +54,17 @@ func FuzzParseAnswers(f *testing.F) {
 		}
 	})
 }
+
+func TestNoOwnFileLiesWhereAgentsLookForDirections(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"a/CLAUDE.md", ".claude/settings.json", "x/.Agents/rules/a.md", "skills/a/SKILL.md", ".mcp.json"} {
+		if workspace.CheckServerOwn(name) == nil {
+			t.Error(name)
+		}
+	}
+	for _, name := range []string{"claude.conf", ".config/mcp.json"} {
+		if err := workspace.CheckServerOwn(name); err != nil {
+			t.Error(err)
+		}
+	}
+}

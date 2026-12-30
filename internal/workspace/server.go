@@ -27,6 +27,11 @@ const (
 	MaxServerOwn = 200
 )
 
+// agentPlaces are where the programs of agents look for rules, skills and tools, in every folder they work in.
+var agentPlaces = []string{
+	Agents, ".claude", ".codex", ".copilot", ".cursor", ".gemini", ".opencode", ".antigravity", ".mcp.json", ".cursorrules", ".windsurfrules", "copilot-instructions.md", "skill.md",
+}
+
 var errAnswers = errors.New("workspace: answers.json must be an object of at most 100 texts")
 
 // PlanFiles are the files the plan of a server app is made from.
@@ -76,7 +81,7 @@ func CheckServerOwn(name string) error {
 			return refuse(name, "has a name that git reads as an order")
 		case low == NodeModules || low == Generated:
 			return refuse(name, "is in a folder that is never saved")
-		case slices.Contains(guides, low):
+		case slices.Contains(guides, low) || slices.Contains(agentPlaces, low):
 			return refuse(name, "has a name that agents read as directions")
 		}
 	}

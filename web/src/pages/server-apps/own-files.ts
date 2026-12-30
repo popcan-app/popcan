@@ -166,7 +166,8 @@ export function rebased(kept: readonly ServerAppOwnFile[], edits: OwnEdits): Own
 }
 
 const REFUSED = /[\\:*?"<>|$]/
-const FOR_AGENTS = /^(?:(?:agents|claude)(?:\.local)?|gemini)\.md$/i
+const FOR_AGENTS =
+  /^(?:(?:(?:agents|claude)(?:\.local)?|gemini|copilot-instructions|skill)\.md|\.(?:agents|claude|codex|copilot|cursor|gemini|opencode|antigravity|mcp\.json|cursorrules|windsurfrules))$/i
 
 /** Why a file cannot have a name, before the server says so. */
 export function nameFault(
