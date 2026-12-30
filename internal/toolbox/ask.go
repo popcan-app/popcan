@@ -33,7 +33,9 @@ type Question struct {
 	Title   string
 	Text    string
 	Options []string
-	Fields  []askform.AskField
+	// Own lets the owner answer in their own words beside the options.
+	Own    bool
+	Fields []askform.AskField
 }
 
 // Asker puts a question to the owner in the Inbox and reads its answer.
@@ -266,7 +268,7 @@ func (d Deps) askOwner(ctx context.Context, c Caller, args json.RawMessage) (Res
 	}
 	var missing []string
 	if in.ID == "" {
-		q := Question{Title: in.Question, Text: in.Text, Options: in.Options, Fields: in.Fields}
+		q := Question{Title: in.Question, Text: in.Text, Options: in.Options, Own: len(in.Options) > 0, Fields: in.Fields}
 		if in.Skill != "" {
 			if q, missing, err = d.missingOf(ctx, c, in.Skill, in.Params); err != nil {
 				return Result{}, err

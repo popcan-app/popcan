@@ -531,3 +531,17 @@ func TestWhatTheOwnerDoesThemselvesWaitsAlsoWhileAgentsArePaused(t *testing.T) {
 		t.Fatalf("a paused agent asked: %+v", a)
 	}
 }
+
+func TestTheOwnersOwnWordsAnswerOptions(t *testing.T) {
+	e := setup(t)
+	for own, ok := range map[bool]bool{true: true, false: false} {
+		a := e.req(t, Caller{Key: "agent:builtin", Chat: "chat_1"}, Request{Kind: KindQuestion, Title: "Which?", Options: []string{"A", "B"}, Own: own, Body: map[bool]string{true: "own"}[own]})
+		it, err := e.in.Get(t.Context(), a.Item)
+		if err != nil || it.AllowText != own || len(it.Options) != 2 {
+			t.Fatalf("%+v %v", it, err)
+		}
+		if err := e.in.Answer(t.Context(), a.Item, it.Nonce, "Neither, take C"); (err == nil) != ok {
+			t.Fatalf("own=%v: %v", own, err)
+		}
+	}
+}

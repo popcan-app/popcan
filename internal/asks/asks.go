@@ -94,7 +94,9 @@ type Request struct {
 	Body    string
 	Details string
 	Options []string
-	Fields  []askform.AskField
+	// Own lets the owner answer in their own words beside the options.
+	Own    bool
+	Fields []askform.AskField
 	// Amount is in thousandths and means nothing unless Known.
 	Amount   int64
 	Known    bool
@@ -599,7 +601,7 @@ func (s *Service) ask(ctx context.Context, c Caller, r Request, b string, now ti
 	if r.Kind == KindQuestion {
 		row.Item, err = s.d.Inbox.Ask(ctx, inbox.QuestionRequest{
 			Asker: Asker, Ref: row.ID, Sender: row.Who, SenderKey: "agent:" + c.Key, Title: r.Title, Body: r.Body, Details: r.Details,
-			Options: r.Options, AllowText: len(r.Options) == 0 && len(r.Fields) == 0, Fields: r.Fields, TTL: ttl, Chat: c.Chat, TaskID: r.Task, Facts: facts,
+			Options: r.Options, AllowText: r.Own || len(r.Options) == 0 && len(r.Fields) == 0, Fields: r.Fields, TTL: ttl, Chat: c.Chat, TaskID: r.Task, Facts: facts,
 		})
 	} else {
 		var t inbox.Ticket
