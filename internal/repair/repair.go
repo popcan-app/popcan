@@ -117,6 +117,9 @@ type Deps struct {
 	Offline *Offline
 	// Shown tells whether the owner sees what the sources of a module feed; without it no source is repaired.
 	Shown func(ctx context.Context, slug string) bool
+	// Newer is nil for a module that came with no pack. Else it looks at the source of the pack, which may last, and says whether
+	// a newer version was offered to the owner in place of a repair.
+	Newer func(ctx context.Context, slug string) func() bool
 }
 
 type Repair struct {
@@ -238,11 +241,33 @@ func (s *Service) finished(r runs.SkillRun) {
 	if s.limited(ctx, r) != nil || ofSource(r) && (s.seen(ctx, r) || !s.shown(ctx, r)) {
 		return
 	}
+	if s.d.Newer != nil {
+		if newer := s.d.Newer(ctx, r.Skill); newer != nil {
+			release, _ := s.d.Runs.TakeLease(r.ID)
+			s.wg.Go(func() {
+				if !newer() {
+					s.take(ctx, r, sk, release)
+				} else if release != nil {
+					release()
+				}
+			})
+			return
+		}
+	}
+	s.take(ctx, r, sk, nil)
+}
+
+func (s *Service) take(ctx context.Context, r runs.SkillRun, sk skills.Skill, release func()) {
 	if policy(sk) == PolicyAsk && !ofSource(r) {
+		if release != nil {
+			release()
+		}
 		s.ask(ctx, r)
 		return
 	}
-	release, _ := s.d.Runs.TakeLease(r.ID)
+	if release == nil {
+		release, _ = s.d.Runs.TakeLease(r.ID)
+	}
 	if ofSource(r) || r.Failure.Kind != skills.FailedHandoff && !agent.ForClient(r.CallerKind, r.CallerID) && !s.oftenFlaky(ctx, r) {
 		s.wg.Go(func() { s.confirm(ctx, r, release) })
 		return
