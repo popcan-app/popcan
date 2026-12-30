@@ -5732,13 +5732,12 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - **`Limits.Soft` is no field of a compose file.** It is for the programs Popcan runs itself.
 - **Not built:** every part answers `not-built`, `x-popcan.storage` is refused as `later`, and the section Storage is hidden (`Status.storage`). Nobody counts yet how often it is opened, as the portal does not know the section.
 - **What the page Storage of the settings was is now Disk space.**
-## NEXT. The contract of packs comes before their parts (2026-12-30)
 
-## 486. The contract of packs comes before their parts (2026-12-30)
+## 488. The contract of packs comes before their parts (2026-12-30)
 
 People will share packs: one folder about one app with its skill, widgets, service or compose file. The types of every part, the tables and the queries are one commit without behaviour, so that the parts are built side by side against each other's types. Calls that are not built answer `errors.ErrUnsupported`, or refuse where they return no error; none of them says that something is fine. No route, tool or setting exists until its part does.
 
-## 487. The form of a pack is read strictly and says what to write (2026-12-30)
+## 489. The form of a pack is read strictly and says what to write (2026-12-30)
 
 - **One reader for all sources.** `packfile` refuses what it does not know: fields, files, places, anchors and tags of YAML, characters nobody sees. Community adds a few rules of its own: a GitHub login for each author, no licence of its own, a short list of licences for code from elsewhere, a README.
 - **Every refusal names the place and the way out**, because most packs are written with an agent that has nothing else to go by. Each has a pack in `testdata/bad`, so a reader that takes everything is noticed.
@@ -5750,7 +5749,7 @@ People will share packs: one folder about one app with its skill, widgets, servi
 - **A licence is asked of Community alone.** A copy of it has none in its packs, and whoever adds that copy as a source would otherwise see nothing. The check says so to an author who has none.
 - **Escapes count as what they stand for**, so a text cannot bring in an unseen sign as `\u200b`.
 
-## 488. A recorded run is replaced first and kept only where the code needs it (2026-12-30)
+## 490. A recorded run is replaced first and kept only where the code needs it (2026-12-30)
 
 - **Everything is replaced unless the code names it**, instead of searching for what looks personal: a search misses names, streets and the contents of a parcel.
 - **The code decides twice.** Its strings, patterns and names say what may stay; then it runs over the replaced answers, and only a run with the same shape becomes a take. Otherwise the owner is shown the texts that mattered.
@@ -5762,7 +5761,7 @@ People will share packs: one folder about one app with its skill, widgets, servi
 - **One check for everybody.** The server, the author's machine and a repository run the same `popcan pack check`; without a container engine it still does the static half.
 - **Code is checked with its own folder alone.** An import, a reference or a comment that names a file outside of it is refused before the compiler sees it.
 
-## 489. Sources of packs are read with our own small reader of git objects (2026-12-30)
+## 491. Sources of packs are read with our own small reader of git objects (2026-12-30)
 
 Popcan asks every source for its newest commit within six hours and fetches the whole repository at depth 1, at most once a day by itself. The conversation is go-git's, over https and SSH. What arrives is stored as it is and read by a small index of our own, because the index of go-git keeps up to 96 MiB in memory and has no limits for what strangers send. A source of 1,900 packs and 250 MiB takes 60 MiB of memory at most.
 
