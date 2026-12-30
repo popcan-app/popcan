@@ -162,6 +162,18 @@ function Yes({ app, hash, title, reload }: { app: string; hash: string; title: s
           </ul>
         </div>
       )}
+      {check && check.parts.length > 0 && detail?.checked !== "checked" && (
+        <div className="grid min-w-0 gap-1 text-sm">
+          <p>{t("serverapps.setup.yes.runs")}</p>
+          <ul className="grid list-disc gap-1 ps-4 text-muted-foreground">
+            {check.parts.map((p) => (
+              <li key={p.name} className="[overflow-wrap:anywhere]">
+                <bdi dir="ltr">{p.image}</bdi>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="flex min-w-0 flex-wrap gap-2">
         {plain && (
           <Act variant="neutral" loading={busy} onClick={agree}>

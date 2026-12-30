@@ -49,6 +49,8 @@ type Block struct {
 	Raw       json.RawMessage `json:"raw,omitempty"`
 	// From is the API client that wrote the text; models get it framed as such.
 	From string `json:"from,omitempty"`
+	// Said names a message of Popcan itself in the chat of an app, a serverapps.SetupWord. The owner did not write it.
+	Said string `json:"said,omitempty"`
 	// Sig is what a provider wants back unchanged with this block; the others ignore it.
 	Sig string `json:"sig,omitempty"`
 	// Card is shown to the owner and never sent to a model.

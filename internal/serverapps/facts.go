@@ -89,6 +89,8 @@ func (m *Manager) pageFacts(ctx context.Context, r record, w spec.Web) []ServerA
 		signIn.State = FactWorks
 		if row.Page != webPage(w) {
 			signIn.State, signIn.Why = FactUnknown, "another-page"
+		} else if refused {
+			signIn.State, signIn.Why = FactFails, "refused"
 		} else if row.Frame != "" {
 			frame.State = map[string]FactState{string(FactLikely): FactLikely, "no": FactFails}[row.Frame]
 		}

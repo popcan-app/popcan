@@ -49,6 +49,12 @@ func (s *Service) CreateForApp(ctx context.Context, app, title string) (Chat, er
 	return s.create(ctx, title, db.InsertAgentChatParams{Source: SourceApp, App: app})
 }
 
+// SaySetup tells the agent of a setup how it goes on. The owner sees it as a word of Popcan and not as theirs. One the owner
+// stopped goes on only when owner is set.
+func (s *Service) SaySetup(ctx context.Context, chat string, word serverapps.SetupWord, code string, owner bool) (Chat, error) {
+	return s.send(ctx, chat, outgoing{text: SetupSays(word, code), said: string(word), goOn: !owner})
+}
+
 // SetupFirst is the first message of a setup. The owner sees it, and the wish is theirs.
 func SetupFirst(title string, further bool, wish string) string {
 	text := "Set up " + textcap.Line(title, 80) + " on my server."

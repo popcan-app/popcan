@@ -12,7 +12,7 @@ import { MessageFiles } from "./chat-files"
 import { AskAnswers } from "./requests/history"
 import { messageKeeper, toMessage, withWriting } from "./agent-model"
 import { SetupEnd } from "./server-apps/setup-chat"
-import { isReport, stepText } from "./server-apps/setup-model"
+import { isReport, stepText, toldText } from "./server-apps/setup-model"
 
 export function chatImagePath(chat: string, item: string, n: number): string {
   return `/api/v1/agent/chats/${encodeURIComponent(chat)}/items/${encodeURIComponent(item)}/images/${n}`
@@ -69,6 +69,7 @@ export const ChatLog = memo(function ChatLog({
   const draw = useMemo(
     () =>
       messageKeeper((it) => {
+        if (it.role === "popcan") return { id: it.id, role: "notice", text: toldText(it), time: clock(it.at) }
         const message = toMessage(
           it,
           clock,

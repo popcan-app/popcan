@@ -1,6 +1,7 @@
 package serverapps
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,8 +9,6 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
-
-	"go.yaml.in/yaml/v3"
 
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -81,7 +80,7 @@ type ServerAppLook struct {
 }
 
 type ServerAppLink struct {
-	Kind string `json:"kind" enum:"site,docs,source,licence"`
+	Kind string `json:"kind" enum:"docs,site,source,support"`
 	URL  string `json:"url"`
 }
 
@@ -138,7 +137,7 @@ func (x setupOf) kind() SetupKind {
 
 func (m *Manager) setupOf(ctx context.Context, app string) (setupOf, error) {
 	out, plan := setupOf{links: []ServerAppLink{}}, spec.Plan{}
-	broken := false
+	broken, site, code := false, "", ""
 	row, err := some(m.o.Store.Q.ServerAppGet(ctx, app))
 	if err != nil {
 		return out, err
@@ -146,15 +145,18 @@ func (m *Manager) setupOf(ctx context.Context, app string) (setupOf, error) {
 	if a, ok := m.o.Shelf.App(app); ok {
 		out.files, broken = &ServerAppFiles{Compose: a.Compose}, a.Broken
 		plan, _ = m.parse(ctx, app, *out.files)
-		out.links = linksOf("site", a.About.Site, "source", a.About.Code)
+		site, code = a.About.Site, a.About.Code
 	} else if taken, err := m.listed(); err != nil {
 		return out, err
 	} else if i := slices.IndexFunc(taken, func(x listedApp) bool { return x.Name == app }); i >= 0 {
 		out.files, plan = &taken[i].files, taken[i].plan
-		out.links = listedLinks(taken[i].files.Compose)
 	}
 	if row == nil && out.files == nil {
 		return out, ErrNotFound
+	}
+	if out.files != nil {
+		f := m.o.Shelf.Facts(app)
+		out.links = linksOf("docs", f.Docs, "site", cmp.Or(site, f.Site), "source", cmp.Or(code, f.Code), "support", f.Support)
 	}
 	out.title = cmpTitle(plan.Title, app)
 	if row != nil {
@@ -199,18 +201,6 @@ func linksOf(pairs ...string) []ServerAppLink {
 		}
 	}
 	return out
-}
-
-func listedLinks(file string) []ServerAppLink {
-	var x struct {
-		Casa struct {
-			Site string `yaml:"website"`
-			Docs string `yaml:"docs"`
-			Code string `yaml:"repo"`
-		} `yaml:"x-casaos"`
-	}
-	_ = yaml.Unmarshal([]byte(file), &x)
-	return linksOf("docs", x.Casa.Docs, "site", x.Casa.Site, "source", x.Casa.Code)
 }
 
 func (m *Manager) Setup(ctx context.Context, app string) (ServerAppSetup, error) {
@@ -294,6 +284,9 @@ func (m *Manager) BeginSetup(ctx context.Context, app string, in ServerAppSetupS
 	x, err := m.setupOf(ctx, app)
 	if err != nil {
 		return ServerAppSetup{}, err
+	}
+	if x.r == nil && !m.agreed(ctx) {
+		return ServerAppSetup{}, ErrShopNotice
 	}
 	leave, err := m.locks.take(ctx, "setup:"+app)
 	if err != nil {

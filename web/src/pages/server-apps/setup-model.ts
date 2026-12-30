@@ -1,4 +1,5 @@
 import type {
+  ChatItem,
   ServerApp,
   ServerAppCheck,
   ServerAppDetail,
@@ -56,6 +57,25 @@ const IS = {
   unknown: "serverapps.setup.is.unknown",
   off: "serverapps.setup.is.off",
 } as const satisfies Record<ServerAppFact["state"], string>
+
+/** Where the plain state would say too little or the wrong thing. */
+function factIs({ code, state, why }: ServerAppFact): string {
+  if (code === "signin" && (state === "off" || (state === "unknown" && !why))) return t("serverapps.setup.is.yourself")
+  if (code === "frame" && (state === "off" || state === "fails")) return t("serverapps.setup.is.tab")
+  if (code === "door" && why === "open-paths") return t("serverapps.setup.is.openPaths")
+  return t(IS[state])
+}
+
+const TOLD = {
+  "go-on": "serverapps.setup.told.goOn",
+  runs: "serverapps.setup.told.runs",
+  failed: "serverapps.setup.told.failed",
+  refused: "serverapps.setup.told.refused",
+  copied: "serverapps.setup.told.copied",
+} as const satisfies Record<NonNullable<ChatItem["said"]>, string>
+
+/** What Popcan told the agent of a setup, in words for the owner. */
+export const toldText = (it: ChatItem) => (it.said ? t(TOLD[it.said]) : (it.text ?? ""))
 
 export const LISTS = [
   ["works", "serverapps.setup.report.works"],
@@ -121,7 +141,7 @@ export function isPlainYes(detail: ServerAppDetail, check: ServerAppCheck, hash:
 export const stateText = (s: ServerAppSetup) => (s.state === "none" ? "" : t(STATES[s.state]))
 export const whyText = (s: ServerAppSetup) => (s.state === "stopped" && s.why ? t(WHYS[s.why]) : "")
 export const cannotText = (s: ServerAppSetup) => (s.cannot ? t(CANNOTS[s.cannot]) : "")
-export const factText = (f: ServerAppFact) => ({ what: t(FACTS[f.code]), is: t(IS[f.state]) })
+export const factText = (f: ServerAppFact) => ({ what: t(FACTS[f.code]), is: factIs(f) })
 
 /** The main button is the agent's way, but for the one case where there is none to press. */
 export const agentFirst = (s: ServerAppSetup) => s.cannot !== "agent"

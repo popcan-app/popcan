@@ -609,7 +609,7 @@ function words(tool: string): string {
 
 /** What an agent did since the last message of the chat, as steps. */
 export function chatSteps(items: readonly ChatItem[], running: boolean): RunStep[] {
-  const from = items.findLastIndex((i) => i.role === "you" || i.role === "client")
+  const from = items.findLastIndex((i) => i.role === "you" || i.role === "client" || i.role === "popcan")
   const tools = items.slice(from + 1).flatMap((i) => (i.tool ? [{ id: i.id, tool: i.tool }] : []))
   return tools.slice(-MAX_STEPS).map(({ id, tool }, i, all) => ({
     id,

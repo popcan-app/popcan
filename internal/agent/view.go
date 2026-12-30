@@ -35,7 +35,8 @@ type ChatToolCall struct {
 
 type ChatItem struct {
 	ID       string        `json:"id"`
-	Role     string        `json:"role" enum:"you,agent,tool,client" doc:"client is the API client that opened the chat"`
+	Role     string        `json:"role" enum:"you,agent,tool,client,popcan" doc:"client is the API client that opened the chat, popcan is Popcan itself, which tells the agent of a setup how it goes on"`
+	Said     string        `json:"said,omitempty" enum:"go-on,runs,failed,refused,copied" doc:"Only with role popcan: what it told the agent"`
 	Text     string        `json:"text,omitempty"`
 	Question string        `json:"question,omitempty" doc:"Only with role you: the text answers this question of the agent"`
 	Tool     *ChatToolCall `json:"tool,omitempty"`
@@ -204,7 +205,10 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 				if b.From != "" {
 					role = "client"
 				}
-				item := ChatItem{ID: itemID, Role: role, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt}
+				if b.Said != "" {
+					role = "popcan"
+				}
+				item := ChatItem{ID: itemID, Role: role, Said: b.Said, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt}
 				if b.Reply != nil {
 					item.Text, item.Question = textcap.Clean(b.Reply.Answer, maxItemText), b.Reply.Question
 				}

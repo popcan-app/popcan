@@ -59,11 +59,7 @@ func (s setupChats) Begin(ctx context.Context, app, title string, kind serverapp
 }
 
 func (s setupChats) GoOn(ctx context.Context, chat string, said serverapps.SetupWord, code string, owner bool) error {
-	send := s.a.Agents.Agent.GoOn
-	if owner {
-		send = s.a.Agents.Agent.Send
-	}
-	_, err := send(forSetup(ctx), chat, agent.SetupSays(said, code))
+	_, err := s.a.Agents.Agent.SaySetup(forSetup(ctx), chat, said, code, owner)
 	return setupErr(err)
 }
 
@@ -169,5 +165,5 @@ func (a *App) planAsks(ctx context.Context, c toolbox.Caller, tool string, args 
 		return false
 	}
 	is, err := m.Get(ctx, c.App)
-	return err == nil && is.Draft != nil && is.Draft.Hash == in.Plan && is.Draft.NeedsMe
+	return err == nil && is.Draft != nil && is.Draft.Hash == in.Plan && (is.Draft.NeedsMe || is.Plan == "")
 }

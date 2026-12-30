@@ -79,7 +79,7 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 	}
 	yes := needsYes(r, p)
 	switch {
-	case !by.Owner && (kind == Update || yes || lacks || len(held(r, given)) > 0):
+	case !by.Owner && (kind == Update || by.Setup && kind == Install || yes || lacks || len(held(r, given)) > 0):
 		return m.ask(ctx, r, by)
 	case yes && !in.Yes:
 		return ServerAppApplied{}, ErrYes

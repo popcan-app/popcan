@@ -131,6 +131,7 @@ type RecipeTried struct {
 var (
 	recipeWord   = regexp.MustCompile(`\{([A-Za-z0-9_-]*)\}`)
 	recipeName   = regexp.MustCompile(`^[a-z][A-Za-z0-9]{0,31}$`)
+	cookieName   = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+.^_|~-]+$`)
 	recipeHeads  = []string{"accept", "authorization", "content-type", "x-requested-with"}
 	recipeGiven  = []string{"login", "password", "address", "device", "now", "role"}
 	recipeWrites = []string{http.MethodPost, http.MethodPut, http.MethodPatch}
@@ -168,6 +169,11 @@ func (r Recipe) Check() error {
 		}
 		if len(r.Alive.Keep) > 0 {
 			return &RecipeError{PartAlive, 1, FaultKeep}
+		}
+	}
+	for name := range r.Cookies {
+		if !cookieName.MatchString(name) {
+			return &RecipeError{PartEnd, 0, FaultWord}
 		}
 	}
 	for _, m := range []map[string]string{r.Store, r.Cookies} {

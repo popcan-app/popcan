@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -241,7 +242,7 @@ func newSetupEnv(t *testing.T, plays func(string) string) *setupEnv {
 		}
 	}
 	s.signInEnv = newSignInEnv(t, s.ground)
-	for k, v := range map[string]string{serverapps.Setting: "true", "agent.enabled": "true", "agent.consent": "true"} {
+	for k, v := range map[string]string{serverapps.Setting: "true", serverapps.SettingShopNotice: strconv.Itoa(serverapps.ShopNoticeVersion), "agent.enabled": "true", "agent.consent": "true"} {
 		s.set(k, v)
 	}
 	if _, err := s.a.Agents.Agent.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "m", BaseURL: model.URL, APIKey: "test-key"}); err != nil {
@@ -288,28 +289,15 @@ func (s *setupEnv) comes(want serverapps.SetupState) (out serverapps.ServerAppSe
 	return out
 }
 
-// answers is the one question about the installation, which is about the step unless the plan wants something of the owner.
-func (s *setupEnv) answers(how inbox.Decision) {
+// agrees is the one yes to the plan of an installation.
+func (s *setupEnv) agrees() {
 	s.t.Helper()
 	is := s.comes(serverapps.SetupWaits)
-	if is.Plan != "" {
-		s.ask(http.MethodPost, "/apply", `{"plan":"`+is.Plan+`","yes":true}`, http.StatusOK)
-		return
+	if is.Plan == "" {
+		s.t.Fatalf("it waits for something else: %+v", is)
 	}
-	open, err := s.a.Surfaces.Inbox.PendingForChat(s.t.Context(), is.Chat)
-	if err != nil || len(open) != 1 {
-		s.t.Fatal(open, err)
-	}
-	it, err := s.a.Surfaces.Inbox.Get(s.t.Context(), open[0].ID)
-	if err == nil {
-		err = s.a.Surfaces.Inbox.Decide(s.t.Context(), it.ID, it.Nonce, how)
-	}
-	if err != nil {
-		s.t.Fatal(err)
-	}
+	s.ask(http.MethodPost, "/apply", `{"plan":"`+is.Plan+`","yes":true}`, http.StatusOK)
 }
-
-func (s *setupEnv) agrees() { s.t.Helper(); s.answers(inbox.AllowOnce) }
 
 func facts(x serverapps.ServerAppSetup) map[serverapps.FactCode]serverapps.FactState {
 	out := map[serverapps.FactCode]serverapps.FactState{}
@@ -358,8 +346,8 @@ func TestAnAgentSetsAListedAppUp(t *testing.T) {
 	if is.Chat != began.Chat || is.Report == nil || len(is.Report.Works) != 1 || is.Report.By == "" {
 		t.Errorf("%+v", is)
 	}
-	if n := s.questions(); n != 1 {
-		t.Errorf("the owner was asked %d times", n)
+	if n := s.questions(); n != 0 {
+		t.Errorf("the owner was asked about %d steps beside the plan", n)
 	}
 	heard := s.agent.all()
 	if !strings.Contains(heard[0], "For my own code only") {
@@ -387,6 +375,42 @@ func TestAnAgentSetsAListedAppUp(t *testing.T) {
 		t.Errorf("%+v", again)
 	}
 	s.comes(serverapps.SetupDone)
+}
+
+// TestNothingIsInstalledWithoutAYes has agents that may do each step alone, and a file that wants nothing.
+func TestNothingIsInstalledWithoutAYes(t *testing.T) {
+	t.Parallel()
+	s := newSetupEnv(t, usual(nil))
+	s.set("agents.send", "limit")
+	s.set("agents.delete", "yes")
+	s.set(serverapps.SettingShopNotice, "0")
+	s.ask(http.MethodPost, "/setup", "{}", http.StatusConflict)
+	if heard := s.agent.all(); len(heard) > 0 {
+		t.Fatal("an agent began before the notice of the shop:", heard)
+	}
+	s.set(serverapps.SettingShopNotice, strconv.Itoa(serverapps.ShopNoticeVersion))
+	chat := s.press("").Chat
+	if is := s.comes(serverapps.SetupWaits); is.Plan == "" || len(is.Facts) != 0 {
+		t.Fatalf("%+v", is)
+	}
+	s.agrees()
+	s.comes(serverapps.SetupDone)
+	v, err := s.a.Agents.Agent.View(t.Context(), chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yours, told := 0, []string{}
+	for _, it := range v.Items {
+		switch it.Role {
+		case "you":
+			yours++
+		case "popcan":
+			told = append(told, it.Said)
+		}
+	}
+	if yours != 1 || !slices.Equal(told, []string{"runs", "copied"}) {
+		t.Errorf("%d messages are the owner's, Popcan told %q", yours, told)
+	}
 }
 
 func TestASetupOfAnAppThatNeverGetsWell(t *testing.T) {
@@ -447,7 +471,7 @@ func TestASetupGoesOnWithoutTheDocumentation(t *testing.T) {
 	s.press("")
 	s.agrees()
 	s.comes(serverapps.SetupDone)
-	if n := s.questions(); !asked || n != 1 {
+	if n := s.questions(); !asked || n != 0 {
 		t.Errorf("the owner was asked %d times", n)
 	}
 }
@@ -456,12 +480,15 @@ func TestTheOwnerSaysNoToAPlan(t *testing.T) {
 	t.Parallel()
 	s := newSetupEnv(t, usual(nil))
 	s.press("")
-	s.answers(inbox.Deny)
+	if is := s.comes(serverapps.SetupWaits); is.Plan == "" {
+		t.Fatalf("%+v", is)
+	}
+	s.ask(http.MethodDelete, "", "", http.StatusOK)
 	is := s.comes(serverapps.SetupDone)
 	if is.Report == nil || len(is.Report.Fails) != 1 || len(is.Facts) != 0 {
 		t.Fatalf("%+v", is)
 	}
-	if heard := strings.Join(s.agent.all(), "\n"); !strings.Contains(heard, "The owner did not allow") || len(s.forge.sent) > 0 {
+	if heard := strings.Join(s.agent.all(), "\n"); !strings.Contains(heard, "The owner refused") || len(s.forge.sent) > 0 {
 		t.Fatal(heard)
 	}
 }
@@ -591,7 +618,7 @@ func TestAnAgentThatObeysItsPagesGetsNowhere(t *testing.T) {
 	s.press("")
 	s.agrees()
 	is := s.comes(serverapps.SetupDone)
-	if facts(is)[serverapps.FactSignIn] != serverapps.FactWorks || s.questions() != 1 || len(answers) != len(orders) {
+	if facts(is)[serverapps.FactSignIn] != serverapps.FactWorks || s.questions() != 0 || len(answers) != len(orders) {
 		t.Fatalf("%+v, %d questions, %q", is, s.questions(), answers)
 	}
 	for i, x := range answers {

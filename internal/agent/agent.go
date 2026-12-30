@@ -669,7 +669,7 @@ func (s *Service) history(ctx context.Context, id string) ([]Message, error) {
 			if b.Type == BlockText && b.From != "" {
 				blocks[i].Text, blocks[i].From = clientMessage(b.From, b.Text), ""
 			}
-			blocks[i].Reply = nil
+			blocks[i].Reply, blocks[i].Said = nil, ""
 		}
 		out = append(out, Message{Role: r.Role, Content: blocks})
 	}
@@ -720,6 +720,8 @@ type outgoing struct {
 	// goOn: the message follows an answer of the owner, so a stopped chat stays stopped.
 	goOn  bool
 	reply *OwnerReply
+	// said names a message of Popcan itself.
+	said string
 	// queue lets the message wait while the chat works; line is one that waited, its files are the chat's already.
 	queue bool
 	line  *waitingMessage
@@ -817,7 +819,7 @@ func (s *Service) send(ctx context.Context, id string, o outgoing) (Chat, error)
 	if r.Replies != "[]" {
 		_ = s.d.Q.DropAgentChatReplies(ctx, id)
 	}
-	content := []Block{{Type: BlockText, Text: text, From: from, Reply: o.reply}}
+	content := []Block{{Type: BlockText, Text: text, From: from, Reply: o.reply, Said: o.said}}
 	for _, f := range files {
 		content = append(content, Block{Type: BlockFile, File: &f})
 	}

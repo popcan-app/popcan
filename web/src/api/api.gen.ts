@@ -1930,8 +1930,10 @@ export type ChatItem = {
   id: string
   /** Only with role you: the text answers this question of the agent */
   question?: string
-  /** client is the API client that opened the chat */
-  role: "you" | "agent" | "tool" | "client"
+  /** client is the API client that opened the chat, popcan is Popcan itself, which tells the agent of a setup how it goes on */
+  role: "you" | "agent" | "tool" | "client" | "popcan"
+  /** Only with role popcan: what it told the agent */
+  said?: "go-on" | "runs" | "failed" | "refused" | "copied"
   text?: string
   tool?: ChatToolCall
 }

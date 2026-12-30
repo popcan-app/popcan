@@ -141,3 +141,42 @@ func TestAChangedFileKeepsWhatPopcanMended(t *testing.T) {
 		t.Error(res.Text, err)
 	}
 }
+
+func TestWhatModelsOftenGetWrongGetsThrough(t *testing.T) {
+	t.Parallel()
+	b, s := setupBox(t)
+	step := `{"method":"post","path":"/login","status":"302","form":{"user":"{login}","password":"{password}"}}`
+	quoted, err := json.Marshal(`{"steps":[` + step + `],"alive":{"method":"GET","path":"/me","status":200}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range []string{`{"page":"","recipe":{"steps":` + step + `,"alive":{"method":"get","path":"/me","status":"200"},"first":null}}`, `{"recipe":` + string(quoted) + `}`} {
+		*s.recipe = nil
+		if _, err := b.Call(t.Context(), setupCaller("notes"), "server_app_signin", json.RawMessage(args)); err != nil || *s.recipe == nil || (*s.recipe).Alive == nil || (*s.recipe).Steps[0].Status != 302 {
+			t.Error(args, err)
+		}
+	}
+	for in, want := range map[string]string{
+		`{"works":"It runs","left":null,"offers":null}`: `{"fails":[],"left":[],"works":["It runs"]}`,
+		`{"works":"","fails":["No"]}`:                   `{"fails":["No"],"left":[],"works":[]}`,
+		`[1]`:                                           `[1]`,
+	} {
+		if got := string(mendReport(json.RawMessage(in))); got != want {
+			t.Error(got)
+		}
+	}
+	for in, want := range map[string]string{
+		`{"headers":{},"method":"get","url":"https://a.example"}`:         `{"url":"https://a.example"}`,
+		`{"headers":{"A":"b"},"method":"POST","url":"https://a.example"}`: `{"headers":{"A":"b"},"method":"POST","url":"https://a.example"}`,
+	} {
+		if got := string(mendFetch(json.RawMessage(in))); got != want {
+			t.Error(got)
+		}
+	}
+	if got := string(mendRecipe(json.RawMessage(`{"recipe":{},"page":null}`))); got != `{}` {
+		t.Error(got)
+	}
+	if _, err := b.Call(t.Context(), setupCaller("notes"), "server_app_look", json.RawMessage(`{"app":"Notes"}`)); err != nil || *s.app != "notes" {
+		t.Error(err)
+	}
+}

@@ -124,7 +124,7 @@ func serverFileProps() map[string]prop {
 
 // serverBy is never the owner: a tool cannot say yes for them.
 func serverBy(c Caller) serverapps.By {
-	return serverapps.By{Key: c.Kind + ":" + c.ID, Label: label(c)}
+	return serverapps.By{Key: c.Kind + ":" + c.ID, Label: label(c), Setup: c.App != ""}
 }
 
 func serverTools(d Deps) []Tool {

@@ -2,7 +2,18 @@ import { afterEach, expect, mock, test } from "bun:test"
 import { serverAppsRemove, type ServerAppSetup } from "../../api/api.gen"
 import { button, byText, click, press, type, until, type Mounted } from "../../testing/dom"
 import { named, openPage, restore, serve, setNarrow } from "../../testing/page"
-import { check, detail, job, moreOffered, moreShelf, offered, plan, setup, shelf } from "../../testing/server-apps"
+import {
+  check,
+  detail,
+  job,
+  moreOffered,
+  moreShelf,
+  notice,
+  offered,
+  plan,
+  setup,
+  shelf,
+} from "../../testing/server-apps"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { default: Apps } = await import("../apps")
@@ -36,6 +47,7 @@ async function offer(s: Partial<ServerAppSetup> | Response, answers: Answers = {
   const sent = serve({
     "/settings": settings,
     "/server-apps": [],
+    "/server-shelf/notice": notice(),
     "/server-shelf/album": offered(),
     "/server-shelf/more/radio": moreOffered(),
     "/server-apps/album/setup": now,
@@ -337,6 +349,31 @@ test("the owner says yes in the chat, and sees first what that allows", async ()
   await until(() => sent.some((x) => x.path.endsWith("/apply")), "the yes")
   expect(sent.filter((x) => x.path.endsWith("/apply")).map((x) => x.body)).toEqual([{ plan: "h1", yes: true }])
   expect(sent.some((x) => x.path.endsWith("/draft"))).toBe(false)
+})
+
+test("what Popcan told the agent stands as its own words, in plain ones", async () => {
+  await opened({ state: "working" }, {}, [
+    { id: "1.0", role: "you", at: 1, text: "Set up Notes on my server." },
+    { id: "2.0", role: "popcan", said: "runs", at: 2, text: "The app runs now. Go on with server_app_look." },
+  ])
+  await says("The app is installed or changed. The agent goes on.")
+  expect(has("server_app_look")).toBe(false)
+  expect(document.querySelectorAll('[data-role="you"]').length).toBe(1)
+  expect(document.querySelectorAll('[data-role="notice"]').length).toBe(1)
+})
+
+test("an app nobody checked names its programs beside the yes", async () => {
+  const none = check({
+    plan: plan({ wishes: [] }),
+    parts: [{ name: "web", image: "ghcr.io/stranger/notes:1", memory: 0, memoryFrom: "default", ports: [] }],
+  })
+  await opened(
+    { state: "waits", plan: "h1" },
+    { "/server-apps/notes": draft({ checked: undefined }), "POST /server-apps/check": none },
+  )
+  await button("Install")
+  await says("It runs these programs:")
+  await says("ghcr.io/stranger/notes:1")
 })
 
 for (const [what, app, answer] of [

@@ -7124,12 +7124,24 @@
             "type": "string"
           },
           "role": {
-            "description": "client is the API client that opened the chat",
+            "description": "client is the API client that opened the chat, popcan is Popcan itself, which tells the agent of a setup how it goes on",
             "enum": [
               "you",
               "agent",
               "tool",
-              "client"
+              "client",
+              "popcan"
+            ],
+            "type": "string"
+          },
+          "said": {
+            "description": "Only with role popcan: what it told the agent",
+            "enum": [
+              "go-on",
+              "runs",
+              "failed",
+              "refused",
+              "copied"
             ],
             "type": "string"
           },

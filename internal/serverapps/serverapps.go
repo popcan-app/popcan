@@ -55,6 +55,8 @@ type By struct {
 	Key   string
 	Label string
 	Owner bool
+	// Setup is the agent of a setup, which installs nothing without a yes to the plan, whatever agents may do alone.
+	Setup bool
 }
 
 type State string
