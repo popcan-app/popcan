@@ -18,6 +18,7 @@ import { errorText } from "../../lib/act"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { chatPath } from "../addresses"
+import { talkPath } from "../help/model"
 import { appPath, faultText, senderApp } from "../apps-model"
 import { phonePath } from "../phone-view"
 import { sharedPath } from "../pages/shared-model"
@@ -116,6 +117,7 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
   const shared = item.source === "system" && /^shared-page:(.+)$/.exec(item.senderKey)?.[1]
   const talk = item.conversation ?? item.result?.thread
   const links = [
+    item.ticket && { label: t("requests.note.ticket"), path: talkPath(item.ticket) },
     shared && { label: t("requests.note.sharedPage"), path: `${sharedPath(shared)}/review` },
     item.taskId && { label: t("inbox.openTask"), path: taskPath(item.taskId) },
     item.chat && { label: t("inbox.openChat"), path: chatPath(item.chat) },

@@ -525,6 +525,15 @@ test("a notice about a waiting shared page leads to its new version", async () =
   await until(() => location.pathname === "/shared-pages/poll/review", "the new version")
 })
 
+test("the entry about an answer of support leads to its ticket", async () => {
+  const ticket = "t".repeat(26)
+  items = [{ ...base, kind: "message", source: "system", sender: "popcan.app", senderKey: "system:support", ticket }]
+  history.replaceState(null, "", "/inbox/inb_1")
+  show(<Inbox match={{ params: { id: "inb_1" }, query: new URLSearchParams() }} />)
+  await click(await find(t("requests.note.ticket")))
+  await until(() => location.pathname + location.search === `/help?ticket=${ticket}`, "the ticket")
+})
+
 test("a message about a call leads to its conversation", async () => {
   items = [
     { ...base, kind: "message", source: "system", sender: "Calls", senderKey: "calls:missed", conversation: "tc_1" },
