@@ -47,17 +47,23 @@ func TestSharedCodeMovesIntoTheSkill(t *testing.T) {
 func TestATextBecomesASetting(t *testing.T) {
 	t.Parallel()
 	for src, want := range map[string]string{
-		`const a = "Marta Vogel"`:              `const a = settings.get("who")`,
-		`const a = 'From Marta Vogel: ${x}'`:   "const a = `From ${settings.get(\"who\")}: \\${x}`",
-		"const a = `${b} of Marta Vogel`":      "const a = `${b} of ${settings.get(\"who\")}`",
-		"const a = `Marta Vogel`":              `const a = settings.get("who")`,
-		`f("Marta Vogel", "marta vogel", "x")`: `f(settings.get("who"), settings.get("who"), "x")`,
+		`const f = () => "Marta Vogel"`:                                                        `const f = () => settings.get("who")`,
+		`const f = () => 'From Marta Vogel: ${x}'`:                                             "const f = () => `From ${settings.get(\"who\")}: \\${x}`",
+		"const f = () => `${b} of Marta Vogel`":                                                "const f = () => `${b} of ${settings.get(\"who\")}`",
+		"import { g } from \"./g\"\nconst from = \"Marta Vogel\"\nconst f = () => g(from)":     "import { g } from \"./g\"\nconst from = () => settings.get(\"who\")\nconst f = () => g(from())",
+		"function f() { return `Marta Vogel` }":                                                `function f() { return settings.get("who") }`,
+		`run(() => f("Marta Vogel", "marta vogel"))`:                                           `run(() => f(settings.get("who"), settings.get("who")))`,
+		"const who: string = 'Marta Vogel'\nconst f = () => g(who, { who, a: x.who, who: 1 })": `const who: string = () => settings.get("who")` + "\nconst f = () => g(who(), { who: who(), a: x.who, who: 1 })",
 	} {
+		want = strings.Replace(want, "who: string = ()", "who = ()", 1)
 		if got, ok := asSetting(src, "Marta Vogel", "settings", "who", false); !ok || got != want {
 			t.Errorf("%s became %s", src, got)
 		}
 	}
-	for _, src := range []string{`import a from "Marta Vogel"`, `const a = "Martas Vogel"`, "// Marta Vogel\n"} {
+	for _, src := range []string{
+		`import a from "Marta Vogel"`, `const f = () => "Martas Vogel"`, "// Marta Vogel\n", `export const who = "Marta Vogel"`, `const all = ["Marta Vogel"]`,
+		`fn({ why: "Marta Vogel" }, () => 1)`, "const who = \"Marta Vogel\"\nconst both = [who]",
+	} {
 		if got, ok := asSetting(src, "Marta Vogel", "settings", "who", false); ok || got != src {
 			t.Errorf("%s became %s", src, got)
 		}
@@ -67,7 +73,7 @@ func TestATextBecomesASetting(t *testing.T) {
 	}
 	p := private{answers: []FindAnswer{{Text: "Marta Vogel", Do: doSetting, Setting: "letterSender"}}}
 	files, values := p.settings(codeOf{Module: mustModule(t, "workflows/tool"), files: map[string]string{
-		"index.ts": `export const a = "Marta Vogel"`, "settings.ts": `import { defineSettings } from "popcan"` + "\n" + `export const mine = defineSettings({ city: { label: "City", default: "" } })`,
+		"index.ts": `export const a = () => "Marta Vogel"`, "settings.ts": `import { defineSettings } from "popcan"` + "\n" + `export const mine = defineSettings({ city: { label: "City", default: "" } })`,
 	}})
 	if string(values["letterSender"]) != `"Marta Vogel"` || !strings.Contains(files["settings.ts"], `letterSender: { label: "Letter sender", default: "", needed: true },`) || !strings.HasPrefix(files["index.ts"], `import { mine } from "./settings"`) {
 		t.Fatalf("%q %s", files, values)

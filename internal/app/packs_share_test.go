@@ -41,10 +41,12 @@ export { letters } from "./letters"
 import { trimmed } from "../../shared/text/trim"
 import { type Node, titles } from "./parse"
 
+const from = "Marta Lindqvist"
+
 // Ask Marta Lindqvist when it breaks.
 export const letters = fn(
   { why: "List the letters", needs: ["devices", "apps:com.greenleaf.example"], returns: s.array(s.string()) },
-  () => titles(devices.tree(0) as Node, "Marta Lindqvist", "+49 171 5550742").map(trimmed),
+  () => titles(devices.tree(0) as Node, from, "+49 171 5550742").map(trimmed),
 )
 `,
 	"parse.ts": `export interface Node {

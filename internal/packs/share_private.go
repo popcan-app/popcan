@@ -195,40 +195,6 @@ func labelOf(name string) string {
 	return string(s)
 }
 
-// asSetting puts the setting where a text of the code has the known one, alone or inside a longer text.
-func asSetting(src, known, settings, name string, hook bool) (string, bool) {
-	var b strings.Builder
-	last := 0
-	get := settings + `.get("` + name + `")`
-	takes.Lex(src, func(t takes.Token) {
-		if t.Kind != takes.TokString || t.From < last+1 || t.To >= len(src) || t.Before == "from" || t.Before == "import" {
-			return
-		}
-		text := src[t.From:t.To]
-		if len(takes.Places(text, known)) == 0 {
-			return
-		}
-		open, end := src[t.From-1], src[t.To]
-		whole := open == end && strings.ContainsRune("\"'`", rune(open))
-		switch {
-		case whole && strings.EqualFold(strings.TrimSpace(text), strings.TrimSpace(known)):
-			if hook {
-				get = settings + `.ref("` + name + `")`
-			}
-			b.WriteString(src[last:t.From-1] + get)
-			last = t.To + 1
-		case hook:
-		case whole && open != '`':
-			b.WriteString(src[last:t.From-1] + "`" + replaced(strings.NewReplacer("`", "\\`", "${", "\\${").Replace(text), known, "${"+get+"}") + "`")
-			last = t.To + 1
-		default:
-			b.WriteString(src[last:t.From] + replaced(text, known, "${"+get+"}"))
-			last = t.To
-		}
-	})
-	return b.String() + src[last:], last > 0
-}
-
 func importing(src, name, from string) string {
 	if regexp.MustCompile(`import\s*\{[^}]*\b` + name + `\b[^}]*\}\s*from\s*["']` + regexp.QuoteMeta(from) + `["']`).MatchString(src) {
 		return src
