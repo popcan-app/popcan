@@ -45,7 +45,8 @@ The address of the panel, the ports, the data directory and the image are in `/e
 | `CALL_PORT`                     | `20000`           | UDP port for the sound of calls, on every address; empty closes it                                                                                     |
 | `GIT_PORT`                      |                   | port for [git over SSH](#git-access-to-your-skills)                                                                                                    |
 | `MACHINES_PORT`                 |                   | `20001` opens the direct way for other machines of yours (UDP); empty sends them through the panel's address, which is slower                          |
-| `APP_LINK`                      | `on`              | `off` turns off everything that comes from popcan.app                                                                                                  |
+| `APP_LINK`                      | `on`              | `no-statistics` sends no statistics; `off` turns off everything that comes from popcan.app                                                             |
+| `MACHINE`                       | by the installer  | `mac`, `pc` or `server`: the kind of machine in the statistics; empty says nothing                                                                    |
 | `DATA`                          | `/var/lib/popcan` | folder with the database, backups and files                                                                                                            |
 | `IMAGE`                         | `…/popcan:main`   | image of the server                                                                                                                                    |
 
@@ -53,7 +54,9 @@ The panel speaks plain HTTP. Across the internet, use an SSH tunnel, a VPN, a Cl
 
 The port for published pages never accepts a session and answers 404 to everything but the links you made. The sound of calls goes straight from the browser to the machine: open its UDP port in the firewall of a rented server, and set the same number in the panel when you change it (Numbers → Lines → Call connection, which also has a check).
 
-Popcan asks popcan.app for news, and for achievements while the server has a popcan.app ID. The request carries nothing about the server: no number of the installation, no version and no count. `APP_LINK=off` turns all of it off, also after updates; the panel has no switch for it.
+Popcan asks popcan.app for news, and for achievements while the server has a popcan.app ID. These requests carry nothing about the server: no number of the installation, no version and no count.
+
+Once a day it also sends statistics: which parts are used, how long the phone is up and the like, as yes or no for a day or as rounded numbers, with the version, the processor and the kind of machine. They hold no names, texts, addresses, numbers or keys, and nothing leaves in the first 24 hours. Settings → popcan.app shows every batch word for word, turns them off and deletes what was sent. `APP_LINK=no-statistics` turns only them off, and `APP_LINK=off` everything of popcan.app, also after updates; the panel has no switch for the latter.
 
 ## Moving here from another server
 

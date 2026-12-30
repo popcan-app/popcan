@@ -172,6 +172,7 @@ func (r *rig) sent() []stats.StatsBatch {
 const first, second = "2026-12-05", "2026-12-06"
 
 func TestNothingLeavesInTheFirstDayAndThenOneBatchADay(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.Mark(stats.AgentDay)
 	r.Opened("achievements", true)
@@ -210,6 +211,7 @@ func TestNothingLeavesInTheFirstDayAndThenOneBatchADay(t *testing.T) {
 }
 
 func TestADailyBatchHoldsOnlyDaysThatAreOver(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	for range 4 {
 		r.Add(stats.TasksRuns, 1)
@@ -225,6 +227,7 @@ func TestADailyBatchHoldsOnlyDaysThatAreOver(t *testing.T) {
 }
 
 func TestSecondBatchOfADayBringsTheDifferenceOfRoundedTotals(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.now = r.now.Add(day)
 	date := r.now.Format(time.DateOnly)
@@ -277,6 +280,7 @@ func same(t *testing.T, got, want ingest.Day) {
 }
 
 func TestEveryLimitOfTheContractHolds(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	for i := range 2000 {
 		r.Add(stats.PhoneReadyMinutes, 1)
@@ -301,6 +305,7 @@ func TestEveryLimitOfTheContractHolds(t *testing.T) {
 }
 
 func TestADayNamesSevenModelsAndTheRestTogether(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.now = r.now.Add(day)
 	date := r.now.Format(time.DateOnly)
@@ -332,6 +337,7 @@ func TestADayNamesSevenModelsAndTheRestTogether(t *testing.T) {
 }
 
 func TestTheSameBatchGoesOutAgainUntilItIsTaken(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.Add(stats.TasksRuns, 3)
 	r.wire.deaf = true
@@ -354,6 +360,7 @@ func TestTheSameBatchGoesOutAgainUntilItIsTaken(t *testing.T) {
 }
 
 func TestPopcanAppSaysWhenToComeAgain(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []ingest.ErrorKind{ingest.KindRateLimited, ingest.KindUnavailable} {
 		r := rigged(t)
 		r.Mark(stats.UsedSMS)
@@ -377,6 +384,7 @@ func TestPopcanAppSaysWhenToComeAgain(t *testing.T) {
 }
 
 func TestAWrongClockWaits(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.Mark(stats.UsedSMS)
 	r.off = 3 * time.Hour
@@ -392,6 +400,7 @@ func TestAWrongClockWaits(t *testing.T) {
 }
 
 func TestAnIDThatIsGoneEndsSending(t *testing.T) {
+	t.Parallel()
 	for name, end := range map[string]func(*rig){
 		"deleted": func(r *rig) { r.wire.edge.Delete(r.wire.me.ID()) },
 		"merged":  func(r *rig) { r.wire.edge.Merge(r.wire.me.ID(), identity(r.t, 2).ID()) },
@@ -431,6 +440,7 @@ func TestAnIDThatIsGoneEndsSending(t *testing.T) {
 }
 
 func TestAnotherIDBeforeTheFirstBatchKeepsTheCounts(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.Mark(stats.SetupPower)
 	r.turn()
@@ -442,6 +452,7 @@ func TestAnotherIDBeforeTheFirstBatchKeepsTheCounts(t *testing.T) {
 }
 
 func TestABatchPopcanAppCannotReadIsDropped(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.Mark(stats.UsedSMS)
 	r.now = r.now.Add(day)
@@ -456,6 +467,7 @@ func TestABatchPopcanAppCannotReadIsDropped(t *testing.T) {
 }
 
 func TestALongTimeWithoutANetwork(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.wire.down = true
 	for range 120 {
@@ -487,6 +499,7 @@ func TestALongTimeWithoutANetwork(t *testing.T) {
 }
 
 func TestOffMeansOff(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.now = r.now.Add(day)
 	r.Add(stats.TasksRuns, 3)
@@ -523,6 +536,7 @@ func TestOffMeansOff(t *testing.T) {
 }
 
 func TestWhoeverStartsTheServerTurnsCountingOff(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.Mark(stats.UsedCall)
 	r.o.Off = stats.OffServer
@@ -549,6 +563,7 @@ func (c *choice) SetOff(_ context.Context, off bool) error {
 }
 
 func TestAServerFromABackupKeepsTheOwnersNo(t *testing.T) {
+	t.Parallel()
 	kept := &choice{}
 	r := rigged(t)
 	r.o.Choice = kept
@@ -572,6 +587,7 @@ func TestAServerFromABackupKeepsTheOwnersNo(t *testing.T) {
 }
 
 func TestErasing(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.now = r.now.Add(day)
 	date := r.now.Format(time.DateOnly)
@@ -614,6 +630,7 @@ func TestErasing(t *testing.T) {
 }
 
 func TestADeletionCoversWhatWasSignedBeforeTheClockWasSetBack(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.now = r.now.Add(day)
 	r.Mark(stats.UsedSMS)
@@ -630,6 +647,7 @@ func TestADeletionCoversWhatWasSignedBeforeTheClockWasSetBack(t *testing.T) {
 }
 
 func TestADeletionWaitsForPopcanAppAlsoWhileStatisticsAreOff(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.now = r.now.Add(day)
 	r.Mark(stats.UsedSMS)
@@ -659,6 +677,7 @@ func TestADeletionWaitsForPopcanAppAlsoWhileStatisticsAreOff(t *testing.T) {
 }
 
 func TestADeletionNeedsAnID(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.wire.me = nil
 	if err := r.Erase(t.Context()); !errors.Is(err, stats.ErrNoID) {
@@ -672,6 +691,7 @@ func TestADeletionNeedsAnID(t *testing.T) {
 }
 
 func TestAClockThatWasNeverSetDoesNotEndTheFirstDay(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.at = filepath.Join(t.TempDir(), stats.File)
 	right := r.now
@@ -696,6 +716,7 @@ func TestAClockThatWasNeverSetDoesNotEndTheFirstDay(t *testing.T) {
 }
 
 func TestOnlyTheLastBatchesAreKept(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	for range stats.Kept + 10 {
 		r.Mark(stats.UsedCall)
@@ -717,6 +738,7 @@ func TestOnlyTheLastBatchesAreKept(t *testing.T) {
 }
 
 func TestAnOlderCopyBecomesAnotherInstallation(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.Mark(stats.UsedCall)
 	r.pass(2 * day)
@@ -734,6 +756,7 @@ func TestAnOlderCopyBecomesAnotherInstallation(t *testing.T) {
 }
 
 func TestAFileThatCannotBeWrittenLosesNothingAtOnce(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	r.Add(stats.TasksRuns, 3)
 	gone, stop := context.WithCancel(t.Context())
@@ -749,6 +772,7 @@ func TestAFileThatCannotBeWrittenLosesNothingAtOnce(t *testing.T) {
 }
 
 func TestCountingFromEverywhereAtOnce(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	var wg sync.WaitGroup
 	for range 8 {
@@ -769,6 +793,7 @@ func TestCountingFromEverywhereAtOnce(t *testing.T) {
 }
 
 func TestRebooted(t *testing.T) {
+	t.Parallel()
 	r := rigged(t)
 	for i, x := range []struct {
 		boot string

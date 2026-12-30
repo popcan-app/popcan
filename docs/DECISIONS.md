@@ -3665,7 +3665,7 @@ The owner decided that a published page is live and that new rights always ask. 
 
 The owner approved the drawn screens on 2026-12-25 and decided the first two points; the other details were decided by the agent, mostly as the drawings recommended, and may be revisited.
 
-- **popcan.app is on, all of it or nothing.** The panel has no switch. Whoever starts the server turns it off with `POPCAN_APP_LINK=off`. The request for news carries no installation number, version or count, only the fixed `User-Agent` `Popcan`; with a popcan.app ID the server also asks for the state of that ID. `link-status` says `enabled` and what popcan.app receives. The settings `link.enabled`, `link.news`, `link.achievements`, `link.hosting` and `link.ddns*` are gone, and so is the client for free names: they will come another way.
+- **popcan.app is on, all of it or nothing.** (Statistics came later and have a switch, DECISIONS 460.) The panel has no switch. Whoever starts the server turns it off with `POPCAN_APP_LINK=off`. The request for news carries no installation number, version or count, only the fixed `User-Agent` `Popcan`; with a popcan.app ID the server also asks for the state of that ID. `link-status` says `enabled` and what popcan.app receives. The settings `link.enabled`, `link.news`, `link.achievements`, `link.hosting` and `link.ddns*` are gone, and so is the client for free names: they will come another way.
 - **App traffic and app permissions are on from the start**, and Stash cannot be turned off. The setup asks for one consent to Stash.
 - **Two consents beside the agreements**: the rules of other people's apps, and what Stash is not safe for. They have a version, a date and an entry in the audit log, and a changed text is asked again. Nothing on the server waits for them: `agent.consent` still decides whether what an agent sees goes to a provider. Rejected: settings of the kind yes or no, which know neither the text nor the date.
 - **The setup is five steps on the server** (`access`, `services`, `agent`, `allow`, `stash`), each open until the owner has left it and has accepted the texts in it. Welcome and the account are done as soon as there is an owner, and the phone is no step: it has its own state. The choices of a step stay where they belong. The display choices made before the account stay in the browser until then, and the panel stores them after it.
@@ -5419,11 +5419,15 @@ These details were decided by the agent and may be revisited. Such a phone had n
 
 ## 460. Where statistics are kept, and what turns them off (2026-12-30, amends 335)
 
-Nothing is counted or sent yet. This is the ground for it.
-
 - **A database of its own**, `stats.db`, beside `popcan.db` and in no backup. After a restore an older copy would send days twice and number batches again, which popcan.app drops. Rejected: tables in `popcan.db` that a backup leaves out and a restore puts back, since every way in and out would have to know them.
 - **A server never fails for it.** A file that cannot be used is reported in the log, and nothing is counted.
 - **`POPCAN_APP_LINK=no-statistics`** turns statistics off and leaves news, achievements and support. It is no second variable, and `off` still turns off everything. It goes over the owner's switch, which is for the panel alone.
 - **Places of events pass constants**, not texts, and get no answer.
 - **That a section was opened is no activity**, so it is not in the list of what the owner changed.
 - **The popcan.app ID comes with the owner.** Creating the owner is the moment it is made, on the server and not by the page, so that a setup left halfway has one too. A server that starts from a backup keeps the ID in it. `link-id-words` shows the 12 words after a recent sign-in, since Stash holds them, and `link-id-kept` notes that the owner has them.
+- **The owner's "off" is in both databases.** `stats.db` is in no backup, so a server that starts from a backup would begin to send again. When the two differ, off wins.
+- **A backup makes another installation, a move does not.** A moved server takes `stats.db` with it and goes on counting. The one it left gets a new number and empty totals when it takes its role back.
+- **Rows are read, not hooked**, where a table already says it: backups made, failed and lying elsewhere, calls and SMS. A look every ten minutes marks the day, so the last minutes before midnight in UTC can be missed. Rejected: a call at each of a dozen places.
+- **The kind of machine is a line of the settings**, `MACHINE`, which the installer fills in and the server reads. It is no environment variable. A virtual machine counts as a server, except for the ones known to run on a PC; where neither is clear the line stays empty and the statistics say `unknown`.
+- **A chat that ends with a question to the owner counts as a day with an agent.** The number says that an agent was used, not that the work is done.
+- **A phone is down only from the second look on**, a minute later, and `silent` only after 15 minutes, since one that starts has that code too.
