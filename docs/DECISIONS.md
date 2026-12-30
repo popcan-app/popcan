@@ -5575,3 +5575,15 @@ These details were decided by the agent and may be revisited.
 - **The files are open to the owner's session alone**, although anybody can download them from their makers: the list tells which languages the owner has.
 - **Statistics** get one yes for a day on which a device wrote something down (`used.device_speech`). No speed, language, browser or number of devices.
 - **Not verified**: a browser, and the image that brings the files, which is not released yet. Until it is, the list is empty and the server hears.
+
+## 466. The panel hears on this device when a trial says so (2026-12-30, amends 187 and 465)
+
+- **A phrase has one owner and keeps its sound.** When the device fails or is late, the server gets the phrase from its first sample. The first text counts and later ones are dropped, so nothing is lost and nothing is said twice. Texts come in the order they were said. If the server fails too, the sound stays for a minute in memory for another try and is never written to disk.
+- **Late** is 1.5 s after the end, or twice what the trial says the phrase should take.
+- **The limits**: up to 300 ms of work for a second of sound the device writes whole phrases, up to 150 ms and with 4 processors live words too. Three of the last five phrases over 400 ms, or two crashes of one version in a day, give the work back to the server. Phrases under a second do not count, since their fixed costs say nothing about the pace. The limits are a judgement from measurements on a server, not on real devices.
+- **Files come after the first use** of the microphone or captions in a browser, on a phone or tablet only after the owner pressed the button, because browsers do not say what a mobile network costs. They come in parts of 4 MB, wait while a call or the phone's picture needs a slow line, and are compared by checksum when they arrive and when they are read.
+- **One model at a time**, for the memory. Languages of two models therefore stay with the server: the program guesses only among those of its own model, and would write the others down as nonsense.
+- **A lock lets one tab have the model** while its worker lives, which ends after a minute without a phrase. Then another tab may take it.
+- **Captions of the phone written here do not name the app**, which only the server's own listening knows.
+- **The choice belongs to the browser**, not to the settings of the server, since each device differs.
+- **Not verified**: a real browser, a real worker with its models, and real phones.
