@@ -39,15 +39,19 @@ function OwnerSignIn({ onDone }: { onDone: () => void }) {
 export function Open({
   app,
   nonce: sent,
+  self: alone = false,
   leave = replacePage,
   send = sendOpening,
 }: {
   app: string
   nonce: string
+  /** Popcan lets this browser in and signs nobody in to the app */
+  self?: boolean
   leave?: (url: string) => void
   send?: typeof sendOpening
 }) {
   const [nonce] = useState(sent)
+  const [self] = useState(alone)
   const [at, setAt] = useState<At>("opening")
   const [wanted, setWanted] = useState(() => sent === "" && cameFromPanel())
   const enter = useCallback(() => setAt("opening"), [])
@@ -76,7 +80,7 @@ export function Open({
     if (!signing) return undefined
     const stop = new AbortController()
     let gone = false
-    doorOpen({ app }, { signal: stop.signal }).then(
+    doorOpen({ app, ...(self && { self }) }, { signal: stop.signal }).then(
       (o) => {
         if (gone) return
         if (isWeb(o.action)) send(o)
@@ -88,7 +92,7 @@ export function Open({
       gone = true
       stop.abort()
     }
-  }, [app, signing, send])
+  }, [app, self, signing, send])
 
   const end = (title: string, text: string, more?: ReactNode) => (
     <Entry step={at} art="apart" off title={title} text={text}>

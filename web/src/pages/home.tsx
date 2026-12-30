@@ -74,6 +74,7 @@ import { useShellStatus } from "../shell/status"
 import { settingMap } from "./agent-model"
 import { FailingNote } from "./automation"
 import { failingNames } from "./automation-model"
+import { YourApps } from "./home-apps"
 import { TaskComposer } from "./home-composer"
 import {
   actionTarget,
@@ -93,6 +94,7 @@ import {
   type TapNotice,
   type WidgetTarget,
 } from "./home-model"
+import { ENABLED } from "./server-apps/switch"
 import { NeedsYou } from "./requests/home-needs"
 import { unasked } from "./setup/model"
 import { runStatus } from "./tasks-model"
@@ -640,6 +642,7 @@ export default function HomePage({ match }: RouteProps) {
           )}
         </div>
         <NeedsYou device={device} setup={setup} />
+        {settingMap(settings.data).get(ENABLED)?.value === "true" && <YourApps />}
         <section aria-labelledby="home-widgets" className="grid min-w-0 gap-2">
           <div className="flex min-h-7 min-w-0 flex-wrap items-center justify-between gap-2">
             <h2 id="home-widgets" className="text-title font-medium tracking-tight">

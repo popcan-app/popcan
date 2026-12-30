@@ -3,10 +3,12 @@ import { useId, useState } from "react"
 import {
   serverAppsCheck,
   serverShelfGet,
+  serverShelfMoreGet,
   type ServerAppCheck,
   type ServerAppDetail,
-  type ServerAppFiles,
+  type ServerAppMoreOffered,
   type ServerAppOffered,
+  type ServerAppPlan,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { bytes } from "../../lib/format"
@@ -14,15 +16,19 @@ import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { hard } from "../machines/model"
 import { Act, Group, Row } from "../settings/quiet"
-import { Lead, Notice, tried } from "./bits"
-import { Wishes } from "./changes"
+import { Checked, Notice, Out, tried, Unchecked } from "./bits"
+import { About, Head, Pictures } from "./facts"
 import { Read, Refusal } from "./failed"
+import { Flow } from "./flow"
 import { install } from "./install"
-import { askedOf, askText, firstPlace, roomFor } from "./model"
+import { askedOf, askText, firstPlace, roomFor, wishText } from "./model"
 import { Opens, SecureAct } from "./opens"
 import { serverAppPath } from "./paths"
 import { Insides, Places } from "./review"
 import { useServerNames } from "./servers"
+import { asksNothing, lackOf, type Lack } from "./shop-model"
+
+type Offered = ServerAppOffered | ServerAppMoreOffered
 
 const LACKS = {
   memory: "serverapps.offer.titleMissing",
@@ -32,195 +38,200 @@ const LACKS = {
 } as const
 
 /** Why the app cannot be installed on any server now. */
-function Lacks({ offer, lacks }: { offer: ServerAppOffered; lacks: keyof typeof LACKS | "broken" }) {
-  if (lacks === "broken")
-    return <Notice title={t("serverapps.offer.broken")}>{t("serverapps.offer.brokenText")}</Notice>
+function Lacks({ offer, lack }: { offer: Offered; lack: Lack }) {
+  if (lack === "broken") return <Notice title={t("serverapps.offer.broken")}>{t("serverapps.offer.brokenText")}</Notice>
+  const need = lack === "disk" && "disk" in offer ? offer.disk : offer.memory
   return (
-    <Notice title={t(LACKS[lacks])} end={lacks === "secure" && <SecureAct />}>
-      {t(`serverapps.offer.missingText.${lacks}`, { need: bytes(lacks === "disk" ? offer.disk : offer.memory) })}
+    <Notice title={t(LACKS[lack])} end={lack === "secure" && <SecureAct />}>
+      {t(`serverapps.offer.missingText.${lack}`, { need: bytes(need) })}
     </Notice>
   )
 }
 
-/** What has to be known before the button, and the button. */
-function Install({
-  files,
-  detail,
-  check,
-  moved,
-  onOther,
-}: {
-  files: ServerAppFiles
-  detail?: ServerAppDetail
-  check: ServerAppCheck
-  moved: boolean
-  onOther: (check: ServerAppCheck) => void
-}) {
-  const tick = useId()
-  const [agreed, setAgreed] = useState(false)
-  const [missed, setMissed] = useState(false)
-  const [busy, setBusy] = useState(false)
+/** What the press on the button allows, said beside it. */
+const Allows = ({ wishes }: Pick<ServerAppPlan, "wishes">) =>
+  wishes.length > 0 && (
+    <Notice title={t("serverapps.offer.allows")}>
+      <ul className="grid list-disc gap-1 ps-4">
+        {wishes.map((w) => (
+          <li key={`${w.code}:${w.service}:${w.subject}`} className="[overflow-wrap:anywhere]">
+            {wishText(w)}
+          </li>
+        ))}
+      </ul>
+    </Notice>
+  )
+
+/** An app before it is installed: what it is, what it may reach and takes, and one button. */
+export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDetail }) {
+  const form = useId()
+  const { several } = useServerNames()
+  const lack = lackOf(offer, several)
+  // What the owner chose before a first try that did not work.
+  const own = detail && { override: detail.files.override, answers: detail.files.answers }
+  const files = { ...offer.files, ...own }
+  const q = useQuery(`server-offer-check:${offer.checked}:${offer.app}:${lack ?? ""}`, () =>
+    lack ? Promise.resolve(undefined) : serverAppsCheck({ ...files, app: detail?.id }),
+  )
+  const [other, setOther] = useState<ServerAppCheck>()
   const [secrets, setSecrets] = useState<Record<string, string>>({})
-  const [machine, setMachine] = useState(() => firstPlace(check.places))
-  const { plan } = check
-  if (!plan) return null
-  const place = check.places.find((p) => p.machine === machine)
-  const free = place?.room ?? check.room
-  const room = roomFor(plan.memory, free.memory)
+  const [chosen, setMachine] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const [stepwise, setStepwise] = useState(false)
+  if (stepwise)
+    return (
+      <>
+        <Head app={offer} chip={<Unchecked />} text={offer.text} />
+        <Flow first={files} detail={detail} at="review" />
+      </>
+    )
+
+  const check = other ?? q.data
+  const plan = check?.plan
+  const machine = chosen ?? firstPlace(check?.places ?? [])
+  const place = check?.places.find((p) => p.machine === machine)
+  const free = place?.room ?? check?.room
+  const room = roomFor(plan?.memory ?? 0, free?.memory ?? 0)
   const full = room === "full" || room === "none" || (place !== undefined && hard(place.problems) !== undefined)
-  const asked = askedOf(check.secrets)
-  const wants = plan.wishes.length > 0
+  const asked = askedOf(check?.secrets ?? [])
+  // Words of a stranger's file are read step by step, with a tick for all it wants.
+  const steps = !offer.checked && check !== undefined && !asksNothing(check)
+  const failed = !lack && !steps && ((check && !plan) || (!check && q.error && !q.loading))
+  const waits = !lack && !check && !failed
   const start = () => {
-    if (wants && !agreed) {
-      setMissed(true)
-      document.getElementById(tick)?.focus()
+    if (steps) {
+      setStepwise(true)
       return
     }
+    if (!check || !plan) return
     setBusy(true)
     void tried(async () => {
-      const other = await install({ check, files, detail, secrets, yes: wants && agreed, machine })
-      if (other) onOther(other)
+      const next = await install({ check, files, detail, secrets, yes: plan.wishes.length > 0, machine })
+      if (next) setOther(next)
       else navigate(serverAppPath(check.app), true)
     }).then(() => setBusy(false))
   }
   return (
-    <form
-      className="grid min-w-0 gap-8"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!busy && !full) start()
-      }}
-    >
-      {moved && <p role="alert">{t("serverapps.review.moved")}</p>}
-      <Wishes
-        wishes={plan.wishes}
-        label={wants ? t("serverapps.review.allow") : undefined}
-        tick={tick}
-        agreed={agreed}
-        missed={missed}
-        onAgreed={setAgreed}
-      />
-      {asked.length > 0 && (
-        <section aria-label={t("serverapps.offer.asks")} className="grid min-w-0 gap-4">
-          <h2 className="text-title font-medium">{t("serverapps.offer.asks")}</h2>
-          {asked.map((s) => (
-            <Field key={s.name} label={askText(s)} description={t("serverapps.offer.asksHint")}>
-              <Input
-                type="password"
-                autoComplete="off"
-                value={secrets[s.name] ?? ""}
-                onChange={(e) => setSecrets({ ...secrets, [s.name]: e.target.value })}
-              />
-            </Field>
+    <>
+      <Head app={offer} chip={offer.checked ? <Checked /> : <Unchecked />} text={offer.text}>
+        {!lack &&
+          (failed ? (
+            <Act
+              size="lg"
+              variant="neutral"
+              onClick={() => {
+                setOther(undefined)
+                q.reload()
+              }}
+            >
+              {t("serverapps.job.again")}
+            </Act>
+          ) : (
+            <Act
+              size="lg"
+              variant="neutral"
+              type="submit"
+              form={form}
+              loading={busy || waits}
+              disabled={!steps && (full || asked.some((s) => !secrets[s.name]))}
+            >
+              {t("serverapps.review.install")}
+            </Act>
           ))}
-        </section>
+      </Head>
+      {waits && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("serverapps.offer.ready")}
+        </p>
       )}
-      {check.places.length > 0 && <Places places={check.places} value={machine} onValue={setMachine} />}
-      {full && !place && (
-        <Notice title={t("serverapps.offer.titleMissing")}>
-          {t("serverapps.offer.missingText.memory", { need: bytes(plan.memory) })}
+      {lack && <Lacks offer={offer} lack={lack} />}
+      {failed && (
+        <Notice title={t("serverapps.offer.failed")}>
+          <Refusal error={q.error} other={t("serverapps.offer.failedText")} />
         </Notice>
       )}
-      <Act
-        type="submit"
-        variant="neutral"
-        className="justify-self-start"
-        loading={busy}
-        disabled={full || asked.some((s) => !secrets[s.name])}
+      {!offer.checked && !lack && (
+        <Notice title={t("serverapps.offer.uncheckedTitle")}>{t("serverapps.offer.uncheckedText")}</Notice>
+      )}
+      <form
+        id={form}
+        className="grid min-w-0 gap-8 empty:hidden"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!busy && (steps || !full)) start()
+        }}
       >
-        {t("serverapps.review.install")}
-      </Act>
-      <details className="min-w-0">
-        <summary className="min-h-8 cursor-pointer py-1 text-sm font-medium max-md:min-h-11">
-          {t("serverapps.offer.details")}
-        </summary>
-        <div className="grid min-w-0 gap-6 pt-4">
-          <Insides check={check} plan={plan} files={files} free={free} />
-        </div>
-      </details>
-    </form>
-  )
-}
-
-function Ready({ offer, detail }: { offer: ServerAppOffered; detail?: ServerAppDetail }) {
-  const [other, setOther] = useState<ServerAppCheck>()
-  // What the owner chose before a first try that did not work.
-  const own = detail && { override: detail.files.override, answers: detail.files.answers }
-  const files = { ...offer.files, ...own }
-  const q = useQuery(`server-offer-check:${offer.app}`, () => serverAppsCheck({ ...files, app: detail?.id }))
-  const check = other ?? q.data
-  if (check?.plan)
-    return (
-      <Install
-        key={check.plan.hash}
-        files={files}
-        detail={detail}
-        check={check}
-        moved={other !== undefined}
-        onOther={setOther}
-      />
-    )
-  if (check || (q.error && !q.loading))
-    return (
-      <Notice
-        title={t("serverapps.offer.failed")}
-        end={
-          <Act
-            onClick={() => {
-              setOther(undefined)
-              q.reload()
-            }}
-          >
-            {t("serverapps.job.again")}
-          </Act>
-        }
+        {other && <p role="alert">{t("serverapps.review.moved")}</p>}
+        {plan && !steps && <Allows wishes={plan.wishes} />}
+        {!steps && asked.length > 0 && (
+          <section aria-label={t("serverapps.offer.asks")} className="grid min-w-0 gap-4">
+            <h2 className="text-title font-medium">{t("serverapps.offer.asks")}</h2>
+            {asked.map((s) => (
+              <Field key={s.name} label={askText(s)} description={t("serverapps.offer.asksHint")}>
+                <Input
+                  type="password"
+                  autoComplete="off"
+                  value={secrets[s.name] ?? ""}
+                  onChange={(e) => setSecrets({ ...secrets, [s.name]: e.target.value })}
+                />
+              </Field>
+            ))}
+          </section>
+        )}
+        {check && !steps && check.places.length > 0 && (
+          <Places places={check.places} value={machine} onValue={setMachine} />
+        )}
+        {plan && !steps && full && !place && (
+          <Notice title={t("serverapps.offer.titleMissing")}>
+            {t("serverapps.offer.missingText.memory", { need: bytes(plan.memory) })}
+          </Notice>
+        )}
+      </form>
+      <Pictures title={offer.title} pictures={offer.pictures} />
+      <About
+        about={offer.about}
+        checked={offer.checked}
+        needs={{
+          memory: offer.memory,
+          free: free?.memory,
+          ...("disk" in offer && { disk: offer.disk, download: offer.download }),
+        }}
       >
-        <Refusal error={q.error} other={t("serverapps.offer.failedText")} />
-      </Notice>
-    )
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      <Act variant="neutral" loading>
-        {t("serverapps.review.install")}
-      </Act>
-      <span role="status" className="text-sm text-muted-foreground">
-        {t("serverapps.offer.ready")}
-      </span>
-    </div>
-  )
-}
-
-/** A checked app before it is installed: what it is, what it takes, and one button. */
-export function Offer({ offer, detail }: { offer: ServerAppOffered; detail?: ServerAppDetail }) {
-  const { several } = useServerNames()
-  const { missing } = offer
-  const lacks = offer.broken ? "broken" : missing.includes("secure") ? "secure" : several ? undefined : missing[0]
-  return (
-    <>
-      <Lead title={offer.title}>
-        <p>{offer.text}</p>
-        <p className="text-sm">{t("serverapps.offer.checked")}</p>
-      </Lead>
-      {lacks && <Lacks offer={offer} lacks={lacks} />}
-      <Group title={t("serverapps.offer.about")}>
-        <Row label={t("serverapps.offer.download")} value={bytes(offer.download)} />
-        {lacks !== "secure" && <Opens secure={offer.secure} />}
-        {offer.shared.map((name) => (
-          <Row
-            key={name}
-            label={t("serverapps.offer.folder")}
-            value={name === "." ? t("serverapps.offer.folderAll") : t("serverapps.offer.folderIs", { name })}
-            hint={t("serverapps.offer.folderHint")}
-          />
-        ))}
-      </Group>
-      {!lacks && <Ready offer={offer} detail={detail} />}
+        <Group>
+          {lack !== "secure" && <Opens secure={offer.secure} />}
+          {offer.shared.map((name) => (
+            <Row
+              key={name}
+              label={name === "." ? t("serverapps.offer.folderAll") : t("serverapps.offer.folderIs", { name })}
+              hint={t("serverapps.offer.folderHint")}
+            />
+          ))}
+        </Group>
+      </About>
+      {check && plan && free && (
+        <details className="min-w-0">
+          <summary className="min-h-8 cursor-pointer py-1 text-sm font-medium max-md:min-h-11">
+            {t("serverapps.offer.details")}
+          </summary>
+          <div className="grid min-w-0 gap-6 pt-4">
+            <Insides check={check} plan={plan} files={files} free={free} />
+          </div>
+        </details>
+      )}
+      {"file" in offer && offer.file && (
+        <p className="text-sm">
+          <Out href={offer.file}>{t("serverapps.offer.entry")}</Out>
+        </p>
+      )}
     </>
   )
 }
 
-export function OfferPage({ app, detail }: { app: string; detail?: ServerAppDetail }) {
-  const q = useQuery(`server-offer:${app}`, () => serverShelfGet({ app }))
+const read = (app: string, checked: boolean): Promise<Offered> =>
+  checked ? serverShelfGet({ app }) : serverShelfMoreGet({ app })
+
+export function OfferPage({ app, checked, detail }: { app: string; checked: boolean; detail?: ServerAppDetail }) {
+  const q = useQuery(`server-offer:${checked}:${app}`, () => read(app, checked))
   return (
     <Read q={q}>
       {(offer) =>

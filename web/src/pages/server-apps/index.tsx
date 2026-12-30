@@ -1,6 +1,6 @@
 import { Empty, LoadError } from "@popcan/ui"
 import { useState, type ReactNode } from "react"
-import { serverAppsGet, serverAppsList } from "../../api/api.gen"
+import { serverAppsGet, serverAppsList, serverShelfList, serverShelfMore } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
@@ -16,13 +16,14 @@ import { AppHome, AppPart } from "./app"
 import { Area } from "./area"
 import { Column, JOBS_EVENTS_PATH } from "./bits"
 import { Flow } from "./flow"
-import { FramedApp } from "./framed"
 import { ServerAppsList } from "./list"
 import { works } from "./model"
 import { OfferPage } from "./offer"
-import { ADD_PATH, AREA_PATH, SERVER_PATH, serverAppPath, type Part, type ServerView } from "./paths"
+import { Opened } from "./opened"
+import { AREA_PATH, FILE_PATH, MINE_PATH, SERVER_PATH, serverAppPath, type Part, type ServerView } from "./paths"
+import { useServerNames } from "./servers"
 import { SharedFolders } from "./shared"
-import { Shelf } from "./shelf"
+import { Shop } from "./shop"
 
 const SLOW = 30_000
 const FAST = 2_000
@@ -43,12 +44,14 @@ function Page({
   title,
   back,
   unnamed,
+  width,
   children,
 }: {
   pageKey: string
   title: string
   back: string
   unnamed?: boolean
+  width?: "text" | "page"
   children: ReactNode
 }) {
   return (
@@ -60,24 +63,50 @@ function Page({
       onBack={() => navigate(back)}
       backLabel={t("common.action.back")}
     >
-      <Column>{children}</Column>
+      <Column width={width}>{children}</Column>
     </PageShell>
   )
 }
 
-function ListPage() {
-  const q = useQuery("server-apps", () => serverAppsList(), SLOW)
+/** The shop and what is installed: two views of one list, which look again sooner while something is at work. */
+function ListPage({ view }: { view: Extract<ServerView, { kind: "shop" | "mine" }> }) {
+  const [busy, setBusy] = useState(false)
+  const q = useQuery("server-apps", () => serverAppsList(), busy ? FAST : SLOW)
+  const shop = view.kind === "shop"
+  const shelf = useQuery("server-shelf", () => serverShelfList(), SLOW)
+  const more = useQuery("server-shelf-more", () => serverShelfMore())
+  const { several } = useServerNames()
   useServerEvents(JOBS_EVENTS_PATH, q.reload)
+  const working = q.data?.some((a) => works(a.job)) ?? false
+  if (busy !== working) setBusy(working)
   return (
     <PageShell
       section="apps"
-      pageKey="server"
+      pageKey={view.kind}
       tabs={placesTabs("server")}
-      menu={[{ id: "settings", label: t("serverapps.list.settings"), onSelect: () => navigate(AREA_PATH) }]}
-      status={q.data ? t("serverapps.list.status", { count: q.data.length }) : undefined}
+      menu={[
+        { id: "own", label: t("serverapps.own.title"), onSelect: () => navigate(FILE_PATH) },
+        { id: "settings", label: t("serverapps.list.settings"), onSelect: () => navigate(AREA_PATH) },
+      ]}
     >
-      <Column>
-        <Loaded q={q}>{(apps) => <ServerAppsList apps={apps} reload={q.reload} />}</Loaded>
+      <Column width={shop ? "shop" : "text"}>
+        <Loaded q={q}>
+          {(apps) =>
+            view.kind === "shop" ? (
+              <Shop
+                apps={apps}
+                shelf={shelf}
+                more={more}
+                query={view.query}
+                of={view.of}
+                several={several}
+                onChanged={q.reload}
+              />
+            ) : (
+              <ServerAppsList apps={apps} reload={q.reload} />
+            )
+          }
+        </Loaded>
       </Column>
     </PageShell>
   )
@@ -107,7 +136,7 @@ function AppPage({ app, part }: { app: string; part: Part | undefined }) {
       return (
         <Empty
           title={t("serverapps.app.gone")}
-          action={<Act onClick={() => navigate(SERVER_PATH)}>{t("serverapps.app.goneBack")}</Act>}
+          action={<Act onClick={() => navigate(MINE_PATH)}>{t("serverapps.app.goneBack")}</Act>}
         />
       )
     if (!q.data && q.error) return <LoadError {...kitProps.loadError} onRetry={q.reload} />
@@ -123,24 +152,14 @@ function AppPage({ app, part }: { app: string; part: Part | undefined }) {
       </Loaded>
     )
   }
-  if (part === "open" && q.data)
-    return (
-      <PageShell
-        section="apps"
-        pageKey={`server:${app}:open`}
-        title={name}
-        onBack={() => navigate(serverAppPath(app))}
-        backLabel={t("common.action.back")}
-      >
-        <FramedApp detail={q.data} />
-      </PageShell>
-    )
+  if (part === "open" && q.data) return <Opened detail={q.data} />
   return (
     <Page
       pageKey={`server:${app}:${part ?? ""}`}
       title={part ? t(TITLES[part]) : name}
       unnamed={!part && !q.data && !gone}
-      back={part ? serverAppPath(app) : SERVER_PATH}
+      back={part ? serverAppPath(app) : MINE_PATH}
+      width={part ? "text" : "page"}
     >
       {body()}
     </Page>
@@ -150,23 +169,23 @@ function AppPage({ app, part }: { app: string; part: Part | undefined }) {
 /** The apps on the server: other makers' programs beside the phone. */
 export function ServerApps({ view, settings }: { view: ServerView; settings: Settings }) {
   switch (view.kind) {
-    case "list":
-      return <ListPage />
-    case "add":
-      return (
-        <Page pageKey="server-add" title={t("serverapps.add.title")} back={SERVER_PATH}>
-          <Shelf />
-        </Page>
-      )
+    case "shop":
+    case "mine":
+      return <ListPage view={view} />
     case "offer":
       return (
-        <Page pageKey={`server-add:${view.app}`} title={t("serverapps.add.title")} back={ADD_PATH}>
-          <OfferPage key={view.app} app={view.app} />
+        <Page
+          pageKey={`server-shop:${view.checked}:${view.app}`}
+          title={t("serverapps.add.title")}
+          back={SERVER_PATH}
+          width="page"
+        >
+          <OfferPage key={`${view.checked}:${view.app}`} app={view.app} checked={view.checked} />
         </Page>
       )
     case "file":
       return (
-        <Page pageKey="server-file" title={t("serverapps.own.title")} back={ADD_PATH}>
+        <Page pageKey="server-file" title={t("serverapps.own.title")} back={SERVER_PATH}>
           <Flow first={NEW} at="file" />
         </Page>
       )

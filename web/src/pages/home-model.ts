@@ -10,6 +10,7 @@ import {
   type WidgetFieldDef,
 } from "@popcan/ui"
 import type {
+  ServerApp,
   BackupPlace,
   OwnBackupStatus,
   Device,
@@ -25,6 +26,7 @@ import { linkPath, panelPath } from "../lib/links"
 import type { TapOutcome } from "../lib/widget-taps"
 import { MAX_PROMPT } from "./addresses"
 import { keyUnsaved } from "./backups-model"
+import { canOpen } from "./server-apps/model"
 
 const GB = 1024 ** 3
 
@@ -441,3 +443,12 @@ const FLAT: Record<HomeWidget["accent"], WidgetColor> = { ...widgetAccentColors,
 export function flatColor(accent: HomeWidget["accent"]): WidgetColor {
   return FLAT[accent]
 }
+
+const HOME_APPS = 6
+
+/** The apps of the server for Home: those that are installed, first the ones that can be opened. */
+export const homeApps = (apps: readonly ServerApp[]): ServerApp[] =>
+  apps
+    .filter((a) => a.state !== "draft" && a.state !== "removed")
+    .toSorted((a, b) => Number(canOpen(b)) - Number(canOpen(a)) || a.title.localeCompare(b.title))
+    .slice(0, HOME_APPS)

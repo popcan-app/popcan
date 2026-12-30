@@ -6,7 +6,6 @@ import type {
   ServerAppCheck,
   ServerAppFiles,
   ServerAppLine,
-  ServerAppOffer,
   ServerAppPart,
   ServerAppPlace,
   ServerAppSecret,
@@ -14,7 +13,6 @@ import type {
   ServerAppWeb,
   ServerAppWish,
   ServerJob,
-  ShelfFits,
 } from "../../api/api.gen"
 import { codeOf } from "../../api/problem"
 import { has, t, type MessageKey } from "../../i18n"
@@ -224,25 +222,6 @@ export const askedOf = (secrets: readonly ServerAppSecret[]) =>
   secrets.filter((s) => !s.given && (s.ask !== "" || s.gone === true))
 
 export const askText = (s: ServerAppSecret) => s.ask || t("serverapps.app.password", { name: s.name })
-
-const GB = 1 << 30
-const inGB = (n: number) => `${Math.ceil(n / GB)} GB`
-
-/** What fits this server, in one sentence. A server with 4 GB says 3.8 of itself. */
-export function fitsText({ memory, small, all, tooBig, enough }: ShelfFits, locale: string): string {
-  const own = inGB(memory)
-  if (all) return t("serverapps.shelf.fits.all", { memory: own })
-  if (small === 0) return t("serverapps.shelf.fits.none", { memory: own, enough: inGB(enough) })
-  if (tooBig.length === 0) return t("serverapps.shelf.fits.some", { memory: own, count: small })
-  const names = new Intl.ListFormat(locale, { type: "conjunction" }).format(tooBig)
-  return t("serverapps.shelf.fits.big", { memory: own, count: small, names, enough: inGB(enough) })
-}
-
-/** The apps the sentence counts as small: those that need least. */
-export function smallOf(offers: readonly ServerAppOffer[], fits: ShelfFits | undefined): ReadonlySet<string> {
-  const least = offers.filter((o) => !o.missing.includes("secure")).toSorted((a, b) => a.memory - b.memory)
-  return new Set(!fits || fits.all ? [] : least.slice(0, fits.small).map((o) => o.app))
-}
 
 const AT_HOME = /^http:\/\/\d+\.\d+\.\d+\.\d+(?:[:/]|$)/
 

@@ -1,11 +1,17 @@
 import {
   serverAppsApply,
+  serverAppsCheck,
   serverAppsDraftPut,
+  serverAppsUpdate,
+  serverAppsVersions,
+  serverShelfGet,
   type ServerAppCheck,
   type ServerAppDetail,
   type ServerAppFiles,
+  type ServerAppVersions,
 } from "../../api/api.gen"
-import { sameFiles } from "./model"
+import { needsTick, sameFiles } from "./model"
+import { asksNothing } from "./shop-model"
 
 /** Keeps the file and starts the job. Answers with a check when the file means something else than the one that was looked at. */
 export async function install({
@@ -42,4 +48,26 @@ export async function install({
     },
   )
   return undefined
+}
+
+/** Installs a checked app at once. Answers false when its page has to say or ask something first. */
+export async function installNow(app: string): Promise<boolean> {
+  const { files } = await serverShelfGet({ app })
+  const check = await serverAppsCheck(files)
+  if (!asksNothing(check)) return false
+  return (await install({ check, files, secrets: {}, yes: false, machine: "" })) === undefined
+}
+
+/** Whether an update has nothing to read or to agree to first. */
+export const isPlain = (found: ServerAppVersions | undefined): boolean =>
+  found?.plan !== undefined &&
+  !found.plan.changes.some(needsTick) &&
+  !found.versions.some((v) => v.kind === "big" || v.person)
+
+/** Updates an app at once. Answers false when there is something to read or to agree to first. */
+export async function updateNow(app: string): Promise<boolean> {
+  const found = await serverAppsVersions({ app })
+  if (!found.plan || !isPlain(found)) return false
+  await serverAppsUpdate({ app }, { plan: found.plan.hash })
+  return true
 }

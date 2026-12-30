@@ -4,6 +4,8 @@ export interface PageSlots {
   header: HTMLElement | null
   inspector: HTMLElement | null
   setInspector: (label: string | undefined) => void
+  /** Takes the sidebar away from a wide screen, for a page that needs all of it. */
+  setFolded: (folded: boolean) => void
   inbox: ReactNode
 }
 

@@ -1,7 +1,9 @@
 import { match } from "../../lib/router"
+import type { Kind } from "./shop-model"
 
+/** The shop, where the apps on the server begin. */
 export const SERVER_PATH = "/apps/server"
-export const ADD_PATH = "/apps/server/add"
+export const MINE_PATH = "/apps/server/mine"
 export const FILE_PATH = "/apps/server/file"
 export const AREA_PATH = "/apps/server/settings"
 export const SHARED_PATH = "/apps/server/shared"
@@ -10,9 +12,9 @@ export const PARTS = ["change", "settings", "log", "file", "copies", "versions",
 export type Part = (typeof PARTS)[number]
 
 export type ServerView =
-  | { kind: "list" }
-  | { kind: "add" }
-  | { kind: "offer"; app: string }
+  | { kind: "shop"; query: string; of: string | null }
+  | { kind: "mine" }
+  | { kind: "offer"; app: string; checked: boolean }
   | { kind: "file" }
   | { kind: "area" }
   | { kind: "shared" }
@@ -21,15 +23,27 @@ export type ServerView =
 export const serverAppPath = (app: string, part?: Part) =>
   `${SERVER_PATH}/app/${encodeURIComponent(app)}${part ? `/${part}` : ""}`
 
-/** A checked app before it is installed. */
-export const offerPath = (app: string) => `${ADD_PATH}/${encodeURIComponent(app)}`
+/** An app of the shop before it is installed: one Popcan checked, or one of the public list. */
+export const offerPath = (app: string, checked = true) =>
+  `${SERVER_PATH}/${checked ? "shop" : "more"}/${encodeURIComponent(app)}`
+
+export function shopPath(query: string, kind: Kind): string {
+  const said = new URLSearchParams()
+  if (query) said.set("q", query)
+  if (kind !== "all") said.set("kind", kind)
+  const text = said.toString()
+  return text ? `${SERVER_PATH}?${text}` : SERVER_PATH
+}
 
 /** What of the apps on the server an address shows; nothing when it is of the apps on the phone. */
 export function serverViewOf(location: string): ServerView | undefined {
-  if (match(SERVER_PATH, location)) return { kind: "list" }
-  if (match(ADD_PATH, location)) return { kind: "add" }
-  const offer = match("/apps/server/add/:offer", location)?.params["offer"]
-  if (offer) return { kind: "offer", app: offer }
+  const shop = match(SERVER_PATH, location)
+  if (shop) return { kind: "shop", query: shop.query.get("q") ?? "", of: shop.query.get("kind") }
+  if (match(MINE_PATH, location)) return { kind: "mine" }
+  const checked = match("/apps/server/shop/:offer", location)?.params["offer"]
+  if (checked) return { kind: "offer", app: checked, checked: true }
+  const more = match("/apps/server/more/:offer", location)?.params["offer"]
+  if (more) return { kind: "offer", app: more, checked: false }
   if (match(FILE_PATH, location)) return { kind: "file" }
   if (match(AREA_PATH, location)) return { kind: "area" }
   if (match(SHARED_PATH, location)) return { kind: "shared" }

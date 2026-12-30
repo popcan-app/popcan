@@ -12,7 +12,7 @@ test("only the addresses of invited people leave the panel", () => {
 })
 
 test("an app is opened only with a hash of the right shape", () => {
-  expect(memberPlace(`/open/notes?n=${HASH}`)).toEqual({ at: "open", app: "notes", nonce: HASH })
+  expect(memberPlace(`/open/notes?n=${HASH}`)).toEqual({ at: "open", app: "notes", nonce: HASH, self: false })
   for (const bad of ["", "?n=", "?n=short", `?n=${HASH}%2F`, `?x=${HASH}`, `?n=${"a".repeat(65)}`])
-    expect(memberPlace(`/open/notes${bad}`)).toEqual({ at: "open", app: "notes", nonce: "" })
+    expect(memberPlace(`/open/notes${bad}`)).toEqual({ at: "open", app: "notes", nonce: "", self: false })
 })

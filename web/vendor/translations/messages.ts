@@ -5727,6 +5727,25 @@ export type MessageKey =
   | "requests.until"
   | "requests.voice"
   | "requests.writes"
+  | "serverapps.about.code"
+  | "serverapps.about.disk"
+  | "serverapps.about.does"
+  | "serverapps.about.licence"
+  | "serverapps.about.maker"
+  | "serverapps.about.memory"
+  | "serverapps.about.needs"
+  | "serverapps.about.never"
+  | "serverapps.about.neverLinked"
+  | "serverapps.about.neverText"
+  | "serverapps.about.newTab"
+  | "serverapps.about.no"
+  | "serverapps.about.reach"
+  | "serverapps.about.site"
+  | "serverapps.about.size"
+  | "serverapps.about.sizeFree"
+  | "serverapps.about.version"
+  | "serverapps.about.versionChecked"
+  | "serverapps.about.yes"
   | "serverapps.action.address"
   | "serverapps.action.bringBack"
   | "serverapps.action.continue"
@@ -6075,6 +6094,14 @@ export type MessageKey =
   | "serverapps.log.error"
   | "serverapps.log.part"
   | "serverapps.log.title"
+  | "serverapps.menu.remove"
+  | "serverapps.menu.tab"
+  | "serverapps.mine.all"
+  | "serverapps.mine.none"
+  | "serverapps.mine.noneText"
+  | "serverapps.mine.notFound"
+  | "serverapps.mine.start"
+  | "serverapps.mine.toShop"
   | "serverapps.missing.copy"
   | "serverapps.missing.emptyText"
   | "serverapps.missing.emptyTitle"
@@ -6114,6 +6141,7 @@ export type MessageKey =
   | "serverapps.notes.dropped"
   | "serverapps.notes.said"
   | "serverapps.offer.about"
+  | "serverapps.offer.allows"
   | "serverapps.offer.asks"
   | "serverapps.offer.asksHint"
   | "serverapps.offer.broken"
@@ -6122,6 +6150,7 @@ export type MessageKey =
   | "serverapps.offer.checked"
   | "serverapps.offer.details"
   | "serverapps.offer.download"
+  | "serverapps.offer.entry"
   | "serverapps.offer.failed"
   | "serverapps.offer.failedText"
   | "serverapps.offer.fits"
@@ -6149,6 +6178,40 @@ export type MessageKey =
   | "serverapps.offer.titleProcessor"
   | "serverapps.offer.titleSecure"
   | "serverapps.offer.toApp"
+  | "serverapps.offer.uncheckedText"
+  | "serverapps.offer.uncheckedTitle"
+  | "serverapps.open.about"
+  | "serverapps.open.always"
+  | "serverapps.open.as"
+  | "serverapps.open.ask"
+  | "serverapps.open.askText"
+  | "serverapps.open.back"
+  | "serverapps.open.close"
+  | "serverapps.open.failed"
+  | "serverapps.open.failedText"
+  | "serverapps.open.hide"
+  | "serverapps.open.login"
+  | "serverapps.open.loginTitle"
+  | "serverapps.open.makesText"
+  | "serverapps.open.never"
+  | "serverapps.open.not"
+  | "serverapps.open.offTitle"
+  | "serverapps.open.opening"
+  | "serverapps.open.other"
+  | "serverapps.open.otherText"
+  | "serverapps.open.refused"
+  | "serverapps.open.refusedText"
+  | "serverapps.open.reload"
+  | "serverapps.open.self"
+  | "serverapps.open.show"
+  | "serverapps.open.signing"
+  | "serverapps.open.silent"
+  | "serverapps.open.silentText"
+  | "serverapps.open.tab"
+  | "serverapps.open.tabSigned"
+  | "serverapps.open.tabText"
+  | "serverapps.open.tabTitle"
+  | "serverapps.open.yes"
   | "serverapps.own.hint"
   | "serverapps.own.title"
   | "serverapps.phase.again"
@@ -6189,6 +6252,14 @@ export type MessageKey =
   | "serverapps.purpose.photos"
   | "serverapps.purpose.recipes"
   | "serverapps.purpose.shares"
+  | "serverapps.reach.app"
+  | "serverapps.reach.internet"
+  | "serverapps.reach.outside"
+  | "serverapps.reach.own"
+  | "serverapps.reach.read"
+  | "serverapps.reach.shared"
+  | "serverapps.reach.sharedAll"
+  | "serverapps.reach.write"
   | "serverapps.refuse.text"
   | "serverapps.refuse.title"
   | "serverapps.refused.hint"
@@ -6297,6 +6368,45 @@ export type MessageKey =
   | "serverapps.shelf.fits.some"
   | "serverapps.shelf.list"
   | "serverapps.shelf.title"
+  | "serverapps.shop.all"
+  | "serverapps.shop.ask"
+  | "serverapps.shop.askPrompt"
+  | "serverapps.shop.checkedMore"
+  | "serverapps.shop.checkedText"
+  | "serverapps.shop.found"
+  | "serverapps.shop.install"
+  | "serverapps.shop.installing"
+  | "serverapps.shop.kind.all"
+  | "serverapps.shop.kind.files"
+  | "serverapps.shop.kind.home"
+  | "serverapps.shop.kind.listen"
+  | "serverapps.shop.kind.read"
+  | "serverapps.shop.kind.watch"
+  | "serverapps.shop.kind.work"
+  | "serverapps.shop.kinds"
+  | "serverapps.shop.look"
+  | "serverapps.shop.lookAt"
+  | "serverapps.shop.mine"
+  | "serverapps.shop.more"
+  | "serverapps.shop.moreText"
+  | "serverapps.shop.needDisk"
+  | "serverapps.shop.needMemory"
+  | "serverapps.shop.none"
+  | "serverapps.shop.noneText"
+  | "serverapps.shop.open"
+  | "serverapps.shop.percent"
+  | "serverapps.shop.pick"
+  | "serverapps.shop.search"
+  | "serverapps.shop.shop"
+  | "serverapps.shop.show"
+  | "serverapps.shop.showAll"
+  | "serverapps.shop.source"
+  | "serverapps.shop.unchecked"
+  | "serverapps.shop.unfit"
+  | "serverapps.shop.unfitText"
+  | "serverapps.shop.update"
+  | "serverapps.signin.always"
+  | "serverapps.signin.as"
   | "serverapps.state.draft"
   | "serverapps.state.failing"
   | "serverapps.state.installing"
@@ -6324,6 +6434,10 @@ export type MessageKey =
   | "serverapps.tabs.label"
   | "serverapps.tabs.phone"
   | "serverapps.tabs.server"
+  | "serverapps.update.more"
+  | "serverapps.update.text"
+  | "serverapps.update.title"
+  | "serverapps.update.titlePlain"
   | "serverapps.version.alone.hint"
   | "serverapps.version.alone.label"
   | "serverapps.version.away"
@@ -6399,6 +6513,15 @@ export type MessageKey =
   | "serverapps.wish.outside"
   | "serverapps.wish.sharedRead"
   | "serverapps.wish.sharedWrite"
+  | "serverapps.work.checking"
+  | "serverapps.work.finish"
+  | "serverapps.work.finishing"
+  | "serverapps.work.starting"
+  | "serverapps.work.stop"
+  | "serverapps.work.stopText"
+  | "serverapps.work.stopTitle"
+  | "serverapps.work.unpack"
+  | "serverapps.work.unpacking"
   | "serverapps.working.change"
   | "serverapps.working.copy"
   | "serverapps.working.downgrade"
@@ -11903,6 +12026,9 @@ export interface MessageArgs {
   "requests.until": { time: string | number }
   "requests.voice": { code: string | number }
   "requests.writes": { who: string | number }
+  "serverapps.about.size": { need: string | number }
+  "serverapps.about.sizeFree": { free: string | number; need: string | number }
+  "serverapps.about.versionChecked": { version: string | number }
   "serverapps.add.tooLarge": { size: string | number }
   "serverapps.app.partMemory": { memory: string | number }
   "serverapps.app.password": { name: string | number }
@@ -11990,6 +12116,8 @@ export interface MessageArgs {
   "serverapps.line.unknownVariable": { name: string | number }
   "serverapps.list.bring.title": { count: number }
   "serverapps.list.status": { count: number }
+  "serverapps.menu.remove": { title: string | number }
+  "serverapps.mine.notFound": { query: string | number }
   "serverapps.missing.copy": { when: string | number }
   "serverapps.missing.emptyTitle": { title: string | number }
   "serverapps.move.closed.text": { time: string | number }
@@ -12004,6 +12132,21 @@ export interface MessageArgs {
   "serverapps.offer.folderIs": { name: string | number }
   "serverapps.offer.missingText.disk": { need: string | number }
   "serverapps.offer.missingText.memory": { need: string | number }
+  "serverapps.open.about": { title: string | number }
+  "serverapps.open.as": { login: string | number }
+  "serverapps.open.ask": { title: string | number }
+  "serverapps.open.askText": { login: string | number; title: string | number }
+  "serverapps.open.failed": { title: string | number }
+  "serverapps.open.makesText": { login: string | number; title: string | number }
+  "serverapps.open.never": { title: string | number }
+  "serverapps.open.offTitle": { title: string | number }
+  "serverapps.open.opening": { title: string | number }
+  "serverapps.open.otherText": { title: string | number }
+  "serverapps.open.refusedText": { title: string | number }
+  "serverapps.open.reload": { title: string | number }
+  "serverapps.open.signing": { title: string | number }
+  "serverapps.open.silent": { title: string | number }
+  "serverapps.open.tabTitle": { title: string | number }
   "serverapps.phase.ready": { name: string | number }
   "serverapps.phase.startOn": { name: string | number }
   "serverapps.place.disk": { have: string | number; need: string | number }
@@ -12012,6 +12155,8 @@ export interface MessageArgs {
   "serverapps.place.on": { name: string | number }
   "serverapps.place.room": { disk: string | number; memory: string | number }
   "serverapps.place.roomMemory": { memory: string | number }
+  "serverapps.reach.app": { name: string | number }
+  "serverapps.reach.shared": { name: string | number }
   "serverapps.refuse.title": { title: string | number }
   "serverapps.refused.title": { count: number }
   "serverapps.remove.dataOnlyTitle": { title: string | number }
@@ -12035,6 +12180,22 @@ export interface MessageArgs {
   "serverapps.shelf.fits.big": { count: number; enough: string | number; memory: string | number; names: string | number }
   "serverapps.shelf.fits.none": { enough: string | number; memory: string | number }
   "serverapps.shelf.fits.some": { count: number; memory: string | number }
+  "serverapps.shop.askPrompt": { query: string | number }
+  "serverapps.shop.found": { count: number; query: string | number }
+  "serverapps.shop.install": { title: string | number }
+  "serverapps.shop.installing": { title: string | number }
+  "serverapps.shop.lookAt": { title: string | number }
+  "serverapps.shop.mine": { count: number }
+  "serverapps.shop.needDisk": { free: string | number; need: string | number }
+  "serverapps.shop.needMemory": { free: string | number; need: string | number }
+  "serverapps.shop.none": { query: string | number }
+  "serverapps.shop.open": { title: string | number }
+  "serverapps.shop.percent": { percent: string | number }
+  "serverapps.shop.showAll": { count: string | number }
+  "serverapps.shop.source": { licence: string | number; name: string | number }
+  "serverapps.shop.update": { title: string | number }
+  "serverapps.signin.as": { login: string | number }
+  "serverapps.update.title": { version: string | number }
   "serverapps.version.big": { after: string | number; before: string | number }
   "serverapps.version.looked": { when: string | number }
   "serverapps.version.notesFor": { name: string | number }
