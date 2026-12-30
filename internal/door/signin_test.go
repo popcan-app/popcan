@@ -163,6 +163,23 @@ func TestAMemberIsSignedInAsThemselves(t *testing.T) {
 	}
 }
 
+func TestOneBrowserOfTwoPeople(t *testing.T) {
+	t.Parallel()
+	h := build(t)
+	s := h.signing("https://panel.apps.example")
+	owner := door.Visitor{Session: h.owner}
+	first := h.sends(notes, h.opens(owner, "notes").Ticket, fromThePanel)
+	has := "Cookie: " + theDoor + "=" + first.cookie(theDoor).Value + "; sid=notes-owner"
+	if h.sends(notes, h.opens(owner, "notes").Ticket, fromThePanel, has); s.last(t).Cookie != "sid=notes-owner" {
+		t.Error("the owner's own session is not looked at", s.last(t).Cookie)
+	}
+	s.err = serverapps.ErrNoSignIn
+	a := h.sends(notes, h.opens(h.anna(), "notes").Ticket, fromThePanel, has)
+	if s.last(t).Cookie != "" || !slices.Contains(a.Header.Values("Set-Cookie"), "sid=; Path=/; Max-Age=0; Secure") {
+		t.Error("a member goes on with the owner's session", s.last(t).Cookie, a.Header)
+	}
+}
+
 func TestOnlyThePanelMayFrameAnApp(t *testing.T) {
 	t.Parallel()
 	h := build(t)

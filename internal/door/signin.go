@@ -98,15 +98,38 @@ func (d *Door) opened(w http.ResponseWriter, r *http.Request, g gate) {
 		closed(w, g.page)
 		return
 	}
-	if had, err := d.visitor(r, g); err != nil || had != g.visitor {
+	had, unknown := d.visitor(r, g)
+	if unknown != nil || had != g.visitor {
 		if err := d.begin(ctx, w, g); err != nil {
 			d.refuse(w, r, g, err)
 			return
 		}
 	}
+	if g.host == "" && (unknown != nil || whoIs(had) != whoIs(g.visitor)) {
+		g.forget(w, r)
+	}
 	entry := d.signIn(ctx, r, &g)
 	d.giveCookies(ctx, g, w.Header(), entry.Cookies)
 	enterPage(w, panel, g, whoIs(g.visitor), entry.Store, startOf(r.PostForm.Get("to"), g.page.Web.Path))
+}
+
+// forget ends what the browser has of the app from somebody else, or from nobody knows whom. At home each person's cookies
+// have a tag of their own.
+func (g gate) forget(w http.ResponseWriter, r *http.Request) {
+	for _, c := range r.Cookies() {
+		if ofPopcan(c.Name) {
+			continue
+		}
+		line := c.Name + "=; Path=/; Max-Age=0"
+		if g.secure {
+			line += "; Secure"
+		}
+		if g.apart {
+			line = apart(line)
+		}
+		w.Header().Add("Set-Cookie", line)
+	}
+	r.Header.Del("Cookie")
 }
 
 func (d *Door) signIn(ctx context.Context, r *http.Request, g *gate) serverapps.Entry {
