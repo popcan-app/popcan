@@ -17,11 +17,7 @@ import { asksNothing } from "./shop-model"
 
 /** The app that runs would not notice, so there is nothing to apply. */
 export const onlyKeeps = ({ plan }: ServerAppCheck, detail: ServerAppDetail | undefined): boolean =>
-  detail !== undefined &&
-  detail.state !== "removed" &&
-  detail.plan !== "" &&
-  !detail.asks &&
-  plan?.changes.length === 0
+  detail !== undefined && detail.state !== "removed" && detail.plan !== "" && !detail.asks && plan?.changes.length === 0
 
 /** Keeps the file and starts the job. Answers with a check when the file means something else than the one that was looked at. */
 export async function install({

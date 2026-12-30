@@ -5534,3 +5534,15 @@ The owner decided that "Set up with an agent" is the main button of every app, c
 - **Popcan's own guess of a sign-in** goes by links and by the addresses in the scripts of a page, and knows no names of apps. Where these give no single answer the agent writes the recipe.
 - **Rejected**: changing it by running something inside the container, since each app keeps passwords in its own way; and refusing to install such an app at all.
 - **Not verified**: a change at the real apps. An app that takes a new password only inside a list, not in a field of its own, cannot be done by a recipe.
+
+## 468. The files of an app are edited on one page (2026-12-30, amends 373, 380)
+
+These details were decided by the agent and may be revisited.
+
+- **One editor for all of it**: the compose file, the changes of the owner and the files beside them are tabs of one page. A listed app is read in the same editor before the installation. It loads only when somebody opens a file.
+- **The panel does not judge a compose file.** The server's check answers 900 ms after the last change, one question at a time, and an answer to an older text stays until the newer one is there. Completion and explanations come from the list of fields the server is built with, so the panel knows no field the server does not.
+- **YAML is read line by line for completion and for putting something in**, not with a parser of YAML. A parser costs more than the rest of the page, and a file somebody writes just now is mostly not valid. What stands in one line in braces, or is written in another unusual form, is not touched: the panel then shows the line to copy.
+- **The line for a file goes into the changes of the owner when the app came from the shop**, since an update replaces its compose file.
+- **Changes are kept as changes, by the name a file was kept under**, and sent as one version. When a newer version came from an agent, git or another window, the owner chooses: go on, and win only where something was changed, or take the newer one.
+- **Work that is not kept lives in the memory of the tab.** Settings files often have passwords in them, and the storage of a browser is no place for those. The browser asks before it closes the tab.
+- **Files that change nothing in the app can be kept without applying anything**, so that notes or a script for later need no restart.

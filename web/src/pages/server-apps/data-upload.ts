@@ -28,7 +28,7 @@ const wait = (ms: number, signal: AbortSignal) =>
 
 /** A break of the line, or a part that is there already, is no reason to begin again. */
 const goesOn = (e: unknown) =>
-  e instanceof ApiError ? e.status >= 502 || codeOf(e) === "changed" : e instanceof TypeError
+  e instanceof ApiError ? [502, 503, 504].includes(e.status) || codeOf(e) === "changed" : e instanceof TypeError
 
 /** Sends a file of any size into the folder of an app, part by part, and goes on from what is there after a break. */
 export function sendData(

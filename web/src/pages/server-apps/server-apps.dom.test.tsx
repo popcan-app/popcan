@@ -1,5 +1,11 @@
 import { afterEach, expect, mock, test } from "bun:test"
-import { serverAppsRemove, serverAppsRestart, type ServerAppDetail, type ServerAppFiles, type ServerShared } from "../../api/api.gen"
+import {
+  serverAppsRemove,
+  serverAppsRestart,
+  type ServerAppDetail,
+  type ServerAppFiles,
+  type ServerShared,
+} from "../../api/api.gen"
 import { button, byText, click, mount, type Mounted, type, until } from "../../testing/dom"
 import { useFailure } from "../../lib/act"
 import { holding, named, openPage, restore, type Sent, serve, setNarrow } from "../../testing/page"

@@ -144,9 +144,7 @@ export default function Editor({
   }
   const diagnostics = problemsToDiagnostics(
     source,
-    lines
-      .filter((l) => l.line > 0 && tabOf(l.file) === current)
-      .map(problemOf),
+    lines.filter((l) => l.line > 0 && tabOf(l.file) === current).map(problemOf),
   )
 
   const write = (id: string, text: string) => {

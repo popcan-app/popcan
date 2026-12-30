@@ -14,6 +14,16 @@ An app runs without root and reaches the internet, but nothing in your home netw
 
 An agent can look at apps, read their logs and prepare a file. To restart or install one it asks you in the Inbox. Removing, moving, updating, bringing back and showing a password are yours alone.
 
+## The files of an app
+
+"File" on the page of an app opens an editor. It has the compose file, your changes to it, and files of your own beside them: settings, scripts, small pictures. Drop them there or add them with the plus. "Use it in the compose file" writes the line that gives a file to the app. The guide beside the text has examples to put in.
+
+- Faults are shown on their lines a moment after you typed. Nothing changes in the app until you looked at what changes and agreed.
+- What you did not keep yet stays while you look at other pages of the panel. It is gone when you close or reload the browser's tab.
+- For an app from the shop write into "Your changes". An update brings a new compose file and leaves your changes alone.
+- Every version is in git. "History" on the page of the app shows what each one changed and goes back to it. The data of the app stays as it is then.
+- Films, music, databases and other large files do not belong into git. Put them into the folder of the app: "Files in its own folder" on its page.
+
 ## Copies
 
 Each app has copies of its own, encrypted with the backup key and in the places of your other backups. The first one is made some minutes after the installation once the backup key is saved, then one a day, and one before every update. An app is closed for a moment while its copy is made when its data cannot be read whole otherwise. Its page, "Copies", says when the last one was made and has the plan.

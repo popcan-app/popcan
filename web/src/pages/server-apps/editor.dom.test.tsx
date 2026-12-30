@@ -71,7 +71,10 @@ const fromMenu = async (menu: string, item: string) => {
   await click(await until(() => named(item, '[role="menuitem"]'), item))
 }
 const tab = (name: string) =>
-  until(() => [...document.querySelectorAll('[data-slot="editor-tab-button"]')].some((e) => e.textContent?.includes(name)), `tab ${name}`)
+  until(
+    () => [...document.querySelectorAll('[data-slot="editor-tab-button"]')].some((e) => e.textContent?.includes(name)),
+    `tab ${name}`,
+  )
 const inDialog = (text: string) =>
   until(() => byText('[role="dialog"] button, [role="alertdialog"] button', text), `${text} in the dialog`)
 
@@ -126,7 +129,10 @@ test("an example of the guide goes into the file, and says then where it is", as
   await click(await labelled("Put it into the file: Ask for a password"))
   expect(await written()).toContain("x-popcan:")
   expect(await written()).toStartWith(COMPOSE.trimEnd())
-  await until(() => named(`Ask for a password: In line 7 already`) ?? byText("button", /^In line \d+ already$/), "there")
+  await until(
+    () => named(`Ask for a password: In line 7 already`) ?? byText("button", /^In line \d+ already$/),
+    "there",
+  )
 })
 
 test("new files and folders are made, renamed and removed, and only what changed is sent", async () => {
@@ -283,9 +289,10 @@ test("after the look the change is applied with the files beside the compose fil
   await says("The file “app.conf” changes")
   await click(await button("Apply the change"))
   await until(() => location.pathname === "/apps/server/app/notes", "the page of the app")
-  const last = sent.slice(-2)
-  expect(last.map((s) => s.path)).toEqual(["/server-apps/notes/files/change", "/server-apps/notes/apply"])
-  expect((last[0]?.body as ServerAppEdit).changes).toEqual([{ do: "put", path: "app.conf", text: "a = 2\n" }])
+  expect(sent.slice(-2).map((s) => s.path)).toEqual(["/server-apps/notes/files/change", "/server-apps/notes/apply"])
+  expect((sent.at(-2)?.body as ServerAppEdit | undefined)?.changes).toEqual([
+    { do: "put", path: "app.conf", text: "a = 2\n" },
+  ])
   expect(heldWork.get()).toEqual({})
 })
 
@@ -302,10 +309,11 @@ test("files that change nothing in the app are kept, and nothing is applied", as
   expect(heldWork.get()).toEqual({})
 })
 
+const shown = () => document.querySelector<HTMLElement>('section[aria-label="compose.yaml"]')?.hidden === false
+
 test("on a phone there is one thing at a time", async () => {
   setNarrow(true)
   await open()
-  const shown = () => document.querySelector<HTMLElement>('section[aria-label="compose.yaml"]')?.hidden === false
   expect(shown()).toBe(true)
   expect(inTree("app.conf")).toBeUndefined()
   await click(await until(() => named("Files", '[role="radio"], [role="tab"], button'), "Files"))
@@ -340,7 +348,10 @@ test("the file of a listed app is read in the same editor before the installatio
   })
   page = await openPage("/apps/server/shop/album", Apps)
   const details = await until(
-    () => [...document.querySelectorAll("details")].find((d) => /The file/.test(d.querySelector("summary")?.textContent ?? "")),
+    () =>
+      [...document.querySelectorAll("details")].find((d) =>
+        /The file/.test(d.querySelector("summary")?.textContent ?? ""),
+      ),
     "the file",
   )
   expect(document.querySelector(".cm-editor")).toBeNull()
