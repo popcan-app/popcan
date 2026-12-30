@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"mime"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -60,30 +62,181 @@ var (
 	headings = map[string]string{"h1": "# ", "h2": "## ", "h3": "### ", "h4": "#### ", "h5": "##### ", "h6": "###### "}
 )
 
-func Readable(src string, base *url.URL) (title, text string) {
+const (
+	// enough is how much text what is left of a page must have before it stands for the page.
+	enough  = 200
+	maxDeep = 512
+	// kept marks a line of code, which keeps its spaces.
+	kept = "\x00"
+)
+
+type part int
+
+const (
+	partMain part = iota
+	partPage
+	partAll
+)
+
+// PageText is a page as text. Menus counts the links that were left out with menus, headers and footers.
+type PageText struct {
+	Title, Text string
+	Menus       int
+}
+
+// Readable is a page as text with links. Without full only its content: what repeats on each page of a site is left out,
+// unless too little would be left.
+func Readable(src string, base *url.URL, full bool) PageText {
+	all := read(src, base, partAll)
+	if full {
+		return all.PageText
+	}
+	page := read(src, base, partPage)
+	if !page.closed || short(page.Text, all.Text) {
+		return all.PageText
+	}
+	if main := read(src, base, partMain); main.closed && !short(main.Text, page.Text) {
+		page = main
+	}
+	page.Menus = max(all.links-page.links, 0)
+	return page.PageText
+}
+
+func short(some, all string) bool { return len(some) < enough && len(some)*2 < len(all) }
+
+type pageRead struct {
+	PageText
+	links int
+	// closed is false when an area that was left out never ended.
+	closed bool
+}
+
+var (
+	void = map[string]bool{
+		"area": true, "base": true, "br": true, "col": true, "embed": true, "hr": true, "img": true, "input": true, "link": true,
+		"meta": true, "source": true, "track": true, "wbr": true, "p": true, "option": true,
+	}
+	around      = map[string]bool{"nav": true, "footer": true, "aside": true, "dialog": true}
+	aroundRoles = map[string]bool{
+		"navigation": true, "banner": true, "contentinfo": true, "complementary": true, "search": true, "dialog": true, "menu": true, "menubar": true,
+	}
+)
+
+// areas follows which elements are open, as far as it takes to know what stands in a menu and what in the content.
+type areas struct {
+	part   part
+	open   []string
+	left   int
+	main   int
+	inside bool
+}
+
+func (a *areas) start(n string, attrs map[string]string) {
+	if void[n] || len(a.open) >= maxDeep {
+		return
+	}
+	a.open = append(a.open, n)
+	role := attrs["role"]
+	_, hidden := attrs["hidden"]
+	switch content := n == "main" || n == "article" || role == "main"; {
+	case a.part == partAll || a.left > 0:
+	case around[n] || aroundRoles[role] || hidden && attrs["hidden"] != "until-found" || n == "header" && !slices.Contains(a.open, "main") && !slices.Contains(a.open, "article"):
+		a.left = len(a.open)
+	case content && a.main == 0:
+		a.main = len(a.open)
+	}
+}
+
+func (a *areas) end(n string) {
+	i := len(a.open) - 1
+	for i >= 0 && a.open[i] != n {
+		i--
+	}
+	if i < 0 {
+		return
+	}
+	a.open = a.open[:i]
+	if a.left > i {
+		a.left = 0
+	}
+	if a.main > i {
+		a.main = 0
+	}
+}
+
+func (a *areas) shows() bool { return a.left == 0 && (a.part != partMain || a.main > 0) }
+
+func attributes(z *html.Tokenizer, more bool) map[string]string {
+	out := map[string]string{}
+	for more {
+		var k, v []byte
+		if k, v, more = z.TagAttr(); len(out) < 64 {
+			if _, dup := out[string(k)]; !dup {
+				out[string(k)] = string(v)
+			}
+		}
+	}
+	return out
+}
+
+func read(src string, base *url.URL, p part) pageRead {
 	z := html.NewTokenizer(strings.NewReader(src))
-	var b, link bytes.Buffer
-	href, inLink, inTitle, inHeading, skip := "", false, false, false, 0
+	a := areas{part: p}
+	out := pageRead{}
+	title := ""
+	var b, link, code bytes.Buffer
+	var lists []int
+	href, inLink, inTitle, inHeading, inRow, skip, pre := "", false, false, false, false, 0, 0
+	seen := map[string]bool{}
 	flush := func() {
 		t := strings.Join(strings.Fields(link.String()), " ")
 		switch {
 		case t == "":
-		case href != "":
-			b.WriteString("[" + strings.NewReplacer("[", "(", "]", ")").Replace(t) + "](" + href + ")")
+		case href == "#" && (t == "¶" || t == "#" || t == "🔗"):
+		case href != "" && href != "#":
+			t = strings.NewReplacer("[", "(", "]", ")").Replace(t)
+			out.links++
+			if p != partAll && seen[t+"\n"+href] {
+				b.WriteString(t)
+				break
+			}
+			seen[t+"\n"+href] = true
+			b.WriteString("[" + t + "](" + href + ")")
 		default:
 			b.WriteString(t)
 		}
 		link.Reset()
 		href, inLink = "", false
 	}
-	for b.Len() < MaxReadable {
+	endCode := func() {
+		pre = 0
+		text := strings.Trim(strings.ReplaceAll(code.String(), "\r\n", "\n"), "\n")
+		code.Reset()
+		if strings.Trim(text, "0123456789 \t\n") == "" {
+			return
+		}
+		b.WriteString("\n" + kept + "```\n")
+		for l := range strings.SplitSeq(text, "\n") {
+			b.WriteString(kept + strings.TrimRight(l, " \t\r") + "\n")
+		}
+		b.WriteString(kept + "```\n")
+	}
+	done := func() pageRead {
+		if inLink {
+			flush()
+		}
+		if pre > 0 {
+			endCode()
+		}
+		out.Title, out.Text = textcap.Line(title, 300), textcap.Clean(tidy(b.String()), MaxReadable)
+		out.closed = a.left == 0 || len(a.open) == 0
+		return out
+	}
+	for b.Len()+code.Len() < MaxReadable {
 		tt := z.Next()
 		switch tt {
 		case html.ErrorToken:
-			if inLink {
-				flush()
-			}
-			return textcap.Line(title, 300), textcap.Clean(tidy(b.String()), MaxReadable)
+			return done()
 		case html.StartTagToken, html.SelfClosingTagToken, html.EndTagToken:
 			name, hasAttr := z.TagName()
 			n := string(name)
@@ -106,12 +259,56 @@ func Readable(src string, base *url.URL) (title, text string) {
 			if skip > 0 {
 				continue
 			}
+			attrs := attributes(z, hasAttr)
+			shown := a.shows()
+			switch {
+			case end:
+				a.end(n)
+			case tt == html.StartTagToken:
+				a.start(n, attrs)
+			}
+			if !shown && !a.shows() {
+				continue
+			}
+			if shown != a.shows() {
+				if inLink {
+					flush()
+				}
+				if pre > 0 {
+					endCode()
+				}
+				b.WriteString("\n")
+				inHeading = false
+				continue
+			}
+			if n == "pre" {
+				switch {
+				case !end && pre == 0:
+					if inLink {
+						flush()
+					}
+					pre = 1
+				case !end:
+					pre++
+				case pre == 1:
+					endCode()
+				case pre > 1:
+					pre--
+				}
+				continue
+			}
+			if pre > 0 {
+				if n == "br" || end && (n == "div" || n == "tr" || n == "p" || n == "li") && !bytes.HasSuffix(code.Bytes(), []byte("\n")) {
+					code.WriteByte('\n')
+				}
+				continue
+			}
 			if n == "a" {
 				if inLink {
 					flush()
 				}
 				if !end {
-					inLink, href = true, linkTarget(z, hasAttr, base)
+					inLink, href = true, linkTarget(attrs["href"], base)
 				}
 				continue
 			}
@@ -135,12 +332,32 @@ func Readable(src string, base *url.URL) (title, text string) {
 					flush()
 				}
 				switch {
+				case n == "tr":
+					inRow = !end
+					b.WriteString("\n")
+				case n == "table":
+					inRow = false
+					b.WriteString("\n")
+				case inRow && n != "td" && n != "th":
+					b.WriteByte(' ')
 				case n == "td" || n == "th":
 					if !end {
 						b.WriteString(" | ")
 					}
 				case n == "li" && !end:
-					b.WriteString("\n- ")
+					item := "- "
+					if i := len(lists) - 1; i >= 0 && lists[i] > 0 {
+						item = strconv.Itoa(lists[i]) + ". "
+						lists[i]++
+					}
+					b.WriteString("\n" + item)
+				case n == "ul" || n == "ol":
+					if end {
+						lists = lists[:max(len(lists)-1, 0)]
+					} else if len(lists) < maxDeep {
+						lists = append(lists, map[string]int{"ol": 1}[n])
+					}
+					b.WriteString("\n")
 				default:
 					b.WriteString("\n")
 				}
@@ -150,52 +367,59 @@ func Readable(src string, base *url.URL) (title, text string) {
 				title += string(z.Text())
 				continue
 			}
-			if skip > 0 {
+			if skip > 0 || !a.shows() {
 				continue
 			}
-			if inLink {
-				link.Write(z.Text())
+			text := bytes.ReplaceAll(z.Text(), []byte(kept), nil)
+			switch {
+			case pre > 0:
+				code.Write(text)
+			case inLink:
+				link.Write(text)
 				link.WriteByte(' ')
-				continue
+			case inRow:
+				b.Write(bytes.ReplaceAll(text, []byte("\n"), []byte(" ")))
+			default:
+				b.Write(text)
 			}
-			b.Write(z.Text())
 		}
 	}
-	if inLink {
-		flush()
-	}
-	return textcap.Line(title, 300), textcap.Clean(tidy(b.String()), MaxReadable)
+	return done()
 }
 
-func linkTarget(z *html.Tokenizer, hasAttr bool, base *url.URL) string {
-	for hasAttr {
-		var k, v []byte
-		k, v, hasAttr = z.TagAttr()
-		if string(k) != "href" {
-			continue
-		}
-		u, err := url.Parse(strings.TrimSpace(string(v)))
-		if err != nil {
-			return ""
-		}
-		if base != nil {
-			u = base.ResolveReference(u)
-		}
-		if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(u.String()) > 2048 {
-			return ""
-		}
-		u.User = nil
-		return strings.NewReplacer("(", "%28", ")", "%29", " ", "%20").Replace(u.String())
+// linkTarget is the absolute address of a link, "#" for one within the page, and nothing for one that is no web address.
+func linkTarget(href string, base *url.URL) string {
+	href = strings.TrimSpace(href)
+	if href == "" {
+		return ""
 	}
-	return ""
+	u, err := url.Parse(href)
+	if err != nil {
+		return ""
+	}
+	if base != nil {
+		u = base.ResolveReference(u)
+		if u.Fragment != "" && u.Host == base.Host && u.Path == base.Path && u.RawQuery == base.RawQuery {
+			return "#"
+		}
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(u.String()) > 2048 {
+		return ""
+	}
+	u.User = nil
+	return strings.NewReplacer("(", "%28", ")", "%29", " ", "%20").Replace(u.String())
 }
 
 func tidy(s string) string {
 	lines := strings.Split(s, "\n")
 	out := make([]string, 0, len(lines))
 	for _, l := range lines {
+		if code, ok := strings.CutPrefix(l, kept); ok {
+			out = append(out, code)
+			continue
+		}
 		l = strings.Trim(strings.Join(strings.Fields(l), " "), " |")
-		if l == "" || l == "-" {
+		if l == "" || strings.Trim(l, "-*") == "" || strings.Trim(l, "0123456789") == "." || strings.Trim(l, "#") == "" {
 			continue
 		}
 		if strings.HasPrefix(l, "#") && len(out) > 0 {

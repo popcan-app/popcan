@@ -369,7 +369,8 @@ func fetchResult(resp fetch.Response, session, format string, maxBytes int) (Res
 	body := resp.Body
 	if format != "raw" && resp.Encoding == "text" && fetch.IsHTML(resp.Headers["Content-Type"]) {
 		base, _ := url.Parse(resp.URL)
-		head.Title, body = fetch.Readable(body, base)
+		page := fetch.Readable(body, base, false)
+		head.Title, body = page.Title, page.Text
 		head.Format = "readable"
 	}
 	if len(body) > maxBytes {
