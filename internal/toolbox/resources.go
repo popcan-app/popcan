@@ -330,7 +330,7 @@ const landing = `Then, in your draft:
 - skills_save writes the files and answers the problems it found; fix them all.
 - skills_test runs the tests. Write tests for what can break, and never weaken one to make it pass.
 - skills_dryrun tries the draft on the phone without paying, sending or deleting.
-- skills_apply lands it. New functions, rights, sites and payments wait for the owner; say what waits and why.
+- skills_apply lands it. It checks and tests by itself, so call it right after the last fix. New functions, rights, sites and payments wait for the owner; say what waits and why.
 Never put a password, token or code in a file: ask for it with credentials_request.`
 
 const createText = `Make a skill on this Popcan server.

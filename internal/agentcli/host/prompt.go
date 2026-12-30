@@ -11,7 +11,7 @@ Your draft of the workspace is in ` + agentcli.WorkspaceDir + `. A greeting or a
 
 	ownToolsPrompt = ` Read, search and edit these files with your own file tools, with absolute paths. They are the same draft skills_save and workspace_edit change: what you write is in it before the next skills_ or workspace_ tool runs, and what those change is in the files after they answer. You can write only below ` + agentcli.WorkspaceDir + `.`
 
-	landPrompt = ` Check with skills_check, test with skills_test, workspace_test or skills_dryrun, delete a file with skills_save or workspace_edit, land with skills_apply or workspace_apply. Files named AGENTS.md, tsconfig.json and .popcan/ are written by Popcan.`
+	landPrompt = ` Check with skills_check, test with skills_test, workspace_test or skills_dryrun, delete a file with skills_save or workspace_edit, land with skills_apply or workspace_apply, which check and test by themselves. Files named AGENTS.md, tsconfig.json and .popcan/ are written by Popcan.`
 
 	noShellPrompt = ` You have no shell.`
 
