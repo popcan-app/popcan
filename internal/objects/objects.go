@@ -364,7 +364,9 @@ func (v Values) Given() map[string]string {
 type ForApps interface {
 	// Give makes buckets and key once, and answers the same again. at is a storage.
 	Give(ctx context.Context, app string, want []spec.Storage, at string) (Values, error)
-	End(ctx context.Context, app string, files bool) error
+	// End takes the key of an app that was removed with its data, and its buckets on servers of the owner. Those outside go
+	// only with outside.
+	End(ctx context.Context, app string, outside bool) error
 }
 
 // Inward takes a connection an app opened to spec.Host. service is the name of a spec.Way; one it does not know is closed.

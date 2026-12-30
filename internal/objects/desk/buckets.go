@@ -693,8 +693,9 @@ func (d *Desk) renew(ctx context.Context, id string) error {
 	return nil
 }
 
-// End takes the key of an app that goes, and its buckets with files or leaves them in the list.
-func (f forApps) End(ctx context.Context, app string, files bool) error {
+// End takes the key of an app that goes and its buckets on servers of the owner. Those outside go with outside, or stay in the
+// list.
+func (f forApps) End(ctx context.Context, app string, outside bool) error {
 	d := f.d
 	if err := d.ready(ctx); err != nil {
 		return err
@@ -710,24 +711,28 @@ func (f forApps) End(ctx context.Context, app string, files bool) error {
 			return err
 		}
 	}
+	left := []string{}
 	for _, b := range have {
 		if err := d.stopMove(ctx, b.Name); err != nil {
 			return err
 		}
-		if files {
+		is, _ := d.Bucket(b.Name)
+		if s, _ := d.Storage(is.At.Storage); !outside && s.Kind == objects.Outside {
+			left = append(left, b.Name)
+		} else {
 			if err := d.Remove(ctx, b.Name, true); err != nil && !errors.Is(err, objects.ErrNotFound) {
 				return err
 			}
 		}
 	}
-	if files || len(have) == 0 {
+	if len(left) == 0 {
 		return nil
 	}
 	if _, err := d.o.Store.Q.StorageBucketsLeft(ctx, db.StorageBucketsLeftParams{Now: d.o.Now().Unix(), App: app}); err != nil {
 		return err
 	}
-	for _, b := range have {
-		if err := d.changed(ctx, b.Name, nil); err != nil {
+	for _, name := range left {
+		if err := d.changed(ctx, name, nil); err != nil {
 			return err
 		}
 	}

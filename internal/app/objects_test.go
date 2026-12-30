@@ -278,7 +278,7 @@ func TestTheFilesOfAnAppFromAStorageToItsEnd(t *testing.T) {
 	call(http.MethodDelete, "/storages/"+card.ID, nil, http.StatusConflict, nil)
 
 	var gone serverapps.ServerJob
-	call(http.MethodDelete, "/server-apps/notes?data=true&buckets=true", nil, http.StatusOK, &gone)
+	call(http.MethodDelete, "/server-apps/notes?data=true", nil, http.StatusOK, &gone)
 	ended(gone)
 	if _, err := os.Stat(filepath.Dir(filepath.Dir(file))); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("the bucket outlives its app", err)

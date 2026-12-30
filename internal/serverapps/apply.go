@@ -327,7 +327,7 @@ func (m *Manager) Remove(ctx context.Context, app string, data bool, by By) (Ser
 	return m.takeAway(ctx, app, data, false, by)
 }
 
-// RemoveAll takes the data and what the app has in buckets.
+// RemoveAll takes the data and also what the app has in buckets outside.
 func (m *Manager) RemoveAll(ctx context.Context, app string, by By) (ServerJob, error) {
 	return m.takeAway(ctx, app, true, true, by)
 }

@@ -244,7 +244,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		func(ctx context.Context, in *struct {
 			AppPath
 			Data    bool `query:"data" doc:"Delete its data and passwords too"`
-			Buckets bool `query:"buckets" doc:"Delete its files in buckets too; needs data"`
+			Buckets bool `query:"buckets" doc:"Delete its files in buckets at a provider too; needs data. Those on a server of the owner go with the data"`
 		},
 		) (*body[ServerJob], error) {
 			if in.Data || in.Buckets {

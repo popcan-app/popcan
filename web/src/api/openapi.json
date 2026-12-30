@@ -69335,12 +69335,12 @@
             }
           },
           {
-            "description": "Delete its files in buckets too; needs data",
+            "description": "Delete its files in buckets at a provider too; needs data. Those on a server of the owner go with the data",
             "explode": false,
             "in": "query",
             "name": "buckets",
             "schema": {
-              "description": "Delete its files in buckets too; needs data",
+              "description": "Delete its files in buckets at a provider too; needs data. Those on a server of the owner go with the data",
               "type": "boolean"
             }
           }

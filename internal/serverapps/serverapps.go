@@ -371,7 +371,7 @@ type Service interface {
 	Stop(ctx context.Context, app string, by By) (ServerJob, error)
 	Restart(ctx context.Context, app string, by By) (ServerJob, error)
 	Remove(ctx context.Context, app string, data bool, by By) (ServerJob, error)
-	// RemoveAll is Remove with the data and the buckets of the app.
+	// RemoveAll is Remove with the data and also the buckets of the app that lie outside.
 	RemoveAll(ctx context.Context, app string, by By) (ServerJob, error)
 	ShowSecret(ctx context.Context, app, name string) (string, error)
 	Job(ctx context.Context, id string) (ServerJob, error)

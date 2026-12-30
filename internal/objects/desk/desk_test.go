@@ -126,21 +126,39 @@ func TestAnAppGetsItsBucketAndKeyOnce(t *testing.T) {
 	r.is(r.RemoveBucket(t.Context(), "notes-files"), objects.ErrInUse)
 	r.is(r.RemoveStorage(t.Context(), id), objects.ErrInUse)
 	write(t, r.real(id), "notes-files", "a", "text")
-	// The app goes and leaves its files. One that gets its name later does not find them.
 	r.must(r.ForApps().End(t.Context(), "notes", false))
 	if _, ok := r.Key(v.Key); ok {
 		t.Fatal("the key stayed")
 	}
+	if all, _ := r.real(id).Buckets(t.Context()); !slices.Equal(all, []string{"popcan-health"}) {
+		t.Fatal(all)
+	}
+	r.must(r.RemoveStorage(t.Context(), id))
+}
+
+func TestFilesOutsideOutliveTheirAppUntilTheOwnerSaysSo(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	id := r.provider("Cloud")
+	v, err := r.ForApps().Give(t.Context(), "notes", want("files"), id)
+	r.must(err)
+	b, _ := r.Bucket(v.Buckets["files"])
+	write(t, r.real(id), b.At.Bucket, "a", "text")
+	r.must(r.ForApps().End(t.Context(), "notes", false))
+	if _, ok := r.Key(v.Key); ok || len(r.real(id).Files(b.At.Bucket)) != 1 {
+		t.Fatal("the key stayed, or the files went")
+	}
+	// One that gets its name later does not find them.
 	n, err := r.ForApps().Give(t.Context(), "notes", want("files"), id)
 	r.must(err)
-	if n.Buckets["files"] == "notes-files" || n.Key == v.Key || len(r.real(id).Files(n.Buckets["files"])) != 0 {
+	is, _ := r.Bucket(n.Buckets["files"])
+	if is.Name == b.Name || n.Key == v.Key || len(r.real(id).Files(is.At.Bucket)) != 0 {
 		t.Fatalf("%+v", n)
 	}
-	r.must(r.RemoveBucket(t.Context(), "notes-files"))
-	r.must(r.RemoveBucket(t.Context(), "notes-back-ups"))
+	r.must(r.RemoveBucket(t.Context(), b.Name))
 	r.must(r.ForApps().End(t.Context(), "notes", true))
 	r.must(r.ForApps().End(t.Context(), "notes", true))
-	if all, _ := r.real(id).Buckets(t.Context()); !slices.Equal(all, []string{"popcan-health"}) {
+	if all, _ := r.Buckets(t.Context()); len(all) != 0 {
 		t.Fatal(all)
 	}
 	r.must(r.RemoveStorage(t.Context(), id))

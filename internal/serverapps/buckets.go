@@ -185,12 +185,12 @@ func (m *Manager) bucketsOf(ctx context.Context, app string, p spec.Plan) []Serv
 	return out
 }
 
-// endBuckets takes the key of an app that is gone, and with files its buckets too. It can be repeated.
-func (w *work) endBuckets(ctx context.Context, files bool) error {
+// endBuckets takes the key of an app that is gone and its buckets, those outside only with outside. It can be repeated.
+func (w *work) endBuckets(ctx context.Context, outside bool) error {
 	if w.m.o.Storage == nil {
 		return nil
 	}
-	if err := w.m.o.Storage.End(ctx, w.app, files); err != nil && !errors.Is(err, objects.ErrNotFound) {
+	if err := w.m.o.Storage.End(ctx, w.app, outside); err != nil && !errors.Is(err, objects.ErrNotFound) {
 		return fmt.Errorf("%w: %w", ErrStorage, err)
 	}
 	return nil

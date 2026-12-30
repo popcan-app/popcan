@@ -5939,7 +5939,7 @@ Decided by the agent and may be revisited.
 - **The same small container leads both ways.** With both it may take 256 MiB and 256 connections each way. Measured on a server with 12 cores: 5 MiB at rest, and 34 MiB at the most with 64 busy connections each way. Rejected: a second container for each app, which costs more at rest.
 - **Where files go is a line of the owner's override** (`use` in `x-popcan.storage`), so a change of it is a new version of the app like any other and can be gone back to. The panel sends the choice with the plan, and Popcan writes the line. An agent that writes it asks the owner.
 - **A change moves nothing.** What was in the folder stays there and the app begins with an empty bucket, and the other way round. The panel says so, and the change counts as a risk.
-- **An app that is removed with its data leaves its buckets** unless the owner ticks them too. One removed without its data keeps its key, since it can come back. One that never ran leaves nothing.
+- **An app that is removed with its data loses its buckets on a server of the owner.** Those at a provider stay unless the owner ticks them too. One removed without its data keeps its key, since it can come back. One that never ran leaves nothing.
 - **Only apps on the server of Popcan get a bucket**, and an app with one does not move to another server yet.
 - **Values of Popcan that an app does not get are a fault of its file**, not a question for the owner, who could not answer it.
 - **The keys are taken out of the log of the app.** When Popcan cannot say which they are, the log is not shown.
