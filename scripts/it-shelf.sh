@@ -211,9 +211,9 @@ RUN printf '%s\n' "IMAGE=localhost/$NAME:latest" PAGES_PORT= CALL_PORT= MACHINES
 COPY rc-service /usr/local/bin/
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS server
-ARG FROM=.
+ARG AT=.
 COPY popcan-pipe restic /usr/local/bin/
-COPY $FROM/popcan /usr/local/bin/
+COPY $AT/popcan /usr/local/bin/
 COPY --from=machine /it/rsync /
 ENV POPCAN_DATA=/data SQLITE_TMPDIR=/data
 ENTRYPOINT ["/usr/local/bin/popcan"]
@@ -237,7 +237,7 @@ images=()
 for tag in "${servers[@]}"; do
 	from=.
 	[ "$tag" = latest ] || from=old
-	scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" --build-arg "FROM=$from" --target server -t "localhost/$name:$tag" -f "$work/Containerfile" "$work" >/dev/null
+	scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" --build-arg "AT=$from" --target server -t "localhost/$name:$tag" -f "$work/Containerfile" "$work" >/dev/null
 	images+=("localhost/$name:$tag")
 done
 "${root[@]}" docker save "${images[@]}" >"$work/server.tar"
