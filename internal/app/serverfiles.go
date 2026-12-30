@@ -103,7 +103,7 @@ func (s serverFiles) History(_ context.Context, app, before string, most int) ([
 	all, more, err := s.sk.ServerHistory(app, before, most)
 	out := make([]serverapps.FileVersion, 0, len(all))
 	for _, v := range all {
-		out = append(out, serverapps.FileVersion{ServerAppVersionOf: serverapps.ServerAppVersionOf{Version: v.Hash, At: v.At, By: v.Author, Says: v.Message, Files: v.Files}, Tree: v.Tree})
+		out = append(out, serverapps.FileVersion{Version: v.Hash, At: v.At, By: v.Author, Says: v.Message, Files: v.Files, Tree: v.Tree})
 	}
 	return out, more, notThere(err)
 }
