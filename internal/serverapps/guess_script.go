@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	maxScripts     = 12
+	maxScripts     = 80
 	maxScriptBytes = 12 << 20
 	maxAsked       = 10
 	maxLogins      = 3
@@ -31,19 +31,25 @@ var (
 	isSession = regexp.MustCompile(`(?i)(user|token|auth|jwt|session)`)
 	tokenIn   = regexp.MustCompile(`(?i)"((?:access_?|auth_?)?token|jwt)"\s*:\s*"[^"]+"`)
 	isWord    = regexp.MustCompile(`^[A-Za-z_$][\w$]*$`)
+	imports   = regexp.MustCompile("(?:from|import)\\s*[\"'](\\.{0,2}/[^\"']{1,200}\\.m?js)[\"']")
 	// loginNames are the fields for the name of an account.
 	loginNames = []string{"username", "user", "login", "email"}
 )
 
 func lastPart(path string) string { return path[strings.LastIndexByte(path, '/')+1:] }
 
-// scripts is the text of the page's own scripts.
+// scripts is the text of the page's own scripts and of those they begin with.
 func (t *trying) scripts(ctx context.Context, g *guest, p pageAt) (string, error) {
 	doc, err := html.Parse(strings.NewReader(p.body))
 	if err != nil {
 		return "", ErrNoPage
 	}
 	base, paths := p.path, []string{}
+	add := func(from, src string) {
+		if to, ok := t.inside(g, from, src); ok && len(paths) < maxScripts && !slices.Contains(paths, to) {
+			paths = append(paths, to)
+		}
+	}
 	for n := range doc.Descendants() {
 		if n.Type != html.ElementNode {
 			continue
@@ -60,12 +66,13 @@ func (t *trying) scripts(ctx context.Context, g *guest, p pageAt) (string, error
 		case n.Data == "link" && rel == "modulepreload":
 			src, _ = attr(n, "href")
 		}
-		if to, ok := t.inside(g, base, src); src != "" && ok && len(paths) < maxScripts && !slices.Contains(paths, to) {
-			paths = append(paths, to)
+		if src != "" {
+			add(base, src)
 		}
 	}
 	var out strings.Builder
-	for _, path := range paths {
+	for i := 0; i < len(paths); i++ {
+		path := paths[i]
 		a, err := g.ask(ctx, shelf.Request{Method: http.MethodGet, Path: path, Status: http.StatusOK})
 		if ctx.Err() != nil {
 			return "", ctx.Err()
@@ -73,6 +80,9 @@ func (t *trying) scripts(ctx context.Context, g *guest, p pageAt) (string, error
 		if err == nil && a.status == http.StatusOK && out.Len()+len(a.body) <= maxScriptBytes {
 			out.WriteString(a.body)
 			out.WriteByte('\n')
+			for _, m := range imports.FindAllStringSubmatch(a.body, maxScripts) {
+				add(path, m[1])
+			}
 		}
 	}
 	return out.String(), nil
@@ -108,7 +118,8 @@ func storesAs(script string) (key string, whole, ok bool) {
 		is := strings.Trim(name, "\"'`")
 		if is == name {
 			word := name[strings.LastIndexByte(name, '.')+1:]
-			if !isWord.MatchString(word) {
+			// A name this short stands for something else in each script.
+			if len(word) < 3 || !isWord.MatchString(word) {
 				continue
 			}
 			given := regexp.MustCompile(`(?:^|[^\w$])` + regexp.QuoteMeta(word) + "\\s*[=:]\\s*[\"'`]([^\"'`]{1,64})[\"'`]").FindStringSubmatch(script)

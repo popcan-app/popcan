@@ -148,6 +148,7 @@ func TestAnAccountAndATokenAreFoundInAScript(t *testing.T) {
 		code   serverapps.RecipeCode
 	}{
 		"whole":     {calls + `set(e){localStorage.setItem(a.userKey,JSON.stringify(this.of(e))),localStorage.setItem(a.lastKey,e.username)}`, false, `{"username":"owner","token":"t-1","refreshToken":"r-1"}`, serverapps.TriedWorked},
+		"short":     {calls + `set(e){localStorage.setItem(a.userKey,JSON.stringify(e))}go(){let n="auth-url";localStorage.setItem(n,e)}`, false, `{"username":"owner","token":"t-1","refreshToken":"r-1"}`, serverapps.TriedWorked},
 		"token":     {calls + `set(e){localStorage.setItem("my-user",e.token)}`, false, "t-1", serverapps.TriedWorked},
 		"cookie":    {calls, true, "", serverapps.TriedWorked},
 		"no-hint":   {calls, false, "", serverapps.TriedUnknown},
@@ -156,7 +157,7 @@ func TestAnAccountAndATokenAreFoundInAScript(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			p := &place{users: map[string]string{}, cookie: c.cookie, login: accounts, pages: map[string]string{"*": drawn, "/main.js": c.script}}
+			p := &place{users: map[string]string{}, cookie: c.cookie, login: accounts, pages: map[string]string{"*": drawn, "/main.js": `import{a}from"./part.js";import"./gone.js";`, "/part.js": `export{b}from"./main.js";` + c.script}}
 			r := atPageOf(t, p, version("1"))
 			x := r.guesses()
 			if x.Code != c.code || !x.Guessed {
