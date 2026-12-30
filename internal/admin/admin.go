@@ -440,6 +440,7 @@ func scrubWidgets(ctx context.Context, x *sql.DB) error {
 // seeds put back what a new database starts with.
 var seeds = []string{
 	"DELETE FROM sqlite_sequence WHERE name != 'goose_db_version'",
+	"INSERT INTO holes_state (id) VALUES (1)",
 	"INSERT INTO play_checks (id) VALUES (1)",
 	"INSERT INTO speech_program (id) VALUES (1)",
 	"INSERT INTO schedule_seed (id, seed) VALUES (1, lower(hex(randomblob(16))))",
