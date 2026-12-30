@@ -210,12 +210,13 @@ func (s *Service) ServerDifferences(app, from, to string) ([]ServerDiff, error) 
 		return nil, err
 	}
 	var was workspace.Tree
-	if from == "nothing" {
+	switch from {
+	case "nothing":
 		was = workspace.Tree{}
-	} else if from != "" {
-		was, err = r.versionTree(app, from)
-	} else {
+	case "":
 		was, err = r.versionBefore(app, to, next)
+	default:
+		was, err = r.versionTree(app, from)
 	}
 	if err != nil {
 		return nil, err
