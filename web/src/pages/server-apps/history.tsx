@@ -9,6 +9,7 @@ import {
   type ServerAppHistory,
   type ServerAppVersionOf,
 } from "../../api/api.gen"
+import { exportUrl } from "../../api/server-files"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { bytes } from "../../lib/format"
@@ -150,6 +151,13 @@ export function AppHistory({ detail, reload }: { detail: ServerAppDetail; reload
         <Quiet>{t("serverapps.history.text")}</Quiet>
         <div className="text-sm text-muted-foreground">
           <GitLine app={app} />
+          <a
+            href={exportUrl(app)}
+            download={`${app}.zip`}
+            className="rounded-sm text-foreground underline decoration-control underline-offset-4 hover:decoration-current focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {t("serverapps.history.download")}
+          </a>
         </div>
       </div>
       <Read q={q}>

@@ -65,6 +65,9 @@ test("the history says what changed, shows it and leads back", async () => {
   page = await openPage("/apps/server/app/notes/history", Apps)
   await says("New port")
   await says("All of this lies in your git in server/notes.")
+  expect(document.querySelector('a[download="notes.zip"]')?.getAttribute("href")).toBe(
+    "/api/v1/server-apps/notes/export",
+  )
   expect(document.querySelectorAll('button[aria-label^="Go back to the files of"]')).toHaveLength(1)
   await click(await button("Show older ones"))
   await says("and one more")

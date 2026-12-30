@@ -6409,6 +6409,7 @@ export type MessageKey =
   | "serverapps.history.back"
   | "serverapps.history.backTo"
   | "serverapps.history.cut"
+  | "serverapps.history.download"
   | "serverapps.history.hide"
   | "serverapps.history.look"
   | "serverapps.history.lookOf"

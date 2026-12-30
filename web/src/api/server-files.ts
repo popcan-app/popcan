@@ -15,6 +15,9 @@ async function raw(method: string, url: string, body?: Blob, signal?: AbortSigna
   return res
 }
 
+/** The newest files of an app, packed. No password is in them. */
+export const exportUrl = (app: string) => `${base(app)}/export`
+
 export function ownFileUrl(app: string, path: string, version = ""): string {
   const q = new URLSearchParams({ path })
   if (version) q.set("version", version)

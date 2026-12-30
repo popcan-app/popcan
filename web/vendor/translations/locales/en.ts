@@ -6416,6 +6416,7 @@ const messages: Messages = {
   "serverapps.history.back": "Go back to this",
   "serverapps.history.backTo": "Go back to the files of {when}",
   "serverapps.history.cut": "There is more than is shown here.",
+  "serverapps.history.download": "Download the newest version",
   "serverapps.history.hide": "Hide",
   "serverapps.history.look": "What changed",
   "serverapps.history.lookOf": "What changed: {when}",

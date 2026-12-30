@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,6 +68,15 @@ x-popcan:
 		return *c.Plan
 	}
 	first := write("compose.yaml", compose, "files/token.conf", "token=$TOKEN\n", "files/page.html", "one\n")
+	since := func(want int, patch string) {
+		t.Helper()
+		var d serverapps.ServerAppDiff
+		send(http.MethodGet, "/history/diff?from=runs", "", &d)
+		if len(d.Files) != want || !slices.ContainsFunc(d.Files, func(f serverapps.ServerAppFileDiff) bool { return strings.Contains(f.Patch, patch) }) {
+			t.Fatalf("%+v", d)
+		}
+	}
+	since(3, "+one\n")
 	send(http.MethodPost, "/apply", `{"plan":"`+first.Hash+`","yes":true,"secrets":{"TOKEN":"`+value+`"}}`, nil)
 	if is := e.ended("notes"); is.State != serverapps.Running {
 		t.Fatalf("%+v", is)
@@ -108,6 +118,9 @@ x-popcan:
 	if c.Plan == nil || c.Plan.Hash == first.Hash {
 		t.Fatalf("%+v", c)
 	}
+	send(http.MethodGet, "/files", "", &files)
+	send(http.MethodPost, "/files/change", `{"base":"`+files.Version+`","changes":[{"do":"put","path":"unused.txt","text":"later\n"}]}`, &c)
+	since(3, "+later\n")
 	if code, text := e.send(e.owner, http.MethodPost, "/api/v1/server-apps/notes/files/change", `{"base":"`+files.Version+`","changes":[{"do":"remove","path":"index.html"}]}`); code != http.StatusConflict || !strings.Contains(text, "changed") {
 		t.Fatal(code, text)
 	}
