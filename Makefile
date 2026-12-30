@@ -99,7 +99,8 @@ it-backup:
 	GO="$(GO)" bash scripts/it-backup.sh
 
 it-apps:
-	GO="$(GO)" bash scripts/it-apps.sh
+	GO="$(GO)" bash scripts/it-apps.sh '^TestITServerApps' '^TestITServerApps(Put|Copy|Move|HaveFiles|Update|Share)'
+	GO="$(GO)" bash scripts/it-apps.sh '^TestITServerApps(Put|Copy|Move|HaveFiles|Update|Share)'
 
 it-shelf:
 	GO="$(GO)" bash scripts/it-shelf.sh

@@ -211,7 +211,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
-        part: [shell, workspace, backup, restic, apps]
+        part: [shell, workspace, backup, restic, apps, apps-files]
         include:
           - part: shell
             tests: ^TestITShell
@@ -227,6 +227,10 @@ jobs:
             script: it-backup.sh
           - part: apps
             tests: ^TestITServerApps
+            skip: ^TestITServerApps(Put|Copy|Move|HaveFiles|Update|Share)
+            script: it-apps.sh
+          - part: apps-files
+            tests: ^TestITServerApps(Put|Copy|Move|HaveFiles|Update|Share)
             script: it-apps.sh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -238,13 +242,14 @@ jobs:
           name: podman
           tools: go ${{ matrix.tools }}
       - name: Podman as host/ sets it up
-        if: matrix.part != 'apps'
+        if: ${{ !startsWith(matrix.part, 'apps') }}
         run: bash scripts/ci-podman.sh podman
       - name: tests of the ${{ matrix.part }}
         env:
           TESTS: ${{ matrix.tests }}
+          SKIP: ${{ matrix.skip }}
           SCRIPT: ${{ matrix.script || 'it-podman.sh' }}
-        run: mise exec go ${{ matrix.tools }} -- bash "scripts/$SCRIPT" "$TESTS"
+        run: mise exec go ${{ matrix.tools }} -- bash "scripts/$SCRIPT" "$TESTS" "$SKIP"
       - name: very many files of an app
         if: matrix.part == 'apps' && github.event_name == 'schedule'
         run: mise exec go -- bash scripts/it-apps.sh '^TestITNight'

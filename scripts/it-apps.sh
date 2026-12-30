@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Runs the integration tests of the engine for server apps in a container that is made like Popcan's machine: its Alpine,
 # its packages, the scripts and settings of host/, no AppArmor. The host lends its kernel alone.
-# Needs Docker or rootful Podman. Usage: scripts/it-apps.sh [pattern of tests]
+# Needs Docker or rootful Podman. Usage: scripts/it-apps.sh [pattern of tests] [pattern of tests left out]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 tests="${1:-^TestITServerApps}"
+skip="${2:-}"
 work="$(mktemp -d)"
 name="popcan-it-apps-$$"
 root=()
@@ -64,7 +65,7 @@ podman save -q --format oci-archive -o /tmp/image.tar localhost/popcan-apps-it
 image="$(podman image inspect -f '{{.Id}}' localhost/popcan-apps-it)"
 /it/folders.test -test.v
 /it/carry.test -test.v -test.timeout 5m
-POPCAN_IT_APPS_IMAGE="/tmp/image.tar $image" /it/apps.test -test.v -test.timeout 30m -test.run "$1" || {
+POPCAN_IT_APPS_IMAGE="/tmp/image.tar $image" /it/apps.test -test.v -test.timeout 30m -test.run "$1" -test.skip "$2" || {
 	tail -50 /tmp/engine.log /tmp/attic.log
 	exit 1
 }
@@ -89,4 +90,4 @@ fi
 
 scripts/build-again.sh "${root[@]}" docker build -q -t "$name" -f "$work/Containerfile" "$work"
 "${root[@]}" docker run --name "$name" --privileged --cgroupns private "${confined[@]}" --tmpfs /run:exec --tmpfs /tmp:exec --tmpfs /var/tmp \
-	-v /var/lib/containers -v /var/lib/popcan-apps "$name" /it/inside "$tests"
+	-v /var/lib/containers -v /var/lib/popcan-apps "$name" /it/inside "$tests" "$skip"
