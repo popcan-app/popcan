@@ -131,6 +131,9 @@ func (m *Manager) elsewhere(ctx context.Context, q *db.Queries, p spec.Plan, mac
 			out = append(out, x)
 		}
 	}
+	if machine != "" && len(p.Ways()) > 0 {
+		note(machines.ProblemStorage, "")
+	}
 	for _, row := range rows {
 		if s := State(row.State); row.ID == p.App || row.Machine == machine || s == Draft || s == Removed {
 			continue

@@ -70,6 +70,8 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "changed", "the draft changed meanwhile; look at it again")
 	case errors.Is(err, ErrYes):
 		return api.Coded(http.StatusConflict, "yes", "the owner has to agree to what this plan wants")
+	case errors.Is(err, ErrStorage):
+		return api.Coded(http.StatusConflict, CodeStorage, "files of the app need a storage; choose one that can take them")
 	case errors.Is(err, ErrFit):
 		return api.Coded(http.StatusConflict, "fit", "the app cannot run on that machine")
 	case errors.Is(err, ErrLost):
@@ -219,9 +221,6 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 			if !by.Owner && (in.Body.Yes || in.Body.Again || in.Body.Machine != "" || len(in.Body.Secrets) > 0 || len(in.Body.Storage) > 0) {
 				return nil, api.OwnerOnly(ctx)
 			}
-			if len(in.Body.Storage) > 0 {
-				return nil, errHTTP(ErrNotBuilt)
-			}
 			return answer(svc.Apply(ctx, in.App, in.Body, by))
 		})
 	for _, x := range []struct {
@@ -254,7 +253,10 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 				}
 			}
 			if in.Buckets {
-				return nil, errHTTP(ErrNotBuilt)
+				if !in.Data {
+					return nil, errHTTP(ErrInvalid)
+				}
+				return answer(svc.RemoveAll(ctx, in.App, byOf(ctx)))
 			}
 			return answer(svc.Remove(ctx, in.App, in.Data, byOf(ctx)))
 		})

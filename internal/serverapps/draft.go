@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -159,7 +160,11 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 		}
 		if len(far) > 0 {
 			for _, x := range far {
-				out.Lines = append(out.Lines, spec.Line{Answer: spec.Refused, Code: spec.Elsewhere, File: compose.File, Line: 1, Column: 1, Detail: x.Subject})
+				code := spec.Elsewhere
+				if x.Code == machines.ProblemStorage {
+					code = spec.StorageElsewhere
+				}
+				out.Lines = append(out.Lines, spec.Line{Answer: spec.Refused, Code: code, File: compose.File, Line: 1, Column: 1, Detail: x.Subject})
 			}
 			out.Room = m.room(ctx, p.App, r.Machine)
 			return out, nil, nil
@@ -186,6 +191,7 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	}
 	d := describe(r, *p, db.ServerAppPlan{Hash: hash}, out.Secrets)
 	out.Plan = &d
+	out.Storage = m.asksStorage(ctx, r, *p)
 	return out, p, nil
 }
 
@@ -570,6 +576,11 @@ func (m *Manager) taken(ctx context.Context, app, machine string) (int64, error)
 			return 0, err
 		}
 		sum += r.shown().Memory()
+	}
+	for _, st := range all {
+		if spec.PopcansOwn(st.App) && slices.Contains([]run.State{run.Starting, run.Healthy, run.Failing}, st.State) {
+			sum += st.Memory
+		}
 	}
 	return sum, nil
 }

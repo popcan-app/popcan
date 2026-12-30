@@ -109,10 +109,12 @@ const (
 	OwnApp       Code = "own-app"
 	NotThere     Code = "other-app-missing"
 	// Elsewhere is an app or a shared folder of another machine.
-	Elsewhere   Code = "elsewhere"
-	OutsideOpen Code = "outside"
-	AppSignIn   Code = "app-sign-in"
-	OpenPath    Code = "open-path"
+	Elsewhere Code = "elsewhere"
+	// StorageElsewhere are files for a bucket of an app that is not on the machine of the server.
+	StorageElsewhere Code = "storage-elsewhere"
+	OutsideOpen      Code = "outside"
+	AppSignIn        Code = "app-sign-in"
+	OpenPath         Code = "open-path"
 	// OwnBucket are files of the app that go into a bucket of a storage and not into its folders.
 	OwnBucket Code = "own-bucket"
 	// HeldSecret is a password the app was given earlier and does not run with now.

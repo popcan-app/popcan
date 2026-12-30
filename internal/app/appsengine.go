@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/copies"
 	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/run/podman"
@@ -39,6 +40,8 @@ type appsEngine struct {
 	wishing sync.Mutex
 	mu      sync.Mutex
 	rt      *podman.Runtime
+	// inward takes what apps open to Popcan. It is set before the engine is asked for, and without it no app reaches Popcan.
+	inward objects.Inward
 	// way leads the copies of the apps here to the door of the backups.
 	way *copies.Local
 	// erasing is true from a reset until nothing of the apps is left.
@@ -360,6 +363,7 @@ func (e *appsEngine) engine(ctx context.Context) (*podman.Runtime, error) {
 			default:
 			}
 		},
+		Inward: e.inward,
 	})
 	if err != nil {
 		return nil, err

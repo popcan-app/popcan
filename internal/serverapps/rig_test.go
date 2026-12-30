@@ -15,6 +15,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -57,6 +58,8 @@ type machine struct {
 	slow chan struct{}
 	busy int
 	most int
+	// slot is what was prepared last.
+	slot run.Slot
 }
 
 func (m *machine) downloads() int {
@@ -118,6 +121,9 @@ func (m *machine) Prepare(ctx context.Context, s run.Slot) error {
 	if err := m.called("prepare"); err != nil {
 		return err
 	}
+	m.mu.Lock()
+	m.slot = s
+	m.mu.Unlock()
 	return m.Fake.Prepare(ctx, s)
 }
 
@@ -214,8 +220,12 @@ type rig struct {
 	files   *serverappstest.Files
 	copier  *serverappstest.Copier
 	saver   serverapps.Copier
-	stash   *memory.Store
-	room    serverapps.ServerAppRoom
+	// storage gives buckets, storages and buckets say where they are.
+	storage  objects.ForApps
+	storages objects.StorageService
+	buckets  objects.BucketService
+	stash    *memory.Store
+	room     serverapps.ServerAppRoom
 	// copier and tags are nil until a test needs them, server gives them to the manager.
 	tags serverapps.Tags
 	// far are other machines by their id, with an engine each.
@@ -329,6 +339,7 @@ func (r *rig) server() {
 	r.m = serverapps.New(serverapps.Options{
 		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil }, Ready: r.readies,
 		Store: r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(), Carry: r.line, Chats: r.chats,
+		Storage: r.storage, Storages: r.storages, Buckets: r.buckets,
 		On: func(context.Context) bool {
 			r.mu.Lock()
 			defer r.mu.Unlock()

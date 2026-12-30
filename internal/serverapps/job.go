@@ -61,12 +61,15 @@ type jobData struct {
 	Machine   string `json:"machine,omitempty"`
 	Placement int64  `json:"placement,omitempty"`
 	Data      bool   `json:"data,omitempty"`
-	Wanted    bool   `json:"wanted,omitempty"`
-	Was       State  `json:"was,omitempty"`
-	By        string `json:"by,omitempty"`
-	Agent     bool   `json:"agent,omitempty"`
-	Setup     bool   `json:"setup,omitempty"`
-	Begun     bool   `json:"begun,omitempty"`
+	// Buckets goes with Data: the files the app has in buckets go too. Storage are the storages the owner chose, by slot.
+	Buckets bool              `json:"buckets,omitempty"`
+	Storage map[string]string `json:"storage,omitempty"`
+	Wanted  bool              `json:"wanted,omitempty"`
+	Was     State             `json:"was,omitempty"`
+	By      string            `json:"by,omitempty"`
+	Agent   bool              `json:"agent,omitempty"`
+	Setup   bool              `json:"setup,omitempty"`
+	Begun   bool              `json:"begun,omitempty"`
 	// Back is why the job goes back. It is written before anything is undone.
 	Back    string `json:"back,omitempty"`
 	Waits   string `json:"waits,omitempty"`
@@ -526,6 +529,9 @@ func (w *work) check(ctx context.Context) error {
 	if far, err := w.m.elsewhere(ctx, w.m.o.Store.Q, p, w.d.Machine); err != nil || len(far) > 0 {
 		return firstOf(err, errElsewhere)
 	}
+	if _, err := w.m.given(ctx, p, w.d.Storage); err != nil {
+		return err
+	}
 	return w.claim(ctx, p)
 }
 
@@ -579,6 +585,9 @@ func (w *work) slot(ctx context.Context, p spec.Plan) (run.Slot, error) {
 			return run.Slot{}, ErrValue
 		}
 		s.Secrets[x.Ref] = v
+	}
+	if s.Given, err = w.m.given(ctx, p, w.d.Storage); err != nil {
+		return run.Slot{}, err
 	}
 	if p.Web != nil {
 		s.Address = w.m.o.Opens(ctx, w.app, *p.Web)
@@ -888,6 +897,9 @@ func (w *work) remove(ctx context.Context) error {
 	}
 	if w.d.Data {
 		if _, err := w.m.o.Store.Q.WaysBackEnd(ctx, thingPrefix+w.app); err != nil {
+			return err
+		}
+		if err := w.endBuckets(ctx, w.d.Buckets); err != nil {
 			return err
 		}
 		if err := w.m.forget(ctx, w.app); err != nil {

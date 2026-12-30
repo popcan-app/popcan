@@ -5020,8 +5020,8 @@ export type MachinePlace = {
 }
 
 export type MachineProblem = {
-  /** line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps, starting that this is still made ready and works in a moment; shared and connected are about an app on another machine */
-  code: "away" | "outdated" | "leaving" | "processor" | "binder" | "memory" | "disk" | "line" | "move" | "taken" | "engine" | "starting" | "shared" | "connected"
+  /** line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps, starting that this is still made ready and works in a moment; shared and connected are about an app on another machine, storage is an app with files in a bucket, which only the server of Popcan gives */
+  code: "away" | "outdated" | "leaving" | "processor" | "binder" | "memory" | "disk" | "line" | "move" | "taken" | "engine" | "starting" | "shared" | "connected" | "storage"
   /** It cannot be placed there */
   hard: boolean
   /** What is there, in bytes */

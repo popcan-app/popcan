@@ -60,8 +60,12 @@ func (w *work) codeOf(err error) string {
 		{ErrLost, CodeLost},
 		{errPlan, CodeUnreadable},
 		{spec.ErrPlan, CodeUnreadable},
+		{ErrStorage, CodeStorage},
 	} {
 		if errors.Is(err, x.err) {
+			if x.code == CodeStorage && storageAway(err) {
+				return CodeStorageAway
+			}
 			return x.code
 		}
 	}
@@ -166,7 +170,9 @@ func (w *work) undo(ctx context.Context) error {
 		case err != nil || untouched:
 		case o.state == Draft:
 			// Nobody has used it. A first start that was cut short leaves data the next try could not go on with.
-			err = w.wipe(ctx)
+			if err = w.wipe(ctx); err == nil {
+				err = w.endBuckets(ctx, true)
+			}
 		default:
 			err = w.drop(ctx)
 		}

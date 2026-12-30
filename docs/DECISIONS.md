@@ -5730,7 +5730,7 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - **Values Popcan gives have a kind of their own** in a text (`spec.Part.Given`). They are no secrets of the owner in Stash and no answers, but containers get them as secrets.
 - **All variables that begin with `Popcan`, and the app names `popcan` and `popcan-…`, are Popcan's.** A file that used one before is refused now.
 - **`Limits.Soft` is no field of a compose file.** It is for the programs Popcan runs itself.
-- **Not built:** every part answers `not-built`, `x-popcan.storage` is refused as `later`, and the section Storage is hidden (`Status.storage`). Nobody counts yet how often it is opened, as the portal does not know the section.
+- **Not built:** every part answers `not-built`, and the section Storage is hidden (`Status.storage`). Nobody counts yet how often it is opened, as the portal does not know the section.
 - **What the page Storage of the settings was is now Disk space.**
 
 ## 488. The contract of packs comes before their parts (2026-12-30)
@@ -5929,3 +5929,15 @@ Decided by the agent and may be revisited.
 - **Uploads of the panel are not kept over a restart of Popcan.** The app's own are not touched by this.
 - **After a restore on the same server the places of files stay those of now**, not those of the backup, because a move since then took the files elsewhere. On another server the owner says which side holds them, and moves that were under way end.
 - **Not verified:** real providers, arm64, storages on joined servers and other disks.
+## Apps get their buckets through their own pipe (2026-12-30)
+
+Decided by the agent and may be revisited.
+
+- **Popcan listens on one socket for each app that uses it**, below `/run/popcan-ways/<app>`. The folder says which app it is, so no app can speak for another, and an app that uses nothing of Popcan has neither a socket nor the name `popcan.internal`. The folder belongs to the server and not to the user of the apps.
+- **The same small container leads both ways.** With both it may take 256 MB and 256 connections each way. Rejected: a second container for each app, which costs more at rest.
+- **Where files go is a line of the owner's override** (`use` in `x-popcan.storage`), so a change of it is a new version of the app like any other and can be gone back to. The panel sends the choice with the plan, and Popcan writes the line. An agent that writes it asks the owner.
+- **A change moves nothing.** What was in the folder stays there and the app begins with an empty bucket, and the other way round. The panel says so, and the change counts as a risk.
+- **An app that is removed with its data leaves its buckets** unless the owner ticks them too. One removed without its data keeps its key, since it can come back. One that never ran leaves nothing.
+- **Only apps on the server of Popcan get a bucket**, and an app with one does not move to another server yet.
+- **Values of Popcan that an app does not get are a fault of its file**, not a question for the owner, who could not answer it.
+- **The keys are taken out of the log of the app.** When Popcan cannot say which they are, the log is not shown.

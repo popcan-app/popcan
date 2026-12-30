@@ -101,8 +101,11 @@ type Options struct {
 	Copier Copier
 	// Storage makes buckets for apps. Without it none gets one.
 	Storage objects.ForApps
-	Tags    Tags
-	Carry   carry.Opener
+	// Storages and Buckets are read for the owner alone.
+	Storages objects.StorageService
+	Buckets  objects.BucketService
+	Tags     Tags
+	Carry    carry.Opener
 	// LineSpeed is what the line between two machines was measured with, in bits a second, 0 when it never was.
 	LineSpeed func(ctx context.Context, from, to string) int64
 	// EngineAgain orders a restart of the engine of a machine and does not wait for it.
@@ -651,6 +654,7 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 		return ServerAppDetail{}, err
 	}
 	out.First = out.Card != nil && out.Card.Seen == 0
+	out.Buckets = m.bucketsOf(ctx, app, p)
 	out.Known = knownFor(knownOf(r.ServerApp, p))
 	out.QR = qrOf(out.Opens)
 	if r.newest != nil && (r.newest.Hash != r.Plan || a.State == Removed) {

@@ -15,7 +15,7 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 }
 
 func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by By, empty bool) (ServerAppApplied, error) {
-	if !by.Owner && (in.Yes || in.Again || in.Machine != "" || len(in.Secrets) > 0) {
+	if !by.Owner && (in.Yes || in.Again || in.Machine != "" || len(in.Secrets) > 0 || len(in.Storage) > 0) {
 		return ServerAppApplied{}, ErrYes
 	}
 	r, err := m.find(ctx, app)
@@ -37,6 +37,22 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 	}
 	if last != nil && last.Status == string(JobRunning) {
 		return ServerAppApplied{}, ErrBusy
+	}
+	if len(in.Storage) > 0 {
+		hash, changed, err := m.placed(ctx, r, in.Storage, in.Yes, by)
+		if err != nil {
+			return ServerAppApplied{}, err
+		}
+		if changed {
+			// Who chooses a place for the files has said yes to it.
+			in.Plan, in.Yes = hash, true
+			if r, err = m.find(ctx, app); err != nil {
+				return ServerAppApplied{}, err
+			}
+			if r.newest == nil || r.newest.Hash != hash {
+				return ServerAppApplied{}, ErrChanged
+			}
+		}
 	}
 	p := r.newest.plan
 	if r.Plan == in.Plan && !removed {
@@ -85,6 +101,8 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 		return ServerAppApplied{}, ErrYes
 	case lacks:
 		return ServerAppApplied{}, ErrValue
+	case lacksStorage(p):
+		return ServerAppApplied{}, ErrStorage
 	}
 	if err := m.take(ctx, p, in.Secrets); err != nil {
 		return ServerAppApplied{}, err
@@ -124,7 +142,7 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 				return jobData{}, err
 			}
 		}
-		d := jobData{Plan: in.Plan, Old: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: State(now.State)}
+		d := jobData{Plan: in.Plan, Old: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: State(now.State), Storage: in.Storage}
 		if kind == Update {
 			d.Copy, d.Update = &copyData{Made: ids.New("bk_")}, &updateData{Broken: isBroken(now)}
 		}
@@ -306,6 +324,15 @@ func (m *Manager) Restart(ctx context.Context, app string, by By) (ServerJob, er
 
 // Remove of an app that never ran takes all of it: it has no data.
 func (m *Manager) Remove(ctx context.Context, app string, data bool, by By) (ServerJob, error) {
+	return m.takeAway(ctx, app, data, false, by)
+}
+
+// RemoveAll takes the data and what the app has in buckets.
+func (m *Manager) RemoveAll(ctx context.Context, app string, by By) (ServerJob, error) {
+	return m.takeAway(ctx, app, true, true, by)
+}
+
+func (m *Manager) takeAway(ctx context.Context, app string, data, buckets bool, by By) (ServerJob, error) {
 	if !by.Owner {
 		return ServerJob{}, ErrYes
 	}
@@ -314,7 +341,7 @@ func (m *Manager) Remove(ctx context.Context, app string, data bool, by By) (Ser
 		if was == Removed && !data {
 			return jobData{}, ErrState
 		}
-		d := jobData{Plan: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: was, Data: data || was == Draft}
+		d := jobData{Plan: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: was, Data: data || was == Draft, Buckets: buckets || was == Draft}
 		_, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{ID: app})
 		return d, err
 	})

@@ -47,6 +47,13 @@ func (m *Manager) lines(ctx context.Context, rt run.Runtime, app string, q Serve
 	if err != nil {
 		return nil, outside(err)
 	}
+	more, err := m.secretsGiven(ctx, app)
+	if err != nil {
+		return nil, outside(err)
+	}
+	for _, v := range more {
+		have["\x00"+v] = v
+	}
 	hide := hider(m.o.Now, have)
 	out := make([]run.Line, 0, len(lines))
 	for _, l := range lines {
