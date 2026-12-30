@@ -68,8 +68,9 @@ A configuration of the app is a file of its own in server/<app>/files/, and the 
 
 - Write it with workspace_edit; server_app_draft without compose keeps it with the compose file. Send no compose then: files travel only with your draft of the workspace.
 - They are part of the plan. A changed file is a new version of the app, and going back brings the old one back.
+- ./<name> without files/ is a folder of the app's own, empty at first: a compose file from elsewhere that mounts ./nginx.conf needs ./files/nginx.conf here. own-beside and own-file-missing in lines name such a mount.
 - The app can read them and never write them. One that has to change its file gets a first copy: start: [{from: files/config.yaml, to: ./config/config.yaml}] puts it into the app's own folder once, while nothing is there. A later change of the file does not reach that copy.
-- No password goes into a file. Write $NAME there and name the file in fill: Popcan puts in the value on the server. Only names from secrets, answers and Popcan's own are filled, any other $ stays as it is, and $$NAME is the text $NAME.
+- No password goes into a file. Write $NAME there and name the file in fill: Popcan puts in the value on the server. Only names from secrets, answers and Popcan's own are filled, any other $ stays as it is, and $$NAME is the text $NAME. looks-secret in lines names a file that seems to have a password in it.
 - One file has at most 2 MiB, an app 10 MiB in 500 files, a filled one 256 KiB. Larger things belong into the app's own folder; the owner uploads them there.
 - A short text can stay in the compose file as configs with content.
 

@@ -21,6 +21,9 @@ An agent can look at apps, read their logs and prepare a file. To restart or ins
 - Faults are shown on their lines a moment after you typed. Nothing changes in the app until you looked at what changes and agreed.
 - What you did not keep yet stays while you look at other pages of the panel. It is gone when you close or reload the browser's tab.
 - For an app from the shop write into "Your changes". An update brings a new compose file and leaves your changes alone.
+- An app that ran with Docker on another server moves in as its whole folder: choose "Use your own file" and drop the folder, or add it with the plus. The compose file becomes the text, the files beside it come along, and lines such as `./nginx.conf` are changed to `./files/nginx.conf`. A folder the app writes to stays its own and begins empty; put its data there afterwards. The file `.env` stays out, because it often has passwords: Popcan asks for the values.
+- What waits for your yes shows what it changes in the files, compared with what runs, also when an agent kept several versions since.
+- A file that seems to have a password in it is named. Write `$NAME` there and name the file with `fill`, and Popcan puts the password in on the server.
 - Every version is in git. "History" on the page of the app shows what each one changed and goes back to it. The data of the app stays as it is then.
 - Films, music, databases and other large files do not belong into git. Put them into the folder of the app: "Files in its own folder" on its page.
 

@@ -202,9 +202,7 @@ export function Review({
       {!installed && !again && check.says && <Says text={check.says} folded />}
       {check.known && <KnownPassword known={check.known} />}
       {installed && <Changes changes={changes} />}
-      {detail && !again && !edited && waits?.hash === plan.hash && (
-        <OwnDiff app={detail.id} hash={plan.hash} fresh={!installed} />
-      )}
+      {detail && !again && waits && <OwnDiff app={detail.id} hash={waits.hash} fresh={!installed} />}
       <Wishes
         wishes={plan.wishes}
         label={needsWord ? t(installed ? "serverapps.review.allowChanges" : "serverapps.review.allow") : undefined}
