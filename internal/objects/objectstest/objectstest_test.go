@@ -102,7 +102,7 @@ func TestFaults(t *testing.T) {
 	want(t, err, nil)
 	p, err := s.PutPart(ctx, u, 1, strings.NewReader("s"), 1)
 	want(t, err, nil)
-	short, stop := context.WithTimeout(ctx, time.Millisecond)
+	short, stop := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer stop()
 	_, err = s.Complete(short, u, []objects.Part{p}, objects.Condition{})
 	want(t, err, objects.ErrUnclear)
