@@ -1,0 +1,2 @@
+#!/bin/sh
+setsid /usr/local/sbin/popcan-system settle </dev/null >/dev/null 2>&1 &

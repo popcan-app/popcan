@@ -1,7 +1,7 @@
 #!/bin/sh
 # Carries out what the server or helper on this machine wishes of root: whether the engine for server apps runs, which
-# addresses are the machine's own, whether it has the container of a server or of a helper, and, from one that follows
-# another server, an image of Popcan by its digest. Every other word, link or file is passed over. popcan-wishes CONF once looks once.
+# addresses are the machine's own, whether it has the container of a server or of a helper, whether popcan-system looks for
+# updates, installs them or restarts the machine, and, from one that follows another server, an image of Popcan by its digest. Every other word, link or file is passed over. popcan-wishes CONF once looks once.
 set -eu
 conf="${1:-/etc/conf.d/popcan}"
 once="${2:-}"
@@ -14,6 +14,7 @@ quiet=
 rounds=0
 wait=0
 settled=0
+asked=
 ROLE=
 # shellcheck disable=SC1090
 . "$conf"
@@ -95,6 +96,18 @@ apps() {
 	[ $((rounds % 30)) != 0 ] || "$here/popcan-apps" memory "$conf" || rc-service -q popcan-apps stop || true
 }
 
+# system hands on a word and a number. popcan-system does each number once, and beside this loop, since it can take long.
+system() {
+	want="$(wish system)"
+	[ "$want" != "$asked" ] || return 0
+	asked="$want"
+	number="${want#* }"
+	case "$want" in "look $number" | "update $number" | "restart $number") ;; *) return 0 ;; esac
+	case "$number" in "" | *[!0-9]*) return 0 ;; esac
+	[ "${#number}" -le 16 ] || return 0
+	setsid "$here/popcan-system" "${want%% *}" "$conf" "$number" </dev/null >/dev/null 2>&1 &
+}
+
 # addresses looks for new ones twice a minute. After the panel's changed it stays for ten, since apps that hold it are made
 # again for each.
 addresses() {
@@ -113,6 +126,7 @@ while :; do
 	role
 	image
 	apps
+	system
 	[ -z "$once" ] || exit 0
 	rounds=$((rounds + 1))
 	sleep 2

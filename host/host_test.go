@@ -50,6 +50,8 @@ func setup(t *testing.T, call string, args ...string) (string, error) {
 	}
 	p := filepath.Join(t.TempDir(), "setup.sh")
 	write(t, p, lib+"\n"+call+" \"$@\"\n", 0o644)
+	const engine = "root/usr/local/lib/popcan/engine"
+	write(t, filepath.Join(filepath.Dir(p), engine), read(t, engine), 0o644)
 	cmd := exec.Command("sh", append([]string{p}, args...)...)
 	cmd.Env = programs(t, map[string]string{
 		"grub-mkconfig": "", "update-extlinux": "", "apk": apk,

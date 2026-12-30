@@ -1,0 +1,357 @@
+#!/bin/sh
+# popcan-system WORD [CONF [NUMBER [ROOT]]] keeps Alpine and its kernel up to date, when somebody asks.
+#   look, daily  asks Alpine which updates wait, daily only when the last answer is a day old
+#   update       installs them, but no kernel, since the running one could load no module any more
+#   restart      installs a new kernel when one waits, and restarts the machine
+#   settle       runs at every start and puts the files of before back when the machine does not work with the new ones
+# A NUMBER is done once. What it knows is in /run/popcan-host/system for the server, what it did in /var/log/popcan-system.log.
+set -eu
+word="${1:-}"
+conf="${2:-/etc/conf.d/popcan}"
+number="${3:-}"
+root="${4:-/.}"
+state="${root:?}/var/lib/popcan-system"
+before="${state:?}/before"
+report="$root/run/popcan-host/system"
+kernel=linux-lts
+doing=
+case "$word" in
+look | daily | update | restart | settle) ;;
+*) echo "usage: popcan-system look | update | restart" >&2; exit 1 ;;
+esac
+[ "$(id -u)" = 0 ] || { echo "popcan-system: run as root" >&2; exit 1; }
+if [ -z "${POPCAN_SYSTEM_LOCKED:-}" ]; then
+	umask 077
+	mkdir -p "$state/apk" "$root/var/log"
+	chmod 0700 "$state"
+	[ -t 1 ] || exec >>"$root/var/log/popcan-system.log" 2>&1
+	export POPCAN_SYSTEM_LOCKED=1
+	# The work itself does not have the file, or a service that it restarts would hold the lock.
+	exec 9>"$root/run/popcan-system.lock"
+	flock 9
+	done=0
+	"$0" "$@" 9>&- || done=$?
+	exit "$done"
+fi
+unset POPCAN_SYSTEM_LOCKED
+LISTEN=:8080
+# shellcheck disable=SC1090
+. "$conf"
+# shellcheck disable=SC1091
+. "$(dirname "$0")/../lib/popcan/engine"
+
+now() { date +%s; }
+say() { echo "$(date '+%F %T') $word: $*"; }
+note() { printf '%s\n' "$2" >"$state/$1.new" && mv "$state/$1.new" "$state/$1"; }
+known() { cat "$state/$1" 2>/dev/null || true; }
+packages() { apk --wait 120 --cache-dir "$state/apk" "$@"; }
+
+# waiting writes one line for each package: its name, the version here, the one that waits and what it is built from.
+waiting() {
+	packages --network=no list --upgradeable 2>/dev/null | awk '
+		{
+			old = $NF; sub(/\]$/, "", old); origin = $3; gsub(/[{}]/, "", origin)
+			a = match($1, /-[0-9][^-]*-r[0-9]+$/); b = match(old, /-[0-9][^-]*-r[0-9]+$/)
+			if (a && b) print substr($1, 1, a - 1), substr(old, b + 1), substr($1, a + 1), origin
+		}' | grep -E '^[A-Za-z0-9._+-]+( [A-Za-z0-9._+~-]+){3}$' | head -n 500 >"$state/packages.new" || true
+	mv "$state/packages.new" "$state/packages"
+}
+
+needs_restart() {
+	[ -d "$root/lib/modules/$(uname -r)" ] || { echo kernel; return; }
+	cat "$root/run/popcan-restart" 2>/dev/null || true
+}
+
+tell() {
+	need="$(needs_restart)"
+	mkdir -p "${report%/*}"
+	{
+		echo "alpine $(cat "$root/etc/alpine-release" 2>/dev/null || echo unknown)"
+		echo "kernel $(uname -r)"
+		for k in checked failed wish ended back; do
+			v="$(known "$k")"
+			[ -z "$v" ] || echo "$k $v"
+		done
+		[ -z "$need" ] || echo "restart $need"
+		[ -z "$doing" ] || echo "doing $doing"
+		sed 's/^/package /' "$state/packages" 2>/dev/null || true
+	} >"$report.new"
+	chmod 0644 "$report.new"
+	mv "$report.new" "$report"
+}
+
+ends() {
+	say "ended: $1"
+	doing=
+	note ended "$1 $(now)"
+	tell
+}
+
+ask() {
+	if packages update >/dev/null; then
+		note checked "$(now)"
+		rm -f "${state:?}/failed"
+		waiting
+		return 0
+	fi
+	note failed "$(now)"
+	return 1
+}
+
+helps() {
+	case "$(cat "$conf.role" 2>/dev/null || true)" in
+	server) ;;
+	helper) return 0 ;;
+	*) [ "${ROLE:-}" != helper ] || return 0 ;;
+	esac
+	# Such a server stands aside for another one and has no panel.
+	[ -f "$DATA/machine/role.json" ]
+}
+
+# works says that a phone and the server can run here: binder, memory pressure, Podman, and the server answers.
+works() {
+	awk '$2 == "binder" || $2 == "rust_binder" { f = 1 } END { exit !f }' "$root/proc/devices" && [ -d "$root/proc/pressure" ] || return 1
+	[ "$(timeout 20 podman container inspect -f '{{.State.Running}}' popcan 2>/dev/null)" = true ] || return 1
+	! helps || return 0
+	at="${LISTEN%:*}"
+	case "$at" in "" | 0.0.0.0) at=127.0.0.1 ;; esac
+	wget -T 5 -qO /dev/null "http://$at:${LISTEN##*:}/api/v1/session" 2>/dev/null
+}
+
+# comes_up waits for that, $1 times 10 seconds.
+comes_up() {
+	i=0
+	until works; do
+		i=$((i + 1))
+		[ "$i" -lt "$1" ] || return 1
+		sleep 10
+	done
+}
+
+free_mib() { df -Pk "$1" | awk 'NR == 2 { print int($4 / 1024) }'; }
+
+# changing answers the packages an upgrade with these arguments changes. Without the network apk takes for missing what it
+# has not downloaded, and says that nothing changes.
+changing() {
+	packages upgrade -s "$@" >"$state/plan" || return 1
+	sed -n 's/^([^)]*) [UDRP][a-z]*ing \([^ ]*\) (.*/\1/p' "$state/plan"
+}
+
+files_of() {
+	for p in "$@"; do packages --network=no info -L "$p" 2>/dev/null || true; done | sed '/ contains:$/d; /^$/d'
+}
+
+# keep puts the files of these packages aside, with the kernel's start file and the list of what is installed.
+keep() {
+	rm -rf "${before:?}"
+	mkdir -p "$before"
+	printf '%s\n' "$@" >"$before/names"
+	{
+		files_of "$@"
+		for f in boot/initramfs-lts etc/apk/world lib/apk/db/installed lib/apk/db/scripts.tar.gz lib/apk/db/triggers; do echo "$f"; done
+	} | while IFS= read -r f; do [ ! -e "$root/$f" ] && [ ! -L "$root/$f" ] || printf '%s\n' "$f"; done >"$before/files"
+	ls "$root/lib/modules" >"$before/modules" 2>/dev/null || true
+	ls "$root/boot" >"$before/boot" 2>/dev/null || true
+	tar -C "$root/" -cf "$before/files.tar" -T "$before/files" && sync
+}
+
+# put_back brings those files back and takes what only the new packages have.
+put_back() {
+	[ -s "$before/files.tar" ] && [ -s "$before/files" ] || return 1
+	# shellcheck disable=SC2046
+	files_of $(cat "$before/names") | grep -vxF -f "$before/files" >"$before/newer" || true
+	tar -C "$root/" -xpf "$before/files.tar" || return 1
+	while IFS= read -r f; do rm -f "${root:?}/${f:?}"; done <"$before/newer"
+	for f in "$root"/boot/*; do
+		name="${f##*/}"
+		[ ! -f "$f" ] || grep -qxF "$name" "$before/boot" || rm -f "${root:?}/boot/${name:?}"
+	done
+	for f in "$root"/lib/modules/*; do
+		name="${f##*/}"
+		grep -qxF "$name" "$before/modules" || rm -rf "${root:?}/lib/modules/${name:?}"
+	done
+	sync
+	waiting
+}
+
+drop() {
+	rm -rf "${before:?}"
+	rm -f "${state:?}/trial" "${state:?}"/apk/*.apk
+}
+
+installed() { apk info -v 2>/dev/null | sort | sha256sum; }
+
+# install is false when nothing changed or what changed is put back; $code says why.
+install() {
+	code=failed
+	names="$(changing "$@")" && [ -n "$names" ] || return 1
+	[ "$(free_mib "$root/")" -ge 700 ] || { code=disk-full; return 1; }
+	# shellcheck disable=SC2086
+	keep $names || { drop; code=disk-full; return 1; }
+	was="$(installed)"
+	note trial begun
+	if packages upgrade --cache-packages --cache-predownload "$@"; then return 0; fi
+	if [ "$was" != "$(installed)" ]; then put_back || say "the files of before could not be put back"; fi
+	drop
+	return 1
+}
+
+# old_programs says that a program of the machine itself still runs with a file that an update replaced.
+old_programs() {
+	own="$(readlink "$root/proc/self/ns/mnt")"
+	for p in "$root"/proc/[0-9]*; do
+		[ "$(readlink "$p/ns/mnt" 2>/dev/null)" = "$own" ] || continue
+		! grep -qE ' /(usr/|s?bin/|lib/).* \(deleted\)$' "$p/maps" 2>/dev/null || return 0
+	done
+	return 1
+}
+
+# renew restarts what an update of its files would break or leave open to the hole it closes.
+renew() {
+	! grep -q '^openssh-server' "$before/names" || ! rc-service -q sshd status >/dev/null 2>&1 || rc-service -q sshd restart || true
+	if engine_changed "$root"; then
+		rc-service -q podman restart || true
+		engine_state "$root" >"$root/run/popcan-engine"
+		renew_apps "$root" "$1" || true
+	fi
+	! old_programs || echo programs >"$root/run/popcan-restart"
+}
+
+update() {
+	works || { ends unwell; return; }
+	ask || { ends offline; return; }
+	changes="$(changing --ignore "$kernel")" || { ends failed; return; }
+	[ -n "$changes" ] || { ends ok; return; }
+	apps_before="$(apps_state "$root")"
+	[ -e "$root/run/popcan-engine" ] || engine_state "$root" >"$root/run/popcan-engine"
+	install --ignore "$kernel" || { ends "$code"; return; }
+	renew "$apps_before"
+	if comes_up 18; then
+		drop
+		waiting
+		ends ok
+		return
+	fi
+	say "the machine does not work with the new packages, so those of before come back"
+	apps_before="$(apps_state "$root")"
+	put_back || say "the files of before could not be put back"
+	renew "$apps_before"
+	if comes_up 18; then
+		note back "packages $(now)"
+		drop
+		ends went-back
+		return
+	fi
+	note trial "back packages"
+	turn_off
+}
+
+kernel_waits() { grep "^$kernel " "$state/packages" 2>/dev/null | cut -d' ' -f3; }
+
+# starts_with says that the start file has the modules of this kernel. With those of another one the disk is not found.
+starts_with() {
+	f="$root/boot/initramfs-lts"
+	[ -s "$f" ] && { zcat "$f" 2>/dev/null || zstdcat "$f" 2>/dev/null || xzcat "$f" 2>/dev/null; } | cpio -t 2>/dev/null | grep -qF "lib/modules/$1/"
+}
+
+# kernel_fits looks before the restart, since a kernel that does not come up to here cannot be put back by anything here.
+kernel_fits() {
+	release="$(cat "$root/usr/share/kernel/lts/kernel.release")" || return 1
+	[ -n "$release" ] && [ -s "$root/boot/vmlinuz-lts" ] && [ -d "$root/lib/modules/$release" ] || return 1
+	grep -qE '^CONFIG_ANDROID_BINDER_IPC(_RUST)?=[ym]$' "$root/boot/config-$release" || return 1
+	starts_with "$release" && return 0
+	mkinitfs -o "$root/boot/initramfs-lts" "$release" && starts_with "$release"
+}
+
+restart() {
+	works || { ends unwell; return; }
+	if [ -n "$(kernel_waits)" ]; then
+		ask || { ends offline; return; }
+	fi
+	version="$(kernel_waits)"
+	if [ -n "$version" ]; then
+		need="$(du -ck "$root/boot/vmlinuz-lts" "$root/boot/initramfs-lts" | awk 'END { print int($1 / 1024) + 10 }')"
+		[ "$(free_mib "$root/boot")" -ge "$need" ] || { ends boot-full; return; }
+		install "$kernel" || { ends "$code"; return; }
+		# setup.sh says why a virtual machine has none.
+		! apk info -e linux-firmware-none >/dev/null 2>&1 || rm -rf "${root:?}/boot/dtbs-lts"
+		if ! kernel_fits; then
+			put_back || say "the kernel of before could not be put back; do not restart this machine"
+			drop
+			ends no-kernel
+			return
+		fi
+		note trial "kernel $version"
+	fi
+	turn_off
+}
+
+# turn_off ends the server before the phone, so that it does not take the end of the phone for a fault.
+turn_off() {
+	say "restarting the machine"
+	tell
+	podman stop -t 30 popcan >/dev/null 2>&1 || true
+	for label in app.popcan.role=sidecar app.popcan.device; do
+		podman ps --filter "label=$label" --format '{{.ID}}' | xargs -r podman stop -t 60 >/dev/null 2>&1 || true
+	done
+	sync
+	reboot
+	exit 0
+}
+
+settle() {
+	trial="$(known trial)"
+	[ -e "$state/packages" ] || ask || true
+	doing="${trial:+settle}"
+	waiting
+	tell
+	case "$trial" in
+	"")
+		if [ -n "$(known wish)" ] && [ -z "$(known ended)" ]; then
+			case "$(known wish)" in restart*) ends ok ;; *) ends cut-off ;; esac
+		fi
+		return
+		;;
+	back*)
+		note back "${trial#back } $(now)"
+		drop
+		ends went-back
+		return
+		;;
+	esac
+	if comes_up 60; then
+		drop
+		case "$trial" in begun) ends cut-off ;; *) ends ok ;; esac
+		return
+	fi
+	say "the machine does not work after $trial, so the files of before come back"
+	if put_back; then
+		note trial "back ${trial#kernel }"
+		turn_off
+	fi
+	drop
+	ends no-way-back
+}
+
+case "$word" in
+look | update | restart)
+	if [ -n "$number" ]; then
+		[ "$number" != "$(known wish | cut -d' ' -f2)" ] || exit 0
+	else
+		number="$(now)"
+	fi
+	note wish "$word $number"
+	rm -f "${state:?}/ended"
+	doing="$word"
+	tell
+	;;
+esac
+case "$word" in
+look) if ask; then ends ok; else ends offline; fi ;;
+daily)
+	[ -z "$(find "$state/checked" -mmin -1410 2>/dev/null)" ] || exit 0
+	ask || say "Alpine did not answer"
+	tell
+	;;
+*) "$word" ;;
+esac

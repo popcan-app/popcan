@@ -4,6 +4,8 @@
 set -eu
 umask 022
 here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=root/usr/local/lib/popcan/engine
+. "$here/root/usr/local/lib/popcan/engine"
 
 say() { printf 'popcan: %s\n' "$*"; }
 die() { say "$*" >&2; exit 1; }
@@ -102,32 +104,6 @@ check_role() {
 	is=popcan
 	! grep -qx 'ROLE=helper' "$1/etc/conf.d/popcan" || is=helper
 	[ "$is" = "$2" ] || die "this machine is set up as a $([ "$is" = helper ] && echo "helper; run setup.sh --helper" || echo "server; a helper needs a machine of its own")"
-}
-
-# engine_state is what Podman reads when it starts. It holds a container's start and calls to the phone back while it
-# restarts, so it only does when this changed.
-engine_state() {
-	{
-		apk info -v 2>/dev/null | grep -E '^(podman|crun|catatonit|netavark|aardvark-dns|conmon)-' || true
-		cat "$1/etc/conf.d/podman" "$1"/etc/containers/*.conf "$1"/etc/containers/*.conf.d/* 2>/dev/null || true
-	} | sha256sum
-}
-
-# engine_changed compares with the state Podman was last started with. Without that note it was started at boot.
-engine_changed() { [ "$(engine_state "$1")" != "$(cat "$1/run/popcan-engine" 2>/dev/null)" ]; }
-
-# apps_state is what the engine of server apps reads when it starts.
-apps_state() {
-	engine_state "$1"
-	cat "$1/etc/popcan/apps.conf" 2>/dev/null || true
-}
-
-# renew_apps brings the ground of server apps up to date. They go on running unless their engine changed: $2 is its
-# state from before.
-renew_apps() {
-	rc-service -q popcan-apps-ground start
-	"$1/usr/local/sbin/popcan-apps" ground
-	[ "$(apps_state "$1")" = "$2" ] || ! rc-service -q popcan-apps status >/dev/null 2>&1 || rc-service -q popcan-apps restart
 }
 
 main() {
