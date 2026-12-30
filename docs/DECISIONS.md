@@ -5571,10 +5571,10 @@ These details were decided by the agent and may be revisited.
 - **Consent does not depend on the place.** A phrase names its use. One of a call is written down only for the session that has the call, when captions were allowed as it began, and after the notice; a device that writes captions itself changes nothing of that.
 - **The same machine is read from the address of the request**: `localhost`, a name below it or a loopback address. A tunnel over SSH looks the same, and the only cost is that the server does the work. Whoever asks can write any address there, so no right follows from it.
 - **Live words from the server** come for the chat, on the same machine or with 4 processors nobody waits for (`/proc/pressure/cpu` below 5 % over ten seconds). A server that cannot say how busy it is gives none.
-- **`'wasm-unsafe-eval'` for the panel's own page alone.** It lets WebAssembly start and not text become JavaScript. Pages for visitors, server apps in frames and every other answer keep their policy. The worker is loaded from its address and has a policy of its own that lets it fetch nothing.
+- **`'wasm-unsafe-eval'` for the worker alone.** It is loaded from its address, so the policy of that answer counts for it: WebAssembly may start, nothing may be fetched. The page itself keeps its policy, since asking `WebAssembly.validate` needs no permission. A worker from a `blob:` would take the policy of the page.
 - **The files are open to the owner's session alone**, although anybody can download them from their makers: the list tells which languages the owner has.
 - **Statistics** get one yes for a day on which a device wrote something down (`used.device_speech`). No speed, language, browser or number of devices.
-- **Not verified**: a browser, and the image that brings the files, which is not released yet. Until it is, the list is empty and the server hears.
+- **Not verified**: the image that brings the files, which is not released yet. Until it is, the list is empty and the server hears.
 
 ## 466. The panel hears on this device when a trial says so (2026-12-30, amends 187 and 465)
 
@@ -5589,4 +5589,5 @@ These details were decided by the agent and may be revisited.
 - **A browser that cannot get or keep the files is left alone for ten minutes**, as when its store is full, instead of fetching them with every phrase. A new choice of the owner tries at once.
 - **One phrase is open at the device.** When a second listener of the same tab begins, as push to talk during captions, its phrase goes to the server.
 - **In a call the server has the last word.** A device that wants to write where the caller was not told, or after the consent was taken back, gets `caption` with `consent` within a second and stops for the rest of that sound. After a notice that failed nothing is written.
-- **Not verified**: a real browser, a real worker with its models, and real phones.
+- **Tried once** in Chromium and WebKit on a server, with the real program and models: files, trial, whole phrases, live words, a second tab and a worker that dies in the middle of a phrase.
+- **Not verified**: real phones and laptops, Safari, and the sound of a real call or phone.

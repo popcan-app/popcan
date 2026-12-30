@@ -32,7 +32,7 @@ func handler(sub fs.FS, apps func(r *http.Request) string) http.Handler {
 		if at := apps(r); at != "" {
 			framed = " " + at
 		}
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; frame-src 'self'"+framed+"; form-action 'self'"+framed)
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; frame-src 'self'"+framed+"; form-action 'self'"+framed)
 		if p != "" && p != "index.html" {
 			if strings.HasPrefix(p, "assets/") && serveCompressed(w, r, sub, p) {
 				return
