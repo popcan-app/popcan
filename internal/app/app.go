@@ -152,6 +152,7 @@ type App struct {
 	declared           atomic.Pointer[inForce]
 	declaredMu         sync.Mutex
 	netApply           atomic.Pointer[netapply.Applier]
+	phoneOf            atomic.Pointer[fleet.Manager]
 	perms              *permpolicy.Applier
 	otherProfiles      chan struct{}
 	copiesTold         atomic.Bool

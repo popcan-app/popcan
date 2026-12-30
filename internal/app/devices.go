@@ -79,6 +79,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 		return err
 	}
 	a.Fleet = m
+	a.phoneOf.Store(m)
 	if err := a.wirePhoneMove(ctx); err != nil {
 		return err
 	}

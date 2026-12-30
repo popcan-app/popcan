@@ -26,10 +26,11 @@ func (a *App) wireCapacity(ctx context.Context) {
 }
 
 func (a *App) phoneMiB(ctx context.Context) int {
-	if a.Fleet == nil {
+	m := a.phoneOf.Load()
+	if m == nil {
 		return 0
 	}
 	ctx, cancel := context.WithTimeout(ctx, phoneReadWait)
 	defer cancel()
-	return a.Fleet.MemoryMiB(ctx)
+	return m.MemoryMiB(ctx)
 }

@@ -38,3 +38,21 @@ func TestParallelJobsFollowTheOwnersSettingAndThePhone(t *testing.T) {
 		t.Fatalf("%+v", c.Status())
 	}
 }
+
+func TestTheHostIsLookedAtWhileThePhoneIsWired(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	starting := &App{}
+	seen := make(chan int)
+	go func() {
+		for range 100 {
+			starting.phoneMiB(t.Context())
+		}
+		seen <- starting.phoneMiB(t.Context())
+	}()
+	starting.phoneOf.Store(e.a.Fleet)
+	<-seen
+	if got, want := starting.phoneMiB(t.Context()), e.a.Fleet.MemoryMiB(t.Context()); got != want {
+		t.Fatal(got, want)
+	}
+}
