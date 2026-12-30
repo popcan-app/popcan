@@ -5941,3 +5941,14 @@ Decided by the agent and may be revisited.
 - **Only apps on the server of Popcan get a bucket**, and an app with one does not move to another server yet.
 - **Values of Popcan that an app does not get are a fault of its file**, not a question for the owner, who could not answer it.
 - **The keys are taken out of the log of the app.** When Popcan cannot say which they are, the log is not shown.
+## The pages of Storage in the panel (2026-12-30)
+
+Decided by the agent and may be revisited.
+
+- **One test has one address.** The id of a test stands in the address of the page, so a reload goes on with it. The keys do not: after a reload they are typed again.
+- **A new key is used only after its test passed**, and only when the owner says so.
+- **No file is ever drawn as a page.** Text up to 64 KB is shown as plain text, a picture as the small one the server makes, everything else is only downloaded.
+- **Files above 16 MiB go in parts.** After a cut the panel asks how far the upload is and goes on from there, while the owner looks at other pages. A reload of the panel ends it.
+- **Little pictures in the list only for storages of the own server**, because each one is a paid request at a provider.
+- **Files that already lie in a folder of the app stay there by default.** Elsewhere the usual storage is chosen first.
+- **Not verified**: against a real server and a provider, in a browser, with a screen reader, from right to left.
