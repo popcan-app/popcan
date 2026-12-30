@@ -1,0 +1,21 @@
+import { files } from "popcan"
+import { expect, test } from "popcan/test"
+import { keep, remove, rename } from "./index"
+
+const event = { kind: "file" as const, id: "1:1", at: 0, title: "Bill.pdf", path: "/Documents/Prints/Bill.pdf", type: "application/pdf", saved: "print" as const }
+
+test("keep leaves the file on the phone", async () => {
+  expect((await keep({ event })).taken).toBe(true)
+  expect(files.stat(event.path)?.name).toBe("Bill.pdf")
+})
+
+test("rename marks it", async () => {
+  await rename({ event })
+  expect(files.stat(event.path)).toBe(null)
+  expect(files.stat("/Documents/Prints/In Paperless - Bill.pdf")?.name).toBe("In Paperless - Bill.pdf")
+})
+
+test("remove deletes it", async () => {
+  await remove({ event: { ...event, title: "Letter.pdf", path: "/Documents/Prints/Letter.pdf" } })
+  expect(files.stat("/Documents/Prints/Letter.pdf")).toBe(null)
+})

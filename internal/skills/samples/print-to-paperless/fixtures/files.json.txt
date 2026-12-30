@@ -1,0 +1,7 @@
+{
+  "apps": ["paperless"],
+  "files": [
+    { "path": "/Documents/Prints/Bill.pdf", "text": "%PDF-1.7 bill", "saved": "print", "type": "application/pdf" },
+    { "path": "/Documents/Prints/Letter.pdf", "text": "%PDF-1.7 letter", "saved": "print", "type": "application/pdf" }
+  ]
+}

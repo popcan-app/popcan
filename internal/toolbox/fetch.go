@@ -23,6 +23,7 @@ func fetchTool(d Deps) Tool {
 			"headers":  freeObject("Request headers"),
 			"body":     str("Request body", 1<<20),
 			"file":     filePart(),
+			"fields":   freeObject("Form fields beside file"),
 			"format":   enum("readable (default): HTML as text with links; raw: the body as sent", "readable", "raw"),
 			"session":  session(),
 			"keep":     keep(),
@@ -31,11 +32,12 @@ func fetchTool(d Deps) Tool {
 		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 			in, err := decode[struct {
 				fetch.Request
-				Via      string          `json:"via"`
-				Keep     agenttools.Keep `json:"keep"`
-				Format   string          `json:"format"`
-				File     *fetch.FileAsk  `json:"file"`
-				MaxBytes int             `json:"maxBytes"`
+				Via      string            `json:"via"`
+				Keep     agenttools.Keep   `json:"keep"`
+				Format   string            `json:"format"`
+				File     *fetch.FileAsk    `json:"file"`
+				Fields   map[string]string `json:"fields"`
+				MaxBytes int               `json:"maxBytes"`
 			}](args)
 			if err != nil {
 				return Result{}, err
@@ -50,6 +52,7 @@ func fetchTool(d Deps) Tool {
 				if !c.can("files.read") {
 					return Result{}, fmt.Errorf("%w: file needs files.read", ErrDenied)
 				}
+				in.File.Fields = in.Fields
 				done, err := in.AttachPhone(ctx, d.Files, 0, *in.File)
 				if err != nil {
 					return Result{}, err
@@ -93,8 +96,8 @@ func fetchTool(d Deps) Tool {
 }
 
 func filePart() prop {
-	return object("A file of the phone in place of body, up to 64 MiB; you need not read it. With field it is a part of a form beside fields", map[string]prop{
-		"path": str("", 4096), "field": str("", 100), "fields": freeObject(""), "name": str("", 200), "type": str("", 100), "profile": integer("", 0, 999),
+	return object("A file of the phone in place of body, up to 64 MiB; you need not read it. With field it is a part of a form, beside fields", map[string]prop{
+		"path": str("", 4096), "field": str("", 100), "name": str("", 200), "type": str("", 100), "profile": integer("", 0, 999),
 	}, "path")
 }
 

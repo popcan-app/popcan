@@ -1,0 +1,4 @@
+import { hooks } from "popcan"
+
+// run is what happens to the file on the phone after Paperless took it: "keep", "rename" or "remove".
+export const printed = hooks.onFile({ run: "keep", title: "Prints to Paperless", kind: "print" })

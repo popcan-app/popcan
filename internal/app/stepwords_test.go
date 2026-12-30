@@ -93,6 +93,7 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 		{"devices-packages-uninstall", http.MethodDelete, "/api/v1/device/packages/" + shopApp + "?user=10", "", "“Work” (10)", []string{"Other profiles keep the app."}},
 		{"devices-profiles-remove", http.MethodDelete, "/api/v1/device/profiles/10", "", "remove the Android profile “Work” (10)", nil},
 		{"files-delete", http.MethodDelete, "/api/v1/files?recursive=true&path=" + url.QueryEscape("/Download/old scans"), "", "delete the file or folder “old scans”", []string{"“/Download/old scans”", "everything in it"}},
+		{"files_delete", "", "files_delete", `{"path":"/Download/old scans"}`, "delete the file “old scans”", []string{"“/Download/old scans”"}},
 		{"net-exit-remove", http.MethodDelete, "/api/v1/network/exits/" + exit.ID, "", "remove the VPN connection “Home VPN”", nil},
 		{"server-apps-apply", http.MethodPost, "/api/v1/server-apps/notes/apply", `{"plan":"x"}`, "install or change the server app “notes”", []string{"newest file", "“example.org/notes:1”", "to change the shared folder “Photos”", "a connection to “wiki/db”"}},
 		{"server_app_apply", "", "server_app_apply", `{"app":"notes","plan":"x"}`, "install or change the server app “notes”", []string{"newest file"}},
@@ -106,7 +107,7 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 	} {
 		asked[x.step] = true
 		if x.method == "" {
-			client.Lite = x.call != "wallet_remove" && x.call != "server_app_apply"
+			client.Lite = x.call != "wallet_remove" && x.call != "server_app_apply" && x.call != "files_delete"
 			if _, err := e.a.Agents.Box.Call(ctx, client, x.call, json.RawMessage(x.body)); err == nil || !strings.Contains(err.Error(), "Inbox") {
 				t.Errorf("%s: %v", x.step, err)
 				continue

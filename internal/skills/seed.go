@@ -17,10 +17,16 @@ var seedFS embed.FS
 //go:embed services
 var serviceFS embed.FS
 
+//go:embed samples
+var sampleFS embed.FS
+
 func SeedFiles() (map[string]scripthost.Files, error) { return embedded(seedFS, "seed") }
 
 // ServiceExamples are services to start from. They are shown to agents and never added to the workspace.
 func ServiceExamples() (map[string]scripthost.Files, error) { return embedded(serviceFS, "services") }
+
+// Samples are skills an agent adds when the owner asks for what they do, with the choices in them made by the owner.
+func Samples() (map[string]scripthost.Files, error) { return embedded(sampleFS, "samples") }
 
 func embedded(from embed.FS, root string) (map[string]scripthost.Files, error) {
 	out := map[string]scripthost.Files{}
