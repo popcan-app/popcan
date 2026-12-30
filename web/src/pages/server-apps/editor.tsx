@@ -28,6 +28,7 @@ import { completeAt, helpAt, toldAt } from "./fields"
 import { FilesSide } from "./files-side"
 import { fitted, putPiece, type Example } from "./guide-model"
 import { GuideSide } from "./guide-side"
+import { Import } from "./import"
 import { faultsOf, lineText, linesOf, OVERRIDE } from "./model"
 import { inserted, namesBelow } from "./outline"
 import { COMPOSE, fileId, isNew, ownIdOf, withEdit, withoutText } from "./own-files"
@@ -379,6 +380,7 @@ export default function Editor({
         <Act variant="neutral" loading={busy} disabled={!files.compose.trim() || desk.moved} onClick={onCheck}>
           {label}
         </Act>
+        {app === "" && !boxed && <Import />}
         <span role="status" className="min-w-0 text-sm text-muted-foreground">
           {busy || live.busy
             ? t("serverapps.add.checking")

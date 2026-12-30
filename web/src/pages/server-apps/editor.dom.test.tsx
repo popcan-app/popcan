@@ -427,3 +427,50 @@ test("a compose file typed while its folder is read is not replaced", async () =
   await click(await until(() => byText('[role="treeitem"] *', "compose.yaml"), "the compose file"))
   expect(await written()).toBe("name: mine\n")
 })
+
+const packed = () => new File([new Uint8Array([80, 75, 3, 4])], "notes (1).zip", { type: "application/zip" })
+const bringPackage = async () =>
+  give(await until(() => document.querySelector('input[type="file"][aria-label="Import"]'), "the input"), [packed()])
+
+test("the download of an app becomes a new one, and its files are shown", async () => {
+  const sent = await open(
+    { "POST /server-apps/notes/import": { answers: false, kept: check() } },
+    {},
+    "/apps/server/file",
+  )
+  await button("Import")
+  await bringPackage()
+  const name = await until(() => document.querySelector<HTMLInputElement>('[role="dialog"] input'), "the name")
+  expect(name.value).toBe("notes")
+  await type('[role="dialog"] input', "No Name")
+  await click(await inDialog("Import"))
+  await says("Use small letters, digits and hyphens")
+  expect(sent.some((s) => s.path.endsWith("/import"))).toBe(false)
+  await type('[role="dialog"] input', "notes")
+  await click(await inDialog("Import"))
+  await until(() => location.pathname === FILE, "the files of the app")
+  expect(sent.filter((s) => s.path.endsWith("/import"))).toHaveLength(1)
+})
+
+test("an import takes the place of no app, and says when the file is something else", async () => {
+  const sent = await open({ "/server-apps": [detail()] }, {}, "/apps/server/file")
+  await bringPackage()
+  await click(await inDialog("Import"))
+  await says("You have an app with this name already.")
+  expect(sent.some((s) => s.path.endsWith("/import"))).toBe(false)
+  page?.unmount()
+  await open(
+    { "POST /server-apps/notes/import": () => new Response('{"detail":"this cannot be used"}', { status: 422 }) },
+    {},
+    "/apps/server/file",
+  )
+  await bringPackage()
+  await click(await inDialog("Import"))
+  await says("This is not the download of an app.")
+  expect(location.pathname).toBe("/apps/server/file")
+})
+
+test("an app that is kept has no import", async () => {
+  await open()
+  expect(byText("button", "Import")).toBeUndefined()
+})

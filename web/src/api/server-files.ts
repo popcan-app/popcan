@@ -1,4 +1,4 @@
-import type { ServerAppDataUpload, ServerAppUpload } from "./api.gen"
+import type { ServerAppDataUpload, ServerAppPackage, ServerAppUpload } from "./api.gen"
 import { refusalOf } from "./request"
 
 const base = (app: string) => `/api/v1/server-apps/${encodeURIComponent(app)}`
@@ -17,6 +17,10 @@ async function raw(method: string, url: string, body?: Blob, signal?: AbortSigna
 
 /** The newest files of an app, packed. No password is in them. */
 export const exportUrl = (app: string) => `${base(app)}/export`
+
+/** Makes a draft of an app that was packed so. */
+export const sendPackage = (app: string, packed: Blob): Promise<ServerAppPackage> =>
+  raw("POST", `${base(app)}/import`, packed).then((res) => res.json() as Promise<ServerAppPackage>)
 
 export function ownFileUrl(app: string, path: string, version = ""): string {
   const q = new URLSearchParams({ path })
