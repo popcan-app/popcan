@@ -34,6 +34,8 @@ type own struct {
 	heard    int
 	language string
 	early    atomic.Int32
+	// words lets it give words while somebody speaks.
+	words bool
 
 	mu   sync.Mutex
 	said []ai.SpeechCall
@@ -54,10 +56,24 @@ func (o *own) Transcribe(_ context.Context, r ai.AudioCall) (string, error) {
 	return "tap send", nil
 }
 
-func (o *own) Listen(context.Context, string, func(string)) (ai.Listening, error) {
+func (o *own) Listen(_ context.Context, _ string, partial func(string)) (ai.Listening, error) {
 	o.early.Add(1)
-	return nil, ai.ErrFailed
+	if !o.words {
+		return nil, ai.ErrFailed
+	}
+	return &live{partial: partial}, nil
 }
+
+type live struct {
+	partial func(string)
+	once    sync.Once
+}
+
+func (l *live) Audio([]int16) { l.once.Do(func() { l.partial("tap") }) }
+
+func (*live) End(context.Context) (string, error) { return "tap live", nil }
+
+func (*live) Close() {}
 
 func (o *own) Speak(ctx context.Context, r ai.SpeechCall) (ai.Audio, error) {
 	o.mu.Lock()
@@ -91,6 +107,8 @@ type bench struct {
 	router *models.Router
 	voice  *speech.Service
 	own    *own
+	uses   uses
+	spare  atomic.Bool
 }
 
 func newBench(t *testing.T) *bench {
@@ -112,7 +130,7 @@ func newBench(t *testing.T) *bench {
 		Budget:  func(context.Context) int64 { return 0 },
 	})
 	b.router.Connect(b.agent)
-	b.voice = speech.New(speech.Deps{AI: b.router, Roles: b.router, Settings: b.set})
+	b.voice = speech.New(speech.Deps{AI: b.router, Roles: b.router, Settings: b.set, Uses: &b.uses, Spare: b.spare.Load})
 	b.router.Speech(b.own)
 	return b
 }
@@ -255,7 +273,7 @@ func TestTheAPIIsTheOwners(t *testing.T) {
 	if m := read("ready"); m["endOfSpeechMs"] != float64(700) || m["rate"] != float64(hear.Rate) {
 		t.Fatal(m)
 	}
-	_ = ws.Write(t.Context(), websocket.MessageText, []byte(`{"type":"start","mode":"pushToTalk"}`))
+	_ = ws.Write(t.Context(), websocket.MessageText, []byte(`{"type":"start","phrase":9,"use":"chat"}`))
 	pcm := voice(600)
 	buf := make([]byte, 2*len(pcm))
 	for i, v := range pcm {
@@ -265,7 +283,7 @@ func TestTheAPIIsTheOwners(t *testing.T) {
 		_ = ws.Write(t.Context(), websocket.MessageBinary, buf[i:min(i+3200, len(buf))])
 	}
 	_ = ws.Write(t.Context(), websocket.MessageText, []byte(`{"type":"end"}`))
-	if m := read("transcript"); m["text"] != "tap send" {
+	if m := read("transcript"); m["text"] != "tap send" || m["phrase"] != float64(9) {
 		t.Fatal(m)
 	}
 }

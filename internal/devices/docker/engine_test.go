@@ -602,6 +602,10 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 			_, _ = w.Write(b)
 			return
 		}
+		if r.Method == http.MethodGet {
+			fail(w, http.StatusNotFound, "no such file")
+			return
+		}
 		if r.Method != http.MethodPut {
 			fail(w, 500, "test: archive method")
 			return

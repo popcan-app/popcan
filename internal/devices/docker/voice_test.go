@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -123,5 +125,60 @@ func TestTheListIsReadOutOfTheImage(t *testing.T) {
 	}
 	if len(f.containers) != 0 || slices.ContainsFunc(f.requests, func(r string) bool { return strings.HasSuffix(r, "/start") }) {
 		t.Fatal("reading the list started or left a container", f.requests)
+	}
+}
+
+func TestTheFilesForABrowserAreTakenOutOfTheImage(t *testing.T) {
+	f, v, _ := voiceBench(t)
+	f.images[voiceImage] = true
+	pack := func(files ...tar.Header) []byte {
+		var b bytes.Buffer
+		tw := tar.NewWriter(&b)
+		for _, h := range files {
+			h.Mode = 0o644
+			if h.Typeflag == 0 {
+				h.Typeflag, h.Size = tar.TypeReg, 2
+			}
+			if err := tw.WriteHeader(&h); err != nil {
+				t.Fatal(err)
+			}
+			if h.Typeflag == tar.TypeReg {
+				_, _ = tw.Write([]byte("{}"))
+			}
+		}
+		_ = tw.Close()
+		return b.Bytes()
+	}
+	if err := v.Browser(t.Context(), voiceImage, t.TempDir()); !errors.Is(err, local.ErrNoBrowser) {
+		t.Fatal("an image without them:", err)
+	}
+	dir := t.TempDir()
+	f.carried = map[string][]byte{voiceBrowser: pack(tar.Header{Name: "browser/", Typeflag: tar.TypeDir}, tar.Header{Name: "browser/browser.json"}, tar.Header{Name: "browser/link", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd"}, tar.Header{Name: "browser/hear.js"})}
+	if err := v.Browser(t.Context(), voiceImage, dir); err != nil {
+		t.Fatal(err)
+	}
+	found, err := os.ReadDir(dir)
+	if err != nil || len(found) != 2 || found[0].Name() != "browser.json" || found[1].Name() != "hear.js" {
+		t.Fatal(found, err)
+	}
+	for _, name := range []string{"browser/../../evil", "browser/a/b", "/etc/passwd", "browser/.hidden", `browser/a\b`} {
+		dir := filepath.Join(t.TempDir(), "in")
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		f.carried = map[string][]byte{voiceBrowser: pack(tar.Header{Name: name})}
+		if err := v.Browser(t.Context(), voiceImage, dir); !errors.Is(err, devices.ErrInvalid) {
+			t.Error(name, err)
+		}
+		if up, _ := os.ReadDir(filepath.Dir(dir)); len(up) != 1 {
+			t.Error("a file left its folder", up)
+		}
+	}
+	f.carried = map[string][]byte{voiceBrowser: []byte("no tar")}
+	if err := v.Browser(t.Context(), voiceImage, t.TempDir()); err == nil {
+		t.Fatal("no tar was taken")
+	}
+	if len(f.containers) != 0 || slices.ContainsFunc(f.requests, func(r string) bool { return strings.HasSuffix(r, "/start") }) {
+		t.Fatal("reading started or left a container", f.requests)
 	}
 }
