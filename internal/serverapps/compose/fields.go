@@ -261,6 +261,7 @@ func Fields() []Field {
 		takes("x-popcan.admin.password", "Its password, as stash:, the app, a slash and the name in secrets.", "stash:notes/DB_PASSWORD"),
 		takes("x-popcan.first", "signup says that whoever signs up first owns the app.", "signup").of("signup"),
 		takes("x-popcan.fill", "Files below ./files in which $NAME gets a value, as in environment. Every other $ stays as it is.", `["./files/app.conf"]`).as(AList),
+		takes("x-popcan.takes", "The app's own folder where it picks up new files. Files of the phone can be sent there.", "data"),
 		takes("x-popcan.start", "Files below ./files that are copied into the app's own folder while nothing is there. The app can change the copy.", "[{from: ./files/app.conf, to: ./data/app.conf}]").as(AList),
 		takes("x-popcan.start[].from", "A file below ./files, or a folder of them.", "./files/app.conf"),
 		takes("x-popcan.start[].to", "The place in a folder of the app that a program sees.", "./data/app.conf"),
