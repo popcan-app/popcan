@@ -55,9 +55,10 @@ type ServerShelfCategory struct {
 }
 
 type ServerShelfSource struct {
-	Name    string `json:"name"`
-	Page    string `json:"page"`
-	Licence string `json:"licence"`
+	Name      string `json:"name"`
+	Page      string `json:"page"`
+	Licence   string `json:"licence"`
+	LicenceAt string `json:"licenceAt" doc:"Its text"`
 }
 
 // ServerShelfMore is the second group of the shop.

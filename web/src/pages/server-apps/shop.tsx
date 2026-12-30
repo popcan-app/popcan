@@ -32,32 +32,16 @@ const pageOf = (offer: Found) =>
 
 const paintOf = (title: string) => `var(--color-app-${appColor(title)})`
 
-/** The first picture of an app, or a calm colour with its icon. Both are only to look at. */
-function Face({ offer }: { offer: ServerAppOffer }) {
-  const [broken, setBroken] = useState(false)
-  const [picture] = offer.pictures
-  return (
-    <div
-      aria-hidden
-      className="squircle relative grid aspect-[16/10] min-w-0 place-items-center overflow-hidden rounded-3xl"
-      style={{ background: `color-mix(in oklab, ${paintOf(offer.title)} 30%, var(--color-surface-2))` }}
-    >
-      {picture && !broken ? (
-        <img
-          src={picture.path}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          onError={() => setBroken(true)}
-          className="absolute start-[7%] top-[15%] w-[86%] rounded-t-lg object-cover object-top transition-transform duration-300 group-hover:-translate-y-1 motion-reduce:transition-none"
-        />
-      ) : (
-        <Icon app={offer} size="2xl" />
-      )}
-    </div>
-  )
-}
+/** A calm colour with the icon of an app, only to look at. */
+const Face = ({ offer }: { offer: ServerAppOffer }) => (
+  <div
+    aria-hidden
+    className="squircle grid aspect-[16/10] min-w-0 place-items-center overflow-hidden rounded-3xl"
+    style={{ background: `color-mix(in oklab, ${paintOf(offer.title)} 30%, var(--color-surface-2))` }}
+  >
+    <Icon app={offer} size="2xl" />
+  </div>
+)
 
 const Name = ({ offer, className }: { offer: Found; className: string }) => (
   <h3 className="min-w-0">

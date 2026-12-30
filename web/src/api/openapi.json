@@ -25714,6 +25714,10 @@
           "licence": {
             "type": "string"
           },
+          "licenceAt": {
+            "description": "Its text",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -25724,7 +25728,8 @@
         "required": [
           "name",
           "page",
-          "licence"
+          "licence",
+          "licenceAt"
         ],
         "type": "object"
       },

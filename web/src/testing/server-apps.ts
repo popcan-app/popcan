@@ -13,6 +13,7 @@ import type {
   ServerJob,
   ServerShelf,
   ServerShelfMore,
+  ServerShelfNotice,
 } from "../api/api.gen"
 
 const GB = 2 ** 30
@@ -166,7 +167,13 @@ export const offered = (more: Partial<ServerAppOffered> = {}): ServerAppOffered 
     version: "2.1.0",
     site: "https://album.example",
     code: "https://code.example/album",
+    docs: "https://album.example/docs",
+    support: "https://code.example/album/issues",
+    maker: "Album makers",
+    packager: "",
     licence: "MIT",
+    licenceAt: "https://code.example/album/licence",
+    licenceRead: "2026-12-30",
     reach: [{ kind: "own", subject: "", write: true, text: "Your photos stay in it." }],
   },
   app: "album",
@@ -234,7 +241,19 @@ export const moreShelf = (more: Partial<ServerShelfMore> = {}): ServerShelfMore 
     { id: "music", words: ["songs"] },
   ],
   room: { disk: 40 * GB, memory: 2 * GB },
-  source: { name: "Example list", page: "https://list.example", licence: "Apache-2.0" },
+  source: {
+    name: "Example list",
+    page: "https://list.example",
+    licence: "Apache-2.0",
+    licenceAt: "https://list.example/licence",
+  },
+  ...more,
+})
+
+export const notice = (more: Partial<ServerShelfNotice> = {}): ServerShelfNotice => ({
+  agreed: true,
+  version: 1,
+  source: moreShelf().source,
   ...more,
 })
 

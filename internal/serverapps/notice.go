@@ -34,7 +34,7 @@ type ServerShelfAgree struct {
 
 func (m *Manager) source() ServerShelfSource {
 	src := m.o.Shelf.Source()
-	return ServerShelfSource{Name: src.Name, Page: src.Page, Licence: src.Licence}
+	return ServerShelfSource{Name: src.Name, Page: src.Page, Licence: src.Licence, LicenceAt: src.Page + "/blob/" + src.Commit + "/LICENSE"}
 }
 
 func (m *Manager) agreed(ctx context.Context) bool {

@@ -9,6 +9,7 @@ import {
   job,
   moreOffered,
   moreShelf,
+  notice,
   offered,
   plan,
   serverApp,
@@ -39,6 +40,7 @@ const ready = (name: string) => until(() => byText("button:not(:disabled):not([a
 const inDialog = (name: string) => until(() => byText('[role$="dialog"] button', name), name)
 const list = (name: string) => until(() => document.querySelector<HTMLElement>(`ul[aria-label="${name}"]`), name)
 const titles = (of: ParentNode) => [...of.querySelectorAll("h3")].map((h) => h.textContent)
+const shots = () => [...document.querySelectorAll<HTMLImageElement>('[data-slot="screenshot"] img')]
 
 const APPS = [
   offered({ pictures: [picture] }),
@@ -51,6 +53,7 @@ async function shop(answers: Answers = {}, path = "/apps/server") {
     "/settings": settings,
     "/server-apps": [],
     "/server-shelf": shelf({ apps: APPS }),
+    "/server-shelf/notice": notice(),
     "/server-shelf/more": moreShelf(),
     "/server-shelf/album": offered(),
     "/server-shelf/more/radio": moreOffered(),
@@ -205,11 +208,65 @@ test("the page of an app says what it does, reaches, needs and who makes it", as
     "About 2.0 GB, 2.0 GB is free",
     "Who makes it",
     "2.1.0, the one Popcan tested",
+    "Album makers",
     "MIT",
+    "read on",
   ])
     await says(text)
+  for (const path of [
+    "code.example/album",
+    "album.example/docs",
+    "code.example/album/issues",
+    "code.example/album/licence",
+  ])
+    expect(document.querySelector(`a[href="https://${path}"]`)?.getAttribute("rel")).toContain("noreferrer")
   expect(document.querySelector('a[href="https://album.example"]')?.getAttribute("target")).toBe("_blank")
   expect(document.querySelector(`img[src="${picture.path}"]`)).not.toBeNull()
+})
+
+test("a picture that does not come leaves nothing behind", async () => {
+  const other = { ...picture, path: "/api/v1/server-shelf/album/pictures/2" }
+  await shop({ "/server-shelf/album": offered({ pictures: [picture, other] }) }, "/apps/server/shop/album")
+  await until(() => shots().length === 2, "both")
+  for (const left of [1, 0]) {
+    shots()[0]?.dispatchEvent(new Event("error"))
+    await until(() => shots().length === left, `${left} left`)
+  }
+  expect(document.querySelector('[data-slot="screenshot-strip"]')).toBeNull()
+  expect(has("did not load")).toBe(false)
+})
+
+for (const path of ["/apps/server", "/apps/server/shop/album", "/apps/server/more/radio"])
+  test(`the notice comes before ${path}, once, and the server remembers the yes`, async () => {
+    let agreed = false
+    const sent = await shop(
+      {
+        "/server-shelf/notice": () => notice({ agreed }),
+        "POST /server-shelf/notice": () => {
+          agreed = true
+          return notice()
+        },
+      },
+      path,
+    )
+    await says("at your own risk")
+    expect(titles(document)).toEqual([])
+    expect(document.querySelector("img")).toBeNull()
+    expect(named("Install", "button") ?? named("Install Album", "button")).toBeUndefined()
+    expect(document.querySelector('[role="dialog"] a[href="https://list.example/licence"]')).not.toBeNull()
+    expect(sent).toEqual([])
+    await click(await inDialog("I agree"))
+    await until(() => !has("at your own risk"), "the end of the notice")
+    await until(() => has("Album") || has("Radio"), "the shop")
+    expect(sent[0]).toEqual({ method: "POST", path: "/server-shelf/notice", body: { version: 1 } })
+    expect(location.pathname).toBe(path)
+  })
+
+test("without a yes the owner goes to what is installed", async () => {
+  const sent = await shop({ "/server-shelf/notice": notice({ agreed: false }) })
+  await click(await inDialog("Cancel"))
+  await at("/apps/server/mine")
+  expect(sent).toEqual([])
 })
 
 test("an app nobody checked says so, and is installed step by step with a tick", async () => {

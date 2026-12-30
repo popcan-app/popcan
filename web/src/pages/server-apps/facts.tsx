@@ -1,10 +1,10 @@
 import { KeyValueGrid, ScreenshotStrip, type KeyValueGridItem } from "@popcan/ui"
 import { Check, Minus } from "lucide-react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import type { ServerAppAbout, ServerAppPicture, ServerAppReach } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
-import { bytes } from "../../lib/format"
+import { bytes, shortDate } from "../../lib/format"
 import { isWeb } from "../../lib/open-app"
 import { Icon, Out, Section } from "./bits"
 
@@ -48,13 +48,24 @@ export function Head({
   )
 }
 
-export const Pictures = ({ title, pictures }: { title: string; pictures: readonly ServerAppPicture[] }) =>
-  pictures.length > 0 && (
+/** The pictures of an app, each in a room of its size until it is there. One that does not come is left out. */
+export function Pictures({ title, pictures }: { title: string; pictures: readonly ServerAppPicture[] }) {
+  const [missing, setMissing] = useState<readonly string[]>([])
+  const shots = pictures
+    .filter((p) => !missing.includes(p.path))
+    .map((p) => ({ id: p.path, src: p.path, alt: title, width: p.width, height: p.height }))
+  if (shots.length === 0) return null
+  return (
     <ScreenshotStrip
       {...kitProps.screenshotStrip}
-      shots={pictures.map((p) => ({ id: p.path, src: p.path, alt: title, width: p.width, height: p.height }))}
+      shots={shots}
+      onErrorCapture={(e) => {
+        const path = e.target instanceof HTMLImageElement ? e.target.getAttribute("src") : null
+        if (path) setMissing((m) => [...m, path])
+      }}
     />
   )
+}
 
 function reachName({ kind, subject }: ServerAppReach): string {
   if (kind === "shared" && subject === ".") return t("serverapps.reach.sharedAll")
@@ -99,6 +110,28 @@ const siteOf = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(
 const link = (label: string, url: string): KeyValueGridItem[] =>
   isWeb(url) ? [{ label, value: <Out href={url}>{siteOf(url)}</Out> }] : []
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+function licence({ licence: name, licenceAt, licenceRead }: ServerAppAbout): KeyValueGridItem[] {
+  if (!name) return []
+  const read = DAY.test(licenceRead) && (
+    <span className="text-muted-foreground">
+      {t("serverapps.about.licenceRead", { date: shortDate(Date.parse(`${licenceRead}T12:00:00`) / 1000) })}
+    </span>
+  )
+  return [
+    {
+      label: t("serverapps.about.licence"),
+      value: (
+        <span className="inline-flex flex-wrap gap-x-2">
+          {isWeb(licenceAt) ? <Out href={licenceAt}>{name}</Out> : name}
+          {read}
+        </span>
+      ),
+    },
+  ]
+}
+
 const row = (label: string, value: string): KeyValueGridItem[] => (value ? [{ label, value }] : [])
 
 const about = (need: number, free = 0) =>
@@ -127,13 +160,17 @@ export function About({
     ...row(t("serverapps.offer.download"), needs.download ? bytes(needs.download) : ""),
   ]
   const maker = [
+    ...row(t("serverapps.about.by"), it.maker),
     ...link(t("serverapps.about.site"), it.site),
     ...link(t("serverapps.about.code"), it.code),
-    ...row(t("serverapps.about.licence"), it.licence),
+    ...link(t("serverapps.about.docs"), it.docs),
+    ...link(t("serverapps.about.support"), it.support),
+    ...licence(it),
     ...row(
       t("serverapps.about.version"),
       it.version && checked ? t("serverapps.about.versionChecked", { version: it.version }) : it.version,
     ),
+    ...row(t("serverapps.about.packager"), it.packager === it.maker ? "" : it.packager),
   ]
   return (
     <>

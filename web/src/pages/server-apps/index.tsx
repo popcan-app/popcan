@@ -18,6 +18,7 @@ import { Column, JOBS_EVENTS_PATH } from "./bits"
 import { Flow } from "./flow"
 import { ServerAppsList } from "./list"
 import { works } from "./model"
+import { AfterNotice } from "./notice"
 import { OfferPage } from "./offer"
 import { Opened } from "./opened"
 import { AREA_PATH, FILE_PATH, MINE_PATH, SERVER_PATH, serverAppPath, type Part, type ServerView } from "./paths"
@@ -93,15 +94,17 @@ function ListPage({ view }: { view: Extract<ServerView, { kind: "shop" | "mine" 
         <Loaded q={q}>
           {(apps) =>
             view.kind === "shop" ? (
-              <Shop
-                apps={apps}
-                shelf={shelf}
-                more={more}
-                query={view.query}
-                of={view.of}
-                several={several}
-                onChanged={q.reload}
-              />
+              <AfterNotice>
+                <Shop
+                  apps={apps}
+                  shelf={shelf}
+                  more={more}
+                  query={view.query}
+                  of={view.of}
+                  several={several}
+                  onChanged={q.reload}
+                />
+              </AfterNotice>
             ) : (
               <ServerAppsList apps={apps} reload={q.reload} />
             )
@@ -180,7 +183,9 @@ export function ServerApps({ view, settings }: { view: ServerView; settings: Set
           back={SERVER_PATH}
           width="page"
         >
-          <OfferPage key={`${view.checked}:${view.app}`} app={view.app} checked={view.checked} />
+          <AfterNotice>
+            <OfferPage key={`${view.checked}:${view.app}`} app={view.app} checked={view.checked} />
+          </AfterNotice>
         </Page>
       )
     case "file":

@@ -11,6 +11,7 @@ import {
   detail,
   job,
   moreShelf,
+  notice as shopNotice,
   offered,
   plan,
   serverApp,
@@ -886,6 +887,7 @@ test("a checked app is installed with one button that says what it allows, in wo
   const sent = serve({
     "/settings": settings(true, ""),
     "/address/apps": HOME,
+    "/server-shelf/notice": shopNotice(),
     "/server-shelf/album": offered(),
     "POST /server-apps/check": answer,
     "PUT /server-apps/album/draft": answer,
@@ -938,6 +940,7 @@ for (const [more, title] of [
     const sent = serve({
       "/settings": settings(),
       "/address/apps": HOME,
+      "/server-shelf/notice": shopNotice(),
       "/server-shelf/album": offered({ ...more, missing: "missing" in more ? [...more.missing] : [] }),
     })
     page = await openPage("/apps/server/shop/album", Apps)
@@ -953,6 +956,7 @@ test("a checked app that is not there for the moment is asked for again", async 
   serve({
     "/settings": settings(),
     "/address/apps": HOME,
+    "/server-shelf/notice": shopNotice(),
     "/server-shelf/album": offered(),
     "POST /server-apps/check": () => {
       asked += 1
@@ -986,7 +990,13 @@ test("a part that still starts is not called silent", async () => {
   await says("is still starting")
   expect(document.body.textContent).not.toContain(silent)
   page?.unmount()
-  serve({ "/settings": settings(), ...starting, "/server-shelf/album": offered(), "POST /server-apps/check": away })
+  serve({
+    "/settings": settings(),
+    ...starting,
+    "/server-shelf/notice": shopNotice(),
+    "/server-shelf/album": offered(),
+    "POST /server-apps/check": away,
+  })
   page = await openPage("/apps/server/shop/album", Apps)
   await says("is still starting")
   page.unmount()
@@ -1145,6 +1155,7 @@ test("an app that does not run makes room for a checked one", async () => {
     { state: "failing", code: "ended" },
     {
       "DELETE /server-apps/notes": job({ kind: "remove" }),
+      "/server-shelf/notice": shopNotice(),
       "/server-shelf": shelf(),
       "/server-shelf/more": moreShelf(),
     },
@@ -1178,6 +1189,7 @@ test("a password that is gone is asked for, and the app is not only started agai
 test("an app that was removed with its data kept is brought back, not installed anew", async () => {
   serve({
     "/settings": settings(),
+    "/server-shelf/notice": shopNotice(),
     "/server-shelf/notes": offered({ app: "notes", title: "Notes", kept: true }),
     "/server-apps/notes": detail({ state: "removed", checked: "checked", draft: plan({ hash: "h0" }) }),
   })
@@ -1201,6 +1213,7 @@ test("a first installation that is tried again keeps the memory and the name of 
     },
     {
       "/address/apps": HOME,
+      "/server-shelf/notice": shopNotice(),
       "/server-shelf/notes": offered({ app: "notes", title: "Notes" }),
       "POST /server-apps/check": check(),
       "PUT /server-apps/notes/draft": check(),
@@ -1222,6 +1235,7 @@ for (const [zone, path] of [
     serve({
       "/settings": settings(),
       "/address/apps": { ...HOME, zone },
+      "/server-shelf/notice": shopNotice(),
       "/server-shelf/album": offered({ secure: true, missing: ["secure"] }),
     })
     page = await openPage("/apps/server/shop/album", Apps)
@@ -1237,6 +1251,7 @@ for (const state of ["draft", "stopped"] as const)
       { checked: "checked", state, plan: "", address: "", job: job({ status: "back", code: "registry" }) },
       {
         "/address/apps": HOME,
+        "/server-shelf/notice": shopNotice(),
         "/server-shelf/notes": offered({ app: "notes", title: "Notes", installed: true }),
         "POST /server-apps/check": check(),
       },

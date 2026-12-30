@@ -7071,6 +7071,8 @@ export type ServerShelfNotice = {
 
 export type ServerShelfSource = {
   licence: string
+  /** Its text */
+  licenceAt: string
   name: string
   page: string
 }

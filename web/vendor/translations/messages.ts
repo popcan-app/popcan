@@ -5957,10 +5957,13 @@ export type MessageKey =
   | "requests.until"
   | "requests.voice"
   | "requests.writes"
+  | "serverapps.about.by"
   | "serverapps.about.code"
   | "serverapps.about.disk"
+  | "serverapps.about.docs"
   | "serverapps.about.does"
   | "serverapps.about.licence"
+  | "serverapps.about.licenceRead"
   | "serverapps.about.maker"
   | "serverapps.about.memory"
   | "serverapps.about.needs"
@@ -5969,10 +5972,12 @@ export type MessageKey =
   | "serverapps.about.neverText"
   | "serverapps.about.newTab"
   | "serverapps.about.no"
+  | "serverapps.about.packager"
   | "serverapps.about.reach"
   | "serverapps.about.site"
   | "serverapps.about.size"
   | "serverapps.about.sizeFree"
+  | "serverapps.about.support"
   | "serverapps.about.version"
   | "serverapps.about.versionChecked"
   | "serverapps.about.yes"
@@ -6366,6 +6371,13 @@ export type MessageKey =
   | "serverapps.name.title"
   | "serverapps.notes.dropped"
   | "serverapps.notes.said"
+  | "serverapps.notice.agree"
+  | "serverapps.notice.licence"
+  | "serverapps.notice.list"
+  | "serverapps.notice.makers"
+  | "serverapps.notice.pictures"
+  | "serverapps.notice.risk"
+  | "serverapps.notice.title"
   | "serverapps.offer.allows"
   | "serverapps.offer.asks"
   | "serverapps.offer.asksHint"
@@ -12574,6 +12586,7 @@ export interface MessageArgs {
   "requests.until": { time: string | number }
   "requests.voice": { code: string | number }
   "requests.writes": { who: string | number }
+  "serverapps.about.licenceRead": { date: string | number }
   "serverapps.about.size": { need: string | number }
   "serverapps.about.sizeFree": { free: string | number; need: string | number }
   "serverapps.about.versionChecked": { version: string | number }
@@ -12676,6 +12689,9 @@ export interface MessageArgs {
   "serverapps.move.stop.text": { name: string | number; title: string | number }
   "serverapps.move.text": { name: string | number }
   "serverapps.move.title": { title: string | number }
+  "serverapps.notice.licence": { licence: string | number }
+  "serverapps.notice.list": { name: string | number }
+  "serverapps.notice.risk": { checked: string | number }
   "serverapps.offer.folderIs": { name: string | number }
   "serverapps.offer.missingText.disk": { need: string | number }
   "serverapps.offer.missingText.memory": { need: string | number }
