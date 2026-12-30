@@ -5631,7 +5631,7 @@ The first real setup of an app Popcan had checked itself took 191 seconds, 26 ca
 
 - **A checked app without a wish is Popcan's own work.** The press makes the chat, the draft and the request for the yes in one answer of the server. After the yes Popcan installs, signs in, replaces a first password everybody knows, tries a copy of a small app, opens the page and writes the report. It works with no agent connected.
 - **The steps after the yes are Popcan's in every first installation**, also when an agent made the plan. The agent hears of them once at the end, and only when the owner had a wish.
-- **An agent is called for one thing at a time**, with what is known of it: a job that failed with its log, a sign-in that is not found with the forms, a copy or a page that does not work. Once for each step. Without an agent the report says what is open.
+- **An agent is called for one thing at a time**, with what is known of it: a job that failed with its log, a sign-in that is not found with the forms, a copy or a page that does not work. Once for each step. The sign-in of a checked app calls none, since Popcan takes no recipe but its own there. Without an agent the report says what is open.
 - **Each message to the agent brings the state**, so it asks for nothing Popcan has. For an app nobody checked that includes the page the list names as documentation, cut and framed as the words of strangers. No address comes from anywhere else, and the tools and rights are the same as before.
 - **Six pages before the first plan.** After that the tool says that the plan has to be made with what is known.
 - **The report is Popcan's**, in codes the panel has the words for. What the agent says stands beside it and never instead of it.

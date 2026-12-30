@@ -257,20 +257,15 @@ func TestAJobThatFailsWithoutAnAgentIsReported(t *testing.T) {
 	}
 }
 
-func TestAFirstPasswordThatStaysCallsTheAgent(t *testing.T) {
+func TestAFirstPasswordThatStaysIsSaid(t *testing.T) {
 	t.Parallel()
-	s, k := newOwnEnv(t, usual(func(said string) string {
-		if strings.HasPrefix(said, "The first password") {
-			return "I cannot change it."
-		}
-		return ""
-	}))
+	s, k := newOwnEnv(t, usual(nil))
 	k.keeps = true
-	s.press("")
+	chat := s.press("").Chat
 	s.agrees()
 	is := s.comes(serverapps.SetupDone)
-	if heard := s.agent.all(); len(heard) != 1 || !strings.HasPrefix(heard[0], "The first password everybody knows still gets in") {
-		t.Fatalf("%q", heard)
+	if heard := s.agent.all(); len(heard) != 0 || !slices.Contains(s.told(chat), "no-sign-in") {
+		t.Fatalf("%q %q", heard, s.told(chat))
 	}
 	proves(t, is, serverapps.ListLeft, serverapps.ProvedKnown)
 	if slices.Contains(is.Report.Proved, serverapps.ServerAppProved{List: serverapps.ListWorks, Code: serverapps.ProvedReplaced}) {

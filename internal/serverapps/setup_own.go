@@ -224,7 +224,8 @@ func (m *Manager) signsInItself(ctx context.Context, x setupOf, row db.ServerApp
 	if err != nil {
 		return false, err
 	}
-	if word == SayOpen {
+	// The recipe of a checked app is Popcan's own and no other is taken, so an agent could do nothing.
+	if word == SayOpen && m.shelfOf(ctx, row.App, x.r.runs.Tree) == nil {
 		if asked, err := m.calls(ctx, x, row, ownSignIn, ownSignIn, SayOpen, code); asked || err != nil {
 			return false, err
 		}

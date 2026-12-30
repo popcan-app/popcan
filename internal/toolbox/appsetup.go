@@ -123,6 +123,8 @@ func reportRows(desc string) prop {
 	return array(desc, str("", serverapps.MaxReportRow), serverapps.MaxReport)
 }
 
+const ownRecipe = "Popcan has a recipe of its own for this app, tries it by itself and takes no other. The facts of server_app_look say whether it works. There is nothing for you to do here."
+
 // lookText is a look for an agent, with the files of the app when file is set.
 func lookText(look serverapps.ServerAppLook, file bool, most int) (string, error) {
 	res, err := jsonText(look)
@@ -257,7 +259,11 @@ func appSetupTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				return jsonText(tried)
+				res, err := jsonText(tried)
+				if tried.Code == serverapps.TriedChecked {
+					res.Text += "\n" + ownRecipe
+				}
+				return res, err
 			},
 		},
 		{
