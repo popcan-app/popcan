@@ -16,6 +16,8 @@ The backups of a phone on another machine. They lie where those of a phone here 
 
 ## The engine
 
+`Look` goes to the engine of this server.
+
 `SaveBy` and `BringBy` (`engine.Visits`) are the runs below for any `engine.Visitor`: the machine of a phone, or the runtime of a server app here or there.
 
 `Engine` is another `engine.Engine` for everything but volumes named by `remote.Volume`.

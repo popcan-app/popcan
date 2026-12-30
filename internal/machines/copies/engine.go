@@ -191,6 +191,16 @@ func (e *Engine) find(ctx context.Context, a engine.Area, id string, b engine.Vi
 	return engine.Snapshot{}, elsewhere(engine.ErrFailed)
 }
 
+var _ engine.Looker = (*Engine)(nil)
+
+func (e *Engine) Look(ctx context.Context, a engine.Area, snapshot, folder string, limit int) ([]engine.Entry, error) {
+	l, ok := e.Engine.(engine.Looker)
+	if !ok {
+		return nil, engine.ErrCannotRun
+	}
+	return l.Look(ctx, a, snapshot, folder, limit)
+}
+
 func (e *Engine) Restore(ctx context.Context, a engine.Area, snapshot, folder string, to engine.Target, said func(engine.Progress)) error {
 	v, ok := remote.ParseVolume(to.Volume)
 	if !ok {

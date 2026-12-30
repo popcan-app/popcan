@@ -99,6 +99,10 @@ func (a *App) wireDeclared(ctx context.Context) {
 	sk.SweepStorage()
 	if a.Surfaces.Own != nil {
 		a.Surfaces.Own.SetSource(&backupFiles{inForce: sk.InForce, data: a.Agents.Data, storage: a.Agents.Storage, phone: a.backupPhone()})
+		a.Surfaces.Own.SetWorkspace(partsWorkspace{skills: sk, data: a.Agents.Data, storage: a.Agents.Storage})
+		if p := a.backupPhone(); p != nil {
+			a.Surfaces.Own.SetAppMover(phoneMover{p})
+		}
 		if a.Surfaces.Own.FilesWaiting() > 0 {
 			a.background(ctx, a.restoreAppFiles)
 		}

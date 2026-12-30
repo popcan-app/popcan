@@ -516,3 +516,16 @@ func TestAKeyOfARunThatWasCutGoesWithTheNext(t *testing.T) {
 	}
 	r.clean(t, 1)
 }
+
+func TestTheEngineLooksIntoABackup(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	s, err := r.Backup(t.Context(), r.area, engine.Source{Volume: r.from}, tags, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := r.Look(t.Context(), r.area, s.ID, engine.VolumeFolder, 10)
+	if err != nil || len(list) != 1 || list[0].Name != "note" || list[0].Size != 300_000 {
+		t.Fatalf("%+v %v", list, err)
+	}
+}
