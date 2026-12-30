@@ -9756,6 +9756,9 @@
             },
             "type": "array"
           },
+          "fromSetting": {
+            "type": "string"
+          },
           "kind": {
             "description": "How a file came: printed, downloaded, or saved by an app. For files only",
             "enum": [
@@ -9794,6 +9797,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "wordsSetting": {
+            "type": "string"
           }
         },
         "required": [
@@ -30443,6 +30449,43 @@
         ],
         "type": "object"
       },
+      "SkillSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "default": {},
+          "kind": {
+            "enum": [
+              "text",
+              "number",
+              "switch",
+              "list",
+              "other"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "needed": {
+            "type": "boolean"
+          },
+          "value": {}
+        },
+        "required": [
+          "name",
+          "label",
+          "kind",
+          "default",
+          "value"
+        ],
+        "type": "object"
+      },
       "SkillWeek": {
         "additionalProperties": false,
         "properties": {
@@ -30600,6 +30643,21 @@
         },
         "required": [
           "files"
+        ],
+        "type": "object"
+      },
+      "Skills-settings-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "values": {
+            "additionalProperties": {},
+            "description": "Settings by name; null takes one back to its default",
+            "maxProperties": 480,
+            "type": "object"
+          }
+        },
+        "required": [
+          "values"
         ],
         "type": "object"
       },
@@ -37914,67 +37972,6 @@
         ],
         "type": "object"
       },
-      "ViewConfig": {
-        "additionalProperties": false,
-        "properties": {
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/ViewConfigField"
-            },
-            "type": "array"
-          },
-          "skill": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "skill",
-          "fields"
-        ],
-        "type": "object"
-      },
-      "ViewConfigField": {
-        "additionalProperties": false,
-        "properties": {
-          "changed": {
-            "description": "Whether something else than the default is stored",
-            "type": "boolean"
-          },
-          "default": {},
-          "kind": {
-            "description": "list is a list of texts; other cannot be edited here",
-            "enum": [
-              "text",
-              "number",
-              "switch",
-              "list",
-              "other"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "value": {
-            "description": "What the views get now"
-          },
-          "views": {
-            "description": "The views that take it",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "name",
-          "kind",
-          "value",
-          "default",
-          "views"
-        ],
-        "type": "object"
-      },
       "ViewSpec": {
         "additionalProperties": false,
         "properties": {
@@ -38041,21 +38038,6 @@
         "required": [
           "kind",
           "sizes"
-        ],
-        "type": "object"
-      },
-      "Views-config-setRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "values": {
-            "additionalProperties": {},
-            "description": "Settings by name; null takes one back to its default",
-            "maxProperties": 480,
-            "type": "object"
-          }
-        },
-        "required": [
-          "values"
         ],
         "type": "object"
       },
@@ -73115,6 +73097,124 @@
         ]
       }
     },
+    "/api/v1/skills/{slug}/settings": {
+      "get": {
+        "operationId": "skills-settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SkillSetting"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.read"
+            ]
+          }
+        ],
+        "summary": "What the owner can set for a skill, with the values in force",
+        "tags": [
+          "Skills"
+        ]
+      },
+      "put": {
+        "operationId": "skills-settings-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Skills-settings-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SkillSetting"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.write"
+            ]
+          }
+        ],
+        "summary": "Change the settings of a skill; neither its code nor an approval changes (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
     "/api/v1/skills/{slug}/sources": {
       "get": {
         "operationId": "skills-sources",
@@ -79538,118 +79638,6 @@
           }
         ],
         "summary": "A page of the table a view names, searched and filtered by the server",
-        "tags": [
-          "Skills"
-        ]
-      }
-    },
-    "/api/v1/views/{skill}/config": {
-      "get": {
-        "operationId": "views-config",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "skill",
-            "required": true,
-            "schema": {
-              "maxLength": 64,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ViewConfig"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "data.read"
-            ]
-          }
-        ],
-        "summary": "The settings of a skill's views",
-        "tags": [
-          "Skills"
-        ]
-      },
-      "put": {
-        "operationId": "views-config-set",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "skill",
-            "required": true,
-            "schema": {
-              "maxLength": 64,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Views-config-setRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ViewConfig"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "data.write"
-            ]
-          }
-        ],
-        "summary": "Change the settings of a skill's views (owner session only)",
         "tags": [
           "Skills"
         ]

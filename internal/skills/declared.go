@@ -68,9 +68,13 @@ func (m Meta) declared() declare.Declared {
 }
 
 // InForce is what the owner agreed to for every skill: the declaration of its latest approval. What a newer version
-// declares has no effect before it is approved.
+// declares has no effect before it is approved. Hooks have the values of the settings they take.
 func (s *Service) InForce(ctx context.Context) (map[string]declare.Declared, error) {
-	return InForce(ctx, s.q)
+	all, err := InForce(ctx, s.q)
+	if err != nil {
+		return nil, err
+	}
+	return s.withSettings(ctx, all)
 }
 
 // InForce reads the same before there is a Service, for what has to hold from the start of the server.

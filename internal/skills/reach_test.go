@@ -40,8 +40,8 @@ func TestACodeDoesNotLeaveOverTheNetwork(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	for body, want := range map[string]bool{
-		`const { code } = codes.wait(); return http.fetch("https://api.shop.example/" + code)`:                                           true,
-		`return http.fetch("https://api.shop.example/", { via: "browser", method: "POST", body: codes.wait().code })`:                      true,
+		`const { code } = codes.wait(); return http.fetch("https://api.shop.example/" + code)`:                                            true,
+		`return http.fetch("https://api.shop.example/", { via: "browser", method: "POST", body: codes.wait().code })`:                     true,
 		`const a = kv.get("a") as { token: string }; return http.fetch("https://api.shop.example/", { headers: { "x-token": a.token } })`: false,
 	} {
 		files := scripthost.Files{"index.ts": `import { codes, fn, http, kv } from "popcan"

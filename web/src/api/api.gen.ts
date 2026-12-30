@@ -2643,6 +2643,7 @@ export type DeclaredHook = {
   app?: string
   /** Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification */
   from?: string[]
+  fromSetting?: string
   /** How a file came: printed, downloaded, or saved by an app. For files only */
   kind?: "print" | "download" | "saved"
   /** The kind of event */
@@ -2653,6 +2654,7 @@ export type DeclaredHook = {
   type?: string
   /** Text the subject, title or message has, or the name of a file, without regard to case */
   words?: string[]
+  wordsSetting?: string
 }
 
 export type DeclaredMedia = {
@@ -8448,6 +8450,16 @@ export type SkillRun = {
   work?: string
 }
 
+export type SkillSetting = {
+  changed?: boolean
+  default: unknown
+  kind: "text" | "number" | "switch" | "list" | "other"
+  label: string
+  name: string
+  needed?: boolean
+  value: unknown
+}
+
 export type SkillWeek = {
   /** Failures a repair is for: no outages, and nothing only the owner can solve */
   breaks: number
@@ -8497,6 +8509,11 @@ export type SkillsRevokeRequest = {
 export type SkillsSaveRequest = {
   files: File[]
   message?: string
+}
+
+export type SkillsSettingsSetRequest = {
+  /** Settings by name; null takes one back to its default */
+  values: Record<string, unknown>
 }
 
 export type SkillsVariantChooseRequest = {
@@ -10483,24 +10500,6 @@ export type ViewAdvice = {
   needs: string[]
 }
 
-export type ViewConfig = {
-  fields: ViewConfigField[]
-  skill: string
-}
-
-export type ViewConfigField = {
-  /** Whether something else than the default is stored */
-  changed?: boolean
-  default: unknown
-  /** list is a list of texts; other cannot be edited here */
-  kind: "text" | "number" | "switch" | "list" | "other"
-  name: string
-  /** What the views get now */
-  value: unknown
-  /** The views that take it */
-  views: string[]
-}
-
 export type ViewSpec = {
   /** Given the time and drawn again every so many minutes */
   clock?: number
@@ -10517,11 +10516,6 @@ export type ViewSpec = {
   ttl?: number
   /** Given the weather and drawn again when it changes */
   weather?: boolean
-}
-
-export type ViewsConfigSetRequest = {
-  /** Settings by name; null takes one back to its default */
-  values: Record<string, unknown>
 }
 
 export type VoicePhraseAddRequest = {
@@ -14303,6 +14297,16 @@ export function skillsSave(params: { slug: string }, body: SkillsSaveRequest, op
   return request<Skill>("PUT", `/api/v1/skills/${encodeURIComponent(String(params.slug))}`, undefined, body, options)
 }
 
+/** What the owner can set for a skill, with the values in force */
+export function skillsSettings(params: { slug: string }, options?: RequestOptions): Promise<SkillSetting[]> {
+  return request<SkillSetting[]>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/settings`, undefined, undefined, options)
+}
+
+/** Change the settings of a skill; neither its code nor an approval changes (owner only) */
+export function skillsSettingsSet(params: { slug: string }, body: SkillsSettingsSetRequest, options?: RequestOptions): Promise<SkillSetting[]> {
+  return request<SkillSetting[]>("PUT", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/settings`, undefined, body, options)
+}
+
 /** Run a source of a widget module now (owner session only) */
 export function skillsSourceRun(params: { slug: string; source: string }, options?: RequestOptions): Promise<SourceRun> {
   return request<SourceRun>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/sources/${encodeURIComponent(String(params.source))}/run`, undefined, undefined, options)
@@ -15001,16 +15005,6 @@ export function usageHintSeen(options?: RequestOptions): Promise<void> {
 /** Models with the price that holds now, where it comes from and since when */
 export function usageModels(options?: RequestOptions): Promise<UsageModels> {
   return request<UsageModels>("GET", `/api/v1/usage/models`, undefined, undefined, options)
-}
-
-/** The settings of a skill's views */
-export function viewsConfig(params: { skill: string }, options?: RequestOptions): Promise<ViewConfig> {
-  return request<ViewConfig>("GET", `/api/v1/views/${encodeURIComponent(String(params.skill))}/config`, undefined, undefined, options)
-}
-
-/** Change the settings of a skill's views (owner session only) */
-export function viewsConfigSet(params: { skill: string }, body: ViewsConfigSetRequest, options?: RequestOptions): Promise<ViewConfig> {
-  return request<ViewConfig>("PUT", `/api/v1/views/${encodeURIComponent(String(params.skill))}/config`, undefined, body, options)
 }
 
 /** Widgets, pages and Wallet items that skills draw from their data, and whether they are fresh */

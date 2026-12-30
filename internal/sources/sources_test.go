@@ -407,19 +407,19 @@ func TestARenderNeverFetches(t *testing.T) {
 	if len(*e.fetched) != 0 {
 		t.Fatalf("fetched %v", *e.fetched)
 	}
-	if got := e.spy.of("widget"); err == nil && strings.Join(got, ",") != "db" {
+	if got := e.spy.of("widget"); err == nil && strings.Join(got, ",") != "db,settings" {
 		t.Fatalf("a view session got %v", got)
 	}
 }
 
-func TestAViewSessionGetsOnlyItsDatabase(t *testing.T) {
+func TestAViewSessionGetsOnlyItsDatabaseAndSettings(t *testing.T) {
 	e := newEnv(t)
 	saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather})
 	if n := e.src.Tick(t.Context()); n != 1 {
 		t.Fatalf("started %d", n)
 	}
 	render(t, e, "weather-now", "widget", nil)
-	if got := e.spy.of("widget"); strings.Join(got, ",") != "db" {
+	if got := e.spy.of("widget"); strings.Join(got, ",") != "db,settings" {
 		t.Fatalf("a view session got %v", got)
 	}
 	if got := e.spy.of("forecast"); !slices.Contains(got, "http") {
@@ -500,7 +500,7 @@ func TestNewSettingsRunTheSourcesAgain(t *testing.T) {
 	if n := e.src.Tick(ctx); n != 0 {
 		t.Fatalf("started %d", n)
 	}
-	if err := e.data.KVSet(ctx, agentdata.Owner{Kind: "skill", ID: "weather-now"}, skills.ViewConfig, json.RawMessage(`{"lat":48.1,"lon":11.6}`), "owner"); err != nil {
+	if err := e.svc.SetSettings(ctx, "weather-now", map[string]any{"lat": 48.1, "lon": 11.6}); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.src.Tick(ctx); n != 1 {

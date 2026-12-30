@@ -105,7 +105,7 @@ func TestAViewIsRenderedFromItsDatabase(t *testing.T) {
 	if err := json.Unmarshal(out, &shown); err != nil || len(shown) != 2 || shown[0].Size != "s" || !strings.Contains(string(shown[1].Definition.Face), "Corner") || strings.Contains(string(shown[0].Definition.Face), "Corner") {
 		t.Fatalf("%s", out)
 	}
-	if err := e.data.KVSet(ctx, agentdata.Owner{Kind: "skill", ID: "shop"}, skills.ViewConfig, json.RawMessage(`{"title":"Open"}`), "x"); err != nil {
+	if err := e.svc.SetSettings(ctx, "shop", map[string]any{"title": "Open"}); err != nil {
 		t.Fatal(err)
 	}
 	if out, err = e.svc.Render(ctx, "shop", "orders", nil, nil); err != nil || !strings.Contains(string(out), `"title":"Open"`) {

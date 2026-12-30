@@ -212,6 +212,20 @@ const Declarations = `declare module "popcan" {
    * Migrations make the tables: each runs once, in order, all that are new in one transaction, with the file copied before and put back when one fails. Never change or remove one that ran; add another. file is "main" by default. FTS5 tables and the JSON functions of SQLite work.
    */
   export function defineDatabase<const T extends Record<string, TableShape> = {}>(spec: { file?: string; migrations: (string | string[])[]; tables?: T }): Database<T>
+  type SettingValue = string | number | boolean | readonly string[]
+  type SettingOf<V> = V extends string ? string : V extends number ? number : V extends boolean ? boolean : string[]
+  /** Stands for a setting in tasks.ts: hooks.onMail({ run: "sync", from: settings.ref("sender") }). While the setting is empty the hook is off. */
+  export interface SettingRef { readonly __setting: string }
+  export interface Settings<T> {
+    /** What the owner set, or the default. */
+    get<K extends keyof T & string>(name: K): T[K] extends { default: infer V } ? SettingOf<V> : never
+    ref(name: { [K in keyof T]: T[K] extends { default: string | readonly string[] } ? K : never }[keyof T] & string): SettingRef
+  }
+  /**
+   * settings.ts: export const settings = defineSettings({ sender: { label: "Sender of the bills", default: "", needed: true } }), then settings.get("sender"). What differs between two people goes here, never into the code: changing a value changes no code and needs no approval.
+   * The kind is that of the default: text, number, switch or a list of texts. The code only reads. Never a password or a key: those go in stash.ts. In tests values come from fixtures/settings.json, { "sender": "..." }.
+   */
+  export function defineSettings<const T extends Record<string, { label: string; default: SettingValue; needed?: boolean }>>(spec: T): Settings<T>
   export interface TableColumn { name: string; label?: string; kind?: "text" | "number" | "date" | "time" | "bool" }
   type TablePart = { table: string; columns: (string | TableColumn)[]; title?: string; order?: string | string[]; search?: string[]; filter?: string[] }
   /** A big table behind a widget or a Wallet item. Name it instead of passing rows: the server pages, searches and filters it itself. order takes column names, "-ts" for newest first; where fixes values; child is opened from a row by key; skill is another one named in reads. */
@@ -221,7 +235,7 @@ const Declarations = `declare module "popcan" {
   /** An element of popcan/widgets. */
   export interface WidgetElement { readonly element: string }
   export type WidgetNode = WidgetElement | boolean | null | undefined | WidgetNode[]
-  interface ViewSpec<C, D> { why?: string; /** The key "config" of kv goes over these defaults. */ config?: C; /** Slugs of other skills whose databases render reads with db.from. */ reads?: string[]; db?: D; /** Without it a view knows neither the time nor the weather. With clock it is drawn again at every such step ("1m" to "1d") while someone looks at it, with weather when the forecast changes. Use clock and weather of render, never Date.now(). */ dependsOn?: { clock?: ClockStep; weather?: boolean }; /** Drawn again after this long at the latest while someone looks at it. */ ttl?: ClockStep }
+  interface ViewSpec<C, D> { why?: string; /** The defaults of settings the owner can change; the same name in settings.ts is the same setting. */ config?: C; /** Slugs of other skills whose databases render reads with db.from. */ reads?: string[]; db?: D; /** Without it a view knows neither the time nor the weather. With clock it is drawn again at every such step ("1m" to "1d") while someone looks at it, with weather when the forecast changes. Use clock and weather of render, never Date.now(). */ dependsOn?: { clock?: ClockStep; weather?: boolean }; /** Drawn again after this long at the latest while someone looks at it. */ ttl?: ClockStep }
   export type ClockStep = ` + "`${number}m` | `${number}h` | \"1d\"" + `
   /** The time of the server when a view with dependsOn.clock was drawn. now is in milliseconds. */
   export interface Clock { now: number; zone: string; date: string; time: string; weekday: "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"; hour: number; minute: number }
@@ -678,6 +692,7 @@ const Declarations = `declare module "popcan" {
     /** Such as "application/pdf" or "image/*". */
     type?: string
   }
+  interface MessageHook { /** Any of these senders: a mail address or "@domain", a phone number or sender name; or the setting that has them. */ from?: string | string[] | SettingRef; /** Any of these words, 3 characters or more, in the title or text; or the setting that has them. */ words?: string | string[] | SettingRef }
   interface NotificationFilter extends MessageFilter { app: string }
   interface HookSpec { /** The function of index.ts that runs. */ run: string; title?: string }
   interface WaitOptions { /** 2 minutes by default, at most 10, and 3 with keepPhone. The function's own timeoutMs has to be longer. */ timeoutMs?: number; keepPhone?: boolean }
@@ -698,10 +713,10 @@ const Declarations = `declare module "popcan" {
    * Only two runs may wait at a time. In tests events come from fixtures/hooks.json, a list of HookEvent.
    */
   export const hooks: {
-    onNotification<T extends HookSpec & { app?: string; from?: string | string[]; words?: string | string[] }>(spec: T): Declared<T>
-    onMail<T extends HookSpec & MessageFilter>(spec: T): Declared<T>
-    onSms<T extends HookSpec & MessageFilter>(spec: T): Declared<T>
-    onCall<T extends HookSpec & MessageFilter>(spec: T): Declared<T>
+    onNotification<T extends HookSpec & { app?: string; from?: string | string[] | SettingRef; words?: string | string[] | SettingRef }>(spec: T): Declared<T>
+    onMail<T extends HookSpec & MessageHook>(spec: T): Declared<T>
+    onSms<T extends HookSpec & MessageHook>(spec: T): Declared<T>
+    onCall<T extends HookSpec & MessageHook>(spec: T): Declared<T>
     onAppUpdated<T extends HookSpec & { app?: string }>(spec: T): Declared<T>
     onFile<T extends HookSpec & FileFilter>(spec: T): Declared<T>
     waitNotification(filter: NotificationFilter, opts?: WaitOptions): HookEvent

@@ -134,6 +134,12 @@ func (b DeclaredBackup) lines() []line {
 
 func (h DeclaredHook) words() string {
 	out := "Starts " + h.Run + " on " + h.Text()
+	if h.FromSetting != "" {
+		out += " from whom the setting " + h.FromSetting + " names"
+	}
+	if h.WordsSetting != "" {
+		out += " with the words of the setting " + h.WordsSetting
+	}
 	if h.On == hooks.File {
 		return out + " and gives it the name and place"
 	}

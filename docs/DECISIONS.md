@@ -5711,6 +5711,8 @@ Decided by the agent and may be revisited.
 - **Not reached:** what an agent already took into a chat, a run or a trace. That has its own way to be removed.
 - **Quiet is counted for both directions together.** A connection that passes through ends after five minutes without a byte either way, not when one side only listens.
 
+## NEXT. The contract of packs comes before their parts (2026-12-30)
+
 ## 486. The pipe of an app holds 256 connections within 128 MB (2026-12-30, amends 406)
 
 Decided by the agent and may be revisited.

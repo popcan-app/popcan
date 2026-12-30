@@ -1,6 +1,6 @@
 import { Button, Dialog, DialogContent, Empty, Field, Input, LoadError, Switch, Textarea } from "@popcan/ui"
 import { useState } from "react"
-import { viewsConfig, viewsConfigSet, type ViewConfigField } from "../api/api.gen"
+import { skillsSettings, skillsSettingsSet, type SkillSetting } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
@@ -13,13 +13,13 @@ function Setting({
   bad,
   onChange,
 }: {
-  field: ViewConfigField
+  field: SkillSetting
   draft: Draft
   bad: boolean
   onChange: (draft: Draft) => void
 }) {
-  const description = t("views.settings.usedBy", { views: field.views.join(", ") })
-  const label = <bdi className="font-mono">{field.name}</bdi>
+  const label = <bdi>{field.label}</bdi>
+  const description = field.needed ? t("views.settings.needed") : undefined
   const error = bad ? t("views.settings.badNumber") : undefined
   switch (field.kind) {
     case "switch":
@@ -30,13 +30,13 @@ function Setting({
       )
     case "list":
       return (
-        <Field label={label} description={`${description} ${t("views.settings.listHint")}`}>
+        <Field label={label} description={[description, t("views.settings.listHint")].filter(Boolean).join(" ")}>
           <Textarea rows={4} value={String(draft)} onChange={(e) => onChange(e.target.value)} />
         </Field>
       )
     case "other":
       return (
-        <Field label={label} description={`${description} ${t("views.settings.other")}`}>
+        <Field label={label} description={t("views.settings.other")}>
           <Input readOnly className="font-mono" value={JSON.stringify(field.value)} />
         </Field>
       )
@@ -56,20 +56,20 @@ function Setting({
 }
 
 function Settings({ skill, onClose, onSaved }: { skill: string; onClose: () => void; onSaved: () => void }) {
-  const q = useQuery(`views-config:${skill}`, () => viewsConfig({ skill }))
+  const q = useQuery(`skill-settings:${skill}`, () => skillsSettings({ slug: skill }))
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   if (q.error) return <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={q.reload} />
   if (!q.data) return <p className="text-sm text-muted-foreground">{t("views.settings.loading")}</p>
-  const fields = q.data.fields
+  const fields = q.data
   if (fields.length === 0) return <Empty title={t("views.settings.none")} />
   const { values, bad } = changedSettings(fields, drafts)
   const save = async (next: Record<string, unknown>) => {
     setSaving(true)
     setError(undefined)
     try {
-      await viewsConfigSet({ skill }, { values: next })
+      await skillsSettingsSet({ slug: skill }, { values: next })
       onSaved()
       onClose()
     } catch (err) {
@@ -123,7 +123,7 @@ function Settings({ skill, onClose, onSaved }: { skill: string; onClose: () => v
   )
 }
 
-/** Edits what the widgets, pages and Wallet items of a skill can be set to. */
+/** Edits what the owner can set for a skill. */
 export function ViewSettingsDialog({
   skill,
   name,

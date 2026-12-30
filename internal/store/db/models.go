@@ -1707,6 +1707,7 @@ type Skill struct {
 	Meta       string
 	UpdatedAt  int64
 	Databases  string
+	Settings   string
 }
 
 type SkillApp struct {
@@ -1760,6 +1761,12 @@ type SkillFunction struct {
 	Slug string
 	Name string
 	Spec string
+}
+
+type SkillPause struct {
+	Slug string
+	Why  string
+	At   int64
 }
 
 type SkillRemote struct {

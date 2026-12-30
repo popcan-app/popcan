@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test"
-import type { ViewConfigField } from "../api/api.gen"
+import type { SkillSetting } from "../api/api.gen"
 import { changedSettings, draftOf, settingOf } from "./view-settings"
 
-const field = (kind: ViewConfigField["kind"], value: unknown, name: string = kind): ViewConfigField => ({
+const field = (kind: SkillSetting["kind"], value: unknown, name: string = kind): SkillSetting => ({
   name,
+  label: name,
   kind,
   value,
   default: value,
-  views: ["home"],
 })
 const fields = [
   field("text", "a"),

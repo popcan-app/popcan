@@ -80,12 +80,4 @@ func (s *Service) Take(ctx context.Context, work, run string) (takes.Take, error
 	return takes.Take{}, errors.ErrUnsupported
 }
 
-func (s *Service) Settings(ctx context.Context, slug string) ([]SkillSetting, error) {
-	return nil, errors.ErrUnsupported
-}
-
-func (s *Service) SetSettings(ctx context.Context, slug string, values map[string]any) error {
-	return errors.ErrUnsupported
-}
-
 func (s *Service) SetPackOrigin(of func(ctx context.Context, slug string) (PackOrigin, bool)) {}

@@ -1,0 +1,5 @@
+-- +goose Up
+ALTER TABLE skills ADD COLUMN settings TEXT NOT NULL DEFAULT '[]';
+CREATE TABLE skill_pauses (
+  slug TEXT PRIMARY KEY, why TEXT NOT NULL, at INTEGER NOT NULL
+) STRICT;

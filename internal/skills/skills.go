@@ -92,6 +92,8 @@ type Meta struct {
 	Service     *ServiceMeta      `json:"service,omitempty" doc:"Set when the skill is a service that programs call over MCP"`
 	// Databases are what defineDatabase declares, found when the skill is read.
 	Databases []scripthost.Database `json:"-"`
+	// Settings are what defineSettings names in settings.ts.
+	Settings []scripthost.Setting `json:"-"`
 }
 
 type Function struct {
@@ -391,7 +393,7 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 	if err := checkDatabases(d.Databases); err != nil {
 		return Meta{}, nil, err
 	}
-	meta.Databases = d.Databases
+	meta.Databases, meta.Settings = d.Databases, d.Settings
 	var badNeeds []string
 	for _, f := range d.Functions {
 		if !validFnName(f.Name) || len(f.Why) > 500 || len(f.Needs) > 32 || len(f.Risk) > 8 {
@@ -426,6 +428,9 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 		return Meta{}, nil, err
 	}
 	if err := checkHooks(meta, d.Functions); err != nil {
+		return Meta{}, nil, err
+	}
+	if err := checkSettings(meta, d.Functions); err != nil {
 		return Meta{}, nil, err
 	}
 	return meta, d.Functions, s.lintApps(ctx, files, &meta, d.Functions)
@@ -552,7 +557,11 @@ func (s *Service) index(ctx context.Context, slug, tree, commit string, meta Met
 	if err != nil || meta.Databases == nil {
 		dbs = []byte("[]")
 	}
-	if err := s.q.PutSkill(ctx, db.PutSkillParams{Slug: slug, TreeHash: tree, CommitHash: commit, Meta: string(mb), UpdatedAt: s.now().Unix(), Databases: string(dbs)}); err != nil {
+	set, err := json.Marshal(meta.Settings)
+	if err != nil || meta.Settings == nil {
+		set = []byte("[]")
+	}
+	if err := s.q.PutSkill(ctx, db.PutSkillParams{Slug: slug, TreeHash: tree, CommitHash: commit, Meta: string(mb), UpdatedAt: s.now().Unix(), Databases: string(dbs), Settings: string(set)}); err != nil {
 		return ErrStorage
 	}
 	if err := s.q.DeleteSkillFunctions(ctx, slug); err != nil {
@@ -563,6 +572,9 @@ func (s *Service) index(ctx context.Context, slug, tree, commit string, meta Met
 		if err := s.q.InsertSkillFunction(ctx, db.InsertSkillFunctionParams{Slug: slug, Name: f.Name, Spec: string(b)}); err != nil {
 			return ErrStorage
 		}
+	}
+	if err := s.sweepSettings(ctx, slug, meta, fns); err != nil {
+		return err
 	}
 	if err := s.bind(ctx, slug, meta); err != nil {
 		return err
@@ -655,7 +667,7 @@ func (s *Service) purge(ctx context.Context, slug string) error {
 	if err := s.arts.DeleteAll(ctx, slug); err != nil {
 		return err
 	}
-	for _, del := range []func(context.Context, string) error{s.q.DeleteSkillApprovals, s.q.DeleteSkillTests, s.q.DeleteSkill, s.q.DeleteSkillApp} {
+	for _, del := range []func(context.Context, string) error{s.q.DeleteSkillApprovals, s.q.DeleteSkillTests, s.q.DeleteSkill, s.q.DeleteSkillApp, s.q.SkillSettingsForget} {
 		if err := del(ctx, slug); err != nil {
 			return ErrStorage
 		}
@@ -690,6 +702,7 @@ func (s *Service) build(ctx context.Context, row db.Skill) (Skill, error) {
 		return Skill{}, ErrStorage
 	}
 	_ = json.Unmarshal([]byte(row.Databases), &sk.Meta.Databases)
+	_ = json.Unmarshal([]byte(row.Settings), &sk.Meta.Settings)
 	if sk.Meta.Hosts == nil {
 		sk.Meta.Hosts = []string{}
 	}

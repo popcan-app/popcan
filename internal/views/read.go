@@ -238,28 +238,6 @@ func Register(a *api.Server, s *Service) {
 			p, err := s.Page(ctx, in.Body)
 			return &struct{ Body TablePage }{Body: p}, errHTTP(err)
 		})
-	api.Register(a, api.Scoped(huma.Operation{OperationID: "views-config", Method: http.MethodGet, Path: "/api/v1/views/{skill}/config", Summary: "The settings of a skill's views", Tags: tags}, "data.read"),
-		func(ctx context.Context, in *struct {
-			Skill string `path:"skill" maxLength:"64"`
-		},
-		) (*struct{ Body ViewConfig }, error) {
-			c, err := s.Config(ctx, in.Skill)
-			return &struct{ Body ViewConfig }{Body: c}, errHTTP(err)
-		})
-	api.Register(a, api.Scoped(huma.Operation{OperationID: "views-config-set", Method: http.MethodPut, Path: "/api/v1/views/{skill}/config", Summary: "Change the settings of a skill's views (owner session only)", Tags: tags, MaxBodyBytes: 128 << 10}, "data.write"),
-		func(ctx context.Context, in *struct {
-			Skill string `path:"skill" maxLength:"64"`
-			Body  struct {
-				Values map[string]any `json:"values" maxProperties:"480" doc:"Settings by name; null takes one back to its default"`
-			}
-		},
-		) (*struct{ Body ViewConfig }, error) {
-			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
-				return nil, huma.Error403Forbidden("only the owner's own session can change it")
-			}
-			c, err := s.SetConfig(ctx, in.Skill, in.Body.Values)
-			return &struct{ Body ViewConfig }{Body: c}, errHTTP(err)
-		})
 }
 
 // Tables are the titles of the big tables of Wallet items: by skill, then by the key of the item.

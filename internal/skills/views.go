@@ -27,8 +27,6 @@ const (
 	maxDatabases      = 4
 	maxDatabaseBytes  = 256 << 10
 	maxDatabaseTables = 50
-	// ViewConfig is the kv key of the settings a view gets over its defaults.
-	ViewConfig = "config"
 
 	maxSignalMinutes = 24 * 60
 	maxConfig        = 4 << 10
@@ -239,9 +237,11 @@ func (s *Service) drawWith(ctx context.Context, slug string, g Grant, files scri
 			}
 		}
 	}
-	if e, err := s.deps.Data.KVGet(ctx, owner, ViewConfig); err == nil {
-		params.Config = e.Value
+	config, err := s.configSet(ctx, slug, g.Function.FnSpec)
+	if err != nil {
+		return nil, err
 	}
+	params.Config = config
 	in, err := json.Marshal(params)
 	if err != nil {
 		return nil, ErrStorage
@@ -249,7 +249,7 @@ func (s *Service) drawWith(ctx context.Context, slug string, g Grant, files scri
 	lim := s.limits
 	lim.Timeout, lim.MaxHostCalls, lim.MaxValueBytes = ViewTimeout, maxViewCalls, maxViewBytes
 	out, err := s.host.Call(cachedOnly(ctx), files, "index.ts", g.Function.Name, in, false, scripthost.Env{
-		Modules: map[string]scripthost.Module{"db": data}, Granted: g.Needs, Now: s.now, Limits: lim, Slug: slug,
+		Modules: map[string]scripthost.Module{"db": data, "settings": s.settingsModule(slug)}, Granted: g.Needs, Now: s.now, Limits: lim, Slug: slug,
 	})
 	if err != nil {
 		return nil, err

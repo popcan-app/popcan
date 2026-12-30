@@ -44,5 +44,5 @@ untested.scene
 untested.take
   files/workflows/parcels/index.ts:0 untested: parcels#list has no take. Run it once and record it.
 wide-hosts
-  files/workflows/parcels/index.ts:0 wide-hosts: *.co.uk lets in the pages of anybody. Name the hosts of the app.
+  files/workflows/parcels/index.ts:1 code: invalid skill: meta.hosts has *.co.uk, which lets in the pages of anybody; name the hosts of the app or service
   files/workflows/parcels/index.ts:12 wide-hosts: *.co.uk lets in the pages of anybody. Name the hosts of the app.

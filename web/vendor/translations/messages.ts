@@ -12121,13 +12121,13 @@ export type MessageKey =
   | "views.settings.description"
   | "views.settings.listHint"
   | "views.settings.loading"
+  | "views.settings.needed"
   | "views.settings.none"
   | "views.settings.open"
   | "views.settings.other"
   | "views.settings.reset"
   | "views.settings.save"
   | "views.settings.title"
-  | "views.settings.usedBy"
   | "views.table.addFilter"
   | "views.table.back"
   | "views.table.column"
@@ -14457,7 +14457,6 @@ export interface MessageArgs {
   "usage.where.label": { group: "chats" | "skills" | "tasks" | (string & {}) }
   "usage.where.seconds": { count: number }
   "views.settings.title": { name: string | number }
-  "views.settings.usedBy": { views: string | number }
   "views.table.removeFilter": { filter: string | number }
   "wallet.archive.done": { name: string | number }
   "wallet.back.kind": { kind: string | number }

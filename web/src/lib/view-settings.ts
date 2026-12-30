@@ -1,9 +1,9 @@
-import type { ViewConfigField } from "../api/api.gen"
+import type { SkillSetting } from "../api/api.gen"
 
 export type Draft = string | boolean
 
 /** A setting as it stands in its input. A list has one entry on each line. */
-export function draftOf(f: ViewConfigField): Draft {
+export function draftOf(f: SkillSetting): Draft {
   if (f.kind === "switch") return f.value === true
   if (f.kind === "list") return Array.isArray(f.value) ? f.value.join("\n") : ""
   return typeof f.value === "string" || typeof f.value === "number" ? String(f.value) : ""
@@ -12,7 +12,7 @@ export function draftOf(f: ViewConfigField): Draft {
 const numeric = /^-?\d+(?:[.,]\d+)?$/
 
 /** What to store for an input, or undefined when it is not a value of the setting. null takes the default back. */
-export function settingOf(f: ViewConfigField, draft: Draft): unknown {
+export function settingOf(f: SkillSetting, draft: Draft): unknown {
   if (f.kind === "switch") return draft === true
   const text = String(draft)
   if (f.kind === "list")
@@ -27,7 +27,7 @@ export function settingOf(f: ViewConfigField, draft: Draft): unknown {
 }
 
 /** The settings that were changed, with the names of those that cannot be stored. */
-export function changedSettings(fields: readonly ViewConfigField[], drafts: Readonly<Record<string, Draft>>) {
+export function changedSettings(fields: readonly SkillSetting[], drafts: Readonly<Record<string, Draft>>) {
   const values: Record<string, unknown> = {}
   const bad: string[] = []
   for (const f of fields) {

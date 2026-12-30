@@ -9,6 +9,44 @@ import (
 	"context"
 )
 
+const skillPauseDelete = `-- name: SkillPauseDelete :execrows
+DELETE FROM skill_pauses WHERE slug = ?
+`
+
+func (q *Queries) SkillPauseDelete(ctx context.Context, slug string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, skillPauseDelete, slug)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const skillPauseGet = `-- name: SkillPauseGet :one
+SELECT why FROM skill_pauses WHERE slug = ?
+`
+
+func (q *Queries) SkillPauseGet(ctx context.Context, slug string) (string, error) {
+	row := q.db.QueryRowContext(ctx, skillPauseGet, slug)
+	var why string
+	err := row.Scan(&why)
+	return why, err
+}
+
+const skillPausePut = `-- name: SkillPausePut :exec
+INSERT INTO skill_pauses (slug, why, at) VALUES (?, ?, ?) ON CONFLICT (slug) DO UPDATE SET why = excluded.why
+`
+
+type SkillPausePutParams struct {
+	Slug string
+	Why  string
+	At   int64
+}
+
+func (q *Queries) SkillPausePut(ctx context.Context, arg SkillPausePutParams) error {
+	_, err := q.db.ExecContext(ctx, skillPausePut, arg.Slug, arg.Why, arg.At)
+	return err
+}
+
 const skillSettingBack = `-- name: SkillSettingBack :execrows
 UPDATE skill_settings SET gone_at = 0 WHERE slug = ? AND name = ?
 `

@@ -128,6 +128,31 @@ type DeclaredHook struct {
 	Run   string `json:"run"`
 	Title string `json:"title,omitempty"`
 	hooks.Filter
+	// FromSetting and WordsSetting name the settings of the skill that give From and Words. The owner agrees to the name;
+	// the value may change at any time.
+	FromSetting  string `json:"fromSetting,omitempty"`
+	WordsSetting string `json:"wordsSetting,omitempty"`
+}
+
+// Settings are the names of the settings the hook takes.
+func (h DeclaredHook) Settings() []string {
+	return slices.DeleteFunc([]string{h.FromSetting, h.WordsSetting}, func(s string) bool { return s == "" })
+}
+
+// With puts the values of its settings into the hook.
+func (h DeclaredHook) With(value func(name string) []string) DeclaredHook {
+	if h.FromSetting != "" {
+		h.From = value(h.FromSetting)
+	}
+	if h.WordsSetting != "" {
+		h.Words = value(h.WordsSetting)
+	}
+	return h
+}
+
+// Waits says that a setting the hook takes is empty: it stays off and never takes everything instead.
+func (h DeclaredHook) Waits() bool {
+	return h.FromSetting != "" && len(h.From) == 0 || h.WordsSetting != "" && len(h.Words) == 0
 }
 
 // Key stays the same while the owner's choice about the hook should: another sender or word does not make a new hook.
@@ -429,16 +454,38 @@ func (p parser) slot(kind string, raw json.RawMessage) (DeclaredSlot, error) {
 	return s, nil
 }
 
-// anyOf is one value or a list of them.
-type anyOf []string
+// given is one value, a list of them, or the setting that has them.
+type given struct {
+	list    []string
+	setting string
+}
 
-func (a *anyOf) UnmarshalJSON(b []byte) error {
+func (g *given) UnmarshalJSON(b []byte) error {
 	var one string
 	if json.Unmarshal(b, &one) == nil {
-		*a = anyOf{one}
+		g.list = []string{one}
 		return nil
 	}
-	return json.Unmarshal(b, (*[]string)(a))
+	var ref struct {
+		Setting string `json:"__setting"`
+	}
+	if d := json.NewDecoder(bytes.NewReader(b)); bytes.HasPrefix(bytes.TrimSpace(b), []byte("{")) {
+		d.DisallowUnknownFields()
+		if d.Decode(&ref) != nil || !fnRe.MatchString(ref.Setting) {
+			return errors.New("a setting is named with settings.ref")
+		}
+		g.setting = ref.Setting
+		return nil
+	}
+	return json.Unmarshal(b, &g.list)
+}
+
+// sample stands for the value of a setting while the rest of the hook is looked at.
+func (g given) sample(v string) []string {
+	if g.setting != "" {
+		return []string{v}
+	}
+	return g.list
 }
 
 func (p parser) hook(fn, on string, raw json.RawMessage) (DeclaredHook, error) {
@@ -446,8 +493,8 @@ func (p parser) hook(fn, on string, raw json.RawMessage) (DeclaredHook, error) {
 		Run   string `json:"run"`
 		Title string `json:"title"`
 		App   string `json:"app"`
-		From  anyOf  `json:"from"`
-		Words anyOf  `json:"words"`
+		From  given  `json:"from"`
+		Words given  `json:"words"`
 		Kind  string `json:"kind"`
 		Type  string `json:"type"`
 	}
@@ -471,11 +518,12 @@ func (p parser) hook(fn, on string, raw json.RawMessage) (DeclaredHook, error) {
 			in.App += "@" + profile
 		}
 	}
-	f, err := hooks.Filter{On: on, App: in.App, From: in.From, Words: in.Words, Kind: in.Kind, Type: in.Type}.Valid()
+	f, err := hooks.Filter{On: on, App: in.App, From: in.From.sample("@setting.example"), Words: in.Words.sample("setting"), Kind: in.Kind, Type: in.Type}.Valid()
 	if err != nil {
 		return DeclaredHook{}, bad("%s for %s: %s", fn, in.Run, strings.TrimPrefix(err.Error(), hooks.ErrFilter.Error()+": "))
 	}
-	return DeclaredHook{Run: in.Run, Title: in.Title, Filter: f}, nil
+	h := DeclaredHook{Run: in.Run, Title: in.Title, Filter: f, FromSetting: in.From.setting, WordsSetting: in.Words.setting}
+	return h.With(func(string) []string { return nil }), nil
 }
 
 func (p parser) network(raw json.RawMessage) (DeclaredNetwork, error) {

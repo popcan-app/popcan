@@ -27,7 +27,7 @@ import {
   skillsTest,
   skillsVariantChoose,
   skillsVariants,
-  viewsConfig,
+  skillsSettings,
   viewsList,
   type Footprint,
   type RemoteStatus,
@@ -105,9 +105,7 @@ function FunctionRows({
     () => (hasViews ? viewsList({ skill: skill.slug }) : Promise.resolve([])),
     15_000,
   )
-  const settings = useQuery(`skill-view-settings:${skill.slug}:${hasViews}`, () =>
-    hasViews ? viewsConfig({ skill: skill.slug }) : Promise.resolve(undefined),
-  )
+  const settings = useQuery(`skill-settings:${skill.slug}`, () => skillsSettings({ slug: skill.slug }))
   const [editing, setEditing] = useState(false)
   const act = (p: Promise<unknown>) => {
     setError(undefined)
@@ -160,7 +158,7 @@ function FunctionRows({
           )}
         </div>
       ))}
-      {(settings.data?.fields.length ?? 0) > 0 && (
+      {(settings.data?.length ?? 0) > 0 && (
         <Button size="sm" variant="flat" className="justify-self-start" onClick={() => setEditing(true)}>
           <Settings2 aria-hidden />
           {t("views.settings.open")}

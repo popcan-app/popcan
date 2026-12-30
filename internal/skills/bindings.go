@@ -750,11 +750,12 @@ func (s *Service) httpClient(hosts []string) httpDoer {
 func (s *Service) modules(slug string, granted, hosts []string, defProfile int) map[string]scripthost.Module {
 	owner := "skill:" + slug
 	m := map[string]scripthost.Module{
-		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, s.pageText, granted, defProfile),
-		"appdata": appDataModule(s.deps.AppData, granted, defProfile),
-		"http":    httpModule(s.httpClient(hosts), nil, nil, s.attach(granted, defProfile)),
-		"image":   imageModule(),
-		"notify":  notifyModule(s.deps.Notify, owner),
+		"devices":  deviceModule(s.deps.Devices, s.deps.WebContent, s.pageText, granted, defProfile),
+		"appdata":  appDataModule(s.deps.AppData, granted, defProfile),
+		"http":     httpModule(s.httpClient(hosts), nil, nil, s.attach(granted, defProfile)),
+		"settings": s.settingsModule(slug),
+		"image":    imageModule(),
+		"notify":   notifyModule(s.deps.Notify, owner),
 	}
 	if s.deps.Data != nil {
 		maps.Copy(m, dataModules(s.deps.Data, agentdata.Owner{Kind: "skill", ID: slug}, granted))
@@ -877,6 +878,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 		"devices":  testDeviceModule(devs),
 		"appdata":  appDataModule(nil, []string{"*"}, 0),
 		"traffic":  testTrafficModule(files),
+		"settings": fixedSettings(json.RawMessage(files[SettingsFile])),
 		"http":     testHTTPModule(files, testFiles(files)),
 		"files":    filesModule(testFiles(files), []string{"*"}, nil, 0),
 		"image":    imageModule(),

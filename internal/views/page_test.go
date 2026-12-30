@@ -11,10 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/scripthost"
-	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/views"
 )
@@ -140,12 +138,12 @@ func TestSettingsOfViews(t *testing.T) {
 	e.save(t, "shop", files(scripthost.Files{"pages/all.mdx": pageFile}))
 	e.approve(t, "shop")
 	e.flush(t)
-	c, err := e.views.Config(ctx, "shop")
-	if err != nil || len(c.Fields) != 5 {
+	c, err := e.svc.Settings(ctx, "shop")
+	if err != nil || len(c) != 5 {
 		t.Fatalf("%v %+v", err, c)
 	}
 	kinds := map[string]string{}
-	for _, f := range c.Fields {
+	for _, f := range c {
 		kinds[f.Name] = f.Kind
 	}
 	if kinds["top"] != "number" || kinds["names"] != "list" || kinds["open"] != "switch" || kinds["shop"] != "text" || kinds["deep"] != "other" {
@@ -155,15 +153,15 @@ func TestSettingsOfViews(t *testing.T) {
 		"a kind": {"top": "2"}, "an unknown one": {"x": 1.0}, "a closed one": {"deep": map[string]any{}}, "a long one": {"shop": strings.Repeat("a", 501)},
 		"a list of numbers": {"names": []any{1.0}},
 	} {
-		if _, err := e.views.SetConfig(ctx, "shop", bad); err == nil {
+		if err := e.svc.SetSettings(ctx, "shop", bad); err == nil {
 			t.Errorf("%s was stored", name)
 		}
 	}
-	c, err = e.views.SetConfig(ctx, "shop", map[string]any{"top": 7.0})
-	if err != nil {
+	if err := e.svc.SetSettings(ctx, "shop", map[string]any{"top": 7.0}); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range c.Fields {
+	c, _ = e.svc.Settings(ctx, "shop")
+	for _, f := range c {
 		if f.Name == "top" && (f.Value != 7.0 || !f.Changed || f.Default != 2.0) {
 			t.Fatalf("%+v", f)
 		}
@@ -172,17 +170,17 @@ func TestSettingsOfViews(t *testing.T) {
 	if p, _ := e.page(t, "shop", "page_all"); !strings.Contains(p.Blocks[0].Text, "top 7") {
 		t.Fatalf("%q", p.Blocks[0].Text)
 	}
-	if _, err := e.views.SetConfig(ctx, "shop", map[string]any{"top": nil}); err != nil {
+	if err := e.svc.SetSettings(ctx, "shop", map[string]any{"top": nil}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.data.KVGet(ctx, agentdata.Owner{Kind: "skill", ID: "shop"}, skills.ViewConfig); err == nil {
-		t.Fatal("nothing is changed and something is stored")
+	if rows, err := e.st.Q.SkillSettingList(ctx, "shop"); err != nil || len(rows) > 0 {
+		t.Fatalf("nothing is changed and something is stored: %v %v", rows, err)
 	}
 	e.flush(t)
 	if p, _ := e.page(t, "shop", "page_all"); !strings.Contains(p.Blocks[0].Text, "top 2") {
 		t.Fatalf("%q", p.Blocks[0].Text)
 	}
-	if _, err := e.views.Config(ctx, "nobody"); err == nil {
+	if _, err := e.svc.Settings(ctx, "nobody"); err == nil {
 		t.Fatal("settings of nobody")
 	}
 }
@@ -474,29 +472,6 @@ func TestAPageDoesNotTakeOverAWidgetThatWasNeverDrawn(t *testing.T) {
 	rows, err := e.st.Q.ListSkillViews(t.Context(), "shop")
 	if err != nil || len(rows) != 1 || rows[0].Kind != "page" || rows[0].Size != "" {
 		t.Fatalf("%v %+v", err, rows)
-	}
-}
-
-func TestSettingsSurviveAStoreThatCannotBeRead(t *testing.T) {
-	e := newEnv(t)
-	ctx := t.Context()
-	e.save(t, "shop", files(scripthost.Files{"pages/all.mdx": pageFile}))
-	e.approve(t, "shop")
-	e.flush(t)
-	if _, err := e.views.SetConfig(ctx, "shop", map[string]any{"top": 7.0}); err != nil {
-		t.Fatal(err)
-	}
-	o := agentdata.Owner{Kind: "skill", ID: "shop"}
-	if err := e.data.KVSet(ctx, o, skills.ViewConfig, json.RawMessage(`["not", "settings"]`), "skill"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.views.SetConfig(ctx, "shop", map[string]any{"shop": "Cakes"}); err == nil {
-		t.Fatal("what a skill keeps under the key was written over")
-	}
-	gone, cancel := context.WithCancel(ctx)
-	cancel()
-	if _, err := e.views.Config(gone, "shop"); err == nil {
-		t.Fatal("settings that cannot be read were shown as the defaults")
 	}
 }
 

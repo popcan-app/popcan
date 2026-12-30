@@ -110,7 +110,6 @@ type Service struct {
 
 	use     use
 	tickCap int
-	config  sync.Mutex
 }
 
 const (
@@ -812,6 +811,15 @@ func (s *Service) dataVersion(ctx context.Context, v view) (string, error) {
 		}
 		if ver != "" {
 			_, _ = fmt.Fprintf(h, "sources=%s\n", ver)
+		}
+	}
+	set, err := s.Q.SkillSettingList(ctx, v.slug)
+	if err != nil {
+		return "", err
+	}
+	for _, x := range set {
+		if x.GoneAt == 0 {
+			_, _ = fmt.Fprintf(h, "setting=%q %s\n", x.Name, x.Value)
 		}
 	}
 	for _, slug := range slices.Compact(read) {

@@ -259,6 +259,37 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body Footprint }{Body: f}, ErrToHTTP(svc.Delete(ctx, in.Slug, "Owner"))
 		})
+	type settingsOut struct{ Body []SkillSetting }
+	api.Register(s, op("skills-settings", http.MethodGet, "/api/v1/skills/{slug}/settings", "What the owner can set for a skill, with the values in force", "data.read"),
+		func(ctx context.Context, in *slugIn) (*settingsOut, error) {
+			l, err := svc.Settings(ctx, in.Slug)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &settingsOut{Body: l}, nil
+		})
+	set := op("skills-settings-set", http.MethodPut, "/api/v1/skills/{slug}/settings", "Change the settings of a skill; neither its code nor an approval changes (owner only)", "data.write")
+	set.MaxBodyBytes = 1 << 20
+	api.Register(s, set,
+		func(ctx context.Context, in *struct {
+			Slug string `path:"slug" maxLength:"64"`
+			Body struct {
+				Values map[string]any `json:"values" maxProperties:"480" doc:"Settings by name; null takes one back to its default"`
+			}
+		},
+		) (*settingsOut, error) {
+			if err := OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			if err := svc.SetSettings(ctx, in.Slug, in.Body.Values); err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			l, err := svc.Settings(ctx, in.Slug)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &settingsOut{Body: l}, nil
+		})
 	api.Register(s, op("skills-resume", http.MethodPost, "/api/v1/skills/{slug}/resume", "Resume a skill held because its app came back with another signing key; the new key is trusted from now on (owner only)", "skills.write"),
 		func(ctx context.Context, in *slugIn) (*struct{ Body Skill }, error) {
 			if err := OwnerOnly(ctx); err != nil {

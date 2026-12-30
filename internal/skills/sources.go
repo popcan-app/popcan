@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/schedule"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -174,39 +173,50 @@ func (s *Service) workParams(ctx context.Context, slug string, sk Skill, f scrip
 	return out, nil
 }
 
-// workConfig is the settings of the module's views: the defaults of their code with what the owner set over them.
+// workConfig is the settings the module's views name, with what the owner set over their defaults.
 func (s *Service) workConfig(ctx context.Context, slug string, sk Skill) map[string]any {
 	out := map[string]any{}
 	for _, f := range sk.Functions {
-		if f.View == nil || len(f.View.Config) == 0 {
-			continue
-		}
-		var defaults map[string]any
-		if json.Unmarshal(f.View.Config, &defaults) == nil {
-			for k, v := range defaults {
-				if _, ok := out[k]; !ok {
-					out[k] = v
-				}
-			}
+		for name := range viewConfig(f.FnSpec) {
+			out[name] = nil
 		}
 	}
-	if s.deps.Data == nil {
-		return out
-	}
-	e, err := s.deps.Data.KVGet(ctx, agentdata.Owner{Kind: "skill", ID: slug}, ViewConfig)
+	all, err := s.settingsOf(ctx, slug, sk.Meta, sk.Functions)
 	if err != nil {
-		return out
+		all = settingsIn(sk.Meta, specsOf(sk.Functions))
 	}
-	var set map[string]any
-	if json.Unmarshal(e.Value, &set) == nil {
-		maps.Copy(out, set)
+	for _, x := range all {
+		if _, ok := out[x.Name]; ok {
+			out[x.Name] = x.Value
+		}
 	}
 	return out
 }
 
-// SourceConfig names the settings the sources of a module get, so that they run again when the owner changes them.
+// configSet is what the owner set for the settings a view names; the view has the defaults itself.
+func (s *Service) configSet(ctx context.Context, slug string, f scripthost.FnSpec) (json.RawMessage, error) {
+	config := viewConfig(f)
+	if len(config) == 0 {
+		return nil, nil
+	}
+	set, err := s.settingValues(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	maps.DeleteFunc(set, func(name string, v any) bool {
+		def, ok := config[name]
+		return !ok || settingFits(settingKind(def), v) != ""
+	})
+	if len(set) == 0 {
+		return nil, nil
+	}
+	return json.Marshal(set)
+}
+
+// SourceConfig names the settings the sources of a module read, so that they run again when the owner changes them.
 func (s *Service) SourceConfig(ctx context.Context, sk Skill) string {
-	b, _ := json.Marshal(s.workConfig(ctx, sk.Slug, sk))
+	set, _ := s.settingValues(ctx, sk.Slug)
+	b, _ := json.Marshal([]any{s.workConfig(ctx, sk.Slug, sk), set})
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:12])
 }

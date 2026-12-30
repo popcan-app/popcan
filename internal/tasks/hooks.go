@@ -288,6 +288,14 @@ func (s *Service) Pump(ctx context.Context) int {
 	return n
 }
 
+func (s *Service) unhook(ctx context.Context, t Task) error {
+	_ = s.q.DropTaskEvents(ctx, t.ID)
+	if s.q.SetTaskHook(ctx, db.SetTaskHookParams{Name: t.Name, UpdatedAt: s.now().Unix(), ID: t.ID}) != nil {
+		return ErrStorage
+	}
+	return nil
+}
+
 // SyncHooks makes the tasks of the hooks skills declare the same as what is in force. A hook the owner turned off stays off.
 func (s *Service) SyncHooks(ctx context.Context, all map[string]declare.Declared) error {
 	rows, err := s.q.TasksOfSource(ctx, SourceSkill)
@@ -302,6 +310,18 @@ func (s *Service) SyncHooks(ctx context.Context, all map[string]declare.Declared
 	for _, slug := range slices.Sorted(maps.Keys(all)) {
 		for _, h := range all[slug].Hooks {
 			at := SourceSkill + slug + " " + h.Key()
+			if h.Waits() {
+				// The task stays without its trigger, so the owner's choice to turn it off outlives an empty setting.
+				if old, ok := have[at]; ok {
+					delete(have, at)
+					if old.Hook != nil {
+						if err := s.unhook(ctx, old); err != nil {
+							failed = err
+						}
+					}
+				}
+				continue
+			}
 			f, err := h.Valid()
 			if err != nil {
 				continue

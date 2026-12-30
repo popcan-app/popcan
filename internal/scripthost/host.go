@@ -220,6 +220,16 @@ type Description struct {
 	Meta      json.RawMessage `json:"meta"`
 	Functions []FnSpec        `json:"functions"`
 	Databases []Database      `json:"databases"`
+	Settings  []Setting       `json:"settings"`
+}
+
+// Setting is what defineSettings names: something the owner can set. The server keeps the value.
+type Setting struct {
+	Name    string `json:"name"`
+	Label   string `json:"label"`
+	Kind    string `json:"kind"`
+	Default any    `json:"default"`
+	Needed  bool   `json:"needed,omitempty"`
 }
 
 type TestOutcome struct {

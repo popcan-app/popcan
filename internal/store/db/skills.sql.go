@@ -89,7 +89,7 @@ func (q *Queries) DeleteSkillTests(ctx context.Context, slug string) error {
 }
 
 const getSkill = `-- name: GetSkill :one
-SELECT slug, tree_hash, commit_hash, meta, updated_at, databases FROM skills WHERE slug = ?
+SELECT slug, tree_hash, commit_hash, meta, updated_at, databases, settings FROM skills WHERE slug = ?
 `
 
 func (q *Queries) GetSkill(ctx context.Context, slug string) (Skill, error) {
@@ -102,6 +102,7 @@ func (q *Queries) GetSkill(ctx context.Context, slug string) (Skill, error) {
 		&i.Meta,
 		&i.UpdatedAt,
 		&i.Databases,
+		&i.Settings,
 	)
 	return i, err
 }
@@ -274,7 +275,7 @@ func (q *Queries) ListSkillFunctions(ctx context.Context, slug string) ([]SkillF
 }
 
 const listSkills = `-- name: ListSkills :many
-SELECT slug, tree_hash, commit_hash, meta, updated_at, databases FROM skills ORDER BY slug
+SELECT slug, tree_hash, commit_hash, meta, updated_at, databases, settings FROM skills ORDER BY slug
 `
 
 func (q *Queries) ListSkills(ctx context.Context) ([]Skill, error) {
@@ -293,6 +294,7 @@ func (q *Queries) ListSkills(ctx context.Context) ([]Skill, error) {
 			&i.Meta,
 			&i.UpdatedAt,
 			&i.Databases,
+			&i.Settings,
 		); err != nil {
 			return nil, err
 		}
@@ -308,8 +310,8 @@ func (q *Queries) ListSkills(ctx context.Context) ([]Skill, error) {
 }
 
 const putSkill = `-- name: PutSkill :exec
-INSERT INTO skills (slug, tree_hash, commit_hash, meta, updated_at, databases) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(slug) DO UPDATE SET tree_hash = excluded.tree_hash, commit_hash = excluded.commit_hash, meta = excluded.meta, updated_at = excluded.updated_at, databases = excluded.databases
+INSERT INTO skills (slug, tree_hash, commit_hash, meta, updated_at, databases, settings) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(slug) DO UPDATE SET tree_hash = excluded.tree_hash, commit_hash = excluded.commit_hash, meta = excluded.meta, updated_at = excluded.updated_at, databases = excluded.databases, settings = excluded.settings
 `
 
 type PutSkillParams struct {
@@ -319,6 +321,7 @@ type PutSkillParams struct {
 	Meta       string
 	UpdatedAt  int64
 	Databases  string
+	Settings   string
 }
 
 func (q *Queries) PutSkill(ctx context.Context, arg PutSkillParams) error {
@@ -329,6 +332,7 @@ func (q *Queries) PutSkill(ctx context.Context, arg PutSkillParams) error {
 		arg.Meta,
 		arg.UpdatedAt,
 		arg.Databases,
+		arg.Settings,
 	)
 	return err
 }

@@ -19,3 +19,12 @@ DELETE FROM skill_settings WHERE slug = ?;
 
 -- name: SkillSettingsPrune :execrows
 DELETE FROM skill_settings WHERE gone_at > 0 AND gone_at < sqlc.arg(before);
+
+-- name: SkillPausePut :exec
+INSERT INTO skill_pauses (slug, why, at) VALUES (?, ?, ?) ON CONFLICT (slug) DO UPDATE SET why = excluded.why;
+
+-- name: SkillPauseGet :one
+SELECT why FROM skill_pauses WHERE slug = ?;
+
+-- name: SkillPauseDelete :execrows
+DELETE FROM skill_pauses WHERE slug = ?;

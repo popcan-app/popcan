@@ -49,7 +49,7 @@ func (s *Service) PlayTake(ctx context.Context, files scripthost.Files, t takes.
 	storage, cleared := s.testStorage()
 	defer cleared()
 	mods["db"], mods["storage"], mods["kv"] = data, storage, testModules(nil)["kv"]
-	mods["settings"] = settingsOf(t.Settings)
+	mods["settings"] = fixedSettings(t.Settings)
 	params := t.Params
 	if len(params) == 0 {
 		params = json.RawMessage("{}")
@@ -129,7 +129,7 @@ func changesOutside(f scripthost.Func, full string, args json.RawMessage) bool {
 	return f.Changes != nil && f.Changes(a)
 }
 
-func settingsOf(values json.RawMessage) scripthost.Module {
+func fixedSettings(values json.RawMessage) scripthost.Module {
 	var set map[string]any
 	_ = json.Unmarshal(values, &set)
 	return scripthost.Module{"get": {Call: func(_ context.Context, a []any) (any, error) {
