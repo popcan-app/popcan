@@ -181,3 +181,24 @@ func TestAnEarlierFileIsKnown(t *testing.T) {
 		t.Error("a purpose without a name")
 	}
 }
+
+func TestASignInNamesWhoseItIs(t *testing.T) {
+	t.Parallel()
+	const one = `[{"method":"GET","path":"/","status":200}]`
+	for steps, want := range map[string]bool{
+		`{"path":"/in","body":"{login} {password}","status":200}`:   true,
+		`{"path":"/in","body":"owner {password}","status":200}`:     false,
+		`{"path":"/in?u={login}","body":"{password}","status":200}`: true,
+	} {
+		from := fstest.MapFS{
+			"apps/demo/compose.yaml": {Data: []byte("name: demo\nservices: {}\n")},
+			"apps/demo/test.json":    {Data: []byte(`{"signIn":` + one + `,"write":` + one + `,"read":` + one + `,"enter":{"steps":[` + steps + `]}}`)},
+			"apps/demo/app.json":     {Data: []byte(`{"purpose":"notes","text":"Notes.","download":1,"disk":1,"processors":["amd64"],"earlier":[]}`)},
+			"mends/README.md":        {},
+			"more.json":              {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
+		}
+		if _, err := shelf.Load(from); (err == nil) != want {
+			t.Errorf("%s: %v", steps, err)
+		}
+	}
+}

@@ -206,9 +206,19 @@ type Enter struct {
 	Frame bool `json:"frame,omitempty"`
 }
 
-func (e *Enter) ok() bool {
+// ok wants a recipe that names whose password it sends, or a member would knock at the owner's account.
+func (e *Enter) ok(signIn []Request) bool {
 	if e == nil {
 		return true
+	}
+	steps := e.Steps
+	if len(steps) == 0 {
+		steps = signIn
+	}
+	for _, q := range steps {
+		if q.Holds("password") && !q.Holds("login") {
+			return false
+		}
 	}
 	for _, m := range []map[string]string{e.Store, e.Cookies} {
 		for name, value := range m {
@@ -291,7 +301,7 @@ func Load(from fs.FS) (*Shelf, error) {
 		if a.Compose, err = text(from, path.Join(at, composeFile)); err != nil {
 			return nil, err
 		}
-		if len(t.SignIn) == 0 || len(t.Write) == 0 || len(t.Read) == 0 || !t.Enter.ok() {
+		if len(t.SignIn) == 0 || len(t.Write) == 0 || len(t.Read) == 0 || !t.Enter.ok(t.SignIn) {
 			return nil, bad(path.Join(at, testFile))
 		}
 		s.apps, s.tests[a.Name] = append(s.apps, a), t
