@@ -88,44 +88,33 @@ func TestThePicturesOfTheShopComeFromThisServer(t *testing.T) {
 func TestNothingComesFromTheShopBeforeItsNoticeIsAccepted(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	r.shelf, r.packs, r.notice = shelftest.New(t), shelftest.Demo(t), new(int)
+	r.shelf, r.packs, r.notice = shelftest.New(t), shelftest.Demo(t), new(bool)
 	r.server()
 	r.serve()
 	ctx := t.Context()
-	if n := r.m.ShopNotice(ctx); n.Agreed || n.Version != serverapps.ShopNoticeVersion || n.Source.Page == "" {
-		t.Errorf("%+v", n)
-	}
 	one := did[serverapps.ServerAppMoreOffered](t)(r.m.MoreOffered(ctx, "album"))
 	demo := did[serverapps.ServerAppOffered](t)(r.m.Offered(ctx, "demo"))
 	if len(one.Pictures)+len(demo.Pictures)+len(did[serverapps.ServerShelf](t)(r.m.Shelf(ctx)).Apps[0].Pictures) != 0 {
 		t.Errorf("%+v %+v", one, demo)
 	}
-	refused := func(when string) {
-		t.Helper()
+	{
 		_, _, pic := r.m.Picture(ctx, "album", 1)
 		_, check := r.m.Check(ctx, "album", one.Files, owner)
 		_, draft := r.m.PutDraft(ctx, "album", one.Files, owner)
 		_, ours := r.m.PutDraft(ctx, "demo", demo.Files, owner)
 		for _, err := range []error{pic, check, draft, ours} {
-			if !errors.Is(err, serverapps.ErrShopNotice) {
-				t.Error(when, err)
+			if !errors.Is(err, serverapps.ErrNotice) {
+				t.Error(err)
 			}
 		}
 	}
-	refused("before")
-	if _, err := r.m.AgreeShopNotice(ctx, serverapps.ShopNoticeVersion+1); !errors.Is(err, serverapps.ErrChanged) {
-		t.Error(err)
-	}
-	refused("after a yes to other words")
 	if len(r.fetched) != 0 {
 		t.Errorf("fetched %q", r.fetched)
 	}
 	if _, err := r.m.PutDraft(ctx, "own", serverapps.ServerAppFiles{Compose: version("1")}, owner); err != nil {
 		t.Error("a file of the owner's own needs no shop", err)
 	}
-	if n := did[serverapps.ServerShelfNotice](t)(r.m.AgreeShopNotice(ctx, serverapps.ShopNoticeVersion)); !n.Agreed {
-		t.Errorf("%+v", n)
-	}
+	*r.notice = true
 	if _, err := r.m.PutDraft(ctx, "album", one.Files, owner); err != nil {
 		t.Error(err)
 	}

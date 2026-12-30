@@ -46,6 +46,7 @@ import { Loaded } from "../lib/loaded"
 import { useQuery, type Query } from "../lib/use-query"
 import { ViewSettingsDialog } from "../lib/view-settings-dialog"
 import { PatchView, SkillHealth } from "./automation"
+import { PausedNotice, ShareSkill } from "./packs/links"
 import { SkillArtifacts } from "./skills-artifacts"
 import {
   capMessage,
@@ -222,6 +223,7 @@ export function SkillNotices({ skill, onChange }: { skill: Skill; onChange: () =
           }
         />
       )}
+      {skill.paused && <PausedNotice slug={skill.slug} why={skill.paused} />}
       {editing && (
         <Callout
           className="m-2 shrink-0"
@@ -343,6 +345,9 @@ export function SkillInfo({
         </div>
       </InspectorGroup>
       <SkillArtifacts slug={skill.slug} />
+      <InspectorGroup>
+        <ShareSkill slug={skill.slug} />
+      </InspectorGroup>
       <InspectorGroup>
         <DeleteSkill slug={skill.slug} disabled={saving} onDeleted={onDeleted} />
       </InspectorGroup>

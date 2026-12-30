@@ -506,7 +506,7 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   "files.write": "skillsp.need.filesWrite",
 }
 
-function needItem(need: string): PermissionItem {
+export function needItem(need: string): PermissionItem {
   const id = `need:${need}`
   if (need === "apps:*") return { id, label: t("skillsp.need.anyApp"), risky: true }
   if (need.startsWith("apps:")) return { id, label: t("skillsp.need.app", { app: need.slice(5) }) }

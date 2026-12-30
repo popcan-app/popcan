@@ -7,6 +7,7 @@ import { followLink, navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { writes } from "../../lib/written-here"
 import { agentPath, chatPath } from "../addresses"
+import { afterNotice } from "../packs/notice"
 import { settingsPath } from "../settings/map"
 import { Act, Dlg, DlgActions, Group, OpenRow, Row } from "../settings/quiet"
 import { tried } from "./bits"
@@ -68,7 +69,10 @@ export function useBegin(app: string, before: string | undefined, reload: () => 
     const said = wish.trim()
     void tried(async () => {
       try {
-        const { chat } = await serverAppsSetup({ app }, said ? { wish: said } : {})
+        let chat: string | undefined
+        await afterNotice(async () => {
+          chat = (await serverAppsSetup({ app }, said ? { wish: said } : {})).chat
+        })
         if (!chat) return
         if (said || chat !== before) writes(chat, said)
         navigate(chatPath(chat))

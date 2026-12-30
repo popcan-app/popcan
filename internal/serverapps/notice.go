@@ -8,29 +8,11 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 )
 
-// ShopNoticeVersion goes up when the notice of the shop says something else than before. Its words are in the panel.
-const ShopNoticeVersion = 1
+// CodeNotice says that the owner did not agree to the notice about what other people made. That notice is of internal/packs.
+const CodeNotice = "notice"
 
-// SettingShopNotice keeps the version the owner agreed to.
-const SettingShopNotice = "serverapps.shopNotice"
-
-// CodeShopNotice is a shop whose notice the owner did not agree to yet.
-const CodeShopNotice = "shop-notice"
-
-// ErrShopNotice: the owner did not agree to the notice of the shop, so nothing is fetched for it or installed from it.
-var ErrShopNotice = errors.New("serverapps: the owner has to read and accept the notice of the shop in the panel first")
-
-// ServerShelfNotice is what the owner agrees to before the first look at the shop.
-type ServerShelfNotice struct {
-	Version int               `json:"version"`
-	Agreed  bool              `json:"agreed" doc:"The owner agreed to this version. Until then the shop shows no picture and installs nothing"`
-	Source  ServerShelfSource `json:"source" doc:"The public list"`
-}
-
-// ServerShelfAgree names the version that was read.
-type ServerShelfAgree struct {
-	Version int `json:"version"`
-}
+// ErrNotice: until the owner agreed, no picture is fetched for the shop and nothing is installed from it.
+var ErrNotice = errors.New("serverapps: the owner has to read and accept the notice about packs in the panel first")
 
 func (m *Manager) source() ServerShelfSource {
 	src := m.o.Shelf.Source()
@@ -38,29 +20,13 @@ func (m *Manager) source() ServerShelfSource {
 }
 
 func (m *Manager) agreed(ctx context.Context) bool {
-	return m.o.Agreed == nil || m.o.Agreed(ctx) == ShopNoticeVersion
-}
-
-func (m *Manager) ShopNotice(ctx context.Context) ServerShelfNotice {
-	return ServerShelfNotice{Version: ShopNoticeVersion, Agreed: m.agreed(ctx), Source: m.source()}
-}
-
-func (m *Manager) AgreeShopNotice(ctx context.Context, version int) (ServerShelfNotice, error) {
-	if version != ShopNoticeVersion {
-		return ServerShelfNotice{}, ErrChanged
-	}
-	if m.o.Agree != nil {
-		if err := m.o.Agree(ctx, version); err != nil {
-			return ServerShelfNotice{}, err
-		}
-	}
-	return m.ShopNotice(ctx), nil
+	return m.o.Agreed == nil || m.o.Agreed(ctx)
 }
 
 // mayTake holds a file of the shop back until the owner agreed. An app that is here already goes on with its updates.
 func (m *Manager) mayTake(ctx context.Context, r record, f ServerAppFiles) error {
 	if r.isNew() && !m.agreed(ctx) && m.ships(ctx, f.Compose) {
-		return ErrShopNotice
+		return ErrNotice
 	}
 	return nil
 }
@@ -85,7 +51,7 @@ func (m *Manager) Picture(ctx context.Context, app string, n int) ([]byte, strin
 		return nil, "", ErrNotFound
 	}
 	if !m.agreed(ctx) {
-		return nil, "", ErrShopNotice
+		return nil, "", ErrNotice
 	}
 	b, kind, err := m.o.Picture(ctx, all[n-1].Address(m.o.Shelf.Source()), all[n-1].Sum)
 	if err != nil {

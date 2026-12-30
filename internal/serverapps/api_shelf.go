@@ -62,17 +62,6 @@ func registerShelf(s *api.Server, svc ShelfService, op operation) {
 		) (*picture, error) {
 			return shown(svc.Picture(ctx, in.App, in.Number))
 		})
-	notice := at("server-shelf-notice", "/notice", "The notice the owner agrees to before the first look at the shop, and whether they did")
-	api.Register(s, notice,
-		func(ctx context.Context, _ *none) (*body[ServerShelfNotice], error) {
-			return answer(svc.ShopNotice(ctx), nil)
-		})
-	agree := op("server-shelf-notice-agree", http.MethodPost, "", "Agree to the notice of the shop (owner only)", "")
-	agree.Path = "/api/v1/server-shelf/notice"
-	api.Register(s, agree,
-		func(ctx context.Context, in *struct{ Body ServerShelfAgree }) (*body[ServerShelfNotice], error) {
-			return answer(svc.AgreeShopNotice(ctx, in.Body.Version))
-		})
 	api.Register(s, op("server-apps-card-seen", http.MethodPost, "/{app}/card/seen", "Say that the owner has seen how to sign in to an app for the first time (owner only)", ""),
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
 			return answer(svc.SeeCard(ctx, in.App))

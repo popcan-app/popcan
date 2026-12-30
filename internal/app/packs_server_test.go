@@ -12,7 +12,7 @@ import (
 func TestAPackOfAServerAppIsAddedWithoutAModel(t *testing.T) {
 	t.Parallel()
 	s, k := newOwnEnv(t, usual(nil))
-	s.set("serverapps.shopNotice", "0")
+	s.set(packs.SettingNotice, "0")
 	at := packsAt + "/community/" + mealApp
 	view := func() (v packs.View) {
 		t.Helper()

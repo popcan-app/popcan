@@ -22,6 +22,7 @@ import (
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/door/doortest"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
@@ -250,7 +251,7 @@ func newSetupEnvAt(t *testing.T, plays func(string) string, pages map[string]str
 		}
 	}
 	s.signInEnv = newSignInEnv(t, s.ground)
-	for k, v := range map[string]string{serverapps.Setting: "true", serverapps.SettingShopNotice: strconv.Itoa(serverapps.ShopNoticeVersion), "agent.enabled": "true", "agent.consent": "true", "agent.httpAllow": "docs.invalid"} {
+	for k, v := range map[string]string{serverapps.Setting: "true", packs.SettingNotice: strconv.Itoa(packs.NoticeVersion), "agent.enabled": "true", "agent.consent": "true", "agent.httpAllow": "docs.invalid"} {
 		s.set(k, v)
 	}
 	if _, err := s.a.Agents.Agent.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "m", BaseURL: model.URL, APIKey: "test-key"}); err != nil {
@@ -391,12 +392,12 @@ func TestNothingIsInstalledWithoutAYes(t *testing.T) {
 	s := newSetupEnv(t, usual(nil))
 	s.set("agents.send", "limit")
 	s.set("agents.delete", "yes")
-	s.set(serverapps.SettingShopNotice, "0")
+	s.set(packs.SettingNotice, "0")
 	s.ask(http.MethodPost, "/setup", "{}", http.StatusConflict)
 	if heard := s.agent.all(); len(heard) > 0 {
-		t.Fatal("an agent began before the notice of the shop:", heard)
+		t.Fatal("an agent began before the notice:", heard)
 	}
-	s.set(serverapps.SettingShopNotice, strconv.Itoa(serverapps.ShopNoticeVersion))
+	s.set(packs.SettingNotice, strconv.Itoa(packs.NoticeVersion))
 	chat := s.press("").Chat
 	if is := s.comes(serverapps.SetupWaits); is.Plan == "" || len(is.Facts) != 0 {
 		t.Fatalf("%+v", is)

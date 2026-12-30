@@ -6,6 +6,7 @@ import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
+import { OriginLine } from "./packs/links"
 import {
   approveBlocked,
   approveRequest,
@@ -90,6 +91,7 @@ export function ReviewPane({
             {t("skillsp.review.close")}
           </Button>
         </div>
+        {review.origin && <OriginLine origin={review.origin} />}
         {outdated && (
           <Callout
             tone="warn"

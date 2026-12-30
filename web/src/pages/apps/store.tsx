@@ -61,6 +61,7 @@ import {
   suggested,
   updateUsers,
 } from "../store-model"
+import { MadeByOthers } from "../packs/made"
 import { BeforeItStarts, chosenLevels, saveAgents, useStartChoices } from "./before"
 import { ErrorLine, useAct } from "../../lib/act"
 import { JobsFailed, Page, StoreTrouble, Title, useReloadOn } from "./parts"
@@ -245,6 +246,7 @@ function StoreBody({
               <StoreText {...kitProps.storeText} content={storeContent(app.description)} limit={600} />
             </section>
           ) : null}
+          <MadeByOthers app={app.package} />
           {info?.reviews ? <Reviews app={app} /> : null}
           {info?.versions && app.versions.length > 0 ? (
             <section className="grid min-w-0 gap-2">

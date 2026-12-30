@@ -30025,19 +30025,6 @@
         ],
         "type": "object"
       },
-      "ServerShelfAgree": {
-        "additionalProperties": false,
-        "properties": {
-          "version": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version"
-        ],
-        "type": "object"
-      },
       "ServerShelfCategory": {
         "additionalProperties": false,
         "properties": {
@@ -30087,29 +30074,6 @@
           "categories",
           "source",
           "room"
-        ],
-        "type": "object"
-      },
-      "ServerShelfNotice": {
-        "additionalProperties": false,
-        "properties": {
-          "agreed": {
-            "description": "The owner agreed to this version. Until then the shop shows no picture and installs nothing",
-            "type": "boolean"
-          },
-          "source": {
-            "$ref": "#/components/schemas/ServerShelfSource",
-            "description": "The public list"
-          },
-          "version": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "agreed",
-          "source"
         ],
         "type": "object"
       },
@@ -71718,86 +71682,6 @@
           }
         ],
         "summary": "One app Popcan did not test, with its file, which is checked and installed like any other",
-        "tags": [
-          "Server apps"
-        ]
-      }
-    },
-    "/api/v1/server-shelf/notice": {
-      "get": {
-        "operationId": "server-shelf-notice",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerShelfNotice"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "server.read"
-            ]
-          }
-        ],
-        "summary": "The notice the owner agrees to before the first look at the shop, and whether they did",
-        "tags": [
-          "Server apps"
-        ]
-      },
-      "post": {
-        "operationId": "server-shelf-notice-agree",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServerShelfAgree"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerShelfNotice"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Agree to the notice of the shop (owner only)",
         "tags": [
           "Server apps"
         ]

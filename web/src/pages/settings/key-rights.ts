@@ -9,7 +9,7 @@ export const RIGHT_AREAS = {
   calendar: ["calendar.read", "calendar.write"],
   contacts: ["contacts.read", "contacts.write"],
   phone: ["devices.read", "devices.control", "devices.shell"],
-  skills: ["skills.read", "skills.run", "skills.draft", "skills.write"],
+  skills: ["skills.read", "skills.run", "skills.draft", "skills.write", "packs.read", "packs.write"],
   tasks: ["tasks.read", "tasks.write", "tasks.run"],
   agent: ["agent.read", "agent.chat"],
   widgets: ["widgets.read", "widgets.write"],

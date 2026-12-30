@@ -16,6 +16,9 @@ import type { Draft } from "./apps/now"
 import { StorePage } from "./apps/store"
 import { UploadPage } from "./apps/upload"
 import { Workspace } from "./apps/workspace"
+import { Packs } from "./packs"
+import { NoticeDialog } from "./packs/notice"
+import { packsViewOf } from "./packs/paths"
 import { placesTabs, ServerApps } from "./server-apps"
 import { serverViewOf } from "./server-apps/paths"
 import { ENABLED } from "./server-apps/switch"
@@ -161,14 +164,25 @@ function AppsPanel({
 }
 
 export default function AppsPage() {
+  return (
+    <>
+      <Pages />
+      <NoticeDialog />
+    </>
+  )
+}
+
+function Pages() {
   const location = useLocation()
   const settings = useSettings()
   const on = settings.get(ENABLED) === "true"
-  const server = serverViewOf(location)
+  const packs = packsViewOf(location)
+  const server = packs ? undefined : serverViewOf(location)
   const nowhere = server !== undefined && settings.ready && !on
   useEffect(() => {
     if (nowhere) navigate(LIST_PATH, true)
   }, [nowhere])
+  if (packs) return <Packs view={packs} servers={on} />
   if (server && !settings.ready && settings.error)
     return <LoadError {...kitProps.loadError} onRetry={settings.reload} />
   if (server && !nowhere) return on ? <ServerApps view={server} settings={settings} /> : null

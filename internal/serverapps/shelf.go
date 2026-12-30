@@ -193,8 +193,6 @@ type ShelfService interface {
 	MoreOffered(ctx context.Context, app string) (ServerAppMoreOffered, error)
 	Icon(ctx context.Context, app string) ([]byte, error)
 	Picture(ctx context.Context, app string, n int) (b []byte, kind string, err error)
-	ShopNotice(ctx context.Context) ServerShelfNotice
-	AgreeShopNotice(ctx context.Context, version int) (ServerShelfNotice, error)
 	SeeCard(ctx context.Context, app string) (ServerAppDetail, error)
 }
 

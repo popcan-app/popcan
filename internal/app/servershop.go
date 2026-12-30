@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/packs"
-	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/storepics"
 )
 
@@ -25,17 +24,8 @@ func (a *App) shopSide() shopSide {
 	return shopSide{a: a, pics: pics}
 }
 
-// agreed counts the notice of packs too: it says all of what this one says.
-func (s shopSide) agreed(ctx context.Context) int {
-	if s.a.Settings.Get(ctx, packs.SettingNotice) == strconv.Itoa(packs.NoticeVersion) {
-		return serverapps.ShopNoticeVersion
-	}
-	n, _ := strconv.Atoi(s.a.Settings.Get(ctx, serverapps.SettingShopNotice))
-	return n
-}
-
-func (s shopSide) agree(ctx context.Context, version int) error {
-	return s.a.Settings.Set(ctx, serverapps.SettingShopNotice, strconv.Itoa(version))
+func (s shopSide) agreed(ctx context.Context) bool {
+	return s.a.Settings.Get(ctx, packs.SettingNotice) == strconv.Itoa(packs.NoticeVersion)
 }
 
 func (s shopSide) picture(ctx context.Context, address, sum string) ([]byte, string, error) {

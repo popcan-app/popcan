@@ -9,7 +9,6 @@ import {
   job,
   moreOffered,
   moreShelf,
-  notice,
   offered,
   plan,
   serverApp,
@@ -53,7 +52,6 @@ async function shop(answers: Answers = {}, path = "/apps/server") {
     "/settings": settings,
     "/server-apps": [],
     "/server-shelf": shelf({ apps: APPS }),
-    "/server-shelf/notice": notice(),
     "/server-shelf/more": moreShelf(),
     "/server-shelf/album": offered(),
     "/server-shelf/more/radio": moreOffered(),
@@ -238,51 +236,53 @@ test("a picture that does not come leaves nothing behind", async () => {
   expect(has("did not load")).toBe(false)
 })
 
-test("the picture of the first app is there right after the yes", async () => {
+const unread = () => new Response(JSON.stringify({ code: "notice", detail: "no" }), { status: 409 })
+
+const withNotice = (answer: unknown) => {
   let agreed = false
-  await shop({
-    "/server-shelf/notice": () => notice({ agreed }),
-    "POST /server-shelf/notice": () => {
+  return {
+    "/packs/notice": () => ({ agreed, version: 1 }),
+    "POST /packs/notice": () => {
       agreed = true
-      return notice()
+      return { agreed, version: 1 }
     },
-    "/server-shelf": () => shelf({ apps: agreed ? APPS : [offered()] }),
-  })
+    "POST /server-apps/check": () => (agreed ? answer : unread()),
+  }
+}
+
+const NOTICE = { method: "POST", path: "/packs/notice", body: { version: 1 } }
+
+test("the shop is free to look at, and the notice comes with the first install", async () => {
+  const sent = await shop(withNotice(check({ app: "album", title: "Album" })))
+  await says("Album")
+  expect(has("at your own risk")).toBe(false)
+  await click(await until(() => named("Install Album", "button"), "the button"))
+  await says("at your own risk")
+  expect(sent.filter((x) => x.path.endsWith("/apply"))).toEqual([])
   await click(await inDialog("I agree"))
-  await until(() => document.querySelector(`img[src="${picture.path}"]`), "the picture")
+  await until(() => sent.some((x) => x.path.endsWith("/apply")), "the install")
+  expect(sent).toContainEqual(NOTICE)
 })
 
-for (const path of ["/apps/server", "/apps/server/shop/album", "/apps/server/more/radio"])
-  test(`the notice comes before ${path}, once, and the server remembers the yes`, async () => {
-    let agreed = false
-    const sent = await shop(
-      {
-        "/server-shelf/notice": () => notice({ agreed }),
-        "POST /server-shelf/notice": () => {
-          agreed = true
-          return notice()
-        },
-      },
-      path,
-    )
-    await says("at your own risk")
-    expect(titles(document)).toEqual([])
-    expect(document.querySelector("img")).toBeNull()
-    expect(named("Install", "button") ?? named("Install Album", "button")).toBeUndefined()
-    expect(document.querySelector('[role="dialog"] a[href="https://list.example/licence"]')).not.toBeNull()
-    expect(sent).toEqual([])
-    await click(await inDialog("I agree"))
-    await until(() => !has("at your own risk"), "the end of the notice")
-    await until(() => has("Album") || has("Radio"), "the shop")
-    expect(sent[0]).toEqual({ method: "POST", path: "/server-shelf/notice", body: { version: 1 } })
-    expect(location.pathname).toBe(path)
-  })
-
-test("without a yes the owner goes to what is installed", async () => {
-  const sent = await shop({ "/server-shelf/notice": notice({ agreed: false }) })
+test("without a yes nothing is installed", async () => {
+  const sent = await shop(withNotice(check({ app: "album", title: "Album" })))
+  await click(await until(() => named("Install Album", "button"), "the button"))
   await click(await inDialog("Cancel"))
-  await at("/apps/server/mine")
-  expect(sent).toEqual([])
+  await until(() => !has("at your own risk"), "the end of the notice")
+  expect(sent).not.toContainEqual(NOTICE)
+  expect(sent.filter((x) => x.path.endsWith("/apply"))).toEqual([])
+})
+
+test("the page of an app shows the notice at its button, then what the app asks for", async () => {
+  const sent = await shop(
+    withNotice(check({ app: "album", title: "Album", plan: plan({ wishes }) })),
+    "/apps/server/shop/album",
+  )
+  await click(await until(() => named("Install", "button"), "the button"))
+  await click(await inDialog("I agree"))
+  await until(() => has("Installing it allows this"), "what it allows")
+  expect(sent).toContainEqual(NOTICE)
+  expect(sent.filter((x) => x.path.endsWith("/apply"))).toEqual([])
 })
 
 test("an app nobody checked says so, and is installed step by step with a tick", async () => {

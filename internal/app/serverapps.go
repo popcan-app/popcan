@@ -72,7 +72,7 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		On:   a.serverAppsOn,
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
 		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Held: a.serverAppHeld, Waits: a.serverAppWaits, Empty: a.serverAppEmpty, Now: time.Now, Log: a.Log,
-		Agreed: shop.agreed, Agree: shop.agree, Picture: shop.picture,
+		Agreed: shop.agreed, Picture: shop.picture,
 		Copier: g.copies(a.appCopier()), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again,
 	})
 	a.background(ctx, m.Run)

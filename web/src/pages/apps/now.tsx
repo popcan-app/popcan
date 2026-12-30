@@ -80,6 +80,7 @@ import {
   workTitle,
   type MainHolder,
 } from "../apps-model"
+import { MadeByOthers } from "../packs/made"
 import { DeviceScreen } from "../device-screen"
 import {
   MirrorNotes,
@@ -588,6 +589,7 @@ export function NowTab(props: TabProps & { draft: Draft }) {
             />
           </LinkRowList>
         )}
+        <MadeByOthers app={row.package} />
       </div>
     </div>
   )

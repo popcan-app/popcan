@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/serverapps"
 )
 
@@ -19,7 +20,7 @@ import (
 func TestITMore(t *testing.T) {
 	m := &machine{t: t}
 	m.open(place{*homeAt, ""})
-	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
+	m.call(http.MethodPost, "/packs/notice", map[string]int{"version": packs.NoticeVersion}, nil)
 	var offer serverapps.ServerAppMoreOffered
 	m.call(http.MethodGet, "/server-shelf/more/"+*app, nil, &offer)
 	if offer.Checked || len(offer.Missing) > 0 {

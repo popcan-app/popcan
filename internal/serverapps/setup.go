@@ -362,7 +362,7 @@ func (m *Manager) beginSetup(ctx context.Context, app string, in ServerAppSetupS
 		return ServerAppSetup{}, err
 	}
 	if x.r == nil && !m.agreed(ctx) {
-		return ServerAppSetup{}, ErrShopNotice
+		return ServerAppSetup{}, ErrNotice
 	}
 	// A step of a setup that goes on may hold the place for a while.
 	if is, err := m.Setup(ctx, app); err != nil || is.State == SetupWorking || is.State == SetupWaits {

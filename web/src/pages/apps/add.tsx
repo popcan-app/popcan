@@ -9,12 +9,13 @@ import {
   Field,
   Input,
 } from "@popcan/ui"
-import { Globe, Link, Plus, Upload } from "lucide-react"
+import { Globe, Link, Package, Plus, Upload } from "lucide-react"
 import { useState } from "react"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { navigate } from "../../lib/router"
 import { FILE_PATH, listPath } from "../apps-model"
+import { PACKS_PATH } from "../packs/paths"
 import { isLink } from "../store-model"
 import { AddSource } from "./updates"
 
@@ -86,6 +87,10 @@ export function AddMenu({ onSourceAdded }: { onSourceAdded: () => void }) {
           <DropdownMenuItem onSelect={() => setAsking("source")}>
             <Globe aria-hidden />
             {t("apps.updates.source.new")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => navigate(PACKS_PATH)}>
+            <Package aria-hidden />
+            {t("packs.title")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

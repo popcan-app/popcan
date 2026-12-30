@@ -34,6 +34,8 @@ import { useQuery } from "../../lib/use-query"
 import { appPath, errorText, isRight } from "../apps-model"
 import { sourceError } from "../store-model"
 import { ErrorLine, useAct } from "../../lib/act"
+import { usePacks } from "../packs/list"
+import { PackUpdates } from "../packs/shelf"
 import { PhoneNotice, StoreTrouble, Title } from "./parts"
 
 const upIcon = <ArrowUp />
@@ -219,6 +221,7 @@ export function UpdateExtras({
   onChanged: () => void
 }) {
   const now = useNow(60_000)
+  const packs = usePacks().data ?? []
   const looks = updates.sources > 0 || updates.store !== undefined
   const { busy, error, act } = useAct(onChanged)
   return (
@@ -266,6 +269,7 @@ export function UpdateExtras({
         </section>
       ) : null}
       <Sources onChanged={onChanged} />
+      <PackUpdates rows={packs} />
     </>
   )
 }

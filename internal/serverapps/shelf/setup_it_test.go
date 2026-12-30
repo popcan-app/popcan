@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/serverapps"
 )
 
@@ -223,7 +224,7 @@ func TestITSetup(t *testing.T) {
 	}
 	_, port, _ := net.SplitHostPort(l.Addr().String())
 	m.call(http.MethodPost, "/agent/connections", map[string]string{"name": "Script", "provider": agent.ProviderAnthropic, "model": "m", "baseUrl": "http://" + net.JoinHostPort(*homeAt, port), "apiKey": "of-a-script"}, nil)
-	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
+	m.call(http.MethodPost, "/packs/notice", map[string]int{"version": packs.NoticeVersion}, nil)
 	m.began = held{}
 	var is serverapps.ServerAppSetup
 	m.call(http.MethodPost, "/server-apps/"+*app+"/setup", map[string]string{"wish": "For my home"}, &is)
@@ -275,7 +276,7 @@ func TestITOwn(t *testing.T) {
 	}
 	_, port, _ := net.SplitHostPort(l.Addr().String())
 	m.call(http.MethodPost, "/agent/connections", map[string]string{"name": "Script", "provider": agent.ProviderAnthropic, "model": "m", "baseUrl": "http://" + net.JoinHostPort(*homeAt, port), "apiKey": "of-a-script"}, nil)
-	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
+	m.call(http.MethodPost, "/packs/notice", map[string]int{"version": packs.NoticeVersion}, nil)
 	m.began = held{}
 	var is serverapps.ServerAppSetup
 	began := time.Now()

@@ -3,6 +3,7 @@ import { useState } from "react"
 import type { ServerApp } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { followLink, navigate } from "../../lib/router"
+import { afterNotice } from "../packs/notice"
 import { Act } from "../settings/quiet"
 import { tried } from "./bits"
 import { installNow, updateNow } from "./install"
@@ -121,8 +122,12 @@ export function Take({
   const install = () => {
     setBusy(true)
     void tried(async () => {
-      if (await installNow(offer.app)) onChanged()
-      else navigate(offerPath(offer.app))
+      let done = false
+      const yes = await afterNotice(async () => {
+        done = await installNow(offer.app)
+      })
+      if (done) onChanged()
+      else if (yes) navigate(offerPath(offer.app))
     }).then(() => setBusy(false))
   }
   return (

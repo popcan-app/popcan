@@ -9,7 +9,6 @@ import {
   job,
   moreOffered,
   moreShelf,
-  notice,
   offered,
   plan,
   setup,
@@ -60,7 +59,6 @@ async function offer(s: Partial<ServerAppSetup> | Response, answers: Answers = {
   const sent = serve({
     "/settings": settings,
     "/server-apps": [],
-    "/server-shelf/notice": notice(),
     "/server-shelf/album": offered(),
     "/server-shelf/more/radio": moreOffered(),
     "/server-apps/album/setup": now,

@@ -7,7 +7,7 @@ import { kitProps } from "../i18n/kit.gen"
 import { useQuery } from "./use-query"
 import { changedSettings, draftOf, type Draft } from "./view-settings"
 
-function Setting({
+export function SettingField({
   field,
   draft,
   bad,
@@ -87,7 +87,7 @@ function Settings({ skill, onClose, onSaved }: { skill: string; onClose: () => v
       }}
     >
       {fields.map((f) => (
-        <Setting
+        <SettingField
           key={f.name}
           field={f}
           draft={drafts[f.name] ?? draftOf(f)}

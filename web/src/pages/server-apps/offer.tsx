@@ -10,12 +10,15 @@ import {
   type ServerAppOffered,
   type ServerAppPlan,
 } from "../../api/api.gen"
+import { codeOf } from "../../api/problem"
 import { t } from "../../i18n"
 import { bytes } from "../../lib/format"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { hard } from "../machines/model"
-import { Act, Group, Row } from "../settings/quiet"
+import { afterNotice } from "../packs/notice"
+import { COMMUNITY, packPath } from "../packs/paths"
+import { Act, Group, OpenRow, Row } from "../settings/quiet"
 import { Checked, Notice, Out, tried, Unchecked } from "./bits"
 import { About, Head, Pictures } from "./facts"
 import { Read, Refusal } from "./failed"
@@ -109,14 +112,26 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   const asked = askedOf(check?.secrets ?? [])
   // Words of a stranger's file are read step by step, with a tick for all it wants.
   const steps = !offer.checked && check !== undefined && !asksNothing(check)
-  const failed = !lack && !steps && ((check && !plan) || (!check && q.error && !q.loading))
-  const waits = !lack && !check && !failed
+  const unread = !check && !q.loading && codeOf(q.error) === "notice"
+  const failed = !lack && !unread && !steps && ((check && !plan) || (!check && q.error && !q.loading))
+  const waits = !lack && !check && !failed && !unread
   const agent = !lack && !alone && (setup.data ? agentFirst(setup.data) : setup.loading)
+  const agree = () => {
+    setBusy(true)
+    void tried(async () => {
+      if (await afterNotice(() => serverAppsCheck({ ...files, app: detail?.id }))) q.reload()
+    }).then(() => setBusy(false))
+  }
   const withoutAgent = () => {
-    if (steps || (check && !failed && asksNothing(check))) start()
+    if (unread) agree()
+    else if (steps || (check && !failed && asksNothing(check))) start()
     else setAlone(true)
   }
   const start = () => {
+    if (unread) {
+      agree()
+      return
+    }
     if (steps) {
       setStepwise(true)
       return
@@ -164,7 +179,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
               type="submit"
               form={form}
               loading={busy || waits}
-              disabled={!steps && (full || asked.some((s) => !secrets[s.name]))}
+              disabled={!steps && !unread && (full || asked.some((s) => !secrets[s.name]))}
             >
               {t("serverapps.review.install")}
             </Act>
@@ -256,6 +271,11 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
             <Insides check={check} plan={plan} files={files} free={free} />
           </div>
         </details>
+      )}
+      {offer.checked && (
+        <Group>
+          <OpenRow label={t("packs.offer.pack")} href={packPath(COMMUNITY, offer.app)} />
+        </Group>
       )}
       {"file" in offer && offer.file && (
         <p className="text-sm">

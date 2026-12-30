@@ -11,6 +11,8 @@ import { useQuery } from "../../lib/use-query"
 import { useServerEvents } from "../../lib/widget-events"
 import { PageShell, type HeaderTabs } from "../../shell/page-shell"
 import { LIST_PATH } from "../apps-model"
+import { SOURCES_PATH } from "../packs/paths"
+import { Act } from "../settings/quiet"
 import { AppHome, AppPart } from "./app"
 import { Area } from "./area"
 import { GoneApp, useAwayPage } from "./away"
@@ -18,7 +20,6 @@ import { Column, JOBS_EVENTS_PATH } from "./bits"
 import { Flow } from "./flow"
 import { ServerAppsList } from "./list"
 import { works } from "./model"
-import { AfterNotice } from "./notice"
 import { OfferPage } from "./offer"
 import { Opened } from "./opened"
 import { AREA_PATH, FILE_PATH, MINE_PATH, SERVER_PATH, serverAppPath, type Part, type ServerView } from "./paths"
@@ -89,6 +90,7 @@ function ListPage({ view }: { view: Extract<ServerView, { kind: "shop" | "mine" 
       pageKey={view.kind}
       tabs={placesTabs("server")}
       menu={[
+        { id: "packs", label: t("packs.sources.title"), onSelect: () => navigate(SOURCES_PATH) },
         { id: "own", label: t("serverapps.own.title"), onSelect: () => navigate(FILE_PATH) },
         { id: "settings", label: t("serverapps.list.settings"), onSelect: () => navigate(AREA_PATH) },
       ]}
@@ -97,17 +99,15 @@ function ListPage({ view }: { view: Extract<ServerView, { kind: "shop" | "mine" 
         <Loaded q={q}>
           {(apps) =>
             view.kind === "shop" ? (
-              <AfterNotice onAgreed={shelf.reload}>
-                <Shop
-                  apps={apps}
-                  shelf={shelf}
-                  more={more}
-                  query={view.query}
-                  of={view.of}
-                  several={several}
-                  onChanged={q.reload}
-                />
-              </AfterNotice>
+              <Shop
+                apps={apps}
+                shelf={shelf}
+                more={more}
+                query={view.query}
+                of={view.of}
+                several={several}
+                onChanged={q.reload}
+              />
             ) : (
               <ServerAppsList apps={apps} reload={q.reload} />
             )
@@ -192,9 +192,7 @@ export function ServerApps({ view, settings }: { view: ServerView; settings: Set
           back={SERVER_PATH}
           width="page"
         >
-          <AfterNotice>
-            <OfferPage key={`${view.checked}:${view.app}`} app={view.app} checked={view.checked} />
-          </AfterNotice>
+          <OfferPage key={`${view.checked}:${view.app}`} app={view.app} checked={view.checked} />
         </Page>
       )
     case "file":

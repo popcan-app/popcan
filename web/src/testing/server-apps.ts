@@ -14,7 +14,6 @@ import type {
   ServerJob,
   ServerShelf,
   ServerShelfMore,
-  ServerShelfNotice,
 } from "../api/api.gen"
 
 const GB = 2 ** 30
@@ -248,13 +247,6 @@ export const moreShelf = (more: Partial<ServerShelfMore> = {}): ServerShelfMore 
     licence: "Apache-2.0",
     licenceAt: "https://list.example/licence",
   },
-  ...more,
-})
-
-export const notice = (more: Partial<ServerShelfNotice> = {}): ServerShelfNotice => ({
-  agreed: true,
-  version: 1,
-  source: moreShelf().source,
   ...more,
 })
 

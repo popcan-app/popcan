@@ -13,9 +13,12 @@ import { t } from "../../i18n"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
+import { usePackOf } from "../packs/links"
+import { Goes } from "../packs/parts"
+import { packPath } from "../packs/paths"
 import { Act, Flip, Group, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
-import { Lead, tried } from "./bits"
+import { Lead, Notice, tried } from "./bits"
 import { Changes, Wishes } from "./changes"
 import { Read } from "./failed"
 import { needsTick, versionText, works } from "./model"
@@ -89,6 +92,24 @@ function Update({
   )
 }
 
+function Misfit({ app, misfit }: { app: string; misfit: NonNullable<ServerAppVersions["misfit"]> }) {
+  const row = usePackOf(app)
+  return (
+    <Notice
+      title={t(`serverapps.version.misfit.${misfit}`)}
+      end={
+        misfit === "file" && row ? (
+          <Goes to={packPath(row.source, app)}>{t("serverapps.version.misfit.pack")}</Goes>
+        ) : (
+          <Goes to={serverAppPath(app, "file")}>{t("serverapps.version.misfit.edit")}</Goes>
+        )
+      }
+    >
+      {t(`serverapps.version.misfit.${misfit}Text`)}
+    </Notice>
+  )
+}
+
 function Found({
   detail,
   found,
@@ -103,7 +124,7 @@ function Found({
   const now = useNow(60_000)
   const [busy, setBusy] = useState(false)
   const { versions, plan } = found
-  const { alone } = found
+  const { alone, misfit } = found
   const looked = Math.max(0, ...versions.map((v) => v.looked))
   const known = versions.length > 0 && versions.every((v) => !v.code)
   const title = detail.title || detail.id
@@ -151,6 +172,7 @@ function Found({
           ))}
         </Group>
       )}
+      {misfit && <Misfit app={detail.id} misfit={misfit} />}
       {plan && <Update key={plan.hash} detail={detail} plan={plan} reload={reload} onStale={look} />}
       <Group>
         <Flip

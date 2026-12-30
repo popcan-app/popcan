@@ -8288,10 +8288,6 @@ export type ServerShelf = {
   start: string[]
 }
 
-export type ServerShelfAgree = {
-  version: number
-}
-
 export type ServerShelfCategory = {
   id: string
   /** English words that find it */
@@ -8305,14 +8301,6 @@ export type ServerShelfMore = {
   room: ServerAppRoom
   /** The public list the apps are from */
   source: ServerShelfSource
-}
-
-export type ServerShelfNotice = {
-  /** The owner agreed to this version. Until then the shop shows no picture and installs nothing */
-  agreed: boolean
-  /** The public list */
-  source: ServerShelfSource
-  version: number
 }
 
 export type ServerShelfSource = {
@@ -14438,16 +14426,6 @@ export function serverShelfMore(options?: RequestOptions): Promise<ServerShelfMo
 /** One app Popcan did not test, with its file, which is checked and installed like any other */
 export function serverShelfMoreGet(params: { app: string }, options?: RequestOptions): Promise<ServerAppMoreOffered> {
   return request<ServerAppMoreOffered>("GET", `/api/v1/server-shelf/more/${encodeURIComponent(String(params.app))}`, undefined, undefined, options)
-}
-
-/** The notice the owner agrees to before the first look at the shop, and whether they did */
-export function serverShelfNotice(options?: RequestOptions): Promise<ServerShelfNotice> {
-  return request<ServerShelfNotice>("GET", `/api/v1/server-shelf/notice`, undefined, undefined, options)
-}
-
-/** Agree to the notice of the shop (owner only) */
-export function serverShelfNoticeAgree(body: ServerShelfAgree, options?: RequestOptions): Promise<ServerShelfNotice> {
-  return request<ServerShelfNotice>("POST", `/api/v1/server-shelf/notice`, undefined, body, options)
 }
 
 /** A picture of an app of the shop. This server gets it from its repository at the first request and keeps it */

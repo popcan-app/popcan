@@ -2,6 +2,7 @@ import { appColor, appInk, Button, ChipGroup, cn } from "@popcan/ui"
 import { useState, type ReactNode } from "react"
 import {
   agentStatus,
+  type PackRow,
   type ServerApp,
   type ServerAppOffer,
   type ServerShelf,
@@ -13,6 +14,8 @@ import { followLink, navigate } from "../../lib/router"
 import { useNarrow } from "../../lib/use-narrow"
 import { useQuery, type Query } from "../../lib/use-query"
 import { agentPath } from "../addresses"
+import { usePacks } from "../packs/list"
+import { packsBeside, PacksOnShelf } from "../packs/shelf"
 import { Act, OpenRow } from "../settings/quiet"
 import { Icon, Out, Section, StateLine, Unchecked } from "./bits"
 import { byState } from "./model"
@@ -217,6 +220,7 @@ function Results({
   query,
   kind,
   several,
+  packs,
   ...seen
 }: {
   shelf: ServerShelf
@@ -224,6 +228,7 @@ function Results({
   query: string
   kind: Kind
   several: boolean
+  packs: readonly PackRow[]
 } & Seen) {
   const narrow = useNarrow()
   const [all, setAll] = useState(false)
@@ -231,12 +236,18 @@ function Results({
   const searching = query.trim() !== ""
   const front = !searching && kind === "all"
   const isBad = (o: Found) => !o.installed && !o.kept && lackOf(o, several) !== undefined
-  const checked = findApps(shelf.apps, query, kind, categories)
+  const checked = findApps(
+    shelf.apps.filter((o) => o.checked),
+    query,
+    kind,
+    categories,
+  )
+  const beside = kind === "all" ? packsBeside(packs, query) : []
   const others = findApps(listed, query, kind, categories)
   const good = checked.filter((o) => !isBad(o))
   const rest = others.filter((o) => !isBad(o))
   const bad: Found[] = [...checked, ...others].filter(isBad)
-  const count = checked.length + others.length
+  const count = checked.length + others.length + beside.length
   if (count === 0 && (more.data || more.error)) return <Nothing query={query} kind={kind} />
   const few = front && narrow
   const cut = front && !all
@@ -271,6 +282,7 @@ function Results({
           )}
         </Section>
       )}
+      {(front || beside.length > 0) && <PacksOnShelf rows={beside} query={query} />}
       <Loaded q={more}>
         {({ source }) =>
           rest.length > 0 && (
@@ -349,6 +361,7 @@ export function Shop({
   const status = useQuery("agent-status", () => agentStatus())
   // Until it is known, the page of the app comes first, which has both ways.
   const agent = status.data ? status.data.connections > 0 : status.loading
+  const packs = usePacks().data ?? []
   const mine = new Map(apps.filter((a) => a.state !== "removed").map((a) => [a.id, a]))
   return (
     <>
@@ -376,6 +389,7 @@ export function Shop({
             query={query}
             kind={kind}
             several={several}
+            packs={packs}
             mine={mine}
             agent={agent}
             onChanged={onChanged}

@@ -25,6 +25,8 @@ import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { moduleMatrix } from "../wallet-model"
+import { shareIt, usePackOf } from "../packs/links"
+import { packPath } from "../packs/paths"
 import { Act, Ask, Dlg, DlgActions, Flip, Group, OpenRow, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { Away, Checked, Notice, StateLine, tried } from "./bits"
@@ -525,12 +527,16 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
   const title = detail.title || detail.id
   const setup = useSetup(removed ? undefined : detail.id, `${detail.state}:${detail.job?.id}:${detail.job?.status}`)
   const s = setup.data
+  const pack = usePackOf(removed || draft ? undefined : detail.id)
   const menu: MoreMenuItem[] = [
     ...(canOpen(detail) ? [{ id: "tab", label: t("serverapps.menu.tab"), onSelect: () => openTab(detail.id) }] : []),
     ...(can.restart
       ? [{ id: "restart", label: t("serverapps.action.restart"), onSelect: act(serverAppsRestart) }]
       : []),
     ...(can.stop ? [{ id: "stop", label: t("serverapps.action.stop"), onSelect: act(serverAppsStop) }] : []),
+    ...(!removed && !draft && !detail.checked
+      ? [{ id: "share", label: t("packs.share.do"), onSelect: () => void shareIt(detail.id) }]
+      : []),
     {
       id: "remove",
       label: removed ? t("serverapps.away.delete") : t("serverapps.menu.remove", { title }),
@@ -619,6 +625,11 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           {s?.state === "done" && s.chat && <SetupNow app={detail.id} s={s} reload={setup.reload} />}
           {s && <SetupFurther app={detail.id} s={s} reload={setup.reload} />}
           {!detail.checked && <Parts detail={detail} />}
+          {pack && (
+            <Group>
+              <OpenRow label={t("packs.offer.pack")} href={packPath(pack.source, detail.id)} />
+            </Group>
+          )}
           {(detail.plan !== "" || !detail.checked) && (
             <Group title={t("serverapps.app.care")}>
               {detail.plan !== "" && (

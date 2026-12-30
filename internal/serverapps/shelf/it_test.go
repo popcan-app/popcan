@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
@@ -352,7 +353,7 @@ func TestITShelf(t *testing.T) {
 		home, moved = place{"localhost", "8082"}, place{"localhost", "8092"}
 	}
 	m.open(home)
-	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
+	m.call(http.MethodPost, "/packs/notice", map[string]int{"version": packs.NoticeVersion}, nil)
 	var offer serverapps.ServerAppOffered
 	m.call(http.MethodGet, "/server-shelf/"+a.Name, nil, &offer)
 	if offer.Files.Compose != a.Compose || offer.Broken {

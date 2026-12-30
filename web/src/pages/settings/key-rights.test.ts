@@ -4,7 +4,7 @@ import { FIRST_RIGHTS, rightKey, RIGHTS, USUAL, withRights } from "./key-rights"
 
 test("every right stands in one area and has a name", () => {
   expect(new Set(RIGHTS).size).toBe(RIGHTS.length)
-  expect(RIGHTS).toHaveLength(41)
+  expect(RIGHTS).toHaveLength(43)
   for (const r of RIGHTS) expect(t(rightKey(r)!)).not.toBe("")
   expect(rightKey("shop.everything")).toBeUndefined()
 })

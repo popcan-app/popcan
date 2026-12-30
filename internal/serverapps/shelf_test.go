@@ -50,17 +50,9 @@ func (f *fakeService) Picture(_ context.Context, app string, n int) ([]byte, str
 	case app != "album" || n == 2:
 		return nil, "", serverapps.ErrNotFound
 	case n == 3:
-		return nil, "", serverapps.ErrShopNotice
+		return nil, "", serverapps.ErrNotice
 	}
 	return []byte("a-picture"), "image/jpeg", nil
-}
-
-func (f *fakeService) ShopNotice(context.Context) serverapps.ServerShelfNotice {
-	return serverapps.ServerShelfNotice{Version: 7}
-}
-
-func (f *fakeService) AgreeShopNotice(_ context.Context, version int) (serverapps.ServerShelfNotice, error) {
-	return serverapps.ServerShelfNotice{Version: version, Agreed: true}, nil
 }
 
 func (f *fakeService) SeeCard(context.Context, string) (serverapps.ServerAppDetail, error) {
@@ -236,10 +228,7 @@ func TestOnlyTheOwnerGetsTheCard(t *testing.T) {
 		{e.token, http.MethodGet, "/api/v1/server-shelf/icons/..%2Falbum", "", "not found", http.StatusNotFound, true},
 		{e.token, http.MethodGet, "/api/v1/server-shelf/pictures/album/1", "", "a-picture", http.StatusOK, true},
 		{e.token, http.MethodGet, "/api/v1/server-shelf/pictures/album/2", "", "not found", http.StatusNotFound, true},
-		{e.token, http.MethodGet, "/api/v1/server-shelf/pictures/album/3", "", "shop-notice", http.StatusConflict, true},
-		{e.token, http.MethodGet, "/api/v1/server-shelf/notice", "", `"agreed":false`, http.StatusOK, true},
-		{e.token, http.MethodPost, "/api/v1/server-shelf/notice", `{"version":7}`, `"agreed":true`, http.StatusForbidden, false},
-		{e.owner, http.MethodPost, "/api/v1/server-shelf/notice", `{"version":7}`, `"agreed":true`, http.StatusOK, true},
+		{e.token, http.MethodGet, "/api/v1/server-shelf/pictures/album/3", "", "notice", http.StatusConflict, true},
 		{e.token, http.MethodGet, "/api/v1/server-shelf/pictures/album/9", "", "a-picture", http.StatusUnprocessableEntity, false},
 		{e.token, http.MethodGet, "/api/v1/server-shelf/demo", "", "not found", http.StatusNotFound, true},
 	} {

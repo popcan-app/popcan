@@ -202,7 +202,7 @@ func (m *machine) Logs(ctx context.Context, app, service string, since time.Time
 
 type rig struct {
 	kept    keptFiles
-	notice  *int
+	notice  *bool
 	fetched []string
 	chats   serverapps.SetupChats
 	log     io.Writer
@@ -308,17 +308,7 @@ func newRig(t *testing.T) *rig {
 	return r
 }
 
-func (r *rig) agreed(context.Context) int {
-	if r.notice == nil {
-		return serverapps.ShopNoticeVersion
-	}
-	return *r.notice
-}
-
-func (r *rig) agree(_ context.Context, version int) error {
-	r.notice = &version
-	return nil
-}
+func (r *rig) agreed(context.Context) bool { return r.notice == nil || *r.notice }
 
 func (r *rig) picture(_ context.Context, address, sum string) ([]byte, string, error) {
 	r.fetched = append(r.fetched, address)
@@ -377,7 +367,7 @@ func (r *rig) server() {
 		},
 		Empty: func(_ context.Context, app string) { r.emptied = append(r.emptied, app) },
 		Now:   r.clock, Log: r.logger(), Tags: r.tags, Shelf: r.shelf, Packs: r.source,
-		Agreed: r.agreed, Agree: r.agree, Picture: r.picture,
+		Agreed: r.agreed, Picture: r.picture,
 		Address: func(context.Context, string) string {
 			r.mu.Lock()
 			defer r.mu.Unlock()
