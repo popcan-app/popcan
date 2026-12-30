@@ -1,0 +1,604 @@
+{
+  "cuts": [
+    {
+      "name": "silence",
+      "endMs": 700,
+      "sound": [
+        {"kind":"silence","samples":48000}
+      ],
+      "sha256": "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0",
+      "phrases": []
+    },
+    {
+      "name": "a quiet room",
+      "endMs": 700,
+      "sound": [
+        {"kind":"noise","samples":48000,"peak":200,"seed":7}
+      ],
+      "sha256": "3c9230adf8b80b22bf893b658e23a16bbb087c1dbcb4a390ed441965b94a65cd",
+      "phrases": []
+    },
+    {
+      "name": "a loud room from the start",
+      "endMs": 700,
+      "sound": [
+        {"kind":"noise","samples":192000,"peak":1500,"seed":7}
+      ],
+      "sha256": "8ab0387af34f258dc7cd75fccf764987b76d054577093bc0ed41bc7aec8fa8d7",
+      "phrases": [
+        {"told":960,"from":0,"to":133760,"kept":true}
+      ]
+    },
+    {
+      "name": "one phrase with 300 ms before it",
+      "endMs": 700,
+      "sound": [
+        {"kind":"noise","samples":8000,"peak":60,"seed":7},
+        {"kind":"tone","samples":12800,"peak":8000,"period":88},
+        {"kind":"noise","samples":16000,"peak":60,"seed":7}
+      ],
+      "sha256": "cd213e3b0d12ee297931875d60fb8bf0272504eff14300738065ac500d256018",
+      "phrases": [
+        {"told":8960,"from":4160,"to":32000,"kept":true}
+      ]
+    },
+    {
+      "name": "a phrase from the first sample",
+      "endMs": 700,
+      "sound": [
+        {"kind":"tone","samples":12800,"peak":8000,"period":88},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "eb8b214560bfb83d3a31d6a33bf5fdd1a96b47068381bdf743a076761b53e426",
+      "phrases": [
+        {"told":960,"from":0,"to":24000,"kept":true}
+      ]
+    },
+    {
+      "name": "a phrase 100 ms after the first sample",
+      "endMs": 700,
+      "sound": [
+        {"kind":"silence","samples":1600},
+        {"kind":"tone","samples":12800,"peak":8000,"period":88},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "2991c933685e44d636de34fbab34795234643feeccac550e2e3efae364cb1858",
+      "phrases": [
+        {"told":2560,"from":0,"to":25600,"kept":true}
+      ]
+    },
+    {
+      "name": "a pause one frame too short to end it",
+      "endMs": 700,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"tone","samples":6400,"peak":8000,"period":88},
+        {"kind":"silence","samples":10880},
+        {"kind":"tone","samples":6400,"peak":8000,"period":88},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "316aadb595a15047d3ff12c52b17d88ed62a2f25a5615941afcaf2717153e916",
+      "phrases": [
+        {"told":8960,"from":4160,"to":42880,"kept":true}
+      ]
+    },
+    {
+      "name": "a pause just long enough to end it",
+      "endMs": 700,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"tone","samples":6400,"peak":8000,"period":88},
+        {"kind":"silence","samples":11200},
+        {"kind":"tone","samples":6400,"peak":8000,"period":88},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "8722b13a0465cd818baebaea85195d8d7ef24102e73e4b853658d27d4e4dc696",
+      "phrases": [
+        {"told":8960,"from":4160,"to":25600,"kept":true},
+        {"told":26560,"from":25600,"to":43200,"kept":true}
+      ]
+    },
+    {
+      "name": "a second phrase soon after the first",
+      "endMs": 500,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"tone","samples":6400,"peak":8000,"period":88},
+        {"kind":"silence","samples":9600},
+        {"kind":"tone","samples":6400,"peak":8000,"period":88},
+        {"kind":"silence","samples":11200}
+      ],
+      "sha256": "1be3ac43231ade02de39648356df51a351661a9853f683dfda63ecb6ede0c4c2",
+      "phrases": [
+        {"told":8960,"from":4160,"to":22400,"kept":true},
+        {"told":24960,"from":22400,"to":38400,"kept":true}
+      ]
+    },
+    {
+      "name": "words with short gaps in a room",
+      "endMs": 700,
+      "sound": [
+        {"kind":"noise","samples":11200,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":5000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":6500,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":8000,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":5000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":6500,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":8000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":5000,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":6500,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":8000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":5000,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":6500,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":8000,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"noise","samples":19200,"peak":60,"seed":7}
+      ],
+      "sha256": "f5f303bf9113bf68ee4a855d50583a9fdeb9206047aec9cba3b9a465f97c0ebc",
+      "phrases": [
+        {"told":12160,"from":7360,"to":95040,"kept":true}
+      ]
+    },
+    {
+      "name": "the same words with a short end",
+      "endMs": 250,
+      "sound": [
+        {"kind":"noise","samples":11200,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":5000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":6500,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":8000,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":5000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":6500,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":8000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":5000,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":6500,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":8000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":5000,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":6500,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":8000,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"noise","samples":19200,"peak":60,"seed":7}
+      ],
+      "sha256": "f5f303bf9113bf68ee4a855d50583a9fdeb9206047aec9cba3b9a465f97c0ebc",
+      "phrases": [
+        {"told":12160,"from":7360,"to":42240,"kept":true},
+        {"told":43200,"from":42240,"to":73920,"kept":true},
+        {"told":74880,"from":73920,"to":88000,"kept":true}
+      ]
+    },
+    {
+      "name": "the same words with a long end",
+      "endMs": 1500,
+      "sound": [
+        {"kind":"noise","samples":11200,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":5000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":6500,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":8000,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":5000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":6500,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":8000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":5000,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":6500,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":8000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":5000,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":6500,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":8000,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"noise","samples":28800,"peak":60,"seed":7}
+      ],
+      "sha256": "8cd7442c32c95a5618101651f97110654a90346bb8d4e0bd7abf82b56b8e50c9",
+      "phrases": [
+        {"told":12160,"from":7360,"to":107840,"kept":true}
+      ]
+    },
+    {
+      "name": "clicks of 40 ms",
+      "endMs": 300,
+      "sound": [
+        {"kind":"noise","samples":16000,"peak":200,"seed":7},
+        {"kind":"tone","samples":640,"peak":9000,"period":88},
+        {"kind":"noise","samples":4800,"peak":200,"seed":7},
+        {"kind":"tone","samples":640,"peak":9000,"period":88},
+        {"kind":"noise","samples":16000,"peak":200,"seed":7}
+      ],
+      "sha256": "80f239338af2f542eb0e6e194743d9f44650203c313d7ed09a659f64fbd64ef2",
+      "phrases": []
+    },
+    {
+      "name": "60 ms start a phrase that is dropped",
+      "endMs": 300,
+      "sound": [
+        {"kind":"noise","samples":16000,"peak":60,"seed":7},
+        {"kind":"tone","samples":960,"peak":9000,"period":88},
+        {"kind":"noise","samples":16000,"peak":60,"seed":7}
+      ],
+      "sha256": "16b5cacd228f7a59deac909e14844222c6f9ecbfa871924013b38df10fccec9b",
+      "phrases": [
+        {"told":16960,"from":12160,"to":21760,"kept":false}
+      ]
+    },
+    {
+      "name": "180 ms are too short",
+      "endMs": 300,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"tone","samples":2880,"peak":8000,"period":88},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "6a2e7cb9cc4ef59c3eecb2e6a56368056abb8143680f137a704d20395e4f1e71",
+      "phrases": [
+        {"told":8960,"from":4160,"to":15680,"kept":false}
+      ]
+    },
+    {
+      "name": "200 ms are enough",
+      "endMs": 300,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"tone","samples":3200,"peak":8000,"period":88},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "6dad3fe6c84cae2daba799c08d0e848d51dcdd9125f0488f27fe32b6fa5c6768",
+      "phrases": [
+        {"told":8960,"from":4160,"to":16000,"kept":true}
+      ]
+    },
+    {
+      "name": "loudness of exactly 300 is quiet",
+      "endMs": 300,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"square","samples":9600,"peak":300,"period":80},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "7044126a9c5c068642b9577d15f8fa5795f478a84213c39c78bbf2f956ff3c68",
+      "phrases": []
+    },
+    {
+      "name": "loudness of 301 is loud",
+      "endMs": 300,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"square","samples":9600,"peak":301,"period":80},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "aa8c744fe7e7948749d53c8b5af9a81369d1061210c09a7d0c2292ed7688b4a9",
+      "phrases": [
+        {"told":8960,"from":4160,"to":22400,"kept":true}
+      ]
+    },
+    {
+      "name": "a voice below three times the room",
+      "endMs": 700,
+      "sound": [
+        {"kind":"noise","samples":32000,"peak":500,"seed":7},
+        {"kind":"tone","samples":12800,"peak":1400,"period":88},
+        {"kind":"noise","samples":19200,"peak":500,"seed":7}
+      ],
+      "sha256": "c6f2673636ab40bc4e2cd38167972876c751d6d3bc42a3f4bbdefc30df6cd651",
+      "phrases": []
+    },
+    {
+      "name": "a voice above three times the room",
+      "endMs": 700,
+      "sound": [
+        {"kind":"noise","samples":32000,"peak":500,"seed":7},
+        {"kind":"tone","samples":12800,"peak":1700,"period":88},
+        {"kind":"noise","samples":19200,"peak":500,"seed":7}
+      ],
+      "sha256": "64c8427cdef282091896f55fdfb6301efe1c087feda31eb30176bc1f1d3f4829",
+      "phrases": [
+        {"told":32960,"from":28160,"to":56000,"kept":true}
+      ]
+    },
+    {
+      "name": "a room that gets louder for good",
+      "endMs": 700,
+      "sound": [
+        {"kind":"noise","samples":16000,"peak":100,"seed":7},
+        {"kind":"noise","samples":240000,"peak":1500,"seed":7},
+        {"kind":"tone","samples":12800,"peak":9000,"period":88},
+        {"kind":"noise","samples":24000,"peak":1500,"seed":7}
+      ],
+      "sha256": "8ad2a893861f3e1ec8b8dc7b07281f8416ed5932822b9987d3fcb56af2165f29",
+      "phrases": [
+        {"told":16960,"from":12160,"to":131520,"kept":true},
+        {"told":256960,"from":252160,"to":280000,"kept":true}
+      ]
+    },
+    {
+      "name": "a room that gets quieter again",
+      "endMs": 700,
+      "sound": [
+        {"kind":"noise","samples":48000,"peak":1500,"seed":7},
+        {"kind":"noise","samples":16000,"peak":60,"seed":7},
+        {"kind":"tone","samples":9600,"peak":1200,"period":88},
+        {"kind":"noise","samples":19200,"peak":60,"seed":7}
+      ],
+      "sha256": "fb81c03e10b53801739306f1de21d855e3629278af3ce15406302667761e6e8b",
+      "phrases": [
+        {"told":960,"from":0,"to":59200,"kept":true},
+        {"told":64960,"from":60160,"to":84800,"kept":true}
+      ]
+    },
+    {
+      "name": "a steady tone becomes the room",
+      "endMs": 700,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"tone","samples":192000,"peak":8000,"period":88},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "1c169eba0eb074b831f115b59730f19b4947e8a576a64af98426b0106dd378bf",
+      "phrases": [
+        {"told":8960,"from":4160,"to":147520,"kept":true}
+      ]
+    },
+    {
+      "name": "a voice of over 30 s",
+      "endMs": 700,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"voice","samples":528000,"peak":8000,"soft":800,"beat":1920,"period":88},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "0968f687bdf04f3e7d3550f72f34a126f3be8f82554fea89d357d95053ad47fb",
+      "phrases": [
+        {"told":8960,"from":4160,"to":484160,"kept":true},
+        {"told":485120,"from":484160,"to":547200,"kept":true}
+      ]
+    },
+    {
+      "name": "a voice that ends just after 30 s",
+      "endMs": 700,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"voice","samples":475520,"peak":8000,"soft":800,"beat":1920,"period":88},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "f8666b662d9b1c835d6588f4dd356d33f16da17d77704f19241643ee09b3401f",
+      "phrases": [
+        {"told":8960,"from":4160,"to":484160,"kept":true}
+      ]
+    },
+    {
+      "name": "a limit above 30 s stays 30 s",
+      "endMs": 700,
+      "maxMs": 60000,
+      "sound": [
+        {"kind":"voice","samples":512000,"peak":8000,"soft":800,"beat":1920,"period":88},
+        {"kind":"silence","samples":16000}
+      ],
+      "sha256": "78fe255c37208d65dcf20826d5f5d2ef3fca7486418b33012980a933eea4cc77",
+      "phrases": [
+        {"told":960,"from":0,"to":480000,"kept":true},
+        {"told":480960,"from":480000,"to":523200,"kept":true}
+      ]
+    },
+    {
+      "name": "captions cut a voice every 8 s",
+      "endMs": 500,
+      "maxMs": 8000,
+      "sound": [
+        {"kind":"noise","samples":8000,"peak":60,"seed":7},
+        {"kind":"voice","samples":320000,"peak":8000,"soft":800,"beat":1920,"period":88},
+        {"kind":"noise","samples":16000,"peak":60,"seed":7}
+      ],
+      "sha256": "22a4893fc4a3a688059927d960959e16a5aa1944b152ce0c0f9e532331238370",
+      "phrases": [
+        {"told":8960,"from":4160,"to":132160,"kept":true},
+        {"told":135680,"from":132160,"to":260160,"kept":true},
+        {"told":262400,"from":260160,"to":336000,"kept":true}
+      ]
+    },
+    {
+      "name": "captions of words",
+      "endMs": 500,
+      "maxMs": 8000,
+      "sound": [
+        {"kind":"noise","samples":8000,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":5000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":6500,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":8000,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":5000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":6500,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":8000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":5000,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":6500,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":8000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":5000,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":6500,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":8000,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":5000,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":6500,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":8000,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":5000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":6500,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":8000,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":5000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":6500,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":8000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":5000,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":6500,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":8000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":5000,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":6500,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":8000,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":5000,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":6500,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":8000,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":5000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":6500,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":8000,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":5000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":6500,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":8000,"period":88},
+        {"kind":"noise","samples":960,"peak":60,"seed":7},
+        {"kind":"tone","samples":2880,"peak":5000,"period":88},
+        {"kind":"noise","samples":1760,"peak":60,"seed":7},
+        {"kind":"tone","samples":3520,"peak":6500,"period":88},
+        {"kind":"noise","samples":2560,"peak":60,"seed":7},
+        {"kind":"tone","samples":4160,"peak":8000,"period":88},
+        {"kind":"noise","samples":3360,"peak":60,"seed":7},
+        {"kind":"tone","samples":4800,"peak":5000,"period":88},
+        {"kind":"noise","samples":4160,"peak":60,"seed":7},
+        {"kind":"noise","samples":16000,"peak":60,"seed":7}
+      ],
+      "sha256": "77acd9f73d43578a67746cf27b24f4137388bd57b5047582666fe66cf053a934",
+      "phrases": [
+        {"told":8960,"from":4160,"to":132160,"kept":true},
+        {"told":136960,"from":132160,"to":260160,"kept":true}
+      ]
+    },
+    {
+      "name": "an end below 100 ms counts as 100",
+      "endMs": 20,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"tone","samples":6400,"peak":8000,"period":88},
+        {"kind":"silence","samples":1280},
+        {"kind":"tone","samples":6400,"peak":8000,"period":88},
+        {"kind":"silence","samples":8000}
+      ],
+      "sha256": "2e8559576727e6185c9917d1d6349e3f4f6c4aebb740f2cfd9f94ef71fbadd59",
+      "phrases": [
+        {"told":8960,"from":4160,"to":23680,"kept":true}
+      ]
+    },
+    {
+      "name": "a voice that starts within a frame",
+      "endMs": 700,
+      "sound": [
+        {"kind":"silence","samples":8123},
+        {"kind":"tone","samples":9871,"peak":8000,"period":88},
+        {"kind":"silence","samples":16007}
+      ],
+      "sha256": "5ee2e5947a04c1893395fcff342b4bfa7da193d4f38efa63938895aeec18e38e",
+      "phrases": [
+        {"told":8960,"from":4160,"to":29440,"kept":true}
+      ]
+    },
+    {
+      "name": "the sound stops while somebody speaks",
+      "endMs": 700,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"tone","samples":12800,"peak":8000,"period":88},
+        {"kind":"silence","samples":4800}
+      ],
+      "sha256": "e339a6f8de41d71e5ac1606d2af8fe435111acbf8ef245988539758fb494ae6b",
+      "phrases": [],
+      "open": {"told":8960,"from":4160}
+    },
+    {
+      "name": "a reset drops the phrase",
+      "endMs": 300,
+      "sound": [
+        {"kind":"silence","samples":8000},
+        {"kind":"tone","samples":8000,"peak":8000,"period":88},
+        {"kind":"reset"},
+        {"kind":"silence","samples":16000},
+        {"kind":"tone","samples":8000,"peak":8000,"period":88},
+        {"kind":"silence","samples":8000}
+      ],
+      "sha256": "28c58adbaac61078f544fe8d68c6f420cb4683242d086b7f9ac707e70dbdc7ff",
+      "phrases": [
+        {"told":32960,"from":28160,"to":44800,"kept":true}
+      ]
+    },
+    {
+      "name": "a reset keeps what was learnt of the room",
+      "endMs": 300,
+      "sound": [
+        {"kind":"noise","samples":32000,"peak":500,"seed":7},
+        {"kind":"reset"},
+        {"kind":"tone","samples":12800,"peak":1400,"period":88},
+        {"kind":"noise","samples":16000,"peak":500,"seed":7}
+      ],
+      "sha256": "5d5a374e35a0631f86eef54237b343b28553fc672ae8acd4a2cdd2e1ccb8296f",
+      "phrases": []
+    },
+    {
+      "name": "a reset within a frame starts a new one",
+      "endMs": 300,
+      "sound": [
+        {"kind":"silence","samples":8100},
+        {"kind":"reset"},
+        {"kind":"tone","samples":8000,"peak":8000,"period":88},
+        {"kind":"silence","samples":8000}
+      ],
+      "sha256": "76e225a4cec79c33e81f13d3e535508b99c1ee99e2ccb95489a64cf221314ab9",
+      "phrases": [
+        {"told":9060,"from":8100,"to":20900,"kept":true}
+      ]
+    }
+  ]
+}

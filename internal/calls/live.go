@@ -27,6 +27,8 @@ type claim struct {
 	sound *sounding
 	sdp   string
 	reply chan error
+	// captions is who writes the captions, a device or nobody named.
+	captions wire.CaptionPlace
 }
 
 // holder is who has a call; the zero holder is nobody.
@@ -68,13 +70,15 @@ type liveCall struct {
 	held, muted, recording atomic.Bool
 	// waiting is a recording that starts once the notice was played, unheard keeps a model from the call until then.
 	waiting, unheard atomic.Bool
-	spokeEarly       atomic.Int64
-	phrase           said
-	hangup           chan struct{}
-	hangOnce         sync.Once
-	why              wire.EndReason
-	dtmf             chan rune
-	said             said
+	// captioned says that the other side may be written down, elsewhere that the device with the call wants to do it itself.
+	captioned, elsewhere atomic.Bool
+	spokeEarly           atomic.Int64
+	phrase               said
+	hangup               chan struct{}
+	hangOnce             sync.Once
+	why                  wire.EndReason
+	dtmf                 chan rune
+	said                 said
 
 	legMu         sync.Mutex
 	near, far     voice.Leg
@@ -420,6 +424,7 @@ wait:
 			}
 			joining, who = leg, cl
 			cl.conn.send(wire.Sound{Req: cl.req, Call: c.id, SDP: ans})
+			c.elsewhere.Store(cl.captions == wire.CaptionsDevice)
 			s.update(c, func() { c.status, c.holder = "connecting", cl.conn.holder() })
 			cl.reply <- nil
 		case <-c.declined:

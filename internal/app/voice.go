@@ -18,7 +18,7 @@ import (
 // wireVoice gives the panel speech through the roles stt and tts, and Popcan's own speech where it can run containers.
 func (a *App) wireVoice(ctx context.Context) error {
 	ag := &a.Agents
-	v := speech.New(speech.Deps{AI: ag.Models, Roles: ag.Models, Settings: a.Settings, Usage: a.Store.Q, Hide: a.hideText})
+	v := speech.New(speech.Deps{AI: ag.Models, Roles: ag.Models, Settings: a.Settings, Usage: a.Store.Q, Hide: a.hideText, Uses: speechUses{a}, Spare: spareCores})
 	a.speech = v
 	if a.Surfaces.Calls != nil {
 		a.Surfaces.Calls.SetSpeaker(v)
@@ -52,6 +52,35 @@ func (a *App) wireVoice(ctx context.Context) error {
 	speech.RegisterPlace(a.API, v, m, func() { a.Stats.Mark(stats.UsedDeviceSpeech) })
 	a.background(ctx, m.Run)
 	return nil
+}
+
+const (
+	coresForWords = 4
+	// quietCPU is the share of the last ten seconds in which something waited for a processor, in percent.
+	quietCPU = 5
+)
+
+func spareCores() bool {
+	p, ok := hostProbe.Pressure()
+	return ok && p.CPU < quietCPU && hostProbe.Host().CPUs >= coresForWords
+}
+
+// speechUses is the consent for what may be written down besides the chat.
+type speechUses struct{ a *App }
+
+func (u speechUses) MayPhone(ctx context.Context) bool {
+	return u.a.Settings.Bool(ctx, "a11y.captions")
+}
+
+func (u speechUses) MayCall(ctx context.Context) bool {
+	return u.a.Surfaces.Calls != nil && u.a.Surfaces.Calls.MayCall(ctx)
+}
+
+func (u speechUses) CallEars(ctx context.Context, session string) (hear.Transcriber, error) {
+	if u.a.Surfaces.Calls == nil {
+		return nil, hear.ErrConsent
+	}
+	return u.a.Surfaces.Calls.CallEars(ctx, session)
 }
 
 const voiceSource = "ghcr.io/popcan-app/voice"

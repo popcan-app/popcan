@@ -141,13 +141,17 @@ func (s *Service) caption(c *liveCall, text, code string) {
 
 // callEars writes down the other side of a call for the panel's captions, through the role stt with the consent of
 // calls.transcribe.
-type callEars struct {
-	s *Service
-	l Listener
-}
+type callEars struct{ s *Service }
+
+// byDevice says that the device with the call writes its captions now. A wish the owner's settings forbid does not count.
+func (c *liveCall) byDevice() bool { return c.elsewhere.Load() && c.captioned.Load() }
 
 func (e callEars) Transcribe(ctx context.Context, pcm []int16) (string, error) {
-	text, _, err := e.l.Transcribe(ctx, ai.Caller{Popcan: "calls", Consent: e.s.mayHear}, ai.AudioCall{Audio: audio.EncodedAt(hear.Rate, pcm)})
+	l := e.s.listener()
+	if l == nil {
+		return "", hear.ErrUnset
+	}
+	text, _, err := l.Transcribe(ctx, ai.Caller{Popcan: "calls", Consent: e.s.mayHear}, ai.AudioCall{Audio: audio.EncodedAt(hear.Rate, pcm)})
 	if err != nil {
 		switch p, _, _ := problemOf(err); p {
 		case "unset", "key":
@@ -173,15 +177,17 @@ func (s *Service) captions(ctx context.Context, c *liveCall, heard <-chan []int1
 		s.caption(c, "", "consent")
 		return
 	}
-	l := s.listener()
-	if l == nil {
+	if s.listener() == nil && !c.byDevice() {
 		s.caption(c, "", "unset")
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var failed atomic.Bool
-	sess := hear.NewCaptions(ctx, callEars{s, l}, func(o hear.Out) {
+	sess := hear.NewCaptions(ctx, callEars{s}, func(o hear.Out) {
+		if c.byDevice() {
+			return
+		}
 		switch o.Type {
 		case "transcript":
 			s.caption(c, o.Text, "")
@@ -200,6 +206,10 @@ func (s *Service) captions(ctx context.Context, c *liveCall, heard <-chan []int1
 		case <-ctx.Done():
 			return
 		case pcm := <-heard:
+			if c.byDevice() {
+				sess.Reset()
+				continue
+			}
 			up := audio.Resample(pcm, audio.SampleRate, hear.Rate)
 			b = b[:0]
 			for _, v := range up {

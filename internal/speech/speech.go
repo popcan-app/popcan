@@ -19,6 +19,7 @@ const caller = "voice"
 var (
 	ErrUnset   = hear.ErrUnset
 	ErrCloud   = hear.ErrCloud
+	ErrConsent = hear.ErrConsent
 	ErrEmpty   = hear.ErrEmpty
 	ErrFailed  = hear.ErrFailed
 	ErrRefused = hear.ErrRefused
@@ -42,6 +43,10 @@ type Deps struct {
 	Usage Usage
 	// Hide replaces the secrets Popcan knows in a text.
 	Hide func(string) string
+	// Uses is the consent for calls and for the phone; without it only the chat is written down.
+	Uses Uses
+	// Spare says that this server has processors nobody uses now.
+	Spare func() bool
 }
 
 // Service turns what the owner says into text and text into sound, through the roles stt and tts. Popcan is the

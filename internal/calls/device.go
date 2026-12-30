@@ -384,11 +384,11 @@ func (s *Service) handleDevice(ctx context.Context, k *deviceConn, m wire.Messag
 			}
 		})
 	case wire.Listen:
-		s.soundFrom(ctx, k, m.Req, m.Call, m.SDP, wire.DoListen)
+		s.soundFrom(ctx, k, m.Req, m.Call, m.SDP, wire.DoListen, "")
 	case wire.Take:
-		s.soundFrom(ctx, k, m.Req, m.Call, m.SDP, wire.DoTake)
+		s.soundFrom(ctx, k, m.Req, m.Call, m.SDP, wire.DoTake, m.Captions)
 	case wire.Media:
-		s.soundFrom(ctx, k, m.Req, m.Call, m.SDP, wire.DoMedia)
+		s.soundFrom(ctx, k, m.Req, m.Call, m.SDP, wire.DoMedia, m.Captions)
 	case wire.Hold:
 		s.on1(k, m.Req, m.Call, wire.DoHold, func(c *liveCall) { c.held.Store(*m.On) })
 		s.broadcast()
@@ -553,7 +553,7 @@ func (s *Service) answerFrom(ctx context.Context, k *deviceConn, m wire.Answer) 
 		return
 	}
 	sg := s.beginSound(k.key)
-	err := s.claim(ctx, c, claim{conn: k, req: m.Req, end: m.End, sound: sg, sdp: m.SDP})
+	err := s.claim(ctx, c, claim{conn: k, req: m.Req, end: m.End, sound: sg, sdp: m.SDP, captions: m.Captions})
 	if err == nil {
 		return
 	}
@@ -591,7 +591,7 @@ func (s *Service) answeredBy(c *liveCall, who claim) {
 }
 
 // soundFrom connects new sound of a device to a call that goes on: to hear it, to take it or to come back to it.
-func (s *Service) soundFrom(ctx context.Context, k *deviceConn, req int64, call, sdp string, act wire.Action) {
+func (s *Service) soundFrom(ctx context.Context, k *deviceConn, req int64, call, sdp string, act wire.Action, captions wire.CaptionPlace) {
 	s.mu.Lock()
 	c := s.live[call]
 	code := s.mayConnect(k.key, c, act)
@@ -603,7 +603,7 @@ func (s *Service) soundFrom(ctx context.Context, k *deviceConn, req int64, call,
 		k.fail(req, code)
 		return
 	}
-	s.connect(ctx, k, req, c, sdp, act)
+	s.connect(ctx, k, req, c, sdp, act, captions)
 }
 
 const doDial wire.Action = "dial"
@@ -623,7 +623,7 @@ func (s *Service) mayConnect(key string, c *liveCall, act wire.Action) wire.Erro
 }
 
 // connect answers an offer, waits until its sound works and gives the call to it. Until then nothing of the call changes.
-func (s *Service) connect(ctx context.Context, k *deviceConn, req int64, c *liveCall, sdp string, act wire.Action) {
+func (s *Service) connect(ctx context.Context, k *deviceConn, req int64, c *liveCall, sdp string, act wire.Action, captions wire.CaptionPlace) {
 	sg := s.beginSound(k.key)
 	ans, leg, err := s.soft.Accept(ctx, sdp, voice.PCMU, s.reachFrom(ctx, k.host))
 	if err != nil {
@@ -643,7 +643,7 @@ func (s *Service) connect(ctx context.Context, k *deviceConn, req int64, c *live
 		select {
 		case <-leg.Ready():
 			if !isDone(leg.Done()) && !isDone(sg.cancel) {
-				code = s.connected(ctx, k, req, c, leg, act, sg)
+				code = s.connected(ctx, k, req, c, leg, act, sg, captions)
 			}
 		case <-leg.Done():
 		case <-sg.late:
@@ -659,7 +659,7 @@ func (s *Service) connect(ctx context.Context, k *deviceConn, req int64, c *live
 	}()
 }
 
-func (s *Service) connected(ctx context.Context, k *deviceConn, req int64, c *liveCall, leg voice.PanelLeg, act wire.Action, sg *sounding) wire.ErrorCode {
+func (s *Service) connected(ctx context.Context, k *deviceConn, req int64, c *liveCall, leg voice.PanelLeg, act wire.Action, sg *sounding, captions wire.CaptionPlace) wire.ErrorCode {
 	s.mu.Lock()
 	if s.sounds[k.key] != sg {
 		s.mu.Unlock()
@@ -683,6 +683,7 @@ func (s *Service) connected(ctx context.Context, k *deviceConn, req int64, c *li
 		go s.listen(ctx, c, k.key, leg)
 		return ""
 	}
+	c.elsewhere.Store(captions == wire.CaptionsDevice)
 	c.holder, c.by, c.until = k.holder(), "panel", time.Time{}
 	if c.status == string(wire.Reconnecting) {
 		c.status = "active"
@@ -758,7 +759,7 @@ func (s *Service) dialFrom(ctx context.Context, k *deviceConn, m wire.Dial) {
 			k.fail(m.Req, code)
 			return
 		}
-		s.connect(ctx, k, m.Req, c, m.SDP, doDial)
+		s.connect(ctx, k, m.Req, c, m.SDP, doDial, m.Captions)
 		return
 	}
 	busy := s.occupied(k.key)
@@ -807,7 +808,7 @@ func (s *Service) dialFrom(ctx context.Context, k *deviceConn, m wire.Dial) {
 		from = ""
 	}
 	go s.outbound(ctx, c, voice.DialRequest{Account: tr.AccountID, To: n.to, From: from})
-	s.connect(ctx, k, m.Req, c, m.SDP, doDial)
+	s.connect(ctx, k, m.Req, c, m.SDP, doDial, m.Captions)
 }
 
 // outbound dials for a device once its sound works. The device may change its sound while the number rings.

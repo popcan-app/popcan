@@ -2,14 +2,16 @@ package speech
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"reflect"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/danielgtaylor/huma/v2"
+
+	wire "github.com/popcan-app/contracts/speech"
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/speech/hear"
@@ -65,8 +67,8 @@ func listen(w http.ResponseWriter, r *http.Request, v *Service) {
 	if n, err := strconv.Atoi(v.d.Settings.Get(ctx, "voice.endOfSpeechMs")); err == nil && n > 0 {
 		end = n
 	}
-	send := func(o hear.Out) {
-		b, err := json.Marshal(o)
+	send := func(m wire.Message) {
+		b, err := wire.Encode(m)
 		if err != nil {
 			return
 		}
@@ -74,7 +76,12 @@ func listen(w http.ResponseWriter, r *http.Request, v *Service) {
 		defer cancel()
 		_ = ws.Write(wctx, websocket.MessageText, b)
 	}
-	s := hear.NewSession(ctx, v, end, send)
+	session := api.RequestFrom(ctx).Session
+	if session == "" {
+		session = strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	}
+	host := r.Host
+	s := hear.NewSession(ctx, end, func(u wire.Use) (hear.Transcriber, error) { return v.ears(ctx, u, session, host) }, send)
 	defer s.Close()
 	for {
 		typ, b, err := ws.Read(ctx)

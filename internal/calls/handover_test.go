@@ -76,7 +76,7 @@ func TestReplacedSoundDoesNotGetTheCall(t *testing.T) {
 	old := e.svc.beginSound(key)
 	e.svc.beginSound(key)
 	ours, _ := pair(voice.PCMU, voice.PCMU)
-	if code := e.svc.connected(t.Context(), k, 5, c, fakePanelLeg{ours, ours.ready}, wire.DoMedia, old); code != wire.CodeSound {
+	if code := e.svc.connected(t.Context(), k, 5, c, fakePanelLeg{ours, ours.ready}, wire.DoMedia, old, ""); code != wire.CodeSound {
 		t.Fatalf("code %q", code)
 	}
 	if len(k.out) != 0 || isDone(near.Done()) {

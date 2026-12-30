@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,9 +15,15 @@ import (
 
 	wire "github.com/popcan-app/contracts/speech"
 
+	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/models"
+	"github.com/popcan-app/popcan/internal/speech/hear"
 	"github.com/popcan-app/popcan/internal/speech/local"
 )
+
+// PlaceUsed is the operation that says that a device wrote speech down. It is no change, so the list of activity leaves it out.
+const PlaceUsed = "speech-place-used"
 
 // Permit says whether the owner's device may write down one use itself.
 type Permit struct {
@@ -49,9 +56,9 @@ type Files interface {
 
 // Uses says what may be written down now, wherever that happens.
 type Uses interface {
-	// MayCall is about calls in general, MayHearCall about the call this session has or hears now.
+	// MayCall is about calls in general. CallEars writes down the call this session has now, or says why it may not.
 	MayCall(ctx context.Context) bool
-	MayHearCall(ctx context.Context, session string) bool
+	CallEars(ctx context.Context, session string) (hear.Transcriber, error)
 	MayPhone(ctx context.Context) bool
 }
 
@@ -81,7 +88,7 @@ func RegisterPlace(s *api.Server, v *Service, f Files, used func()) {
 			}
 			return &struct{ Body Place }{Body: p}, nil
 		})
-	api.Register(s, op("speech-place-used", http.MethodPost, "/place/used", "Note that this device wrote speech down today; statistics keep a yes for the day and nothing else"),
+	api.Register(s, op(PlaceUsed, http.MethodPost, "/place/used", "Note that this device wrote speech down today; statistics keep a yes for the day and nothing else"),
 		func(context.Context, *struct{}) (*struct{}, error) {
 			used()
 			return nil, nil
@@ -122,6 +129,84 @@ func serveOffered(w http.ResponseWriter, r *http.Request, f Files) {
 }
 
 // Place says what the device that asked at host may do itself.
-func (v *Service) Place(ctx context.Context, f Files, host string) (Place, error) {
-	return Place{}, nil
+func (s *Service) Place(ctx context.Context, f Files, host string) (Place, error) {
+	roles, err := s.d.Roles.Roles(ctx)
+	if err != nil {
+		return Place{}, err
+	}
+	keyed := slices.ContainsFunc(roles, func(r models.ModelRole) bool { return r.Role == ai.STT && r.Connection != "" })
+	o := f.Offered()
+	p := Place{Here: here(host), Worker: o.Worker, Programs: o.Programs, Models: o.Models}
+	p.Live = !keyed && s.side(ctx, roles, ai.STT).Ready && s.live(p.Here)
+	permit := func(may bool) Permit {
+		switch {
+		case !may:
+			return Permit{Reason: wire.ReasonConsent}
+		case keyed:
+			return Permit{Reason: wire.ReasonKey}
+		case p.Here:
+			return Permit{Reason: wire.ReasonHere}
+		}
+		return Permit{Device: true}
+	}
+	u := s.d.Uses
+	p.Uses = Permits{Chat: permit(true), Call: permit(u != nil && u.MayCall(ctx)), Phone: permit(u != nil && u.MayPhone(ctx))}
+	return p, nil
+}
+
+// live says whether words may come while somebody speaks. They cost ten times the work of the whole phrase, so a server
+// that others share gives them only with processors to spare.
+func (s *Service) live(here bool) bool { return here || s.d.Spare != nil && s.d.Spare() }
+
+// ears writes down what was said for one use, under the consent of that use.
+func (s *Service) ears(ctx context.Context, use wire.Use, session, host string) (hear.Transcriber, error) {
+	u := s.d.Uses
+	switch {
+	case use == wire.ForChat && s.live(here(host)):
+		return early{s}, nil
+	case use == wire.ForChat:
+		return s, nil
+	case u == nil:
+		return nil, ErrConsent
+	case use == wire.ForCall:
+		return u.CallEars(ctx, session)
+	case use == wire.ForPhone && u.MayPhone(ctx):
+		return phoneEars{captioner{s}}, nil
+	}
+	return nil, ErrConsent
+}
+
+type phoneEars struct{ captioner }
+
+func (e phoneEars) Transcribe(ctx context.Context, pcm []int16) (string, error) {
+	if !e.s.d.Uses.MayPhone(ctx) {
+		return "", ErrConsent
+	}
+	return e.captioner.Transcribe(ctx, pcm)
+}
+
+// early gives words for the chat while they are said, where the speech on this server does the work.
+type early struct{ *Service }
+
+type listener interface {
+	Listen(ctx context.Context, c ai.Caller, language string, partial func(string)) (ai.Listening, error)
+}
+
+func (e early) Begin(ctx context.Context, partial func(string)) hear.Phrase {
+	l, ok := e.d.AI.(listener)
+	if !ok {
+		return nil
+	}
+	p, err := l.Listen(ctx, ai.Caller{Popcan: caller, Consent: e.consent}, "", partial)
+	if err != nil {
+		return nil
+	}
+	return mapped{p}
+}
+
+type mapped struct{ ai.Listening }
+
+func (m mapped) End(ctx context.Context) (string, error) {
+	text, err := m.Listening.End(ctx)
+	return text, mapErr(err)
 }

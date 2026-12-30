@@ -3,26 +3,20 @@ package hear
 import (
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
-	"strings"
-	"sync"
+
+	wire "github.com/popcan-app/contracts/speech"
+
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 var (
 	ErrUnset   = errors.New("speech: no model is set for this kind of work")
 	ErrCloud   = errors.New("speech: the model is not on this server or the home network, and voice may not leave it")
+	ErrConsent = errors.New("speech: this may not be written down")
 	ErrEmpty   = errors.New("speech: nothing to say")
 	ErrFailed  = errors.New("speech: the speech model failed")
 	ErrRefused = errors.New("speech: the speech model cannot do this")
-)
-
-const (
-	ModePushToTalk   = "pushToTalk"
-	ModeConversation = "conversation"
-
-	maxControl = 256
-	queued     = 4
 )
 
 // Transcriber is what a listening session sends its phrases to.
@@ -43,283 +37,149 @@ type Phrase interface {
 	Close()
 }
 
-// Out is one message to the panel.
-type Out struct {
-	Type          string `json:"type"`
-	ID            int    `json:"id,omitempty"`
-	Text          string `json:"text,omitempty"`
-	Code          string `json:"code,omitempty"`
-	Rate          int    `json:"rate,omitempty"`
-	EndOfSpeechMs int    `json:"endOfSpeechMs,omitempty"`
-	// App names the app on the phone's screen when a caption was heard: a guess at where the sound came from.
-	App string `json:"app,omitempty"`
+// Code is the name of a failure for whoever listens.
+func Code(err error) string {
+	switch {
+	case errors.Is(err, ErrUnset):
+		return string(wire.CodeUnset)
+	case errors.Is(err, ErrCloud):
+		return string(wire.CodeCloud)
+	case errors.Is(err, ErrConsent):
+		return string(wire.CodeConsent)
+	case errors.Is(err, ErrRefused), errors.Is(err, ErrEmpty):
+		return string(wire.CodeRefused)
+	case errors.Is(err, context.DeadlineExceeded):
+		return string(wire.CodeTimeout)
+	}
+	return string(wire.CodeFailed)
 }
 
-type phrase struct {
-	id    int
-	pcm   []int16
+// Session is one connection of a device that finds the phrases itself and sends each from its start to its end.
+type Session struct {
+	*writer
+	pick func(wire.Use) (Transcriber, error)
+	send func(wire.Message)
+
+	open  bool
+	id    int64
+	t     Transcriber
+	held  []int16
 	early Phrase
 }
 
-// Session is one microphone of the panel: push to talk sends what was said between start and end, conversation finds
-// the end of each phrase itself. Phrases are written down one after another; a cancel drops those not yet answered.
-type Session struct {
-	t    Transcriber
-	send func(Out)
-
-	ctx    context.Context
-	cancel context.CancelFunc
-	queue  chan phrase
-	done   chan struct{}
-
-	mode      string
-	listening bool
-	held      []int16
-	ep        Endpointer
-	next      int
-	// early is set for captions alone: words show while somebody speaks.
-	early Early
-	now   Phrase
-	sent  int
-
-	mu      sync.Mutex
-	dropped int
-	current context.CancelFunc
-}
-
-// NewSession starts a session; Close ends it. send is called from two goroutines and has to be safe for that.
-func NewSession(ctx context.Context, t Transcriber, endMs int, send func(Out)) *Session {
-	ctx, cancel := context.WithCancel(ctx)
-	s := &Session{t: t, send: send, ctx: ctx, cancel: cancel, queue: make(chan phrase, queued), done: make(chan struct{}), ep: Endpointer{EndMs: endMs}}
-	go s.work()
-	send(Out{Type: "ready", Rate: Rate, EndOfSpeechMs: endMs})
+// NewSession starts a session; Close ends it. pick says who writes a phrase down for a use, or why nobody may. send is
+// called from several goroutines and has to be safe for that.
+func NewSession(ctx context.Context, endMs int, pick func(wire.Use) (Transcriber, error), send func(wire.Message)) *Session {
+	s := &Session{pick: pick, send: send}
+	s.writer = newWriter(ctx, func(id int64, text string, err error) {
+		switch {
+		case err != nil:
+			s.fail(id, wire.ErrorCode(Code(err)))
+		case text == "":
+			send(wire.Nothing{Phrase: id})
+		default:
+			send(wire.Transcript{Phrase: id, Text: text})
+		}
+	})
+	send(wire.Ready{Rate: Rate, EndMs: min(max(endMs, wire.MinEndMs), wire.MaxEndMs)})
 	return s
 }
 
 func (s *Session) Close() {
-	s.cancel()
-	<-s.done
-	s.drop()
-	for {
-		select {
-		case p := <-s.queue:
-			if p.early != nil {
-				p.early.Close()
-			}
-		default:
-			return
-		}
-	}
+	s.forget()
+	s.writer.Close()
 }
 
-func (s *Session) drop() {
-	if s.now != nil {
-		s.now.Close()
-	}
-	s.now, s.sent = nil, 0
-}
+func (s *Session) fail(id int64, code wire.ErrorCode) { s.send(wire.Error{Phrase: id, Code: code}) }
 
-// follow sends what is new of the phrase that is being said to whoever writes it down already.
-func (s *Session) follow(r Result) {
-	if s.early == nil {
-		return
+// forget drops the phrase that was not ended.
+func (s *Session) forget() {
+	if s.early != nil {
+		s.early.Close()
 	}
-	if r.Started && s.now == nil {
-		id := s.next + 1
-		s.now = s.early.Begin(s.ctx, func(text string) {
-			if text = strings.TrimSpace(text); text != "" && s.ctx.Err() == nil {
-				s.send(Out{Type: "partial", ID: id, Text: text})
-			}
-		})
-	}
-	if s.now != nil {
-		if said := s.ep.Speaking(); len(said) > s.sent {
-			s.now.Audio(append([]int16(nil), said[s.sent:]...))
-			s.sent = len(said)
-		}
-	}
-}
-
-// finish hands over the early words of a phrase that ended, with the rest of its sound.
-func (s *Session) finish(pcm []int16) Phrase {
-	p := s.now
-	if p != nil && len(pcm) > s.sent {
-		p.Audio(append([]int16(nil), pcm[s.sent:]...))
-	}
-	s.now, s.sent = nil, 0
-	return p
-}
-
-func (s *Session) write(ctx context.Context, p phrase) (string, error) {
-	if p.early != nil {
-		defer p.early.Close()
-		if text, err := p.early.End(ctx); err == nil || ctx.Err() != nil {
-			return text, err
-		}
-	}
-	return s.t.Transcribe(ctx, p.pcm)
-}
-
-func (s *Session) work() {
-	defer close(s.done)
-	for {
-		select {
-		case <-s.ctx.Done():
-			return
-		case p := <-s.queue:
-			s.transcribe(p)
-		}
-	}
-}
-
-func (s *Session) transcribe(p phrase) {
-	ctx, cancel := context.WithCancel(s.ctx)
-	defer cancel()
-	s.mu.Lock()
-	if p.id <= s.dropped {
-		s.mu.Unlock()
-		if p.early != nil {
-			p.early.Close()
-		}
-		return
-	}
-	s.current = cancel
-	s.mu.Unlock()
-	text, err := s.write(ctx, p)
-	s.mu.Lock()
-	s.current = nil
-	gone := p.id <= s.dropped
-	s.mu.Unlock()
-	if gone || s.ctx.Err() != nil {
-		return
-	}
-	text = strings.TrimSpace(text)
-	switch {
-	case err != nil:
-		s.send(Out{Type: "error", ID: p.id, Code: Code(err)})
-	case text == "":
-		s.send(Out{Type: "nothing", ID: p.id})
-	default:
-		s.send(Out{Type: "transcript", ID: p.id, Text: text})
-	}
-}
-
-// Code is the panel's name for a failure.
-func Code(err error) string {
-	switch {
-	case errors.Is(err, ErrUnset):
-		return "unset"
-	case errors.Is(err, ErrCloud):
-		return "cloud"
-	case errors.Is(err, ErrRefused), errors.Is(err, ErrEmpty):
-		return "refused"
-	case errors.Is(err, context.DeadlineExceeded):
-		return "timeout"
-	}
-	return "failed"
-}
-
-func (s *Session) enqueue(pcm []int16, early Phrase) {
-	s.next++
-	id := s.next
-	select {
-	case s.queue <- phrase{id: id, pcm: pcm, early: early}:
-		s.send(Out{Type: "heard", ID: id})
-	default:
-		if early != nil {
-			early.Close()
-		}
-		s.send(Out{Type: "error", ID: id, Code: "busy"})
-	}
+	s.open, s.held, s.early, s.t = false, nil, nil, nil
 }
 
 // Control handles a text message: start, end or cancel.
 func (s *Session) Control(raw []byte) {
-	if len(raw) > maxControl {
-		s.send(Out{Type: "error", Code: "bad_input"})
+	m, err := wire.DecodeDevice(raw)
+	if err != nil {
+		s.fail(0, wire.CodeBadInput)
 		return
 	}
-	var m struct {
-		Type string `json:"type"`
-		Mode string `json:"mode"`
-	}
-	if json.Unmarshal(raw, &m) != nil {
-		s.send(Out{Type: "error", Code: "bad_input"})
-		return
-	}
-	switch m.Type {
-	case "start":
-		if m.Mode != ModePushToTalk && m.Mode != ModeConversation {
-			s.send(Out{Type: "error", Code: "bad_input"})
-			return
-		}
-		s.mode, s.listening, s.held = m.Mode, true, s.held[:0]
-		s.ep.Reset()
-	case "end":
-		if !s.listening {
-			return
-		}
-		s.listening = false
-		if s.mode == ModePushToTalk {
-			s.endHeld()
-		}
-		s.ep.Reset()
-	case "cancel":
-		s.listening, s.held = false, s.held[:0]
-		s.ep.Reset()
-		s.mu.Lock()
-		s.dropped = s.next
-		if s.current != nil {
-			s.current()
-		}
-		s.mu.Unlock()
-	default:
-		s.send(Out{Type: "error", Code: "bad_input"})
+	switch m := m.(type) {
+	case wire.Start:
+		s.start(m)
+	case wire.End:
+		s.end()
+	case wire.Cancel:
+		s.forget()
+		s.cancelAll()
 	}
 }
 
-func (s *Session) endHeld() {
-	pcm := append([]int16(nil), s.held...)
-	s.held = s.held[:0]
-	if !Heard(pcm) {
-		s.next++
-		s.send(Out{Type: "nothing", ID: s.next})
+func (s *Session) start(m wire.Start) {
+	s.forget()
+	t, err := s.pick(m.Use)
+	if err != nil {
+		s.fail(m.Phrase, wire.ErrorCode(Code(err)))
 		return
 	}
-	s.enqueue(pcm, nil)
+	s.open, s.id, s.t = true, m.Phrase, t
+	if e, ok := t.(Early); ok {
+		s.early = e.Begin(s.ctx, func(text string) {
+			if text = textcap.Line(text, wire.MaxText); text != "" && s.ctx.Err() == nil {
+				s.send(wire.Partial{Phrase: m.Phrase, Text: text})
+			}
+		})
+	}
+}
+
+func (s *Session) end() {
+	if !s.open {
+		return
+	}
+	j := job{id: s.id, pcm: s.held, t: s.t, early: s.early}
+	s.early = nil
+	s.forget()
+	if !Heard(j.pcm) {
+		j.close()
+		s.send(wire.Nothing{Phrase: j.id})
+		return
+	}
+	s.send(wire.Heard{Phrase: j.id})
+	if !s.add(j) {
+		s.fail(j.id, wire.CodeBusy)
+	}
 }
 
 // Audio handles a binary message: 16 kHz mono PCM, signed 16-bit little-endian, at most a second.
 func (s *Session) Audio(b []byte) {
-	if len(b) == 0 || len(b)%2 != 0 || len(b) > MaxMessage {
-		s.send(Out{Type: "error", Code: "bad_input"})
+	pcm, ok := samples(b)
+	if !ok {
+		s.fail(0, wire.CodeBadInput)
 		return
 	}
-	if !s.listening {
+	if !s.open {
 		return
+	}
+	pcm = pcm[:min(len(pcm), MaxPhrase-len(s.held))]
+	s.held = append(s.held, pcm...)
+	if s.early != nil {
+		s.early.Audio(pcm)
+	}
+	if len(s.held) >= MaxPhrase {
+		s.end()
+	}
+}
+
+func samples(b []byte) ([]int16, bool) {
+	if len(b) == 0 || len(b)%2 != 0 || len(b) > MaxMessage {
+		return nil, false
 	}
 	pcm := make([]int16, len(b)/2)
 	for i := range pcm {
 		pcm[i] = int16(binary.LittleEndian.Uint16(b[2*i:]))
 	}
-	if s.mode == ModePushToTalk {
-		s.held = append(s.held, pcm...)
-		if len(s.held) >= MaxPhrase {
-			s.held = s.held[:MaxPhrase]
-			s.listening = false
-			s.endHeld()
-		}
-		return
-	}
-	r := s.ep.Push(pcm)
-	if r.Started {
-		s.send(Out{Type: "speech"})
-	}
-	for _, p := range r.Ended {
-		s.enqueue(p, s.finish(p))
-	}
-	if s.now != nil && s.ep.Speaking() == nil {
-		s.drop()
-	}
-	s.follow(r)
+	return pcm, true
 }

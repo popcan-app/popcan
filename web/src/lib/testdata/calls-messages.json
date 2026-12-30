@@ -137,6 +137,48 @@
         "call": "tc_4kd92n",
         "text": "One moment, please."
       }
+    },
+    {
+      "name": "dial and write the captions here",
+      "message": {
+        "type": "dial",
+        "req": 1,
+        "key": "Zt6bNq0wXs2vKy9p",
+        "line": "tl_main",
+        "to": "+1 (415) 555-0123",
+        "sdp": "v=0\r\no=- 1 1 IN IP4 192.0.2.10\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0 101\r\n",
+        "captions": "device"
+      }
+    },
+    {
+      "name": "answer and write the captions here",
+      "message": {
+        "type": "answer",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "sdp": "v=0\r\no=- 1 1 IN IP4 192.0.2.10\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0 101\r\n",
+        "captions": "device"
+      }
+    },
+    {
+      "name": "take and write the captions here",
+      "message": {
+        "type": "take",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "sdp": "v=0\r\no=- 1 1 IN IP4 192.0.2.10\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0 101\r\n",
+        "captions": "device"
+      }
+    },
+    {
+      "name": "new sound and write the captions here",
+      "message": {
+        "type": "media",
+        "req": 2,
+        "call": "tc_4kd92n",
+        "sdp": "v=0\r\no=- 1 1 IN IP4 192.0.2.10\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 0 101\r\n",
+        "captions": "device"
+      }
     }
   ],
   "server": [
