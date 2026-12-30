@@ -31,6 +31,8 @@ type appData struct {
 	files     map[string]map[string][]byte
 	immutable map[string]bool
 	queries   []string
+	moves     []string
+	cuts      int
 }
 
 const maxQueryLog = 1000
@@ -284,6 +286,10 @@ func (s *Server) serveAppData(conn net.Conn) {
 		Path    string `json:"path"`
 		Offset  int64  `json:"offset"`
 		Size    *int64 `json:"size"`
+	}
+	if json.Unmarshal(line, &h) == nil && (h.Op == "export" || h.Op == "import") {
+		s.moveAppData(conn, br, line)
+		return
 	}
 	if json.Unmarshal(line, &h) != nil || (h.Op != "read" && h.Op != "write") || !deviceapi.ValidProfileUser(h.User) {
 		refuse(conn, "bad_params")
