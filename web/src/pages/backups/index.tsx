@@ -42,6 +42,7 @@ import { KeyDialogs, KeyRows, showKey, type KeyAsk } from "./key"
 import { BackupList, BrokenList } from "./list"
 import { MovePage, MOVE_PATH, SuggestedPlaces } from "./moving"
 import { PlaceDialog, PlaceForm, PlaceRows } from "./places"
+import { PartsDialog, PartWorks } from "./parts"
 import { PlanDialog, planOf } from "./plan"
 import { readFailed, readRestored, writeFailed, writeRestored, writeSuggested } from "./restored"
 import { RestoreDialog } from "./restore"
@@ -51,6 +52,9 @@ const SLOW = 15_000
 const FAST = 2_000
 const PATH = "/backups"
 const LIST = "/backups/popcan"
+const OWN_PARTS = ["skill", "page"] as const
+/** Among the parts of a backup that has the recordings of calls. */
+const RECORDINGS = "recordings"
 
 async function everyBackup(): Promise<{ items: OwnBackup[] }> {
   const items: OwnBackup[] = []
@@ -65,7 +69,7 @@ async function everyBackup(): Promise<{ items: OwnBackup[] }> {
 }
 
 type Asked =
-  | { kind: "restore" | "delete"; of: OwnBackup }
+  | { kind: "restore" | "delete" | "part"; of: OwnBackup }
   | { kind: "contents"; of?: OwnBackup; back?: boolean }
   | { kind: "place" | "change"; id: string; again?: boolean }
   | { kind: "add" | "plan" | "checks" | "restart" }
@@ -167,6 +171,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
   const [keyAsk, setKeyAsk] = useState<KeyAsk>()
   const [asked, setAsked] = useState<Asked>()
   const [busy, setBusy] = useState(false)
+  const [turn, setTurn] = useState(0)
 
   const st = status.data
   const all = places.data
@@ -305,6 +310,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
     main && st ? (
       <>
         {st.work ? <WorkLine work={st.work} places={all?.items ?? []} /> : null}
+        <PartWorks kinds={OWN_PARTS} turn={turn} />
         {shown.length > 0 ? (
           <BackupList
             backups={shown}
@@ -314,6 +320,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
             now={now}
             onRestore={(of) => setAsked({ kind: "restore", of })}
             onContents={(of) => setAsked({ kind: "contents", of })}
+            onPart={(of) => setAsked({ kind: "part", of })}
             onPin={(b) => run(() => backupsOwnPin({ id: b.id }, { pinned: !b.pinned }))}
             onDelete={(of) => setAsked({ kind: "delete", of })}
           />
@@ -377,15 +384,20 @@ function BackupsPage({ match }: Partial<RouteProps>) {
           of={asked.of}
           newest={newestContents(items)}
           places={all?.items ?? []}
+          sound={asked.of ? asked.of.parts.includes(RECORDINGS) : (plan.data?.sound ?? false)}
           now={now}
           onClose={() => (asked.back && asked.of ? setAsked({ kind: "restore", of: asked.of }) : close())}
         />
+      ) : null}
+      {asked?.kind === "part" ? (
+        <PartsDialog of={asked.of} now={now} onStarted={() => setTurn(turn + 1)} onClose={close} />
       ) : null}
       {asked?.kind === "plan" && plan.data ? (
         <PlanDialog
           plan={plan.data}
           places={all?.items ?? []}
           phone={phone.data?.devicesReady ?? false}
+          sound={st?.soundBytes}
           s={settings}
           onSaved={reload}
           onClose={close}

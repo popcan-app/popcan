@@ -46,7 +46,9 @@ test("every operation of Popcan's own backups has an answer", () => {
   const have = new Set(Object.keys(routes))
   const want = Object.entries(spec.paths as Record<string, Record<string, object>>)
     .filter(([path]) =>
-      /^\/api\/v1\/backups-(own|plan|places|places-look|places-suggested|move|key|start-over)(\/|$)/.test(path),
+      /^\/api\/v1\/backups-(own|plan|places|places-look|places-clouds|places-sign-in|places-suggested|move|key|start-over)(\/|$)/.test(
+        path,
+      ),
     )
     .flatMap(([path, methods]) =>
       Object.entries(methods).map(

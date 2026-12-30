@@ -3,6 +3,7 @@ import { Button, Callout, cn, Field, Input, Progress, SplitFrame } from "@popcan
 import { useEffect, useState, type ReactNode } from "react"
 import {
   sessionState,
+  setupRestoreClouds,
   setupRestoreFile,
   setupRestoreGet,
   setupRestoreKey,
@@ -10,6 +11,9 @@ import {
   setupRestorePlace,
   setupRestoreRestart,
   setupRestoreShow,
+  setupRestoreSignIn,
+  setupRestoreSignInCode,
+  setupRestoreSignInGet,
   setupRestoreStart,
   setupRestoreStop,
   setupRestoreUpload,
@@ -27,14 +31,15 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { told } from "../backups/ask"
 import { momentOf } from "../backups/bits"
-import { DISKS, FIELDS, inputOf, needed, OF, valuesOf, type FieldId, type Kind } from "../backups/places"
-import { PLACE_KIND, TROUBLE } from "../backups/words"
+import { AtCloud, clientOf, cloudRights, endOf, OwnFields, useSignIn, type OwnClient } from "../backups/cloud"
+import { CLOUDS, DISKS, FIELDS, inputOf, needed, OF, valuesOf, type FieldId, type Kind } from "../backups/places"
+import { isCloud, PLACE_KIND, TROUBLE, troubleText, VENDOR, type Cloud } from "../backups/words"
 import { Answer, field, Group, input, Note, wide } from "./parts"
 import { upload, type UploadNews } from "./upload"
 
 const OFF_COMMAND = "popcan-off"
 const RESTART_COMMAND = "podman restart popcan"
-const KINDS = ["sftp", "disk", "s3"] as const
+const KINDS = ["webdav", "disk", "sftp", "s3"] as const
 const MAIN = cn(wide, "min-w-40 max-lg:w-full")
 const SIDE = cn(wide, "px-4 max-lg:w-full max-lg:text-base")
 const FAST = 1_500
@@ -117,7 +122,8 @@ export function Restore({
   const [way, setWay] = useState<"file" | "place">("file")
   const [seen, setSeen] = useState<ArrivalView>()
   const [news, setNews] = useState<UploadNews & { size: number }>()
-  const [kind, setKind] = useState<Kind>("sftp")
+  const [picked, setKind] = useState<Kind>()
+  const [own, setOwn] = useState<OwnClient>()
   const [v, setV] = useState(() => valuesOf(undefined))
   const [wrong, setWrong] = useState<ReadonlySet<string>>(new Set())
   const [host, setHost] = useState<BackupHost>()
@@ -134,6 +140,11 @@ export function Restore({
   const now = useNow(30_000)
 
   const state = seen?.state ?? "none"
+  const offered = useQuery(`setup:clouds:${asking === "place"}`, () =>
+    asking === "place" ? setupRestoreClouds({ token }) : Promise.resolve(undefined),
+  ).data
+  const clouds = CLOUDS.filter((c) => offered?.own || offered?.items.includes(c))
+  const kind = picked ?? "sftp"
   const works = ["unpacking", "looking", "opening", "restoring"].includes(state)
   const live = useQuery("setup:restore", () => setupRestoreGet({ token }), works ? FAST : 0)
   const [taken, setTaken] = useState(live.data)
@@ -156,7 +167,9 @@ export function Restore({
     job()
       .catch((e: unknown) => {
         const fields = e instanceof ApiError && e.status === 422 ? e.errors : []
-        const marks = fields.map((x) => x.location.replace(/^body\./, "")).filter((id) => id in FIELDS)
+        const marks = fields
+          .map((x) => x.location.replace(/^body\./, ""))
+          .filter((id) => id in FIELDS || id === "client")
         if (marks.length > 0) {
           setHost(undefined)
           setWrong(new Set(marks))
@@ -202,6 +215,21 @@ export function Restore({
           live.reload()
         })
     })
+  const at = useSignIn(
+    {
+      get: (id) => setupRestoreSignInGet({ token, id }),
+      code: (id, code) => setupRestoreSignInCode({ token, id, code }),
+    },
+    (s) =>
+      run(async () => {
+        const place = { kind: s.cloud, name: t(PLACE_KIND[s.cloud]), signIn: s.id }
+        setSeen(await setupRestorePlace({ token, place }))
+      }),
+  )
+  const ownFor = (cloud: Cloud): OwnClient | undefined =>
+    own ?? (offered?.items.includes(cloud) ? undefined : { client: "", secret: "" })
+  const signIn = (cloud: Cloud) =>
+    run(async () => at.begin(await setupRestoreSignIn({ token, cloud, ...clientOf(ownFor(cloud)) })))
   const look = () =>
     run(async () => {
       if (kind === "sftp" && !host) {
@@ -241,6 +269,30 @@ export function Restore({
         main: { label: t("backups.places.accept"), onClick: look },
         back: () => setHost(undefined),
       }
+    const { now: s } = at
+    if (s && s.state !== "ready")
+      return {
+        id: "cloud",
+        title: t("backups.cloud.signIn", { cloud: VENDOR[s.cloud] }),
+        text: s.state === "waiting" ? undefined : endOf(s),
+        body:
+          s.state === "waiting" ? (
+            <div className="[&_h3]:text-base [&_p]:text-base">
+              <AtCloud
+                s={s}
+                onGive={(code) =>
+                  at.give(code).catch((e: unknown) => {
+                    setError(errorText(told(e)))
+                  })
+                }
+              />
+            </div>
+          ) : null,
+        main: s.state === "waiting" ? undefined : { label: t("backups.cloud.begin"), onClick: () => signIn(s.cloud) },
+        back: at.leave,
+      }
+    const cloud = isCloud(kind) ? kind : undefined
+    const mine = cloud && ownFor(cloud)
     const fields = OF[kind].filter((id) => id !== "name")
     const ready = needed(kind, false, false).every((id) => id === "name" || v[id].trim() !== "")
     const { error: why } = seen ?? {}
@@ -253,14 +305,14 @@ export function Restore({
         why === "none"
           ? t("setup.restore.noneText")
           : why
-            ? [t(TROUBLE[why]), why === "away" || why === "slow" ? t("setup.restore.away") : ""]
+            ? [troubleText(why, kind), why === "away" || why === "slow" ? t("setup.restore.away") : ""]
                 .filter(Boolean)
                 .join(" ")
             : t("setup.restore.placeText"),
       body: (
         <>
           <Group label={t("setup.restore.kind")} hide>
-            {KINDS.map((k) => (
+            {[...clouds, ...KINDS].map((k) => (
               <Answer
                 key={k}
                 type="radio"
@@ -269,12 +321,38 @@ export function Restore({
                 checked={kind === k}
                 onChange={() => {
                   setKind(k)
+                  setOwn(undefined)
                   setWrong(new Set())
                 }}
               />
             ))}
           </Group>
-          <div className="grid gap-5">
+          {cloud ? <Note>{cloudRights(cloud, mine !== undefined)}</Note> : null}
+          {cloud && offered?.own && offered.items.includes(cloud) ? (
+            <Answer
+              type="checkbox"
+              name="own"
+              title={t("backups.cloud.own")}
+              checked={mine !== undefined}
+              onChange={(on) => setOwn(on ? { client: "", secret: "" } : undefined)}
+            >
+              {t("backups.cloud.ownHint", { cloud: VENDOR[cloud] })}
+            </Answer>
+          ) : null}
+          <div className="grid gap-5 empty:hidden">
+            {cloud && mine ? (
+              <OwnFields
+                cloud={cloud}
+                own={mine}
+                wrong={wrong.has("client")}
+                className={field}
+                input={input}
+                onChange={(next) => {
+                  setOwn(next)
+                  setWrong(new Set())
+                }}
+              />
+            ) : null}
             {fields.map((id) => (
               <Field
                 key={id}
@@ -302,7 +380,13 @@ export function Restore({
           {kind === "sftp" ? <Note>{t("setup.restore.sftpKey")}</Note> : null}
         </>
       ),
-      main: { label: t("setup.restore.look"), onClick: look, disabled: !ready },
+      main: cloud
+        ? {
+            label: t("backups.cloud.signIn", { cloud: VENDOR[cloud] }),
+            onClick: () => signIn(cloud),
+            disabled: mine !== undefined && !mine.client.trim(),
+          }
+        : { label: t("setup.restore.look"), onClick: look, disabled: !ready },
       back: () => setAsking("way"),
     }
   }

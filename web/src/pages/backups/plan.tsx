@@ -7,6 +7,7 @@ import { dailyAt, dailySpec, type Settings } from "../../lib/settings"
 import { keepsNothing, partsFor } from "../backups-model"
 import { ask } from "./ask"
 import { Act, Dlg, Note, pick, Row, Rows } from "./bits"
+import { SoundRow } from "./sound"
 import { placeName, PRESET } from "./words"
 
 const PRESETS = ["light", "full", "off", "own"] as const
@@ -139,6 +140,7 @@ export function PlanDialog({
   plan,
   places,
   phone,
+  sound,
   s,
   onSaved,
   onClose,
@@ -147,6 +149,8 @@ export function PlanDialog({
   places: readonly BackupPlace[]
   /** Whether this server can copy the phone. */
   phone: boolean
+  /** What the recordings of calls take. */
+  sound?: number
   s: Settings
   onSaved: () => void
   onClose: () => void
@@ -156,6 +160,7 @@ export function PlanDialog({
   const [time, setTime] = useState(dailyAt(plan.schedule))
   const [to, setTo] = useState<readonly string[]>(plan.places)
   const [mine, setMine] = useState<Readonly<Record<string, string>>>({})
+  const [recorded, setRecorded] = useState(plan.sound)
   const [busy, setBusy] = useState(false)
   const valueOf = (key: string) => mine[key] ?? s.get(key)
   const own = preset === "own"
@@ -168,6 +173,7 @@ export function PlanDialog({
         places: [...to],
         schedule: (time && dailySpec(time)) || plan.schedule,
         ...(own ? { rules } : {}),
+        ...(recorded === plan.sound ? {} : { sound: recorded }),
       })
       for (const [key, value] of Object.entries(mine)) if (value !== s.get(key)) await s.put(key, value)
       onSaved()
@@ -218,6 +224,7 @@ export function PlanDialog({
             )}
           </Row>
         )}
+        {preset === "off" ? null : <SoundRow on={recorded} size={sound} onChange={setRecorded} />}
         {phone && s.ready ? (
           <Row label={t("backups.plan.before")} hint={t("backups.plan.beforeHint")}>
             <Switch

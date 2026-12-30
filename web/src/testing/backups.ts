@@ -1,4 +1,5 @@
 import type {
+  BackupClouds,
   BackupHost,
   BackupKeyFacts,
   BackupMove,
@@ -9,6 +10,8 @@ import type {
   BackupPlan,
   BackupPlanChange,
   BackupRules,
+  BackupSignIn,
+  BackupSignInStart,
   BackupWork,
   OwnBackup,
   OwnBackupStatus,
@@ -67,6 +70,9 @@ export interface BackupState {
   keyText: string
   oldKey?: string
   host: BackupHost
+  clouds: BackupClouds
+  /** The sign-in at a cloud that is going on. A test changes it as the cloud would. */
+  signIn?: BackupSignIn
   /** What the next test of a place answers instead of passing. */
   fails?: Pick<BackupPlaceTest, "step" | "error">
   /** Laid over the status that follows from the rest. */
@@ -101,6 +107,7 @@ export function backupsServer(over: Partial<BackupState> = {}) {
     key: { id: "k1", created: NOW - 9 * DAY, saved: true, broken: false },
     keyText: "PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF-GGGGG",
     host: { hostKey: "ssh-ed25519 AAAAhost", fingerprint: "SHA256:host", publicKey: "ssh-ed25519 AAAApopcan popcan" },
+    clouds: { items: [], own: false },
     status: {},
     ...over,
   }
@@ -147,8 +154,21 @@ export function backupsServer(over: Partial<BackupState> = {}) {
     const old = state.places.find((p) => p.id === id)
     if (id && !old) return missing()
     if (state.fails) return state.fails
-    const { password: _password, secret: _secret, ...shown } = input
-    const next = backupPlace({ count: 0, bytes: 0, lastOk: NOW, ...old, ...shown, id: id ?? `pl_${++made}` })
+    const { password: _password, secret: _secret, signIn, ...shown } = input
+    const { error: _error, ...kept } = old ?? {}
+    const { account } = signIn ? (state.signIn ?? {}) : {}
+    if (signIn && (state.signIn?.id !== signIn || (old?.account && old.account !== account)))
+      return new Refusal(422, { errors: [{ location: "body.signIn", message: "no" }] })
+    if (signIn) delete state.signIn
+    const next = backupPlace({
+      count: 0,
+      bytes: 0,
+      lastOk: NOW,
+      ...kept,
+      ...shown,
+      ...(account ? { account } : {}),
+      id: id ?? `pl_${++made}`,
+    })
     state.places = old ? state.places.map((p) => (p === old ? next : p)) : [...state.places, next]
     if (!old) state.plan = { ...state.plan, places: [...state.plan.places, next.id] }
     return { place: next }
@@ -249,6 +269,33 @@ export function backupsServer(over: Partial<BackupState> = {}) {
       ...(state.phone ? { phone: state.phone } : {}),
     }),
     "POST /backups-places-look": () => state.host,
+    "GET /backups-places-clouds": () => state.clouds,
+    "POST /backups-places-sign-in": (body) => {
+      const { cloud } = body as BackupSignInStart
+      state.signIn = {
+        id: `si_${++made}`,
+        cloud,
+        state: "waiting",
+        until: NOW + 1800,
+        ...(cloud === "dropbox"
+          ? { page: "https://www.dropbox.com/oauth2/authorize?client_id=x", paste: true }
+          : { page: "https://www.google.com/device", code: "ABCD-EFGH" }),
+      }
+      return state.signIn
+    },
+    "GET /backups-places-sign-in/*": (_, a) => (state.signIn?.id === last(a.path) ? state.signIn : missing()),
+    "POST /backups-places-sign-in/*/code": (body, a) => {
+      if (state.signIn?.id !== before(a.path)) return missing()
+      const good = (body as { code: string }).code === "good"
+      state.signIn = good
+        ? { ...state.signIn, state: "ready", account: "alex@example.com" }
+        : { ...state.signIn, wrong: true }
+      return state.signIn
+    },
+    "DELETE /backups-places-sign-in/*": () => {
+      delete state.signIn
+      return undefined
+    },
     "POST /backups-places": (body) => save(undefined, body as BackupPlaceInput),
     "PUT /backups-places/*": (body, a) => save(last(a.path), body as BackupPlaceInput),
     "DELETE /backups-places/*": (_, a) =>

@@ -27,6 +27,7 @@ import { useReloadOn } from "../apps/parts"
 import { failureOf, splitDone, whyOf } from "../backups-model"
 import { Act, alertClass, Column, Hero, momentOf, Note, Open, Row, Rows, rowTime, Section } from "../backups/bits"
 import { BrokenList } from "../backups/list"
+import { PartsDialog, PartWorks } from "../backups/parts"
 import { readFailed, writeFailed } from "../backups/restored"
 import { onWay, PRESET } from "../backups/words"
 import { comesBack } from "../machines/model"
@@ -37,6 +38,7 @@ import { PhoneHead, type PhoneProps } from "./parts"
 
 const SLOW = 15_000
 const FAST = 2_000
+const PHONE_PARTS = ["app"] as const
 const SKIPPED = { busy: "busy", "phone-off": "phoneOff", unsupported: "unsupported", timeout: "timeout" } as const
 
 export const toBackups = { label: t("shell.section.backups"), href: "/backups" }
@@ -233,6 +235,8 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
   const [asked, setAsked] = useState<Asked>()
   const [busy, setBusy] = useState(false)
   const [planning, setPlanning] = useState(false)
+  const [partOf, setPartOf] = useState<BackupItem>()
+  const [turn, setTurn] = useState(0)
   const status = useQuery("backups-status", () => backupsStatus(), quick ? FAST : SLOW)
   const list = useQuery("backups-list:phone", () => backupsList({ limit: 200 }), quick ? FAST : SLOW)
   const plan = useQuery("backups-phone-plan", () => backupsPhonePlanGet())
@@ -330,6 +334,14 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
             ) : null}
           </Rows>
         ) : null}
+        <PartWorks
+          kinds={PHONE_PARTS}
+          turn={turn}
+          nameOf={(w) => {
+            const row = overview.apps.find((a) => a.package === w.what)
+            return row && nameOf(row)
+          }}
+        />
         {st && done.length > 0 ? (
           <Section title={t("apps.phone.copies.list")} hint={listHint(st, done)}>
             <Rows>
@@ -370,6 +382,12 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
                       disabled={working}
                       items={[
                         {
+                          id: "part",
+                          label: t("backups.part.title"),
+                          disabled: !isWhole(b),
+                          onSelect: () => setPartOf(b),
+                        },
+                        {
                           id: "pin",
                           label: t(b.pinned ? "backups.list.unkeep" : "backups.list.keep"),
                           onSelect: () => run(() => backupsPin({ id: b.id }, { pinned: !b.pinned })),
@@ -398,6 +416,9 @@ export function CopiesPage({ device, overview, reload }: PhoneProps) {
           onDelete={(b) => run(() => backupsDelete({ id: b.id }))}
         />
       </Column>
+      {partOf ? (
+        <PartsDialog of={partOf} now={now} onStarted={() => setTurn(turn + 1)} onClose={() => setPartOf(undefined)} />
+      ) : null}
       {planning && plan.data ? (
         <PhonePlanDialog
           plan={plan.data}

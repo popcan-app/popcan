@@ -111,6 +111,8 @@ const sent = (method: string, path: string) =>
     return all.length > 0 && { body: all.at(-1) }
   }, `${method} ${path}`).then((x) => x.body)
 
+const openMore = async () => click(await until(() => byText("[aria-expanded=false]", /^More/), "More"))
+
 async function menu(label: string, entry: string) {
   const trigger = await until(
     () => document.querySelector<HTMLElement>(`[aria-label^="${label}"]:not(:disabled)`),
@@ -364,6 +366,7 @@ test("a disk is added with its name and its folder", async () => {
 test("a NAS shows its key and Popcan's line before anything is saved", async () => {
   open()
   await click(await named(t("backups.places.add")))
+  await openMore()
   await row(t("backups.places.sftp"))
   await type("[role=dialog] input[name=name]", "Hallway")
   await type("[role=dialog] input[name=host]", "nas.example")
@@ -390,6 +393,7 @@ test("a NAS shows its key and Popcan's line before anything is saved", async () 
 
 async function typeNas(byKey: boolean) {
   await click(await named(t("backups.places.add")))
+  await openMore()
   await row(t("backups.places.sftp"))
   for (const [name, value] of Object.entries({ name: "Hallway", host: "nas.example", port: "22x", user: "popcan" }))
     await type(`[role=dialog] input[name=${name}]`, value)
@@ -447,6 +451,7 @@ test("a backup no place has whole is not offered, and older pages of the list ar
 test("a host that does not answer is told in the dialog", async () => {
   open({ host: { error: "away" } })
   await click(await named(t("backups.places.add")))
+  await openMore()
   await row(t("backups.places.sftp"))
   for (const [name, value] of Object.entries({
     name: "Hallway",
@@ -487,6 +492,7 @@ test("a place that is there is not asked about the phone", async () => {
 
 async function typeS3(address: string) {
   await click(await named(t("backups.places.add")))
+  await openMore()
   await row(t("backups.places.s3"))
   for (const [name, value] of Object.entries({
     name: "Cloud",
@@ -785,4 +791,23 @@ test("apps on the server stand among what is backed up, with their last copy and
   await until(() => appRow("notes")?.textContent?.includes("Last one"), "the last copy")
   await until(() => appRow("wiki")?.textContent?.includes(t("backups.phone.failed")), "the copy that failed")
   expect(appRow("old")).toBeNull()
+})
+
+test("recordings of calls go into the backups only when the owner turns them on", async () => {
+  const b = open({ status: { soundBytes: 5_000_000 } })
+  await row(t("backups.plan.title"))
+  await shows(t("backups.sound.hint", { size: bytes(5_000_000) }))
+  await click(await inDialog(t("common.action.save")))
+  expect(await sent("PUT", "/backups-plan")).not.toHaveProperty("sound")
+  await gone(t("backups.sound.title"))
+  await row(t("backups.plan.title"))
+  await click(
+    await until(() => document.querySelector(`[role=switch][aria-label="${t("backups.sound.title")}"]`), "sw"),
+  )
+  await click(await inDialog(t("common.action.save")))
+  await until(() => b.state.plan.sound, "recordings")
+  await until(() => !document.querySelector("[role=dialog]"), "the page")
+  await row(t("backups.contents.title"))
+  await shows(t("backups.sound.held"))
+  expect(text()).not.toContain(t("backups.contents.noSoundText"))
 })

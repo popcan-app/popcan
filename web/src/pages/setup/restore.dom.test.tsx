@@ -203,3 +203,69 @@ test("an upload of another file ends at once", async () => {
   expect(failed).toMatchObject({ status: 415 })
   expect(net.asked.length).toBe(1)
 })
+
+/** The operations of a sign-in at a cloud, which answer what `at` holds. */
+function cloudAt(at: { state: "waiting" | "ready" | "denied" }): Record<string, Route> {
+  const base = "/session/setup/restore"
+  const now = () => ({
+    id: "si_1",
+    cloud: "google",
+    page: "https://www.google.com/device",
+    code: "ABCD-EFGH",
+    until: 1_798_200_000,
+    ...at,
+  })
+  return {
+    [`POST ${base}/clouds`]: () => ({ items: ["google"], own: true }),
+    [`POST ${base}/sign-in`]: now,
+    [`POST ${base}/sign-in-get`]: now,
+  }
+}
+
+async function toGoogle() {
+  await heading("Where is your backup?")
+  await click(document.querySelector("input[name=way][aria-label='In a place']")!)
+  await click(await button("Continue"))
+  await heading("Where is it?")
+  await click(await until(() => document.querySelector("input[name=kind][aria-label='Google Drive']"), "Google Drive"))
+}
+
+test(
+  "a backup at Google Drive is found after a sign-in that goes on by itself",
+  async () => {
+    const at: { state: "waiting" | "ready" | "denied" } = { state: "waiting" }
+    const a = arrivals(cloudAt(at))
+    await toGoogle()
+    expect(document.querySelector("[name=host]")).toBeNull()
+    await click(await button("Sign in to Google"))
+    await heading("Sign in to Google")
+    expect(document.body.textContent).toContain("ABCD-EFGH")
+    at.state = "ready"
+    await heading("Your backup key")
+    expect(a.net.sent("POST", "/session/setup/restore/place")).toEqual([
+      {
+        token: expect.stringMatching(/^link/),
+        place: { kind: "google", name: "Google Drive", signIn: "si_1" },
+      },
+    ])
+  },
+  waits,
+)
+
+test(
+  "a sign-in that was not allowed says so, and the own registration of the old server can be used",
+  async () => {
+    const at: { state: "waiting" | "ready" | "denied" } = { state: "denied" }
+    const a = arrivals(cloudAt(at))
+    await toGoogle()
+    await click(await until(() => document.querySelector("input[name=own]"), "own"))
+    await type("[name=client]", "mine")
+    await click(await button("Sign in to Google"))
+    await button("Begin again")
+    expect(document.body.textContent).toContain("You did not allow it there.")
+    expect(a.net.sent("POST", "/session/setup/restore/sign-in")).toEqual([
+      { token: expect.stringMatching(/^link/), cloud: "google", client: "mine" },
+    ])
+  },
+  waits,
+)

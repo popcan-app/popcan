@@ -17,6 +17,7 @@ export function ContentsDialog({
   of,
   newest,
   places,
+  sound,
   now,
   onClose,
 }: {
@@ -24,6 +25,8 @@ export function ContentsDialog({
   /** The newest backup whose skills asked for something, for what every backup holds. */
   newest?: OwnBackup
   places: readonly BackupPlace[]
+  /** Recordings of calls are in it, or go into every one. */
+  sound: boolean
   now: number
   onClose: () => void
 }) {
@@ -44,6 +47,7 @@ export function ContentsDialog({
               [t("backups.contents.stash"), t("backups.contents.stashText")],
               [t("backups.contents.skills"), t("backups.contents.skillsText")],
               [t("backups.contents.pictures"), t("backups.contents.picturesText")],
+              ...(sound ? [[t("backups.sound.title"), t("backups.sound.held")] as const] : []),
             ]}
           />
         </Half>
@@ -51,7 +55,7 @@ export function ContentsDialog({
           <Pair
             items={[
               [t("backups.contents.noPhone"), t("backups.contents.noPhoneText")],
-              [t("backups.contents.noSound"), t("backups.contents.noSoundText")],
+              ...(sound ? [] : [[t("backups.contents.noSound"), t("backups.contents.noSoundText")] as const]),
               [t("backups.contents.noFiles"), t("backups.contents.noFilesText")],
               [t("backups.contents.noKey"), t("backups.contents.noKeyText")],
             ]}

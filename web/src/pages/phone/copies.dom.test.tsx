@@ -316,3 +316,28 @@ test("a restore that could not reach the phone's server says so", async () => {
   await shows(t("backups.trouble.phoneAway"))
   expect(document.body.textContent).not.toContain(t("apps.phone.copies.restoreFailedText"))
 })
+
+test("one app is put back alone out of a copy, and stands with its name", async () => {
+  const work = { id: "pt_1", backup: "ph_1", kind: "app", what: "com.example.notes", state: "done", created: nowS }
+  let works: object[] = []
+  answers["GET backups-parts/of/ph_1"] = () =>
+    json({ items: [{ kind: "app", what: "com.example.notes", name: "Notes", notes: ["no-keys"] }] })
+  answers["GET backups-parts"] = () => json({ items: works })
+  answers["POST backups-parts"] = () => {
+    works = [{ ...work, keptUntil: nowS + 600_000 }]
+    return json(work)
+  }
+  const apps = [{ package: "com.example.notes", label: "My notes" }] as unknown as AppOverview["apps"]
+  open(<CopiesPage {...props} overview={{ ...overview, apps }} />)
+  const more = await button(t("backups.list.moreOf", { when: "" }).trim())
+  more.focus()
+  await press("Enter")
+  await click(await button(t("backups.part.title")))
+  await click(await button("Notes", await dialog()))
+  await shows(t("backups.part.noKeys"))
+  await click(await button(t("backups.part.put"), await dialog()))
+  await shows(t("backups.part.done", { name: "My notes" }))
+  expect(asked).toEqual([
+    { path: "backups-parts", method: "POST", body: { backup: "ph_1", kind: "app", what: "com.example.notes" } },
+  ])
+})

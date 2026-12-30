@@ -6,10 +6,6 @@ type Reasons = Readonly<Record<string, string>>
 
 /** Keys no code of the panel names, each with its reason. A `*` at the end stands for all keys that begin so. */
 export const KEPT: Reasons = {
-  "backups.cloud.*": "for the sign-in to a cloud as a place, which is not built yet",
-  "backups.machine.limits": "for another machine as a place, which is not built yet",
-  "backups.part.*": "for one part put back alone, which is not built yet",
-  "backups.sound.*": "for the switch of recordings, which is not built yet",
   "common.action.manage": "part of the resources the device app vendors, goes with its next update",
   "common.action.search": "part of the resources the device app vendors, goes with its next update",
   "device.*": "words of the device app",

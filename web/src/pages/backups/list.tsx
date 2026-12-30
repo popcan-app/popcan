@@ -11,6 +11,7 @@ import { onWay, TRIGGER } from "./words"
 export interface BackupActions {
   onRestore: (b: OwnBackup) => void
   onContents: (b: OwnBackup) => void
+  onPart: (b: OwnBackup) => void
   onPin: (b: OwnBackup) => void
   onDelete: (b: OwnBackup) => void
 }
@@ -37,6 +38,7 @@ export function BackupList({
   now,
   onRestore,
   onContents,
+  onPart,
   onPin,
   onDelete,
 }: {
@@ -84,6 +86,12 @@ export function BackupList({
                     label={t("backups.list.moreOf", { when })}
                     items={[
                       { id: "in", label: t("backups.list.what"), onSelect: () => onContents(b) },
+                      {
+                        id: "part",
+                        label: t("backups.part.title"),
+                        disabled: busy || wholeIn(b).length === 0,
+                        onSelect: () => onPart(b),
+                      },
                       {
                         id: "pin",
                         label: t(b.pinned ? "backups.list.unkeep" : "backups.list.keep"),
