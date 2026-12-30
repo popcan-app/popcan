@@ -189,15 +189,11 @@ func (s *Service) Overview(ctx context.Context, locale string) (TicketHelp, erro
 
 // Unread counts the messages of support the owner has not seen.
 func (s *Service) Unread(ctx context.Context) int {
-	a, err := s.all(ctx, nil)
+	n, err := s.o.Store.Q.TicketMessageUnseen(ctx)
 	if err != nil {
 		return 0
 	}
-	n := 0
-	for _, m := range a.messages {
-		n += int(1 - m.Seen)
-	}
-	return n
+	return int(n)
 }
 
 func (s *Service) linkWord(ctx context.Context, a all) string {

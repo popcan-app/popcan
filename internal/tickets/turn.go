@@ -355,6 +355,7 @@ func (s *Service) letters(ctx context.Context, popID string, pending []db.Ticket
 	pending = slices.DeleteFunc(pending, func(l db.TicketLetterSinceRow) bool {
 		return !due(l.SentAt, l.Tries, now) || l.SentAt > 0 && l.At > now.Unix()
 	})
+	slices.Reverse(pending)
 	slices.SortStableFunc(pending, func(a, b db.TicketLetterSinceRow) int {
 		return cmp.Or(cmp.Compare(bit(a.SentAt > 0), bit(b.SentAt > 0)), cmp.Compare(a.At, b.At))
 	})
@@ -450,5 +451,6 @@ func (s *Service) gone(ctx context.Context, popID string, kind ingest.ErrorKind)
 	if err := ignoreOther(err); err != nil {
 		return err
 	}
+	s.tell(ctx, false)
 	return s.o.Link.Deleted(ctx, popID)
 }

@@ -8860,6 +8860,8 @@ export type TicketLimits = {
 export type TicketNew = {
   /** What the owner saw and agreed to send along */
   about?: TicketAbout
+  /** A random word for this letter: asked again with it, nothing is written twice */
+  once?: string
   /** Plain text; limits.text says how much may be in it */
   text: string
   topic: "phone" | "sign-in" | "address" | "agents" | "calls" | "apps" | "payment" | "security" | "other"
@@ -8891,6 +8893,8 @@ export type TicketTalk = {
 export type TicketText = {
   /** What the owner saw and agreed to send along */
   about?: TicketAbout
+  /** A random word for this letter: asked again with it, nothing is written twice */
+  once?: string
   /** Plain text; limits.text says how much may be in it */
   text: string
 }

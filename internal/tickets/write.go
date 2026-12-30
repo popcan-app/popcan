@@ -2,10 +2,13 @@ package tickets
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base32"
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/contracts/bundle"
@@ -14,13 +17,13 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-// Open begins a talk with a text and answers its id.
-func (s *Service) Open(ctx context.Context, topic, text string, about *wire.About) (string, error) {
+// Open begins a talk with a text and answers its id. Asked again with the same once, it writes nothing and answers the same.
+func (s *Service) Open(ctx context.Context, once, topic, text string, about *wire.About) (string, error) {
 	if !slices.Contains(bundle.Topics(), topic) {
 		return "", ErrInput
 	}
 	ticket := wire.NewID()
-	err := s.text(ctx, ticket, text, about, func(q *db.Queries, a all, now time.Time) (string, error) {
+	in, err := s.text(ctx, once, ticket, text, about, func(q *db.Queries, a all, now time.Time) (string, error) {
 		if why := a.mayOpen(topic, now); why != "" {
 			return "", &RefusedError{Why: why}
 		}
@@ -29,15 +32,15 @@ func (s *Service) Open(ctx context.Context, topic, text string, about *wire.Abou
 			q.TicketDraftClear(ctx),
 		)
 	})
-	if err != nil {
-		return "", err
+	if err == nil && in != ticket {
+		err = s.o.Store.Q.TicketDraftClear(ctx)
 	}
-	return ticket, nil
+	return in, err
 }
 
-// Write adds a text to a talk.
-func (s *Service) Write(ctx context.Context, ticket, text string, about *wire.About) error {
-	return s.text(ctx, ticket, text, about, func(q *db.Queries, a all, now time.Time) (string, error) {
+// Write adds a text to a talk, once like Open.
+func (s *Service) Write(ctx context.Context, once, ticket, text string, about *wire.About) error {
+	in, err := s.text(ctx, once, ticket, text, about, func(q *db.Queries, a all, now time.Time) (string, error) {
 		t, ok := a.thread(ticket)
 		if !ok {
 			return "", ErrNotFound
@@ -51,44 +54,64 @@ func (s *Service) Write(ctx context.Context, ticket, text string, about *wire.Ab
 		}
 		return t.Topic, nil
 	})
+	if err == nil && in != ticket {
+		return ErrInput
+	}
+	return err
 }
 
-func (s *Service) text(ctx context.Context, ticket, text string, about *wire.About, may func(*db.Queries, all, time.Time) (string, error)) error {
+// letterID is the same for the same once, so that a request whose answer was lost makes no second letter.
+func letterID(once string) string {
+	if once == "" {
+		return wire.NewID()
+	}
+	sum := sha256.Sum256([]byte("popcan-letter-once\n" + once))
+	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:16]))
+}
+
+func (s *Service) text(ctx context.Context, once, ticket, text string, about *wire.About, may func(*db.Queries, all, time.Time) (string, error)) (string, error) {
 	if text = wire.Clean(text); text == "" {
-		return ErrEmpty
+		return "", ErrEmpty
 	}
 	if wire.Size(text) > wire.MaxText {
-		return ErrTooLong
+		return "", ErrTooLong
 	}
 	now := s.now()
-	row := db.TicketLetterAddParams{ID: wire.NewID(), Ticket: ticket, Kind: wire.KindText, Text: text, At: now.Unix()}
+	row := db.TicketLetterAddParams{ID: letterID(once), Ticket: ticket, Kind: wire.KindText, Text: text, At: now.Unix()}
 	if about != nil && (about.Version != "" || len(about.Articles) > 0 || len(about.Checks) > 0) {
 		raw, err := json.Marshal(about)
 		if err != nil {
-			return ErrInput
+			return "", ErrInput
 		}
 		row.About = string(raw)
 	}
 	// The topic of the talk is known only later and changes nothing about whether the letter fits.
 	before, err := s.all(ctx, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	l, err := letterOf(db.TicketLetter{ID: row.ID, Ticket: row.Ticket, Kind: row.Kind, Topic: bundle.TopicOther, Text: row.Text, About: row.About, At: row.At})
 	if err != nil {
-		return ErrInput
+		return "", ErrInput
 	}
 	if popID := before.box.PopID; popID != "" {
 		switch err := s.o.Link.Fits(ctx, popID, l); {
 		case errors.Is(err, wire.ErrInvalid), errors.Is(err, wire.ErrTooLarge):
-			return ErrInput
+			return "", ErrInput
 		case err != nil:
-			return err
+			return "", err
 		}
 	}
 	_, err = s.all(ctx, func(q *db.Queries, a all) error {
 		if a.box.PopID != before.box.PopID {
 			return errOtherID
+		}
+		if i := slices.IndexFunc(a.letters, func(l db.TicketLetter) bool { return l.ID == row.ID }); i >= 0 {
+			if a.letters[i].Text != row.Text {
+				return ErrInput
+			}
+			ticket = a.letters[i].Ticket
+			return nil
 		}
 		var err error
 		if row.Topic, err = may(q, a, now); err != nil {
@@ -97,11 +120,11 @@ func (s *Service) text(ctx context.Context, ticket, text string, about *wire.Abo
 		return q.TicketLetterAdd(ctx, row)
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	s.o.Log.Info("a letter to support was written", "ticket", wire.Number(ticket))
 	s.wake()
-	return nil
+	return ticket, nil
 }
 
 // CloseTalk asks popcan.app to close a talk. It stays as it is until a box says that it is closed.

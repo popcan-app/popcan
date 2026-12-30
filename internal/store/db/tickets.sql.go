@@ -533,6 +533,17 @@ func (q *Queries) TicketMessageSeen(ctx context.Context, ticket string) error {
 	return err
 }
 
+const ticketMessageUnseen = `-- name: TicketMessageUnseen :one
+SELECT count(*) FROM ticket_messages WHERE seen = 0
+`
+
+func (q *Queries) TicketMessageUnseen(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, ticketMessageUnseen)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const ticketMessagesClear = `-- name: TicketMessagesClear :exec
 DELETE FROM ticket_messages
 `

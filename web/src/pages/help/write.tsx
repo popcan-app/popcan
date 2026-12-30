@@ -5,6 +5,7 @@ import { codeOf } from "../../api/problem"
 import { t } from "../../i18n"
 import { ErrorLine, errorText } from "../../lib/act"
 import { H2 } from "../../lib/page-parts"
+import { randomId } from "../../lib/phone"
 import { useQuery, type Query } from "../../lib/use-query"
 import { doctorName } from "../settings/doctor"
 import { Column, Notices, Safety } from "./bits"
@@ -35,6 +36,21 @@ export function LetterField({
       <Textarea rows={rows} value={text} disabled={disabled} onChange={(e) => onChange(e.currentTarget.value)} />
     </Field>
   )
+}
+
+/** One word for one letter: whoever sends the same again after a lost answer does not write it twice. */
+export function useOnce(): { word: (letter: object) => string; sent: () => void } {
+  const last = useRef({ letter: "", word: "" })
+  return {
+    word: (letter) => {
+      const now = JSON.stringify(letter)
+      if (last.current.letter !== now) last.current = { letter: now, word: randomId() }
+      return last.current.word
+    },
+    sent: () => {
+      last.current = { letter: "", word: "" }
+    },
+  }
 }
 
 export const maySend = (text: string, limit: number) => text.trim() !== "" && tooLongBy(text, limit) === 0
@@ -133,6 +149,7 @@ export function WriteView({
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string>()
   const running = useRef(false)
+  const once = useOnce()
   const own = help.topics.find((o) => o.id === topic)
   const why = own?.mayWrite ? undefined : (whyText(own?.why, help) ?? t("help.why.mode"))
   const limit = help.limits.text
@@ -143,7 +160,9 @@ export function WriteView({
     setProblem(undefined)
     try {
       await settle()
-      const { ticket } = await ticketsOpen({ topic, text: tried.text, about: aboutOf(parts) })
+      const letter = { topic, text: tried.text, about: aboutOf(parts) }
+      const { ticket } = await ticketsOpen({ ...letter, once: once.word(letter) })
+      once.sent()
       onSent(ticket)
     } catch (e) {
       setProblem(sendProblem(e, help))

@@ -35,7 +35,7 @@ import {
   type Part,
   type Topic,
 } from "./model"
-import { LetterField, maySend, partText, sendProblem } from "./write"
+import { LetterField, maySend, partText, sendProblem, useOnce } from "./write"
 
 const POLL_MS = 20_000
 
@@ -119,6 +119,7 @@ function Reply({
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string>()
   const running = useRef(false)
+  const once = useOnce()
   const limit = help.limits.text
   const send = async () => {
     if (running.current) return
@@ -126,7 +127,8 @@ function Reply({
     setBusy(true)
     setProblem(undefined)
     try {
-      await ticketsWrite({ ticket: talk.ticket }, { text })
+      await ticketsWrite({ ticket: talk.ticket }, { text, once: once.word({ text }) })
+      once.sent()
       setText("")
     } catch (e) {
       setProblem(sendProblem(e, help))

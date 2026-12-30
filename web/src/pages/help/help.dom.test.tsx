@@ -169,6 +169,7 @@ for (const narrow of [false, true])
       {
         topic: "phone",
         text,
+        once: expect.stringMatching(/^[0-9a-f]{32}$/),
         about: { version: "1.2.3", articles: ["restart"], checks: [{ id: "phone", result: "ok" }] },
       },
     ])
@@ -299,6 +300,28 @@ test("a second text goes into the ticket, and a refused one stays in the field",
   await click(await button(t("help.write.send")))
   await says(t("help.why.unanswered"))
   expect(document.querySelector("textarea")?.value).toBe("And one more")
+})
+
+test("the same letter sent again after a lost answer has the same word, a later one has another", async () => {
+  help.talks = [talk()]
+  app = await openPage(`/help?ticket=${T1}`, Help)
+  const words = () => sentTo("POST", `/tickets/${T1}/messages`).map((s) => (s.body as { once: string }).once)
+  const send = async (count: number) => {
+    await click(await button(t("help.write.send")))
+    await until(() => words().length === count, `${count} requests`)
+  }
+  refuse = new Response("", { status: 502 })
+  await typed("textarea", "Thanks")
+  await send(1)
+  await until(() => document.querySelector('[role="alert"]'), "the error")
+  refuse = undefined
+  await send(2)
+  await until(() => document.querySelector("textarea")?.value === "", "an empty field")
+  await typed("textarea", "Thanks")
+  await send(3)
+  const [first, second, third] = words()
+  expect(second).toBe(first)
+  expect(third).not.toBe(first)
 })
 
 async function fromMenu(label: string) {

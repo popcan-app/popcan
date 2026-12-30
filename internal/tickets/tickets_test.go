@@ -239,7 +239,7 @@ func (s *server) round() []contractstest.Taken {
 
 func (s *server) open(text string) string {
 	s.w.t.Helper()
-	ticket, err := s.Open(s.w.t.Context(), bundle.TopicPhone, text, nil)
+	ticket, err := s.Open(s.w.t.Context(), "", bundle.TopicPhone, text, nil)
 	must(s.w.t, err)
 	return ticket
 }
@@ -286,7 +286,7 @@ func TestALetterAnAnswerAndTheReceipt(t *testing.T) {
 	w := newWorld(t)
 	s := w.server("")
 	about := &wire.About{Version: "1.2.3", Articles: []string{"phone-stays-black"}, Checks: []wire.CheckResult{{ID: "memory", Result: wire.ResultWarn}}}
-	ticket, err := s.Open(t.Context(), bundle.TopicPhone, "  It stays black.\r\nWhat now?\t", about)
+	ticket, err := s.Open(t.Context(), "", bundle.TopicPhone, "  It stays black.\r\nWhat now?\t", about)
 	must(t, err)
 	if c := s.talk(ticket); c.State != sending || c.Entries[0].Status != StatusOnItsWay || c.Entries[0].About.Checks[0].ID != "memory" {
 		t.Fatalf("%+v", c)
@@ -398,6 +398,33 @@ func TestALostAnswerOfTheEdgeMakesNoSecondText(t *testing.T) {
 	}
 }
 
+func TestALetterAskedForTwiceIsWrittenOnce(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	s := w.server("")
+	const one, two = "0123456789abcdef", "fedcba9876543210"
+	ticket, err := s.Open(t.Context(), one, bundle.TopicPhone, "Dark", nil)
+	must(t, err)
+	must(t, s.SaveDraft(t.Context(), Draft{Topic: bundle.TopicPhone, Text: "Dark"}))
+	again, err := s.Open(t.Context(), one, bundle.TopicPhone, "Dark ", nil)
+	must(t, err)
+	same(t, "the talk", again, ticket)
+	if h := s.help(); len(h.Talks) != 1 || h.Draft != nil {
+		t.Fatalf("%+v", h)
+	}
+	for range 2 {
+		must(t, s.Write(t.Context(), two, ticket, "More", nil))
+	}
+	if err := s.Write(t.Context(), two, ticket, "Something else", nil); !errors.Is(err, ErrInput) {
+		t.Fatalf("another text with the same word: %v", err)
+	}
+	same(t, "talk", shows(s.talk(ticket)), "you:Dark:on-its-way|you:More:on-its-way")
+	s.turn()
+	taken := w.take()
+	same(t, "letters", kinds(taken), "hello text text")
+	same(t, "the order within one second", taken[1].Letter.Text+" "+taken[2].Letter.Text, "Dark More")
+}
+
 func TestARestoredCoreGetsEverythingBack(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -405,7 +432,7 @@ func TestARestoredCoreGetsEverythingBack(t *testing.T) {
 	first := s.open("One")
 	s.round()
 	second := s.open("Two")
-	must(t, s.Write(t.Context(), first, "Three", nil))
+	must(t, s.Write(t.Context(), "", first, "Three", nil))
 	s.round()
 	must(t, w.desk.Forget(2))
 	w.c.add(readSoon)
@@ -444,7 +471,7 @@ func TestACoreThatForgotATalkWithoutLettersClosesIt(t *testing.T) {
 	if c.State != wire.StateClosed || c.ClosedBy != lost || !c.MayWrite || len(c.Entries) != 7 {
 		t.Fatalf("%+v", c)
 	}
-	must(t, s.Write(t.Context(), ticket, "Hello again", nil))
+	must(t, s.Write(t.Context(), "", ticket, "Hello again", nil))
 	s.round()
 	if c := s.talk(ticket); c.State != wire.StateWaitsUs {
 		t.Fatalf("%+v", c)
@@ -484,7 +511,7 @@ func TestARestoredServerSaysWhatIsMissing(t *testing.T) {
 	ticket := s.open("Before the backup")
 	s.round()
 	file := s.copy()
-	must(t, s.Write(t.Context(), ticket, "After the backup", nil))
+	must(t, s.Write(t.Context(), "", ticket, "After the backup", nil))
 	for i := range 7 {
 		_, err := w.desk.Answer(w.popID, ticket, "Answer "+string(rune('1'+i)))
 		must(t, err)
@@ -514,8 +541,8 @@ func TestRefusedTextsAreNeverSentAgain(t *testing.T) {
 	s.round()
 	must(t, w.desk.Refuse(wire.WhyActive, 3))
 	tickets := []string{s.open("A")}
-	must(t, s.Write(t.Context(), tickets[0], "B", nil))
-	must(t, s.Write(t.Context(), first, "C", nil))
+	must(t, s.Write(t.Context(), "", tickets[0], "B", nil))
+	must(t, s.Write(t.Context(), "", first, "C", nil))
 	s.round()
 	same(t, "one", shows(s.talk(tickets[0])), "you:A:refused:active|you:B:refused:active")
 	same(t, "two", shows(s.talk(first)), "you:First:arrived|you:C:refused:active")
@@ -554,7 +581,7 @@ func TestATalkDeletedAtTheOtherServer(t *testing.T) {
 			t.Fatalf("%+v", c)
 		}
 	}
-	if err := a.Write(t.Context(), ticket, "More", nil); !refusedWith(err, wire.WhyDeleted) {
+	if err := a.Write(t.Context(), "", ticket, "More", nil); !refusedWith(err, wire.WhyDeleted) {
 		t.Fatal(err)
 	}
 	must(t, w.desk.Forget(1))
@@ -602,7 +629,7 @@ func TestClosingAndOpeningAgain(t *testing.T) {
 	if c := s.talk(ticket); c.Closing || c.State != wire.StateClosed || c.ClosedBy != wire.ByYou || !c.MayWrite {
 		t.Fatalf("%+v", c)
 	}
-	must(t, s.Write(t.Context(), ticket, "One more", nil))
+	must(t, s.Write(t.Context(), "", ticket, "One more", nil))
 	s.round()
 	if c := s.talk(ticket); c.State != wire.StateWaitsUs {
 		t.Fatalf("%+v", c)
@@ -611,7 +638,7 @@ func TestClosingAndOpeningAgain(t *testing.T) {
 	w.c.add(readSoon)
 	s.turn()
 	w.c.add(bundle.ReopenFor + time.Second)
-	if err := s.Write(t.Context(), ticket, "Too late", nil); !refusedWith(err, wire.WhyClosed) {
+	if err := s.Write(t.Context(), "", ticket, "Too late", nil); !refusedWith(err, wire.WhyClosed) {
 		t.Fatal(err)
 	}
 }
@@ -672,7 +699,7 @@ func TestATalkBegunByPopcanApp(t *testing.T) {
 	w.publish(func(b *bundle.Bundle) { b.Help.Limits.Active, b.Help.Limits.Unanswered = 1, 1 })
 	must(t, s.link.Refresh(t.Context()))
 	for range 3 {
-		must(t, s.Write(t.Context(), ticket, "Done", nil))
+		must(t, s.Write(t.Context(), "", ticket, "Done", nil))
 	}
 	s.open("My own")
 }
@@ -811,7 +838,7 @@ func TestWhatTheEdgeAnswers(t *testing.T) {
 		if len(s.way.sent) != n {
 			t.Fatal("still asks")
 		}
-		if err := s.Write(t.Context(), ticket, "More", nil); !refusedWith(err, word) {
+		if err := s.Write(t.Context(), "", ticket, "More", nil); !refusedWith(err, word) {
 			t.Fatal(err)
 		}
 	}
@@ -848,7 +875,7 @@ func TestTheDeletionOfTheIDIsAskedForUntilItHappened(t *testing.T) {
 	s := w.server("")
 	ticket := s.open("Question")
 	s.turn()
-	must(t, s.Write(t.Context(), ticket, "Not sent any more", nil))
+	must(t, s.Write(t.Context(), "", ticket, "Not sent any more", nil))
 	must(t, s.link.DeleteID(t.Context()))
 	letters := s.way.count("POST", "/tickets")
 	w.c.add(14 * time.Minute)
@@ -956,7 +983,7 @@ func TestNothingLeavesWhileItMustNot(t *testing.T) {
 	if h := s.help(); h.Link != "off" || h.Shown {
 		t.Fatalf("%+v", h)
 	}
-	if err := s.Write(t.Context(), ticket, "More", nil); !refusedWith(err, WhyOff) {
+	if err := s.Write(t.Context(), "", ticket, "More", nil); !refusedWith(err, WhyOff) {
 		t.Fatal(err)
 	}
 	if len(s.way.sent) != n {
@@ -979,14 +1006,14 @@ func TestLimitsAndModes(t *testing.T) {
 	w := newWorld(t)
 	s := w.server("")
 	open := func(topic string) error {
-		_, err := s.Open(t.Context(), topic, "Text", nil)
+		_, err := s.Open(t.Context(), "", topic, "Text", nil)
 		return err
 	}
 	first := s.open("One")
 	for range 4 {
-		must(t, s.Write(t.Context(), first, "More", nil))
+		must(t, s.Write(t.Context(), "", first, "More", nil))
 	}
-	if err := s.Write(t.Context(), first, "Too many", nil); !refusedWith(err, wire.WhyUnanswered) {
+	if err := s.Write(t.Context(), "", first, "Too many", nil); !refusedWith(err, wire.WhyUnanswered) {
 		t.Fatal(err)
 	}
 	must(t, open(bundle.TopicAgents))
@@ -1011,11 +1038,11 @@ func TestLimitsAndModes(t *testing.T) {
 		t.Fatalf("%+v %v", h, err)
 	}
 	for text, want := range map[string]error{"\u200b": ErrEmpty, strings.Repeat("a", wire.MaxText+1): ErrTooLong, strings.Repeat("\"", wire.MaxText/2+1): ErrTooLong} {
-		if _, err := s.Open(t.Context(), bundle.TopicPayment, text, nil); !errors.Is(err, want) {
+		if _, err := s.Open(t.Context(), "", bundle.TopicPayment, text, nil); !errors.Is(err, want) {
 			t.Fatalf("%v, want %v", err, want)
 		}
 	}
-	if _, err := s.Open(t.Context(), "weather", "Text", nil); !errors.Is(err, ErrInput) {
+	if _, err := s.Open(t.Context(), "", "weather", "Text", nil); !errors.Is(err, ErrInput) {
 		t.Fatal(err)
 	}
 	w = newWorld(t)
@@ -1039,7 +1066,7 @@ func TestAnAboutThatWouldNotLeaveIsRefusedAtOnce(t *testing.T) {
 		"result":   {Checks: []wire.CheckResult{{ID: "memory", Result: "odd"}}},
 		"size":     {Articles: slices.Repeat([]string{strings.Repeat("a", 200)}, 10)},
 	} {
-		if _, err := s.Open(t.Context(), bundle.TopicPhone, "Text", about); !errors.Is(err, ErrInput) {
+		if _, err := s.Open(t.Context(), "", bundle.TopicPhone, "Text", about); !errors.Is(err, ErrInput) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
@@ -1158,7 +1185,7 @@ func TestABurstStaysBelowWhatAnEdgeTakes(t *testing.T) {
 	s := w.server("")
 	ticket := s.open("First")
 	for range 9 {
-		must(t, s.Write(t.Context(), ticket, "More", nil))
+		must(t, s.Write(t.Context(), "", ticket, "More", nil))
 	}
 	s.turn()
 	if n := s.way.count("POST", "/tickets"); n != atOnce+1 {
@@ -1232,4 +1259,26 @@ func TestTheInboxLeadsToAnAnswerAndHasNoWordOfIt(t *testing.T) {
 	leadsTo("the talk was deleted", first, true)
 	must(t, s.link.ForgetID(t.Context()))
 	leadsTo("the ID is gone", "", false)
+}
+
+func TestADeletedIDTakesItsInboxEntryAlong(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	s := w.server("")
+	ticket := s.open("Question")
+	s.round()
+	_, err := w.desk.Answer(w.popID, ticket, "Answer")
+	must(t, err)
+	w.c.add(readSoon)
+	s.turn()
+	must(t, s.link.DeleteID(t.Context()))
+	if len(s.entries()) != 1 {
+		t.Fatal("the entry left before the ID did")
+	}
+	w.edge.Delete(w.popID)
+	w.c.add(time.Hour)
+	s.turn()
+	if len(s.entries()) != 0 || s.Unread(t.Context()) != 0 {
+		t.Fatalf("%+v", s.entries())
+	}
 }

@@ -61,6 +61,9 @@ SELECT * FROM ticket_messages WHERE ticket = ? ORDER BY at, rowid;
 -- name: TicketMessageNew :many
 SELECT id FROM ticket_messages WHERE new = 1 ORDER BY at, rowid LIMIT ?;
 
+-- name: TicketMessageUnseen :one
+SELECT count(*) FROM ticket_messages WHERE seen = 0;
+
 -- name: TicketMessageSeen :exec
 UPDATE ticket_messages SET seen = 1 WHERE ticket = ? AND seen = 0;
 

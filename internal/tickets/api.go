@@ -76,6 +76,7 @@ type findingsOut struct {
 
 type TicketText struct {
 	Text  string       `json:"text" minLength:"1" maxLength:"32000" doc:"Plain text; limits.text says how much may be in it"`
+	Once  string       `json:"once,omitempty" minLength:"16" maxLength:"64" doc:"A random word for this letter: asked again with it, nothing is written twice"`
 	About *TicketAbout `json:"about,omitempty" doc:"What the owner saw and agreed to send along"`
 }
 
@@ -126,7 +127,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	route(s, op("tickets-open", http.MethodPost, "", "Open a ticket with a text and forget the draft; 409 with the reason as code when nobody may write now"),
 		func(ctx context.Context, in *struct{ Body TicketNew }) (*talkOut, error) {
-			ticket, err := svc.Open(ctx, in.Body.Topic, in.Body.Text, in.Body.About.wire())
+			ticket, err := svc.Open(ctx, in.Body.Once, in.Body.Topic, in.Body.Text, in.Body.About.wire())
 			if err != nil {
 				return nil, err
 			}
@@ -138,7 +139,7 @@ func Register(s *api.Server, svc *Service) {
 			Body   TicketText
 		},
 		) (*talkOut, error) {
-			if err := svc.Write(ctx, in.Ticket, in.Body.Text, in.Body.About.wire()); err != nil {
+			if err := svc.Write(ctx, in.Body.Once, in.Ticket, in.Body.Text, in.Body.About.wire()); err != nil {
 				return nil, err
 			}
 			return talk(ctx, in.Ticket)
