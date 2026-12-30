@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -83,7 +84,7 @@ func (t Checker) Check(ctx context.Context, files scripthost.Files) ([]scripthos
 	all := map[string]string{"tsconfig.json": tsconfig, ".popcan/popcan.d.ts": t.Decls, ".popcan/npm.d.ts": packageDecls(files)}
 	for name, src := range files {
 		ext := filepath.Ext(name)
-		if ext != ".ts" && ext != ".tsx" && ext != ".json" || !scripthost.Lintable(name, src) {
+		if ext != ".ts" && ext != ".tsx" && ext != ".json" || path.Base(name) == workspace.Manifest || !scripthost.Lintable(name, src) {
 			continue
 		}
 		all[name] = src
@@ -111,6 +112,9 @@ func (t Checker) run(ctx context.Context, files map[string]string, modules strin
 		return nil, ErrUnavailable
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
+	if out := outside(files); len(out) > 0 {
+		return out, nil
+	}
 	if modules != "" {
 		if err := os.Symlink(modules, filepath.Join(dir, "node_modules")); err != nil {
 			return nil, ErrUnavailable
