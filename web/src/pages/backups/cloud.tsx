@@ -22,7 +22,7 @@ import { Act, Dlg, Note, Row, Rows } from "./bits"
 import { BigCode, Failed, PhoneToo, PlaceName, Testing } from "./place-bits"
 import { PLACE_KIND, placeName, troubleText, VENDOR, type Cloud } from "./words"
 
-const EVERY = 2_000
+const EVERY = 1_500
 
 export interface SignInCalls {
   get: (id: string) => Promise<BackupSignIn>

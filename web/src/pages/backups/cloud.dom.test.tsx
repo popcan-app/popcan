@@ -17,7 +17,7 @@ let app: Mounted | undefined
 let net: ReturnType<typeof serve>
 /** The same request twice within half a second is sent once. */
 const another = () => new Promise((done) => setTimeout(done, 520))
-/** A sign-in is looked at every two seconds. */
+/** A sign-in is looked at every second and a half. */
 const waits = { timeout: 20_000 }
 
 beforeEach(() => goTo("/backups"))

@@ -241,6 +241,7 @@ test(
     await heading("Sign in to Google")
     expect(document.body.textContent).toContain("ABCD-EFGH")
     at.state = "ready"
+    await until(() => a.net.sent("POST", "/session/setup/restore/place").length > 0, "the place")
     await heading("Your backup key")
     expect(a.net.sent("POST", "/session/setup/restore/place")).toEqual([
       {
