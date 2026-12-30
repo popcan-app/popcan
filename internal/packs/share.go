@@ -36,6 +36,7 @@ const (
 	maxKeepText  = 4000
 	maxShareTry  = 64
 	maxParams    = 64 << 10
+	maxRecipe    = 64 << 10
 	failedToWork = "Popcan could not finish this. Try again."
 )
 
@@ -101,6 +102,7 @@ type shareState struct {
 	Source  string           `json:"source,omitempty"`
 	Header  *packfile.Header `json:"header,omitempty"`
 	Readme  *string          `json:"readme,omitempty"`
+	Recipe  *string          `json:"recipe,omitempty"`
 	Answers []FindAnswer     `json:"answers,omitempty"`
 	Keep    []string         `json:"keep,omitempty"`
 	Tried   map[string]tried `json:"tried,omitempty"`
@@ -280,6 +282,9 @@ func (x *Sharer) edit(ctx context.Context, id string, in ShareEdit) error {
 	if in.Readme != nil && len(*in.Readme) > packfile.MaxReadme {
 		return ErrInvalid
 	}
+	if in.Recipe != nil && len(*in.Recipe) > maxRecipe {
+		return ErrInvalid
+	}
 	return x.change(ctx, id, func(st *shareState) error {
 		for _, t := range in.Try {
 			if slug, name, ok := strings.Cut(t.Function, "#"); !ok || slug == "" || name == "" {
@@ -305,6 +310,9 @@ func (x *Sharer) edit(ctx context.Context, id string, in ShareEdit) error {
 		}
 		if in.Readme != nil {
 			st.Readme = in.Readme
+		}
+		if in.Recipe != nil {
+			st.Recipe = in.Recipe
 		}
 		st.Compare = ""
 		return nil

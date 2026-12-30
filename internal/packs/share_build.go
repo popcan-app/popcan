@@ -352,9 +352,15 @@ func (m *making) pack(ctx context.Context, before *packfile.Pack) (map[string]st
 	if m.st.Readme != nil {
 		readme[readmeFile] = *m.st.Readme
 	}
-	m.own.replace(readme)
+	if m.st.Recipe != nil && h.Server != nil {
+		readme[recipeFile] = *m.st.Recipe
+	}
 	m.own.secrets(readme)
-	out[readmeFile], m.out.Readme = readme[readmeFile], readme[readmeFile]
+	for p, s := range readme {
+		readme[p] = m.own.without(s)
+	}
+	maps.Copy(out, readme)
+	m.out.Readme, m.out.Recipe = out[readmeFile], out[recipeFile]
 	text, err := packfile.Write(h)
 	if err != nil {
 		m.refuse("header", "What was written about the pack cannot be kept. Use plain text.")

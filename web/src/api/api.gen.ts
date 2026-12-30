@@ -6143,6 +6143,7 @@ export type PackShare = {
   readme: string
   /** Nothing is open: it can be sent and downloaded */
   ready?: boolean
+  recipe?: string
   slug: string
   /** The source it is made for */
   source: string
@@ -6162,6 +6163,8 @@ export type PackShareEdit = {
   /** All texts of takes that stay as they are */
   keep?: string[]
   readme?: string
+  /** The test.json of a server app: how a machine signs in, writes and reads */
+  recipe?: string
   source?: string
   /** Functions to run once on the phone now. One that pays, sends or deletes stops before that */
   try?: PackShareTry[]

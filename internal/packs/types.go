@@ -97,6 +97,7 @@ type Share struct {
 	Digest     string          `json:"digest,omitempty" doc:"Of what was read here; send it back, so that nothing else is sent"`
 	Header     packfile.Header `json:"header"`
 	Readme     string          `json:"readme"`
+	Recipe     string          `json:"recipe,omitempty"`
 
 	Missing  []string        `json:"missing" doc:"Functions without a take"`
 	Tried    []ShareTried    `json:"tried" doc:"What came of Try now"`
@@ -135,6 +136,7 @@ type ShareEdit struct {
 	Keep    *[]string        `json:"keep,omitempty" doc:"All texts of takes that stay as they are"`
 	Header  *packfile.Header `json:"header,omitempty" doc:"What people write in it counts; the version, the app and what was tried come from Popcan"`
 	Readme  *string          `json:"readme,omitempty"`
+	Recipe  *string          `json:"recipe,omitempty" doc:"The test.json of a server app: how a machine signs in, writes and reads"`
 	Try     []ShareTry       `json:"try,omitempty" doc:"Functions to run once on the phone now. One that pays, sends or deletes stops before that"`
 }
 

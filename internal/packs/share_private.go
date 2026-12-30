@@ -13,7 +13,6 @@ import (
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/takes"
 	"github.com/popcan-app/popcan/internal/traffic/sketch"
-	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 const (
@@ -42,9 +41,9 @@ type private struct {
 	with map[string]string
 }
 
-// written says whether people wrote a file. Data is cleaned whole, takes are made.
-func written(p string) bool {
-	return !takes.IsData(p) && !ofServer(p) || ofServer(p) && path.Base(p) == workspace.ComposeFile
+// written says whether people wrote a text. Data beside code is cleaned whole, takes are made.
+func written(p, s string) bool {
+	return (ofServer(p) || p == recipeFile || !takes.IsData(p)) && utf8.ValidString(s)
 }
 
 func replaced(s, known, with string) string {
@@ -84,7 +83,7 @@ func (p *private) secrets(files map[string]string) {
 			continue
 		}
 		for at, s := range files {
-			if written(at) || ofServer(at) && utf8.ValidString(s) {
+			if written(at, s) {
 				files[at] = withoutSecrets(s, a.Text)
 			}
 		}
@@ -108,7 +107,7 @@ func (p *private) spoken(files map[string]string) map[string]string {
 	out := maps.Clone(files)
 	for _, a := range slices.Concat(p.chosen(doSetting), p.chosen(doReplace)) {
 		for at, s := range out {
-			if written(at) {
+			if written(at, s) {
 				out[at] = replaced(s, a.Text, "")
 			}
 		}
@@ -203,13 +202,18 @@ func importing(src, name, from string) string {
 }
 
 func (p *private) replace(files map[string]string) {
-	for _, a := range slices.Concat(p.chosen(doSetting), p.chosen(doReplace)) {
-		for at, s := range files {
-			if written(at) {
-				files[at] = replaced(s, a.Text, p.with[a.Text])
-			}
+	for at, s := range files {
+		if written(at, s) {
+			files[at] = p.without(s)
 		}
 	}
+}
+
+func (p *private) without(s string) string {
+	for _, a := range slices.Concat(p.chosen(doSetting), p.chosen(doReplace)) {
+		s = replaced(s, a.Text, p.with[a.Text])
+	}
+	return s
 }
 
 // finds is what is still open in the files of a pack.

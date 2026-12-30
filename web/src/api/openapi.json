@@ -22629,6 +22629,9 @@
             "description": "Nothing is open: it can be sent and downloaded",
             "type": "boolean"
           },
+          "recipe": {
+            "type": "string"
+          },
           "slug": {
             "type": "string"
           },
@@ -22702,6 +22705,10 @@
             "type": "array"
           },
           "readme": {
+            "type": "string"
+          },
+          "recipe": {
+            "description": "The test.json of a server app: how a machine signs in, writes and reads",
             "type": "string"
           },
           "source": {

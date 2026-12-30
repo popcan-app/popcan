@@ -1,9 +1,12 @@
 package packs
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -233,6 +236,51 @@ func TestAMendGoesBackToItsSource(t *testing.T) {
 	}
 	if s = begin(); s.Ready || !problem(s, "behind") {
 		t.Fatalf("%+v", s)
+	}
+}
+
+func TestAServerAppIsShared(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	secret := "ghp_" + "Zk3vT9qLw7XbR2mNc8YdJ4sHf6GpA1uE5oQi"
+	w.edits(composeFile, "name: tool\nservices:\n  tool:\n    image: docker.io/greenleaf/tool:1.4.0@sha256:"+strings.Repeat("3f", 32)+"\n    environment:\n      OWNER: Marta Vogel\n      TOKEN: "+secret+"\n")
+	x, ctx := w.sharer(&outs{}), ownerCtx(t)
+	x.o.Where = func(context.Context, string) ([]string, error) { return []string{"server/tool"}, nil }
+	s, err := x.Begin(ctx, thePack)
+	s = settled(t, x, s, err)
+	h := s.Header
+	h.Name, h.Text, h.Authors = "Tool", "Does things.", []packfile.Author{{GitHub: "ada"}}
+	h.Server = &packfile.ServerApp{Processors: []string{"amd64"}, Purpose: "notes", Licence: "MIT", Site: "https://example.org", Reach: map[string]string{"own": "Its notes."}, Download: 100 << 20, Disk: 300 << 20}
+	s, err = x.Set(ctx, s.ID, ShareEdit{Header: &h, Recipe: new(`{ "signIn": [{ "method": "GET", "path": "/", "status": 200, "has": ["Marta Vogel"] }], "write": [{ "method": "POST", "path": "/notes", "body": "a", "status": 200 }], "read": [{ "method": "GET", "path": "/notes", "status": 200, "has": ["a"] }] }`)})
+	s = settled(t, x, s, err)
+	if len(s.Finds) != 3 || s.Ready {
+		t.Fatalf("%+v", s)
+	}
+	var in ShareEdit
+	for _, f := range s.Finds {
+		in.Answers = append(in.Answers, FindAnswer{File: f.File, Kind: f.Kind, Text: f.Text, Do: doReplace})
+	}
+	s, err = x.Set(ctx, s.ID, in)
+	if s = settled(t, x, s, err); !s.Ready {
+		t.Fatalf("%+v", s)
+	}
+	b, err := x.Zip(ctx, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, err := io.ReadAll(r)
+		if err != nil || strings.Contains(string(text), "Vogel") || strings.Contains(string(text), secret) {
+			t.Errorf("%s %v %s", f.Name, err, text)
+		}
 	}
 }
 
