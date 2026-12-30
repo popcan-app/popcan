@@ -2,15 +2,15 @@
 
 Where backups go, for the engine of [internal/backup/engine](../engine/README.md). [internal/backup](../README.md) uses it.
 
-| Kind   | Where an area lies                                                   | Secret                                                 |
-| ------ | -------------------------------------------------------------------- | ------------------------------------------------------ |
-| `here` | `Options.Areas/<thing>`                                              | none; always in the list, in no file                   |
-| `disk` | `Options.Disks/<folder>/popcan-<server>/<thing>`                     | none                                                   |
-| `sftp` | `<folder>/popcan-<server>/<thing>`, from the user's home or from `/` | the server's own key pair (one for all), or a password |
-| `s3`   | `<bucket>/<folder>/popcan-<server>/<thing>`, the bucket in the path  | access key and secret                                  |
-| `google`, `dropbox`, `onedrive` | Popcan's folder in the cloud, `popcan-<server>/<thing>` | refresh token, and the secret of the owner's own registration |
-| `webdav` | `<address>/<folder>/popcan-<server>/<thing>` | password |
-| `machine` | the shelf of another machine of this Popcan | none; the link between the machines |
+| Kind                            | Where an area lies                                                   | Secret                                                        |
+| ------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `here`                          | `Options.Areas/<thing>`                                              | none; always in the list, in no file                          |
+| `disk`                          | `Options.Disks/<folder>/popcan-<server>/<thing>`                     | none                                                          |
+| `sftp`                          | `<folder>/popcan-<server>/<thing>`, from the user's home or from `/` | the server's own key pair (one for all), or a password        |
+| `s3`                            | `<bucket>/<folder>/popcan-<server>/<thing>`, the bucket in the path  | access key and secret                                         |
+| `google`, `dropbox`, `onedrive` | Popcan's folder in the cloud, `popcan-<server>/<thing>`              | refresh token, and the secret of the owner's own registration |
+| `webdav`                        | `<address>/<folder>/popcan-<server>/<thing>`                         | password                                                      |
+| `machine`                       | the shelf of another machine of this Popcan                          | none; the link between the machines                           |
 
 The last three rows lie behind `Options.Doors`, which speaks to them in this process, so no secret of theirs is in a run. Without doors every call for them is `ErrNotBuilt`.
 

@@ -4480,6 +4480,7 @@ const messages: Messages = {
   "machines.progress.now": "now",
   "machines.progress.size": "{done} of {total}",
   "machines.progress.steps": "What Popcan does",
+  "machines.remove.ask.backups": "This server keeps backups for Popcan. They stay on its disk, but Popcan can no longer reach them or add new ones. Choose another place for backups first.",
   "machines.remove.ask.offline": "{apps} then {count, plural, one {has} other {have}} no internet until you choose another place.",
   "machines.remove.ask.text": "Popcan deletes what it put there and never lets it in again. The computer itself stays yours. A rented one goes on costing money until you cancel it at the company.",
   "machines.remove.ask.title": "Remove {name}?",

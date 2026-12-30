@@ -318,7 +318,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Accessibility, Hearing: captions of the phone's sound and visual alerts; visual alerts over every page from the shell's status (not in the design, DECISIONS 190) | /settings/:tab | settings-put, shell-status | done |
 | panel: Ask for help from the phone's menu and the text view's protected screen: mode, time, the link, its state, revoke and the last links; the helper's page at /help/<token> (six states as drawn, DECISIONS 358) sits outside the panel's routes and its screen socket is raw (not in the design, DECISIONS 191) | /phone/:part | help-create, help-list, help-revoke, help-visit, help-claim | done |
 | panel: Servers of the owner: the list, one with its room, name, checks, update and way out to the internet, and adding one with a command that works once, only with several servers turned on (DECISIONS 392) | /settings/:tab/:part/:item | machines-list, machines-get, machines-uses, machines-rename, machines-exit-put, machines-check, machines-update, machines-code-create, machines-code-get, machines-code-drop | done |
-| panel: A server is removed when nothing is on it, or for good when it is lost (DECISIONS 392) | /settings/:tab/:part/:item | machines-remove, machines-uses, machines-get | done |
+| panel: A server is removed when nothing is on it, or for good when it is lost (DECISIONS 392) | /settings/:tab/:part/:item | machines-remove, machines-uses, machines-get, backups-places-list | done |
 
 ## Shell
 

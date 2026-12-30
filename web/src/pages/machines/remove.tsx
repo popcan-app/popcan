@@ -1,6 +1,6 @@
 import { LoadError } from "@popcan/ui"
 import { useState } from "react"
-import { machinesRemove, machinesUses, type MachineServer } from "../../api/api.gen"
+import { backupsPlacesList, machinesRemove, machinesUses, type MachineServer } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
@@ -34,6 +34,7 @@ function Leaving({ m }: { m: MachineServer }) {
 export function RemoveServer({ item = "" }: BodyProps) {
   const { q, instead } = useServer(item)
   const uses = useQuery(`machine-uses:${item}`, () => machinesUses({ machine: item }))
+  const places = useQuery("backups-places", () => backupsPlacesList())
   const [asked, setAsked] = useState(false)
   const [left, setLeft] = useState(false)
   const m = q.data
@@ -97,11 +98,12 @@ export function RemoveServer({ item = "" }: BodyProps) {
       </>
     )
   if (!uses.data && uses.error) return <LoadError {...kitProps.loadError} onRetry={uses.reload} />
-  const text = t("machines.remove.ask.text")
+  const keeps = (places.data?.items ?? []).some((p) => p.machine === m.id)
+  const text = [t("machines.remove.ask.text"), keeps && t("machines.remove.ask.backups")].filter(Boolean).join(" ")
   return (
     <>
       <Headline title={t("machines.remove.ask.title", { name })} text={text}>
-        <Act variant="danger" disabled={uses.data === undefined} onClick={() => setAsked(true)}>
+        <Act variant="danger" disabled={uses.data === undefined || places.loading} onClick={() => setAsked(true)}>
           {t("common.action.remove")}
         </Act>
         <Act onClick={() => navigate(serverPath(m.id))}>{t("common.action.cancel")}</Act>

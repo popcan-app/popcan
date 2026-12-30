@@ -299,6 +299,7 @@ test("a server with something on it cannot be removed, an empty one is asked abo
         { kind: "exit", id: "com.example.rail", title: "RailGo" },
         { kind: "kept", id: "phone" },
       ],
+      "GET /api/v1/backups-places": { items: [{ id: "pl_1", kind: "machine", name: "Attic", machine: "m_attic" }] },
       [`DELETE ${ONE}`]: (_: unknown, query: URLSearchParams) => {
         state = "leaving"
         return leaving(_, query)
@@ -311,6 +312,7 @@ test("a server with something on it cannot be removed, an empty one is asked abo
   await says(t("machines.one.runs.phone"))
   await click(control(t("common.action.remove"))!)
   await until(() => box()?.textContent?.includes("RailGo then has no internet"), "the question")
+  expect(box()?.textContent).toContain(t("machines.remove.ask.backups"))
   await click(control(t("common.action.remove"), box()!)!)
   await says(t("machines.one.leaving.title", { name: "Attic" }))
   expect(lost).toBeNull()

@@ -4495,6 +4495,7 @@ export type MessageKey =
   | "machines.progress.now"
   | "machines.progress.size"
   | "machines.progress.steps"
+  | "machines.remove.ask.backups"
   | "machines.remove.ask.offline"
   | "machines.remove.ask.text"
   | "machines.remove.ask.title"
