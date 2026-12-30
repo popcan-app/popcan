@@ -5461,3 +5461,15 @@ The owner decided that Popcan sends statistics from the start, that the setup sa
 - **"Recommended" is a mark, never a choice made for the owner.** It has its level and reason, and advice older than 60 days says that it is old.
 - **The weekly hint** stands under the chat it is about. The server chooses it (462) and keeps that it was seen, so another browser does not show it again.
 - **Not verified**: the panel in a browser and with a screen reader.
+
+## 459. Clouds are places of backups through Popcan's own door (2026-12-30, amends 374)
+
+- **What**: Google Drive, Dropbox, OneDrive, WebDAV and another machine of the same Popcan become places. restic speaks its REST protocol to a handler in the server process (`internal/backup/rest`), and that speaks to the cloud.
+- **Not rclone.** Its program has 84.7 MB (1.76.1, amd64) beside the 39.1 MB of restic, it keeps the tokens in a file inside the container and writes new ones there, and the hosts OneDrive uploads to change, so the fence of the container could not name them. The price is an adapter of our own for each cloud.
+- **Tokens stay in the server process** and in the file with the other secrets of places. A cloud may change the refresh token during a run, so the list takes a new one without waiting for a test (`Book.Renew`).
+- **Packs of 64 MiB** for clouds: 1915 MiB of files gave 31 packs instead of 118, in the same time, with 104 MiB of memory instead of 100.
+- **Sign-in without a public address**: a code typed at the page of Google or Microsoft, a code pasted from the page of Dropbox. The ids Popcan is registered with come with the build of a release; a cloud without one is not offered.
+- **Another machine** adds and reads. What the main machine deletes there stays for 30 days, by that machine's own rule.
+- **One part put back alone** keeps what it replaces for 7 days. The code of a skill comes back only as a draft.
+- **Recordings of calls** are a choice of the plan, off at first.
+- **Not built yet**: this has the contracts, the operations and the tables. The operations answer `not-built`.

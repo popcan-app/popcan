@@ -30,6 +30,7 @@ type Arrivals interface {
 	UseFile(ctx context.Context, name string) (BackupArrival, error)
 	LookPlace(ctx context.Context, host string, port int) (BackupHost, error)
 	UsePlace(ctx context.Context, in BackupPlaceInput) (BackupArrival, error)
+	SignIns
 	OpenArrival(ctx context.Context, key string) (BackupArrival, error)
 	ShowArrival(ctx context.Context, id string) (BackupLeftFacts, error)
 	TakeArrival(ctx context.Context, id string, phone bool) (BackupArrival, error)
@@ -85,6 +86,16 @@ type ArrivalChoice struct {
 	ID string `json:"id" maxLength:"40"`
 }
 
+type ArrivalSignIn struct {
+	ArrivalToken
+	BackupSignInStart
+}
+
+type ArrivalCode struct {
+	ArrivalChoice
+	Code string `json:"code" maxLength:"2048"`
+}
+
 type ArrivalStart struct {
 	ArrivalChoice
 	Phone bool `json:"phone,omitempty" doc:"The phone too"`
@@ -117,6 +128,18 @@ func RegisterArrival(s *api.Server, own Arrivals, o ArrivalOptions) {
 	arrivalRoute(s, o, "setup-restore-place", "/place", "Look for backups in a place, writing nothing there (setup link)", func(ctx context.Context, in ArrivalPlace) (*ownBody[ArrivalView], error) {
 		x, err := own.UsePlace(ctx, in.Place)
 		return view(ctx, x, err)
+	})
+	arrivalRoute(s, o, "setup-restore-clouds", "/clouds", "The clouds the owner can sign in to (setup link)", func(ctx context.Context, _ ArrivalToken) (*ownBody[BackupClouds], error) {
+		return answer(own.Clouds(ctx))
+	})
+	arrivalRoute(s, o, "setup-restore-sign-in", "/sign-in", "Begin to sign in to a cloud with backups of another server (setup link)", func(ctx context.Context, in ArrivalSignIn) (*ownBody[BackupSignIn], error) {
+		return answer(own.StartSignIn(ctx, in.BackupSignInStart))
+	})
+	arrivalRoute(s, o, "setup-restore-sign-in-get", "/sign-in-get", "How a sign-in to a cloud stands (setup link)", func(ctx context.Context, in ArrivalChoice) (*ownBody[BackupSignIn], error) {
+		return answer(own.SignIn(ctx, in.ID))
+	})
+	arrivalRoute(s, o, "setup-restore-sign-in-code", "/sign-in-code", "Give the code the cloud showed (setup link)", func(ctx context.Context, in ArrivalCode) (*ownBody[BackupSignIn], error) {
+		return answer(own.SignInCode(ctx, in.ID, in.Code))
 	})
 	arrivalRoute(s, o, "setup-restore-key", "/key", "Open what was found with the backup key and list it (setup link)", func(ctx context.Context, in ArrivalKey) (*ownBody[ArrivalView], error) {
 		x, err := own.OpenArrival(ctx, in.Key)

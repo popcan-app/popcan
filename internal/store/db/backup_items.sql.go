@@ -692,7 +692,7 @@ func (q *Queries) BackupPlanDelete(ctx context.Context, thing string) error {
 }
 
 const backupPlanGet = `-- name: BackupPlanGet :one
-SELECT thing, preset, cron, keep_last, keep_daily, keep_weekly, keep_monthly, check_every, check_parts, trial_every, places FROM backup_plans WHERE thing = ?
+SELECT thing, preset, cron, keep_last, keep_daily, keep_weekly, keep_monthly, check_every, check_parts, trial_every, places, sound FROM backup_plans WHERE thing = ?
 `
 
 func (q *Queries) BackupPlanGet(ctx context.Context, thing string) (BackupPlan, error) {
@@ -710,13 +710,14 @@ func (q *Queries) BackupPlanGet(ctx context.Context, thing string) (BackupPlan, 
 		&i.CheckParts,
 		&i.TrialEvery,
 		&i.Places,
+		&i.Sound,
 	)
 	return i, err
 }
 
 const backupPlanPut = `-- name: BackupPlanPut :exec
-INSERT OR REPLACE INTO backup_plans (thing, preset, cron, keep_last, keep_daily, keep_weekly, keep_monthly, check_every, check_parts, trial_every, places)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT OR REPLACE INTO backup_plans (thing, preset, cron, keep_last, keep_daily, keep_weekly, keep_monthly, check_every, check_parts, trial_every, places, sound)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type BackupPlanPutParams struct {
@@ -731,6 +732,7 @@ type BackupPlanPutParams struct {
 	CheckParts  int64
 	TrialEvery  string
 	Places      string
+	Sound       int64
 }
 
 func (q *Queries) BackupPlanPut(ctx context.Context, arg BackupPlanPutParams) error {
@@ -746,6 +748,7 @@ func (q *Queries) BackupPlanPut(ctx context.Context, arg BackupPlanPutParams) er
 		arg.CheckParts,
 		arg.TrialEvery,
 		arg.Places,
+		arg.Sound,
 	)
 	return err
 }

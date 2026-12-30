@@ -64,12 +64,15 @@ const (
 	TroubleCut         BackupTrouble = "cut"
 	TroubleNone        BackupTrouble = "none"
 	TroubleFailed      BackupTrouble = "failed"
+	TroubleSignedOut   BackupTrouble = "signed-out"
+	TroubleLimited     BackupTrouble = "limited"
 )
 
 var troubles = []BackupTrouble{
 	TroubleAway, TroublePhoneAway, TroubleSlow, TroubleAddress, TroubleProtocol, TroubleCertificate, TroubleHostKey, TroubleSignIn, TroubleNoSFTP,
 	TroubleRefused, TroubleNoSpace, TroubleKey, TroubleBegun, TroubleTaken, TroubleLocked, TroubleDamaged, TroubleGone, TroubleEngine, TroublePlaces,
 	TroubleInterrupted, TroubleTooLarge, TroubleOlder, TroubleNewer, TroubleOther, TroubleCut, TroubleNone, TroubleFailed,
+	TroubleSignedOut, TroubleLimited,
 }
 
 func (BackupTrouble) Schema(huma.Registry) *huma.Schema {
@@ -87,6 +90,8 @@ func TroubleOf(err error) BackupTrouble {
 		is  BackupTrouble
 	}{
 		{engine.ErrInterrupted, TroubleInterrupted},
+		{engine.ErrSignedOut, TroubleSignedOut},
+		{engine.ErrLimited, TroubleLimited},
 		{places.ErrSlow, TroubleSlow},
 		{places.ErrAddress, TroubleAddress},
 		{places.ErrProtocol, TroubleProtocol},
@@ -172,6 +177,7 @@ type OwnBackupStatus struct {
 	Needed      int64         `json:"needed,omitempty" doc:"About how many free bytes the next backup needs"`
 	Light       int64         `json:"light,omitempty" doc:"About how many bytes the backups of the preset light take, by what there is now"`
 	Full        int64         `json:"full,omitempty" doc:"The same for full"`
+	Sound       int64         `json:"soundBytes,omitempty" doc:"What the recordings of calls take now"`
 	Places      int           `json:"places" doc:"How many places the plan uses, this server included"`
 	PlacesGood  int           `json:"placesGood" doc:"How many of them are well"`
 	OneDisk     bool          `json:"oneDisk" doc:"Every place lies on the disk the backups protect"`
@@ -225,12 +231,14 @@ type BackupPlanChange struct {
 	Schedule string       `json:"schedule" maxLength:"100" doc:"A cron expression in the server's time zone; it stays while the preset is off"`
 	Places   []string     `json:"places" minItems:"1" maxItems:"21" doc:"Ids of the places new backups go to"`
 	Rules    *BackupRules `json:"rules,omitempty" doc:"Only with the preset own"`
+	Sound    *bool        `json:"sound,omitempty" doc:"Recordings of calls are backed up too; absent leaves it as it is. Only in the plan of Popcan itself"`
 }
 
 type BackupPlan struct {
 	Preset   string      `json:"preset" enum:"light,full,off,own"`
 	Schedule string      `json:"schedule"`
 	Places   []string    `json:"places"`
+	Sound    bool        `json:"sound" doc:"Recordings of calls are backed up too. They then stay as long as the backups, also after they were deleted here"`
 	Rules    BackupRules `json:"rules" doc:"What applies now"`
 	Light    BackupRules `json:"light"`
 	Full     BackupRules `json:"full"`
@@ -287,7 +295,7 @@ type BackupKeyAnswer struct {
 
 type BackupPlace struct {
 	ID        string `json:"id"`
-	Kind      string `json:"kind" enum:"here,disk,sftp,s3"`
+	Kind      string `json:"kind" enum:"here,disk,sftp,s3,google,dropbox,onedrive,webdav,machine"`
 	Name      string `json:"name,omitempty" doc:"Absent for this server"`
 	Folder    string `json:"folder,omitempty"`
 	Host      string `json:"host,omitempty"`
@@ -301,6 +309,11 @@ type BackupPlace struct {
 	Region    string `json:"region,omitempty"`
 	Bucket    string `json:"bucket,omitempty"`
 	AccessKey string `json:"accessKey,omitempty"`
+	Account   string `json:"account,omitempty" doc:"Whose cloud it is, as the cloud names it"`
+	Client    string `json:"client,omitempty" doc:"The owner's own registration at the cloud; absent for Popcan's"`
+	Machine   string `json:"machine,omitempty" doc:"The machine of this Popcan that keeps it"`
+
+	Room *BackupRoom `json:"room,omitempty" doc:"Of the whole account, where the place says so"`
 
 	Used     bool          `json:"used" doc:"The plan sends new backups there"`
 	SameDisk bool          `json:"sameDisk" doc:"It is lost together with the disk of this server"`
@@ -319,6 +332,11 @@ type BackupPlace struct {
 	Whole    int64         `json:"whole,omitempty" doc:"When all parts had been read"`
 	Trial    *BackupTrial  `json:"trial,omitempty"`
 	Work     *BackupWork   `json:"work,omitempty" doc:"What goes on there; absent for this server, whose work the status has"`
+}
+
+type BackupRoom struct {
+	Used  int64 `json:"used"`
+	Total int64 `json:"total"`
 }
 
 type BackupTrial struct {
@@ -341,7 +359,7 @@ type BackupPhoneToo struct {
 }
 
 type BackupPlaceInput struct {
-	Kind      string `json:"kind" enum:"disk,sftp,s3"`
+	Kind      string `json:"kind" enum:"disk,sftp,s3,google,dropbox,onedrive,webdav,machine"`
 	Name      string `json:"name" maxLength:"240"`
 	Folder    string `json:"folder,omitempty" maxLength:"800"`
 	Host      string `json:"host,omitempty" maxLength:"255"`
@@ -355,6 +373,8 @@ type BackupPlaceInput struct {
 	Bucket    string `json:"bucket,omitempty" maxLength:"64"`
 	AccessKey string `json:"accessKey,omitempty" maxLength:"256"`
 	Secret    string `json:"secret,omitempty" maxLength:"1024" doc:"Empty keeps the old one while the address and the access key stay"`
+	SignIn    string `json:"signIn,omitempty" maxLength:"40" doc:"The id of a sign-in at the cloud that is ready. Absent keeps the one there is"`
+	Machine   string `json:"machine,omitempty" maxLength:"40"`
 	Phone     bool   `json:"phone,omitempty" doc:"The phone's backups go to the new place too. A place that is there already changes with backups-plan of the phone"`
 }
 

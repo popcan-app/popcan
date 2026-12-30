@@ -2834,6 +2834,30 @@
         ],
         "type": "object"
       },
+      "ArrivalCode": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "token": {
+            "description": "Of the setup link",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "id",
+          "token"
+        ],
+        "type": "object"
+      },
       "ArrivalFile": {
         "additionalProperties": false,
         "properties": {
@@ -2918,6 +2942,44 @@
         "required": [
           "place",
           "token"
+        ],
+        "type": "object"
+      },
+      "ArrivalSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "description": "The owner's own registration; absent for Popcan's",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "clientSecret": {
+            "description": "Only with client, where the cloud wants one",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "cloud": {
+            "enum": [
+              "google",
+              "dropbox",
+              "onedrive"
+            ],
+            "type": "string"
+          },
+          "place": {
+            "description": "A place that was signed out; its account and registration stay",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "token": {
+            "description": "Of the setup link",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "cloud"
         ],
         "type": "object"
       },
@@ -3015,7 +3077,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -3308,6 +3372,32 @@
         ],
         "type": "object"
       },
+      "BackupClouds": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The clouds Popcan is registered at",
+            "items": {
+              "enum": [
+                "google",
+                "dropbox",
+                "onedrive"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "own": {
+            "description": "The owner can use a registration of their own, at every cloud",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "own"
+        ],
+        "type": "object"
+      },
       "BackupContent": {
         "additionalProperties": false,
         "properties": {
@@ -3392,7 +3482,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -3449,7 +3541,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -3655,7 +3749,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -3850,7 +3946,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -3905,6 +4003,226 @@
         ],
         "type": "object"
       },
+      "BackupPart": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "description": "Why it cannot be put back now. older: the app here is older than its data. image: the phone needs a newer system",
+            "enum": [
+              "not-installed",
+              "signer",
+              "older",
+              "phone-off",
+              "image"
+            ],
+            "type": "string"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gone": {
+            "description": "It is not here any more",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "app",
+              "skill",
+              "page"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "description": "What to know first. no-keys: keys the app keeps in Android do not come back. sign-in: it may ask for a new sign-in or registration. shared-files: its files in the shared storage are not part of it. draft: the code comes back as a draft to approve",
+            "items": {
+              "enum": [
+                "no-keys",
+                "sign-in",
+                "shared-files",
+                "draft"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "what": {
+            "description": "The package of an app of the phone, the name of a skill or the id of a page",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "what",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "BackupPartStart": {
+        "additionalProperties": false,
+        "properties": {
+          "backup": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "app",
+              "skill",
+              "page"
+            ],
+            "type": "string"
+          },
+          "place": {
+            "description": "Where to take it from; absent for the nearest place that has it whole",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "what": {
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "backup",
+          "kind",
+          "what"
+        ],
+        "type": "object"
+      },
+      "BackupPartWork": {
+        "additionalProperties": false,
+        "properties": {
+          "backup": {
+            "type": "string"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "enum": [
+              "away",
+              "phone-away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "locked",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "other",
+              "cut",
+              "none",
+              "failed",
+              "signed-out",
+              "limited"
+            ],
+            "type": "string"
+          },
+          "finished": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "keptBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "keptUntil": {
+            "description": "Until when it can be undone",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "app",
+              "skill",
+              "page"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "keeping: what is here now is kept first. undone: what was here before is back. failed: what was here is back or was not touched",
+            "enum": [
+              "looking",
+              "keeping",
+              "putting",
+              "done",
+              "undoing",
+              "undone",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "backup",
+          "kind",
+          "what",
+          "state",
+          "created"
+        ],
+        "type": "object"
+      },
+      "BackupPartWorks": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Newest first; one at most goes on",
+            "items": {
+              "$ref": "#/components/schemas/BackupPartWork"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "BackupParts": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BackupPart"
+            },
+            "type": "array"
+          },
+          "looks": {
+            "description": "The backup is still being read; ask again",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "BackupPhone": {
         "additionalProperties": false,
         "properties": {
@@ -3950,6 +4268,10 @@
           "accessKey": {
             "type": "string"
           },
+          "account": {
+            "description": "Whose cloud it is, as the cloud names it",
+            "type": "string"
+          },
           "address": {
             "type": "string"
           },
@@ -3969,6 +4291,10 @@
             "description": "When a part was last read back",
             "format": "int64",
             "type": "integer"
+          },
+          "client": {
+            "description": "The owner's own registration at the cloud; absent for Popcan's",
+            "type": "string"
           },
           "count": {
             "description": "Whole backups there",
@@ -4004,7 +4330,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -4033,7 +4361,12 @@
               "here",
               "disk",
               "sftp",
-              "s3"
+              "s3",
+              "google",
+              "dropbox",
+              "onedrive",
+              "webdav",
+              "machine"
             ],
             "type": "string"
           },
@@ -4050,6 +4383,10 @@
             "description": "Backups there that would not come back whole, also after a repair",
             "format": "int64",
             "type": "integer"
+          },
+          "machine": {
+            "description": "The machine of this Popcan that keeps it",
+            "type": "string"
           },
           "name": {
             "description": "Absent for this server",
@@ -4075,6 +4412,10 @@
           },
           "region": {
             "type": "string"
+          },
+          "room": {
+            "$ref": "#/components/schemas/BackupRoom",
+            "description": "Of the whole account, where the place says so"
           },
           "sameDisk": {
             "description": "It is lost together with the disk of this server",
@@ -4158,8 +4499,17 @@
             "enum": [
               "disk",
               "sftp",
-              "s3"
+              "s3",
+              "google",
+              "dropbox",
+              "onedrive",
+              "webdav",
+              "machine"
             ],
+            "type": "string"
+          },
+          "machine": {
+            "maxLength": 40,
             "type": "string"
           },
           "name": {
@@ -4188,6 +4538,11 @@
           "secret": {
             "description": "Empty keeps the old one while the address and the access key stay",
             "maxLength": 1024,
+            "type": "string"
+          },
+          "signIn": {
+            "description": "The id of a sign-in at the cloud that is ready. Absent keeps the one there is",
+            "maxLength": 40,
             "type": "string"
           },
           "user": {
@@ -4232,7 +4587,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -4317,12 +4674,17 @@
           },
           "schedule": {
             "type": "string"
+          },
+          "sound": {
+            "description": "Recordings of calls are backed up too. They then stay as long as the backups, also after they were deleted here",
+            "type": "boolean"
           }
         },
         "required": [
           "preset",
           "schedule",
           "places",
+          "sound",
           "rules",
           "light",
           "full"
@@ -4358,6 +4720,10 @@
             "description": "A cron expression in the server's time zone; it stays while the preset is off",
             "maxLength": 100,
             "type": "string"
+          },
+          "sound": {
+            "description": "Recordings of calls are backed up too; absent leaves it as it is. Only in the plan of Popcan itself",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4403,7 +4769,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -4436,7 +4804,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -4466,6 +4836,24 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "BackupRoom": {
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used",
+          "total"
         ],
         "type": "object"
       },
@@ -4505,6 +4893,131 @@
         ],
         "type": "object"
       },
+      "BackupSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "Whose cloud it is, once it is ready",
+            "type": "string"
+          },
+          "cloud": {
+            "enum": [
+              "google",
+              "dropbox",
+              "onedrive"
+            ],
+            "type": "string"
+          },
+          "code": {
+            "description": "To type at that page",
+            "type": "string"
+          },
+          "error": {
+            "enum": [
+              "away",
+              "phone-away",
+              "slow",
+              "address",
+              "protocol",
+              "certificate",
+              "host-key",
+              "sign-in",
+              "no-sftp",
+              "refused",
+              "no-space",
+              "key",
+              "begun",
+              "taken",
+              "locked",
+              "damaged",
+              "gone",
+              "engine",
+              "places",
+              "interrupted",
+              "too-large",
+              "older",
+              "newer",
+              "other",
+              "cut",
+              "none",
+              "failed",
+              "signed-out",
+              "limited"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "page": {
+            "description": "The page of the cloud, to open in the owner's browser",
+            "type": "string"
+          },
+          "paste": {
+            "description": "The page shows a code to give to backups-places-sign-in-code",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "waiting: the owner has not finished at the page. ready: a place can use it, once and for 30 minutes",
+            "enum": [
+              "waiting",
+              "ready",
+              "denied",
+              "expired",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "until": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wrong": {
+            "description": "The cloud did not take the last code",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "cloud",
+          "state",
+          "page",
+          "until"
+        ],
+        "type": "object"
+      },
+      "BackupSignInStart": {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "description": "The owner's own registration; absent for Popcan's",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "clientSecret": {
+            "description": "Only with client, where the cloud wants one",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "cloud": {
+            "enum": [
+              "google",
+              "dropbox",
+              "onedrive"
+            ],
+            "type": "string"
+          },
+          "place": {
+            "description": "A place that was signed out; its account and registration stay",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "cloud"
+        ],
+        "type": "object"
+      },
       "BackupSpot": {
         "additionalProperties": false,
         "properties": {
@@ -4540,7 +5053,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -4697,7 +5212,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           }
@@ -4928,6 +5445,19 @@
         },
         "required": [
           "host"
+        ],
+        "type": "object"
+      },
+      "Backups-places-sign-in-codeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
         ],
         "type": "object"
       },
@@ -19396,7 +19926,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -19503,7 +20035,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -19588,6 +20122,11 @@
           "restoring": {
             "$ref": "#/components/schemas/OwnRestoring"
           },
+          "soundBytes": {
+            "description": "What the recordings of calls take now",
+            "format": "int64",
+            "type": "integer"
+          },
           "work": {
             "$ref": "#/components/schemas/BackupWork",
             "description": "What goes on on this server; each place elsewhere has its own"
@@ -19657,7 +20196,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -19689,7 +20230,9 @@
               "other",
               "cut",
               "none",
-              "failed"
+              "failed",
+              "signed-out",
+              "limited"
             ],
             "type": "string"
           },
@@ -40511,6 +41054,254 @@
         ]
       }
     },
+    "/api/v1/backups-parts": {
+      "get": {
+        "operationId": "backups-parts-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPartWorks"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "Parts that are being put back or can be undone (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "post": {
+        "operationId": "backups-parts-put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupPartStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPartWork"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Put one part of a backup back in the background; what is here now is kept for 7 days (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-parts/of/{id}": {
+      "get": {
+        "operationId": "backups-parts-of",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "place",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupParts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "What can be put back alone out of a backup of Popcan or of the phone, and what to know first (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-parts/{id}": {
+      "delete": {
+        "operationId": "backups-parts-drop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Delete what was kept (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-parts/{id}/undo": {
+      "post": {
+        "operationId": "backups-parts-undo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPartWork"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Put back what was there before, in the background (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
     "/api/v1/backups-phone-plan": {
       "get": {
         "operationId": "backups-phone-plan-get",
@@ -40691,6 +41482,47 @@
         ]
       }
     },
+    "/api/v1/backups-places-clouds": {
+      "get": {
+        "operationId": "backups-places-clouds",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupClouds"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "The clouds a place can be at (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
     "/api/v1/backups-places-look": {
       "post": {
         "operationId": "backups-places-look",
@@ -40737,6 +41569,214 @@
           }
         ],
         "summary": "Ask an SFTP server for its host key, to compare it before the place is added, and answer Popcan's own public key (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-places-sign-in": {
+      "post": {
+        "operationId": "backups-places-sign-in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupSignInStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Begin to sign in to a cloud, at its own page (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-places-sign-in/{id}": {
+      "delete": {
+        "operationId": "backups-places-sign-in-drop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Forget a sign-in no place uses (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      },
+      "get": {
+        "operationId": "backups-places-sign-in-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.read"
+            ]
+          }
+        ],
+        "summary": "How a sign-in to a cloud stands (owner session)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-places-sign-in/{id}/code": {
+      "post": {
+        "operationId": "backups-places-sign-in-code",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backups-places-sign-in-codeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Give the code the cloud showed (owner session)",
         "tags": [
           "Backups"
         ]
@@ -60581,6 +61621,57 @@
         ]
       }
     },
+    "/api/v1/session/setup/restore/clouds": {
+      "post": {
+        "operationId": "setup-restore-clouds",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupClouds"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "The clouds the owner can sign in to (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
     "/api/v1/session/setup/restore/file": {
       "post": {
         "operationId": "setup-restore-file",
@@ -60875,6 +61966,159 @@
           }
         ],
         "summary": "What is in one of the backups found (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/sign-in": {
+      "post": {
+        "operationId": "setup-restore-sign-in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "Begin to sign in to a cloud with backups of another server (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/sign-in-code": {
+      "post": {
+        "operationId": "setup-restore-sign-in-code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "Give the code the cloud showed (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/sign-in-get": {
+      "post": {
+        "operationId": "setup-restore-sign-in-get",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "How a sign-in to a cloud stands (setup link)",
         "tags": [
           "Backups"
         ]

@@ -43,6 +43,8 @@ export const TROUBLE: Record<Trouble, MessageKey> = {
   cut: "backups.trouble.cut",
   none: "backups.trouble.none",
   failed: "backups.trouble.failed",
+  "signed-out": "backups.trouble.signedOut",
+  limited: "backups.trouble.limited",
 }
 
 /** Why no backup can be made, with what to do. */
@@ -100,6 +102,11 @@ export const PLACE_KIND: Record<BackupPlace["kind"], MessageKey> = {
   disk: "backups.places.disk",
   sftp: "backups.places.sftp",
   s3: "backups.places.s3",
+  google: "backups.places.google",
+  dropbox: "backups.places.dropbox",
+  onedrive: "backups.places.onedrive",
+  webdav: "backups.places.webdav",
+  machine: "backups.places.machine",
 }
 
 export const PRESET: Record<BackupPlan["preset"], { name: MessageKey; text: MessageKey }> = {

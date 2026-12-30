@@ -792,6 +792,13 @@ export type ArrivalChoice = {
   token: string
 }
 
+export type ArrivalCode = {
+  code: string
+  id: string
+  /** Of the setup link */
+  token: string
+}
+
 export type ArrivalFile = {
   name: string
   /** Only to upload it */
@@ -815,6 +822,18 @@ export type ArrivalKey = {
 
 export type ArrivalPlace = {
   place: BackupPlaceInput
+  /** Of the setup link */
+  token: string
+}
+
+export type ArrivalSignIn = {
+  /** The owner's own registration; absent for Popcan's */
+  client?: string
+  /** Only with client, where the cloud wants one */
+  clientSecret?: string
+  cloud: "google" | "dropbox" | "onedrive"
+  /** A place that was signed out; its account and registration stay */
+  place?: string
   /** Of the setup link */
   token: string
 }
@@ -844,7 +863,7 @@ export type ArrivalView = {
   canRestart: boolean
   chosen?: string
   /** Why the last step went back. other: a file of something else. cut: its end is missing. none: no backup lies there */
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   /** Files somebody put into the folder backups by hand */
   files: BackupUpload[]
   /** Newest first */
@@ -927,6 +946,13 @@ export type AuditPage = {
   total: number
 }
 
+export type BackupClouds = {
+  /** The clouds Popcan is registered at */
+  items: ("google" | "dropbox" | "onedrive")[]
+  /** The owner can use a registration of their own, at every cloud */
+  own: boolean
+}
+
 export type BackupContent = {
   app?: string
   bytes: number
@@ -941,7 +967,7 @@ export type BackupContent = {
 }
 
 export type BackupHost = {
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   fingerprint?: string
   hostKey?: string
   /** The line for the server when Popcan signs in with its own key */
@@ -952,7 +978,7 @@ export type BackupItem = {
   /** Bytes the backups grew by */
   added: number
   created: number
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   finished?: number
   id: string
   /** What the backup was made for: app:<package> */
@@ -1000,7 +1026,7 @@ export type BackupKeyFacts = {
 export type BackupKeyPlace = {
   /** The backups there open with the new key alone */
   done: boolean
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   place: string
 }
 
@@ -1048,7 +1074,7 @@ export type BackupListResult = {
 export type BackupMove = {
   backup?: string
   bytes?: number
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   id?: string
   /** When that backup was made */
   made?: number
@@ -1061,6 +1087,54 @@ export type BackupMove = {
   step?: "backup" | "pack"
   /** What is or will be in the file: popcan, also phone and app:<id> for each app that has a copy */
   things: string[]
+}
+
+export type BackupPart = {
+  /** Why it cannot be put back now. older: the app here is older than its data. image: the phone needs a newer system */
+  blocked?: "not-installed" | "signer" | "older" | "phone-off" | "image"
+  bytes?: number
+  /** It is not here any more */
+  gone?: boolean
+  kind: "app" | "skill" | "page"
+  name?: string
+  /** What to know first. no-keys: keys the app keeps in Android do not come back. sign-in: it may ask for a new sign-in or registration. shared-files: its files in the shared storage are not part of it. draft: the code comes back as a draft to approve */
+  notes: ("no-keys" | "sign-in" | "shared-files" | "draft")[]
+  /** The package of an app of the phone, the name of a skill or the id of a page */
+  what: string
+}
+
+export type BackupPartStart = {
+  backup: string
+  kind: "app" | "skill" | "page"
+  /** Where to take it from; absent for the nearest place that has it whole */
+  place?: string
+  what: string
+}
+
+export type BackupPartWork = {
+  backup: string
+  created: number
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
+  finished?: number
+  id: string
+  keptBytes?: number
+  /** Until when it can be undone */
+  keptUntil?: number
+  kind: "app" | "skill" | "page"
+  /** keeping: what is here now is kept first. undone: what was here before is back. failed: what was here is back or was not touched */
+  state: "looking" | "keeping" | "putting" | "done" | "undoing" | "undone" | "failed"
+  what: string
+}
+
+export type BackupPartWorks = {
+  /** Newest first; one at most goes on */
+  items: BackupPartWork[]
+}
+
+export type BackupParts = {
+  items: BackupPart[]
+  /** The backup is still being read; ask again */
+  looks?: boolean
 }
 
 export type BackupPhone = {
@@ -1079,6 +1153,8 @@ export type BackupPhoneToo = {
 
 export type BackupPlace = {
   accessKey?: string
+  /** Whose cloud it is, as the cloud names it */
+  account?: string
   address?: string
   bucket?: string
   /** Signs in with the key pair Popcan made, else with a password */
@@ -1087,10 +1163,12 @@ export type BackupPlace = {
   bytes: number
   /** When a part was last read back */
   checked?: number
+  /** The owner's own registration at the cloud; absent for Popcan's */
+  client?: string
   /** Whole backups there */
   count: number
   /** What is wrong there now, or why a suggested place is not used yet; absent when it is well */
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   /** Of the host key the owner accepted */
   fingerprint?: string
   folder?: string
@@ -1099,13 +1177,15 @@ export type BackupPlace = {
   id: string
   /** It lets nothing be deleted, so old backups stay there */
   keepsAll: boolean
-  kind: "here" | "disk" | "sftp" | "s3"
+  kind: "here" | "disk" | "sftp" | "s3" | "google" | "dropbox" | "onedrive" | "webdav" | "machine"
   /** When it last took a backup or passed the test */
   lastOk?: number
   /** A suggested place is being taken over, which takes a while */
   looks?: boolean
   /** Backups there that would not come back whole, also after a repair */
   lost: number
+  /** The machine of this Popcan that keeps it */
+  machine?: string
   /** Absent for this server */
   name?: string
   /** Which part that was */
@@ -1116,6 +1196,8 @@ export type BackupPlace = {
   /** The line for the SFTP server */
   publicKey?: string
   region?: string
+  /** Of the whole account, where the place says so */
+  room?: BackupRoom
   /** It is lost together with the disk of this server */
   sameDisk: boolean
   /** Since when */
@@ -1141,7 +1223,8 @@ export type BackupPlaceInput = {
   host?: string
   /** The line of backups-places-look the owner accepted */
   hostKey?: string
-  kind: "disk" | "sftp" | "s3"
+  kind: "disk" | "sftp" | "s3" | "google" | "dropbox" | "onedrive" | "webdav" | "machine"
+  machine?: string
   name: string
   /** Empty keeps the old one while the address and the user stay */
   password?: string
@@ -1151,11 +1234,13 @@ export type BackupPlaceInput = {
   region?: string
   /** Empty keeps the old one while the address and the access key stay */
   secret?: string
+  /** The id of a sign-in at the cloud that is ready. Absent keeps the one there is */
+  signIn?: string
   user?: string
 }
 
 export type BackupPlaceTest = {
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   /** The place as it is kept now; absent when the test failed and nothing was kept or changed */
   place?: BackupPlace
   /** Where the test failed */
@@ -1181,6 +1266,8 @@ export type BackupPlan = {
   /** What applies now */
   rules: BackupRules
   schedule: string
+  /** Recordings of calls are backed up too. They then stay as long as the backups, also after they were deleted here */
+  sound: boolean
 }
 
 export type BackupPlanChange = {
@@ -1191,15 +1278,17 @@ export type BackupPlanChange = {
   rules?: BackupRules
   /** A cron expression in the server's time zone; it stays while the preset is off */
   schedule: string
+  /** Recordings of calls are backed up too; absent leaves it as it is. Only in the plan of Popcan itself */
+  sound?: boolean
 }
 
 export type BackupRestore = {
   /** The backup of the phone as it was before */
   copy?: string
   /** Why there is no such backup */
-  copySkipped?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  copySkipped?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   /** interrupted: Popcan ended meanwhile or gave up after several tries */
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   finished?: number
   /** The phone's data is not whole, so it stays off until a backup is back */
   half?: boolean
@@ -1208,6 +1297,11 @@ export type BackupRestore = {
 
 export type BackupRestoreState = {
   id: string
+}
+
+export type BackupRoom = {
+  total: number
+  used: number
 }
 
 export type BackupRules = {
@@ -1221,9 +1315,38 @@ export type BackupRules = {
   trialEvery?: "week" | "month"
 }
 
+export type BackupSignIn = {
+  /** Whose cloud it is, once it is ready */
+  account?: string
+  cloud: "google" | "dropbox" | "onedrive"
+  /** To type at that page */
+  code?: string
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
+  id: string
+  /** The page of the cloud, to open in the owner's browser */
+  page: string
+  /** The page shows a code to give to backups-places-sign-in-code */
+  paste?: boolean
+  /** waiting: the owner has not finished at the page. ready: a place can use it, once and for 30 minutes */
+  state: "waiting" | "ready" | "denied" | "expired" | "failed"
+  until: number
+  /** The cloud did not take the last code */
+  wrong?: boolean
+}
+
+export type BackupSignInStart = {
+  /** The owner's own registration; absent for Popcan's */
+  client?: string
+  /** Only with client, where the cloud wants one */
+  clientSecret?: string
+  cloud: "google" | "dropbox" | "onedrive"
+  /** A place that was signed out; its account and registration stay */
+  place?: string
+}
+
 export type BackupSpot = {
   at?: number
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   /** The id of a place; here is this server */
   place: string
   /** waiting: it is copied there later. damaged: a check found that it would not come back whole. kept: the place lets nothing be deleted */
@@ -1272,7 +1395,7 @@ export type BackupStatus = {
 export type BackupTrial = {
   at: number
   backup: string
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
 }
 
 export type BackupUpload = {
@@ -1345,6 +1468,10 @@ export type BackupsPlacesCheckRequest = {
 export type BackupsPlacesLookRequest = {
   host: string
   port?: number
+}
+
+export type BackupsPlacesSignInCodeRequest = {
+  code: string
 }
 
 export type BackupsRestoreRequest = {
@@ -5282,7 +5409,7 @@ export type OwnBackup = {
   /** What the skills declared for backups, with sizes, and what could not be taken */
   contents: BackupContent[]
   created: number
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   finished?: number
   id: string
   parts: string[]
@@ -5302,7 +5429,7 @@ export type OwnBackupStatus = {
   /** Apps whose restored files wait for the phone */
   appFiles?: number
   /** Why no backup can be made now: key, engine or places */
-  blocked?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  blocked?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   /** What all of them take on this server together */
   bytes: number
   /** Finished backups */
@@ -5335,6 +5462,8 @@ export type OwnBackupStatus = {
   /** How many of them are well */
   placesGood: number
   restoring?: OwnRestoring
+  /** What the recordings of calls take now */
+  soundBytes?: number
   /** What goes on on this server; each place elsewhere has its own */
   work?: BackupWork
 }
@@ -5348,8 +5477,8 @@ export type OwnRestore = {
   /** The backup of what was here before */
   copy?: string
   /** Why there is no such backup */
-  copySkipped?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
-  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed"
+  copySkipped?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
+  error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   finished?: number
   id: string
   needsRestart: boolean
@@ -10018,6 +10147,31 @@ export function backupsOwnStatus(options?: RequestOptions): Promise<OwnBackupSta
   return request<OwnBackupStatus>("GET", `/api/v1/backups-own/status`, undefined, undefined, options)
 }
 
+/** Delete what was kept (owner session) */
+export function backupsPartsDrop(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups-parts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Parts that are being put back or can be undone (owner session) */
+export function backupsPartsList(options?: RequestOptions): Promise<BackupPartWorks> {
+  return request<BackupPartWorks>("GET", `/api/v1/backups-parts`, undefined, undefined, options)
+}
+
+/** What can be put back alone out of a backup of Popcan or of the phone, and what to know first (owner session) */
+export function backupsPartsOf(params: { id: string; place?: string }, options?: RequestOptions): Promise<BackupParts> {
+  return request<BackupParts>("GET", `/api/v1/backups-parts/of/${encodeURIComponent(String(params.id))}`, { "place": params.place }, undefined, options)
+}
+
+/** Put one part of a backup back in the background; what is here now is kept for 7 days (owner session signed in recently) */
+export function backupsPartsPut(body: BackupPartStart, options?: RequestOptions): Promise<BackupPartWork> {
+  return request<BackupPartWork>("POST", `/api/v1/backups-parts`, undefined, body, options)
+}
+
+/** Put back what was there before, in the background (owner session signed in recently) */
+export function backupsPartsUndo(params: { id: string }, options?: RequestOptions): Promise<BackupPartWork> {
+  return request<BackupPartWork>("POST", `/api/v1/backups-parts/${encodeURIComponent(String(params.id))}/undo`, undefined, undefined, options)
+}
+
 /** Where the phone is backed up to in service time, what is kept and how it is checked */
 export function backupsPhonePlanGet(options?: RequestOptions): Promise<BackupPlan> {
   return request<BackupPlan>("GET", `/api/v1/backups-phone-plan`, undefined, undefined, options)
@@ -10053,6 +10207,11 @@ export function backupsPlacesCheck(params: { id: string }, body: BackupsPlacesCh
   return request<void>("POST", `/api/v1/backups-places/${encodeURIComponent(String(params.id))}/check`, undefined, body, options)
 }
 
+/** The clouds a place can be at (owner session) */
+export function backupsPlacesClouds(options?: RequestOptions): Promise<BackupClouds> {
+  return request<BackupClouds>("GET", `/api/v1/backups-places-clouds`, undefined, undefined, options)
+}
+
 /** Forget the suggested places and their secrets; the backups there stay (owner session) */
 export function backupsPlacesDismiss(options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/backups-places-suggested`, undefined, undefined, options)
@@ -10071,6 +10230,26 @@ export function backupsPlacesLook(body: BackupsPlacesLookRequest, options?: Requ
 /** Forget a place and its secrets; the backups there stay (owner session signed in recently) */
 export function backupsPlacesRemove(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/backups-places/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Begin to sign in to a cloud, at its own page (owner session signed in recently) */
+export function backupsPlacesSignIn(body: BackupSignInStart, options?: RequestOptions): Promise<BackupSignIn> {
+  return request<BackupSignIn>("POST", `/api/v1/backups-places-sign-in`, undefined, body, options)
+}
+
+/** Give the code the cloud showed (owner session) */
+export function backupsPlacesSignInCode(params: { id: string }, body: BackupsPlacesSignInCodeRequest, options?: RequestOptions): Promise<BackupSignIn> {
+  return request<BackupSignIn>("POST", `/api/v1/backups-places-sign-in/${encodeURIComponent(String(params.id))}/code`, undefined, body, options)
+}
+
+/** Forget a sign-in no place uses (owner session) */
+export function backupsPlacesSignInDrop(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/backups-places-sign-in/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** How a sign-in to a cloud stands (owner session) */
+export function backupsPlacesSignInGet(params: { id: string }, options?: RequestOptions): Promise<BackupSignIn> {
+  return request<BackupSignIn>("GET", `/api/v1/backups-places-sign-in/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** Test a place in the list (owner session signed in recently) */
@@ -12128,6 +12307,11 @@ export function setupProgress(options?: RequestOptions): Promise<SetupProgress> 
   return request<SetupProgress>("GET", `/api/v1/setup`, undefined, undefined, options)
 }
 
+/** The clouds the owner can sign in to (setup link) */
+export function setupRestoreClouds(body: ArrivalToken, options?: RequestOptions): Promise<BackupClouds> {
+  return request<BackupClouds>("POST", `/api/v1/session/setup/restore/clouds`, undefined, body, options)
+}
+
 /** Use a file somebody put into the folder backups by hand (setup link) */
 export function setupRestoreFile(body: ArrivalFile, options?: RequestOptions): Promise<ArrivalView> {
   return request<ArrivalView>("POST", `/api/v1/session/setup/restore/file`, undefined, body, options)
@@ -12166,6 +12350,21 @@ export function setupRestoreRestart(body: ArrivalToken, options?: RequestOptions
 /** What is in one of the backups found (setup link) */
 export function setupRestoreShow(body: ArrivalChoice, options?: RequestOptions): Promise<BackupLeftFacts> {
   return request<BackupLeftFacts>("POST", `/api/v1/session/setup/restore/show`, undefined, body, options)
+}
+
+/** Begin to sign in to a cloud with backups of another server (setup link) */
+export function setupRestoreSignIn(body: ArrivalSignIn, options?: RequestOptions): Promise<BackupSignIn> {
+  return request<BackupSignIn>("POST", `/api/v1/session/setup/restore/sign-in`, undefined, body, options)
+}
+
+/** Give the code the cloud showed (setup link) */
+export function setupRestoreSignInCode(body: ArrivalCode, options?: RequestOptions): Promise<BackupSignIn> {
+  return request<BackupSignIn>("POST", `/api/v1/session/setup/restore/sign-in-code`, undefined, body, options)
+}
+
+/** How a sign-in to a cloud stands (setup link) */
+export function setupRestoreSignInGet(body: ArrivalChoice, options?: RequestOptions): Promise<BackupSignIn> {
+  return request<BackupSignIn>("POST", `/api/v1/session/setup/restore/sign-in-get`, undefined, body, options)
 }
 
 /** Bring a backup here; it takes its place at the next restart (setup link) */

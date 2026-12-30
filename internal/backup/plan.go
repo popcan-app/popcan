@@ -68,7 +68,7 @@ func (p *Popcan) planOf(ctx context.Context, thing string) (BackupPlan, error) {
 
 // chosen is what the owner set over the plan that holds by itself.
 func (p *Popcan) chosen(out BackupPlan, r db.BackupPlan, schedule string) BackupPlan {
-	out.Preset, out.Schedule = r.Preset, schedule
+	out.Preset, out.Schedule, out.Sound = r.Preset, schedule, r.Sound != 0
 	var ids []string
 	_ = json.Unmarshal([]byte(r.Places), &ids)
 	ids = slices.DeleteFunc(ids, func(id string) bool {
@@ -96,9 +96,13 @@ func (p *Popcan) chosen(out BackupPlan, r db.BackupPlan, schedule string) Backup
 func (p *Popcan) putPlan(ctx context.Context, thing string, x BackupPlan) error {
 	ids, _ := json.Marshal(x.Places)
 	r := x.Rules
+	var sound int64
+	if x.Sound {
+		sound = 1
+	}
 	return p.q.BackupPlanPut(ctx, db.BackupPlanPutParams{
 		Thing: thing, Preset: x.Preset, Cron: x.Schedule, KeepLast: int64(r.Keep.Last), KeepDaily: int64(r.Keep.Daily), KeepWeekly: int64(r.Keep.Weekly),
-		KeepMonthly: int64(r.Keep.Monthly), CheckEvery: r.CheckEvery, CheckParts: int64(r.CheckParts), TrialEvery: r.TrialEvery, Places: string(ids),
+		KeepMonthly: int64(r.Keep.Monthly), CheckEvery: r.CheckEvery, CheckParts: int64(r.CheckParts), TrialEvery: r.TrialEvery, Places: string(ids), Sound: sound,
 	})
 }
 
@@ -137,8 +141,21 @@ func (p *Popcan) setPlan(ctx context.Context, thing string, in BackupPlanChange)
 			return BackupPlan{}, ErrInvalid
 		}
 	}
+	if in.Sound != nil && *in.Sound {
+		if thing != ThingPopcan {
+			return BackupPlan{}, ErrInvalid
+		}
+		return BackupPlan{}, ErrNotBuilt
+	}
 	p.plans.Lock()
 	defer p.plans.Unlock()
+	if in.Sound == nil {
+		before, err := p.planOf(ctx, thing)
+		if err != nil {
+			return BackupPlan{}, err
+		}
+		x.Sound = before.Sound
+	}
 	if err := p.usePlaces(ctx, thing, x); err != nil {
 		return BackupPlan{}, err
 	}

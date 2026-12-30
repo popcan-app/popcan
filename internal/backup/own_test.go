@@ -214,6 +214,8 @@ func TestWhatPopcansBackupsRefuse(t *testing.T) {
 		{ErrBusy, http.StatusConflict, `"code":"busy"`},
 		{ErrPinned, http.StatusConflict, `"code":"pinned"`},
 		{ErrNotDone, http.StatusConflict, `"code":"not-done"`},
+		{ErrNotBuilt, http.StatusNotImplemented, `"code":"not-built"`},
+		{places.ErrNotBuilt, http.StatusNotImplemented, `"code":"not-built"`},
 		{places.ErrDuplicate, http.StatusConflict, `"code":"duplicate"`},
 		{places.ErrLimit, http.StatusConflict, `"code":"limit"`},
 		{places.ErrFile, http.StatusConflict, `"code":"places"`},
@@ -238,6 +240,7 @@ func TestEveryTroubleHasItsWord(t *testing.T) {
 		errors.Join(engine.ErrPlaceGone, places.ErrSlow):               TroubleSlow,
 		engine.ErrHostKey: TroubleHostKey, engine.ErrBegun: TroubleBegun, engine.ErrCannotRun: TroubleEngine,
 		engine.ErrNoSpace: TroubleNoSpace, errNoRoom: TroubleNoSpace, ErrOlder: TroubleOlder, ErrKeyFile: TroubleKey,
+		engine.ErrSignedOut: TroubleSignedOut, engine.ErrLimited: TroubleLimited,
 		places.ErrTaken: TroubleTaken, engine.ErrFailed: TroubleFailed, errors.New("x"): TroubleFailed,
 	} {
 		if got := TroubleOf(err); got != want {

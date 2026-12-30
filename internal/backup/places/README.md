@@ -9,6 +9,12 @@ Where backups go, for the engine of [internal/backup/engine](../engine/README.md
 | `sftp` | `<folder>/popcan-<server>/<thing>`, from the user's home or from `/` | the server's own key pair (one for all), or a password |
 | `s3`   | `<bucket>/<folder>/popcan-<server>/<thing>`, the bucket in the path  | access key and secret                                  |
 
+| `google`, `dropbox`, `onedrive` | Popcan's folder in the cloud, `popcan-<server>/<thing>` | refresh token, and the secret of the owner's own registration |
+| `webdav` | `<address>/<folder>/popcan-<server>/<thing>` | password |
+| `machine` | the shelf of another machine of this Popcan | none; the link between the machines |
+
+The last three rows lie behind `Options.Doors`, which speaks to them in this process, so no secret of theirs is in a run. Without doors every call for them is `ErrNotBuilt`.
+
 `<server>` is a random name of 8 characters, so servers can share a disk or a bucket.
 
 ## The files
@@ -23,6 +29,8 @@ Where backups go, for the engine of [internal/backup/engine](../engine/README.md
 
 - `Save` checks every field and answers `Wrong` with the field's JSON name. It then calls the test and keeps the place only when that passes. One change runs at a time, the test included.
 - An empty password or secret keeps the old one only while address, user, host key and access key stay the same, so a secret never goes to another address unasked.
+- A place at a cloud keeps its account and its registration: another one is `Wrong` with `signIn`, because the backups are not there. Without a new sign-in the old one stays.
+- `Renew` keeps a refresh token a cloud gave instead of the last, also while a place is tried or changed, and never waits for that. Only whoever has the last one can replace it.
 - A place is in the list once. Amazon's names of one region (`s3.`, `s3-`, `s3.dualstack.`) are one address, and `Ends` holds the `dualstack` name too, because restic asks for that one.
 - Addresses follow `Options.Allow`, by default `dialguard.Network`: the internet and the home network, not this server. Names are checked again when a connection opens. `http://` has to be typed; the data is encrypted by restic, the names of the files are visible.
 - S3 keys with quotes, spaces or one of `` ;#%\` `` are refused, because the credentials file would change them.

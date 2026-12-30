@@ -76,8 +76,8 @@ FROM backup_areas a WHERE a.thing = ? ORDER BY a.place != 'here', a.place, a.old
 DELETE FROM backup_areas WHERE id = ?;
 
 -- name: BackupPlanPut :exec
-INSERT OR REPLACE INTO backup_plans (thing, preset, cron, keep_last, keep_daily, keep_weekly, keep_monthly, check_every, check_parts, trial_every, places)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO backup_plans (thing, preset, cron, keep_last, keep_daily, keep_weekly, keep_monthly, check_every, check_parts, trial_every, places, sound)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: BackupPlanGet :one
 SELECT * FROM backup_plans WHERE thing = ?;

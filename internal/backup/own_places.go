@@ -70,6 +70,7 @@ func (p *Popcan) showPlace(pl places.Place, plan BackupPlan, areas []db.BackupAr
 	x := BackupPlace{
 		ID: pl.ID, Kind: string(pl.Kind), Name: pl.Name, Folder: pl.Folder, Host: pl.Host, Port: pl.Port, User: pl.User, HostKey: pl.HostKey, Print: pl.Fingerprint(),
 		ByKey: pl.ByKey, Address: pl.Address, Region: pl.Region, Bucket: pl.Bucket, AccessKey: pl.AccessKey,
+		Account: pl.AccountName, Client: pl.Client, Machine: pl.Machine,
 		Used: slices.Contains(plan.Places, pl.ID), SameDisk: p.book.OnThisDisk(pl),
 	}
 	x.PublicKey, _ = pl.PublicKey()
@@ -189,6 +190,9 @@ func answerOf(err error) (BackupPlaceTest, error) {
 func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) (BackupPlaceTest, error) {
 	if id == places.Here {
 		return BackupPlaceTest{}, ErrInvalid
+	}
+	if places.Kind(in.Kind).Door() {
+		return BackupPlaceTest{}, ErrNotBuilt
 	}
 	ctx, end, err := p.turnOf(ctx, cmp.Or(id, newPlace), rankFirm)
 	if err != nil {

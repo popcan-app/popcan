@@ -128,6 +128,8 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	}
 	backup.Register(a.API, own, a.Auth, window)
 	backup.RegisterOwn(a.API, own, a.Auth, window, now)
+	backup.RegisterSignIns(a.API, own, a.Auth, window, now)
+	backup.RegisterParts(a.API, own, a.Auth, window, now)
 	backup.RegisterArrival(a.API, own, backup.ArrivalOptions{
 		Check: func(ctx context.Context, token string) error {
 			return a.Auth.CheckSetupToken(ctx, auth.PurposeSetup, token)

@@ -341,6 +341,20 @@ type BackupItem struct {
 	Image      string
 }
 
+type BackupPart struct {
+	ID         string
+	BackupID   string
+	Place      string
+	Kind       string
+	What       string
+	State      string
+	Error      string
+	KeptBytes  int64
+	KeptUntil  int64
+	CreatedAt  int64
+	FinishedAt int64
+}
+
 type BackupPlan struct {
 	Thing       string
 	Preset      string
@@ -353,6 +367,7 @@ type BackupPlan struct {
 	CheckParts  int64
 	TrialEvery  string
 	Places      string
+	Sound       int64
 }
 
 type BackupSpot struct {

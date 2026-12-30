@@ -39,6 +39,11 @@ const KINDS: Record<Kind, MessageKey> = {
   disk: "backups.places.diskText",
   sftp: "backups.places.sftpText",
   s3: "backups.places.s3Text",
+  google: "backups.places.googleText",
+  dropbox: "backups.places.dropboxText",
+  onedrive: "backups.places.onedriveText",
+  webdav: "backups.places.webdavText",
+  machine: "backups.places.machineText",
 }
 
 const tone = (bad: boolean, text: string) => (bad ? <span className="text-warn">{text}</span> : text)
@@ -79,6 +84,8 @@ export function PlaceRows({
 function whereOf(p: BackupPlace): string {
   if (p.kind === "disk") return `${DISKS}/${p.folder ?? ""}`
   if (p.kind === "sftp") return [`${p.user ?? ""}@${p.host ?? ""}`, p.folder].filter(Boolean).join(", ")
+  if (p.kind === "webdav") return [p.address, p.user, p.folder].filter(Boolean).join(", ")
+  if (p.kind !== "s3") return p.account ?? p.machine ?? ""
   return [p.address, p.bucket, p.folder].filter(Boolean).join(", ")
 }
 
@@ -260,10 +267,17 @@ export const OF: Record<Kind, readonly FieldId[]> = {
   disk: ["name", "folder"],
   sftp: ["name", "host", "port", "user", "folder", "password"],
   s3: ["name", "address", "region", "bucket", "folder", "accessKey", "secret"],
+  google: ["name"],
+  dropbox: ["name"],
+  onedrive: ["name"],
+  webdav: ["name", "address", "user", "password", "folder"],
+  machine: ["name"],
 }
 
 export function needed(kind: Kind, kept: boolean, byKey: boolean): readonly FieldId[] {
   if (kind === "disk") return ["name", "folder"]
+  if (kind === "webdav") return ["name", "address", "user", ...(kept ? [] : (["password"] as const))]
+  if (kind !== "s3" && kind !== "sftp") return ["name"]
   if (kind === "s3") return ["name", "address", "bucket", "accessKey", ...(kept ? [] : (["secret"] as const))]
   return ["name", "host", "user", ...(byKey || kept ? [] : (["password"] as const))]
 }
@@ -294,6 +308,9 @@ export function inputOf(kind: Kind, v: Values, byKey: boolean, hostKey: string |
   const name = v.name.trim()
   const folder = v.folder.trim()
   if (kind === "disk") return { kind, name, folder }
+  if (kind === "webdav")
+    return { kind, name, folder, address: v.address.trim(), user: v.user.trim(), password: v.password }
+  if (kind !== "s3" && kind !== "sftp") return { kind, name }
   if (kind === "s3")
     return {
       kind,
