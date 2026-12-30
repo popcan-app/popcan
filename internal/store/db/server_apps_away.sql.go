@@ -258,16 +258,17 @@ func (q *Queries) ServerAppAwaySecretsClear(ctx context.Context, away string) er
 }
 
 const serverAppAwayTold = `-- name: ServerAppAwayTold :execrows
-UPDATE server_apps_away SET told_at = ?1 WHERE id = ?2 AND told_at = 0
+UPDATE server_apps_away SET told_at = ?1, until = ?2 WHERE id = ?3 AND told_at = 0
 `
 
 type ServerAppAwayToldParams struct {
-	Now int64
-	ID  string
+	Now   int64
+	Until int64
+	ID    string
 }
 
 func (q *Queries) ServerAppAwayTold(ctx context.Context, arg ServerAppAwayToldParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, serverAppAwayTold, arg.Now, arg.ID)
+	result, err := q.db.ExecContext(ctx, serverAppAwayTold, arg.Now, arg.Until, arg.ID)
 	if err != nil {
 		return 0, err
 	}

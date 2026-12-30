@@ -112,6 +112,9 @@ func (d jobData) uses(machine string) bool {
 	return d.Machine == machine || d.Move != nil && (d.Move.From.Machine == machine || d.Move.To.Machine == machine)
 }
 
+// WorksOn says that a job works on a machine, empty for the one of the server.
+func WorksOn(j db.ServerJob, machine string) bool { return decodeJob(j.Data).uses(machine) }
+
 // Still says that the app stands still for a job that changes, updates, restores or moves it. Until then it works on.
 func Still(j db.ServerJob) bool {
 	kind, d := JobKind(j.Kind), decodeJob(j.Data)

@@ -492,7 +492,7 @@ func TestWhatWasPutAwayGoesWhenItsTimeIsOver(t *testing.T) {
 	did[serverapps.ServerAppAway](t)(r.m.KeepAway(t.Context(), id, 30, owner))
 	for _, x := range []struct {
 		days, left, told int
-	}{{22, 1, 0}, {2, 1, 1}, {1, 1, 1}, {5, 0, 1}} {
+	}{{22, 1, 0}, {2, 1, 1}, {1, 1, 1}, {6, 0, 1}} {
 		r.advance(time.Duration(x.days) * 24 * time.Hour)
 		r.m.CleanUp(t.Context())
 		if len(r.aways()) != x.left || len(r.notices()) != x.told {
@@ -503,6 +503,52 @@ func TestWhatWasPutAwayGoesWhenItsTimeIsOver(t *testing.T) {
 		t.Fatalf("%+v", n)
 	}
 	r.sound()
+}
+
+func TestNothingThatWasPutAwayGoesBeforeTheOwnerHeardOfIt(t *testing.T) {
+	t.Parallel()
+	r := laid(t)
+	r.advance(4000 * 24 * time.Hour)
+	r.m.CleanUp(t.Context())
+	if all, n := r.aways(), r.notices(); len(all) != 1 || len(n) != 1 || n[0].Until != all[0].Until || all[0].Until != r.clock().Add(7*24*time.Hour).Unix() {
+		t.Fatalf("%+v %+v", r.aways(), r.notices())
+	}
+	r.advance(6 * 24 * time.Hour)
+	r.m.CleanUp(t.Context())
+	if len(r.aways()) != 1 {
+		t.Fatal("it went before the day the notice names")
+	}
+	r.advance(25 * time.Hour)
+	r.m.CleanUp(t.Context())
+	if len(r.aways()) != 0 || len(r.notices()) != 1 {
+		t.Fatalf("%+v %+v", r.aways(), r.notices())
+	}
+}
+
+func TestDataThatIsThereAgainIsNotLostToAnEarlierCopy(t *testing.T) {
+	t.Parallel()
+	for _, step := range []serverapps.Step{serverapps.StepCheck, serverapps.StepSwitch} {
+		r, far := withAttic(t)
+		if _, err := r.put(app, keeping("1"), attic); err != nil {
+			t.Fatal(err)
+		}
+		r.box.ShareBackups(far.Fake)
+		far.Write(app, "then")
+		r.ended(order((*serverapps.Manager).Copy)(r).ID)
+		far.Write(app, "newest")
+		r.server()
+		hidden := far.Hide(app)
+		r.m.Hook(func(now serverapps.Step, when string) {
+			if now == step && when == "before" {
+				hidden()
+			}
+		})
+		j := putAway(r)
+		r.serve()
+		if j = r.ended(j.ID); j.Status == serverapps.JobDone || len(r.aways()) != 0 || far.Text(app) != "newest" {
+			t.Fatalf("%s: %+v %+v %q", step, j, r.aways(), far.Text(app))
+		}
+	}
 }
 
 func TestAPasswordThatIsGoneIsGivenAgainToBringAnAppBack(t *testing.T) {

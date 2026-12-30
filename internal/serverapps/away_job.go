@@ -65,7 +65,7 @@ func (w *work) putAway(ctx context.Context) error {
 // awayCheck looks for the room of the copy, and of the proof beside the app, before anything stops.
 func (w *work) awayCheck(ctx context.Context) error {
 	if w.d.Away.Kept != "" {
-		return nil
+		return w.stillGone(ctx)
 	}
 	st, err := w.look(ctx)
 	if err != nil {
@@ -83,6 +83,17 @@ func (w *work) awayCheck(ctx context.Context) error {
 	}
 	if !fits {
 		return run.ErrDisk
+	}
+	return nil
+}
+
+// stillGone refuses an earlier copy as the last one when the data of the app is there again: it is newer, and would go.
+func (w *work) stillGone(ctx context.Context) error {
+	if gone, err := lost(ctx, w.m.o.Store.Q, w.d.Machine); err != nil || gone {
+		return err
+	}
+	if st, err := w.look(ctx); err != nil || st != nil {
+		return firstOf(err, ErrState)
 	}
 	return nil
 }
@@ -178,6 +189,11 @@ func (w *work) proveLast(ctx context.Context) error {
 // fold takes the app out of all lists in one step. From here on it is an app that was put away, and its copies are under
 // a name of their own.
 func (w *work) fold(ctx context.Context) error {
+	if w.d.Away.Kept != "" {
+		if err := w.stillGone(ctx); err != nil {
+			return err
+		}
+	}
 	c, err := w.m.copyOf(ctx, w.app, w.d.Copy.Made)
 	if errors.Is(err, ErrNotFound) {
 		err = ErrCopy
@@ -500,7 +516,7 @@ func (m *Manager) tidyAway(ctx context.Context, now time.Time) {
 				m.warn(ctx, "a server app is not put away again yet", r.App, err)
 			}
 		case r.Until == 0 || r.Until != awayGoes && m.held(ctx, r.App):
-		case r.Until <= now.Unix():
+		case r.Until <= now.Unix() && (r.Until == awayGoes || r.ToldAt > 0 || r.Days <= int64(awaySoon/day)):
 			if at, ok := m.left.tried[r.ID]; ok && now.Sub(at) < cleanEvery {
 				continue
 			}
@@ -511,10 +527,12 @@ func (m *Manager) tidyAway(ctx context.Context, now time.Time) {
 			}
 			delete(m.left.tried, r.ID)
 		case r.ToldAt == 0 && r.Days > int64(awaySoon/day) && time.Unix(r.Until, 0).Sub(now) <= awaySoon:
-			if n, err := m.o.Store.Q.ServerAppAwayTold(ctx, db.ServerAppAwayToldParams{Now: now.Unix(), ID: r.ID}); err != nil || n == 0 {
+			// A server that was off for long, or whose clock jumped, still leaves the owner that time.
+			until := max(r.Until, now.Add(awaySoon).Unix())
+			if n, err := m.o.Store.Q.ServerAppAwayTold(ctx, db.ServerAppAwayToldParams{Now: now.Unix(), Until: until, ID: r.ID}); err != nil || n == 0 {
 				continue
 			}
-			m.o.Tell(ctx, Notice{App: r.App, Title: r.Title, Kind: NoticeAwayEnds, Until: r.Until})
+			m.o.Tell(ctx, Notice{App: r.App, Title: r.Title, Kind: NoticeAwayEnds, Until: until})
 		}
 	}
 }

@@ -15,7 +15,7 @@ SELECT id FROM server_apps_away WHERE copy = ? AND way != 'back';
 UPDATE server_apps_away SET days = sqlc.arg(days), until = sqlc.arg(until), told_at = 0 WHERE id = sqlc.arg(id);
 
 -- name: ServerAppAwayTold :execrows
-UPDATE server_apps_away SET told_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND told_at = 0;
+UPDATE server_apps_away SET told_at = sqlc.arg(now), until = sqlc.arg(until) WHERE id = sqlc.arg(id) AND told_at = 0;
 
 -- name: ServerAppAwayWay :execrows
 UPDATE server_apps_away SET way = sqlc.arg(way), job = sqlc.arg(job) WHERE id = sqlc.arg(id);

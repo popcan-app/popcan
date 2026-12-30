@@ -95,6 +95,19 @@ func (f *Fake) Came(app string) bool {
 }
 
 // HasData says whether folders of the app are here.
+// Hide has the machine know nothing of an app until back is called, as without the disk its folders are on.
+func (f *Fake) Hide(app string) (back func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	a := f.apps[app]
+	delete(f.apps, app)
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.apps[app] = a
+	}
+}
+
 func (f *Fake) HasData(app string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
