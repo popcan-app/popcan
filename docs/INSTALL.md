@@ -57,7 +57,7 @@ The port for published pages never accepts a session and answers 404 to everythi
 ### What Popcan sends to popcan.app
 
 - **A request for news**, model prices and other published lists. It names no server, no version and no ID, only the program `Popcan`.
-- **A question about your popcan.app ID**: its achievements and support. The first setup makes the ID by itself. It is a key with 12 words, without a name or an email address.
+- **A question about your popcan.app ID**: its achievements and support. The first setup makes the ID by itself. It is a key with 12 words, without a name or an email address. Unlike statistics, this question is asked from the first day.
 - **Statistics**, once a day and when you open Achievements, signed with that ID. They are on from the start, and nothing is sent in the first 24 hours. A batch carries a random name of the installation and its number, the version of Popcan, the processor type, the kind of machine, which server apps Popcan tests itself are installed, and rounded numbers for each day, such as which sections were opened, how long the phone was up, how many tasks, skills and chats there were, tokens for each agent and each model with a public price, whether backups were made or calls and SMS used, and which kinds of failure happened. The closed list of everything a batch may carry is in [contracts](https://github.com/popcan-app/contracts/tree/main/ingest). popcan.app works out the achievements from them.
 
 Never in statistics: texts, names of people, chats, skills, files or phone apps, contacts, numbers, addresses, passwords, keys, error texts and the time of day. As with any request, popcan.app sees the internet address it comes from.
