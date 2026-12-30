@@ -1,0 +1,99 @@
+{
+  "REVISION": 1,
+  "bundle": 18,
+  "id": "pop1tzvpwvw4ewfnyh0m7g5wvs9p7mzhuzcxrttprtkk0ldvg5g5ml6q4gu6vj",
+  "instances": 2,
+  "issuedAt": "2026-12-05T10:00:00Z",
+  "progress": [
+    {
+      "current": 412,
+      "laterField": {
+        "list": [
+          null,
+          true,
+          {
+            "deep": "x"
+          }
+        ],
+        "ratio": 0.25,
+        "value": 2
+      },
+      "slug": "screen.rotations.1k",
+      "target": 1000
+    }
+  ],
+  "rarity": [
+    {
+      "basisPoints": 312,
+      "laterField": {
+        "list": [
+          null,
+          true,
+          {
+            "deep": "x"
+          }
+        ],
+        "ratio": 0.25,
+        "value": 2
+      },
+      "slug": "community.supporter"
+    },
+    {
+      "basisPoints": 0,
+      "new": true,
+      "slug": "screen.rotations.100"
+    }
+  ],
+  "revision": 7,
+  "streaks": {
+    "list": [
+      null,
+      true,
+      {
+        "deep": "x"
+      }
+    ],
+    "ratio": 0.25,
+    "value": "days"
+  },
+  "support": {
+    "laterField": {
+      "list": [
+        null,
+        true,
+        {
+          "deep": "x"
+        }
+      ],
+      "ratio": 0.25,
+      "value": 1
+    },
+    "months": 3,
+    "oneTimeAt": "2026-11-30",
+    "subscription": "paused"
+  },
+  "unlocks": [
+    {
+      "at": "2026-11-30",
+      "laterField": {
+        "list": [
+          null,
+          true,
+          {
+            "deep": "x"
+          }
+        ],
+        "ratio": 0.25,
+        "value": 2
+      },
+      "slug": "community.supporter",
+      "source": "support"
+    },
+    {
+      "at": "2026-12-01",
+      "slug": "screen.rotations.100",
+      "source": "partner"
+    }
+  ],
+  "v": 1
+}

@@ -1,0 +1,690 @@
+{
+  "Version": 1,
+  "advice": [
+    {
+      "checkedOn": "2026-12-01",
+      "connection": "anthropic",
+      "for": "everyday",
+      "laterField": {
+        "list": [
+          null,
+          true,
+          {
+            "deep": "x"
+          }
+        ],
+        "ratio": 0.25,
+        "value": 2
+      },
+      "level": "medium",
+      "model": "acme-large-2",
+      "ref": "acme-large-2",
+      "task": {
+        "cacheRead": 30000,
+        "input": 40000,
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "output": 2000
+      },
+      "why": {
+        "de": "Gute Antworten zu mittlerem Preis.",
+        "en": "Good answers at a middling price."
+      }
+    },
+    {
+      "checkedOn": "2026-12-01",
+      "connection": "openai",
+      "for": "film",
+      "model": "picture-2",
+      "why": {
+        "en": "Sharp text in pictures."
+      }
+    },
+    {
+      "checkedOn": "2026-12-01",
+      "connection": "openai",
+      "for": "pictures",
+      "level": "adaptive",
+      "model": "picture-1",
+      "why": {
+        "en": "Cheaper."
+      }
+    }
+  ],
+  "banner": {
+    "laterField": {
+      "list": [
+        null,
+        true,
+        {
+          "deep": "x"
+        }
+      ],
+      "ratio": 0.25,
+      "value": 1
+    },
+    "severity": "maintenance",
+    "texts": {
+      "en": {
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "text": "Edges are catching up."
+      }
+    },
+    "until": "2026-12-05T16:00:00Z",
+    "url": "https://status.example.test"
+  },
+  "catalog": [
+    {
+      "canTexture": {
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "size": 48213,
+        "url": "https://assets.example.test/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.webp"
+      },
+      "category": "screen",
+      "colors": {
+        "accent": "#e63946",
+        "base": "#1d3557",
+        "ink": "#f1faee",
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "tab": "holographic"
+      },
+      "laterField": {
+        "list": [
+          null,
+          true,
+          {
+            "deep": "x"
+          }
+        ],
+        "ratio": 0.25,
+        "value": 2
+      },
+      "letteringTexture": {
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "size": 48213,
+        "url": "https://assets.example.test/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08-lettering.webp"
+      },
+      "preview": {
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "size": 48213,
+        "url": "https://assets.example.test/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08-preview.webp"
+      },
+      "rule": {
+        "kind": "season_sum",
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "target": 1000,
+        "unit": "rotations"
+      },
+      "series": "rotations",
+      "slug": "screen.rotations.1k",
+      "tabIcon": "M4 4h16v16H4z",
+      "texts": {
+        "en": {
+          "description": "Rotate a device 1,000 times.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "title": "Spin Doctor"
+        },
+        "pt-BR": {
+          "description": "Gire um dispositivo 1.000 vezes.",
+          "title": "Doutor Giro"
+        }
+      },
+      "tier": 2,
+      "variants": [
+        {
+          "canTexture": {
+            "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "size": 48213,
+            "url": "https://assets.example.test/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.webp"
+          },
+          "crop": {
+            "h": 3072,
+            "laterField": {
+              "list": [
+                null,
+                true,
+                {
+                  "deep": "x"
+                }
+              ],
+              "ratio": 0.25,
+              "value": 5
+            },
+            "w": 4096,
+            "x": 0,
+            "y": 0
+          },
+          "default": true,
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "name": "classic",
+          "offsetU": 0
+        },
+        {
+          "canTexture": {
+            "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "size": 48213,
+            "url": "https://assets.example.test/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08-night.webp"
+          },
+          "crop": {
+            "h": 1536,
+            "w": 2048,
+            "x": 10,
+            "y": 20
+          },
+          "name": "night",
+          "offsetU": 2500,
+          "preview": {
+            "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "size": 48213,
+            "url": "https://assets.example.test/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08-night-preview.webp"
+          }
+        }
+      ],
+      "version": 3
+    },
+    {
+      "canTexture": {
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "size": 48213,
+        "url": "https://assets.example.test/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08-s.webp"
+      },
+      "category": "community",
+      "colors": {
+        "accent": "#06d6a0",
+        "base": "#ffffff",
+        "ink": "#000000",
+        "tab": "#ffd166"
+      },
+      "hidden": true,
+      "rule": {
+        "kind": "event",
+        "target": 1
+      },
+      "slug": "community.supporter",
+      "tabIcon": "m12 2 l3 6 l-6 0 z",
+      "texts": {
+        "en": {
+          "description": "Support Popcan once.",
+          "title": "Supporter"
+        }
+      },
+      "version": 1
+    }
+  ],
+  "channel": "stable",
+  "issuedAt": "2026-12-05T10:00:00Z",
+  "models": {
+    "changedAt": "2026-12-05T10:00:00Z",
+    "laterField": {
+      "list": [
+        null,
+        true,
+        {
+          "deep": "x"
+        }
+      ],
+      "ratio": 0.25,
+      "value": 1
+    },
+    "list": [
+      {
+        "aliases": [
+          "acme-large-2-20261101",
+          "acme-large-2.0"
+        ],
+        "can": [
+          "images",
+          "pdf",
+          "thinking",
+          "tools",
+          "video"
+        ],
+        "context": 1000000,
+        "id": "acme-large-2",
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "levels": [
+          "adaptive",
+          "low",
+          "medium",
+          "high"
+        ],
+        "maker": "acme",
+        "name": "Acme Large 2",
+        "prices": [
+          {
+            "cacheRead": 200000,
+            "cacheWrite": 2500000,
+            "cacheWrite1h": 4000000,
+            "from": "2026-11-01",
+            "input": 2000000,
+            "laterField": {
+              "list": [
+                null,
+                true,
+                {
+                  "deep": "x"
+                }
+              ],
+              "ratio": 0.25,
+              "value": 5
+            },
+            "output": 10000000,
+            "tiers": [
+              {
+                "above": 200000,
+                "cacheRead": 400000,
+                "input": 4000000,
+                "laterField": {
+                  "list": [
+                    null,
+                    true,
+                    {
+                      "deep": "x"
+                    }
+                  ],
+                  "ratio": 0.25,
+                  "value": 7
+                },
+                "output": 15000000
+              }
+            ]
+          },
+          {
+            "cacheRead": 0,
+            "from": "2027-01-01",
+            "input": 3000000,
+            "output": 12000000
+          }
+        ]
+      },
+      {
+        "can": [
+          "tools"
+        ],
+        "context": 128000,
+        "id": "acme-old-1",
+        "maker": "acme",
+        "name": "Acme Old 1",
+        "prices": [
+          {
+            "from": "2026-11-01",
+            "input": 500000,
+            "output": 1500000
+          }
+        ],
+        "retired": true
+      },
+      {
+        "can": [
+          "vectors"
+        ],
+        "context": 8192,
+        "id": "example-vectors",
+        "maker": "newcomer",
+        "name": "Example Vectors",
+        "prices": [
+          {
+            "from": "2026-11-01",
+            "input": 20000,
+            "output": 0
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "copyright": "Copyright (c) 2026 Example",
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "license": "MIT",
+        "name": "Example Price List",
+        "notice": "MIT License\n\nCopyright (c) 2026 Example\n\nPermission is hereby granted.",
+        "url": "https://prices.example.test"
+      }
+    ],
+    "version": 12
+  },
+  "news": [
+    {
+      "expiresAt": "2027-01-05T10:00:00Z",
+      "id": "release-0-8",
+      "image": {
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "size": 48213,
+        "url": "https://assets.example.test/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08-logo.webp"
+      },
+      "laterField": {
+        "list": [
+          null,
+          true,
+          {
+            "deep": "x"
+          }
+        ],
+        "ratio": 0.25,
+        "value": 2
+      },
+      "pinned": true,
+      "publishAt": "2026-12-05T09:00:00Z",
+      "severity": "celebration",
+      "tag": "event",
+      "texts": {
+        "en": {
+          "body": "Faster screens.\nNew cans.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "title": "Popcan 0.8"
+        }
+      }
+    }
+  ],
+  "providers": [
+    {
+      "badges": [
+        "arm64"
+      ],
+      "laterField": {
+        "list": [
+          null,
+          true,
+          {
+            "deep": "x"
+          }
+        ],
+        "ratio": 0.25,
+        "value": 2
+      },
+      "logo": {
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "size": 48213,
+        "url": "https://assets.example.test/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08-logo.webp"
+      },
+      "plans": [
+        {
+          "badges": [
+            "best-value"
+          ],
+          "cpu": 2,
+          "currency": "EUR",
+          "diskGb": 40,
+          "diskKind": "ceph",
+          "id": "a2",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "location": "Example City",
+          "period": "month",
+          "priceMinor": 499,
+          "ramMb": 4096,
+          "sort": 1,
+          "texts": {
+            "en": {
+              "laterField": {
+                "list": [
+                  null,
+                  true,
+                  {
+                    "deep": "x"
+                  }
+                ],
+                "ratio": 0.25,
+                "value": 6
+              },
+              "name": "ARM 2"
+            },
+            "pt-BR": {
+              "name": "ARM 2 núcleos"
+            }
+          },
+          "trafficTb": 20
+        },
+        {
+          "badges": [
+            "best-value"
+          ],
+          "cpu": 2,
+          "currency": "EUR",
+          "diskGb": 40,
+          "diskKind": "ceph",
+          "id": "a2-weekly",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "location": "Example City",
+          "period": "week",
+          "priceMinor": 499,
+          "ramMb": 4096,
+          "sort": 1,
+          "texts": {
+            "en": {
+              "laterField": {
+                "list": [
+                  null,
+                  true,
+                  {
+                    "deep": "x"
+                  }
+                ],
+                "ratio": 0.25,
+                "value": 6
+              },
+              "name": "ARM 2"
+            },
+            "pt-BR": {
+              "name": "ARM 2 núcleos"
+            }
+          },
+          "trafficTb": 20
+        }
+      ],
+      "promoCode": "POPCAN10",
+      "referralUrl": "https://cloud.example.com/r/popcan",
+      "region": "eu",
+      "slug": "example-cloud",
+      "sort": 10,
+      "texts": {
+        "en": {
+          "description": "ARM servers in Europe.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "name": "Example Cloud",
+          "promoText": "Use the code at checkout.\nNew accounts only.",
+          "promoTitle": "First month free"
+        },
+        "pt-BR": {
+          "description": "Servidores ARM na Europa.",
+          "name": "Example Nuvem"
+        }
+      }
+    }
+  ],
+  "schema": 1500,
+  "support": {
+    "laterField": {
+      "list": [
+        null,
+        true,
+        {
+          "deep": "x"
+        }
+      ],
+      "ratio": 0.25,
+      "value": 1
+    },
+    "regions": [
+      {
+        "currency": "USD",
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "monthly": [
+          300,
+          500
+        ],
+        "oneTime": [
+          300,
+          500,
+          1000
+        ],
+        "region": "*"
+      },
+      {
+        "currency": "EUR",
+        "monthly": [
+          300
+        ],
+        "oneTime": [
+          300,
+          500,
+          1000
+        ],
+        "region": "eu"
+      }
+    ],
+    "siteUrl": "https://pay.example.test"
+  },
+  "themes": {
+    "list": [
+      null,
+      true,
+      {
+        "deep": "x"
+      }
+    ],
+    "ratio": 0.25,
+    "value": "autumn"
+  },
+  "v": 1,
+  "version": 18
+}

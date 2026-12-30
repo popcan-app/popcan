@@ -119,7 +119,6 @@ func sampleBundle(version int64) bundle.Bundle {
 		{ID: "pin", Severity: bundle.SeverityInfo, PublishAt: now.Add(-72 * time.Hour), Pinned: true, Texts: map[string]bundle.NewsText{"en": {Title: "Pinned", Body: "b"}}},
 		{ID: "future", Severity: bundle.SeverityInfo, PublishAt: now.Add(time.Hour), Texts: map[string]bundle.NewsText{"en": {Title: "Future", Body: "b"}}},
 		{ID: "expired", Severity: bundle.SeverityInfo, PublishAt: now.Add(-72 * time.Hour), ExpiresAt: now.Add(-time.Minute), Texts: map[string]bundle.NewsText{"en": {Title: "Gone", Body: "b"}}},
-		{ID: "beta", Severity: bundle.SeverityInfo, PublishAt: now.Add(-time.Hour), Audience: bundle.Audience{Channels: []string{"beta"}}, Texts: map[string]bundle.NewsText{"en": {Title: "Beta", Body: "b"}}},
 	}
 	b.Support.Regions = []bundle.SupportRegion{
 		{Region: "eu", Currency: "EUR", OneTime: []int64{500, 1500}, Monthly: []int64{300}},

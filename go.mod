@@ -30,7 +30,7 @@ require (
 	github.com/pion/sdp/v3 v3.0.20
 	github.com/pion/srtp/v3 v3.1.3
 	github.com/pion/webrtc/v4 v4.2.29
-	github.com/popcan-app/contracts v0.0.0-20261224222953-8ac5dba872bd
+	github.com/popcan-app/contracts v0.0.0-20261230032034-9fe6ac097ef5
 	github.com/pressly/goose/v3 v3.30.2
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.60.0

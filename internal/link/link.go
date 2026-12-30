@@ -40,7 +40,6 @@ func (b *Busy) Error() string { return "link: popcan.app asks to retry later" }
 const (
 	kindBundle = "bundle"
 	kindState  = "state"
-	Channel    = "stable"
 	MaxNews    = 50
 )
 

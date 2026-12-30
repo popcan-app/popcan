@@ -63,10 +63,7 @@ type LinkNews struct {
 }
 
 func visible(n bundle.News, now time.Time) bool {
-	if n.PublishAt.After(now) || (!n.ExpiresAt.IsZero() && !n.ExpiresAt.After(now)) {
-		return false
-	}
-	return len(n.Audience.Channels) == 0 || slices.Contains(n.Audience.Channels, Channel)
+	return !n.PublishAt.After(now) && (n.ExpiresAt.IsZero() || n.ExpiresAt.After(now))
 }
 
 const (

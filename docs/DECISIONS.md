@@ -5411,3 +5411,8 @@ These details were decided by the agent and may be revisited. Such a phone had n
 - **It answers for `stt` and `tts` while the owner gave the role to no model** (`builtin` in the roles).
 - **The setup asks for languages right after the account**, and the step can be left without one.
 - **Rejected**: a version for each half, which only people who test them would need, and an operation for each voice of a choice, which would ask for the terms and the size several times.
+## 459. A document of a later popcan.app is read, not refused (2026-12-30, supersedes a line of 275)
+
+- **Unknown fields are skipped**, and an unknown value of a closed list becomes a neutral one, as `contracts/bundle` says per field. "A bundle that still carries a map is refused like any unknown field" no longer holds. A known field that is wrong or missing still refuses the whole document, and the stored copy stays.
+- **The signature covers the bytes received.** What is stored is the envelope as it came. An update of Popcan therefore shows fields it has learned without another download.
+- **News has no channel any more.** There is one Popcan.

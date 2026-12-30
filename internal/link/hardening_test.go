@@ -177,7 +177,7 @@ func TestHostileHostingAndNewsTextsRefused(t *testing.T) {
 		{"plan name without english", func(b *bundle.Bundle) {
 			b.Providers[0].Plans[0].Texts = map[string]bundle.PlanText{"pt-BR": {Name: "Inicial"}}
 		}},
-		{"unknown news tag", func(b *bundle.Bundle) { b.News[0].Tag = "security" }},
+		{"bidi news tag", func(b *bundle.Bundle) { b.News[0].Tag = "tip\u202e" }},
 		{"upper-case news tag", func(b *bundle.Bundle) { b.News[0].Tag = "Release" }},
 	}
 	for _, tc := range tests {
