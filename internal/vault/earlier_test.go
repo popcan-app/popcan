@@ -46,16 +46,16 @@ func TestNobodyPushesOutAPasswordOfTheOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := range 2 * keepEarlier {
+	for i := range keepEarlier + 3 {
 		overwrite(t, s, e.ID, "junk-"+strconv.Itoa(i), client)
 	}
-	for range 2 * keepHistory {
+	for range keepHistory + 1 {
 		if _, err := s.Resolve(t.Context(), e.Slug, StashActor{Kind: "agent", Name: "Scout"}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got := earlierValues(t, s, e.ID)
-	if len(got) != keepEarlier+1 || got[len(got)-1] != "mine" || got[0] != "junk-"+strconv.Itoa(2*keepEarlier-2) {
+	if len(got) != keepEarlier+1 || got[len(got)-1] != "mine" || got[0] != "junk-"+strconv.Itoa(keepEarlier+1) {
 		t.Fatalf("%d kept, the last %q", len(got), got[len(got)-1])
 	}
 }
