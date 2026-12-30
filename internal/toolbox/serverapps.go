@@ -209,7 +209,9 @@ func serverTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				return jsonText(planOf(out))
+				res, err := jsonText(planOf(out))
+				res.Text += overNote(c, in, f)
+				return res, err
 			},
 		},
 		{
@@ -233,7 +235,9 @@ func serverTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				return jsonText(planOf(out))
+				res, err := jsonText(planOf(out))
+				res.Text += overNote(c, in, f)
+				return res, err
 			},
 		},
 		{

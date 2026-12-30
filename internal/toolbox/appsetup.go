@@ -17,7 +17,7 @@ const (
 	frameAppNotes = "about-app"
 	appGuideHint  = " server_app_look with guide explains the file."
 	noForms       = "This page has no form: the app draws it with a script and signs in through its API. Its documentation or its source names the address, often /api/login or /api/auth/login with JSON. A recipe may ask it directly."
-	appFileHint   = "The whole compose.yaml. Leave it out to take the file Popcan already has"
+	appFileHint   = "The whole compose.yaml. Leave it out to take the file Popcan already has. What Popcan changed lies over it and wins: see override in server_app_look with file"
 )
 
 // AppScopes are all the rights a chat that sets an app up has, whatever the agent may do elsewhere.
@@ -70,6 +70,14 @@ func ofThisApp(schema json.RawMessage) json.RawMessage {
 		return schema
 	}
 	return b
+}
+
+// overNote shows an agent that sent a file what still lies over it, since a line that has no effect is not refused.
+func overNote(c Caller, in serverFileArgs, f serverapps.ServerAppFiles) string {
+	if c.App == "" || in.Compose == "" || in.Override != "" || f.Override == "" {
+		return ""
+	}
+	return "\nThis override lies over the file you sent, and wins where both say something, also about secrets and admin. Take its values, or send override too. " + dataNotOrders + "\n" + framed(frameFile, cut(f.Override, maxServerLog/4))
 }
 
 // forApp puts the app of the chat into a call, and refuses another one.

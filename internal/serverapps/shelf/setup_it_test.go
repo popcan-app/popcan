@@ -45,25 +45,7 @@ var guides = map[string]guide{
 		proof: "/user/settings",
 	},
 	"grafana": {
-		docs: "https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/",
-		file: func(string) string {
-			return `name: grafana
-services:
-  grafana:
-    image: grafana/grafana:13.0.1-security-01
-    restart: unless-stopped
-    environment:
-      GF_SECURITY_ADMIN_USER: owner
-      GF_SECURITY_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
-    volumes:
-      - ./data:/var/lib/grafana
-x-popcan:
-  version: 1
-  web: {service: grafana, port: 3000}
-  secrets: {ADMIN_PASSWORD: {make: password}}
-  admin: {login: owner, password: stash:grafana/ADMIN_PASSWORD}
-`
-		},
+		docs:  "https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/",
 		pages: []string{"/login"},
 		recipes: []string{`{"steps":[{"method":"POST","path":"/login","status":200,"json":{"user":"{login}","password":"{password}"}}],
 			"alive":[{"method":"GET","path":"/api/user","status":200,"has":["\"login\":\"{login}\""]}]}`},
