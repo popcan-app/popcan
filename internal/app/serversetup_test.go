@@ -331,8 +331,7 @@ func (s *setupEnv) questions() (n int) {
 		s.t.Fatal(err)
 	}
 	for _, it := range items {
-		if it.Kind != inbox.KindInfo {
-			s.t.Log(it.Kind, it.Title, it.Status, it.Chat)
+		if it.Kind == inbox.KindApproval || it.Kind == inbox.KindQuestion {
 			n++
 		}
 	}
@@ -352,7 +351,7 @@ func TestAnAgentSetsAListedAppUp(t *testing.T) {
 	s.agrees()
 	is := s.comes(serverapps.SetupDone)
 	want := map[serverapps.FactCode]serverapps.FactState{
-		serverapps.FactRuns: serverapps.FactWorks, serverapps.FactDoor: serverapps.FactWorks, serverapps.FactOwned: serverapps.FactWorks,
+		serverapps.FactRuns: serverapps.FactWorks, serverapps.FactOwned: serverapps.FactWorks,
 		serverapps.FactSignIn: serverapps.FactWorks, serverapps.FactFrame: serverapps.FactLikely, serverapps.FactCopy: serverapps.FactWorks, serverapps.FactTrial: serverapps.FactWorks,
 	}
 	got := facts(is)

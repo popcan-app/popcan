@@ -25,6 +25,7 @@ func TestARecipeThatStaysAtTheLoginIsTaken(t *testing.T) {
 		"form":    `{"steps":[{"method":"GET","path":"/login","status":200,"keep":{"csrf":"csrf=([a-z]+)"}},{"method":"POST","path":"/login?a=login","status":302,"form":{"user":"{login}","password":"{password}","token":"{csrf}"}},{"method":"GET","path":"/","status":200,"has":["{login}"]}]}`,
 		"json":    `{"steps":[{"method":"POST","path":"/api/login","status":200,"json":{"account":{"name":"{login}","passwd":"{password}"},"stay":true},"keep":{"token":"\"token\":\"([^\"]+)\""}}],"alive":{"method":"GET","path":"/api/me","status":200,"heads":{"Authorization":"Bearer {token}"}},"store":{"token":"{token}"}}`,
 		"first":   `{"first":[{"method":"POST","path":"/setup/user","status":200,"json":{"name":"{login}","password":"{password}","password2":"{password}"}},{"method":"POST","path":"/setup/done","status":204,"json":{"finished":true}}],"steps":[` + login + `]}`,
+		"repeat":  `{"first":[{"method":"POST","path":"/sign_up","status":303,"form":{"user":"{login}","password":"{password}","retype":"{password}"}}],"steps":[` + login + `]}`,
 		"in-two":  `{"steps":[{"method":"POST","path":"/name","status":200,"form":{"user":"{login}"}},` + login + `]}`,
 		"in-path": `{"steps":[{"method":"POST","path":"/login?user={login}","status":200,"form":{"password":"{password}"}}]}`,
 	} {
@@ -63,6 +64,7 @@ func TestARecipeThatCouldCarryThePasswordAwayIsRefused(t *testing.T) {
 		"in-a-note":        {step(`{"method":"POST","path":"/notes","status":200,"json":{"user":"{login}","text":"{password}"}}`), serverapps.FaultPassword},
 		"in-a-longer-text": {step(`{"method":"POST","path":"/login","status":200,"form":{"user":"{login}","password":"x{password}"}}`), serverapps.FaultPassword},
 		"in-a-name":        {step(`{"method":"POST","path":"/login","status":200,"json":{"user":"{login}","password":"{password}","{password}":1}}`), serverapps.FaultWord},
+		"in-a-repeat":      {step(`{"method":"POST","path":"/notes","status":200,"form":{"user":"{login}","again":"{password}"}}`), serverapps.FaultPassword},
 		"for-nobody":       {step(`{"method":"POST","path":"/login","status":200,"form":{"user":"admin","password":"{password}"}}`), serverapps.FaultLogin},
 		"twice":            {step(login + "," + login), serverapps.FaultPassword},
 		"another-password": {step(`{"method":"POST","path":"/login","status":200,"form":{"user":"{login}","password":"{password}","new_password":"hunter2"}}`), serverapps.FaultPassword},

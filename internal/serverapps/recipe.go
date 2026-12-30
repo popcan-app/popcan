@@ -79,7 +79,7 @@ var faultWords = map[RecipeFault]string{
 	FaultStatus:   "the status is 200 to 399",
 	FaultWord:     "a word in braces is not known here",
 	FaultKeep:     "keep needs a new name and an expression with one group",
-	FaultPassword: "{password} is the whole value of a field with pass or pwd in its name, in one step that writes, and stands nowhere else; such a field has no other value",
+	FaultPassword: "{password} is the whole value of a field with pass or pwd in its name, in one step that writes, or beside it in one named retype, repeat, again, confirm or verify, and stands nowhere else; such a field has no other value",
 	FaultLogin:    "the step with {password} needs {login} too",
 	FaultWrites:   "a step that writes without {password} comes before it in steps, has no ? and sends only words in braces, numbers, true, false or nothing",
 }
@@ -135,6 +135,9 @@ var (
 	recipeGiven  = []string{"login", "password", "address", "device", "now", "role"}
 	recipeWrites = []string{http.MethodPost, http.MethodPut, http.MethodPatch}
 )
+
+// repeatField is where many apps want a new password once more. It holds one only beside a field that says so.
+var repeatField = regexp.MustCompile(`(?i)^(re_?-?type|repeat|again|confirm|confirmation|verify)$`)
 
 func secretField(name string) bool {
 	name = strings.ToLower(name)
@@ -302,12 +305,17 @@ func (q RecipeStep) login() bool {
 func (q RecipeStep) password() (carries, clean bool) {
 	clean = true
 	sent, _ := q.sends()
+	again := false
 	for _, x := range sent {
 		is := x.value == "{password}"
+		if repeatField.MatchString(x.name) {
+			again = again || is
+			continue
+		}
 		carries = carries || is
 		clean = clean && is == secretField(x.name)
 	}
-	return carries, clean
+	return carries, clean && (carries || !again)
 }
 
 // bare: whatever the step sends is a word of Popcan or of the app, a number, a yes or no, or nothing.

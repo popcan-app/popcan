@@ -18,7 +18,7 @@ import (
 
 const (
 	maxForms  = 5
-	maxFields = 20
+	maxFields = 40
 	maxName   = 64
 )
 
@@ -154,7 +154,7 @@ func (t *trying) reads(g *guest, p pageAt) (asksFor, bool) {
 			switch {
 			case q.kind == "password":
 				x.words = append(x.words, q.name)
-				odd = odd || !secretField(q.name)
+				odd = odd || !secretField(q.name) && !repeatField.MatchString(q.name)
 			case q.kind == "hidden" || q.kind == "submit" || q.kind == "checkbox" || q.kind == "button":
 			case isCode.MatchString(q.name):
 				odd = true

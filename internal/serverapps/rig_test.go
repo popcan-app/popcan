@@ -203,6 +203,7 @@ func (m *machine) Logs(ctx context.Context, app, service string, since time.Time
 type rig struct {
 	notice  *int
 	fetched []string
+	chats   serverapps.SetupChats
 	log     io.Writer
 	returns func(ctx context.Context, app string) error
 	t       *testing.T
@@ -330,7 +331,7 @@ func (r *rig) server() {
 	maps.Copy(boxes, r.far)
 	r.m = serverapps.New(serverapps.Options{
 		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil }, Ready: r.readies,
-		Store: r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(), Carry: r.line,
+		Store: r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(), Carry: r.line, Chats: r.chats,
 		On: func(context.Context) bool {
 			r.mu.Lock()
 			defer r.mu.Unlock()
