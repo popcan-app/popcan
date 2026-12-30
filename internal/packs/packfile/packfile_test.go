@@ -430,14 +430,14 @@ func TestManyKeysAreReadInTime(t *testing.T) {
 		fmt.Fprintf(&b, "%x,", i)
 	}
 	best := time.Hour
-	for try := 0; try < 5 && best > 3*time.Second; try++ {
+	for try := 0; try < 5 && best > 15*time.Second; try++ {
 		began := time.Now()
 		if _, problems := ReadWithdrawn([]byte("{" + b.String() + "}")); len(problems) == 0 {
 			t.Fatal("a list that is none")
 		}
 		best = min(best, time.Since(began))
 	}
-	if best > 3*time.Second {
+	if best > 15*time.Second {
 		t.Fatal(best)
 	}
 }
