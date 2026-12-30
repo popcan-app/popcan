@@ -44,7 +44,7 @@ elif [ "$ROLE" != helper ] && ! is '"code":"cleared"'; then
 fi
 case "$IMAGE" in
 localhost/*) ;;
-*) podman pull -q "$IMAGE" >/dev/null || podman image exists "$IMAGE" || die "cannot pull $IMAGE" ;;
+*) "$(dirname "$0")/popcan-image" "$IMAGE" || podman image exists "$IMAGE" || die "cannot take $IMAGE" ;;
 esac
 
 mkdir -p "$DATA"

@@ -32,7 +32,7 @@ func (h aHelper) run(t *testing.T, script string, args []string, env ...string) 
 	write(t, h.log, "", 0o644)
 	cmd := exec.Command("sh", append([]string{sbin + script}, args...)...)
 	cmd.Env = append(programs(t, map[string]string{
-		"podman":  strings.Replace(podman, `"logs popcan") `, `"logs popcan") [ "${SILENT:-}" != 1 ] || grep -qx 'rename popcan-before popcan' "$CALLS" || exit 0; `, 1),
+		"podman":  `if [ -n "${FALSE:-}" ]; then echo "$*" >>"$CALLS"; case "$1 $2" in "container inspect") echo old ;; "image inspect") echo 1 ;; "image exists") exit 1 ;; "run --rm") exit 3 ;; esac; exit 0; fi; ` + strings.Replace(podman, `"logs popcan") `, `"logs popcan") [ "${SILENT:-}" != 1 ] || grep -qx 'rename popcan-before popcan' "$CALLS" || exit 0; `, 1),
 		"getent":  "echo docker:x:101:",
 		"chown":   "",
 		"id":      "echo 0",

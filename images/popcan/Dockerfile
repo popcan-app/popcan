@@ -170,6 +170,7 @@ LABEL org.opencontainers.image.source=https://github.com/popcan-app/popcan \
       org.opencontainers.image.revision=$REVISION \
       org.opencontainers.image.licenses=LicenseRef-PolyForm-Shield-1.0.0 \
       org.opencontainers.image.title=Popcan \
+      app.popcan.checks=1 \
       org.opencontainers.image.description="A virtual phone on your own server. Runs Android apps."
 COPY --from=go /out/popcan /out/popcan-pipe /usr/local/bin/
 COPY --from=typescript /out/typescript /usr/local/lib/popcan/typescript

@@ -61,10 +61,15 @@ server* | helper* | localhost/*) ;;
 	say "pulling $IMAGE"
 	"$(dirname "$0")/popcan-still" $$ &
 	still=$!
-	pulled=1
-	podman pull -q "$IMAGE" >/dev/null || podman image exists "$IMAGE" || pulled=
+	code=0
+	"$(dirname "$0")/popcan-image" "$IMAGE" || code=$?
 	kill "$still" 2>/dev/null || true
-	[ -n "$pulled" ] || die "cannot pull $IMAGE"
+	if [ "$code" != 0 ]; then
+		why="cannot pull $IMAGE"
+		[ "$code" != 3 ] || why="the signature of $IMAGE does not fit, so it was not taken"
+		podman image exists "$IMAGE" || die "$why; nothing changed"
+		say "$why; going on with the one that is here"
+	fi
 	;;
 esac
 

@@ -1,0 +1,66 @@
+#!/bin/sh
+# popcan-image IMAGE brings an image of Popcan here, after a check of who built it. The Popcan that is here checks it, without
+# trust in the registry. For the first one GitHub is asked. Ends with 3 when the signature does not fit and with 1 when
+# something did not answer; then nothing changed. An image with another name is the owner's own and is not checked.
+set -eu
+image="$1"
+repo=ghcr.io/popcan-app/popcan
+say() { printf 'popcan: %s\n' "$*" >&2; }
+refused() {
+	say "$image is not taken: $1"
+	exit 3
+}
+
+case "$image" in
+localhost/*) exit 0 ;;
+"$repo:"* | "$repo@"*) ;;
+ghcr.io/popcan-app/*) refused "Popcan has no such image" ;;
+*)
+	podman pull -q "$image" >/dev/null
+	exit
+	;;
+esac
+
+# What has the name of the image was checked when it came.
+by=
+for name in popcan popcan-before; do
+	[ -n "$by" ] || by="$(podman container inspect -f '{{.Image}}' "$name" 2>/dev/null)" || by=
+done
+[ -n "$by" ] || by="$(podman image inspect -f '{{.Id}}' "$image" 2>/dev/null)" || by=
+if [ -n "$by" ] && [ "$(podman image inspect -f '{{index .Labels "app.popcan.checks"}}' "$by" 2>/dev/null)" = 1 ]; then
+	code=0
+	found="$(podman run --rm --network bridge --log-driver none --cap-drop ALL --security-opt no-new-privileges --read-only "$by" release find "$image")" || code=$?
+	[ "$code" = 0 ] || exit "$code"
+	case "$found" in "$repo@sha256:"*) ;; *) exit 1 ;; esac
+	podman pull -q "$found" >/dev/null || exit 1
+	case "$image" in *@*) ;; *) podman tag "$found" "$image" ;; esac
+	exit 0
+fi
+
+was="$(podman image inspect -f '{{.Id}}' "$image" 2>/dev/null)" || was=
+podman pull -q "$image" >/dev/null || exit 1
+now="$(podman image inspect -f '{{.Id}}' "$image")"
+[ "$now" != "$was" ] || exit 0
+back() {
+	podman untag "$image" >/dev/null 2>&1 || true
+	[ -z "$was" ] || podman tag "$was" "$image"
+	podman image rm "$now" >/dev/null 2>&1 || true
+}
+missing=
+for digest in $(podman image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$now"); do
+	case "$digest" in "$repo@sha256:"*) ;; *) continue ;; esac
+	answer="$(wget -q -T 20 -O - "https://api.github.com/repos/popcan-app/popcan/attestations/${digest#*@}?per_page=1" 2>&1)" || {
+		case "$answer" in *" 404 "*) missing=1 ;; *) missing=unknown && break ;; esac
+		continue
+	}
+	case "$answer" in
+	*'"bundle'*) exit 0 ;;
+	*) missing=1 ;;
+	esac
+done
+if [ "$missing" = unknown ]; then
+	say "GitHub does not say now who built $image; it came from ghcr.io over an encrypted connection"
+	exit 0
+fi
+back
+refused "GitHub knows of no build of it by Popcan"

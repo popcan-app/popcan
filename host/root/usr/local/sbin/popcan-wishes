@@ -55,10 +55,20 @@ image() {
 	# Cut off between two names, an update leaves the helper of before alone.
 	podman container exists popcan || podman container exists popcan-before || return 0
 	ref="ghcr.io/popcan-app/popcan@$want"
-	if ! podman pull -q "$ref" >/dev/null && ! podman image exists "$ref"; then
+	code=0
+	podman image exists "$ref" || "$here/popcan-image" "$ref" || code=$?
+	case "$code" in
+	0) ;;
+	# A signature that does not fit is not asked for again until another wish or another start.
+	3)
+		tried="$want"
+		return 0
+		;;
+	*)
 		sleep 60
 		return 0
-	fi
+		;;
+	esac
 	tried="$want"
 	"$here/popcan-server" "$conf" "$want" || true
 }
