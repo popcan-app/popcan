@@ -673,6 +673,38 @@ func TestTheOwnerRefusesThePlanOfASetup(t *testing.T) {
 	}
 }
 
+func TestTheOwnersWordsAfterTheReportGoOnWithTheSetup(t *testing.T) {
+	t.Parallel()
+	s := newSetupEnv(t, usual(func(said string) string {
+		if strings.HasPrefix(said, "Copy it") {
+			return use("server_app_backup", map[string]any{"try": true})
+		}
+		return ""
+	}))
+	chat := s.press("").Chat
+	s.agrees()
+	s.comes(serverapps.SetupDone)
+	if _, err := s.a.Agents.Agent.Wait(t.Context(), chat, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	before := len(s.agent.all())
+	if code, text := s.send(s.owner, http.MethodPost, "/api/v1/agent/chats/"+chat+"/messages", `{"text":"Copy it once more"}`); code != http.StatusOK {
+		t.Fatal(code, text)
+	}
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		said := strings.Join(s.agent.all()[before:], "\n")
+		if is := s.setup(); is.State == serverapps.SetupDone && strings.Contains(said, "The copy is made") {
+			if is.Chat != chat || is.Kind != serverapps.SetupFurther {
+				t.Fatalf("%+v", is)
+			}
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%+v\n%s", s.setup(), said)
+		}
+	}
+}
+
 func TestASetupOutlivesTheServer(t *testing.T) {
 	t.Parallel()
 	s := newSetupEnv(t, usual(nil))

@@ -493,3 +493,39 @@ func TestAFileNobodyCanRunLeavesTheOneOfTheList(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 }
+
+func TestAWordAfterTheReportOpensTheSetupAgain(t *testing.T) {
+	t.Parallel()
+	r, c := withChats(t)
+	r.installed(version("1"))
+	chat := r.begins().Chat
+	ends := func() {
+		t.Helper()
+		did[serverapps.ServerAppSetup](t)(r.m.EndSetup(t.Context(), app, chat, serverapps.ServerAppReport{Works: []string{"It runs."}}, ""))
+	}
+	ends()
+	r.advance(time.Minute)
+	r.installed(version("2"))
+	if len(c.words()) != 0 {
+		t.Fatal("a setup that ended hears of the app", c.words())
+	}
+	c.is(serverapps.SetupWorking)
+	if err := r.m.SetupWrote(t.Context(), app, chat); err != nil {
+		t.Fatal(err)
+	}
+	if is := r.setup(); is.State != serverapps.SetupWorking || is.Chat != chat || is.Kind != serverapps.SetupFurther {
+		t.Fatalf("%+v", is)
+	}
+	c.is(serverapps.SetupNone)
+	if is := r.setup(); is.State != serverapps.SetupDone || is.Ended == 0 {
+		t.Fatalf("a word that needed no work: %+v", is)
+	}
+	r.installed(version("3"))
+	r.until("how the change ended", func() bool { return len(c.words()) == 1 })
+	ends()
+	// A setup that goes on in another chat is not taken away from it.
+	next := r.begins().Chat
+	if err := r.m.SetupWrote(t.Context(), app, chat); err != nil || next == chat || r.setup().Chat != next {
+		t.Fatal(err, r.setup())
+	}
+}

@@ -250,6 +250,7 @@ func (m *Manager) setupState(ctx context.Context, x setupOf, app string, row *db
 	if err != nil {
 		return out, err
 	}
+	reported := out.Report != nil && out.Report.At >= row.BeganAt
 	switch {
 	case st.State != SetupNone:
 		out.State, out.Why = st.State, st.Why
@@ -263,6 +264,9 @@ func (m *Manager) setupState(ctx context.Context, x setupOf, app string, row *db
 		out.State, out.Why = SetupStopped, WhyError
 	case n.comes || n.word != "":
 		out.State = SetupWorking
+	case reported && out.Chat != "":
+		// What the owner wrote after the report needed no other one.
+		out.State, out.Ended = SetupDone, out.Report.At
 	default:
 		out.State = SetupStopped
 	}

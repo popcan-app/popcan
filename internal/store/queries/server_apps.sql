@@ -132,6 +132,10 @@ UPDATE server_app_setups SET rounds = 0 WHERE app = ?;
 -- name: ServerAppSetupRefused :execrows
 UPDATE server_app_setups SET refused = sqlc.arg(refused) WHERE app = sqlc.arg(app);
 
+-- name: ServerAppSetupAgain :execrows
+UPDATE server_app_setups SET kind = sqlc.arg(kind), chat = sqlc.arg(chat), told_job = '', rounds = 0, refused = 0, ended_at = 0
+WHERE app = sqlc.arg(app) AND ended_at > 0;
+
 -- name: ServerAppSetupEnd :execrows
 UPDATE server_app_setups SET report = sqlc.arg(report), guide = sqlc.arg(guide), ended_at = sqlc.arg(now) WHERE app = sqlc.arg(app) AND chat = sqlc.arg(chat);
 

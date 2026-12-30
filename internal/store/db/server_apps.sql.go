@@ -646,6 +646,25 @@ func (q *Queries) ServerAppSecrets(ctx context.Context, app string) ([]ServerApp
 	return items, nil
 }
 
+const serverAppSetupAgain = `-- name: ServerAppSetupAgain :execrows
+UPDATE server_app_setups SET kind = ?1, chat = ?2, told_job = '', rounds = 0, refused = 0, ended_at = 0
+WHERE app = ?3 AND ended_at > 0
+`
+
+type ServerAppSetupAgainParams struct {
+	Kind string
+	Chat string
+	App  string
+}
+
+func (q *Queries) ServerAppSetupAgain(ctx context.Context, arg ServerAppSetupAgainParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSetupAgain, arg.Kind, arg.Chat, arg.App)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const serverAppSetupDelete = `-- name: ServerAppSetupDelete :execrows
 DELETE FROM server_app_setups WHERE app = ?
 `

@@ -82,6 +82,26 @@ func (m *Manager) SetupHeard(ctx context.Context, app string) error {
 	return err
 }
 
+// SetupWrote hears what the owner wrote in a chat of a setup. After its report the setup goes on in that chat.
+func (m *Manager) SetupWrote(ctx context.Context, app, chat string) error {
+	x, err := m.setupOf(ctx, app)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	n, err := m.o.Store.Q.ServerAppSetupAgain(ctx, db.ServerAppSetupAgainParams{Kind: string(x.kind()), Chat: chat, App: app})
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		m.ring()
+		return m.setupKnows(ctx, app)
+	}
+	return m.SetupHeard(ctx, app)
+}
+
 // SetupRests says that the chat of a setup came to rest, or that something else happened it may have to hear.
 func (m *Manager) SetupRests() {
 	select {

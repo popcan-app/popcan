@@ -148,7 +148,7 @@ func (a *App) setupHeard(ctx context.Context, c agent.Chat) {
 	if m == nil || c.Source != agent.SourceApp || c.App == "" {
 		return
 	}
-	if err := m.SetupHeard(ctx, c.App); err != nil {
+	if err := m.SetupWrote(ctx, c.App, c.ID); err != nil {
 		a.Log.Warn("a word of the owner was not counted for a setup", "app", c.App, "err", err)
 	}
 	m.SetupRests()
