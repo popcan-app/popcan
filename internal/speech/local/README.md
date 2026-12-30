@@ -17,4 +17,4 @@ The speech that runs on this server and needs no model from outside: which langu
 - Samples and terms: 1 MB, 30 s.
 - The program: 1 MB an answer, ten minutes of sound a text. It is tried once more when it hangs up, and left alone for 5 minutes when it says that it cannot start.
 
-Tests: `manager_test.go` (no network, a wrong file, a cut and a cancelled download, a restart, a language removed while in use, updates), `FuzzParseList`, `engine/FuzzAnswers`. `TestTheRealProgram` (`make it`) needs `POPCAN_IT_VOICE_IMAGE`, `POPCAN_IT_VOICE_MODELS` (a folder filled by `scripts/install.py` of popcan-app/voice) and `POPCAN_IT_VOICE`.
+Tests: `manager_test.go` (no network, a wrong file, a cut and a cancelled download, a restart, a language removed while in use, updates), `FuzzParseList`, `engine/FuzzAnswers`. `TestTheRealProgram` (`make it`) needs `POPCAN_IT_VOICE_IMAGE`, `POPCAN_IT_VOICE_MODELS` (a folder filled by the installer of popcan-app/voice) and `POPCAN_IT_VOICE`.
