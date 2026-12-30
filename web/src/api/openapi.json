@@ -6955,10 +6955,6 @@
       "Chat": {
         "additionalProperties": false,
         "properties": {
-          "app": {
-            "description": "The app on the server this chat sets up",
-            "type": "string"
-          },
           "client": {
             "description": "The API client that opened the chat with its token and the only one that writes in it",
             "type": "string"
@@ -7003,8 +6999,7 @@
               "task",
               "repair",
               "client",
-              "assist",
-              "app"
+              "assist"
             ],
             "type": "string"
           },
@@ -7124,24 +7119,12 @@
             "type": "string"
           },
           "role": {
-            "description": "client is the API client that opened the chat, popcan is Popcan itself, which tells the agent of a setup how it goes on",
+            "description": "client is the API client that opened the chat",
             "enum": [
               "you",
               "agent",
               "tool",
-              "client",
-              "popcan"
-            ],
-            "type": "string"
-          },
-          "said": {
-            "description": "Only with role popcan: what it told the agent",
-            "enum": [
-              "go-on",
-              "runs",
-              "failed",
-              "refused",
-              "copied"
+              "client"
             ],
             "type": "string"
           },
@@ -15609,12 +15592,11 @@
             "type": "boolean"
           },
           "receives": {
-            "description": "What popcan.app gets by itself, besides the internet address it comes from: news-request, a request without anything about this server; id-request, a request signed by the popcan.app ID for its own achievements, only while there is an ID; statistics, how Popcan is used, signed by the same ID, as stats-get says",
+            "description": "What popcan.app gets by itself, besides the internet address it comes from: news-request, a request without anything about this server; id-request, a request signed by the popcan.app ID for its own achievements, only while there is an ID",
             "items": {
               "enum": [
                 "news-request",
-                "id-request",
-                "statistics"
+                "id-request"
               ],
               "type": "string"
             },
@@ -15626,10 +15608,6 @@
           },
           "shortId": {
             "type": "string"
-          },
-          "wordsKept": {
-            "description": "The owner said that the 12 words of the ID are written down; false without an ID",
-            "type": "boolean"
           }
         },
         "required": [
@@ -15637,7 +15615,6 @@
           "receives",
           "pinned",
           "identity",
-          "wordsKept",
           "bundleVersion"
         ],
         "type": "object"
@@ -18899,10 +18876,6 @@
             "description": "The host that gets the data of this role",
             "type": "string"
           },
-          "builtin": {
-            "description": "Popcan's own speech on this server answers, because the owner gave the role to no model",
-            "type": "boolean"
-          },
           "connection": {
             "description": "The owner's pick; empty when none is set",
             "type": "string"
@@ -21794,14 +21767,6 @@
           "name": {
             "type": "string"
           },
-          "origin": {
-            "enum": [
-              "own",
-              "published",
-              "builtin"
-            ],
-            "type": "string"
-          },
           "output": {
             "format": "int64",
             "type": "integer"
@@ -23165,6 +23130,20 @@
         ],
         "type": "object"
       },
+      "Server-apps-history-backRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
       "Server-apps-update-askRequest": {
         "additionalProperties": false,
         "properties": {
@@ -23303,10 +23282,6 @@
             "description": "Where its source is, an https address",
             "type": "string"
           },
-          "docs": {
-            "description": "Its documentation, an https address",
-            "type": "string"
-          },
           "does": {
             "description": "What it does, one sentence each",
             "items": {
@@ -23316,22 +23291,6 @@
           },
           "licence": {
             "description": "The short name of its licence, such as AGPL-3.0",
-            "type": "string"
-          },
-          "licenceAt": {
-            "description": "Where the licence was read, an https address",
-            "type": "string"
-          },
-          "licenceRead": {
-            "description": "The day it was read, as 2026-12-30",
-            "type": "string"
-          },
-          "maker": {
-            "description": "Who makes it, as the public list or the maker says it: plain text of a stranger",
-            "type": "string"
-          },
-          "packager": {
-            "description": "Who wrote its file for the public list, plain text of a stranger",
             "type": "string"
           },
           "phones": {
@@ -23349,10 +23308,6 @@
             "description": "The maker's site, an https address",
             "type": "string"
           },
-          "support": {
-            "description": "Where its makers answer questions, an https address",
-            "type": "string"
-          },
           "version": {
             "description": "The version its file names, for a checked app the one Popcan tested",
             "type": "string"
@@ -23362,15 +23317,9 @@
           "does",
           "phones",
           "version",
-          "maker",
-          "packager",
           "site",
           "code",
-          "docs",
-          "support",
           "licence",
-          "licenceAt",
-          "licenceRead",
           "reach"
         ],
         "type": "object"
@@ -23547,10 +23496,6 @@
               "changed"
             ],
             "type": "string"
-          },
-          "known": {
-            "$ref": "#/components/schemas/ServerAppKnown",
-            "description": "The app starts with a password everybody knows"
           },
           "lines": {
             "items": {
@@ -23765,6 +23710,119 @@
         ],
         "type": "object"
       },
+      "ServerAppData": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppDataEntry"
+            },
+            "type": "array"
+          },
+          "free": {
+            "description": "Room on the disk of its server, 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "more": {
+            "description": "The folder has more than is listed",
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "entries",
+          "free"
+        ],
+        "type": "object"
+      },
+      "ServerAppDataEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "folder": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "folder",
+          "size",
+          "at"
+        ],
+        "type": "object"
+      },
+      "ServerAppDataStart": {
+        "additionalProperties": false,
+        "properties": {
+          "over": {
+            "description": "Take the place of a file that is there; otherwise that is 409 with the code there",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "Where it goes in the app's own folder. Folders that are missing are made",
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "size"
+        ],
+        "type": "object"
+      },
+      "ServerAppDataUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "description": "How much is there, where the next part begins",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "part": {
+            "description": "The largest part to send at once",
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "size",
+          "done",
+          "part"
+        ],
+        "type": "object"
+      },
       "ServerAppDetail": {
         "additionalProperties": false,
         "properties": {
@@ -23829,10 +23887,6 @@
           },
           "job": {
             "$ref": "#/components/schemas/ServerJob"
-          },
-          "known": {
-            "$ref": "#/components/schemas/ServerAppKnown",
-            "description": "The app still has the first password everybody knows. It is not opened to everybody before that is changed; only for the owner"
           },
           "login": {
             "description": "The name of the first sign-in of the app",
@@ -23950,41 +24004,144 @@
         ],
         "type": "object"
       },
-      "ServerAppFact": {
+      "ServerAppDiff": {
         "additionalProperties": false,
         "properties": {
-          "code": {
-            "enum": [
-              "runs",
-              "door",
-              "secure",
-              "owned",
-              "signin",
-              "frame",
-              "copy",
-              "trial"
-            ],
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppFileDiff"
+            },
+            "type": "array"
+          },
+          "from": {
             "type": "string"
           },
-          "state": {
-            "description": "likely is a guess of Popcan nobody has seen yet",
-            "enum": [
-              "works",
-              "likely",
-              "fails",
-              "unknown",
-              "off"
-            ],
-            "type": "string"
-          },
-          "why": {
-            "description": "A code that says more",
+          "to": {
             "type": "string"
           }
         },
         "required": [
-          "code",
-          "state"
+          "from",
+          "to",
+          "files"
+        ],
+        "type": "object"
+      },
+      "ServerAppEdit": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "description": "The version it was made from; 409 changed when it is no longer the newest. Empty for a new app",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppFileChange"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "files": {
+            "$ref": "#/components/schemas/ServerAppFiles",
+            "description": "The compose file, its changes and its answers; without it they stay"
+          }
+        },
+        "type": "object"
+      },
+      "ServerAppFileChange": {
+        "additionalProperties": false,
+        "properties": {
+          "do": {
+            "description": "rename and remove take a folder too, with all that is in it",
+            "enum": [
+              "put",
+              "mark",
+              "rename",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "run": {
+            "description": "Marks it as a program. Without it a file keeps its mark, and a new one gets it when it begins with #!",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "What stands in it now, for put",
+            "maxLength": 2097152,
+            "type": "string"
+          },
+          "to": {
+            "description": "The new name, for rename. A name that is taken is an error",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "upload": {
+            "description": "What was sent with server-apps-files-upload, for put, in place of text",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "do",
+          "path"
+        ],
+        "type": "object"
+      },
+      "ServerAppFileDiff": {
+        "additionalProperties": false,
+        "properties": {
+          "cut": {
+            "description": "The patch was longer than what is here",
+            "type": "boolean"
+          },
+          "new": {
+            "description": "Its size after",
+            "format": "int64",
+            "type": "integer"
+          },
+          "newRun": {
+            "type": "boolean"
+          },
+          "old": {
+            "description": "Its size before",
+            "format": "int64",
+            "type": "integer"
+          },
+          "oldRun": {
+            "type": "boolean"
+          },
+          "patch": {
+            "description": "As git writes it; empty for a file that is not text",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "status",
+          "patch",
+          "text",
+          "old",
+          "new"
         ],
         "type": "object"
       },
@@ -24012,20 +24169,23 @@
         ],
         "type": "object"
       },
-      "ServerAppKnown": {
+      "ServerAppHistory": {
         "additionalProperties": false,
         "properties": {
-          "login": {
-            "description": "Empty when the app asks for a password alone",
+          "more": {
+            "description": "The before of the next page; absent at the end",
             "type": "string"
           },
-          "password": {
-            "type": "string"
+          "versions": {
+            "description": "The newest first",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppVersionOf"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "login",
-          "password"
+          "versions"
         ],
         "type": "object"
       },
@@ -24142,10 +24302,6 @@
             "description": "What it is for, finer than the category",
             "type": "string"
           },
-          "known": {
-            "$ref": "#/components/schemas/ServerAppKnown",
-            "description": "It starts with a password everybody knows"
-          },
           "lost": {
             "description": "What it does without here, in one sentence",
             "type": "string"
@@ -24173,7 +24329,7 @@
             "type": "boolean"
           },
           "pictures": {
-            "description": "Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing",
+            "description": "At most three, taken by Popcan of a checked app. Often there is none",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -24284,10 +24440,6 @@
             "description": "What it is for, finer than the category",
             "type": "string"
           },
-          "known": {
-            "$ref": "#/components/schemas/ServerAppKnown",
-            "description": "It starts with a password everybody knows"
-          },
           "lost": {
             "description": "What it does without here, in one sentence",
             "type": "string"
@@ -24315,7 +24467,7 @@
             "type": "boolean"
           },
           "pictures": {
-            "description": "Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing",
+            "description": "At most three, taken by Popcan of a checked app. Often there is none",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -24465,7 +24617,7 @@
             "type": "array"
           },
           "pictures": {
-            "description": "Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing",
+            "description": "At most three, taken by Popcan of a checked app. Often there is none",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -24611,7 +24763,7 @@
             "type": "array"
           },
           "pictures": {
-            "description": "Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing",
+            "description": "At most three, taken by Popcan of a checked app. Often there is none",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -24688,6 +24840,101 @@
           "words",
           "replaces",
           "pictures"
+        ],
+        "type": "object"
+      },
+      "ServerAppOwnFile": {
+        "additionalProperties": false,
+        "properties": {
+          "fill": {
+            "description": "Values are put into it on the server",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "Its name below ./files/, with the folders it is in",
+            "type": "string"
+          },
+          "run": {
+            "description": "It is marked as a program, as scripts have to be",
+            "type": "boolean"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "description": "It can be shown and changed as text",
+            "type": "boolean"
+          },
+          "used": {
+            "description": "The compose file of this version uses it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "text",
+          "run",
+          "used",
+          "fill"
+        ],
+        "type": "object"
+      },
+      "ServerAppOwnFiles": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppOwnFile"
+            },
+            "type": "array"
+          },
+          "most": {
+            "description": "How many bytes Popcan keeps for one app",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mostFiles": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mostOne": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "description": "Which version of the app's files this is, the base of a change",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "files",
+          "size",
+          "most",
+          "mostOne",
+          "mostFiles"
+        ],
+        "type": "object"
+      },
+      "ServerAppPackage": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "type": "boolean"
+          },
+          "kept": {
+            "$ref": "#/components/schemas/ServerAppCheck"
+          }
+        },
+        "required": [
+          "kept",
+          "answers"
         ],
         "type": "object"
       },
@@ -24900,57 +25147,6 @@
         ],
         "type": "object"
       },
-      "ServerAppReport": {
-        "additionalProperties": false,
-        "properties": {
-          "at": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "by": {
-            "description": "The agent that wrote it",
-            "type": "string"
-          },
-          "fails": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 8,
-            "type": "array"
-          },
-          "left": {
-            "description": "What only the owner can do",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 8,
-            "type": "array"
-          },
-          "offers": {
-            "items": {
-              "$ref": "#/components/schemas/ServerAppSetupOffer"
-            },
-            "maxItems": 3,
-            "type": "array"
-          },
-          "works": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 8,
-            "type": "array"
-          }
-        },
-        "required": [
-          "works",
-          "fails",
-          "left",
-          "offers",
-          "by",
-          "at"
-        ],
-        "type": "object"
-      },
       "ServerAppRestore": {
         "additionalProperties": false,
         "properties": {
@@ -25075,130 +25271,6 @@
         ],
         "type": "object"
       },
-      "ServerAppSetup": {
-        "additionalProperties": false,
-        "properties": {
-          "began": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "can": {
-            "description": "A press starts or goes on with it now",
-            "type": "boolean"
-          },
-          "cannot": {
-            "description": "Why not; absent when it can",
-            "enum": [
-              "agent",
-              "rights",
-              "budget",
-              "full",
-              "kept",
-              "secure",
-              "broken"
-            ],
-            "type": "string"
-          },
-          "chat": {
-            "type": "string"
-          },
-          "ended": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "facts": {
-            "description": "What Popcan checked itself",
-            "items": {
-              "$ref": "#/components/schemas/ServerAppFact"
-            },
-            "type": "array"
-          },
-          "guide": {
-            "description": "What the last setup noted for the next one; plain text of an agent",
-            "type": "string"
-          },
-          "kind": {
-            "description": "further sets up an app that is installed; nothing is installed again",
-            "enum": [
-              "install",
-              "further"
-            ],
-            "type": "string"
-          },
-          "plan": {
-            "description": "The hash of the plan that waits for the owner's yes",
-            "type": "string"
-          },
-          "report": {
-            "$ref": "#/components/schemas/ServerAppReport",
-            "description": "The last one; the words of an agent"
-          },
-          "state": {
-            "description": "waits: the owner has to say something",
-            "enum": [
-              "none",
-              "working",
-              "waits",
-              "stopped",
-              "done"
-            ],
-            "type": "string"
-          },
-          "why": {
-            "description": "Why it stopped",
-            "enum": [
-              "owner",
-              "budget",
-              "steps",
-              "rounds",
-              "error"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "can",
-          "kind",
-          "state",
-          "began",
-          "ended",
-          "facts"
-        ],
-        "type": "object"
-      },
-      "ServerAppSetupOffer": {
-        "additionalProperties": false,
-        "properties": {
-          "kind": {
-            "enum": [
-              "widget",
-              "service",
-              "connection"
-            ],
-            "type": "string"
-          },
-          "text": {
-            "maxLength": 160,
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "text"
-        ],
-        "type": "object"
-      },
-      "ServerAppSetupStart": {
-        "additionalProperties": false,
-        "properties": {
-          "wish": {
-            "description": "What the owner wants of it, in their own words",
-            "maxLength": 1000,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "ServerAppShown": {
         "additionalProperties": false,
         "properties": {
@@ -25251,16 +25323,11 @@
           "secret": {
             "description": "The name of the password, for server-apps-secret-show; empty while there is none",
             "type": "string"
-          },
-          "takes": {
-            "description": "The owner can give Popcan the login of their own account in the app",
-            "type": "boolean"
           }
         },
         "required": [
           "known",
           "makes",
-          "takes",
           "login",
           "secret",
           "always",
@@ -25373,6 +25440,27 @@
         ],
         "type": "object"
       },
+      "ServerAppUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "size",
+          "text"
+        ],
+        "type": "object"
+      },
       "ServerAppVersion": {
         "additionalProperties": false,
         "properties": {
@@ -25422,6 +25510,54 @@
           "tag",
           "digest",
           "looked"
+        ],
+        "type": "object"
+      },
+      "ServerAppVersionOf": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "by": {
+            "description": "Who made it, as git has it",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "newest": {
+            "type": "boolean"
+          },
+          "ran": {
+            "description": "The app ran from it once, so its plan is still known",
+            "type": "boolean"
+          },
+          "runs": {
+            "description": "The app runs from it now",
+            "type": "boolean"
+          },
+          "says": {
+            "description": "The message of the commit",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "at",
+          "by",
+          "says",
+          "files",
+          "newest",
+          "runs",
+          "ran"
         ],
         "type": "object"
       },
@@ -25888,19 +26024,6 @@
         ],
         "type": "object"
       },
-      "ServerShelfAgree": {
-        "additionalProperties": false,
-        "properties": {
-          "version": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version"
-        ],
-        "type": "object"
-      },
       "ServerShelfCategory": {
         "additionalProperties": false,
         "properties": {
@@ -25953,37 +26076,10 @@
         ],
         "type": "object"
       },
-      "ServerShelfNotice": {
-        "additionalProperties": false,
-        "properties": {
-          "agreed": {
-            "description": "The owner agreed to this version. Until then the shop shows no picture and installs nothing",
-            "type": "boolean"
-          },
-          "source": {
-            "$ref": "#/components/schemas/ServerShelfSource",
-            "description": "The public list"
-          },
-          "version": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "agreed",
-          "source"
-        ],
-        "type": "object"
-      },
       "ServerShelfSource": {
         "additionalProperties": false,
         "properties": {
           "licence": {
-            "type": "string"
-          },
-          "licenceAt": {
-            "description": "Its text",
             "type": "string"
           },
           "name": {
@@ -25996,8 +26092,7 @@
         "required": [
           "name",
           "page",
-          "licence",
-          "licenceAt"
+          "licence"
         ],
         "type": "object"
       },
@@ -26508,7 +26603,6 @@
           },
           "step": {
             "enum": [
-              "languages",
               "access",
               "services",
               "backups",
@@ -28439,691 +28533,6 @@
         ],
         "type": "object"
       },
-      "SpeechAdd": {
-        "additionalProperties": false,
-        "properties": {
-          "choices": {
-            "items": {
-              "$ref": "#/components/schemas/SpeechChoice"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "type": "array"
-          },
-          "terms": {
-            "description": "The ids of the terms of use the owner has read and accepted",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 10,
-            "type": "array"
-          }
-        },
-        "required": [
-          "choices"
-        ],
-        "type": "object"
-      },
-      "SpeechChange": {
-        "additionalProperties": false,
-        "properties": {
-          "understand": {
-            "type": "boolean"
-          },
-          "voice": {
-            "description": "A voice that is here, or empty for none",
-            "maxLength": 80,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "SpeechChoice": {
-        "additionalProperties": false,
-        "properties": {
-          "language": {
-            "maxLength": 16,
-            "minLength": 1,
-            "type": "string"
-          },
-          "understand": {
-            "description": "Absent: if Popcan can",
-            "type": "boolean"
-          },
-          "voice": {
-            "description": "The id of a voice. Absent: the one in use, else the proposed one. Empty: none",
-            "maxLength": 80,
-            "type": "string"
-          }
-        },
-        "required": [
-          "language"
-        ],
-        "type": "object"
-      },
-      "SpeechComponents": {
-        "additionalProperties": false,
-        "properties": {
-          "checkedAt": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "credits": {
-            "description": "Who made the models and voices that are here",
-            "items": {
-              "$ref": "#/components/schemas/SpeechCredit"
-            },
-            "type": "array"
-          },
-          "newer": {
-            "description": "newest is newer than version",
-            "type": "boolean"
-          },
-          "newest": {
-            "description": "The newest one Popcan knows; absent before the first look",
-            "type": "string"
-          },
-          "parts": {
-            "description": "Both come in one program and have one version",
-            "items": {
-              "$ref": "#/components/schemas/SpeechPart"
-            },
-            "type": "array"
-          },
-          "program": {
-            "description": "Bytes of the program on the disk",
-            "format": "int64",
-            "type": "integer"
-          },
-          "state": {
-            "description": "unavailable: this server cannot run containers now",
-            "enum": [
-              "none",
-              "ready",
-              "unavailable"
-            ],
-            "type": "string"
-          },
-          "update": {
-            "$ref": "#/components/schemas/SpeechJob",
-            "description": "The update that runs or waits, else the last one if it failed or went back"
-          },
-          "version": {
-            "description": "The one here",
-            "type": "string"
-          }
-        },
-        "required": [
-          "state",
-          "newer",
-          "program",
-          "parts",
-          "credits"
-        ],
-        "type": "object"
-      },
-      "SpeechCredit": {
-        "additionalProperties": false,
-        "properties": {
-          "author": {
-            "type": "string"
-          },
-          "licence": {
-            "type": "string"
-          },
-          "link": {
-            "type": "string"
-          },
-          "voices": {
-            "description": "Names of the voices; absent for a model that understands",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "author",
-          "licence",
-          "link"
-        ],
-        "type": "object"
-      },
-      "SpeechHearing": {
-        "additionalProperties": false,
-        "properties": {
-          "bytes": {
-            "description": "Still to download; 0 when it is here",
-            "format": "int64",
-            "type": "integer"
-          },
-          "disk": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "here": {
-            "description": "What it needs is on this server, perhaps for another language",
-            "type": "boolean"
-          },
-          "with": {
-            "description": "Codes of the other languages that come in the same download",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "here",
-          "bytes",
-          "disk",
-          "with"
-        ],
-        "type": "object"
-      },
-      "SpeechJob": {
-        "additionalProperties": false,
-        "properties": {
-          "bytes": {
-            "description": "Downloaded so far; it stays when the job ended",
-            "format": "int64",
-            "type": "integer"
-          },
-          "code": {
-            "description": "Why it failed or went back. changed: a file is not the one of the list",
-            "enum": [
-              "network",
-              "space",
-              "changed",
-              "trial",
-              "engine",
-              "failed"
-            ],
-            "type": "string"
-          },
-          "ended": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "from": {
-            "description": "Of an update: the version before",
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "add",
-              "update"
-            ],
-            "type": "string"
-          },
-          "languages": {
-            "description": "Codes; empty for an update",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "movedAt": {
-            "description": "When something last arrived, in Unix seconds",
-            "format": "int64",
-            "type": "integer"
-          },
-          "nextTry": {
-            "description": "While it runs after a cut connection: when it goes on",
-            "format": "int64",
-            "type": "integer"
-          },
-          "started": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "status": {
-            "description": "waiting: another job runs before it. back: the new version failed its trial and the old one works again",
-            "enum": [
-              "waiting",
-              "running",
-              "done",
-              "failed",
-              "stopped",
-              "back"
-            ],
-            "type": "string"
-          },
-          "step": {
-            "enum": [
-              "program",
-              "models",
-              "trial",
-              "switch"
-            ],
-            "type": "string"
-          },
-          "to": {
-            "type": "string"
-          },
-          "total": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "status",
-          "languages",
-          "bytes",
-          "total",
-          "started"
-        ],
-        "type": "object"
-      },
-      "SpeechLanguage": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "name": {
-            "description": "In English",
-            "type": "string"
-          },
-          "native": {
-            "description": "In the language itself",
-            "type": "string"
-          },
-          "own": {
-            "$ref": "#/components/schemas/SpeechOwn",
-            "description": "Absent while the owner has not added it"
-          },
-          "spoken": {
-            "description": "There is a voice for it",
-            "type": "boolean"
-          },
-          "understood": {
-            "description": "Popcan can understand it once it is downloaded",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "code",
-          "name",
-          "native",
-          "understood",
-          "spoken"
-        ],
-        "type": "object"
-      },
-      "SpeechLanguageDetail": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "hearing": {
-            "$ref": "#/components/schemas/SpeechHearing",
-            "description": "Absent when Popcan cannot understand it"
-          },
-          "job": {
-            "$ref": "#/components/schemas/SpeechJob",
-            "description": "The one that runs or waits for this language, else the last one if it failed"
-          },
-          "name": {
-            "description": "In English",
-            "type": "string"
-          },
-          "native": {
-            "description": "In the language itself",
-            "type": "string"
-          },
-          "own": {
-            "$ref": "#/components/schemas/SpeechOwn",
-            "description": "Absent while the owner has not added it"
-          },
-          "spoken": {
-            "description": "There is a voice for it",
-            "type": "boolean"
-          },
-          "understood": {
-            "description": "Popcan can understand it once it is downloaded",
-            "type": "boolean"
-          },
-          "voices": {
-            "description": "The proposed one first",
-            "items": {
-              "$ref": "#/components/schemas/SpeechVoice"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "voices",
-          "code",
-          "name",
-          "native",
-          "understood",
-          "spoken"
-        ],
-        "type": "object"
-      },
-      "SpeechLanguages": {
-        "additionalProperties": false,
-        "properties": {
-          "disk": {
-            "description": "Bytes that the languages and voices here take",
-            "format": "int64",
-            "type": "integer"
-          },
-          "jobs": {
-            "description": "Those that run or wait, in their order",
-            "items": {
-              "$ref": "#/components/schemas/SpeechJob"
-            },
-            "type": "array"
-          },
-          "languages": {
-            "description": "All of them, by their English name",
-            "items": {
-              "$ref": "#/components/schemas/SpeechLanguage"
-            },
-            "type": "array"
-          },
-          "spoken": {
-            "description": "How many have a voice",
-            "format": "int64",
-            "type": "integer"
-          },
-          "understood": {
-            "description": "How many can be understood",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "languages",
-          "understood",
-          "spoken",
-          "disk",
-          "jobs"
-        ],
-        "type": "object"
-      },
-      "SpeechOwn": {
-        "additionalProperties": false,
-        "properties": {
-          "understood": {
-            "type": "boolean"
-          },
-          "voice": {
-            "description": "The id of the voice in use; absent without one",
-            "type": "string"
-          },
-          "voiceName": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "understood"
-        ],
-        "type": "object"
-      },
-      "SpeechPart": {
-        "additionalProperties": false,
-        "properties": {
-          "disk": {
-            "description": "Bytes of its models or voices",
-            "format": "int64",
-            "type": "integer"
-          },
-          "id": {
-            "enum": [
-              "hear",
-              "speak"
-            ],
-            "type": "string"
-          },
-          "languages": {
-            "description": "Codes of those the owner has",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "memory": {
-            "description": "Bytes it takes while it works; none when it is quiet",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "languages",
-          "disk",
-          "memory"
-        ],
-        "type": "object"
-      },
-      "SpeechPlan": {
-        "additionalProperties": false,
-        "properties": {
-          "bytes": {
-            "description": "All of it: the size for the button",
-            "format": "int64",
-            "type": "integer"
-          },
-          "choices": {
-            "items": {
-              "$ref": "#/components/schemas/SpeechPlanned"
-            },
-            "type": "array"
-          },
-          "disk": {
-            "description": "What it takes when it is unpacked",
-            "format": "int64",
-            "type": "integer"
-          },
-          "fits": {
-            "type": "boolean"
-          },
-          "free": {
-            "description": "Bytes free on the disk",
-            "format": "int64",
-            "type": "integer"
-          },
-          "hearing": {
-            "description": "Bytes to download to understand them; what several share counts once",
-            "format": "int64",
-            "type": "integer"
-          },
-          "program": {
-            "description": "Bytes of the program, 0 when it is here",
-            "format": "int64",
-            "type": "integer"
-          },
-          "terms": {
-            "description": "To be accepted with speech-add",
-            "items": {
-              "$ref": "#/components/schemas/SpeechTerms"
-            },
-            "type": "array"
-          },
-          "voices": {
-            "description": "The same for the voices",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "choices",
-          "hearing",
-          "voices",
-          "program",
-          "bytes",
-          "disk",
-          "free",
-          "fits",
-          "terms"
-        ],
-        "type": "object"
-      },
-      "SpeechPlanned": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "native": {
-            "type": "string"
-          },
-          "understand": {
-            "type": "boolean"
-          },
-          "voice": {
-            "$ref": "#/components/schemas/SpeechVoice",
-            "description": "Absent without one"
-          }
-        },
-        "required": [
-          "code",
-          "name",
-          "native",
-          "understand"
-        ],
-        "type": "object"
-      },
-      "SpeechTerms": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "link": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "link"
-        ],
-        "type": "object"
-      },
-      "SpeechTermsText": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "link": {
-            "type": "string"
-          },
-          "text": {
-            "description": "Plain text, as its author wrote it",
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "text",
-          "id",
-          "title",
-          "link"
-        ],
-        "type": "object"
-      },
-      "SpeechVoice": {
-        "additionalProperties": false,
-        "properties": {
-          "author": {
-            "type": "string"
-          },
-          "bytes": {
-            "description": "Still to download; 0 when it is here. Several voices can share one download",
-            "format": "int64",
-            "type": "integer"
-          },
-          "disk": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "here": {
-            "type": "boolean"
-          },
-          "id": {
-            "type": "string"
-          },
-          "licence": {
-            "type": "string"
-          },
-          "link": {
-            "description": "The page of its author",
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "proposed": {
-            "description": "The one Popcan proposes",
-            "type": "boolean"
-          },
-          "region": {
-            "description": "A country code, such as BR",
-            "type": "string"
-          },
-          "terms": {
-            "description": "The id of terms of use to show and accept before the download; absent without any or once accepted",
-            "type": "string"
-          },
-          "used": {
-            "description": "The one that speaks this language; at most one is",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "bytes",
-          "disk",
-          "here",
-          "used",
-          "proposed",
-          "author",
-          "licence",
-          "link"
-        ],
-        "type": "object"
-      },
-      "SpeechWish": {
-        "additionalProperties": false,
-        "properties": {
-          "browser": {
-            "description": "navigator.languages, for a proposal. Read only while choices is absent",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 20,
-            "type": "array"
-          },
-          "choices": {
-            "items": {
-              "$ref": "#/components/schemas/SpeechChoice"
-            },
-            "maxItems": 100,
-            "type": "array"
-          }
-        },
-        "type": "object"
-      },
       "StartBody": {
         "additionalProperties": false,
         "properties": {
@@ -30664,144 +30073,6 @@
           "hasPassword",
           "passkeys",
           "signedIn"
-        ],
-        "type": "object"
-      },
-      "StatsBatch": {
-        "additionalProperties": false,
-        "properties": {
-          "body": {
-            "description": "The batch letter for letter: JSON of contracts/ingest",
-            "type": "string"
-          },
-          "sentAt": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "seq": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "seq",
-          "sentAt",
-          "body"
-        ],
-        "type": "object"
-      },
-      "StatsOpened": {
-        "additionalProperties": false,
-        "properties": {
-          "section": {
-            "enum": [
-              "home",
-              "inbox",
-              "phone",
-              "apps",
-              "files",
-              "network",
-              "backups",
-              "mail",
-              "calls",
-              "contacts",
-              "calendar",
-              "pages",
-              "wallet",
-              "vault",
-              "data",
-              "agentdata",
-              "browsersessions",
-              "tasks",
-              "skills",
-              "usage",
-              "settings",
-              "achievements",
-              "news",
-              "hosting",
-              "support"
-            ],
-            "type": "string"
-          },
-          "wide": {
-            "description": "The window is wider than one column",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "section",
-          "wide"
-        ],
-        "type": "object"
-      },
-      "StatsSent": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "description": "The last batches that left, newest first",
-            "items": {
-              "$ref": "#/components/schemas/StatsBatch"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
-      "StatsStatus": {
-        "additionalProperties": false,
-        "properties": {
-          "erasedAt": {
-            "description": "When popcan.app last took the request to delete what was sent",
-            "format": "int64",
-            "type": "integer"
-          },
-          "erasing": {
-            "description": "The owner asked to delete what was sent and popcan.app has not taken it yet",
-            "type": "boolean"
-          },
-          "firstAt": {
-            "description": "Nothing is sent before this time, in Unix seconds",
-            "format": "int64",
-            "type": "integer"
-          },
-          "off": {
-            "description": "Why not: owner, turned off here; server, whoever started the server turned statistics off; link, all of popcan.app is off. Only the first can be changed here",
-            "enum": [
-              "owner",
-              "server",
-              "link"
-            ],
-            "type": "string"
-          },
-          "on": {
-            "description": "Whether Popcan counts and sends",
-            "type": "boolean"
-          },
-          "sentAt": {
-            "description": "When the last batch was sent",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "on",
-          "firstAt",
-          "erasing"
-        ],
-        "type": "object"
-      },
-      "StatsSwitch": {
-        "additionalProperties": false,
-        "properties": {
-          "on": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "on"
         ],
         "type": "object"
       },
@@ -33268,98 +32539,6 @@
         },
         "type": "object"
       },
-      "UsageAdvice": {
-        "additionalProperties": false,
-        "properties": {
-          "checkedOn": {
-            "type": "string"
-          },
-          "connection": {
-            "enum": [
-              "anthropic",
-              "openai",
-              "gemini",
-              "claude",
-              "codex",
-              "copilot",
-              "antigravity"
-            ],
-            "type": "string"
-          },
-          "cost": {
-            "description": "What a usual task costs, in micro-dollars; missing when it is not known",
-            "format": "int64",
-            "type": "integer"
-          },
-          "for": {
-            "enum": [
-              "quick",
-              "everyday",
-              "hard",
-              "pictures",
-              "listen",
-              "speak"
-            ],
-            "type": "string"
-          },
-          "level": {
-            "enum": [
-              "none",
-              "minimal",
-              "low",
-              "medium",
-              "high",
-              "xhigh",
-              "max"
-            ],
-            "type": "string"
-          },
-          "model": {
-            "description": "What this connection is given",
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "old": {
-            "description": "Nobody has checked this for more than 60 days",
-            "type": "boolean"
-          },
-          "plan": {
-            "description": "The connection has a plan, so the cost is what it is worth",
-            "type": "boolean"
-          },
-          "why": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "for",
-          "connection",
-          "model",
-          "why",
-          "plan",
-          "checkedOn",
-          "old"
-        ],
-        "type": "object"
-      },
-      "UsageAdviceList": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "description": "In the order of popcan.app: the first for pictures, listen and speak is the best",
-            "items": {
-              "$ref": "#/components/schemas/UsageAdvice"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
       "UsageDay": {
         "additionalProperties": false,
         "properties": {
@@ -33393,11 +32572,6 @@
           "requests": {
             "format": "int64",
             "type": "integer"
-          },
-          "worth": {
-            "description": "What the tokens of a plan would have cost with a key",
-            "format": "int64",
-            "type": "integer"
           }
         },
         "required": [
@@ -33409,214 +32583,6 @@
           "cached",
           "cost",
           "plan"
-        ],
-        "type": "object"
-      },
-      "UsageHint": {
-        "additionalProperties": false,
-        "properties": {
-          "chat": {
-            "type": "string"
-          },
-          "cost": {
-            "description": "What the chat cost in the last 7 days, in micro-dollars",
-            "format": "int64",
-            "type": "integer"
-          },
-          "instead": {
-            "$ref": "#/components/schemas/UsageAdvice"
-          },
-          "label": {
-            "description": "The title of the chat",
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "would": {
-            "description": "About what the same tokens would have cost with the other model",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "chat",
-          "label",
-          "model",
-          "cost",
-          "instead",
-          "would"
-        ],
-        "type": "object"
-      },
-      "UsageHintState": {
-        "additionalProperties": false,
-        "properties": {
-          "hint": {
-            "$ref": "#/components/schemas/UsageHint",
-            "description": "Missing when there is nothing to say, when the owner turned hints off and for a week after one was seen"
-          }
-        },
-        "type": "object"
-      },
-      "UsageModel": {
-        "additionalProperties": false,
-        "properties": {
-          "aliases": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "can": {
-            "items": {
-              "enum": [
-                "audio",
-                "images",
-                "pdf",
-                "thinking",
-                "tools",
-                "vectors"
-              ],
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "context": {
-            "description": "Tokens that fit",
-            "format": "int64",
-            "type": "integer"
-          },
-          "from": {
-            "description": "The UTC day since when the price holds",
-            "type": "string"
-          },
-          "levels": {
-            "description": "Levels of thinking",
-            "items": {
-              "enum": [
-                "none",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "maker": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "origin": {
-            "description": "Whose price holds: the owner's, that of popcan.app or the one Popcan came with",
-            "enum": [
-              "own",
-              "published",
-              "builtin"
-            ],
-            "type": "string"
-          },
-          "rates": {
-            "$ref": "#/components/schemas/UsageRates"
-          },
-          "retired": {
-            "type": "boolean"
-          },
-          "tiers": {
-            "items": {
-              "$ref": "#/components/schemas/UsageTier"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "model",
-          "aliases",
-          "can",
-          "levels",
-          "retired",
-          "origin",
-          "rates",
-          "tiers"
-        ],
-        "type": "object"
-      },
-      "UsageModels": {
-        "additionalProperties": false,
-        "properties": {
-          "changedAt": {
-            "description": "When popcan.app last changed its list",
-            "format": "int64",
-            "type": "integer"
-          },
-          "fetchedAt": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "invalid": {
-            "description": "The owner's own list has an error and is left out",
-            "type": "boolean"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/UsageModel"
-            },
-            "type": "array"
-          },
-          "sources": {
-            "description": "Where the published prices come from; empty without them",
-            "items": {
-              "$ref": "#/components/schemas/UsageSource"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "items",
-          "sources",
-          "invalid"
-        ],
-        "type": "object"
-      },
-      "UsageRates": {
-        "additionalProperties": false,
-        "properties": {
-          "cacheRead": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "cacheWrite": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "cacheWrite1h": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "input": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "output": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "input",
-          "output"
         ],
         "type": "object"
       },
@@ -33643,17 +32609,11 @@
           "monthFrom": {
             "type": "string"
           },
-          "monthWorth": {
-            "description": "What the month's tokens of plans would have cost with a key; no part of the cost or the budget",
-            "format": "int64",
-            "type": "integer"
-          },
           "monthlyBudget": {
             "format": "int64",
             "type": "integer"
           },
           "prices": {
-            "description": "The prices that hold now, also under the other names models were used by",
             "items": {
               "$ref": "#/components/schemas/Price"
             },
@@ -33751,11 +32711,6 @@
           "subject": {
             "type": "string"
           },
-          "worth": {
-            "description": "What the tokens of a plan would have cost with a key, in micro-dollars; nobody pays it",
-            "format": "int64",
-            "type": "integer"
-          },
           "written": {
             "format": "int64",
             "type": "integer"
@@ -33774,52 +32729,6 @@
           "saved",
           "seconds",
           "plan"
-        ],
-        "type": "object"
-      },
-      "UsageSource": {
-        "additionalProperties": false,
-        "properties": {
-          "copyright": {
-            "type": "string"
-          },
-          "license": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "notice": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "url",
-          "license",
-          "copyright",
-          "notice"
-        ],
-        "type": "object"
-      },
-      "UsageTier": {
-        "additionalProperties": false,
-        "properties": {
-          "above": {
-            "description": "A request with more input tokens than this costs these rates as a whole",
-            "format": "int64",
-            "type": "integer"
-          },
-          "rates": {
-            "$ref": "#/components/schemas/UsageRates"
-          }
-        },
-        "required": [
-          "above",
-          "rates"
         ],
         "type": "object"
       },
@@ -34258,6 +33167,47 @@
         },
         "type": "object"
       },
+      "VoiceInstall": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "The step that failed",
+            "enum": [
+              "server",
+              "start",
+              "models",
+              "connect"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "unavailable: this server cannot run containers",
+            "enum": [
+              "none",
+              "installing",
+              "ready",
+              "stopped",
+              "failed",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "description": "While installing: the image and container, waiting for it to answer, downloading the models, giving it the roles",
+            "enum": [
+              "server",
+              "start",
+              "models",
+              "connect"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
       "VoiceIntent": {
         "additionalProperties": false,
         "properties": {
@@ -34394,7 +33344,7 @@
             "type": "string"
           },
           "installed": {
-            "description": "Popcan's own speech on this server does it",
+            "description": "The role goes to the speech server Popcan installed",
             "type": "boolean"
           },
           "local": {
@@ -34437,6 +33387,9 @@
             "description": "voice.cloud: audio and text may go to models outside this server and the home network",
             "type": "boolean"
           },
+          "install": {
+            "$ref": "#/components/schemas/VoiceInstall"
+          },
           "listen": {
             "$ref": "#/components/schemas/VoiceSide"
           },
@@ -34448,6 +33401,7 @@
           "listen",
           "speak",
           "cloud",
+          "install",
           "captionSeconds"
         ],
         "type": "object"
@@ -53362,40 +52316,6 @@
         ]
       }
     },
-    "/api/v1/link/id/kept": {
-      "post": {
-        "operationId": "link-id-kept",
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "link.write"
-            ]
-          }
-        ],
-        "summary": "Note that the owner has written the recovery phrase down",
-        "tags": [
-          "popcan.app"
-        ]
-      }
-    },
     "/api/v1/link/id/merge": {
       "post": {
         "operationId": "link-id-merge",
@@ -53486,54 +52406,6 @@
           }
         ],
         "summary": "Restore this server's popcan.app ID from its recovery phrase",
-        "tags": [
-          "popcan.app"
-        ]
-      }
-    },
-    "/api/v1/link/id/words": {
-      "post": {
-        "operationId": "link-id-words",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LinkCreatedID"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "link.write"
-            ]
-          }
-        ],
-        "summary": "The recovery phrase of this server's popcan.app ID, for the owner to write down",
         "tags": [
           "popcan.app"
         ]
@@ -60346,6 +59218,308 @@
         ]
       }
     },
+    "/api/v1/server-apps/{app}/data": {
+      "get": {
+        "operationId": "server-apps-data",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "schema": {
+              "maxLength": 1000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppData"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What is in a folder of the app's own data (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/data/uploads": {
+      "post": {
+        "operationId": "server-apps-data-upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppDataStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppDataUpload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Begin to send a large file into the app's own folder (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/data/uploads/{id}": {
+      "delete": {
+        "operationId": "server-apps-data-upload-stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stop sending and drop what is there (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      },
+      "get": {
+        "operationId": "server-apps-data-upload-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppDataUpload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How much of it is there, to go on after a break (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      },
+      "patch": {
+        "operationId": "server-apps-data-upload-part",
+        "parameters": [
+          {
+            "description": "Where in the file it begins; 409 changed when that is not where the last one ended",
+            "explode": false,
+            "in": "query",
+            "name": "at",
+            "schema": {
+              "description": "Where in the file it begins; 409 changed when that is not where the last one ended",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppDataUpload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send the next part, up to 16 MiB; the body is its bytes (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/data/uploads/{id}/finish": {
+      "post": {
+        "operationId": "server-apps-data-upload-finish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppData"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give the whole file its name and answer the folder it is in (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
     "/api/v1/server-apps/{app}/draft": {
       "delete": {
         "operationId": "server-apps-draft-refuse",
@@ -60443,6 +59617,630 @@
           }
         ],
         "summary": "Keep a file for an app, new or not. Nothing that runs changes",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/export": {
+      "get": {
+        "operationId": "server-apps-export",
+        "parameters": [
+          {
+            "description": "With the values the owner gave for what the file leaves open",
+            "explode": false,
+            "in": "query",
+            "name": "answers",
+            "schema": {
+              "description": "With the values the owner gave for what the file leaves open",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "Raw bytes",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The compose file of an app and the files beside it, packed. No password and no data (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/files": {
+      "get": {
+        "operationId": "server-apps-files-list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Empty for the newest",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "Empty for the newest",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppOwnFiles"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "The owner's own files beside the compose file of an app",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/files/change": {
+      "post": {
+        "operationId": "server-apps-files-change",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.draft"
+            ]
+          }
+        ],
+        "summary": "Put, mark, rename and remove files, and change the compose file with them, as one version with its plan. Nothing that runs changes",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/files/check": {
+      "post": {
+        "operationId": "server-apps-files-check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.draft"
+            ]
+          }
+        ],
+        "summary": "Say what would become of a change of the files; nothing is kept",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/files/content": {
+      "get": {
+        "operationId": "server-apps-files-read",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Raw bytes",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "What is in one of them",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/files/uploads": {
+      "post": {
+        "operationId": "server-apps-files-upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppUpload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.draft"
+            ]
+          }
+        ],
+        "summary": "Send a file for a change to come; the body is its bytes, up to 2 MiB. It goes after a day when no change names it",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/history": {
+      "get": {
+        "operationId": "server-apps-history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "The versions of the files of an app, the newest first",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/history/back": {
+      "post": {
+        "operationId": "server-apps-history-back",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Server-apps-history-backRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.draft"
+            ]
+          }
+        ],
+        "summary": "Make the files of an older version the newest draft. Nothing that runs changes, and data stays as it is",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/history/diff": {
+      "get": {
+        "operationId": "server-apps-history-diff",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Empty for the version before",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Empty for the version before",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Empty for the newest",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Empty for the newest",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppDiff"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "What differs between two versions of the files",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/import": {
+      "post": {
+        "operationId": "server-apps-import",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppPackage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a draft of a packed app; the body is the zip, up to 12 MiB. Nothing runs from it (owner only)",
         "tags": [
           "Server apps"
         ]
@@ -60735,98 +60533,6 @@
           }
         },
         "summary": "Show a password of an app (owner only, recent sign-in)",
-        "tags": [
-          "Server apps"
-        ]
-      }
-    },
-    "/api/v1/server-apps/{app}/setup": {
-      "get": {
-        "operationId": "server-apps-setup-get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "app",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerAppSetup"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "How far the setup of an app with an agent is, what Popcan checked itself and the last report (owner only)",
-        "tags": [
-          "Server apps"
-        ]
-      },
-      "post": {
-        "operationId": "server-apps-setup",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "app",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServerAppSetupStart"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerAppSetup"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Set an app up with an agent, or go on with that; answers the chat (owner only)",
         "tags": [
           "Server apps"
         ]
@@ -61743,7 +61449,7 @@
             "content": {
               "image/webp": {}
             },
-            "description": "The picture",
+            "description": "WebP",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -61877,86 +61583,6 @@
         ]
       }
     },
-    "/api/v1/server-shelf/notice": {
-      "get": {
-        "operationId": "server-shelf-notice",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerShelfNotice"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "server.read"
-            ]
-          }
-        ],
-        "summary": "The notice the owner agrees to before the first look at the shop, and whether they did",
-        "tags": [
-          "Server apps"
-        ]
-      },
-      "post": {
-        "operationId": "server-shelf-notice-agree",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ServerShelfAgree"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServerShelfNotice"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Agree to the notice of the shop (owner only)",
-        "tags": [
-          "Server apps"
-        ]
-      }
-    },
     "/api/v1/server-shelf/pictures/{app}/{number}": {
       "get": {
         "operationId": "server-shelf-picture",
@@ -61985,10 +61611,9 @@
         "responses": {
           "200": {
             "content": {
-              "image/jpeg": {},
-              "image/png": {}
+              "image/webp": {}
             },
-            "description": "The picture",
+            "description": "WebP",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -62023,7 +61648,7 @@
             ]
           }
         ],
-        "summary": "A picture of an app of the shop. This server gets it from its repository at the first request and keeps it",
+        "summary": "A picture of an app of the shop",
         "tags": [
           "Server apps"
         ]
@@ -63807,7 +63432,6 @@
             "required": true,
             "schema": {
               "enum": [
-                "languages",
                 "access",
                 "services",
                 "backups",
@@ -66593,573 +66217,6 @@
         ]
       }
     },
-    "/api/v1/speech/components": {
-      "delete": {
-        "operationId": "speech-components-remove",
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Remove the program with all languages and voices (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      },
-      "get": {
-        "operationId": "speech-components",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechComponents"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "The program that understands and speaks: version, sizes and its update (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      }
-    },
-    "/api/v1/speech/components/look": {
-      "post": {
-        "operationId": "speech-components-look",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechComponents"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Look for a newer version now (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      }
-    },
-    "/api/v1/speech/components/update": {
-      "post": {
-        "operationId": "speech-components-update",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechJob"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Update to the newest version: a job tries it on a test recording and goes back when it fails (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      }
-    },
-    "/api/v1/speech/jobs/{id}": {
-      "get": {
-        "operationId": "speech-job",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechJob"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "How far a job is (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      }
-    },
-    "/api/v1/speech/jobs/{id}/stop": {
-      "post": {
-        "operationId": "speech-job-stop",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechJob"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Cancel a job; what only it downloaded goes (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      }
-    },
-    "/api/v1/speech/languages": {
-      "get": {
-        "operationId": "speech-languages",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechLanguages"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Every language Popcan can understand or speak, and which ones the owner has (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      },
-      "post": {
-        "operationId": "speech-add",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SpeechAdd"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechJob"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Add languages or voices: a job downloads what is missing and then uses it. 409 with the code terms when terms of use are not accepted (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      }
-    },
-    "/api/v1/speech/languages/{code}": {
-      "delete": {
-        "operationId": "speech-language-remove",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "code",
-            "required": true,
-            "schema": {
-              "maxLength": 16,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Remove a language with its voices; what other languages need stays (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      },
-      "get": {
-        "operationId": "speech-language",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "code",
-            "required": true,
-            "schema": {
-              "maxLength": 16,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechLanguageDetail"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "One language with its voices (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      },
-      "patch": {
-        "operationId": "speech-change",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "code",
-            "required": true,
-            "schema": {
-              "maxLength": 16,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SpeechChange"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechLanguageDetail"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Use another voice that is here, or stop understanding a language. 409 with the code missing for what is not downloaded (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      }
-    },
-    "/api/v1/speech/plan": {
-      "post": {
-        "operationId": "speech-plan",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SpeechWish"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechPlan"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "What languages would cost to add, or a proposal from those of the browser; nothing changes (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      }
-    },
-    "/api/v1/speech/terms/{id}": {
-      "get": {
-        "operationId": "speech-terms",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 80,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeechTermsText"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "The terms of use of a voice, to read before they are accepted (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      }
-    },
-    "/api/v1/speech/voices/{voice}": {
-      "delete": {
-        "operationId": "speech-voice-remove",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "voice",
-            "required": true,
-            "schema": {
-              "maxLength": 80,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Remove a voice that is not in use (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      }
-    },
-    "/api/v1/speech/voices/{voice}/sample": {
-      "get": {
-        "operationId": "speech-sample",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "voice",
-            "required": true,
-            "schema": {
-              "maxLength": 80,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "audio/ogg": {}
-            },
-            "description": "The sound",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "Content-Type": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Content-Type-Options": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "How a voice sounds, also before it is downloaded (owner only)",
-        "tags": [
-          "Speech"
-        ]
-      }
-    },
     "/api/v1/stash": {
       "delete": {
         "operationId": "stash-clear",
@@ -68262,172 +67319,6 @@
         "summary": "Take a joined login out again, with what it brought (owner session only)",
         "tags": [
           "Stash"
-        ]
-      }
-    },
-    "/api/v1/stats": {
-      "get": {
-        "operationId": "stats-get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatsStatus"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Whether Popcan sends statistics to popcan.app (owner only)",
-        "tags": [
-          "popcan.app"
-        ]
-      },
-      "put": {
-        "operationId": "stats-switch",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StatsSwitch"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatsStatus"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Turn statistics on or off; what was sent stays (owner only)",
-        "tags": [
-          "popcan.app"
-        ]
-      }
-    },
-    "/api/v1/stats/erase": {
-      "post": {
-        "operationId": "stats-erase",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatsStatus"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Ask popcan.app to delete what was sent, with the rewards it brought (owner only)",
-        "tags": [
-          "popcan.app"
-        ]
-      }
-    },
-    "/api/v1/stats/opened": {
-      "post": {
-        "operationId": "stats-opened",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StatsOpened"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Note that a section was opened today (owner only)",
-        "tags": [
-          "popcan.app"
-        ]
-      }
-    },
-    "/api/v1/stats/sent": {
-      "get": {
-        "operationId": "stats-sent",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatsSent"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "The last batches, letter for letter (owner only)",
-        "tags": [
-          "popcan.app"
         ]
       }
     },
@@ -71578,165 +70469,6 @@
         ]
       }
     },
-    "/api/v1/usage/advice": {
-      "get": {
-        "operationId": "usage-advice",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "query",
-            "name": "locale",
-            "schema": {
-              "maxLength": 35,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UsageAdviceList"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "usage.read"
-            ]
-          }
-        ],
-        "summary": "Which model popcan.app recommends for what, by kind of connection",
-        "tags": [
-          "Usage"
-        ]
-      }
-    },
-    "/api/v1/usage/hint": {
-      "get": {
-        "operationId": "usage-hint",
-        "parameters": [
-          {
-            "explode": false,
-            "in": "query",
-            "name": "locale",
-            "schema": {
-              "maxLength": 35,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UsageHintState"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "A dear chat that a cheaper model would have done, at most once a week (owner only)",
-        "tags": [
-          "Usage"
-        ]
-      }
-    },
-    "/api/v1/usage/hint/seen": {
-      "post": {
-        "operationId": "usage-hint-seen",
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Note that the hint was shown, so that the next comes in a week at the earliest (owner only)",
-        "tags": [
-          "Usage"
-        ]
-      }
-    },
-    "/api/v1/usage/models": {
-      "get": {
-        "operationId": "usage-models",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UsageModels"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "usage.read"
-            ]
-          }
-        ],
-        "summary": "Models with the price that holds now, where it comes from and since when",
-        "tags": [
-          "Usage"
-        ]
-      }
-    },
     "/api/v1/views": {
       "get": {
         "operationId": "views-list",
@@ -71990,7 +70722,7 @@
             ]
           }
         ],
-        "summary": "Whether voice can listen and speak, and where the sound goes (owner only)",
+        "summary": "Whether voice can listen and speak, where the sound goes, and the local voice (owner only)",
         "tags": [
           "Voice"
         ]
@@ -72042,6 +70774,99 @@
           }
         ],
         "summary": "What a spoken request the commands do not cover asks for, read by the model of the role fast (owner only)",
+        "tags": [
+          "Voice"
+        ]
+      }
+    },
+    "/api/v1/voice/local": {
+      "delete": {
+        "operationId": "voice-remove",
+        "parameters": [
+          {
+            "description": "Also delete the downloaded models",
+            "explode": false,
+            "in": "query",
+            "name": "models",
+            "schema": {
+              "description": "Also delete the downloaded models",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceInstall"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Remove the local voice, its connection and the roles it had (owner only)",
+        "tags": [
+          "Voice"
+        ]
+      },
+      "post": {
+        "description": "Runs in the background; voice-status follows it. Downloads the server's image and its models the first time.",
+        "operationId": "voice-install",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceInstall"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Install local voice: a speech server next to Popcan with the roles stt and tts (owner only)",
         "tags": [
           "Voice"
         ]

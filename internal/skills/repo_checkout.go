@@ -36,11 +36,11 @@ func (r *Repo) Loose(actor, slug string) (scripthost.Files, error) {
 	return out, nil
 }
 
-func (r *Repo) textBlob(src *string) (workspace.Blob, error) {
+func (r *Repo) textBlob(t workspace.Tree, p string, src *string) (workspace.Blob, error) {
 	if src == nil {
 		return workspace.Blob{}, nil
 	}
-	return r.putBlob(*src)
+	return r.putEdit(t, p, *src)
 }
 
 func setBlob(t workspace.Tree, p string, b workspace.Blob) {
@@ -68,11 +68,11 @@ func (r *Repo) Absorb(actor, author string, edits []fileEdit) (map[string]string
 	folders := map[string][]string{}
 	touched := map[string]bool{}
 	for _, e := range edits {
-		was, err := r.textBlob(e.was)
+		was, err := r.textBlob(d.merged, e.path, e.was)
 		if err != nil {
 			return nil, err
 		}
-		now, err := r.textBlob(e.now)
+		now, err := r.textBlob(d.merged, e.path, e.now)
 		if err != nil {
 			return nil, err
 		}

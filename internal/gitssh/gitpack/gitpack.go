@@ -44,7 +44,7 @@ func (l Limits) filled() Limits {
 	def(&l.Wire, 32<<20)
 	def(&l.Kept, 64<<20)
 	def(&l.Inflated, 256<<20)
-	def(&l.Blob, 512<<10)
+	def(&l.Blob, 2<<20)
 	if l.Objects <= 0 {
 		l.Objects = 20000
 	}

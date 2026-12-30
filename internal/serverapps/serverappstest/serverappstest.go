@@ -92,6 +92,9 @@ func (f *Files) Put(_ context.Context, app string, in serverapps.ServerAppFiles,
 	if f.apps == nil {
 		f.apps = map[string][]serverapps.ServerAppFiles{}
 	}
+	if all := f.apps[app]; in.Own == nil && len(all) > 0 {
+		in.Own = all[len(all)-1].Own
+	}
 	f.apps[app] = append(f.apps[app], in)
 	return strconv.Itoa(len(f.apps[app])), nil
 }
@@ -108,6 +111,17 @@ func (f *Files) Get(_ context.Context, app, tree string) (serverapps.ServerAppFi
 		return serverapps.ServerAppFiles{}, serverapps.ErrNotFound
 	}
 	return all[n-1], nil
+}
+
+func (f *Files) Data(ctx context.Context, app, tree, name string) ([]byte, error) {
+	at, err := f.Get(ctx, app, tree)
+	if err != nil {
+		return nil, err
+	}
+	if x, ok := at.Own[name]; ok {
+		return x.Data, nil
+	}
+	return nil, serverapps.ErrNotFound
 }
 
 func (f *Files) Remove(_ context.Context, app string) error {

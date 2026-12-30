@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
@@ -215,6 +216,16 @@ type ServerAppFiles struct {
 	Compose  string            `json:"compose" maxLength:"262144"`
 	Override string            `json:"override,omitempty" maxLength:"262144"`
 	Answers  map[string]string `json:"answers,omitempty" doc:"Values of variables the file leaves open. They are plain text"`
+	// Own are the owner's files beside them by their names below files/, all of them. Nil in what somebody sends means those
+	// of the newest version. No answer has them: ServerAppOwnFiles lists them.
+	Own map[string]OwnFile `json:"-"`
+}
+
+// OwnFile is one of the owner's own files. Blob names what is kept already, Data is what is new.
+type OwnFile struct {
+	compose.Own
+	Blob string
+	Data []byte
 }
 
 type ServerAppPlan struct {
@@ -336,6 +347,7 @@ type Service interface {
 	ShelfService
 	SignInService
 	SetupService
+	FileService
 	// Events tells an open panel to read again.
 	Events(w http.ResponseWriter, r *http.Request)
 }
@@ -360,6 +372,8 @@ type Files interface {
 	Put(ctx context.Context, app string, f ServerAppFiles, by By) (tree string, err error)
 	// Get answers the newest version for an empty tree, and ErrNotFound for one that is not there.
 	Get(ctx context.Context, app, tree string) (ServerAppFiles, error)
+	// Data is what is in one of the own files of a version.
+	Data(ctx context.Context, app, tree, name string) ([]byte, error)
 	Remove(ctx context.Context, app string) error
 	// Newest answers the newest tree of every app that has files.
 	Newest(ctx context.Context) (map[string]string, error)

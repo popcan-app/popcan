@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
@@ -39,9 +41,22 @@ func (s serverFiles) Put(ctx context.Context, app string, f serverapps.ServerApp
 	if by.Owner {
 		author = "Owner"
 	}
+	var own map[string]skills.ServerOwnPut
+	if f.Own != nil {
+		own = make(map[string]skills.ServerOwnPut, len(f.Own))
+		for name, x := range f.Own {
+			own[name] = skills.ServerOwnPut{Blob: x.Blob, Data: string(x.Data), Run: x.Run}
+		}
+	}
 	tree, err := s.sk.PutServerFiles(ctx, app, map[string]string{
 		workspace.ComposeFile: f.Compose, workspace.OverrideFile: f.Override, workspace.AnswersFile: answers,
-	}, author)
+	}, own, author)
+	if errors.Is(err, skills.ErrServerFull) {
+		return "", fmt.Errorf("%w: %w", serverapps.ErrFilesFull, err)
+	}
+	if errors.Is(err, workspace.ErrPath) {
+		return "", fmt.Errorf("%w: %w", serverapps.ErrName, err)
+	}
 	if errors.Is(err, skills.ErrInvalid) {
 		err = fmt.Errorf("%w: %w", serverapps.ErrInvalid, err)
 	}
@@ -56,7 +71,26 @@ func (s serverFiles) Get(_ context.Context, app, tree string) (serverapps.Server
 	if err != nil {
 		return serverapps.ServerAppFiles{}, err
 	}
-	return filesOf(texts)
+	f, err := filesOf(texts)
+	if err != nil {
+		return f, err
+	}
+	own, err := s.sk.ServerOwn(app, tree)
+	f.Own = toolbox.OwnFiles(own)
+	return f, err
+}
+
+func (s serverFiles) Data(_ context.Context, app, tree, name string) ([]byte, error) {
+	own, err := s.sk.ServerOwn(app, tree)
+	if err != nil && !errors.Is(err, skills.ErrNotFound) {
+		return nil, err
+	}
+	i := slices.IndexFunc(own, func(f skills.ServerOwn) bool { return f.Name == name })
+	if i < 0 {
+		return nil, serverapps.ErrNotFound
+	}
+	data, err := s.sk.ServerOwnData(own[i])
+	return []byte(data), err
 }
 
 func (s serverFiles) Remove(ctx context.Context, app string) error {

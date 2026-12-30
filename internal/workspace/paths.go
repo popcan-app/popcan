@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/popcan-app/popcan/internal/serverapps/compose"
 )
 
 var ErrPath = errors.New("workspace: path not allowed")
@@ -213,6 +215,9 @@ func CheckModulePath(p string) error {
 
 // CheckPath says whether a file may be written at p, a path from the root of the workspace.
 func CheckPath(p string) error {
+	if app, rest, ok := strings.Cut(strings.TrimPrefix(p, Server+"/"), "/"+ServerOwn+"/"); ok && strings.HasPrefix(p, Server+"/") && compose.ValidName(app) {
+		return CheckServerOwn(rest)
+	}
 	segs, err := segments(p)
 	if err != nil {
 		return err
@@ -256,7 +261,7 @@ func CheckPath(p string) error {
 		return nil
 	case Server:
 		if _, _, ok := ServerFile(p); !ok {
-			return refuse(p, "is not a file of a server app: server/<app>/ holds "+strings.Join(PlanFiles(), ", ")+", "+ServerGuide+" and "+ServerNotes)
+			return refuse(p, "is not a file of a server app: server/<app>/ holds "+strings.Join(PlanFiles(), ", ")+", "+ServerOwn+"/, "+ServerGuide+" and "+ServerNotes)
 		}
 		return nil
 	case Shared, Pages:

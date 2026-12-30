@@ -43,16 +43,16 @@ func TestFilesOfAServerAppStayWithTheirTree(t *testing.T) {
 	t.Parallel()
 	e, a := withServer(t)
 	ctx := t.Context()
-	first, err := e.svc.PutServerFiles(ctx, "notes", map[string]string{"compose.yaml": notesText, "answers.json": `{"A":"1"}`}, "Agent")
+	first, err := e.svc.PutServerFiles(ctx, "notes", map[string]string{"compose.yaml": notesText, "answers.json": `{"A":"1"}`}, nil, "Agent")
 	if err != nil {
 		t.Fatal(err)
 	}
 	put(t, e, map[string]string{"server/notes/NOTES.md": "Mind the port\n"})
-	second, err := e.svc.PutServerFiles(ctx, "notes", map[string]string{"compose.yaml": notesText + "# two\n"}, "Agent")
+	second, err := e.svc.PutServerFiles(ctx, "notes", map[string]string{"compose.yaml": notesText + "# two\n"}, nil, "Agent")
 	if err != nil || first == second {
 		t.Fatal(first, second, err)
 	}
-	if same, err := e.svc.PutServerFiles(ctx, "notes", map[string]string{"compose.yaml": notesText + "# two\n"}, "Agent"); err != nil || same != second {
+	if same, err := e.svc.PutServerFiles(ctx, "notes", map[string]string{"compose.yaml": notesText + "# two\n"}, nil, "Agent"); err != nil || same != second {
 		t.Fatal(same, err)
 	}
 	if got, err := e.svc.ServerFiles("notes", first); err != nil || got["compose.yaml"] != notesText || got["answers.json"] != `{"A":"1"}` {
@@ -68,19 +68,19 @@ func TestFilesOfAServerAppStayWithTheirTree(t *testing.T) {
 		t.Fatal("what the server keeps itself or a note made a plan", a.landed)
 	}
 	for _, bad := range []map[string]string{{}, {"compose.yaml": notesText, "../x": "y"}, {"compose.yaml": strings.Repeat("x", skills.MaxFileBytes+1)}, {"compose.yaml": notesText + "# \u202eread me\n"}} {
-		if _, err := e.svc.PutServerFiles(ctx, "notes", bad, "Agent"); !errors.Is(err, skills.ErrInvalid) {
+		if _, err := e.svc.PutServerFiles(ctx, "notes", bad, nil, "Agent"); !errors.Is(err, skills.ErrInvalid) {
 			t.Error(err)
 		}
 	}
 	pasted := notesText + "x-casaos: {title: \"No\u200btes\"}\n"
-	if _, err := e.svc.PutServerFiles(ctx, "notes", map[string]string{"compose.yaml": pasted}, "Owner"); err != nil {
+	if _, err := e.svc.PutServerFiles(ctx, "notes", map[string]string{"compose.yaml": pasted}, nil, "Owner"); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := e.svc.ServerFiles("notes", ""); err != nil || got["compose.yaml"] != strings.ReplaceAll(pasted, "\u200b", "") {
 		t.Fatal(got, err)
 	}
 	for _, app := range []string{"", "..", "Notes", "a/b"} {
-		if _, err := e.svc.PutServerFiles(ctx, app, map[string]string{"compose.yaml": notesText}, "Agent"); !errors.Is(err, skills.ErrInvalid) {
+		if _, err := e.svc.PutServerFiles(ctx, app, map[string]string{"compose.yaml": notesText}, nil, "Agent"); !errors.Is(err, skills.ErrInvalid) {
 			t.Error(app, err)
 		}
 		if err := e.svc.DeleteServerFiles(ctx, app, "Owner"); !errors.Is(err, skills.ErrInvalid) {
@@ -120,7 +120,7 @@ func TestAnAgentLandsNoPlanFile(t *testing.T) {
 	if theirs, err := e.svc.DraftServerFiles(builtin, "notes"); err != nil || len(theirs) != 0 {
 		t.Fatal("one agent reads the draft of another", theirs, err)
 	}
-	if _, err := e.svc.PutServerFiles(ctx, "notes", map[string]string{"compose.yaml": notesText + "# other\n"}, "Another"); err != nil {
+	if _, err := e.svc.PutServerFiles(ctx, "notes", map[string]string{"compose.yaml": notesText + "# other\n"}, nil, "Another"); err != nil {
 		t.Fatal(err)
 	}
 	var c *skills.ConflictError
@@ -182,11 +182,11 @@ func TestTheNewestTreesOfServerApps(t *testing.T) {
 	t.Parallel()
 	e, _ := withServer(t)
 	s := e.svc
-	first, err := s.PutServerFiles(t.Context(), "notes", map[string]string{"compose.yaml": notesText}, "Owner")
+	first, err := s.PutServerFiles(t.Context(), "notes", map[string]string{"compose.yaml": notesText}, nil, "Owner")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := s.PutServerFiles(t.Context(), "notes", map[string]string{"compose.yaml": notesText + "# two\n"}, "Owner")
+	second, err := s.PutServerFiles(t.Context(), "notes", map[string]string{"compose.yaml": notesText + "# two\n"}, nil, "Owner")
 	if err != nil {
 		t.Fatal(err)
 	}

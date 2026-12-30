@@ -222,6 +222,10 @@ func (p *pushed) refusal(path string, e gitpack.Entry, was []plumbing.Hash) (str
 	case filemode.Submodule:
 		return "is a submodule; the workspace holds only plain files", nil
 	case filemode.Regular:
+	case filemode.Executable:
+		if !ownServerFile(path) {
+			return "is marked as a program; run git update-index --chmod=-x on it", nil
+		}
 	default:
 		return "is marked as a program; run git update-index --chmod=-x on it", nil
 	}
@@ -236,7 +240,7 @@ func (p *pushed) refusal(path string, e gitpack.Entry, was []plumbing.Hash) (str
 		return "is written by Popcan and is not taken back; run git checkout origin/main -- " + path, nil
 	}
 	if n := p.pack.Big[e.Hash]; n > 0 {
-		return fmt.Sprintf("is %d KiB; a file may have %d", (n+1023)>>10, MaxFileBytes>>10), nil
+		return fmt.Sprintf("is %d KiB; a file may have %d", (n+1023)>>10, maxBytes(path)>>10), nil
 	}
 	data, fresh, err := p.object(e.Hash, plumbing.BlobObject)
 	if errors.Is(err, ErrNotFound) || errors.Is(err, gitpack.ErrCorrupt) {
@@ -246,8 +250,15 @@ func (p *pushed) refusal(path string, e gitpack.Entry, was []plumbing.Hash) (str
 		return "", err
 	}
 	text := string(data)
-	if why := unfit(path, text); why != "" {
+	own := ownServerFile(path)
+	if why := unfit(path, text); why != "" && !own {
 		return why, nil
+	}
+	if own && !isText(text) {
+		if fresh {
+			p.keep[e.Hash] = gitpack.Object{Type: plumbing.BlobObject, Data: data}
+		}
+		return "", nil
 	}
 	var old strings.Builder
 	for _, h := range was {

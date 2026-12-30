@@ -108,7 +108,20 @@ func serverFiles(ctx context.Context, d Deps, s serverapps.Service, c Caller, in
 			return serverapps.ServerAppFiles{}, fmt.Errorf("%w: %s must be an object of texts", skills.ErrInvalid, workspace.AnswersFile)
 		}
 	}
-	return serverapps.ServerAppFiles{Compose: texts[workspace.ComposeFile], Override: texts[workspace.OverrideFile], Answers: answers}, nil
+	own, err := d.Skills.DraftServerOwn(c.Skills(), in.App)
+	if err != nil {
+		return serverapps.ServerAppFiles{}, err
+	}
+	return serverapps.ServerAppFiles{Compose: texts[workspace.ComposeFile], Override: texts[workspace.OverrideFile], Answers: answers, Own: OwnFiles(own)}, nil
+}
+
+// OwnFiles are files the workspace keeps, as server apps take them.
+func OwnFiles(own []skills.ServerOwn) map[string]serverapps.OwnFile {
+	out := make(map[string]serverapps.OwnFile, len(own))
+	for _, f := range own {
+		out[f.Name] = serverapps.OwnFile{Own: f.Own, Blob: f.Blob}
+	}
+	return out
 }
 
 func appProp() prop { return str("Name of the app, as in its file", 40) }

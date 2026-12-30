@@ -52,7 +52,7 @@ func (k *Checkout) wanted(ctx context.Context) (map[string]checkoutFile, map[str
 	out := make(map[string]checkoutFile, len(v.Files)+len(gen))
 	blobs := make(map[string]string, len(v.Files))
 	for p, b := range v.Files {
-		if b.Mode != uint32(filemode.Regular) || workspace.CheckPath(p) != nil {
+		if b.Mode != uint32(filemode.Regular) && !ownServerFile(p) || workspace.CheckPath(p) != nil {
 			continue
 		}
 		text, ok := k.blobs[b.Hash]
@@ -65,6 +65,9 @@ func (k *Checkout) wanted(ctx context.Context) (map[string]checkoutFile, map[str
 			if text, err = k.s.repo.Blob(b); err != nil {
 				return nil, nil, err
 			}
+		}
+		if ownServerFile(p) && !isText(text) {
+			continue
 		}
 		blobs[b.Hash] = text
 		out[p] = checkoutFile{text: text, was: text, kept: true}
@@ -145,6 +148,8 @@ func (k *Checkout) edits(got workspace.Listing, skip func(p string) bool, refuse
 	return out
 }
 
+func isText(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
+
 // unfit says why a file an agent wrote cannot be one of the workspace, and "" when it can.
 func unfit(p, text string) string {
 	if err := workspace.CheckPath(p); err != nil {
@@ -153,7 +158,7 @@ func unfit(p, text string) string {
 	switch {
 	case len(text) > MaxFileBytes:
 		return "is over " + strconv.Itoa(MaxFileBytes>>10) + " KiB"
-	case !utf8.ValidString(text) || strings.ContainsRune(text, 0):
+	case !isText(text):
 		return "is not text"
 	}
 	if h, ok := errors.AsType[*HiddenError](hiddenIn(scripthost.Files{p: text})); ok {

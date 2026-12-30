@@ -419,7 +419,7 @@ func TestAPlanLeavesTheOwnersAnswersAsTheyAreWritten(t *testing.T) {
 	e := newSignInEnv(t, func(*App) {})
 	files, own := serverFiles{e.a.Agents.Skills}, `{"B":"2","A":"<1>"}`
 	compose := "name: notes\nservices: {web: {image: example.org/notes:1}}\n"
-	tree, err := e.a.Agents.Skills.PutServerFiles(t.Context(), "notes", map[string]string{"compose.yaml": compose, "answers.json": own}, "Owner")
+	tree, err := e.a.Agents.Skills.PutServerFiles(t.Context(), "notes", map[string]string{"compose.yaml": compose, "answers.json": own}, nil, "Owner")
 	if err != nil {
 		t.Fatal(err)
 	}

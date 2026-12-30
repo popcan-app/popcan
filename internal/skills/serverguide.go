@@ -1,11 +1,15 @@
 package skills
 
+import "github.com/popcan-app/popcan/internal/serverapps/compose"
+
 const serverFolderGuide = `
 Apps on the server: server/<app>/ holds compose.yaml, and beside it compose.override.yaml, answers.json, GUIDE.md and NOTES.md when needed. Read .popcan/server-apps.md before you write one. workspace_edit changes them in your draft; server_app_draft keeps the first three on main and makes the plan from them, workspace_apply does not. GUIDE.md and NOTES.md are for the next agent and wait for the owner like other notes.
 `
 
 // ServerAppsGuide is what agents read about apps on the server.
-const ServerAppsGuide = `# Apps on the owner's server
+var ServerAppsGuide = serverAppsGuide + "\n" + compose.FieldsGuide()
+
+const serverAppsGuide = `# Apps on the owner's server
 
 An app is a program that runs on the owner's server beside the phone: a photo library, a notebook, a small tool of your own image. You write its compose.yaml, Popcan makes a plan from it, and the plan is installed once it is applied. Keeping a file never changes what runs.
 
@@ -52,9 +56,26 @@ Send the text of the file in compose, or change server/<app>/compose.yaml with w
 - Refused, always: privileged, devices, more rights, the network or a folder of the machine, the socket of the engine. Do not look for a way around; say that the app cannot run here.
 - A variable without a value is in unanswered, and so is one with a sample such as <your key>. An empty answer is one too. Send values that are no secret in answers. Ask the owner for one you do not know.
 
+## Files beside it
+
+A configuration of the app is a file of its own in server/<app>/files/, and the compose file names it as ./files/<name>:
+
+    services:
+      web:
+        volumes: ["./files/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    x-popcan:
+      fill: [files/nginx.conf]
+
+- Write it with workspace_edit; server_app_draft without compose keeps it with the compose file. Send no compose then: files travel only with your draft of the workspace.
+- They are part of the plan. A changed file is a new version of the app, and going back brings the old one back.
+- The app can read them and never write them. One that has to change its file gets a first copy: start: [{from: files/config.yaml, to: ./config/config.yaml}] puts it into the app's own folder once, while nothing is there. A later change of the file does not reach that copy.
+- No password goes into a file. Write $NAME there and name the file in fill: Popcan puts in the value on the server. Only names from secrets, answers and Popcan's own are filled, any other $ stays as it is, and $$NAME is the text $NAME.
+- One file has at most 2 MiB, an app 10 MiB in 500 files, a filled one 256 KiB. Larger things belong into the app's own folder; the owner uploads them there.
+- A short text can stay in the compose file as configs with content.
+
 ## What needs the owner's yes
 
-A shared folder, a connection to another app, a page open to the internet, the app's own sign-in in place of Popcan's, a path without sign-in, another source of an image, more memory, processes or time of the processor, and a password only they have. For an app that has a password, a shared folder, a folder of its own or a connection also another command, variable, config, check, folder or service, and an app that was given a password and does not run yet. needsOwner says so before you apply. You cannot remove an app, delete its data or see its passwords.
+A shared folder, a connection to another app, a page open to the internet, the app's own sign-in in place of Popcan's, a path without sign-in, another source of an image, more memory, processes or time of the processor, and a password only they have. For an app that has a password, a shared folder, a folder of its own or a connection also another command, variable, config, file, first copy, check, folder or service, and an app that was given a password and does not run yet. needsOwner says so before you apply. You cannot remove an app, delete its data or see its passwords.
 
 ## The answers
 

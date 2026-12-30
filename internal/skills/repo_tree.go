@@ -13,6 +13,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/storer"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
@@ -74,9 +75,37 @@ func (r *Repo) putBlob(src string) (workspace.Blob, error) {
 	return workspace.Blob{Hash: h.String(), Mode: uint32(filemode.Regular)}, err
 }
 
+// maxBytes is the largest a file may be at a path.
+func maxBytes(p string) int {
+	if ownServerFile(p) {
+		return spec.MaxFile
+	}
+	return MaxFileBytes
+}
+
+func ownServerFile(p string) bool {
+	_, _, ok := workspace.ServerOwnFile(p)
+	return ok
+}
+
+// putEdit is putBlob for a text somebody wrote at a path. One of the owner's own files that was a program stays one, and a
+// new one is a program when it begins as a script does.
+func (r *Repo) putEdit(t workspace.Tree, p, src string) (workspace.Blob, error) {
+	b, err := r.putBlob(src)
+	if err != nil || !ownServerFile(p) {
+		return b, err
+	}
+	if was, ok := t[p]; ok {
+		b.Mode = was.Mode
+	} else if strings.HasPrefix(src, "#!") {
+		b.Mode = uint32(filemode.Executable)
+	}
+	return b, nil
+}
+
 func (r *Repo) blob(b workspace.Blob) (string, error) {
 	o, err := r.r.BlobObject(plumbing.NewHash(b.Hash))
-	if err != nil || o.Size > MaxFileBytes {
+	if err != nil || o.Size > spec.MaxFile {
 		return "", ErrStorage
 	}
 	rd, err := o.Reader()
@@ -466,6 +495,21 @@ func (r *Repo) checkLimits(old, next workspace.Tree) error {
 	}
 	if err := check("shared/", old.Under(workspace.Shared), next.Under(workspace.Shared), MaxSharedFiles, MaxSharedBytes); err != nil {
 		return err
+	}
+	apps := map[string]bool{}
+	for p := range next {
+		if app, _, ok := workspace.ServerOwnFile(p); ok {
+			apps[app] = true
+		}
+	}
+	for app := range apps {
+		dir := workspace.Server + "/" + app + "/" + workspace.ServerOwn
+		if err := check(dir+"/", old.Under(dir), next.Under(dir), spec.MaxFiles, spec.MaxFilesBytes); err != nil {
+			return fmt.Errorf("%w: %w", ErrServerFull, err)
+		}
+	}
+	if err := check("server/", old.Under(workspace.Server), next.Under(workspace.Server), MaxRepoFiles, MaxServerBytes); err != nil {
+		return fmt.Errorf("%w: %w", ErrServerFull, err)
 	}
 	return check("the workspace", old, next, MaxRepoFiles, MaxRepoBytes)
 }

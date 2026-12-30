@@ -114,7 +114,7 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 	a := atBackup(t, data)
 	put := func(text string) string {
 		t.Helper()
-		tree, err := a.Agents.Skills.PutServerFiles(t.Context(), "notes", map[string]string{workspace.ComposeFile: text}, "Owner")
+		tree, err := a.Agents.Skills.PutServerFiles(t.Context(), "notes", map[string]string{workspace.ComposeFile: text}, nil, "Owner")
 		if err != nil {
 			t.Fatal(err)
 		}

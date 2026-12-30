@@ -36,12 +36,15 @@ const (
 	MaxRepoBytes   = 64 << 20
 	MaxSharedFiles = 256
 	MaxSharedBytes = 4 << 20
+	// MaxServerBytes is what the files of all server apps may take together. Every version of them stays in git.
+	MaxServerBytes = 32 << 20
 )
 
 // ErrMoved: main got another commit since the change was made ready.
 var ErrMoved = errors.New("skills: main moved on")
 
 type Repo struct {
+	own ownFacts
 	mu  sync.Mutex
 	r   *git.Repository
 	fs  billy.Filesystem

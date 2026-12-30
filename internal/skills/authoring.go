@@ -261,7 +261,11 @@ func (s *Service) WorkspaceRead(ctx context.Context, c Caller, p string, main bo
 		return "", err
 	}
 	if b, ok := v.Files[p]; ok {
-		return s.repo.Blob(b)
+		text, err := s.repo.Blob(b)
+		if err == nil && !isText(text) {
+			return "", fmt.Errorf("%w: %s is not text", ErrInvalid, p)
+		}
+		return text, err
 	}
 	if text, ok := gen[p]; ok {
 		return text(), nil
@@ -305,6 +309,9 @@ func (s *Service) WorkspaceGrep(ctx context.Context, c Caller, pattern, dir stri
 			}
 		} else {
 			src = gen[p]()
+		}
+		if ownServerFile(p) && !isText(src) {
+			continue
 		}
 		for i, line := range strings.Split(src, "\n") {
 			if !re.MatchString(line) {

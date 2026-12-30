@@ -29,6 +29,9 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 	if p.App == "" {
 		return nil, lines, nil
 	}
+	if len(p.Files) > 0 && !filesReachMachines {
+		return nil, append(lines, spec.Line{Answer: spec.Refused, Code: spec.FilesLater, File: compose.File, Line: 1, Column: 1}), nil
+	}
 	if p.Title == "" {
 		p.Title = p.App
 	}
@@ -100,8 +103,12 @@ func (m *Manager) parse(ctx context.Context, app string, f ServerAppFiles) (spec
 	if zone == "" {
 		zone = "UTC"
 	}
+	own := make(map[string]compose.Own, len(f.Own))
+	for name, x := range f.Own {
+		own[name] = x.Own
+	}
 	return compose.Read(
-		compose.Files{Compose: []byte(f.Compose), Override: []byte(f.Override)},
+		compose.Files{Compose: []byte(f.Compose), Override: []byte(f.Override), Own: own},
 		compose.Vars{App: app, TZ: zone, PUID: appUser, PGID: appUser, Answers: f.Answers},
 	)
 }
@@ -120,6 +127,10 @@ func (m *Manager) hasService(ctx context.Context, c spec.Connection) (bool, erro
 }
 
 func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (ServerAppCheck, *spec.Plan, error) {
+	f, err := m.withOwn(ctx, r.ID, f)
+	if err != nil {
+		return ServerAppCheck{}, nil, err
+	}
 	p, lines, err := m.read(ctx, r.ID, f)
 	if err != nil {
 		return ServerAppCheck{}, nil, err

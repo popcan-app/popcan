@@ -505,10 +505,10 @@ func (r *Repo) EditDraft(actor string, paths []string, fresh bool, msg, author s
 			delete(d.merged, p)
 			continue
 		}
-		if len(next) > MaxFileBytes {
+		if len(next) > maxBytes(p) {
 			return fmt.Errorf("%w: %s: file too large", ErrInvalid, p)
 		}
-		if d.merged[p], err = r.putBlob(next); err != nil {
+		if d.merged[p], err = r.putEdit(d.merged, p, next); err != nil {
 			return err
 		}
 	}

@@ -441,7 +441,7 @@ func (s *Service) checkOthers(ctx context.Context, l Landing) ([]CodeProblem, er
 		if !ok {
 			continue
 		}
-		if he, hidden := errors.AsType[*HiddenError](hiddenIn(scripthost.Files{p: src})); hidden {
+		if he, hidden := errors.AsType[*HiddenError](hiddenIn(scripthost.Files{p: src})); hidden && !ownServerFile(p) {
 			out = append(out, he.Problems...)
 		}
 		bad := func(msg string) {

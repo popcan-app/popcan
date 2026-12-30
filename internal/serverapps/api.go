@@ -33,6 +33,10 @@ func errHTTP(err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("not found")
+	case errors.Is(err, ErrFilesFull):
+		return api.Coded(http.StatusConflict, CodeFilesFull, "these are more or larger files than Popcan keeps for an app; large things go into the app's own folder")
+	case errors.Is(err, ErrName):
+		return api.Coded(http.StatusUnprocessableEntity, CodeName, "a file cannot have this name")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("this cannot be used")
 	case errors.Is(err, ErrValue):
@@ -246,6 +250,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		})
 
 	registerCopies(s, svc, op, recent)
+	registerFiles(s, svc, op)
 	registerShared(s, svc, op, recent)
 	registerUpdates(s, svc, op)
 	registerMoves(s, svc, op, recent)

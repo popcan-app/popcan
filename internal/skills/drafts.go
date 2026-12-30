@@ -65,8 +65,8 @@ func applyEdits(path, src string, edits []Edit) (string, error) {
 		}
 		src = strings.Replace(src, e.Old, e.New, 1)
 	}
-	if len(src) > MaxFileBytes {
-		return "", fmt.Errorf("%w: %s: the edited file is over %d bytes", ErrInvalid, path, MaxFileBytes)
+	if len(src) > maxBytes(path) {
+		return "", fmt.Errorf("%w: %s: the edited file is over %d bytes", ErrInvalid, path, maxBytes(path))
 	}
 	return src, nil
 }
