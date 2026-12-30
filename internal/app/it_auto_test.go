@@ -109,12 +109,14 @@ func (m *autoModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (m *autoModel) results(prefix string) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var out []string
 	for k, v := range m.seen {
-		if strings.Contains(k, prefix) {
-			return v
+		// The small request for a title quotes the first message too, and has no results.
+		if strings.Contains(k, prefix) && len(v) > len(out) {
+			out = v
 		}
 	}
-	return nil
+	return out
 }
 
 type autoBench struct {
