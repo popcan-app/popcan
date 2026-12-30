@@ -14,7 +14,7 @@ var update = flag.Bool("update", false, "write the panel's copies of the contrac
 
 func TestThePanelHasTheContractsWordsAndCuts(t *testing.T) {
 	t.Parallel()
-	for name, want := range map[string][]byte{"lib/hearing/speech.gen.ts": wire.TypeScript(), "lib/testdata/speech-cuts.json": wire.Cuts()} {
+	for name, want := range map[string][]byte{"lib/hearing/speech.gen.ts": wire.TypeScript(), "lib/testdata/speech-messages.json": wire.Examples(), "lib/testdata/speech-cuts.json": wire.Cuts()} {
 		path := filepath.Join("../../web/src", name)
 		if *update {
 			if err := os.WriteFile(path, want, 0o644); err != nil {

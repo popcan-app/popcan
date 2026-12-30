@@ -5554,7 +5554,8 @@ These details were decided by the agent and may be revisited.
 - **An export has only what is in the files of the app.** The sign-in, the report and the guide a setup keeps lie in the database and stay there; a password is in none of it, unless somebody wrote it into a file.
 - **Files that change nothing in the app can be kept without applying anything**, so that notes or a script for later need no restart.
 - **Measured** in the built panel, gzip: a page with a code block no longer loads parts of the editor, which makes the page of an app 98 kB lighter with all it imports. The editor is one file of 139 kB and comes with the first file somebody opens; the page around it is 6 kB.
-## 464. Speech makes no more than somebody hears or sees (2026-12-30, amends 187, 190 and 459)
+
+## 471. Speech makes no more than somebody hears or sees (2026-12-30, amends 187, 190 and 459)
 
 - **Captions ask for whole phrases alone.** Words while somebody speaks were asked for and thrown away by the panel. Measured with the program of 459 on one thread of an EPYC 7763, at the pace of speech, a minute of sound takes 2.2 s of a core as whole phrases and 25.2 s with live words in Russian, 5.7 s and 46.9 s in Lithuanian. The program and the listening session can still do it (`hear.Early`), for a page that shows the words.
 - **An answer is read sentence by sentence over a socket**, at most two that were not played. Before, all of it was made before its first word was heard, up to 100 s of sound. The operation `voice-speak` is gone.
@@ -5564,7 +5565,7 @@ These details were decided by the agent and may be revisited.
 - **A reply is read in the tab its message was written in.** A tab knows its own messages in memory. After a reload it reads nothing until the owner writes again, and nobody reads a reply to a question that was answered on another page or device. Rejected: a mark on the server, which would have to name tabs in the history of a chat.
 - **Not verified**: a browser, and a phone that rests while it reads.
 
-## 465. A device may write speech down itself (2026-12-30, amends 187, 190, 459 and 464)
+## 472. A device may write speech down itself (2026-12-30, amends 187, 190, 459 and 471)
 
 - **The server says what it leaves to a device**, for the chat, for calls and for the phone, and gives the files: the recogniser as WebAssembly out of the image of local speech, and the models this server has already. So program and models always fit each other, and nothing is fetched from anywhere else.
 - **The device cuts the phrases, also for the server.** The conversation mode of the listening socket is gone. A phrase is the same whoever writes it down, so it can go to the other one from its first sample. The rule and its made sounds are in `contracts/speech`.
@@ -5576,7 +5577,7 @@ These details were decided by the agent and may be revisited.
 - **Statistics** get one yes for a day on which a device wrote something down (`used.device_speech`). No speed, language, browser or number of devices.
 - **Not verified**: the image that brings the files, which is not released yet. Until it is, the list is empty and the server hears.
 
-## 466. The panel hears on this device when a trial says so (2026-12-30, amends 187 and 465)
+## 473. The panel hears on this device when a trial says so (2026-12-30, amends 187 and 472)
 
 - **A phrase has one owner and keeps its sound.** When the device fails or is late, the server gets the phrase from its first sample. The first text counts and later ones are dropped, so nothing is lost and nothing is said twice. Texts come in the order they were said. If the server fails too, the sound stays for a minute in memory for another try and is never written to disk.
 - **Late** is 1.5 s after the end, or twice what the trial says the phrase should take.
