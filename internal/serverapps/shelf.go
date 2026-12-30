@@ -234,7 +234,7 @@ func (m *Manager) Offered(ctx context.Context, app string) (ServerAppOffered, er
 	}
 	o, err := m.offer(ctx, a, m.room(ctx, "", ""), m.o.Secure(ctx))
 	p, _ := m.parse(ctx, a.Name, ServerAppFiles{Compose: a.Compose})
-	return ServerAppOffered{ServerAppOffer: o, Files: ServerAppFiles{Compose: a.Compose}, About: m.about(p)}, err
+	return ServerAppOffered{ServerAppOffer: o, Files: ServerAppFiles{Compose: a.Compose}, About: about(p, a.About)}, err
 }
 
 // cardOf is nil when there is nothing to say about the first sign-in.

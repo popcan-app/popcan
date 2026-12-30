@@ -5,5 +5,20 @@
   "replaces": ["Google Drive", "Dropbox", "iCloud"],
   "download": 517240159,
   "disk": 3221225472,
-  "processors": ["amd64", "arm64"]
+  "processors": ["amd64", "arm64"],
+  "about": {
+    "does": [
+      "Your files are the same on every computer and phone.",
+      "It has a calendar and a list of contacts that your devices can use.",
+      "You share a file or a folder with a link."
+    ],
+    "phones": "There are Nextcloud apps for Android and iPhone.",
+    "site": "https://nextcloud.com",
+    "code": "https://github.com/nextcloud/server",
+    "licence": "AGPL-3.0",
+    "reach": {
+      "own": "Your files, calendars and contacts.",
+      "internet": "It gets the parts you add to it, and looks for new versions."
+    }
+  }
 }

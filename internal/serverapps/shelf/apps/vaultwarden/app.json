@@ -6,5 +6,18 @@
   "download": 101711872,
   "disk": 1073741824,
   "processors": ["amd64", "arm64"],
-  "earlier": ["5423f4df4843eb67771112b6b3f747621115e13e703e4e0b62917e5dfc23eb81"]
+  "earlier": ["5423f4df4843eb67771112b6b3f747621115e13e703e4e0b62917e5dfc23eb81"],
+  "about": {
+    "does": [
+      "You keep your passwords here, and the Bitwarden apps and browser extensions fill them in.",
+      "The passwords are locked before they leave your device, so the server cannot read them."
+    ],
+    "phones": "The Bitwarden apps for Android and iPhone work with it.",
+    "code": "https://github.com/dani-garcia/vaultwarden",
+    "licence": "AGPL-3.0",
+    "reach": {
+      "own": "Your passwords, locked with your main password.",
+      "internet": "It gets the small pictures of the sites you have passwords for."
+    }
+  }
 }

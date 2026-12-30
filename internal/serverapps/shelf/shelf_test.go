@@ -183,6 +183,18 @@ func TestAnEarlierFileIsKnown(t *testing.T) {
 			t.Errorf("%s: %v", file, err)
 		}
 	}
+	for about, want := range map[string]bool{
+		`{"site":"https://notes.example","reach":{"own":"Notes.","shared:Media":"Films."}}`: true,
+		`{"site":"http://notes.example"}`: false, `{"code":"https://me@notes.example"}`: false, `{"code":"javascript:alert(1)"}`: false,
+		`{"does":[""]}`: false, `{"does":["a","b","c","d","e"]}`: false, `{"reach":{"phone":"x"}}`: false, `{"reach":{"own":""}}`: false,
+		`{"phones":"` + strings.Repeat("x", 201) + `"}`: false,
+	} {
+		other := maps.Clone(from)
+		other["apps/demo/app.json"] = &fstest.MapFile{Data: []byte(strings.Replace(string(from["apps/demo/app.json"].Data), "{", `{"about":`+about+",", 1))}
+		if _, err := shelf.Load(other); (err == nil) != want {
+			t.Errorf("%s: %v", about, err)
+		}
+	}
 	if slices.Contains(shelf.Purposes, "") {
 		t.Error("a purpose without a name")
 	}

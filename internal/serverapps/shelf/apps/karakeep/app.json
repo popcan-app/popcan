@@ -6,5 +6,20 @@
   "download": 1060110336,
   "disk": 4294967296,
   "processors": ["amd64", "arm64"],
-  "earlier": ["12d0e96b995be6fab6b01a7e968b4aebc7fba4c3f7e2e2c5a65cd6524230fd8a"]
+  "earlier": ["12d0e96b995be6fab6b01a7e968b4aebc7fba4c3f7e2e2c5a65cd6524230fd8a"],
+  "about": {
+    "does": [
+      "You save a link, a text or a picture with one press.",
+      "Karakeep keeps a copy of the page, so that you can read it when the site is gone.",
+      "You find it again by any word in it."
+    ],
+    "phones": "There are Karakeep apps for Android and iPhone.",
+    "site": "https://karakeep.com",
+    "code": "https://github.com/karakeep-app/karakeep",
+    "licence": "AGPL-3.0",
+    "reach": {
+      "own": "Your links, texts and pictures, and the copies of the pages.",
+      "internet": "It opens the pages you save."
+    }
+  }
 }

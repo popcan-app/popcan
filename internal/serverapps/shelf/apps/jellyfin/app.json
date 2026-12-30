@@ -9,5 +9,21 @@
   "earlier": [
     "d9430e647c4d46da1a176cb7c4cf75398e98ab4b1aa81f91d69d6cd0590a1216",
     "c6e753addb71b16ae86604bac6b66b6196cc2de3aa2154d400c682e9703b8c87"
-  ]
+  ],
+  "about": {
+    "does": [
+      "You put films and series into the shared folder, and Jellyfin lists them with pictures and descriptions.",
+      "You go on where you stopped, also on another screen.",
+      "Everybody in your home can have an account of their own."
+    ],
+    "phones": "There are Jellyfin apps for Android, iPhone and many TVs.",
+    "site": "https://jellyfin.org",
+    "code": "https://github.com/jellyfin/jellyfin",
+    "licence": "GPL-2.0",
+    "reach": {
+      "own": "Its settings, its accounts and what each person watched.",
+      "shared:Media": "It plays the films, series and music in it. It can delete them when you tell it to.",
+      "internet": "It gets pictures and descriptions of your films."
+    }
+  }
 }

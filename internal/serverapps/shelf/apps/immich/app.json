@@ -6,5 +6,20 @@
   "download": 1182793728,
   "disk": 6442450944,
   "processors": ["amd64", "arm64"],
-  "earlier": ["5374f9f5c0d09fba8a814ba3b8260842ecbf35198881a76d29c0d9d8dc69587a"]
+  "earlier": ["5374f9f5c0d09fba8a814ba3b8260842ecbf35198881a76d29c0d9d8dc69587a"],
+  "about": {
+    "does": [
+      "Your phones send their photos and videos here by themselves.",
+      "You find a picture by day, by place, by a face, or by typing what is in it.",
+      "Albums can be shared with the people in your home."
+    ],
+    "phones": "There are Immich apps for Android and iPhone.",
+    "site": "https://immich.app",
+    "code": "https://github.com/immich-app/immich",
+    "licence": "AGPL-3.0",
+    "reach": {
+      "own": "Your photos stay in it. Removing the app asks before it deletes them.",
+      "internet": "It gets the parts that recognise faces, and looks for new versions."
+    }
+  }
 }

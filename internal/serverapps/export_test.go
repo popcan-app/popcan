@@ -23,3 +23,5 @@ func NextTag(tags []string, now string, big bool) string { return nextTag(tags, 
 func (m *Manager) CleanUp(ctx context.Context) { m.cleanUp(ctx) }
 
 func (m *Manager) MarkLost(ctx context.Context, r db.ServerApp) error { return m.markLost(ctx, r) }
+
+var About = about

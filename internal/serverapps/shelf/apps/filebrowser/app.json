@@ -5,5 +5,20 @@
   "download": 65011712,
   "disk": 1073741824,
   "processors": ["amd64", "arm64"],
-  "earlier": ["edf63d6e68368ba0da015d4d02b05e6850706f5475ed4a7c89488b5ac0caaf95"]
+  "earlier": ["edf63d6e68368ba0da015d4d02b05e6850706f5475ed4a7c89488b5ac0caaf95"],
+  "about": {
+    "does": [
+      "You see the shared folders in the browser and open what is in them.",
+      "You upload, move, rename and delete files.",
+      "What you put there is what your other apps play and show."
+    ],
+    "site": "https://filebrowserquantum.com",
+    "code": "https://github.com/gtsteffaniak/filebrowser",
+    "licence": "Apache-2.0",
+    "reach": {
+      "own": "Its settings and its list of files.",
+      "shared:.": "It shows all of them, and changes and deletes files when you tell it to.",
+      "internet": "It looks for new versions."
+    }
+  }
 }

@@ -6,5 +6,20 @@
   "download": 95420416,
   "disk": 1073741824,
   "processors": ["amd64", "arm64"],
-  "earlier": ["0ad943a7e50ae35cc1d92cf8134116f4dadd7dd3be8e01f4718fcedca8e746b5"]
+  "earlier": ["0ad943a7e50ae35cc1d92cf8134116f4dadd7dd3be8e01f4718fcedca8e746b5"],
+  "about": {
+    "does": [
+      "You put your music into the shared folder, and Navidrome sorts it by artist and album.",
+      "You make playlists and mark what you like."
+    ],
+    "phones": "Many music apps for Android and iPhone play from it, those that know Subsonic.",
+    "site": "https://www.navidrome.org",
+    "code": "https://github.com/navidrome/navidrome",
+    "licence": "GPL-3.0",
+    "reach": {
+      "own": "Its list of your music, playlists and accounts.",
+      "shared:Media/Music": "It plays the music in it and changes nothing.",
+      "internet": "It can get pictures and texts about artists."
+    }
+  }
 }

@@ -19,6 +19,8 @@ What it guarantees:
 - `Load` refuses the whole shelf when one file of it is wrong, with the name of that file. `TestTheShelf` holds each app to what the panel promises: it is read without a refused line, its name is that of its folder, every image has a version and a digest, and it asks at most `MaxAsks` questions.
 - The zero `Shelf` is an empty one.
 
+`about` in `app.json` is for the page of the app: what it does, apps for phones, addresses, licence, and a sentence for each thing it can reach (`own`, `internet`, `outside`, `shared:<folder>`, `app:<name>`). What is not known is left out.
+
 `app.json` holds one sentence in English of our own, never the text of a maker or a catalogue. `Purpose` is one of `Purposes`; its words are in the panel.
 
 `more.json` names the apps of the list that are offered and, with `why`, those that are only named in a search. What is in neither group is left out: apps that want a graphics card, the engine or a part of the machine, and those known not to start. `processors` are those all images of the app exist for. `kind` is one of photos, films, files, documents, audiobooks, books, music, notes, news, bookmarks, passwords, people, money, downloads, games, ai, home, network, work. `make network` fetches every file, compares it with its checksum and reads it with its mend.

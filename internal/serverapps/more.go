@@ -217,7 +217,7 @@ func (m *Manager) MoreOffered(ctx context.Context, app string) (ServerAppMoreOff
 	a, err := m.more(ctx, taken[i], m.room(ctx, "", ""), m.o.Secure(ctx))
 	src := m.o.Shelf.Source()
 	at := &url.URL{Path: path.Join("blob", src.Commit, "Apps", taken[i].Path)}
-	return ServerAppMoreOffered{ServerAppMore: a, Files: taken[i].files, File: src.Page + "/" + at.EscapedPath(), About: m.about(taken[i].plan)}, err
+	return ServerAppMoreOffered{ServerAppMore: a, Files: taken[i].files, File: src.Page + "/" + at.EscapedPath(), About: about(taken[i].plan, shelf.About{})}, err
 }
 
 func (m *Manager) Icon(app string) ([]byte, error) {

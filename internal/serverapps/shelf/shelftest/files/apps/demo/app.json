@@ -4,5 +4,11 @@
   "download": 52428800,
   "disk": 1073741824,
   "processors": ["amd64", "arm64"],
-  "earlier": ["2222222222222222222222222222222222222222222222222222222222222222"]
+  "earlier": ["2222222222222222222222222222222222222222222222222222222222222222"],
+  "about": {
+    "does": ["Your phones send their photos here."],
+    "site": "https://demo.example",
+    "licence": "MIT",
+    "reach": { "own": "Your photos.", "shared:Gallery": "It shows the photos in it." }
+  }
 }

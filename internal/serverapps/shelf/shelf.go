@@ -28,6 +28,9 @@ const (
 
 	maxFile = 256 << 10
 	maxText = 200
+
+	maxDoes    = 4
+	maxLicence = 40
 	// MaxAsks is how many questions a checked app may put to the owner.
 	MaxAsks = 3
 )
@@ -77,7 +80,37 @@ type App struct {
 	// Person says that this version asks somebody to do something first, so it never comes by itself.
 	Person bool `json:"person,omitempty"`
 	// Broken is an app whose test failed. It is neither installed nor updated until it is mended.
-	Broken bool `json:"broken,omitempty"`
+	Broken bool  `json:"broken,omitempty"`
+	About  About `json:"about,omitzero"`
+}
+
+// About is what the page of an app says beside Text, in sentences of ours. What is not known is left out.
+type About struct {
+	Does   []string `json:"does,omitempty"`
+	Phones string   `json:"phones,omitempty"`
+	// Site and Code are https addresses, of the maker and of the source.
+	Site    string `json:"site,omitempty"`
+	Code    string `json:"code,omitempty"`
+	Licence string `json:"licence,omitempty"`
+	// Reach says what the app does with what it can reach: own, internet, outside, shared:<folder> or app:<name>.
+	Reach map[string]string `json:"reach,omitempty"`
+}
+
+var reachForm = regexp.MustCompile(`^(own|internet|outside|(shared|app):.+)$`)
+
+func (a About) ok() bool {
+	says := func(s string) bool { return s != "" && len(s) <= maxText }
+	for at, s := range a.Reach {
+		if !reachForm.MatchString(at) || !says(s) {
+			return false
+		}
+	}
+	for _, at := range []string{a.Site, a.Code} {
+		if u, err := url.Parse(at); at != "" && (err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(at) > maxText) {
+			return false
+		}
+	}
+	return len(a.Does) <= maxDoes && !slices.ContainsFunc(a.Does, func(s string) bool { return !says(s) }) && len(a.Phones) <= maxText && len(a.Licence) <= maxLicence
 }
 
 // Sum is how a file is known here: the SHA-256 of its bytes, as hex.
@@ -394,7 +427,7 @@ func runsOn(processors []string) bool {
 }
 
 func (a App) ok() bool {
-	return spec.ValidApp(a.Name) && slices.Contains(Purposes, a.Purpose) && a.Text != "" && len(a.Text) <= maxText && wordsOK(a.Words) && wordsOK(a.Replaces) && a.Download > 0 && a.Disk > 0 &&
+	return spec.ValidApp(a.Name) && slices.Contains(Purposes, a.Purpose) && a.Text != "" && len(a.Text) <= maxText && wordsOK(a.Words) && wordsOK(a.Replaces) && a.Download > 0 && a.Disk > 0 && a.About.ok() &&
 		runsOn(a.Processors) && !slices.ContainsFunc(a.Earlier, func(s string) bool { return !sumForm.MatchString(s) })
 }
 

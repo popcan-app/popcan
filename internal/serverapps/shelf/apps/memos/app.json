@@ -6,5 +6,17 @@
   "download": 30408704,
   "disk": 1073741824,
   "processors": ["amd64", "arm64"],
-  "earlier": ["21bec38707196ff665dba07823bdda77dca555b21756907742bab9caf360e82b"]
+  "earlier": ["21bec38707196ff665dba07823bdda77dca555b21756907742bab9caf360e82b"],
+  "about": {
+    "does": [
+      "You write a note and it stands at the top of the list, with day and time.",
+      "Tags and a search find it again."
+    ],
+    "site": "https://usememos.com",
+    "code": "https://github.com/usememos/memos",
+    "licence": "MIT",
+    "reach": {
+      "own": "Your notes and the files in them."
+    }
+  }
 }
