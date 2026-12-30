@@ -1,0 +1,39 @@
+<!doctype html><html lang="en" class="no-js"><head><meta charset="utf-8"><title>Install with SQLite - Pantry</title><style>.md{}</style><script>var a="<main>"</script></head>
+<body data-md-color-scheme="default">
+<input class="md-toggle" type="checkbox" id="__drawer"><label class="md-overlay" for="__drawer"></label>
+<div data-md-component="skip"><a href="#install-with-sqlite" class="md-skip">Skip to content</a></div>
+<div class="md-banner"><aside class="md-banner__inner">Hosted plans are here. <a href="https://hosted.example/">Look</a></aside></div>
+<header class="md-header"><nav class="md-header__inner" aria-label="Header"><a href="../../" title="Pantry" class="md-logo"><img src="logo.svg" alt="logo"></a>
+<div class="md-search" role="dialog"><form name="search"><input type="text" name="query" placeholder="Search"></form><ol class="md-search-result__list"></ol></div>
+<a href="https://github.com/example/pantry">example/pantry</a></nav></header>
+<nav class="md-tabs" aria-label="Tabs"><ul><li><a href="../../">Home</a></li><li><a href="../start/">Getting Started</a></li></ul></nav>
+<div class="md-container"><main class="md-main"><div class="md-main__inner">
+<div class="md-sidebar md-sidebar--primary"><nav class="md-nav" aria-label="Navigation"><label>Pantry</label><ul>
+<li><a href="../start/">Introduction</a></li><li><a href="../features/">Features</a></li><li><nav class="md-nav"><ul><li><a href="./">SQLite</a></li><li><a href="../postgres/">PostgreSQL</a></li></ul></nav></li></ul></nav></div>
+<div class="md-sidebar md-sidebar--secondary"><nav class="md-nav md-nav--secondary" aria-label="On this page"><ul><li><a href="#variables">Variables</a></li></ul></nav></div>
+<div class="md-content"><article class="md-content__inner md-typeset">
+<a href="https://github.com/example/pantry/edit/main/docs/sqlite.md" title="Edit this page" class="md-content__button"><svg><path d="M1"/></svg></a>
+<h1 id="install-with-sqlite">Install with SQLite<a class="headerlink" href="#install-with-sqlite" title="Permanent link">&para;</a></h1>
+<div class="admonition warning"><p class="admonition-title">Warning</p><p>On a network share use <a href="../postgres/">PostgreSQL</a>.</p></div>
+<p>Settings are explained in <a href="../settings/">Backend settings</a>, the first start in <a href="../settings/">Backend settings</a> too. See <a href="#variables">Variables</a>.</p>
+<div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span>1
+2
+3
+4
+5</pre></div></td><td class="code"><div><pre id="__code_0"><button class="md-code__button" title="Copy"></button><code><span id="l1"><a href="#l1"></a><span class="nt">services</span><span class="p">:</span>
+</span><span class="w">  </span><span class="nt">pantry</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">image</span>: ghcr.io/example/pantry:v3 <span class="c1"># (1)!</span>
+<span class="w">    </span>environment:
+<span class="w">      </span># Set it to your address
+<span class="w">      </span>BASE_URL: "http://localhost:9925"
+</code></pre></div></td></tr></table></div>
+<ol><li>Name a version. A tag such as <code>latest</code> changes by itself.</li><li>Then start it.</li></ol>
+<h2 id="variables">Variables<a class="headerlink" href="#variables">&para;</a></h2>
+<table><thead><tr><th>Name</th><th style="text-align:center">Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td>
+<p>PUID</p></td><td>911</td>
+<td>User of the <a href="../settings/#user">container</a></td></tr>
+<tr><td>TZ</td><td></td><td>Time zone</td></tr></tbody></table>
+</article></div></div></main>
+<footer class="md-footer"><nav class="md-footer__inner"><a href="../start/">Previous</a><a href="../postgres/">Next</a></nav><div>Made with <a href="https://maker.example/">Maker</a></div></footer></div>
+<div class="md-dialog" role="dialog">Copied</div><script src="bundle.js"></script></body></html>

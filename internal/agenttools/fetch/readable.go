@@ -68,6 +68,9 @@ const (
 	maxDeep = 512
 	// kept marks a line of code, which keeps its spaces.
 	kept = "\x00"
+	// block marks where a new line would begin in a table's row. A short row stays one line.
+	block    = "\x01"
+	shortRow = 400
 )
 
 type part int
@@ -187,7 +190,20 @@ func read(src string, base *url.URL, p part) pageRead {
 	var b, link, code bytes.Buffer
 	var lists []int
 	href, inLink, inTitle, inHeading, inRow, skip, pre := "", false, false, false, false, 0, 0
-	seen := map[string]bool{}
+	seen, rowAt := map[string]bool{}, 0
+	endRow := func() {
+		if !inRow {
+			return
+		}
+		inRow = false
+		row := string(b.Bytes()[rowAt:])
+		b.Truncate(rowAt)
+		as := " "
+		if len(row) > shortRow || strings.Count(row, block+"- ") > 1 {
+			as = "\n"
+		}
+		b.WriteString(strings.ReplaceAll(row, block, as))
+	}
 	flush := func() {
 		t := strings.Join(strings.Fields(link.String()), " ")
 		switch {
@@ -210,6 +226,7 @@ func read(src string, base *url.URL, p part) pageRead {
 	}
 	endCode := func() {
 		pre = 0
+		endRow()
 		text := strings.Trim(strings.ReplaceAll(code.String(), "\r\n", "\n"), "\n")
 		code.Reset()
 		if strings.Trim(text, "0123456789 \t\n") == "" {
@@ -228,6 +245,7 @@ func read(src string, base *url.URL, p part) pageRead {
 		if pre > 0 {
 			endCode()
 		}
+		endRow()
 		out.Title, out.Text = textcap.Line(title, 300), textcap.Clean(tidy(b.String()), MaxReadable)
 		out.closed = a.left == 0 || len(a.open) == 0
 		return out
@@ -333,13 +351,16 @@ func read(src string, base *url.URL, p part) pageRead {
 				}
 				switch {
 				case n == "tr":
-					inRow = !end
+					endRow()
 					b.WriteString("\n")
+					inRow, rowAt = !end, b.Len()
 				case n == "table":
-					inRow = false
+					endRow()
 					b.WriteString("\n")
+				case inRow && n == "li" && !end:
+					b.WriteString(block + "- ")
 				case inRow && n != "td" && n != "th":
-					b.WriteByte(' ')
+					b.WriteString(block)
 				case n == "td" || n == "th":
 					if !end {
 						b.WriteString(" | ")
@@ -370,7 +391,7 @@ func read(src string, base *url.URL, p part) pageRead {
 			if skip > 0 || !a.shows() {
 				continue
 			}
-			text := bytes.ReplaceAll(z.Text(), []byte(kept), nil)
+			text := bytes.ReplaceAll(bytes.ReplaceAll(z.Text(), []byte(kept), nil), []byte(block), nil)
 			switch {
 			case pre > 0:
 				code.Write(text)

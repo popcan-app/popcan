@@ -160,7 +160,10 @@ func workspaceTools(d Deps) []Tool {
 					return Result{Text: fmt.Sprintf("%s is not text (%d bytes)", in.Path, len(text))}, nil
 				}
 				first := max(in.Line, 1)
-				out, next := lines(text, first, maxReadBytes)
+				out, next := lines(text, first, c.share(maxReadBytes))
+				if all := strings.SplitAfterN(text, "\n", first+1); next == first+1 && len(all) >= first {
+					out = all[first-1]
+				}
 				code := out
 				if next > 0 {
 					out += fmt.Sprintf("\n[truncated; nextLine %d]", next)

@@ -1,0 +1,21 @@
+Install with SQLite - Pantry
+
+# Install with SQLite
+Warning
+On a network share use [PostgreSQL](https://docs.example/install/postgres/).
+Settings are explained in [Backend settings](https://docs.example/install/settings/), the first start in Backend settings too. See Variables.
+```
+services:
+  pantry:
+    image: ghcr.io/example/pantry:v3 # (1)!
+    environment:
+      # Set it to your address
+      BASE_URL: "http://localhost:9925"
+```
+1. Name a version. A tag such as latest changes by itself.
+2. Then start it.
+
+## Variables
+Name | Default | What it does
+PUID | 911 | User of the [container](https://docs.example/install/settings/#user)
+TZ | | Time zone

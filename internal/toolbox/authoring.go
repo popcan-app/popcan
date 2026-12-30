@@ -327,7 +327,7 @@ func authoringTools(d Deps) []Tool {
 					out.PinError = pinError(r, tapeErr)
 				}
 				res, err := jsonText(out)
-				res.Text = cut(res.Text, limit)
+				res.First = limit
 				return res, err
 			},
 		},
@@ -381,7 +381,7 @@ func authoringTools(d Deps) []Tool {
 					}
 					f := file{Path: p, Bytes: len(files[p])}
 					if in.File != "" || total <= maxGetBytes {
-						f.Content = cut(files[p], maxGetBytes)
+						f.Content = files[p]
 					}
 					out.Files = append(out.Files, f)
 				}
@@ -438,7 +438,7 @@ func authoringTools(d Deps) []Tool {
 				run := d.Skills.TestFiles(ctx, in.Slug, files)
 				run.TreeHash = tree
 				res, err := jsonText(run)
-				res.Text = cut(res.Text, maxAuthorText)
+				res.First = maxAuthorText
 				return res, err
 			},
 		},
@@ -469,7 +469,7 @@ func authoringTools(d Deps) []Tool {
 				if b.Len() == 0 {
 					b.WriteString("no changes")
 				}
-				return d.withSkillCard(ctx, Result{Text: cut(b.String(), maxAuthorText)}, in.Slug, diffShown, diff, nil)
+				return d.withSkillCard(ctx, Result{Text: b.String(), First: maxAuthorText}, in.Slug, diffShown, diff, nil)
 			},
 		},
 		{
@@ -528,13 +528,13 @@ func authoringTools(d Deps) []Tool {
 					if err != nil {
 						return Result{}, err
 					}
-					return Result{Text: cut(string(d.withEarlier(ctx, c, r.Ref, b)), maxAuthorText)}, nil
+					return Result{Text: string(d.withEarlier(ctx, c, r.Ref, b)), First: maxAuthorText}, nil
 				}
 				res, err := jsonText(struct {
 					WaitsFor []awaited `json:"waitsFor,omitempty"`
 					runs.SkillRun
 				}{d.waitsFor(ctx, r), r})
-				res.Text = cut(res.Text, maxAuthorText)
+				res.First = maxAuthorText
 				return res, err
 			},
 		},
@@ -565,7 +565,7 @@ func authoringTools(d Deps) []Tool {
 				if a.Kind == "png" {
 					return Result{Images: []Image{{MIME: "image/png", Data: content}}}, nil
 				}
-				return Result{Text: cut(string(content), maxAuthorText)}, nil
+				return Result{Text: string(content), First: maxAuthorText}, nil
 			},
 		},
 	}

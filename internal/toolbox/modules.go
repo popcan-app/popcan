@@ -104,7 +104,7 @@ func moduleTools(d Deps) []Tool {
 					out.Files = append(out.Files, file{Path: p, Content: e.Files[p]})
 				}
 				res, err := jsonText(out)
-				res.Text = cut(res.Text, maxExampleBytes)
+				res.First = maxExampleBytes
 				return res, err
 			},
 		},
@@ -274,7 +274,7 @@ func moduleTools(d Deps) []Tool {
 					out = append(out, cm)
 				}
 				res, err := jsonText(out)
-				res.Text = cut(res.Text, maxAuthorText)
+				res.First = maxAuthorText
 				return res, err
 			},
 		},
@@ -304,7 +304,7 @@ func moduleTools(d Deps) []Tool {
 				if b.Len() == 0 {
 					b.WriteString("no changes")
 				}
-				return withDiffCard(Result{Text: cut(b.String(), maxAuthorText)}, diff, skills.WorkspaceEdit{Changed: paths})
+				return withDiffCard(Result{Text: b.String(), First: maxAuthorText}, diff, skills.WorkspaceEdit{Changed: paths})
 			},
 		},
 	}

@@ -1,0 +1,12 @@
+example/pantry: recipes on your server
+
+[docker](https://docs.example/example/pantry/tree/main/docker) | [chore: one more](https://docs.example/example/pantry/commit/a1)
+[README.md](https://docs.example/example/pantry/blob/main/README.md) | [docs: words](https://docs.example/example/pantry/commit/b2)
+
+# Pantry
+Recipes on your own server. [Documentation](https://docs.example/)
+```
+docker run -d \
+	-p 9925:9000 \
+	ghcr.io/example/pantry
+```

@@ -76,6 +76,8 @@ type Caller struct {
 	List string
 	// App is the app on the server this chat sets up. Such a caller has the tools for that app and no other.
 	App string
+	// Room is how many bytes of one answer the program in between passes on whole, zero when it does not cut.
+	Room int
 	// ready names the one ready tool this call is for.
 	ready string
 }
@@ -89,8 +91,12 @@ func (c Caller) holds(scope string) bool {
 
 // offered is the tool as this caller gets it. False is the same as no such tool.
 func (c Caller) offered(t Tool) (Tool, bool) {
+	if t.Name == MoreTool {
+		return t, c.List == "" && c.ready == ""
+	}
 	if c.App != "" {
-		return inApp(t)
+		t, ok := inApp(t)
+		return inParts(t), ok
 	}
 	if t.OfApp {
 		return Tool{}, false
@@ -165,6 +171,8 @@ type Result struct {
 	Text   string
 	Images []Image
 	Card   *Card
+	// First is how long the parts of a long text are at most, when the tool wants them shorter than the caller takes.
+	First int
 }
 
 // CardSpec names the card a tool's results are shown in and the tools that card may call.
@@ -257,6 +265,7 @@ type Box struct {
 	extMu     sync.Mutex
 	extOffers []mcpclient.Offer
 	extTools  []Tool
+	held      *answers
 }
 
 func New(tools ...Tool) (*Box, error) {
@@ -285,7 +294,7 @@ func New(tools ...Tool) (*Box, error) {
 		seen[t.Name] = true
 	}
 	slices.SortFunc(sorted, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
-	return &Box{tools: sorted, takesWork: takesWork}, nil
+	return &Box{tools: sorted, takesWork: takesWork, held: &answers{}}, nil
 }
 
 func withWork(schema json.RawMessage) json.RawMessage {
@@ -403,6 +412,9 @@ func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMess
 			}
 		}
 	}
+	if err == nil {
+		res.Text = b.fits(ctx, c, name, res)
+	}
 	return res, err
 }
 
@@ -496,7 +508,9 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 			res.Text += "\n\n" + r
 		}
 	}
-	res.Text = capText(res.Text, MaxTextBytes)
+	if len(res.Text) > maxHeld {
+		res.Text = capText(res.Text, maxHeld)
+	}
 	if len(res.Images) > MaxImages {
 		res.Images = res.Images[:MaxImages]
 	}

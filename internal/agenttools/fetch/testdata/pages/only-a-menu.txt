@@ -1,0 +1,5 @@
+All pages
+
+- [The first page of this site](https://docs.example/a)
+- [The second page of this site](https://docs.example/b)
+Pick one.

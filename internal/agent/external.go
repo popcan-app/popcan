@@ -100,6 +100,7 @@ type runTools struct {
 	j     *job
 	mu    sync.Mutex
 	cards cardLog
+	sent  sentLog
 	files bool
 }
 
@@ -125,6 +126,7 @@ func (r *runTools) Call(ctx context.Context, name string, args json.RawMessage) 
 	if err != nil {
 		return toolbox.Result{Text: "the run has ended"}, true
 	}
+	r.sent.add(name, args, res.Text)
 	if c := cardOf(res); c != nil && !failed {
 		r.cards.add(name, args, c)
 	}
@@ -167,8 +169,11 @@ func (j *job) external(ctx context.Context) error {
 		return ErrStorage
 	}
 	tctx, endTools := context.WithCancel(ctx)
+	if a, ok := s.d.External.Registry().Find(j.p.External); ok && a.Info().Answer > 0 {
+		j.caller.Room = a.Info().Answer - host.Beside
+	}
 	tools := &runTools{ctx: tctx, j: j}
-	rec := &recorder{j: j, ctx: context.WithoutCancel(ctx), open: map[string]string{}, uses: map[string]Block{}, cards: &tools.cards, bytes: row.Bytes}
+	rec := &recorder{j: j, ctx: context.WithoutCancel(ctx), open: map[string]string{}, uses: map[string]Block{}, cards: &tools.cards, sent: &tools.sent, bytes: row.Bytes}
 	session := ""
 	if row.SessionConnection == j.p.Connection {
 		session = row.Session
@@ -217,6 +222,7 @@ type recorder struct {
 	open    map[string]string
 	uses    map[string]Block
 	cards   *cardLog
+	sent    *sentLog
 	order   []string
 	n       int
 	events  int
@@ -296,6 +302,9 @@ func (r *recorder) result(id, text string, failed bool) error {
 	delete(r.open, id)
 	use := r.uses[own]
 	delete(r.uses, own)
+	if note := r.sent.lost(use.Name, use.Input, text); note != "" && !failed {
+		text, failed = strings.TrimSpace(note+"\n"+text), true
+	}
 	b := Block{Type: BlockToolResult, ToolUseID: own, IsError: failed, Content: []Block{{Type: BlockText, Text: textcap.Clean(text, toolbox.MaxTextBytes)}}}
 	if !failed {
 		b.Card = r.cards.take(use.Name, use.Input)

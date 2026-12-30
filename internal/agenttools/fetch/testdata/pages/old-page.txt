@@ -1,0 +1,8 @@
+Opening hours
+
+[Home](https://docs.example/install/sqlite/index.html)
+[Hours](https://docs.example/install/sqlite/hours.html) | Opening hours
+Monday to Friday 9 to 17
+Saturday 10 to 14
+- Closed on holidays
+- Call 123

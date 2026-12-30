@@ -9,10 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
-	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agenttools/websearch"
 	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/work"
@@ -21,6 +19,7 @@ import (
 const (
 	defaultPageBytes = 48 << 10
 	maxPageBytes     = 64 << 10
+	maxPageRead      = 256 << 10
 	maxLogLines      = 1000
 )
 
@@ -84,7 +83,7 @@ func webTools(d Deps) []Tool {
 				"display":  display(),
 				"page":     pageID(),
 				"format":   enum("Output format", "markdown", "text", "html", "links", "images", "forms"),
-				"maxBytes": integer("Content cap in bytes", 1024, maxPageBytes),
+				"maxBytes": integer("Longest part of the content in bytes", 1024, maxPageBytes),
 				"full":     {"type": "boolean", "description": "Keep navigation, headers and footers in Markdown and text"},
 			}),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
@@ -101,15 +100,18 @@ func webTools(d Deps) []Tool {
 				if in.Format == "" {
 					in.Format = "markdown"
 				}
-				if in.MaxBytes <= 0 {
-					in.MaxBytes = defaultPageBytes
+				first := in.MaxBytes
+				if first <= 0 {
+					first = defaultPageBytes
 				}
-				in.MaxBytes = min(in.MaxBytes, maxPageBytes)
+				in.MaxBytes = maxPageRead
 				p, err := web.Page(ctx, d.displayFor(ctx, in.Display), in.PageOptions)
 				if err != nil {
 					return Result{}, err
 				}
-				return pageResult(in.Format, p)
+				res, err := pageResult(in.Format, p)
+				res.First = min(first, maxPageBytes)
+				return res, err
 			},
 		},
 		{
@@ -311,7 +313,7 @@ func logTools(d Deps) []Tool {
 			"sinceMs": integer("Start time in ms since the epoch", 0, 1<<53),
 			"max":     integer("Newest entries to return", 1, maxLogLines),
 		}),
-		Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 			in, err := decode[struct {
 				Package string   `json:"package"`
 				Profile int      `json:"profile"`
@@ -330,9 +332,18 @@ func logTools(d Deps) []Tool {
 			if err != nil {
 				return Result{}, err
 			}
-			return Result{Text: logLines(res)}, nil
+			return Result{Text: newest(logLines(res), c.share(MaxTextBytes))}, nil
 		},
 	}}
+}
+
+// newest keeps the last whole lines that fit.
+func newest(text string, most int) string {
+	if len(text) <= most {
+		return text
+	}
+	text = text[len(text)-most:]
+	return "[older entries omitted]\n" + text[strings.IndexByte(text, '\n')+1:]
 }
 
 func logLines(res agenttools.LogResult) string {
@@ -346,46 +357,4 @@ func logLines(res agenttools.LogResult) string {
 		fmt.Fprintf(&b, "%s %s/%s(%d): %s\n", time.UnixMilli(e.Time).UTC().Format("2006-01-02T15:04:05.000Z"), e.Level, tag, e.PID, msg)
 	}
 	return b.String()
-}
-
-const (
-	defaultFetchText = 48 << 10
-	maxFetchText     = 90 << 10
-)
-
-func fetchResult(resp fetch.Response, session, format string, maxBytes int) (Result, error) {
-	maxBytes = fetchLimit(maxBytes)
-	head := struct {
-		Status    int               `json:"status"`
-		Hint      string            `json:"hint,omitempty"`
-		URL       string            `json:"url"`
-		Session   string            `json:"session,omitempty"`
-		Title     string            `json:"title,omitempty"`
-		Format    string            `json:"format"`
-		Encoding  string            `json:"encoding"`
-		Truncated bool              `json:"truncated"`
-		Headers   map[string]string `json:"headers"`
-	}{Status: resp.Status, Hint: resp.Hint, URL: resp.URL, Session: session, Format: "raw", Encoding: resp.Encoding, Truncated: resp.Truncated, Headers: resp.Headers}
-	body := resp.Body
-	if format != "raw" && resp.Encoding == "text" && fetch.IsHTML(resp.Headers["Content-Type"]) {
-		base, _ := url.Parse(resp.URL)
-		page := fetch.Readable(body, base, false)
-		head.Title, body = page.Title, page.Text
-		head.Format = "readable"
-	}
-	if len(body) > maxBytes {
-		body = body[:maxBytes]
-		if resp.Encoding == "base64" {
-			body = body[:len(body)-len(body)%4]
-		}
-		for !utf8.ValidString(body) {
-			body = body[:len(body)-1]
-		}
-		head.Truncated = true
-	}
-	h, err := plainJSON(head)
-	if err != nil {
-		return Result{}, err
-	}
-	return Result{Text: h + "\n\n" + body}, nil
 }

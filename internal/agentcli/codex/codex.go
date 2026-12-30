@@ -23,6 +23,9 @@ const (
 	neutral = "/srv"
 	// maxOutput is how many tokens of one tool's answer reach the model.
 	maxOutput = 100_000
+	// maxAnswer is for models that call tools from JavaScript: what a script prints is cut in the middle at 10000 tokens,
+	// which are 40000 bytes to the CLI, and no setting changes that.
+	maxAnswer = 32_000
 
 	promptFile = "prompt"
 	systemFile = "system"
@@ -68,7 +71,7 @@ func (Adapter) Info() agentcli.Info {
 	return agentcli.Info{
 		ID: ID, Name: "Codex", Vendor: "OpenAI", TermsURL: "https://openai.com/policies/terms-of-use/",
 		Models: []string{"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"},
-		Quick:  "gpt-6-luna", QuickReplies: true,
+		Quick:  "gpt-6-luna", QuickReplies: true, Answer: maxAnswer,
 		Network: agentcli.Network{
 			Install: agentcli.Hosts{npm.Registry},
 			Run:     agentcli.Hosts{"chatgpt.com", "auth.openai.com"},

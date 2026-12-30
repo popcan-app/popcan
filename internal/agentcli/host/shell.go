@@ -35,8 +35,8 @@ const (
 	maxCommandTime     = 10 * time.Minute
 	shellStartTime     = 5 * time.Minute
 	maxCommand         = 32 << 10
-	outputHead         = 16 << 10
-	outputTail         = 32 << 10
+	maxShown           = 48 << 10
+	shownBeside        = 2 << 10
 	// maxFlood is how much a command may print before it is stopped.
 	maxFlood = 64 << 20
 
@@ -188,6 +188,8 @@ type shell struct {
 	agent string
 	box   shellBox
 	cli   *desk
+	// shown is how much of an output reaches the CLI.
+	shown int
 	// reads is the CLI's container, which gets a copy of the packages when it has files.
 	reads string
 	o     Shell
@@ -205,9 +207,17 @@ type shell struct {
 	packages string
 }
 
+// shown leaves room for what the shell says beside the output.
+func (h *Host) shown(agent string) int {
+	if a, ok := h.o.Registry.Find(agent); ok && a.Info().Answer > 0 {
+		return min(maxShown, max(a.Info().Answer-shownBeside, 1<<10))
+	}
+	return maxShown
+}
+
 func (h *Host) shell(ctx context.Context, agent, run string, cli *desk, o Shell) *shell {
 	ctx, stop := context.WithCancel(ctx)
-	return &shell{h: h, agent: agent, box: shellBox{rt: h.o.Runtime, name: run + "-shell"}, cli: cli, reads: run, o: o, ctx: ctx, stop: stop, lane: make(chan struct{}, 1), packages: nothingInstalled}
+	return &shell{h: h, agent: agent, box: shellBox{rt: h.o.Runtime, name: run + "-shell"}, cli: cli, reads: run, o: o, ctx: ctx, stop: stop, lane: make(chan struct{}, 1), packages: nothingInstalled, shown: h.shown(agent)}
 }
 
 // close ends a command that is running and removes the container with its volumes.
@@ -397,7 +407,7 @@ func (s *shell) run(ctx context.Context, in shellArgs) (string, bool) {
 	limit := time.Duration(in.Timeout) * time.Second
 	cctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	out := &clip{}
+	out := &clip{most: s.shown}
 	began := time.Now()
 	code, err := s.box.exec(cctx, out, "bash", "-c", runCommand, "bash", in.Cwd, in.Command)
 	took := time.Since(began)
@@ -429,7 +439,7 @@ func (s *shell) run(ctx context.Context, in shellArgs) (string, bool) {
 		s.drop()
 		return text + "\n\nThe shell has stopped. The command may have used up its memory, processes or disk space, or the server's disk is filling up for another reason. " + lost + " The next command gets a new shell.", true
 	case len(refused) > 0:
-		text += "\n\nThese files are not in the draft as they are here:\n" + strings.Join(refused, "\n")
+		text += "\n\nThese files are not in the draft as they are here:\n" + few(refused)
 	}
 	if s.box.left {
 		s.h.o.Log.Warn("external agent: a process outlived its command: this host may keep the processes of a container from ending each other", "agent", s.agent, "err", serr)
@@ -496,9 +506,14 @@ func (s *shell) share(ctx context.Context) string {
 
 // clip keeps the beginning and the end of what a command prints.
 type clip struct {
+	most       int
 	head, tail []byte
 	seen       int
 }
+
+func (c *clip) first() int { return c.most / 3 }
+
+func (c *clip) last() int { return c.most - c.first() }
 
 func (c *clip) flooded() bool { return c.seen > maxFlood }
 
@@ -507,24 +522,24 @@ func (c *clip) Write(p []byte) (int, error) {
 	if c.seen += n; c.flooded() {
 		return 0, errFlood
 	}
-	if room := outputHead - len(c.head); room > 0 {
+	if room := c.first() - len(c.head); room > 0 {
 		k := min(room, len(p))
 		c.head, p = append(c.head, p[:k]...), p[k:]
 	}
 	c.tail = append(c.tail, p...)
-	if len(c.tail) > 2*outputTail {
-		c.tail = append(c.tail[:0], c.tail[len(c.tail)-outputTail:]...)
+	if len(c.tail) > 2*c.last() {
+		c.tail = append(c.tail[:0], c.tail[len(c.tail)-c.last():]...)
 	}
 	return n, nil
 }
 
 func (c *clip) text() string {
-	tail := c.tail[max(0, len(c.tail)-outputTail):]
+	tail := c.tail[max(0, len(c.tail)-c.last()):]
 	mid := ""
 	if gone := c.seen - len(c.head) - len(tail); gone > 0 {
 		mid = fmt.Sprintf("\n[%d bytes left out]\n", gone)
 	}
-	return textcap.Clean(string(c.head)+mid+string(tail), outputHead+outputTail+64)
+	return textcap.Clean(string(c.head)+mid+string(tail), c.most+64)
 }
 
 // limited fails a script that prints more than it should.

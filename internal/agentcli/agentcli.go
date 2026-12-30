@@ -40,7 +40,10 @@ type Info struct {
 	QuickReplies bool
 	// OwnerOnly says that the vendor's terms leave open whether another program may ask on the owner's plan by itself, so
 	// Popcan makes no request of its own with it.
-	OwnerOnly    bool
+	OwnerOnly bool
+	// Answer is how many bytes of a tool's answer the CLI passes on whole, measured with TestITAnswersArrive. Zero is more
+	// than any answer has.
+	Answer       int
 	Network      Network
 	Capabilities Capabilities
 }

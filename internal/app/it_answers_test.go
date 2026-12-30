@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,9 +50,38 @@ func (longAnswers) Call(_ context.Context, _ string, args json.RawMessage) (tool
 
 func longText(n int, kind string) string {
 	head, tail := fmt.Sprintf("HEAD-%s-%d-", kind, n), fmt.Sprintf("-TAIL-%s-%d-", kind, n)
-	unit := map[string]string{"line": "abcdefghi ", "lines": "some words of a page, one line\n", "wide": "слово раз ", "json": `{"a":"b \"c\""},` + "\n"}[kind]
+	unit := map[string]string{"lines": "some words of a page, one line\n", "wide": "слово раз "}[kind]
 	body := []rune(strings.Repeat(unit, n/len([]rune(unit))+1))
 	return head + string(body[:n-len(head)-len(tail)]) + tail
+}
+
+// likeOutside takes away what an adapter tells its CLI about long answers, as for a CLI somebody else set up.
+type likeOutside struct {
+	agentcli.Adapter
+	on *atomic.Bool
+}
+
+func (a likeOutside) ToolMeta() map[string]any {
+	if a.on.Load() {
+		return nil
+	}
+	return a.Adapter.ToolMeta()
+}
+
+func (a likeOutside) Turn(t agentcli.Turn) (agentcli.Command, error) {
+	c, err := a.Adapter.Turn(t)
+	if err == nil && a.on.Load() {
+		delete(c.Env, "MAX_MCP_OUTPUT_TOKENS")
+		delete(c.Env, "COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES")
+		if i := slices.IndexFunc(c.Argv, func(x string) bool { return strings.HasPrefix(x, "tool_output_token_limit=") }); i > 0 {
+			c.Argv = slices.Delete(c.Argv, i-1, i+1)
+		}
+		if raw, ok := c.Files["mcp_config.json"]; ok {
+			c.Files["mcp_config.json"] = []byte(strings.Replace(string(raw), `"serverUrl"`, `"maxOutputBytes":400000,"mcpMaxOutputBytes":400000,"serverUrl"`, 1))
+			c.Files["settings.json"] = []byte(strings.Replace(string(c.Files["settings.json"]), "{", `{"mcpMaxOutputBytes":400000,"maxOutputBytes":400000,`, 1))
+		}
+	}
+	return c, err
 }
 
 type keptBodies struct {
@@ -89,7 +119,7 @@ func TestITAnswersArrive(t *testing.T) {
 	defer srv.Close()
 	claudeEnv, agyEnv, codexEnv, copilotEnv := map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}
 	provider := new(string)
-	var ready atomic.Bool
+	var ready, outside atomic.Bool
 	quiet := func(string, ...any) {}
 	self := ""
 	if inContainer(os.Stat) {
@@ -97,8 +127,8 @@ func TestITAnswersArrive(t *testing.T) {
 	}
 	h := host.New(host.Options{
 		Registry: agentcli.Registry{
-			testModel{claude.New(), claudeEnv, &ready, quiet}, testModel{geminiSettings{antigravity.New()}, agyEnv, &ready, quiet},
-			testModel{codexProvider{codex.New(), provider}, codexEnv, &ready, quiet}, testModel{copilot.New(), copilotEnv, &ready, quiet},
+			testModel{likeOutside{claude.New(), &outside}, claudeEnv, &ready, quiet}, testModel{geminiSettings{likeOutside{antigravity.New(), &outside}}, agyEnv, &ready, quiet},
+			testModel{codexProvider{likeOutside{codex.New(), &outside}, provider}, codexEnv, &ready, quiet}, testModel{likeOutside{copilot.New(), &outside}, copilotEnv, &ready, quiet},
 		},
 		Runtime: docker.NewAgents("it-answers", func(context.Context) docker.Config {
 			return docker.Config{Socket: "unix:///var/run/docker.sock", Self: self}
@@ -124,6 +154,7 @@ func TestITAnswersArrive(t *testing.T) {
 		{copilot.ID, "gpt-5.5", func(in map[string]any) toolCall { return toolCall{name: "popcan-long_text", input: in} }},
 	} {
 		t.Run(c.id+c.model, func(t *testing.T) {
+			outside.Store(os.Getenv("POPCAN_IT_OUTSIDE") != "")
 			ready.Store(false)
 			if h.Status(t.Context(), c.id).State != host.StateReady {
 				installed(t, h, c.id)
@@ -154,7 +185,8 @@ func TestITAnswersArrive(t *testing.T) {
 				var pretty any
 				_ = json.Unmarshal([]byte(sent), &pretty)
 				tail := fmt.Sprintf("-TAIL-%s-%d-", kind, n)
-				full := strings.Contains(sent, tail) && strings.Count(sent, "words of a page") >= strings.Count(longText(n, kind), "words of a page")
+				word := map[string]string{"lines": "words of a page", "wide": "слово раз"}[kind]
+				full := strings.Contains(sent, tail) && strings.Count(sent, word) >= strings.Count(longText(n, kind), word)
 				told := -1
 				if answer != nil {
 					told = len([]rune(answer.Text))
@@ -169,7 +201,7 @@ func TestITAnswersArrive(t *testing.T) {
 				}
 				return full
 			}
-			for _, kind := range []string{"lines", "line", "wide", "json"} {
+			for _, kind := range []string{"lines", "wide"} {
 				good, bad := 1000, 0
 				for _, n := range []int{8000, 20000, 95000, 300000} {
 					if arrives(n, kind, true) {

@@ -401,7 +401,7 @@ func serverTools(d Deps) []Tool {
 				"since":   integer("Only lines after this Unix time in seconds", 0, 1<<40),
 				"limit":   integer("At most this many; default 100", 1, maxAppLog),
 			}, "app"),
-			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					App     string `json:"app"`
 					Service string `json:"service"`
@@ -432,7 +432,8 @@ func serverTools(d Deps) []Tool {
 				lines, size := []string{}, 0
 				for _, l := range slices.Backward(got) {
 					line := l.At.UTC().Format(time.RFC3339) + " " + l.Service + ": " + l.Text
-					if size += len(line) + 1; size > maxServerLog {
+					if size += len(line) + 1; size > c.share(maxServerLog) {
+						lines = append(lines, "[older lines left out: ask with a smaller limit or one service]")
 						break
 					}
 					lines = append(lines, line)

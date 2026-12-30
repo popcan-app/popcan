@@ -282,7 +282,7 @@ func TestPanicAndMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := box.Call(t.Context(), owner, "big", nil)
-	if err != nil || len(res.Text) > toolbox.MaxTextBytes+20 || !strings.HasSuffix(res.Text, "[truncated]") {
+	if err != nil || len(res.Text) > toolbox.RoomOutside || !strings.Contains(res.Text, "[part 1, ") {
 		t.Fatal(err, len(res.Text))
 	}
 	if _, err := toolbox.New(toolbox.Tool{Name: "a", Call: box.List(owner)[0].Call}, toolbox.Tool{Name: "a", Call: box.List(owner)[0].Call}); err == nil {
@@ -320,7 +320,8 @@ func TestWidgetTools(t *testing.T) {
 	e := setup(t, false)
 	ctx := t.Context()
 	res, err := e.box.Call(ctx, owner, "widgets_schema", nil)
-	if err != nil || !json.Valid([]byte(res.Text)) || !strings.Contains(res.Text, `asset:`) {
+	schema, _, _ := strings.Cut(res.Text, "\n[part 1")
+	if err != nil || !json.Valid([]byte(schema)) || !strings.Contains(schema, `asset:`) {
 		t.Fatal(err, len(res.Text))
 	}
 	_, err = e.box.Call(ctx, owner, "widget_define", json.RawMessage(`{"id":"card","definition":{"title":"Card","blocks":[{"type":"code","format":"ean13","value":"4006381333932","label":"Card"}]}}`))

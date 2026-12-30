@@ -331,16 +331,30 @@ func (d *desk) step() ([]string, error) {
 // before takes what the agent wrote before a call of name. A text says why the call must not run.
 func (d *desk) before(ctx context.Context, name string) string {
 	if busy := d.settle(ctx); len(busy) > 0 {
-		return "Nothing was done: these files were still being written. Call " + name + " again.\n" + strings.Join(busy, "\n")
+		return "Nothing was done: these files were still being written. Call " + name + " again.\n" + few(busy)
 	}
 	refused, err := d.step()
 	switch {
 	case err != nil:
 		return "Your files in " + agentcli.WorkspaceDir + " could not be read, so nothing was done. Try again."
 	case len(refused) > 0:
-		return "Nothing was done: these files of yours cannot be in the draft, and " + agentcli.WorkspaceDir + " has the draft's version of them again. Write them in another way, then call " + name + " again.\n" + strings.Join(refused, "\n")
+		return "Nothing was done: these files of yours cannot be in the draft, and " + agentcli.WorkspaceDir + " has the draft's version of them again. Write them in another way, then call " + name + " again.\n" + few(refused)
 	}
 	return ""
+}
+
+// Beside is the most a run with files adds to an answer of Popcan's tools.
+const Beside = 1200
+
+// few names as many as fit beside an answer.
+func few(names []string) string {
+	size := 0
+	for i, n := range names {
+		if size += len(n) + 1; size > Beside-300 {
+			return strings.Join(append(slices.Clone(names[:i]), fmt.Sprintf("and %d more", len(names)-i)), "\n")
+		}
+	}
+	return strings.Join(names, "\n")
 }
 
 // after brings what a call changed into the files, and says what went wrong.
@@ -350,7 +364,7 @@ func (d *desk) after() string {
 	case err != nil:
 		return "\n\nThe files in " + agentcli.WorkspaceDir + " may be older than the draft: read with workspace_read until the next call works."
 	case len(refused) > 0:
-		return "\n\nThese files of yours were not kept, and " + agentcli.WorkspaceDir + " has the draft's version of them again:\n" + strings.Join(refused, "\n")
+		return "\n\nThese files of yours were not kept, and " + agentcli.WorkspaceDir + " has the draft's version of them again:\n" + few(refused)
 	}
 	return ""
 }

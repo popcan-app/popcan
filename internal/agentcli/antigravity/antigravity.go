@@ -18,6 +18,8 @@ const (
 	home    = "/home/node"
 	data    = ".gemini/antigravity-cli"
 	roots   = "ca.pem"
+	// maxAnswer is below the 10240 bytes from which on the CLI puts an answer into a file no rule opens.
+	maxAnswer = 10_000
 
 	// The release has SHA-512 of the archives, Popcan checks the program inside.
 	sumARM = "7d562636369fb1106e2149c7dc20bfa63e4ef23a8e689acd3bd67aacc4a19e3b"
@@ -100,6 +102,7 @@ func (Adapter) Info() agentcli.Info {
 		ID: ID, Name: "Antigravity CLI", Vendor: "Google", TermsURL: "https://antigravity.google/terms",
 		Models:       []string{"gemini-4-neon-high", "gemini-4-carbon-high", "gemini-3.8-flash-high", "gemini-3.1-pro-high"},
 		Quick:        "gemini-3.8-flash-high",
+		Answer:       maxAnswer,
 		Capabilities: agentcli.Capabilities{Resume: true, Model: true, Files: true},
 	}
 }

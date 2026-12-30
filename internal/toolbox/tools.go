@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -249,6 +250,8 @@ func Default(d Deps) (*Box, error) {
 	b.deps = d
 	b.works = d.Works
 	b.mask = d.Mask
+	b.tools = append(b.tools, b.moreTool())
+	slices.SortFunc(b.tools, func(x, y Tool) int { return strings.Compare(x.Name, y.Name) })
 	b.obs = &observer{d: d, works: d.Works}
 	return b, nil
 }

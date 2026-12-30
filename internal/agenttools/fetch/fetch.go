@@ -204,6 +204,15 @@ func check(p Policy, u *url.URL) error {
 	return nil
 }
 
+// Allowed says whether the policy in force lets the server fetch an address.
+func (c *Client) Allowed(ctx context.Context, address string) error {
+	u, err := url.Parse(address)
+	if err != nil {
+		return agenttools.ErrInvalid
+	}
+	return check(c.rules(ctx).withDefaults(), u)
+}
+
 func methodOf(m string) (string, error) {
 	m = strings.ToUpper(m)
 	switch m {
