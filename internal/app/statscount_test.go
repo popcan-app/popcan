@@ -368,7 +368,10 @@ func TestTheListsOfTheContractAreThoseOfPopcan(t *testing.T) {
 	part, _, ok := strings.Cut(after, "\n\n")
 	var sections []string
 	for _, m := range regexp.MustCompile(`\| "([a-z]+)"`).FindAllStringSubmatch(part, -1) {
-		sections = append(sections, m[1])
+		// Nobody counts who looks for help.
+		if m[1] != "help" {
+			sections = append(sections, m[1])
+		}
 	}
 	want := ingest.Sections()
 	slices.Sort(sections)
