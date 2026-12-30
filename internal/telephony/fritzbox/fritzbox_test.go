@@ -239,14 +239,16 @@ func TestLongTextsGoInParts(t *testing.T) {
 	b, _, p := start(t)
 	text := strings.TrimSpace(strings.Repeat("Meet me at the harbour. 🙂 ", 7))
 	m, err := p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", text)
-	joined, n := "", len(b.Sent())
+	var got strings.Builder
+	n := len(b.Sent())
 	for i, s := range b.Sent() {
 		part, ok := strings.CutPrefix(s.Text, strconv.Itoa(i+1)+"/"+strconv.Itoa(n)+" ")
 		if !ok || len(utf16.Encode([]rune(s.Text))) > fritzbox.MaxPart {
 			t.Errorf("part %d: %q", i, s.Text)
 		}
-		joined += part
+		got.WriteString(part)
 	}
+	joined := got.String()
 	if len(m.Parts) != n || slices.ContainsFunc(m.Parts, func(p telephony.PartState) bool { return p != telephony.PartSent }) {
 		t.Error(m.Parts)
 	}
