@@ -5732,3 +5732,6 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - **`Limits.Soft` is no field of a compose file.** It is for the programs Popcan runs itself.
 - **Not built:** every part answers `not-built`, `x-popcan.storage` is refused as `later`, and the section Storage is hidden (`Status.storage`). Nobody counts yet how often it is opened, as the portal does not know the section.
 - **What the page Storage of the settings was is now Disk space.**
+## NEXT. The contract of packs comes before their parts (2026-12-30)
+
+People will share packs: one folder about one app with its skill, widgets, service or compose file. The types of every part, the tables and the queries are one commit without behaviour, so that the parts are built side by side against each other's types. Calls that are not built answer `errors.ErrUnsupported`, or refuse where they return no error; none of them says that something is fine. No route, tool or setting exists until its part does.
