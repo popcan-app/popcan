@@ -73,6 +73,7 @@ A restore that was cut before `PENDING` did not happen and says `interrupted`. T
 - **A skill or a page**: `Workspace.Offer` asks the owner about the code, which is never used by itself. Files of the backup go over those of the same name, all others stay. The new folder is made beside the old one and takes its place by a rename, while nobody has a database of that owner open; `moves.json` is written before the first rename. When code that is here is only refused (`ErrNotOffered`), the data still comes back and the part says `refused`. A skill that is gone comes back with code or not at all. What the owner accepted stays after an undo.
 - **An app**: it must be on the phone, by the same signer (an earlier certificate counts) and no older than its data. Its data and its device-protected data are replaced, without its keys, its caches and its files in the shared storage. An undo gives the keys back too. An app that is gone by then, or came from another signer, gets nothing.
 - `tidyParts` runs with each tick: it ends what the last server began and removes what nobody needs. Work that was cut before `putting` is `failed` with `interrupted`.
+- A restore of Popcan keeps the rows of apps, since the phone may still wait for its data, and drops those of skills and pages, whose data it replaces as a whole.
 
 ## What skills declared
 

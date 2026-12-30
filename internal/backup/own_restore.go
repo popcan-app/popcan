@@ -327,11 +327,13 @@ type ownRows struct {
 	Areas []db.BackupArea `json:"areas"`
 	Spots []db.BackupSpot `json:"spots"`
 	Plans []db.BackupPlan `json:"plans,omitempty"`
+	// Apps are the apps of the phone that were put back alone. The phone and what it may still have to get back stay.
+	Apps []db.BackupPart `json:"apps,omitempty"`
 }
 
 func ownRowsOf(ctx context.Context, q *db.Queries) *ownRows {
 	var o ownRows
-	var errs [2]error
+	var errs [3]error
 	o.Items, errs[0] = q.BackupItemsAll(ctx, maxRows)
 	things, err := thingsOf(ctx, q)
 	if err != nil {
@@ -348,6 +350,8 @@ func ownRowsOf(ctx context.Context, q *db.Queries) *ownRows {
 		}
 	}
 	o.Spots, errs[1] = q.BackupSpotsAll(ctx)
+	o.Apps, errs[2] = q.BackupPartsAll(ctx, maxRows)
+	o.Apps = slices.DeleteFunc(o.Apps, func(r db.BackupPart) bool { return r.Kind != partApp })
 	if errors.Join(errs[:]...) != nil {
 		return nil
 	}
@@ -404,5 +408,5 @@ func (o *ownRows) put(ctx context.Context, q *db.Queries) error {
 			return err
 		}
 	}
-	return nil
+	return putParts(ctx, q, o.Apps)
 }

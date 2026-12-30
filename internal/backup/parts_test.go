@@ -600,6 +600,48 @@ func TestAnImportThatBreaksGivesTheAppBack(t *testing.T) {
 	}
 }
 
+func TestAnAppOnItsWayBackOutlivesARestoreOfPopcan(t *testing.T) {
+	t.Parallel()
+	r := partRigged(t)
+	before := r.phone.files["data/files/b"]
+	r.put(partSkill, "shop")
+	r.c.t = r.c.t.Add(time.Minute)
+	r.phone.cuts, r.phone.leaves = 1, true
+	w := r.put(partApp, bank)
+	if w.State != partUndoing {
+		t.Fatalf("%+v", w)
+	}
+	if res, err := r.back(t.Context(), r.own.ID); err != nil {
+		t.Fatalf("%+v %v", res, err)
+	}
+	r.restart()
+	all, err := r.PartWorks(t.Context())
+	if err != nil || len(all.Items) != 1 || all.Items[0].ID != w.ID {
+		t.Fatalf("%+v %v", all, err)
+	}
+	r.phone.fail = nil
+	r.tick(t.Context())
+	if got := r.newest(); got.State != partFailed || got.Error != TroublePhoneAway || r.phone.files["data/files/b"] != before || len(r.keeps()) != 0 {
+		t.Fatalf("%+v %v %v", got, r.phone.files, r.keeps())
+	}
+}
+
+func TestAPartWhoseFilesAreGoneEnds(t *testing.T) {
+	t.Parallel()
+	r := partRigged(t)
+	r.phone.cuts, r.phone.leaves = 1, true
+	if w := r.put(partApp, bank); w.State != partUndoing {
+		t.Fatalf("%+v", w)
+	}
+	if err := os.RemoveAll(filepath.Join(r.data, dirBackups, dirParts)); err != nil {
+		t.Fatal(err)
+	}
+	r.tick(t.Context())
+	if w := r.newest(); w.State != partFailed {
+		t.Fatalf("%+v", w)
+	}
+}
+
 func TestAnAppFromSomebodyElseGetsNothingBack(t *testing.T) {
 	t.Parallel()
 	r := partRigged(t)

@@ -474,6 +474,31 @@ func (p *Popcan) dropPart(ctx context.Context, id string) error {
 	return wipe(p.partDir(id))
 }
 
+// putParts makes these the only parts after a restore. What was kept of a skill or a page went with the data around it.
+func putParts(ctx context.Context, q *db.Queries, rows []db.BackupPart) error {
+	restored, err := q.BackupPartsAll(ctx, maxRows)
+	if err != nil {
+		return err
+	}
+	for _, r := range restored {
+		if _, err := q.BackupPartDelete(ctx, r.ID); err != nil {
+			return err
+		}
+	}
+	for _, r := range rows {
+		if err := q.BackupPartAdd(ctx, db.BackupPartAddParams{ID: r.ID, BackupID: r.BackupID, Place: r.Place, Kind: r.Kind, What: r.What, State: r.State, CreatedAt: r.CreatedAt}); err != nil {
+			return err
+		}
+		if err := q.BackupPartKept(ctx, db.BackupPartKeptParams{KeptBytes: r.KeptBytes, KeptUntil: r.KeptUntil, ID: r.ID}); err != nil {
+			return err
+		}
+		if _, err := q.BackupPartStep(ctx, db.BackupPartStepParams{State: r.State, Error: r.Error, FinishedAt: r.FinishedAt, ID: r.ID, Was: r.State}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // tidyParts ends what the last server began, tries again what could not go back, and drops what was kept long enough.
 // The caller has the turn.
 func (p *Popcan) tidyParts(ctx context.Context) error {
@@ -489,6 +514,10 @@ func (p *Popcan) tidyParts(ctx context.Context) error {
 		switch {
 		case r.State == partLooking, r.State == partKeeping:
 			r.Error = string(TroubleInterrupted)
+			p.partEnds(ctx, r, partFailed, nil)
+			continue
+		case goesOn(r.State) && errors.Is(gone, fs.ErrNotExist):
+			// Nothing was kept here, so nothing can go back.
 			p.partEnds(ctx, r, partFailed, nil)
 			continue
 		case r.State == partPutting:
