@@ -16,7 +16,7 @@ var (
 	sampleForm = regexp.MustCompile(`(?i)change[ _-]?(me|this)|please[ _-]?change|^change[ _-]?it$|replace[ _-]?(me|this|with)|some[ _-]?(random|secret)|secret[ _-]?string|^your[ _@.-]`)
 )
 
-// values looks at the variables of compose.yaml once more, when the page is known: what the owner should give, what is
+// values looks at the variables of compose.yaml and of env_file once more, when the page is known: what the owner should give, what is
 // only a sample and where the app's own address belongs. What the override says is meant as it stands.
 func (r *reader) values(services *node) {
 	for i := range r.plan.Services {
@@ -26,7 +26,7 @@ func (r *reader) values(services *node) {
 			v := &s.Env[j]
 			n := all.get(v.Name)
 			text, plain := v.Value.Plain()
-			if n == nil || n.kind != scalar || n.file != File || !plain {
+			if n == nil || n.kind != scalar || n.file == OverrideFile || !plain {
 				continue
 			}
 			answer, given := r.vars.Answers[v.Name]

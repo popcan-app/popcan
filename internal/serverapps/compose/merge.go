@@ -20,7 +20,7 @@ func (r *reader) shape(root *node) {
 				r.pairs(f.node)
 			case "depends_on", "networks":
 				r.names(f.node)
-			case "tmpfs":
+			case "tmpfs", "env_file":
 				listed(f.node)
 			case "extra_hosts":
 				hostList(f.node)

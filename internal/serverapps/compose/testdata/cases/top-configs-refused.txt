@@ -10,6 +10,6 @@ configs:
   c: {}
 -- want --
 refused unknown-folder compose.yaml:5:15 services.web.configs[0] "nowhere"
-refused not-supported compose.yaml:7:8 configs.a.file "file"
+refused outside-files compose.yaml:7:8 configs.a.file "./a.conf"
 refused not-supported compose.yaml:8:8 configs.b.external "external"
 refused missing compose.yaml:9:3 configs.c "content"

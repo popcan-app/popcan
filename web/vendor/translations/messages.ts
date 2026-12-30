@@ -6195,6 +6195,7 @@ export type MessageKey =
   | "serverapps.error.yes"
   | "serverapps.field.configs"
   | "serverapps.field.configsContent"
+  | "serverapps.field.configsFile"
   | "serverapps.field.configsOne"
   | "serverapps.field.name"
   | "serverapps.field.networks"
@@ -6202,6 +6203,9 @@ export type MessageKey =
   | "serverapps.field.networksLabels"
   | "serverapps.field.networksName"
   | "serverapps.field.networksOne"
+  | "serverapps.field.secrets"
+  | "serverapps.field.secretsFile"
+  | "serverapps.field.secretsOne"
   | "serverapps.field.services"
   | "serverapps.field.servicesCapDrop"
   | "serverapps.field.servicesCommand"
@@ -6224,6 +6228,10 @@ export type MessageKey =
   | "serverapps.field.servicesDeployResourcesReservations"
   | "serverapps.field.servicesDeployResourcesReservationsMemory"
   | "serverapps.field.servicesEntrypoint"
+  | "serverapps.field.servicesEnvFile"
+  | "serverapps.field.servicesEnvFileFormat"
+  | "serverapps.field.servicesEnvFilePath"
+  | "serverapps.field.servicesEnvFileRequired"
   | "serverapps.field.servicesEnvironment"
   | "serverapps.field.servicesExpose"
   | "serverapps.field.servicesExtraHosts"
@@ -6253,6 +6261,9 @@ export type MessageKey =
   | "serverapps.field.servicesPortsTarget"
   | "serverapps.field.servicesReadOnly"
   | "serverapps.field.servicesRestart"
+  | "serverapps.field.servicesSecrets"
+  | "serverapps.field.servicesSecretsSource"
+  | "serverapps.field.servicesSecretsTarget"
   | "serverapps.field.servicesSecurityOpt"
   | "serverapps.field.servicesShmSize"
   | "serverapps.field.servicesStdinOpen"
@@ -6426,6 +6437,10 @@ export type MessageKey =
   | "serverapps.history.size"
   | "serverapps.history.text"
   | "serverapps.history.title"
+  | "serverapps.import.bad"
+  | "serverapps.import.do"
+  | "serverapps.import.text"
+  | "serverapps.import.title"
   | "serverapps.job.again"
   | "serverapps.job.back.change"
   | "serverapps.job.back.downgrade"
@@ -12633,6 +12648,7 @@ export interface MessageArgs {
   "serverapps.history.more": { count: number; names: string | number }
   "serverapps.history.of": { name: string | number }
   "serverapps.history.size": { after: string | number; before: string | number }
+  "serverapps.import.title": { name: string | number }
   "serverapps.job.long": { minutes: number; step: string | number; steps: string | number }
   "serverapps.line.addressHere": { name: string | number }
   "serverapps.line.badImage": { name: string | number }

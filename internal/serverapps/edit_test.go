@@ -144,6 +144,20 @@ func TestAPasswordInAFileIsSaidAndStopsNothing(t *testing.T) {
 	}
 }
 
+func TestAnEnvFileWithAPasswordIsSaidOnce(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	compose := strings.Replace(withFiles("1"), "    image:", "    env_file: ./files/app.env\n    image:", 1)
+	c := r.edit(owner, compose, put("app.env", "LEVEL=1\nDB_PASSWORD=\"q7Rt9ZpLm2Xv8KwB4nYc\"\n"))
+	said := slices.DeleteFunc(slices.Clone(c.Lines), func(l spec.Line) bool { return l.Code != spec.LooksSecret })
+	if c.Plan == nil || len(said) != 1 || said[0].File != "files/app.env" || said[0].Line != 2 {
+		t.Fatalf("%+v", c.Lines)
+	}
+	if f := did[serverapps.ServerAppOwnFiles](t)(r.m.OwnFiles(t.Context(), app, "")).Files; !slices.ContainsFunc(f, func(f serverapps.ServerAppOwnFile) bool { return f.Path == "app.env" && f.Used }) {
+		t.Errorf("%+v", f)
+	}
+}
+
 func TestAnAgentBringsNeitherHiddenCharactersNorTooMuch(t *testing.T) {
 	t.Parallel()
 	r := started(t)

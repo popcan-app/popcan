@@ -5,4 +5,4 @@ services:
     image: example.com/demo/web:1.2
     env_file: .env
 -- want --
-refused not-supported compose.yaml:5:5 services.web.env_file "env_file"
+refused outside-files compose.yaml:5:15 services.web.env_file[0] ".env"

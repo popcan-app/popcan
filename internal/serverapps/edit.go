@@ -323,6 +323,9 @@ func (m *Manager) examine(ctx context.Context, r record, f ServerAppFiles, by By
 	if err != nil {
 		return out, nil, err
 	}
+	lines = slices.DeleteFunc(lines, func(l spec.Line) bool {
+		return l.Code == spec.LooksSecret && slices.ContainsFunc(out.Lines, func(o spec.Line) bool { return o.Code == l.Code && o.File == l.File })
+	})
 	if out.Lines = append(out.Lines, lines...); unseen(lines) {
 		out.Plan, p = nil, nil
 	}

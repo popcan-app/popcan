@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"bytes"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ services:
   web: {image: example.org/notes:1.4, volumes: ["./data:/data"]}
   db: {image: example.org/db:1.4}
 configs: {settings: {content: a}}
+secrets: {db_password: {file: ./files/db_password.txt}}
 x-popcan: {version: 1, secrets: {DB_PASSWORD: {make: password}}}
 `
 
@@ -23,13 +25,15 @@ x-popcan: {version: 1, secrets: {DB_PASSWORD: {make: password}}}
 var (
 	names = map[string]string{
 		"services": "web", "services.*.depends_on": "db", "services.*.networks": "default", "volumes": "data", "networks": "default",
-		"configs": "settings", "x-popcan.secrets": "DB_PASSWORD", "x-popcan.copies.folders": "data",
+		"configs": "settings", "secrets": "db_password", "x-popcan.secrets": "DB_PASSWORD", "x-popcan.copies.folders": "data",
 	}
 	around = map[string]string{
 		"services.*.volumes[]":        "{type: bind, source: ./more, target: /more}",
 		"services.*.volumes[]/tmpfs":  "{type: tmpfs, target: /more}",
 		"services.*.ports[]":          "{target: 8080}",
 		"services.*.configs[]":        "{source: settings, target: /etc/app.conf}",
+		"services.*.secrets[]":        "{source: db_password}",
+		"services.*.env_file[]":       "{path: ./files/app.env}",
 		"services.*.networks.*":       "{}",
 		"x-popcan.secrets.*":          "{}",
 		"x-popcan.copies.databases[]": "{service: web, kind: postgres}",
@@ -159,9 +163,13 @@ func TestTheListOfFieldsIsWhatTheReaderTakes(t *testing.T) {
 			taken[strings.TrimPrefix(at+"."+key, ".")] = true
 		}
 	}
+	own := map[string]Own{}
+	for name, text := range map[string]string{"app.conf": "$DB_PASSWORD", "app.env": "LEVEL=3\n", "db_password.txt": "$DB_PASSWORD"} {
+		own[name] = Own{Sum: strings.Repeat("a", 64), Size: int64(len(text)), Text: text}
+	}
 	for _, f := range Fields() {
-		file := fileWith(t, all, f)
-		r := newReader(Files{Compose: file, Own: map[string]Own{"app.conf": {Sum: strings.Repeat("a", 64), Size: 3, Text: "$DB_PASSWORD"}}}, berlin)
+		file := bytes.Replace(fileWith(t, all, f), []byte("{content: a, file:"), []byte("{file:"), 1)
+		r := newReader(Files{Compose: file, Own: own}, berlin)
 		r.trace = trace
 		_, lines := r.answer()
 		is := func(a spec.Answer) bool {

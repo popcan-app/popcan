@@ -93,10 +93,10 @@ func (r *reader) service(f field) spec.Service {
 		"command":        func(n *node) { s.Command = r.line(n) },
 		"entrypoint":     func(n *node) { s.Entrypoint = r.line(n) },
 		"environment":    func(n *node) { r.environment(&s, n) },
-		"env_file":       r.never(spec.NotSupported, "env_file"),
+		"env_file":       func(*node) {},
 		"volumes":        func(n *node) { timeFile = r.mounts(&s, n) },
 		"tmpfs":          func(n *node) { r.tmpfs(&s, n) },
-		"configs":        func(n *node) { r.useConfigs(&s, n) },
+		"configs":        func(n *node) { r.useTexts(&s, n, configKey) },
 		"ports":          func(n *node) { r.readPorts(&s, n) },
 		"expose":         func(n *node) { r.expose(&s, n) },
 		"restart":        func(n *node) { r.restart(&s, n) },
@@ -186,7 +186,7 @@ func (r *reader) service(f field) spec.Service {
 		"build":         r.never(spec.NotSupported, "build"),
 		"develop":       r.never(spec.NotSupported, "develop"),
 		"extends":       r.never(spec.NotSupported, "extends"),
-		"secrets":       r.never(spec.NotSupported, "secrets"),
+		"secrets":       func(n *node) { r.useTexts(&s, n, secretKey) },
 	})
 	if !image {
 		r.refuse(f.at, spec.Missing, "image")

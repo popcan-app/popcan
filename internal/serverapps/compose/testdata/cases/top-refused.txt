@@ -14,7 +14,6 @@ surprise: 1
 refused not-supported compose.yaml:5:5 services.web.build "build"
 refused not-supported compose.yaml:6:5 services.web.extends "extends"
 refused not-supported compose.yaml:7:5 services.web.develop "develop"
-refused not-supported compose.yaml:8:5 services.web.secrets "secrets"
-refused not-supported compose.yaml:9:1 secrets "secrets"
+refused outside-files compose.yaml:9:17 secrets.a.file "./a"
 refused not-supported compose.yaml:10:1 include "include"
 refused unknown-line compose.yaml:11:1 surprise "surprise"

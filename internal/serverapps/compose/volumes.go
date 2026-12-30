@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"cmp"
 	"path"
 	"regexp"
 	"slices"
@@ -370,10 +371,17 @@ func (r *reader) tmpfs(s *spec.Service, n *node) {
 	}
 }
 
+// configKey and secretKey stand before a name in reader.texts.
+const (
+	configKey = "configs."
+	secretKey = "secrets."
+	secretDir = "/run/secrets/"
+)
+
 func (r *reader) topConfigs(n *node) {
 	r.each(n, r.eachName(n, func(key string, at, n *node) {
 		c := spec.Config{Name: key, Content: spec.Text{}}
-		filled := false
+		filled, file := false, false
 		if !volumeName.MatchString(key) {
 			r.refuse(at, spec.BadName, key)
 			return
@@ -386,18 +394,65 @@ func (r *reader) topConfigs(n *node) {
 				filled = true
 			},
 			"name":        func(n *node) { r.say(spec.Dropped, n, spec.OwnRules, "name") },
-			"file":        func(n *node) { filled = true; r.refuse(n, spec.NotSupported, "file") },
+			"file":        func(n *node) { file = true; r.fileOf(n, configKey+key) },
 			"environment": func(n *node) { filled = true; r.refuse(n, spec.NotSupported, "environment") },
 			"external":    func(n *node) { filled = true; r.refuse(n, spec.NotSupported, "external") },
 		})
-		if !filled {
+		switch {
+		case file && filled:
+			r.refuse(at, spec.WrongForm, "file")
+			return
+		case file:
+			return
+		case !filled:
 			r.refuse(at, spec.Missing, "content")
 		}
 		r.plan.Configs = append(r.plan.Configs, c)
 	}))
 }
 
-func (r *reader) useConfigs(s *spec.Service, n *node) {
+// topSecrets reads secrets of compose, which are files here. Those Popcan makes or asks for are in x-popcan.
+func (r *reader) topSecrets(n *node) {
+	r.each(n, r.eachName(n, func(key string, at, n *node) {
+		file := false
+		if !volumeName.MatchString(key) {
+			r.refuse(at, spec.BadName, key)
+			return
+		}
+		other := func(name string) func(*node) {
+			return func(n *node) { file = true; r.refuse(n, spec.NotSupported, name) }
+		}
+		r.each(n, map[string]func(*node){
+			"file":        func(n *node) { file = true; r.fileOf(n, secretKey+key) },
+			"name":        func(n *node) { r.say(spec.Dropped, n, spec.OwnRules, "name") },
+			"environment": other("environment"),
+			"external":    other("external"),
+		})
+		if !file {
+			r.refuse(at, spec.Missing, "file")
+		}
+	}))
+}
+
+// fileOf notes the name also when the file is refused, so that whoever uses it is not refused too.
+func (r *reader) fileOf(n *node, key string) {
+	r.texts[key] = ""
+	if v, ok := r.word(n); ok {
+		r.texts[key], _ = r.ownFile(n, v)
+	}
+}
+
+// bareSecrets warns of a file that is a secret and has no value put in: then the password itself stands in it.
+func (r *reader) bareSecrets() {
+	for key, name := range r.texts {
+		if strings.HasPrefix(key, secretKey) && name != "" && r.mine[name].Size > 0 &&
+			!slices.ContainsFunc(r.fills[name], func(p spec.Part) bool { return p.Secret != "" }) {
+			r.looksSecret(name, 1)
+		}
+	}
+}
+
+func (r *reader) useTexts(s *spec.Service, n *node, kind string) {
 	for _, item := range r.items(n) {
 		source, to := "", ""
 		if item.kind == mapping {
@@ -417,12 +472,21 @@ func (r *reader) useConfigs(s *spec.Service, n *node) {
 		} else {
 			source, _ = r.word(item)
 		}
-		if to == "" {
+		switch {
+		case kind == secretKey && !strings.HasPrefix(to, "/"):
+			to = secretDir + cmp.Or(to, source)
+		case to == "":
 			to = "/" + source
 		}
 		clean, ok := target(to)
+		name, file := r.texts[kind+source]
 		switch {
-		case !slices.ContainsFunc(r.plan.Configs, func(c spec.Config) bool { return c.Name == source }):
+		case file && ok && mountable(clean):
+			if name != "" {
+				r.used = append(r.used, name)
+				r.mount(s, item, spec.Mount{Kind: spec.FromFiles, Name: name, Target: clean, ReadOnly: true})
+			}
+		case !file && (kind == secretKey || !slices.ContainsFunc(r.plan.Configs, func(c spec.Config) bool { return c.Name == source })):
 			r.refuse(item, spec.UnknownFolder, source)
 		case !ok || !mountable(clean):
 			r.refuse(item, spec.BadTarget, to)

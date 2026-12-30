@@ -76,7 +76,10 @@ func TestNoWayAroundARule(t *testing.T) {
 		"    mem_limit: 1g\n    deploy: { resources: { limits: { memory: 2g } } }":    spec.KeyTwice,
 		"x-popcan: { version: 1, conect: }":                                           spec.UnknownLine,
 		"    container_name: 'a b'":                                                   spec.BadName,
-		"    env_file: [{ path: /etc/shadow }]":                                       spec.NotSupported,
+		"    env_file: [{ path: /etc/shadow }]":                                       spec.OutsideFiles,
+		"    env_file: ../other/app.env":                                              spec.OutsideFiles,
+		"    configs: [a]\nconfigs: { a: { file: /etc/shadow } }":                     spec.OutsideFiles,
+		"    secrets: [a]\nsecrets: { a: { file: ./files/../../a } }":                 spec.OutsideFiles,
 		"x-popcan: { version: 1, secrets: { ../mail/x: { make: password } } }":        spec.BadName,
 		"x-popcan: { version: 1, admin: { login: a, password: 'stash:demo/other' } }": spec.OtherStash,
 	} {

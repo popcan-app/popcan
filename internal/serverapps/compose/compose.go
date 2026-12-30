@@ -90,6 +90,10 @@ type reader struct {
 	used     []string
 	starts   map[string]*node
 	besides  []beside
+	envs     map[string]envRead
+	warned   map[string]bool
+	// texts are the files of configs and secrets by the names those have.
+	texts map[string]string
 	// trace is for the test that holds the list of fields against this reader.
 	trace func(path string, readers map[string]func(*node))
 }
@@ -108,6 +112,7 @@ func newReader(files Files, vars Vars) *reader {
 	return &reader{
 		input: files, vars: vars, known: map[string]spec.Text{}, origins: map[string]string{}, volumes: map[string]volume{},
 		users: map[string]string{}, ports: map[string][]published{}, mine: files.Own, fills: map[string]spec.Text{},
+		envs: map[string]envRead{}, warned: map[string]bool{}, texts: map[string]string{},
 	}
 }
 
@@ -157,6 +162,7 @@ func (r *reader) read(files Files) {
 	r.shape(over)
 	root := whole(base, over)
 	name(root, "")
+	r.envFiles(root)
 	r.waits, _ = mark(root)
 	r.top(root)
 }
@@ -204,7 +210,7 @@ func (r *reader) top(root *node) {
 		"volumes":  r.topVolumes,
 		"networks": r.topNetworks,
 		"configs":  r.topConfigs,
-		"secrets":  r.never(spec.NotSupported, "secrets"),
+		"secrets":  r.topSecrets,
 		"include":  r.never(spec.NotSupported, "include"),
 		"x-popcan": func(n *node) { popcan = n },
 		"x-casaos": func(n *node) { page = n; r.say(spec.Dropped, n, spec.OtherBlock, "x-casaos") },
@@ -235,6 +241,7 @@ func (r *reader) top(root *node) {
 	r.readCasa(page)
 	r.popcan(popcan)
 	r.ownFiles(root)
+	r.bareSecrets()
 	r.missed()
 	r.values(services)
 	r.declared(services)
