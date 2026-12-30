@@ -3,6 +3,7 @@ import type {
   ServerAppAway,
   ServerAppAwayDetail,
   ServerAppAwayLook,
+  ServerAppCopy,
   ServerJob,
   ServerAppSecret,
 } from "../../api/api.gen"
@@ -63,8 +64,7 @@ export function awayText(a: ServerAppAway): string {
   return t("serverapps.away.on", { date: shortDate(a.put) })
 }
 
-export const lastPlaces = (a: ServerAppAwayDetail): readonly string[] =>
-  a.copies.find((c) => c.id === a.copy)?.places ?? []
+export const lastCopy = (a: ServerAppAwayDetail): ServerAppCopy | undefined => a.copies.find((c) => c.id === a.copy)
 
 /** The passwords somebody has to give again before it can come back. */
 export const askedAgain = (secrets: readonly ServerAppSecret[]) =>

@@ -24,8 +24,9 @@ import { useServers } from "../machines/bits"
 import { listed, machinesOn } from "../machines/model"
 import { Act, Ask, Choose, ChooseField, Dlg, DlgActions, Group, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
-import { askedAgain, awayDot, awayText, daysOptions, lastPlaces, missedJob } from "./away-model"
+import { askedAgain, awayDot, awayText, daysOptions, lastCopy, missedJob } from "./away-model"
 import { Away, Icon, JOBS_EVENTS_PATH, Notice, tried } from "./bits"
+import { onItsWay } from "./copies"
 import { Head } from "./facts"
 import { JobSteps } from "./job"
 import { askText, whyText, works } from "./model"
@@ -211,7 +212,8 @@ function Trouble({ away, reload }: { away: ServerAppAwayDetail; reload: () => vo
 
 function Facts({ away, now, reload }: { away: ServerAppAwayDetail; now: number; reload: () => void }) {
   const places = useQuery("backups-places", () => backupsPlacesList()).data?.items ?? []
-  const names = lastPlaces(away).map((id) => nameIn(places, id))
+  const last = lastCopy(away)
+  const names = last?.places.map((id) => nameIn(places, id)) ?? []
   const keep = (days: number) => void tried(() => serverAppsAwayKeep({ id: away.id }, { days }).finally(reload))
   return (
     <Group>
@@ -220,7 +222,13 @@ function Facts({ away, now, reload }: { away: ServerAppAwayDetail; now: number; 
         hint={t(away.proved ? "serverapps.away.proved" : "serverapps.away.unproved")}
         value={saidWhen(away.copied, now)}
       />
-      {names.length > 0 && <Row label={t("serverapps.away.where")} value={listed(names)} />}
+      {names.length > 0 && (
+        <Row
+          label={t("serverapps.away.where")}
+          hint={last?.waiting.length ? onItsWay(last, places) : undefined}
+          value={listed(names)}
+        />
+      )}
       {away.size > 0 && <Row label={t("serverapps.away.size")} value={bytes(away.size)} />}
       {away.shared.length > 0 && <Row label={t("serverapps.shared.title")} hint={t("serverapps.away.ask.shared")} />}
       <Row

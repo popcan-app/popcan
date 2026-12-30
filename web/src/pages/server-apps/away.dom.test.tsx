@@ -287,6 +287,11 @@ test("its page says where the last copy lies and changes how long it stays", asy
   expect(sent[0]).toEqual({ method: "PUT", path: `${AWAY}/keep`, body: { days: 365 } })
 })
 
+test("its page says while the last copy is not in all its places yet", async () => {
+  await open({ copies: [copy({ id: "c2", places: ["here"], waiting: ["p_disk"] })] })
+  await says(t("backups.spot.onWay", { names: "Disk at home" }))
+})
+
 test("it comes back from another copy, on another server, with the passwords that are gone", async () => {
   const secret = { name: "DB", label: "Database", ask: "", given: true, gone: true }
   const sent = await open(
