@@ -23,6 +23,8 @@ export interface FileTreeProps extends Omit<ComponentProps<"div">, "children" | 
   onExpandedChange?: (expanded: readonly string[]) => void
   selectedId?: string
   onSelect?: (id: string) => void
+  /** A folder is chosen too when it is opened or closed, for what can be done with it */
+  selectFolders?: boolean
   statusLabels?: Partial<Record<GitFileStatus, string>>
   maxRows?: number
   moreRows?: (count: number) => string
@@ -57,6 +59,7 @@ function FileTree({
   onExpandedChange,
   selectedId,
   onSelect,
+  selectFolders = false,
   statusLabels,
   maxRows = 2000,
   moreRows = fileTreeLabels.moreRows,
@@ -73,7 +76,7 @@ function FileTree({
 
   const activate = (node: FileTreeNode) => {
     if (node.kind === "folder") setFolder(node.id, !open.includes(node.id))
-    else onSelect?.(node.id)
+    if (node.kind === "file" || selectFolders) onSelect?.(node.id)
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
@@ -122,7 +125,7 @@ function FileTree({
         {rows.map((row) => {
           const { node } = row
           const folder = node.kind === "folder"
-          const selected = !folder && node.id === selectedId
+          const selected = (!folder || selectFolders) && node.id === selectedId
           const childCount = folder ? (node.children?.length ?? 0) : 0
           return (
             <li
@@ -135,7 +138,7 @@ function FileTree({
               aria-posinset={row.posinset}
               aria-setsize={row.setsize}
               aria-expanded={folder ? row.expanded : undefined}
-              aria-selected={folder ? undefined : selected}
+              aria-selected={folder && !selectFolders ? undefined : selected}
               tabIndex={node.id === tabStop ? 0 : -1}
               title={node.name}
               style={{

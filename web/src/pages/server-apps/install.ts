@@ -2,11 +2,13 @@ import {
   serverAppsApply,
   serverAppsCheck,
   serverAppsDraftPut,
+  serverAppsFilesChange,
   serverAppsUpdate,
   serverAppsVersions,
   serverShelfGet,
   type ServerAppCheck,
   type ServerAppDetail,
+  type ServerAppEdit,
   type ServerAppFiles,
   type ServerAppVersions,
 } from "../../api/api.gen"
@@ -21,6 +23,8 @@ export async function install({
   secrets,
   yes,
   machine,
+  edit,
+  onKept,
 }: {
   check: ServerAppCheck
   files: ServerAppFiles
@@ -28,13 +32,21 @@ export async function install({
   secrets: Record<string, string>
   yes: boolean
   machine: string
+  /** Own files that changed with the file, all kept as one version */
+  edit?: ServerAppEdit
+  onKept?: () => void
 }): Promise<ServerAppCheck | undefined> {
   const { app, plan } = check
   if (!plan) return check
   const again = detail?.state === "removed"
   if (!again) {
-    const have = detail?.draft?.hash === plan.hash && sameFiles(detail.files, files)
-    const put = have ? check : await serverAppsDraftPut({ app }, files)
+    const have = !edit && detail?.draft?.hash === plan.hash && sameFiles(detail.files, files)
+    const put = have
+      ? check
+      : edit
+        ? await serverAppsFilesChange({ app }, edit)
+        : await serverAppsDraftPut({ app }, files)
+    onKept?.()
     if (put.plan?.hash !== plan.hash || put.plan.needsOwner !== plan.needsOwner) return put
   }
   await serverAppsApply(

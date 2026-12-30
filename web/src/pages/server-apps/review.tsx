@@ -1,4 +1,4 @@
-import { CodeHighlight, Field, Input, RadioGroup, RadioGroupItem } from "@popcan/ui"
+import { Field, Input, RadioGroup, RadioGroupItem } from "@popcan/ui"
 import { useId, useState } from "react"
 import type {
   ServerAppCheck,
@@ -15,8 +15,9 @@ import { hard } from "../machines/model"
 import { Act, Group, Row } from "../settings/quiet"
 import { Lead, Notice } from "./bits"
 import { Changes, Wishes } from "./changes"
-import { Notes } from "./file"
+import { FileText } from "./file"
 import { KnownPassword } from "./known"
+import { Notes } from "./notes"
 import { askedOf, askText, firstPlace, linesOf, needsTick, partMemory, placeText, roomFor } from "./model"
 import { Opens } from "./opens"
 import { Says } from "./card"
@@ -94,9 +95,6 @@ export function Insides({
   onLess?: () => void
 }) {
   const made = check.secrets.some((s) => s.ask === "")
-  const answers = Object.entries(files.answers ?? {})
-    .map(([name, value]) => `${name}=${value}`)
-    .join("\n")
   return (
     <>
       <Group title={t("serverapps.review.parts")}>
@@ -115,23 +113,7 @@ export function Insides({
       <div className="grid min-w-0 gap-1">
         <Notes title={t("serverapps.notes.dropped")} lines={linesOf(check, "dropped")} />
         <Notes title={t("serverapps.notes.said")} lines={linesOf(check, "said")} />
-        <details className="min-w-0">
-          <summary className="min-h-8 cursor-pointer py-1 text-sm font-medium max-md:min-h-11">
-            {t("serverapps.file.title")}
-          </summary>
-          {[files.compose, files.override ?? "", answers]
-            .filter((text) => text.trim() !== "")
-            .map((text) => (
-              <pre
-                key={text}
-                dir="ltr"
-                translate="no"
-                className="my-2 max-h-96 min-w-0 overflow-auto rounded-lg bg-hover p-3 text-xs [scrollbar-width:thin]"
-              >
-                <CodeHighlight code={text} language="yaml" />
-              </pre>
-            ))}
-        </details>
+        <FileText files={files} />
       </div>
     </>
   )

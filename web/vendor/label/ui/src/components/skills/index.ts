@@ -23,13 +23,25 @@ export {
   type ProblemListProps,
 } from "./bottom-panel"
 export { countLines, sortProblems, type CodeProblem, type ProblemSeverity } from "./code-model"
-export { CodeEditor, codeEditorLabels, type CodeEditorLabels, type CodeEditorProps } from "./code-editor"
+export {
+  CodeEditor,
+  codeEditorLabels,
+  type CodeEditorLabels,
+  type CodeEditorPhrases,
+  type CodeEditorProps,
+} from "./code-editor"
 export {
   clampDiagnostics,
+  codeLanguageOf,
   minimalChange,
   problemsToDiagnostics,
+  type CodeCompletion,
+  type CodeCompletions,
   type CodeDiagnostic,
+  type CodeEditorHandle,
+  type CodeHelp,
   type CodeLanguage,
+  type CodePlace,
   type CursorPosition,
   type TextChange,
 } from "./code-editor-model"

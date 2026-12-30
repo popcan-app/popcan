@@ -1,23 +1,21 @@
 import { Field, Input } from "@popcan/ui"
-import { useEffect, useEffectEvent, useRef, useState } from "react"
-import {
-  serverAppsCheck,
-  serverAppsList,
-  type ServerAppCheck,
-  type ServerAppDetail,
-  type ServerAppFiles,
-} from "../../api/api.gen"
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react"
+import { serverAppsList, type ServerAppCheck, type ServerAppDetail, type ServerAppFiles } from "../../api/api.gen"
 import { codeOf } from "../../api/problem"
 import { t } from "../../i18n"
 import { navigate } from "../../lib/router"
 import { Act } from "../settings/quiet"
-import { Lead, Notice, tried } from "./bits"
-import { Faults, FileForm } from "./file"
+import { Column, Lead, Notice, tried } from "./bits"
+import { Opening } from "./file"
 import { install } from "./install"
-import { asksName, faultsOf, nameFits, readOverride, withName } from "./model"
+import { asksName, faultsOf, nameFits, readOverride, sameFiles, withName } from "./model"
+import { heldWork, NO_WORK } from "./own-files"
 import { serverAppPath } from "./paths"
 import { Review } from "./review"
 import { SettingsForm } from "./settings"
+import { useDesk } from "./use-desk"
+
+const Editor = lazy(() => import("./editor"))
 
 type Stage = "file" | "name" | "answers" | "settings" | "review"
 
@@ -146,7 +144,9 @@ export function Flow({
   onDiscard?: () => void
 }) {
   const again = detail?.state === "removed"
-  const [files, setFiles] = useState(first)
+  const full = at === "file"
+  const desk = useDesk(first, detail, full)
+  const { files } = desk
   const [check, setCheck] = useState<ServerAppCheck | undefined>(() => (again ? kept(detail) : undefined))
   const [stage, setStage] = useState<Stage>(at)
   const [busy, setBusy] = useState(at === "review" && !again)
@@ -155,6 +155,25 @@ export function Flow({
   const root = useRef<HTMLDivElement>(null)
   const from = useRef(stage)
 
+  /** To the text of the file: an app that is kept has a page for it, where its work stays. */
+  const toText = (now: ServerAppFiles, replace = false) => {
+    if (full || !detail) {
+      setStage("file")
+      return
+    }
+    if (!sameFiles(now, detail.files)) {
+      const { override, answers } = now
+      heldWork.change((all) => {
+        const work = all[detail.id] ?? NO_WORK
+        return { ...all, [detail.id]: { ...work, files: { ...(work.files ?? now), override, answers } } }
+      })
+    }
+    navigate(serverAppPath(detail.id, "file"), replace)
+  }
+  const goOn = (next: Stage, now: ServerAppFiles) => {
+    if (next === "file") toText(now, true)
+    else setStage(next)
+  }
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true)
     await tried(work)
@@ -162,14 +181,11 @@ export function Flow({
   }
   const read = async (next: ServerAppFiles) => {
     try {
-      const [c, apps] = await Promise.all([
-        serverAppsCheck({ ...next, app: detail?.id }),
-        detail ? [] : serverAppsList(),
-      ])
+      const [c, apps] = await Promise.all([desk.ask(next), detail ? [] : serverAppsList()])
       const taken = apps.some((a) => a.id === c.app && a.state !== "draft")
       setCheck(c)
       setNamed(false)
-      setStage(stageOf(c, taken))
+      goOn(stageOf(c, taken), next)
     } catch (e) {
       if (detail || codeOf(e) !== "taken") throw e
       setNamed(true)
@@ -177,7 +193,7 @@ export function Flow({
     }
   }
   const look = (next: ServerAppFiles) => {
-    setFiles(next)
+    desk.change({ files: next })
     setMoved(false)
     void run(() => read(next))
   }
@@ -185,7 +201,7 @@ export function Flow({
     if (at !== "review" || again) return
     void tried(() => read(first)).then((done) => {
       setBusy(false)
-      if (!done) setStage("file")
+      if (!done) toText(first, true)
     })
   })
   useEffect(() => begin(), [])
@@ -201,13 +217,23 @@ export function Flow({
   const start = (secrets: Record<string, string>, yes: boolean, machine: string) => {
     if (!check?.plan) return
     void run(async () => {
-      const other = await install({ check, files, detail, secrets, yes, machine })
+      const edit = await desk.edit(check.app, files)
+      const onKept = () => desk.change({ files, own: {}, folders: [] })
+      const sent = { check, files, detail, secrets, yes, machine, edit, onKept }
+      const other = await install(sent).catch((e: unknown) => {
+        if (edit && codeOf(e) === "changed") {
+          desk.reload()
+          setStage("file")
+        }
+        throw e
+      })
       if (other) {
         setCheck(other)
-        setStage(stageOf(other))
+        goOn(stageOf(other), files)
         setMoved(true)
         return
       }
+      desk.drop()
       navigate(serverAppPath(check.app), Boolean(detail))
     })
   }
@@ -222,7 +248,7 @@ export function Flow({
           note={t(named || check?.app ? "serverapps.name.taken" : "serverapps.name.ask")}
           onName={(name) => {
             const override = withName(files.override, name)
-            if (override === undefined) setStage("file")
+            if (override === undefined) toText(files)
             else look({ ...files, override })
           }}
         />
@@ -248,7 +274,7 @@ export function Flow({
       ) : (
         <Notice
           title={t("serverapps.settings.byHand")}
-          end={<Act onClick={() => setStage("file")}>{t("serverapps.settings.toFile")}</Act>}
+          end={<Act onClick={() => toText(files)}>{t("serverapps.settings.toFile")}</Act>}
         />
       )
     if (stage === "review" && check?.plan)
@@ -263,7 +289,7 @@ export function Flow({
           busy={busy}
           onStart={start}
           onSettings={again ? undefined : () => setStage("settings")}
-          onFile={again ? undefined : () => setStage("file")}
+          onFile={again ? undefined : () => toText(files)}
           onDiscard={onDiscard}
         />
       )
@@ -274,28 +300,25 @@ export function Flow({
         </p>
       )
     return (
-      <>
-        <Lead title={detail ? t("serverapps.file.edit") : t("serverapps.add.lead")}>
-          {!detail && t("serverapps.add.hint")}
-        </Lead>
-        {check && <Faults check={check} files={files} />}
-        <FileForm
-          files={files}
-          onFiles={(next) => {
-            setFiles(next)
-            setCheck(undefined)
-          }}
-          own={Boolean(detail) || Boolean(files.override)}
+      <Suspense fallback={<Opening />}>
+        <Editor
+          desk={desk}
+          first={first}
+          checked={detail?.checked !== undefined}
+          boxed={!full}
           busy={busy}
+          found={check}
           label={t(detail ? "serverapps.file.changed" : "serverapps.add.check")}
           onCheck={() => look(files)}
         />
-      </>
+      </Suspense>
     )
   }
-  return (
+  if (stage === "file" && full) return <div className="size-full min-h-0">{drawn()}</div>
+  const page = (
     <div ref={root} className="grid min-w-0 gap-8">
       {drawn()}
     </div>
   )
+  return full ? <Column>{page}</Column> : page
 }

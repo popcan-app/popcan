@@ -46,6 +46,7 @@ function Page({
   back,
   unnamed,
   width,
+  bare,
   children,
 }: {
   pageKey: string
@@ -53,6 +54,8 @@ function Page({
   back: string
   unnamed?: boolean
   width?: "text" | "page"
+  /** It takes the whole place under the header, as the editor does */
+  bare?: boolean
   children: ReactNode
 }) {
   return (
@@ -64,7 +67,7 @@ function Page({
       onBack={() => navigate(back)}
       backLabel={t("common.action.back")}
     >
-      <Column width={width}>{children}</Column>
+      {bare ? children : <Column width={width}>{children}</Column>}
     </PageShell>
   )
 }
@@ -124,6 +127,8 @@ const TITLES = {
   versions: "serverapps.version.row",
   move: "serverapps.move.row",
   open: "serverapps.action.open",
+  history: "serverapps.history.title",
+  data: "serverapps.data.title",
 } as const
 
 function AppPage({ app, part }: { app: string; part: Part | undefined }) {
@@ -163,6 +168,7 @@ function AppPage({ app, part }: { app: string; part: Part | undefined }) {
       unnamed={!part && !q.data && !gone}
       back={part ? serverAppPath(app) : MINE_PATH}
       width={part ? "text" : "page"}
+      bare={part === "file" && q.data !== undefined}
     >
       {body()}
     </Page>
@@ -190,7 +196,7 @@ export function ServerApps({ view, settings }: { view: ServerView; settings: Set
       )
     case "file":
       return (
-        <Page pageKey="server-file" title={t("serverapps.own.title")} back={SERVER_PATH}>
+        <Page pageKey="server-file" title={t("serverapps.own.title")} back={SERVER_PATH} bare>
           <Flow first={NEW} at="file" />
         </Page>
       )

@@ -1,6 +1,105 @@
 import type { CodeProblem, ProblemSeverity } from "./code-model"
 
-export type CodeLanguage = "typescript" | "json" | "markdown" | "plain"
+export type CodeLanguage =
+  | "typescript"
+  | "json"
+  | "sql"
+  | "yaml"
+  | "python"
+  | "shell"
+  | "ini"
+  | "toml"
+  | "nginx"
+  | "dockerfile"
+  | "xml"
+  | "css"
+  | "markdown"
+  | "plain"
+
+const languageByEnding: Readonly<Record<string, CodeLanguage>> = {
+  ts: "typescript",
+  tsx: "typescript",
+  mts: "typescript",
+  js: "typescript",
+  mjs: "typescript",
+  cjs: "typescript",
+  jsx: "typescript",
+  json: "json",
+  sql: "sql",
+  yaml: "yaml",
+  yml: "yaml",
+  py: "python",
+  sh: "shell",
+  bash: "shell",
+  zsh: "shell",
+  conf: "ini",
+  cfg: "ini",
+  cnf: "ini",
+  ini: "ini",
+  env: "ini",
+  properties: "ini",
+  toml: "toml",
+  dockerfile: "dockerfile",
+  xml: "xml",
+  html: "xml",
+  htm: "xml",
+  svg: "xml",
+  css: "css",
+  md: "markdown",
+  markdown: "markdown",
+}
+
+const nginxText = /^\s*(?:server|location|upstream|http|events|map)\b[^\n;=]{0,200}\{/m
+
+/** What a file is coloured as, by its name; a settings file of nginx and a script without an ending tell by their text. */
+export function codeLanguageOf(path: string, text = ""): CodeLanguage {
+  const name = (path.split("/").at(-1) ?? "").toLowerCase()
+  if (name === "dockerfile" || name === "containerfile" || name.startsWith("dockerfile.")) return "dockerfile"
+  const ending = name.includes(".") ? (name.split(".").at(-1) ?? "") : ""
+  const start = text.slice(0, 20_000)
+  if ((ending === "conf" || ending === "") && nginxText.test(start)) return "nginx"
+  if (Object.hasOwn(languageByEnding, ending)) return languageByEnding[ending] ?? "plain"
+  if (/^#!.{0,100}\b(?:ba|z|da)?sh\b/.test(start)) return "shell"
+  if (/^#!.{0,100}\bpython/.test(start)) return "python"
+  return "plain"
+}
+
+/** Where a question about the text is asked. */
+export interface CodePlace {
+  text: string
+  offset: number
+}
+
+export interface CodeCompletion {
+  label: string
+  detail?: string
+  info?: string
+  kind?: "field" | "value" | "file"
+  /** What is written in place of the label */
+  apply?: string
+  /** Offers the next choice at once, as after a name that takes one of a few values */
+  more?: boolean
+}
+
+export interface CodeCompletions {
+  from: number
+  options: readonly CodeCompletion[]
+}
+
+export interface CodeHelp {
+  from: number
+  to: number
+  title?: string
+  text: string
+}
+
+export interface CodeEditorHandle {
+  focus: () => void
+  /** Puts text at a place, or in place of the selection, as one step of undo */
+  insert: (text: string, at?: number) => void
+  goTo: (line: number, column?: number) => void
+  search: () => void
+}
 
 export interface CodeDiagnostic {
   from: number

@@ -24,7 +24,6 @@ import type { Part as AppPart } from "./paths"
 
 export const MB = 1 << 20
 export const MIN_MB = 8
-export const MAX_FILE = 256 * 1024
 export const OVERRIDE = "compose.override.yaml"
 
 const NAME = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/

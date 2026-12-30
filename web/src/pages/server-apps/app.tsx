@@ -32,8 +32,10 @@ import { Away, Checked, Notice, StateLine, tried } from "./bits"
 import { WayBack } from "./back"
 import { FirstSignIn, Password, Says } from "./card"
 import { AppCopies } from "./copies"
+import { AppData } from "./data"
 import { About, Head, Pictures } from "./facts"
 import { Flow } from "./flow"
+import { AppHistory } from "./history"
 import { isPlain, updateNow } from "./install"
 import { JobSteps } from "./job"
 import { MissingData } from "./missing"
@@ -472,6 +474,12 @@ const Inner = ({ app }: { app: string }) => (
     />
     <OpenRow label={t("serverapps.app.log")} hint={t("serverapps.app.logHint")} href={serverAppPath(app, "log")} />
     <OpenRow label={t("serverapps.app.file")} hint={t("serverapps.app.fileHint")} href={serverAppPath(app, "file")} />
+    <OpenRow
+      label={t("serverapps.history.title")}
+      hint={t("serverapps.history.rowHint")}
+      href={serverAppPath(app, "history")}
+    />
+    <OpenRow label={t("serverapps.data.title")} hint={t("serverapps.data.rowHint")} href={serverAppPath(app, "data")} />
   </>
 )
 
@@ -751,6 +759,8 @@ export function AppPart({ detail, part, reload }: { detail: ServerAppDetail; par
   const waits = detail.state !== "removed" && detail.plan !== "" && detail.draft !== undefined
   if (part === "log") return <AppLog detail={detail} />
   if (part === "copies") return <AppCopies detail={detail} reload={reload} />
+  if (part === "history") return <AppHistory detail={detail} reload={reload} />
+  if (part === "data") return <AppData app={detail.id} />
   if (part === "versions") return <AppVersions detail={detail} reload={reload} />
   if (part === "move") return <MoveApp detail={detail} reload={reload} />
   if (

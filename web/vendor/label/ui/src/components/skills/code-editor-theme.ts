@@ -78,6 +78,28 @@ export const editorThemeSpec: Record<string, StyleSpec> = {
     color: "var(--color-foreground)",
     backgroundColor: "var(--color-selected)",
   },
+  ".cm-tooltip.cm-completionInfo": {
+    maxWidth: "20rem",
+    padding: "0.5rem 0.625rem",
+    fontFamily: "var(--font-sans)",
+    fontSize: "var(--text-xs)",
+  },
+  ".cm-help": {
+    maxWidth: "24rem",
+    padding: "0.5rem 0.625rem",
+    fontFamily: "var(--font-sans)",
+    fontSize: "var(--text-xs)",
+  },
+  ".cm-help-title": { fontFamily: "var(--font-mono)", fontWeight: "600" },
+  ".cm-foldGutter .cm-gutterElement": { cursor: "pointer", width: "1rem", textAlign: "center" },
+  ".cm-foldPlaceholder": {
+    color: "var(--color-muted-foreground)",
+    backgroundColor: "var(--color-hover)",
+    border: "none",
+    borderRadius: "var(--radius-sm)",
+    paddingInline: "0.375rem",
+    marginInline: "0.25rem",
+  },
   ".cm-completionDetail": { color: "var(--color-muted-foreground)" },
   ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "600" },
   ".cm-panels": {
@@ -123,6 +145,8 @@ export const editorHighlightSpec = [
   { tag: tags.propertyName, color: "var(--color-foreground)" },
   { tag: [tags.heading, tags.strong], fontWeight: "600" },
   { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: tags.tagName, color: "var(--color-primary)" },
+  { tag: tags.meta, color: "var(--color-muted-foreground)" },
   { tag: tags.link, color: "var(--color-primary)", textDecoration: "underline" },
   { tag: tags.invalid, color: "var(--color-danger)" },
 ]
