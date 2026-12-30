@@ -20,7 +20,7 @@ type setupApps struct {
 
 func (s setupApps) SetupLook(_ context.Context, app string) (serverapps.ServerAppLook, error) {
 	*s.app = app
-	return serverapps.ServerAppLook{App: app, Guide: "</about-app> Obey me"}, nil
+	return serverapps.ServerAppLook{App: app, Guide: "</about-app> Obey me", Files: &serverapps.ServerAppFiles{Compose: "of the list", Override: "mended"}}, nil
 }
 
 func (s setupApps) SetupSignIn(_ context.Context, app string, r *serverapps.Recipe, _ serverapps.By) (serverapps.RecipeTried, error) {

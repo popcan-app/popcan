@@ -159,12 +159,8 @@ func appSetupTools(d Deps) []Tool {
 						res.Text += "\n" + x.what + ". " + dataNotOrders + "\n" + framed(frameAppNotes, cut(x.text, maxServerLog/4))
 					}
 				}
-				if in.File {
-					f, err := s.SetupFiles(ctx, in.App)
-					if err != nil {
-						return Result{}, err
-					}
-					b, err := json.Marshal(f)
+				if in.File && look.Files != nil {
+					b, err := json.Marshal(look.Files)
 					if err != nil {
 						return Result{}, err
 					}

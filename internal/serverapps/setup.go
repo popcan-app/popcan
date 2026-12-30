@@ -77,6 +77,8 @@ type ServerAppLook struct {
 	Guide     string           `json:"-"`
 	Notes     string           `json:"-"`
 	Says      string           `json:"-"`
+	// Files are for reading alone: a first password that Popcan replaced stands in none of them.
+	Files *ServerAppFiles `json:"-"`
 }
 
 type ServerAppLink struct {
@@ -121,6 +123,8 @@ const (
 
 // setupOf is an app as a setup sees it: of this server, of a list, or both.
 type setupOf struct {
+	// ours: the owner's account has a password of Popcan or of the owner.
+	ours   bool
 	title  string
 	r      *record
 	files  *ServerAppFiles
@@ -167,6 +171,14 @@ func (m *Manager) setupOf(ctx context.Context, app string) (setupOf, error) {
 		if out.r, out.title = &r, cmpTitle(r.Title, app); r.newest != nil {
 			plan, out.title = r.newest.plan, cmpTitle(r.newest.plan.Title, out.title)
 		}
+	}
+	out.ours = plan.Admin != nil
+	if out.r != nil && out.r.runs != nil && !out.ours {
+		_, err := m.owners(ctx, app, out.r.runs.plan)
+		if err != nil && !errors.Is(err, ErrNoSignIn) {
+			return out, err
+		}
+		out.ours = err == nil
 	}
 	install := out.kind() == SetupInstall
 	switch {
@@ -394,7 +406,9 @@ func (m *Manager) SetupLook(ctx context.Context, app string) (ServerAppLook, err
 		out.Checked, out.Recipe = CheckedAsIs, m.o.Shelf.Test(app).Enter != nil
 	}
 	if files != nil {
-		out.Says = compose.Tips([]byte(files.Compose))
+		told := *files
+		told.Compose = string(compose.Told([]byte(files.Compose), []byte(files.Override), !x.ours))
+		out.Files, out.Says = &told, compose.Tips([]byte(told.Compose))
 	}
 	return out, nil
 }

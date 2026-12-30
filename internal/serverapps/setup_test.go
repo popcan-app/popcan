@@ -15,8 +15,11 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf/shelftest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -527,5 +530,41 @@ func TestAWordAfterTheReportOpensTheSetupAgain(t *testing.T) {
 	next := r.begins().Chat
 	if err := r.m.SetupWrote(t.Context(), app, chat); err != nil || next == chat || r.setup().Chat != next {
 		t.Fatal(err, r.setup())
+	}
+}
+
+func TestAnAgentReadsNoPasswordThatPopcanReplaced(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.shelf = did[*shelf.Shelf](t)(shelf.Embedded())
+	r.server()
+	n := 0
+	for _, o := range r.shelf.Offered() {
+		file, mend, err := r.shelf.Listed(o.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		look := did[serverapps.ServerAppLook](t)(r.m.SetupLook(t.Context(), o.Name))
+		if !strings.Contains(mend, "admin:") {
+			if look.Files == nil || compose.Tips([]byte(file)) != look.Says {
+				t.Errorf("%s: %q", o.Name, look.Says)
+			}
+			continue
+		}
+		n++
+		plan, lines := compose.Read(compose.Files{Compose: []byte(look.Files.Compose), Override: []byte(mend)}, compose.Vars{App: o.Name, TZ: "UTC", PUID: "1000", PGID: "1000"})
+		if look.Says != "" || strings.Contains(look.Files.Compose, "before_install") || spec.Blocked(lines) || plan.Admin == nil {
+			t.Errorf("%s: %q %v", o.Name, look.Says, lines)
+		}
+	}
+	if n < 15 {
+		t.Fatalf("%d apps", n)
+	}
+	for app, was := range map[string]string{"siyuan-note": "accessAuthCode=casaos", "photoprism": "PHOTOPRISM_ADMIN_PASSWORD: casaos"} {
+		file, _, _ := r.shelf.Listed(app)
+		look := did[serverapps.ServerAppLook](t)(r.m.SetupLook(t.Context(), app))
+		if !strings.Contains(file, was) || strings.Contains(look.Files.Compose, was) {
+			t.Errorf("%s: it was %v", app, strings.Contains(file, was))
+		}
 	}
 }
