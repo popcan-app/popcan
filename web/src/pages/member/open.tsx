@@ -9,7 +9,7 @@ import { isWeb, sendOpening } from "../../lib/open-app"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { MemberSignIn, NoAnswer, NotHere, Waiting } from "./bits"
-import { MY_APPS } from "./paths"
+import { MY_APPS, type Said } from "./paths"
 
 type At = "opening" | "who" | "member" | "owner" | "closed" | "gone" | "address" | "off" | "failed"
 
@@ -39,19 +39,19 @@ function OwnerSignIn({ onDone }: { onDone: () => void }) {
 export function Open({
   app,
   nonce: sent,
-  self: alone = false,
+  said: answer,
   leave = replacePage,
   send = sendOpening,
 }: {
   app: string
   nonce: string
-  /** Popcan lets this browser in and signs nobody in to the app */
-  self?: boolean
+  said?: Said
   leave?: (url: string) => void
   send?: typeof sendOpening
 }) {
   const [nonce] = useState(sent)
-  const [self] = useState(alone)
+  // Only a page of the panel can have asked the owner.
+  const [said] = useState(() => (answer === "once" && !cameFromPanel() ? undefined : answer))
   const [at, setAt] = useState<At>("opening")
   const [wanted, setWanted] = useState(() => sent === "" && cameFromPanel())
   const enter = useCallback(() => setAt("opening"), [])
@@ -80,7 +80,7 @@ export function Open({
     if (!signing) return undefined
     const stop = new AbortController()
     let gone = false
-    doorOpen({ app, ...(self && { self }) }, { signal: stop.signal }).then(
+    doorOpen({ app, ...(said && { [said]: true }) }, { signal: stop.signal }).then(
       (o) => {
         if (gone) return
         if (isWeb(o.action)) send(o)
@@ -92,7 +92,7 @@ export function Open({
       gone = true
       stop.abort()
     }
-  }, [app, self, signing, send])
+  }, [app, said, signing, send])
 
   const end = (title: string, text: string, more?: ReactNode) => (
     <Entry step={at} art="apart" off title={title} text={text}>

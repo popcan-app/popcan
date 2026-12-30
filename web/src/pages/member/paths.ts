@@ -4,14 +4,17 @@ export const MY_APPS = "/my-apps"
 export const MY_ACCOUNT = "/my-apps/account"
 export const INVITED = "/invite"
 
-/** Opens an app from a page of the panel in a tab of its own, signed in where Popcan can do that unless `self` says no. */
-export const openPath = (app: string, self = false) => `/open/${encodeURIComponent(app)}${self ? "?self=1" : ""}`
+/** What the owner said to being signed in: they do it themselves, or yes for this time. */
+export type Said = "self" | "once"
+
+/** Opens an app from a page of the panel in a tab of its own. */
+export const openPath = (app: string, said?: Said) => `/open/${encodeURIComponent(app)}${said ? `?${said}=1` : ""}`
 
 export type MemberPlace =
   | { at: "home" }
   | { at: "account" }
   | { at: "invite" }
-  | { at: "open"; app: string; nonce: string; self: boolean }
+  | { at: "open"; app: string; nonce: string; said?: Said }
 
 const NONCE = /^[A-Za-z0-9_-]{43,64}$/
 
@@ -27,6 +30,6 @@ export function memberPlace(location: string): MemberPlace | undefined {
     at: "open",
     app: open.params["app"] ?? "",
     nonce: NONCE.test(nonce) ? nonce : "",
-    self: open.query.has("self"),
+    ...(open.query.has("self") ? { said: "self" } : open.query.has("once") && { said: "once" }),
   }
 }

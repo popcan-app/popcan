@@ -1,4 +1,4 @@
-import { afterEach, expect, mock, test } from "bun:test"
+import { afterEach, expect, mock, spyOn, test } from "bun:test"
 import { serverAppsRemove, type DoorOpening, type ServerAppDetail, type ServerAppSignIn } from "../../api/api.gen"
 import { button, click, type Mounted, type, until } from "../../testing/dom"
 import { named, openPage, restore, serve, setNarrow } from "../../testing/page"
@@ -206,6 +206,20 @@ test("an app that works in no frame opens in a tab, with the answer of the owner
   await opened({ signs: [{ always: true }], door: opening({ frame: false }) })
   await says("Popcan signs you in there.")
   expect(document.querySelector('a[target="_blank"]')?.getAttribute("href")).toBe("/open/notes")
+  page?.unmount()
+  await opened({ door: opening({ frame: false }) })
+  await click(await button("Sign me in"))
+  await until(() => document.querySelector('a[target="_blank"][href="/open/notes?once=1"]'), "the link")
+})
+
+test("a new tab keeps to what the owner said", async () => {
+  const open = spyOn(window, "open").mockReturnValue(null)
+  await opened()
+  await click(await button("I do it myself"))
+  await load()
+  await click(await button("Open in a new tab"))
+  expect(open.mock.calls.map(([url]) => url)).toEqual(["/open/notes?self=1"])
+  open.mockRestore()
 })
 
 test("a server that cannot sign in opens the app as it is", async () => {

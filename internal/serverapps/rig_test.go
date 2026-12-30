@@ -509,6 +509,9 @@ func (r *rig) sound() {
 		if st != nil || row.Wanted != 0 {
 			r.t.Fatalf("%+v is still there: %+v", row, st)
 		}
+		if serverapps.State(row.State) == serverapps.Draft && r.box.Data(app) {
+			r.t.Fatalf("an app that never ran left data: %+v", row)
+		}
 	default:
 		r.t.Fatalf("%+v", row)
 	}

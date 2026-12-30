@@ -218,7 +218,7 @@ test("the owner's browser and a part that is off say so", async () => {
 
 const cameFrom = (page: string) => Object.defineProperty(document, "referrer", { configurable: true, value: page })
 
-function openedBy(from: string, routes: Record<string, Route>, self = false) {
+function openedBy(from: string, routes: Record<string, Route>, said?: "self" | "once") {
   goTo("/open/films")
   cameFrom(from)
   server = serve(routes)
@@ -227,7 +227,7 @@ function openedBy(from: string, routes: Record<string, Route>, self = false) {
     <Open
       app="films"
       nonce=""
-      self={self}
+      said={said}
       send={(o) => {
         sent.push(o)
         return () => undefined
@@ -255,9 +255,23 @@ test("an app opened from the panel is signed in, and a link from elsewhere waits
 })
 
 test("who signs in alone in an app is let in without a sign-in", async () => {
-  const sent = openedBy("http://localhost/apps/server/app/films/open", { "POST /door/films/open": () => FORM }, true)
+  const sent = openedBy("http://localhost/apps/server/app/films/open", { "POST /door/films/open": () => FORM }, "self")
   await until(() => sent.length > 0, "the form")
   expect(server?.asked.map((a) => a.path + a.query)).toEqual(["/door/films/open?self=true"])
+  Reflect.deleteProperty(document, "referrer")
+})
+
+test("only a page of the panel can bring the yes of the owner along", async () => {
+  const routes = { "POST /door/films/open": () => FORM }
+  let sent = openedBy("http://localhost/apps/server/app/films/open", routes, "once")
+  await until(() => sent.length > 0, "the form")
+  expect(server?.asked.map((a) => a.query)).toEqual(["?once=true"])
+  app?.unmount()
+  server?.stop()
+  sent = openedBy("https://evil.example/", routes, "once")
+  await click(await button("Open"))
+  await until(() => sent.length > 0, "the form")
+  expect(server?.asked.map((a) => a.query)).toEqual([""])
   Reflect.deleteProperty(document, "referrer")
 })
 

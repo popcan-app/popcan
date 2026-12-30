@@ -9,6 +9,7 @@ import type { Query } from "../../lib/use-query"
 import { agentPath } from "../addresses"
 import { Act, OpenRow } from "../settings/quiet"
 import { Icon, Out, Section, StateLine, Unchecked } from "./bits"
+import { byState } from "./model"
 import { FILE_PATH, offerPath, serverAppPath, SERVER_PATH, shopPath } from "./paths"
 import { findApps, KINDS, kindOf, lackOf, lackText, type Found, type Kind } from "./shop-model"
 import { Take } from "./take"
@@ -357,7 +358,12 @@ export function Shop({
   return (
     <>
       <div className="grid min-w-0 gap-3">
-        <Top view="shop" count={mine.size} query={query} onQuery={(q) => navigate(shopPath(q, kind), true)} />
+        <Top
+          view="shop"
+          count={byState(apps).here.length}
+          query={query}
+          onQuery={(q) => navigate(shopPath(q, kind), true)}
+        />
         <ChipGroup
           label={t("serverapps.shop.kinds")}
           items={KINDS.map((k) => ({ value: k, label: t(`serverapps.shop.kind.${k}`) }))}

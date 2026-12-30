@@ -63,7 +63,7 @@ func (h *house) signing(panel string) *signIns {
 
 func (h *house) opens(v door.Visitor, app string) door.Opening {
 	h.t.Helper()
-	o, err := h.door.Open(h.t.Context(), v, app, false)
+	o, err := h.door.Open(h.t.Context(), v, app, false, true)
 	h.must(err)
 	return o
 }
@@ -121,7 +121,7 @@ func TestOnlyThePanelSignsSomebodyIn(t *testing.T) {
 	if policy := a.Header.Get("Content-Security-Policy"); !strings.HasSuffix(policy, "frame-ancestors 'self' https://panel.apps.example") {
 		t.Error(policy)
 	}
-	if v := s.last(t); v.Person != "" || v.Address != "https://"+notes || v.Cookie != "" {
+	if v := s.last(t); v.Person != "" || v.Address != "https://"+notes || v.Cookie != "" || !v.Once {
 		t.Errorf("%+v", v)
 	}
 	if b := h.sends(notes, o.Ticket, fromThePanel); b.StatusCode != http.StatusForbidden || len(b.Cookies()) != 0 {
@@ -138,8 +138,13 @@ func TestOnlyThePanelSignsSomebodyIn(t *testing.T) {
 	if b := h.ask(http.MethodGet, notes, "/.popcan/in?c="+h.opens(who, "notes").Ticket, page); b.StatusCode != http.StatusForbidden {
 		t.Error("a ticket was taken as a code", b.StatusCode)
 	}
+	unasked, err := h.door.Open(t.Context(), who, "notes", false, false)
+	h.must(err)
+	if h.sends(notes, unasked.Ticket, fromThePanel); s.last(t).Once {
+		t.Error("a yes nobody gave was passed on")
+	}
 	asked := len(s.asked)
-	self, err := h.door.Open(t.Context(), who, "notes", true)
+	self, err := h.door.Open(t.Context(), who, "notes", true, false)
 	h.must(err)
 	if b := h.sends(notes, self.Ticket, fromThePanel); b.StatusCode != http.StatusOK || b.cookie(theDoor).Value == "" || b.cookie("sid").Value != "" || len(s.asked) != asked {
 		t.Error("somebody who signs in themselves was signed in", b.StatusCode, b.Header)
@@ -158,7 +163,7 @@ func TestAMemberIsSignedInAsThemselves(t *testing.T) {
 	if a := h.sends(notes, h.opens(anna, "notes").Ticket, fromThePanel); a.cookie("sid").Value != "notes-anna" || s.last(t).Person != "anna" {
 		t.Error(a.Header, s.last(t))
 	}
-	if _, err := h.door.Open(t.Context(), anna, "photos", false); !errors.Is(err, door.ErrClosed) {
+	if _, err := h.door.Open(t.Context(), anna, "photos", false, false); !errors.Is(err, door.ErrClosed) {
 		t.Error(err)
 	}
 	late := h.opens(anna, "notes")

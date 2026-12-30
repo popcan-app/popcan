@@ -47408,6 +47408,16 @@
               "description": "Only let the browser in: the visitor signs in to the app themselves",
               "type": "boolean"
             }
+          },
+          {
+            "description": "The owner said yes to being signed in this time. Without it that happens only where they chose it for every time",
+            "explode": false,
+            "in": "query",
+            "name": "once",
+            "schema": {
+              "description": "The owner said yes to being signed in this time. Without it that happens only where they chose it for every time",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

@@ -46,7 +46,9 @@ type ticket struct {
 	app     string
 	nonce   string
 	// self: whoever opens it signs in to the app themselves.
-	self  bool
+	self bool
+	// once: the owner said yes to being signed in this time.
+	once  bool
 	until time.Time
 }
 

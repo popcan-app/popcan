@@ -32,8 +32,10 @@ type Visit struct {
 	Person string
 	// Session is the hash of the session of the panel. Only what is made of it reaches the app.
 	Session string
-	Client  string
-	Agent   string
+	// Once is the yes of the owner to this opening, for an app they are not signed in to every time.
+	Once   bool
+	Client string
+	Agent  string
 	// Cookie is what the browser already has of the app.
 	Cookie  string
 	Address string
@@ -189,6 +191,9 @@ func (m *Manager) signIn(ctx context.Context, app string, v Visit) (Entry, error
 	}
 	e := t.Enter
 	if e == nil {
+		return Entry{}, ErrNoSignIn
+	}
+	if v.Person == "" && !v.Once && r.EnterAlways == 0 {
 		return Entry{}, ErrNoSignIn
 	}
 	p := r.runs.plan

@@ -45,7 +45,7 @@ type Opening struct {
 	Frame  bool
 }
 
-func (d *Door) Open(ctx context.Context, v Visitor, app string, self bool) (Opening, error) {
+func (d *Door) Open(ctx context.Context, v Visitor, app string, self, once bool) (Opening, error) {
 	if err := d.o.Rights.May(ctx, v, app); err != nil {
 		return Opening{}, err
 	}
@@ -58,7 +58,7 @@ func (d *Door) Open(ctx context.Context, v Visitor, app string, self bool) (Open
 		return Opening{}, ErrNoAddress
 	}
 	now := d.o.Now()
-	return Opening{Action: at + enterPath, Frame: p.Frame, Ticket: d.codes.put(ticket{visitor: v, app: app, nonce: fromPanel, self: self, until: now.Add(codeLife)}, now)}, nil
+	return Opening{Action: at + enterPath, Frame: p.Frame, Ticket: d.codes.put(ticket{visitor: v, app: app, nonce: fromPanel, self: self, once: once, until: now.Add(codeLife)}, now)}, nil
 }
 
 // opened takes the form of the panel. A browser names the page a form comes from, and only the panel's own counts: with a link
@@ -110,7 +110,7 @@ func (d *Door) opened(w http.ResponseWriter, r *http.Request, g gate) {
 	}
 	entry := serverapps.Entry{}
 	if !t.self {
-		entry = d.signIn(ctx, r, &g)
+		entry = d.signIn(ctx, r, &g, t.once)
 	}
 	d.giveCookies(ctx, g, w.Header(), entry.Cookies)
 	enterPage(w, panel, g, whoIs(g.visitor), entry.Store, startOf(r.PostForm.Get("to"), g.page.Web.Path))
@@ -135,7 +135,7 @@ func (g gate) forget(w http.ResponseWriter, r *http.Request) {
 	r.Header.Del("Cookie")
 }
 
-func (d *Door) signIn(ctx context.Context, r *http.Request, g *gate) serverapps.Entry {
+func (d *Door) signIn(ctx context.Context, r *http.Request, g *gate, once bool) serverapps.Entry {
 	if d.o.SignIns == nil {
 		return serverapps.Entry{}
 	}
@@ -151,7 +151,7 @@ func (d *Door) signIn(ctx context.Context, r *http.Request, g *gate) serverapps.
 	} else {
 		cookie = d.own.pass(browserOf(*g), r.Header.Values("Cookie"))
 	}
-	v := serverapps.Visit{Person: g.visitor.Person, Session: g.visitor.Session, Agent: r.UserAgent(), Cookie: cookie, Address: g.address}
+	v := serverapps.Visit{Person: g.visitor.Person, Session: g.visitor.Session, Once: once, Agent: r.UserAgent(), Cookie: cookie, Address: g.address}
 	if g.client.IsValid() {
 		v.Client = g.client.String()
 	}

@@ -45,6 +45,7 @@ func (m *Manager) ended(o opening, err error, late bool) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	at := max(m.o.Now().Unix(), m.openings[o].at+1)
 	delete(m.openings, o)
 	if how == "" {
 		return
@@ -58,7 +59,7 @@ func (m *Manager) ended(o opening, err error, late bool) {
 		}
 		delete(m.openings, first)
 	}
-	m.openings[o] = openingEnd{how, m.o.Now().Unix()}
+	m.openings[o] = openingEnd{how, at}
 }
 
 func (m *Manager) forgetOpenings(app string) {

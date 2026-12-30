@@ -62,9 +62,10 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool) {
 		func(ctx context.Context, in *struct {
 			App  string `path:"app" maxLength:"40"`
 			Self bool   `query:"self" doc:"Only let the browser in: the visitor signs in to the app themselves"`
+			Once bool   `query:"once" doc:"The owner said yes to being signed in this time. Without it that happens only where they chose it for every time"`
 		},
 		) (*struct{ Body DoorOpening }, error) {
-			o, err := svc.Open(ctx, visitorOf(ctx), in.App, in.Self)
+			o, err := svc.Open(ctx, visitorOf(ctx), in.App, in.Self, in.Once)
 			if err != nil {
 				return nil, errHTTP(err)
 			}

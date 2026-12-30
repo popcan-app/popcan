@@ -34,7 +34,7 @@ func (f *fakeService) Enter(ctx context.Context, v door.Visitor, app, nonce stri
 	return at + "/" + nonce, nil
 }
 
-func (f *fakeService) Open(ctx context.Context, v door.Visitor, app string, _ bool) (door.Opening, error) {
+func (f *fakeService) Open(ctx context.Context, v door.Visitor, app string, _, _ bool) (door.Opening, error) {
 	f.last = v
 	return door.Opening{}, f.rights.May(ctx, v, app)
 }

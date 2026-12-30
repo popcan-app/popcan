@@ -2,12 +2,12 @@ import type { ButtonProps } from "@popcan/ui"
 import type { ServerApp } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { followLink } from "../../lib/router"
-import { openPath } from "../member/paths"
+import { openPath, type Said } from "../member/paths"
 import { Act } from "../settings/quiet"
 import { canOpen } from "./model"
 import { serverAppPath } from "./paths"
 
-export const openTab = (app: string) => void window.open(openPath(app), "_blank", "noopener")
+export const openTab = (app: string, said?: Said) => void window.open(openPath(app, said), "_blank", "noopener")
 
 /** Opens the page of an app inside the panel. */
 export function OpenApp({

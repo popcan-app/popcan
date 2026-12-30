@@ -101,7 +101,7 @@ func TestTheOwnerAndAMemberGetSessionsOfTheirOwn(t *testing.T) {
 	s.mu.Lock()
 	s.users["owner"] = did[string](t)(r.stash.Value(t.Context(), made[0].Secret, "test"))
 	s.mu.Unlock()
-	e := r.enters(serverapps.Visit{Session: "a", Agent: "Firefox", Client: "192.0.2.9"})
+	e := r.enters(serverapps.Visit{Session: "a", Once: true, Agent: "Firefox", Client: "192.0.2.9"})
 	if !slices.Equal(e.Cookies, []string{"sid=of-owner; Path=/"}) || e.Store["session"] != "owner t-owner admin" {
 		t.Errorf("%+v", e)
 	}
@@ -109,10 +109,10 @@ func TestTheOwnerAndAMemberGetSessionsOfTheirOwn(t *testing.T) {
 		t.Error(s.asked)
 	}
 	before := s.times("POST /login")
-	if e := r.enters(serverapps.Visit{Session: "a", Cookie: "sid=of-owner"}); len(e.Cookies) != 0 || s.times("POST /login") != before {
+	if e := r.enters(serverapps.Visit{Session: "a", Once: true, Cookie: "sid=of-owner"}); len(e.Cookies) != 0 || s.times("POST /login") != before {
 		t.Errorf("a session that lives was made anew: %+v", e)
 	}
-	if e := r.enters(serverapps.Visit{Session: "a", Cookie: "sid=ended"}); len(e.Cookies) != 1 {
+	if e := r.enters(serverapps.Visit{Session: "a", Once: true, Cookie: "sid=ended"}); len(e.Cookies) != 1 {
 		t.Errorf("a session that ended was not made anew: %+v", e)
 	}
 	if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Person: "ben", Session: "b", Address: demoAt}); !errors.Is(err, serverapps.ErrNoSignIn) {
@@ -133,13 +133,36 @@ func TestTheOwnerTakesAnAppNobodyHas(t *testing.T) {
 		if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Person: "ben", Session: "b", Address: demoAt}); !errors.Is(err, serverapps.ErrNoSignIn) || s.times("POST /signup") != 0 {
 			t.Error(name, "a member took it", err)
 		}
-		if e := r.enters(serverapps.Visit{Session: "a"}); len(e.Cookies) != 1 {
+		if e := r.enters(serverapps.Visit{Session: "a", Once: true}); len(e.Cookies) != 1 {
 			t.Errorf("%s: %+v", name, e)
 		}
-		r.enters(serverapps.Visit{Session: "a"})
+		r.enters(serverapps.Visit{Session: "a", Once: true})
 		if s.times("POST /signup") != 1 {
 			t.Error(name, s.asked)
 		}
+	}
+}
+
+func TestTheOwnerIsNotSignedInUnasked(t *testing.T) {
+	t.Parallel()
+	s := &site{users: map[string]string{}, open: true}
+	r := demoOf(t, shelftest.Signup(t), s.ServeHTTP)
+	r.installDemo(false)
+	unasked := serverapps.Visit{Session: "a", Address: demoAt}
+	if _, err := r.m.Enter(t.Context(), "demo", unasked); !errors.Is(err, serverapps.ErrNoSignIn) || len(s.asked) != 0 || r.stash.Len() != 0 {
+		t.Error("an account was made unasked", err, s.asked)
+	}
+	r.enters(serverapps.Visit{Session: "a", Once: true})
+	if _, err := r.m.Enter(t.Context(), "demo", unasked); !errors.Is(err, serverapps.ErrNoSignIn) || r.signIn("a").Last != "" {
+		t.Error("yes for once was taken for every time", err)
+	}
+	yes := true
+	r.change(serverapps.ServerAppSignInChange{Always: &yes})
+	r.enters(unasked)
+	first := r.signIn("a").At
+	r.enters(unasked)
+	if again := r.signIn("a").At; again <= first {
+		t.Error("two openings within a second look like one", first, again)
 	}
 }
 
@@ -151,7 +174,7 @@ func TestAnAppSomebodyHasIsLeftAlone(t *testing.T) {
 	for range 2 {
 		r.server()
 		r.serve()
-		if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Address: demoAt}); !errors.Is(err, serverapps.ErrNoSignIn) {
+		if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Once: true, Address: demoAt}); !errors.Is(err, serverapps.ErrNoSignIn) {
 			t.Error(err)
 		}
 	}
@@ -195,7 +218,7 @@ func TestTheAccountPopcanMadeIsTheOwnersToSee(t *testing.T) {
 	if got := r.signIn("a"); got != (serverapps.ServerAppSignIn{Known: true, Makes: true, Login: "owner", Frame: true}) {
 		t.Errorf("before the first opening: %+v", got)
 	}
-	r.enters(serverapps.Visit{Session: "a"})
+	r.enters(serverapps.Visit{Session: "a", Once: true})
 	got := r.signIn("a")
 	if got.Makes || !got.Known || got.Login != "owner" || got.Last != serverapps.SignInDone || got.At != r.clock().Unix() {
 		t.Errorf("after it: %+v", got)
@@ -217,21 +240,21 @@ func TestAnAppThatIsNotUpIsNotTakenForOneSomebodyHas(t *testing.T) {
 	r := demoOf(t, shelftest.Signup(t), s.ServeHTTP)
 	r.installDemo(false)
 	s.set(func() { s.loads = true })
-	if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Address: demoAt}); err == nil || errors.Is(err, serverapps.ErrNoSignIn) {
+	if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Once: true, Address: demoAt}); err == nil || errors.Is(err, serverapps.ErrNoSignIn) {
 		t.Error(err)
 	}
 	if got := r.signIn("a"); got.Last != serverapps.SignInSilent || !got.Makes || got.Secret != "" {
 		t.Errorf("%+v", got)
 	}
 	s.set(func() { s.loads = false })
-	if e := r.enters(serverapps.Visit{Session: "a"}); len(e.Cookies) != 1 || r.stash.Len() != 1 || r.signIn("a").Makes {
+	if e := r.enters(serverapps.Visit{Session: "a", Once: true}); len(e.Cookies) != 1 || r.stash.Len() != 1 || r.signIn("a").Makes {
 		t.Errorf("%+v", e)
 	}
 	s.set(func() { s.users, s.open = map[string]string{}, true })
 	if _, err := r.st.Q.ServerAppOwnedSet(t.Context(), db.ServerAppOwnedSetParams{ID: "demo"}); err != nil {
 		t.Fatal(err)
 	}
-	if e := r.enters(serverapps.Visit{Session: "a"}); len(e.Cookies) != 1 || r.stash.Len() != 1 {
+	if e := r.enters(serverapps.Visit{Session: "a", Once: true}); len(e.Cookies) != 1 || r.stash.Len() != 1 {
 		t.Errorf("an app that began anew: %+v", e)
 	}
 }
@@ -242,7 +265,7 @@ func TestARefusedPasswordIsReplacedInTheStash(t *testing.T) {
 		s := &site{users: map[string]string{"me": "my own words"}}
 		r := demoOf(t, of, s.ServeHTTP)
 		r.installDemo(false)
-		_, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Address: demoAt})
+		_, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Once: true, Address: demoAt})
 		if got := r.signIn("a"); err == nil || got.Known && got.Last != serverapps.SignInRefused || !got.Known && got.Last != "" || got.Makes {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
@@ -258,7 +281,7 @@ func TestARefusedPasswordIsReplacedInTheStash(t *testing.T) {
 		signups := s.times("POST /signup")
 		r.server()
 		r.serve()
-		if e := r.enters(serverapps.Visit{Session: "a"}); !slices.Equal(e.Cookies, []string{"sid=of-me; Path=/"}) || s.times("POST /signup") != signups {
+		if e := r.enters(serverapps.Visit{Session: "a", Once: true}); !slices.Equal(e.Cookies, []string{"sid=of-me; Path=/"}) || s.times("POST /signup") != signups {
 			t.Errorf("%s: %+v", name, e)
 		}
 		if got := r.signIn("a"); !got.Always || got.Last != serverapps.SignInDone {
@@ -276,13 +299,13 @@ func TestAPasswordGoneFromTheStashMakesNoSecondAccount(t *testing.T) {
 	s := &site{users: map[string]string{}, open: true}
 	r := demoOf(t, shelftest.Signup(t), s.ServeHTTP)
 	r.installDemo(false)
-	r.enters(serverapps.Visit{Session: "a"})
+	r.enters(serverapps.Visit{Session: "a", Once: true})
 	id := did[[]db.ServerAppSecret](t)(r.st.Q.ServerAppSecrets(t.Context(), "demo"))[0].Secret
 	if err := r.stash.Delete(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
 	s.set(func() { s.open = true })
-	if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Address: demoAt}); !errors.Is(err, serverapps.ErrNoSignIn) || s.times("POST /signup") != 1 {
+	if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Once: true, Address: demoAt}); !errors.Is(err, serverapps.ErrNoSignIn) || s.times("POST /signup") != 1 {
 		t.Error(err, s.asked)
 	}
 	if got := r.signIn("a"); got.Known || got.Makes || got.Secret != "" {

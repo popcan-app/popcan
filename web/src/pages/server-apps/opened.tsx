@@ -18,7 +18,7 @@ import { useNarrow } from "../../lib/use-narrow"
 import { useQuery } from "../../lib/use-query"
 import { PageShell } from "../../shell/page-shell"
 import { PageSlotsContext } from "../../shell/slots"
-import { openPath } from "../member/paths"
+import { openPath, type Said } from "../member/paths"
 import { Act } from "../settings/quiet"
 import { Icon, Notice, tried } from "./bits"
 import { FirstSignIn, Says } from "./card"
@@ -29,7 +29,6 @@ import { MINE_PATH, serverAppPath } from "./paths"
 const FRAME = "popcan-app"
 
 type Named = Pick<ServerAppDetail, "id"> & { title: string; iconPath?: string }
-type How = "signed" | "self"
 /** `shown`: the app is there, and whether it took the sign-in is not known yet. */
 type End = "shown" | "in" | "refused" | "silent" | "failed" | "tab"
 
@@ -58,20 +57,20 @@ function Middle({ app, title, end, children }: { app: Named; title: string; end:
   )
 }
 
-function Question({ app, signin, onAnswer }: { app: Named; signin: ServerAppSignIn; onAnswer: (how: How) => void }) {
+function Question({ app, signin, onAnswer }: { app: Named; signin: ServerAppSignIn; onAnswer: (how: Said) => void }) {
   const tick = useId()
   const [always, setAlways] = useState(true)
   const [busy, setBusy] = useState(false)
   const { title } = app
   const yes = () => {
     if (!always) {
-      onAnswer("signed")
+      onAnswer("once")
       return
     }
     setBusy(true)
     void tried(() => serverAppsSigninPut({ app: app.id }, { always: true })).then((done) => {
       setBusy(false)
-      if (done) onAnswer("signed")
+      if (done) onAnswer("once")
     })
   }
   return (
@@ -256,14 +255,14 @@ function Login({
 /** The frame with the page of an app. It says once how the opening ended. */
 function Frame({
   app,
-  self,
+  said,
   before,
   hidden,
   send,
   onEnd,
 }: {
   app: Named
-  self: boolean
+  said: Said | undefined
   /** When Popcan signed in the last time, for an app whose sign-in is watched */
   before: number | undefined
   hidden: boolean
@@ -285,7 +284,7 @@ function Frame({
     const stop = new AbortController()
     let gone = false
     over.current = false
-    doorOpen({ app: id, ...(self && { self }) }, { signal: stop.signal }).then(
+    doorOpen({ app: id, ...(said && { [said]: true }) }, { signal: stop.signal }).then(
       (o) => {
         if (gone) return
         if (!isWeb(o.action)) end("failed")
@@ -299,7 +298,7 @@ function Frame({
       over.current = true
       stop.abort()
     }
-  }, [id, self])
+  }, [id, said])
   useEffect(() => {
     if (!opening) return undefined
     hide.current = send(opening, FRAME)
@@ -337,9 +336,9 @@ function Frame({
   )
 }
 
-const TabLink = ({ app, self }: { app: Named; self: boolean }) => (
+const TabLink = ({ app, said }: { app: Named; said: Said | undefined }) => (
   <Act asChild size="lg" variant="neutral">
-    <a href={openPath(app.id, self)} target="_blank" rel="noopener">
+    <a href={openPath(app.id, said)} target="_blank" rel="noopener">
       {t("serverapps.shop.open", { title: app.title })}
       <ExternalLink aria-hidden />
       <span className="sr-only">, {t("serverapps.about.newTab")}</span>
@@ -365,7 +364,7 @@ export function Opened({ detail, send = sendOpening }: { detail: ServerAppDetail
   const q = useQuery(`server-app-signin:${detail.id}`, () => serverAppsSignin({ app: detail.id }))
   const [ready, setReady] = useState(canOpen(detail))
   if (!ready && canOpen(detail)) setReady(true)
-  const [how, setHow] = useState<How>()
+  const [how, setHow] = useState<Said>()
   const [round, setRound] = useState(0)
   const [end, setEnd] = useState<End>()
   const [at, setAt] = useState<number>()
@@ -385,7 +384,7 @@ export function Opened({ detail, send = sendOpening }: { detail: ServerAppDetail
       ? detail.card
       : undefined
 
-  const answer = (next: How) => {
+  const answer = (next: Said) => {
     setHow(next)
     if (detail.first) void tried(() => serverAppsCardSeen({ app: app.id }))
   }
@@ -416,7 +415,7 @@ export function Opened({ detail, send = sendOpening }: { detail: ServerAppDetail
           : undefined
 
   const reload = { id: "reload", label: t("serverapps.open.reload", { title }), onSelect: again }
-  const tab = { id: "tab", label: t("serverapps.menu.tab"), onSelect: () => openTab(app.id) }
+  const tab = { id: "tab", label: t("serverapps.menu.tab"), onSelect: () => openTab(app.id, how) }
   const actions: PageAction[] = narrow
     ? []
     : [
@@ -455,12 +454,7 @@ export function Opened({ detail, send = sendOpening }: { detail: ServerAppDetail
     if (asks) return <Question app={app} signin={signin} onAnswer={answer} />
     if (tells && detail.card && (signin || q.error))
       return (
-        <FirstTime
-          app={app}
-          card={detail.card}
-          checked={detail.checked !== undefined}
-          onOpen={() => answer("signed")}
-        />
+        <FirstTime app={app} card={detail.card} checked={detail.checked !== undefined} onOpen={() => answer("once")} />
       )
     if (end === "tab")
       return (
@@ -469,7 +463,7 @@ export function Opened({ detail, send = sendOpening }: { detail: ServerAppDetail
           title={t("serverapps.open.tabTitle", { title })}
           end={
             <>
-              <TabLink app={app} self={self} />
+              <TabLink app={app} said={how} />
               <Act size="lg" onClick={() => navigate(MINE_PATH)}>
                 {t("serverapps.open.back")}
               </Act>
@@ -503,7 +497,7 @@ export function Opened({ detail, send = sendOpening }: { detail: ServerAppDetail
             <Frame
               key={round}
               app={app}
-              self={self}
+              said={how}
               before={signs ? (at ?? signin.at) : undefined}
               hidden={loading}
               send={send}
@@ -527,7 +521,7 @@ export function Opened({ detail, send = sendOpening }: { detail: ServerAppDetail
             refused={end === "refused"}
             known={known}
             onAgain={() => {
-              setHow("signed")
+              setHow("once")
               again()
             }}
             onClose={() => setLogin(false)}

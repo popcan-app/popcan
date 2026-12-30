@@ -10347,8 +10347,8 @@ export function doorEnter(params: { app: string }, body: DoorEnterRequest, optio
 }
 
 /** Open an app from the panel, signed in where Popcan can do that (the owner's session or a member who may open it) */
-export function doorOpen(params: { app: string; self?: boolean }, options?: RequestOptions): Promise<DoorOpening> {
-  return request<DoorOpening>("POST", `/api/v1/door/${encodeURIComponent(String(params.app))}/open`, { "self": params.self }, undefined, options)
+export function doorOpen(params: { app: string; self?: boolean; once?: boolean }, options?: RequestOptions): Promise<DoorOpening> {
+  return request<DoorOpening>("POST", `/api/v1/door/${encodeURIComponent(String(params.app))}/open`, { "self": params.self, "once": params.once }, undefined, options)
 }
 
 /** Download files and folders as one ZIP archive */

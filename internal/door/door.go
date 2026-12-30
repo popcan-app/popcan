@@ -83,6 +83,7 @@ type Service interface {
 	// Enter answers the address that lets the browser with the nonce behind this hash in, once and for 30 seconds.
 	Enter(ctx context.Context, v Visitor, app, nonce string) (string, error)
 	// Open answers the form that opens the app from the panel, once and for 30 seconds. It signs the visitor in there too,
-	// unless they do that themselves.
-	Open(ctx context.Context, v Visitor, app string, self bool) (Opening, error)
+	// unless they do that themselves. once: the owner said yes to this one opening. Without it the owner is signed in only to
+	// an app they said every time for.
+	Open(ctx context.Context, v Visitor, app string, self, once bool) (Opening, error)
 }

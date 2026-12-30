@@ -120,7 +120,7 @@ const isNamed = (app: ServerApp, query: string) =>
 export function ServerAppsList({ apps, reload }: { apps: readonly ServerApp[]; reload: () => void }) {
   const [query, setQuery] = useState("")
   const { waiting, here, removed } = byState(apps.filter((a) => isNamed(a, query)))
-  const count = apps.filter((a) => a.state !== "removed").length
+  const count = byState(apps).here.length
   const none = waiting.length + here.length + removed.length === 0
   return (
     <>

@@ -163,8 +163,8 @@ func (w *work) undo(ctx context.Context) error {
 		}
 		switch {
 		case err != nil || untouched:
-		case o.state == Draft && w.d.Machine != "":
-			// It may go to another machine next time, and nothing would ask this one again.
+		case o.state == Draft:
+			// Nobody has used it. A first start that was cut short leaves data the next try could not go on with.
 			err = w.wipe(ctx)
 		default:
 			err = w.drop(ctx)
