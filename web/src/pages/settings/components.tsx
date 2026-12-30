@@ -335,7 +335,12 @@ function Parts({ d, s, onChanged }: { d: Data; s: Settings; onChanged: () => voi
               label={t("speech.hear.languages")}
               value={of("hear").length > 0 ? natives(of("hear")) : t("speech.hear.noLanguage")}
             >
-              <Act onClick={() => navigate(LANGUAGES)}>{t("speech.speak.change")}</Act>
+              <Act
+                aria-label={t("settings.general.changeOf", { name: t("speech.hear.languages") })}
+                onClick={() => navigate(LANGUAGES)}
+              >
+                {t("speech.speak.change")}
+              </Act>
             </Row>
             <Row
               label={t("speech.hear.space")}

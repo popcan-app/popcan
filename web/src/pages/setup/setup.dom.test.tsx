@@ -4,6 +4,7 @@ import type { AgreementOverview, AgreementView, SetupProgress, StateOutBody } fr
 import { backupsServer } from "../../testing/backups"
 import { button, byText, click, goTo, heading, mount, resize, type, until, type Mounted } from "../../testing/dom"
 import { Refusal, serve, type Route } from "../../testing/server"
+import { fakeAudio, speechServer } from "../../testing/speech"
 
 const { default: SetupPage } = await import(".")
 const { default: ChangedAgreements } = await import("./changed")
@@ -103,6 +104,7 @@ function popcan(over: Record<string, Route> = {}, owner = false) {
     }).routes,
     "GET /mail/accounts": () => ({ items: [] }),
     "GET /numbers": () => ({ lines: [] }),
+    ...speechServer().routes,
     ...over,
   }
   routes["PUT /settings/*"] = (body, { path }) => void settings.set(last(path), (body as { value: string }).value)
@@ -467,3 +469,97 @@ for (const [browser, shown] of [
       else Reflect.deleteProperty(navigator, "userAgent")
     }
   })
+
+async function languages(tags: readonly string[], work: () => Promise<void>) {
+  const real = Object.getOwnPropertyDescriptor(navigator, "languages")
+  Object.defineProperty(navigator, "languages", { value: tags, configurable: true })
+  try {
+    await work()
+  } finally {
+    if (real) Object.defineProperty(navigator, "languages", real)
+    else Reflect.deleteProperty(navigator, "languages")
+  }
+}
+
+const pressed = (name: string) => until(() => document.querySelector(`[aria-label="${name}"]`), name)
+
+for (const width of [1440, 390])
+  test(`the languages of the browser are proposed, changed and downloaded at ${width}`, () =>
+    languages(["en-US", "lt"], async () => {
+      resize(width)
+      const speech = speechServer()
+      const audio = fakeAudio(speech.played)
+      const p = popcan(speech.routes, true)
+      open(p, "/setup?step=languages")
+      const own = await until(() => document.querySelector("ul[aria-label='Your languages']"), "the proposal")
+      expect([...own.querySelectorAll("[lang]")].map((e) => [e.getAttribute("lang"), e.textContent])).toEqual([
+        ["en", "English"],
+        ["lt", "Lietuvių"],
+      ])
+      await until(() => byText("p", /^We took these from your browser\. 192 MB, .* 9 languages/), "the size")
+      await click(await pressed("Play a sample of the English voice"))
+      expect(speech.played).toEqual(["/api/v1/speech/voices/en-1/sample"])
+      audio.stop()
+      await click(await button("Add a language"))
+      await type("[role=dialog] input", "cymraeg")
+      await click(await until(() => byText("[role=dialog] li button", /^Cymraeg/), "Welsh"))
+      await click(await pressed("Remove English"))
+      await until(() => byText("p", /^159 MB, downloaded while you go on/), "the new size")
+      expect(p.server.sent("POST", "/speech/languages")).toEqual([])
+      await click(await button("Continue"))
+      await heading(/Make Popcan fit you$/)
+      expect(p.server.sent("POST", "/speech/languages")).toEqual([
+        { choices: [{ language: "lt", understand: true, voice: "lt-1" }, { language: "cy" }] },
+      ])
+      expect(p.done.has("languages")).toBe(true)
+    }))
+
+test("Not now leaves the languages and downloads nothing", () =>
+  languages(["en"], async () => {
+    const p = popcan({}, true)
+    open(p, "/setup?step=languages")
+    await pressed("Your languages")
+    await click(await button("Not now"))
+    await heading(/Make Popcan fit you$/)
+    expect(p.done.has("languages")).toBe(true)
+    expect(p.server.sent("POST", "/speech/languages")).toEqual([])
+  }))
+
+test("terms of a proposed voice are shown first, and refusing them takes another voice", () =>
+  languages(["uk"], async () => {
+    const p = popcan({}, true)
+    open(p, "/setup?step=languages")
+    await until(() => byText("li", /Voice Vira/), "the proposal")
+    await click(await button("Continue"))
+    await until(() => byText("[role=dialog] [role=region]", "Do no harm with this voice."), "the terms")
+    expect(p.server.sent("POST", "/speech/languages")).toEqual([])
+    await click(await button("Choose another voice"))
+    await until(() => byText("li", /Voice Lada/), "the other voice")
+    await click(await button("Continue"))
+    await heading(/Make Popcan fit you$/)
+    expect(p.server.sent("POST", "/speech/languages")).toEqual([
+      { choices: [{ language: "uk", understand: true, voice: "uk-1" }] },
+    ])
+  }))
+
+test("accepted terms go with the download", () =>
+  languages(["uk"], async () => {
+    const p = popcan({}, true)
+    open(p, "/setup?step=languages")
+    await until(() => byText("li", /Voice Vira/), "the proposal")
+    await click(await button("Continue"))
+    await click(await button("I agree, download"))
+    await heading(/Make Popcan fit you$/)
+    expect(p.server.sent("POST", "/speech/languages")).toEqual([
+      { choices: [{ language: "uk", understand: true, voice: "uk-2" }], terms: ["fair-use"] },
+    ])
+  }))
+
+test("a server that cannot propose languages does not hold the setup", async () => {
+  const p = popcan({ "POST /speech/plan": () => new Refusal(501, { code: "not-built" }) }, true)
+  open(p, "/setup?step=languages")
+  await until(() => byText("p", /^Popcan cannot show its languages now/), "said")
+  await click(await button("Continue"))
+  await heading(/Make Popcan fit you$/)
+  expect(p.done.has("languages")).toBe(true)
+})
