@@ -1,6 +1,8 @@
 {
   "purpose": "notes",
   "text": "Keeps short notes, as quick as a message to yourself.",
+  "words": ["notes", "memo", "markdown"],
+  "replaces": ["Google Keep"],
   "download": 30408704,
   "disk": 1073741824,
   "processors": ["amd64", "arm64"],

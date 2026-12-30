@@ -1,6 +1,8 @@
 {
   "purpose": "passwords",
   "text": "Keeps your passwords for the Bitwarden apps and browser extensions.",
+  "words": ["password manager", "vault"],
+  "replaces": ["1Password", "LastPass", "Bitwarden"],
   "download": 101711872,
   "disk": 1073741824,
   "processors": ["amd64", "arm64"],

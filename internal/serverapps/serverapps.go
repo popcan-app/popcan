@@ -165,22 +165,23 @@ type ServerJob struct {
 }
 
 type ServerApp struct {
-	ID      string  `json:"id" doc:"The name in the file, and in the address"`
-	Title   string  `json:"title"`
-	Icon    string  `json:"icon"`
-	Machine string  `json:"machine" doc:"Empty is the machine of the server"`
-	Server  string  `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
-	State   State   `json:"state" enum:"draft,installing,starting,running,stopped,failing,updating,removed" doc:"updating stands still while a job changes, updates, moves or restores it"`
-	Code    string  `json:"code" doc:"Why it is in this state, when there is more to say"`
-	Since   int64   `json:"since"`
-	Page    bool    `json:"page" doc:"The app has a page to open"`
-	Address string  `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
-	Opens   string  `json:"opens,omitempty" doc:"The address with the path of its first page, for a link to press"`
-	First   bool    `json:"first,omitempty" doc:"The owner has not seen yet how to sign in to it for the first time; only for the owner"`
-	Checked Checked `json:"checked,omitempty" enum:"checked,changed" doc:"checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file"`
-	Asks    bool    `json:"asks" doc:"A plan waits for the owner's yes"`
-	Newer   bool    `json:"newer" doc:"The last look found a newer version of a service"`
-	Disk    int64   `json:"disk" doc:"What it takes on the disk, in bytes; 0 when that is not known yet"`
+	ID       string  `json:"id" doc:"The name in the file, and in the address"`
+	Title    string  `json:"title"`
+	Icon     string  `json:"icon"`
+	IconPath string  `json:"iconPath,omitempty" doc:"Its icon as WebP, a path of this server; absent when the shop has none for this name"`
+	Machine  string  `json:"machine" doc:"Empty is the machine of the server"`
+	Server   string  `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
+	State    State   `json:"state" enum:"draft,installing,starting,running,stopped,failing,updating,removed" doc:"updating stands still while a job changes, updates, moves or restores it"`
+	Code     string  `json:"code" doc:"Why it is in this state, when there is more to say"`
+	Since    int64   `json:"since"`
+	Page     bool    `json:"page" doc:"The app has a page to open"`
+	Address  string  `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
+	Opens    string  `json:"opens,omitempty" doc:"The address with the path of its first page, for a link to press"`
+	First    bool    `json:"first,omitempty" doc:"The owner has not seen yet how to sign in to it for the first time; only for the owner"`
+	Checked  Checked `json:"checked,omitempty" enum:"checked,changed" doc:"checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file"`
+	Asks     bool    `json:"asks" doc:"A plan waits for the owner's yes"`
+	Newer    bool    `json:"newer" doc:"The last look found a newer version of a service"`
+	Disk     int64   `json:"disk" doc:"What it takes on the disk, in bytes; 0 when that is not known yet"`
 	// Job is the one that runs, else the last one.
 	Job *ServerJob `json:"job,omitempty"`
 }

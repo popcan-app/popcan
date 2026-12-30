@@ -1,6 +1,8 @@
 {
   "purpose": "documents",
   "text": "Reads your scanned papers, so that you find each one by a word in it.",
+  "words": ["scan", "ocr", "archive", "papers", "invoices"],
+  "replaces": ["Evernote", "Adobe Scan"],
   "download": 985661440,
   "disk": 4294967296,
   "processors": ["amd64", "arm64"],

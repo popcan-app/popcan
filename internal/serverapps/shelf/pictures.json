@@ -1,0 +1,4026 @@
+{
+  "2fauth": {
+    "icon": {
+      "from": "2FAuth/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "cd284e5425f074e98262a555c665168c5061ac1e58b6f0fc88718d59d2798d2b"
+    },
+    "pictures": [
+      {
+        "from": "2FAuth/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "bac0e922ca83fa1a67ceb4092effbad2637d469ca1951800ed11a2cf0adea2f4"
+      },
+      {
+        "from": "2FAuth/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 369,
+        "height": 200,
+        "sum": "6659ca0796b1d5e3273a70938d3cb21796caba63c94c72d1ea20c421d9948701"
+      },
+      {
+        "from": "2FAuth/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "e465d3da704107fd8a629f6c021bc7469cf894d076e1289546309b2eeedba180"
+      }
+    ]
+  },
+  "actualbudget": {
+    "icon": {
+      "from": "ActualBudget/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "825f8db090e8fb02f47ec209da28f0ac77c5c3afe011d4a8b81833d665c4f9f2"
+    },
+    "pictures": [
+      {
+        "from": "ActualBudget/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 483,
+        "sum": "e23411740eadf21e756b58a37b1baffe5ad6e651a49383ae84ca0257d81ac54d"
+      },
+      {
+        "from": "ActualBudget/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 519,
+        "sum": "bb5c5c29ae2fdbb2ef401e45385c448d137b45a3700255362d348edfe764a7f3"
+      },
+      {
+        "from": "ActualBudget/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 560,
+        "sum": "5af640ceef085291540511b16a813cafd0adafeb19bf9c32c8c260979a1a18fc"
+      }
+    ]
+  },
+  "adminer": {
+    "icon": {
+      "from": "Adminer/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "ee0874c57e2ed94619756fb4dce5f9daa3b9e018c7487c032dd6003d29027b22"
+    },
+    "pictures": [
+      {
+        "from": "Adminer/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "3ce4a5ea0fbb9166d5cabc4855f2991479dc410ca82593274a7ca1e8187af534"
+      },
+      {
+        "from": "Adminer/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "c70c5cf02ec863b5b9d4084b198c418210873a7b21e2cd495d7e417822e5877a"
+      },
+      {
+        "from": "Adminer/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "32cfbf06518fea8b0f49a3066fa04d4a00b6b944c87c3e52e3c172f9cbbcc969"
+      }
+    ]
+  },
+  "albyhub": {
+    "icon": {
+      "from": "AlbyHub/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "c049f5df8c7ec310966502fee660e689b7e1f39c2a0a13fdb6b19077ea9bb02f"
+    },
+    "pictures": []
+  },
+  "alist": {
+    "icon": {
+      "from": "Alist/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "c3b5c66370e31a0155c0e9785df90843f718af17ff576f0c5ce755b6f47af272"
+    },
+    "pictures": [
+      {
+        "from": "Alist/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 755,
+        "sum": "96e4c3124951d22450d844ae16c4c9c2b2f9dc4c356746b267b11ea621ac8a14"
+      },
+      {
+        "from": "Alist/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 588,
+        "sum": "7fccda5ddde7e8c69baae9d78cb3db0d32203d668daa0d3d26ecb59976e37468"
+      },
+      {
+        "from": "Alist/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 587,
+        "sum": "9dceb7980334396137a485b79069dfc9a8d9e46c7c851c31cb3c5c9f3bd68c1d"
+      }
+    ]
+  },
+  "alist-sync": {
+    "icon": {
+      "from": "Alist-Sync/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "d8bae3b7446701712ab943e0d8ce612d0382a560e57a59f0b087016bd16757fe"
+    },
+    "pictures": [
+      {
+        "from": "Alist-Sync/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 618,
+        "sum": "874831d995fe5ee7f6469e593ccd7c0dd39610029996a44368948dd52fcf215d"
+      },
+      {
+        "from": "Alist-Sync/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 461,
+        "sum": "1a915a5a954b028a345a6d0aadbed35fe11501c4d084da77b4462296851b6c40"
+      },
+      {
+        "from": "Alist-Sync/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 563,
+        "sum": "c2b81724d2ccfd15c5cf3fb1d5d2d5d0f3cdf30e0bd0c17c2957b8856893e3af"
+      }
+    ]
+  },
+  "anythingllm": {
+    "icon": {
+      "from": "AnythingLLM/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "f5eb950716137affdd01dd49e8084142fc2a4ec61db1871da4a941f58d3a6e3d"
+    },
+    "pictures": [
+      {
+        "from": "AnythingLLM/screenshot-1.gif",
+        "licence": "Apache-2.0",
+        "width": 800,
+        "height": 450,
+        "sum": "5ff9c7bb707058a56555fb54992e987e2c3b566920fae4281f4f6348541aefa2"
+      }
+    ]
+  },
+  "archivebox": {
+    "icon": {
+      "from": "ArchiveBox/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "7a58184117deb46cd1a3d793cd6a70b7b9a81e379e918354d594525ba32c2929"
+    },
+    "pictures": [
+      {
+        "from": "ArchiveBox/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 418,
+        "sum": "06622702d4a58b21a20f907a29d473bdd0399563eb4bf6f3a06e1ef29b55ccd5"
+      },
+      {
+        "from": "ArchiveBox/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 935,
+        "height": 862,
+        "sum": "6e026d932de8987ded0cc348673884d06e926e6e4706a0d2720b42bc35d35f76"
+      },
+      {
+        "from": "ArchiveBox/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 551,
+        "sum": "5d4bd11d3b48f03be89d1f6365c0bbd6049c87bff66b932cb530353bf8ca8cdb"
+      }
+    ]
+  },
+  "audiobookshelf": {
+    "icon": {
+      "from": "Audiobookshelf/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "1081585e4356ba7a355fb0d5332765dfd33cf03074e2a0b640e7295f74a3c219"
+    },
+    "pictures": [
+      {
+        "from": "Audiobookshelf/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 509,
+        "sum": "340eef41eaa23ad90757c8997517b8dc3696551fa0ecb4588aa6ae46f980743a"
+      },
+      {
+        "from": "Audiobookshelf/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 528,
+        "sum": "4ca182cb7770443cc6e64a93909f3caef89b95e93329fda231af6f6263cdf937"
+      },
+      {
+        "from": "Audiobookshelf/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 656,
+        "sum": "1d4865f30ffabd0c483088a5a8199027c7f376cb4a141cded33837152a4e7563"
+      }
+    ]
+  },
+  "autobrr": {
+    "icon": {
+      "from": "Autobrr/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "b1153314452ece74e035933ec8c4447c262991c86531b821dc7c0e08fc560f04"
+    },
+    "pictures": [
+      {
+        "from": "Autobrr/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "e5ae0b111e4d42e2098c696d3075abb1482ae502614659b4f4faef3613f00bf0"
+      }
+    ]
+  },
+  "bazarr": {
+    "icon": {
+      "from": "Bazarr/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "9f2366a6bf6ea42ec26216d66d06c40ff8223de83380e971d7421a362a05494c"
+    },
+    "pictures": [
+      {
+        "from": "Bazarr/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 426,
+        "sum": "d40b6c3c109584c485cf73d30121e5826deb69bc4b3497dcd1420ca953fc8231"
+      },
+      {
+        "from": "Bazarr/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 305,
+        "sum": "198015b15900f2d7c8ccf61d91c7867934d7a627658af599b5177176fc0b6fb3"
+      },
+      {
+        "from": "Bazarr/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 236,
+        "sum": "20d7bdfaf5f7172063aac503db6ce494a9fe34b3ee1a7ca8c3524a1e9120393b"
+      }
+    ]
+  },
+  "beaverhabittracker": {
+    "icon": {
+      "from": "BeaverHabitTracker/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "bd9e5ce1b5b87b3d919a5ce86da7e315ba044a411570794353e52de6aac35bad"
+    },
+    "pictures": [
+      {
+        "from": "BeaverHabitTracker/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 674,
+        "sum": "32d46e8765b1af120bfd0622f3214fbcf9d3f1899743da34ac6649524a260b4b"
+      },
+      {
+        "from": "BeaverHabitTracker/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 529,
+        "sum": "3a344d33a21496d00ccd12114df2dae58867566ac4d1007b852dc96a37b95d5e"
+      },
+      {
+        "from": "BeaverHabitTracker/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 689,
+        "sum": "e6f6c0e3ad1f0562da4b92e9d2dad8186a116b4294a9b32e57c4b66dca3299dc"
+      }
+    ]
+  },
+  "bentopdf": {
+    "icon": {
+      "from": "BentoPDF/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "011215f6ee237c8f4fd248c48bd1f04c5e8626eb97c7bbe2ac28bbbb7ab46c95"
+    },
+    "pictures": [
+      {
+        "from": "BentoPDF/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 458,
+        "sum": "890efee2a0d96f89c73aa62e496d71235bf1233d6c5dd000d6ef62590d88af7c"
+      },
+      {
+        "from": "BentoPDF/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 549,
+        "sum": "9a6835970569561bc73b610b7b38056cab51b659ba7cb0bbdf1637521402190a"
+      },
+      {
+        "from": "BentoPDF/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 459,
+        "sum": "9fa309b504f654ddd79367470b9f8d98af81838cb455024782a7449c0b07a26d"
+      }
+    ]
+  },
+  "blinko": {
+    "icon": {
+      "from": "Blinko/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "de44d85c01f3c0a6e5b00a8fc5355f6a336441c68f380991644cb7a5580152ed"
+    },
+    "pictures": [
+      {
+        "from": "Blinko/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 509,
+        "sum": "c6e6d503175eecd668a23b07f412c29a4ca87fc5f7793db9a28e4694671f3349"
+      },
+      {
+        "from": "Blinko/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 523,
+        "sum": "692c64b8b5061f0f28cd41d134e882f2e095c5d93957b5339c830f4af3b0625e"
+      },
+      {
+        "from": "Blinko/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 521,
+        "sum": "111c5faf139bec6eda718dd0bf3e458fa0541aab9a17332b706b400dd8ce41b4"
+      }
+    ]
+  },
+  "calibre-web": {
+    "icon": {
+      "from": "Calibre-web/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "45821ae9153595fc69a507554781b8569dbe2c29850c59be3c9d1d76c163e509"
+    },
+    "pictures": [
+      {
+        "from": "Calibre-web/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "33a2a440681127229b9e4e48ec65afb43e97eb91aef3fd31832c1e704a174323"
+      },
+      {
+        "from": "Calibre-web/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "77035bf489c1665afc34c6548c90f643e48e0a718c697756412d1d7dacb38ec6"
+      },
+      {
+        "from": "Calibre-web/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "01ec1a1e985835b8421d11b3420a69d7c3df551b379ed8f0130bbcada0bcec28"
+      }
+    ]
+  },
+  "chatbot-ui": {
+    "icon": {
+      "from": "ChatbotUI/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "8df705652ece868c48fd9e6fd781cbe84ba660b1416752a918e95d8a2bdd1b99"
+    },
+    "pictures": [
+      {
+        "from": "ChatbotUI/screenshot-1.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 476,
+        "sum": "7c2f0e6842c1ebd65130d7e2173360235747bc29a64ab5685095311bd8cf5f47"
+      }
+    ]
+  },
+  "chatgpt-next-web": {
+    "icon": {
+      "from": "ChatGPT-Next-Web/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "382fe69c3f5e96dbcf86bcd3cc99faff2919e8ed22aacf38b64f890a7bc10c44"
+    },
+    "pictures": [
+      {
+        "from": "ChatGPT-Next-Web/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "75b9725e2831f09a1bce9867d27de38014176f4c64558665a81b05c4632ed9d2"
+      },
+      {
+        "from": "ChatGPT-Next-Web/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "8c528b670bba53570fc20022019fc4729d0051578dd242a6e49d6d6176a2db3c"
+      }
+    ]
+  },
+  "cloudbeaver": {
+    "icon": {
+      "from": "CloudBeaver/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "b96d6634d894222991855f56a853fd9eb1dd079ca9b53a6263d2f4e46ee17b4e"
+    },
+    "pictures": [
+      {
+        "from": "CloudBeaver/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 574,
+        "sum": "60e3eb6f8a5bb6e053ed670c6a3b37ff3ff7a63dec6c1b09e5186813e5c52676"
+      },
+      {
+        "from": "CloudBeaver/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 702,
+        "sum": "869452f3c618a8bcc7857efecd5e5e210f5c45c4a5be4115ce41688d483e3ea0"
+      },
+      {
+        "from": "CloudBeaver/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 649,
+        "sum": "205f88817dedd9462884e77193eb3d3449d464a420641d47874f64ecff8cf0c1"
+      }
+    ]
+  },
+  "clumoove": {
+    "icon": {
+      "from": "Clumoove/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "1d4b884d5e015aced6fe025958a35d87c16425657c6a2ba52bee0d98e382e313"
+    },
+    "pictures": [
+      {
+        "from": "Clumoove/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "310fa71d0aded5f9980da39529662f48f2bfa10f300096fdf93dc1d362b17f7b"
+      },
+      {
+        "from": "Clumoove/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "35f06e3e3a843185b20367dae662406f2d87aefbbde9fa66db3725012dfa6c09"
+      }
+    ]
+  },
+  "convertx": {
+    "icon": {
+      "from": "ConvertX/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "5d584db3c80be2a1226aecd31fcb99ff2c73e9b9d0683bbb6cd9c3cc1ce10ca9"
+    },
+    "pictures": [
+      {
+        "from": "ConvertX/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 400,
+        "sum": "47dfd93cbf502667648581f582a64d4dc4bb505e752056a85743a8b7ed93d4e1"
+      },
+      {
+        "from": "ConvertX/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 409,
+        "sum": "cd23a7f38af26d6a17b4b7273da6a5fa37ec977312c3e0ddd693564446a2a320"
+      },
+      {
+        "from": "ConvertX/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 403,
+        "sum": "360df538a628384914f6dd34b711c4155adc44a83615eecc76198b0f02bdf860"
+      }
+    ]
+  },
+  "copyparty": {
+    "icon": {
+      "from": "CopyParty/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "71200c2ea90efc6ec27f6f20bbf81c10c648f66b1e73e275eb783a4c35b3db09"
+    },
+    "pictures": [
+      {
+        "from": "CopyParty/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 568,
+        "sum": "fc65679a24acc3c3ae6e8a0dd5776479aa82b2a86f167cef56a8db6b5ddf7a40"
+      },
+      {
+        "from": "CopyParty/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 567,
+        "sum": "2ce44e5c1a9e90780b135d0753eab05d6f9e18aafb487d6f0406b4cca333406e"
+      },
+      {
+        "from": "CopyParty/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 564,
+        "sum": "8a821be2efd6d62625273bad9837a2966b76617d279817fe52be88172686f8e9"
+      }
+    ]
+  },
+  "crafty": {
+    "icon": {
+      "from": "Crafty/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "dd5212a73a7a3954b1da20308405e30b00e40b6c8e4cca7f30d2ca5b3966fa19"
+    },
+    "pictures": [
+      {
+        "from": "Crafty/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 673,
+        "sum": "e2e6e532d3d06b493a49f4d510cf7e82a1b7e9b77b9b023616ada3847887ac40"
+      },
+      {
+        "from": "Crafty/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 673,
+        "sum": "e91dae84a19090f7561e6ab6bfe6a3c6178f3959b51fbd433b311bb8258abff1"
+      },
+      {
+        "from": "Crafty/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 669,
+        "sum": "bc0e027c465c4e13fb0823c7e29bd517754261525be2c54edfe3a32fa96ae2d1"
+      }
+    ]
+  },
+  "databag": {
+    "icon": {
+      "from": "Databag/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "8778b0eba142822f29099de562ff0684b7961cf653e3260cac1c7ef984e0415d"
+    },
+    "pictures": [
+      {
+        "from": "Databag/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 568,
+        "sum": "129700a010c7341fb69f5b6386507bbc3b8b895148643c351c548fba69bbf330"
+      },
+      {
+        "from": "Databag/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 567,
+        "sum": "9b9f67a021b0ad63a3464180a839713ac97fa7a4c74d18083b94ddd45c79c4a7"
+      }
+    ]
+  },
+  "ddns-go": {
+    "icon": {
+      "from": "Ddns-go/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "7bb52a3e354774131708f633a6d229f033aa44ce128843031c324cce1733a9c0"
+    },
+    "pictures": [
+      {
+        "from": "Ddns-go/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "0caaaab8a0d69cb5ceee08d004ed3b05d3db0e520b285a96dc2b519308021711"
+      },
+      {
+        "from": "Ddns-go/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "670a16a3a8368c8b729eec92911bc05913cc837a6c95ed63910f1b59ac4da58e"
+      }
+    ]
+  },
+  "ddns-updater": {
+    "icon": {
+      "from": "DDNS-Updater/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "0465351f0f9b2252887cbca8e8ffbc66d0699c2bbab565d8bb4f1009e7ffcc05"
+    },
+    "pictures": [
+      {
+        "from": "DDNS-Updater/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 900,
+        "height": 353,
+        "sum": "8f7dcecfa9b8878b0a705baed7fbf9201329ac575dea8490ad9235e096d807d9"
+      }
+    ]
+  },
+  "deluge": {
+    "icon": {
+      "from": "Deluge/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "107e3ce7bce0799aafa1623bedf2014f2d7fc5eb209831993f5e97d8e82127c3"
+    },
+    "pictures": [
+      {
+        "from": "Deluge/screenshot-1.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "11bc4c47a4c622ff4e0971c180219fde0ef9840d7407ffffd10ee70fdbe33c92"
+      },
+      {
+        "from": "Deluge/screenshot-2.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "39cff7dd9b7cf199f2a780c0a0b307433369c54d1d168fc096a7670f4d231950"
+      },
+      {
+        "from": "Deluge/screenshot-3.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "8a8327a520b7b19dd00f47057214b2b19951fdb1efae756496ab3df949225a2c"
+      }
+    ]
+  },
+  "dify": {
+    "icon": {
+      "from": "Dify/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "08677b84922653a58fd3464b260ff1e8381ec00f34755782b8db4590d11fb906"
+    },
+    "pictures": [
+      {
+        "from": "Dify/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "01bee54df0bec18a7af00844affc4c14d43b981832609ed7fa2193b5360b0e16"
+      },
+      {
+        "from": "Dify/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "6bf466e47d876706433033f2da3ee75a96753e668b0bc34773f19c45b86c44e1"
+      },
+      {
+        "from": "Dify/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "2f06a6628ccab99e51d405f4ef62ac7122e0199fc7da3f4bedee4da270b339b9"
+      }
+    ]
+  },
+  "dispatcharr": {
+    "icon": {
+      "from": "dispatcharr/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "edb50319e962fcb5e992d24e2eb26c02f8c0bfc18edfb7a47d84f1541c069f08"
+    },
+    "pictures": [
+      {
+        "from": "dispatcharr/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 478,
+        "sum": "77a0c4992ed2789b095fd5100a705622b86edbce7beb4261ef98223c62894979"
+      },
+      {
+        "from": "dispatcharr/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 478,
+        "sum": "0b78543f62060d7527b46da31e677f76b4119e9abb18d5ec9145d2dfaeb36969"
+      }
+    ]
+  },
+  "docmost": {
+    "icon": {
+      "from": "Docmost/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "674d120bbe51f1d21446dc15149b914e03f96fe3a86e4aae158a617fe141ade3"
+    },
+    "pictures": [
+      {
+        "from": "Docmost/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 566,
+        "sum": "37acbce902529e8e1f14192ce73f7e2c2664515d00de2d77d51bc6e46ef71a9a"
+      },
+      {
+        "from": "Docmost/screenshot-10.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 507,
+        "sum": "e33528b92d9c0daed7e2992d8bf15b8573ca61ae6d7002970180a129ed6c4e74"
+      },
+      {
+        "from": "Docmost/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 507,
+        "sum": "181c3c0bf73dbf83bbefbcea116c8baa218b661e60e436d498fe628b0926d311"
+      }
+    ]
+  },
+  "downtify": {
+    "icon": {
+      "from": "Downtify/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "b61418d92c7a5fe20308be7bca693c1b4680ffbba8cb5ae80cc0bbbfed7e021c"
+    },
+    "pictures": [
+      {
+        "from": "Downtify/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 570,
+        "sum": "f4e9a53ee58ab0630d0ca7bece89f09861817122e3a00ba5b82f9f59d474ad6b"
+      },
+      {
+        "from": "Downtify/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 570,
+        "sum": "a0564138c027f38b89749dc99bfbba08da3722d15b884ee377e2fc0723e29235"
+      },
+      {
+        "from": "Downtify/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 570,
+        "sum": "ea7fa7cb02ce77659495ef28b1ddc118fe4b6764df43579adca517a72dd32125"
+      }
+    ]
+  },
+  "dsh-harness": {
+    "icon": {
+      "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/deepseek.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "205222cbd063153308f717cc4d51b81a2c45b4ae85f2cf2323920499624dd6ab"
+    },
+    "pictures": [
+      {
+        "from": "DeepSeekHarness/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 508,
+        "sum": "3e04ba7ed95a9986199396356990c357e433863b5c316465f8551de21c9a7c69"
+      },
+      {
+        "from": "DeepSeekHarness/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 505,
+        "sum": "a75410ab2922869ae2370d7d4922120a89803b0e8330a3a7d102a6dcd7e8ba8f"
+      },
+      {
+        "from": "DeepSeekHarness/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 505,
+        "sum": "5e0345dca5740197d8cf670ed47387e6c172647ec5553b8e5ad8e3d48b6906d4"
+      }
+    ]
+  },
+  "duplicati": {
+    "icon": {
+      "from": "Duplicati/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "19f5702758bc3f03b1a179f7e2a0da0ded13dbacb2fd6df676fe9abc5f232e0e"
+    },
+    "pictures": [
+      {
+        "from": "Duplicati/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "406c53f6207ebe8cfb932454b1bacb0d6a6ac8cf1954c5f04edca90c7a5fe416"
+      },
+      {
+        "from": "Duplicati/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "812f087c38bf3387b02aa6f76d0ffb72c6b7b2a36acfe09b26c434a22d89ed72"
+      },
+      {
+        "from": "Duplicati/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "489151c84e084f3ef0284f128b1972ce327cce997c57959973f3a0163c019fc5"
+      }
+    ]
+  },
+  "emby": {
+    "icon": {
+      "from": "Emby/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "84968c1c78d8465fe276bbbeed1f82116216bc1eb48986bf9f3f2675780c6494"
+    },
+    "pictures": [
+      {
+        "from": "Emby/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "1a366e633b01889ee2d3165f9b1582837a8702fd8805ec40723ec01708c67ee5"
+      },
+      {
+        "from": "Emby/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "858fcaea471bc8fd7d31de87263a46569985793840813dc19396062b3c84e5b5"
+      },
+      {
+        "from": "Emby/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "ea7cd229343422cee5f6a56048d1b4eb04e94296021186bc7bb2e06db8bff5fb"
+      }
+    ]
+  },
+  "embystat": {
+    "icon": {
+      "from": "Embystat/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "fb720c458cb11b1f82f3888dba051e4d9f0210b0d5098e2c3b965f0582609a83"
+    },
+    "pictures": [
+      {
+        "from": "Embystat/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 648,
+        "sum": "a3b7e874835a86e39e097422572bded049aea205b2104b1ccad7e9364111ac39"
+      },
+      {
+        "from": "Embystat/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 648,
+        "sum": "d1efdc0848a62b6600b8dd6f894d17fd68d2a8daf8de07976327cf25ef5fccda"
+      },
+      {
+        "from": "Embystat/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 648,
+        "sum": "291b2f2ed2fb2c47877dc2c2effb344a0c6ee6c0a68f2c362b89554e2792239c"
+      }
+    ]
+  },
+  "etherpad": {
+    "icon": {
+      "from": "Etherpad/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "0f0488ecc651f78ad7b149d8ab8ac9d92f73054c22cdc567a3284a1da62a6311"
+    },
+    "pictures": [
+      {
+        "from": "Etherpad/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "41a8b513e2010eb422c74505b9d3ab7bfba5e0376f7f1160e937857e6f2fa9f5"
+      },
+      {
+        "from": "Etherpad/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 294,
+        "sum": "0d2079f9bd75e90a9842afea792cee25776d5fb2d95d8cbb585e53b75feee546"
+      },
+      {
+        "from": "Etherpad/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "76df3540c607d060efd0b59739da3bb7377940812ddf1b26b87fdbbc57ffa6b7"
+      }
+    ]
+  },
+  "excalidraw": {
+    "icon": {
+      "from": "Excalidraw/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "6e52df708be9fad909601ef9f16a0a3451b7a888f11cc6171753f1f8ca86dc57"
+    },
+    "pictures": [
+      {
+        "from": "Excalidraw/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 570,
+        "sum": "6060d96a8a4a001d52dfeb71b9db76af33d01fa5831a7e3c287749ac39d1556e"
+      },
+      {
+        "from": "Excalidraw/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 578,
+        "sum": "114c5c114e56d3cbdc3bb8726d679dca9271230ff28b814fe4c2a5a9647f68b0"
+      },
+      {
+        "from": "Excalidraw/screenshot-3.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 682,
+        "sum": "19c993e12150196af3f2c7faf4e9ac8a39a841c018a9462332256ba60ddeeb25"
+      }
+    ]
+  },
+  "filebrowser": {
+    "icon": {
+      "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/filebrowser.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "8589667dcbfc8e0d11d8fb5cfa67854a6f2dae6c555387d7d667a85f32459ebb"
+    },
+    "pictures": [
+      {
+        "from": "https://raw.githubusercontent.com/filebrowser/filebrowser/833d908884d5c801f30f5c098d7977177eb3a36b/docs/static/1.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 686,
+        "sum": "24f3cb201b2785bc235a4d39b4834cb37c9c2c66551ac290d1b0cd4e96db6c3e"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/filebrowser/filebrowser/833d908884d5c801f30f5c098d7977177eb3a36b/docs/static/2.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 686,
+        "sum": "6d9f2fa348f6fbac3245f2d5c2266c2919c64c4b1d4cced2b56d7d4b4ad50f88"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/filebrowser/filebrowser/833d908884d5c801f30f5c098d7977177eb3a36b/docs/static/3.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 686,
+        "sum": "13300f0fbe7b6931d47962349cfe5c384d36149e999911946e86887015ddd6b5"
+      }
+    ]
+  },
+  "filedrop": {
+    "icon": {
+      "from": "Filedrop/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "ede6504460896f58b37e4ca92c04c787943e025541874712de7a236884afa2ad"
+    },
+    "pictures": [
+      {
+        "from": "Filedrop/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 566,
+        "sum": "e571b6a7920ae3689229d44696f915833035cf5ffed1fe75452c546078370e68"
+      }
+    ]
+  },
+  "fileflows": {
+    "icon": {
+      "from": "FileFlows/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "9b62147cf4c16181ff4cb80c9ec5bca28c35cf8cc5d94c05fef8224e335a784e"
+    },
+    "pictures": [
+      {
+        "from": "FileFlows/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "68da2124c44f21b4a33bca80d17b47bfb04d34ebd0e045446a9fc241dffbdd45"
+      },
+      {
+        "from": "FileFlows/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "3af90a8a1ba6f517d50532efc0ba0d1f32f66ad8ec52f4e7a4b64528add40c5e"
+      },
+      {
+        "from": "FileFlows/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "a976f9a30dd5d8d37f3023da989165a86a1d26102c5c37bea277bc7b7928564b"
+      }
+    ]
+  },
+  "flaresolverr": {
+    "icon": {
+      "from": "FlareSolverr/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "77d189cfa31f729f9b4113303864548a21aa7ddda07ca45f5dfed6ece020b55b"
+    },
+    "pictures": [
+      {
+        "from": "FlareSolverr/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 750,
+        "height": 423,
+        "sum": "ab5c7edc1f3a1c7e5ae3ece1d5b7c8faacba27375ee562640a8fb97395040df6"
+      }
+    ]
+  },
+  "flowise": {
+    "icon": {
+      "from": "FlowiseAi/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "65ec692f079e4a5c6b257038df689a33fbf58d1dd68eff0e0909d9977e6c5d1b"
+    },
+    "pictures": [
+      {
+        "from": "FlowiseAi/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 505,
+        "sum": "2ef8d7f7cabb9deab2e0dbb1d11cdeee4e36acdb909a55a1573cff1dd8b6aefb"
+      },
+      {
+        "from": "FlowiseAi/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 456,
+        "sum": "00edd1a8d50bdf339172f748defdd28579f4ce5c6a0bf6ea566e58a0ee0f52ad"
+      },
+      {
+        "from": "FlowiseAi/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 729,
+        "sum": "ac5d3e3282fd74b7d439ff3a324ee3bb322e4d5fc184a09777d99648f0651fcd"
+      }
+    ]
+  },
+  "freshrss": {
+    "icon": {
+      "from": "FreshRSS/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "994ec2a481717ad3adbbe3b04c2a21a2691c0a8c02ee4e9cb8491c40738ad07b"
+    },
+    "pictures": [
+      {
+        "from": "FreshRSS/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "1411a98afee3a02c481ad285274d65435a4f937076ff03a88cb20f91b358c4ef"
+      }
+    ]
+  },
+  "gitea": {
+    "icon": {
+      "from": "Gitea/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "d1a10c5d0ef165de72d95ab10f6124477a27f3fe30bee8a9e45a05f288885d06"
+    },
+    "pictures": [
+      {
+        "from": "Gitea/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "73b14636c5b127b7fbcc9c7359aac6bc287fb068c145bb8b12da4bd641d361e6"
+      },
+      {
+        "from": "Gitea/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "535c0d83225f21efde183051feadf8bccfc50b74a8567d1b351b804509480799"
+      },
+      {
+        "from": "Gitea/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "7985b253f374003c1d5227cc4ed3ea5109cfd9c2b19af57f263b428d1d9f360f"
+      }
+    ]
+  },
+  "gopeed": {
+    "icon": {
+      "from": "Gopeed/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "46dfb99b5ae61c8d526c603f103e49bec7381caeb802d281f89f3ef42b593e17"
+    },
+    "pictures": [
+      {
+        "from": "Gopeed/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 900,
+        "height": 500,
+        "sum": "d9040678f608c52951b9cf76c1603d029ef2fb064c0188d1c1c46239be9fbbe0"
+      },
+      {
+        "from": "Gopeed/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 721,
+        "sum": "fdc18acd832127a01d1d58051ebdc4c99633ca10fcb589458d005002dd8c1cd9"
+      },
+      {
+        "from": "Gopeed/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 806,
+        "height": 433,
+        "sum": "99223f6c0695c3b106b99ed803ddea44cfb426ce164de8173bdaa4f54514b96e"
+      }
+    ]
+  },
+  "grafana": {
+    "icon": {
+      "from": "Grafana/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "ee836fdb2baab002abd3d903f44f968f7d8f9dc5ce5c78808771c954118a6c3e"
+    },
+    "pictures": [
+      {
+        "from": "Grafana/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "6aca17f4371428b51199dcd298a1581c7fd712db3a350c70d0760298fb4f4e21"
+      },
+      {
+        "from": "Grafana/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "b611e84a5f780433ff39771d0afe5c4bf8de37ac1bb99a5973d40f193680cfc1"
+      },
+      {
+        "from": "Grafana/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "f7f2c29f822df13bd7119ecaf27eb7c2553df9e83a62f1b9238686f81242d87a"
+      }
+    ]
+  },
+  "handbrake": {
+    "icon": {
+      "from": "Handbrake/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "7d2ae3c3359b04a7501f3320a0543344e9560771512def71b08483b1bd40b320"
+    },
+    "pictures": [
+      {
+        "from": "Handbrake/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 480,
+        "sum": "5b2679108bf2a17e41821ab18e5d010325902a82803108567dc1725511a6a33a"
+      }
+    ]
+  },
+  "hermes": {
+    "icon": {
+      "from": "Hermes/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "14938ac0c7493af493f0786c26b19c60f60358ae9aeb075ef15b5b6f6c0b2df5"
+    },
+    "pictures": [
+      {
+        "from": "Hermes/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "3f45453d2a3eb55b8593818b49de46397ad8f849f2647633e0aab63c1ac62093"
+      },
+      {
+        "from": "Hermes/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "a5ef13b35b77fb24f0ff1c6e21d9794eefc8c9606d6c4ab725606d401efa8681"
+      },
+      {
+        "from": "Hermes/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "b9471686f170ac5cfe21e887a32a51ac633fad93d5741b05749730073a844031"
+      }
+    ]
+  },
+  "hfs": {
+    "icon": {
+      "from": "HFS/icon.svg",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "d0632238791383c60f0b44cfa5f139e8e9878cb640f928c6a9fcc0356b849767"
+    },
+    "pictures": []
+  },
+  "holoplay": {
+    "icon": {
+      "from": "HoloPlay/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "4f197a63863db425efe98a767d69b6a902b0d3c075ee374b425e3c518cafac36"
+    },
+    "pictures": [
+      {
+        "from": "HoloPlay/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "24891838b79536f79c90da13f1c1561491a6ae0d29252f514e830ef3addb6459"
+      },
+      {
+        "from": "HoloPlay/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "01745bc2d1f35b5271a232a7843847145e5071f44ea085cb59a14aaefe1dad89"
+      },
+      {
+        "from": "HoloPlay/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "8c5ad2c9963f3b95b9cf51535d76be231cafaaf836ad646095009108bdcd4bb7"
+      }
+    ]
+  },
+  "immich": {
+    "icon": {
+      "from": "Immich/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "da8ad1874e59e45efe2b459b6167558fbad17d08ac94c4b9ce0c766750be080f"
+    },
+    "pictures": [
+      {
+        "from": "Immich/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "d58799f5a89de7525313de54bb1167ab1d5f2419f6451a0d30f3ead29c7e7b7e"
+      },
+      {
+        "from": "Immich/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "7d457ba5fa7206d2037f385b015102d982673d16dc65434311ccf74051a33e2c"
+      },
+      {
+        "from": "Immich/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "10cc100cec5e54a3e414b543b5a50db7807119c1fff236d725df67de48018cdc"
+      }
+    ]
+  },
+  "jackett": {
+    "icon": {
+      "from": "Jackett/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "5a1ad8108df5c2ef14787d1922c53999d77106a4b5c8879aff285036e422d4e5"
+    },
+    "pictures": [
+      {
+        "from": "Jackett/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "66e00f22acf9cdb4ef8864308dce569e4e590d694c012d1a91e655246bc06c95"
+      },
+      {
+        "from": "Jackett/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "21be1c404f0d5e9c21fa37279af6b3ce36f0dd03fc507002c313322d17707472"
+      },
+      {
+        "from": "Jackett/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "daa6ccc292607f52cda0345c851b9dea4ac97918483b47d001460bb54db69b7f"
+      }
+    ]
+  },
+  "jdownloader2": {
+    "icon": {
+      "from": "JDownloader2/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "ffa8981121442efee97f373b81ec5da69535f2c326bbe79f08614b519d1a748b"
+    },
+    "pictures": [
+      {
+        "from": "JDownloader2/screenshot-1.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 685,
+        "sum": "0f10a4363382abd19bd7b7dc1d8e8747866efadb8edc169b5bd182f95a663267"
+      },
+      {
+        "from": "JDownloader2/screenshot-2.jpg",
+        "licence": "Apache-2.0",
+        "width": 916,
+        "height": 621,
+        "sum": "818809e9d2b95aec415e4f1895f83486268e571a27bdbcde4f6bf42c0006fc7b"
+      }
+    ]
+  },
+  "jellyfin": {
+    "icon": {
+      "from": "Jellyfin/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "8bacfe6bd256dfed4d1e0460705c2d3bf8fd8591a794c766be67614c52b8626d"
+    },
+    "pictures": [
+      {
+        "from": "Jellyfin/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "f22d7705bc798953acbb9ede29cb8d5501a33b2dc917284558805fd7a63f95df"
+      },
+      {
+        "from": "Jellyfin/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "3a7cde80077dd198413af5e7320b9442cd5ad5d776c4e96a1d3a19930aac8dd3"
+      },
+      {
+        "from": "Jellyfin/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "d6d944aef2d3062a423e2babe14deeba18a707d98da6b561abf337155dde2974"
+      }
+    ]
+  },
+  "jellyseerr": {
+    "icon": {
+      "from": "Jellyseerr/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "4226a53b6b486f0dac905a31075d5dc9c095f673c8388c26edb90c8ef4325d42"
+    },
+    "pictures": [
+      {
+        "from": "Jellyseerr/screenshot-1.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 461,
+        "sum": "8f718817dc17eaaea284ae2a675161a677379bb05d4878ff29bd3dc03fd7b490"
+      },
+      {
+        "from": "Jellyseerr/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 461,
+        "sum": "8f718817dc17eaaea284ae2a675161a677379bb05d4878ff29bd3dc03fd7b490"
+      },
+      {
+        "from": "Jellyseerr/screenshot-2.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 461,
+        "sum": "1b924f86d0936a5a68780a64545076f7bdecc83c682ce96aa88e1116fc9e405a"
+      }
+    ]
+  },
+  "jenkins": {
+    "icon": {
+      "from": "Jenkin/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "05556f20b433f799fc34aaad8bb4dc46bb6226bba53f129f60845d80edf91636"
+    },
+    "pictures": [
+      {
+        "from": "Jenkin/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 448,
+        "sum": "252c6346932668a486adf7a94352a6083a3766ccb752beee5f569b328a92cda1"
+      },
+      {
+        "from": "Jenkin/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 447,
+        "sum": "c8a5089c064db2e671a89d5f30beb0f4cc30f70d27b20c132fbb3b9c23fd8707"
+      },
+      {
+        "from": "Jenkin/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 447,
+        "sum": "b110ca9106aa6a0dff0565da034167c07b2c7175b23f4ab838ffc99447cf781f"
+      }
+    ]
+  },
+  "karakeep": {
+    "icon": {
+      "from": "Karakeep/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "6423e58cef89bf89a03740c472e105e873630b76d6f78d94460eec9636bc5ff6"
+    },
+    "pictures": [
+      {
+        "from": "Karakeep/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 536,
+        "sum": "6ede6b11147456f4ba0fbc7443d8534e472d0a9accc53f2b5597eb654c60cfca"
+      },
+      {
+        "from": "Karakeep/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 654,
+        "sum": "bccf8a43923929c9501e40f0cf55e18f549531e910409dd96dd1962f0cba47b7"
+      },
+      {
+        "from": "Karakeep/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 624,
+        "sum": "0de2b003bb66ffa3aa9ed33ca8d54ded27c2e59ecae971ed8b0ba545b8e716c5"
+      }
+    ]
+  },
+  "kavita": {
+    "icon": {
+      "from": "Kavita/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "39762d842fb564511dc402aa5b51e69472164bf78771793ee45b5b07a75e41c3"
+    },
+    "pictures": [
+      {
+        "from": "Kavita/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 587,
+        "sum": "0b3e6e8c42c499156f2a9c64fbefabeb16a56fb5ef7039515f177954282264b8"
+      },
+      {
+        "from": "Kavita/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 446,
+        "sum": "56766cfe66d9476f8e4f402ec0b00215217ffe0656cbc6082767aceab92be506"
+      },
+      {
+        "from": "Kavita/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 528,
+        "sum": "3c664fc46f868677a5eceaa9352936540f3ca1149aac2abc15ad066e49d9265f"
+      }
+    ]
+  },
+  "komga": {
+    "icon": {
+      "from": "Komga/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "cc8251731f8b9d3d2a5c65db8f5db2cd86ebe6110c54fb28d2d3d88af235aa31"
+    },
+    "pictures": [
+      {
+        "from": "Komga/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 505,
+        "sum": "e35dff78572e51d5f5106315e2c184d8958041edc411e4f30f42aba7e92693e1"
+      },
+      {
+        "from": "Komga/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 668,
+        "sum": "c0794a58d633fb0311691ea8659d46512d25b0fe46beda62586794697a057797"
+      },
+      {
+        "from": "Komga/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 557,
+        "sum": "e3d3f9b09f43a077b0f77d49705a92d539acf7013201504f364d013f7a1ba66a"
+      }
+    ]
+  },
+  "label-studio": {
+    "icon": {
+      "from": "LabelStudio/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "63c48efb99cc8bd5988eb22906d74578abba0957ac15bfb045632298a624616a"
+    },
+    "pictures": [
+      {
+        "from": "LabelStudio/screenshot-1.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 363,
+        "sum": "082dd54dda4a995df62536bdf5e3785f1007fe8d519f33f6a02419eeeaf846ec"
+      }
+    ]
+  },
+  "langflow": {
+    "icon": {
+      "from": "LangFlow/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "829f4c24f3197b2393dc09bd548dab578b1af959c887323f1db4cade75a969de"
+    },
+    "pictures": [
+      {
+        "from": "LangFlow/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 475,
+        "sum": "f0e7e2e1cb523c568571db01689390de2899e63cccde21cc5b7733bbafd6792e"
+      },
+      {
+        "from": "LangFlow/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 485,
+        "sum": "cc6d9889c22aec61a407b5a71bc8ab752e07cc568e9c24862d98d528bac18857"
+      },
+      {
+        "from": "LangFlow/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 474,
+        "sum": "493f8e8de098043830bf3d314b222149cbf262f563ff4cbb3f5c25973d899e98"
+      }
+    ]
+  },
+  "lazylibrarian": {
+    "icon": {
+      "from": "Lazylibrarian/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "87aaec24b4b7db92d44183d6aa1f93561078997758def8c49081e6358c187206"
+    },
+    "pictures": [
+      {
+        "from": "Lazylibrarian/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 642,
+        "sum": "f191964dd87e5192042b8405c8dc13657b43e46a421c45de1dd9323f41372dba"
+      },
+      {
+        "from": "Lazylibrarian/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 630,
+        "sum": "7a375fb048b1a48b1a443ed61ef23919f3e23ab06566f9117af124c4e15ab6a4"
+      },
+      {
+        "from": "Lazylibrarian/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 548,
+        "sum": "b5b76fd4f5596a523e3f83e2412fbb6fe2558a19028e81ec52ff09fe27608b1a"
+      }
+    ]
+  },
+  "librechat": {
+    "icon": {
+      "from": "LibreChat/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "5db52081035836ba3ea81ae2e971b521df0e329a7fffed056070ffe923493e4b"
+    },
+    "pictures": [
+      {
+        "from": "LibreChat/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 408,
+        "sum": "121b47cf9524ec9fa4c9cf8727749808d8494317cfaebd7f1dff688a2292ae33"
+      },
+      {
+        "from": "LibreChat/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 417,
+        "sum": "5fa913697eb510dd960ede819df1619ace7e459381fc14f85a2af1457bad3454"
+      },
+      {
+        "from": "LibreChat/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 587,
+        "sum": "43ffdf0a3247b48a078c2d5e3cd20d1c9489d9de80ce29b2a7ec720931cbef89"
+      }
+    ]
+  },
+  "libredb-studio": {
+    "icon": {
+      "from": "LibreDBStudio/icon.svg",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "f03cca22ac4fa442eeceb55f6d045b4bdab00739531f7588ef6681543017ba95"
+    },
+    "pictures": [
+      {
+        "from": "LibreDBStudio/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "f34984d0932f2ee900f09c77557922360347f2cec42117782e806194bcebe36a"
+      },
+      {
+        "from": "LibreDBStudio/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "480b6f0e12f67b3276ba48c52cf3f80a3875a22dd32276dd6355836190a26255"
+      },
+      {
+        "from": "LibreDBStudio/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "1c0b5c6345e04fc8541f968940d505564519d601d67daf5a80dfcf52717f155f"
+      }
+    ]
+  },
+  "lidarr": {
+    "icon": {
+      "from": "Lidarr/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "27fd1cda547a63a4c77fcdc2cedce5c035c2a215ab64c7148762a1b287720ff6"
+    },
+    "pictures": [
+      {
+        "from": "Lidarr/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 520,
+        "height": 308,
+        "sum": "93ac3685a3c207bed5351e69025862fedc11c49d22617c0c954c8461bade99bf"
+      },
+      {
+        "from": "Lidarr/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 439,
+        "height": 215,
+        "sum": "1e9aa1e6bb2421a3789b71f79e4eef7975df9bab7939cb3f6634dcdf57344a88"
+      },
+      {
+        "from": "Lidarr/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 445,
+        "height": 166,
+        "sum": "b523574ab184751907f41a05cc43d3140e3e1296dd4f959fe6a81e9257ec5a2e"
+      }
+    ]
+  },
+  "linkwarden": {
+    "icon": {
+      "from": "Linkwarden/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "10ec8584fcc16bce3254fdf038058c5c6575a476ca01c6020eb0d713b9b8375d"
+    },
+    "pictures": [
+      {
+        "from": "Linkwarden/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 516,
+        "sum": "aefbe76ffb93ec0da5ee4462aa8a8af96f303715c59ec50ac46e62a39dc7ab92"
+      },
+      {
+        "from": "Linkwarden/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 527,
+        "sum": "3b9d6975a22fe3eaee40d84a8be6ba16d2e734bc599a6352df5168fe088b55b9"
+      },
+      {
+        "from": "Linkwarden/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 503,
+        "sum": "708268df17bf8640dadd6fb521869b9e8e10f3f52d66ac560513d0afe50ee237"
+      }
+    ]
+  },
+  "llamacpp": {
+    "icon": {
+      "from": "llama.cpp/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "ce8695d4aaa102827531804617c9260e307cb2e8f0e0e64bc8b9b9ed64e9d7fa"
+    },
+    "pictures": [
+      {
+        "from": "llama.cpp/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "0e13d609ae65f056e71d5cac0ebd09b9ff332df1f9a403fc27d50814688bd504"
+      },
+      {
+        "from": "llama.cpp/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "4ccaae72aa65dc00f1fa9aa64efdf4925215b1a8b95505d83fb2a5cb5d2ae4df"
+      },
+      {
+        "from": "llama.cpp/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "fe17940b5ccccd822a5dc64a19721955ec9453b005267443c6780c04b54f6555"
+      }
+    ]
+  },
+  "logseq": {
+    "icon": {
+      "from": "Logseq/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "22c781e19bfa6f14c6191ebc3630f76be7cba2ae58fd50842a27f682343dcf6e"
+    },
+    "pictures": [
+      {
+        "from": "Logseq/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 573,
+        "sum": "70406bf5e4ef6c99ebaf8cdce232bd290675aea6d392ed15b5d2289b865b3495"
+      },
+      {
+        "from": "Logseq/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 573,
+        "sum": "d48d21be24012d1e56daada79b7d1ddddde9896cc6b6a2406410c71b0de8e1bc"
+      },
+      {
+        "from": "Logseq/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 573,
+        "sum": "078cf015bf1969e7f24a0448e45a8627d56a0f789b55144b02fa210245e030e7"
+      }
+    ]
+  },
+  "lyrionmusicserver": {
+    "icon": {
+      "from": "LyrionMusicServer/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "8b7e08878909b74398cb6d1a5e670621ad98a0c1ca75e1f2c76ed0ae17f79734"
+    },
+    "pictures": [
+      {
+        "from": "LyrionMusicServer/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "6ef7b97ca2f7980177ff56b918abd8950905855d4755e98b778bff1881875102"
+      },
+      {
+        "from": "LyrionMusicServer/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 584,
+        "sum": "d023e0e6176fe90be340dda2a4911fe5fe71f1c305c972ceddef94d42463411a"
+      },
+      {
+        "from": "LyrionMusicServer/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 582,
+        "sum": "7a858d44df907efbde9ed058691c0015a1e2def8dea85d000ce460598c2d3f63"
+      }
+    ]
+  },
+  "mariadb": {
+    "icon": {
+      "from": "MariaDB/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "eee4f5bb6b707c820cc1a5d854dcb4584c00037065d5f0fe5650db0110d685b3"
+    },
+    "pictures": []
+  },
+  "maybe": {
+    "icon": {
+      "from": "Maybe/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "99bdcbbdd14d8e2bf7acb7557aa5abdb8db0c0a6c67d368cd14e9b26d1b44c7e"
+    },
+    "pictures": [
+      {
+        "from": "Maybe/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 415,
+        "sum": "41877ec09dc6ecdb0dc8b00956bbe7930b217e0bef7adbbd2a451591b8d0bb25"
+      },
+      {
+        "from": "Maybe/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 423,
+        "sum": "a1faaa8eba346d58d240a1ec508c21e4c0381f2fbd137d19535f4ac8780f73e6"
+      },
+      {
+        "from": "Maybe/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 434,
+        "sum": "f42c15d6a84a8a41e3cae91a077ddb45dd34f7a8fb6332ef36c8c2b7934d664f"
+      }
+    ]
+  },
+  "mealie": {
+    "icon": {
+      "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/mealie.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "5892191180def4348653d93b12b0583ac07b417c248c759fd6ad7dffb6e5fff5"
+    },
+    "pictures": [
+      {
+        "from": "https://raw.githubusercontent.com/mealie-recipes/mealie/2b4abd8b3e3eafe4e0a8e5444b4ac0276860d3b5/docs/docs/assets/img/home/recipe-page.webp",
+        "licence": "AGPL-3.0",
+        "width": 960,
+        "height": 600,
+        "sum": "0dfe937a4ad7ca59002f047a4805276629d8efee5c9c4de2dbc53636e442339f"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/mealie-recipes/mealie/2b4abd8b3e3eafe4e0a8e5444b4ac0276860d3b5/docs/docs/assets/img/home/meal-planner.webp",
+        "licence": "AGPL-3.0",
+        "width": 960,
+        "height": 600,
+        "sum": "e399254a1d77e39d3898aec2d7cda4428f6102286e3f4625af4e5ac8934f2f97"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/mealie-recipes/mealie/2b4abd8b3e3eafe4e0a8e5444b4ac0276860d3b5/docs/docs/assets/img/home/shopping-list.webp",
+        "licence": "AGPL-3.0",
+        "width": 960,
+        "height": 600,
+        "sum": "a05fcfdfe9a7e8ea0c494cce1bf29973c2ff99fdd1183ebf0a00392f6b750d76"
+      }
+    ]
+  },
+  "medusa": {
+    "icon": {
+      "from": "Medusa/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "07def4e0ac6a28cd2b08869e208ef6c5a75a9858a7170e820cdf1e1f31ce9622"
+    },
+    "pictures": [
+      {
+        "from": "Medusa/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 572,
+        "sum": "5a530e43304ed55d20d4be28cab3d8c62760b939b63f3207732a34eead67d4ac"
+      },
+      {
+        "from": "Medusa/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "c0c77ab16dfbcddcd9cf43c64030815d01cde1d5ca11e1490c74a54ab49b12e4"
+      },
+      {
+        "from": "Medusa/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "c32e6954bd62850ed21ef8a489add57edead79dad1cbf7d5006a9a3bfe7e5680"
+      }
+    ]
+  },
+  "memos": {
+    "icon": {
+      "from": "Memos/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "19b1ea2bb4f1a41e75cf2dc9268fc983d2c47dad047e9c63a3fdbb349bc00efd"
+    },
+    "pictures": [
+      {
+        "from": "Memos/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 585,
+        "sum": "483cb45e3f11ad7cb9fdd19e9c400a771cbc8de8b1bcfe76b75931255bad1bfe"
+      },
+      {
+        "from": "Memos/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 587,
+        "sum": "87597cb3ec390906c0cd6d2cb5e580242992f5753c53cbe9e907115f662e579e"
+      },
+      {
+        "from": "Memos/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 587,
+        "sum": "eb447c491cb7414b5a3b8e37e199fe1cfd6e41ebd921d623dc5924b913a1225c"
+      }
+    ]
+  },
+  "mongodb": {
+    "icon": {
+      "from": "Mongo/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "1781744c7aafec200fad33f5b93a4a22b28a76c2ea188d043fd5cf29c5d65020"
+    },
+    "pictures": []
+  },
+  "mongodb4": {
+    "icon": {
+      "from": "MongoDB4/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "ef777f5488b4a43e831643547f594110af518d0ae06ab5fcf6ac5f578663822d"
+    },
+    "pictures": []
+  },
+  "monica": {
+    "icon": {
+      "from": "Monica/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "bc5365d00e20ba721ca1ba42288819fc22591a1a538ba8d0f198943b4ff079fd"
+    },
+    "pictures": [
+      {
+        "from": "Monica/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 583,
+        "sum": "9f29eb5757045c1ba3d7d1f1d4d396b6051b6a65c19b339dbc9fcaccd436a0c4"
+      },
+      {
+        "from": "Monica/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 586,
+        "sum": "2e403f99b8bb51b22b8653bb5362dfc4524c11c61ae9bbc010a231e410bea77b"
+      },
+      {
+        "from": "Monica/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 583,
+        "sum": "e6eff17131024a99663a3a7758aad37dd172bcf26c2f9c81cb58c2be45c0ea08"
+      }
+    ]
+  },
+  "motioneye": {
+    "icon": {
+      "from": "Motioneye/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "29e5cad405de5b0f30b28e44a189b890d32e1b9e520653127861bf6daa1b2d40"
+    },
+    "pictures": [
+      {
+        "from": "Motioneye/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 467,
+        "sum": "7fc5b6725368fb117c1678aa68c5a1465d75517773af7ba6c56e6ba24a5fdb19"
+      },
+      {
+        "from": "Motioneye/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 504,
+        "sum": "dbaeb73d8e20ebaf3e75fee02f8d7ff509260da655a9bfb00647427be0d5797b"
+      },
+      {
+        "from": "Motioneye/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 473,
+        "sum": "2eb22a65ffd5fe845bf694a56c4370c5fb6c3c935ee8fb37155e093b602895b9"
+      }
+    ]
+  },
+  "mylar3": {
+    "icon": {
+      "from": "Mylar3/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "97a798d80f506fb0ebd6c9b31f1d73c9ccf95b56338795cdd2c3fc8ddd1f2b3d"
+    },
+    "pictures": [
+      {
+        "from": "Mylar3/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "8b859f30315a84aa43ca3cb1869bf91f7803e74dbddb2c145fea2447e888814b"
+      },
+      {
+        "from": "Mylar3/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 458,
+        "sum": "4ab6d108f2ec5803768ca07799fa5fc9f7842acc7ef37c59096cde2c98e4824c"
+      },
+      {
+        "from": "Mylar3/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 493,
+        "sum": "8fff9fab4d6f68d5b6726b6c517c0a8d4bed2e486eddbc58113ad3ad4a0cbf2c"
+      }
+    ]
+  },
+  "myspeed": {
+    "icon": {
+      "from": "MySpeed/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "f616ed3ac5b11896f1624dec474927b1e3733333fceed4c56fd4b2a36fe63e9c"
+    },
+    "pictures": [
+      {
+        "from": "MySpeed/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 564,
+        "sum": "64a30019c7fc8a6f961ec75f52bb2b704300484fbd635d0d67329750dcebf1e8"
+      },
+      {
+        "from": "MySpeed/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 564,
+        "sum": "f19e5c4300cbfd8e6ecf45d520085d5f8b438d2a75faa0a5e4a4f26c0c470c2d"
+      },
+      {
+        "from": "MySpeed/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "b0e4b52af5695cdcc19a5f74afa9c585a96d3d3f43ebc6e478d8ea900086e88c"
+      }
+    ]
+  },
+  "n8n": {
+    "icon": {
+      "from": "N8n/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "bc3e53ac3ae392cacf910e9ce68a71748b2db501dc5e7cf4c469a228b9353748"
+    },
+    "pictures": [
+      {
+        "from": "N8n/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 575,
+        "sum": "74ca3646e45d49e64a7d02bb94e28be56c63795c7de18f45f0ec5ad675d3395c"
+      },
+      {
+        "from": "N8n/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 700,
+        "height": 400,
+        "sum": "19acd2843c5058d9e43faca19d112e763bbb8e97f765b20ac5c6dc0d3ba65800"
+      },
+      {
+        "from": "N8n/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 575,
+        "sum": "73075ad0e748b19b3c1e9b1956ae48dedb1f1334b04614da8e527390783d20c1"
+      }
+    ]
+  },
+  "nametag": {
+    "icon": {
+      "from": "Nametag/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "4a7a6bb63d5090be2f55513e3feb8b35c0471c4c03d3a1f7f95b52ead3ecc8dd"
+    },
+    "pictures": [
+      {
+        "from": "Nametag/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 854,
+        "sum": "38b75e8bd2d032736fb0810999fc6fa6019b42a1353c1b7d0a770e808a15ad32"
+      },
+      {
+        "from": "Nametag/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 531,
+        "sum": "35702e4895b1e8a2274aed72eddc54696e16e7aa46d4b3e515d3fead89ded367"
+      },
+      {
+        "from": "Nametag/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 677,
+        "sum": "22a4162f25ac4d02a0617394920d2734770d8feafcf54e3c3c90c35634650086"
+      }
+    ]
+  },
+  "navidrome": {
+    "icon": {
+      "from": "Navidrome/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "a75a1ffdd5a3f45d4d95029bcc2db8d99015710435b6d0fbbef40ee1dd4eb2db"
+    },
+    "pictures": [
+      {
+        "from": "Navidrome/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 703,
+        "sum": "5a93023b463f79f80a3c66a0528a70b5cd81201a42c044680e1c946798660e10"
+      },
+      {
+        "from": "Navidrome/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 596,
+        "sum": "9a7ed8085b50e83a62227190b7d13fc74b10a6689f72067ee3aeb5d4f715463b"
+      }
+    ]
+  },
+  "nextcloud": {
+    "icon": {
+      "from": "Nextcloud/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "8dc1d2feedb9ab33113a372efe22fc263a6643f45b113aaf8e94bd351493668f"
+    },
+    "pictures": [
+      {
+        "from": "Nextcloud/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "85019f9f5e9d9c215e4d96c3575ddfb0f439baca8c65e64750c2eda2421a7ca3"
+      },
+      {
+        "from": "Nextcloud/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "48093caddd963a7a7d1008e6ea30b53f291be69584c9007e2e2712f5c47643ef"
+      },
+      {
+        "from": "Nextcloud/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "ec737492f6bf1a6223f8f9da48207af20532529924b5ed05c88feef5664979a5"
+      }
+    ]
+  },
+  "node-red": {
+    "icon": {
+      "from": "Node-RED/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "f523a93adba1e8660cb9aef192735944cc4ebd0283eef01936cd629c8dbe4d0a"
+    },
+    "pictures": [
+      {
+        "from": "Node-RED/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "59f53a3effc2c5b28b639818fdad72485cc7b0285e2d9e9c6bddd44cf900f3ef"
+      },
+      {
+        "from": "Node-RED/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "0ca876b5a500af49cde17e82486de3e63c64b523b7a9a48fba6949d094d28cd0"
+      },
+      {
+        "from": "Node-RED/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "8bb33b8f7e5d9e40313ee4f458cdd278401e25f97b067150273cf3abca1f0b32"
+      }
+    ]
+  },
+  "nzbfast": {
+    "icon": {
+      "from": "nzbfast/icon.svg",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "a24953da7c9feff12d35b25d512e81172926e62438684ecb93f834880d74a268"
+    },
+    "pictures": [
+      {
+        "from": "nzbfast/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "17eb86c3610f2b60e20dcbe6d3a4b4c6c061aa0e64a3d40beeb92292d983c58b"
+      },
+      {
+        "from": "nzbfast/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "d610d6f4274af82d6e8f4f8fd98353b5447326b2763f98b2a03323915b9899c0"
+      },
+      {
+        "from": "nzbfast/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "7240073defc01c196e3d09afacf677a84632df5c676fc847b2939b11ab21be6d"
+      }
+    ]
+  },
+  "nzbget": {
+    "icon": {
+      "from": "Nzbget/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "90e39c775d3915563e6c3865e95041ca77057cf25548145421d0a6e5e2aca3da"
+    },
+    "pictures": [
+      {
+        "from": "Nzbget/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 330,
+        "sum": "773ec1b04d3173512cbb210e0b7776d3db25dc9bbecfefd2029b5d5dd6d8687e"
+      },
+      {
+        "from": "Nzbget/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 195,
+        "sum": "ab5170870e82fd93cd6f9b861567035686d478fe03f1497f6a6fae25005efad7"
+      },
+      {
+        "from": "Nzbget/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 220,
+        "sum": "9ead208cf0f848191b30c9258a13ccd3b79175ed9352054aaea01c4ba59711c4"
+      }
+    ]
+  },
+  "obsidian": {
+    "icon": {
+      "from": "Obsidian/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "771dfbdbee3a0bee180c6440085a142df573554b2586308147078c88eb03f640"
+    },
+    "pictures": [
+      {
+        "from": "Obsidian/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 577,
+        "sum": "79f5c55a26d216040f92df77a802d5d5b3f45f6dbd7ebf469d0c589859666f11"
+      },
+      {
+        "from": "Obsidian/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 577,
+        "sum": "9c89631f8c36c19541b28f39e55040c45277449a15f77a786fd7fbadac3dc52a"
+      },
+      {
+        "from": "Obsidian/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 509,
+        "sum": "b686fdb74f61b75d6d05adbc52e5d3299649d19f277e3fadeb2a130e3edd2547"
+      }
+    ]
+  },
+  "ollama": {
+    "icon": {
+      "from": "Ollama/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "639822d8f0bff0e80d7e15f75744f9eeb3fafc802b2e0a269dd81aad1c51b667"
+    },
+    "pictures": [
+      {
+        "from": "Ollama/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 609,
+        "sum": "958b376c6f80a36145d3f48a933ce26383f0500271a1b5e829e51d4100cd02b3"
+      },
+      {
+        "from": "Ollama/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 448,
+        "sum": "729ee48927a110a3e2890ad98ef4b87f6146c685f087e67fb18dcf2d2721603d"
+      },
+      {
+        "from": "Ollama/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 555,
+        "sum": "fba5138078e9a1a7c346c2684f4825e3e6819bbe1ff4406d68ef7748e5c0f14f"
+      }
+    ]
+  },
+  "ombi": {
+    "icon": {
+      "from": "Ombi/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "df20dd96cf61959a34da9edacb3f83dbf2f4e185fe89878f7d722071c0627f71"
+    },
+    "pictures": [
+      {
+        "from": "Ombi/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 350,
+        "height": 173,
+        "sum": "c06f08cd1562418886ab2b00d848c75ed85c90ff8317e8b9af2e097133d38fd9"
+      },
+      {
+        "from": "Ombi/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 350,
+        "height": 173,
+        "sum": "2cc46af3ec414feb141808d746aa6496acf86785efa37a4c0d30bc8dc98cf1da"
+      },
+      {
+        "from": "Ombi/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 350,
+        "height": 173,
+        "sum": "798a273f4029bd367e7376a264c8b98cbf62764bd6c9c8f55fd0c129712f2ff4"
+      }
+    ]
+  },
+  "open-webui-ollama": {
+    "icon": {
+      "from": "OpenWebUI/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "be0e777dedb9323137264c651ffabc68d5fcb800a2a9082ab6d075d9813ad27e"
+    },
+    "pictures": [
+      {
+        "from": "OpenWebUI/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "00aefebe338aa875c2ce34cf38baa5541d7bb76cf6e4fb5533d159df5e1bc534"
+      },
+      {
+        "from": "OpenWebUI/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "81e187dcc5fa236a6bdd9a7250d9414d96fabc6adbfce10be7b0a242585388e9"
+      },
+      {
+        "from": "OpenWebUI/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "40d0e71d458750a1042b317040f364346ee176503cb3664a17b85df8977979a3"
+      }
+    ]
+  },
+  "openlist": {
+    "icon": {
+      "from": "OpenList/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "2fcbd38b632d49e988c1a33c6d4751cc70bcc26c00d9aaffbb7a7540c540763d"
+    },
+    "pictures": [
+      {
+        "from": "OpenList/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "16a501e7c8fa75aada79667a3bafc5353d2c6c6f82f23413aaa13636c26dc38c"
+      },
+      {
+        "from": "OpenList/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "2a191795a8778f3c10786a75a71c5cce378e00da749ce8950206b89289669fe7"
+      },
+      {
+        "from": "OpenList/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "fe2ecbc26d54c166ff123e00d1bf92e767684474066db4b04657f6cafa5a1b27"
+      }
+    ]
+  },
+  "openspeedtest": {
+    "icon": {
+      "from": "OpenSpeedTest/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "1871142b486d0fd074b997b7a7cd2b8e68dac8c50923b25142a500aa977fbe03"
+    },
+    "pictures": [
+      {
+        "from": "OpenSpeedTest/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "6dc2ff0fef6fcb55773af524cff6f8054fcf311b163be955d87e35e0c7fa5de4"
+      },
+      {
+        "from": "OpenSpeedTest/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 369,
+        "height": 200,
+        "sum": "20c5ed50525366122ae0a3986e45f30ff384bfe05de9b849d5a70f1402bf8e47"
+      },
+      {
+        "from": "OpenSpeedTest/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "f7a3b4261c25b86196d6005d5c37077020f6ae16fbd4c653e523629f66e269b8"
+      }
+    ]
+  },
+  "opodsync": {
+    "icon": {
+      "from": "oPodSync/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "a865dc5d5e516365bf2ce9b276be40312bb092b3230d3e6a66ecf7127a2831c9"
+    },
+    "pictures": [
+      {
+        "from": "oPodSync/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 894,
+        "height": 675,
+        "sum": "30481619ffb6b0a47f3569f778ea8a16bb4a9bfc18915c6aa064301c495ed844"
+      },
+      {
+        "from": "oPodSync/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 870,
+        "height": 807,
+        "sum": "21a7ab8857be9b1b13082b4f20a9ce6aa5b21f9ff4a5dc7fbb3d86bcc9af3e0f"
+      }
+    ]
+  },
+  "overseerr": {
+    "icon": {
+      "from": "Overseerr/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "64f0d3786e8bd5036804b3b9ee6f2de92d92ed719b535634a7c53608a1d3771c"
+    },
+    "pictures": [
+      {
+        "from": "Overseerr/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 472,
+        "sum": "ee8f65ffd109eb1b90f0b4f1d4992b4f404ea8f05556da027b19ded5dcc10e5f"
+      },
+      {
+        "from": "Overseerr/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 482,
+        "sum": "51a7aee7992e8c4c8bc035e9bf35aa7add36cb6e4f99d5cf08a5b374dcdd4d86"
+      },
+      {
+        "from": "Overseerr/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 474,
+        "sum": "7035dee288d6636eec84196b6e2a50de668424b2825c9452d8add0440ddff3e0"
+      }
+    ]
+  },
+  "paperless": {
+    "icon": {
+      "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/paperless-ngx.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "46661662735c96604f846bda6ad0856dbcc90ed174e97cfedb6e2d807bb5077e"
+    },
+    "pictures": [
+      {
+        "from": "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/057824234b998fb48446b70985804db1e8e53026/docs/assets/screenshots/dashboard.png",
+        "licence": "GPL-3.0",
+        "width": 960,
+        "height": 699,
+        "sum": "b74f63a267f470a8c6d9c5e74a1f07ce4168ec85865a333b6aedcb9772126ecf"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/057824234b998fb48446b70985804db1e8e53026/docs/assets/screenshots/documents-smallcards.png",
+        "licence": "GPL-3.0",
+        "width": 960,
+        "height": 699,
+        "sum": "617ec1b01cc067c23586f0e342aba8fdb26568004343fdb82346fe318dd0a140"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/057824234b998fb48446b70985804db1e8e53026/docs/assets/screenshots/documents-filter.png",
+        "licence": "GPL-3.0",
+        "width": 960,
+        "height": 699,
+        "sum": "677ee1bcf9c2d206941fbb5e3b478b22a215f946043e4df3cce34cfa8d539d5f"
+      }
+    ]
+  },
+  "pdfding": {
+    "icon": {
+      "from": "PdfDing/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "0f2c36494ee7ef3fa574cd28d02650a32491270b5d768de48719cd5749cf60c0"
+    },
+    "pictures": [
+      {
+        "from": "PdfDing/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 479,
+        "sum": "49f0562d77884c34d4da1b8bed69cded015f7c77fed8a007d938892d2562430a"
+      },
+      {
+        "from": "PdfDing/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 496,
+        "sum": "a55b3fb70d6bed7764b1a890b3c17901cef8911b6c5b971ee416a49ebb60283c"
+      },
+      {
+        "from": "PdfDing/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 496,
+        "sum": "0c3e0f9b9ba2e884b1e9ef44f009a4b2aa5be719d419e0c1cb8f29a7af04e745"
+      }
+    ]
+  },
+  "peanut": {
+    "icon": {
+      "from": "Peanut/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "08c244b0a353b21e184e0a0c5da588352f43f6f5a79cda620d38b748eb67217d"
+    },
+    "pictures": [
+      {
+        "from": "Peanut/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 592,
+        "sum": "beb8129a01d4bf1a6b3eaef063ccb59cc65b3e22f5448c56fe3ee84d0e6025aa"
+      },
+      {
+        "from": "Peanut/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 766,
+        "sum": "87f3d8a7973a1facf6b91c7f4966e7a755ca1a3d68f9a661afe7a57f96ab1fad"
+      },
+      {
+        "from": "Peanut/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 384,
+        "sum": "1f6257c02a2dd83516f649959f66c0a67762348f1df3d673cb8c0195df84d134"
+      }
+    ]
+  },
+  "petio": {
+    "icon": {
+      "from": "Petio/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "b3d5b9313c2be2aee60132cc966e598705d90b6c7538dc5288120f068c4de1ce"
+    },
+    "pictures": [
+      {
+        "from": "Petio/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 476,
+        "sum": "b2cee3203c82cfec4603dab7b28fa21c32750e5fe4b3d6af1ce0f59cd7524cab"
+      },
+      {
+        "from": "Petio/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 476,
+        "sum": "0f21ae1a8377a3db66446ef8214d779f8e3108f101b4639e1b34b2c16328eb57"
+      },
+      {
+        "from": "Petio/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 476,
+        "sum": "475890b3d10e87db46a0649fb25513665b7dec0918172aa3a9cf21f07bf5fc33"
+      }
+    ]
+  },
+  "photoprism": {
+    "icon": {
+      "from": "PhotoPrism/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "fd0504fbf8f031e3af9257b5f86907fbf3d2ff4e245b5b219a7c92d81948ec4e"
+    },
+    "pictures": [
+      {
+        "from": "PhotoPrism/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "17f62cb362dd413ddc69b46f493ad42af340bc6a3f47458a5b4bdae986df6787"
+      },
+      {
+        "from": "PhotoPrism/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "e5f3806a5525be652fbb97e1e229de494adcd61dbcc9e43d44a56d1c09736c08"
+      },
+      {
+        "from": "PhotoPrism/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "b9c4c2e7f4732e911e144df6d43e6b5428a6d4cec5bb7f4238d0e3f44ff625fc"
+      }
+    ]
+  },
+  "pinchflat": {
+    "icon": {
+      "from": "Pinchflat/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "a76f1f260cfc68c00eac0a7973c32ff876cc92af28c45a66ac02cf6574d20c91"
+    },
+    "pictures": [
+      {
+        "from": "Pinchflat/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 581,
+        "sum": "8145341a0d7a3ed4c7c18f1be29284c268ff8919dc869d49b2abfb05303a33ab"
+      },
+      {
+        "from": "Pinchflat/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 579,
+        "sum": "bbb8c4e74711f404e8c1ab669cec80feac38e45d4a5d7bf273d25936fa7037fc"
+      }
+    ]
+  },
+  "pingvin-share": {
+    "icon": {
+      "from": "Pingvin-Share/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "77bd63cf39234bf812257e987f616869e9e5f3f9c38326262d8f77e9f4c1cc61"
+    },
+    "pictures": [
+      {
+        "from": "Pingvin-Share/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 457,
+        "sum": "e575a0e30c90374a014999f13181daf081fc347eeeab4c56e11ea724e9e4a43f"
+      },
+      {
+        "from": "Pingvin-Share/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 452,
+        "sum": "117868aa9407fe3961aef9e0082247ed257527fe27c40935db9cacd979959eaa"
+      },
+      {
+        "from": "Pingvin-Share/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 450,
+        "sum": "911375c7c02242e5e439297fb9f44ddd9b23d9ff1fb545a4e0f43a97afc5ca64"
+      }
+    ]
+  },
+  "playit-agent": {
+    "icon": {
+      "from": "playit-agent/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "8a9d9c0380fc60bc556d4ccb0ae3dd446d807171be1f863b819c12f8ded0dd60"
+    },
+    "pictures": []
+  },
+  "plex": {
+    "icon": {
+      "from": "Plex/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "04c0cb2c505cdea1e424483033314155b8a7d6981cf3f2080854ffadb6264aaa"
+    },
+    "pictures": [
+      {
+        "from": "Plex/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "009c05d66533113af77930e3937b48fc7acc1bb39fa82ce98ea038db4b7d9484"
+      },
+      {
+        "from": "Plex/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "e8fa3618701d2e24345c4ba585b593254f93a309bd581ed5643b4cf04ff890cb"
+      },
+      {
+        "from": "Plex/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "5eed8e0dc9a7feb444a4af45ebc5a0287ccdb073883f34585a3b19ab33d2ec82"
+      }
+    ]
+  },
+  "pocketbase": {
+    "icon": {
+      "from": "PocketBase/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "a460266d99b724c82c086aed66dcf8872456534b6d50eda24840137d8e8b3043"
+    },
+    "pictures": [
+      {
+        "from": "PocketBase/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "8b8cc62224eba9a9192bad2d7e1e57644a4cc54dbe29493f89061db8e29c8636"
+      },
+      {
+        "from": "PocketBase/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "9ae6a21e2aa418dc5b75ccafe6ddbbd7290bf385f949da0a6e44ba6aefccf329"
+      },
+      {
+        "from": "PocketBase/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "13e8783d59abfb2007e93612e84ef96bd6b010e23af2ed8f8ad18bff31108356"
+      }
+    ]
+  },
+  "podfetch": {
+    "icon": {
+      "from": "PodFetch/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "685cc3e2b98cc16ae9ed30d6e4914fc448c281503c4fce334ebfd20a66d6d720"
+    },
+    "pictures": [
+      {
+        "from": "PodFetch/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "e042f3f6e40ff25bbed9a209bfa836c5ae569a414b725ef67c7f7dcbc69fe3f4"
+      },
+      {
+        "from": "PodFetch/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "023d665419fcbdf35ab47e2a3dfa8e8d4446d9f8ec466ee3d3a159b7bcd5842b"
+      },
+      {
+        "from": "PodFetch/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "7901c3c067ad8226c33fe30df2b03347c98f767f1471ce67c175147739df658b"
+      }
+    ]
+  },
+  "postgresql": {
+    "icon": {
+      "from": "PostgreSQL/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "ebb0f615b78495bfc871d9aee1b490b2b1d414c467fe4cd982b7a2bdc2f8bcc9"
+    },
+    "pictures": []
+  },
+  "prowlarr": {
+    "icon": {
+      "from": "Prowlarr/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "bc4a28dcd19a816cdbc78683a3b46614378a78c8ca90c3f8aed37350a4359665"
+    },
+    "pictures": [
+      {
+        "from": "Prowlarr/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 306,
+        "sum": "ad3b2d50133d164d504efac6260463aa9c89dfb732f0854f7f26f13f201168ef"
+      },
+      {
+        "from": "Prowlarr/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 918,
+        "height": 814,
+        "sum": "ce5e20853b7cf07bbf56a13f278e86e88f8f3cfca56d72c8f11716b07610a888"
+      }
+    ]
+  },
+  "psitransfer": {
+    "icon": {
+      "from": "PsiTransfer/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "52cbaec11e0262edc34b89496ea44de8d2c93bf0cc5a8e1e984e386a7641e524"
+    },
+    "pictures": [
+      {
+        "from": "PsiTransfer/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 471,
+        "sum": "e9c70162974ff2984a0333ab4650b002a966e92b397a9df7e9355aef7506c05c"
+      },
+      {
+        "from": "PsiTransfer/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 542,
+        "sum": "1fabaf210c4d3215cb96818e23f64dc5bcc5158e2781d6ffb0fe9917f9128de2"
+      }
+    ]
+  },
+  "pyload": {
+    "icon": {
+      "from": "PyLoad/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "1adf46acda6c670fbd71a60bc3cf62ac9a57ad040bb796389a7b4a5780a7c9f6"
+    },
+    "pictures": [
+      {
+        "from": "PyLoad/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 533,
+        "sum": "7296018a8801e2738f0a08f160baeb2ffdbd63b25ef6022f6109fb01b78b6b23"
+      },
+      {
+        "from": "PyLoad/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 319,
+        "sum": "8f4fd2f66459f9644ede547a04097cf773eb56b606f6955a4d917924bdda4e07"
+      },
+      {
+        "from": "PyLoad/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 264,
+        "sum": "3e1995e6f3cc0d476c86412c915d59b2f39fb19a2ac8472e50be148eba3c2b5e"
+      }
+    ]
+  },
+  "qbittorrent": {
+    "icon": {
+      "from": "qBittorrent/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "92aa1fd23c8f0b3a661ebe6692a692f1303868d43f187429a9a52df67cd70be8"
+    },
+    "pictures": [
+      {
+        "from": "qBittorrent/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "a8907532a2ccaafcd266cd5aaef16402d64282b4c95e7ad6e39d1de59d43bb89"
+      },
+      {
+        "from": "qBittorrent/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "353daa0c63db87e29d9266910628e3f15468aa8abc17f5a499b0f02f83a69870"
+      },
+      {
+        "from": "qBittorrent/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "728deee6b4f05d5768b504cdc78432a73af79f316bf9859613d94d49e8b5f552"
+      }
+    ]
+  },
+  "qui": {
+    "icon": {
+      "from": "Qui/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "76339b785ab31fda126f2b26268036623ba9745c3790466364a73e83be74f5b8"
+    },
+    "pictures": [
+      {
+        "from": "Qui/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 576,
+        "sum": "00e2c73e3ca4db04478f091bf9286370dc218c900ea3a774155e52144172067a"
+      },
+      {
+        "from": "Qui/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 451,
+        "sum": "dff216d23b68ea5ace4731c2bd1ccf251e138bc084f53832ab6d96257c17c013"
+      },
+      {
+        "from": "Qui/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 457,
+        "sum": "22ec69079bd5e201aa0b1011766a8faec685bb25674b2f9f981f339b02f2047a"
+      }
+    ]
+  },
+  "radarr": {
+    "icon": {
+      "from": "Radarr/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "d6bd78440436c9436cf7c962281a522c1eb8006cd61c790bf00ca1f68facb7c6"
+    },
+    "pictures": [
+      {
+        "from": "Radarr/screenshot-1.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "8187c502a352236c35f47891c282a246647d5e5dddef5f16419ce9528ade3392"
+      },
+      {
+        "from": "Radarr/screenshot-2.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "64c38afffff0422222faa26dff9413ad097d60a03b67222673ff853a08f4d6e0"
+      },
+      {
+        "from": "Radarr/screenshot-3.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "f754b48b591e111933a063543453e71bf3ca69689d327e75bdefc0801c61c922"
+      }
+    ]
+  },
+  "rdtclient": {
+    "icon": {
+      "from": "RDTClient/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "7cec3c55e2a00048af1e29981dc09315806ba36832bd840e8fe3a0f44db1a963"
+    },
+    "pictures": [
+      {
+        "from": "RDTClient/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 484,
+        "sum": "2601e9f758e693e3bd8b62a09efeb4c3c754b3dc26991692bed16b31cadfb5b9"
+      }
+    ]
+  },
+  "readarr": {
+    "icon": {
+      "from": "Readarr/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "275883d2d070444c23f3512c261b72c1156a81f25b36a5679cc5e642825cdd00"
+    },
+    "pictures": [
+      {
+        "from": "Readarr/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 543,
+        "sum": "969c1b651e2ea63de08b669857c0e6b48bd251111f8e8de64cdd6ac393f135e9"
+      },
+      {
+        "from": "Readarr/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 805,
+        "height": 525,
+        "sum": "bd3668acff568ea2f70233777e2532432e32bd96a27fbc321d940ebc3920db1c"
+      },
+      {
+        "from": "Readarr/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 507,
+        "sum": "5e8c7424d0c9032830c9c838d7567df1e8451cc94a6903ea4f9372a28d2e305b"
+      }
+    ]
+  },
+  "resilio-sync": {
+    "icon": {
+      "from": "Resilio-sync/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "c966a78152a17effa54aba143c4f98f944022acde588a3b8166ec4cb4cddaf27"
+    },
+    "pictures": [
+      {
+        "from": "Resilio-sync/screenshot-1.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 430,
+        "sum": "7f8227e131ed7ae82891e96e0224e8f0a87adfe5c246d715646b04b3ec59cc4b"
+      }
+    ]
+  },
+  "retroarch": {
+    "icon": {
+      "from": "RetroArch/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "aa35d907720ec63cc0b2af32104b4ab5f004195d8352544fa2690c45e9deb16c"
+    },
+    "pictures": [
+      {
+        "from": "RetroArch/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 557,
+        "sum": "19cb3c57a00d14efade7243d3dc2e16d03815cfbc5637a80ac5b1c6e0ac6744a"
+      },
+      {
+        "from": "RetroArch/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 558,
+        "sum": "4b2420f5b8cee0a0beb679609f1de62d49104a91a5bc218e03de91e2a3832ca7"
+      },
+      {
+        "from": "RetroArch/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 587,
+        "sum": "fc0e69c2dbbf424f301c60f391e3a474967b09ce384b63291617367cc3ba4d5b"
+      }
+    ]
+  },
+  "romm": {
+    "icon": {
+      "from": "RomM/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "4e0e4b06d63ff5aaca0c516de0144fd9510c9a7c97ecca7eac7a56792ffaf135"
+    },
+    "pictures": [
+      {
+        "from": "RomM/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "31f8ef8a89345c899b9f84cbff961566135f71339da82b63eeaddbdad746b88d"
+      },
+      {
+        "from": "RomM/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "e5d46ef9e76e36e396b3cf76e06bb7e180396d1c95fff44987879fa2ce321fd4"
+      },
+      {
+        "from": "RomM/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 481,
+        "sum": "ea8fab1f15d31e762c424d5385ab2cd2a25ee450ece8c73ea93de88c79443f0f"
+      }
+    ]
+  },
+  "sabnzbd": {
+    "icon": {
+      "from": "Sabnzbd/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "caa08b5b8a67b03277b370aae2cffa6424e60c5007d9401139af8c1dd8091ffd"
+    },
+    "pictures": [
+      {
+        "from": "Sabnzbd/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 787,
+        "sum": "1f49212bd4e63eca72dbfd133b0bf46abde3c203834fd2dc10fa4c3f6694a751"
+      },
+      {
+        "from": "Sabnzbd/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 787,
+        "sum": "3b778f6a9145c505181d5f1a0d63b0d5c3e5cd3af8c4a56246a94b0b192c1114"
+      },
+      {
+        "from": "Sabnzbd/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 787,
+        "sum": "5a08e6fa88b4c936d864b04b2a8abac9a4db2774b0a54f5310b788a5ae110819"
+      }
+    ]
+  },
+  "sickchill": {
+    "icon": {
+      "from": "Sickchill/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "66032e9338e8ef728f45d3ae490f6518a0df64618d0fe8bbf7573ae9f9ccc28f"
+    },
+    "pictures": [
+      {
+        "from": "Sickchill/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 667,
+        "sum": "5f0a39e0b878db17cd24f2357fe7548b96c66fdb7f10eb23ede050bd84e25024"
+      },
+      {
+        "from": "Sickchill/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 682,
+        "sum": "8ac327a5347ba7fa8969ca82b37c87e998462823f6bf48bb2aa4f4931b711998"
+      },
+      {
+        "from": "Sickchill/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 612,
+        "sum": "c29b0a74dba56fff56cd8a4c835380b65b45cc63b844d48b5bf5f0bf47a26dec"
+      }
+    ]
+  },
+  "siyuan-note": {
+    "icon": {
+      "from": "Siyuan-Note/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "e2992e3424fbe6b378523f8024de707ee56e82b1338505bf33bfb0bb0cd7f9d4"
+    },
+    "pictures": [
+      {
+        "from": "Siyuan-Note/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "5599076d041bda01a02a6de2986815ae90c60125ee8421ef7c8966414aa4eb19"
+      },
+      {
+        "from": "Siyuan-Note/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "55f38b4cd8b3aad723121ce115eb20ae25a1ad34df5ab892e5b3de945647181c"
+      },
+      {
+        "from": "Siyuan-Note/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "2490f9308fe0784977d06f1dcea8046860caadd05dd29bc2c854c0f2d4cf4f42"
+      }
+    ]
+  },
+  "smokeping": {
+    "icon": {
+      "from": "Smokeping/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "790ce88164b39e04cbfaaf4ec0117b806cf463c6dd1ccb48ae19f1d3b565d26b"
+    },
+    "pictures": [
+      {
+        "from": "Smokeping/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 697,
+        "height": 310,
+        "sum": "3b646c0656739f4ade655a173222fc6f6d37340041f13f3dc750898d9b101f77"
+      },
+      {
+        "from": "Smokeping/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 510,
+        "sum": "62c17bd5f762defc33c40da8cdc86fe6d75ccf9114093a8b06f3dd1207eaf963"
+      },
+      {
+        "from": "Smokeping/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 516,
+        "sum": "f28b0883560fdcbced45ecb4a4bb7f25675a13bd804b46039ade4c4a44e71659"
+      }
+    ]
+  },
+  "snapdrop": {
+    "icon": {
+      "from": "Snapdrop/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "ccd671ca95e05fed571035ed8a50a355b8d306e64e3e02ca2855f26d491a1299"
+    },
+    "pictures": [
+      {
+        "from": "Snapdrop/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 527,
+        "sum": "92d605256c0b9aa31f1b643a86b908ae552cbc3a256df562ef83ca2c2027e658"
+      }
+    ]
+  },
+  "snapotter": {
+    "icon": {
+      "from": "SnapOtter/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "bd8994f6afd12b005d35ac54986c8b6319108fcea92b32b8ada2b90132bc5665"
+    },
+    "pictures": [
+      {
+        "from": "SnapOtter/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 600,
+        "sum": "406f8fa72e6ffa3f33ec7b260df2db5c6ee6deaa80f8633b0c0fad254ccf3a5a"
+      }
+    ]
+  },
+  "sonarr": {
+    "icon": {
+      "from": "Sonarr/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "e19b12ab79621d47fa551fbfcdb3ea85a576ae8be0f3d31b6b207bac9fe33e8d"
+    },
+    "pictures": [
+      {
+        "from": "Sonarr/screenshot-1.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "99f896c6516ac616da1dd66df048970c7551e9ddb530de245298d4c88d64965c"
+      },
+      {
+        "from": "Sonarr/screenshot-2.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "c37aad33f93613264ec1cb2c022dcb81b8d25b39009b3bb4451ab0d86a788eb9"
+      },
+      {
+        "from": "Sonarr/screenshot-3.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "f8cea049b828b450a4dba753ae14e7bda4680fb79fbd089f7e65a085c7138ddf"
+      }
+    ]
+  },
+  "stremio": {
+    "icon": {
+      "from": "Stremio/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "5beb6d56ebee050ad727bba3ee31fbe0a3e396d9ab09ad44ac96843e3e2acb97"
+    },
+    "pictures": [
+      {
+        "from": "Stremio/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 850,
+        "height": 478,
+        "sum": "7fb281b9d198dee5c0a365449a17683d2c04233e59ef0fd7c92ec7c34a41d45f"
+      },
+      {
+        "from": "Stremio/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 529,
+        "sum": "29f1e96a828a9287300f0a63a769ecc696228fc88fea82e39fe79b1ffad9d698"
+      },
+      {
+        "from": "Stremio/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 558,
+        "sum": "2edc44177840443b788a097cbc25369d411e9349e014f501d5d735b730acb244"
+      }
+    ]
+  },
+  "sure": {
+    "icon": {
+      "from": "Sure/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "962dad5ec0cf368c492973886808ca3ed5dd0afe0d82320418b9e94733f1414f"
+    },
+    "pictures": [
+      {
+        "from": "Sure/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 444,
+        "sum": "7402e51e8f4137beffbcb1648ef420dfe17c484876a434654491947ae4835f1e"
+      },
+      {
+        "from": "Sure/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 444,
+        "sum": "ed022208575b968dbbdb828f0fb60d60f15fcb01c91ab06e1f122f95831a7d02"
+      },
+      {
+        "from": "Sure/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 444,
+        "sum": "9022c6568e1ea7323cc3afc7c5a4d90e27719dec62b8b91fc9bc75548f773715"
+      }
+    ]
+  },
+  "swingmusic": {
+    "icon": {
+      "from": "SwingMusic/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "1135c1a07c283209b077ee2113c498c5a4586abafdabcd01de03e7f13093109c"
+    },
+    "pictures": [
+      {
+        "from": "SwingMusic/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 705,
+        "sum": "449fc018e70f58c3776d82eeb65257db62ec2aa782303e27c60c185e5a172c55"
+      },
+      {
+        "from": "SwingMusic/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 587,
+        "sum": "1383cf1156b121b904c776eb3502b7715c24979a6dcb306b8cdf18e8a1132b67"
+      },
+      {
+        "from": "SwingMusic/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 587,
+        "sum": "7004331b2f5a06be9c2a770e2b8f186283bc9d6190924ed8b88bc245ed2f77a5"
+      }
+    ]
+  },
+  "syncthing": {
+    "icon": {
+      "from": "Syncthing/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "e448514073e590f42a2d9de2053f2c70a0e5a74ae9fc74bb0e1e7e001bec7848"
+    },
+    "pictures": [
+      {
+        "from": "Syncthing/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "735b3d5974b9c9b54bc8ea27662b2d5298b5e40a2ac5acfbee017ed196b563ff"
+      },
+      {
+        "from": "Syncthing/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 541,
+        "sum": "0f66475a24613862e33406ccd29de621f6b49e95f6b499521bd450b8e2c3de55"
+      }
+    ]
+  },
+  "taskingai": {
+    "icon": {
+      "from": "TaskingAI/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "34c6191aaf89cd3a025b5283100b8436a89c9ab0415df1b4e5b4c6a88ece6532"
+    },
+    "pictures": [
+      {
+        "from": "TaskingAI/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 480,
+        "sum": "a4fc7124952dc9cab2a912989e2320eee80eea79852789142fe081cf8849e41c"
+      },
+      {
+        "from": "TaskingAI/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 480,
+        "sum": "259115323092acbebfd9af52640c27cf39e930863e9ea9b414edc852267f01a2"
+      },
+      {
+        "from": "TaskingAI/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 480,
+        "sum": "dc84e89f69087ee6e771fe11ee31c9bc4a04268a75783815874ea2dbeeb881d0"
+      }
+    ]
+  },
+  "tautulli": {
+    "icon": {
+      "from": "Tautulli/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "67b6d15ac77afa2890747d5d6c5aa5f2589d783590e9d7018634274f43bae76f"
+    },
+    "pictures": [
+      {
+        "from": "Tautulli/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 544,
+        "sum": "5e6edebf728b02d5e9bca8a26223318eb9272a4cb74f81b97f4480be5cc125cd"
+      },
+      {
+        "from": "Tautulli/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 545,
+        "sum": "954220d3cc358d0cca872ce08fa74878b7f388d4b93e1954454450b3b02b757f"
+      },
+      {
+        "from": "Tautulli/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 544,
+        "sum": "b6b8fb42dd0ace6b8a48e237a751f74fcecac46aeda51f434779fb2b599aa4ba"
+      }
+    ]
+  },
+  "teable": {
+    "icon": {
+      "from": "Teable/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "104cba9d1503e5e2e94ae2b34cb5d8886192b40441f4e011dacff815ab843c6a"
+    },
+    "pictures": [
+      {
+        "from": "Teable/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 612,
+        "sum": "508201a16b285002f8e19b14058fb03bf025c0d8129f56bb9a93d0286428bdda"
+      },
+      {
+        "from": "Teable/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 741,
+        "sum": "a8ab13e1dc63d294b2a96843c3c407f49d9614118c7e2ecc09b20a3047c0390f"
+      },
+      {
+        "from": "Teable/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 708,
+        "sum": "e3b78a5706859f43cb71525f0c1e9cad13f376fd63d00b2dee22746d0ca23c6f"
+      }
+    ]
+  },
+  "threadfin": {
+    "icon": {
+      "from": "Threadfin/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "352b30866fb44925a464b716fbc756311105c2bf1a4a27da3e226e73a67bdc8b"
+    },
+    "pictures": []
+  },
+  "transmission": {
+    "icon": {
+      "from": "Transmission/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "bd8770d05fc558a5a713ac318338a006b742a78b137ac85003f92c943333c253"
+    },
+    "pictures": [
+      {
+        "from": "Transmission/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "e8f584caee1962310ef3db83b1a5cd923f90875ed846d99b0ffc96e6b666af43"
+      },
+      {
+        "from": "Transmission/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "221ed1ffd60c9c9c9ae9b7e4d01c7ab6e44a3c68a641d43f7dd781b67288f4c3"
+      },
+      {
+        "from": "Transmission/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "6b41d6c7f5880c0ffef3d5ab761b90b0babf00a563b82ce1cbf8186df9273d97"
+      }
+    ]
+  },
+  "trilium": {
+    "icon": {
+      "from": "Trilium/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "85f1ebf1475b803660fab6b0f0dbe4031169d045702095e44d734057a838f6f5"
+    },
+    "pictures": [
+      {
+        "from": "Trilium/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 689,
+        "sum": "3cdff09b9ba5963d192ef3f2f373ce053a507b54cf60c4239e185835cd6652dd"
+      },
+      {
+        "from": "Trilium/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 910,
+        "height": 703,
+        "sum": "871b7972b84cf0f376f4bfac2f31cc9e369b09d26adbb6a6356e0a7031cc1228"
+      },
+      {
+        "from": "Trilium/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 941,
+        "height": 758,
+        "sum": "df845ce1f2838185f1e4a55865a58c5f24ebdcbe5ea2e3daa1a24b139c29b64c"
+      }
+    ]
+  },
+  "upload-assistant": {
+    "icon": {
+      "from": "UploadAssistant/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "ba9f869a874124108a0999fdc91d2d9f40bba18147a3eee58e108b6926b2d67b"
+    },
+    "pictures": [
+      {
+        "from": "UploadAssistant/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "09e6cd16169576e1d857d22cf5c7f8c96c5409387b7b8599e2acbeada8e0959f"
+      },
+      {
+        "from": "UploadAssistant/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "bf05bf34621e4df8af8e5fdedea7d44b16b4a48ded26dafc0c0e1761b35cdffb"
+      },
+      {
+        "from": "UploadAssistant/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "7008e6be8294c199bef88f24c3287bba8cec61451e86e002ce66af52702f06dd"
+      }
+    ]
+  },
+  "uptimekuma": {
+    "icon": {
+      "from": "UptimeKuma/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "8506e6956c878a2adacb489360fbe65919b9b4b99abc6d06068971aa11b7812c"
+    },
+    "pictures": [
+      {
+        "from": "UptimeKuma/screenshot-1.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "6439865def0c2908f22706f440389859c2532fe4b3afc4e0e0f21a08946cedc0"
+      },
+      {
+        "from": "UptimeKuma/screenshot-2.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "4038de010b2ce6c84710aa88757061094cdb1195d89b5ce77fd9698bf9b3100e"
+      },
+      {
+        "from": "UptimeKuma/screenshot-3.jpg",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "ba0dfdd167c8c92ecf5e68cf54f29e861d07ab373d874524a83ef6101cbe506e"
+      }
+    ]
+  },
+  "vaultwarden": {
+    "icon": {
+      "from": "Vaultwarden/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "2b981c9d714bc2f0173cf7072f2dee78b7e3154620332a6b0de6c2d3529ef155"
+    },
+    "pictures": [
+      {
+        "from": "Vaultwarden/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "569822f7340fbd0f096e23420fa87f72cdb43d0038493892b9c1ae96f7e56d54"
+      },
+      {
+        "from": "Vaultwarden/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "9dc237aa699ab56d1149d2b299a826a01db48f3c5769308c53b2b7e4256b3f77"
+      },
+      {
+        "from": "Vaultwarden/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 540,
+        "sum": "449ab898f463c9fc39a3b2f5249f1dfe905843a586918d2a95f48dd339442d7f"
+      }
+    ]
+  },
+  "vocechat": {
+    "icon": {
+      "from": "VoceChat/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "3a51a9f8738dfd04ed24be2da13a6f7ffcc9b1e7fd43a90d9f6a10e2451a9187"
+    },
+    "pictures": [
+      {
+        "from": "VoceChat/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 620,
+        "sum": "bccba226d39cac0871669f169899ae498b9b9a0a2c4da36dcdbf44d0a80e7977"
+      },
+      {
+        "from": "VoceChat/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 587,
+        "sum": "2fc89cbe9fd3238eeffccb3a12733721f0fc536458bba91d5315698f90036614"
+      },
+      {
+        "from": "VoceChat/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 587,
+        "sum": "02d03365486a385ce4633b2c399690c9398a32bc763e1a55cd24e7738d7dc91c"
+      }
+    ]
+  },
+  "wallabag": {
+    "icon": {
+      "from": "Wallabag/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "99f2aeb97253a752d6dd758754e6e342986d0beb8d723eb5849b3f766d081188"
+    },
+    "pictures": [
+      {
+        "from": "Wallabag/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 575,
+        "sum": "ab9187c1760964457b7d964c7614edb703cc80d5f8280152f433e1c1da8146f7"
+      },
+      {
+        "from": "Wallabag/screenshot-2.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 585,
+        "sum": "f6f511a9416672c5709b346b4f48dae118277dc05d2c46e0bc537dcfe15bb413"
+      },
+      {
+        "from": "Wallabag/screenshot-3.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 590,
+        "sum": "ab443f86efacb24e3f97aca5c2ec983f60533cb8693e26e569934bdf64f14a00"
+      }
+    ]
+  },
+  "webdav": {
+    "icon": {
+      "from": "WebDav/icon.png",
+      "licence": "Apache-2.0",
+      "width": 128,
+      "height": 128,
+      "sum": "85b79c3d046de3c65e6bb9ec1128a37a60578093fb7c408b6e82342a8a362d23"
+    },
+    "pictures": [
+      {
+        "from": "WebDav/screenshot-1.png",
+        "licence": "Apache-2.0",
+        "width": 960,
+        "height": 677,
+        "sum": "11c97439f85d34dab66bbaa1b262a10b4133753ab9bebec139995f95c49ea5e8"
+      }
+    ]
+  }
+}

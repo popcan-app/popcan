@@ -1,6 +1,8 @@
 {
   "purpose": "news",
   "text": "Collects what is new on the sites you follow, on one page without advertising.",
+  "words": ["rss", "feeds", "reader"],
+  "replaces": ["Feedly", "Google Reader"],
   "download": 88156473,
   "disk": 1073741824,
   "processors": ["amd64", "arm64"]

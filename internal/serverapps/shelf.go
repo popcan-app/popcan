@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/netip"
 	"net/url"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -82,7 +81,8 @@ const (
 
 // ServerAppOffer is a checked app before it is installed.
 type ServerAppOffer struct {
-	App       string        `json:"app"`
+	App string `json:"app"`
+	ServerAppFound
 	Title     string        `json:"title"`
 	Icon      string        `json:"icon"`
 	Purpose   shelf.Purpose `json:"purpose" enum:"photos,films,files,documents,audiobooks,music,shares,recipes,notes,news,bookmarks,passwords"`
@@ -150,6 +150,10 @@ type ServerAppOffered struct {
 type ShelfService interface {
 	Shelf(ctx context.Context) (ServerShelf, error)
 	Offered(ctx context.Context, app string) (ServerAppOffered, error)
+	More(ctx context.Context) (ServerShelfMore, error)
+	MoreOffered(ctx context.Context, app string) (ServerAppMoreOffered, error)
+	Icon(app string) ([]byte, error)
+	Picture(app string, n int) ([]byte, error)
 	SeeCard(ctx context.Context, app string) (ServerAppDetail, error)
 }
 
@@ -160,34 +164,15 @@ func (m *Manager) offer(ctx context.Context, a shelf.App, room ServerAppRoom, se
 	}
 	out := ServerAppOffer{
 		App: a.Name, Title: p.Title, Icon: p.Icon, Purpose: a.Purpose, Text: a.Text, Download: a.Download, Disk: a.Disk, Memory: p.Memory(),
-		Shared: []string{}, Secure: p.Web != nil && p.Web.Secure, Missing: []Missing{}, Broken: a.Broken,
+		Shared: wantsShared(p), Secure: p.Web != nil && p.Web.Secure, Broken: a.Broken,
+		ServerAppFound: m.found(a.Name, true, string(a.Purpose), a.Words, a.Replaces),
 	}
 	if out.Title == "" {
 		out.Title = a.Name
 	}
-	for _, w := range p.Wishes() {
-		if (w.Code == spec.SharedFolder || w.Code == spec.AllShared) && !slices.Contains(out.Shared, w.Subject) {
-			out.Shared = append(out.Shared, w.Subject)
-		}
-	}
-	for _, x := range []struct {
-		what  Missing
-		lacks bool
-	}{
-		{MissingMemory, room.Memory > 0 && room.Memory < out.Memory},
-		{MissingDisk, room.Disk > 0 && room.Disk < out.Disk},
-		{MissingProcessor, !slices.Contains(a.Processors, runtime.GOARCH)},
-		{MissingSecure, out.Secure && !secure},
-	} {
-		if x.lacks {
-			out.Missing = append(out.Missing, x.what)
-		}
-	}
-	row, err := some(m.o.Store.Q.ServerAppGet(ctx, a.Name))
-	if row != nil {
-		out.Kept = State(row.State) == Removed
-		out.Installed = !out.Kept && State(row.State) != Draft
-	}
+	out.Missing = lacks(room, out.Memory, out.Disk, a.Processors, out.Secure && !secure)
+	var err error
+	out.Installed, out.Kept, err = m.here(ctx, a.Name)
 	return out, err
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net"
@@ -220,9 +221,10 @@ type rig struct {
 	// line copies between them.
 	line carry.Opener
 	// address is where every app opens, nothing while it is empty.
-	address string
-	shelf   *shelf.Shelf
-	secure  bool
+	address  string
+	shelf    *shelf.Shelf
+	pictures fs.FS
+	secure   bool
 	// memory is all of this machine, dial leads to its apps.
 	memory int64
 	dial   func(ctx context.Context, app, service string, port int) (net.Conn, error)
@@ -344,7 +346,7 @@ func (r *rig) server() {
 			return nil
 		},
 		Empty: func(_ context.Context, app string) { r.emptied = append(r.emptied, app) },
-		Now:   r.clock, Log: r.logger(), Tags: r.tags, Shelf: r.shelf,
+		Now:   r.clock, Log: r.logger(), Tags: r.tags, Shelf: r.shelf, Pictures: r.pictures,
 		Address: func(context.Context, string) string {
 			r.mu.Lock()
 			defer r.mu.Unlock()

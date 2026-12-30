@@ -38,6 +38,8 @@ func checkedApp(t *testing.T, compose string, change func(a *shelf.App), earlier
 		"apps/notes/test.json":    {Data: []byte(`{"signIn":[{"method":"GET","path":"/","status":200}],"write":[{"method":"GET","path":"/","status":200}],"read":[{"method":"GET","path":"/","status":200}]}`)},
 		"mends/README.md":         {Data: []byte("x")},
 		"more.json":               {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
+		"categories.json":         {Data: []byte(`[{"id":"media","of":["photos","films","notes","files","news"],"words":[]}]`)},
+		"pictures.json":           {Data: []byte(`{}`)},
 	})
 	if err != nil {
 		t.Fatal(err)

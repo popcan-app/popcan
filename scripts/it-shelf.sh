@@ -2,14 +2,19 @@
 # Tests the apps of internal/serverapps/shelf one after another on a machine made like Popcan's: its Alpine, its packages,
 # the scripts and settings of host/, and the whole server on it. The host lends its kernel alone, and must be amd64 or arm64
 # as the apps are to be tested. Needs Docker or rootful Podman.
-# Usage: scripts/it-shelf.sh [--newer] [app...]. With --newer it takes the newest images instead and updates to them from the
+# Usage: scripts/it-shelf.sh [--newer] [app...], or --more app... for apps of the public list that nobody checked, which are
+# only installed, opened, started again and removed. With --newer it takes the newest images instead and updates to them from the
 # file on the shelf; an app that has the newest ones is passed over. Exit 75: a registry gave no more images, so not all was
 # tested, and nothing failed.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 go="${GO:-go}"
 newer=
-[ "${1:-}" != --newer ] || { newer=1; shift; }
+more=
+case "${1:-}" in
+--newer) newer=1; shift ;;
+--more) more=1; shift; [ $# -gt 0 ] || { echo "it-shelf: --more needs the names of apps" >&2; exit 2; } ;;
+esac
 shelf=internal/serverapps/shelf/apps
 apps=("$@")
 [ ${#apps[@]} -gt 0 ] || for d in "$shelf"/*/; do apps+=("$(basename "$d")"); done
@@ -53,6 +58,7 @@ tested=()
 overlay='{"Replace":{}}'
 [ -z "$newer" ] || CGO_ENABLED=0 "$go" test -tags it -c -o "$work/newer.test" ./internal/serverapps
 for a in "${apps[@]}"; do
+	if [ -n "$more" ]; then tested+=("$a"); continue; fi
 	[ -f "$shelf/$a/compose.yaml" ] || { echo "it-shelf: no app $a on the shelf" >&2; exit 2; }
 	if [ -z "$newer" ]; then
 		if earlier "$a"; then tested+=("$a"); else say "$a" "FAILED, no earlier file"; failed=1; fi
@@ -140,7 +146,7 @@ before=
 [ ! -f "/it/before/$1.yaml" ] || before="/it/before/$1.yaml"
 first="$(ip -4 route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 code=0
-/it/shelf.test -test.v -test.timeout 60m -test.run '^TestITShelf$' -app "$1" -before "$before" -first "$first" -second "${first%.*}.$((254 - ${first##*.} % 100))" || code=$?
+/it/shelf.test -test.v -test.timeout 60m -test.run "^TestIT${2:-Shelf}\$" -app "$1" -before "$before" -first "$first" -second "${first%.*}.$((254 - ${first##*.} % 100))" || code=$?
 [ "$code" = 0 ] || {
 	podman logs --tail 60 popcan
 	tail -n 20 /var/log/popcan-apps.log /var/log/popcan-wishes.log
@@ -198,7 +204,7 @@ for a in "${tested[@]}"; do
 	done
 	code=0
 	if [ -n "$ready" ]; then
-		"${root[@]}" docker exec "$name" /it/test "$a" || code=$?
+		"${root[@]}" docker exec "$name" /it/test "$a" ${more:+More} || code=$?
 	else
 		"${root[@]}" docker logs "$name"
 		code=1

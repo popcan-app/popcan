@@ -1,6 +1,8 @@
 {
   "purpose": "bookmarks",
   "text": "Keeps links, texts and pictures, and finds them again.",
+  "words": ["bookmarks", "read later", "hoarder"],
+  "replaces": ["Pocket", "Raindrop"],
   "download": 1060110336,
   "disk": 4294967296,
   "processors": ["amd64", "arm64"],

@@ -1,0 +1,14 @@
+[
+  { "id": "media", "of": ["photos", "films"], "words": ["movies", "tv", "series", "video", "pictures", "media"] },
+  { "id": "music", "of": ["music", "audiobooks", "books"], "words": ["songs", "podcasts", "comics", "listen", "read"] },
+  { "id": "files", "of": ["files", "shares"], "words": ["cloud", "backup", "sync", "share", "storage"] },
+  { "id": "notes", "of": ["notes", "documents"], "words": ["writing", "wiki", "pdf", "office", "papers"] },
+  { "id": "reading", "of": ["news", "bookmarks"], "words": ["articles", "links", "feeds", "web"] },
+  { "id": "passwords", "of": ["passwords"], "words": ["security", "sign in", "codes"] },
+  { "id": "life", "of": ["people", "money", "recipes"], "words": ["family", "finance", "habits", "contacts", "cooking"] },
+  { "id": "ai", "of": ["ai"], "words": ["assistant", "language model", "chat", "agents"] },
+  { "id": "downloads", "of": ["downloads"], "words": ["torrent", "usenet"] },
+  { "id": "home", "of": ["home", "network"], "words": ["smart home", "camera", "monitoring", "internet"] },
+  { "id": "games", "of": ["games"], "words": ["play", "console"] },
+  { "id": "work", "of": ["work"], "words": ["developer", "database", "code", "automation"] }
+]

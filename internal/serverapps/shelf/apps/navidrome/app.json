@@ -1,6 +1,8 @@
 {
   "purpose": "music",
   "text": "Plays your own music in the browser and in many music apps.",
+  "words": ["songs", "stream", "subsonic"],
+  "replaces": ["Spotify"],
   "download": 95420416,
   "disk": 1073741824,
   "processors": ["amd64", "arm64"],

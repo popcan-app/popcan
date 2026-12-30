@@ -22,6 +22,28 @@ func (f *fakeService) Offered(context.Context, string) (serverapps.ServerAppOffe
 	return serverapps.ServerAppOffered{}, serverapps.ErrNotFound
 }
 
+func (f *fakeService) More(context.Context) (serverapps.ServerShelfMore, error) {
+	return serverapps.ServerShelfMore{Apps: []serverapps.ServerAppMore{}, Categories: []serverapps.ServerShelfCategory{}}, nil
+}
+
+func (f *fakeService) MoreOffered(context.Context, string) (serverapps.ServerAppMoreOffered, error) {
+	return serverapps.ServerAppMoreOffered{}, serverapps.ErrNotFound
+}
+
+func (f *fakeService) Icon(app string) ([]byte, error) {
+	if app != "album" {
+		return nil, serverapps.ErrNotFound
+	}
+	return []byte("an-icon"), nil
+}
+
+func (f *fakeService) Picture(app string, n int) ([]byte, error) {
+	if app != "album" || n != 1 {
+		return nil, serverapps.ErrNotFound
+	}
+	return []byte("a-picture"), nil
+}
+
 func (f *fakeService) SeeCard(context.Context, string) (serverapps.ServerAppDetail, error) {
 	return serverapps.ServerAppDetail{First: true, Card: &serverapps.ServerAppCard{Kind: serverapps.CardPassword, Login: "the-owner"}}, nil
 }
@@ -180,6 +202,13 @@ func TestOnlyTheOwnerGetsTheCard(t *testing.T) {
 		{e.owner, http.MethodPost, "/api/v1/server-apps/notes/card/seen", "", "the-owner", http.StatusOK, true},
 		{e.token, http.MethodPost, "/api/v1/server-apps/notes/card/seen", "", "the-owner", http.StatusForbidden, false},
 		{e.token, http.MethodGet, "/api/v1/server-shelf", "", `"apps":[]`, http.StatusOK, true},
+		{e.token, http.MethodGet, "/api/v1/server-shelf/more", "", `"categories":[]`, http.StatusOK, true},
+		{e.token, http.MethodGet, "/api/v1/server-shelf/more/demo", "", "not found", http.StatusNotFound, true},
+		{e.token, http.MethodGet, "/api/v1/server-shelf/icons/album", "", "an-icon", http.StatusOK, true},
+		{e.token, http.MethodGet, "/api/v1/server-shelf/icons/..%2Falbum", "", "not found", http.StatusNotFound, true},
+		{e.token, http.MethodGet, "/api/v1/server-shelf/pictures/album/1", "", "a-picture", http.StatusOK, true},
+		{e.token, http.MethodGet, "/api/v1/server-shelf/pictures/album/2", "", "not found", http.StatusNotFound, true},
+		{e.token, http.MethodGet, "/api/v1/server-shelf/pictures/album/9", "", "a-picture", http.StatusUnprocessableEntity, false},
 		{e.token, http.MethodGet, "/api/v1/server-shelf/demo", "", "not found", http.StatusNotFound, true},
 	} {
 		e.is(t, x.as, x.method, x.path, x.body, x.code, x.says, x.there)

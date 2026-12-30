@@ -155,6 +155,8 @@ func TestAnEarlierFileIsKnown(t *testing.T) {
 		"apps/demo/app.json":     {Data: []byte(`{"purpose":"notes","text":"Notes.","download":1,"disk":1,"processors":["amd64"],"earlier":["` + shelf.Sum(before) + `"]}`)},
 		"mends/README.md":        {},
 		"more.json":              {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
+		"categories.json":        {Data: []byte(`[{"id":"notes","of":["notes"],"words":["wiki"]}]`)},
+		"pictures.json":          {Data: []byte(`{}`)},
 	}
 	s, err := shelf.Load(from)
 	if err != nil {
@@ -169,6 +171,8 @@ func TestAnEarlierFileIsKnown(t *testing.T) {
 		"apps/demo/compose.yaml": "",
 		"mends/nobody.yaml":      "services: {}",
 		"more.json":              `{"apps":[{"name":"x"}]}`,
+		"categories.json":        `[{"id":"notes","of":["news"],"words":[]}]`,
+		"pictures.json":          `{"../x":{"pictures":[]}}`,
 	} {
 		broken := fstest.MapFS{}
 		maps.Copy(broken, from)

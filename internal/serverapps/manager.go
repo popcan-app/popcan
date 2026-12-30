@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -74,6 +75,8 @@ type Options struct {
 	Dial func(ctx context.Context, app, service string, port int) (net.Conn, error)
 	// Shelf are the apps Popcan checked.
 	Shelf *shelf.Shelf
+	// Pictures has the pictures of the shelf, which are not in the binary. Without it the shop has icons alone.
+	Pictures fs.FS
 	// Hide takes other known secrets out of a line of a log.
 	Hide func(text string) string
 	Tell func(ctx context.Context, n Notice)
@@ -179,6 +182,8 @@ type Manager struct {
 	engines map[string]*refusal
 	moves   addresses
 	shelved map[shelfKey]*fromShelf
+	// listed are the apps of the public list the reader takes, read once.
+	listed func() ([]listedApp, error)
 
 	// booking is held while a job looks for room and takes it.
 	booking sync.Mutex
@@ -244,8 +249,15 @@ func New(o Options) *Manager {
 	if o.Empty == nil {
 		o.Empty = func(context.Context, string) {}
 	}
+	listed := sync.OnceValues(func() ([]listedApp, error) {
+		taken, refused, err := readList(o.Shelf)
+		for _, r := range refused {
+			o.Log.Warn("a file of the public list is not offered", "app", r.App)
+		}
+		return taken, err
+	})
 	return &Manager{
-		o: o, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
+		o: o, listed: listed, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{}, shared: map[string]int64{},
 		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, swept: map[string]time.Time{}, returned: map[string]bool{},
 		trials: map[string]*trial{}, cleared: map[string]bool{},
@@ -481,7 +493,7 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	p := r.shown()
 	state, disk := m.now(r)
 	out := ServerApp{
-		ID: r.ID, Title: r.Title, Icon: p.Icon, Machine: r.Machine, State: state, Code: r.Code, Since: r.Since,
+		ID: r.ID, Title: r.Title, Icon: p.Icon, IconPath: m.iconPath(r.ID), Machine: r.Machine, State: state, Code: r.Code, Since: r.Since,
 		Page: p.Web != nil, Asks: r.asks(), Disk: disk,
 	}
 	if r.runs == nil && r.newest != nil {

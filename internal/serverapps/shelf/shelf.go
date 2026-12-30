@@ -64,6 +64,9 @@ type App struct {
 	Purpose Purpose `json:"purpose"`
 	// Text says in one sentence what it does.
 	Text string `json:"text"`
+	// Words and Replaces find it: what somebody types, and the services it stands in for.
+	Words    []string `json:"words,omitempty"`
+	Replaces []string `json:"replaces,omitempty"`
 	// Download is what its images take on the line, Disk what app and images need on the disk to begin with, in bytes.
 	Download int64 `json:"download"`
 	Disk     int64 `json:"disk"`
@@ -250,9 +253,13 @@ const (
 
 // Other is one app of the list. With Why it is not offered, only named when somebody looks for it.
 type Other struct {
-	Name       string   `json:"name"`
-	Title      string   `json:"title"`
-	Kind       string   `json:"kind"`
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	Kind  string `json:"kind"`
+	// Text says in one sentence of ours what it does. An app that is not offered has none.
+	Text       string   `json:"text,omitempty"`
+	Words      []string `json:"words,omitempty"`
+	Replaces   []string `json:"replaces,omitempty"`
 	Path       string   `json:"path"`
 	Sum        string   `json:"sum"`
 	Processors []string `json:"processors"`
@@ -272,16 +279,20 @@ type Shelf struct {
 	tests map[string]Test
 	mends map[string]string
 	more  list
+
+	categories []Category
+	pictures   map[string]Pictures
+	from       fs.FS
 }
 
-//go:embed all:apps all:mends more.json
+//go:embed all:apps all:mends all:icons more.json categories.json pictures.json listed.zip
 var files embed.FS
 
 // Embedded is the shelf of this version of Popcan.
 var Embedded = sync.OnceValues(func() (*Shelf, error) { return Load(files) })
 
 func Load(from fs.FS) (*Shelf, error) {
-	s := &Shelf{tests: map[string]Test{}, mends: map[string]string{}}
+	s := &Shelf{tests: map[string]Test{}, mends: map[string]string{}, from: from}
 	dirs, err := fs.ReadDir(from, "apps")
 	if err != nil {
 		return nil, bad("apps")
@@ -334,7 +345,7 @@ func Load(from fs.FS) (*Shelf, error) {
 			return nil, err
 		}
 	}
-	return s, nil
+	return s, s.loadShop(from)
 }
 
 func bad(file string) error { return errors.Join(ErrShelf, errors.New(file)) }
@@ -367,12 +378,12 @@ func runsOn(processors []string) bool {
 }
 
 func (a App) ok() bool {
-	return spec.ValidApp(a.Name) && slices.Contains(Purposes, a.Purpose) && a.Text != "" && len(a.Text) <= maxText && a.Download > 0 && a.Disk > 0 &&
+	return spec.ValidApp(a.Name) && slices.Contains(Purposes, a.Purpose) && a.Text != "" && len(a.Text) <= maxText && wordsOK(a.Words) && wordsOK(a.Replaces) && a.Download > 0 && a.Disk > 0 &&
 		runsOn(a.Processors) && !slices.ContainsFunc(a.Earlier, func(s string) bool { return !sumForm.MatchString(s) })
 }
 
 func (o Other) ok() bool {
-	return o.Name != "" && o.Title != "" && o.Path != "" && sumForm.MatchString(o.Sum) && len(o.Lost) <= maxText && (o.Why != "" || runsOn(o.Processors)) &&
+	return o.Name != "" && o.Title != "" && o.Path != "" && sumForm.MatchString(o.Sum) && len(o.Lost) <= maxText && (o.Why != "" || runsOn(o.Processors) && o.Text != "") && len(o.Text) <= maxText && wordsOK(o.Words) && wordsOK(o.Replaces) &&
 		slices.Contains([]Why{"", HomeNetwork, OpenPorts, ImageGone}, o.Why)
 }
 
