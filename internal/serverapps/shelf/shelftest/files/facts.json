@@ -10,8 +10,18 @@
     "licenceAt": "https://example.org/album",
     "licenceRead": "2026-12-30",
     "pictures": [
-      { "from": "Album/screenshot 1.png", "width": 400, "height": 200, "sum": "1111111111111111111111111111111111111111111111111111111111111111" },
-      { "from": "Album/screenshot-2.png", "width": 400, "height": 200, "sum": "2222222222222222222222222222222222222222222222222222222222222222" }
+      {
+        "from": "Album/screenshot 1.png",
+        "width": 400,
+        "height": 200,
+        "sum": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      {
+        "from": "Album/screenshot-2.png",
+        "width": 400,
+        "height": 200,
+        "sum": "2222222222222222222222222222222222222222222222222222222222222222"
+      }
     ]
   },
   "demo": {
