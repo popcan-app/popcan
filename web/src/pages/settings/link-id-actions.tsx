@@ -164,12 +164,15 @@ export function LinkIdRows({
 export function LinkIdActionDialog({
   action,
   status,
+  lost,
   setAction,
   close,
   onDeleted,
 }: {
   action: IdAction
   status: LinkStatus
+  /** The letters to support that end with the ID */
+  lost?: string
   setAction: (update: (a: IdAction | null) => IdAction | null) => void
   close: () => void
   onDeleted: () => void
@@ -241,6 +244,7 @@ export function LinkIdActionDialog({
         />
       }
     >
+      {lost && <Quiet>{lost}</Quiet>}
       <Field label={t("linkid.delete.field", { word: DELETE_WORD })}>
         <Input
           autoComplete="off"

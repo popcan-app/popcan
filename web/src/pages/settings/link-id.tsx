@@ -1,11 +1,12 @@
 import { Button, Field, Input, PublicId, RecoveryPhraseGrid } from "@popcan/ui"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { linkIdCreate, linkIdForget, linkIdKept, linkIdRestore, linkStatus } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt, copy } from "../../lib/act"
 import { Loaded } from "../../lib/loaded"
 import { useQuery } from "../../lib/use-query"
+import { useHelp } from "../../shell/help"
 import { needsReauth } from "../../shell/reauth"
 import {
   confirmMatches,
@@ -80,6 +81,11 @@ export function LinkIdentity() {
   const [action, setAction] = useState<IdAction | null>(null)
   const [deletions, setDeletions] = useState(0)
   const [forgetting, setForgetting] = useState(false)
+  const help = useHelp()
+  const askHelp = help.reload
+  useEffect(() => askHelp(), [askHelp])
+  const letters = help.data?.onTheirWay ?? 0
+  const lost = letters > 0 ? t("linkid.lettersLost", { count: letters }) : undefined
   const close = () => {
     setFlow(null)
     q.reload()
@@ -160,14 +166,16 @@ export function LinkIdentity() {
         open={forgetting}
         onClose={() => setForgetting(false)}
         title={t("linkid.forget.question")}
-        description={t("linkid.forget.explain")}
+        description={[t("linkid.forget.explain"), lost].filter(Boolean).join(" ")}
         confirm={t("linkid.forget.confirm")}
         onConfirm={() => {
           setForgetting(false)
           void attempt(() => linkIdForget().then(q.reload))
         }}
       />
-      {flow?.kind === "create" && <CreateDialog flow={flow} setFlow={setFlow} create={create} close={close} />}
+      {flow?.kind === "create" && (
+        <CreateDialog lost={lost} flow={flow} setFlow={setFlow} create={create} close={close} />
+      )}
       {flow?.kind === "restore" && (
         <Dlg
           onClose={close}
@@ -183,6 +191,7 @@ export function LinkIdentity() {
           }
         >
           {flow.replace && <Quiet>{t("linkid.create.replaceWarning")}</Quiet>}
+          {flow.replace && lost && <Quiet>{lost}</Quiet>}
           <PhraseField
             label={t("linkid.restore.field")}
             value={flow.text}
@@ -195,6 +204,7 @@ export function LinkIdentity() {
         <LinkIdActionDialog
           action={action}
           status={status}
+          lost={lost}
           setAction={setAction}
           close={closeAction}
           onDeleted={() => setDeletions((n) => n + 1)}
@@ -205,11 +215,13 @@ export function LinkIdentity() {
 }
 
 function CreateDialog({
+  lost,
   flow,
   setFlow,
   create,
   close,
 }: {
+  lost?: string
   flow: Extract<Flow, { kind: "create" }>
   setFlow: (f: Flow) => void
   create: (f: Extract<Flow, { kind: "create" }>) => void
@@ -231,6 +243,7 @@ function CreateDialog({
         }
       >
         {flow.replace ? <Quiet>{t("linkid.create.replaceWarning")}</Quiet> : null}
+        {flow.replace && lost ? <Quiet>{lost}</Quiet> : null}
         {flow.problem ? (
           <p role="alert" className="text-sm text-danger">
             {problemText(flow.problem)}
