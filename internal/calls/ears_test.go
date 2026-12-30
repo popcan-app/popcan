@@ -67,7 +67,7 @@ func TestADeviceWritesTheCaptionsItself(t *testing.T) {
 	}
 	e.set.set(KeyTranscribe, TranscribeAny)
 
-	d.send(wire.Media{WithSound: wire.WithSound{Req: 2, Call: id, SDP: offer}})
+	d.send(wire.Media{Req: 2, Call: id, SDP: offer})
 	d.reply()
 	d.wants(wire.OK{Req: 2})
 	<-e.soft.legs
