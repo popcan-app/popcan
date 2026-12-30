@@ -10,9 +10,12 @@ const { useFailure } = await import("../../lib/act")
 
 let app: Mounted | undefined
 let ends: (() => void)[] = []
-afterEach(() => {
+const close = () => {
   app?.unmount()
   app = undefined
+}
+afterEach(() => {
+  close()
   for (const end of ends) end()
   ends = []
   document.body.replaceChildren()
@@ -94,12 +97,14 @@ test("the search says when there is nothing, and the title carries its language"
   await open(LIST)
   await type("input[aria-label='Search languages']", "klingon")
   await says("No language called “klingon”")
-  app?.unmount()
-  app = undefined
+  close()
   await open(one("ar"))
   const title = await until(() => document.querySelector("h2 [lang=ar]"), "the title")
   expect(title.textContent).toBe("العربية")
   expect(title.getAttribute("dir")).toBe("auto")
+  close()
+  await open(one("ar"), { narrow: true })
+  await until(() => document.querySelector("h1 [lang=ar][dir=auto]"), "the title of the phone")
 })
 
 test("a download is cancelled from the list and leaves nothing", async () => {
@@ -157,8 +162,7 @@ test("understanding is turned off alone, and without a voice it asks to remove t
   await click(await until(() => document.querySelector("[role=switch]"), "the switch"))
   await until(() => speech.mine.get("lt")?.understood === false, "off")
   expect(server.sent("PATCH", "/speech/languages/lt")).toEqual([{ understand: false }])
-  app?.unmount()
-  app = undefined
+  close()
   const next = await open(one("hr"), { own: { hr: "" } })
   await says("Nobody has shared a voice for this language")
   await click(await until(() => document.querySelector("[role=switch]"), "the switch"))

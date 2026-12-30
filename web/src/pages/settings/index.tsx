@@ -163,7 +163,7 @@ export default function Page({ match }: RouteProps) {
     <PageShell
       section="settings"
       pageKey={narrow ? `settings:${list ? "" : at}` : "settings"}
-      title={narrow && !list ? title : undefined}
+      title={narrow && !list ? named : undefined}
       onBack={narrow && !list ? (parent?.onBack ?? (() => navigate(LIST))) : undefined}
       backLabel={narrow && !list ? (parent?.label ?? t("shell.section.settings")) : undefined}
     >
