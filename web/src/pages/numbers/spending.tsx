@@ -8,7 +8,6 @@ import {
   centsFromInput,
   centsToInput,
   formatMoney,
-  isProviderAccount,
   limitChanges,
   messagesFromInput,
   monthMoney,
@@ -57,7 +56,7 @@ export function SpendingSection({
   const money = monthMoney(usage)
   const { stopAtCents, stopAtMessages, sent } = usage
   const now = sendingNow(paused, usage)
-  const services = accounts.filter(isProviderAccount)
+  const services = accounts.filter((a) => a.provider !== "sip")
   const balance = services.length === 1 ? usage.accounts.find((a) => a.hasBalance)?.balance : undefined
   const unpriced = priceUnknownNames(usage, accounts)
   return (

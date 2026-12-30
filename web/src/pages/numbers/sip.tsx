@@ -318,6 +318,31 @@ export function SipDialog({
   )
 }
 
+export function Fingerprint({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="grid min-w-0 gap-1.5 border-y border-border py-4">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <h3 className="text-xs text-muted-foreground">{t("callsp.trunk.certificate.fingerprint")}</h3>
+        <CopyButton
+          {...kitProps.copyButton}
+          copied={copied}
+          onClick={() => copy(fingerprintText(value), () => setCopied(true))}
+        />
+      </div>
+      <code
+        dir="ltr"
+        className="grid grid-cols-[repeat(8,auto)] justify-between gap-y-1.5 font-mono text-base select-all"
+      >
+        {(value.match(/../g) ?? []).map((pair, i) => (
+          // oxlint-disable-next-line react/no-array-index-key
+          <span key={i}>{pair.toUpperCase()}</span>
+        ))}
+      </code>
+    </div>
+  )
+}
+
 export function CertificateDialog({
   trunk,
   onClose,
@@ -327,7 +352,6 @@ export function CertificateDialog({
   onClose: () => void
   onChanged: () => void
 }) {
-  const [copied, setCopied] = useState(false)
   const shown = trunk.certificate
   const changed = Boolean(trunk.accepted)
   if (!shown) return null
@@ -362,25 +386,7 @@ export function CertificateDialog({
         <div className="grid min-w-0 gap-4 pt-2 leading-normal">
           {changed && <Wrong>{t("numbers.certificate.changedWarning")}</Wrong>}
           <p>{t("numbers.certificate.compare")}</p>
-          <div className="grid min-w-0 gap-1.5 border-y border-border py-4">
-            <div className="flex min-w-0 items-center justify-between gap-3">
-              <h3 className="text-xs text-muted-foreground">{t("callsp.trunk.certificate.fingerprint")}</h3>
-              <CopyButton
-                {...kitProps.copyButton}
-                copied={copied}
-                onClick={() => copy(fingerprintText(shown), () => setCopied(true))}
-              />
-            </div>
-            <code
-              dir="ltr"
-              className="grid grid-cols-[repeat(8,auto)] justify-between gap-y-1.5 font-mono text-base select-all"
-            >
-              {(shown.match(/../g) ?? []).map((pair, i) => (
-                // oxlint-disable-next-line react/no-array-index-key
-                <span key={i}>{pair.toUpperCase()}</span>
-              ))}
-            </code>
-          </div>
+          <Fingerprint value={shown} />
           <Quiet>{t("numbers.certificate.then")}</Quiet>
         </div>
       </DialogContent>

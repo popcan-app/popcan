@@ -210,11 +210,21 @@ export type Trouble =
   | "serviceConnect"
   | "serviceProvider"
   | "serviceSecret"
+  | "boxAuth"
+  | "boxConnect"
+  | "boxProvider"
 
 const serviceTroubles = {
   auth: "serviceAuth",
   connect: "serviceConnect",
   provider: "serviceProvider",
+  secret: "serviceSecret",
+} as const satisfies Record<NonNullable<NumbersAccount["error"]>, Trouble>
+
+const boxTroubles = {
+  auth: "boxAuth",
+  connect: "boxConnect",
+  provider: "boxProvider",
   secret: "serviceSecret",
 } as const satisfies Record<NonNullable<NumbersAccount["error"]>, Trouble>
 
@@ -224,8 +234,9 @@ export interface AccountState {
 }
 
 export function accountState(a: NumbersAccount, trunk: SipTrunk | undefined): AccountState {
-  if (isProviderAccount(a)) {
-    if (a.error) return { link: "failed", trouble: serviceTroubles[a.error] }
+  if (a.provider !== "sip") {
+    if (a.error)
+      return { link: "failed", trouble: (a.provider === "fritzbox" ? boxTroubles : serviceTroubles)[a.error] }
     return { link: a.checkedAt > 0 ? "on" : "connecting" }
   }
   if (trunk?.state === "registered") return { link: "on" }

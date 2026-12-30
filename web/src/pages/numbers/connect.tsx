@@ -43,7 +43,16 @@ import {
 
 const REFUSED = "the provider refused these credentials"
 
-export function ServiceChoices({ onService, onSip }: { onService: (p: Provider) => void; onSip: () => void }) {
+export function ServiceChoices({
+  onService,
+  onBox,
+  onSip,
+}: {
+  onService: (p: Provider) => void
+  /** Missing while this server cannot connect a box. */
+  onBox?: () => void
+  onSip: () => void
+}) {
   return (
     <LinkRowList variant="plain" className="[&>li:last-child]:border-b-0">
       {providers.map((p) => {
@@ -58,6 +67,14 @@ export function ServiceChoices({ onService, onSip }: { onService: (p: Provider) 
           />
         )
       })}
+      {onBox && (
+        <LinkRow
+          className={openRow}
+          label={t("numbers.box.name")}
+          description={t("numbers.box.about")}
+          onClick={onBox}
+        />
+      )}
       <LinkRow
         className={openRow}
         label={t("numbers.connect.sip.label")}
@@ -236,6 +253,7 @@ export function ConnectDialog({
   accounts,
   lines,
   hookOrigin,
+  onBox,
   onSip,
   onCalls,
   onChanged,
@@ -245,6 +263,7 @@ export function ConnectDialog({
   accounts: readonly NumbersAccount[]
   lines: readonly NumbersLine[]
   hookOrigin: string | undefined
+  onBox?: () => void
   onSip: () => void
   onCalls: (line: string) => void
   onChanged: () => void
@@ -272,7 +291,7 @@ export function ConnectDialog({
           description={t("numbers.connect.choose.about")}
           footer={<Button onClick={onClose}>{t("common.action.cancel")}</Button>}
         >
-          <ServiceChoices onSip={onSip} onService={setProvider} />
+          <ServiceChoices onBox={onBox} onSip={onSip} onService={setProvider} />
         </DialogContent>
       ) : !account ? (
         <SignIn
@@ -327,7 +346,7 @@ export function ConnectDialog({
   )
 }
 
-function Now({ label, children, action }: { label: string; children: ReactNode; action?: ReactNode }) {
+export function Now({ label, children, action }: { label: string; children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
       <dt className="w-14 shrink-0 font-medium">{label}</dt>

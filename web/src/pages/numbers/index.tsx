@@ -22,6 +22,9 @@ import { linePath, NUMBERS_PATH } from "../calls/paths"
 import { callsTabs } from "../calls/tabs"
 import { AccountDialog, AccountList, DisconnectDialog } from "./accounts"
 import { OpenRow, Quiet, Rows, Section, touch, useSettings, Wrong } from "./bits"
+import { BoxCertificateDialog, BoxDialog, EditBoxDialog } from "./box"
+import { BoxAccountDialog } from "./box-account"
+import { isBox } from "./box-model"
 import { CallingSection, callingSays, SoundDialog } from "./calling"
 import { ConnectDialog, EditServiceDialog, FirstCalls, ServiceChoices } from "./connect"
 import { LineDialog, LineList, ReleaseDialog } from "./lines"
@@ -35,6 +38,7 @@ type Open =
   | { at: "connect"; provider?: Provider }
   | { at: "account" | "edit" | "disconnect" | "extension" | "certificate" | "release"; id: string }
   | { at: "sip"; line?: string }
+  | { at: "box"; id?: string; number?: string; line?: string; first: boolean }
   | { at: "firstCalls"; number: string }
   | { at: "notice"; scope: "waits" | "off" }
   | { at: "limits" | "sound" | "consent" | "phrase" }
@@ -106,8 +110,8 @@ function Page({
   const paused = overview.paused || usage?.paused === true
   const sending = sendingNow(paused, usage)
   const voice = voiceLines(calls.routes)
-  const free = overview.lines.filter((l) => l.provider !== "sip" && !voice.includes(l.id))
-  const services = overview.accounts.filter(isProviderAccount)
+  const free = overview.lines.filter((l) => l.provider !== "sip" && l.provider !== "fritzbox" && !voice.includes(l.id))
+  const services = overview.accounts.filter((a) => a.provider !== "sip")
   const target = open && "id" in open ? open.id : undefined
   const account = overview.accounts.find((a) => a.id === target)
   const trunk = calls.trunks.find((x) => x.id === target)
@@ -118,6 +122,8 @@ function Page({
     reload()
     setOpen(first ? { at: "firstCalls", number: number ?? made.username } : undefined)
   }
+
+  const connectBox = overview.homeBoxes ? () => setOpen({ at: "box", first: voice.length === 0 }) : undefined
 
   return (
     <>
@@ -145,6 +151,7 @@ function Page({
             </div>
             <ServiceChoices
               onService={(provider) => setOpen({ at: "connect", provider })}
+              onBox={connectBox}
               onSip={() => setOpen({ at: "sip" })}
             />
             <Quiet>{t("numbers.connect.tryFirst")}</Quiet>
@@ -270,7 +277,15 @@ function Page({
             home()
           }}
           onAddCalls={() => {
-            setOpen({ at: "sip", line: line.id })
+            setOpen(
+              line.provider === "fritzbox"
+                ? { at: "box", id: line.account, line: line.id, first: voice.length === 0 }
+                : { at: "sip", line: line.id },
+            )
+            home()
+          }}
+          onBox={() => {
+            setOpen({ at: "account", id: line.account })
             home()
           }}
         />
@@ -289,13 +304,43 @@ function Page({
           accounts={overview.accounts}
           lines={overview.lines}
           hookOrigin={overview.hookOrigin}
+          onBox={connectBox}
           onSip={() => setOpen({ at: "sip" })}
           onCalls={(id) => setOpen({ at: "sip", line: id })}
           onChanged={reload}
           onClose={close}
         />
       )}
-      {open?.at === "account" && account && (
+      {open?.at === "box" && (
+        <BoxDialog
+          id={open.id}
+          number={open.number}
+          line={open.line}
+          onBack={open.id ? undefined : () => setOpen({ at: "connect" })}
+          onChanged={reload}
+          onReview={(id) => setOpen({ at: "certificate", id })}
+          onClose={close}
+          onDone={(number) => setOpen(open.first ? { at: "firstCalls", number } : undefined)}
+        />
+      )}
+      {open?.at === "account" && account && isBox(account) && (
+        <BoxAccountDialog
+          account={account}
+          onClose={close}
+          onChanged={reload}
+          onEdit={() => setOpen({ at: "edit", id: account.id })}
+          onPhone={(number) => setOpen({ at: "box", id: account.id, number, first: voice.length === 0 })}
+          onCertificate={() => setOpen({ at: "certificate", id: account.id })}
+          onRemove={() => setOpen({ at: "disconnect", id: account.id })}
+        />
+      )}
+      {open?.at === "edit" && account && isBox(account) && (
+        <EditBoxDialog id={account.id} onClose={close} onChanged={reload} />
+      )}
+      {open?.at === "certificate" && account && isBox(account) && (
+        <BoxCertificateDialog id={account.id} onClose={close} onChanged={reload} />
+      )}
+      {open?.at === "account" && account && !isBox(account) && (
         <AccountDialog
           account={account}
           overview={overview}

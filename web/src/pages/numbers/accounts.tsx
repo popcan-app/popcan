@@ -33,6 +33,7 @@ import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { settingsPath } from "../settings/map"
 import { Failed, openRow, Quiet, soft, Wrong, touch } from "./bits"
+import { isBox } from "./box-model"
 import { lineName } from "./lines"
 import {
   accountState,
@@ -58,6 +59,7 @@ const linesOf = (a: NumbersAccount, overview: NumbersOverview, calls: CallsOverv
 
 function about(a: NumbersAccount, overview: NumbersOverview, calls: CallsOverview, now: number): string {
   const mine = linesOf(a, overview, calls)
+  if (isBox(a)) return t("numbers.box.accounts.about", { count: mine.length })
   if (!isProviderAccount(a)) {
     const trunk = trunkFor(a, calls)
     if (!trunk) return t("numbers.account.sip")
@@ -331,6 +333,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 function consequences(account: NumbersAccount, overview: NumbersOverview, calls: CallsOverview): string {
   const mine = linesOf(account, overview, calls)
+  if (isBox(account)) return t("numbers.box.disconnect", { count: mine.length })
   if (isProviderAccount(account))
     return t("numbers.disconnect.service", {
       count: mine.length,
@@ -357,12 +360,13 @@ export function DisconnectDialog({
 }) {
   const [too, setToo] = useState(true)
   const { busy, error, act } = useAct(onDone)
-  const service = isProviderAccount(account)
-  const beside = service && trunksFor(account.id, overview.lines, calls.trunks).length > 0
+  const box = isBox(account)
+  const service = box || isProviderAccount(account)
+  const beside = isProviderAccount(account) && trunksFor(account.id, overview.lines, calls.trunks).length > 0
   const go = () =>
     act("disconnect", () =>
       (service
-        ? numbersAccountsDelete({ id: account.id, sip: beside && too })
+        ? numbersAccountsDelete({ id: account.id, sip: box || (beside && too) })
         : callsTrunksDelete({ id: account.id })
       ).then(onClose),
     )

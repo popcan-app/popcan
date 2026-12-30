@@ -5,6 +5,7 @@ import { numbersDraft, type NumbersLine } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { ErrorLine, errorText } from "../../lib/act"
 import { useKeptText } from "../../lib/kept-text"
+import { MAX_PARTS, smsParts } from "../numbers/box-model"
 import { shortLabel } from "../numbers/numbers-model"
 import { touch, touchIcon } from "./bits"
 
@@ -30,6 +31,8 @@ export function Composer({
   const [state, setState] = useState<"drafting" | "drafted" | "sending">()
   const [error, setError] = useState<string>()
   const busy = state === "drafting" || state === "sending"
+  const parts = line.provider === "fritzbox" ? smsParts(text.trim()) : 1
+  const long = parts > MAX_PARTS
   const draft = () => {
     if (!thread) return
     setState("drafting")
@@ -47,7 +50,7 @@ export function Composer({
   }
   const send = () => {
     const body = text.trim()
-    if (!body || busy) return
+    if (!body || busy || long) return
     setState("sending")
     setError(undefined)
     setText("")
@@ -91,6 +94,10 @@ export function Composer({
           <p role="status" className="min-w-0 flex-1 text-xs text-muted-foreground">
             {state === "drafting" ? (
               t("callsp.foot.drafting")
+            ) : long ? (
+              <span className="text-danger">{t("numbers.box.parts.long")}</span>
+            ) : parts > 1 ? (
+              t("numbers.box.parts.count", { count: parts })
             ) : state === "drafted" ? (
               t("callsp.foot.drafted")
             ) : (
@@ -115,7 +122,7 @@ export function Composer({
             type="submit"
             label={t("callsp.foot.send")}
             variant="neutral"
-            disabled={!text.trim() || busy}
+            disabled={!text.trim() || busy || long}
             className={cn("corner-round size-8 rounded-full", touchIcon)}
           >
             <ArrowUp aria-hidden />

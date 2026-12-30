@@ -18,6 +18,8 @@ import { attempt, useAct } from "../../lib/act"
 import { navigate } from "../../lib/router"
 import { newWaitPath } from "../calls/paths"
 import { Failed, Quiet, Row, Rows, soft, Wrong, touch } from "./bits"
+import { BoxOfLine } from "./box-account"
+import { isBox } from "./box-model"
 import {
   accents,
   accountState,
@@ -213,6 +215,7 @@ export function LineDialog({
   onChanged,
   onRelease,
   onAddCalls,
+  onBox,
 }: {
   line: NumbersLine
   overview: NumbersOverview
@@ -223,6 +226,8 @@ export function LineDialog({
   onChanged: () => void
   onRelease: () => void
   onAddCalls: () => void
+  /** Opens the box this number is on. */
+  onBox: () => void
 }) {
   const [name, setName] = useState(line.label)
   const { busy, error, act } = useAct(onChanged)
@@ -283,12 +288,13 @@ export function LineDialog({
               </Way>
             )}
             <Way label={t("inbox.calls.line.calls")} account={voice} state={voice && accountState(voice, trunk)}>
-              {t("numbers.line.needSip")}
+              {line.provider === "fritzbox" ? t("numbers.box.line.needPhone") : t("numbers.line.needSip")}
               <TextButton className="max-md:min-h-11" onClick={onAddCalls}>
-                {t("numbers.line.addCalls")}
+                {line.provider === "fritzbox" ? t("numbers.box.numbers.connect") : t("numbers.line.addCalls")}
               </TextButton>
             </Way>
           </dl>
+          {account && isBox(account) && <BoxOfLine id={account.id} onOpen={onBox} onChanged={onChanged} />}
           <Field label={t("numbers.line.name")} error={problem && t(`inbox.calls.lineSettings.${problem}`)}>
             <Input dir="auto" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
@@ -403,7 +409,13 @@ export function ReleaseDialog({
         }
       >
         <div className="grid gap-4 pt-1 leading-normal">
-          <p>{account?.releases ? t("numbers.release.about", values) : t("numbers.release.unlink", values)}</p>
+          <p>
+            {account && isBox(account)
+              ? t("numbers.box.line.release", values)
+              : account?.releases
+                ? t("numbers.release.about", values)
+                : t("numbers.release.unlink", values)}
+          </p>
           <p>{t("numbers.release.deleted")}</p>
           <Field
             label={t("numbersp.release.confirm")}
