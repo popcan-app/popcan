@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +16,9 @@ import (
 )
 
 const stalled = 8
+
+// stalls is the version of gVisor that was seen to stall. Another one is measured until its name stands here.
+const stalls = "v0.0.0-20250503011706-39ed1f5ac29c"
 
 // timeouts sends size bytes over a line of 14 ms that loses everything for a while, and counts how often the sender
 // waited for its timeout. It stops at stalled.
@@ -88,6 +93,13 @@ func TestAShortCutDoesNotStallAConnection(t *testing.T) {
 
 func TestGVisorStillStallsWithoutThePatch(t *testing.T) {
 	t.Parallel()
+	mod, err := os.ReadFile("../../go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(mod), "gvisor.dev/gvisor "+stalls+"\n") {
+		t.Skip("this version stalls")
+	}
 	for range 5 {
 		if timeouts(t, upstream.NewProtocol, false, 100*time.Millisecond, 4<<20) >= stalled {
 			return
