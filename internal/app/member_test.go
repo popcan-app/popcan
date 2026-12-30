@@ -21,7 +21,7 @@ import (
 // must answer a member as it answers a stranger.
 var memberRoutes = []string{
 	"DELETE /api/v1/me", "DELETE /api/v1/me/passkeys/{id}", "DELETE /api/v1/me/sessions", "GET /api/v1/me", "GET /api/v1/me/apps", "GET /api/v1/me/passkeys", "GET /api/v1/me/sessions",
-	"PATCH /api/v1/me/passkeys/{id}", "POST /api/v1/door/{app}/enter", "POST /api/v1/me/apps/{app}/login",
+	"PATCH /api/v1/me/passkeys/{id}", "POST /api/v1/door/{app}/enter", "POST /api/v1/door/{app}/open", "POST /api/v1/me/apps/{app}/login",
 	"POST /api/v1/me/passkeys/begin", "POST /api/v1/me/passkeys/finish",
 }
 
