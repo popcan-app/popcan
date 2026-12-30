@@ -3,6 +3,7 @@ package stats
 import (
 	"context"
 	"database/sql"
+	"maps"
 	"time"
 
 	"github.com/popcan-app/contracts/ingest"
@@ -210,9 +211,7 @@ func (s *Service) giveBack(p pending) {
 		}
 		s.wait.cells[at] += n
 	}
-	for name, day := range p.once {
-		s.wait.once[name] = day
-	}
+	maps.Copy(s.wait.once, p.once)
 	for name := range p.models {
 		s.wait.models[name] = true
 	}

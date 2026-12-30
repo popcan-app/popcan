@@ -12,12 +12,15 @@ import (
 
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/store"
+
+	"github.com/popcan-app/contracts/ingest"
 )
 
 func TestSetupFlowOverHTTP(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
+	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
+	a, err := Build(ctx, cfg, cfg.DatabasePath(), store.NopLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +75,12 @@ func TestSetupFlowOverHTTP(t *testing.T) {
 	res, _ = c.Do(req)
 	if res.StatusCode != http.StatusNoContent && res.StatusCode != http.StatusOK {
 		t.Fatalf("settings put: %d", res.StatusCode)
+	}
+	if id, err := a.Surfaces.Link.Words(ctx); err != nil || len(strings.Fields(id.Phrase)) != 12 || a.Surfaces.Link.Status(ctx).WordsKept {
+		t.Fatalf("the owner has no popcan.app ID: %v", err)
+	}
+	if err := a.Stats.Flush(ctx); err != nil || totalsOf(t, a)[ingest.KeyLookChanged] != 1 {
+		t.Fatalf("the new look was not counted: %v", err)
 	}
 	res, _ = c.Get(srv.URL + "/devices")
 	if res.StatusCode != http.StatusOK {

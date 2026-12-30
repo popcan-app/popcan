@@ -32,10 +32,10 @@ type statsWatch struct {
 	noID   atomic.Bool
 	places *places.Book
 
-	began                          time.Time
-	minute, flushed, tables, sizes time.Time
-	faulted, down                  time.Time
-	bootSeen                       bool
+	began                  time.Time
+	flushed, tables, sizes time.Time
+	faulted, down          time.Time
+	bootSeen               bool
 }
 
 // runStats counts what no event tells and has what was counted kept and sent.

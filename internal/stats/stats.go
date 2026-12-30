@@ -37,9 +37,7 @@ const (
 	OffLink   = "link"
 )
 
-var (
-	ErrGone = errors.New("stats: the file of the statistics cannot be used")
-)
+var ErrGone = errors.New("stats: the file of the statistics cannot be used")
 
 //go:embed migrations/*.sql
 var migrations embed.FS

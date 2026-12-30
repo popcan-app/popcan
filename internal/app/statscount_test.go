@@ -21,7 +21,9 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -517,6 +519,47 @@ func TestNothingWaitsForStatistics(t *testing.T) {
 	if _, err := a.Agents.Skills.Save(ctx, "own", map[string]string{"index.ts": "export const x = 1\n"}, "x", "Owner"); err == nil {
 		if n, err := a.ownSkills(ctx); err != nil || n != 1 {
 			t.Fatalf("%d skills %v", n, err)
+		}
+	}
+}
+
+func TestAServerThatBeganFromABackupSaysSoOnce(t *testing.T) {
+	t.Parallel()
+	ctx, dir := t.Context(), t.TempDir()
+	apitest.SetUp(t, builtAt(t, dir).Store)
+	for _, tt := range []struct {
+		name        string
+		came        bool
+		opts        []Option
+		moved, back int64
+	}{
+		{"another start", false, nil, 0, 0},
+		{"a restore on the same server", false, []Option{WithRestored(1)}, 0, 1},
+		{"an upload that was not restored", true, nil, 0, 1},
+		{"a backup of another server", true, []Option{WithRestored(1)}, 1, 2},
+		{"the start after it", false, nil, 1, 2},
+	} {
+		a, err := Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, filepath.Join(dir, "popcan.db"), store.NopLogger(), append(tt.opts, WithBackupEngine(enginetest.NewFake()))...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tt.came {
+			a.movedTo("http://localhost:8080/setup")
+			if err := a.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if a, err = Build(ctx, a.Config, filepath.Join(dir, "popcan.db"), store.NopLogger(), append(tt.opts, WithBackupEngine(enginetest.NewFake()))...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run, stop := context.WithCancel(ctx)
+		stop()
+		a.runStats(run)
+		if err := a.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if got := totalsOf(t, a); got[ingest.KeyBackupsMovedIn] != tt.moved || got[ingest.KeyBackupsRestored] != tt.back {
+			t.Errorf("%s: %v", tt.name, got)
 		}
 	}
 }
