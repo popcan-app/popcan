@@ -1123,3 +1123,41 @@ func TestTheDraftIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestACopyOfAnotherIDShowsNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	s := w.server("")
+	ticket := s.open("Question")
+	s.round()
+	_, err := s.st.DB.ExecContext(t.Context(), "UPDATE link_identity SET secret_id = 'gone'")
+	must(t, err)
+	s.wire()
+	s.turn()
+	same(t, "words that cannot be read for a while", shows(s.talk(ticket)), "you:Question:arrived")
+	_, err = s.st.DB.ExecContext(t.Context(), "UPDATE link_identity SET pop_id = 'pop1other'")
+	must(t, err)
+	if h := s.help(); len(h.Talks) != 0 {
+		t.Fatalf("%+v", h)
+	}
+}
+
+func TestABurstStaysBelowWhatAnEdgeTakes(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.publish(func(b *bundle.Bundle) { b.Help.Limits.Unanswered = 10 })
+	s := w.server("")
+	ticket := s.open("First")
+	for range 9 {
+		must(t, s.Write(t.Context(), ticket, "More", nil))
+	}
+	s.turn()
+	if n := s.way.count("POST", "/tickets"); n != atOnce+1 {
+		t.Fatalf("%d letters at once", n)
+	}
+	w.c.add(every)
+	s.turn()
+	if n := s.way.count("POST", "/tickets"); n != 11 {
+		t.Fatalf("%d letters", n)
+	}
+}
