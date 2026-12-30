@@ -50,7 +50,7 @@ func TestALongPageGoesOnAndHasSections(t *testing.T) {
 	t.Parallel()
 	c, page := Caller{Kind: "agent", Room: 8800}, longPage()
 	whole := fetch.Readable(page.Body, nil, false).Text
-	got := ""
+	var got strings.Builder
 	for at := 0; ; {
 		h, body, res := readPage(t, c, page, "", readWish{Offset: at})
 		if len(res.Text) > c.room() || h.Headers != nil || h.Length != len(whole) || h.Offset != at {
@@ -59,13 +59,13 @@ func TestALongPageGoesOnAndHasSections(t *testing.T) {
 		if at == 0 && (len(h.Sections) != 31 || h.Sections[3].Heading != "Part 2") {
 			t.Fatalf("%+v", h.Sections)
 		}
-		got += body
+		got.WriteString(body)
 		if h.Next == 0 {
 			break
 		}
 		at = h.Next
 	}
-	if got != whole {
+	if got.String() != whole {
 		t.Fatal("the parts are not the page")
 	}
 	h, body, _ := readPage(t, c, page, "", readWish{Heading: "## part 7"})
@@ -127,8 +127,13 @@ func TestAPageIsFetchedOnceInAChat(t *testing.T) {
 		control      string
 		again, later bool
 	}{
-		{"", true, true}, {"public, max-age=3600", true, true}, {"max-age=30", false, true}, {"max-age=0, private, must-revalidate", false, true},
-		{"no-cache", false, true}, {"no-store", false, false}, {"private, no-store", false, false},
+		{"", true, true},
+		{"public, max-age=3600", true, true},
+		{"max-age=30", false, true},
+		{"max-age=0, private, must-revalidate", false, true},
+		{"no-cache", false, true},
+		{"no-store", false, false},
+		{"private, no-store", false, false},
 	} {
 		f := &fetched{now: func() time.Time { return now }}
 		key := f.key(t.Context(), c, fetch.Request{URL: "https://x.example/a#b"})

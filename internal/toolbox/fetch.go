@@ -25,10 +25,10 @@ func fetchTool(d Deps) Tool {
 			"body":     str("Request body", 1<<20),
 			"file":     filePart(),
 			"fields":   freeObject("Form fields beside file"),
-			"format":   enum("readable (default): HTML as text with links; raw: the body as sent", "readable", "raw"),
+			"format":   enum("", "readable", "raw"),
 			"session":  session(),
 			"keep":     keep(),
-			"maxBytes": integer("Cap of the returned body in bytes", 1024, maxFetchText),
+			"maxBytes": integer("Cap in bytes", 1024, maxFetchText),
 		}, "url"),
 		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 			in, err := decode[struct {

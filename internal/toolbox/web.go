@@ -83,7 +83,7 @@ func webTools(d Deps) []Tool {
 				"display":  display(),
 				"page":     pageID(),
 				"format":   enum("Output format", "markdown", "text", "html", "links", "images", "forms"),
-				"maxBytes": integer("Longest part of the content in bytes", 1024, maxPageBytes),
+				"maxBytes": integer("Content cap in bytes", 1024, maxPageBytes),
 				"full":     {"type": "boolean", "description": "Keep navigation, headers and footers in Markdown and text"},
 			}),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {

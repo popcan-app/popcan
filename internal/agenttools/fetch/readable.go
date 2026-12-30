@@ -127,11 +127,10 @@ var (
 
 // areas follows which elements are open, as far as it takes to know what stands in a menu and what in the content.
 type areas struct {
-	part   part
-	open   []string
-	left   int
-	main   int
-	inside bool
+	part part
+	open []string
+	left int
+	main int
 }
 
 func (a *areas) start(n string, attrs map[string]string) {

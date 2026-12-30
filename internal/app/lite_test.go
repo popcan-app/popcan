@@ -49,7 +49,7 @@ func toolNames(t *testing.T, s *sdk.ClientSession) []string {
 }
 
 var liteTools = []string{
-	"agent_chat", "agent_status", "ask_answer", "ask_owner", "calendar_delete", "calendar_list", "calendar_save",
+	"agent_chat", "agent_status", "answer_more", "ask_answer", "ask_owner", "calendar_delete", "calendar_list", "calendar_save",
 	"contacts_delete", "contacts_list", "contacts_save", "credentials_answer", "credentials_request", "credentials_wait",
 	"inbox_done", "inbox_list", "inbox_post", "notifications_recent", "runs_card", "runs_stop", "runs_wait",
 	"tasks_list", "tasks_remove", "tasks_schedule", "wallet_list", "wallet_offers_set", "wallet_remove", "wallet_upsert",
@@ -141,7 +141,7 @@ func TestLiteToolsFollowTheScopes(t *testing.T) {
 	s := e.mcp(token)
 	got := toolNames(t, s)
 	slices.Sort(got)
-	if want := []string{"calendar_list", "runs_card", "runs_stop", "runs_wait", "wallet_list"}; !slices.Equal(got, want) {
+	if want := []string{"answer_more", "calendar_list", "runs_card", "runs_stop", "runs_wait", "wallet_list"}; !slices.Equal(got, want) {
 		t.Fatalf("%v: a function was offered without the rights it needs, or a tool without its scope", got)
 	}
 	if _, err := e.a.Agents.Box.Call(t.Context(), toolbox.Caller{Kind: "token", ID: "x", Lite: true, Can: func(s string) bool { return s == "skills.run" }}, "com-example-shop__drop", nil); err == nil {

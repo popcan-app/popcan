@@ -126,8 +126,10 @@ func TestITAnswersArrive(t *testing.T) {
 	}
 	h := host.New(host.Options{
 		Registry: agentcli.Registry{
-			testModel{likeOutside{claude.New(), &outside}, claudeEnv, &ready, quiet}, testModel{geminiSettings{likeOutside{antigravity.New(), &outside}}, agyEnv, &ready, quiet},
-			testModel{codexProvider{likeOutside{codex.New(), &outside}, provider}, codexEnv, &ready, quiet}, testModel{likeOutside{copilot.New(), &outside}, copilotEnv, &ready, quiet},
+			testModel{likeOutside{claude.New(), &outside}, claudeEnv, &ready, quiet},
+			testModel{geminiSettings{likeOutside{antigravity.New(), &outside}}, agyEnv, &ready, quiet},
+			testModel{codexProvider{likeOutside{codex.New(), &outside}, provider}, codexEnv, &ready, quiet},
+			testModel{likeOutside{copilot.New(), &outside}, copilotEnv, &ready, quiet},
 		},
 		Runtime: docker.NewAgents("it-answers", func(context.Context) docker.Config {
 			return docker.Config{Socket: "unix:///var/run/docker.sock", Self: self}

@@ -120,10 +120,7 @@ func FuzzCutPart(f *testing.F) {
 		}
 		s = s[:min(len(s), 32<<10)]
 		s = strings.ToValidUTF8(s, "?")
-		room := 200 + max(n, -n)%2000
-		if room < 200 {
-			room = 200
-		}
+		room := max(200, 200+max(n, -n)%2000)
 		whole := isJSON(strings.TrimSpace(s))
 		for _, p := range partsOf(t, s, room) {
 			if !utf8.ValidString(p) {
@@ -142,10 +139,11 @@ var moreID = regexp.MustCompile(`with id (ans_\w+) and part (\d+)`)
 
 func TestALongAnswerIsReadToItsEnd(t *testing.T) {
 	t.Parallel()
-	text := ""
+	var lines strings.Builder
 	for i := range 4000 {
-		text += fmt.Sprintf("line %d of it\n", i)
+		fmt.Fprintf(&lines, "line %d of it\n", i)
 	}
+	text := lines.String()
 	box, err := Default(Deps{})
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +155,8 @@ func TestALongAnswerIsReadToItsEnd(t *testing.T) {
 	c := Caller{Kind: "agent", ID: "a", Room: 9000, Can: func(string) bool { return open }}
 	ctx := chatref.With(t.Context(), chatref.Ref{Chat: "chat_1"})
 	res, err := box.Call(ctx, c, "long", nil)
-	got, first := "", ""
+	var got strings.Builder
+	first := ""
 	for n := 1; ; n++ {
 		if err != nil || len(res.Text) > 9000 {
 			t.Fatal(err, len(res.Text))
@@ -166,7 +165,7 @@ func TestALongAnswerIsReadToItsEnd(t *testing.T) {
 		if i < 0 {
 			t.Fatalf("no note: %.200s", res.Text)
 		}
-		got += res.Text[:i] + "\n"
+		got.WriteString(res.Text[:i] + "\n")
 		m := moreID.FindStringSubmatch(res.Text[i:])
 		if m == nil {
 			break
@@ -177,8 +176,8 @@ func TestALongAnswerIsReadToItsEnd(t *testing.T) {
 		}
 		res, err = box.Call(ctx, c, MoreTool, json.RawMessage(`{"id":"`+m[1]+`","part":`+m[2]+`}`))
 	}
-	if strings.TrimSpace(got) != strings.TrimSpace(text) {
-		t.Fatal("something is missing", len(got), len(text))
+	if strings.TrimSpace(got.String()) != strings.TrimSpace(text) {
+		t.Fatal("something is missing", got.Len(), len(text))
 	}
 	other := c
 	other.ID = "b"
@@ -228,8 +227,12 @@ func TestRoomOfACaller(t *testing.T) {
 		c    Caller
 		want int
 	}{
-		{Caller{Kind: "agent"}, MaxTextBytes}, {Caller{Kind: "agent", Room: 8800}, 8800}, {Caller{Kind: "token"}, RoomOutside},
-		{Caller{Kind: "owner"}, RoomOutside}, {Caller{Kind: "agent", Room: 1}, minRoom}, {Caller{Kind: "agent", Room: 1 << 30}, MaxTextBytes},
+		{Caller{Kind: "agent"}, MaxTextBytes},
+		{Caller{Kind: "agent", Room: 8800}, 8800},
+		{Caller{Kind: "token"}, RoomOutside},
+		{Caller{Kind: "owner"}, RoomOutside},
+		{Caller{Kind: "agent", Room: 1}, minRoom},
+		{Caller{Kind: "agent", Room: 1 << 30}, MaxTextBytes},
 	} {
 		if got := tc.c.room(); got != tc.want {
 			t.Errorf("%+v has room for %d", tc.c, got)

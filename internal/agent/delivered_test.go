@@ -32,15 +32,15 @@ func TestALongAnswerReachesAnExternalAgentInParts(t *testing.T) {
 	x := external(t)
 	x.longScreen()
 	next := regexp.MustCompile(`answer_more with id (\S+) and part (\d+)`)
-	seen := ""
+	var seen strings.Builder
 	x.script(func(c *fake.CLI) {
 		c.Session("s1")
 		text, failed := c.Use("device_ui_tree", `{}`)
-		for n := 0; n < 40; n++ {
+		for range 40 {
 			if failed || len(text) > fake.Answer {
 				t.Errorf("%v, %d bytes", failed, len(text))
 			}
-			seen += text
+			seen.WriteString(text)
 			m := next.FindStringSubmatch(text)
 			if m == nil {
 				break
@@ -51,7 +51,7 @@ func TestALongAnswerReachesAnExternalAgentInParts(t *testing.T) {
 	})
 	v := x.send(t, x.chat(t).ID, "look")
 	for i := range 390 {
-		if !strings.Contains(seen, fmt.Sprintf("Row %d of the list", i)) {
+		if !strings.Contains(seen.String(), fmt.Sprintf("Row %d of the list", i)) {
 			t.Fatalf("row %d is missing", i)
 		}
 	}

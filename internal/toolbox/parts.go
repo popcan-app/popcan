@@ -137,7 +137,7 @@ func (b *Box) moreTool() Tool {
 	return Tool{
 		Name:        MoreTool,
 		Description: "The next part of an answer that ended with a note about parts. Kept for ten minutes. Read on only when you need it.",
-		Schema:      obj(map[string]prop{"id": str("id from the note", 64), "part": integer("Which part", 1, 1000)}, "id", "part"),
+		Schema:      obj(map[string]prop{"id": {"type": "string"}, "part": {"type": "integer", "minimum": 1}}, "id", "part"),
 		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 			in, err := decode[struct {
 				ID   string `json:"id"`

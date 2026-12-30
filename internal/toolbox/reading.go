@@ -55,10 +55,10 @@ func inParts(t Tool) Tool {
 		return t
 	}
 	for name, p := range map[string]prop{
-		"offset":          integer("Go on here: next of the last answer", 0, maxHeld),
-		"heading":         str("Only the section under this heading", 200),
-		"full":            {"type": "boolean", "description": "With menus, headers and footers"},
-		"responseHeaders": {"type": "boolean", "description": "Response headers too"},
+		"offset":          {"type": "integer", "minimum": 0, "description": "next of the last answer"},
+		"heading":         {"type": "string", "description": "Only this section"},
+		"full":            {"type": "boolean", "description": "With menus"},
+		"responseHeaders": {"type": "boolean"},
 	} {
 		if _, there := props[name]; !there {
 			props[name] = p

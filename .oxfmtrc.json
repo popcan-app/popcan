@@ -5,6 +5,7 @@
   "singleQuote": false,
   "trailingComma": "all",
   "ignorePatterns": [
+    "internal/agenttools/fetch/testdata/**",
     "bun.lock",
     "docs/RULES.md",
     "CLA.md",
