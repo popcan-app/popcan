@@ -591,3 +591,26 @@ func TestADatabaseOfTheListHasAPassword(t *testing.T) {
 		}
 	}
 }
+
+func TestTheOwnerGivesTheirOwnAccountToPopcan(t *testing.T) {
+	t.Parallel()
+	d := &door{users: map[string]string{"ann": "my own words"}}
+	r := atDoor(t, d)
+	if s := did[serverapps.ServerAppSignIn](t)(r.m.SignIn(t.Context(), app, "a")); !s.Takes || s.Known || s.Secret != "" {
+		t.Fatalf("%+v", s)
+	}
+	s := did[serverapps.ServerAppSignIn](t)(r.m.ChangeSignIn(t.Context(), app, "a", serverapps.ServerAppSignInChange{Login: "ann", Password: "my own words"}))
+	if !s.Takes || s.Known || s.Login != "ann" || s.Secret == "" {
+		t.Fatalf("%+v", s)
+	}
+	look := did[serverapps.ServerAppLook](t)(r.m.SetupLook(t.Context(), app))
+	if strings.Contains(fmt.Sprintf("%+v", look), "my own words") {
+		t.Fatal("the agent is told")
+	}
+	if x := r.tries(`{` + signsIn + isIn + `}`); x.Code != serverapps.TriedWorked || !x.Owned {
+		t.Fatalf("%+v", x)
+	}
+	if e, err := r.opens(); err != nil || e.Store["token"] != "t-ann" {
+		t.Fatalf("%+v %v", e, err)
+	}
+}

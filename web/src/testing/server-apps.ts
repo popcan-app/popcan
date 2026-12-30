@@ -267,6 +267,7 @@ export const signIn = (more: Partial<ServerAppSignIn> = {}): ServerAppSignIn => 
   login: "owner",
   makes: false,
   secret: "ADMIN_PASSWORD",
+  takes: true,
   ...more,
 })
 

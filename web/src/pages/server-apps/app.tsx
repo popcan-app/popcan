@@ -60,6 +60,7 @@ import { MoveApp } from "./move"
 import { OfferPage } from "./offer"
 import { OpenApp, openTab } from "./open"
 import { SecureAct } from "./opens"
+import { OwnAccount } from "./own-account"
 import { AREA_PATH, MINE_PATH, SERVER_PATH, serverAppPath, type Part } from "./paths"
 import { useServerNames } from "./servers"
 import { SettingsForm } from "./settings"
@@ -299,17 +300,34 @@ function OnPhone({ detail }: { detail: ServerAppDetail }) {
   )
 }
 
-/** Whether Popcan signs the owner in to an app each time without asking. */
-function SignsIn({ app }: { app: string }) {
-  const q = useQuery(`server-app-signin:${app}`, () => serverAppsSignin({ app }))
-  if (!q.data?.known) return null
+/** Whether Popcan signs the owner in to an app each time without asking, and with which account. */
+function SignsIn({ app, reload }: { app: { id: string; title: string }; reload: () => void }) {
+  const q = useQuery(`server-app-signin:${app.id}`, () => serverAppsSignin({ app: app.id }))
+  if (!q.data) return null
+  const { always, known, login, makes, takes } = q.data
   return (
-    <Flip
-      label={t("serverapps.signin.always")}
-      hint={q.data.login && t("serverapps.signin.as", { login: q.data.login })}
-      checked={q.data.always}
-      onChange={(always) => void tried(() => serverAppsSigninPut({ app }, { always }).finally(q.reload))}
-    />
+    <>
+      {known && (
+        <Flip
+          label={t("serverapps.signin.always")}
+          hint={login && t("serverapps.signin.as", { login })}
+          checked={always}
+          onChange={(next) =>
+            void tried(() => serverAppsSigninPut({ app: app.id }, { always: next }).finally(q.reload))
+          }
+        />
+      )}
+      {takes && (
+        <OwnAccount
+          app={app}
+          login={makes ? "" : login}
+          onSaved={() => {
+            q.reload()
+            reload()
+          }}
+        />
+      )}
+    </>
   )
 }
 
@@ -326,7 +344,7 @@ function KeepAddress({ detail }: { detail: ServerAppDetail }) {
   )
 }
 
-function HowToOpen({ detail }: { detail: ServerAppDetail }) {
+function HowToOpen({ detail, reload }: { detail: ServerAppDetail; reload: () => void }) {
   const { web, card } = detail
   const others = detail.secrets.filter((s) => s.name !== card?.secret)
   const passwords = detail.checked ? [] : others
@@ -364,7 +382,7 @@ function HowToOpen({ detail }: { detail: ServerAppDetail }) {
                     : "serverapps.app.signInApp",
               )}
             />
-            <SignsIn app={detail.id} />
+            <SignsIn app={{ id: detail.id, title: detail.title || detail.id }} reload={reload} />
             {web.open.length > 0 && <Row label={t("serverapps.app.open")} value={web.open.join(", ")} />}
           </>
         )}
@@ -635,7 +653,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
       {!removed && !draft && (
         <>
           {!busy && <SharedOffer detail={detail} />}
-          <HowToOpen detail={detail} />
+          <HowToOpen detail={detail} reload={reload} />
           <YourData detail={detail} />
           {s && <SetupFound app={{ title }} s={s} />}
           {s?.state === "done" && s.chat && <SetupNow app={detail.id} s={s} reload={setup.reload} />}

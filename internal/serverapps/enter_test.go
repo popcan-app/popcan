@@ -215,7 +215,7 @@ func TestTheAccountPopcanMadeIsTheOwnersToSee(t *testing.T) {
 	s := &site{users: map[string]string{}, open: true}
 	r := demoOf(t, shelftest.Signup(t), s.ServeHTTP)
 	r.installDemo(false)
-	if got := r.signIn("a"); got != (serverapps.ServerAppSignIn{Known: true, Makes: true, Login: "owner", Frame: true}) {
+	if got := r.signIn("a"); got != (serverapps.ServerAppSignIn{Known: true, Makes: true, Takes: true, Login: "owner", Frame: true}) {
 		t.Errorf("before the first opening: %+v", got)
 	}
 	r.enters(serverapps.Visit{Session: "a", Once: true})

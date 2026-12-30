@@ -1,4 +1,4 @@
-import { Button, Checkbox, cn, Field, Input, type MoreMenuItem, type PageAction } from "@popcan/ui"
+import { Button, Checkbox, cn, type MoreMenuItem, type PageAction } from "@popcan/ui"
 import { ExternalLink, LoaderCircle, PanelLeftClose, PanelLeftOpen, RotateCw, X } from "lucide-react"
 import { use, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react"
 import {
@@ -24,6 +24,7 @@ import { Icon, Notice, tried } from "./bits"
 import { FirstSignIn, Says } from "./card"
 import { canOpen } from "./model"
 import { openTab } from "./open"
+import { OtherPassword } from "./own-account"
 import { MINE_PATH, serverAppPath } from "./paths"
 
 const FRAME = "popcan-app"
@@ -144,46 +145,6 @@ function FirstTime({
         )}
       </div>
     </Middle>
-  )
-}
-
-function OtherPassword({ app, login, onSaved }: { app: Named; login: string; onSaved: () => void }) {
-  const [name, setName] = useState(login)
-  const [password, setPassword] = useState("")
-  const [busy, setBusy] = useState(false)
-  const save = () => {
-    setBusy(true)
-    void tried(() => serverAppsSigninPut({ app: app.id }, { login: name.trim(), password })).then((done) => {
-      setBusy(false)
-      if (done) onSaved()
-    })
-  }
-  return (
-    <form
-      className="grid min-w-0 gap-4"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!busy && name.trim() && password) save()
-      }}
-    >
-      <p className="text-sm text-pretty text-muted-foreground">
-        {t("serverapps.open.otherText", { title: app.title })}
-      </p>
-      <Field label={t("serverapps.card.name")}>
-        <Input autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
-      </Field>
-      <Field label={t("serverapps.card.password")}>
-        <Input
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </Field>
-      <Act type="submit" variant="neutral" loading={busy} disabled={!name.trim() || !password}>
-        {t("common.action.save")}
-      </Act>
-    </form>
   )
 }
 

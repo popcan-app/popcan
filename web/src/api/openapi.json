@@ -25218,11 +25218,16 @@
           "secret": {
             "description": "The name of the password, for server-apps-secret-show; empty while there is none",
             "type": "string"
+          },
+          "takes": {
+            "description": "The owner can give Popcan the login of their own account in the app",
+            "type": "boolean"
           }
         },
         "required": [
           "known",
           "makes",
+          "takes",
           "login",
           "secret",
           "always",

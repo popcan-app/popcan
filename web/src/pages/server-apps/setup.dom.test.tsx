@@ -13,6 +13,7 @@ import {
   plan,
   setup,
   shelf,
+  signIn,
 } from "../../testing/server-apps"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -229,6 +230,30 @@ test("an installed app shows what Popcan checked apart from the words of the age
   expect(document.querySelector('img[src="x"], a[href*="evil"]')).toBeNull()
   expect(has("[press](https://evil.example)")).toBe(true)
   expect((await link("Open the chat")).getAttribute("href")).toBe("/agent/chat_a")
+})
+
+test("the account an owner made in an app is given to Popcan on its page", async () => {
+  let login = ""
+  const sent = await installed(done, {
+    "/server-apps/notes/signin": () => signIn({ known: false, login }),
+    "PUT /server-apps/notes/signin": () => {
+      login = "ann"
+      return signIn({ known: false, login })
+    },
+  })
+  await click(await ready("Give it to Popcan"))
+  await until(() => document.querySelector("form input[type=password]"), "the form")
+  await type("form input:not([type=password])", " ann ")
+  await type("form input[type=password]", "my own words")
+  await click(await ready("Save"))
+  await says("ann, kept in your Stash")
+  expect(sent.find((x) => x.method === "PUT")?.body).toEqual({ login: "ann", password: "my own words" })
+})
+
+test("an app whose sign-in Popcan does not know at all asks for no account", async () => {
+  await installed(done, { "/server-apps/notes/signin": signIn({ known: false, takes: false, login: "" }) })
+  await says("What Claude Code says")
+  expect(byText("button", "Give it to Popcan")).toBeUndefined()
 })
 
 test("an offer writes words of Popcan into a new chat and sends nothing", async () => {

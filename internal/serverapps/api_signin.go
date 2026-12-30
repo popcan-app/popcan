@@ -20,6 +20,7 @@ const (
 type ServerAppSignIn struct {
 	Known  bool      `json:"known" doc:"Popcan can sign the owner in. false: they do it themselves"`
 	Makes  bool      `json:"makes" doc:"The app belongs to whoever signs up first, and Popcan makes the owner's account at the first opening"`
+	Takes  bool      `json:"takes" doc:"The owner can give Popcan the login of their own account in the app"`
 	Login  string    `json:"login"`
 	Secret string    `json:"secret" doc:"The name of the password, for server-apps-secret-show; empty while there is none"`
 	Always bool      `json:"always" doc:"The owner is signed in without being asked"`

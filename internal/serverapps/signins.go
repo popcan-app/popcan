@@ -146,14 +146,21 @@ func (m *Manager) SignIn(ctx context.Context, app, session string) (ServerAppSig
 	last := m.openings[opening{app, session}]
 	m.mu.Unlock()
 	out := ServerAppSignIn{Always: r.EnterAlways == 1, Last: last.how, At: last.at}
-	if t.Enter == nil {
-		return out, nil
-	}
-	out.Frame = t.Enter.Frame
-	if m.o.Dial == nil {
+	out.Takes = t.Enter != nil || m.shelfOf(ctx, app, r.runs.Tree) == nil
+	if !out.Takes || t.Enter != nil && m.o.Dial == nil {
+		out.Frame = t.Enter != nil && t.Enter.Frame
 		return out, nil
 	}
 	k, err := m.owners(ctx, app, r.runs.plan)
+	if t.Enter == nil {
+		if errors.Is(err, ErrNoSignIn) {
+			err = nil
+		}
+		// An agent can still find the way in for it, without seeing it.
+		out.Login, out.Secret = k.login, k.secret
+		return out, err
+	}
+	out.Frame = t.Enter.Frame
 	if err == nil {
 		out.Known, out.Login, out.Secret = true, k.login, k.secret
 		return out, nil
@@ -177,7 +184,7 @@ func (m *Manager) ChangeSignIn(ctx context.Context, app, session string, in Serv
 		return ServerAppSignIn{}, err
 	}
 	if login != "" {
-		if t.Enter == nil {
+		if t.Enter == nil && m.shelfOf(ctx, app, r.runs.Tree) != nil {
 			return ServerAppSignIn{}, ErrState
 		}
 		m.claiming.Lock()

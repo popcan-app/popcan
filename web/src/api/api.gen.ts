@@ -6920,6 +6920,8 @@ export type ServerAppSignIn = {
   makes: boolean
   /** The name of the password, for server-apps-secret-show; empty while there is none */
   secret: string
+  /** The owner can give Popcan the login of their own account in the app */
+  takes: boolean
 }
 
 export type ServerAppSignInChange = {

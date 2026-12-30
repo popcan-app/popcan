@@ -5981,6 +5981,10 @@ export type MessageKey =
   | "serverapps.about.version"
   | "serverapps.about.versionChecked"
   | "serverapps.about.yes"
+  | "serverapps.account.give"
+  | "serverapps.account.hint"
+  | "serverapps.account.kept"
+  | "serverapps.account.title"
   | "serverapps.action.address"
   | "serverapps.action.bringBack"
   | "serverapps.action.continue"
@@ -6220,6 +6224,10 @@ export type MessageKey =
   | "serverapps.job.slowDisk"
   | "serverapps.job.stop"
   | "serverapps.job.stopping"
+  | "serverapps.known.both"
+  | "serverapps.known.password"
+  | "serverapps.known.text"
+  | "serverapps.known.title"
   | "serverapps.line.aboveLimit"
   | "serverapps.line.addressElsewhere"
   | "serverapps.line.addressHere"
@@ -6247,6 +6255,7 @@ export type MessageKey =
   | "serverapps.line.hostNetwork"
   | "serverapps.line.kernelRight"
   | "serverapps.line.keyTwice"
+  | "serverapps.line.knownPassword"
   | "serverapps.line.later"
   | "serverapps.line.machineAddress"
   | "serverapps.line.machinePart"
@@ -6577,6 +6586,7 @@ export type MessageKey =
   | "serverapps.setup.goOn"
   | "serverapps.setup.guide"
   | "serverapps.setup.is.fails"
+  | "serverapps.setup.is.known"
   | "serverapps.setup.is.likely"
   | "serverapps.setup.is.off"
   | "serverapps.setup.is.openPaths"
@@ -6780,6 +6790,7 @@ export type MessageKey =
   | "serverapps.why.engine"
   | "serverapps.why.gone"
   | "serverapps.why.interrupted"
+  | "serverapps.why.known"
   | "serverapps.why.lost"
   | "serverapps.why.lostBack"
   | "serverapps.why.memory"
@@ -12678,6 +12689,8 @@ export interface MessageArgs {
   "serverapps.about.size": { need: string | number }
   "serverapps.about.sizeFree": { free: string | number; need: string | number }
   "serverapps.about.versionChecked": { version: string | number }
+  "serverapps.account.kept": { login: string | number }
+  "serverapps.account.title": { title: string | number }
   "serverapps.add.tooLarge": { size: string | number }
   "serverapps.app.partMemory": { memory: string | number }
   "serverapps.app.password": { name: string | number }
@@ -12720,6 +12733,8 @@ export interface MessageArgs {
   "serverapps.copies.until": { date: string | number }
   "serverapps.file.lineOf": { line: string | number }
   "serverapps.job.long": { minutes: number; step: string | number; steps: string | number }
+  "serverapps.known.both": { login: string | number; password: string | number }
+  "serverapps.known.password": { password: string | number }
   "serverapps.line.addressHere": { name: string | number }
   "serverapps.line.badImage": { name: string | number }
   "serverapps.line.badName": { name: string | number }
