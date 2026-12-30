@@ -5328,3 +5328,15 @@ Every checked app named amd64 alone, so a server with arm64, a Mac among them, w
 - **`device_launch_app` has `fresh`.** It force-stops the app through `apps.stop` of the device API and launches it under the same lease, so its first requests are captured. Whether agents may open the app is asked before it is stopped. The browser is refused: its one process has the pages of every display and session. So is an app the owner is using on the main screen, when the agent works on another display.
 - **Schemas of the Wallet say less.** The lengths of `data` are gone from them: the Wallet cuts long text itself, so a text that is too long is now cut and no longer refused. `wallet_offers_set` names only what an offer shows; any other field of an offer goes through `wallet_upsert`.
 - **Rejected**: one free-form `data` with its fields in words (a model guesses names), and `$ref` for what both Wallet tools share (DECISIONS 134).
+
+## 454. Apps nobody tested are offered beside the checked ones, with icons in the binary and pictures of our own (2026-12-30, amends 427)
+
+- **A second group with `checked: false`.** `server-shelf-more` answers the 128 apps of the public list that its rules allow and Popcan did not check itself. Each has a sentence of our own, its processors, what this server lacks, and what the changed file goes without. The reader of any foreign file decides: one it refuses is not offered. An install goes through the same draft, questions and yes.
+- **Their files are in the binary**, 1.1 MB as one archive, each held against its checksum. Fetching one at the installation would save that megabyte, but memory, shared folders and refusals come from the file, so the list would need a second description that can disagree with it, and an install would fail when the list moves or is away.
+- **Nobody outside learns what the owner looks at.** The shop reads only this server. After Install the registries of the images are asked, and they alone.
+- **Pictures are ours alone.** Those of the makers show brands, album covers and people, so none ships. A checked app has up to three taken by us with our own sample data, `own/<app>/<n>.webp`, in the binary. An app without one has its icon alone, which is no fault.
+- **SVG is never served.** A script a person runs draws every icon again and writes WebP.
+- **Icons name the apps**, an exception to "no vendor logos" that the owner made. The licence of the place an icon came from is kept beside it; it gives no right to a mark.
+- **Search is data**: words, what an app replaces, and twelve categories over purposes and kinds. The panel searches; the server gets no query.
+- **Rejected**: files of a release on GitHub (GitHub learns who opens the shop and, file by file, which app; it needs a fetcher, a cache and an answer for a server without internet).
+- **Tried on amd64**: Uptime Kuma, Actual Budget, Linkwarden, Docmost, n8n, Flowise, qBittorrent, Kavita, Monica, PhotoPrism, RomM and BentoPDF were installed, opened, started again and removed. **Not verified**: what they do beyond that, signing in to them, any of it on arm64, and the other 116.

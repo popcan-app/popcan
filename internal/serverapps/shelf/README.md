@@ -1,9 +1,15 @@
 # shelf
 
-The server apps Popcan checked itself, in files of its own, and what it knows of the files of a public list. Everything is embedded in the server: nothing is fetched and nothing is signed. The package is pure.
+The server apps Popcan checked itself, in files of its own, and what it knows of the files of a public list. Everything but the pictures is embedded in the server: nothing is fetched and nothing is signed. The package is pure.
 
 - `apps/<app>/`: `compose.yaml` with `x-popcan` and images by version and digest, `app.json` (`App`), `test.json` (`Test`).
 - `mends/<app>.yaml`: an override for one file of the list. `more.json`: the list with its source, its commit and the checksum of every file.
+
+- `listed.zip`: the files of the offered apps, byte for byte. `Listed` compares each with its checksum in `more.json`.
+- `icons/<app>.webp`, 128 by 128, embedded. `pictures/<app>-<n>.webp`, at most three an app and 960 wide, a layer of its own in the image. `pictures.json`: where each came from, the licence of that place, size and checksum.
+- `categories.json`: the parts of the shop, the purposes and kinds in each and words that find it. `words` and `replaces` of an app are beside its `text`.
+
+`go run ./scripts/shelf` makes `listed.zip`, icons and pictures again after `more.json` names another commit or app. It needs `cwebp` 1.6.0 and, for drawings, `rsvg-convert`; a drawing (SVG) is never kept or served as it is.
 
 What it guarantees:
 
@@ -17,6 +23,10 @@ What it guarantees:
 `more.json` names the apps of the list that are offered and, with `why`, those that are only named in a search. What is in neither group is left out: apps that want a graphics card, the engine or a part of the machine, and those known not to start. `processors` are those all images of the app exist for. `kind` is one of photos, films, files, documents, audiobooks, books, music, notes, news, bookmarks, passwords, people, money, downloads, games, ai, home, network, work. `make network` fetches every file, compares it with its checksum and reads it with its mend.
 
 `shelftest` has a shelf with one made-up app, one app of the list with a mend and one that is not offered.
+
+## The list
+
+`Offered` leaves out what Popcan checked itself under the same name. The licence in `pictures.json` is that of the place a picture came from. It says nothing about a mark: names and logos belong to their makers, and an icon only names its app.
 
 ## The test of an app
 
@@ -35,3 +45,5 @@ An app with `web.secure` is opened as `<app>.apps.localhost`, and its address ch
 - `processors` has those the test passed on. The test itself runs on any.
 - **The workflow `Shelf`** tests every app each night, and the newest images, and asks whether the images of `more.json` still exist. It only reports: it changes no file, opens no pull request and signs in nowhere. A registry that gives no more images makes an app "not tested", not red.
 - **Not covered:** no script of a page runs, so a page that breaks in a browser passes.
+
+`scripts/it-shelf.sh --more <app>...` tries apps of the public list: installed from the shop, page through the door, restart, removal. It says nothing about what the app does. On a host with Podman its default network must not be 10.88.0.0/16, which Podman inside uses too.

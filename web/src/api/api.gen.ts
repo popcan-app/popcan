@@ -6164,6 +6164,8 @@ export type ServerApp = {
   /** The owner has not seen yet how to sign in to it for the first time; only for the owner */
   first?: boolean
   icon: string
+  /** Its icon as WebP, a path of this server; absent when the shop has none for this name */
+  iconPath?: string
   /** The name in the file, and in the address */
   id: string
   job?: ServerJob
@@ -6317,6 +6319,8 @@ export type ServerAppDetail = {
   /** The owner has not seen yet how to sign in to it for the first time; only for the owner */
   first?: boolean
   icon: string
+  /** Its icon as WebP, a path of this server; absent when the shop has none for this name */
+  iconPath?: string
   /** The name in the file, and in the address */
   id: string
   job?: ServerJob
@@ -6381,6 +6385,88 @@ export type ServerAppLogLine = {
   text: string
 }
 
+export type ServerAppMore = {
+  app: string
+  /** The id of one of the categories of server-shelf-more */
+  category: string
+  /** Popcan tested this app itself. false: it comes from a public list, and nobody of Popcan tested it */
+  checked: boolean
+  /** Its icon as WebP, a path of this server; absent when there is none */
+  iconPath?: string
+  /** An app of this name is here already */
+  installed: boolean
+  /** It was removed, and its data is still here: it can be brought back */
+  kept?: boolean
+  /** What it is for, finer than the category */
+  kind: string
+  /** What it does without here, in one sentence */
+  lost?: string
+  /** The room it needs beside the other apps, in bytes; a guess when its file says nothing */
+  memory: number
+  /** What this server lacks for it. What is not known is not missing */
+  missing: ("memory" | "disk" | "processor" | "secure")[]
+  /** It has a page to open. false: it only works for other apps */
+  page: boolean
+  /** At most three */
+  pictures: ServerAppPicture[]
+  /** The processors all of its images exist for */
+  processors: ("amd64" | "arm64")[]
+  /** Services it can stand in for */
+  replaces: string[]
+  /** Its page works only at a secure address */
+  secure: boolean
+  /** The shared folders it wants */
+  shared: string[]
+  /** What it does, in one sentence of Popcan's own */
+  text: string
+  title: string
+  /** English words that find it beside its title and its text */
+  words: string[]
+}
+
+export type ServerAppMoreOffered = {
+  app: string
+  /** The id of one of the categories of server-shelf-more */
+  category: string
+  /** Popcan tested this app itself. false: it comes from a public list, and nobody of Popcan tested it */
+  checked: boolean
+  /** Where the list has this file */
+  file: string
+  /** The file of the list and what Popcan changes in it, for server-apps-draft-put. That call asks the registries of its images, so it belongs behind Install */
+  files: ServerAppFiles
+  /** Its icon as WebP, a path of this server; absent when there is none */
+  iconPath?: string
+  /** An app of this name is here already */
+  installed: boolean
+  /** It was removed, and its data is still here: it can be brought back */
+  kept?: boolean
+  /** What it is for, finer than the category */
+  kind: string
+  /** What it does without here, in one sentence */
+  lost?: string
+  /** The room it needs beside the other apps, in bytes; a guess when its file says nothing */
+  memory: number
+  /** What this server lacks for it. What is not known is not missing */
+  missing: ("memory" | "disk" | "processor" | "secure")[]
+  /** It has a page to open. false: it only works for other apps */
+  page: boolean
+  /** At most three */
+  pictures: ServerAppPicture[]
+  /** The processors all of its images exist for */
+  processors: ("amd64" | "arm64")[]
+  /** Services it can stand in for */
+  replaces: string[]
+  /** Its page works only at a secure address */
+  secure: boolean
+  /** The shared folders it wants */
+  shared: string[]
+  /** What it does, in one sentence of Popcan's own */
+  text: string
+  title: string
+  /** English words that find it beside its title and its text */
+  words: string[]
+}
+
 export type ServerAppMove = {
   /** The id of the machine, as in the list of where it can go */
   machine: string
@@ -6390,11 +6476,17 @@ export type ServerAppOffer = {
   app: string
   /** It failed its last test and cannot be installed now */
   broken: boolean
+  /** The id of one of the categories of server-shelf-more */
+  category: string
+  /** Popcan tested this app itself. false: it comes from a public list, and nobody of Popcan tested it */
+  checked: boolean
   /** What it needs on the disk to begin with, in bytes */
   disk: number
   /** Bytes */
   download: number
   icon: string
+  /** Its icon as WebP, a path of this server; absent when there is none */
+  iconPath?: string
   /** An app of this name is here already */
   installed: boolean
   /** It was removed, and its data is still here: it can be brought back */
@@ -6403,7 +6495,11 @@ export type ServerAppOffer = {
   memory: number
   /** What this server lacks for it; empty when it fits. What is not known is not missing */
   missing: ("memory" | "disk" | "processor" | "secure")[]
+  /** At most three */
+  pictures: ServerAppPicture[]
   purpose: "photos" | "films" | "files" | "documents" | "audiobooks" | "music" | "shares" | "recipes" | "notes" | "news" | "bookmarks" | "passwords"
+  /** Services it can stand in for */
+  replaces: string[]
   /** Its page works only at a secure address */
   secure: boolean
   /** The shared folders it wants */
@@ -6411,18 +6507,26 @@ export type ServerAppOffer = {
   /** What it does, in one sentence */
   text: string
   title: string
+  /** English words that find it beside its title and its text */
+  words: string[]
 }
 
 export type ServerAppOffered = {
   app: string
   /** It failed its last test and cannot be installed now */
   broken: boolean
+  /** The id of one of the categories of server-shelf-more */
+  category: string
+  /** Popcan tested this app itself. false: it comes from a public list, and nobody of Popcan tested it */
+  checked: boolean
   /** What it needs on the disk to begin with, in bytes */
   disk: number
   /** Bytes */
   download: number
   files: ServerAppFiles
   icon: string
+  /** Its icon as WebP, a path of this server; absent when there is none */
+  iconPath?: string
   /** An app of this name is here already */
   installed: boolean
   /** It was removed, and its data is still here: it can be brought back */
@@ -6431,7 +6535,11 @@ export type ServerAppOffered = {
   memory: number
   /** What this server lacks for it; empty when it fits. What is not known is not missing */
   missing: ("memory" | "disk" | "processor" | "secure")[]
+  /** At most three */
+  pictures: ServerAppPicture[]
   purpose: "photos" | "films" | "files" | "documents" | "audiobooks" | "music" | "shares" | "recipes" | "notes" | "news" | "bookmarks" | "passwords"
+  /** Services it can stand in for */
+  replaces: string[]
   /** Its page works only at a secure address */
   secure: boolean
   /** The shared folders it wants */
@@ -6439,6 +6547,8 @@ export type ServerAppOffered = {
   /** What it does, in one sentence */
   text: string
   title: string
+  /** English words that find it beside its title and its text */
+  words: string[]
 }
 
 export type ServerAppPart = {
@@ -6450,6 +6560,13 @@ export type ServerAppPart = {
   name: string
   /** What exists inside; one of them can be the page */
   ports: ServerAppPort[]
+}
+
+export type ServerAppPicture = {
+  height: number
+  /** A path of this server, for an image in the panel */
+  path: string
+  width: number
 }
 
 export type ServerAppPlace = {
@@ -6684,6 +6801,26 @@ export type ServerShelf = {
   apps: ServerAppOffer[]
   /** What fits the memory of this server, counted as if no app ran; absent when that is not known */
   fits?: ShelfFits
+}
+
+export type ServerShelfCategory = {
+  id: string
+  /** English words that find it */
+  words: string[]
+}
+
+export type ServerShelfMore = {
+  apps: ServerAppMore[]
+  /** In the order the shop shows them. They hold the checked apps too */
+  categories: ServerShelfCategory[]
+  /** The public list the apps are from */
+  source: ServerShelfSource
+}
+
+export type ServerShelfSource = {
+  licence: string
+  name: string
+  page: string
 }
 
 export type ServerSignIn = {
@@ -11438,9 +11575,29 @@ export function serverShelfGet(params: { app: string }, options?: RequestOptions
   return request<ServerAppOffered>("GET", `/api/v1/server-shelf/${encodeURIComponent(String(params.app))}`, undefined, undefined, options)
 }
 
+/** The icon of an app of the shop */
+export function serverShelfIcon(params: { app: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/server-shelf/icons/${encodeURIComponent(String(params.app))}`, undefined, undefined, options)
+}
+
 /** The apps Popcan checked itself, by what they are for */
 export function serverShelfList(options?: RequestOptions): Promise<ServerShelf> {
   return request<ServerShelf>("GET", `/api/v1/server-shelf`, undefined, undefined, options)
+}
+
+/** Apps of a public list that Popcan did not test, and the categories of the shop. Nobody outside is asked */
+export function serverShelfMore(options?: RequestOptions): Promise<ServerShelfMore> {
+  return request<ServerShelfMore>("GET", `/api/v1/server-shelf/more`, undefined, undefined, options)
+}
+
+/** One app Popcan did not test, with its file, which is checked and installed like any other */
+export function serverShelfMoreGet(params: { app: string }, options?: RequestOptions): Promise<ServerAppMoreOffered> {
+  return request<ServerAppMoreOffered>("GET", `/api/v1/server-shelf/more/${encodeURIComponent(String(params.app))}`, undefined, undefined, options)
+}
+
+/** A picture of an app of the shop */
+export function serverShelfPicture(params: { app: string; number: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/server-shelf/pictures/${encodeURIComponent(String(params.app))}/${encodeURIComponent(String(params.number))}`, undefined, undefined, options)
 }
 
 /** Give the panel's sign-in another hour in its last minutes */

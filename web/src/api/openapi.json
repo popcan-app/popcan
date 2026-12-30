@@ -22557,6 +22557,10 @@
           "icon": {
             "type": "string"
           },
+          "iconPath": {
+            "description": "Its icon as WebP, a path of this server; absent when the shop has none for this name",
+            "type": "string"
+          },
           "id": {
             "description": "The name in the file, and in the address",
             "type": "string"
@@ -23062,6 +23066,10 @@
           "icon": {
             "type": "string"
           },
+          "iconPath": {
+            "description": "Its icon as WebP, a path of this server; absent when the shop has none for this name",
+            "type": "string"
+          },
           "id": {
             "description": "The name in the file, and in the address",
             "type": "string"
@@ -23292,6 +23300,270 @@
         ],
         "type": "object"
       },
+      "ServerAppMore": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "category": {
+            "description": "The id of one of the categories of server-shelf-more",
+            "type": "string"
+          },
+          "checked": {
+            "description": "Popcan tested this app itself. false: it comes from a public list, and nobody of Popcan tested it",
+            "type": "boolean"
+          },
+          "iconPath": {
+            "description": "Its icon as WebP, a path of this server; absent when there is none",
+            "type": "string"
+          },
+          "installed": {
+            "description": "An app of this name is here already",
+            "type": "boolean"
+          },
+          "kept": {
+            "description": "It was removed, and its data is still here: it can be brought back",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "What it is for, finer than the category",
+            "type": "string"
+          },
+          "lost": {
+            "description": "What it does without here, in one sentence",
+            "type": "string"
+          },
+          "memory": {
+            "description": "The room it needs beside the other apps, in bytes; a guess when its file says nothing",
+            "format": "int64",
+            "type": "integer"
+          },
+          "missing": {
+            "description": "What this server lacks for it. What is not known is not missing",
+            "items": {
+              "enum": [
+                "memory",
+                "disk",
+                "processor",
+                "secure"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "page": {
+            "description": "It has a page to open. false: it only works for other apps",
+            "type": "boolean"
+          },
+          "pictures": {
+            "description": "At most three",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppPicture"
+            },
+            "type": "array"
+          },
+          "processors": {
+            "description": "The processors all of its images exist for",
+            "items": {
+              "enum": [
+                "amd64",
+                "arm64"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "replaces": {
+            "description": "Services it can stand in for",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "secure": {
+            "description": "Its page works only at a secure address",
+            "type": "boolean"
+          },
+          "shared": {
+            "description": "The shared folders it wants",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "description": "What it does, in one sentence of Popcan's own",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "words": {
+            "description": "English words that find it beside its title and its text",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "app",
+          "title",
+          "kind",
+          "text",
+          "processors",
+          "memory",
+          "shared",
+          "page",
+          "secure",
+          "missing",
+          "installed",
+          "checked",
+          "category",
+          "words",
+          "replaces",
+          "pictures"
+        ],
+        "type": "object"
+      },
+      "ServerAppMoreOffered": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "category": {
+            "description": "The id of one of the categories of server-shelf-more",
+            "type": "string"
+          },
+          "checked": {
+            "description": "Popcan tested this app itself. false: it comes from a public list, and nobody of Popcan tested it",
+            "type": "boolean"
+          },
+          "file": {
+            "description": "Where the list has this file",
+            "type": "string"
+          },
+          "files": {
+            "$ref": "#/components/schemas/ServerAppFiles",
+            "description": "The file of the list and what Popcan changes in it, for server-apps-draft-put. That call asks the registries of its images, so it belongs behind Install"
+          },
+          "iconPath": {
+            "description": "Its icon as WebP, a path of this server; absent when there is none",
+            "type": "string"
+          },
+          "installed": {
+            "description": "An app of this name is here already",
+            "type": "boolean"
+          },
+          "kept": {
+            "description": "It was removed, and its data is still here: it can be brought back",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "What it is for, finer than the category",
+            "type": "string"
+          },
+          "lost": {
+            "description": "What it does without here, in one sentence",
+            "type": "string"
+          },
+          "memory": {
+            "description": "The room it needs beside the other apps, in bytes; a guess when its file says nothing",
+            "format": "int64",
+            "type": "integer"
+          },
+          "missing": {
+            "description": "What this server lacks for it. What is not known is not missing",
+            "items": {
+              "enum": [
+                "memory",
+                "disk",
+                "processor",
+                "secure"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "page": {
+            "description": "It has a page to open. false: it only works for other apps",
+            "type": "boolean"
+          },
+          "pictures": {
+            "description": "At most three",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppPicture"
+            },
+            "type": "array"
+          },
+          "processors": {
+            "description": "The processors all of its images exist for",
+            "items": {
+              "enum": [
+                "amd64",
+                "arm64"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "replaces": {
+            "description": "Services it can stand in for",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "secure": {
+            "description": "Its page works only at a secure address",
+            "type": "boolean"
+          },
+          "shared": {
+            "description": "The shared folders it wants",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "description": "What it does, in one sentence of Popcan's own",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "words": {
+            "description": "English words that find it beside its title and its text",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "files",
+          "file",
+          "app",
+          "title",
+          "kind",
+          "text",
+          "processors",
+          "memory",
+          "shared",
+          "page",
+          "secure",
+          "missing",
+          "installed",
+          "checked",
+          "category",
+          "words",
+          "replaces",
+          "pictures"
+        ],
+        "type": "object"
+      },
       "ServerAppMove": {
         "additionalProperties": false,
         "properties": {
@@ -23317,6 +23589,14 @@
             "description": "It failed its last test and cannot be installed now",
             "type": "boolean"
           },
+          "category": {
+            "description": "The id of one of the categories of server-shelf-more",
+            "type": "string"
+          },
+          "checked": {
+            "description": "Popcan tested this app itself. false: it comes from a public list, and nobody of Popcan tested it",
+            "type": "boolean"
+          },
           "disk": {
             "description": "What it needs on the disk to begin with, in bytes",
             "format": "int64",
@@ -23328,6 +23608,10 @@
             "type": "integer"
           },
           "icon": {
+            "type": "string"
+          },
+          "iconPath": {
+            "description": "Its icon as WebP, a path of this server; absent when there is none",
             "type": "string"
           },
           "installed": {
@@ -23356,6 +23640,13 @@
             },
             "type": "array"
           },
+          "pictures": {
+            "description": "At most three",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppPicture"
+            },
+            "type": "array"
+          },
           "purpose": {
             "enum": [
               "photos",
@@ -23372,6 +23663,13 @@
               "passwords"
             ],
             "type": "string"
+          },
+          "replaces": {
+            "description": "Services it can stand in for",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "secure": {
             "description": "Its page works only at a secure address",
@@ -23390,6 +23688,13 @@
           },
           "title": {
             "type": "string"
+          },
+          "words": {
+            "description": "English words that find it beside its title and its text",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -23405,7 +23710,12 @@
           "secure",
           "missing",
           "broken",
-          "installed"
+          "installed",
+          "checked",
+          "category",
+          "words",
+          "replaces",
+          "pictures"
         ],
         "type": "object"
       },
@@ -23417,6 +23727,14 @@
           },
           "broken": {
             "description": "It failed its last test and cannot be installed now",
+            "type": "boolean"
+          },
+          "category": {
+            "description": "The id of one of the categories of server-shelf-more",
+            "type": "string"
+          },
+          "checked": {
+            "description": "Popcan tested this app itself. false: it comes from a public list, and nobody of Popcan tested it",
             "type": "boolean"
           },
           "disk": {
@@ -23435,6 +23753,10 @@
           "icon": {
             "type": "string"
           },
+          "iconPath": {
+            "description": "Its icon as WebP, a path of this server; absent when there is none",
+            "type": "string"
+          },
           "installed": {
             "description": "An app of this name is here already",
             "type": "boolean"
@@ -23461,6 +23783,13 @@
             },
             "type": "array"
           },
+          "pictures": {
+            "description": "At most three",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppPicture"
+            },
+            "type": "array"
+          },
           "purpose": {
             "enum": [
               "photos",
@@ -23477,6 +23806,13 @@
               "passwords"
             ],
             "type": "string"
+          },
+          "replaces": {
+            "description": "Services it can stand in for",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "secure": {
             "description": "Its page works only at a secure address",
@@ -23495,6 +23831,13 @@
           },
           "title": {
             "type": "string"
+          },
+          "words": {
+            "description": "English words that find it beside its title and its text",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -23511,7 +23854,12 @@
           "secure",
           "missing",
           "broken",
-          "installed"
+          "installed",
+          "checked",
+          "category",
+          "words",
+          "replaces",
+          "pictures"
         ],
         "type": "object"
       },
@@ -23552,6 +23900,29 @@
           "memory",
           "memoryFrom",
           "ports"
+        ],
+        "type": "object"
+      },
+      "ServerAppPicture": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "description": "A path of this server, for an image in the panel",
+            "type": "string"
+          },
+          "width": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "width",
+          "height"
         ],
         "type": "object"
       },
@@ -24382,6 +24753,74 @@
         },
         "required": [
           "apps"
+        ],
+        "type": "object"
+      },
+      "ServerShelfCategory": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "words": {
+            "description": "English words that find it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "words"
+        ],
+        "type": "object"
+      },
+      "ServerShelfMore": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppMore"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "description": "In the order the shop shows them. They hold the checked apps too",
+            "items": {
+              "$ref": "#/components/schemas/ServerShelfCategory"
+            },
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ServerShelfSource",
+            "description": "The public list the apps are from"
+          }
+        },
+        "required": [
+          "apps",
+          "categories",
+          "source"
+        ],
+        "type": "object"
+      },
+      "ServerShelfSource": {
+        "additionalProperties": false,
+        "properties": {
+          "licence": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "page",
+          "licence"
         ],
         "type": "object"
       },
@@ -57367,6 +57806,230 @@
           }
         ],
         "summary": "The apps Popcan checked itself, by what they are for",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-shelf/icons/{app}": {
+      "get": {
+        "operationId": "server-shelf-icon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {}
+            },
+            "description": "WebP",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "The icon of an app of the shop",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-shelf/more": {
+      "get": {
+        "operationId": "server-shelf-more",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerShelfMore"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "Apps of a public list that Popcan did not test, and the categories of the shop. Nobody outside is asked",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-shelf/more/{app}": {
+      "get": {
+        "operationId": "server-shelf-more-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppMoreOffered"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "One app Popcan did not test, with its file, which is checked and installed like any other",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-shelf/pictures/{app}/{number}": {
+      "get": {
+        "operationId": "server-shelf-picture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {}
+            },
+            "description": "WebP",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "A picture of an app of the shop",
         "tags": [
           "Server apps"
         ]

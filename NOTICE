@@ -111,6 +111,17 @@ domain or under CC0: en_US-ljspeech-high, de_DE-thorsten-medium, es_ES-davefx-me
 fr_FR-gilles-medium, pl_PL-darkman-medium, ru_RU-denis-medium,
 uk_UA-ukrainian_tts-medium.
 
+internal/serverapps/shelf/listed.zip holds files of CasaOS-AppStore
+(https://github.com/IceWhaleTech/CasaOS-AppStore, Apache-2.0, text in
+LICENSES/Apache-2.0.txt), unmodified. Most icons and pictures of apps in
+internal/serverapps/shelf/icons and pictures are made smaller from the same list,
+the others from https://github.com/homarr-labs/dashboard-icons (Apache-2.0),
+https://github.com/filebrowser/filebrowser (Apache-2.0),
+https://github.com/mealie-recipes/mealie (AGPL-3.0) and
+https://github.com/paperless-ngx/paperless-ngx (GPL-3.0); pictures.json there names
+the origin of each. Names and logos are marks of their owners. They only name the
+apps, and none of the owners stands behind Popcan.
+
 The image also ships the TypeScript 7 compiler (https://github.com/microsoft/TypeScript,
 Apache-2.0, Copyright Microsoft Corporation) as /usr/local/lib/popcan/typescript/tsc
 with its library declarations, a separate program Popcan runs to type check
