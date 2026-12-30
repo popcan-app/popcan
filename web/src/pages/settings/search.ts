@@ -51,10 +51,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
   ),
   ...rows(
     "accessibility/voice",
-    "settings.voice.install.label",
     "settings.voice.cloud.label",
-    "settings.voice.language.label",
-    "settings.voice.ttsVoice.label",
     "settings.voice.mode.label",
     "settings.voice.endOfSpeech.label",
     "settings.voice.noiseSuppression.label",
@@ -140,6 +137,8 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     ["settings.storage.free.label", "settings.map.find.free"],
     ["settings.danger.reset.label", "settings.map.find.erase"],
   ),
+  ...rows("components", "speech.hear.title", "speech.speak.title", "speech.versions.title", "speech.thanks.title"),
+  ...rows("components/languages", ["speech.languages.add", "settings.map.find.languages"]),
   ...rows(
     "advanced",
     "settings.network.capture.label",

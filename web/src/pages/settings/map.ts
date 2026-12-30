@@ -73,6 +73,13 @@ export const SETTINGS_PAGES = {
   "system/night": { label: "settings.map.night.label", about: "settings.map.night.about" },
   "system/storage": { label: "settings.map.storage.label", about: "settings.map.storage.about" },
   "system/log": { label: "settings.map.log.label", about: "settings.map.log.about" },
+  components: { group: "server", label: "settings.map.components.label", about: "settings.map.components.about" },
+  "components/languages": { label: "settings.map.languages.label", about: "settings.map.languages.about" },
+  "components/language": {
+    label: "settings.map.languageOne.label",
+    about: "settings.map.languageOne.about",
+    item: true,
+  },
   servers: {
     group: "server",
     label: "settings.map.servers.label",

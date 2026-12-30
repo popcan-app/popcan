@@ -111,7 +111,17 @@ function RoleRow({ role: r, onEdit }: { role: ModelRole; onEdit: () => void }) {
           {r.problem && <span className="block text-warn">{t(`agentp.role.problem.${r.problem}`)}</span>}
         </>
       }
-      value={using ? r.from ? t("agentp.role.sameAs", { model: using }) : <bdi>{using}</bdi> : t("agentp.role.none")}
+      value={
+        using ? (
+          r.from ? (
+            t("agentp.role.sameAs", { model: using })
+          ) : (
+            <bdi>{using}</bdi>
+          )
+        ) : (
+          t(r.builtin ? "speech.own" : "agentp.role.none")
+        )
+      }
     >
       <Act aria-label={t("settings.general.changeOf", { name: label })} onClick={onEdit}>
         {t("settings.action.change")}

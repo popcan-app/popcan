@@ -342,6 +342,7 @@ export function Ask({
   title,
   description,
   confirm,
+  cancel,
   tone,
   onConfirm,
 }: {
@@ -350,6 +351,7 @@ export function Ask({
   title: string
   description: ReactNode
   confirm: string
+  cancel?: string
   tone?: "danger" | "primary"
   onConfirm: () => void
 }) {
@@ -363,6 +365,7 @@ export function Ask({
           title={title}
           description={description}
           confirmLabel={confirm}
+          {...(cancel && { cancelLabel: cancel })}
           onConfirm={onConfirm}
         />
       )}

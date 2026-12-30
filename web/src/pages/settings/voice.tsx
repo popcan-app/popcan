@@ -1,15 +1,8 @@
-import { Callout, Input, MoreMenu, SegmentedControl, SegmentedControlItem, Slider } from "@popcan/ui"
+import { Callout, SegmentedControl, SegmentedControlItem, Slider } from "@popcan/ui"
 import { useMemo, useState } from "react"
-import {
-  voiceInstall,
-  voiceRemove,
-  voiceStatus,
-  type VoiceInstall,
-  type VoiceSide,
-  type VoiceStatus,
-} from "../../api/api.gen"
+import { voiceStatus, type VoiceSide } from "../../api/api.gen"
 import { t, type MessageKey } from "../../i18n"
-import { attempt, ErrorLine, useAct } from "../../lib/act"
+import { attempt } from "../../lib/act"
 import { captureBlock, capturePage } from "../../lib/secure-context"
 import type { Settings } from "../../lib/settings"
 import { useQuery } from "../../lib/use-query"
@@ -17,31 +10,7 @@ import type { BodyProps } from "./body"
 import { useHead } from "./head"
 import { ShortcutRow } from "./keyboard"
 import { Phrases } from "./phrases"
-import { Act, Ask, Group, PageRow, Row, SettingFlip, SettingPick } from "./quiet"
-
-function OwnVoice({ s }: { s: Settings }) {
-  const value = s.get("voice.ttsVoice")
-  const label = t("settings.voice.ttsVoice.label")
-  return (
-    <Row label={label} hint={t("settings.voice.ttsVoice.description")}>
-      <Input
-        aria-label={label}
-        key={value}
-        defaultValue={value}
-        placeholder={t("settings.voice.ttsVoice.own")}
-        disabled={!s.ready}
-        dir="ltr"
-        spellCheck={false}
-        autoComplete="off"
-        className="w-52 max-w-full max-md:min-h-11 max-md:w-40"
-        onBlur={(e) => {
-          const next = e.currentTarget.value.trim()
-          if (next !== value) void attempt(() => s.put("voice.ttsVoice", next))
-        }}
-      />
-    </Row>
-  )
-}
+import { Group, PageRow, Row, SettingFlip } from "./quiet"
 
 const seconds = (ms: number) => t("settings.voice.endOfSpeech.value", { seconds: ms / 1000 })
 
@@ -97,82 +66,13 @@ export function SideRow({
         <>
           {side.problem
             ? t(PROBLEM_KEYS[side.problem])
-            : t("settings.voice.side.uses", { model: side.model ?? "", connection: side.connection ?? "" })}
+            : side.connection
+              ? t("settings.voice.side.uses", { model: side.model ?? "", connection: side.connection })
+              : t("speech.own")}
           {out && <span className="block text-warn">{t(leaves, { host: out })}</span>}
         </>
       }
     />
-  )
-}
-
-function installText(i: VoiceInstall): string {
-  if (i.state === "installing") return t(`settings.voice.install.step.${i.step ?? "server"}`)
-  if (i.state === "failed") return t(`settings.voice.install.failed.${i.error ?? "server"}`)
-  return t(`settings.voice.install.state.${i.state}`)
-}
-
-function LocalVoice({ status, onChanged }: { status: VoiceStatus | undefined; onChanged: () => void }) {
-  const { busy, error, act } = useAct(onChanged)
-  const [asked, setAsked] = useState<"server" | "models">()
-  const install = status?.install
-  const installing = install?.state === "installing"
-  const there = install !== undefined && !installing && install.state !== "none" && install.state !== "unavailable"
-  return (
-    <>
-      <Row
-        label={t("settings.voice.install.label")}
-        hint={
-          <>
-            {t("settings.voice.install.description")}
-            <ErrorLine text={error} />
-          </>
-        }
-        value={install && <span role="status">{installText(install)}</span>}
-      >
-        {install && !there && install.state !== "unavailable" && (
-          <Act loading={busy !== undefined || installing} onClick={() => act("install", () => voiceInstall())}>
-            {t("settings.voice.install.button")}
-          </Act>
-        )}
-        {there && (
-          <MoreMenu
-            label={t("settings.voice.install.more")}
-            className="max-md:size-11"
-            disabled={busy !== undefined}
-            items={[
-              {
-                id: "again",
-                label: t("settings.voice.install.again"),
-                onSelect: () => act("install", () => voiceInstall()),
-              },
-              {
-                id: "remove",
-                label: t("settings.voice.install.remove"),
-                separated: true,
-                onSelect: () => setAsked("server"),
-              },
-              {
-                id: "models",
-                label: t("settings.voice.install.removeModels"),
-                tone: "danger",
-                onSelect: () => setAsked("models"),
-              },
-            ]}
-          />
-        )}
-      </Row>
-      <Ask
-        open={asked !== undefined}
-        onClose={() => setAsked(undefined)}
-        title={t("settings.voice.install.removeQuestion")}
-        description={t(
-          asked === "models" ? "settings.voice.install.removeModelsHint" : "settings.voice.install.removeHint",
-        )}
-        confirm={t("settings.voice.install.remove")}
-        tone="danger"
-        onConfirm={() => act("remove", () => voiceRemove(asked === "models" ? { models: true } : undefined))}
-      />
-    </>
   )
 }
 
@@ -190,13 +90,13 @@ export function Voice({ s }: BodyProps) {
         </Callout>
       )}
       <Group title={t("settings.voice.server.title")}>
-        <LocalVoice status={status} onChanged={q.reload} />
         {status && (
           <>
             <SideRow side={status.listen} label={t("settings.voice.listen")} leaves="settings.voice.leaves.audio" />
             <SideRow side={status.speak} label={t("settings.voice.speak")} leaves="settings.voice.leaves.text" />
           </>
         )}
+        <PageRow page="components/languages" />
         <PageRow page="agents/models" hint={t("settings.voice.models")} />
         <SettingFlip
           s={s}
@@ -220,16 +120,6 @@ export function Voice({ s }: BodyProps) {
             ))}
           </SegmentedControl>
         </Row>
-        <SettingPick
-          s={s}
-          k="voice.language"
-          label={t("settings.voice.language.label")}
-          hint={t("settings.voice.language.description")}
-          options={[
-            ["en", t("settings.voice.language.en")],
-            ["auto", t("settings.voice.language.auto")],
-          ]}
-        />
         <EndOfSpeech s={s} />
         <SettingFlip
           s={s}
@@ -251,7 +141,6 @@ export function Voice({ s }: BodyProps) {
           label={t("settings.voice.speakReplies.label")}
           hint={t("settings.voice.speakReplies.description")}
         />
-        <OwnVoice s={s} />
       </Group>
       <Group title={t("settings.voice.shortcuts.title")} description={t("settings.voice.keys.description")}>
         <ShortcutRow s={s} k="voice.keys.talk" label={t("settings.voice.keys.talk")} />

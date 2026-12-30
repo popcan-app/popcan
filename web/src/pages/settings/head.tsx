@@ -2,6 +2,8 @@ import { createContext, use, useLayoutEffect, type ReactNode } from "react"
 
 export interface Head {
   title?: string
+  /** The language of the title, when it is not the one of the panel. */
+  titleLang?: string
   description?: ReactNode
   aside?: ReactNode
   /** The page above. Without it the map says which one that is. */

@@ -21,12 +21,15 @@ import { Advanced } from "./advanced"
 import { Agents } from "./agents"
 import { Appearance } from "./appearance"
 import type { BodyProps } from "./body"
+import { Components } from "./components"
 import { General } from "./general"
 import { GitAccess } from "./git"
 import { HeadContext, type Head } from "./head"
 import { Integrations } from "./integrations"
 import { KeyboardPage } from "./keyboard"
 import { Keys } from "./keys"
+import { Languages } from "./languages"
+import { OneLanguage } from "./languages-one"
 import { Log } from "./log"
 import {
   isThere,
@@ -83,6 +86,9 @@ const BODIES: Readonly<Record<SettingsPageId, ComponentType<BodyProps>>> = {
   "system/night": Upkeep,
   "system/storage": Storage,
   "system/log": Log,
+  components: Components,
+  "components/languages": Languages,
+  "components/language": OneLanguage,
   servers: Servers,
   "servers/add": AddServer,
   "servers/move": MoveMain,
@@ -123,6 +129,13 @@ export default function Page({ match }: RouteProps) {
   const title = head?.title ?? t(placeOf(page).label)
   const parent =
     head?.parent ?? (above && { label: t(placeOf(above).label), onBack: () => navigate(settingsPath(above)) })
+  const named = head?.titleLang ? (
+    <span lang={head.titleLang} dir="auto">
+      {title}
+    </span>
+  ) : (
+    title
+  )
   const at = item === undefined ? page : `${page}/${item}`
 
   const before = useRef(at)
@@ -184,7 +197,7 @@ export default function Page({ match }: RouteProps) {
             navigate(settingsPath(hit.page))
           }}
           list={list}
-          title={title}
+          title={named}
           description={head?.description}
           aside={head?.aside}
           parent={parent}

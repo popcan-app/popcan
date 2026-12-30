@@ -52,6 +52,7 @@ import { settingsPath } from "../settings/map"
 import { BackupsStep, type Level } from "./backups"
 import { TopicDialog, type Reply, type Topic } from "./dialog"
 import { Display, shownTheme, useLook, type Theme } from "./display"
+import { LanguagesStep, LanguagesTerms, useLanguages } from "./languages"
 import { BLANK, draftOf, hasRead, lookOfDraft, rulesRead, unread, type Draft } from "./draft"
 import {
   accessChanges,
@@ -239,7 +240,7 @@ function DeadLink({
   )
 }
 
-const CAN_WAIT: ReadonlySet<StepId> = new Set(["languages", "access", "services", "backups", "agent", "allow"])
+const CAN_WAIT: ReadonlySet<StepId> = new Set(["access", "services", "backups", "agent", "allow"])
 /** Steps with fields, where Enter goes on. */
 const TYPED: ReadonlySet<StepId> = new Set(["you", "agent"])
 const BACK: Partial<Record<StepId, StepId>> = {
@@ -321,6 +322,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
     : link.state === "ok"
       ? link.step
       : "welcome"
+  const speech = useLanguages(owner && step === "languages")
 
   const set = (change: Partial<Draft>) => {
     setError(undefined)
@@ -401,7 +403,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
   const services = data.data?.agreements.services ?? []
   const finish: Partial<Record<StepId, (answers: Draft) => Promise<void>>> = {
     async languages() {
-      await leave("languages")
+      if (await speech.send()) await leave("languages")
     },
     async access(answers) {
       if (answers.accessTouched) {
@@ -679,7 +681,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
       case "you":
         return <You d={d} set={set} error={fieldError} />
       case "languages":
-        return null
+        return <LanguagesStep s={speech} />
       case "access":
         return <Access d={d} set={set} readingOff={data.data?.readingOff === true} />
       case "services":
@@ -809,6 +811,11 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
                 {t("setup.action.resume")}
               </Button>
             ) : null}
+            {step === "languages" ? (
+              <Button variant="ghost" className={SIDE} disabled={busy} onClick={() => run(() => leave("languages"))}>
+                {t("setup.languages.notNow")}
+              </Button>
+            ) : null}
             {canLater ? (
               <Button variant="quiet" className={cn(wide, "-me-4 ms-auto px-4 max-lg:hidden")} onClick={later}>
                 {laterWord}
@@ -845,6 +852,16 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
       <p role="status" className="sr-only">
         {owner && view === "on" ? t("setup.badge.on") : ""}
       </p>
+      <LanguagesTerms
+        s={speech}
+        onAccept={(ids) =>
+          run(async () => {
+            await speech.accept(ids)
+            await leave("languages")
+          })
+        }
+        onRefuse={() => run(() => speech.refuse())}
+      />
       <TopicDialog
         topic={topic}
         part={chain}
