@@ -59,6 +59,24 @@ Fuzz target: `FuzzClientMessage`.
 
 A tool's card (`toolbox.Card`) is stored with its result block and never sent to the provider; the model gets the text. `View` returns the latest 10, hidden with the output from a principal without the tool's scope. A call that types on the phone (`device_text`, `device_act` with a text) also needs `codes.read`, and so do the arguments of a call that runs a function, since they may carry a code (DECISIONS 351). For an external agent the card comes from the call Popcan ran, matched by tool name and arguments, never from the CLI's output. `agent-chat-card` (`agent.chat`) runs a tool for a card in the chat: only one the card's `Calls` names, and with only the scopes that both the agent and the principal hold (DECISIONS 137). `agent-chat-card-read` is the same over GET for tools that change nothing, so a card that watches a run does not fill the audit log; both return the new card's data and its pictures, never another private part (DECISIONS 144). The model itself cannot call a tool of `toolbox.GroupCard`, even by name. What it saves belongs to the agent, as if the agent had called the tool.
 
+## Titles and suggested replies
+
+`titleBy` says who named a chat: `first` (the first words of its first message), `model`, `given` (whatever started it) or `owner`. A model replaces only `first`, in one statement, so a rename at the same moment wins; the owner renames any chat, also while it works (`Update`, the owner's session only). A new name reaches the running chat and the rows of `internal/usage`, and leaves the order of the list alone.
+
+After a turn that ended by itself, `hint` makes one small request (`internal/chathints`): a title while the chat has only its first words, three tries in all, and up to three replies if a panel has the chat open. A chat nobody has open gets its replies when the owner opens it within a day. Only chats of source `chat`; never with an open card, a waiting message, an error, `agent.hints` off, no consent or no budget.
+
+- It goes to the role `fast` if the owner set one, else to the chat's own connection, through `models.Router.Extract`. A model on the owner's own server is asked for the title only.
+- A chat of an agent app asks the same app in one small run (`host.Turn.Quick`): no tools, no conversation. Without `Info.QuickReplies` it gives one title a chat and no replies.
+- One at a time, 60 seconds at most, ended by a new message in the chat, by the removal of its connection and, for an agent app, by a chat that needs the room. Its tokens count towards the budget as `chat-hints` and not towards the chat.
+- Three failures in a row end the requests of a connection until its model changes or the server restarts.
+- Replies belong to the answer they were made for (`replies_seq`). They are text for the box; a message never decides an approval.
+
+## A message that waits
+
+With `queue`, a message sent while the agent works waits in the chat (`next_message`), one at a time, with its files claimed. It goes out after a turn that ended by itself and left no question open; after a stop or an error it stays until the owner sends it (`SendNext`, which also stops a run) or takes it back (`TakeNext`). It keeps the time it was written. One that found no room is tried again when another chat ends.
+
+The turn after an answer (`GoOnAnswer`) stores what the model reads and, beside it, the question and the bare answer, which is what `View` shows.
+
 ## Answers while they are written
 
 The built-in loop asks every provider for its answer in pieces (`Request.Said`). The text so far lives in memory (`writing.go`) and comes as `writing` in each answer of `agent-chat-get`, after the items; the database gets the message once, when it is finished. One lock covers storing the message and forgetting the text, so a reader finds it in one place, never in both or in none. Tool calls are shown when they are complete.

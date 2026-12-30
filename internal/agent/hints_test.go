@@ -355,7 +355,10 @@ func smallRuns(t *testing.T, a fake.Adapter) extEnv {
 	x := extEnv{rt: &fake.Runtime{SignedIn: true}, gw: gateway.New(gateway.Options{Port: -1})}
 	x.h = host.New(host.Options{Registry: agentcli.Registry{a}, Runtime: x.rt, Gateway: x.gw})
 	t.Cleanup(func() { _ = x.h.Close() })
-	x.env = bareWith(t, false, func(d *agent.Deps) { d.External = x.h })
+	x.env = bareWith(t, false, func(d *agent.Deps) {
+		d.External, d.Hidden = x.h, "[secret]"
+		d.Hide = func(s string, _ bool) string { return strings.ReplaceAll(s, "hunter2", "[secret]") }
+	})
 	x.set.Hints, x.set.DailyBudget = true, 1_000_000
 	c, err := x.svc.ConnectExternal(t.Context(), fake.ID, "")
 	if err != nil {
@@ -392,7 +395,7 @@ func TestAnAgentAppIsAskedInASmallRun(t *testing.T) {
 	})
 	id := x.fresh(t, agent.SourceChat)
 	x.watch(t, id)
-	x.say(t, id, "Order milk")
+	x.say(t, id, "Order milk with hunter2")
 	until(t, "the replies come", func() bool { return len(x.view(t, id).Replies) == 2 })
 	v := x.view(t, id)
 	r, err := x.q.GetAgentChat(t.Context(), id)
@@ -401,7 +404,7 @@ func TestAnAgentAppIsAskedInASmallRun(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(small) != 1 || len(tools) != 0 || small[0].Model != "mini" || small[0].Session != "" || small[0].Workspace || strings.Contains(small[0].System, "ask_owner") || !strings.Contains(small[0].Prompt, "Two or three litres?") {
+	if len(small) != 1 || len(tools) != 0 || small[0].Model != "mini" || small[0].Session != "" || small[0].Workspace || strings.Contains(small[0].System, "ask_owner") || !strings.Contains(small[0].Prompt, "Two or three litres?") || strings.Contains(small[0].Prompt, "hunter2") {
 		t.Fatalf("%+v %v", small, tools)
 	}
 	rep, err := x.use.Report(t.Context(), 1, 0)

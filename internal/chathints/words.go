@@ -32,7 +32,7 @@ var (
 // line is one line of plain text: no control characters and nothing else that is not seen, such as marks of direction.
 func line(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Cf, r) && r != '\u200c' && r != '\u200d' && !(r >= 0xe0020 && r <= 0xe007f) {
+		if unicode.Is(unicode.Cf, r) && r != '\u200c' && r != '\u200d' && (r < 0xe0020 || r > 0xe007f) {
 			return -1
 		}
 		return r
@@ -100,7 +100,7 @@ func FirstWords(text string, hide func(string) string, mark string) string {
 		l := grouped.ReplaceAllString(line(part), covered)
 		var out []string
 		said := false
-		for _, w := range strings.Fields(l) {
+		for w := range strings.FieldsSeq(l) {
 			switch {
 			case link.MatchString(w) || looksSecret(w):
 				w = covered

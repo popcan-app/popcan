@@ -185,7 +185,7 @@ func (s *Service) routeHint(ctx context.Context, r db.AgentChat, p *hintPlan) bo
 	p.conn, p.model = c.ID, c.Model
 	if c.Kind != KindExternal {
 		// A server of the owner may keep one prompt in memory: a small request would make it read the chat again.
-		p.want.Replies = p.want.Replies && !(c.BaseUrl != "" && modelhttp.Local(c.BaseUrl))
+		p.want.Replies = p.want.Replies && (c.BaseUrl == "" || !modelhttp.Local(c.BaseUrl))
 		p.key = c.ID + "\n" + c.Model
 		return s.d.Extract != nil
 	}
@@ -250,8 +250,8 @@ func (s *Service) askHint(ctx context.Context, p hintPlan) (chathints.Hints, err
 			Popcan: SourceHints, Connection: p.conn,
 			Consent: func(ctx context.Context, _ bool) bool { return s.mayHint(ctx) },
 		}, ai.ExtractCall{
-			TextCall: ai.TextCall{Role: ai.Fast, System: chathints.Instructions(p.want), Prompt: p.prompt, MaxTokens: chathints.MaxTokens},
-			Schema:   chathints.Schema(p.want),
+			Role: ai.Fast, System: chathints.Instructions(p.want), Prompt: p.prompt, MaxTokens: chathints.MaxTokens,
+			Schema: chathints.Schema(p.want),
 		})
 	}
 	if err != nil {

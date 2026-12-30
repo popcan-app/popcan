@@ -510,8 +510,9 @@ func TestSecretsStayHome(t *testing.T) {
 	_, _, _ = b.r.Image(ctx, weather, ai.ImageCall{Prompt: say})
 	_, _, _ = b.r.Speak(ctx, weather, ai.SpeechCall{Text: say})
 	_, _, _ = b.r.Embed(ctx, weather, []string{say, hiddenWord})
+	_, _, _ = b.r.Extract(ctx, ai.Caller{Popcan: "chat-hints", Connection: gpt.ID, Consent: func(context.Context, bool) bool { return true }}, ai.ExtractCall{Role: ai.Fast, Prompt: say, System: say, Schema: schema})
 	sent := b.srv.requests()
-	if len(sent) != 5 {
+	if len(sent) != 6 {
 		t.Fatal(len(sent))
 	}
 	for _, err := range []error{
@@ -539,6 +540,35 @@ func TestSecretsStayHome(t *testing.T) {
 	}
 	if len(b.srv.requests()) != len(sent) {
 		t.Error("a recording with a secret was sent")
+	}
+}
+
+func TestACallersOwnConnection(t *testing.T) {
+	b := newBench(t)
+	ctx := t.Context()
+	b.connect(agent.ProviderAnthropic, "claude-opus-5-5", "")
+	own, role := b.connect(agent.ProviderOpenAI, "gpt-own", ""), b.connect(agent.ProviderOpenAI, "gpt-role", "")
+	c := ai.Caller{Popcan: "chat-hints", Connection: own.ID, Consent: func(context.Context, bool) bool { return true }}
+	ask := func(want string) {
+		t.Helper()
+		b.srv.answer(200, says("ok"))
+		if _, _, err := b.r.Text(ctx, c, ai.TextCall{Role: ai.Fast, Prompt: "hi"}); err != nil {
+			t.Fatal(err)
+		}
+		if body := b.srv.last(t).body; !strings.Contains(body, want) {
+			t.Fatal(body)
+		}
+	}
+	ask(`"model":"gpt-own"`)
+	b.assign(ai.Fast, role, "")
+	ask(`"model":"gpt-role"`)
+	if _, err := b.r.Clear(ctx, ai.Fast); err != nil {
+		t.Fatal(err)
+	}
+	c.Connection = "conn_gone"
+	sent := len(b.srv.requests())
+	if _, _, err := b.r.Text(ctx, c, ai.TextCall{Role: ai.Fast, Prompt: "hi"}); !errors.Is(err, ai.ErrUnset) || len(b.srv.requests()) != sent {
+		t.Fatal("another connection was asked instead:", err)
 	}
 }
 

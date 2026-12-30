@@ -22,6 +22,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/visitorpage`: the server's own pages for visitors, without a script or the product's name: nothing here, too many requests, not available (DECISIONS 334)
 - `internal/bookings`: free times in the calendar and bookings of them for pages and skills, and the page "Your booking" on the port for pages (DECISIONS 301)
 - `internal/pagedef`, `internal/pages`: the form of a page a skill draws, and the Pages section with its buttons and questions (DECISIONS 154)
+- `internal/chathints`: titles of chats and what the owner may say next: the first words, the small request to a model and the check of its answer; `internal/agent/hints.go` decides when and whom it asks
 - `internal/recent`: the one list of agent chats and skill runs of the Tasks page, with the rights of the two lists it joins (DECISIONS 327)
 - `internal/bell`: the one stream of events that tells open panels to read a list or a chat again
 - `internal/binder`: which binder the host's kernel has, for the provider and the doctor alike
