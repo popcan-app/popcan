@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -140,6 +141,16 @@ func TestAPushBringsOwnFiles(t *testing.T) {
 	own, err := e.svc.ServerOwn("notes", "")
 	if err != nil || ownNames(own) != "bin/run logo.png words.txt" || !own[0].Run || own[1].Run || !own[1].Binary {
 		t.Fatalf("%v %v", ownNames(own), err)
+	}
+
+	c.write("server/notes/files/words.txt", "other\n")
+	c.commit("One file")
+	c.must("push", "-q", "origin", "HEAD:main")
+	if !slices.Equal(a.landed, []string{"notes", "notes"}) {
+		t.Fatal("a push of a file alone makes no draft", a.landed)
+	}
+	if all, _, err := e.svc.ServerHistory("notes", "", 10); err != nil || len(all) != 2 || !slices.Equal(all[0].Files, []string{"files/words.txt"}) {
+		t.Fatal(all, err)
 	}
 
 	c.write("server/notes/files/big.bin", strings.Repeat("x", spec.MaxFile+1))
