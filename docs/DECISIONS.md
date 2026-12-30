@@ -5611,8 +5611,14 @@ These details were decided by the agent and may be revisited.
 
 ## 475. Files of the phone start tasks and go to server apps (2026-12-30)
 
-The phone counts the files that apps save, download or print, and Popcan asks for those after the last one it knows. An event of the phone only says that it is time to ask, so files saved while Popcan was away come the same way and each comes once. On the very first look what is there is remembered and starts nothing. Files Popcan writes itself carry a mark and start nothing, and renaming keeps the app of a file, so a hook that renames what it got does not start itself again.
+The phone counts the files that apps save, download or print, and Popcan asks for those after the last one it knows. An event of the phone only says that it is time to ask, so files saved while Popcan was away come the same way and each comes once. A file older than six hours is remembered and starts nothing, as with every other event. On the very first look what is there is remembered and starts nothing. Files Popcan writes itself carry a mark and start nothing, and renaming keeps the app of a file, so a hook that renames what it got does not start itself again.
 
 A server app says with `x-popcan.takes` where it takes new files from. The file is written under a hidden name in that folder, gets the owner of the folder and is renamed when it is whole. The helper that does it sees the folders of that app alone. That it left the folder is all Popcan can say about whether the app took it. An app on another machine is not reached this way; it gets an ordinary request with the file. The same goes for an app without such a folder.
 
 Agents and skills get files by path. The bytes go from the phone to the app, the request or the skill's storage and never through the model or the script. Agents have no storage of their own, so the copy into a storage is for skills only. There is no overwriting and no deleting of full folders for either.
+
+A file of an app the owner keeps from agents is outside of what agents and skills can list, read, move, delete or send, not only outside of the hooks. The owner's own Files page shows it.
+
+The example for skills is about any app or address. No name of a listed app is in the code, the texts or the tools; an app that takes files says so in its own compose file.
+
+The list view of the Files page is a table built from parts of the kit, because the list of the kit has no place for an app. The grid stays that of the kit.
