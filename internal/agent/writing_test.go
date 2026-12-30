@@ -202,9 +202,9 @@ func TestARestartKeepsTheChat(t *testing.T) {
 
 func TestAStopInAToolCallLeavesAChatThatGoesOn(t *testing.T) {
 	e, w := writes(t, nil)
-	e.set.DailyBudget = 0
+	e.change(func(s *agent.Settings) { s.DailyBudget = 0 })
 	e.asks.ch = make(chan agent.Approval)
-	e.set.Scopes = []string{"devices.read", "devices.control"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"devices.read", "devices.control"} })
 	w.turns <- func(_ context.Context, req agent.Request) (agent.Response, error) {
 		req.Said(0, "Reading")
 		return agent.Response{StopReason: agent.StopToolUse, Content: []agent.Block{

@@ -34,7 +34,7 @@ func TestChatCard(t *testing.T) {
 	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"}); err != nil {
 		t.Fatal(err)
 	}
-	e.set.Scopes = []string{"devices.read", "widgets.read", "widgets.write"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"devices.read", "widgets.read", "widgets.write"} })
 	e.model.turns = []agent.Response{
 		toolUse("tu_1", "widget_preview", draft),
 		toolUse("tu_2", "widget_preview", `{"id":"card","definition":{"title":"Card","blocks":[{"type":"html"}]}}`),
@@ -113,11 +113,11 @@ func TestChatCard(t *testing.T) {
 	if l, _ := w.List(t.Context(), ""); len(l) != 0 {
 		t.Fatal("stored", l)
 	}
-	e.set.Scopes = []string{"widgets.read"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"widgets.read"} })
 	if code, _ := e.api.Do(http.MethodPost, path(c.ID, tools[0].ID), save); code != 403 {
 		t.Fatal("the card did more than the agent may", code)
 	}
-	e.set.Scopes = []string{"widgets.read", "widgets.write"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"widgets.read", "widgets.write"} })
 	if code, body := e.api.Do(http.MethodPost, path(c.ID, tools[0].ID), save); code != 200 || !strings.Contains(body, "text") {
 		t.Fatal(code, body)
 	}
@@ -144,7 +144,7 @@ func TestModelsCannotCallCardTools(t *testing.T) {
 	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"}); err != nil {
 		t.Fatal(err)
 	}
-	e.set.Scopes = []string{"widgets.read"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"widgets.read"} })
 	e.model.turns = []agent.Response{toolUse("tu_1", "payment_confirm", `{}`)}
 	_, v := run(t, e, "Pay")
 	for _, it := range v.Items {
@@ -181,7 +181,7 @@ func TestCardCallHasOnlyTheRightsBothHold(t *testing.T) {
 	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"}); err != nil {
 		t.Fatal(err)
 	}
-	e.set.Scopes = []string{"widgets.read", "devices.control"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"widgets.read", "devices.control"} })
 	e.model.turns = []agent.Response{toolUse("tu_1", "show", `{}`)}
 	c, v := run(t, e, "Show")
 	item := ""
@@ -205,8 +205,8 @@ func TestOnlyLatestCardsTravel(t *testing.T) {
 	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"}); err != nil {
 		t.Fatal(err)
 	}
-	e.set.Scopes = []string{"widgets.read"}
-	e.set.DailyBudget = 1 << 30
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"widgets.read"} })
+	e.change(func(s *agent.Settings) { s.DailyBudget = 1 << 30 })
 	for range 12 {
 		e.model.turns = append(e.model.turns, toolUse("tu_"+strings.Repeat("x", len(e.model.turns)+1), "widget_preview", draft))
 	}
@@ -225,7 +225,7 @@ func TestOnlyLatestCardsTravel(t *testing.T) {
 func TestExternalCardComesFromTheCall(t *testing.T) {
 	var w *widgets.Service
 	x := externalWith(t, withWidgets(t, &w))
-	x.set.Scopes = []string{"widgets.read"}
+	x.change(func(s *agent.Settings) { s.Scopes = []string{"widgets.read"} })
 	x.script(func(c *fake.CLI) {
 		c.Session("s1")
 		c.Raw(`{"type":"use","id":"lie","name":"widget_preview","input":{"id":"fake"}}` + "\n")
@@ -273,7 +273,7 @@ func TestCardReads(t *testing.T) {
 	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"}); err != nil {
 		t.Fatal(err)
 	}
-	e.set.Scopes = []string{"widgets.read"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"widgets.read"} })
 	e.model.turns = []agent.Response{toolUse("tu_1", "show", `{}`)}
 	c, v := run(t, e, "Show")
 	item := ""

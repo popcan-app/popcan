@@ -155,7 +155,7 @@ func TestConnectRejects(t *testing.T) {
 
 func TestRulesReachThePrompt(t *testing.T) {
 	e := setup(t)
-	e.set.Rules = "Answer in Russian.\x07\nNever spend money."
+	e.change(func(s *agent.Settings) { s.Rules = "Answer in Russian.\x07\nNever spend money." })
 	ctx := t.Context()
 	c, _ := e.svc.Create(ctx, "", agent.SourceChat, "")
 	if _, err := e.svc.Send(ctx, c.ID, "hi"); err != nil {
@@ -176,7 +176,7 @@ func TestRulesReachThePrompt(t *testing.T) {
 
 func riskyEnv(t *testing.T) env {
 	e := setup(t)
-	e.set.Scopes = []string{"devices.read", "devices.control"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"devices.read", "devices.control"} })
 	e.asks.ch = make(chan agent.Approval, 4)
 	return e
 }
@@ -277,7 +277,7 @@ func mustChat(t *testing.T, e env) string {
 
 func TestToolCallsCarryTheChat(t *testing.T) {
 	e := setup(t)
-	e.set.Scopes = []string{"devices.read", "inbox.write"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"devices.read", "inbox.write"} })
 	e.model.turns = []agent.Response{toolUse("tu_1", "ask_owner", `{"question":"Which account?","options":["A","B"]}`)}
 	c, v := run(t, e, "ask me")
 	e.owner.mu.Lock()
@@ -311,7 +311,7 @@ func viewText(v agent.ChatView) string {
 func TestRiskyStepModes(t *testing.T) {
 	e := riskyEnv(t)
 	e.asks.ch = nil
-	e.set.Ask = agent.AskNever
+	e.change(func(s *agent.Settings) { s.Ask = agent.AskNever })
 	e.model.turns = []agent.Response{shellUse("tu_0")}
 	_, v := run(t, e, "shell")
 	if shellRuns(v) != 1 || len(e.asks.asked) != 0 {
@@ -320,7 +320,7 @@ func TestRiskyStepModes(t *testing.T) {
 	if len(e.asks.passed) != 1 || e.asks.passed[0].Tool != "terminal_run" {
 		t.Fatalf("a step nobody was asked about must be recorded: %+v", e.asks.passed)
 	}
-	e.set.Ask = agent.AskInbox
+	e.change(func(s *agent.Settings) { s.Ask = agent.AskInbox })
 	e.asks.always = true
 	e.model.turns = []agent.Response{shellUse("tu_4")}
 	if _, v = run(t, e, "shell"); shellRuns(v) != 1 || len(e.asks.asked) != 1 {
@@ -563,7 +563,7 @@ func TestURLBatchAsksTheOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.conn = conn
-	e.set.Scopes = []string{"widgets.write", "net.fetch"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"widgets.write", "net.fetch"} })
 	e.asks.err = errors.New("no")
 	e.model.turns = []agent.Response{toolUse("tu_1", "assets_save", `{"urls":["https://a.example/1.png","https://b.example/2.png?q=secret"]}`)}
 	_, v := run(t, e, "save")
@@ -623,7 +623,7 @@ func TestAQuestionAboutTheBrowserSaysWhatAlwaysCovers(t *testing.T) {
 	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
-	e.set.Scopes = []string{"devices.read", "devices.control", "net.fetch"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"devices.read", "devices.control", "net.fetch"} })
 	e.asks.ch = make(chan agent.Approval, 4)
 	e.model.turns = []agent.Response{toolUse("tu_1", "http_fetch", `{"url":"https://a.shop.example/me","via":"browser","session":"work"}`)}
 	c, _ := e.svc.Create(t.Context(), "Shop", agent.SourceChat, "")
@@ -727,8 +727,8 @@ func TestSignedInBrowserRedirectsStayWithinAllowedSites(t *testing.T) {
 			if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key"}); err != nil {
 				t.Fatal(err)
 			}
-			e.set.Scopes = []string{"devices.read", "devices.control", "net.fetch"}
-			e.set.Ask = tc.ask
+			e.change(func(s *agent.Settings) { s.Scopes = []string{"devices.read", "devices.control", "net.fetch"} })
+			e.change(func(s *agent.Settings) { s.Ask = tc.ask })
 			e.asks.always = true
 			e.asks.answer = agent.StepAllowed
 			e.asks.grants = tc.grants

@@ -216,12 +216,12 @@ func TestAFileOfAMessageThatDidNotGoCanBeSentAgain(t *testing.T) {
 	e := setup(t)
 	f := kept(t, e, "owner", "a.txt", []byte("x"))
 	chat := newChat(t, e)
-	e.set.Enabled = false
+	e.change(func(s *agent.Settings) { s.Enabled = false })
 	att := agent.Attached{By: "owner", IDs: []string{f.ID}}
 	if _, err := e.svc.SendFiles(t.Context(), chat, "Read", att); !errors.Is(err, agent.ErrDisabled) {
 		t.Fatal(err)
 	}
-	e.set.Enabled = true
+	e.change(func(s *agent.Settings) { s.Enabled = true })
 	sent(t, e, chat, "Read", f)
 }
 

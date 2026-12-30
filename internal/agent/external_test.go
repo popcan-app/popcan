@@ -298,7 +298,7 @@ func TestExternalAgentsScheduleRunsOnItsConnection(t *testing.T) {
 
 func TestExternalRiskyStepWaitsForTheOwner(t *testing.T) {
 	x := external(t)
-	x.set.Scopes = []string{"devices.read", "devices.control"}
+	x.change(func(s *agent.Settings) { s.Scopes = []string{"devices.read", "devices.control"} })
 	x.asks.ch = make(chan agent.Approval, 2)
 	var texts []string
 	x.script(func(c *fake.CLI) {

@@ -75,6 +75,7 @@ type env struct {
 	dev   *fake.Devices
 	use   *usage.Service
 	set   *agent.Settings
+	setMu *sync.Mutex
 	api   *apitest.Env
 	q     *db.Queries
 	keys  *memory.Store
@@ -82,6 +83,12 @@ type env struct {
 	asks  *asker
 	got   *[]gotProvider
 	owner *ownerQuestions
+}
+
+func (e env) change(edit func(*agent.Settings)) {
+	e.setMu.Lock()
+	defer e.setMu.Unlock()
+	edit(e.set)
 }
 
 type gotProvider struct {
@@ -234,7 +241,7 @@ func bareWith(t *testing.T, realProviders bool, edit func(*agent.Deps)) env {
 	svc := agent.New(d)
 	svc.Start(t.Context())
 	t.Cleanup(func() { _ = svc.Close() })
-	return env{svc: svc, model: model, dev: dev, use: use, set: st, api: e, q: e.Store.Q, keys: keys, asks: owns, got: got, owner: owner}
+	return env{svc: svc, model: model, dev: dev, use: use, set: st, setMu: &mu, api: e, q: e.Store.Q, keys: keys, asks: owns, got: got, owner: owner}
 }
 
 func run(t *testing.T, e env, text string) (agent.Chat, agent.ChatView) {
@@ -409,11 +416,11 @@ func TestPreconditions(t *testing.T) {
 	}
 	for _, cs := range cases {
 		saved := *e.set
-		cs.edit(e.set)
+		e.change(cs.edit)
 		if _, err := e.svc.Send(ctx, c.ID, "hi"); !errors.Is(err, cs.want) {
 			t.Errorf("%s: %v", cs.name, err)
 		}
-		*e.set = saved
+		e.change(func(s *agent.Settings) { *s = saved })
 	}
 	if _, err := e.svc.Send(ctx, c.ID, "\x00\x01"); !errors.Is(err, agent.ErrInvalid) {
 		t.Fatal(err)
@@ -429,7 +436,7 @@ func TestPreconditions(t *testing.T) {
 
 func TestBudgetStopsTheLoop(t *testing.T) {
 	e := setup(t)
-	e.set.DailyBudget = 150
+	e.change(func(s *agent.Settings) { s.DailyBudget = 150 })
 	e.model.turns = []agent.Response{toolUse("tu_1", "device_status", `{}`), toolUse("tu_2", "device_status", `{}`)}
 	c, _ := run(t, e, "Loop")
 	if c.Status != agent.StatusFailed || c.Error != errtext.Of(agent.ErrBudget) || len(e.model.seen) != 2 {
@@ -441,7 +448,7 @@ func TestBudgetStopsTheLoop(t *testing.T) {
 func TestUnreportedUsageCounts(t *testing.T) {
 	for _, u := range []agent.Usage{{}, {Input: -5000, Output: 1}} {
 		e := setup(t)
-		e.set.DailyBudget = 20
+		e.change(func(s *agent.Settings) { s.DailyBudget = 20 })
 		for range agent.MaxSteps + 2 {
 			r := toolUse("tu_1", "device_status", `{}`)
 			r.Usage = u
@@ -456,7 +463,7 @@ func TestUnreportedUsageCounts(t *testing.T) {
 
 func TestStepLimitAndRefusal(t *testing.T) {
 	e := setup(t)
-	e.set.DailyBudget = 0
+	e.change(func(s *agent.Settings) { s.DailyBudget = 0 })
 	for i := range agent.MaxSteps + 2 {
 		e.model.turns = append(e.model.turns, toolUse("tu_"+string(rune('a'+i%26)), "device_status", `{}`))
 	}
@@ -561,7 +568,7 @@ func TestAPI(t *testing.T) {
 	if code, body := e.api.Do(http.MethodGet, "/api/v1/agent/chats/"+c.ID, ""); code != 200 || !strings.Contains(body, "hello there") || !strings.Contains(body, `"done"`) {
 		t.Fatal(code, body)
 	}
-	e.set.Consent = false
+	e.change(func(s *agent.Settings) { s.Consent = false })
 	if code, _ := e.api.Do(http.MethodPost, "/api/v1/agent/chats", `{"text":"x"}`); code != 409 {
 		t.Fatal("chat ran without consent", code)
 	}
@@ -613,7 +620,7 @@ func TestSkillModeLoadsTheSkillGroup(t *testing.T) {
 
 func TestAHookGivesItsChatTheEventAsData(t *testing.T) {
 	e := setup(t)
-	e.set.Scopes, e.set.Ask = []string{"devices.read", "devices.control"}, agent.AskNever
+	e.change(func(s *agent.Settings) { s.Scopes, s.Ask = []string{"devices.read", "devices.control"}, agent.AskNever })
 	e.model.turns = []agent.Response{shellUse("tu_1")}
 	done := make(chan agent.Chat, 1)
 	e.svc.OnFinish(func(c agent.Chat) { done <- c })

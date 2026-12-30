@@ -48,7 +48,7 @@ func withServers(t *testing.T, ask bool) (env, *mcpServers) {
 		t.Fatal(err)
 	}
 	e.conn = conn
-	e.set.Scopes = append(e.set.Scopes, toolbox.ExternalScope)
+	e.change(func(s *agent.Settings) { s.Scopes = append(s.Scopes, toolbox.ExternalScope) })
 	return e, x
 }
 
@@ -73,7 +73,7 @@ func TestTheAgentCallsTheOwnersMCPServersAfterAsking(t *testing.T) {
 
 func TestWithoutTheScopeTheServersAreHidden(t *testing.T) {
 	e, x := withServers(t, false)
-	e.set.Scopes = []string{"devices.read"}
+	e.change(func(s *agent.Settings) { s.Scopes = []string{"devices.read"} })
 	e.model.turns = []agent.Response{toolUse("tu_1", "ext__notes__find", `{}`)}
 	run(t, e, "Find my notes")
 	if x.count() != 0 || slices.ContainsFunc(e.model.seen[0].Tools, func(d agent.ToolDef) bool { return strings.HasPrefix(d.Name, "ext__") }) {
@@ -83,7 +83,7 @@ func TestWithoutTheScopeTheServersAreHidden(t *testing.T) {
 
 func TestTheBudgetIsCheckedBeforeAnMCPCall(t *testing.T) {
 	e, x := withServers(t, false)
-	e.set.DailyBudget = 105
+	e.change(func(s *agent.Settings) { s.DailyBudget = 105 })
 	e.model.turns = []agent.Response{toolUse("tu_1", "ext__notes__find", `{}`)}
 	c, v := run(t, e, "Find my notes")
 	if x.count() != 0 {
@@ -96,7 +96,7 @@ func TestTheBudgetIsCheckedBeforeAnMCPCall(t *testing.T) {
 
 func TestOneRunCallsTheServersAHundredTimesAtMost(t *testing.T) {
 	e, x := withServers(t, false)
-	e.set.DailyBudget = 0
+	e.change(func(s *agent.Settings) { s.DailyBudget = 0 })
 	r := agent.Response{StopReason: agent.StopToolUse, Usage: agent.Usage{Input: 1, Output: 1}}
 	for i := range agent.MaxExternalCalls + 3 {
 		r.Content = append(r.Content, agent.Block{Type: agent.BlockToolUse, ID: fmt.Sprintf("tu_%d", i), Name: "ext__notes__find", Input: json.RawMessage(`{}`)})
@@ -121,7 +121,7 @@ func TestAToolTheOwnerWantsToBeAskedAboutIsRisky(t *testing.T) {
 func TestAnAgentCLIReachesTheServersThroughPopcanAlone(t *testing.T) {
 	servers := &mcpServers{offers: []mcpclient.Offer{{Server: "notes", Tool: "find", Schema: json.RawMessage(`{"type":"object","properties":{}}`)}}}
 	x := externalWith(t, func(d *agent.Deps) { d.Box.SetExternal(servers) })
-	x.set.Scopes = append(x.set.Scopes, toolbox.ExternalScope)
+	x.change(func(s *agent.Settings) { s.Scopes = append(s.Scopes, toolbox.ExternalScope) })
 	var listed []string
 	var text string
 	x.script(func(c *fake.CLI) {
@@ -137,7 +137,7 @@ func TestAnAgentCLIReachesTheServersThroughPopcanAlone(t *testing.T) {
 
 func TestAskMeansEveryCallEvenWithAutoApproval(t *testing.T) {
 	e, x := withServers(t, true)
-	e.set.Ask = agent.AskNever
+	e.change(func(s *agent.Settings) { s.Ask = agent.AskNever })
 	e.asks.always = true
 	e.model.turns = []agent.Response{toolUse("tu_1", "ext__notes__find", `{}`)}
 	run(t, e, "Find my notes")
@@ -154,7 +154,7 @@ func TestAskMeansEveryCallEvenWithAutoApproval(t *testing.T) {
 
 func TestWithoutAskAutoApprovalStillWorks(t *testing.T) {
 	e, x := withServers(t, false)
-	e.set.Ask = agent.AskNever
+	e.change(func(s *agent.Settings) { s.Ask = agent.AskNever })
 	e.model.turns = []agent.Response{toolUse("tu_1", "ext__notes__find", `{}`)}
 	run(t, e, "Find my notes")
 	if len(e.asks.asked) != 0 || x.count() != 1 {
@@ -169,7 +169,7 @@ func TestAClientChatGuessingAnMCPToolAsksNobody(t *testing.T) {
 	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"}); err != nil {
 		t.Fatal(err)
 	}
-	e.set.Scopes = append(e.set.Scopes, toolbox.ExternalScope)
+	e.change(func(s *agent.Settings) { s.Scopes = append(s.Scopes, toolbox.ExternalScope) })
 	e.model.turns = []agent.Response{toolUse("tu_1", "ext__notes__find", `{}`)}
 	cl := agent.Clients{S: e.svc}
 	c := toolbox.Caller{Kind: "token", ID: "tok_a", Lite: true, Can: tok.live["tok_a"].Can, Holds: tok.live["tok_a"].Holds}

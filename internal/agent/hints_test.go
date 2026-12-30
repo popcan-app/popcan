@@ -71,7 +71,7 @@ func hinted(t *testing.T) hintEnv {
 	t.Helper()
 	x := hintEnv{h: &hinter{}}
 	x.env = bareWith(t, false, func(d *agent.Deps) { d.Extract = x.h.extract })
-	x.set.Hints, x.set.DailyBudget = true, 1_000_000
+	x.change(func(s *agent.Settings) { s.Hints, s.DailyBudget = true, 1_000_000 })
 	c, err := x.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "m", APIKey: "k"})
 	if err != nil {
 		t.Fatal(err)
@@ -196,14 +196,14 @@ func TestChatsWithoutHints(t *testing.T) {
 		"a task":       {source: agent.SourceTask},
 		"a repair":     {source: agent.SourceRepair},
 		"assist":       {source: agent.SourceAssist},
-		"switched off": {source: agent.SourceChat, edit: func(x hintEnv, _ string) { x.set.Hints = false }},
+		"switched off": {source: agent.SourceChat, edit: func(x hintEnv, _ string) { x.change(func(s *agent.Settings) { s.Hints = false }) }},
 		"an open card": {source: agent.SourceChat, edit: func(x hintEnv, id string) {
 			x.asks.open = []inbox.InboxItem{{ID: "inb_1", Kind: inbox.KindQuestion, Chat: id}}
 		}},
 		"an error": {source: agent.SourceChat, edit: func(x hintEnv, _ string) {
 			x.model.turns = []agent.Response{{StopReason: agent.StopRefusal, Content: []agent.Block{{Type: agent.BlockText, Text: "no"}}}}
 		}},
-		"no budget left": {source: agent.SourceChat, edit: func(x hintEnv, _ string) { x.set.DailyBudget = 1 }},
+		"no budget left": {source: agent.SourceChat, edit: func(x hintEnv, _ string) { x.change(func(s *agent.Settings) { s.DailyBudget = 1 }) }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			x := hinted(t)
@@ -359,7 +359,7 @@ func smallRuns(t *testing.T, a fake.Adapter) extEnv {
 		d.External, d.Hidden = x.h, "[secret]"
 		d.Hide = func(s string, _ bool) string { return strings.ReplaceAll(s, "hunter2", "[secret]") }
 	})
-	x.set.Hints, x.set.DailyBudget = true, 1_000_000
+	x.change(func(s *agent.Settings) { s.Hints, s.DailyBudget = true, 1_000_000 })
 	c, err := x.svc.ConnectExternal(t.Context(), fake.ID, "")
 	if err != nil {
 		t.Fatal(err)
@@ -520,7 +520,7 @@ func TestASmallRunGivesItsRoomToAChat(t *testing.T) {
 	x.h = host.New(host.Options{Registry: agentcli.Registry{a}, Runtime: x.rt, Gateway: x.gw})
 	t.Cleanup(func() { _ = x.h.Close() })
 	x.env = bareWith(t, false, func(d *agent.Deps) { d.External, d.Limit = x.h, func() int { return limit } })
-	x.set.Hints, x.set.DailyBudget = true, 1_000_000
+	x.change(func(s *agent.Settings) { s.Hints, s.DailyBudget = true, 1_000_000 })
 	if _, err := x.svc.ConnectExternal(t.Context(), fake.ID, ""); err != nil {
 		t.Fatal(err)
 	}

@@ -78,7 +78,7 @@ func withFiles(t *testing.T, scopes ...string) (extEnv, *desks) {
 	t.Helper()
 	d := &desks{all: map[string]map[string]string{}}
 	x := externalWith(t, func(deps *agent.Deps) { deps.Workspace = d })
-	x.set.Scopes = scopes
+	x.change(func(s *agent.Settings) { s.Scopes = scopes })
 	return x, d
 }
 

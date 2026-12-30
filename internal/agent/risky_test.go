@@ -80,7 +80,7 @@ func TestAssistStepsWaitForTheOwnerWhateverIsAutomatic(t *testing.T) {
 	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "k"}); err != nil {
 		t.Fatal(err)
 	}
-	e.set.Scopes, e.set.Ask = []string{"devices.read", "devices.control"}, agent.AskNever
+	e.change(func(s *agent.Settings) { s.Scopes, s.Ask = []string{"devices.read", "devices.control"}, agent.AskNever })
 	e.asks.always = true
 	e.model.turns = []agent.Response{toolUse("tu_1", "device_tap", `{"x":3,"y":4}`), toolUse("tu_2", "device_ui_tree", `{}`)}
 	ctx := t.Context()

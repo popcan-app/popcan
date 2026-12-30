@@ -15,7 +15,7 @@ func TestToolsLearnThatAChatCameFromOutside(t *testing.T) {
 		{agent.SourceChat, ""}, {agent.SourceTask, hooks.Mail}, {agent.SourceRepair, hooks.SMS}, {agent.SourceRepair, skills.CallerService},
 	} {
 		e := setup(t)
-		e.set.Scopes = []string{"devices.read", "inbox.write"}
+		e.change(func(s *agent.Settings) { s.Scopes = []string{"devices.read", "inbox.write"} })
 		e.model.turns = []agent.Response{toolUse("tu_1", "ask_owner", `{"question":"Which one?","options":["A","B"]}`)}
 		chat, err := e.svc.CreateOn(t.Context(), "", c.source, "", c.event)
 		if err != nil {
@@ -43,7 +43,7 @@ func TestTheChatOfAScheduleMadeFromOutsideKeepsTheMark(t *testing.T) {
 		{tasks.Task{Name: "A", Prompt: "Go", Outside: hooks.Mail, Fired: &hooks.Event{Kind: hooks.SMS}}, hooks.SMS},
 	} {
 		e := setup(t)
-		e.set.Scopes = []string{"devices.read", "inbox.write"}
+		e.change(func(s *agent.Settings) { s.Scopes = []string{"devices.read", "inbox.write"} })
 		e.model.turns = []agent.Response{toolUse("tu_1", "ask_owner", `{"question":"Which one?","options":["A","B"]}`)}
 		id, err := e.svc.RunTask(t.Context(), c.task, true)
 		if err != nil {

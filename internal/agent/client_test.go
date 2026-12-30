@@ -99,7 +99,7 @@ func TestClientsSpendTheDailyBudget(t *testing.T) {
 	ctx := t.Context()
 	cl := agent.Clients{S: e.svc}
 	e.model.turns = []agent.Response{toolUse("tu_1", "device_ui_tree", `{}`)}
-	e.set.DailyBudget = 100
+	e.change(func(s *agent.Settings) { s.DailyBudget = 100 })
 	v, err := cl.Send(ctx, c("tok_a"), "", "Look")
 	if err != nil {
 		t.Fatal(err)
