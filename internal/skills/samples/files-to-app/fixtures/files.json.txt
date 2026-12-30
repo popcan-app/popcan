@@ -1,0 +1,9 @@
+{
+  "apps": ["archive"],
+  "files": [
+    {"path": "/Download/Bill.pdf", "text": "%PDF-1.7 bill", "saved": "print", "type": "application/pdf"},
+    {"path": "/Download/Letter.pdf", "text": "%PDF-1.7 letter", "saved": "print", "type": "application/pdf"},
+    {"path": "/Download/Ticket.pdf", "text": "%PDF-1.7 ticket", "saved": "print", "type": "application/pdf"},
+    {"path": "/Download/Receipt.pdf", "text": "%PDF-1.7 receipt", "saved": "print", "type": "application/pdf"}
+  ]
+}

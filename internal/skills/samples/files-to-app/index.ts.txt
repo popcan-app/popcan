@@ -1,0 +1,54 @@
+import { files, fn, http, s, type HookEvent } from "popcan"
+
+export const meta = {
+  name: "New files",
+  description: "Does one thing with every file an app prints, downloads or saves on the phone",
+  needs: ["files.read", "files.write", "net"],
+  hosts: ["archive.example"],
+}
+
+// Where a copy goes: app is one of files.takers(), or null. address sends it to the address in give, whose host is in
+// meta.hosts. Without an address leave out hosts, the need "net" and the call of http.
+const app: string | null = "archive"
+const address: boolean = false
+const folder = "/Documents/Done"
+const mark = "Done - "
+
+const needs = ["files.read", "files.write", "net"]
+const params = s.object({ event: s.any() })
+const returns = s.object({ path: s.nullable(s.string()), sent: s.boolean() })
+
+function give(event: HookEvent) {
+  const path = event.path
+  if (!path) throw new Error("The event names no file")
+  const at = { profile: event.profile ?? 0 }
+  let sent = false
+  if (app) sent = files.send(path, app, { ...at, waitMs: 60000 }).taken
+  if (address) {
+    const { status } = http.fetch("https://archive.example/files", { method: "POST", file: { path, field: "file", ...at } })
+    if (status >= 300) throw new Error(`The address answered ${status}`)
+    sent = sent || !app
+  }
+  return { path, at, sent, name: path.slice(path.lastIndexOf("/") + 1), done: sent || (!app && !address) }
+}
+
+export const keep = fn({ why: "Send a new file and leave it on the phone", params, returns, needs, mutates: true, timeoutMs: 120000 }, ({ event }: { event: HookEvent }) => {
+  const { path, sent } = give(event)
+  return { path, sent }
+})
+
+export const rename = fn({ why: "Send a new file, then mark it in its name", params, returns, needs, mutates: true, timeoutMs: 120000 }, ({ event }: { event: HookEvent }) => {
+  const f = give(event)
+  return { path: f.done ? files.rename(f.path, mark + f.name, f.at).path : f.path, sent: f.sent }
+})
+
+export const move = fn({ why: "Send a new file, then move it to another folder", params, returns, needs, mutates: true, timeoutMs: 120000 }, ({ event }: { event: HookEvent }) => {
+  const f = give(event)
+  return { path: f.done ? files.move(f.path, `${folder}/${f.name}`, f.at).path : f.path, sent: f.sent }
+})
+
+export const remove = fn({ why: "Send a new file, then delete it from the phone", params, returns, needs, mutates: true, risk: ["deletes"], timeoutMs: 120000 }, ({ event }: { event: HookEvent }) => {
+  const f = give(event)
+  if (f.done) files.remove(f.path, f.at)
+  return { path: f.done ? null : f.path, sent: f.sent }
+})

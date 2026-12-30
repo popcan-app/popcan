@@ -29,7 +29,7 @@ export const taken = fn({ why: "Take a name that is there", needs: W, mutates: t
 export const drop = fn({ why: "Delete", needs: W, mutates: true, risk: ["deletes"] }, () => { files.remove("/Download/c.pdf"); return files.stat("/Download/c.pdf") })
 export const sneak = fn({ why: "Delete unsaid", needs: W, mutates: true }, () => files.remove("/Download/c.pdf"))
 export const quiet = fn({ why: "Change unsaid", needs: W }, () => files.rename("/Download/a.txt", "b.txt"))
-export const give = fn({ why: "Give", needs: W, mutates: true }, () => files.send("/Download/c.pdf", "paperless", { waitMs: 1000 }))
+export const give = fn({ why: "Give", needs: W, mutates: true }, () => files.send("/Download/c.pdf", "archive", { waitMs: 1000 }))
 export const whole = fn({ why: "Send whole", needs: ["net", "files.read"], mutates: true }, () => http.fetch("https://api.shop.example/raw", { method: "PUT", file: { path: "/Download/c.pdf" } }).status)
 export const form = fn({ why: "Send in a form", needs: ["net", "files.read"], mutates: true }, () => http.fetch("https://api.shop.example/form", { method: "POST", file: { path: "/Download/c.pdf", field: "document", fields: { title: "Bill" } } }).status)
 export const leak = fn({ why: "Send without the right", needs: ["net"], mutates: true }, () => http.fetch("https://api.shop.example/raw", { method: "PUT", file: { path: "/Download/c.pdf" } }).status)
@@ -45,7 +45,7 @@ func filesEnv(t *testing.T) (env, *fake.Files, *[]sentBody) {
 		fake.File{Path: "/Download/c.pdf", App: "com.example.shop", Saved: "download", Type: "application/pdf", Data: []byte("%PDF")},
 		fake.File{Path: "/Download/a.txt", Profile: 10, Data: []byte("other")},
 	)
-	phone.Apps, phone.Takes = []string{"paperless"}, true
+	phone.Apps, phone.Takes = []string{"archive"}, true
 	sent := &[]sentBody{}
 	e := newEnvWith(t, func(d *skills.Deps) {
 		d.Files, d.Storage = phone, skillfiles.New(t.TempDir(), skillfiles.DefaultLimits)
@@ -74,7 +74,7 @@ func TestASkillWorksOnTheFilesOfThePhone(t *testing.T) {
 		"keep":  `[6,"héllo"]`,
 		"tidy":  `"/Documents/b.txt"`,
 		"drop":  `null`,
-		"give":  `{"app":"paperless","name":"c.pdf","taken":true}`,
+		"give":  `{"app":"archive","name":"c.pdf","taken":true}`,
 		"whole": `201`,
 		"form":  `201`,
 	} {
@@ -94,7 +94,7 @@ func TestASkillWorksOnTheFilesOfThePhone(t *testing.T) {
 			}
 			switch name {
 			case "give":
-				if string(phone.Sent()["paperless/c.pdf"]) != "%PDF" {
+				if string(phone.Sent()["archive/c.pdf"]) != "%PDF" {
 					t.Error(phone.Sent())
 				}
 			case "whole":

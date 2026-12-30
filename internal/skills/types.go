@@ -616,7 +616,7 @@ const Declarations = `declare module "popcan" {
    * move, remove and send). Nothing here overwrites a file, and what a function changes needs mutates: true. remove deletes
    * for good, a file or an empty folder, so its function also needs risk: ["deletes"]. To send a file elsewhere use
    * http.fetch with file: neither a script nor an agent has to read it for that.
-   * In tests the files come from fixtures/files.json: { files: [{ path, text, app?, saved?, type? }], apps?: ["paperless"], takes?: boolean }.
+   * In tests the files come from fixtures/files.json: { files: [{ path, text, app?, saved?, type? }], apps?: ["archive"], takes?: boolean }.
    */
   export const files: {
     list(folder: string, opts?: InProfile & FromApp & { offset?: number; limit?: number }): { path: string; files: PhoneFile[]; total: number; next?: number }

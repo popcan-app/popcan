@@ -69,7 +69,7 @@ test("on a wide screen the folders and the preview stay beside the list", async 
 
 const saved = { app: "com.example.browser", profile: 0, kind: "print", type: "application/pdf", at: 1 }
 const ticket = { id: "1", path: "/Download/ticket.pdf", name: "ticket.pdf", size: 2048, ...saved }
-const paper = { app: "paperless", title: "Paperless" }
+const paper = { app: "archive", title: "Archive" }
 
 function appFiles(answers: Parameters<typeof serve>[0] = {}) {
   return serve({
@@ -111,16 +111,16 @@ for (const narrow of [true, false]) {
     setNarrow(narrow)
     const folder = `/${width}`
     const sent = appFiles({
-      "POST /files/send": { path: ticket.path, app: "paperless", name: "ticket.pdf", taken: false },
+      "POST /files/send": { path: ticket.path, app: "archive", name: "ticket.pdf", taken: false },
     })
     app = await openPage(`/files?path=${folder}`, Files)
     await click(await until(() => holding("ticket.pdf"), "the file"))
-    await click(await until(() => named("Send to Paperless", "button"), "Send"))
-    await until(() => status().includes("ticket.pdf was sent to Paperless"), "that it was sent")
+    await click(await until(() => named("Send to Archive", "button"), "Send"))
+    await until(() => status().includes("ticket.pdf was sent to Archive"), "that it was sent")
     expect(sent).toEqual([
-      { method: "POST", path: "/files/send", body: { path: `${folder}/ticket.pdf`, app: "paperless" } },
+      { method: "POST", path: "/files/send", body: { path: `${folder}/ticket.pdf`, app: "archive" } },
     ])
-    expect(named("Open Paperless", "a")?.getAttribute("href")).toBe("/apps/server/app/paperless")
+    expect(named("Open Archive", "a")?.getAttribute("href")).toBe("/apps/server/app/archive")
   })
 }
 
@@ -132,12 +132,12 @@ test("a file that did not arrive says why, and belongs to that file alone", asyn
   })
   app = await openPage("/files?path=%2FLate", Files)
   await click(await until(() => holding("ticket.pdf"), "the file"))
-  await click(await until(() => named("Send to Paperless", "button"), "Send"))
-  await until(() => status().includes("Paperless did not get ticket.pdf"), "the failure")
+  await click(await until(() => named("Send to Archive", "button"), "Send"))
+  await until(() => status().includes("Archive did not get ticket.pdf"), "the failure")
   expect(status()).toContain(t("serverapps.error.takesNone"))
   works = true
   await click(named(t("files.send.again"), "button")!)
-  await until(() => status().includes("was sent to Paperless"), "that it was sent")
+  await until(() => status().includes("was sent to Archive"), "that it was sent")
   await click(holding("notes.bin")!)
   await until(() => status() === "", "nothing about the other file")
 })
@@ -191,11 +191,11 @@ test("an app without files says so", async () => {
 
 test("a file for an app that is off waits in its folder, and the page says so", async () => {
   setNarrow(false)
-  appFiles({ "POST /files/send": {}, "/server-apps": [{ id: "paperless", state: "stopped" }] })
+  appFiles({ "POST /files/send": {}, "/server-apps": [{ id: "archive", state: "stopped" }] })
   app = await openPage("/files?path=%2FWaits", Files)
   await click(await until(() => holding("ticket.pdf"), "the file"))
-  await click(await until(() => named("Send to Paperless", "button"), "Send"))
-  await until(() => status().includes("Paperless is off. It gets ticket.pdf once it runs."), "that it waits")
+  await click(await until(() => named("Send to Archive", "button"), "Send"))
+  await until(() => status().includes("Archive is off. It gets ticket.pdf once it runs."), "that it waits")
   expect(named(t("files.send.again"), "button")).toBeUndefined()
 })
 
@@ -213,9 +213,9 @@ test("the files of a copy of an app are read, sent and deleted in the storage of
   })
   app = await openPage(`/files?app=${saved.app}%4010`, Files)
   await click(await until(() => holding("ticket.pdf"), "the file"))
-  await click(await until(() => named("Send to Paperless", "button"), "Send"))
+  await click(await until(() => named("Send to Archive", "button"), "Send"))
   await until(() => sent.length === 1, "the request")
-  expect(sent[0]?.body).toEqual({ path: "/Download/ticket.pdf", app: "paperless", profile: 10 })
+  expect(sent[0]?.body).toEqual({ path: "/Download/ticket.pdf", app: "archive", profile: 10 })
   await click(named("More for ticket.pdf", "td button")!)
   await until(() => named("Delete", "[role=menuitem]"), "the menu")
   expect(named(kit.fileActionsMenu.move, "[role=menuitem]")).toBeUndefined()
@@ -231,7 +231,7 @@ test("a file is sent from the menu of its row too", async () => {
   const sent = appFiles({ "POST /files/send": {} })
   app = await openPage("/files?path=%2FRow", Files)
   await click(await until(() => named("More for ticket.pdf"), "the menu of the row"))
-  await click(await until(() => holding("Send to Paperless", "[role=menuitem]"), "Send"))
-  await until(() => heading() === "ticket.pdf" && status().includes("was sent to Paperless"), "that it was sent")
-  expect(sent[0]?.body).toEqual({ path: "/Row/ticket.pdf", app: "paperless" })
+  await click(await until(() => holding("Send to Archive", "[role=menuitem]"), "Send"))
+  await until(() => heading() === "ticket.pdf" && status().includes("was sent to Archive"), "that it was sent")
+  expect(sent[0]?.body).toEqual({ path: "/Row/ticket.pdf", app: "archive" })
 })

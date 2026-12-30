@@ -13,7 +13,7 @@ import (
 func TestEverySampleChecksAndPassesItsTests(t *testing.T) {
 	t.Parallel()
 	all, err := skills.Samples()
-	if err != nil || all["print-to-paperless"] == nil {
+	if err != nil || all["files-to-app"] == nil {
 		t.Fatal(err, all)
 	}
 	e := newEnv(t)

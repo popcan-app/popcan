@@ -165,7 +165,7 @@ func fileTools(d Deps) []Tool {
 		},
 		{
 			Name: "files_send", Scope: "files.write", Mutates: true,
-			Description: "Put a copy of a file of the phone into the folder where an app on the server takes new files, such as Paperless. Without app it lists those apps. taken: the app took it away within waitSeconds.",
+			Description: "Put a copy of a file of the phone into the folder where an app on the server takes new files. Without app it lists those apps. taken: the app took it away within waitSeconds.",
 			Schema:      obj(map[string]prop{"path": path, "app": str("Name of the server app", 40), "profile": profile, "waitSeconds": integer("", 0, maxFileWait)}),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {

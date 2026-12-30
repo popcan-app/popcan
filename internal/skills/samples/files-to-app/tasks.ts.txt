@@ -1,0 +1,5 @@
+import { hooks } from "popcan"
+
+// run is what happens to the file after it was sent: "keep", "rename", "move" or "remove". kind may be "print", "download" or "saved";
+// app, type and words narrow it too.
+export const arrived = hooks.onFile({ run: "keep", title: "New files", kind: "print" })
