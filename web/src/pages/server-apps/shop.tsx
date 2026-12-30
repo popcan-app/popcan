@@ -346,7 +346,9 @@ export function Shop({
   onChanged: () => void
 }) {
   const kind = kindOf(of)
-  const agent = (useQuery("agent-status", () => agentStatus()).data?.connections ?? 0) > 0
+  const status = useQuery("agent-status", () => agentStatus())
+  // Until it is known, the page of the app comes first, which has both ways.
+  const agent = status.data ? status.data.connections > 0 : status.loading
   const mine = new Map(apps.filter((a) => a.state !== "removed").map((a) => [a.id, a]))
   return (
     <>
