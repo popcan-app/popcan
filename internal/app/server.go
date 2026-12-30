@@ -26,7 +26,7 @@ var panelPrefs = []string{
 	"appearance.blur", "appearance.glass", "appearance.sidebarWidth",
 	"develop.bottom", "develop.panelHeight", "develop.panelOpen", "develop.side", "develop.sideWidth",
 	"panel.language", "panel.openOn", "panel.pinned", "panel.shortcuts", "panel.timeFormat", "panel.weekStart", "server.timeZone",
-	"voice.intent", "voice.keys.stop", "voice.keys.talk", "voice.mode", "voice.noiseSuppression", "voice.speakReplies",
+	"voice.endOfSpeechMs", "voice.intent", "voice.keys.stop", "voice.keys.talk", "voice.mode", "voice.noiseSuppression", "voice.speakReplies",
 }
 
 type serverPolicy struct{ s *settings.Store }
