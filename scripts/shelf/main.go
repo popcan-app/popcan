@@ -82,7 +82,8 @@ func main() {
 	to := flag.String("to", "internal/serverapps/shelf", "the folder of the shelf")
 	flag.Parse()
 	if err := run(context.Background(), *archive, *to); err != nil {
-		log.Fatal(err)
+		log.Print(err)
+		os.Exit(1) //nolint:forbidigo // a program of its own, like those in cmd/
 	}
 }
 
