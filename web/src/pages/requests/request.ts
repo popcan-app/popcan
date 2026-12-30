@@ -243,7 +243,7 @@ function doneText(i: InboxItem): string {
 
 /** How a request ended, or nothing while it still waits. `mine` leaves out where it was answered. */
 export function settledOf(i: InboxItem, nowMs: number, mine = false): Settled | undefined {
-  if (i.kind === "question" && i.status === "expired" && i.answeredIn === "change" && !i.result)
+  if (i.status === "expired" && i.result?.state === "again")
     return { outcome: "expired", text: t("requests.done.again") }
   const over = i.expiresAt !== undefined && i.expiresAt > 0 && i.expiresAt * 1000 <= nowMs
   if (i.status === "open" || (i.status === "pending" && !over)) return undefined

@@ -305,3 +305,9 @@ test("every chat keeps its own draft", () => {
   expect(unsent({}, "a", "lost")).toEqual({ a: "lost" })
   expect(unsent({ a: "next" }, "a", "lost")).toEqual({ a: "lost\nnext" })
 })
+
+test("a question the owner did not want to answer says so in the chat", () => {
+  const item = { id: "1.0", role: "you" as const, question: "Which size?", at: 1 }
+  expect(toMessage(item, String, cut)).toMatchObject({ role: "you", about: "Which size?", text: "Don’t answer" })
+  expect(toMessage({ ...item, text: "M" }, String, cut).text).toBe("M")
+})

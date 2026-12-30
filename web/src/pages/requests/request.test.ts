@@ -221,7 +221,7 @@ test("how a question ended names the answer, and one asked again says so", () =>
     ["q1", "A"],
     ["q2", "B"],
   ])
-  expect(ended({ status: "expired", answeredIn: "change" })?.text).toBe("The agent asked this again")
+  expect(ended({ status: "expired", result: { state: "again", at: 1 } })?.text).toBe("The agent asked this again")
   const failed = ended({ answer: "A", result: { state: "failed", at: 1, reason: "The agent is off." } })
   expect(failed).toMatchObject({ text: "You answered", detail: "The agent is off." })
 })

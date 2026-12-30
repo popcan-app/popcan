@@ -13,7 +13,7 @@ import type {
   ModelRole,
   Setting,
 } from "../api/api.gen"
-import type { MessageKey } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 import type { SettingsPageId } from "./settings/map"
 
 export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
@@ -200,7 +200,7 @@ export function toMessage(
   return {
     id: it.id,
     role: it.role === "you" || it.role === "client" ? "you" : "agent",
-    text: it.text ?? "",
+    text: it.text || (it.role === "you" && it.question ? t("requests.answer.no") : ""),
     time: time(it.at),
     ...(it.role === "you" && it.question ? { about: it.question } : {}),
     footer: it.files && it.files.length > 0 ? filesOf?.(it.files) : undefined,
