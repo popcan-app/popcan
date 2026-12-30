@@ -33,6 +33,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/signin"
+	"github.com/popcan-app/popcan/internal/tickets"
 	"github.com/popcan-app/popcan/internal/vault"
 	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/webhooks"
@@ -54,6 +55,7 @@ type Surfaces struct {
 	Calendar *calendar.Service
 	Bookings *bookings.Service
 	Link     *link.Service
+	Tickets  *tickets.Service
 	Home     *home.Service
 	Mail     *mail.Service
 	Numbers  *numbers.Service
@@ -139,7 +141,14 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		Now:    now,
 		Log:    a.Log,
 		Counts: a.statisticsOn,
+		IDChanged: func(ctx context.Context) {
+			if a.Surfaces.Tickets != nil {
+				a.Surfaces.Tickets.IDChanged(ctx)
+			}
+		},
 	})
+	a.Surfaces.Tickets = tickets.New(tickets.Options{Store: a.Store, Link: a.Surfaces.Link.Tickets(), Held: a.heldBack, Version: Version, Now: now, Log: a.Log})
+	tickets.Register(a.API, a.Surfaces.Tickets)
 	link.Register(a.API, a.Surfaces.Link, link.Auth{SignIns: a.Auth, Window: window})
 	a.Shell.Add(count("news", "link.read", func(ctx context.Context) int { return a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread }))
 

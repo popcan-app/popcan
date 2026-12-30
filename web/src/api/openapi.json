@@ -31667,6 +31667,682 @@
         ],
         "type": "object"
       },
+      "TicketAbout": {
+        "additionalProperties": false,
+        "properties": {
+          "articles": {
+            "description": "Articles that did not help",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/TicketCheck"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "version": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TicketArticle": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "description": "Plain text with line breaks",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topic": {
+            "enum": [
+              "phone",
+              "sign-in",
+              "address",
+              "agents",
+              "calls",
+              "apps",
+              "payment",
+              "security",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "topic",
+          "title",
+          "body"
+        ],
+        "type": "object"
+      },
+      "TicketCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "ok",
+              "warn",
+              "fail"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "result"
+        ],
+        "type": "object"
+      },
+      "TicketConversation": {
+        "additionalProperties": false,
+        "properties": {
+          "changedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "closedBy": {
+            "description": "Who closed or deleted it; lost: popcan.app no longer has this talk",
+            "enum": [
+              "you",
+              "us",
+              "time",
+              "lost",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "closing": {
+            "description": "The owner closed it and popcan.app does not know yet",
+            "type": "boolean"
+          },
+          "elsewhere": {
+            "description": "The owner's texts were written on another server with this ID, or before a backup that was restored",
+            "type": "boolean"
+          },
+          "entries": {
+            "description": "Texts of both sides, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/TicketEntry"
+            },
+            "type": "array"
+          },
+          "mayWrite": {
+            "type": "boolean"
+          },
+          "missing": {
+            "description": "Older messages of support are not on this server, the export of the ID has them",
+            "type": "boolean"
+          },
+          "number": {
+            "type": "string"
+          },
+          "ours": {
+            "description": "popcan.app began it",
+            "type": "boolean"
+          },
+          "reopenUntil": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "sending: popcan.app has not shown it yet; refused: no text was taken; unknown: nobody said within 30 days whether it arrived; other: show no state",
+            "enum": [
+              "sending",
+              "refused",
+              "unknown",
+              "waits-us",
+              "waits-you",
+              "closed",
+              "deleted",
+              "other"
+            ],
+            "type": "string"
+          },
+          "ticket": {
+            "type": "string"
+          },
+          "topic": {
+            "enum": [
+              "phone",
+              "sign-in",
+              "address",
+              "agents",
+              "calls",
+              "apps",
+              "payment",
+              "security",
+              "other"
+            ],
+            "type": "string"
+          },
+          "unread": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "why": {
+            "enum": [
+              "mode",
+              "active",
+              "day",
+              "unanswered",
+              "closed",
+              "deleted",
+              "off",
+              "no-id",
+              "merged",
+              "deleting",
+              "removed",
+              "no-key",
+              "update"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "entries",
+          "ticket",
+          "number",
+          "topic",
+          "ours",
+          "state",
+          "closing",
+          "mayWrite",
+          "changedAt",
+          "unread",
+          "missing",
+          "elsewhere"
+        ],
+        "type": "object"
+      },
+      "TicketDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "$ref": "#/components/schemas/TicketAbout"
+          },
+          "opened": {
+            "description": "Articles the owner opened",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "text": {
+            "maxLength": 32000,
+            "type": "string"
+          },
+          "topic": {
+            "enum": [
+              "phone",
+              "sign-in",
+              "address",
+              "agents",
+              "calls",
+              "apps",
+              "payment",
+              "security",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TicketEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "$ref": "#/components/schemas/TicketAbout"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "enum": [
+              "you",
+              "support"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "description": "Only for the owner's texts. refused and stopped can be used again",
+            "enum": [
+              "on-its-way",
+              "arrived",
+              "refused",
+              "stopped",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "description": "Plain text with line breaks; an address in it is no link",
+            "type": "string"
+          },
+          "why": {
+            "description": "Why it was refused",
+            "enum": [
+              "active",
+              "day",
+              "unanswered",
+              "mode",
+              "blocked",
+              "closed",
+              "deleted",
+              "date",
+              "kind",
+              "edge",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "at",
+          "text"
+        ],
+        "type": "object"
+      },
+      "TicketFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "For the owner alone, it is not sent",
+            "type": "string"
+          },
+          "id": {
+            "description": "Goes into about.checks",
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "ok",
+              "warn",
+              "fail"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "result",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "TicketFindings": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/TicketFinding"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "checks"
+        ],
+        "type": "object"
+      },
+      "TicketHelp": {
+        "additionalProperties": false,
+        "properties": {
+          "articles": {
+            "items": {
+              "$ref": "#/components/schemas/TicketArticle"
+            },
+            "type": "array"
+          },
+          "clockWrong": {
+            "description": "popcan.app refused the last request because of the clock of this server",
+            "type": "boolean"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/TicketDraft"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/TicketLimits"
+          },
+          "line": {
+            "description": "What popcan.app says about the mode, plain text",
+            "type": "string"
+          },
+          "link": {
+            "description": "off: this server was started without popcan.app; merged, removed: popcan.app takes no letters of this ID any more; deleting: the owner asked for the deletion of the ID; held: a server made from a backup waits for the word whether it is the main one",
+            "enum": [
+              "on",
+              "off",
+              "no-id",
+              "merged",
+              "removed",
+              "deleting",
+              "held"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "description": "Missing while popcan.app shows no help",
+            "enum": [
+              "open",
+              "running",
+              "help"
+            ],
+            "type": "string"
+          },
+          "noNewsSince": {
+            "description": "Since when popcan.app gave no answer that can be read, once that is a day",
+            "format": "int64",
+            "type": "integer"
+          },
+          "onTheirWay": {
+            "description": "Letters popcan.app does not have yet. Ask before the ID is replaced, forgotten or deleted",
+            "format": "int64",
+            "type": "integer"
+          },
+          "shown": {
+            "description": "Whether Help stands in the menu. The topics payment and security can be reached without it",
+            "type": "boolean"
+          },
+          "talks": {
+            "description": "Open ones first, then the newest change first",
+            "items": {
+              "$ref": "#/components/schemas/TicketTalk"
+            },
+            "type": "array"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/TicketTopic"
+            },
+            "type": "array"
+          },
+          "unread": {
+            "description": "Messages of support the owner has not seen",
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "description": "What about.version sends along",
+            "type": "string"
+          }
+        },
+        "required": [
+          "shown",
+          "link",
+          "topics",
+          "limits",
+          "articles",
+          "talks",
+          "unread",
+          "onTheirWay",
+          "clockWrong",
+          "version"
+        ],
+        "type": "object"
+      },
+      "TicketLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "perDay": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "description": "Bytes a text may take as JSON, without its quotes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unanswered": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active",
+          "unanswered",
+          "perDay",
+          "text"
+        ],
+        "type": "object"
+      },
+      "TicketNew": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "$ref": "#/components/schemas/TicketAbout",
+            "description": "What the owner saw and agreed to send along"
+          },
+          "text": {
+            "description": "Plain text; limits.text says how much may be in it",
+            "maxLength": 32000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "topic": {
+            "enum": [
+              "phone",
+              "sign-in",
+              "address",
+              "agents",
+              "calls",
+              "apps",
+              "payment",
+              "security",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "text"
+        ],
+        "type": "object"
+      },
+      "TicketTalk": {
+        "additionalProperties": false,
+        "properties": {
+          "changedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "closedBy": {
+            "description": "Who closed or deleted it; lost: popcan.app no longer has this talk",
+            "enum": [
+              "you",
+              "us",
+              "time",
+              "lost",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "closing": {
+            "description": "The owner closed it and popcan.app does not know yet",
+            "type": "boolean"
+          },
+          "elsewhere": {
+            "description": "The owner's texts were written on another server with this ID, or before a backup that was restored",
+            "type": "boolean"
+          },
+          "mayWrite": {
+            "type": "boolean"
+          },
+          "missing": {
+            "description": "Older messages of support are not on this server, the export of the ID has them",
+            "type": "boolean"
+          },
+          "number": {
+            "type": "string"
+          },
+          "ours": {
+            "description": "popcan.app began it",
+            "type": "boolean"
+          },
+          "reopenUntil": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "sending: popcan.app has not shown it yet; refused: no text was taken; unknown: nobody said within 30 days whether it arrived; other: show no state",
+            "enum": [
+              "sending",
+              "refused",
+              "unknown",
+              "waits-us",
+              "waits-you",
+              "closed",
+              "deleted",
+              "other"
+            ],
+            "type": "string"
+          },
+          "ticket": {
+            "type": "string"
+          },
+          "topic": {
+            "enum": [
+              "phone",
+              "sign-in",
+              "address",
+              "agents",
+              "calls",
+              "apps",
+              "payment",
+              "security",
+              "other"
+            ],
+            "type": "string"
+          },
+          "unread": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "why": {
+            "enum": [
+              "mode",
+              "active",
+              "day",
+              "unanswered",
+              "closed",
+              "deleted",
+              "off",
+              "no-id",
+              "merged",
+              "deleting",
+              "removed",
+              "no-key",
+              "update"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket",
+          "number",
+          "topic",
+          "ours",
+          "state",
+          "closing",
+          "mayWrite",
+          "changedAt",
+          "unread",
+          "missing",
+          "elsewhere"
+        ],
+        "type": "object"
+      },
+      "TicketText": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "$ref": "#/components/schemas/TicketAbout",
+            "description": "What the owner saw and agreed to send along"
+          },
+          "text": {
+            "description": "Plain text; limits.text says how much may be in it",
+            "maxLength": 32000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "TicketTopic": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "phone",
+              "sign-in",
+              "address",
+              "agents",
+              "calls",
+              "apps",
+              "payment",
+              "security",
+              "other"
+            ],
+            "type": "string"
+          },
+          "mayWrite": {
+            "type": "boolean"
+          },
+          "why": {
+            "description": "Why no ticket can be opened; update: this Popcan is too old to write",
+            "enum": [
+              "mode",
+              "active",
+              "day",
+              "off",
+              "no-id",
+              "merged",
+              "deleting",
+              "removed",
+              "no-key",
+              "update"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "mayWrite"
+        ],
+        "type": "object"
+      },
       "Tokens-autonomousRequest": {
         "additionalProperties": false,
         "properties": {
@@ -68342,6 +69018,426 @@
         "summary": "Run a task now",
         "tags": [
           "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tickets": {
+      "get": {
+        "operationId": "tickets-help",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "maxLength": 35,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketHelp"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The page Help: articles, who may write, talks with support and the draft (owner's own session only)",
+        "tags": [
+          "Help"
+        ]
+      },
+      "post": {
+        "operationId": "tickets-open",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketNew"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketConversation"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Open a ticket with a text and forget the draft; 409 with the reason as code when nobody may write now (owner's own session only)",
+        "tags": [
+          "Help"
+        ]
+      }
+    },
+    "/api/v1/tickets/checks": {
+      "get": {
+        "operationId": "tickets-checks",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "topic",
+            "required": true,
+            "schema": {
+              "enum": [
+                "phone",
+                "sign-in",
+                "address",
+                "agents",
+                "calls",
+                "apps",
+                "payment",
+                "security",
+                "other"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketFindings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "What Popcan's own checks found for a topic (owner's own session only)",
+        "tags": [
+          "Help"
+        ]
+      }
+    },
+    "/api/v1/tickets/draft": {
+      "put": {
+        "operationId": "tickets-draft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Keep what is typed; an empty body forgets it (owner's own session only)",
+        "tags": [
+          "Help"
+        ]
+      }
+    },
+    "/api/v1/tickets/{ticket}": {
+      "delete": {
+        "operationId": "tickets-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "maxLength": 26,
+              "minLength": 26,
+              "pattern": "^[a-z2-7]{26}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Erase a talk here at once and ask popcan.app to erase it (owner's own session only)",
+        "tags": [
+          "Help"
+        ]
+      },
+      "get": {
+        "operationId": "tickets-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "maxLength": 26,
+              "minLength": 26,
+              "pattern": "^[a-z2-7]{26}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketConversation"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "One talk with support; its messages count as seen (owner's own session only)",
+        "tags": [
+          "Help"
+        ]
+      }
+    },
+    "/api/v1/tickets/{ticket}/close": {
+      "post": {
+        "operationId": "tickets-close",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "maxLength": 26,
+              "minLength": 26,
+              "pattern": "^[a-z2-7]{26}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketConversation"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Close a talk; it shows as closing until popcan.app has it (owner's own session only)",
+        "tags": [
+          "Help"
+        ]
+      }
+    },
+    "/api/v1/tickets/{ticket}/messages": {
+      "post": {
+        "operationId": "tickets-write",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "maxLength": 26,
+              "minLength": 26,
+              "pattern": "^[a-z2-7]{26}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketConversation"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Add a text to a talk; 409 with the reason as code when nobody may write now (owner's own session only)",
+        "tags": [
+          "Help"
         ]
       }
     },

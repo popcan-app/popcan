@@ -8742,6 +8742,164 @@ export type Throughput = {
   uploadMs: number
 }
 
+export type TicketAbout = {
+  /** Articles that did not help */
+  articles?: string[]
+  checks?: TicketCheck[]
+  version?: string
+}
+
+export type TicketArticle = {
+  /** Plain text with line breaks */
+  body: string
+  id: string
+  title: string
+  topic: "phone" | "sign-in" | "address" | "agents" | "calls" | "apps" | "payment" | "security" | "other"
+}
+
+export type TicketCheck = {
+  id: string
+  result: "ok" | "warn" | "fail"
+}
+
+export type TicketConversation = {
+  changedAt: number
+  /** Who closed or deleted it; lost: popcan.app no longer has this talk */
+  closedBy?: "you" | "us" | "time" | "lost" | "unknown"
+  /** The owner closed it and popcan.app does not know yet */
+  closing: boolean
+  /** The owner's texts were written on another server with this ID, or before a backup that was restored */
+  elsewhere: boolean
+  /** Texts of both sides, oldest first */
+  entries: TicketEntry[]
+  mayWrite: boolean
+  /** Older messages of support are not on this server, the export of the ID has them */
+  missing: boolean
+  number: string
+  /** popcan.app began it */
+  ours: boolean
+  reopenUntil?: number
+  /** sending: popcan.app has not shown it yet; refused: no text was taken; unknown: nobody said within 30 days whether it arrived; other: show no state */
+  state: "sending" | "refused" | "unknown" | "waits-us" | "waits-you" | "closed" | "deleted" | "other"
+  ticket: string
+  topic: "phone" | "sign-in" | "address" | "agents" | "calls" | "apps" | "payment" | "security" | "other"
+  unread: number
+  why?: "mode" | "active" | "day" | "unanswered" | "closed" | "deleted" | "off" | "no-id" | "merged" | "deleting" | "removed" | "no-key" | "update"
+}
+
+export type TicketDraft = {
+  about?: TicketAbout
+  /** Articles the owner opened */
+  opened?: string[]
+  text?: string
+  topic?: "phone" | "sign-in" | "address" | "agents" | "calls" | "apps" | "payment" | "security" | "other"
+}
+
+export type TicketEntry = {
+  about?: TicketAbout
+  at: number
+  from: "you" | "support"
+  id: string
+  /** Only for the owner's texts. refused and stopped can be used again */
+  status?: "on-its-way" | "arrived" | "refused" | "stopped" | "unknown"
+  /** Plain text with line breaks; an address in it is no link */
+  text: string
+  /** Why it was refused */
+  why?: "active" | "day" | "unanswered" | "mode" | "blocked" | "closed" | "deleted" | "date" | "kind" | "edge" | "unknown"
+}
+
+export type TicketFinding = {
+  /** For the owner alone, it is not sent */
+  detail: string
+  /** Goes into about.checks */
+  id: string
+  result: "ok" | "warn" | "fail"
+}
+
+export type TicketFindings = {
+  checks: TicketFinding[]
+}
+
+export type TicketHelp = {
+  articles: TicketArticle[]
+  /** popcan.app refused the last request because of the clock of this server */
+  clockWrong: boolean
+  draft?: TicketDraft
+  limits: TicketLimits
+  /** What popcan.app says about the mode, plain text */
+  line?: string
+  /** off: this server was started without popcan.app; merged, removed: popcan.app takes no letters of this ID any more; deleting: the owner asked for the deletion of the ID; held: a server made from a backup waits for the word whether it is the main one */
+  link: "on" | "off" | "no-id" | "merged" | "removed" | "deleting" | "held"
+  /** Missing while popcan.app shows no help */
+  mode?: "open" | "running" | "help"
+  /** Since when popcan.app gave no answer that can be read, once that is a day */
+  noNewsSince?: number
+  /** Letters popcan.app does not have yet. Ask before the ID is replaced, forgotten or deleted */
+  onTheirWay: number
+  /** Whether Help stands in the menu. The topics payment and security can be reached without it */
+  shown: boolean
+  /** Open ones first, then the newest change first */
+  talks: TicketTalk[]
+  topics: TicketTopic[]
+  /** Messages of support the owner has not seen */
+  unread: number
+  /** What about.version sends along */
+  version: string
+}
+
+export type TicketLimits = {
+  active: number
+  perDay: number
+  /** Bytes a text may take as JSON, without its quotes */
+  text: number
+  unanswered: number
+}
+
+export type TicketNew = {
+  /** What the owner saw and agreed to send along */
+  about?: TicketAbout
+  /** Plain text; limits.text says how much may be in it */
+  text: string
+  topic: "phone" | "sign-in" | "address" | "agents" | "calls" | "apps" | "payment" | "security" | "other"
+}
+
+export type TicketTalk = {
+  changedAt: number
+  /** Who closed or deleted it; lost: popcan.app no longer has this talk */
+  closedBy?: "you" | "us" | "time" | "lost" | "unknown"
+  /** The owner closed it and popcan.app does not know yet */
+  closing: boolean
+  /** The owner's texts were written on another server with this ID, or before a backup that was restored */
+  elsewhere: boolean
+  mayWrite: boolean
+  /** Older messages of support are not on this server, the export of the ID has them */
+  missing: boolean
+  number: string
+  /** popcan.app began it */
+  ours: boolean
+  reopenUntil?: number
+  /** sending: popcan.app has not shown it yet; refused: no text was taken; unknown: nobody said within 30 days whether it arrived; other: show no state */
+  state: "sending" | "refused" | "unknown" | "waits-us" | "waits-you" | "closed" | "deleted" | "other"
+  ticket: string
+  topic: "phone" | "sign-in" | "address" | "agents" | "calls" | "apps" | "payment" | "security" | "other"
+  unread: number
+  why?: "mode" | "active" | "day" | "unanswered" | "closed" | "deleted" | "off" | "no-id" | "merged" | "deleting" | "removed" | "no-key" | "update"
+}
+
+export type TicketText = {
+  /** What the owner saw and agreed to send along */
+  about?: TicketAbout
+  /** Plain text; limits.text says how much may be in it */
+  text: string
+}
+
+export type TicketTopic = {
+  id: "phone" | "sign-in" | "address" | "agents" | "calls" | "apps" | "payment" | "security" | "other"
+  mayWrite: boolean
+  /** Why no ticket can be opened; update: this Popcan is too old to write */
+  why?: "mode" | "active" | "day" | "off" | "no-id" | "merged" | "deleting" | "removed" | "no-key" | "update"
+}
+
 export type TokensAutonomousRequest = {
   autonomous: boolean
 }
@@ -12985,6 +13143,46 @@ export function tasksUpdate(params: { id: string }, body: Input, options?: Reque
 /** The time zone schedules run in and its current offset */
 export function tasksZone(options?: RequestOptions): Promise<Zone> {
   return request<Zone>("GET", `/api/v1/tasks-zone`, undefined, undefined, options)
+}
+
+/** What Popcan's own checks found for a topic (owner's own session only) */
+export function ticketsChecks(params: { topic: "phone" | "sign-in" | "address" | "agents" | "calls" | "apps" | "payment" | "security" | "other" }, options?: RequestOptions): Promise<TicketFindings> {
+  return request<TicketFindings>("GET", `/api/v1/tickets/checks`, { "topic": params.topic }, undefined, options)
+}
+
+/** Close a talk; it shows as closing until popcan.app has it (owner's own session only) */
+export function ticketsClose(params: { ticket: string }, options?: RequestOptions): Promise<TicketConversation> {
+  return request<TicketConversation>("POST", `/api/v1/tickets/${encodeURIComponent(String(params.ticket))}/close`, undefined, undefined, options)
+}
+
+/** Erase a talk here at once and ask popcan.app to erase it (owner's own session only) */
+export function ticketsDelete(params: { ticket: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/tickets/${encodeURIComponent(String(params.ticket))}`, undefined, undefined, options)
+}
+
+/** Keep what is typed; an empty body forgets it (owner's own session only) */
+export function ticketsDraft(body: TicketDraft, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/tickets/draft`, undefined, body, options)
+}
+
+/** One talk with support; its messages count as seen (owner's own session only) */
+export function ticketsGet(params: { ticket: string }, options?: RequestOptions): Promise<TicketConversation> {
+  return request<TicketConversation>("GET", `/api/v1/tickets/${encodeURIComponent(String(params.ticket))}`, undefined, undefined, options)
+}
+
+/** The page Help: articles, who may write, talks with support and the draft (owner's own session only) */
+export function ticketsHelp(params: { locale?: string } = {}, options?: RequestOptions): Promise<TicketHelp> {
+  return request<TicketHelp>("GET", `/api/v1/tickets`, { "locale": params.locale }, undefined, options)
+}
+
+/** Open a ticket with a text and forget the draft; 409 with the reason as code when nobody may write now (owner's own session only) */
+export function ticketsOpen(body: TicketNew, options?: RequestOptions): Promise<TicketConversation> {
+  return request<TicketConversation>("POST", `/api/v1/tickets`, undefined, body, options)
+}
+
+/** Add a text to a talk; 409 with the reason as code when nobody may write now (owner's own session only) */
+export function ticketsWrite(params: { ticket: string }, body: TicketText, options?: RequestOptions): Promise<TicketConversation> {
+  return request<TicketConversation>("POST", `/api/v1/tickets/${encodeURIComponent(String(params.ticket))}/messages`, undefined, body, options)
 }
 
 /** Say whether the token's client runs with nobody watching */
