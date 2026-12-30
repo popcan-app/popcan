@@ -139,7 +139,10 @@ func TestSystemPutsPackagesBackThatDoNotWork(t *testing.T) {
 func TestSystemChangesNothingWhenItCannot(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ word, env, code string }{
-		{"update", "SICK=old", "unwell"}, {"restart", "SICK=old", "unwell"}, {"update", "FREE=1000", "disk-full"}, {"restart", "FREE=1000", "boot-full"},
+		{"update", "SICK=old", "unwell"},
+		{"restart", "SICK=old", "unwell"},
+		{"update", "FREE=1000", "disk-full"},
+		{"restart", "FREE=1000", "boot-full"},
 		{"restart", "BINDER=no", "no-kernel"},
 	} {
 		m := systemMachine(t)
