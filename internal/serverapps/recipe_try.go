@@ -333,7 +333,7 @@ func (t *trying) step(ctx context.Context, g *guest, part RecipePart, n int, q s
 		return no(TriedSilent, 0, "")
 	case err != nil:
 		return err
-	case t.hide.Holds(a.body) || strings.Contains(a.body, password):
+	case t.hide.Holds(a.body) || password == t.own.password && strings.Contains(a.body, password):
 		return no(TriedTells, a.status, "")
 	case a.status != q.Status && q.Holds("password") && refuses(a.status):
 		return no(TriedRefused, a.status, "")

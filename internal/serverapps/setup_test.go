@@ -25,6 +25,7 @@ type door struct {
 	users    map[string]string
 	anybody  bool
 	echoes   bool
+	fills    bool
 	page     string
 	requests int
 }
@@ -46,6 +47,9 @@ func (d *door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = io.WriteString(w, `{"token":"t-`+user+`"}`)
+	case r.URL.Path == "/login" && r.Method == http.MethodPost && d.fills:
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `<input type="password" name="password" value="`+password+`">`)
 	case r.URL.Path == "/away":
 		http.Redirect(w, r, "https://evil.example/", http.StatusFound)
 	case r.Method == http.MethodGet && d.page != "":
@@ -159,6 +163,13 @@ func TestARecipeThatProvesNothingIsNotKept(t *testing.T) {
 				t.Error("it was kept")
 			}
 		})
+	}
+}
+
+func TestALoginThatShowsAWrongPasswordAgainIsRefused(t *testing.T) {
+	t.Parallel()
+	if got := atDoor(t, &door{fills: true}).tries(byRecipe); got.Code != serverapps.TriedWorked || !got.Owned {
+		t.Fatalf("%+v", got)
 	}
 }
 

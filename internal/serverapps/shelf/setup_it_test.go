@@ -292,14 +292,9 @@ func (m *machine) signedIn(g guide) {
 	m.t.Helper()
 	d := m.detail()
 	v := &visit{m: m, c: client(m.t), at: d.Address, words: map[string]string{}}
-	res, _ := v.do(http.MethodGet, d.Opens, nil, "")
-	to, err := url.Parse(res.Header.Get("Location"))
-	if err != nil || to.Query().Get("n") == "" {
-		m.t.Fatalf("the door answered %d %q", res.StatusCode, res.Header.Get("Location"))
-	}
-	var in struct{ URL string }
-	m.call(http.MethodPost, "/door/"+*app+"/enter", map[string]string{"nonce": to.Query().Get("n")}, &in)
-	res, b := v.do(http.MethodGet, in.URL, nil, "")
+	var o struct{ Action, Ticket string }
+	m.call(http.MethodPost, "/door/"+*app+"/open?once=true", nil, &o)
+	res, b := v.do(http.MethodPost, o.Action, map[string]string{"Origin": "http://" + net.JoinHostPort(m.at.panel, "8080"), "Content-Type": "application/x-www-form-urlencoded"}, url.Values{"ticket": {o.Ticket}}.Encode())
 	m.t.Logf("the way in answered %d, %d bytes", res.StatusCode, len(b))
 	if g.handed != "" && !strings.Contains(b, g.handed) {
 		m.t.Errorf("the page that lets the owner in does not hand the session over: %.600s", b)
