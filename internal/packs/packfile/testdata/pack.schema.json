@@ -1,0 +1,410 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One pack: a folder about one app that people share for Popcan.",
+  "properties": {
+    "app": {
+      "additionalProperties": false,
+      "description": "The phone app this pack is for.",
+      "properties": {
+        "from": {
+          "description": "The lowest version code of the app it works with.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "package": {
+          "description": "The package of the app.",
+          "maxLength": 255,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$",
+          "type": "string"
+        },
+        "signers": {
+          "description": "The SHA-256 of each certificate the app may be signed with. The tool writes them.",
+          "items": {
+            "description": "One SHA-256.",
+            "minLength": 1,
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        },
+        "tried": {
+          "description": "The versions of the app its takes were recorded with, the newest first. The tool writes them.",
+          "items": {
+            "additionalProperties": false,
+            "description": "One version of the app.",
+            "properties": {
+              "code": {
+                "description": "The version code of the app.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "language": {
+                "description": "The language of the app at the time.",
+                "minLength": 1,
+                "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+                "type": "string"
+              },
+              "on": {
+                "description": "The day of sharing.",
+                "minLength": 1,
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                "type": "string"
+              },
+              "version": {
+                "description": "The version as the app shows it, in quotes when it is only a number.",
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "version",
+              "code",
+              "language",
+              "on"
+            ],
+            "type": "object"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "package",
+        "signers",
+        "from",
+        "tried"
+      ],
+      "type": "object"
+    },
+    "authors": {
+      "description": "The people who wrote it, one to ten.",
+      "items": {
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "github": {
+            "description": "The GitHub login. Needed in Community.",
+            "pattern": "^[A-Za-z0-9](-?[A-Za-z0-9]){0,38}$",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name to show.",
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+    },
+    "broken": {
+      "additionalProperties": false,
+      "description": "Set by the keeper when the pack no longer works. Then it is not offered.",
+      "properties": {
+        "since": {
+          "description": "Since when.",
+          "minLength": 1,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "type": "string"
+        },
+        "why": {
+          "description": "Why, in one sentence.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "since",
+        "why"
+      ],
+      "type": "object"
+    },
+    "format": {
+      "const": 1,
+      "description": "The form of this file, always 1. The tool writes it.",
+      "type": "integer"
+    },
+    "from": {
+      "description": "Code and pictures that somebody else made.",
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where it comes from.",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^https://",
+            "type": "string"
+          },
+          "licence": {
+            "description": "The licence it is under there.",
+            "maxLength": 60,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 .+()-]*$",
+            "type": "string"
+          },
+          "what": {
+            "description": "What of the pack it is.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "licence",
+          "what"
+        ],
+        "type": "object"
+      },
+      "maxItems": 20,
+      "type": "array"
+    },
+    "licence": {
+      "description": "The licence of the pack. Not in Community, where the repository's holds.",
+      "maxLength": 60,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9 .+()-]*$",
+      "type": "string"
+    },
+    "name": {
+      "description": "What people call it, at most 40 characters.",
+      "maxLength": 40,
+      "minLength": 1,
+      "type": "string"
+    },
+    "news": {
+      "description": "What is new in this version, in one sentence. Needed from version 2 on.",
+      "maxLength": 200,
+      "type": "string"
+    },
+    "popcan": {
+      "description": "The oldest Popcan that can run it, such as 1.4.0.",
+      "minLength": 1,
+      "pattern": "^(0|[1-9][0-9]{0,4})\\.(0|[1-9][0-9]{0,4})\\.(0|[1-9][0-9]{0,4})$",
+      "type": "string"
+    },
+    "server": {
+      "additionalProperties": false,
+      "description": "The app on the server this pack sets up.",
+      "properties": {
+        "code": {
+          "description": "Where its source code is.",
+          "maxLength": 200,
+          "pattern": "^https://",
+          "type": "string"
+        },
+        "disk": {
+          "description": "What it needs on the disk to begin with, in bytes. The tool writes it.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "does": {
+          "description": "What happens with it, at most four sentences.",
+          "items": {
+            "description": "One sentence.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        "download": {
+          "description": "What its images take on the line, in bytes. The tool writes it.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "licence": {
+          "description": "The licence of the app itself.",
+          "maxLength": 40,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 .+()-]*$",
+          "type": "string"
+        },
+        "maker": {
+          "description": "Who makes the app.",
+          "maxLength": 80,
+          "type": "string"
+        },
+        "person": {
+          "description": "True when somebody has to do something before this version, so it never comes by itself.",
+          "type": "boolean"
+        },
+        "phones": {
+          "description": "How it is used on a phone.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "pictures": {
+          "description": "Pictures of the app, at most three.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "description": "Where the picture is, at one commit.",
+                "maxLength": 400,
+                "minLength": 1,
+                "pattern": "^https://raw\\.githubusercontent\\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/[0-9a-f]{40}/[A-Za-z0-9._%/-]+$",
+                "type": "string"
+              },
+              "height": {
+                "description": "Its height in pixels.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "sha256": {
+                "description": "The SHA-256 of the file.",
+                "minLength": 1,
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "width": {
+                "description": "Its width in pixels.",
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "address",
+              "sha256",
+              "width",
+              "height"
+            ],
+            "type": "object"
+          },
+          "maxItems": 3,
+          "type": "array"
+        },
+        "processors": {
+          "description": "The processors it was tested on, amd64 and arm64.",
+          "items": {
+            "description": "One processor.",
+            "enum": [
+              "amd64",
+              "arm64"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "type": "array"
+        },
+        "purpose": {
+          "description": "What somebody looks for, such as photos or news.",
+          "minLength": 1,
+          "pattern": "^[a-z]{2,20}$",
+          "type": "string"
+        },
+        "reach": {
+          "additionalProperties": {
+            "description": "One sentence.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "description": "What the app does with what it can reach.",
+          "maxProperties": 20,
+          "propertyNames": {
+            "pattern": "^(own|internet|outside|(shared|app):.+)$"
+          },
+          "type": "object"
+        },
+        "replaces": {
+          "description": "Services it can stand in for.",
+          "items": {
+            "description": "One service.",
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N} .+/\u0026'-]*$",
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
+        "site": {
+          "description": "The page of its maker.",
+          "maxLength": 200,
+          "pattern": "^https://",
+          "type": "string"
+        },
+        "words": {
+          "description": "Words that find it.",
+          "items": {
+            "description": "One word.",
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N} .+/\u0026'-]*$",
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array"
+        }
+      },
+      "required": [
+        "purpose",
+        "download",
+        "disk",
+        "processors"
+      ],
+      "type": "object"
+    },
+    "setup": {
+      "additionalProperties": false,
+      "description": "What happens after adding.",
+      "properties": {
+        "first": {
+          "description": "A function to run once after adding. It may not pay, send or delete.",
+          "pattern": "^[a-z][a-z0-9-]{0,63}#[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "type": "string"
+        },
+        "home": {
+          "description": "Widgets to offer for Home.",
+          "items": {
+            "description": "One widget.",
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9-]{0,63}#[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "ready": {
+          "description": "A function that says whether the app is signed in. It only reads.",
+          "pattern": "^[a-z][a-z0-9-]{0,63}#[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "text": {
+      "description": "What it does, in one sentence of at most 140 characters.",
+      "maxLength": 140,
+      "minLength": 1,
+      "type": "string"
+    },
+    "version": {
+      "description": "A whole number, one higher with every change of the pack.",
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "name",
+    "text",
+    "authors",
+    "popcan"
+  ],
+  "title": "pack.yaml",
+  "type": "object"
+}

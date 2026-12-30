@@ -77,7 +77,7 @@ missing-file.nothing
   files/:0 missing-file: The pack brings nothing. What it installs stands below files/.
 missing-file.readme
   README.md:0 missing-file: The pack needs a README.md that tells people what it does and what they need for it.
-missing-file.test
+missing-file.recipe
   test.json:0 missing-file: A server app needs a test.json, so that a machine can sign in, write and read.
 missing.author
   pack.yaml:7 missing: authors[0] needs github or name.

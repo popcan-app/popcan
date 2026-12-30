@@ -201,7 +201,7 @@ func badPacks() map[string]bad {
 		"missing-file.readme":     s(without(smallPack(), readmeFile)),
 		"missing-file.nothing":    s(without(smallPack(), noteFile)),
 		"missing-file.entry":      s(add(without(smallPack(), noteFile), "files/workflows/weather-note/parse.ts", "export {}\n")),
-		"missing-file.test":       a(without(serverPack(), testFile)),
+		"missing-file.recipe":     a(without(serverPack(), testFile)),
 		"missing-file.compose":    a(add(without(serverPack(), stack), "files/server/notes-example/files/app.conf", "a=1\n")),
 		"unknown-file":            note("notes.txt"),
 		"wrong-file":              note("test.json"),

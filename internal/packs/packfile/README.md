@@ -15,14 +15,14 @@ Everything it reads was written by strangers. It never panics on it, and one bad
 
 Only what is below `files/` is installed, path for path: `apps/<package>/` of the one app the pack is about, `browser/`, `workflows/`, `widgets/`, `services/`, `public/<name>/index.tsx`, and one `server/<app>/` with `compose.yaml` and `files/`. Refused are `shared/`, tasks, files that agents follow, the root `package.json`, overrides, answers and tapes, names that some computers cannot tell apart, characters nobody sees, and files that are not text, except the icon and the own files of a server app. `compose` reads the compose file; here every image also needs its tag and its digest.
 
-| Limit                | Value               |
-| -------------------- | ------------------- |
-| Files, size          | 256, 4 MiB          |
-| Each skill           | 64 files, 2 MiB     |
-| A file, a take       | 512 KiB             |
-| Own file of an app   | 256 KiB             |
-| Icon, `README.md`    | 100 KiB, 64 KiB     |
-| Takes of a function  | 2                   |
+| Limit               | Value           |
+| ------------------- | --------------- |
+| Files, size         | 256, 4 MiB      |
+| Each skill          | 64 files, 2 MiB |
+| A file, a take      | 512 KiB         |
+| Own file of an app  | 256 KiB         |
+| Icon, `README.md`   | 100 KiB, 64 KiB |
+| Takes of a function | 2               |
 
 `app.tried` has to be what the takes say; `TriedOf` works it out. Whether a take replays, whether functions have takes and tests, what the code may do, secrets and private data, and whether the purpose of a server app exists is for `packs/check`, `takes` and `shelf.FromPack`.
 
