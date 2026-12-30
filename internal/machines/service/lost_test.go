@@ -342,9 +342,7 @@ func TestAnAppWaitsForTheServerThatMayHaveANewerOne(t *testing.T) {
 	if s := q.taken(); thingOf(s, m.id, "notes").Fate != fateOlder || q.Brings("notes") {
 		t.Errorf("%+v", s.Things)
 	}
-	if !slices.Contains(q.said(), "An app waits for your choice") {
-		t.Errorf("%q", q.said())
-	}
+	until(t, "the owner hears of it", func() bool { return slices.Contains(q.said(), "An app waits for your choice") })
 }
 
 func TestAnAppComesFromItsCopyOnTheOwnersWordAlsoBeforeTheOtherServerCame(t *testing.T) {
