@@ -1933,7 +1933,7 @@ export type ChatItem = {
   /** client is the API client that opened the chat, popcan is Popcan itself, which does a setup or tells its agent how it goes on */
   role: "you" | "agent" | "tool" | "client" | "popcan"
   /** Only with role popcan: what it told the agent */
-  said?: "go-on" | "runs" | "failed" | "refused" | "copied" | "open" | "proved" | "plan" | "installed" | "not-installed" | "signed-in" | "replaced" | "by-hand" | "no-sign-in" | "copying" | "tried" | "not-tried" | "reported"
+  said?: "go-on" | "runs" | "failed" | "refused" | "copied" | "open" | "proved" | "plan" | "installed" | "not-installed" | "signed-in" | "replaced" | "by-hand" | "no-sign-in" | "copying" | "tried" | "not-tried" | "no-copy" | "trial-failed" | "went-back" | "reported"
   text?: string
   tool?: ChatToolCall
 }

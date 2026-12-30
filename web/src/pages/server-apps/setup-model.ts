@@ -86,6 +86,9 @@ const TOLD = {
   copying: "serverapps.setup.told.copying",
   tried: "serverapps.setup.told.tried",
   "not-tried": "serverapps.setup.told.notTried",
+  "no-copy": "serverapps.setup.told.noCopy",
+  "trial-failed": "serverapps.setup.told.trialFailed",
+  "went-back": "serverapps.setup.told.wentBack",
   reported: "serverapps.setup.told.reported",
 } as const satisfies Record<NonNullable<ChatItem["said"]>, string>
 
@@ -203,7 +206,9 @@ export function pressText(s: ServerAppSetup): string {
 /** The words of the parts that `setup.tsx` and the strip over the chat are made of. */
 export const setupWords = {
   does: (s: ServerAppSetup) => {
-    if (s.kind === "further") return t(s.own ? "serverapps.setup.doesFurtherOwn" : "serverapps.setup.doesFurther")
+    if (s.kind === "further" && !s.own) return t("serverapps.setup.doesFurther")
+    if (s.kind === "further")
+      return t(s.noWish ? "serverapps.setup.doesFurtherAlone" : "serverapps.setup.doesFurtherOwn")
     if (!s.own) return t("serverapps.setup.does")
     return t(s.noWish ? "serverapps.setup.doesAlone" : "serverapps.setup.doesOwn")
   },

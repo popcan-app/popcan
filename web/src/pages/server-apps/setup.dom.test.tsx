@@ -16,6 +16,7 @@ import {
   shelf,
   signIn,
 } from "../../testing/server-apps"
+import { setupWords } from "./setup-model"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { default: Apps } = await import("../apps")
@@ -543,6 +544,25 @@ test("a checked app with an agent keeps its button and the wish", async () => {
   await ready(START)
   await says("An agent is asked only when something goes wrong.")
   expect(document.querySelector("textarea")).not.toBeNull()
+})
+
+test("a wish is not offered in words where no agent could take it", () => {
+  const further = { ...setup(), ...alone, kind: "further" as const }
+  expect(setupWords.does(further)).toBe(
+    "Popcan tries the sign-in, the backup and the page again. Nothing is installed again.",
+  )
+  expect(setupWords.does({ ...further, noWish: undefined })).toContain("Write a wish")
+})
+
+test("a step that did not work is said in plain words", async () => {
+  await opened({ state: "working" }, {}, [
+    { id: "2.0", role: "popcan", said: "no-copy", at: 2, text: "x" },
+    { id: "3.0", role: "popcan", said: "trial-failed", at: 3, text: "x" },
+    { id: "4.0", role: "popcan", said: "went-back", at: 4, text: "x" },
+  ])
+  await says("No backup could be made.")
+  await says("A backup was made, but it did not come back whole.")
+  await says("The change did not work. The app runs as it did before.")
 })
 
 const own: NonNullable<ServerAppSetup["report"]> = {

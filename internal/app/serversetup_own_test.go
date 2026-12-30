@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,6 +26,7 @@ type kitchen struct {
 	mu       sync.Mutex
 	password string
 	keeps    bool
+	tells    bool
 	down     bool
 	paused   chan struct{}
 }
@@ -43,7 +46,11 @@ func (k *kitchen) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer k.mu.Unlock()
 	switch {
 	case r.URL.Path == "/api/auth/token" && r.FormValue("username") == "changeme@example.com" && (r.FormValue("password") == k.password || k.keeps && r.FormValue("password") == "MyPassword"):
-		_, _ = io.WriteString(w, `{"access_token":"t1"}`)
+		token := "t1"
+		if k.tells && r.FormValue("password") != "MyPassword" {
+			token = k.password
+		}
+		_, _ = fmt.Fprintf(w, `{"access_token":%q}`, token)
 	case r.URL.Path == "/api/users/password" && r.Header.Get("Authorization") == "Bearer t1":
 		var in struct{ CurrentPassword, NewPassword string }
 		b, _ := io.ReadAll(r.Body)
@@ -362,5 +369,145 @@ func TestPopcansStepsOutliveTheServer(t *testing.T) {
 	proves(t, is, serverapps.ListWorks, serverapps.ProvedRuns, serverapps.ProvedSignIn, serverapps.ProvedReplaced, serverapps.ProvedCopy)
 	if is.Chat != chat || len(s.agent.all()) != 0 {
 		t.Errorf("%+v", is)
+	}
+}
+
+func (s *setupEnv) until(chat, said string) {
+	s.t.Helper()
+	for end := time.Now().Add(20 * time.Second); !slices.Contains(s.told(chat), said); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			s.t.Fatal(s.told(chat))
+		}
+	}
+}
+
+func TestAStopHoldsPopcansNextStepsToo(t *testing.T) {
+	t.Parallel()
+	s, k := newOwnEnv(t, usual(nil))
+	hold := make(chan struct{})
+	k.paused = hold
+	chat := s.press("").Chat
+	s.agrees()
+	s.until(chat, "installed")
+	s.a.Agents.Agent.Stop(t.Context(), chat)
+	k.mu.Lock()
+	k.paused = nil
+	k.mu.Unlock()
+	close(hold)
+	s.until(chat, "replaced")
+	time.Sleep(300 * time.Millisecond)
+	if is := s.setup(); is.State != serverapps.SetupStopped || len(s.copies.Saves()) != 0 {
+		t.Fatalf("it went on after the stop: %+v %q", is, s.told(chat))
+	}
+	if again := s.press(""); again.Chat != chat {
+		t.Fatalf("%+v", again)
+	}
+	s.comes(serverapps.SetupDone)
+}
+
+func TestABackupThatFailsIsNoFailedInstallation(t *testing.T) {
+	t.Parallel()
+	s, _ := newOwnEnv(t, usual(func(said string) string {
+		if strings.HasPrefix(said, "No backup of the app") {
+			return use("server_app_backup", map[string]any{"try": true})
+		}
+		return ""
+	}))
+	s.copies.Fail(errors.New("no room"))
+	chat := s.press("").Chat
+	s.agrees()
+	is := s.comes(serverapps.SetupDone)
+	if told := s.told(chat); slices.Contains(told, "not-installed") || slices.Contains(told, "failed") || !slices.Contains(told, "open") {
+		t.Errorf("%q", told)
+	}
+	proves(t, is, serverapps.ListWorks, serverapps.ProvedRuns, serverapps.ProvedPage)
+	if woken := slices.DeleteFunc(s.agent.all(), func(x string) bool { return !strings.HasPrefix(x, "No backup of the app") }); len(woken) != 1 {
+		t.Errorf("woken %d times", len(woken))
+	}
+}
+
+func TestWithoutAnAgentABackupThatFailsIsSaidAsItIs(t *testing.T) {
+	t.Parallel()
+	for word, fails := range map[string]func(*serverappstest.Copier){
+		"no-copy":      func(c *serverappstest.Copier) { c.Fail(errors.New("no room")) },
+		"trial-failed": func(c *serverappstest.Copier) { c.Trying = func(context.Context) error { return errors.New("broken") } },
+	} {
+		t.Run(word, func(t *testing.T) {
+			t.Parallel()
+			s, _ := newOwnEnv(t, usual(nil))
+			s.without()
+			fails(s.copies)
+			chat := s.press("").Chat
+			s.agrees()
+			s.comes(serverapps.SetupDone)
+			if told := s.told(chat); !slices.Contains(told, word) || slices.Contains(told, "not-tried") || slices.Contains(told, "tried") {
+				t.Errorf("%q", told)
+			}
+		})
+	}
+}
+
+func TestASignInThatFailsHereIsNotReportedAsWorking(t *testing.T) {
+	t.Parallel()
+	s, k := newOwnEnv(t, usual(nil))
+	k.tells = true
+	s.press("")
+	s.agrees()
+	is := s.comes(serverapps.SetupDone)
+	proves(t, is, serverapps.ListLeft, serverapps.ProvedSignIn)
+	if slices.Contains(is.Report.Proved, serverapps.ServerAppProved{List: serverapps.ListWorks, Code: serverapps.ProvedSignIn}) {
+		t.Errorf("%+v", is.Report)
+	}
+}
+
+func TestARestartWhileABackupIsMadeMakesNoSecondOne(t *testing.T) {
+	t.Parallel()
+	s, _ := newOwnEnv(t, usual(nil))
+	chat := s.press("").Chat
+	s.agrees()
+	s.until(chat, "copying")
+	s.restarts(nil)
+	s.comes(serverapps.SetupDone)
+	made := map[string]bool{}
+	for _, o := range s.copies.Saves() {
+		made[o.ID] = true
+	}
+	delete(made, "")
+	if told := s.told(chat); len(made) != 1 || slices.Index(told, "installed") != 1 || strings.Count(strings.Join(told, " "), "installed") != 1 {
+		t.Errorf("%d backups, %q", len(made), told)
+	}
+	if len(s.agent.all()) != 0 {
+		t.Error("a model was called")
+	}
+}
+
+// TestWhatASetupCostsUntilThePlan prints what the first real setup is compared with: 26 calls, 511214 tokens, 191 s.
+func TestWhatASetupCostsUntilThePlan(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, wish string
+		own        bool
+		calls      int
+	}{{"checked", "", true, 0}, {"checked with a wish", "Only for my family", true, 1}, {"listed", "", false, 1}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := (*setupEnv)(nil)
+			if c.own {
+				s, _ = newOwnEnv(t, usual(nil))
+			} else {
+				s = newSetupEnv(t, usual(nil))
+			}
+			began := time.Now()
+			s.press(c.wish)
+			s.comes(serverapps.SetupWaits)
+			took, asked, sent := time.Since(began), len(s.agent.all()), s.agent.size()
+			calls := s.agent.used()
+			s.agrees()
+			s.comes(serverapps.SetupDone)
+			t.Logf("until the plan: %d calls of tools, %d requests, %d bytes sent, %s; until the report: %d, %d, %d", calls, asked, sent, took.Round(time.Millisecond), s.agent.used(), len(s.agent.all()), s.agent.size())
+			if calls != c.calls || sent > 120_000 {
+				t.Errorf("%d calls, %d bytes", calls, sent)
+			}
+		})
 	}
 }

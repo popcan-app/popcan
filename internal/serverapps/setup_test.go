@@ -260,7 +260,7 @@ func (c *chats) Open(ctx context.Context, app, title string, kind serverapps.Set
 	return c.Begin(ctx, app, title, kind, "", keep)
 }
 
-func (c *chats) Note(_ context.Context, _ string, said serverapps.SetupWord, _ string) error {
+func (c *chats) Note(_ context.Context, _ string, said serverapps.SetupWord, _ string, _ bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.full {

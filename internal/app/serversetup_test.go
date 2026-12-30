@@ -96,6 +96,7 @@ type player struct {
 	hold  chan struct{}
 	at    chan string
 	tools int
+	bytes int
 }
 
 func (p *player) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +128,7 @@ func (p *player) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	said := all.String()
 	p.mu.Lock()
-	p.heard = append(p.heard, said)
+	p.heard, p.bytes = append(p.heard, said), p.bytes+len(b)
 	turn, hold := p.plays(said), p.hold
 	p.mu.Unlock()
 	if hold != nil {
@@ -160,6 +161,12 @@ func (p *player) used() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.tools
+}
+
+func (p *player) size() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.bytes
 }
 
 func (p *player) all() []string {

@@ -13,6 +13,7 @@ import (
 type setupNews struct {
 	word      SetupWord
 	code, job string
+	kind      JobKind
 	comes     bool
 }
 
@@ -29,8 +30,8 @@ func (m *Manager) jobNews(ctx context.Context, row db.ServerAppSetup) (setupNews
 	if err != nil || last == nil || last.ID == row.ToldJob {
 		return setupNews{}, err
 	}
-	n := setupNews{job: last.ID, code: last.Code}
 	kind, over := JobKind(last.Kind), last.Status != string(JobRunning)
+	n := setupNews{job: last.ID, code: last.Code, kind: kind}
 	switch {
 	case slices.Contains([]JobKind{Install, Change, Update}, kind):
 		if last.Actor != ownersKey && !decodeJob(last.Data).Setup {

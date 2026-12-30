@@ -41,8 +41,8 @@ type SetupChats interface {
 	Begin(ctx context.Context, app, title string, kind SetupKind, wish string, keep func(chat string) error) error
 	// Open is Begin without an agent: the chat has the first message and rests. An error of keep takes it back.
 	Open(ctx context.Context, app, title string, kind SetupKind, keep func(chat string) error) error
-	// Note writes what Popcan did into a chat that rests and wakes nobody. A chat the owner stopped goes on with it.
-	Note(ctx context.Context, chat string, said SetupWord, code string) error
+	// Note writes what Popcan did into a chat that rests and wakes nobody. One the owner stopped goes on only when owner is set.
+	Note(ctx context.Context, chat string, said SetupWord, code string, owner bool) error
 	// GoOn sends a fixed message. One the owner stopped goes on only when owner is set. ErrNotFound: the chat is gone or full.
 	GoOn(ctx context.Context, chat string, said SetupWord, code string, owner bool) error
 	// Wish is GoOn with the owner's own words.
@@ -76,6 +76,9 @@ const (
 	SayCopying      SetupWord = "copying"
 	SayTried        SetupWord = "tried"
 	SayNotTried     SetupWord = "not-tried"
+	SayNoCopy       SetupWord = "no-copy"
+	SayTrialFailed  SetupWord = "trial-failed"
+	SayWentBack     SetupWord = "went-back"
 	SayReported     SetupWord = "reported"
 )
 

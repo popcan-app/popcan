@@ -7154,6 +7154,9 @@
               "copying",
               "tried",
               "not-tried",
+              "no-copy",
+              "trial-failed",
+              "went-back",
               "reported"
             ],
             "type": "string"

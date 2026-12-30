@@ -83,11 +83,11 @@ func (m *Manager) ownBegins(ctx context.Context, app, chat string, x setupOf) er
 	if _, err := m.Apply(ctx, app, ServerAppApply{Plan: c.Plan.Hash}, popcanBy); err != nil {
 		return err
 	}
-	return m.o.Chats.Note(ctx, chat, SayPlan, "")
+	return m.o.Chats.Note(ctx, chat, SayPlan, "", false)
 }
 
 func (m *Manager) ownGoesOn(ctx context.Context, row db.ServerAppSetup, x setupOf) error {
-	if err := m.o.Chats.Note(ctx, row.Chat, SayGoOn, ""); err != nil {
+	if err := m.o.Chats.Note(ctx, row.Chat, SayGoOn, "", true); err != nil {
 		return err
 	}
 	if row.Step != "" || x.r != nil && x.r.asks() {
@@ -103,11 +103,12 @@ func (m *Manager) step(ctx context.Context, app, step, handed string) error {
 
 // writes puts a line of Popcan into the chat. One that takes none any more holds nothing up.
 func (m *Manager) writes(ctx context.Context, row db.ServerAppSetup, word SetupWord, code string) {
-	if err := m.o.Chats.Note(ctx, row.Chat, word, code); err != nil {
+	if err := m.o.Chats.Note(ctx, row.Chat, word, code, false); err != nil {
 		m.warn(ctx, "a step of a setup was not written into its chat", row.App, err)
 	}
 }
 
+// heard comes after what followed from the news, so that a server that ends in between does it again and forgets nothing.
 func (m *Manager) heard(ctx context.Context, row db.ServerAppSetup, n setupNews) error {
 	late := context.WithoutCancel(ctx)
 	var err, told error
@@ -140,11 +141,11 @@ func (m *Manager) calls(ctx context.Context, x setupOf, row db.ServerAppSetup, s
 // waited for.
 func (m *Manager) followOwn(ctx context.Context, row db.ServerAppSetup, n setupNews) (bool, error) {
 	if n.word == SayRefused {
-		if err := m.heard(ctx, row, n); err != nil {
+		m.writes(ctx, row, SayRefused, "")
+		if err := m.finish(ctx, row, []ServerAppProved{{ListFails, ProvedRefused}}); err != nil {
 			return false, err
 		}
-		m.writes(ctx, row, SayRefused, "")
-		return false, m.finish(ctx, row, []ServerAppProved{{ListFails, ProvedRefused}})
+		return false, m.heard(ctx, row, n)
 	}
 	x, err := m.setupOf(ctx, row.App)
 	if err != nil {
@@ -166,54 +167,64 @@ func (m *Manager) followOwn(ctx context.Context, row db.ServerAppSetup, n setupN
 }
 
 func (m *Manager) ownNews(ctx context.Context, x setupOf, row db.ServerAppSetup, n setupNews) (bool, error) {
-	copying := row.Step == ownCopy && row.Handed == ""
-	switch {
-	case n.word == SayRuns:
-		if err := m.heard(ctx, row, n); err != nil {
+	goesTo := func(step string, word SetupWord) (bool, error) {
+		if err := errors.Join(m.step(ctx, row.App, step, ""), m.heard(ctx, row, n)); err != nil {
 			return false, err
-		}
-		m.writes(ctx, row, SayInstalled, "")
-		return true, m.step(ctx, row.App, ownSignIn, "")
-	case copying && (n.word == SayCopied || n.code == CodeStopped):
-		if err := m.heard(ctx, row, n); err != nil {
-			return false, err
-		}
-		trial := m.trialOf(ctx, row.App)
-		if n.word == SayCopied && trial == TrialFails {
-			if asked, err := m.calls(ctx, x, row, ownCopy, ownCopy, SayOpen, OpenTrial); asked || err != nil {
-				return false, err
-			}
-		}
-		word := SayNotTried
-		if n.word == SayCopied && trial == TrialWorks {
-			word = SayTried
 		}
 		m.writes(ctx, row, word, "")
-		return true, m.step(ctx, row.App, ownEnd, "")
-	case copying:
-		if err := m.heard(ctx, row, n); err != nil {
-			return false, err
+		return true, nil
+	}
+	switch {
+	case n.kind == Copy && row.Step == ownCopy && row.Handed == "":
+		word, open := SayNotTried, ""
+		switch {
+		case n.word != SayCopied && n.code != CodeStopped:
+			open = OpenCopy
+		case n.word == SayCopied && m.trialOf(ctx, row.App) == TrialFails:
+			open = OpenTrial
+		case n.word == SayCopied && m.trialOf(ctx, row.App) == TrialWorks:
+			word = SayTried
 		}
-		if asked, err := m.calls(ctx, x, row, ownCopy, ownCopy, SayOpen, OpenCopy); asked || err != nil {
-			return false, err
+		if open != "" {
+			if asked, err := m.calls(ctx, x, row, ownCopy, ownCopy, SayOpen, open); asked || err != nil {
+				return false, errors.Join(err, m.heardIf(ctx, row, n, asked))
+			}
 		}
-		m.writes(ctx, row, SayNotTried, "")
-		return true, m.step(ctx, row.App, ownEnd, "")
-	case n.word == SayCopied:
+		switch open {
+		case OpenCopy:
+			word = SayNoCopy
+		case OpenTrial:
+			word = SayTrialFailed
+		}
+		return goesTo(ownEnd, word)
+	case n.kind == Copy:
 		// One the agent asked for in its turn: its result is in what Popcan checked.
 		return true, m.heard(ctx, row, n)
+	case n.word == SayRuns:
+		return goesTo(ownSignIn, SayInstalled)
 	case n.code == CodeStopped:
 		return false, m.heard(ctx, row, n)
 	}
 	asked, err := m.calls(ctx, x, row, row.Step, handedInstall, SayFailed, n.code)
-	if err != nil {
-		return false, err
+	if asked || err != nil {
+		return false, errors.Join(err, m.heardIf(ctx, row, n, asked))
 	}
-	if err := m.heard(ctx, row, n); err != nil || asked {
-		return false, err
+	if x.kind() == SetupFurther {
+		// A change went back, and the app runs as before.
+		return goesTo(ownSignIn, SayWentBack)
 	}
 	m.writes(ctx, row, SayNotInstalled, n.code)
-	return false, m.finish(ctx, row, nil)
+	if err := m.finish(ctx, row, nil); err != nil {
+		return false, err
+	}
+	return false, m.heard(ctx, row, n)
+}
+
+func (m *Manager) heardIf(ctx context.Context, row db.ServerAppSetup, n setupNews, is bool) error {
+	if !is {
+		return nil
+	}
+	return m.heard(ctx, row, n)
 }
 
 func (m *Manager) signsInItself(ctx context.Context, x setupOf, row db.ServerAppSetup) (bool, error) {
@@ -239,10 +250,6 @@ func (m *Manager) signsInItself(ctx context.Context, x setupOf, row db.ServerApp
 func (m *Manager) copiesItself(ctx context.Context, x setupOf, row db.ServerAppSetup) (bool, error) {
 	skip := func() (bool, error) { return true, m.step(ctx, row.App, ownEnd, "") }
 	if row.Handed != "" || len(x.r.runs.plan.Folders) == 0 {
-		return skip()
-	}
-	if row.Kind == string(SetupInstall) && m.trialOf(ctx, row.App) == TrialWorks {
-		m.writes(ctx, row, SayTried, "")
 		return skip()
 	}
 	all, err := m.Copies(ctx, row.App)
@@ -378,6 +385,9 @@ func (m *Manager) replaced(ctx context.Context, app string, r record, t shelf.Te
 
 // pageAnswers opens the page of the app, signed in where Popcan can. No browser looks at it.
 func (m *Manager) pageAnswers(ctx context.Context, app string) (FactState, error) {
+	outer := ctx
+	ctx, done := context.WithTimeout(ctx, ownFor)
+	defer done()
 	r, t, err := m.enters(ctx, app)
 	if errors.Is(err, ErrNotFound) || err == nil && m.o.Dial == nil {
 		return FactUnknown, nil
@@ -388,11 +398,8 @@ func (m *Manager) pageAnswers(ctx context.Context, app string) (FactState, error
 	in := &trying{m: m, app: app, r: r, web: *r.runs.plan.Web, address: m.o.Address(ctx, app)}
 	for try := 1; ; try++ {
 		is, again := in.answers(ctx, t.Enter != nil)
-		if !again || try == ownTries {
-			return is, ctx.Err()
-		}
-		if err := m.wait(ctx, signInEvery); err != nil {
-			return "", err
+		if !again || try == ownTries || m.wait(ctx, signInEvery) != nil {
+			return is, outer.Err()
 		}
 	}
 }

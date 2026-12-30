@@ -5633,8 +5633,9 @@ The first real setup of an app Popcan had checked itself took 191 seconds, 26 ca
 - **The steps after the yes are Popcan's in every first installation**, also when an agent made the plan. The agent hears of them once at the end, and only when the owner had a wish.
 - **An agent is called for one thing at a time**, with what is known of it: a job that failed with its log, a sign-in that is not found with the forms, a copy or a page that does not work. Once for each step. The sign-in of a checked app calls none, since Popcan takes no recipe but its own there. Without an agent the report says what is open.
 - **Each message to the agent brings the state**, so it asks for nothing Popcan has. For an app nobody checked that includes the page the list names as documentation, cut and framed as the words of strangers. No address comes from anywhere else, and the tools and rights are the same as before.
-- **Six pages before the first plan.** After that the tool says that the plan has to be made with what is known.
-- **The report is Popcan's**, in codes the panel has the words for. What the agent says stands beside it and never instead of it.
+- **Six pages before the first plan.** The next part of a page counts as none. After that the tool says that the plan has to be made with what is known.
+- **A stop of the owner holds for the steps of Popcan too.** The one that runs is finished, and the next begins only with a press.
+- **The report is Popcan's**, in codes the panel has the words for. The sign-in is tried once more for it. What the agent says stands beside it and never instead of it.
 - **A no to the plan ends the setup.** No model is asked what should be different; the owner can press again with a wish.
 - **"Install without an agent" stays**, named "Only install" for these apps. It is for somebody who wants to choose the server or type a password, and it makes no chat, no sign-in and no trial of a copy.
 - **Rejected**: the sentence of a model in the report of an app that needed none, and reading documentation in advance for checked apps.

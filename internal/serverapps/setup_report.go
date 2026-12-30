@@ -85,6 +85,10 @@ func (m *Manager) proved(ctx context.Context, app string, more []ServerAppProved
 		case owned.Why == "known" || first == FactFails:
 			add(ListLeft, ProvedKnown)
 		case in.State == FactWorks && owned.State == FactWorks:
+			if !m.stillEnters(ctx, app, r) {
+				add(ListLeft, ProvedSignIn)
+				break
+			}
 			add(ListWorks, ProvedSignIn)
 			if r.KnownChangedAt > 0 || first == FactWorks {
 				add(ListWorks, ProvedReplaced)
@@ -109,6 +113,15 @@ func (m *Manager) proved(ctx context.Context, app string, more []ServerAppProved
 		add(ListLeft, ProvedNoTrial)
 	}
 	return out, nil
+}
+
+// stillEnters signs the owner in once more, since a recipe that worked elsewhere proves nothing here.
+func (m *Manager) stillEnters(ctx context.Context, app string, r record) bool {
+	if m.o.Dial == nil || State(r.State) != Running {
+		return true
+	}
+	_, err := m.visits(ctx, app)
+	return err == nil
 }
 
 // firstPassword works when the password a checked app came with is refused now, and fails while it still gets in.
