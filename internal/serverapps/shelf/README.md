@@ -6,11 +6,11 @@ The server apps Popcan checked itself, in files of its own, and what it knows of
 - `mends/<app>.yaml`: an override for one file of the list. `more.json`: the list with its source, its commit and the checksum of every file.
 - `listed.zip`: the files of the offered apps, byte for byte. `Listed` compares each with its checksum in `more.json`.
 - `icons/<app>.webp`, 128 by 128, with `icons.json`: where each came from, the licence of that place, size and checksum.
-- `own/<app>/<n>.webp`: at most three pictures of a checked app that we took ourselves. A missing one is no fault, a broken one is.
+- `facts.json`: who makes an app, its addresses and licence, and at most three pictures with place, size and SHA-256 (`Facts`). The pictures are not here: a server fetches them. Texts and addresses are a stranger's, so `Load` takes only plain names (`PlainName`), `https` addresses without a port or a name (`PlainLink`) and pictures of a repository on GitHub at a commit (`Picture.Address`).
 - `shop.json`: the app the shop shows large, chosen with each release, and the first ones for a server without apps.
 - `categories.json`: the parts of the shop, the purposes and kinds in each and words that find it. `words` and `replaces` of an app are beside its `text`.
 
-`go run ./scripts/shelf` makes `listed.zip` and the icons again after `more.json` names another commit or app. It needs `cwebp` 1.6.0 and, for drawings, `rsvg-convert`; a drawing (SVG) is never kept or served as it is.
+`go run ./scripts/shelf` makes `listed.zip`, the icons and `facts.json` again after `more.json` names another commit or app. It needs `cwebp` 1.6.0 and, for drawings, `rsvg-convert`; a drawing (SVG) is never kept or served as it is.
 
 What it guarantees:
 
@@ -32,6 +32,8 @@ What it guarantees:
 `Offered` leaves out what Popcan checked itself under the same name. The licence in `icons.json` is that of the place an icon came from. It says nothing about a mark: names and logos belong to their makers, and an icon only names its app.
 
 Icons whose right to use is unclear, since the program is not free software or the icon is the mark of somebody else: `chatgpt-next-web` (the mark of OpenAI), `dsh-harness` (that of DeepSeek), `emby`, `jdownloader2`, `n8n`, `obsidian`, `playit-agent`, `plex`, `resilio-sync`, `stremio`. For the others the public list names no origin either; their programs are free software, which was not checked one by one.
+
+In `facts.json` the licence is that of the program, read from its repository on the day beside it. What could not be found is left out, not guessed: `fileflows`, `jdownloader2`, `pdfding`, `resilio-sync` and `stremio` have no licence there. Eight apps have no picture the server would take.
 
 ## The test of an app
 

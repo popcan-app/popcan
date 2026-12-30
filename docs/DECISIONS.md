@@ -5492,3 +5492,17 @@ The owner decided that the panel has a page Help with articles first and letters
 - **The entry in the Inbox cannot be muted**, because a token that may write there could then silence support.
 - **Opening Help is not counted** in the statistics.
 - **Not verified**: the real popcan.app, the panel in a browser and with a screen reader.
+## 464. Pictures of the shop are those of the makers, fetched when an app is opened, after a notice (2026-12-30, supersedes the pictures of 454)
+
+The owner decided on original pictures for every app and on the notice; the details were decided by the agent and may be revisited.
+
+- **No pictures of our own.** Taking them for 140 apps, and again for new versions, is work nobody does, and most apps had none. The files of the public list name screenshots of the makers. For the three checked apps it lacks, they come from the makers' own public repositories.
+- **They are not in the binary and not passed on by us.** A server fetches up to three when its owner opens the page of an app, and one for the app the shop shows large. The cards of the shop show icons.
+- **One host, a commit, a checksum.** Every address is `raw.githubusercontent.com` at a commit, and the SHA-256 is in `facts.json`. No redirect is followed and another file is refused. `scripts/shelf` writes and checks both.
+- **Each is decoded, checked and encoded again**, never SVG, and kept in a folder of at most 128 MiB. The 345 pictures of the list are 136 MiB there and 66 MiB after that, so each is fetched once. They become JPEG, or PNG with transparency: Go has no WebP encoder, and one in C or as a program beside the server is not worth a third of 66 MiB.
+- **GitHub learns the address of the server and which app was opened.** This takes back "nobody outside learns what the owner looks at" of 454 for pictures. The browser asks only this server. Popcan.app is not in between.
+- **A page never waits for a picture.** Its room has the right size from the start, and one that does not come is left out.
+- **A notice comes first, once for the owner.** It says whose the names and pictures are, that Popcan is not connected with the makers, which apps were tried, and that the others are at the owner's own risk. The yes is a setting on the server with the version of the notice, so it holds in every browser and is asked again when the words change. Without it the server fetches no picture and takes no file of the shop for a new app, from an agent neither. A compose file of the owner's own needs no yes.
+- **Who makes an app** is on its page: maker, site, source code, documentation, help and licence with the day it was read. It comes from the list where the list says it, else from what a person read. Nothing is guessed.
+- **No listed app starts with a password everybody knows** where its file sets one. Popcan makes it and keeps it in Stash, also for databases inside an app.
+- **Rejected**: all pictures in the binary (66 MiB, and they would be ours to pass on), the browser fetching them itself (GitHub would see the owner), and a fetch for every card (GitHub would learn of every look at the shop).

@@ -126,9 +126,11 @@ https://github.com/homarr-labs/dashboard-icons (Apache-2.0); icons.json there na
 the origin of each. Names and logos are marks of their owners. They only name the
 apps, and none of the owners stands behind Popcan.
 
-The pictures in internal/serverapps/shelf/own are screenshots Popcan took with sample
-data of its own. The interface they show, with its name and logo, belongs to the
-makers of each app; README.md there names version and licence.
+internal/serverapps/shelf/facts.json names who makes each of these apps, taken from
+the same list or from the maker's own pages, and the addresses and checksums of
+pictures in that list and in repositories of the makers. The pictures are not part of
+Popcan. A server fetches those of an app from there when its owner opens the app's
+page. They belong to the makers of the apps.
 
 The image also ships the TypeScript 7 compiler (https://github.com/microsoft/TypeScript,
 Apache-2.0, Copyright Microsoft Corporation) as /usr/local/lib/popcan/typescript/tsc
