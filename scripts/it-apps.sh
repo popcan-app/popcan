@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the integration tests of the engine for server apps in a container that is made like Popcan's machine: its Alpine,
 # its packages, the scripts and settings of host/, no AppArmor. The host lends its kernel alone.
-# Needs Docker or rootful Podman. Usage: scripts/it-apps.sh [pattern of tests] [pattern of tests left out]
+# Needs Docker or rootful Podman, and versitygw of mise.toml in PATH.
+# Usage: scripts/it-apps.sh [pattern of tests] [pattern of tests left out]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 tests="${1:-^TestITServerApps}"
@@ -27,6 +28,7 @@ CGO_ENABLED=0 "${GO:-go}" test -c -o "$work/folders.test" ./internal/serverapps/
 CGO_ENABLED=0 "${GO:-go}" test -c -o "$work/carry.test" ./internal/serverapps/carry
 CGO_ENABLED=0 "${GO:-go}" test -tags it -c -o "$work/apps.test" ./internal/serverapps/run/podman
 cp -R host/root "$work/root"
+cp "$(command -v versitygw)" "$work/versitygw"
 grep -v '^linux-' host/packages >"$work/packages"
 scripts/build-again.sh "${root[@]}" docker build -q --target restic -t "$name-restic" -f images/popcan/Dockerfile images/popcan >/dev/null
 "${root[@]}" docker create --name "$name-restic" "$name-restic" true >/dev/null
@@ -77,7 +79,7 @@ COPY packages /it/packages
 RUN xargs apk add --no-cache rsync </it/packages
 COPY root /
 RUN echo DATA=/var/lib/popcan >/etc/conf.d/popcan
-COPY restic /usr/local/bin/
+COPY restic versitygw /usr/local/bin/
 COPY own restic popcan popcan-pipe folders.test carry.test apps.test inside /it/
 BOX
 

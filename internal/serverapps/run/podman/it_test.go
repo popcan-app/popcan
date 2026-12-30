@@ -41,20 +41,25 @@ type bench struct {
 	*Runtime
 	off  atomic.Int64
 	said chan Event
+	halt func()
 }
 
-func itRuntime(t *testing.T) *bench {
+func itRuntime(t *testing.T, change ...func(*Config)) *bench {
 	t.Helper()
 	image, id, _ := strings.Cut(os.Getenv("POPCAN_IT_APPS_IMAGE"), " ")
 	if id == "" {
 		t.Skip("scripts/it-apps.sh runs this")
 	}
 	b := &bench{said: make(chan Event, 100)}
-	var err error
-	b.Runtime, err = New(Config{
+	c := Config{
 		Dir: t.TempDir(), Cgroups: "/sys/fs/cgroup", Image: archive{id, image}, Said: func(e Event) { b.said <- e },
 		Now: func() time.Time { return time.Now().Add(time.Duration(b.off.Load())) },
-	})
+	}
+	for _, f := range change {
+		f(&c)
+	}
+	var err error
+	b.Runtime, err = New(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +73,8 @@ func (b *bench) watch(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	ended := make(chan struct{})
 	go func() { defer close(ended); b.Run(ctx) }()
-	t.Cleanup(func() { stop(); <-ended })
+	b.halt = func() { stop(); <-ended }
+	t.Cleanup(b.halt)
 }
 
 func (b *bench) clean(t *testing.T) {
@@ -78,7 +84,7 @@ func (b *bench) clean(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, app := range []string{"suite", "one", "two", "ledger"} {
+	for _, app := range []string{"suite", "one", "two", "ledger", "karakeep"} {
 		if err := b.sweep(ctx, app, there); err != nil {
 			t.Fatal(err)
 		}

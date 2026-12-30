@@ -235,9 +235,11 @@ jobs:
           - part: apps
             tests: ^TestITServerApps
             skip: ^TestITServerApps(Put|Copy|Move|HaveFiles|Update|Share)
+            tools: http:versitygw
             script: it-apps.sh
           - part: apps-files
             tests: ^TestITServerApps(Put|Copy|Move|HaveFiles|Update|Share)
+            tools: http:versitygw
             script: it-apps.sh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -259,7 +261,7 @@ jobs:
         run: mise exec go ${{ matrix.tools }} -- bash "scripts/$SCRIPT" "$TESTS" "$SKIP"
       - name: very many files of an app
         if: matrix.part == 'apps' && github.event_name == 'schedule'
-        run: mise exec go -- bash scripts/it-apps.sh '^TestITNight'
+        run: mise exec go http:versitygw -- bash scripts/it-apps.sh '^TestITNight'
       - name: the shell's limits on crun, where no process can end another
         if: matrix.part == 'shell'
         run: |
