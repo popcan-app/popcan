@@ -159,7 +159,7 @@ func TestOpenStreamsDoNotHoldTheServer(t *testing.T) {
 	}
 	addr := ln.Addr().String()
 	_ = ln.Close()
-	e.a.Config.Listen = addr
+	e.a.Config.Listen, e.a.Config.AppLinkOff = addr, true
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	ended := make(chan error, 1)
