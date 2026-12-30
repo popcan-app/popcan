@@ -39,7 +39,7 @@ It needs Alpine 3.25 on amd64 or arm64 and nothing else on it: 4 GB of memory fo
 
 The new server calls the main one, so nothing has to be opened on the router of the new server. Its address for the main server has to work from there: at home that of the home network, from elsewhere an [address of your own](ACCESS.md). `MACHINES_PORT=20001` in `/etc/conf.d/popcan` of the main server opens a faster way (UDP); run `popcan-server` after the change.
 
-The main server brings the Popcan of its helpers up to date by itself. Their Alpine is yours to update: the two lines of step 2 again.
+The main server brings the Popcan of its helpers up to date by itself. Updates of their Alpine wait for your press, as on the main server ([Update](INSTALL.md#update)). For newer files of Popcan on the machine, run the two lines of step 2 again.
 
 ## Move the phone or an app
 

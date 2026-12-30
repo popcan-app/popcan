@@ -5785,3 +5785,17 @@ The owner asked for it; the details were decided by the agent and may be revisit
 - **Passwords stay in the Stash** under their entries, until the app is deleted for good. One the owner deleted there has to be given again.
 - **"Erase everything" takes the folders of these copies on this server.** Copies in other places stay, like all other backups there.
 - **The own files of an app stay in the history of the workspace** after it was deleted for good, as after every removal.
+
+## NEXT. Alpine is updated by a press, and can go back (2026-12-30, amends 179, 292)
+
+Decided by the agent and may be revisited.
+
+- **Root asks Alpine once a day; installing is always the owner's.** The server cannot act as root and gets no new right. It writes one of three words and a number into the file root reads anyway, and root writes a report. No name of a package ever goes to root.
+- **Known holes come from Alpine's own list**, which the server reads once a day while updates wait. Alpine lists none for its kernel, so a new kernel says only that it is new.
+- **Packages without a restart, the kernel only with one.** A kernel replaced under a running machine can load no module any more, and that can hit the phone at any time.
+- **A restart waits like an update of the phone does**: for the phone, calls, chats and runs, and for backups and moves. The owner may cut off the first four, never the others. At night it happens only with a setting that is off.
+- **The way back is a copy of the files that change**, put back when binder, Podman or the server does not come up. Rejected: `apk` with older versions, since Alpine's mirrors keep only the newest; a second kernel beside it, since Alpine's package has fixed names and `/boot` of a rented server has room for little more than one; an image with two systems, which is a system of our own.
+- **A kernel that did not work is not tried again at night.** The owner can still ask for it.
+- **Not covered:** a kernel that hangs before the start scripts. The start menus differ between the machines, and none of them is told to try a kernel once.
+
+Not verified: a real newer kernel of Alpine, arm64 and the virtual machine on a Mac, GRUB and extlinux, a second server, a phone that runs during the restart.

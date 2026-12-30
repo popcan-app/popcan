@@ -158,7 +158,9 @@ Run `popcan-server` as root. It downloads the image, replaces the server and kee
 
 `popcan-server` does not update the phone's own system. Popcan does that itself at night, in the service time (from 03:00 unless you change it; Settings → System → Night work, "The phone's system" under "Updates at night"). To have it at once, open Phone → Android in the panel and press Update under "The phone's software". Either way the new version is downloaded while the phone runs. Then the phone is off for a few minutes: Popcan copies its data, starts it on the new version, and goes back to the old one with that copy when the phone does not come up. An update you started yourself goes on after a restart of Popcan.
 
-Now and then bring the system up to date too, with a newer copy of the folder:
+Alpine under Popcan is asked for updates once a day. Popcan tells you when some of them close known security holes and when a new kernel waits. Nothing is installed by itself: one press installs the packages while the phone goes on, and a new kernel is installed with a restart of the server, at once or when nobody uses it. When Popcan does not work with the new version, the server goes back to the one before. Only a kernel that does not start at all needs the console of your provider; [host/README.md](../host/README.md) says how. As root, `popcan-system update` and `popcan-system restart` do the same.
+
+Popcan's own files on the machine come with a newer copy of the folder:
 
 ```sh
 wget -qO- https://github.com/popcan-app/popcan/archive/refs/heads/main.tar.gz | tar -xz popcan-main/host

@@ -63,12 +63,29 @@ A server that another one took over from (`replaced` in `machine/role.json`) can
 | `role`      | `server` or `helper`                          | `popcan-server` with the other container    |
 | `apps`      | `on` or `off`                                 | starts or stops the engine for server apps  |
 | `addresses` | public addresses of the machine, one per line | puts them into the fence around server apps |
+| `system`    | `look`, `update` or `restart`, and a number   | `popcan-system` with that word, once        |
 
 `role` comes with a move of the main server (DECISIONS 424, 425). The other container gets the very image that runs, and nothing is downloaded. It has 60 seconds to say that it works, or the one before comes back; a wish that failed is tried again once in a minute. What worked is in `/etc/conf.d/popcan.role` and beats `ROLE` in the settings. A helper that becomes a server has the ports of `popcan.conf` and 20001/udp, unless its settings name others.
 
 `image` counts on a helper only, and on a server that stands aside, which has `machine/role.json` in its data. The image always comes from `ghcr.io/popcan-app/popcan`; the wish names no other place. What cannot be downloaded is tried again every minute, and the helper runs on meanwhile. A new helper has 60 seconds to say that it works. Otherwise the one before it comes back, since nobody may be near the machine to mend it, and the same digest is not tried again until the loop starts anew. The digest that worked is in `/etc/conf.d/popcan.image` and stays for later runs of `popcan-server`.
 
 `popcan-uninstall` works as on a server. It cannot tell the main machine, so the owner removes the helper in the panel too.
+
+## Updates of Alpine
+
+`popcan-system` keeps Alpine's packages and the kernel up to date (DECISIONS NEXT). Alpine is asked once a day, by `/etc/periodic/hourly/popcan-system`; nothing is installed by itself. What waits, what goes on and how the last wish ended stands in `/run/popcan-host/system`, which the server reads. The log is `/var/log/popcan-system.log`. As root, `popcan-system look`, `update` and `restart` do the same by hand.
+
+- `update` installs everything but `linux-lts`. The kernel that runs could load no module any more once its files are replaced. Podman and sshd are restarted when their files changed; the phone goes on. When other programs of the machine still run with replaced files, the report says that a restart is due.
+- `restart` installs a new kernel when one waits, looks whether it has binder, whether its start file belongs to it and whether `/boot` had the room, stops the server and the phone in order, and restarts the machine.
+- `settle` runs at every start (`/etc/local.d/popcan-system.start`). After a new kernel it waits up to ten minutes for binder, memory pressure, Podman and the server.
+
+**The way back.** Before anything changes, the files of the packages in question, Alpine's list of what is installed and the kernel's start file are kept in `/var/lib/popcan-system/before`. When the machine does not work afterwards, they are put back: after `update` at once, after a new kernel with one more restart. Alpine keeps one kernel only, and its mirrors only the newest version of a package, so `apk` alone has no way back.
+
+What this does not cover:
+
+- A kernel that does not come as far as the start scripts. Nothing on the machine runs then, and it needs the console of the provider or a rescue system: unpack `/var/lib/popcan-system/before/files.tar` over the disk.
+- Files of settings: `apk` puts a new version of one that was changed beside it as `.apk-new`.
+- The files of this folder and a new release of Alpine. Those come with `setup.sh`.
 
 ## The engine for server apps
 

@@ -34,6 +34,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/stats`: counts how Popcan is used, for popcan.app, in a database of its own that is in no backup (DECISIONS 461); a place of an event calls `stats.Counter`, never with a text
 - `internal/tickets`: letters to the support of popcan.app and the answers, sealed on the way; `internal/link` seals and opens them. Nothing else writes its tables, and no scope opens its routes
 - `internal/setup`: how far the first setup is, which steps are open and why the phone is not up, for the setup and Home (DECISIONS 335)
+- `internal/osupdates`: what updates of Alpine and its kernel wait on each machine, which close known holes, and the press that asks root for them; `popcan-system` in `host/` does the work, `internal/app/system.go` joins them (DECISIONS NEXT)
 - `internal/upkeep`: service time, the owner's window in which app updates, compilation, clean-ups, block lists and the phone's system update run, and automations wait while the phone restarts (DECISIONS 179)
 - `internal/mirror`: the phone's accessibility tree as the panel's screen reader view, behind the socket in `internal/api/devicesapi/a11y.go` (DECISIONS 186); [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md) is the statement of known limits
 - `internal/speech`: voice for the whole panel through the model roles `stt` and `tts`, the listening socket, captions (DECISIONS 187, 190); `internal/speech/hear` is its leaf of endpointing and listening that `internal/calls` uses too
