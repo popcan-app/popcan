@@ -5479,3 +5479,16 @@ The owner decided that Popcan sends statistics from the start, that the setup sa
 - **A machine with backups of others on it does not become the main one** before somebody ran `popcan shelf allow` there, as the main one could delete them. `popcan shelf export` writes them into a folder for a new server without a link.
 - **Not tried with a real account**: all of it was measured against small clouds of our own. Whether Microsoft takes upload sessions with `Files.ReadWrite.AppFolder` is open, since its table names `Files.ReadWrite`.
 - **An app without its keys**: they are bound to the time of the backup and to the server they were made on, so an app may ask for a new sign-in. An undo returns the keys, since the app may have made others.
+
+## 466. Help and letters to the support of popcan.app (2026-12-30, amends 335)
+
+The owner decided that the panel has a page Help with articles first and letters after them, that only the owner reads and writes there, and that Popcan sends no more than the person saw. The rest was decided by the agent and may be revisited.
+
+- **No agent, skill, token or page comes near it.** The routes ask for the owner's own session and have no scope, so nobody can be given one. The Inbox entry says "Support answered", never a word of the answer, and its sender key is refused to every other caller. An answer cannot give orders to an agent that cannot read it.
+- **A letter is stored, then sent, and sent again until the box of popcan.app lists it**, for 30 days, under one id. The page gives each letter a random word, so a request whose answer was lost writes no second one.
+- **What goes along** is the topic, the ID and, each with a box to untick, the version, the articles that did not help and the results of checks. The sentence of a check stays here.
+- **Rows belong to one ID.** Every transaction compares it, and another ID erases what is there. The deletion of an ID is repeated until popcan.app says that it is gone, since a first yes only means that the request is held.
+- **Letters wait apart from news**, so a refusal of one never stops the other. A server made from a backup that waits for the owner's word sends and reads nothing.
+- **The entry in the Inbox cannot be muted**, because a token that may write there could then silence support.
+- **Opening Help is not counted** in the statistics.
+- **Not verified**: the real popcan.app, the panel in a browser and with a screen reader.

@@ -164,6 +164,16 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 |---|---|---|---|
 | panel: Folders and a file open one at a time on a narrow screen (DECISIONS 348) | /files | files-list, files-rename, files-transfer, files-delete | done |
 
+## Help
+
+| Item | Route | API | Status |
+|---|---|---|---|
+| panel: Topics with articles of popcan.app and what Popcan's own checks found (DECISIONS 466) | /help | tickets-help, tickets-checks | done |
+| panel: A letter to support that shows what goes along, each part can be left out, and a draft kept on the server (DECISIONS 466) | /help | tickets-help, tickets-checks, tickets-draft, tickets-open, link-status | done |
+| panel: A ticket with both sides, its states and reasons, Use again, close and delete (DECISIONS 466) | /help | tickets-get, tickets-write, tickets-close, tickets-delete | done |
+| panel: A new answer beside the account, on Home and in the Inbox, without a word of it (DECISIONS 466) | / | shell-status, tickets-help, inbox-list | done |
+| panel: Letters that will not arrive are named before the ID is replaced, forgotten or deleted (DECISIONS 466) | /settings/:tab/:part | tickets-help, link-status | done |
+
 ## Overview
 
 | Item | Route | API | Status |
