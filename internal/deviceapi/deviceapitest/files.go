@@ -93,6 +93,13 @@ func (s *Server) ForgetSaved() {
 	s.files.saved = nil
 }
 
+// StopUser takes the storage of an Android profile away, as when the profile stops.
+func (s *Server) StopUser(user int) {
+	s.files.mu.Lock()
+	defer s.files.mu.Unlock()
+	delete(s.files.users, user)
+}
+
 func newStorage() *storage {
 	st := &storage{nodes: map[string]*fileNode{"/": {dir: true, mtime: fileMtime}}}
 	for _, d := range []string{"/DCIM/Camera", "/Download", "/Documents", "/Pictures", "/Android/data", "/Android/obb"} {

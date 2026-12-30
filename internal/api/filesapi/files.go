@@ -129,6 +129,16 @@ func (h *Handler) forget(ctx context.Context, path string) {
 	}
 }
 
+// gone forgets a file that is not there, unless the whole storage is away, as that of a profile that was stopped.
+func (h *Handler) gone(ctx context.Context, path string) {
+	if h.o.Saved == nil {
+		return
+	}
+	if _, err := h.statFile(ctx, "/"); err == nil {
+		h.forget(ctx, path)
+	}
+}
+
 func (h *Handler) Stat(ctx context.Context, path string) (Info, error) {
 	p, err := cleanPath(path)
 	if err != nil {
@@ -137,7 +147,7 @@ func (h *Handler) Stat(ctx context.Context, path string) (Info, error) {
 	fi, err := h.statFile(ctx, p)
 	if err != nil {
 		if deviceapi.Code(err) == "not_found" {
-			h.forget(ctx, p)
+			h.gone(ctx, p)
 		}
 		return Info{}, err
 	}

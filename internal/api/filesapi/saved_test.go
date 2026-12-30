@@ -19,12 +19,12 @@ import (
 type shelf struct{ got map[string]string }
 
 func (s *shelf) Takers(context.Context) ([]serverapps.ServerAppTaker, error) {
-	return []serverapps.ServerAppTaker{{App: "paperless", Title: "Paperless"}}, nil
+	return []serverapps.ServerAppTaker{{App: "archive", Title: "Archive"}}, nil
 }
 
 func (s *shelf) Give(_ context.Context, app, name string, size int64, body io.Reader, wait time.Duration) (serverapps.ServerAppGiven, error) {
 	switch app {
-	case "paperless":
+	case "archive":
 	case "busy":
 		return serverapps.ServerAppGiven{}, serverapps.ErrBusy
 	case "far":
@@ -158,13 +158,13 @@ func TestAFileGoesToAServerApp(t *testing.T) {
 	e, _, _, apps := savedEnv(t)
 	const to = "/api/v1/files/send"
 	var got Sent
-	e.json(http.MethodPost, to, `{"path":"/Documents/print.pdf","app":"paperless","waitSeconds":5}`, http.StatusOK, &got)
+	e.json(http.MethodPost, to, `{"path":"/Documents/print.pdf","app":"archive","waitSeconds":5}`, http.StatusOK, &got)
 	if got.Name != "print.pdf" || !got.Taken || apps.got["print.pdf"] != "data of /Documents/print.pdf" {
 		t.Errorf("%+v %v", got, apps.got)
 	}
 	for body, want := range map[string]int{
-		`{"path":"/Documents","app":"paperless"}`: http.StatusUnprocessableEntity, `{"path":"/Documents/none","app":"paperless"}`: http.StatusNotFound,
-		`{"path":"/../etc/passwd","app":"paperless"}`: http.StatusUnprocessableEntity, `{"path":"/Documents/print.pdf","app":"far"}`: http.StatusConflict,
+		`{"path":"/Documents","app":"archive"}`: http.StatusUnprocessableEntity, `{"path":"/Documents/none","app":"archive"}`: http.StatusNotFound,
+		`{"path":"/../etc/passwd","app":"archive"}`: http.StatusUnprocessableEntity, `{"path":"/Documents/print.pdf","app":"far"}`: http.StatusConflict,
 		`{"path":"/Documents/print.pdf","app":"busy"}`: http.StatusConflict, `{"path":"/Documents/print.pdf","app":"wiki"}`: http.StatusConflict,
 	} {
 		if code, b := e.Do(http.MethodPost, to, body); code != want {
@@ -172,7 +172,19 @@ func TestAFileGoesToAServerApp(t *testing.T) {
 		}
 	}
 	_, b := e.Do(http.MethodGet, "/api/v1/files/takers", "")
-	if !strings.Contains(b, `"paperless"`) {
+	if !strings.Contains(b, `"archive"`) {
 		t.Error(b)
+	}
+}
+
+func TestAProfileThatStoppedKeepsWhatIsKnownOfItsFiles(t *testing.T) {
+	t.Parallel()
+	e, dev, saved, _ := savedEnv(t)
+	dev.StopUser(10)
+	const at = "/api/v1/files?path=/Download/bill.pdf&profile=10"
+	e.json(http.MethodGet, strings.Replace(at, "files?", "files/stat?", 1), "", http.StatusNotFound, nil)
+	e.Do(http.MethodDelete, at, "")
+	if _, ok := saved.Get(t.Context(), 10, "/Download/bill.pdf"); !ok {
+		t.Error("the app of a file is forgotten with the stop of its profile")
 	}
 }

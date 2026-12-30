@@ -62,8 +62,11 @@ func (h *Handler) removeFile(ctx context.Context, p string, recursive bool) (int
 		n, err = c.DeleteFile(ctx, p, recursive)
 		return err
 	})
-	if err == nil || deviceapi.Code(err) == "not_found" {
+	switch {
+	case err == nil && n > 0:
 		h.forget(ctx, p)
+	case err == nil || deviceapi.Code(err) == "not_found":
+		h.gone(ctx, p)
 	}
 	return n, err
 }
