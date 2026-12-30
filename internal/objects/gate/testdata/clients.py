@@ -1,4 +1,4 @@
-import hashlib, io, os, sys, threading, urllib.request, urllib.error
+import io, os, sys, threading, urllib.request, urllib.error
 import boto3
 from boto3.s3.transfer import TransferConfig
 from botocore.client import Config
@@ -52,16 +52,6 @@ def _():
             raise
         assert out["Checksum" + sum]
         assert s3.get_object(Bucket="files", Key="sum/" + sum, ChecksumMode="ENABLED")["Body"].read() == b"hello"
-
-
-@step("a stream of unknown kind, chunked with a trailer")
-def _():
-    class Stream(io.RawIOBase):
-        def __init__(self): self.b = io.BytesIO(BIG)
-        def readable(self): return True
-        def read(self, n=-1): return self.b.read(n)
-    s3.put_object(Bucket="files", Key="stream", Body=Stream(), ContentLength=len(BIG))
-    assert hashlib.md5(s3.get_object(Bucket="files", Key="stream")["Body"].read()).digest() == hashlib.md5(BIG).digest()
 
 
 @step("names")

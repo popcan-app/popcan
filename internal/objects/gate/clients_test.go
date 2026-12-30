@@ -32,7 +32,7 @@ func TestITClients(t *testing.T) {
 	}
 	k, f := l.key(t, "PCapp", "app", all("files", "other")...), l.key(t, "PCforeign", "foreign", all("foreign")...)
 	at := l.serveWith(t, objects.From{App: "app"}, func(r *http.Request) {
-		if name := strings.TrimPrefix(r.URL.Path, "/"); r.Method == http.MethodPut && strings.HasPrefix(name, "s3c-") && !strings.Contains(name, "/") {
+		if name := strings.TrimPrefix(r.URL.Path, "/"); r.Method == http.MethodPut && (r.URL.RawQuery == "" || r.URL.RawQuery == "x-id=CreateBucket") && strings.HasPrefix(name, "s3c-") && !strings.Contains(name, "/") {
 			making.Lock()
 			defer making.Unlock()
 			l.bucket(t, name, "sto_a")

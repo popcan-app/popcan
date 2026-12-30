@@ -58,7 +58,7 @@ func (v *visit) known() error {
 		return errDenied
 	}
 	_, err := v.g.read(v.bucket)
-	return err
+	return there(err)
 }
 
 func (v *visit) headBucket() error {

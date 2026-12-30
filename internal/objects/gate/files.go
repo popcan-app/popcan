@@ -95,7 +95,7 @@ func (v *visit) give(res *http.Response) {
 	}
 	for name, x := range res.Header {
 		if strings.HasPrefix(strings.ToLower(name), "x-amz-meta-") {
-			h[name] = x
+			h[strings.ToLower(name)] = x
 		}
 	}
 	for name, header := range instead {
@@ -486,7 +486,7 @@ func (v *visit) copyInto(kind string, keys []string, from, key string, h http.He
 			admitted()
 			at, err := v.g.read(from)
 			if err != nil {
-				return err
+				return there(err)
 			}
 			if at.At.Storage != b.At.Storage {
 				return errUnsupported

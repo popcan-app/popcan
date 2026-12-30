@@ -191,7 +191,7 @@ func (c *Caller) Do(ctx context.Context, a Ask) (*http.Response, error) {
 		code = readError(res.Body)
 	}
 	no := refusal(res.StatusCode, code, a.Change)
-	c.o.Log.Debug("s3: refused", "method", a.Method, "status", res.StatusCode, "code", no.Code)
+	c.o.Log.Debug("s3: refused", "method", a.Method, "status", res.StatusCode, "code", code)
 	return nil, no
 }
 

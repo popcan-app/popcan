@@ -445,7 +445,13 @@ func (c *Caller) Keeps(ctx context.Context, bucket string) (objects.Keeps, error
 	if !out.Versions {
 		return out, nil
 	}
-	q := url.Values{"versions": {""}, "encoding-type": {"url"}}
+	out.Older = c.older(ctx, bucket)
+	return out, nil
+}
+
+// older counts the versions that are not the newest, and gives -1 when it did not get to their end.
+func (c *Caller) older(ctx context.Context, bucket string) int64 {
+	n, q := int64(0), url.Values{"versions": {""}, "encoding-type": {"url"}}
 	for range maxOlder {
 		var got struct {
 			Versions []struct {
@@ -461,18 +467,17 @@ func (c *Caller) Keeps(ctx context.Context, bucket string) (objects.Keeps, error
 		}
 		for _, v := range got.Versions {
 			if !v.Latest {
-				out.Older++
+				n++
 			}
 		}
 		if !got.More {
-			return out, nil
+			return n
 		}
 		key, _ := plain(got.Form)(got.Key)
 		q.Set("key-marker", key)
 		q.Set("version-id-marker", got.ID)
 	}
-	out.Older = -1
-	return out, nil
+	return -1
 }
 
 // lacks: the storage knows no versions or locks, or this bucket has none. A bucket that is gone is another matter.

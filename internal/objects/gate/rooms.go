@@ -70,6 +70,12 @@ func (g *gate) room(bucket string) *room {
 	return r
 }
 
+func (g *gate) met(bucket string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.rooms[bucket] != nil
+}
+
 // changed wakes whoever waits. mu is held.
 func (r *room) changed() {
 	close(r.turn)
@@ -79,7 +85,7 @@ func (r *room) changed() {
 // enter waits while the bucket is held, reads where it lies and tells who watches. The side cannot change until leave.
 func (g *gate) enter(ctx context.Context, bucket string, keys []string, grows bool) (*room, *write, objects.Bucket, error) {
 	b, ok := g.o.Table.Bucket(bucket)
-	if !ok {
+	if !ok && !g.met(bucket) {
 		return nil, nil, b, objects.ErrNotFound
 	}
 	r, began := g.room(bucket), time.Now()

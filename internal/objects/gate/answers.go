@@ -166,7 +166,7 @@ func (v *visit) readXML(into any, ofFile bool) error {
 
 // write is a change by this request. It runs to its end also when the client is gone, since the storage goes on too.
 func (v *visit) write(keys []string, grows, asked bool, do func(ctx context.Context, b objects.Bucket) error) error {
-	return v.g.change(v.r.Context(), v.bucket, keys, grows, asked, func(b objects.Bucket) error {
+	err := v.g.change(v.r.Context(), v.bucket, keys, grows, asked, func(b objects.Bucket) error {
 		end, err := v.g.turn(v.r.Context(), v.key.ID)
 		if err != nil {
 			return err
@@ -174,6 +174,15 @@ func (v *visit) write(keys []string, grows, asked bool, do func(ctx context.Cont
 		defer end()
 		return do(context.WithoutCancel(v.r.Context()), b)
 	})
+	return there(err)
+}
+
+// there: a bucket the key opens and the table does not know is closed for an app, so nothing looks like a file that is lost.
+func there(err error) error {
+	if err == objects.ErrNotFound { //nolint:errorlint // reason: an answer of the storage wraps it and means a file
+		return errClosed
+	}
+	return err
 }
 
 // read finds where a bucket lies. It never waits for a hold.
@@ -191,7 +200,7 @@ func (g *gate) read(bucket string) (objects.Bucket, error) {
 func (v *visit) reading(do func(ctx context.Context, b objects.Bucket) error) error {
 	b, err := v.g.read(v.bucket)
 	if err != nil {
-		return err
+		return there(err)
 	}
 	end, err := v.g.turn(v.r.Context(), v.key.ID)
 	if err != nil {

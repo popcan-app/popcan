@@ -37,8 +37,9 @@ var codes = map[string]error{
 	"QuotaExceeded": objects.ErrFull, "InsufficientStorage": objects.ErrFull, "XMinioStorageFull": objects.ErrFull, "EntityTooLarge": objects.ErrInvalid,
 	"SlowDown": objects.ErrSlow, "ServiceUnavailable": objects.ErrSlow, "TooManyRequests": objects.ErrSlow, "OperationAborted": objects.ErrSlow,
 	"BucketAlreadyExists": objects.ErrExists, "BucketAlreadyOwnedByYou": objects.ErrExists,
-	"BucketNotEmpty": objects.ErrInUse,
-	"InvalidPart":    objects.ErrInvalid, "InvalidPartOrder": objects.ErrInvalid, "InvalidPartNumber": objects.ErrInvalid, "EntityTooSmall": objects.ErrInvalid,
+	"BucketNotEmpty":     objects.ErrInUse,
+	"ObjectParentIsFile": objects.ErrInvalid, "ExistingObjectIsDirectory": objects.ErrInvalid, "DirectoryObjectContainsData": objects.ErrInvalid,
+	"InvalidPart": objects.ErrInvalid, "InvalidPartOrder": objects.ErrInvalid, "InvalidPartNumber": objects.ErrInvalid, "EntityTooSmall": objects.ErrInvalid,
 	"InvalidRange": objects.ErrInvalid, "InvalidArgument": objects.ErrInvalid, "InvalidRequest": objects.ErrInvalid, "InvalidTag": objects.ErrInvalid,
 	"KeyTooLongError": objects.ErrInvalid, "KeyTooLong": objects.ErrInvalid, "MalformedXML": objects.ErrInvalid, "InvalidBucketName": objects.ErrInvalid,
 	"MetadataTooLarge": objects.ErrInvalid, "BadDigest": objects.ErrInvalid, "InvalidDigest": objects.ErrInvalid, "IncompleteBody": objects.ErrInvalid,
@@ -87,5 +88,10 @@ func readError(body io.Reader) string {
 	if xml.NewDecoder(io.LimitReader(body, maxError)).Decode(&f) != nil || f.XMLName.Local != "Error" {
 		return ""
 	}
-	return f.Code
+	for _, r := range f.Code {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') {
+			return ""
+		}
+	}
+	return f.Code[:min(len(f.Code), 64)]
 }

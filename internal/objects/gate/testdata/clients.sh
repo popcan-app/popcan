@@ -25,13 +25,16 @@ no() {
 }
 mkdir -p "$tools"
 if [ ! -x "$tools/venv/bin/aws" ]; then
-  python3 -m venv "$tools/venv" && "$tools/venv/bin/pip" install -q boto3 'awscrt' awscli s3cmd minio
+  mkdir -p "$tools/pip" && curl -fsSL -o "$tools/pip/pip.pyz" https://bootstrap.pypa.io/pip/pip.pyz &&
+    python3 -m venv --clear --without-pip "$tools/venv" && "$tools/venv/bin/python3" "$tools/pip/pip.pyz" install -q boto3 awscrt awscli s3cmd
 fi
 if [ ! -x "$tools/rclone" ]; then
   curl -fsSL -o "$work/rclone.zip" https://downloads.rclone.org/rclone-current-linux-amd64.zip &&
     python3 -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); n = [x for x in z.namelist() if x.endswith("/rclone")][0]; open(sys.argv[2], "wb").write(z.read(n))' "$work/rclone.zip" "$tools/rclone" && chmod +x "$tools/rclone"
 fi
 [ -x "$tools/mc" ] || GOFLAGS= GOBIN="$tools" go install github.com/minio/mc@latest || echo "no mc here"
+for x in aws s3cmd; do [ -x "$tools/venv/bin/$x" ] || { echo "no $x here"; exit 1; }; done
+[ -x "$tools/rclone" ] || { echo "no rclone here"; exit 1; }
 export PATH="$tools/venv/bin:$tools:$PATH" HOME="$work" AWS_EC2_METADATA_DISABLED=true
 head -c 40000000 /dev/urandom >"$work/big"
 mkdir -p "$work/tree/a b/c" && for i in $(seq 40); do echo "$i" >"$work/tree/a b/c/ü $i.txt"; done
@@ -40,6 +43,8 @@ cp "$work/big" "$work/tree/big"
 python3 "$here/clients.py" || bad=$((bad + $?))
 
 aws --version
+aws configure set default.s3.signature_version s3v4
+aws configure set default.s3.addressing_style path
 ok "aws cp" aws s3 cp "$work/big" s3://files/aws/big
 ok "aws cp back" aws s3 cp s3://files/aws/big "$work/back"
 ok "aws the same" cmp "$work/big" "$work/back"
@@ -52,6 +57,10 @@ ok "aws ls" aws s3 ls --recursive s3://files/aws/
 ok "aws presign" bash -c 'curl -fsS "$(aws s3 presign s3://other/moved)" | cmp - "$1"' - "$work/big"
 ok "aws rm" aws s3 rm --recursive s3://files/aws/
 no "aws a foreign bucket" aws s3 ls s3://foreign/
+
+(mkdir -p "$tools/js" && cd "$tools/js" && [ -d node_modules/minio ] || bun add @aws-sdk/client-s3 @aws-sdk/lib-storage @aws-sdk/s3-request-presigner minio >/dev/null 2>&1)
+cp "$here/clients.js" "$tools/js/clients.js"
+bun "$tools/js/clients.js" || bad=$((bad + $?))
 
 export RCLONE_CONFIG_P_TYPE=s3 RCLONE_CONFIG_P_PROVIDER=Other RCLONE_CONFIG_P_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID" \
   RCLONE_CONFIG_P_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY" RCLONE_CONFIG_P_ENDPOINT="$S3_ENDPOINT" RCLONE_CONFIG_P_REGION=us-east-1

@@ -66,7 +66,7 @@ var operations = []operation{
 // harmless headers change nothing here: they were read with the signature, or ask for what everybody gets.
 var harmless = []string{
 	"x-amz-date", "x-amz-content-sha256", "x-amz-decoded-content-length", "x-amz-trailer", "x-amz-user-agent", "x-amz-request-payer",
-	"x-amz-acl", "x-amz-storage-class", "x-amz-sdk-checksum-algorithm", "x-amz-optional-object-attributes",
+	"x-amz-acl", "x-amz-storage-class", "x-amz-sdk-checksum-algorithm", "x-amz-optional-object-attributes", "x-amz-object-ownership",
 }
 
 func ignored(low string) bool {
@@ -103,7 +103,7 @@ func (v *visit) route() (func(*visit) error, error) {
 		}
 		for name := range v.r.Header {
 			low := strings.ToLower(name)
-			if low == "x-amz-server-side-encryption" && v.r.Header.Get(name) == "AES256" {
+			if x := v.r.Header.Get(name); low == "x-amz-server-side-encryption" && x == "AES256" || low == "x-amz-bucket-object-lock-enabled" && x == "false" {
 				continue
 			}
 			if strings.HasPrefix(low, "x-amz-") && !ignored(low) && !takes(op.takes, low) {

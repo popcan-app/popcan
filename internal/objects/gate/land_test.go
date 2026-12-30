@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -37,11 +38,12 @@ type land struct {
 	at    map[string]string
 	calls map[string]*s3.Caller
 	dials int
+	out   io.Writer
 }
 
 func newLand(t testing.TB) *land {
 	t.Helper()
-	l := &land{World: objectstest.NewWorld(), at: map[string]string{}, calls: map[string]*s3.Caller{}}
+	l := &land{World: objectstest.NewWorld(), at: map[string]string{}, calls: map[string]*s3.Caller{}, out: t.Output()}
 	l.gate = gate.New(gate.Options{Table: l, Storages: l, Dialer: l, Clients: l, Log: slog.New(slog.NewTextHandler(t.Output(), nil))})
 	return l
 }
@@ -67,7 +69,7 @@ func (l *land) Client(_ context.Context, storage string) (objects.Client, error)
 func (l *land) add(id, address string, can objects.Can) *s3.Caller {
 	s := objects.Storage{ID: id, Kind: objects.Own, AccessKey: "root", Secret: objects.NewSecret("root-secret"), Can: can}
 	l.Add(s)
-	c := s3.Open(s3.Options{Key: s.AccessKey, Secret: s.Secret, Dial: func(ctx context.Context) (net.Conn, error) { return l.Dial(ctx, id) }})
+	c := s3.Open(s3.Options{Log: slog.New(slog.NewTextHandler(l.out, &slog.HandlerOptions{Level: slog.LevelDebug})), Key: s.AccessKey, Secret: s.Secret, Dial: func(ctx context.Context) (net.Conn, error) { return l.Dial(ctx, id) }})
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.at[id], l.calls[id] = address, c
