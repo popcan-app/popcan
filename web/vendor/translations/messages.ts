@@ -10972,11 +10972,10 @@ export type MessageKey =
   | "usage.advice.for.speak"
   | "usage.advice.for.speakText"
   | "usage.advice.hint.close"
+  | "usage.advice.hint.cost"
   | "usage.advice.hint.label"
   | "usage.advice.hint.more"
   | "usage.advice.hint.never"
-  | "usage.advice.hint.paid"
-  | "usage.advice.hint.plan"
   | "usage.advice.hint.text"
   | "usage.advice.hint.title"
   | "usage.advice.level.high"
@@ -13273,8 +13272,7 @@ export interface MessageArgs {
   "ui.yearGrid.countLabel": { count: number }
   "usage.advice.checked": { date: string | number }
   "usage.advice.cost": { cost: string | number }
-  "usage.advice.hint.paid": { cost: string | number; model: string | number; percent: string | number }
-  "usage.advice.hint.plan": { cost: string | number; model: string | number; percent: string | number }
+  "usage.advice.hint.cost": { cost: string | number; model: string | number; title: string | number; would: string | number }
   "usage.advice.hint.title": { model: string | number }
   "usage.advice.old": { date: string | number }
   "usage.advice.worth": { cost: string | number }

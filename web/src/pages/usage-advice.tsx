@@ -1,20 +1,20 @@
 import { Button, Callout, Panel, Switch, Tag } from "@popcan/ui"
 import { useState } from "react"
-import { agentConnections, usageAdvice, usageGet, usageModels, type ModelRole, type UsageAdvice } from "../api/api.gen"
+import {
+  agentConnections,
+  settingsPut,
+  usageAdvice,
+  usageHint,
+  usageHintSeen,
+  type ModelRole,
+  type UsageAdvice,
+} from "../api/api.gen"
 import { locale, t } from "../i18n"
 import { navigate } from "../lib/router"
+import { attempt } from "../lib/act"
+import { useSettings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
-import {
-  adviceFor,
-  checkedText,
-  connected,
-  costText,
-  dearChat,
-  hintDue,
-  hintState,
-  keepHint,
-  type AdviceFor,
-} from "./usage-advice-model"
+import { adviceFor, checkedText, connected, costText, type AdviceFor } from "./usage-advice-model"
 import { money } from "./usage-model"
 
 const TEXT = {
@@ -97,8 +97,11 @@ export function AdvicePicks({
   )
 }
 
+const HINTS = "usage.hints"
+
 function HintSwitch() {
-  const [on, setOn] = useState(() => !hintState().off)
+  const settings = useSettings()
+  if (!settings.def(HINTS)) return null
   return (
     <div className="flex min-w-0 items-center gap-4 border-t border-border pt-3">
       <span className="grid min-w-0 flex-1 gap-px">
@@ -107,11 +110,8 @@ function HintSwitch() {
       </span>
       <Switch
         aria-label={t("usage.advice.hint.label")}
-        checked={on}
-        onCheckedChange={(next) => {
-          keepHint(next ? 0 : "off")
-          setOn(next)
-        }}
+        checked={settings.get(HINTS) === "true"}
+        onCheckedChange={(next) => void attempt(() => settings.put(HINTS, String(next)))}
         className="max-md:before:-inset-3.5"
       />
     </div>
@@ -154,29 +154,28 @@ export function AdviceList() {
   )
 }
 
-function DearHint({ chat }: { chat: string }) {
+/** At most once a week: which model would have been enough for a dear chat. With `chat` only for that one, under it. */
+export function WeeklyHint({ chat }: { chat?: string }) {
   const [closed, setClosed] = useState(false)
-  const found = useQuery(`dear-chat:${chat}`, async () => {
-    const [{ items: advice }, usage, { items: models }] = await Promise.all([
-      usageAdvice({ locale }),
-      usageGet({ days: 7 }),
-      usageModels(),
-    ])
-    const dear = dearChat(chat, usage.rows, models, advice)
-    if (dear) keepHint(Date.now())
-    return dear ?? null
+  const hint = useQuery(`usage-hint:${chat ?? ""}`, async () => {
+    const { hint: found } = await usageHint({ locale })
+    if (!found || (chat !== undefined && found.chat !== chat)) return null
+    await usageHintSeen()
+    return found
   }).data
-  if (closed || !found) return null
-  const { model, percent, spent, plan } = found
+  if (closed || !hint) return null
+  const model = hint.instead.name ?? hint.instead.model
   return (
     <Callout
       tone="neutral"
       title={t("usage.advice.hint.title", { model })}
       actions={
         <span className="flex flex-wrap gap-2">
-          <Button size="sm" className="max-md:min-h-11" onClick={() => navigate("/usage")}>
-            {t("usage.advice.hint.more")}
-          </Button>
+          {chat === undefined ? null : (
+            <Button size="sm" className="max-md:min-h-11" onClick={() => navigate("/usage")}>
+              {t("usage.advice.hint.more")}
+            </Button>
+          )}
           <Button size="sm" variant="flat" className="max-md:min-h-11" onClick={() => setClosed(true)}>
             {t("usage.advice.hint.close")}
           </Button>
@@ -184,23 +183,16 @@ function DearHint({ chat }: { chat: string }) {
             size="sm"
             variant="flat"
             className="max-md:min-h-11"
-            onClick={() => {
-              keepHint("off")
-              setClosed(true)
-            }}
+            onClick={() =>
+              void attempt(() => settingsPut({ key: HINTS }, { value: "false" }).then(() => setClosed(true)))
+            }
           >
             {t("usage.advice.hint.never")}
           </Button>
         </span>
       }
     >
-      {t(plan ? "usage.advice.hint.plan" : "usage.advice.hint.paid", { cost: money(spent), model, percent })}
+      {t("usage.advice.hint.cost", { title: hint.label, cost: money(hint.cost), model, would: money(hint.would) })}
     </Callout>
   )
-}
-
-/** At most once a week, under a chat that cost much: which model is enough for short questions. */
-export function WeeklyHint({ chat }: { chat: string }) {
-  const [due] = useState(() => hintDue(hintState(), Date.now()))
-  return due ? <DearHint chat={chat} /> : null
 }

@@ -32,6 +32,7 @@ const row = (over: object) => ({
   cost: 0,
   saved: 0,
   plan: 1_100_000,
+  worth: 6_000_000,
   failed: 0,
   seconds: 0,
   ...over,
@@ -160,39 +161,49 @@ test("the model of a kind of work is taken from the advice with one press", asyn
   expect(sent).toEqual([{ method: "PUT", path: "/models/roles/agent", body: { connection: "m1", model: "other" } }])
 })
 
-test("a dear chat gets one hint, and none for a week after it", async () => {
-  serve(answers)
+const hint = {
+  chat: "c1",
+  label: "Parcels",
+  model: "large",
+  name: "Large",
+  cost: 6_000_000,
+  would: 600_000,
+  instead: { ...advice.items[0], plan: false },
+}
+
+test("the hint of the server stands under its chat and is noted as seen", async () => {
+  const sent = serve({ ...answers, "/usage/hint": { hint }, "POST /usage/hint/seen": {} })
   app = mount(<WeeklyHint chat="c1" />)
   await says("For short questions Small is enough")
-  await says("worth about $6.00 of your plan")
-  app.unmount()
-  app = mount(<WeeklyHint chat="c1" />)
+  await says("“Parcels” cost about $6.00 in the last 7 days. With Small it would have cost about $0.60.")
+  expect(sent).toEqual([expect.objectContaining({ method: "POST", path: "/usage/hint/seen" })])
+})
+
+test("another chat shows no hint and leaves it for later", async () => {
+  const sent = serve({ ...answers, "/usage/hint": { hint } })
+  app = mount(<WeeklyHint chat="c2" />)
   await Bun.sleep(20)
   expect(document.body.textContent).toBe("")
+  expect(sent).toEqual([])
 })
 
-test("No more hints is remembered, and Usage turns them on again", async () => {
-  serve(answers)
-  app = mount(<WeeklyHint chat="c1" />)
-  await click(await until(() => named("No more hints"), "never"))
-  expect(document.body.textContent).toBe("")
-  app.unmount()
-  app = await openPage("/usage", Usage)
-  const flip = await until(() => named("Hint about dear chats", "[role=switch]"), "the switch")
-  expect(flip.getAttribute("aria-checked")).toBe("false")
-  await click(flip)
-  expect(localStorage.getItem("popcan.modelHint")).toBe("0")
-})
-
-test("a chat that cost little gets no hint and does not use up the week", async () => {
-  serve({
+test("Usage shows the hint whichever chat it is about, and No more hints turns the setting off", async () => {
+  const setting = { key: "usage.hints", value: "true", kind: "bool", group: "usage", default: "true" }
+  const sent = serve({
     ...answers,
-    "/usage": { ...report, rows: [row({}), row({ kind: "chat", subject: "c1", input: 10, output: 1 })] },
+    "/settings": [setting],
+    "/usage/hint": { hint },
+    "POST /usage/hint/seen": {},
+    "PUT /settings/usage.hints": {},
   })
-  app = mount(<WeeklyHint chat="c1" />)
-  await Bun.sleep(20)
-  expect(document.body.textContent).toBe("")
-  expect(localStorage.getItem("popcan.modelHint")).toBeNull()
+  app = await openPage("/usage", Usage)
+  await says("“Parcels” cost about")
+  const flip = await until(() => named("Hint about dear chats", "[role=switch]"), "the switch")
+  expect(flip.getAttribute("aria-checked")).toBe("true")
+  await click(await until(() => named("No more hints"), "never"))
+  await until(() => sent.length > 1, "the setting")
+  expect(sent[1]).toEqual({ method: "PUT", path: "/settings/usage.hints", body: { value: "false" } })
+  expect(document.body.textContent).not.toContain("Parcels” cost about")
 })
 
 const achievement = {

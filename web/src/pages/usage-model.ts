@@ -33,6 +33,7 @@ export interface ModelTotal {
   written: number
   cost: number
   saved: number
+  worth: number
   price: PriceState
   tone: SpendTone
 }
@@ -60,6 +61,7 @@ export function modelTotals(rows: readonly UsageRow[], prices: readonly Price[] 
         written: r.written,
         cost: r.cost,
         saved: r.saved,
+        worth: r.worth ?? 0,
         price: r.plan > 0 ? "plan" : priceState(prices, model),
         tone: "muted",
       }

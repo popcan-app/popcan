@@ -29,7 +29,7 @@ import {
 } from "@popcan/ui"
 import { Bot, Code, ListChecks, MessageCircle, Plug, RefreshCw, ShieldCheck, TriangleAlert, Zap } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import { usageGet, usageModels, type Price, type UsageModel, type UsageReport, type UsageRow } from "../api/api.gen"
+import { usageGet, usageModels, type Price, type UsageReport, type UsageRow } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
@@ -37,8 +37,7 @@ import { OpenTable } from "../lib/open-table"
 import { useSettings, type Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { AdviceList } from "./usage-advice"
-import { findModel, worthOf } from "./usage-advice-model"
+import { AdviceList, WeeklyHint } from "./usage-advice"
 import { ModelPrices } from "./usage-models"
 import {
   budgetPercent,
@@ -118,11 +117,7 @@ function nameOf(r: UsageRow): string {
   return r.label || r.subject
 }
 
-function whereColumns(
-  group: Group,
-  prices: readonly Price[],
-  list: readonly UsageModel[],
-): DataTableColumn<UsageRow>[] {
+function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<UsageRow>[] {
   const name: DataTableColumn<UsageRow> = {
     id: "name",
     header: t(`usage.where.column.${groupKind[group]}`),
@@ -194,7 +189,7 @@ function whereColumns(
           {r.cost
             ? money(r.cost)
             : r.plan > 0
-              ? (worth(r, list) ?? t("usage.where.plan"))
+              ? (worth(r.worth) ?? t("usage.where.plan"))
               : ownModel(r)
                 ? t("usage.where.notBilled")
                 : "—"}
@@ -214,12 +209,9 @@ function whereColumns(
 }
 
 /** What the tokens of a plan would have cost without it. */
-function worth(x: Pick<UsageRow, "input" | "output" | "cached" | "written" | "model">, list: readonly UsageModel[]) {
-  const model = findModel(list, x.model)
-  return model && t("usage.models.worth", { cost: money(worthOf(x, model.rates)) })
-}
+const worth = (micro: number | undefined) => (micro ? t("usage.models.worth", { cost: money(micro) }) : undefined)
 
-function modelColumns(total: number, metric: Metric, list: readonly UsageModel[]): DataTableColumn<ModelTotal>[] {
+function modelColumns(total: number, metric: Metric): DataTableColumn<ModelTotal>[] {
   return [
     {
       id: "model",
@@ -273,7 +265,7 @@ function modelColumns(total: number, metric: Metric, list: readonly UsageModel[]
             : m.price === "unpriced"
               ? t("usage.models.unpriced")
               : m.price === "plan"
-                ? (worth(m, list) ?? t("usage.models.plan"))
+                ? (worth(m.worth) ?? t("usage.models.plan"))
                 : money(m.cost)}
         </b>
       ),
@@ -379,7 +371,6 @@ export default function UsagePage() {
   const q = useQuery(`usage:${period}`, () => usageGet({ days: Number(period) }), 60_000)
   const settings = useSettings()
   const known = useQuery("usage-models", () => usageModels())
-  const list = known.data?.items ?? []
   const r = q.data
   const prices = r?.prices ?? []
   const models = r ? modelTotals(r.rows, prices) : []
@@ -521,7 +512,7 @@ export default function UsagePage() {
             >
               <OpenTable
                 label={t("usage.models.title")}
-                columns={modelColumns(total, metric, list)}
+                columns={modelColumns(total, metric)}
                 rows={models}
                 getRowId={(m) => m.id}
                 loading={q.loading && !r}
@@ -587,7 +578,7 @@ export default function UsagePage() {
             >
               <OpenTable
                 label={t("usage.where.label", { group: group })}
-                columns={whereColumns(group, prices, list)}
+                columns={whereColumns(group, prices)}
                 rows={where}
                 getRowId={(x) => `${x.kind}/${x.subject}/${x.model ?? ""}`}
                 loading={q.loading && !r}
@@ -681,6 +672,7 @@ export default function UsagePage() {
             </SettingsGroup>
 
             <Heading>{t("usage.advice.title")}</Heading>
+            <WeeklyHint />
             <AdviceList />
 
             <Heading>{t("usage.modelList.title")}</Heading>

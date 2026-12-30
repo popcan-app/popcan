@@ -29852,7 +29852,7 @@
         "additionalProperties": false,
         "properties": {
           "items": {
-            "description": "The last batches popcan.app took, newest first",
+            "description": "The last batches that left, newest first",
             "items": {
               "$ref": "#/components/schemas/StatsBatch"
             },

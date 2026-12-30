@@ -8255,7 +8255,7 @@ export type StatsOpened = {
 }
 
 export type StatsSent = {
-  /** The last batches popcan.app took, newest first */
+  /** The last batches that left, newest first */
   items: StatsBatch[]
 }
 
