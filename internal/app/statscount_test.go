@@ -168,6 +168,8 @@ func fillEverything(t *testing.T, a *App) {
 				args = append(args, 987600+i)
 			case name == "state" || name == "status":
 				args = append(args, "done")
+			case kind == "BLOB":
+				args = append(args, []byte(canary+" "+table))
 			default:
 				args = append(args, fmt.Sprintf("%s-%s-%s Ann Example <ann@private.example> +15550142 198.51.100.7 sk-ant-secret", canary, table, name))
 			}
