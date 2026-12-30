@@ -19,6 +19,16 @@ func (a *App) wirePacks() {
 		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Folder: filepath.Join(a.Config.DataDir, "packs"),
 		Version: Version, Log: a.Log, Now: time.Now,
 	})
+	svc := packs.New(a.packOptions(from))
+	a.closers = append(a.closers, svc.Close)
+	a.Agents.Skills.SetPackOrigin(svc.Origin)
+	from.OnNew(svc.Withdraw)
+	packs.Register(a.API, svc, from, nil)
+	a.packSources = from
+	a.packs.Store(svc)
+}
+
+func (a *App) packOptions(from packs.From) packs.Options {
 	o := packs.Options{
 		Store: a.Store, From: from, Code: a.Agents.Skills, Workspace: packFiles{a}, Phone: packPhone{a}, Runs: packRuns{a}, Server: packServer{a},
 		Filled: func(ctx context.Context, slot string) bool {
@@ -37,13 +47,7 @@ func (a *App) wirePacks() {
 	if a.Agents.Agent != nil {
 		o.Chats = packChats{a}
 	}
-	svc := packs.New(o)
-	a.closers = append(a.closers, svc.Close)
-	a.Agents.Skills.SetPackOrigin(svc.Origin)
-	from.OnNew(svc.Withdraw)
-	packs.Register(a.API, svc, from, nil)
-	a.packSources = from
-	a.packs.Store(svc)
+	return o
 }
 
 // servePacks goes on with what a restart cut. The phone, the engine of the apps and the scripts are only there now.
