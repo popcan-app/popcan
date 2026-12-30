@@ -132,7 +132,7 @@ gen: node_modules
 	$(BUN) scripts/path-vectors.ts
 
 gen-check: gen
-	git diff --exit-code -- internal/store/db internal/wgnet/tcp web/src/api web/src/i18n/kit.gen.ts web/src/i18n/kit-widgets.gen.ts internal/skills/widget-fit.gen.js internal/widgetimage/scene.gen.js internal/widgetimage/testdata/scenes.json internal/widgetdef/testdata/path-vectors.json
+	git diff --exit-code -- internal/store/db internal/stats/statsdb internal/wgnet/tcp web/src/api web/src/i18n/kit.gen.ts web/src/i18n/kit-widgets.gen.ts internal/skills/widget-fit.gen.js internal/widgetimage/scene.gen.js internal/widgetimage/testdata/scenes.json internal/widgetdef/testdata/path-vectors.json
 
 node_modules: package.json bun.lock $(wildcard web/package.json web/vendor/*/*/package.json)
 	$(BUN) install --frozen-lockfile
