@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
-	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/serverapps"
 )
 
@@ -243,6 +242,7 @@ func TestITSetup(t *testing.T) {
 	}
 	_, port, _ := net.SplitHostPort(l.Addr().String())
 	m.call(http.MethodPost, "/agent/connections", map[string]string{"name": "Script", "provider": agent.ProviderAnthropic, "model": "m", "baseUrl": "http://" + net.JoinHostPort(*first, port), "apiKey": "of-a-script"}, nil)
+	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
 	m.began = held{}
 	var is serverapps.ServerAppSetup
 	m.call(http.MethodPost, "/server-apps/"+*app+"/setup", map[string]string{"wish": "For my home"}, &is)
@@ -269,22 +269,14 @@ func TestITSetup(t *testing.T) {
 	m.job(j)
 }
 
+// agrees is the one yes to the plan. A setup that waits for anything else would wait for ever here.
 func (m *machine) agrees(is serverapps.ServerAppSetup) int {
 	m.t.Helper()
-	if is.Plan != "" {
-		m.call(http.MethodPost, "/server-apps/"+*app+"/apply", serverapps.ServerAppApply{Plan: is.Plan, Yes: true}, nil)
-		return 1
+	if is.Plan == "" {
+		m.t.Fatalf("it waits for something else: %+v", is)
 	}
-	var box struct{ Items []inbox.InboxItem }
-	m.call(http.MethodGet, "/inbox?filter=needs", nil, &box)
-	for _, it := range box.Items {
-		if it.Chat == is.Chat && it.Status == inbox.StatusPending {
-			m.t.Log("the owner is asked: " + it.Title)
-			m.call(http.MethodPost, "/inbox/"+it.ID+"/decision", map[string]string{"decision": string(inbox.AllowOnce), "nonce": it.Nonce}, nil)
-			return 1
-		}
-	}
-	return 0
+	m.call(http.MethodPost, "/server-apps/"+*app+"/apply", serverapps.ServerAppApply{Plan: is.Plan, Yes: true}, nil)
+	return 1
 }
 
 // signedIn opens the app as the owner does and looks whether it knows them.
