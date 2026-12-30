@@ -218,7 +218,7 @@ func TestASmallRunHasNoToolsAndKeepsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	argv := strings.Join(c.Argv, " ")
-	for _, want := range []string{"--ephemeral", `model_reasoning_effort="low"`, `model_instructions_file="/run/popcan/system"`, "--model gpt-6-luna"} {
+	for _, want := range []string{"--ephemeral", "--disable code_mode_host", `model_reasoning_effort="low"`, `model_instructions_file="/run/popcan/system"`, "--model gpt-6-luna"} {
 		if !strings.Contains(argv, want) {
 			t.Errorf("%q is not in %s", want, argv)
 		}
