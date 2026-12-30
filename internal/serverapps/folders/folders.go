@@ -143,6 +143,9 @@ func HandName(s string) string {
 		_, n := utf8.DecodeLastRuneInString(stem)
 		stem = stem[:len(stem)-n]
 	}
+	if ext == "" {
+		stem = strings.TrimSpace(stem)
+	}
 	if stem == "" {
 		stem = "file"
 	}

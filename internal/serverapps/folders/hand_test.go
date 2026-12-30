@@ -20,6 +20,9 @@ func TestANameAnAppSees(t *testing.T) {
 	if len(long) > maxHandName || !utf8.ValidString(long) || !strings.HasSuffix(long, "ю.pdf") {
 		t.Errorf("%d bytes: %q", len(long), long)
 	}
+	if cut := HandName(strings.Repeat("a", maxHandName-1) + " " + strings.Repeat("b", 400)); HandName(cut) != cut {
+		t.Errorf("not one form: %q", cut)
+	}
 	if HandName(long) != long || handTry("a.pdf", 2) != "a (2).pdf" {
 		t.Error("not one form", handTry("a.pdf", 2))
 	}
