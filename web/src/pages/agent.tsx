@@ -21,6 +21,7 @@ import {
   agentChatCancel,
   agentChatDelete,
   agentChatGet,
+  agentChatScreen,
   agentChatSend,
   agentChatUpdate,
   agentConnections,
@@ -29,6 +30,7 @@ import {
   type Chat,
   type Device,
   type ModelConnection,
+  type ScreenWait,
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
@@ -210,6 +212,7 @@ function useChat(id: string, onError: (e: string | undefined) => void) {
     attachments,
     remove,
     stop: () => act(agentChatCancel({ id })),
+    handOver: () => act(agentChatScreen({ id })),
     pick: (connection: string) => act(agentChatUpdate({ id }, { connection })),
     draft: drafts[id] ?? "",
     setDraft: (text: string) => changeDrafts((d) => withDraft(d, id, text)),
@@ -266,6 +269,21 @@ function useChatSaid(id: string | undefined, said: ChatSaid | undefined, agent: 
   }, [id, said, agent])
 }
 
+function PhoneWait({ wait, onGive }: { wait: ScreenWait | undefined; onGive: () => void }) {
+  return (
+    <div role="status">
+      {wait && (
+        <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm">
+          <span className="min-w-0 flex-1">{t(wait.kept ? "agentp.chat.phone.kept" : "agentp.chat.phone.used")}</span>
+          <Button size="sm" className="max-md:min-h-11" onClick={onGive}>
+            {t("agentp.chat.phone.give")}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ChatPane({
   id,
   state,
@@ -307,6 +325,7 @@ function ChatPane({
       )}
       <div className="mx-auto grid w-full max-w-180 min-w-0 shrink-0 gap-1.5 px-3 pb-3 md:px-4.5 md:pb-3.5">
         {view.data ? <ChatRequests items={view.data.pending} quiet={asked && written} onChanged={view.reload} /> : null}
+        <PhoneWait wait={view.data?.screen} onGive={state.handOver} />
         {error && (
           <p role="alert" className="text-sm text-danger">
             {error}

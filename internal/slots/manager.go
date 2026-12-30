@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
 type DisplayOps interface {
@@ -287,6 +289,49 @@ func (m *Manager) Waiting(waiter string) (Waiter, bool) {
 		}
 	}
 	return Waiter{}, false
+}
+
+func (m *Manager) Why(waiter string) (Wait, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.core.Why(waiter, m.now())
+}
+
+// Give is the owner's word that this holder may have the main screen now, whatever the owner touched before.
+func (m *Manager) Give(holder string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ds, err := m.core.Give(holder, m.now())
+	if err == nil {
+		m.deliver(ds)
+	}
+	return err
+}
+
+// Shows says whether the main screen shows one of these apps.
+func (m *Manager) Shows(ctx context.Context, apps []string) (string, bool) {
+	m.mu.Lock()
+	profiles := m.profiles
+	m.mu.Unlock()
+	if profiles == nil || len(apps) == 0 {
+		return "", false
+	}
+	ctx, cancel := context.WithTimeout(ctx, freezeLimit)
+	defer cancel()
+	pkg, user, ok := profiles.Shown(ctx, MainDisplay)
+	if !ok {
+		return "", false
+	}
+	for _, a := range apps {
+		p, u, ok := deviceapi.ParseAppTarget(a)
+		if !ok {
+			p, u = a, 0
+		}
+		if p == pkg && u == user {
+			return a, true
+		}
+	}
+	return "", false
 }
 
 func (m *Manager) AppHolder(pkg string) (Holder, bool) {

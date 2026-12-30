@@ -59,6 +59,18 @@ func byOwner(ctx context.Context) bool {
 	return ok
 }
 
+type wroteKey struct{}
+
+// OwnerWrote marks a message the owner wrote in a chat just now. AsOwner says less: schedules and repairs have it too.
+func OwnerWrote(ctx context.Context) context.Context {
+	return context.WithValue(AsOwner(ctx), wroteKey{}, true)
+}
+
+func ownerWrote(ctx context.Context) bool {
+	ok, _ := ctx.Value(wroteKey{}).(bool)
+	return ok
+}
+
 func externalError(err error) (string, bool) {
 	var l *host.LimitedError
 	if errors.As(err, &l) && !l.Reset.IsZero() {

@@ -50,6 +50,12 @@ type ChatView struct {
 	Next    int64             `json:"next" doc:"Ask from here next time: everything before it stays as it is"`
 	Pending []inbox.InboxItem `json:"pending" doc:"Approvals and questions of this chat that wait for the owner, oldest first"`
 	Display *int              `json:"display,omitempty" doc:"The display the chat's latest tool call used, 0 by default; absent when no call since from named one"`
+	Screen  *ScreenWait       `json:"screen,omitempty" doc:"The chat waits for the main screen because the owner uses the phone; agent-chat-screen lets it go on"`
+}
+
+type ScreenWait struct {
+	Kept  bool  `json:"kept" doc:"The owner took the phone over, so the wait has no end of its own"`
+	Until int64 `json:"until,omitempty" doc:"When the wait ends if the owner does not touch the phone again"`
 }
 
 // viewMessages is the most one answer reads; a longer chat goes on from its Next.
@@ -222,6 +228,9 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 		if p, err := s.d.Inbox.PendingForChat(ctx, id); err == nil {
 			v.Pending = p
 		}
+	}
+	if s.d.ScreenWait != nil && chat.Status == StatusRunning {
+		v.Screen = s.d.ScreenWait(id)
 	}
 	return v, nil
 }

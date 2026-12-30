@@ -157,6 +157,9 @@ type Placer interface {
 
 // QueueTimeout is ErrQueueWait with who holds the run's display and how to go on.
 func QueueTimeout(display int, q *work.Queued) error {
+	if q != nil && q.HeldBy == nil && q.Reason != "" {
+		return fmt.Errorf("%w: %s %s", ErrQueueWait, q.Reason, q.Next)
+	}
 	if q == nil || q.HeldBy == nil {
 		return fmt.Errorf("%w: display %d is busy; call again later", ErrQueueWait, display)
 	}

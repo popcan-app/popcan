@@ -109,7 +109,7 @@ func connectHTTP(err error) error {
 // caller marks requests of the owner's own session, the only ones an external agent takes.
 func caller(ctx context.Context) context.Context {
 	if p, ok := api.PrincipalFrom(ctx); ok && p.Kind == "owner" {
-		return AsOwner(ctx)
+		return OwnerWrote(ctx)
 	}
 	return ctx
 }
@@ -188,6 +188,9 @@ func Register(s *api.Server, svc *Service) {
 				}
 				if len(v.Pending) > 0 {
 					v.Pending = svc.d.Inbox.Shown(ctx, v.Pending)
+				}
+				if !p.Can("devices.read") {
+					v.Screen = nil
 				}
 				svc.HideOutputs(&v, p.Can)
 			}
@@ -317,6 +320,20 @@ func Register(s *api.Server, svc *Service) {
 				return nil, errHTTP(err)
 			}
 			return &chatOut{Body: c}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-screen", Method: http.MethodPost, Path: "/api/v1/agent/chats/{id}/screen", Summary: "Let a chat that waits have the main screen the owner uses (owner only)", Description: "Also ends that the owner took the phone over. The next touch of the owner counts again. 409 when the chat does not wait for the owner.", Tags: tags}, "agent.chat"),
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"40"`
+		},
+		) (*struct{}, error) {
+			if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("only the owner can hand the phone over")
+			}
+			if svc.d.GiveScreen == nil || svc.d.GiveScreen(in.ID) != nil {
+				return nil, huma.Error409Conflict("this chat does not wait for the phone")
+			}
+			svc.Ring(in.ID)
+			return &struct{}{}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-delete", Method: http.MethodDelete, Path: "/api/v1/agent/chats/{id}", Summary: "Delete a chat", Tags: tags}, "agent.chat"),
 		func(ctx context.Context, in *struct {

@@ -52,6 +52,11 @@ func (a *App) wireWork(ctx context.Context) {
 			}
 		},
 		Over: a.Sessions.End,
+		Waits: func(chat string) {
+			if a.Agents.Agent != nil {
+				a.Agents.Agent.Ring(chat)
+			}
+		},
 	})
 	work.Register(a.API, a.Works)
 	if a.Network != nil {
@@ -130,6 +135,7 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 	ctx, over := a.Sessions.Begin(ctx, by)
 	if a.Agents.Repairs != nil {
 		if w, ok := a.Agents.Repairs.WorkFor(c.ID); ok {
+			a.Works.ForChat(w, c.ID, c.Asked)
 			return work.With(ctx, w), over
 		}
 	}
@@ -144,13 +150,35 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 	if m, ok := digest.ParseMode(c.Observe); ok {
 		digest.Of(w).SetMode(m)
 	}
+	a.Works.ForChat(w, c.ID, c.Asked)
 	wctx := work.WithTurn(ctx, w)
-	return wctx, func() {
+	ended := make(chan struct{})
+	stop := context.AfterFunc(wctx, func() {
+		defer close(ended)
 		if cur, ok := work.From(wctx); ok {
+			a.Works.End(cur)
+		}
+	})
+	return wctx, func() {
+		if !stop() {
+			<-ended
+		} else if cur, ok := work.From(wctx); ok {
 			a.Works.Finish(cur)
 		}
 		over()
 	}
+}
+
+func (a *App) screenWait(chat string) *agent.ScreenWait {
+	w, ok := a.Works.OwnerWait(chat)
+	if !ok {
+		return nil
+	}
+	out := &agent.ScreenWait{Kept: w.Kept}
+	if !w.Until.IsZero() {
+		out.Until = w.Until.Unix()
+	}
+	return out
 }
 
 type runLeases struct {

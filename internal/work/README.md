@@ -22,4 +22,6 @@ HTTP: `works-list` (`devices.read`) shows every live work with its leases, named
 
 `Need.Shape` asks for a display of a declared size (DECISIONS 150); a lease on a display of another shape does not cover it.
 
+`Queued` says why (`reason`), how long the owner keeps the main screen at most (`freeInMs`) and what works now (`next`). `ForChat` ties a work to a chat and to the time the owner wrote there, `OwnerWait` says that a chat waits for the owner, `Give` hands it the main screen, and `Waits` hears when a wait begins or ends (DECISIONS 452).
+
 `Pause` lets a lease go while a work waits for something outside the phone, and answers how to take the same lease back (DECISIONS 151). A work that others run in, that queues or that holds nothing keeps what it has.

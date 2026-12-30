@@ -133,6 +133,9 @@ type Deps struct {
 	Now   func() time.Time
 	// Work opens the work a chat's device calls lease under; done releases it.
 	Work func(ctx context.Context, c Chat) (context.Context, func())
+	// ScreenWait says that a chat waits because the owner uses the phone, nil when it does not; GiveScreen lets it go on.
+	ScreenWait func(chat string) *ScreenWait
+	GiveScreen func(chat string) error
 	// Token is the live API token a client's chat belongs to.
 	Token func(ctx context.Context, id string) (auth.Principal, error)
 	// External runs agent CLIs with their own loop and sign-in; nil when this server cannot.
@@ -175,6 +178,8 @@ type Chat struct {
 	OutputTokens int64  `json:"outputTokens"`
 	CreatedAt    int64  `json:"createdAt"`
 	UpdatedAt    int64  `json:"updatedAt"`
+	// Asked is when the owner wrote the message this run answers; zero when somebody or something else started it.
+	Asked time.Time `json:"-"`
 	// external says that an external agent has worked in this chat.
 	external bool
 }
@@ -595,6 +600,9 @@ func (s *Service) send(ctx context.Context, id, text string, att Attached, goOn 
 			s.mu.Unlock()
 			return Chat{}, err
 		}
+	}
+	if !goOn && ownerWrote(ctx) {
+		chat.Asked = s.d.Now()
 	}
 	rctx, cancel := context.WithCancel(s.base)
 	name := p.agentName()

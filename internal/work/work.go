@@ -154,6 +154,10 @@ type Queued struct {
 	HeldFor      string        `json:"heldFor,omitempty"`
 	RetryAfterMs int           `json:"retryAfterMs"`
 	Work         string        `json:"work"`
+	Reason       string        `json:"reason,omitempty"`
+	// FreeInMs is how long the owner keeps the main screen at most without another touch.
+	FreeInMs int64  `json:"freeInMs,omitempty"`
+	Next     string `json:"next,omitempty"`
 }
 
 func (*Queued) Error() string { return "work: queued for a lease" }
@@ -168,6 +172,8 @@ type Options struct {
 	Ended  func(work string)
 	// Over hears of every work that ended, held or not. A lease that is let go in between is only Ended.
 	Over func(work string)
+	// Waits hears that a chat's work began or stopped waiting for the phone.
+	Waits func(chat string)
 }
 
 type Service struct {
@@ -209,6 +215,8 @@ type Work struct {
 	attached any
 	borrows  int
 	endLater bool
+	chat     string
+	asked    time.Time
 }
 
 func (w *Work) Attached(mk func() any) any {
@@ -247,6 +255,7 @@ type pending struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	err    error
+	waited bool
 
 	mu      sync.Mutex
 	ticket  *slots.Ticket
@@ -308,13 +317,16 @@ func (s *Service) Renew(ctx context.Context) (*Work, error) {
 	if !st.turn {
 		return nil, ErrEnded
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	old := st.w
 	w, err := s.Begin(old.Kind, old.Owner, old.Label, old.Idle)
 	if err != nil {
 		return nil, err
 	}
 	old.mu.Lock()
-	w.attached = old.attached
+	w.attached, w.chat, w.asked = old.attached, old.chat, old.asked
 	old.mu.Unlock()
 	st.w = w
 	s.record(w.ID, "lease", map[string]string{"event": "renewed", "from": old.ID})
@@ -513,6 +525,9 @@ func (s *Service) run(ctx context.Context, p *pending) {
 		delete(s.waits, w.ID)
 	}
 	s.mu.Unlock()
+	if p.waited {
+		s.waitsChanged(w)
+	}
 	p.err = err
 	close(p.done)
 	if err == nil {
@@ -544,13 +559,18 @@ func (s *Service) take(ctx context.Context, p *pending) error {
 		if p.need.DisplaySet {
 			surface, shape = "display:"+strconv.Itoa(p.need.Display), slots.Shape{}
 		}
-		t, err := s.o.Slots.Enqueue(slots.Request{Holder: w.Holder(), Surface: surface, Apps: p.need.Apps, Resources: p.need.Resources, Shape: shape})
+		w.mu.Lock()
+		asked := w.asked
+		w.mu.Unlock()
+		t, err := s.o.Slots.Enqueue(slots.Request{Holder: w.Holder(), Surface: surface, Apps: p.need.Apps, Resources: p.need.Resources, Shape: shape, Asked: asked})
 		if err != nil {
 			return err
 		}
 		p.stage(t, nil)
 		if !t.Granted() {
 			s.record(w.ID, "lease", map[string]any{"event": "queued", "apps": p.need.Apps})
+			p.waited = true
+			s.waitsChanged(w)
 		}
 		h, err := t.Wait(ctx)
 		if err != nil {
@@ -602,14 +622,14 @@ func (s *Service) await(ctx context.Context, w *Work, p *pending, wait time.Dura
 		default:
 		}
 		if len(pl.waitingFor) > 0 {
-			return s.queued(w, pl)
+			return s.queued(ctx, p, pl)
 		}
 		select {
 		case <-p.done:
 		case <-moved:
 		case <-made.C:
 			pl.waitingFor = append(pl.waitingFor, "the phone, which makes it ready for you")
-			return s.queued(w, pl)
+			return s.queued(ctx, p, pl)
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -625,6 +645,7 @@ type place struct {
 	reason     string
 	waitingFor []string
 	blockers   []slots.Holder
+	why        slots.Wait
 }
 
 func (s *Service) place(p *pending) place {
@@ -639,6 +660,9 @@ func (s *Service) place(p *pending) place {
 			return pl
 		}
 		pl.position, pl.reason = wt.Position, wt.Reason
+		if why, ok := s.o.Slots.Why(t.Waiter()); ok {
+			pl.why, pl.reason = why, why.Reason
+		}
 		pl.waitingFor = append(pl.waitingFor, wt.Request.Apps...)
 		for _, r := range wt.Request.Resources {
 			pl.waitingFor = append(pl.waitingFor, string(r))
@@ -659,8 +683,9 @@ func (s *Service) place(p *pending) place {
 	return pl
 }
 
-func (s *Service) queued(w *Work, pl place) error {
-	q := &Queued{Queued: true, RetryAfterMs: RetryAfterMs, Work: w.ID, WaitingFor: pl.waitingFor, Position: pl.position}
+func (s *Service) queued(ctx context.Context, p *pending, pl place) error {
+	q := &Queued{Queued: true, RetryAfterMs: RetryAfterMs, Work: p.work.ID, WaitingFor: pl.waitingFor, Position: pl.position}
+	s.explain(ctx, q, p.need, pl)
 	if len(pl.blockers) > 0 {
 		b := pl.blockers[0]
 		q.HeldBy = &b

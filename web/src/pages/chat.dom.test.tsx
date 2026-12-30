@@ -121,3 +121,25 @@ test("while a question waits the box is one line, and its button steps back when
   await until(() => box()?.getAttribute("data-variant") === "line", "one line again")
   expect(pay()?.className).toBe(filled)
 })
+
+for (const kept of [false, true])
+  test(`a chat says that it waits for the phone, and one press hands it over (taken over: ${kept})`, async () => {
+    setNarrow(false)
+    const id = kept ? "chat_kept" : "chat_used"
+    let screen: { kept: boolean } | undefined = { kept }
+    const sent = serve({
+      [`/agent/chats/${id}`]: () => ({ chat: { ...chat, id }, items: [], pending: [], display: 0, screen }),
+      "/agent/status": { ready: true, running: 1, connectionName: "Model" },
+      "/agent/connections": [],
+      [`POST /agent/chats/${id}/screen`]: () => {
+        screen = undefined
+        return {}
+      },
+    })
+    app = await openPage(`/agent/${id}`, Agent)
+    const give = await until(() => named(t("agentp.chat.phone.give"), "button"), "the button")
+    expect(document.body.textContent).toContain(t(kept ? "agentp.chat.phone.kept" : "agentp.chat.phone.used"))
+    await click(give)
+    await until(() => !named(t("agentp.chat.phone.give"), "button"), "no more waiting")
+    expect(sent.map((s) => s.path)).toEqual([`/agent/chats/${id}/screen`])
+  })

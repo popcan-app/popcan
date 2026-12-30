@@ -5307,3 +5307,13 @@ These details were decided by the agent and may be revisited. A phone that is le
 ## 451. The checked apps are offered on arm64 (2026-12-30, amends 427)
 
 Every checked app named amd64 alone, so a server with arm64, a Mac among them, was offered none of them. The workflow `Shelf` had passed all twelve on both processors for three nights, and nobody had put that into the files. They name both now, and a test compares them with the processors of the workflow.
+
+## 452. A wait for the phone says why, and the owner's message ends it (2026-12-30, amends 109)
+
+- **The answer `queued` has the reason, a bound and a way on.** `reason` says that the owner uses the main screen, `freeInMs` how long at most without another touch, `next` that a display of the agent's own (`own: true`) works now. A pin has no bound, and another work's lease has none either. `own` is named only when it would be granted at that moment.
+- **An app that is open on the main screen is not worth a display of its own.** The lease is granted, but Android may move the open app to the new display, away from the owner. `next` says so and does not suggest `own`.
+- **A message of the owner outweighs the touches before it, for that chat alone.** The work of the turn may take the main screen at once. A later touch counts again, a pin always holds, and other works wait as before. Only a message from the owner's session counts: not a schedule, a repair, a token, or an answer in the Inbox.
+- **One button hands the phone over.** `agent-chat-screen` gives the main screen to the chat that waits, before others in the queue, and also ends a take-over. The existing `release` ends only the take-over and leaves the two minutes after a touch. Owner's session only.
+- **Stop ends the work at once**, also while a tool still answers and when a run joined it; that run loses the phone. A turn that ends by itself still leaves the lease to its runs.
+- **`lease_release` says what it released.** For the id of an ended or unknown work the answer is `released: false`, and the live work of the turn keeps what it holds.
+- **Rejected**: a shorter time after a touch for everyone, which would take the screen from under the owner's hand.

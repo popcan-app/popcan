@@ -1816,6 +1816,8 @@ export type ChatView = {
   next: number
   /** Approvals and questions of this chat that wait for the owner, oldest first */
   pending: InboxItem[]
+  /** The chat waits for the main screen because the owner uses the phone; agent-chat-screen lets it go on */
+  screen?: ScreenWait
   /** What the agent is writing right now, from its start; it comes after the items and becomes one of them when it is finished */
   writing?: string
 }
@@ -6071,6 +6073,13 @@ export type SavedSignIn = {
   username?: string
 }
 
+export type ScreenWait = {
+  /** The owner took the phone over, so the wait has no end of its own */
+  kept: boolean
+  /** When the wait ends if the owner does not touch the phone again */
+  until?: number
+}
+
 export type SendBody = {
   /** Ids from agent-file-upload */
   files?: string[]
@@ -8958,6 +8967,11 @@ export function agentChatDelete(params: { id: string }, options?: RequestOptions
 /** One chat with its messages and tool calls */
 export function agentChatGet(params: { id: string; from?: number }, options?: RequestOptions): Promise<ChatView> {
   return request<ChatView>("GET", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}`, { "from": params.from }, undefined, options)
+}
+
+/** Let a chat that waits have the main screen the owner uses (owner only) */
+export function agentChatScreen(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/screen`, undefined, undefined, options)
 }
 
 /** Send a message; the agent answers in the background */

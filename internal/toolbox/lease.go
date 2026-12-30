@@ -3,6 +3,7 @@ package toolbox
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -80,6 +81,15 @@ type leaseIn struct {
 	WaitMs    int      `json:"waitMs"`
 }
 
+type released struct {
+	Released bool             `json:"released"`
+	Work     string           `json:"work,omitempty"`
+	Leases   []work.LeaseView `json:"leases,omitempty"`
+	Named    []string         `json:"named,omitempty"`
+	Yours    string           `json:"yourWork,omitempty"`
+	Note     string           `json:"note,omitempty"`
+}
+
 func leaseTools(b *Box) []Tool {
 	view := func(w *work.Work) (Result, error) {
 		v := b.works.View(w)
@@ -92,7 +102,7 @@ func leaseTools(b *Box) []Tool {
 	return []Tool{
 		{
 			Name: "lease_request", Scope: "devices.control", Mutates: true,
-			Description: "Take a lease before acting: a display on the phone with the apps and device resources (keyboard, clipboard, …) you will use, and server resources (line:<number>, alias:<address>, account:<id>). Everything in one call is granted together. Without display and own you get the display your work holds, else the main screen, which the owner sees and which waits while they use the phone. To work beside the owner set own: a display is made for you, its number is in leases of the answer, and device calls with your work use it. Name the resources you will need at once, such as keyboard to type. Returns your work; MCP clients pass it as work in device calls. Without calls for 2 minutes the lease is released. If others hold what you asked for, the answer says queued with your position; ask again later with the same work to keep your place.",
+			Description: "Take a lease before acting: a display on the phone with the apps and device resources (keyboard, clipboard, …) you will use, and server resources (line:<number>, alias:<address>, account:<id>). Everything in one call is granted together. Without display and own you get the display your work holds, else the main screen, which the owner sees and which waits while they use the phone. To work beside the owner set own: a display is made for you, its number is in leases of the answer, and device calls with your work use it. Name the resources you will need at once, such as keyboard to type. Returns your work; MCP clients pass it as work in device calls. Without calls for 2 minutes the lease is released. If others hold what you asked for, the answer says queued with your position, the reason and what works now; ask again later with the same work to keep your place.",
 			Schema: obj(map[string]prop{
 				"work":      workProp(),
 				"display":   display(),
@@ -158,24 +168,39 @@ func leaseTools(b *Box) []Tool {
 		},
 		{
 			Name: "lease_release", Scope: "devices.control", Mutates: true,
-			Description: "Give up your lease on the phone and server resources.",
+			Description: "Give up your lease on the phone and server resources. Answers what was released; a work that ended held nothing any more.",
 			Schema:      obj(map[string]prop{"work": workProp()}),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[leaseIn](args)
 				if err != nil {
 					return Result{}, err
 				}
+				cur, inCtx := work.From(ctx)
+				if inCtx && (cur.Ended() || in.Work != "" && in.Work != cur.ID) {
+					out := released{Note: "This work has ended or is not yours. Nothing was released."}
+					if !cur.Ended() {
+						out.Yours = cur.ID
+					}
+					return jsonText(out)
+				}
 				w, err := b.callerWork(ctx, c, in.Work, false)
+				if errors.Is(err, work.ErrNotFound) {
+					return jsonText(released{Note: "No live work of yours has this id: it has ended, or it was never yours. Nothing was released."})
+				}
 				if err != nil {
 					return Result{}, err
 				}
-				_, inCtx := work.From(ctx)
-				if !inCtx {
-					b.works.End(w)
-					return Result{Text: `{"ok":true}`}, nil
+				v := b.works.View(w)
+				out := released{Released: len(v.Leases)+len(v.Named) > 0 || v.Waiting != nil, Work: w.ID, Leases: v.Leases, Named: v.Named}
+				if !out.Released {
+					out.Note = "This work held nothing."
 				}
-				b.works.Release(w)
-				return view(w)
+				if inCtx {
+					b.works.Release(w)
+				} else {
+					b.works.End(w)
+				}
+				return jsonText(out)
 			},
 		},
 	}

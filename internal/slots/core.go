@@ -89,6 +89,8 @@ const (
 	maxAtomic        = 60 * time.Second
 	idleDisplay      = 2 * time.Minute
 	ownerPresence    = 120 * time.Second
+
+	ownerUses = "the owner is using display 0"
 )
 
 type Holder struct {
@@ -105,6 +107,8 @@ type Request struct {
 	AtomicMax time.Duration `json:"atomicMax,omitempty"`
 	// Shape is the virtual display the request needs. Without one any plain display will do.
 	Shape Shape `json:"shape,omitzero"`
+	// Asked is when the owner told this holder to go on. It outweighs the owner's touches before it, never a pin.
+	Asked time.Time `json:"-"`
 }
 
 // Shape is the size of a virtual display; the zero Shape is the usual one.
@@ -230,6 +234,10 @@ func (c *Core) PinOwner(on bool) { c.ownerPinned = on }
 
 func (c *Core) ownerPresent(now time.Time) bool {
 	return c.ownerPinned || (!c.ownerSeen.IsZero() && now.Sub(c.ownerSeen) < ownerPresence)
+}
+
+func (c *Core) ownerKeeps(r Request, now time.Time) bool {
+	return r.Holder.Kind != KindOwner && c.ownerPresent(now) && (c.ownerPinned || !r.Asked.After(c.ownerSeen))
 }
 
 func (c *Core) holderOf(display int) *Lease {
@@ -379,8 +387,8 @@ func (c *Core) target(r Request, now time.Time) (display int, create bool, reaso
 		if h := c.holderOf(MainDisplay); h != nil {
 			return 0, false, "display 0 is held by " + h.Holder.Name
 		}
-		if r.Holder.Kind != KindOwner && c.ownerPresent(now) {
-			return 0, false, "the owner is using display 0"
+		if c.ownerKeeps(r, now) {
+			return 0, false, ownerUses
 		}
 		return MainDisplay, false, ""
 	case SurfaceAny, SurfaceNew:
@@ -401,8 +409,8 @@ func (c *Core) target(r Request, now time.Time) (display int, create bool, reaso
 	if h := c.holderOf(n); h != nil {
 		return 0, false, "display " + strconv.Itoa(n) + " is held by " + h.Holder.Name
 	}
-	if n == MainDisplay && r.Holder.Kind != KindOwner && c.ownerPresent(now) {
-		return 0, false, "the owner is using display 0"
+	if n == MainDisplay && c.ownerKeeps(r, now) {
+		return 0, false, ownerUses
 	}
 	return n, false, ""
 }
@@ -486,6 +494,72 @@ func (c *Core) markPreemption(r Request, now time.Time) []string {
 	return out
 }
 
+func (c *Core) why(r Request, now time.Time) string {
+	reason, _ := c.conflict(r, "")
+	if reason == "" {
+		_, _, reason = c.target(r, now)
+	}
+	return reason
+}
+
+// Wait is why a request waits right now.
+type Wait struct {
+	Reason string
+	// Owner says that only the owner's use of display 0 holds it up; Pinned, that it lasts until the owner gives it back.
+	Owner  bool
+	Pinned bool
+	// Until is when display 0 is free if the owner does not touch it again.
+	Until time.Time
+	// Own says that a display of its own would be granted now.
+	Own bool
+}
+
+func (c *Core) Why(waiterID string, now time.Time) (Wait, bool) {
+	i := slices.IndexFunc(c.queue, func(w *Waiter) bool { return w.ID == waiterID })
+	if i < 0 {
+		return Wait{}, false
+	}
+	r := c.queue[i].Request
+	w := Wait{Reason: c.why(r, now)}
+	if w.Reason == ownerUses {
+		w.Owner, w.Pinned = true, c.ownerPinned
+		if !w.Pinned {
+			w.Until = c.ownerSeen.Add(ownerPresence)
+		}
+	}
+	if n, ok := r.display(); r.Surface == SurfaceMain || ok && n == MainDisplay {
+		own := r
+		own.Surface = SurfaceAny
+		w.Own = c.why(own, now) == ""
+	}
+	return w, true
+}
+
+// Give hands display 0 from the owner to a holder that waits for it or was paused there. It ends a pin.
+func (c *Core) Give(holder string, now time.Time) ([]Decision, error) {
+	if l := c.holderOf(MainDisplay); l != nil && l.Holder.ID == holder && l.Paused {
+		c.ownerPinned, l.Paused = false, false
+		return nil, nil
+	}
+	i := slices.IndexFunc(c.queue, func(w *Waiter) bool { return w.Request.Holder.ID == holder })
+	if i < 0 || c.why(c.queue[i].Request, now) != ownerUses {
+		return nil, ErrUnknown
+	}
+	w := c.queue[i]
+	c.ownerPinned = false
+	w.Request.Asked = now
+	if !now.After(c.ownerSeen) {
+		w.Request.Asked = c.ownerSeen.Add(1)
+	}
+	var out []Decision
+	if d, ok := c.tryGrant(w.Request, now); ok {
+		d.Waiter = w
+		out = append(out, d)
+		c.queue = slices.Delete(c.queue, i, i+1)
+	}
+	return append(out, c.Pump(now)...), nil
+}
+
 func (c *Core) reorder(now time.Time) {
 	slices.SortStableFunc(c.queue, func(a, b *Waiter) int {
 		ea, eb := c.effective(a, now), c.effective(b, now)
@@ -499,11 +573,7 @@ func (c *Core) reorder(now time.Time) {
 	})
 	for i, w := range c.queue {
 		w.Position = i + 1
-		reason, _ := c.conflict(w.Request, "")
-		if reason == "" {
-			_, _, reason = c.target(w.Request, now)
-		}
-		w.Reason = reason
+		w.Reason = c.why(w.Request, now)
 	}
 }
 
