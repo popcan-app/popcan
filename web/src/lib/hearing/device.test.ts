@@ -247,6 +247,33 @@ test("a worker that hangs is late, gets ended and counts as slow", async () => {
   expect(FakeWorker.all).toHaveLength(4)
 })
 
+test("the phrase that shows it became too slow is not written down twice", async () => {
+  const s = await ready({ script: { pace: 500 } })
+  const ear = s.open()
+  for (let n = 1; n <= 3; n++) {
+    ear.push(s.second)
+    ear.end()
+    await turns()
+  }
+  expect([s.texts(), s.t.server]).toEqual([["said", "said", "said"], []])
+  expect(s.device.choice("chat")).toMatchObject({ place: "server", why: "slow" })
+})
+
+test("a role given to a model by key in the meantime counts from the next phrase", async () => {
+  const offer = place()
+  const s = await ready({ offer })
+  const ear = s.open()
+  ear.push(s.second)
+  ear.end()
+  await turns()
+  offer.uses = { ...offer.uses, chat: { device: false, reason: "key" } }
+  s.clock.pass(60_001)
+  await s.device.prepare()
+  ear.push(s.second)
+  await turns()
+  expect(s.t.server[0]!.got[0]).toMatchObject({ type: "start", phrase: 2 })
+})
+
 test("another tab that has the model leaves this one to the server", async () => {
   const s = await ready()
   s.t.locked = true

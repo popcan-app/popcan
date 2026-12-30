@@ -199,8 +199,8 @@ export class Recogniser {
     }
     this.forget(mine)
     if (m.type === "phrase") {
-      this.measure(mine, m.spent)
       mine.answer({ type: "text", phrase: n, text: m.text.trim() })
+      this.measure(mine, m.spent)
     } else mine.answer({ type: "failed", phrase: n, code: "failed" })
     this.rest()
   }

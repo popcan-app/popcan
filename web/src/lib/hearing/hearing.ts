@@ -28,7 +28,10 @@ export function makeHearing(device: Device, connect: Connect, clock: Clock): Hea
             ),
           server: (answer) => new SocketEngine(o.use, connect, answer, clock),
         },
-        place: () => choice().place,
+        place: () => {
+          void device.prepare()
+          return choice().place
+        },
         patience: (samples) => device.patience(samples, RATE),
         on: (e) => o.on(e),
         clock,
