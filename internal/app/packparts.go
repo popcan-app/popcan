@@ -213,21 +213,35 @@ func (s packServer) files(ctx context.Context, app string) (serverapps.ServerApp
 	return f, err
 }
 
+func (s packServer) read(ctx context.Context, app string, f serverapps.ServerAppFiles) (spec.Plan, []spec.Line) {
+	own := make(map[string]compose.Own, len(f.Own))
+	for name, x := range f.Own {
+		own[name] = x.Own
+	}
+	return compose.Read(
+		compose.Files{Compose: []byte(f.Compose), Override: []byte(f.Override), Own: own},
+		compose.Vars{App: app, TZ: cmp.Or(s.a.Settings.Get(ctx, "server.timeZone"), "UTC"), PUID: packAppUser, PGID: packAppUser, Answers: f.Answers},
+	)
+}
+
+func (s packServer) images(ctx context.Context, app string, f serverapps.ServerAppFiles) []spec.Image {
+	p, _ := s.read(ctx, app, f)
+	out := make([]spec.Image, 0, len(p.Services))
+	for _, x := range p.Services {
+		out = append(out, x.Image)
+	}
+	return out
+}
+
 // Look reads the file alone. It asks no registry, and all of what the app may do is in the answer, also what it may already.
 func (s packServer) Look(ctx context.Context, app, text string) (packs.ServerLook, error) {
 	f, err := s.files(ctx, app)
 	if err != nil {
 		return packs.ServerLook{}, err
 	}
-	own := make(map[string]compose.Own, len(f.Own))
-	for name, x := range f.Own {
-		own[name] = x.Own
-	}
 	read := func(override string) (spec.Plan, string) {
-		p, lines := compose.Read(
-			compose.Files{Compose: []byte(text), Override: []byte(override), Own: own},
-			compose.Vars{App: app, TZ: cmp.Or(s.a.Settings.Get(ctx, "server.timeZone"), "UTC"), PUID: packAppUser, PGID: packAppUser, Answers: f.Answers},
-		)
+		f.Compose, f.Override = text, override
+		p, lines := s.read(ctx, app, f)
 		if i := slices.IndexFunc(lines, func(l spec.Line) bool { return l.Answer == spec.Refused }); i >= 0 {
 			return p, fmt.Sprintf("line %d: %s", lines[i].Line, lines[i].Code)
 		}
@@ -236,9 +250,10 @@ func (s packServer) Look(ctx context.Context, app, text string) (packs.ServerLoo
 		}
 		return p, ""
 	}
-	p, bad := read(f.Override)
+	override := f.Override
+	p, bad := read(override)
 	out := packs.ServerLook{Refused: bad}
-	if bad != "" && f.Override != "" {
+	if bad != "" && override != "" {
 		out.Misfit = true
 		p, out.Refused = read("")
 	}
@@ -377,14 +392,50 @@ func (s packServer) Back(ctx context.Context, app string) error {
 	if err := s.follow(ctx, m, app); err != nil {
 		return err
 	}
-	if _, runs, err := s.wants(ctx, m, app); err != nil || runs {
+	text, runs, err := s.wants(ctx, m, app)
+	if err != nil || runs {
 		return err
+	}
+	f, err := s.files(ctx, app)
+	if err != nil {
+		return err
+	}
+	old := f
+	old.Compose = text
+	if slices.Equal(s.images(ctx, app, f), s.images(ctx, app, old)) {
+		return s.put(ctx, m, app, old)
+	}
+	// Older programs may not read what newer ones wrote, so another image goes back with the copy made before it alone.
+	d, err := m.Get(ctx, app)
+	if err != nil {
+		return err
+	}
+	if d.Back == nil || d.Back.Kind != serverapps.WayUpdate {
+		return errors.New("app: the copy from before the update of a server app is gone")
 	}
 	j, err := m.GoBack(ctx, app, asOwner)
 	if err != nil {
 		return err
 	}
 	return s.ends(ctx, m, j.ID)
+}
+
+func (s packServer) put(ctx context.Context, m *serverapps.Manager, app string, f serverapps.ServerAppFiles) error {
+	c, err := m.PutDraft(ctx, app, f, asOwner)
+	if err != nil {
+		return err
+	}
+	if c.Plan == nil {
+		return errors.New("app: the earlier file of a server app makes no plan")
+	}
+	a, err := m.Apply(ctx, app, serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true}, asOwner)
+	if err != nil {
+		return err
+	}
+	if a.Job == nil {
+		return packs.ErrWaits
+	}
+	return s.ends(ctx, m, a.Job.ID)
 }
 
 func (s packServer) Remove(ctx context.Context, app string, data bool) error {
