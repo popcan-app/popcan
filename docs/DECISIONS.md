@@ -5775,7 +5775,7 @@ What was withdrawn once stays withdrawn until the source is deleted. A list that
 
 Community is read out of the binary as long as the repository cannot be reached or does not exist, and that is no error.
 
-## NEXT. Server apps come out of packs (2026-12-30)
+## NEXT. Server apps come out of packs (2026-12-30, amends 427)
 
 - **There is no shelf of our own beside the packs.** The apps Popcan checked are packs of Community, read by the same code as anybody's. A test compared plan, bytes, questions and pictures of all twelve with the shelf before it was taken out.
 - **Checked means the bytes of a trusted pack**, no list of sums of earlier files. A plan keeps the version it was made from, so an app goes back with its version and its base.
