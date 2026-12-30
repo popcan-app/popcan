@@ -903,22 +903,25 @@
         "additionalProperties": false,
         "properties": {
           "connection": {
+            "description": "Empty for the default connection",
             "maxLength": 40,
             "type": "string"
           },
           "observe": {
-            "description": "Report after each device action; unchanged when empty",
+            "description": "Report after each device action",
             "enum": [
               "brief",
               "full",
               "none"
             ],
             "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
           }
         },
-        "required": [
-          "connection"
-        ],
         "type": "object"
       },
       "Agent-connection-createRequest": {
@@ -3125,9 +3128,17 @@
           },
           "options": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/AskOption"
             },
             "type": "array"
+          },
+          "own": {
+            "description": "The answer may also be the owner's own words instead of an option",
+            "type": "boolean"
+          },
+          "several": {
+            "description": "More than one option may be picked; the answer is an array of strings",
+            "type": "boolean"
           }
         },
         "required": [
@@ -3182,6 +3193,26 @@
           "used",
           "limit",
           "count"
+        ],
+        "type": "object"
+      },
+      "AskOption": {
+        "additionalProperties": false,
+        "properties": {
+          "best": {
+            "description": "The one the agent recommends",
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "note": {
+            "description": "What it means, in one line",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
         ],
         "type": "object"
       },
@@ -6456,6 +6487,16 @@
           "title": {
             "type": "string"
           },
+          "titleBy": {
+            "description": "Where the title comes from: the first words of the chat, a model, whatever started the chat, or the owner",
+            "enum": [
+              "first",
+              "model",
+              "given",
+              "owner"
+            ],
+            "type": "string"
+          },
           "updatedAt": {
             "format": "int64",
             "type": "integer"
@@ -6464,6 +6505,7 @@
         "required": [
           "id",
           "title",
+          "titleBy",
           "source",
           "observe",
           "status",
@@ -6540,6 +6582,10 @@
             "type": "array"
           },
           "id": {
+            "type": "string"
+          },
+          "question": {
+            "description": "Only with role you: the text answers this question of the agent",
             "type": "string"
           },
           "role": {
@@ -6643,6 +6689,17 @@
             },
             "type": "array"
           },
+          "queued": {
+            "$ref": "#/components/schemas/QueuedMessage",
+            "description": "The message that goes out when the agent is done, or that was kept after a stop or an error"
+          },
+          "replies": {
+            "description": "Up to three messages the owner may want to send next, for the last answer; written by a model, show them as plain text",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "screen": {
             "$ref": "#/components/schemas/ScreenWait",
             "description": "The chat waits for the main screen because the owner uses the phone; agent-chat-screen lets it go on"
@@ -6657,7 +6714,8 @@
           "items",
           "from",
           "next",
-          "pending"
+          "pending",
+          "replies"
         ],
         "type": "object"
       },
@@ -21196,6 +21254,31 @@
         ],
         "type": "object"
       },
+      "QueuedMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When it was written",
+            "format": "int64",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ChatFile"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "files",
+          "at"
+        ],
+        "type": "object"
+      },
       "RecentItem": {
         "additionalProperties": false,
         "properties": {
@@ -22330,6 +22413,10 @@
             },
             "maxItems": 10,
             "type": "array"
+          },
+          "queue": {
+            "description": "While the agent works the message waits and goes out when it is done; one at a time, a second answers 409. Without it a working chat answers 409",
+            "type": "boolean"
           },
           "text": {
             "maxLength": 16000,
@@ -29801,6 +29888,25 @@
         ],
         "type": "object"
       },
+      "TakenMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ChatFile"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "files"
+        ],
+        "type": "object"
+      },
       "TapAnswer": {
         "additionalProperties": false,
         "properties": {
@@ -33832,6 +33938,7 @@
         ]
       },
       "patch": {
+        "description": "What is left out stays. The title may change while the agent works, the rest answers 409 then. A program that opened a chat cannot rename it.",
         "operationId": "agent-chat-update",
         "parameters": [
           {
@@ -33886,7 +33993,7 @@
             ]
           }
         ],
-        "summary": "Pick the model connection and the report level of an idle chat",
+        "summary": "Rename a chat, or pick the model connection and the report level of an idle one",
         "tags": [
           "Agent"
         ]
@@ -34154,6 +34261,110 @@
           }
         ],
         "summary": "Send a message; the agent answers in the background",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/chats/{id}/next": {
+      "delete": {
+        "description": "409 when none waits, for example because it was sent meanwhile.",
+        "operationId": "agent-chat-next-take",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakenMessage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.chat"
+            ]
+          }
+        ],
+        "summary": "Take back the message that waits until the agent is done",
+        "tags": [
+          "Agent"
+        ]
+      },
+      "post": {
+        "description": "409 when none waits, for example because it was sent meanwhile.",
+        "operationId": "agent-chat-next-send",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Chat"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.chat"
+            ]
+          }
+        ],
+        "summary": "Stop what the agent does and send the message that waits",
         "tags": [
           "Agent"
         ]

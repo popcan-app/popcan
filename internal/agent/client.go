@@ -172,7 +172,7 @@ func (s *Service) createClientChat(ctx context.Context, p auth.Principal, title 
 	}
 	now := s.d.Now().Unix()
 	id := ids.New("chat_")
-	row := db.InsertAgentChatParams{ID: id, Title: title, Source: SourceClient, TokenID: p.TokenID, Client: clientName(p.Name), CreatedAt: now, UpdatedAt: now}
+	row := db.InsertAgentChatParams{ID: id, Title: title, TitleBy: titleBy(SourceClient), Source: SourceClient, TokenID: p.TokenID, Client: clientName(p.Name), CreatedAt: now, UpdatedAt: now}
 	if err := s.d.Q.InsertAgentChat(ctx, row); err != nil {
 		return Chat{}, ErrStorage
 	}

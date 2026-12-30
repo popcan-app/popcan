@@ -32,7 +32,7 @@ const pay = {
   link: "https://phone.example/inbox/inb_1",
 }
 const form: AskFieldView[] = [
-  { name: "size", kind: "size", label: "Size", options: ["M", "L"] },
+  { name: "size", kind: "size", label: "Size", options: [{ label: "M" }, { label: "L" }] },
   { name: "day", kind: "date", label: "Day" },
   { name: "count", kind: "integer", label: "Count", min: 1, max: 3 },
   { name: "gift", kind: "boolean", label: "Gift" },

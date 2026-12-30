@@ -34,12 +34,13 @@ type ChatToolCall struct {
 }
 
 type ChatItem struct {
-	ID    string        `json:"id"`
-	Role  string        `json:"role" enum:"you,agent,tool,client" doc:"client is the API client that opened the chat"`
-	Text  string        `json:"text,omitempty"`
-	Tool  *ChatToolCall `json:"tool,omitempty"`
-	Files []ChatFile    `json:"files,omitempty" doc:"What was attached to the message; each is at /api/v1/agent/chats/{id}/files/{file}, a picture also with ?picture=true"`
-	At    int64         `json:"at"`
+	ID       string        `json:"id"`
+	Role     string        `json:"role" enum:"you,agent,tool,client" doc:"client is the API client that opened the chat"`
+	Text     string        `json:"text,omitempty"`
+	Question string        `json:"question,omitempty" doc:"Only with role you: the text answers this question of the agent"`
+	Tool     *ChatToolCall `json:"tool,omitempty"`
+	Files    []ChatFile    `json:"files,omitempty" doc:"What was attached to the message; each is at /api/v1/agent/chats/{id}/files/{file}, a picture also with ?picture=true"`
+	At       int64         `json:"at"`
 }
 
 type ChatView struct {
@@ -50,7 +51,20 @@ type ChatView struct {
 	Next    int64             `json:"next" doc:"Ask from here next time: everything before it stays as it is"`
 	Pending []inbox.InboxItem `json:"pending" doc:"Approvals and questions of this chat that wait for the owner, oldest first"`
 	Display *int              `json:"display,omitempty" doc:"The display the chat's latest tool call used, 0 by default; absent when no call since from named one"`
+	Replies []string          `json:"replies" doc:"Up to three messages the owner may want to send next, for the last answer; written by a model, show them as plain text"`
+	Queued  *QueuedMessage    `json:"queued,omitempty" doc:"The message that goes out when the agent is done, or that was kept after a stop or an error"`
 	Screen  *ScreenWait       `json:"screen,omitempty" doc:"The chat waits for the main screen because the owner uses the phone; agent-chat-screen lets it go on"`
+}
+
+type QueuedMessage struct {
+	Text  string     `json:"text"`
+	Files []ChatFile `json:"files"`
+	At    int64      `json:"at" doc:"When it was written"`
+}
+
+type TakenMessage struct {
+	Text  string     `json:"text"`
+	Files []ChatFile `json:"files"`
 }
 
 type ScreenWait struct {
@@ -223,7 +237,7 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 		}
 	}
 	keepLatestCards(items)
-	v := ChatView{Chat: chat, Items: items, Writing: s.shownWriting(writing), From: from, Next: next, Pending: []inbox.InboxItem{}, Display: display}
+	v := ChatView{Chat: chat, Items: items, Writing: s.shownWriting(writing), From: from, Next: next, Pending: []inbox.InboxItem{}, Replies: []string{}, Display: display}
 	if s.d.Inbox != nil {
 		if p, err := s.d.Inbox.PendingForChat(ctx, id); err == nil {
 			v.Pending = p

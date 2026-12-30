@@ -961,7 +961,7 @@ func TestWhatWentAheadIsOnRecord(t *testing.T) {
 func TestAFormAnswer(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newSvc(t)
-	id, err := s.Ask(ctx, QuestionRequest{Asker: "x", Ref: "1", Sender: "Agent", Title: "Which size?", Fields: []askform.AskField{{Name: "size", Kind: askform.KindSize, Options: []string{"M", "L"}}}})
+	id, err := s.Ask(ctx, QuestionRequest{Asker: "x", Ref: "1", Sender: "Agent", Title: "Which size?", Fields: []askform.AskField{{Name: "size", Kind: askform.KindSize, Options: askform.OptionsOf("M", "L")}}})
 	if err != nil {
 		t.Fatal(err)
 	}

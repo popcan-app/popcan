@@ -256,9 +256,11 @@ export type AgentChatCreateRequest = {
 }
 
 export type AgentChatUpdateRequest = {
-  connection: string
-  /** Report after each device action; unchanged when empty */
+  /** Empty for the default connection */
+  connection?: string
+  /** Report after each device action */
   observe?: "brief" | "full" | "none"
+  title?: string
 }
 
 export type AgentConnectionCreateRequest = {
@@ -868,7 +870,11 @@ export type AskField = {
   min?: number
   name: string
   optional?: boolean
-  options?: string[]
+  options?: AskOption[]
+  /** The answer may also be the owner's own words instead of an option */
+  own?: boolean
+  /** More than one option may be picked; the answer is an array of strings */
+  several?: boolean
 }
 
 export type AskLimit = {
@@ -881,6 +887,14 @@ export type AskLimit = {
   task?: string
   taskName?: string
   used: number
+}
+
+export type AskOption = {
+  /** The one the agent recommends */
+  best?: boolean
+  label: string
+  /** What it means, in one line */
+  note?: string
 }
 
 export type AskPayment = {
@@ -1760,6 +1774,8 @@ export type Chat = {
   status: "idle" | "running" | "failed"
   taskId?: string
   title: string
+  /** Where the title comes from: the first words of the chat, a model, whatever started the chat, or the owner */
+  titleBy: "first" | "model" | "given" | "owner"
   updatedAt: number
 }
 
@@ -1783,6 +1799,8 @@ export type ChatItem = {
   /** What was attached to the message; each is at /api/v1/agent/chats/{id}/files/{file}, a picture also with ?picture=true */
   files?: ChatFile[]
   id: string
+  /** Only with role you: the text answers this question of the agent */
+  question?: string
   /** client is the API client that opened the chat */
   role: "you" | "agent" | "tool" | "client"
   text?: string
@@ -1816,6 +1834,10 @@ export type ChatView = {
   next: number
   /** Approvals and questions of this chat that wait for the owner, oldest first */
   pending: InboxItem[]
+  /** The message that goes out when the agent is done, or that was kept after a stop or an error */
+  queued?: QueuedMessage
+  /** Up to three messages the owner may want to send next, for the last answer; written by a model, show them as plain text */
+  replies: string[]
   /** The chat waits for the main screen because the owner uses the phone; agent-chat-screen lets it go on */
   screen?: ScreenWait
   /** What the agent is writing right now, from its start; it comes after the items and becomes one of them when it is finished */
@@ -5786,6 +5808,13 @@ export type QueryBody = {
   sql: string
 }
 
+export type QueuedMessage = {
+  /** When it was written */
+  at: number
+  files: ChatFile[]
+  text: string
+}
+
 export type RecentItem = {
   /** When the chat last changed or the run was queued */
   at: number
@@ -6092,6 +6121,8 @@ export type ScreenWait = {
 export type SendBody = {
   /** Ids from agent-file-upload */
   files?: string[]
+  /** While the agent works the message waits and goes out when it is done; one at a time, a second answers 409. Without it a working chat answers 409 */
+  queue?: boolean
   text: string
 }
 
@@ -8206,6 +8237,11 @@ export type TableRequest = {
   view: string
 }
 
+export type TakenMessage = {
+  files: ChatFile[]
+  text: string
+}
+
 export type TapAnswer = {
   /** The Inbox item where the owner confirms the payment */
   inbox?: string
@@ -9176,6 +9212,16 @@ export function agentChatGet(params: { id: string; from?: number }, options?: Re
   return request<ChatView>("GET", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}`, { "from": params.from }, undefined, options)
 }
 
+/** Stop what the agent does and send the message that waits */
+export function agentChatNextSend(params: { id: string }, options?: RequestOptions): Promise<Chat> {
+  return request<Chat>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/next`, undefined, undefined, options)
+}
+
+/** Take back the message that waits until the agent is done */
+export function agentChatNextTake(params: { id: string }, options?: RequestOptions): Promise<TakenMessage> {
+  return request<TakenMessage>("DELETE", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/next`, undefined, undefined, options)
+}
+
 /** Let a chat that waits have the main screen the owner uses (owner only) */
 export function agentChatScreen(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/screen`, undefined, undefined, options)
@@ -9186,7 +9232,7 @@ export function agentChatSend(params: { id: string }, body: SendBody, options?: 
   return request<Chat>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/messages`, undefined, body, options)
 }
 
-/** Pick the model connection and the report level of an idle chat */
+/** Rename a chat, or pick the model connection and the report level of an idle one */
 export function agentChatUpdate(params: { id: string }, body: AgentChatUpdateRequest, options?: RequestOptions): Promise<Chat> {
   return request<Chat>("PATCH", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }

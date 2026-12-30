@@ -76,6 +76,8 @@ func errHTTP(err error) error {
 		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, ErrConnLimit), errors.Is(err, ErrConnExists), errors.Is(err, host.ErrNotReady), errors.Is(err, host.ErrSignedOut), errors.Is(err, host.ErrFailed), errors.Is(err, host.ErrNoSignIn):
 		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, ErrNoRename):
+		return huma.Error501NotImplemented(err.Error())
 	case errors.Is(err, ErrNoKey):
 		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, ErrFileSize):
@@ -86,7 +88,7 @@ func errHTTP(err error) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrBusy), errors.Is(err, ErrBudget):
 		return huma.Error429TooManyRequests(err.Error())
-	case errors.Is(err, ErrDisabled), errors.Is(err, ErrNoConsent), errors.Is(err, ErrNoProvider), errors.Is(err, ErrRunning), errors.Is(err, ErrChatFull), errors.Is(err, ErrClientGone):
+	case errors.Is(err, ErrDisabled), errors.Is(err, ErrNoConsent), errors.Is(err, ErrNoProvider), errors.Is(err, ErrRunning), errors.Is(err, ErrChatFull), errors.Is(err, ErrClientGone), errors.Is(err, ErrNoNext):
 		return huma.Error409Conflict(err.Error())
 	}
 	return api.Fail(err, "the agent failed")
@@ -153,6 +155,7 @@ func cardHTTP(err error) error {
 type sendBody struct {
 	Text  string   `json:"text" minLength:"1" maxLength:"16000"`
 	Files []string `json:"files,omitempty" maxItems:"10" doc:"Ids from agent-file-upload"`
+	Queue bool     `json:"queue,omitempty" doc:"While the agent works the message waits and goes out when it is done; one at a time, a second answers 409. Without it a working chat answers 409"`
 }
 
 func Register(s *api.Server, svc *Service) {
@@ -342,16 +345,39 @@ func Register(s *api.Server, svc *Service) {
 		) (*struct{}, error) {
 			return &struct{}{}, errHTTP(svc.Delete(ctx, in.ID))
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-update", Method: http.MethodPatch, Path: "/api/v1/agent/chats/{id}", Summary: "Pick the model connection and the report level of an idle chat", Tags: tags}, "agent.chat"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-update", Method: http.MethodPatch, Path: "/api/v1/agent/chats/{id}", Summary: "Rename a chat, or pick the model connection and the report level of an idle one", Description: "What is left out stays. The title may change while the agent works, the rest answers 409 then. A program that opened a chat cannot rename it.", Tags: tags}, "agent.chat"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {
-				Connection string `json:"connection" maxLength:"40"`
-				Observe    string `json:"observe,omitempty" enum:"brief,full,none" doc:"Report after each device action; unchanged when empty"`
+				Title      *string `json:"title,omitempty" minLength:"1" maxLength:"120"`
+				Connection *string `json:"connection,omitempty" maxLength:"40" doc:"Empty for the default connection"`
+				Observe    string  `json:"observe,omitempty" enum:"brief,full,none" doc:"Report after each device action"`
 			}
 		},
 		) (*chatOut, error) {
-			c, err := svc.Pick(caller(ctx), in.ID, in.Body.Connection, in.Body.Observe)
+			c, err := svc.Update(caller(ctx), in.ID, ChatChange{Title: in.Body.Title, Connection: in.Body.Connection, Observe: in.Body.Observe})
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &chatOut{Body: c}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-next-take", Method: http.MethodDelete, Path: "/api/v1/agent/chats/{id}/next", Summary: "Take back the message that waits until the agent is done", Description: "409 when none waits, for example because it was sent meanwhile.", Tags: tags}, "agent.chat"),
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"40"`
+		},
+		) (*struct{ Body TakenMessage }, error) {
+			m, err := svc.TakeNext(caller(ctx), in.ID)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &struct{ Body TakenMessage }{Body: m}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-next-send", Method: http.MethodPost, Path: "/api/v1/agent/chats/{id}/next", Summary: "Stop what the agent does and send the message that waits", Description: "409 when none waits, for example because it was sent meanwhile.", Tags: tags}, "agent.chat"),
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"40"`
+		},
+		) (*chatOut, error) {
+			c, err := svc.SendNext(caller(ctx), in.ID)
 			if err != nil {
 				return nil, errHTTP(err)
 			}

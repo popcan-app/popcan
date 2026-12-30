@@ -1,5 +1,5 @@
 -- name: InsertAgentChat :exec
-INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at, event) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?, ?);
+INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at, event, title_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?, ?, ?);
 
 -- name: GetAgentChat :one
 SELECT * FROM agent_chats WHERE id = ?;
@@ -64,6 +64,33 @@ UPDATE agent_chats SET connection = ?, model = ? WHERE id = ?;
 
 -- name: SetAgentChatObserve :exec
 UPDATE agent_chats SET observe = ?, updated_at = ? WHERE id = ?;
+
+-- name: RenameAgentChat :execrows
+UPDATE agent_chats SET title = ?, title_by = 'owner' WHERE id = ?;
+
+-- name: NameAgentChat :execrows
+UPDATE agent_chats SET title = ?, title_by = 'model' WHERE id = ? AND title_by = 'first';
+
+-- name: AddAgentChatTitleTry :exec
+UPDATE agent_chats SET title_tries = title_tries + 1 WHERE id = ?;
+
+-- name: SetAgentChatReplies :execrows
+-- Replies belong to the last message there is; a message that came meanwhile leaves them out.
+UPDATE agent_chats SET replies = sqlc.arg(replies), replies_seq = sqlc.arg(seq)
+WHERE agent_chats.id = sqlc.arg(id)
+  AND (SELECT CAST(COALESCE(MAX(m.seq), 0) AS INTEGER) FROM agent_messages AS m WHERE m.chat_id = sqlc.arg(id)) = CAST(sqlc.arg(seq) AS INTEGER);
+
+-- name: DropAgentChatReplies :exec
+UPDATE agent_chats SET replies = '[]', replies_seq = 0 WHERE id = ?;
+
+-- name: PutAgentChatNext :execrows
+UPDATE agent_chats SET next_message = ? WHERE id = ? AND next_message = '';
+
+-- name: TakeAgentChatNext :execrows
+UPDATE agent_chats SET next_message = '' WHERE id = sqlc.arg(id) AND next_message = sqlc.arg(message) AND next_message != '';
+
+-- name: ListAgentChatsWithNext :many
+SELECT id FROM agent_chats WHERE next_message != '' ORDER BY updated_at, id LIMIT ?;
 
 -- name: ListAgentConnections :many
 SELECT * FROM agent_connections ORDER BY created_at, rowid LIMIT 100;

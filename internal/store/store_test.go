@@ -121,6 +121,42 @@ func TestADatabaseWithAllEarlierMigrationsOpens(t *testing.T) {
 	}
 }
 
+func TestQuestionsFromBeforeAreNotAnsweredAgain(t *testing.T) {
+	raw, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	p, err := goose.NewProvider(goose.DialectSQLite3, raw, migrationsFS(), goose.WithLogger(goose.NopLogger()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(t.Context(), 393); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []struct {
+		id, kind, chat, run, status string
+		unattended                  int
+	}{
+		{"closed", "question", "chat_1", "", "answered", 0},
+		{"open", "question", "chat_1", "", "pending", 0},
+		{"task", "question", "chat_1", "", "answered", 1},
+		{"run", "question", "chat_1", "run_1", "answered", 0},
+		{"confirm", "confirm", "chat_1", "", "allowed", 0},
+	} {
+		if _, err := raw.ExecContext(t.Context(), "INSERT INTO owner_asks (id, kind, caller, chat, run, bind, title, status, unattended, created_at, expires_at) VALUES (?, ?, 'agent:builtin', ?, ?, 'b', 't', ?, ?, 1, 2)", r.id, r.kind, r.chat, r.run, r.status, r.unattended); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := p.UpTo(t.Context(), 394); err != nil {
+		t.Fatal(err)
+	}
+	var told string
+	if err := raw.QueryRowContext(t.Context(), "SELECT group_concat(id) FROM owner_asks WHERE told = 1").Scan(&told); err != nil || told != "closed" {
+		t.Fatal(told, err)
+	}
+}
+
 func TestTheFirstMigrationIsTheOneThatIsAskedFor(t *testing.T) {
 	names, err := fs.Glob(migrationsFS(), "*.sql")
 	if err != nil || len(names) == 0 || !strings.HasPrefix(names[0], fmt.Sprintf("%05d_", firstMigration)) {

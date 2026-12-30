@@ -458,7 +458,7 @@ func testAskModule(files scripthost.Files) scripthost.Module {
 
 func sampleAnswer(f askform.AskField) any {
 	if len(f.Options) > 0 {
-		return f.Options[0]
+		return f.Options[0].Label
 	}
 	switch f.Kind {
 	case askform.KindDate:

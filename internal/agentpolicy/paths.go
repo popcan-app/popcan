@@ -139,6 +139,7 @@ var steps = map[string]Act{
 	"a11y-fixes-delete":             Work,
 	"a11y-guesses-forget":           Work,
 	"agent-chat-delete":             Work,
+	"agent-chat-next-take":          Work,
 	"agent-connection-delete":       Work,
 	"agent-file-delete":             Work,
 	"agent-sign-in-cancel":          Work,

@@ -61,6 +61,11 @@ type AgentChat struct {
 	Client            string
 	Event             string
 	Model             string
+	TitleBy           string
+	TitleTries        int64
+	Replies           string
+	RepliesSeq        int64
+	NextMessage       string
 }
 
 type AgentConnection struct {

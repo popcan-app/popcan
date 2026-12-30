@@ -43,15 +43,59 @@ const (
 
 var Kinds = []string{KindChoice, KindSize, KindText, KindAddress, KindDate, KindNumber, KindInteger, KindBoolean}
 
+// AskOption is one answer to pick. It is written as an object and read from a plain string too.
+type AskOption struct {
+	Label string `json:"label"`
+	Note  string `json:"note,omitempty" doc:"What it means, in one line"`
+	Best  bool   `json:"best,omitempty" doc:"The one the agent recommends"`
+}
+
+func (o *AskOption) UnmarshalJSON(raw []byte) error {
+	if len(raw) > 0 && raw[0] == '"' {
+		*o = AskOption{}
+		return json.Unmarshal(raw, &o.Label)
+	}
+	type object AskOption
+	var v object
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return err
+	}
+	*o = AskOption(v)
+	return nil
+}
+
+// OptionsOf are options with nothing but a label.
+func OptionsOf(labels ...string) []AskOption {
+	if len(labels) == 0 {
+		return nil
+	}
+	out := make([]AskOption, len(labels))
+	for i, l := range labels {
+		out[i].Label = l
+	}
+	return out
+}
+
+// Labels are the texts of options, which is also what an answer names them by.
+func Labels(options []AskOption) []string {
+	out := make([]string, len(options))
+	for i, o := range options {
+		out[i] = o.Label
+	}
+	return out
+}
+
 type AskField struct {
-	Name     string   `json:"name"`
-	Kind     string   `json:"kind" enum:"choice,size,text,address,date,number,integer,boolean"`
-	Label    string   `json:"label"`
-	Hint     string   `json:"hint,omitempty"`
-	Options  []string `json:"options,omitempty"`
-	Min      *float64 `json:"min,omitempty"`
-	Max      *float64 `json:"max,omitempty"`
-	Optional bool     `json:"optional,omitempty"`
+	Name     string      `json:"name"`
+	Kind     string      `json:"kind" enum:"choice,size,text,address,date,number,integer,boolean"`
+	Label    string      `json:"label"`
+	Hint     string      `json:"hint,omitempty"`
+	Options  []AskOption `json:"options,omitempty"`
+	Min      *float64    `json:"min,omitempty"`
+	Max      *float64    `json:"max,omitempty"`
+	Optional bool        `json:"optional,omitempty"`
+	Several  bool        `json:"several,omitempty" doc:"More than one option may be picked; the answer is an array of strings"`
+	Own      bool        `json:"own,omitempty" doc:"The answer may also be the owner's own words instead of an option"`
 }
 
 var (
@@ -92,9 +136,11 @@ func Clean(in []AskField) ([]AskField, error) {
 			return nil, bad("%s looks like a password, code or card number; ask for it with credentials_request, never here", f.Name)
 		}
 		n := len(f.Options)
-		f.Options = textcap.List(f.Options, MaxOptions, MaxOption)
+		labels := textcap.List(Labels(f.Options), MaxOptions, MaxOption)
+		// Decode does not know notes, several choices and own answers yet, so nobody is offered them.
+		f.Options, f.Several, f.Own = OptionsOf(labels...), false, false
 		seen := map[string]bool{}
-		for _, o := range f.Options {
+		for _, o := range labels {
 			if seen[o] {
 				return nil, bad("the options of %s repeat", f.Name)
 			}
@@ -186,7 +232,7 @@ func value(f AskField, v any) (any, error) {
 		return nil, wrong
 	}
 	if len(f.Options) > 0 {
-		if !slices.Contains(f.Options, s) {
+		if !slices.Contains(Labels(f.Options), s) {
 			return nil, wrong
 		}
 		return s, nil
@@ -236,7 +282,7 @@ func Missing(schema json.RawMessage, given json.RawMessage) (fields []AskField, 
 					f.Kind = ""
 					break
 				}
-				f.Options = append(f.Options, o)
+				f.Options = append(f.Options, AskOption{Label: o})
 			}
 			if f.Kind != "" && strings.Contains(strings.ToLower(name), "size") {
 				f.Kind = KindSize

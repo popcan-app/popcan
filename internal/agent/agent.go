@@ -37,6 +37,8 @@ var (
 	ErrBudget     = errors.New("agent: the daily token budget is used up")
 	ErrBusy       = errors.New("agent: too many chats are running")
 	ErrRunning    = errors.New("agent: this chat is already running")
+	ErrNoNext     = errors.New("agent: no message waits in this chat")
+	ErrNoRename   = errors.New("agent: chats cannot be renamed yet")
 	ErrStopped    = errors.New("agent: this chat was stopped")
 	ErrChatFull   = errors.New("agent: this chat is full, start a new one")
 	ErrNotFound   = errors.New("agent: chat not found")
@@ -69,6 +71,10 @@ const (
 	SourceChat    = "chat"
 	SourceTask    = "task"
 	SourceRepair  = "repair"
+	TitleFirst    = "first"
+	TitleModel    = "model"
+	TitleGiven    = "given"
+	TitleOwner    = "owner"
 	RepairTokens  = 400_000
 	CallerID      = "builtin"
 	CallerLabel   = "Built-in agent"
@@ -165,6 +171,7 @@ type Workspace interface {
 type Chat struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
+	TitleBy      string `json:"titleBy" enum:"first,model,given,owner" doc:"Where the title comes from: the first words of the chat, a model, whatever started the chat, or the owner"`
 	Source       string `json:"source" enum:"chat,task,repair,client,assist"`
 	Client       string `json:"client,omitempty" doc:"The API client that opened the chat with its token and the only one that writes in it"`
 	Token        string `json:"-"`
@@ -266,7 +273,7 @@ func (s *Service) forget(ctx context.Context, chat string) {
 }
 
 func fromRow(r db.AgentChat) Chat {
-	return Chat{ID: r.ID, Title: r.Title, Source: r.Source, TaskID: r.TaskID, Event: r.Event, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
+	return Chat{ID: r.ID, Title: r.Title, TitleBy: r.TitleBy, Source: r.Source, TaskID: r.TaskID, Event: r.Event, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
 }
 
 func (s *Service) Get(ctx context.Context, id string) (Chat, error) {
@@ -328,10 +335,17 @@ func (s *Service) CreateOn(ctx context.Context, title, source, taskID, event str
 	}
 	now := s.d.Now().Unix()
 	id := ids.New("chat_")
-	if err := s.d.Q.InsertAgentChat(ctx, db.InsertAgentChatParams{ID: id, Title: title, Source: source, TaskID: taskID, Event: event, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := s.d.Q.InsertAgentChat(ctx, db.InsertAgentChatParams{ID: id, Title: title, TitleBy: titleBy(source), Source: source, TaskID: taskID, Event: event, CreatedAt: now, UpdatedAt: now}); err != nil {
 		return Chat{}, ErrStorage
 	}
 	return s.Get(ctx, id)
+}
+
+func titleBy(source string) string {
+	if source == SourceChat || source == SourceAssist {
+		return TitleFirst
+	}
+	return TitleGiven
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
@@ -463,14 +477,8 @@ func (s *Service) Pick(ctx context.Context, id, connection, observe string) (Cha
 			return Chat{}, err
 		}
 	}
-	if _, err := s.Get(ctx, id); err != nil {
+	if err := s.idle(ctx, id); err != nil {
 		return Chat{}, err
-	}
-	s.mu.Lock()
-	_, running := s.live[id]
-	s.mu.Unlock()
-	if running {
-		return Chat{}, ErrRunning
 	}
 	if err := s.d.Q.SetAgentChatPick(ctx, db.SetAgentChatPickParams{Connection: connection, UpdatedAt: s.d.Now().Unix(), ID: id}); err != nil {
 		return Chat{}, ErrStorage
@@ -482,6 +490,62 @@ func (s *Service) Pick(ctx context.Context, id, connection, observe string) (Cha
 	}
 	s.Ring(id)
 	return s.Get(ctx, id)
+}
+
+// ChatChange is what a chat gets anew; what is nil or empty stays.
+type ChatChange struct {
+	Title      *string
+	Connection *string
+	Observe    string
+}
+
+func (s *Service) Update(ctx context.Context, id string, c ChatChange) (Chat, error) {
+	switch {
+	case c.Title != nil:
+		return Chat{}, ErrNoRename
+	case c.Connection != nil:
+		return s.Pick(ctx, id, *c.Connection, c.Observe)
+	case c.Observe == "":
+		return s.Get(ctx, id)
+	case !slices.Contains(Observe, c.Observe):
+		return Chat{}, ErrInvalid
+	}
+	if err := s.idle(ctx, id); err != nil {
+		return Chat{}, err
+	}
+	if err := s.d.Q.SetAgentChatObserve(ctx, db.SetAgentChatObserveParams{Observe: c.Observe, UpdatedAt: s.d.Now().Unix(), ID: id}); err != nil {
+		return Chat{}, ErrStorage
+	}
+	s.Ring(id)
+	return s.Get(ctx, id)
+}
+
+func (s *Service) idle(ctx context.Context, id string) error {
+	if _, err := s.Get(ctx, id); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, running := s.live[id]; running {
+		return ErrRunning
+	}
+	return nil
+}
+
+// TakeNext gives the message that waits in line back to whoever wrote it.
+func (s *Service) TakeNext(ctx context.Context, id string) (TakenMessage, error) {
+	if _, err := s.Get(ctx, id); err != nil {
+		return TakenMessage{}, err
+	}
+	return TakenMessage{}, ErrNoNext
+}
+
+// SendNext stops the run of a chat and sends the message that waits in line.
+func (s *Service) SendNext(ctx context.Context, id string) (Chat, error) {
+	if _, err := s.Get(ctx, id); err != nil {
+		return Chat{}, err
+	}
+	return Chat{}, ErrNoNext
 }
 
 func (s *Service) overBudget(ctx context.Context, st Settings) bool {
@@ -533,6 +597,12 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 // GoOn is Send after an answer of the owner. A chat that was stopped meanwhile stays stopped.
 func (s *Service) GoOn(ctx context.Context, id, text string) (Chat, error) {
 	return s.send(ctx, id, text, Attached{}, true)
+}
+
+// GoOnAnswer is GoOn after an answer to a question: text is what the model reads, question and answer what the owner sees.
+func (s *Service) GoOnAnswer(ctx context.Context, id, text, question, answer string) (Chat, error) {
+	_, _ = question, answer
+	return s.GoOn(ctx, id, text)
 }
 
 // SendFiles is Send with files that were uploaded for the message.

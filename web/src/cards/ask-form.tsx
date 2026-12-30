@@ -14,7 +14,7 @@ import {
 const MAX_VALUE = 1000
 
 function choices(f: AskFieldView): readonly { value: string; label: string }[] | undefined {
-  if (f.options?.length) return f.options.map((o) => ({ value: o, label: o }))
+  if (f.options?.length) return f.options.map((o) => ({ value: o.label, label: o.label }))
   if (f.kind !== "boolean") return undefined
   return [
     { value: "yes", label: t("cards.ask.yes") },

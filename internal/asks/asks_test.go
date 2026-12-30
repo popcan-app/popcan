@@ -281,7 +281,7 @@ func TestAChatStepIsUsedOnce(t *testing.T) {
 func TestQuestions(t *testing.T) {
 	e := setup(t)
 	*e.policy = pays(alone(), 1000, 1000)
-	r := Request{Kind: KindQuestion, Title: "Which size?", Fields: []askform.AskField{{Name: "size", Kind: askform.KindSize, Options: []string{"M", "L"}}}}
+	r := Request{Kind: KindQuestion, Title: "Which size?", Fields: []askform.AskField{{Name: "size", Kind: askform.KindSize, Options: askform.OptionsOf("M", "L")}}}
 	a := e.req(t, runOf("run_1", ""), r)
 	if a.Status != StatusPending {
 		t.Fatal("no switch answers a question", a)
@@ -433,7 +433,7 @@ func TestBadRequests(t *testing.T) {
 
 func FuzzAnswer(f *testing.F) {
 	e := setup(f)
-	a, err := e.Request(f.Context(), runOf("run_1", ""), Request{Kind: KindQuestion, Title: "Which size?", Fields: []askform.AskField{{Name: "size", Kind: askform.KindSize, Options: []string{"M", "L"}}}})
+	a, err := e.Request(f.Context(), runOf("run_1", ""), Request{Kind: KindQuestion, Title: "Which size?", Fields: []askform.AskField{{Name: "size", Kind: askform.KindSize, Options: askform.OptionsOf("M", "L")}}})
 	if err != nil {
 		f.Fatal(err)
 	}

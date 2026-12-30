@@ -6,12 +6,18 @@ export type AskFieldKind = (typeof FIELD_KINDS)[number]
 export type AskKind = "question" | "confirm" | "pay"
 export type AskStatus = "pending" | "allowed" | "answered" | "denied" | "expired"
 
+export interface AskOptionView {
+  label: string
+  note?: string
+  best?: boolean
+}
+
 export interface AskFieldView {
   name: string
   kind: AskFieldKind
   label: string
   hint?: string
-  options?: readonly string[]
+  options?: readonly AskOptionView[]
   min?: number
   max?: number
   optional?: boolean
@@ -62,11 +68,17 @@ function readOptions(raw: unknown): string[] | undefined {
   return out.length === raw.length && new Set(out).size === out.length ? out : undefined
 }
 
+function readFieldOptions(raw: unknown): AskOptionView[] | undefined {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) return undefined
+  return readOptions(raw.map((o: unknown) => (isRecord(o) ? o.label : o)))?.map((label) => ({ label }))
+}
+
 function readField(raw: unknown): AskFieldView | undefined {
   if (!isRecord(raw)) return undefined
   const name = text(raw.name, 64)
   const kind = FIELD_KINDS.find((k) => k === raw.kind)
-  const options = readOptions(raw.options)
+  const options = readFieldOptions(raw.options)
   if (!name || !kind || !options || (kind === "choice" && options.length === 0)) return undefined
   return {
     name,
@@ -130,7 +142,7 @@ export function inboxItemOf(link: string): string | undefined {
 }
 
 function valueOf(f: AskFieldView, given: string): string | number | boolean | undefined {
-  if (f.options?.length) return f.options.includes(given) ? given : undefined
+  if (f.options?.length) return f.options.some((o) => o.label === given) ? given : undefined
   if (f.kind === "boolean") return given === "yes" ? true : given === "no" ? false : undefined
   if (f.kind === "number" || f.kind === "integer") {
     const n = Number(given.trim())
@@ -169,7 +181,14 @@ export function formOf(q: {
   fields: readonly AskFieldView[]
 }): readonly AskFieldView[] {
   if (q.fields.length > 0) return q.fields
-  return [{ name: PLAIN, kind: q.options.length > 0 ? "choice" : "text", label: q.title, options: q.options }]
+  return [
+    {
+      name: PLAIN,
+      kind: q.options.length > 0 ? "choice" : "text",
+      label: q.title,
+      options: q.options.map((label) => ({ label })),
+    },
+  ]
 }
 
 export function answerText(

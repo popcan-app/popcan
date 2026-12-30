@@ -107,6 +107,7 @@ var Builtin = []Def{
 	{Key: "agent.enabled", Kind: Bool, Default: "false", Group: "agent"},
 	{Key: "agent.dailyTokenBudget", Kind: Int, Default: "2000000", Min: 0, Max: 1 << 30, Group: "agent"},
 	{Key: "agent.consent", Kind: Bool, Default: "false", Group: "agent", Owner: true},
+	{Key: "agent.hints", Kind: Bool, Default: "true", Group: "agent", Owner: true},
 	{Key: "agent.httpFetch", Kind: Bool, Default: "true", Group: "agent", Owner: true},
 	{Key: "agent.httpAllow", Kind: String, Default: "*", Group: "agent", Owner: true},
 	{Key: "agent.httpDeny", Kind: String, Default: "", Group: "agent", Owner: true},

@@ -7,7 +7,7 @@ import (
 )
 
 var sample = []AskField{
-	{Name: "size", Kind: KindSize, Options: []string{"M", "L"}},
+	{Name: "size", Kind: KindSize, Options: OptionsOf("M", "L")},
 	{Name: "day", Kind: KindDate},
 	{Name: "to", Kind: KindAddress},
 	{Name: "count", Kind: KindInteger, Min: new(float64(1)), Max: new(float64(5))},
@@ -31,9 +31,9 @@ func TestClean(t *testing.T) {
 		"bad name":         {{Name: "a b", Kind: KindText}},
 		"bad kind":         {{Name: "a", Kind: "html"}},
 		"no options":       {{Name: "a", Kind: KindChoice}},
-		"options on text":  {{Name: "a", Kind: KindText, Options: []string{"x"}}},
-		"same options":     {{Name: "a", Kind: KindChoice, Options: []string{"x", " x"}}},
-		"empty option":     {{Name: "a", Kind: KindChoice, Options: []string{"x", " "}}},
+		"options on text":  {{Name: "a", Kind: KindText, Options: OptionsOf("x")}},
+		"same options":     {{Name: "a", Kind: KindChoice, Options: OptionsOf("x", " x")}},
+		"empty option":     {{Name: "a", Kind: KindChoice, Options: OptionsOf("x", " ")}},
 		"min over max":     {{Name: "a", Kind: KindNumber, Min: new(float64(2)), Max: new(float64(1))}},
 		"min on text":      {{Name: "a", Kind: KindText, Min: new(float64(2))}},
 		"password by name": {{Name: "userPassword", Kind: KindText}},
@@ -196,6 +196,22 @@ func TestLimitTexts(t *testing.T) {
 		}
 		if strings.Contains(l.Why()+l.Note(), "0 of 0") {
 			t.Error(l.Why())
+		}
+	}
+}
+
+func TestOptionsAreReadAsTextOrObject(t *testing.T) {
+	var f AskField
+	if err := json.Unmarshal([]byte(`{"name":"q1","kind":"choice","label":"Which?","options":["M",{"label":"L","note":"Large","best":true}],"several":true,"own":true}`), &f); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(f)
+	if err != nil || string(out) != `{"name":"q1","kind":"choice","label":"Which?","options":[{"label":"M"},{"label":"L","note":"Large","best":true}],"several":true,"own":true}` {
+		t.Fatal(string(out), err)
+	}
+	for _, raw := range []string{`7`, `[]`, `{"label":1}`} {
+		if json.Unmarshal([]byte(raw), &AskOption{}) == nil {
+			t.Error(raw)
 		}
 	}
 }
