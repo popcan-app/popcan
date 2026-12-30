@@ -6045,6 +6045,13 @@ export type PackNotice = {
   version: number
 }
 
+export type PackOrigin = {
+  authors: Author[]
+  pack: string
+  sourceName: string
+  version: number
+}
+
 export type PackPhoneApp = {
   from: number
   package: string

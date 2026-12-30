@@ -22256,6 +22256,34 @@
         ],
         "type": "object"
       },
+      "PackOrigin": {
+        "additionalProperties": false,
+        "properties": {
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/Author"
+            },
+            "type": "array"
+          },
+          "pack": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pack",
+          "sourceName",
+          "version",
+          "authors"
+        ],
+        "type": "object"
+      },
       "PackPhoneApp": {
         "additionalProperties": false,
         "properties": {

@@ -52,7 +52,7 @@ func (s *Service) Apps(ctx context.Context) []serverapps.PackApp {
 			s.o.Log.Debug("a pack is no server app", "pack", id, "error", err)
 			continue
 		}
-		a := serverapps.PackApp{Pack: id, Source: r.Source, SourceName: r.SourceName, Version: p.Version, App: app, Test: test, Trusted: r.Source == sources.Community}
+		a := serverapps.PackApp{Pack: id, Source: r.Source, SourceName: r.SourceName, Version: p.Version, App: app, Test: test, Trusted: r.Source == sources.Community, More: r.Waiting > 0 && !s.Alone(ctx, id)}
 		for _, l := range listed {
 			if l.Source == r.Source && l.Header.ID == id && l.Header.Version == p.Version {
 				a.SeenAt = l.SeenAt

@@ -30,7 +30,7 @@ func (a *App) wirePacks() {
 
 func (a *App) packOptions(from packs.From) packs.Options {
 	o := packs.Options{
-		Store: a.Store, From: from, Code: a.Agents.Skills, Workspace: packFiles{a}, Phone: packPhone{a}, Runs: packRuns{a}, Server: packServer{a},
+		Store: a.Store, From: from, Code: a.Agents.Skills, Workspace: packFiles{a}, Declares: a.Agents.Skills, Phone: packPhone{a}, Runs: packRuns{a}, Server: packServer{a},
 		Filled: func(ctx context.Context, slot string) bool {
 			filled, err := a.Surfaces.Stash.SlotFilled(ctx, slot)
 			return filled && err == nil
