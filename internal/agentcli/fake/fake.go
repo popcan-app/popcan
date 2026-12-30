@@ -136,12 +136,12 @@ func (decoder) Line(raw []byte) []agentcli.Event {
 type CLI struct {
 	// Tells changes what it passes on of an answer.
 	Tells func(text string) string
-	Turn agentcli.Turn
-	ctx  context.Context
-	says sync.Mutex
-	out  io.Writer
-	n    int
-	mcp  *sdk.ClientSession
+	Turn  agentcli.Turn
+	ctx   context.Context
+	says  sync.Mutex
+	out   io.Writer
+	n     int
+	mcp   *sdk.ClientSession
 	// Disk is /workspace, nil in a run without one.
 	Disk *Disk
 }
