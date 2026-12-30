@@ -2,7 +2,7 @@ import { Field, StatusDot, Textarea, type ButtonProps, type Status } from "@popc
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { serverAppsSetup, serverAppsSetupGet, type ServerApp, type ServerAppSetup } from "../../api/api.gen"
 import { codeOf } from "../../api/problem"
-import { t } from "../../i18n"
+import { t, type MessageKey } from "../../i18n"
 import { followLink, navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { writes } from "../../lib/written-here"
@@ -19,6 +19,7 @@ import {
   offerTask,
   offerText,
   pressText,
+  provedTexts,
   refusedText,
   setupWords,
   stateText,
@@ -166,7 +167,7 @@ export function useAgentWay(app: string, s: ServerAppSetup | undefined, reload: 
         ) : (
           <Cannot id={about} s={s} />
         ))}
-      {s.can && !going && s.state !== "stopped" && <Wish value={wish} onValue={setWish} />}
+      {s.can && !s.noWish && !going && s.state !== "stopped" && <Wish value={wish} onValue={setWish} />}
     </div>
   )
   return { press, below }
@@ -207,13 +208,57 @@ export function SetupNow({ app, s, reload }: { app: string; s: ServerAppSetup; r
   )
 }
 
+interface ReportList {
+  name: string
+  title: MessageKey
+  texts: readonly string[]
+}
+
+function Lists({
+  id,
+  title,
+  lists,
+  children,
+}: {
+  id: string
+  title: string
+  lists: readonly ReportList[]
+  children?: ReactNode
+}) {
+  const full = lists.filter((l) => l.texts.length > 0)
+  if (full.length === 0) return null
+  return (
+    <Group title={title}>
+      <div className="grid min-w-0 gap-4 py-3">
+        {full.map((l) => (
+          <div key={l.name} className="grid min-w-0 gap-1.5">
+            <p id={`${id}${l.name}`} className="text-sm font-medium">
+              {t(l.title)}
+            </p>
+            <ul aria-labelledby={`${id}${l.name}`} className="grid list-disc gap-1 ps-4 text-sm text-muted-foreground">
+              {l.texts.map((text) => (
+                <li key={text} className="[overflow-wrap:anywhere]">
+                  <bdi>{text}</bdi>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        {children}
+      </div>
+    </Group>
+  )
+}
+
 /** What Popcan checked itself, and apart from it what the agent says, as plain text. */
 export function SetupFound({ app, s }: { app: Pick<ServerApp, "title">; s: ServerAppSetup }) {
   const id = useId()
   const { facts, report, guide } = s
-  const lists = report ? LISTS.filter(([name]) => report[name].length > 0) : []
+  const said = report ? LISTS.map(([name, title]) => ({ name, title, texts: report[name] })) : []
+  const proved = LISTS.map(([name, title]) => ({ name, title, texts: provedTexts(report?.proved, name) }))
   return (
     <>
+      <Lists id={`${id}own-`} title={setupWords.proved()} lists={proved} />
       {facts.length > 0 && (
         <Group title={setupWords.facts()}>
           {facts.map((f) => {
@@ -222,39 +267,16 @@ export function SetupFound({ app, s }: { app: Pick<ServerApp, "title">; s: Serve
           })}
         </Group>
       )}
-      {report && lists.length > 0 && (
-        <Group title={setupWords.report(report.by || t("agentp.builtIn"))}>
-          <div className="grid min-w-0 gap-4 py-3">
-            {lists.map(([name, title]) => (
-              <div key={name} className="grid min-w-0 gap-1.5">
-                <p id={`${id}${name}`} className="text-sm font-medium">
-                  {t(title)}
-                </p>
-                <ul
-                  aria-labelledby={`${id}${name}`}
-                  className="grid list-disc gap-1 ps-4 text-sm text-muted-foreground"
-                >
-                  {report[name].map((text) => (
-                    <li key={text} className="[overflow-wrap:anywhere]">
-                      <bdi>{text}</bdi>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {guide && (
-              <details className="min-w-0 text-sm">
-                <summary className="min-h-8 cursor-pointer py-1 font-medium max-md:min-h-11">
-                  {setupWords.guide()}
-                </summary>
-                <p className="whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-                  <bdi>{guide}</bdi>
-                </p>
-              </details>
-            )}
-          </div>
-        </Group>
-      )}
+      <Lists id={id} title={setupWords.report(report?.by || t("agentp.builtIn"))} lists={said}>
+        {guide && (
+          <details className="min-w-0 text-sm">
+            <summary className="min-h-8 cursor-pointer py-1 font-medium max-md:min-h-11">{setupWords.guide()}</summary>
+            <p className="whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+              <bdi>{guide}</bdi>
+            </p>
+          </details>
+        )}
+      </Lists>
       {report && report.offers.length > 0 && (
         <Group title={setupWords.offers()}>
           {report.offers.map((o) => (
@@ -304,7 +326,7 @@ export function SetupFurther({ app, s, reload }: { app: string; s: ServerAppSetu
               begin(wish)
             }}
           >
-            <Wish value={wish} onValue={setWish} />
+            {!s.noWish && <Wish value={wish} onValue={setWish} />}
           </form>
         </Dlg>
       )}

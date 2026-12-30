@@ -4,6 +4,7 @@ import type {
   ServerAppCheck,
   ServerAppDetail,
   ServerAppFact,
+  ServerAppProved,
   ServerAppSetup,
   ServerAppSetupOffer,
 } from "../../api/api.gen"
@@ -73,10 +74,48 @@ const TOLD = {
   failed: "serverapps.setup.told.failed",
   refused: "serverapps.setup.told.refused",
   copied: "serverapps.setup.told.copied",
+  open: "serverapps.setup.told.open",
+  proved: "serverapps.setup.told.proved",
+  plan: "serverapps.setup.told.plan",
+  installed: "serverapps.setup.told.installed",
+  "not-installed": "serverapps.setup.told.notInstalled",
+  "signed-in": "serverapps.setup.told.signedIn",
+  replaced: "serverapps.setup.told.replaced",
+  "by-hand": "serverapps.setup.told.byHand",
+  "no-sign-in": "serverapps.setup.told.noSignIn",
+  copying: "serverapps.setup.told.copying",
+  tried: "serverapps.setup.told.tried",
+  "not-tried": "serverapps.setup.told.notTried",
+  reported: "serverapps.setup.told.reported",
 } as const satisfies Record<NonNullable<ChatItem["said"]>, string>
 
-/** What Popcan told the agent of a setup, in words for the owner. */
+/** What Popcan did in a setup or told its agent, in words for the owner. */
 export const toldText = (it: ChatItem) => (it.said ? t(TOLD[it.said]) : (it.text ?? ""))
+
+const PROVED: Readonly<Record<string, MessageKey>> = {
+  "works:runs": "serverapps.setup.proved.works.runs",
+  "works:signin": "serverapps.setup.proved.works.signin",
+  "works:replaced": "serverapps.setup.proved.works.replaced",
+  "works:page": "serverapps.setup.proved.works.page",
+  "works:copy": "serverapps.setup.proved.works.copy",
+  "fails:runs": "serverapps.setup.proved.fails.runs",
+  "fails:page": "serverapps.setup.proved.fails.page",
+  "fails:copy": "serverapps.setup.proved.fails.copy",
+  "fails:install": "serverapps.setup.proved.fails.install",
+  "fails:refused": "serverapps.setup.proved.fails.refused",
+  "left:signin": "serverapps.setup.proved.left.signin",
+  "left:known": "serverapps.setup.proved.left.known",
+  "left:by-hand": "serverapps.setup.proved.left.byHand",
+  "left:no-trial": "serverapps.setup.proved.left.noTrial",
+  "left:no-copies": "serverapps.setup.proved.left.noCopies",
+}
+
+/** The sentences of a list of a report that Popcan proved itself. */
+export const provedTexts = (all: readonly ServerAppProved[] | undefined, list: ServerAppProved["list"]) =>
+  (all ?? []).flatMap((p) => {
+    const key = p.list === list ? PROVED[`${p.list}:${p.code}`] : undefined
+    return key ? [t(key)] : []
+  })
 
 export const LISTS = [
   ["works", "serverapps.setup.report.works"],
@@ -124,6 +163,10 @@ export function stepText(tool: string): string {
 export const isReport = (tool: { name: string; status: string }) =>
   tool.status === "ok" && bare(tool.name) === "server_app_report"
 
+/** The place where a chat shows how its setup ended: the last report of the agent or of Popcan. */
+export const endOf = (items: readonly ChatItem[] | undefined) =>
+  items?.findLast((it) => it.said === "reported" || (it.tool !== undefined && isReport(it.tool)))?.id
+
 export const isGoing = (s: ServerAppSetup) => s.state === "working" || s.state === "waits"
 
 const isCannot = (code: string | undefined): code is Cannot => code !== undefined && Object.hasOwn(CANNOTS, code)
@@ -144,19 +187,28 @@ export const whyText = (s: ServerAppSetup) => (s.state === "stopped" && s.why ? 
 export const cannotText = (s: ServerAppSetup) => (s.cannot ? t(CANNOTS[s.cannot]) : "")
 export const factText = (f: ServerAppFact) => ({ what: t(FACTS[f.code]), is: factIs(f) })
 
-/** The main button is the agent's way, but for the one case where there is none to press. */
-export const agentFirst = (s: ServerAppSetup) => s.cannot !== "agent"
+/** The main button is the setup, but for the one case where there is no agent and one is needed. */
+export const agentFirst = (s: ServerAppSetup) => s.own || s.cannot !== "agent"
+
+/** Without an agent the words name none. */
+const alone = (s: ServerAppSetup) => s.own && s.noWish === "agent"
 
 export function pressText(s: ServerAppSetup): string {
   if (s.state === "stopped") return t("serverapps.setup.goOn")
+  if (alone(s)) return t("serverapps.setup.short")
   if (s.kind === "further") return t("serverapps.setup.further")
   return s.state === "done" ? t("serverapps.setup.again") : t("serverapps.setup.start")
 }
 
 /** The words of the parts that `setup.tsx` and the strip over the chat are made of. */
 export const setupWords = {
-  does: (s: ServerAppSetup) => t(s.kind === "further" ? "serverapps.setup.doesFurther" : "serverapps.setup.does"),
-  without: () => t("serverapps.setup.without"),
+  does: (s: ServerAppSetup) => {
+    if (s.kind === "further") return t(s.own ? "serverapps.setup.doesFurtherOwn" : "serverapps.setup.doesFurther")
+    if (!s.own) return t("serverapps.setup.does")
+    return t(s.noWish ? "serverapps.setup.doesAlone" : "serverapps.setup.doesOwn")
+  },
+  without: (s: ServerAppSetup) => t(s.own ? "serverapps.setup.only" : "serverapps.setup.without"),
+  stop: () => t("serverapps.setup.stop"),
   wish: () => t("serverapps.setup.wish"),
   wishHint: () => t("serverapps.setup.wishHint"),
   openChat: () => t("serverapps.setup.openChat"),
@@ -168,5 +220,6 @@ export const setupWords = {
   guide: () => t("serverapps.setup.guide"),
   facts: () => t("serverapps.setup.facts"),
   report: (agent: string) => t("serverapps.setup.reportBy", { agent }),
+  proved: () => t("serverapps.setup.reportOwn"),
   offers: () => t("serverapps.setup.report.offers"),
 }

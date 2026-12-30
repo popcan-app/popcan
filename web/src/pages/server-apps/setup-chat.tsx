@@ -1,5 +1,6 @@
 import { createContext, use, useMemo, useState, type ReactNode } from "react"
 import {
+  agentChatCancel,
   serverAppsCheck,
   serverAppsGet,
   serverShelfGet,
@@ -72,6 +73,7 @@ export function SetupStrip() {
 
 function Strip({ app, about, s, reload }: Here) {
   const { busy, begin } = useBegin(app, s?.chat, reload)
+  const chat = s?.chat
   const title = about?.title ?? app
   const why = s && whyText(s)
   return (
@@ -97,6 +99,11 @@ function Strip({ app, about, s, reload }: Here) {
       {s?.state === "stopped" && s.can && (
         <Act loading={busy} onClick={() => begin()}>
           {pressText(s)}
+        </Act>
+      )}
+      {s?.state === "working" && chat && (
+        <Act variant="quiet" onClick={() => void tried(() => agentChatCancel({ id: chat })).then(reload)}>
+          {setupWords.stop()}
         </Act>
       )}
       {about && <Goes to={about.path}>{setupWords.openPage()}</Goes>}

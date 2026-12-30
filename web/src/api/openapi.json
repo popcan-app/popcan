@@ -7124,7 +7124,7 @@
             "type": "string"
           },
           "role": {
-            "description": "client is the API client that opened the chat, popcan is Popcan itself, which tells the agent of a setup how it goes on",
+            "description": "client is the API client that opened the chat, popcan is Popcan itself, which does a setup or tells its agent how it goes on",
             "enum": [
               "you",
               "agent",
@@ -7141,7 +7141,20 @@
               "runs",
               "failed",
               "refused",
-              "copied"
+              "copied",
+              "open",
+              "proved",
+              "plan",
+              "installed",
+              "not-installed",
+              "signed-in",
+              "replaced",
+              "by-hand",
+              "no-sign-in",
+              "copying",
+              "tried",
+              "not-tried",
+              "reported"
             ],
             "type": "string"
           },
@@ -25507,6 +25520,40 @@
         ],
         "type": "object"
       },
+      "ServerAppProved": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "runs",
+              "signin",
+              "replaced",
+              "page",
+              "copy",
+              "install",
+              "refused",
+              "by-hand",
+              "known",
+              "no-trial",
+              "no-copies"
+            ],
+            "type": "string"
+          },
+          "list": {
+            "enum": [
+              "works",
+              "fails",
+              "left"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "list",
+          "code"
+        ],
+        "type": "object"
+      },
       "ServerAppReach": {
         "additionalProperties": false,
         "properties": {
@@ -25549,7 +25596,7 @@
             "type": "integer"
           },
           "by": {
-            "description": "The agent that wrote it",
+            "description": "The agent that wrote it, empty when only Popcan did",
             "type": "string"
           },
           "fails": {
@@ -25572,6 +25619,13 @@
               "$ref": "#/components/schemas/ServerAppSetupOffer"
             },
             "maxItems": 3,
+            "type": "array"
+          },
+          "proved": {
+            "description": "What Popcan did and proved itself; the panel has the words",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppProved"
+            },
             "type": "array"
           },
           "works": {
@@ -25766,6 +25820,20 @@
             ],
             "type": "string"
           },
+          "noWish": {
+            "description": "Why nobody could take a wish now; absent when an agent can",
+            "enum": [
+              "agent",
+              "rights",
+              "budget",
+              "full"
+            ],
+            "type": "string"
+          },
+          "own": {
+            "description": "A press without a wish needs no agent: Popcan does all of it and calls one only when a step fails",
+            "type": "boolean"
+          },
           "plan": {
             "description": "The hash of the plan that waits for the owner's yes",
             "type": "string"
@@ -25799,6 +25867,7 @@
         },
         "required": [
           "can",
+          "own",
           "kind",
           "state",
           "began",
@@ -62978,7 +63047,7 @@
             "description": "Error"
           }
         },
-        "summary": "How far the setup of an app with an agent is, what Popcan checked itself and the last report (owner only)",
+        "summary": "How far the setup of an app is, what Popcan checked itself and the last report (owner only)",
         "tags": [
           "Server apps"
         ]
@@ -63028,7 +63097,7 @@
             "description": "Error"
           }
         },
-        "summary": "Set an app up with an agent, or go on with that; answers the chat (owner only)",
+        "summary": "Set an app up, or go on with that; answers the chat (owner only)",
         "tags": [
           "Server apps"
         ]

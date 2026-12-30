@@ -284,6 +284,7 @@ export const setup = (more: Partial<ServerAppSetup> = {}): ServerAppSetup => ({
   ended: 0,
   facts: [],
   kind: "install",
+  own: false,
   state: "none",
   ...more,
 })

@@ -1930,10 +1930,10 @@ export type ChatItem = {
   id: string
   /** Only with role you: the text answers this question of the agent */
   question?: string
-  /** client is the API client that opened the chat, popcan is Popcan itself, which tells the agent of a setup how it goes on */
+  /** client is the API client that opened the chat, popcan is Popcan itself, which does a setup or tells its agent how it goes on */
   role: "you" | "agent" | "tool" | "client" | "popcan"
   /** Only with role popcan: what it told the agent */
-  said?: "go-on" | "runs" | "failed" | "refused" | "copied"
+  said?: "go-on" | "runs" | "failed" | "refused" | "copied" | "open" | "proved" | "plan" | "installed" | "not-installed" | "signed-in" | "replaced" | "by-hand" | "no-sign-in" | "copying" | "tried" | "not-tried" | "reported"
   text?: string
   tool?: ChatToolCall
 }
@@ -7019,6 +7019,11 @@ export type ServerAppPort = {
   protocol: string
 }
 
+export type ServerAppProved = {
+  code: "runs" | "signin" | "replaced" | "page" | "copy" | "install" | "refused" | "by-hand" | "known" | "no-trial" | "no-copies"
+  list: "works" | "fails" | "left"
+}
+
 export type ServerAppReach = {
   /** own is its folder on this server, app another app, outside that people reach it from the internet */
   kind: "own" | "shared" | "internet" | "app" | "outside"
@@ -7031,12 +7036,14 @@ export type ServerAppReach = {
 
 export type ServerAppReport = {
   at: number
-  /** The agent that wrote it */
+  /** The agent that wrote it, empty when only Popcan did */
   by: string
   fails: string[]
   /** What only the owner can do */
   left: string[]
   offers: ServerAppSetupOffer[]
+  /** What Popcan did and proved itself; the panel has the words */
+  proved?: ServerAppProved[]
   works: string[]
 }
 
@@ -7089,6 +7096,10 @@ export type ServerAppSetup = {
   guide?: string
   /** further sets up an app that is installed; nothing is installed again */
   kind: "install" | "further"
+  /** Why nobody could take a wish now; absent when an agent can */
+  noWish?: "agent" | "rights" | "budget" | "full"
+  /** A press without a wish needs no agent: Popcan does all of it and calls one only when a step fails */
+  own: boolean
   /** The hash of the plan that waits for the owner's yes */
   plan?: string
   /** The last one; the words of an agent */
@@ -12782,12 +12793,12 @@ export function serverAppsSecretShow(params: { app: string; name: string }, opti
   return request<ServerAppShown>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/secrets/${encodeURIComponent(String(params.name))}/show`, undefined, undefined, options)
 }
 
-/** Set an app up with an agent, or go on with that; answers the chat (owner only) */
+/** Set an app up, or go on with that; answers the chat (owner only) */
 export function serverAppsSetup(params: { app: string }, body: ServerAppSetupStart, options?: RequestOptions): Promise<ServerAppSetup> {
   return request<ServerAppSetup>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/setup`, undefined, body, options)
 }
 
-/** How far the setup of an app with an agent is, what Popcan checked itself and the last report (owner only) */
+/** How far the setup of an app is, what Popcan checked itself and the last report (owner only) */
 export function serverAppsSetupGet(params: { app: string }, options?: RequestOptions): Promise<ServerAppSetup> {
   return request<ServerAppSetup>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/setup`, undefined, undefined, options)
 }

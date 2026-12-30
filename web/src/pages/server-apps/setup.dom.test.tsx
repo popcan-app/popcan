@@ -82,7 +82,7 @@ for (const narrow of [false, true])
     const sent = await offer({})
     const start = await ready(START)
     expect(document.getElementById(start.getAttribute("aria-describedby") ?? "")?.textContent).toContain(
-      "after your yes",
+      "After your yes",
     )
     expect(byText("button", WITHOUT)).toBeDefined()
     expect(byText("button", "Install")).toBeUndefined()
@@ -179,7 +179,7 @@ test("a refusal after the press is said on the page, and it can be pressed again
 
 test("a setup that goes on leads to its chat, one with a plan to the plan", async () => {
   await offer({ state: "working", chat: "chat_a" })
-  await says("An agent is setting it up")
+  await says("It is being set up")
   expect((await link("Open the chat")).getAttribute("href")).toBe("/agent/chat_a")
   expect(document.querySelectorAll('a[href="/agent/chat_a"]').length).toBe(1)
   expect(byText("button", WITHOUT)).toBeUndefined()
@@ -387,7 +387,7 @@ test("the chat says which app it sets up and shows its steps in words", async ()
     tool("3.0", "something_else"),
   ])
   const over = await strip()
-  await until(() => over.textContent?.includes("An agent is setting it up"), "the state")
+  await until(() => over.textContent?.includes("It is being set up"), "the state")
   expect(named("Open its page", "a", over)?.getAttribute("href")).toBe("/apps/server/app/notes")
   const steps = [...document.querySelectorAll('[data-slot="tool-call-name"]')].map((e) => e.textContent)
   expect(steps).toEqual(["Looks at how the app stands", "Reads a page", "something_else"])
@@ -518,6 +518,83 @@ test("a chat that stopped goes on from the strip", async () => {
   await click(await button("Go on"))
   await until(() => sent.length > 0, "the press")
   expect(sent.map((x) => [x.path, x.body])).toEqual([["/server-apps/notes/setup", {}]])
+})
+
+const alone: Partial<ServerAppSetup> = { own: true, noWish: "agent" }
+
+test("without an agent a checked app is still set up by one press, and asks for no wish", async () => {
+  const sent = await offer(alone)
+  await click(await ready("Set up"))
+  await at("/agent/chat_a")
+  expect(sent.filter((x) => x.path.endsWith("/setup")).map((x) => x.body)).toEqual([{}])
+})
+
+test("the page of a checked app says that no agent is needed, and can only install it too", async () => {
+  await offer(alone)
+  await ready("Set up")
+  await says("No agent is needed.")
+  expect(document.querySelector("textarea")).toBeNull()
+  expect(byText("button", "Only install")).toBeDefined()
+  expect(byText("button", WITHOUT)).toBeUndefined()
+})
+
+test("a checked app with an agent keeps its button and the wish", async () => {
+  await offer({ own: true })
+  await ready(START)
+  await says("An agent is asked only when something goes wrong.")
+  expect(document.querySelector("textarea")).not.toBeNull()
+})
+
+const own: NonNullable<ServerAppSetup["report"]> = {
+  by: "",
+  works: [],
+  fails: [],
+  left: [],
+  offers: [],
+  at: 5,
+  proved: [
+    { list: "works", code: "runs" },
+    { list: "works", code: "replaced" },
+    { list: "left", code: "no-copies" },
+  ],
+}
+
+test("the steps of Popcan and its report stand in the chat, once", async () => {
+  await opened({ ...done, guide: undefined, report: own, chat: `chat_s${views + 1}` }, {}, [
+    { id: "1.0", role: "you", at: 1, text: "Set up Notes on my server." },
+    { id: "2.0", role: "popcan", said: "plan", at: 2, text: "x" },
+    { id: "3.0", role: "popcan", said: "replaced", at: 3, text: "x" },
+    { id: "4.0", role: "popcan", said: "reported", at: 4, text: "x" },
+  ])
+  await says("The plan is ready. Nothing is installed before you agree.")
+  await says("Popcan replaced the password everybody knows and can sign you in.")
+  await says("The app runs.")
+  await says("There is no backup of this app yet.")
+  await link("Open Notes")
+  expect(document.querySelectorAll('nav[aria-label="Go to Notes"]').length).toBe(1)
+  expect(has("Built-in agent says")).toBe(false)
+})
+
+test("the report of an agent stands beside that of Popcan, and the ways to go once", async () => {
+  await opened({ ...done, report: { ...report, proved: own.proved }, chat: `chat_s${views + 1}` }, {}, [
+    tool("3.0", "server_app_report", { output: "[]" }),
+    { id: "4.0", role: "popcan", said: "reported", at: 4, text: "x" },
+  ])
+  await says("The app runs.")
+  await says("What Claude Code says")
+  await says("Photos open.")
+  await link("Open Notes")
+  expect(document.querySelectorAll('nav[aria-label="Go to Notes"]').length).toBe(1)
+})
+
+test("what Popcan does is stopped from the strip", async () => {
+  const sent = await opened(
+    { state: "working" },
+    { [`POST /agent/chats/chat_s${views + 1}/cancel`]: { ...chat, id: `chat_s${views + 1}`, status: "stopped" } },
+  )
+  await click(await button("Stop"))
+  await until(() => sent.length > 0, "the press")
+  expect(sent.map((x) => x.path)).toEqual([`/agent/chats/chat_s${views}/cancel`])
 })
 
 test("an ordinary chat asks nothing about apps", async () => {

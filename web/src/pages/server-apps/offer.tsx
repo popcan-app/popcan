@@ -139,7 +139,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
             {way.press}
             {setup.data && !isGoing(setup.data) && (
               <Act size="lg" variant="quiet" loading={busy} onClick={withoutAgent}>
-                {setupWords.without()}
+                {setupWords.without(setup.data)}
               </Act>
             )}
           </>

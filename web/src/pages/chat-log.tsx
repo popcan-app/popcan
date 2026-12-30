@@ -12,7 +12,7 @@ import { MessageFiles } from "./chat-files"
 import { AskAnswers } from "./requests/history"
 import { messageKeeper, toMessage, withWriting } from "./agent-model"
 import { SetupEnd } from "./server-apps/setup-chat"
-import { isReport, stepText, toldText } from "./server-apps/setup-model"
+import { endOf, isReport, stepText, toldText } from "./server-apps/setup-model"
 
 export function chatImagePath(chat: string, item: string, n: number): string {
   return `/api/v1/agent/chats/${encodeURIComponent(chat)}/items/${encodeURIComponent(item)}/images/${n}`
@@ -45,6 +45,13 @@ const STEPS =
 const asStep = (m: ChatMessage): ChatMessage =>
   m.tool ? { ...m, tool: { ...m.tool, name: stepText(m.tool.name) } } : m
 
+/** The last word of Popcan in a setup looks as the report of an agent. */
+const reported = (it: ChatItem): ChatItem => ({
+  ...it,
+  role: "tool",
+  tool: { name: "server_app_report", status: "ok" },
+})
+
 /** The messages of a chat, apart from the box, so that typing does not draw them again. */
 export const ChatLog = memo(function ChatLog({
   chat,
@@ -66,26 +73,28 @@ export const ChatLog = memo(function ChatLog({
 }) {
   const code = useCopied()
   const [shown, setShown] = useState(PART)
+  const end = setsUp ? endOf(items) : undefined
   const draw = useMemo(
     () =>
       messageKeeper((it) => {
-        if (it.role === "popcan") return { id: it.id, role: "notice", text: toldText(it), time: clock(it.at) }
+        if (it.role === "popcan" && it.id !== end)
+          return { id: it.id, role: "notice", text: toldText(it), time: clock(it.at) }
         const message = toMessage(
-          it,
+          it.role === "popcan" ? reported(it) : it,
           clock,
           t("agentp.tool.cut"),
           (item, card) => (chat ? chatCard(chat, item, card) : null),
           (item, tool) => (chat ? <ToolImages chat={chat} item={item} tool={tool} /> : null),
           (files) => (chat ? <MessageFiles chat={chat} files={files} /> : null),
           (tool) => {
-            if (setsUp && isReport(tool)) return <SetupEnd />
+            if (it.id === end && isReport(tool)) return <SetupEnd />
             const rows = answersInOutput(tool)
             return rows.length > 0 ? <AskAnswers rows={rows} /> : undefined
           },
         )
         return setsUp ? asStep(message) : message
       }),
-    [chat, setsUp],
+    [chat, setsUp, end],
   )
   const finished = useMemo(() => (chat && items ? draw(items) : []), [chat, items, draw])
   const messages = useMemo(() => withWriting(finished, writing), [finished, writing])
