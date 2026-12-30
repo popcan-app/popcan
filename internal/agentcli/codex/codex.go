@@ -65,6 +65,7 @@ func (Adapter) Info() agentcli.Info {
 	return agentcli.Info{
 		ID: ID, Name: "Codex", Vendor: "OpenAI", TermsURL: "https://openai.com/policies/terms-of-use/",
 		Models: []string{"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"},
+		Quick:  "gpt-6-luna", QuickReplies: true,
 		Network: agentcli.Network{
 			Install: agentcli.Hosts{npm.Registry},
 			Run:     agentcli.Hosts{"chatgpt.com", "auth.openai.com"},

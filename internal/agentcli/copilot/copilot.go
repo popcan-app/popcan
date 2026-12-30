@@ -74,6 +74,7 @@ func (Adapter) Info() agentcli.Info {
 		ID: ID, Name: "GitHub Copilot CLI", Vendor: "GitHub",
 		TermsURL: "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features",
 		Models:   []string{"claude-sonnet-5.5", "gpt-6.2-sol", "gemini-3.8-flash"},
+		Quick:    "gemini-3.8-flash",
 		Network: agentcli.Network{
 			Install: agentcli.Hosts{npm.Registry},
 			Run:     agentcli.Hosts{"github.com", "api.github.com", ".githubcopilot.com"},

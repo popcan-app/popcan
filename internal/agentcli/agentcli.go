@@ -31,8 +31,13 @@ type Info struct {
 	Name   string
 	Vendor string
 	// TermsURL is the vendor's page about using the CLI with a plan.
-	TermsURL     string
-	Models       []string
+	TermsURL string
+	Models   []string
+	// Quick is a small model of the vendor for Popcan's own short requests, empty for the chat's model.
+	Quick string
+	// QuickReplies says that a small run was measured to be small, so Popcan may make one after an answer. Without it only
+	// the title.
+	QuickReplies bool
 	Network      Network
 	Capabilities Capabilities
 }
@@ -112,6 +117,9 @@ type Turn struct {
 	MCP     MCP
 	// Workspace lets the CLI read and change files in WorkspaceDir with its own tools, and nothing else.
 	Workspace bool
+	// Quick is one of Popcan's own short requests: no tools, no session, System as the only system prompt, low effort and
+	// nothing kept, as far as the CLI can.
+	Quick bool
 }
 
 // Command is one run of the CLI. Files are written to InputDir; Stdin names the one the CLI reads.

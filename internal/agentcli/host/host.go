@@ -460,6 +460,8 @@ type Turn struct {
 	Files Files
 	// Shell gives the agent the tool ShellTool; nil runs it without one.
 	Shell *Shell
+	// Quick is agentcli.Turn.Quick.
+	Quick bool
 }
 
 // Run sends one message and passes the agent's events to emit. The container is gone when Run returns, and
@@ -502,7 +504,7 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 	token, end := h.o.Gateway.Open(tools, g.a.ToolMeta())
 	defer end()
 	caps := g.a.Info().Capabilities
-	at := agentcli.Turn{Prompt: t.Prompt, System: t.System, Workspace: d != nil, MCP: agentcli.MCP{URL: h.o.Gateway.MCPURL(), Token: token, CallTimeout: CallTimeout}}
+	at := agentcli.Turn{Prompt: t.Prompt, System: t.System, Workspace: d != nil, Quick: t.Quick, MCP: agentcli.MCP{URL: h.o.Gateway.MCPURL(), Token: token, CallTimeout: CallTimeout}}
 	if !caps.SystemPrompt {
 		at.Prompt, at.System = t.System+"\n\n"+t.Prompt, ""
 	}
