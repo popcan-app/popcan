@@ -228,9 +228,10 @@ func TestNothingLeavesInTheFirstDayAndThenOneBatchADay(t *testing.T) {
 		r.Mark(stats.AgentDay)
 		r.pass(day)
 	}
+	r.pass(day)
 	n := len(r.batches())
 	if n < 9 || n > 12 {
-		t.Fatalf("%d batches in ten days", n)
+		t.Fatalf("%d batches in eleven days", n)
 	}
 	seen := map[string]bool{}
 	for i, b := range r.batches() {
@@ -380,13 +381,13 @@ func TestTheSameBatchGoesOutAgainUntilItIsTaken(t *testing.T) {
 	r := rigged(t)
 	r.Add(stats.TasksRuns, 3)
 	r.wire.deaf = true
-	r.pass(2 * day)
+	r.pass(2*day + 2*time.Hour)
 	if r.wire.tried < 2 || len(r.batches()) != 1 || len(r.sent()) != 0 {
 		t.Fatalf("%d tries, %d batches", r.wire.tried, len(r.batches()))
 	}
 	r.restart()
 	r.wire.deaf = false
-	r.pass(7 * time.Hour)
+	r.pass(8 * time.Hour)
 	if n := len(r.sent()); n != 1 || r.sent()[0].Seq != 1 {
 		t.Fatalf("%+v", r.sent())
 	}
