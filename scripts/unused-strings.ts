@@ -6,22 +6,10 @@ type Reasons = Readonly<Record<string, string>>
 
 /** Keys no code of the panel names, each with its reason. A `*` at the end stands for all keys that begin so. */
 export const KEPT: Reasons = {
-  "agentp.chat.fileAfter": "for the chat's box, which comes next",
-  "agentp.chat.next.*": "for the message that waits in line, which comes next",
-  "agentp.chat.rename": "for renaming a chat, which comes next",
-  "agentp.chat.renameLabel": "for renaming a chat, which comes next",
-  "agentp.chat.replies": "for the suggested replies, which come next",
-  "agentp.chat.repliesHint": "for the suggested replies, which come next",
-  "agentp.setting.agent.hints": "for the switch in the agent settings, which comes next",
-  "agentp.settingHint.agent.hints": "for the switch in the agent settings, which comes next",
   "common.action.manage": "part of the resources the device app vendors, goes with its next update",
   "common.action.search": "part of the resources the device app vendors, goes with its next update",
   "device.*": "words of the device app",
   "machines.app.onRequest": "for the page of a server app, which comes with the apps themselves",
-  "requests.answer.best": "for the new question card, which comes next",
-  "requests.answer.several": "for the new question card, which comes next",
-  "requests.chat.own": "for the new question card, which comes next",
-  "requests.done.again": "for the new question card, which comes next",
   "settings.panel.scope.*": "the key ends with the name of a right, which has a dot",
   "settings.panel.webhooks.event.*": "the key ends with the name of an event, which has a dot",
 }

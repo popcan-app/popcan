@@ -1,6 +1,6 @@
 import type { PermissionItem } from "@popcan/ui"
 import type { InboxItem, InboxRight, SignInView } from "../../api/api.gen"
-import { answerRows } from "../../cards/ask-model"
+import { answerRows, wordsAsAnswer } from "../../cards/ask-model"
 import { type MessageKey, t } from "../../i18n"
 import { clock, dayOf, dateTime } from "../../lib/format"
 import { optionLabel } from "../automation-model"
@@ -23,6 +23,8 @@ export interface Settled {
   outcome: Outcome
   text: string
   detail?: string
+  /** The answer itself, where it is one */
+  said?: string
   given?: readonly (readonly [string, string])[]
   leads?: { label: string; path: string }
 }
@@ -36,6 +38,7 @@ export interface Letter {
 }
 
 const ROW_TEXT = 320
+const ROW_FIELDS = 4
 const SENDING_S = 120
 const MAIL = /^From: (.*)\nTo: (.*)\nSubject: (.*)\n\n([\s\S]*)$/
 const SMS = /^From ([^\n]+)$/
@@ -87,6 +90,10 @@ export function limitLines(i: Pick<InboxItem, "payment">): string[] {
   return out
 }
 
+/** What a text written under a chat answers while this waits, or nothing when it is a message like any other. */
+export const typedAnswer = (i: InboxItem, said: string): string | undefined =>
+  i.kind !== "question" || pairOf(i) ? undefined : wordsAsAnswer({ ...i, fields: i.fields ?? [] }, said)
+
 /** Whether the body is somebody's own words and not Popcan's. */
 export function isQuoted(i: InboxItem): boolean {
   if (!i.body || i.asker.kind === "system" || i.asker.kind === "app") return false
@@ -133,7 +140,10 @@ export function rowAnswer(i: InboxItem): RowAnswer {
       return i.warning === "sends" && letter && letter.text.length <= ROW_TEXT ? "here" : "page"
     }
     case "choose":
-      return !i.warning && !i.details && i.body.length <= ROW_TEXT ? "under" : "page"
+    case "form":
+      return !i.warning && !i.details && (i.fields?.length ?? 0) <= ROW_FIELDS && i.body.length <= ROW_TEXT
+        ? "under"
+        : "page"
     case "signin":
       return i.warning === "signer-changed" ? "page" : "under"
     default:
@@ -233,6 +243,8 @@ function doneText(i: InboxItem): string {
 
 /** How a request ended, or nothing while it still waits. `mine` leaves out where it was answered. */
 export function settledOf(i: InboxItem, nowMs: number, mine = false): Settled | undefined {
+  if (i.kind === "question" && i.status === "expired" && i.answeredIn === "change" && !i.result)
+    return { outcome: "expired", text: t("requests.done.again") }
   const over = i.expiresAt !== undefined && i.expiresAt > 0 && i.expiresAt * 1000 <= nowMs
   if (i.status === "open" || (i.status === "pending" && !over)) return undefined
   if (i.status === "pending" || i.status === "expired")
@@ -262,16 +274,25 @@ export function settledOf(i: InboxItem, nowMs: number, mine = false): Settled | 
       ? { label: t("requests.done.openMail"), path: "/mail" }
       : undefined
   if (result?.state === "failed")
-    return { outcome: "failed", text: t("requests.done.failed"), detail: result.reason, leads }
+    return {
+      outcome: "failed",
+      text: t(i.kind === "question" ? "requests.done.answered" : "requests.done.failed"),
+      detail: result.reason,
+      leads,
+    }
   if (kindOf(i) === "send") {
     if (result) return { outcome: "answered", text: t("requests.done.sent"), detail: where, leads }
     if (answeredAt && nowMs / 1000 - answeredAt < SENDING_S)
       return { outcome: "sending", text: t("requests.done.sending"), detail: where }
   }
   const rows = i.fields?.length ? answerRows(i.fields, i.answer ?? "") : undefined
+  const given = rows?.map(
+    (r) => [r.label, typeof r.value === "string" ? r.value : t(r.value ? "cards.ask.yes" : "cards.ask.no")] as const,
+  )
+  const answer = i.kind !== "question" ? undefined : given ? (given.length === 1 ? given[0]?.[1] : undefined) : i.answer
   const said =
-    i.kind === "question" && !rows && i.answer
-      ? t("requests.done.your", { answer: optionLabel(i.answer) })
+    i.kind === "question" && answer && (!given || !given[0]?.[0])
+      ? t("requests.done.your", { answer: pairOf(i) ? optionLabel(answer) : answer })
       : i.kind === "signin"
         ? t("requests.done.signedInText")
         : undefined
@@ -279,10 +300,8 @@ export function settledOf(i: InboxItem, nowMs: number, mine = false): Settled | 
     outcome: "answered",
     text: doneText(i),
     detail: [said, where].filter(Boolean).join(" ") || undefined,
-    given: rows?.map((r) => [
-      r.label,
-      typeof r.value === "string" ? r.value : t(r.value ? "cards.ask.yes" : "cards.ask.no"),
-    ]),
+    said: answer && pairOf(i) ? optionLabel(answer) : answer,
+    given: given?.filter(([label]) => label !== ""),
     leads,
   }
 }

@@ -7,6 +7,7 @@ import { kitProps } from "../../i18n/kit.gen"
 import { attempt } from "../../lib/act"
 import { when } from "../../lib/format"
 import { navigate } from "../../lib/router"
+import { Still } from "../../lib/still"
 import { answersAfter, needRows, type Answers, type HomeNeed } from "../home-model"
 import { Mark, OutcomeLine } from "./bits"
 import { afterReply } from "./inbox-model"
@@ -167,7 +168,7 @@ export function AskRow({
             className="ms-auto flex max-w-full flex-wrap items-center gap-1.5"
           >
             {how === "here" && (
-              <>
+              <Still className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <Button
                   variant="ghost"
                   className="max-md:min-h-11 max-md:px-4"
@@ -179,7 +180,7 @@ export function AskRow({
                 <Button variant="ghost" className={soft} disabled={busy} onClick={() => request.decide("allow-once")}>
                   {names.yes}
                 </Button>
-              </>
+              </Still>
             )}
             {how === "under" && (
               <Button

@@ -179,6 +179,30 @@ export function OutcomeIcon({ outcome }: { outcome: Outcome }) {
   )
 }
 
+/** Takes the focus when the button that had it is gone. */
+function useFocusLeft<E extends HTMLElement>(focus: boolean) {
+  const line = useRef<E>(null)
+  useEffect(() => {
+    if (focus && document.activeElement === document.body) line.current?.focus({ preventScroll: true })
+  }, [focus])
+  return line
+}
+
+function Said({ focus, children }: { focus: boolean; children: string }) {
+  const line = useFocusLeft<HTMLParagraphElement>(focus)
+  return (
+    <p
+      ref={line}
+      role="status"
+      tabIndex={-1}
+      dir="auto"
+      className="min-w-0 text-sm whitespace-pre-line outline-hidden [overflow-wrap:anywhere]"
+    >
+      {children}
+    </p>
+  )
+}
+
 export function OutcomeLine({
   settled,
   big = false,
@@ -189,10 +213,7 @@ export function OutcomeLine({
   /** Takes the focus when the button that had it is gone */
   focus?: boolean
 }) {
-  const line = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (focus && document.activeElement === document.body) line.current?.focus({ preventScroll: true })
-  }, [focus])
+  const line = useFocusLeft<HTMLDivElement>(focus)
   return (
     <div
       ref={line}
@@ -211,6 +232,40 @@ export function OutcomeLine({
           </p>
         )}
       </div>
+    </div>
+  )
+}
+
+/** A question that ended: what was asked, muted, and the answer, or how it ended without one. */
+export function Ended({
+  title,
+  settled,
+  below,
+  focus = false,
+}: {
+  title: string
+  settled: Pick<Settled, "outcome" | "text" | "detail" | "said" | "given"> | undefined
+  /** What stands there while it waits */
+  below?: string
+  focus?: boolean
+}) {
+  const answered = settled?.outcome === "answered" || settled?.outcome === "elsewhere"
+  const said = answered ? settled.said : undefined
+  const given = answered && !said ? settled.given : undefined
+  return (
+    <div className="grid min-w-0 gap-1">
+      <p dir="auto" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+        {title}
+      </p>
+      {!settled ? (
+        <p className="text-sm">{below}</p>
+      ) : said ? (
+        <Said focus={focus}>{said}</Said>
+      ) : given?.length ? (
+        <Facts rows={given} stacked />
+      ) : (
+        <OutcomeLine settled={settled} focus={focus} />
+      )}
     </div>
   )
 }

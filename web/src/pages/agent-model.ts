@@ -162,6 +162,8 @@ export type CardOf = (item: string, card: ChatCard) => ReactNode
 
 export type ImagesOf = (item: string, tool: ChatToolCall) => ReactNode
 
+export type AnswersOf = (tool: ChatToolCall) => ReactNode
+
 export type FilesOf = (files: readonly ChatFile[]) => ReactNode
 
 type ToolMessage = ChatMessage["tool"] & Pick<ToolCallProps, "footer">
@@ -179,9 +181,10 @@ export function toMessage(
   cardOf?: CardOf,
   imagesOf?: ImagesOf,
   filesOf?: FilesOf,
+  answersOf?: AnswersOf,
 ): ChatMessage {
   if (it.role === "tool" && it.tool) {
-    const card = it.tool.card && cardOf?.(it.id, it.tool.card)
+    const card = it.tool.card ? cardOf?.(it.id, it.tool.card) : answersOf?.(it.tool)
     // Another key than the running call had, so the row opens when its card arrives.
     if (card) return { id: `${it.id}:card`, role: "tool", time: time(it.at), tool: cardCall(it.tool, card) }
     const call: ToolMessage = {
@@ -199,6 +202,7 @@ export function toMessage(
     role: it.role === "you" || it.role === "client" ? "you" : "agent",
     text: it.text ?? "",
     time: time(it.at),
+    ...(it.role === "you" && it.question ? { about: it.question } : {}),
     footer: it.files && it.files.length > 0 ? filesOf?.(it.files) : undefined,
   }
 }

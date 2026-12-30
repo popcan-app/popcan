@@ -12,7 +12,7 @@ import { limitsPath } from "../settings/send-limits-model"
 import { skillPath } from "../skills-model"
 import { taskPath } from "../tasks-model"
 import { Facts, Link, Mark, OutcomeLine, Press } from "./bits"
-import { waitsUntil, type Settled } from "./request"
+import { kindOf, waitsUntil, type Settled } from "./request"
 import type { Problem } from "./use-request"
 
 export type RequestSize = "inline" | "brief" | "card" | "page"
@@ -74,6 +74,19 @@ export function Head({
       <bdi>{place}</bdi>
     </p>
   )
+  if (item && (size === "card" || size === "brief") && ["choose", "form"].includes(kindOf(item)))
+    return (
+      <header className="grid min-w-0 gap-1">
+        <p className="flex min-w-0 items-baseline justify-between gap-3 text-xs text-muted-foreground">
+          <bdi className="min-w-0 [overflow-wrap:anywhere]">{t("cards.ask.asks", { who })}</bdi>
+          <span className="shrink-0 tabular-nums">{when(item.createdAt, now)}</span>
+        </p>
+        <h3 dir="auto" className="min-w-0 text-base font-medium [overflow-wrap:anywhere]">
+          {title}
+        </h3>
+        {where}
+      </header>
+    )
   const by = [who, item && when(item.createdAt, now)].filter(Boolean).join(", ")
   if (size === "inline") return where
   if (size === "page")
@@ -125,6 +138,8 @@ export interface Yes {
   disabled?: boolean
   /** The refusal is the filled first button */
   careful?: boolean
+  /** An answer to a question, which stands last; none while a press on an option is the answer */
+  answers?: "sends" | "taps"
 }
 
 export interface ShellProps {
@@ -157,7 +172,8 @@ export function Shell(p: ShellProps) {
   const { size, settled, yes, no } = p
   const page = size === "page"
   const waiting = !settled
-  const wide = cn("max-md:flex-1", !page && "md:min-h-8")
+  const wide = cn(yes.answers ? "max-md:w-full" : "max-md:flex-1", !page && "md:min-h-8")
+  const { answers } = yes
   const act = (
     <Press
       key="yes"
@@ -223,7 +239,7 @@ export function Shell(p: ShellProps) {
         {waiting && (
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 max-md:gap-y-0.5">
             <div className="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full">
-              {yes.careful ? [refuse, act] : [act, refuse]}
+              {answers === "taps" ? refuse : yes.careful || (answers && !narrow) ? [refuse, act] : [act, refuse]}
             </div>
             <p
               className={cn(

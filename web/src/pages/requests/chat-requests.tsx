@@ -41,22 +41,31 @@ export function Hide({ title, onHide }: { title: string; onHide: () => void }) {
   )
 }
 
+const nobody = () => false
+
 /** The questions of a chat, over the box one writes in. */
 export function ChatRequests({
   items,
   place = "chat",
   quiet = false,
+  told = nobody,
   onChanged,
 }: {
   items: readonly InboxItem[]
   place?: RequestPlace
   quiet?: boolean
+  /** Whether the chat itself shows how a question ended, so that it does not stand here too */
+  told?: (item: InboxItem) => boolean
   onChanged: () => void
 }) {
-  const { shown, hide } = useKept(items.filter(isAsk))
+  const { shown: all, hide } = useKept(items.filter(isAsk))
+  const shown = all.filter(({ item, ended }) => !ended || !told(item))
   if (shown.length === 0) return null
   return (
-    <section aria-label={t("agentp.chat.waiting")} className="grid max-h-[60vh] min-w-0 gap-3 overflow-y-auto">
+    <section
+      aria-label={t("agentp.chat.waiting")}
+      className="grid max-h-[60vh] min-w-0 gap-3 overflow-y-auto max-md:group-has-[textarea:focus]/chat:max-h-[40vh]"
+    >
       {shown.map(({ item, ended }) => (
         <div key={item.id} className="grid min-w-0 gap-1">
           <Quiet value={quiet}>

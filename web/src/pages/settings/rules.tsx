@@ -173,6 +173,12 @@ export function Rules({ s }: BodyProps) {
           parse={budgetOf}
           numeric
         />
+        <SettingFlip
+          s={s}
+          k="agent.hints"
+          label={t("agentp.setting.agent.hints")}
+          hint={t("agentp.settingHint.agent.hints")}
+        />
         <OpenRow
           label={t("settings.network.egress.reach.label")}
           hint={t("settings.network.egress.reach.description")}

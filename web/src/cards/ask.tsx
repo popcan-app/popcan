@@ -1,6 +1,7 @@
 import { Button } from "@popcan/ui"
 import { useMemo, useState } from "react"
 import { t } from "../i18n"
+import { Still } from "../lib/still"
 import { useNow } from "../lib/use-now"
 import { AskForm, AskOutcome, PaymentRows } from "./ask-form"
 import { answerText, askCode, formOf, readAsk, type AskCardData, type AskStatus } from "./ask-model"
@@ -103,20 +104,22 @@ function Ask({ data, code, call, note, open }: AskProps) {
       ) : !answers ? (
         <PanelLink link={data.link} open={open} />
       ) : data.kind === "question" ? (
-        <AskForm
-          label={data.title}
-          fields={formOf(data)}
-          busy={busy}
-          onSubmit={(values) =>
-            send(
-              { answer: answerText(data, values) },
-              "answered",
-              "The owner answered the card. Call ask_owner with the id, or runs_wait with the run, to go on.",
-            )
-          }
-        />
+        <Still>
+          <AskForm
+            label={data.title}
+            fields={formOf(data)}
+            busy={busy}
+            onSubmit={(values) =>
+              send(
+                { answer: answerText(data, values) },
+                "answered",
+                "The owner answered the card. Call ask_owner with the id, or runs_wait with the run, to go on.",
+              )
+            }
+          />
+        </Still>
       ) : (
-        <div className="flex min-w-0 flex-wrap gap-2">
+        <Still className="flex min-w-0 flex-wrap gap-2">
           <Button
             variant="primary"
             loading={busy}
@@ -127,7 +130,7 @@ function Ask({ data, code, call, note, open }: AskProps) {
           <Button disabled={busy} onClick={() => send({ deny: true }, "denied", "The owner did not allow it.")}>
             {data.kind === "pay" ? t("cards.ask.pay.deny") : t("cards.ask.deny")}
           </Button>
-        </div>
+        </Still>
       )}
     </section>
   )

@@ -2,12 +2,14 @@ import { ChatThread, Empty } from "@popcan/ui"
 import { Bot } from "lucide-react"
 import { memo, useMemo, useState } from "react"
 import type { ChatItem, ChatToolCall } from "../api/api.gen"
+import { answersInOutput } from "../cards/ask-model"
 import { chatCard } from "../cards/chat-cards"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { useCopied } from "../lib/clipboard"
 import { clock } from "../lib/format"
 import { MessageFiles } from "./chat-files"
+import { AskAnswers } from "./requests/history"
 import { messageKeeper, toMessage, withWriting } from "./agent-model"
 
 export function chatImagePath(chat: string, item: string, n: number): string {
@@ -62,6 +64,10 @@ export const ChatLog = memo(function ChatLog({
           (item, card) => (chat ? chatCard(chat, item, card) : null),
           (item, tool) => (chat ? <ToolImages chat={chat} item={item} tool={tool} /> : null),
           (files) => (chat ? <MessageFiles chat={chat} files={files} /> : null),
+          (tool) => {
+            const rows = answersInOutput(tool)
+            return rows.length > 0 ? <AskAnswers rows={rows} /> : undefined
+          },
         ),
       ),
     [chat],

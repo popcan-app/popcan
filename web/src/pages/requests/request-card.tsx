@@ -1,16 +1,16 @@
-import { cn, Field, Textarea, type PermissionItem } from "@popcan/ui"
+import { cn, type PermissionItem } from "@popcan/ui"
 import { Plus } from "lucide-react"
 import { useState } from "react"
 import type { InboxItem } from "../../api/api.gen"
-import { answerText } from "../../cards/ask-model"
+import { answerText, formOf } from "../../cards/ask-model"
 import { AskFields, useAskForm } from "../../cards/ask-form"
 import { SaveChoice } from "../../cards/sign-in-form"
 import { t } from "../../i18n"
 import { navigate } from "../../lib/router"
+import { Still } from "../../lib/still"
 import { PatchView } from "../automation"
-import { optionLabel } from "../automation-model"
 import { limitPath, stoppedText } from "../settings/send-limits-model"
-import { Choices, Facts, Fold, Link, Warning, Words } from "./bits"
+import { Ended, Facts, Fold, Link, Warning, Words } from "./bits"
 import {
   amountOf,
   answersOf,
@@ -74,7 +74,8 @@ function Base({
 function Body({ item, size }: { item: InboxItem; size: RequestSize }) {
   if (!item.body) return null
   const page = size === "page"
-  if (isQuoted(item))
+  const named = item.kind === "question" && (size === "card" || size === "brief")
+  if (isQuoted(item) && !named)
     return (
       <Words by={t("requests.writes", { who: item.sender })} big={page}>
         {item.body}
@@ -342,15 +343,12 @@ function Change({ request, size }: KindProps) {
   )
 }
 
-const OTHER = "other"
-
-function Choose({ request, size }: KindProps) {
+/** A question: with one choice a press on an option answers, all else is filled in and sent. */
+function Question({ request, size }: KindProps) {
   const { item, answer, busy } = request
-  const [value, setValue] = useState(item.options.length > 0 ? "" : OTHER)
-  const [own, setOwn] = useState("")
-  const options = item.options.map((o, i) => ({ value: `o${i}`, label: optionLabel(o), answer: o }))
-  const chosen = options.find((o) => o.value === value)
-  const given = value === OTHER ? own.trim() : chosen?.answer
+  const asked = { ...item, fields: item.fields ?? [] }
+  const fields = formOf(asked)
+  const { form, sends, ready, submit } = useAskForm(fields, (values) => answer(answerText(asked, values)))
   return (
     <Base
       request={request}
@@ -363,53 +361,16 @@ function Choose({ request, size }: KindProps) {
         </>
       }
       effect={item.effect}
-      yes={{ disabled: !given, onClick: () => given && answer(given) }}
-    >
-      <div className="grid min-w-0 gap-3">
-        {options.length > 0 && (
-          <Choices
-            label={item.title}
-            options={item.allowText ? [...options, { value: OTHER, label: t("requests.answer.other") }] : options}
-            value={value}
-            busy={busy}
-            onValue={setValue}
-          />
-        )}
-        {value === OTHER && (
-          <Field label={t("requests.answer.own")} disabled={busy}>
-            <Textarea dir="auto" rows={2} maxLength={1000} value={own} onChange={(e) => setOwn(e.target.value)} />
-          </Field>
-        )}
-      </div>
-    </Base>
-  )
-}
-
-function Form({ request, size }: KindProps) {
-  const { item, answer, busy } = request
-  const fields = item.fields ?? []
-  const { check, ...form } = useAskForm(fields)
-  return (
-    <Base
-      request={request}
-      size={size}
-      lead={
-        <>
-          <About request={request} />
-          <Body item={item} size={size} />
-        </>
-      }
-      effect={item.effect}
-      yes={{
-        onClick: () => {
-          const values = check()
-          if (values) answer(answerText({ fields }, values))
-        },
-      }}
+      yes={{ answers: sends ? "sends" : "taps", disabled: !ready, onClick: submit }}
     >
       <AskFields label={item.title} fields={fields} busy={busy} {...form} />
     </Base>
   )
+}
+
+/** An answered question in two lines, as it stands in the history of the chat. */
+function Answered({ request: { item, settled, acted } }: { request: Request }) {
+  return settled ? <Ended title={item.title} settled={settled} focus={acted} /> : null
 }
 
 function Decided({ item, size, place, onChanged, left }: RequestProps) {
@@ -424,9 +385,8 @@ function Decided({ item, size, place, onChanged, left }: RequestProps) {
     case "change":
       return <Change {...props} />
     case "choose":
-      return <Choose {...props} />
     case "form":
-      return <Form {...props} />
+      return place === "chat" && request.settled ? <Answered request={request} /> : <Question {...props} />
     default:
       return <Plain {...props} />
   }
@@ -435,10 +395,10 @@ function Decided({ item, size, place, onChanged, left }: RequestProps) {
 /** One request in one of its sizes. What it shows and how it is answered is the same in every place. */
 export function RequestView(props: RequestProps) {
   const { item } = props
-  return item.kind === "signin" && item.signIn ? (
-    <SignInAsk key={item.id} id={item.signIn} {...props} />
-  ) : (
-    <Decided key={item.id} {...props} />
+  return (
+    <Still key={item.id}>
+      {item.kind === "signin" && item.signIn ? <SignInAsk id={item.signIn} {...props} /> : <Decided {...props} />}
+    </Still>
   )
 }
 

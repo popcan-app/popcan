@@ -15,26 +15,30 @@ import {
   LoadError,
   type MoreMenuItem,
 } from "@popcan/ui"
-import { Bot, ChevronDown, Eye, Info, Plus, Square, Trash2 } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Bot, ChevronDown, Eye, Info, Pencil, Plus, Square, Trash2 } from "lucide-react"
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react"
 import {
   agentChatCancel,
   agentChatDelete,
   agentChatGet,
+  agentChatNextSend,
+  agentChatNextTake,
   agentChatScreen,
   agentChatSend,
   agentChatUpdate,
   agentConnections,
   agentStatus,
   deviceGet,
+  inboxAnswer,
   type Chat,
   type Device,
+  type InboxItem,
   type ModelConnection,
   type ScreenWait,
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
-import { errorText } from "../lib/act"
+import { attempt, errorText } from "../lib/act"
 import { useAttachments } from "../lib/attachments"
 import { announce } from "../lib/announcer"
 import { useDeviceStream } from "../lib/device-stream"
@@ -47,7 +51,10 @@ import { useQuery } from "../lib/use-query"
 import { chatEventsPath, useServerEvents } from "../lib/widget-events"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
+import { needsReauth } from "../shell/reauth"
 import { ChatRequests } from "./requests/chat-requests"
+import { Waits } from "./requests/history"
+import { typedAnswer } from "./requests/request"
 import {
   addToDraft,
   type ChatDrafts,
@@ -61,6 +68,8 @@ import {
 } from "./agent-model"
 import { FileChips, useFilePicker } from "./chat-files"
 import { ChatLog } from "./chat-log"
+import { RenameDialog, Replies, Waiting } from "./chat-next"
+import { askedNow, repliesFor, toldInChat } from "./chat-next-model"
 import { ScreenFrame } from "./screen-frame"
 import { ProblemNote } from "./settings/agents"
 import { taskPath } from "./tasks-model"
@@ -180,20 +189,50 @@ function useChat(id: string, onError: (e: string | undefined) => void) {
   const pending = (view.data?.pending.length ?? 0) > 0
   if (pending !== waiting) setWaiting(pending)
   const chat = view.data?.chat
+  const last = view.data?.items.at(-1)?.id
+  const [spent, setSpent] = useState<string>()
+  const [moving, setMoving] = useState(false)
+  const asking = askedNow(view.data?.pending)
   const act = (p: Promise<unknown>) => {
     onError(undefined)
     p.then(view.reload).catch((err: unknown) => onError(errorText(err)))
   }
-  const send = (text: string) => {
+  const answer = (item: InboxItem, text: string) => {
     onError(undefined)
+    const run = () =>
+      inboxAnswer({ id: item.id }, { answer: typedAnswer(item, text) ?? text, nonce: item.nonce ?? "", place: "chat" })
+    const back = () => changeDrafts((d) => unsent(d, id, text))
+    run()
+      .catch(async (err: unknown) => {
+        if (needsReauth(err)) {
+          if (!(await attempt(run))) back()
+          return
+        }
+        back()
+        onError(errorText(err))
+      })
+      .finally(view.reload)
+  }
+  const send = (text: string) => {
+    if (asking) {
+      answer(asking, text)
+      return
+    }
+    onError(undefined)
+    setSpent(last)
     const files = attachments.take()
-    agentChatSend({ id }, { text, files: files.map((f) => f.id) })
+    agentChatSend({ id }, { text, files: files.map((f) => f.id), queue: true })
       .then(view.reload)
       .catch((err: unknown) => {
+        setSpent(undefined)
         changeDrafts((d) => unsent(d, id, text))
         attachments.put(files)
         onError(errorText(err))
       })
+  }
+  const move = (p: Promise<unknown>) => {
+    setMoving(true)
+    act(p.finally(() => setMoving(false)))
   }
   const remove = () => {
     const at = location.pathname
@@ -209,6 +248,17 @@ function useChat(id: string, onError: (e: string | undefined) => void) {
     view,
     chat,
     send,
+    asking,
+    spent: last !== undefined && last === spent,
+    moving,
+    editNext: () =>
+      move(
+        agentChatNextTake({ id }).then((m) => {
+          changeDrafts((d) => unsent(d, id, m.text))
+          attachments.put(m.files)
+        }),
+      ),
+    sendNext: () => move(agentChatNextSend({ id })),
     attachments,
     remove,
     stop: () => act(agentChatCancel({ id })),
@@ -306,25 +356,76 @@ function ChatPane({
   useSpeakReplies(id, view.data?.items)
   const picker = useFilePicker(state.attachments)
   const canSend = ready && chat !== undefined && !byClient
+  const { asking, attachments } = state
+  const items = view.data?.items
+  const queued = view.data?.queued
+  const narrow = useNarrow()
+  const field = useRef<HTMLTextAreaElement>(null)
+  const [filled, setFilled] = useState(0)
+  const showFilled = useEffectEvent(() => {
+    const box = field.current
+    if (!box) return
+    // On a phone the focus goes to Send, so that the keyboard stays closed.
+    if (narrow) box.form?.querySelector<HTMLElement>('[data-slot="chat-composer-send"]')?.focus()
+    else {
+      box.focus()
+      box.setSelectionRange(box.value.length, box.value.length)
+    }
+  })
+  useEffect(() => {
+    if (filled > 0) showFilled()
+  }, [filled])
   const asked = (view.data?.pending.length ?? 0) > 0
   const written = state.draft.trim() !== "" || state.attachments.files.length > 0
   const line = asked && !written
+  const replies = state.spent
+    ? []
+    : repliesFor(view.data, { empty: !written && attachments.uploading === undefined, mayWrite: canSend })
+  const fileWaits = asking !== undefined && attachments.files.length > 0
+  const place = asking
+    ? "requests.chat.own"
+    : asked
+      ? "requests.chat.else"
+      : live && !queued
+        ? "agentp.chat.next.place"
+        : "agent.chats.placeholder"
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {view.error && !view.data ? (
         <LoadError {...kitProps.loadError} onRetry={view.reload} />
       ) : (
-        <ChatLog
-          chat={id}
-          items={view.data?.items}
-          writing={view.data?.writing}
-          running={live}
-          youLabel={chat?.client}
-          agentLabel={agent}
-        />
+        <Waits value={(view.data?.pending ?? []).map((i) => i.id).join(" ")}>
+          <ChatLog
+            chat={id}
+            items={view.data?.items}
+            writing={view.data?.writing}
+            running={live}
+            youLabel={chat?.client}
+            agentLabel={agent}
+          />
+        </Waits>
       )}
-      <div className="mx-auto grid w-full max-w-180 min-w-0 shrink-0 gap-1.5 px-3 pb-3 md:px-4.5 md:pb-3.5">
-        {view.data ? <ChatRequests items={view.data.pending} quiet={asked && written} onChanged={view.reload} /> : null}
+      <div className="group/chat mx-auto grid w-full max-w-180 min-w-0 shrink-0 gap-1.5 px-3 pb-3 md:px-4.5 md:pb-3.5">
+        {view.data ? (
+          <ChatRequests
+            items={view.data.pending}
+            quiet={asked && written}
+            told={(item) => toldInChat(items ?? [], item)}
+            onChanged={view.reload}
+          />
+        ) : null}
+        {queued && (
+          <Waiting
+            message={queued}
+            working={live}
+            busy={state.moving}
+            onEdit={() => {
+              state.editNext()
+              field.current?.focus()
+            }}
+            onSend={state.sendNext}
+          />
+        )}
         <PhoneWait wait={view.data?.screen} onGive={state.handOver} />
         {error && (
           <p role="alert" className="text-sm text-danger">
@@ -336,18 +437,27 @@ function ChatPane({
             onDraft={state.dictate}
             onSend={(text) => {
               if (live) return
-              if (state.attachments.uploading === undefined) state.send(text)
+              if (attachments.uploading === undefined && !fileWaits) state.send(text)
               else state.dictate(text)
             }}
             onStop={live ? state.stop : undefined}
           />
         ) : null}
+        <Replies
+          replies={replies}
+          onPick={(text) => {
+            state.setDraft(text)
+            setFilled((n) => n + 1)
+          }}
+        />
         <ChatComposer
           {...kitProps.chatComposer}
+          inputRef={field}
+          sendWhileRunning={canSend && (asking !== undefined || !queued)}
           variant={line ? "line" : "framed"}
           value={state.draft}
           onValueChange={state.setDraft}
-          placeholder={t(asked ? "requests.chat.else" : "agent.chats.placeholder")}
+          placeholder={t(place)}
           context={
             line ? undefined : (
               <>
@@ -373,7 +483,7 @@ function ChatPane({
             byClient
               ? t("agentp.chat.clientOnly", { name: chat.client ?? "" })
               : ready
-                ? picker.busy
+                ? (picker.busy ?? (fileWaits ? t("agentp.chat.fileAfter") : undefined))
                 : t("agentp.chat.notReady")
           }
         />
@@ -400,6 +510,7 @@ function ChatPage({ id }: { id: string }) {
   const narrow = useNarrow()
   const [asking, setAsking] = useState(false)
   const [details, setDetails] = useState(false)
+  const [renaming, setRenaming] = useState(false)
   const line = s
     ? t("agentp.status", {
         ready: s.ready ? "yes" : "no",
@@ -418,6 +529,13 @@ function ChatPage({ id }: { id: string }) {
     />
   ) : undefined
   const menu: MoreMenuItem[] = []
+  if (chat)
+    menu.push({
+      id: "rename",
+      label: t("agentp.chat.rename"),
+      icon: <Pencil aria-hidden />,
+      onSelect: () => setRenaming(true),
+    })
   if (chat && device.data)
     menu.push({
       id: "watch",
@@ -474,6 +592,7 @@ function ChatPage({ id }: { id: string }) {
           </DialogContent>
         </Dialog>
       )}
+      {chat && renaming && <RenameDialog chat={chat} onClose={() => setRenaming(false)} onSaved={state.view.reload} />}
       {chat && asking && (
         <DeleteQuestion
           title={t("agent.chats.deleteQuestion")}
