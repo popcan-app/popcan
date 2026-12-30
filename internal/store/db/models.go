@@ -1443,6 +1443,11 @@ type ServerAppSetup struct {
 	EndedAt int64
 	Report  string
 	Guide   string
+	Own     int64
+	Wished  int64
+	Step    string
+	Handed  string
+	Pages   int64
 }
 
 type ServerAppVersion struct {

@@ -35,8 +35,8 @@ type ChatToolCall struct {
 
 type ChatItem struct {
 	ID       string        `json:"id"`
-	Role     string        `json:"role" enum:"you,agent,tool,client,popcan" doc:"client is the API client that opened the chat, popcan is Popcan itself, which tells the agent of a setup how it goes on"`
-	Said     string        `json:"said,omitempty" enum:"go-on,runs,failed,refused,copied" doc:"Only with role popcan: what it told the agent"`
+	Role     string        `json:"role" enum:"you,agent,tool,client,popcan" doc:"client is the API client that opened the chat, popcan is Popcan itself, which does a setup or tells its agent how it goes on"`
+	Said     string        `json:"said,omitempty" enum:"go-on,runs,failed,refused,copied,open,proved,plan,installed,not-installed,signed-in,replaced,by-hand,no-sign-in,copying,tried,not-tried,reported" doc:"Only with role popcan: what it told the agent"`
 	Text     string        `json:"text,omitempty"`
 	Question string        `json:"question,omitempty" doc:"Only with role you: the text answers this question of the agent"`
 	Tool     *ChatToolCall `json:"tool,omitempty"`
@@ -190,6 +190,7 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 		for i, b := range blocks {
 			itemID := strconv.FormatInt(r.Seq, 10) + "." + strconv.Itoa(i)
 			switch {
+			case b.Packet:
 			case b.Type == BlockText && strings.TrimSpace(b.Text) != "":
 				role := "agent"
 				if r.Role == "user" {

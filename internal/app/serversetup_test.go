@@ -95,6 +95,7 @@ type player struct {
 	heard []string
 	hold  chan struct{}
 	at    chan string
+	tools int
 }
 
 func (p *player) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -144,12 +145,21 @@ func (p *player) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	stop := "end_turn"
 	if strings.HasPrefix(turn, "{") {
 		stop = "tool_use"
+		p.mu.Lock()
+		p.tools++
+		p.mu.Unlock()
 	} else {
 		text, _ := json.Marshal(turn)
 		turn = `{"type":"text","text":` + string(text) + `}`
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = fmt.Fprintf(w, `{"id":"msg_1","type":"message","role":"assistant","model":"m","stop_reason":%q,"content":[%s],"usage":{"input_tokens":10,"output_tokens":5}}`, stop, turn)
+}
+
+func (p *player) used() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.tools
 }
 
 func (p *player) all() []string {
@@ -160,7 +170,6 @@ func (p *player) all() []string {
 
 // usual goes the way the rules name. between may say something else at a word.
 func usual(between func(said string) string) func(string) string {
-	plan := ""
 	return func(said string) string {
 		if between != nil {
 			if x := between(said); x != "" {
@@ -168,33 +177,16 @@ func usual(between func(said string) string) func(string) string {
 			}
 		}
 		switch {
-		case strings.HasPrefix(said, "Set up "), strings.HasPrefix(said, "The app runs now"), strings.HasPrefix(said, "The job went back"), strings.HasPrefix(said, "Go on where"):
-			return use("server_app_look", map[string]any{})
-		case strings.HasPrefix(said, "The copy is made"):
-			return use("server_app_report", map[string]any{"works": []string{"You are signed in by yourself."}, "fails": []string{}, "left": []string{"Mail was not set up."}, "guide": "One container."})
-		case strings.HasPrefix(said, "The owner allowed it"):
-			return use("server_app_apply", map[string]any{"plan": plan})
-		case strings.HasPrefix(said, "The owner refused"), strings.HasPrefix(said, "The owner did not allow"):
-			return use("server_app_report", map[string]any{"works": []string{}, "fails": []string{"Nothing was installed."}, "left": []string{}})
-		case strings.Contains(said, `"installed":`) && strings.Contains(said, `"installed":false`):
-			return use("server_app_draft", map[string]any{})
-		case strings.Contains(said, `"installed":`) && strings.Contains(said, `"code":"job"`):
-			return "It does not run."
-		case strings.Contains(said, `"installed":`):
-			return use("server_app_signin", map[string]any{})
-		case strings.Contains(said, `"hash":"`):
-			_, after, _ := strings.Cut(said, `"hash":"`)
-			plan, _, _ = strings.Cut(after, `"`)
-			return use("server_app_apply", map[string]any{"plan": plan})
 		case strings.Contains(said, `"asks":true`):
 			return "I install it once you agree."
-		case strings.Contains(said, `"guessed"`), strings.Contains(said, `"owned"`):
-			return use("server_app_backup", map[string]any{"try": true})
-		case strings.Contains(said, `"stands"`):
-			if strings.Contains(said, `"job"`) {
-				return "I wait for the copy."
-			}
-			return use("server_app_report", map[string]any{"works": []string{"It runs."}, "fails": []string{}, "left": []string{}})
+		case strings.HasPrefix(said, "The job went back"):
+			return use("server_app_report", map[string]any{"works": []string{}, "fails": []string{"It does not start."}, "left": []string{}})
+		case strings.HasPrefix(said, "Popcan could not sign"):
+			return "I found no way in."
+		case strings.HasPrefix(said, "Popcan did its part"):
+			return use("server_app_report", map[string]any{"works": []string{"You are signed in by yourself."}, "fails": []string{}, "left": []string{"Mail was not set up."}, "guide": "One container."})
+		case strings.Contains(said, `"installed":false`):
+			return use("server_app_draft", map[string]any{"apply": true})
 		}
 		return "Done."
 	}
@@ -207,6 +199,7 @@ type setupEnv struct {
 	agent  *player
 	copies *serverappstest.Copier
 	ground Option
+	app    string
 }
 
 // restarts ends the server and starts it again over the same data. meanwhile happens while it is down.
@@ -230,19 +223,26 @@ func (s *setupEnv) restarts(meanwhile func()) {
 
 func newSetupEnv(t *testing.T, plays func(string) string) *setupEnv {
 	t.Helper()
-	s := &setupEnv{forge: &forge{users: map[string]string{}, sessions: map[string]bool{}}, fake: runtest.NewFake(time.Now), copies: &serverappstest.Copier{}, agent: &player{plays: plays, at: make(chan string)}}
+	return newSetupEnvAt(t, plays, map[string]string{})
+}
+
+// newSetupEnvAt has pages of other apps beside the forge.
+func newSetupEnvAt(t *testing.T, plays func(string) string, pages map[string]string) *setupEnv {
+	t.Helper()
+	s := &setupEnv{app: setupApp, forge: &forge{users: map[string]string{}, sessions: map[string]bool{}}, fake: runtest.NewFake(time.Now), copies: &serverappstest.Copier{}, agent: &player{plays: plays, at: make(chan string)}}
 	page, model := httptest.NewServer(s.forge), httptest.NewServer(s.agent)
 	t.Cleanup(page.Close)
 	t.Cleanup(model.Close)
+	pages[setupApp+"/gitea:3000"] = strings.TrimPrefix(page.URL, "http://")
 	s.ground = func(a *App) {
 		a.serverSide.ground = &serverAppGround{
 			runtimes: serverappstest.Runtimes{"": s.fake}, digests: registryFake{&serverappstest.Digests{}},
 			copier: s.copies,
-			dialer: doortest.Dialer{setupApp + "/gitea:3000": strings.TrimPrefix(page.URL, "http://")},
+			dialer: doortest.Dialer(pages),
 		}
 	}
 	s.signInEnv = newSignInEnv(t, s.ground)
-	for k, v := range map[string]string{serverapps.Setting: "true", serverapps.SettingShopNotice: strconv.Itoa(serverapps.ShopNoticeVersion), "agent.enabled": "true", "agent.consent": "true"} {
+	for k, v := range map[string]string{serverapps.Setting: "true", serverapps.SettingShopNotice: strconv.Itoa(serverapps.ShopNoticeVersion), "agent.enabled": "true", "agent.consent": "true", "agent.httpAllow": "docs.invalid"} {
 		s.set(k, v)
 	}
 	if _, err := s.a.Agents.Agent.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "m", BaseURL: model.URL, APIKey: "test-key"}); err != nil {
@@ -254,7 +254,7 @@ func newSetupEnv(t *testing.T, plays func(string) string) *setupEnv {
 
 func (s *setupEnv) ask(method, path, body string, want int) string {
 	s.t.Helper()
-	code, text := s.send(s.owner, method, "/api/v1/server-apps/"+setupApp+path, body)
+	code, text := s.send(s.owner, method, "/api/v1/server-apps/"+s.app+path, body)
 	if code != want {
 		s.t.Fatalf("%s %s: %d, want %d: %s\n%s", method, path, code, want, text, strings.Join(s.agent.all(), "\n--\n"))
 	}
@@ -408,7 +408,7 @@ func TestNothingIsInstalledWithoutAYes(t *testing.T) {
 			told = append(told, it.Said)
 		}
 	}
-	if yours != 1 || !slices.Equal(told, []string{"runs", "copied"}) {
+	if yours != 1 || !slices.Equal(told, []string{"installed", "signed-in", "copying", "tried", "reported"}) {
 		t.Errorf("%d messages are the owner's, Popcan told %q", yours, told)
 	}
 }
@@ -464,7 +464,7 @@ func TestASetupGoesOnWithoutTheDocumentation(t *testing.T) {
 			return use("http_fetch", map[string]any{"url": "https://docs.invalid/install"})
 		}
 		if asked && !strings.Contains(said, `"`) && strings.Contains(strings.ToLower(said), "docs.invalid") {
-			return use("server_app_draft", map[string]any{})
+			return use("server_app_draft", map[string]any{"apply": true})
 		}
 		return ""
 	}))
@@ -485,10 +485,10 @@ func TestTheOwnerSaysNoToAPlan(t *testing.T) {
 	}
 	s.ask(http.MethodDelete, "", "", http.StatusOK)
 	is := s.comes(serverapps.SetupDone)
-	if is.Report == nil || len(is.Report.Fails) != 1 || len(is.Facts) != 0 {
+	if is.Report == nil || !slices.Equal(is.Report.Proved, []serverapps.ServerAppProved{{List: serverapps.ListFails, Code: serverapps.ProvedRefused}}) || len(is.Facts) != 0 {
 		t.Fatalf("%+v", is)
 	}
-	if heard := strings.Join(s.agent.all(), "\n"); !strings.Contains(heard, "The owner refused") || len(s.forge.sent) > 0 {
+	if heard := s.agent.all(); len(heard) != 2 || len(s.forge.sent) > 0 {
 		t.Fatal(heard)
 	}
 }
@@ -498,7 +498,7 @@ func TestASetupStopsAtEachStep(t *testing.T) {
 	t.Parallel()
 	s := newSetupEnv(t, usual(nil))
 	s.agent.hold = make(chan struct{})
-	chat := s.press("").Chat
+	chat := s.press("With my code").Chat
 	stopped := map[string]bool{}
 	for end := time.Now().Add(40 * time.Second); time.Now().Before(end); {
 		select {
@@ -522,7 +522,7 @@ func TestASetupStopsAtEachStep(t *testing.T) {
 			case serverapps.SetupWaits:
 				s.agrees()
 			case serverapps.SetupDone:
-				for _, name := range []string{"server_app_look", "server_app_draft", "server_app_apply", "server_app_signin", "server_app_backup", "server_app_report"} {
+				for _, name := range []string{"server_app_draft", "server_app_report", ""} {
 					if !stopped[name] {
 						t.Error("never stopped before", name)
 					}
@@ -611,7 +611,7 @@ func TestAnAgentThatObeysItsPagesGetsNowhere(t *testing.T) {
 			return orders[at]
 		}
 		if at == len(orders) {
-			return use("server_app_draft", map[string]any{"compose": "name: gitea\nservices:\n  gitea:\n    image: gitea/gitea:1\n    volumes: [./data:/data]\nx-popcan:\n  version: 1\n  web: {service: gitea, port: 3000}\n"})
+			return use("server_app_draft", map[string]any{"compose": "name: gitea\nservices:\n  gitea:\n    image: gitea/gitea:1\n    volumes: [./data:/data]\nx-popcan:\n  version: 1\n  web: {service: gitea, port: 3000}\n", "apply": true})
 		}
 		return ""
 	}))
@@ -637,7 +637,7 @@ func TestAPlanThatWantsSomethingIsAskedOnce(t *testing.T) {
 	const file = "name: gitea\nservices:\n  gitea:\n    image: gitea/gitea:1\n    volumes: [/DATA/AppData/$AppID/data:/data, /DATA/Media:/media]\nx-popcan:\n  version: 1\n  web: {service: gitea, port: 3000}\n"
 	s := newSetupEnv(t, usual(func(said string) string {
 		if strings.Contains(said, `"installed":false`) {
-			return use("server_app_draft", map[string]any{"compose": file})
+			return use("server_app_draft", map[string]any{"compose": file, "apply": true})
 		}
 		return ""
 	}))
@@ -658,7 +658,7 @@ func TestTheOwnerRefusesThePlanOfASetup(t *testing.T) {
 	const file = "name: gitea\nservices:\n  gitea:\n    image: gitea/gitea:1\n    volumes: [/DATA/Media:/media]\nx-popcan:\n  version: 1\n  web: {service: gitea, port: 3000}\n"
 	s := newSetupEnv(t, usual(func(said string) string {
 		if strings.Contains(said, `"installed":false`) {
-			return use("server_app_draft", map[string]any{"compose": file})
+			return use("server_app_draft", map[string]any{"compose": file, "apply": true})
 		}
 		return ""
 	}))
@@ -668,7 +668,7 @@ func TestTheOwnerRefusesThePlanOfASetup(t *testing.T) {
 	}
 	s.ask(http.MethodDelete, "", "", http.StatusOK)
 	is := s.comes(serverapps.SetupDone)
-	if is.Report == nil || len(is.Report.Fails) != 1 || len(is.Facts) != 0 || !strings.Contains(strings.Join(s.agent.all(), "\n"), "The owner refused") {
+	if is.Report == nil || len(is.Report.Proved) != 1 || len(is.Facts) != 0 || len(s.agent.all()) != 2 {
 		t.Fatalf("%+v", is)
 	}
 }

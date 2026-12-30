@@ -57,8 +57,8 @@ func TestTheChatOfAnAppHasRulesOfItsOwn(t *testing.T) {
 	if _, err := e.svc.CreateForApp(t.Context(), "", "Notes"); !errors.Is(err, agent.ErrInvalid) {
 		t.Fatal(err)
 	}
-	for _, w := range []serverapps.SetupWord{serverapps.SayGoOn, serverapps.SayRuns, serverapps.SayFailed, serverapps.SayRefused, serverapps.SayCopied} {
-		if !strings.Contains(agent.SetupSays(w, "health"), "server_app_") {
+	for _, w := range []serverapps.SetupWord{serverapps.SayGoOn, serverapps.SayRuns, serverapps.SayFailed, serverapps.SayRefused, serverapps.SayCopied, serverapps.SayOpen, serverapps.SayProved, serverapps.SayPlan, serverapps.SayInstalled, serverapps.SayNotInstalled, serverapps.SaySignedIn, serverapps.SayReplaced, serverapps.SayByHand, serverapps.SayNoSignIn, serverapps.SayCopying, serverapps.SayTried, serverapps.SayNotTried, serverapps.SayReported} {
+		if x := agent.SetupSays(w, "health"); w != serverapps.SayGoOn && x == agent.SetupSays(serverapps.SayGoOn, "") {
 			t.Error(w)
 		}
 	}

@@ -460,6 +460,9 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 			return Result{}, err
 		}
 	}
+	if !b.mayRead(ctx, c, t) {
+		return Result{Text: manyPages}, nil
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			res, err = Result{}, errors.New("toolbox: tool failed")

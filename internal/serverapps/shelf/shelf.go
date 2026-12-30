@@ -253,6 +253,8 @@ type Test struct {
 type Enter struct {
 	// Login is the account the app comes with. The owner takes it over with the steps of First.
 	Login string `json:"login,omitempty"`
+	// Old is the password that account comes with, which First replaces and which has to be refused after that.
+	Old string `json:"old,omitempty"`
 	// Steps stand in for SignIn where the page wants another session than a program.
 	Steps []Request `json:"steps,omitempty"`
 	// Alive is asked with the cookies a browser has. Answered as expected, that session goes on and no other is made.
@@ -271,6 +273,9 @@ var givenWords = []string{"login", "password", "address", "device", "now", "role
 func (e *Enter) ok(signIn []Request) bool {
 	if e == nil {
 		return true
+	}
+	if e.Old != "" && e.Login == "" {
+		return false
 	}
 	steps := e.Steps
 	if len(steps) == 0 {

@@ -197,6 +197,8 @@ type Manager struct {
 	// setups wakes followSetups, trialled the jobs whose copy is still tried.
 	setups   chan struct{}
 	trialled map[string]bool
+	// following are the setups looked at now, true when something happened since.
+	following map[string]bool
 
 	// openings are how the owner's last opening of each app ended.
 	openings map[opening]openingEnd
@@ -278,7 +280,7 @@ func New(o Options) *Manager {
 		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, swept: map[string]time.Time{}, returned: map[string]bool{},
 		trials: map[string]*trial{}, cleared: map[string]bool{}, openings: map[opening]openingEnd{},
 		engines: map[string]*refusal{}, moves: addresses{seen: map[string]string{}, tried: map[string]string{}}, shelved: map[shelfKey]*fromShelf{},
-		tries: map[string][]time.Time{}, reads: map[string][]time.Time{}, setups: make(chan struct{}, 1), trialled: map[string]bool{},
+		tries: map[string][]time.Time{}, reads: map[string][]time.Time{}, setups: make(chan struct{}, 1), trialled: map[string]bool{}, following: map[string]bool{},
 		left: leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},
 	}
 }

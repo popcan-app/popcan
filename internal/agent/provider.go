@@ -51,6 +51,8 @@ type Block struct {
 	From string `json:"from,omitempty"`
 	// Said names a message of Popcan itself in the chat of an app, a serverapps.SetupWord. The owner did not write it.
 	Said string `json:"said,omitempty"`
+	// Packet is what Popcan knows of the app of a setup, for the agent alone.
+	Packet bool `json:"packet,omitempty"`
 	// Sig is what a provider wants back unchanged with this block; the others ignore it.
 	Sig string `json:"sig,omitempty"`
 	// Card is shown to the owner and never sent to a model.

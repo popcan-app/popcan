@@ -62,6 +62,8 @@ type serverFileArgs struct {
 	Answers  map[string]string `json:"answers"`
 	Files    map[string]string `json:"files"`
 	Remove   []string          `json:"remove"`
+	// Apply is for the chat of an app alone.
+	Apply bool `json:"apply"`
 }
 
 // takeFiles checks what a caller sent, or keeps it as the newest draft. The chat of an app changes the version it read and
@@ -180,6 +182,28 @@ func serverBy(c Caller) serverapps.By {
 	return serverapps.By{Key: c.Kind + ":" + c.ID, Label: label(c), Setup: c.App != ""}
 }
 
+const noAsk = "Nothing in this plan needs the owner: server_app_apply puts it to work."
+
+// asksFor puts a plan before the owner that only they can begin. Any other one takes a step of its own.
+func asksFor(ctx context.Context, s serverapps.Service, c Caller, plan serverapps.ServerAppPlan) (string, error) {
+	is, err := s.Get(ctx, c.App)
+	if err != nil {
+		return "", err
+	}
+	if !c.can(serverapps.ScopeRun) || is.Plan != "" && !plan.NeedsMe {
+		return noAsk, nil
+	}
+	out, err := s.Apply(ctx, c.App, serverapps.ServerAppApply{Plan: plan.Hash}, serverBy(c))
+	if err != nil {
+		return "", err
+	}
+	text, err := plainJSON(struct {
+		serverapps.ServerAppApplied
+		Note string `json:"note"`
+	}{out, asksOwner})
+	return text, err
+}
+
 func serverTools(d Deps) []Tool {
 	svc := func(ctx context.Context) (serverapps.Service, error) {
 		if s := d.ServerApps(ctx); s != nil {
@@ -289,6 +313,11 @@ func serverTools(d Deps) []Tool {
 				}
 				res, err := jsonText(planOf(out))
 				res.Text += overNote(c, in, f)
+				if err != nil || c.App == "" || !in.Apply || out.Plan == nil {
+					return res, err
+				}
+				said, err := asksFor(ctx, s, c, *out.Plan)
+				res.Text += "\n" + said
 				return res, err
 			},
 		},

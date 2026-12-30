@@ -14,6 +14,8 @@ const (
 	MaxGuide     = 4000
 	// MaxRounds is how often a setup goes on by itself without a word of the owner.
 	MaxRounds = 5
+	// MaxPages is how many pages an agent reads before the first plan of a setup.
+	MaxPages = 6
 )
 
 type SetupKind string
@@ -100,13 +102,16 @@ type ServerAppReport struct {
 	Fails  []string              `json:"fails" maxItems:"8"`
 	Left   []string              `json:"left" maxItems:"8" doc:"What only the owner can do"`
 	Offers []ServerAppSetupOffer `json:"offers" maxItems:"3"`
-	By     string                `json:"by" doc:"The agent that wrote it"`
+	By     string                `json:"by" doc:"The agent that wrote it, empty when only Popcan did"`
+	Proved []ServerAppProved     `json:"proved,omitempty" doc:"What Popcan did and proved itself; the panel has the words"`
 	At     int64                 `json:"at"`
 }
 
 type ServerAppSetup struct {
 	Can    bool             `json:"can" doc:"A press starts or goes on with it now"`
 	Cannot SetupWhy         `json:"cannot,omitempty" enum:"agent,rights,budget,full,kept,secure,broken" doc:"Why not; absent when it can"`
+	Own    bool             `json:"own" doc:"A press without a wish needs no agent: Popcan does all of it and calls one only when a step fails"`
+	NoWish SetupWhy         `json:"noWish,omitempty" enum:"agent,rights,budget,full" doc:"Why nobody could take a wish now; absent when an agent can"`
 	Kind   SetupKind        `json:"kind" enum:"install,further" doc:"further sets up an app that is installed; nothing is installed again"`
 	State  SetupState       `json:"state" enum:"none,working,waits,stopped,done" doc:"waits: the owner has to say something"`
 	Why    SetupWhy         `json:"why,omitempty" enum:"owner,budget,steps,rounds,error" doc:"Why it stopped"`
@@ -135,6 +140,8 @@ type SetupService interface {
 	SetupFiles(ctx context.Context, app string) (ServerAppFiles, string, error)
 	// SetupText is one of the files beside it, without the passwords of the app. ErrNoText: it is not text.
 	SetupText(ctx context.Context, app, path string) (ServerAppText, error)
+	// SetupPage counts a page an agent wants to read before the first plan, and is false once it read MaxPages.
+	SetupPage(ctx context.Context, app string) (bool, error)
 	SetupForms(ctx context.Context, app, page string) ([]ServerAppForm, error)
 	// SetupSignIn tries a recipe and keeps it once it worked; nil lets Popcan guess one.
 	SetupSignIn(ctx context.Context, app string, r *Recipe, by By) (RecipeTried, error)
@@ -144,11 +151,11 @@ type SetupService interface {
 }
 
 func registerSetup(s *api.Server, svc SetupService, op operation) {
-	api.Register(s, op("server-apps-setup-get", http.MethodGet, "/{app}/setup", "How far the setup of an app with an agent is, what Popcan checked itself and the last report (owner only)", ""),
+	api.Register(s, op("server-apps-setup-get", http.MethodGet, "/{app}/setup", "How far the setup of an app is, what Popcan checked itself and the last report (owner only)", ""),
 		func(ctx context.Context, in *AppPath) (*body[ServerAppSetup], error) {
 			return answer(svc.Setup(ctx, in.App))
 		})
-	api.Register(s, op("server-apps-setup", http.MethodPost, "/{app}/setup", "Set an app up with an agent, or go on with that; answers the chat (owner only)", ""),
+	api.Register(s, op("server-apps-setup", http.MethodPost, "/{app}/setup", "Set an app up, or go on with that; answers the chat (owner only)", ""),
 		func(ctx context.Context, in *struct {
 			AppPath
 			Body ServerAppSetupStart

@@ -44,13 +44,13 @@ func inApp(t Tool) (Tool, bool) {
 	case "ask_owner":
 	default:
 		t.Description = strings.ReplaceAll(t.Description, serverGuideHint, appGuideHint)
-		t.Schema = ofThisApp(t.Schema)
+		t.Schema = ofThisApp(t.Schema, t.Name == "server_app_draft")
 	}
 	return t, true
 }
 
 // ofThisApp leaves the name of the app out of what a call must have.
-func ofThisApp(schema json.RawMessage) json.RawMessage {
+func ofThisApp(schema json.RawMessage, drafts bool) json.RawMessage {
 	var m map[string]any
 	if json.Unmarshal(schema, &m) != nil {
 		return schema
@@ -62,6 +62,9 @@ func ofThisApp(schema json.RawMessage) json.RawMessage {
 		if _, ok := props["compose"]; ok {
 			props["compose"] = str(appFileHint, serverapps.MaxText)
 			props["files"] = freeObject(`Files beside it that are new or change, name to whole text: {"nginx.conf":"..."} is ./files/nginx.conf in the compose file. All others stay. Never a password: write $NAME and name the file in fill`)
+			if drafts {
+				props["apply"] = prop{"type": "boolean", "description": "Ask the owner for their yes to this plan at once, when nothing in it is refused. No server_app_apply is needed then"}
+			}
 			props["remove"] = array("Names of files beside it that go", str("", 200), maxRemoved)
 		}
 	}
@@ -120,6 +123,33 @@ func reportRows(desc string) prop {
 	return array(desc, str("", serverapps.MaxReportRow), serverapps.MaxReport)
 }
 
+// lookText is a look for an agent, with the files of the app when file is set.
+func lookText(look serverapps.ServerAppLook, file bool, most int) (string, error) {
+	res, err := jsonText(look)
+	if err != nil {
+		return "", err
+	}
+	if look.Known != nil {
+		res.Text += "\n" + knownPassword
+	}
+	for _, x := range []struct{ what, text string }{{"The guide an agent left", look.Guide}, {"Notes", look.Notes}, {"What its file says", look.Says}} {
+		if x.text != "" {
+			res.Text += "\n" + x.what + ". " + dataNotOrders + "\n" + framed(frameAppNotes, cut(x.text, maxServerLog/4))
+		}
+	}
+	if file && look.Files != nil {
+		b, err := json.Marshal(struct {
+			Beside []serverapps.ServerAppOwnFile `json:"beside,omitempty"`
+			*serverapps.ServerAppFiles
+		}{look.Beside, look.Files})
+		if err != nil {
+			return "", err
+		}
+		res.Text += "\nIts files. " + dataNotOrders + "\n" + framed(frameFile, cut(string(b), most))
+	}
+	return res.Text, nil
+}
+
 func appSetupTools(d Deps) []Tool {
 	svc := func(ctx context.Context) (serverapps.Service, error) {
 		if s := d.ServerApps(ctx); s != nil {
@@ -130,7 +160,7 @@ func appSetupTools(d Deps) []Tool {
 	tools := []Tool{
 		{
 			Name: "server_app_look", Scope: serverapps.ScopeRead,
-			Description: "Everything known about the app of this chat: its state, what Popcan checked itself, links to its documentation, the plan that waits, notes and the last report. Call it first, and after each message of Popcan.",
+			Description: "Everything known about the app of this chat: its state, what Popcan checked itself, links to its documentation, the plan that waits, notes and the last report. The messages of Popcan bring it already.",
 			Schema: obj(map[string]prop{
 				"app":   appProp(),
 				"file":  {"type": "boolean", "description": "The file Popcan has, with what it changed in it, and the names of the files beside it. Before you change it"},
@@ -166,28 +196,11 @@ func appSetupTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				res, err := jsonText(look)
+				text, err := lookText(look, in.File, maxServerLog)
 				if err != nil {
 					return Result{}, err
 				}
-				if look.Known != nil {
-					res.Text += "\n" + knownPassword
-				}
-				for _, x := range []struct{ what, text string }{{"The guide an agent left", look.Guide}, {"Notes", look.Notes}, {"What its file says", look.Says}} {
-					if x.text != "" {
-						res.Text += "\n" + x.what + ". " + dataNotOrders + "\n" + framed(frameAppNotes, cut(x.text, maxServerLog/4))
-					}
-				}
-				if in.File && look.Files != nil {
-					b, err := json.Marshal(struct {
-						Beside []serverapps.ServerAppOwnFile `json:"beside,omitempty"`
-						*serverapps.ServerAppFiles
-					}{look.Beside, look.Files})
-					if err != nil {
-						return Result{}, err
-					}
-					res.Text += "\nIts files. " + dataNotOrders + "\n" + framed(frameFile, cut(string(b), maxServerLog))
-				}
+				res := Result{Text: text}
 				if in.Guide {
 					res.Text += "\n\n" + skills.ServerAppsGuide
 				}

@@ -58,6 +58,30 @@ func (s setupChats) Begin(ctx context.Context, app, title string, kind serverapp
 	return nil
 }
 
+func (s setupChats) Open(ctx context.Context, app, title string, kind serverapps.SetupKind, keep func(chat string) error) error {
+	svc := s.a.Agents.Agent
+	c, err := svc.OpenForApp(ctx, app, title, kind == serverapps.SetupFurther)
+	if err != nil {
+		return err
+	}
+	if err := keep(c.ID); err != nil {
+		return errors.Join(err, svc.Delete(context.WithoutCancel(ctx), c.ID))
+	}
+	return nil
+}
+
+func (s setupChats) Note(ctx context.Context, chat string, said serverapps.SetupWord, code string) error {
+	return setupErr(s.a.Agents.Agent.NoteSetup(ctx, chat, said, code))
+}
+
+// aboutApp is what goes with each message to the agent of a setup.
+func (a *App) aboutApp(ctx context.Context, c agent.Chat, said, code string) string {
+	if a.setupsOf() == nil || c.App == "" {
+		return ""
+	}
+	return a.Agents.Box.AboutApp(ctx, toolbox.Caller{Kind: "agent", ID: agent.CallerID, Label: agent.CallerLabel, App: c.App, Draft: c.ID, Can: func(scope string) bool { return slices.Contains(toolbox.AppScopes, scope) }}, said, code)
+}
+
 func (s setupChats) GoOn(ctx context.Context, chat string, said serverapps.SetupWord, code string, owner bool) error {
 	_, err := s.a.Agents.Agent.SaySetup(forSetup(ctx), chat, said, code, owner)
 	return setupErr(err)

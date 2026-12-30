@@ -234,6 +234,7 @@ type chats struct {
 	mu    sync.Mutex
 	state serverapps.ChatState
 	said  []serverapps.SetupWord
+	notes []serverapps.SetupWord
 	codes []string
 	full  bool
 	none  serverapps.SetupWhy
@@ -253,6 +254,20 @@ func (c *chats) Begin(_ context.Context, _, _ string, _ serverapps.SetupKind, _ 
 	c.full = false
 	c.mu.Unlock()
 	return keep(name)
+}
+
+func (c *chats) Open(ctx context.Context, app, title string, kind serverapps.SetupKind, keep func(string) error) error {
+	return c.Begin(ctx, app, title, kind, "", keep)
+}
+
+func (c *chats) Note(_ context.Context, _ string, said serverapps.SetupWord, _ string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.full {
+		return serverapps.ErrNotFound
+	}
+	c.notes = append(c.notes, said)
+	return nil
 }
 
 func (c *chats) GoOn(_ context.Context, _ string, said serverapps.SetupWord, code string, _ bool) error {
@@ -279,6 +294,12 @@ func (c *chats) words() []serverapps.SetupWord {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return slices.Clone(c.said)
+}
+
+func (c *chats) noted() []serverapps.SetupWord {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.notes)
 }
 
 func (c *chats) is(s serverapps.SetupState) {

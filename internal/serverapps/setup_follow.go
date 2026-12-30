@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -103,7 +104,8 @@ func (m *Manager) SetupWrote(ctx context.Context, app, chat string) error {
 		m.ring()
 		return m.setupKnows(ctx, app)
 	}
-	return m.SetupHeard(ctx, app)
+	_, err = m.o.Store.Q.ServerAppSetupWished(ctx, app)
+	return err
 }
 
 // SetupRests says that the chat of a setup came to rest, or that something else happened it may have to hear.
@@ -115,8 +117,10 @@ func (m *Manager) SetupRests() {
 }
 
 func (m *Manager) keepSetups(ctx context.Context) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
 	for {
-		m.followSetups(ctx)
+		m.followSetups(ctx, &wg)
 		wait, done := context.WithTimeout(ctx, lookEvery)
 		select {
 		case <-m.setups:
@@ -129,7 +133,7 @@ func (m *Manager) keepSetups(ctx context.Context) {
 	}
 }
 
-func (m *Manager) followSetups(ctx context.Context) {
+func (m *Manager) followSetups(ctx context.Context, wg *sync.WaitGroup) {
 	if m.o.Chats == nil || !m.o.On(ctx) {
 		return
 	}
@@ -139,31 +143,66 @@ func (m *Manager) followSetups(ctx context.Context) {
 		return
 	}
 	for _, row := range rows {
-		err := m.followSetup(ctx, row.App)
-		_, later := errors.AsType[*SetupError](err)
-		if err != nil && !later && !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrBusy) {
-			m.warn(ctx, "the agent of a setup was not told how it goes on, and is told later", row.App, err)
+		m.mu.Lock()
+		_, busy := m.following[row.App]
+		m.following[row.App] = busy
+		m.mu.Unlock()
+		if busy {
+			continue
 		}
+		wg.Go(func() {
+			err := m.followSetup(ctx, row.App)
+			_, later := errors.AsType[*SetupError](err)
+			if err != nil && !later && !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrBusy) {
+				m.warn(ctx, "a setup rests and goes on later", row.App, err)
+			}
+			m.mu.Lock()
+			again := m.following[row.App]
+			delete(m.following, row.App)
+			m.mu.Unlock()
+			if again {
+				m.SetupRests()
+			}
+		})
 	}
 }
 
-// followSetup tells the agent only while its chat rests. One that was stopped, failed or waits for an answer is left alone.
+// followSetup goes on only while the chat rests. One that was stopped, failed or waits for an answer is left alone.
 func (m *Manager) followSetup(ctx context.Context, app string) error {
 	leave, err := m.locks.take(ctx, "setup:"+app)
 	if err != nil {
 		return err
 	}
 	defer leave()
+	for goes := true; goes && err == nil; {
+		goes, err = m.followNext(ctx, app)
+	}
+	return err
+}
+
+func (m *Manager) followNext(ctx context.Context, app string) (goes bool, err error) {
 	row, err := some(m.o.Store.Q.ServerAppSetupGet(ctx, app))
 	if err != nil || row == nil || row.EndedAt > 0 {
-		return err
+		return false, err
 	}
 	n, err := m.setupNews(ctx, *row)
-	if err != nil {
-		return err
+	if err != nil || n.comes {
+		return false, err
 	}
-	if n.word == "" && !n.comes && row.Report != "" {
-		return m.restSetup(ctx, *row)
+	own := row.Step != "" || row.Kind == string(SetupInstall) && n.word != ""
+	if !own {
+		return false, m.tellsAgent(ctx, *row, n)
+	}
+	st, err := m.o.Chats.State(ctx, row.Chat)
+	if err != nil || st.State != SetupNone {
+		return false, err
+	}
+	return m.followOwn(ctx, *row, n)
+}
+
+func (m *Manager) tellsAgent(ctx context.Context, row db.ServerAppSetup, n setupNews) error {
+	if n.word == "" && row.Report != "" {
+		return m.restSetup(ctx, row)
 	}
 	if n.word == "" || row.Rounds >= MaxRounds {
 		return nil
@@ -172,20 +211,14 @@ func (m *Manager) followSetup(ctx context.Context, app string) error {
 	if err != nil || st.State != SetupNone {
 		return err
 	}
+	if n.code == CodeStopped {
+		return m.heard(ctx, row, n)
+	}
 	// A full chat takes no word: the setup rests until the owner goes on with it in a new one.
 	if err := m.o.Chats.GoOn(ctx, row.Chat, n.word, n.code, false); err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
-	late := context.WithoutCancel(ctx)
-	if n.word == SayRefused {
-		_, err = m.o.Store.Q.ServerAppSetupRefused(late, db.ServerAppSetupRefusedParams{App: app})
-	}
-	if n.job != "" {
-		_, told := m.o.Store.Q.ServerAppSetupTold(late, db.ServerAppSetupToldParams{Job: n.job, App: app})
-		err = errors.Join(err, told)
-	}
-	m.ring()
-	return err
+	return m.heard(ctx, row, n)
 }
 
 // restSetup ends a setup again that the owner went on with after its report, once its agent has nothing left to do.

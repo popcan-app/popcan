@@ -39,6 +39,10 @@ type SetupChats interface {
 	Can(ctx context.Context) SetupWhy
 	// Begin has keep called with the chat before the first message goes out.
 	Begin(ctx context.Context, app, title string, kind SetupKind, wish string, keep func(chat string) error) error
+	// Open is Begin without an agent: the chat has the first message and rests. An error of keep takes it back.
+	Open(ctx context.Context, app, title string, kind SetupKind, keep func(chat string) error) error
+	// Note writes what Popcan did into a chat that rests and wakes nobody. A chat the owner stopped goes on with it.
+	Note(ctx context.Context, chat string, said SetupWord, code string) error
 	// GoOn sends a fixed message. One the owner stopped goes on only when owner is set. ErrNotFound: the chat is gone or full.
 	GoOn(ctx context.Context, chat string, said SetupWord, code string, owner bool) error
 	// Wish is GoOn with the owner's own words.
@@ -57,6 +61,30 @@ const (
 	SayRefused SetupWord = "refused"
 	// SayCopied follows a copy the agent asked for, and its trial.
 	SayCopied SetupWord = "copied"
+	// SayOpen calls the agent for what Popcan could not do itself, SayProved for the wish of the owner once the rest is done.
+	SayOpen   SetupWord = "open"
+	SayProved SetupWord = "proved"
+
+	// The others are notes for the owner.
+	SayPlan         SetupWord = "plan"
+	SayInstalled    SetupWord = "installed"
+	SayNotInstalled SetupWord = "not-installed"
+	SaySignedIn     SetupWord = "signed-in"
+	SayReplaced     SetupWord = "replaced"
+	SayByHand       SetupWord = "by-hand"
+	SayNoSignIn     SetupWord = "no-sign-in"
+	SayCopying      SetupWord = "copying"
+	SayTried        SetupWord = "tried"
+	SayNotTried     SetupWord = "not-tried"
+	SayReported     SetupWord = "reported"
+)
+
+// What an agent is called for beside the codes of a sign-in.
+const (
+	OpenTrial = "trial"
+	OpenCopy  = "copy"
+	OpenPage  = "page"
+	OpenKnown = "known-password"
 )
 
 // ServerAppLook is all an agent needs to know before its next step. Guide, Notes, Says and Links are of others.
@@ -141,6 +169,9 @@ type setupOf struct {
 	files  *ServerAppFiles
 	links  []ServerAppLink
 	cannot SetupWhy
+	// agent says why none can be asked, own that none is needed.
+	agent SetupWhy
+	own   bool
 }
 
 func (x setupOf) kind() SetupKind {
@@ -199,12 +230,12 @@ func (m *Manager) setupOf(ctx context.Context, app string) (setupOf, error) {
 		out.cannot = WhyBroken
 	case install && plan.Web != nil && plan.Web.Secure && !m.o.Secure(ctx):
 		out.cannot = WhySecure
-	case m.o.Chats == nil:
-		out.cannot = WhyAgent
-	default:
-		out.cannot = m.o.Chats.Can(ctx)
 	}
-	return out, nil
+	if out.agent = WhyAgent; m.o.Chats != nil {
+		out.agent = m.o.Chats.Can(ctx)
+	}
+	out.own, err = m.ownWay(ctx, app, out)
+	return out, err
 }
 
 func cmpTitle(title, app string) string {
@@ -239,7 +270,11 @@ func (m *Manager) Setup(ctx context.Context, app string) (ServerAppSetup, error)
 }
 
 func (m *Manager) setupState(ctx context.Context, x setupOf, app string, row *db.ServerAppSetup) (ServerAppSetup, error) {
-	out := ServerAppSetup{Can: x.cannot == "", Cannot: x.cannot, Kind: x.kind(), State: SetupNone, Facts: []ServerAppFact{}}
+	out := ServerAppSetup{Own: x.own, Cannot: x.cannot, NoWish: x.agent, Kind: x.kind(), State: SetupNone, Facts: []ServerAppFact{}}
+	if out.Cannot == "" && !x.own {
+		out.Cannot = x.agent
+	}
+	out.Can = out.Cannot == ""
 	var err error
 	if x.r != nil {
 		if out.Facts, err = m.facts(ctx, *x.r); err != nil {
@@ -279,11 +314,15 @@ func (m *Manager) setupState(ctx context.Context, x setupOf, app string, row *db
 		out.State, out.Why = st.State, st.Why
 	case out.Plan != "":
 		out.State = SetupWaits
+	case row.Step != "":
+		out.State = SetupWorking
 	case row.Rounds >= MaxRounds:
 		out.State, out.Why = SetupStopped, WhyRounds
-	case n.word != "" && x.cannot == WhyBudget:
+	case n.word != "" && row.Kind == string(SetupInstall):
+		out.State = SetupWorking
+	case n.word != "" && x.agent == WhyBudget:
 		out.State, out.Why = SetupStopped, WhyBudget
-	case n.word != "" && (x.cannot == WhyAgent || x.cannot == WhyRights):
+	case n.word != "" && (x.agent == WhyAgent || x.agent == WhyRights):
 		out.State, out.Why = SetupStopped, WhyError
 	case n.comes || n.word != "":
 		out.State = SetupWorking
@@ -292,6 +331,9 @@ func (m *Manager) setupState(ctx context.Context, x setupOf, app string, row *db
 		out.State, out.Ended = SetupDone, out.Report.At
 	default:
 		out.State = SetupStopped
+		if last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+app)); err == nil && last != nil && last.ID == row.ToldJob && last.Code == CodeStopped {
+			out.Why = WhyOwner
+		}
 	}
 	return out, nil
 }
@@ -315,6 +357,10 @@ func (m *Manager) BeginSetup(ctx context.Context, app string, in ServerAppSetupS
 	if x.r == nil && !m.agreed(ctx) {
 		return ServerAppSetup{}, ErrShopNotice
 	}
+	// A step of a setup that goes on may hold the place for a while.
+	if is, err := m.Setup(ctx, app); err != nil || is.State == SetupWorking || is.State == SetupWaits {
+		return is, err
+	}
 	leave, err := m.locks.take(ctx, "setup:"+app)
 	if err != nil {
 		return ServerAppSetup{}, err
@@ -325,6 +371,9 @@ func (m *Manager) BeginSetup(ctx context.Context, app string, in ServerAppSetupS
 	if err != nil {
 		return ServerAppSetup{}, err
 	}
+	if x, err = m.setupOf(ctx, app); err != nil {
+		return ServerAppSetup{}, err
+	}
 	is, err := m.setupState(ctx, x, app, row)
 	if err != nil || is.State == SetupWorking || is.State == SetupWaits {
 		return is, err
@@ -332,11 +381,21 @@ func (m *Manager) BeginSetup(ctx context.Context, app string, in ServerAppSetupS
 	if x.cannot != "" {
 		return ServerAppSetup{}, &SetupError{x.cannot}
 	}
+	wished := strings.TrimSpace(in.Wish) != ""
+	own := x.own && !wished
+	if !own && x.agent != "" {
+		return ServerAppSetup{}, &SetupError{x.agent}
+	}
 	went := false
 	if is.State == SetupStopped && is.Chat != "" {
-		if strings.TrimSpace(in.Wish) != "" {
-			err = m.o.Chats.Wish(ctx, is.Chat, in.Wish)
-		} else {
+		switch {
+		case wished:
+			if err = m.o.Chats.Wish(ctx, is.Chat, in.Wish); err == nil {
+				_, err = q.ServerAppSetupWished(ctx, app)
+			}
+		case row.Handed == "" && (row.Step != "" || own && row.Own == 1), own && x.agent != "":
+			err = m.ownGoesOn(ctx, *row, x)
+		default:
 			err = m.o.Chats.GoOn(ctx, is.Chat, SayGoOn, "", true)
 		}
 		if went = err == nil; err != nil && !errors.Is(err, ErrNotFound) {
@@ -345,9 +404,18 @@ func (m *Manager) BeginSetup(ctx context.Context, app string, in ServerAppSetupS
 	}
 	if !went {
 		// The new row is there before the first word, since an agent may end its work at once.
-		if err := m.o.Chats.Begin(ctx, app, x.title, x.kind(), in.Wish, func(chat string) error {
-			return errors.Join(q.ServerAppSetupPut(ctx, db.ServerAppSetupPutParams{App: app, Kind: string(x.kind()), Chat: chat, Now: m.o.Now().Unix()}), m.setupKnows(ctx, app))
-		}); err != nil {
+		keep := func(chat string) error {
+			if err := errors.Join(q.ServerAppSetupPut(ctx, db.ServerAppSetupPutParams{App: app, Kind: string(x.kind()), Chat: chat, Own: bit(own), Wished: bit(wished), Now: m.o.Now().Unix()}), m.setupKnows(ctx, app)); err != nil || !own {
+				return err
+			}
+			return m.ownBegins(ctx, app, chat, x)
+		}
+		if own {
+			err = m.o.Chats.Open(ctx, app, x.title, x.kind(), keep)
+		} else {
+			err = m.o.Chats.Begin(ctx, app, x.title, x.kind(), in.Wish, keep)
+		}
+		if err != nil {
 			if row == nil {
 				_, gone := q.ServerAppSetupDelete(context.WithoutCancel(ctx), app)
 				err = errors.Join(err, gone)
@@ -357,6 +425,7 @@ func (m *Manager) BeginSetup(ctx context.Context, app string, in ServerAppSetupS
 	} else if err := m.setupKnows(ctx, app); err != nil {
 		return ServerAppSetup{}, err
 	}
+	m.SetupRests()
 	m.ring()
 	return m.Setup(ctx, app)
 }
@@ -500,11 +569,23 @@ func (m *Manager) EndSetup(ctx context.Context, app, chat string, r ServerAppRep
 	if len(out.Works)+len(out.Fails)+len(out.Left) == 0 {
 		return ServerAppSetup{}, ErrInvalid
 	}
+	if row.Step == "" {
+		if out.Proved, err = m.proved(ctx, app, nil); err != nil {
+			return ServerAppSetup{}, err
+		}
+	}
 	b, err := json.Marshal(out)
 	if err != nil {
 		return ServerAppSetup{}, err
 	}
-	n, err := m.o.Store.Q.ServerAppSetupEnd(ctx, db.ServerAppSetupEndParams{Report: string(b), Guide: textcap.Clean(m.o.Hide(hide.Text(guide)), MaxGuide), Now: out.At, App: app, Chat: chat})
+	guide = textcap.Clean(m.o.Hide(hide.Text(guide)), MaxGuide)
+	var n int64
+	if row.Step != "" {
+		// The rest is Popcan's to do, and it ends the setup then.
+		n, err = m.o.Store.Q.ServerAppSetupReport(ctx, db.ServerAppSetupReportParams{Report: string(b), Guide: guide, App: app, Chat: chat})
+	} else {
+		n, err = m.o.Store.Q.ServerAppSetupEnd(ctx, db.ServerAppSetupEndParams{Report: string(b), Guide: guide, Now: out.At, App: app, Chat: chat})
+	}
 	if err != nil || n == 0 {
 		return ServerAppSetup{}, firstOf(err, ErrNotFound)
 	}

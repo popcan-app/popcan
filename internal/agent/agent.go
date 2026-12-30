@@ -169,6 +169,8 @@ type Deps struct {
 	// Started hears of every new chat by its source, Refused of the code a connection was refused with. nil tells nobody.
 	Started func(source string)
 	Refused func(code string)
+	// AboutApp is what an agent has to know of an app it sets up, for a word of Popcan or, without one, of the owner.
+	AboutApp func(ctx context.Context, chat Chat, said, code string) string
 }
 
 // Workspace keeps the drafts of chats.
@@ -420,6 +422,14 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+// Running says whether an agent works in this chat now.
+func (s *Service) Running(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.live[id]
+	return ok
+}
+
 func (s *Service) Cancel(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -466,6 +476,10 @@ func (s *Service) Stop(ctx context.Context, id string) {
 	if s.d.Inbox != nil {
 		p, err := s.d.Inbox.PendingForChat(ctx, id)
 		waits = err == nil && len(p) > 0
+	}
+	if c, err := s.Get(ctx, id); err == nil && c.Source == SourceApp {
+		// Popcan itself may work on the app while the chat rests.
+		waits = true
 	}
 	if !s.stopNow(ctx, id, waits) {
 		return
@@ -692,7 +706,7 @@ func (s *Service) history(ctx context.Context, id string) ([]Message, error) {
 			if b.Type == BlockText && b.From != "" {
 				blocks[i].Text, blocks[i].From = clientMessage(b.From, b.Text), ""
 			}
-			blocks[i].Reply, blocks[i].Said = nil, ""
+			blocks[i].Reply, blocks[i].Said, blocks[i].Packet = nil, "", false
 		}
 		out = append(out, Message{Role: r.Role, Content: blocks})
 	}
@@ -745,6 +759,8 @@ type outgoing struct {
 	reply *OwnerReply
 	// said names a message of Popcan itself.
 	said string
+	// code goes with said.
+	code string
 	// queue lets the message wait while the chat works; line is one that waited, its files are the chat's already.
 	queue bool
 	line  *waitingMessage
@@ -798,6 +814,10 @@ func (s *Service) send(ctx context.Context, id string, o outgoing) (Chat, error)
 	if r.Model != "" && p.Connection == chat.Connection {
 		p.Model = r.Model
 	}
+	about := ""
+	if chat.Source == SourceApp && s.d.AboutApp != nil && !s.Running(id) {
+		about = s.d.AboutApp(ctx, chat, o.said, o.code)
+	}
 	s.mu.Lock()
 	if _, ok := s.live[id]; ok {
 		defer s.mu.Unlock()
@@ -843,6 +863,9 @@ func (s *Service) send(ctx context.Context, id string, o outgoing) (Chat, error)
 		_ = s.d.Q.DropAgentChatReplies(ctx, id)
 	}
 	content := []Block{{Type: BlockText, Text: text, From: from, Reply: o.reply, Said: o.said}}
+	if about != "" {
+		content = append(content, Block{Type: BlockText, Text: about, Packet: true})
+	}
 	for _, f := range files {
 		content = append(content, Block{Type: BlockFile, File: &f})
 	}

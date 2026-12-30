@@ -120,8 +120,9 @@ INSERT INTO server_app_names (app, placement) VALUES (sqlc.arg(app), sqlc.arg(pl
 ON CONFLICT (app) DO UPDATE SET placement = max(placement, excluded.placement);
 
 -- name: ServerAppSetupPut :exec
-INSERT INTO server_app_setups (app, kind, chat, began_at) VALUES (sqlc.arg(app), sqlc.arg(kind), sqlc.arg(chat), sqlc.arg(now))
-ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, began_at = excluded.began_at, told_job = '', rounds = 0, refused = 0, ended_at = 0;
+INSERT INTO server_app_setups (app, kind, chat, own, wished, began_at) VALUES (sqlc.arg(app), sqlc.arg(kind), sqlc.arg(chat), sqlc.arg(own), sqlc.arg(wished), sqlc.arg(now))
+ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, own = excluded.own, wished = excluded.wished, began_at = excluded.began_at,
+  told_job = '', rounds = 0, refused = 0, step = '', handed = '', pages = 0, ended_at = 0;
 
 -- name: ServerAppSetupGet :one
 SELECT * FROM server_app_setups WHERE app = ?;
@@ -139,7 +140,7 @@ UPDATE server_app_setups SET rounds = 0 WHERE app = ?;
 UPDATE server_app_setups SET refused = sqlc.arg(refused) WHERE app = sqlc.arg(app);
 
 -- name: ServerAppSetupAgain :execrows
-UPDATE server_app_setups SET kind = sqlc.arg(kind), chat = sqlc.arg(chat), told_job = '', rounds = 0, refused = 0, ended_at = 0
+UPDATE server_app_setups SET kind = sqlc.arg(kind), chat = sqlc.arg(chat), told_job = '', rounds = 0, refused = 0, own = 0, wished = 1, step = '', handed = '', ended_at = 0
 WHERE app = sqlc.arg(app) AND ended_at > 0;
 
 -- name: ServerAppSetupRest :execrows
@@ -147,6 +148,18 @@ UPDATE server_app_setups SET ended_at = sqlc.arg(now) WHERE app = sqlc.arg(app) 
 
 -- name: ServerAppSetupEnd :execrows
 UPDATE server_app_setups SET report = sqlc.arg(report), guide = sqlc.arg(guide), ended_at = sqlc.arg(now) WHERE app = sqlc.arg(app) AND chat = sqlc.arg(chat);
+
+-- name: ServerAppSetupReport :execrows
+UPDATE server_app_setups SET report = sqlc.arg(report), guide = sqlc.arg(guide) WHERE app = sqlc.arg(app) AND chat = sqlc.arg(chat);
+
+-- name: ServerAppSetupStep :execrows
+UPDATE server_app_setups SET step = sqlc.arg(step), handed = sqlc.arg(handed) WHERE app = sqlc.arg(app) AND ended_at = 0;
+
+-- name: ServerAppSetupWished :execrows
+UPDATE server_app_setups SET wished = 1, rounds = 0 WHERE app = ? AND ended_at = 0;
+
+-- name: ServerAppSetupPage :execrows
+UPDATE server_app_setups SET pages = pages + 1 WHERE app = sqlc.arg(app) AND pages < sqlc.arg(most);
 
 -- name: ServerAppSetupDelete :execrows
 DELETE FROM server_app_setups WHERE app = ?;

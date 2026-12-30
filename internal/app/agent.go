@@ -437,7 +437,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wireMCPServices(ctx, now)
 	a.wireVisitors(forVisitors, now)
 
-	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, AppName: a.appName, RunRef: a.runRef, Limit: a.Capacity.Limit, Hide: a.hideWritten, Hidden: signin.Hidden, Extract: ag.Models.Extract, Started: a.countChat, Refused: a.Stats.AgentFault}
+	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, AppName: a.appName, RunRef: a.runRef, Limit: a.Capacity.Limit, Hide: a.hideWritten, Hidden: signin.Hidden, Extract: ag.Models.Extract, Started: a.countChat, Refused: a.Stats.AgentFault, AboutApp: a.aboutApp}
 	if a.Works != nil {
 		deps.ScreenWait, deps.GiveScreen = a.screenWait, a.Works.Give
 	}

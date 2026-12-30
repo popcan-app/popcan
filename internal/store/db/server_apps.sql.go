@@ -716,7 +716,7 @@ func (q *Queries) ServerAppSecrets(ctx context.Context, app string) ([]ServerApp
 }
 
 const serverAppSetupAgain = `-- name: ServerAppSetupAgain :execrows
-UPDATE server_app_setups SET kind = ?1, chat = ?2, told_job = '', rounds = 0, refused = 0, ended_at = 0
+UPDATE server_app_setups SET kind = ?1, chat = ?2, told_job = '', rounds = 0, refused = 0, own = 0, wished = 1, step = '', handed = '', ended_at = 0
 WHERE app = ?3 AND ended_at > 0
 `
 
@@ -773,7 +773,7 @@ func (q *Queries) ServerAppSetupEnd(ctx context.Context, arg ServerAppSetupEndPa
 }
 
 const serverAppSetupGet = `-- name: ServerAppSetupGet :one
-SELECT app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide FROM server_app_setups WHERE app = ?
+SELECT app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide, own, wished, step, handed, pages FROM server_app_setups WHERE app = ?
 `
 
 func (q *Queries) ServerAppSetupGet(ctx context.Context, app string) (ServerAppSetup, error) {
@@ -790,6 +790,11 @@ func (q *Queries) ServerAppSetupGet(ctx context.Context, app string) (ServerAppS
 		&i.EndedAt,
 		&i.Report,
 		&i.Guide,
+		&i.Own,
+		&i.Wished,
+		&i.Step,
+		&i.Handed,
+		&i.Pages,
 	)
 	return i, err
 }
@@ -806,16 +811,36 @@ func (q *Queries) ServerAppSetupHeard(ctx context.Context, app string) (int64, e
 	return result.RowsAffected()
 }
 
+const serverAppSetupPage = `-- name: ServerAppSetupPage :execrows
+UPDATE server_app_setups SET pages = pages + 1 WHERE app = ?1 AND pages < ?2
+`
+
+type ServerAppSetupPageParams struct {
+	App  string
+	Most int64
+}
+
+func (q *Queries) ServerAppSetupPage(ctx context.Context, arg ServerAppSetupPageParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSetupPage, arg.App, arg.Most)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const serverAppSetupPut = `-- name: ServerAppSetupPut :exec
-INSERT INTO server_app_setups (app, kind, chat, began_at) VALUES (?1, ?2, ?3, ?4)
-ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, began_at = excluded.began_at, told_job = '', rounds = 0, refused = 0, ended_at = 0
+INSERT INTO server_app_setups (app, kind, chat, own, wished, began_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, own = excluded.own, wished = excluded.wished, began_at = excluded.began_at,
+  told_job = '', rounds = 0, refused = 0, step = '', handed = '', pages = 0, ended_at = 0
 `
 
 type ServerAppSetupPutParams struct {
-	App  string
-	Kind string
-	Chat string
-	Now  int64
+	App    string
+	Kind   string
+	Chat   string
+	Own    int64
+	Wished int64
+	Now    int64
 }
 
 func (q *Queries) ServerAppSetupPut(ctx context.Context, arg ServerAppSetupPutParams) error {
@@ -823,6 +848,8 @@ func (q *Queries) ServerAppSetupPut(ctx context.Context, arg ServerAppSetupPutPa
 		arg.App,
 		arg.Kind,
 		arg.Chat,
+		arg.Own,
+		arg.Wished,
 		arg.Now,
 	)
 	return err
@@ -839,6 +866,30 @@ type ServerAppSetupRefusedParams struct {
 
 func (q *Queries) ServerAppSetupRefused(ctx context.Context, arg ServerAppSetupRefusedParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, serverAppSetupRefused, arg.Refused, arg.App)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppSetupReport = `-- name: ServerAppSetupReport :execrows
+UPDATE server_app_setups SET report = ?1, guide = ?2 WHERE app = ?3 AND chat = ?4
+`
+
+type ServerAppSetupReportParams struct {
+	Report string
+	Guide  string
+	App    string
+	Chat   string
+}
+
+func (q *Queries) ServerAppSetupReport(ctx context.Context, arg ServerAppSetupReportParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSetupReport,
+		arg.Report,
+		arg.Guide,
+		arg.App,
+		arg.Chat,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -863,6 +914,24 @@ func (q *Queries) ServerAppSetupRest(ctx context.Context, arg ServerAppSetupRest
 	return result.RowsAffected()
 }
 
+const serverAppSetupStep = `-- name: ServerAppSetupStep :execrows
+UPDATE server_app_setups SET step = ?1, handed = ?2 WHERE app = ?3 AND ended_at = 0
+`
+
+type ServerAppSetupStepParams struct {
+	Step   string
+	Handed string
+	App    string
+}
+
+func (q *Queries) ServerAppSetupStep(ctx context.Context, arg ServerAppSetupStepParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSetupStep, arg.Step, arg.Handed, arg.App)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const serverAppSetupTold = `-- name: ServerAppSetupTold :execrows
 UPDATE server_app_setups SET told_job = ?1, rounds = rounds + 1 WHERE app = ?2 AND told_job != ?1 AND ended_at = 0
 `
@@ -880,8 +949,20 @@ func (q *Queries) ServerAppSetupTold(ctx context.Context, arg ServerAppSetupTold
 	return result.RowsAffected()
 }
 
+const serverAppSetupWished = `-- name: ServerAppSetupWished :execrows
+UPDATE server_app_setups SET wished = 1, rounds = 0 WHERE app = ? AND ended_at = 0
+`
+
+func (q *Queries) ServerAppSetupWished(ctx context.Context, app string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSetupWished, app)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const serverAppSetupsOpen = `-- name: ServerAppSetupsOpen :many
-SELECT app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide FROM server_app_setups WHERE ended_at = 0 ORDER BY began_at, app
+SELECT app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide, own, wished, step, handed, pages FROM server_app_setups WHERE ended_at = 0 ORDER BY began_at, app
 `
 
 func (q *Queries) ServerAppSetupsOpen(ctx context.Context) ([]ServerAppSetup, error) {
@@ -904,6 +985,11 @@ func (q *Queries) ServerAppSetupsOpen(ctx context.Context) ([]ServerAppSetup, er
 			&i.EndedAt,
 			&i.Report,
 			&i.Guide,
+			&i.Own,
+			&i.Wished,
+			&i.Step,
+			&i.Handed,
+			&i.Pages,
 		); err != nil {
 			return nil, err
 		}
