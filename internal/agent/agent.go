@@ -245,6 +245,7 @@ type Service struct {
 	waits       map[string]chan bool
 	finished    []func(Chat)
 	left        []func()
+	wrote       []func(context.Context, Chat)
 	bells       bell.Bell
 	base        context.Context
 	stop        context.CancelFunc
@@ -282,6 +283,13 @@ func (s *Service) Close() error {
 func (s *Service) OnFinish(f func(Chat)) {
 	s.mu.Lock()
 	s.finished = append(s.finished, f)
+	s.mu.Unlock()
+}
+
+// OnWrote is told of each message the owner wrote themselves, once it is in the chat.
+func (s *Service) OnWrote(f func(ctx context.Context, c Chat)) {
+	s.mu.Lock()
+	s.wrote = append(s.wrote, f)
 	s.mu.Unlock()
 }
 
@@ -827,6 +835,14 @@ func (s *Service) send(ctx context.Context, id string, o outgoing) (Chat, error)
 	}
 	_ = s.d.Q.SetAgentChatStatus(ctx, db.SetAgentChatStatusParams{ID: id, Status: StatusRunning, Error: "", UpdatedAt: s.d.Now().Unix()})
 	s.Ring(id)
+	s.mu.Lock()
+	heard := slices.Clone(s.wrote)
+	s.mu.Unlock()
+	for _, f := range heard {
+		if wrote {
+			f(context.WithoutCancel(ctx), chat)
+		}
+	}
 	s.wg.Go(func() { s.loop(rctx, l, st, p) })
 	return s.Get(ctx, id)
 }
@@ -910,6 +926,9 @@ func (s *Service) loop(ctx context.Context, l *live, st Settings, p Target) {
 		s.mu.Lock()
 		if status == StatusIdle && ctx.Err() != nil {
 			errText = stopped
+			if l.chat.Source == SourceApp && s.base.Err() != nil {
+				status, errText = StatusFailed, "interrupted by a restart"
+			}
 		}
 		_ = s.d.Q.SetAgentChatStatus(bg, db.SetAgentChatStatusParams{ID: id, Status: status, Error: errText, UpdatedAt: s.d.Now().Unix()})
 		delete(s.live, id)

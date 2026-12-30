@@ -68,6 +68,8 @@ func SetupSays(word serverapps.SetupWord, code string) string {
 		return "The app runs now. Go on with server_app_look."
 	case serverapps.SayFailed:
 		return "The job went back or failed: " + textcap.Line(code, 40) + ". Read server_app_log."
+	case serverapps.SayCopied:
+		return "The copy is made and Popcan tried it. Look with server_app_backup without try."
 	case serverapps.SayRefused:
 		return "The owner refused this plan. Ask what should be different, or end with server_app_report."
 	}

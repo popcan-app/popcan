@@ -58,7 +58,7 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		},
 		Dial:   g.dial(),
 		Memory: func(context.Context) int64 { return int64(hostProbe.Host().MemMiB) << 20 },
-		Opens:  a.appOpens, Secure: a.appsSecure, Shelf: a.appShelf(),
+		Opens:  a.appOpens, Secure: a.appsSecure, Shelf: a.appShelf(), Chats: a.setupChats(),
 		Machines: a.appMachines, Ready: a.farReady,
 		Secrets: stash.New(a.Surfaces.Stash), Shown: stash.NewShown(a.Surfaces.Stash),
 		On:   a.serverAppsOn,

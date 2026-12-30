@@ -129,6 +129,10 @@ func browserSitesFor(ctx context.Context, approvals Approvals, ask string, onlyO
 }
 
 func Risky(t toolbox.Tool, c toolbox.Caller, args json.RawMessage) bool {
+	if c.App != "" && t.Name == "http_fetch" {
+		// In the chat of an app it only reads public pages: no headers, no body, no sign-in of the owner.
+		return false
+	}
 	if slices.Contains(riskyScopes, t.Scope) || t.Asks {
 		return true
 	}

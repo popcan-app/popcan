@@ -68,6 +68,9 @@ func (r agentRules) Need(ctx context.Context, own bool, need string) error {
 }
 
 func (r agentRules) Step(ctx context.Context, c toolbox.Caller, tool string, args json.RawMessage) error {
+	if r.a.planAsks(ctx, c, tool, args) {
+		return r.a.agentPolicy(ctx).May(agentpolicy.Step)
+	}
 	return r.step(ctx, asker(ctx, c), tool, stepCall{kind: c.Kind, owner: askerKey(c), args: args}, string(args))
 }
 

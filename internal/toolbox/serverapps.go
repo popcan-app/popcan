@@ -64,6 +64,17 @@ type serverFileArgs struct {
 // serverFiles are the files a caller sent, or those of its draft of the workspace when it sent none. The
 // chat of an app has no workspace and gets the file Popcan already has.
 func serverFiles(ctx context.Context, d Deps, s serverapps.Service, c Caller, in serverFileArgs) (serverapps.ServerAppFiles, error) {
+	if in.Compose != "" && c.App != "" && in.Override == "" {
+		// What Popcan mended in the file of a list stays, and so do answers given before.
+		f, err := s.SetupFiles(ctx, in.App)
+		if err != nil && !errors.Is(err, serverapps.ErrNotFound) {
+			return serverapps.ServerAppFiles{}, err
+		}
+		if f.Compose = in.Compose; in.Answers != nil {
+			f.Answers = in.Answers
+		}
+		return f, nil
+	}
 	if in.Compose != "" {
 		return serverapps.ServerAppFiles{Compose: in.Compose, Override: in.Override, Answers: in.Answers}, nil
 	}

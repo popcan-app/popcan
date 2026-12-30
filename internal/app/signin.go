@@ -248,6 +248,7 @@ func answered(t asks.Ask) string {
 
 const (
 	goOnText   = "Go on from where you stopped. Look at the phone first, and do not repeat a step that already paid, sent or deleted something."
+	goOnSetup  = "Go on from where you stopped."
 	giveUpText = "Finish without it and say what is left to do; do not ask for it again."
 )
 
@@ -267,6 +268,7 @@ type ownerFollow struct {
 	tapped func(ctx context.Context, run, next string)
 	failed func(ctx context.Context, chat agent.Chat, why string)
 	why    func(ctx context.Context, what string, err error) string
+	heard  func(ctx context.Context, chat agent.Chat)
 	retry  time.Duration
 	// patience is how long an answer waits for a free place among the running chats.
 	patience time.Duration
@@ -421,6 +423,11 @@ func (f *ownerFollow) send(ctx context.Context, c agent.Chat, w waited) error {
 	switch {
 	case c.Source == agent.SourceClient:
 		ctx = agent.AsPopcan(ctx)
+	case c.Source == agent.SourceApp:
+		ctx, w.text = forSetup(ctx), strings.Replace(w.text, goOnText, goOnSetup, 1)
+		if f.heard != nil {
+			f.heard(ctx, c)
+		}
 	case c.Connection != "" || c.OnAgentApp():
 		ctx = agent.AsOwner(ctx)
 	}
@@ -483,7 +490,7 @@ func (a *App) followOwner(ctx context.Context) *ownerFollow {
 	base, stop := context.WithCancel(context.WithoutCancel(ctx))
 	f := &ownerFollow{
 		ctx: base, signIn: a.Surfaces.SignIn, asks: a.Surfaces.Asks, runs: a.Agents.Runs, skills: a.Agents.Skills, works: a.Works, agent: a.Agents.Agent,
-		caller: a.runCaller, moved: a.Agents.Tasks.Continued, tapped: a.pressMoved, why: a.couldNot, retry: chatRetry, patience: chatPatience,
+		caller: a.runCaller, moved: a.Agents.Tasks.Continued, tapped: a.pressMoved, why: a.couldNot, heard: a.setupHeard, retry: chatRetry, patience: chatPatience,
 		failed: func(ctx context.Context, c agent.Chat, why string) {
 			body := strings.TrimSpace("It needed you and could not go on. " + why)
 			if c.Source == agent.SourceClient {

@@ -267,6 +267,10 @@ func (m *Manager) setupState(ctx context.Context, x setupOf, app string, row *db
 		out.State = SetupWaits
 	case row.Rounds >= MaxRounds:
 		out.State, out.Why = SetupStopped, WhyRounds
+	case n.word != "" && x.cannot == WhyBudget:
+		out.State, out.Why = SetupStopped, WhyBudget
+	case n.word != "" && (x.cannot == WhyAgent || x.cannot == WhyRights):
+		out.State, out.Why = SetupStopped, WhyError
 	case n.comes || n.word != "":
 		out.State = SetupWorking
 	default:
@@ -324,6 +328,10 @@ func (m *Manager) BeginSetup(ctx context.Context, app string, in ServerAppSetupS
 		if err := m.o.Chats.Begin(ctx, app, x.title, x.kind(), in.Wish, func(chat string) error {
 			return errors.Join(q.ServerAppSetupPut(ctx, db.ServerAppSetupPutParams{App: app, Kind: string(x.kind()), Chat: chat, Now: m.o.Now().Unix()}), m.setupKnows(ctx, app))
 		}); err != nil {
+			if row == nil {
+				_, gone := q.ServerAppSetupDelete(context.WithoutCancel(ctx), app)
+				err = errors.Join(err, gone)
+			}
 			return ServerAppSetup{}, err
 		}
 	} else if err := m.setupKnows(ctx, app); err != nil {

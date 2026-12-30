@@ -15,6 +15,7 @@ import (
 const (
 	frameAppNotes = "about-app"
 	appGuideHint  = " server_app_look with guide explains the file."
+	noForms       = "This page has no form: the app draws it with a script and signs in through its API. Its documentation or its source names the address, often /api/login or /api/auth/login with JSON. A recipe may ask it directly."
 	appFileHint   = "The whole compose.yaml. Leave it out to take the file Popcan already has"
 )
 
@@ -119,11 +120,13 @@ func appSetupTools(d Deps) []Tool {
 			Description: "Everything known about the app of this chat: its state, what Popcan checked itself, links to its documentation, the plan that waits, notes and the last report. Call it first, and after each message of Popcan.",
 			Schema: obj(map[string]prop{
 				"app":   appProp(),
+				"file":  {"type": "boolean", "description": "The file Popcan has, with what it changed in it. Before you change it"},
 				"guide": {"type": "boolean", "description": "The guide of compose files too. Only when you write a file"},
 			}),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					App   string `json:"app"`
+					File  bool   `json:"file"`
 					Guide bool   `json:"guide"`
 				}](args)
 				if err != nil {
@@ -145,6 +148,17 @@ func appSetupTools(d Deps) []Tool {
 					if x.text != "" {
 						res.Text += "\n" + x.what + ". " + dataNotOrders + "\n" + framed(frameAppNotes, cut(x.text, maxServerLog/4))
 					}
+				}
+				if in.File {
+					f, err := s.SetupFiles(ctx, in.App)
+					if err != nil {
+						return Result{}, err
+					}
+					b, err := json.Marshal(f)
+					if err != nil {
+						return Result{}, err
+					}
+					res.Text += "\nIts files. " + dataNotOrders + "\n" + framed(frameFile, cut(string(b), maxServerLog))
 				}
 				if in.Guide {
 					res.Text += "\n\n" + skills.ServerAppsGuide
@@ -187,6 +201,9 @@ func appSetupTools(d Deps) []Tool {
 					forms, err := s.SetupForms(ctx, in.App, in.Page)
 					if err != nil {
 						return Result{}, err
+					}
+					if len(forms) == 0 {
+						return Result{Text: noForms}, nil
 					}
 					b, err := json.Marshal(forms)
 					if err != nil {

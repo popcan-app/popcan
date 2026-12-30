@@ -480,6 +480,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wireA11y(ctx)
 	a.Shell.Add(ag.Agent)
 	ag.Tasks.SetAgent(ag.Agent)
+	ag.Agent.OnWrote(a.setupHeard)
 	ag.Agent.OnGone(func() { a.endAsks(context.WithoutCancel(ctx)) })
 	ag.Agent.OnFinish(a.countAnswer)
 	ag.Agent.OnFinish(func(c agent.Chat) {
@@ -489,6 +490,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		if c.Stopped() {
 			a.Surfaces.Asks.EndChat(context.WithoutCancel(ctx), c.ID, stoppedChat)
 		}
+		a.setupRests(c)
 		if c.Source != agent.SourceTask {
 			return
 		}

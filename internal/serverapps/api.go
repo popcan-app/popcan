@@ -73,6 +73,8 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusServiceUnavailable, CodeRegistry, "the registry of an image did not answer as it should")
 	case errors.Is(err, ErrUnavailable):
 		return api.Coded(http.StatusServiceUnavailable, "away", "the machine of the app does not answer")
+	case errors.Is(err, ErrNoPage):
+		return api.Coded(http.StatusConflict, "no-page", "the app has no page that answers")
 	case errors.Is(err, ErrNotBuilt):
 		return api.Coded(http.StatusNotImplemented, CodeNotBuilt, "this version of Popcan cannot do this yet")
 	case errors.Is(err, ErrCopy):

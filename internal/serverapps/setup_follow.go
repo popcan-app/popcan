@@ -104,7 +104,9 @@ func (m *Manager) followSetups(ctx context.Context) {
 		return
 	}
 	for _, row := range rows {
-		if err := m.followSetup(ctx, row.App); err != nil && !errors.Is(err, ErrNotFound) {
+		err := m.followSetup(ctx, row.App)
+		_, later := errors.AsType[*SetupError](err)
+		if err != nil && !later && !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrBusy) {
 			m.warn(ctx, "the agent of a setup was not told how it goes on, and is told later", row.App, err)
 		}
 	}
@@ -137,7 +139,8 @@ func (m *Manager) followSetup(ctx context.Context, app string) error {
 	if err != nil || st.State != SetupNone {
 		return err
 	}
-	if err := m.o.Chats.GoOn(ctx, row.Chat, n.word, n.code, false); err != nil {
+	// A full chat takes no word: the setup rests until the owner goes on with it in a new one.
+	if err := m.o.Chats.GoOn(ctx, row.Chat, n.word, n.code, false); err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
 	m.mu.Lock()
