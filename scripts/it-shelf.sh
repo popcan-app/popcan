@@ -54,7 +54,6 @@ end() {
 }
 trap end EXIT
 
-sum() { sha256sum | cut -d' ' -f1; }
 results=()
 failed=0
 limited=0
