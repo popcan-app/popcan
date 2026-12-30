@@ -179,6 +179,12 @@ type Stop struct {
 	Grace  time.Duration `json:"grace"`
 }
 
+// What Popcan makes for a secret: a password a person can type, or a key of 64 hex digits.
+const (
+	MakePassword = "password"
+	MakeKey      = "key"
+)
+
 type Secret struct {
 	Name string `json:"name"`
 	Ref  string `json:"ref"`

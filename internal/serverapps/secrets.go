@@ -3,6 +3,7 @@ package serverapps
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"maps"
 	"slices"
@@ -114,6 +115,15 @@ func (m *Manager) take(ctx context.Context, p spec.Plan, given map[string]string
 	return nil
 }
 
+func made(kind string) string {
+	if kind != spec.MakeKey {
+		return rand.Text()
+	}
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
 func (m *Manager) makeSecrets(ctx context.Context, p spec.Plan, by secrets.Actor) error {
 	have, _, err := m.values(ctx, p.App)
 	if err != nil {
@@ -123,7 +133,7 @@ func (m *Manager) makeSecrets(ctx context.Context, p spec.Plan, by secrets.Actor
 		if _, ok := have[s.Name]; ok || s.Make == "" {
 			continue
 		}
-		if err := m.keep(ctx, p, s.Name, rand.Text(), by); err != nil {
+		if err := m.keep(ctx, p, s.Name, made(s.Make), by); err != nil {
 			return err
 		}
 	}

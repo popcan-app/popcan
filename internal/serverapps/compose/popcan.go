@@ -264,7 +264,7 @@ func (r *reader) secrets(n *node) {
 		}
 		r.strict(n, map[string]func(*node){
 			"make": func(n *node) {
-				if s.Make, _ = r.word(n); s.Make != "password" {
+				if s.Make, _ = r.word(n); s.Make != spec.MakePassword && s.Make != spec.MakeKey {
 					r.refuse(n, spec.BadValue, s.Make)
 				}
 			},
