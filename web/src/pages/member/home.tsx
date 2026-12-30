@@ -8,6 +8,7 @@ import { useCopied } from "../../lib/clipboard"
 import { Act, Dlg } from "../settings/quiet"
 import { outside } from "./frame"
 import { AppMark } from "./mark"
+import { openPath } from "./paths"
 
 const nothing = () => undefined
 
@@ -79,7 +80,7 @@ function Card({ app, host }: { app: MyApp; host: string }) {
         <div className={look}>{inner}</div>
       ) : (
         <a
-          href={app.address}
+          href={openPath(app.id)}
           {...outside}
           className={`${look} outline-hidden hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}
         >

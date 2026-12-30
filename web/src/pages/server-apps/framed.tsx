@@ -19,8 +19,9 @@ export function FramedApp({
   const [failed, setFailed] = useState(false)
   const app = detail.id
   useEffect(() => {
+    const stop = new AbortController()
     let gone = false
-    doorOpen({ app }).then(
+    doorOpen({ app }, { signal: stop.signal }).then(
       (o) => {
         if (gone) return
         if (o.frame && isWeb(o.action)) setOpening(o)
@@ -30,6 +31,7 @@ export function FramedApp({
     )
     return () => {
       gone = true
+      stop.abort()
     }
   }, [app])
   const hide = useRef<() => void>(undefined)

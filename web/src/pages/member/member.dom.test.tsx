@@ -111,8 +111,8 @@ test("Home shows only what is theirs, and a sign-in of an app on request", async
     "POST /me/apps/films/login": () => ({ login: "mara", password: "hers alone" }),
   })
   await until(() => byText("h2", "Hello, Mara"), "Home")
-  const link = document.querySelector<HTMLAnchorElement>("main a[href='https://films.example.net']")
-  expect([link?.target, link?.rel]).toEqual(["_blank", "noopener noreferrer"])
+  const link = document.querySelector<HTMLAnchorElement>("main a[href='/open/films']")
+  expect([link?.target, link?.rel]).toEqual(["_blank", "noopener"])
   expect(document.body.textContent).toContain("Has no address yet. Only Alex can change that")
   expect(document.body.textContent).not.toContain("mara")
   await click(await button("Show your sign-in"))
@@ -214,6 +214,52 @@ test("the owner's browser and a part that is off say so", async () => {
   answer = new Refusal(409, { code: "off" })
   app = mount(<App />)
   await heading("Nothing is shared here now")
+})
+
+const cameFrom = (page: string) => Object.defineProperty(document, "referrer", { configurable: true, value: page })
+
+function openedBy(from: string, routes: Record<string, Route>) {
+  goTo("/open/films")
+  cameFrom(from)
+  server = serve(routes)
+  const sent: unknown[] = []
+  app = mount(
+    <Open
+      app="films"
+      nonce=""
+      send={(o) => {
+        sent.push(o)
+        return () => undefined
+      }}
+    />,
+  )
+  return sent
+}
+
+const FORM = { action: "https://films.example.net/.popcan/enter", ticket: "once", frame: true }
+
+test("an app opened from the panel is signed in, and a link from elsewhere waits for a click", async () => {
+  const routes = { "POST /door/films/open": () => FORM }
+  let sent = openedBy("http://localhost/my-apps", routes)
+  await until(() => sent.length > 0, "the form")
+  expect(sent).toEqual([FORM])
+  app?.unmount()
+  server?.stop()
+  sent = openedBy("https://evil.example/", routes)
+  await heading("Open the app again")
+  expect(server?.asked).toEqual([])
+  await click(await button("Open"))
+  await until(() => sent.length > 0, "the form")
+  Reflect.deleteProperty(document, "referrer")
+})
+
+test("a form that leads to no web address is not sent", async () => {
+  const sent = openedBy("http://localhost/my-apps", {
+    "POST /door/films/open": () => ({ ...FORM, action: "javascript:alert(1)" }),
+  })
+  await heading("This page has no answer")
+  expect(sent).toEqual([])
+  Reflect.deleteProperty(document, "referrer")
 })
 
 let doors = 0

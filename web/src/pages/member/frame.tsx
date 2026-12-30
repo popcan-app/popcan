@@ -19,9 +19,9 @@ import { kitProps } from "../../i18n/kit.gen"
 import { otherLook, syncLook } from "../../lib/look"
 import { followLink, navigate } from "../../lib/router"
 import { AppMark } from "./mark"
-import { MY_ACCOUNT, MY_APPS } from "./paths"
+import { MY_ACCOUNT, MY_APPS, openPath } from "./paths"
 
-export const outside = { target: "_blank", rel: "noopener noreferrer" } as const
+export const outside = { target: "_blank", rel: "noopener" } as const
 
 function Look() {
   const [next, setNext] = useState(otherLook)
@@ -114,7 +114,7 @@ export function MemberFrame({
                       size="nav"
                       icon={<AppMark title={a.title} small />}
                       label={a.title}
-                      href={a.address}
+                      href={openPath(a.id)}
                       {...outside}
                       badge={
                         a.works ? undefined : (

@@ -67,10 +67,10 @@ test("the list says what each app does and opens it in a tab of its own", async 
   })
   page = await openPage("/apps/server", Apps)
   const open = await link("Open: Notes")
-  expect(open.getAttribute("href")).toBe("https://notes.apps.example.org")
+  expect(open.getAttribute("href")).toBe("/open/notes")
   expect(open.getAttribute("target")).toBe("_blank")
   for (const text of ["Runs", "Asks for your yes", "Starting", "Kept data"]) await says(text)
-  expect(document.querySelectorAll('a[href^="https:"]')).toHaveLength(1)
+  expect(document.querySelectorAll('a[href^="/open/"]')).toHaveLength(1)
 })
 
 test("a refused line is shown at its place with a plain sentence", async () => {
@@ -1026,14 +1026,14 @@ test("the first Open says the name and the password, the next one opens at once"
   await says("tell the router to always give it the same address")
   expect(document.querySelectorAll('[role="dialog"] button[aria-label^="Copy:"]')).toHaveLength(2)
   const open = await until(() => byText('[role="dialog"] a', "Open"), "Open")
-  expect(open.getAttribute("href")).toBe("http://192.168.1.20:8101/web")
+  expect(open.getAttribute("href")).toBe("/open/notes")
   expect(open.getAttribute("target")).toBe("_blank")
   open.addEventListener("click", (e) => e.preventDefault())
   await click(open)
   await until(() => sent.some((s) => s.path.endsWith("/card/seen")), "seen")
   page.unmount()
   page = await openPage("/apps/server", Apps)
-  expect((await link("Open: Notes")).getAttribute("href")).toBe("http://192.168.1.20:8101/web")
+  expect((await link("Open: Notes")).getAttribute("href")).toBe("/open/notes")
 })
 
 test("the advice about the router comes once, and only at home", async () => {

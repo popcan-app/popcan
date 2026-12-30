@@ -74,8 +74,9 @@ export function Open({
   const signing = at === "opening" && nonce === "" && wanted
   useEffect(() => {
     if (!signing) return undefined
+    const stop = new AbortController()
     let gone = false
-    doorOpen({ app }).then(
+    doorOpen({ app }, { signal: stop.signal }).then(
       (o) => {
         if (gone) return
         if (isWeb(o.action)) send(o)
@@ -85,6 +86,7 @@ export function Open({
     )
     return () => {
       gone = true
+      stop.abort()
     }
   }, [app, signing, send])
 
