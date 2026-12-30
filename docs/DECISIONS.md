@@ -5619,6 +5619,8 @@ Agents and skills get files by path. The bytes go from the phone to the app, the
 
 A file of an app the owner keeps from agents is outside of what agents and skills can list, read, move, delete or send, not only outside of the hooks. The owner's own Files page shows it.
 
+"Erase everything" (474) empties the list, while the phone keeps its files. So Popcan looks at them again at once, and they are no news to the next owner, whose own first file is.
+
 The example for skills is about any app or address. No name of a listed app is in the code, the texts or the tools; an app that takes files says so in its own compose file.
 
 The list view of the Files page is a table built from parts of the kit, because the list of the kit has no place for an app. The grid stays that of the kit.
