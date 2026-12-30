@@ -60,6 +60,17 @@ func KeepServerFiles(from, dir string, now func() time.Time) error {
 	return err
 }
 
+// DropServerFiles removes the files of every app from main, so that no app of the next owner begins with them.
+func (s *Service) DropServerFiles() error {
+	s.repo.mu.Lock()
+	defer s.repo.mu.Unlock()
+	_, err := s.repo.change("server", "Delete the files of the server apps", "Popcan", func(t workspace.Tree) error {
+		maps.DeleteFunc(t, func(p string, _ workspace.Blob) bool { return inServer(p) })
+		return nil
+	})
+	return err
+}
+
 // addObjects brings along what the other repository lacks. The name of an object is the hash of what is in it.
 func addObjects(from, to string) error {
 	return filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {

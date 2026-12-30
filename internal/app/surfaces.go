@@ -176,6 +176,11 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		if err := a.Settings.Reset(ctx, serverapps.Setting); err != nil {
 			return err
 		}
+		if a.Agents.Skills != nil {
+			if err := a.Agents.Skills.DropServerFiles(); err != nil {
+				return err
+			}
+		}
 		if a.tunnel != nil {
 			a.tunnel.Forget()
 		}

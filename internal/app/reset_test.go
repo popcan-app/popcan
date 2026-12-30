@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 func TestAResetWaitsForTheTunnel(t *testing.T) {
@@ -89,6 +91,11 @@ func TestAResetErasesTheServerApps(t *testing.T) {
 	go d.a.whileServerApps(others, func(ctx context.Context) { works.Store(true); <-ctx.Done(); works.Store(false) })
 	until("the other parts", works.Load)
 
+	sk := d.a.Agents.Skills
+	if _, err := sk.PutServerFiles(t.Context(), "diary", map[string]string{workspace.ComposeFile: "services: {}\n"}, map[string]skills.ServerOwnPut{"secret.conf": {Data: "mine"}}, "Owner"); err != nil {
+		t.Fatal(err)
+	}
+
 	away := errors.New("no engine")
 	e.mu.Lock()
 	e.open = func(context.Context) (appsEraser, error) { return nil, away }
@@ -99,6 +106,9 @@ func TestAResetErasesTheServerApps(t *testing.T) {
 	}
 	if e.runtime() != nil || !marked() {
 		t.Fatal("the apps of the former owner can be used")
+	}
+	if own, err := sk.ServerOwn("diary", ""); len(own) > 0 || err != nil && !errors.Is(err, skills.ErrNotFound) {
+		t.Fatal("the next owner's app begins with files of the former one", own, err)
 	}
 	until("the other parts to end", func() bool { return !works.Load() })
 	stop()
