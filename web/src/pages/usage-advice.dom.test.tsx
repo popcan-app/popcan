@@ -201,8 +201,8 @@ test("Usage shows the hint whichever chat it is about, and No more hints turns t
   const flip = await until(() => named("Hint about dear chats", "[role=switch]"), "the switch")
   expect(flip.getAttribute("aria-checked")).toBe("true")
   await click(await until(() => named("No more hints"), "never"))
-  await until(() => sent.length > 1, "the setting")
-  expect(sent[1]).toEqual({ method: "PUT", path: "/settings/usage.hints", body: { value: "false" } })
+  const put = await until(() => sent.find((x) => x.method === "PUT"), "the setting")
+  expect(put).toEqual({ method: "PUT", path: "/settings/usage.hints", body: { value: "false" } })
   expect(document.body.textContent).not.toContain("Parcels” cost about")
 })
 
