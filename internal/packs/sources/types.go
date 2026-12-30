@@ -42,6 +42,8 @@ type Source struct {
 	ReadAt    int64  `json:"readAt,omitempty"`
 	Error     string `json:"error,omitempty" enum:",denied,missing,unavailable,host-key,empty,too-big"`
 	Packs     int    `json:"packs"`
+	// ListBroken says that what the source took back cannot be read; what was read before holds.
+	ListBroken bool `json:"listBroken,omitempty"`
 }
 
 type Add struct {
@@ -63,6 +65,8 @@ type Fork struct {
 	Address   string `json:"address"`
 	Login     string `json:"login"`
 	PublicKey string `json:"publicKey"`
+	// OtherHostKey says that the host shows another key than before. Nothing is sent until AcceptForkHost.
+	OtherHostKey bool `json:"otherHostKey,omitempty"`
 }
 
 var (

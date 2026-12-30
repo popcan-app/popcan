@@ -24,16 +24,21 @@ const (
 	fetchEvery = 24 * time.Hour
 	visitWait  = 15 * time.Minute
 	stateName  = "state.json"
+
+	maxWithdrawn = 5000 // versions of one source
 )
 
 // state is what the last conversations left behind. Losing it costs one more question and one more fetch.
 type state struct {
-	Asked           int64                 `json:"asked,omitempty"`
-	Fetched         int64                 `json:"fetched,omitempty"`
-	Branch          string                `json:"branch,omitempty"`
-	Refused         string                `json:"refused,omitempty"`
-	Withdrawn       []packfile.Withdrawal `json:"withdrawn,omitempty"`
-	WithdrawnCommit string                `json:"withdrawnCommit,omitempty"`
+	Asked           int64  `json:"asked,omitempty"`
+	Fetched         int64  `json:"fetched,omitempty"`
+	Branch          string `json:"branch,omitempty"`
+	Refused         string `json:"refused,omitempty"`
+	WithdrawnCommit string `json:"withdrawnCommit,omitempty"`
+	// ListBroken says that the source has a list of withdrawn packs nobody can read.
+	ListBroken bool `json:"listBroken,omitempty"`
+	// Failed is the word of the last fetch, when it brought nothing. It holds until one does.
+	Failed string `json:"failed,omitempty"`
 }
 
 func (s *Service) state(id string) state {
@@ -68,6 +73,7 @@ type found struct {
 	folder    string
 	shelf     *shelf
 	same      bool
+	list      []packfile.Withdrawal
 	withdrawn bool
 }
 
@@ -125,7 +131,9 @@ func (s *Service) talk(ctx context.Context, row db.PackSource, a address, before
 			return err
 		}
 		c.close()
-		if c, err = s.o.net.open(ctx, a, key, host); err != nil {
+		c, err = s.o.net.open(ctx, a, key, host)
+		f.trusted, f.state.Refused = host.result()
+		if err != nil {
 			c = &session{close: func() {}}
 			return err
 		}
@@ -137,7 +145,7 @@ func (s *Service) talk(ctx context.Context, row db.PackSource, a address, before
 	f.state.Branch, f.commit = branch, head.String()
 	stored := before != nil && before.folder != ""
 	if stored && f.commit == row.CommitHash {
-		f.same = true
+		f.same, f.state.Failed = true, ""
 		return nil
 	}
 	if stored && !force && s.age(f.state.Fetched) < fetchEvery {
@@ -147,7 +155,11 @@ func (s *Service) talk(ctx context.Context, row db.PackSource, a address, before
 	last := f.state.Fetched
 	f.state.Fetched = s.o.Now().Unix()
 	err = s.fetch(ctx, row, a, before, c, head, f)
-	if err != nil && !stored && Reason(err) != Reason(ErrTooBig) {
+	f.state.Failed = Reason(err)
+	if err != nil && f.state.Failed == "" {
+		f.state.Failed = Reason(ErrUnavailable)
+	}
+	if err != nil && f.state.Failed != Reason(ErrTooBig) {
 		f.state.Fetched = last
 	}
 	return err
@@ -206,7 +218,11 @@ func (s *Service) withdrawnOf(ctx context.Context, row db.PackSource, c *session
 			return nil, err
 		}
 		list, bad := s.o.withdrawn(b)
-		if len(bad) > 0 {
+		n := 0
+		for _, w := range list {
+			n += len(w.Versions)
+		}
+		if len(bad) > 0 || n > maxWithdrawn {
 			return nil, errDamaged
 		}
 		return list, nil
@@ -215,17 +231,49 @@ func (s *Service) withdrawnOf(ctx context.Context, row db.PackSource, c *session
 		if away(err) {
 			return err
 		}
-		s.o.Log.Warn("the list of withdrawn packs of a source cannot be read, the last one holds", "source", row.ID)
+		if !f.state.ListBroken {
+			s.o.Log.Warn("the list of withdrawn packs of a source cannot be read, the last one holds", "source", row.ID)
+		}
+		f.state.ListBroken = true
 		return ctx.Err()
 	}
-	f.state.Withdrawn, f.state.WithdrawnCommit, f.withdrawn = list, h.String(), true
+	f.list, f.state.WithdrawnCommit, f.state.ListBroken, f.withdrawn = list, h.String(), false, true
 	return nil
+}
+
+// keepList adds to what a source took back. An entry that was seen once stays: a source that shows an older list again, or none, does
+// not bring a version back.
+func (s *Service) keepList(ctx context.Context, id string, f *found) error {
+	if !f.withdrawn {
+		return nil
+	}
+	return s.o.Store.Tx(ctx, func(q *db.Queries) error {
+		have, err := q.PackWithdrawnList(ctx, id)
+		if err != nil {
+			return err
+		}
+		for _, w := range f.list {
+			for _, v := range w.Versions {
+				old := slices.ContainsFunc(have, func(h db.PackWithdrawn) bool { return h.Pack == w.Pack && h.Version == int64(v) })
+				if !old && len(have) >= maxWithdrawn {
+					return nil
+				}
+				if !old {
+					have = append(have, db.PackWithdrawn{Pack: w.Pack, Version: int64(v)})
+				}
+				if err := q.PackWithdrawnPut(ctx, db.PackWithdrawnPutParams{Source: id, Pack: w.Pack, Version: int64(v), Why: w.Why, OnDay: w.On}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // adopt puts a fetched copy in the place of the old one. The commit in the database decides which copy counts, so a
 // server that stops in between has either the old one or the new one.
 func (s *Service) adopt(ctx context.Context, id string, f *found) error {
-	if err := s.setState(id, f.state); err != nil {
+	if err := errors.Join(s.keepList(ctx, id, f), s.setState(id, f.state)); err != nil {
 		return err
 	}
 	if err := s.trust(ctx, id, f); err != nil {
@@ -318,7 +366,7 @@ func (s *Service) visit(ctx context.Context, id string, force bool) error {
 		if word == "" {
 			return err
 		}
-		if err := errors.Join(s.setState(id, f.state), s.trust(keep, id, f)); err != nil {
+		if err := errors.Join(s.keepList(keep, id, f), s.setState(id, f.state), s.trust(keep, id, f)); err != nil {
 			return err
 		}
 		_, err = s.o.Store.Q.PackSourceErrorSet(keep, db.PackSourceErrorSetParams{Error: word, ID: id})
@@ -328,6 +376,9 @@ func (s *Service) visit(ctx context.Context, id string, force bool) error {
 			at = s.o.Now().Unix()
 		}
 		_, err = s.o.Store.Q.PackSourceRead(keep, db.PackSourceReadParams{CommitHash: row.CommitHash, ReadAt: at, ID: id})
+		if err == nil && f.state.Failed != "" {
+			_, err = s.o.Store.Q.PackSourceErrorSet(keep, db.PackSourceErrorSetParams{Error: f.state.Failed, ID: id})
+		}
 	}
 	p.unlock()
 	held = false

@@ -29,11 +29,11 @@ DELETE FROM pack_sources WHERE id = ?;
 SELECT * FROM pack_forks WHERE source = ?;
 
 -- name: PackForkPut :exec
-INSERT INTO pack_forks (source, address, login, secret, public_key, host_key) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (source) DO UPDATE SET address = excluded.address, login = excluded.login, secret = excluded.secret, public_key = excluded.public_key, host_key = excluded.host_key;
+INSERT INTO pack_forks (source, address, login, secret, public_key, host_key, refused_key) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (source) DO UPDATE SET address = excluded.address, login = excluded.login, secret = excluded.secret, public_key = excluded.public_key, host_key = excluded.host_key, refused_key = excluded.refused_key;
 
 -- name: PackForkHostKeySet :execrows
-UPDATE pack_forks SET host_key = ? WHERE source = ?;
+UPDATE pack_forks SET host_key = ?, refused_key = ? WHERE source = ?;
 
 -- name: PackForkDelete :execrows
 DELETE FROM pack_forks WHERE source = ?;
@@ -74,6 +74,16 @@ SELECT * FROM pack_seen WHERE source = ? AND pack = ? ORDER BY version DESC LIMI
 
 -- name: PackSeenForget :exec
 DELETE FROM pack_seen WHERE source = ?;
+
+-- name: PackWithdrawnPut :exec
+INSERT INTO pack_withdrawn (source, pack, version, why, on_day) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (source, pack, version) DO UPDATE SET why = excluded.why, on_day = excluded.on_day;
+
+-- name: PackWithdrawnList :many
+SELECT * FROM pack_withdrawn WHERE source = ? ORDER BY pack, version;
+
+-- name: PackWithdrawnForget :exec
+DELETE FROM pack_withdrawn WHERE source = ?;
 
 -- name: PackShareCreate :exec
 INSERT INTO pack_shares (id, pack, state, created_at) VALUES (?, ?, ?, ?);

@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -714,6 +716,199 @@ func TestComparePages(t *testing.T) {
 	} {
 		if got := comparePage(at(c[0]), at(c[1]), c[2], "pack/one-2"); got != c[3] {
 			t.Errorf("%s, want %s", got, c[3])
+		}
+	}
+}
+
+func TestWhatWasTakenBackOnceStaysSo(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	r := newRepo(t, root, "packs.git")
+	r.commit(pack("one", 1))
+	r.withdraw("- pack: [")
+	w := overHTTPS(t, root)
+	b := newBench(t, trusting(w))
+	s := b.addWeb(t, w, "packs.git")
+	if !s.ListBroken {
+		t.Fatal("nobody is told that the list cannot be read")
+	}
+	r.git("branch", "-D", "withdrawn")
+	r.withdraw("[]")
+	old := r.git("rev-parse", "withdrawn")
+	if s = b.look(t, s.ID); s.ListBroken {
+		t.Fatal("a good list is still called broken")
+	}
+	r.git("checkout", "-q", "withdrawn")
+	r.commit(map[string]string{packfile.WithdrawnFile: "- pack: one\n  versions: [1]\n  why: bad\n"})
+	r.git("checkout", "-q", "main")
+	b.look(t, s.ID)
+	r.git("branch", "-f", "withdrawn", old)
+	b.look(t, s.ID)
+	if err := os.RemoveAll(b.o.Folder); err != nil {
+		t.Fatal(err)
+	}
+	b.restart()
+	if l, err := b.Withdrawn(t.Context(), s.ID); err != nil || len(l) != 1 || l[0].Pack != "one" || !slices.Equal(l[0].Versions, []int{1}) || l[0].Why != "bad" {
+		t.Fatal("an older list brought the version back", l, err)
+	}
+	if err := b.Delete(t.Context(), s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := b.o.Store.Q.PackWithdrawnList(t.Context(), s.ID); err != nil || len(l) != 0 {
+		t.Fatal(l, err)
+	}
+}
+
+func TestAKeyThatChangesDuringAVisit(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	r := newRepo(t, root, "packs.git")
+	r.commit(pack("one", 1))
+	r.withdraw("- pack: one\n  versions: [1]\n  why: bad\n")
+	h := overSSH(t, root)
+	b := newBench(t, func(o *Options) {
+		o.withdrawn = func(x []byte) ([]packfile.Withdrawal, []packfile.Problem) {
+			h.show(newSigner(t))
+			return fakeWithdrawn(x)
+		}
+	})
+	s := b.addKey(t, h, "packs.git")
+	h.let(s.PublicKey)
+	if s = b.look(t, s.ID); s.Error != "host-key" {
+		t.Fatalf("%+v", s)
+	}
+	if err := b.AcceptHost(t.Context(), s.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.show(newSigner(t))
+	if s = b.look(t, s.ID); s.Error != "host-key" || s.Packs != 0 {
+		t.Fatalf("a third key was trusted: %+v", s)
+	}
+}
+
+func TestTheHostOfTheCopyHasAnotherKey(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	r := newRepo(t, root, "team/packs")
+	r.commit(pack("one", 1))
+	r.git("clone", "-q", "--bare", r.dir(), filepath.Join(root, "ann"))
+	h, g := overSSH(t, root), overSSH(t, root)
+	b := newBench(t, nil)
+	s := b.addKey(t, h, "team/packs")
+	h.let(s.PublicKey)
+	b.look(t, s.ID)
+	next, _ := fakeRead("one", map[string][]byte{"pack.yaml": []byte("version: 2\nname: One\n"), "files/workflows/one/index.ts": []byte("export const v = 2\n")}, false)
+	f, err := b.SetFork(t.Context(), s.ID, g.address("ann"), "ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.let(f.PublicKey)
+	send := func() error {
+		_, err := b.Send(t.Context(), Fork{Source: s.ID}, next, nil)
+		return err
+	}
+	if err := send(); err != nil {
+		t.Fatal(err)
+	}
+	second := newSigner(t)
+	g.show(second)
+	if err := send(); !errors.Is(err, ErrHostKey) {
+		t.Fatal(err)
+	}
+	if f, err = b.Fork(t.Context(), s.ID); err != nil || !f.OtherHostKey {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if err := b.AcceptForkHost(t.Context(), s.ID); err != nil {
+		t.Fatal(err)
+	}
+	g.show(newSigner(t))
+	if err := send(); !errors.Is(err, ErrHostKey) {
+		t.Fatal("a third key was trusted", err)
+	}
+	g.show(second)
+	if err := send(); err != nil {
+		t.Fatal(err)
+	}
+	if f, err = b.Fork(t.Context(), s.ID); err != nil || f.OtherHostKey {
+		t.Fatalf("%+v %v", f, err)
+	}
+}
+
+func TestAFetchThatFailedIsTriedAgainAndSaid(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	r := newRepo(t, root, "packs.git")
+	r.commit(pack("one", 1))
+	w := overHTTPS(t, root)
+	b := newBench(t, trusting(w))
+	s := b.addWeb(t, w, "packs.git")
+	var failing http.HandlerFunc
+	failing = func(rw http.ResponseWriter, q *http.Request) {
+		if q.Method == http.MethodPost {
+			rw.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.answer(nil)
+		w.Config.Handler.ServeHTTP(rw, q)
+		w.answer(failing)
+	}
+	w.answer(failing)
+	r.commit(pack("one", 2))
+	word := func() string {
+		t.Helper()
+		row, err := b.row(t.Context(), s.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row.Error
+	}
+	b.later(fetchEvery)
+	b.tick(t.Context())
+	if word() != "unavailable" {
+		t.Fatal(word())
+	}
+	w.answer(nil)
+	b.later(askEvery)
+	b.tick(t.Context())
+	if word() != "" {
+		t.Fatal(word())
+	}
+	same(t, b.ids(t, s.ID), []string{"one@2"})
+	r.commit(pack("one", 3))
+	small := packLimits
+	small.wire = 10
+	b.o.limits = small
+	b.restart()
+	b.later(fetchEvery)
+	for range 3 {
+		b.tick(t.Context())
+		if word() != "too-big" {
+			t.Fatal(word())
+		}
+		b.later(askEvery)
+	}
+}
+
+func TestCommunityBeforeItExists(t *testing.T) {
+	t.Parallel()
+	for _, status := range []int{http.StatusNotFound, http.StatusUnauthorized} {
+		w := overHTTPS(t, t.TempDir())
+		w.answer(func(rw http.ResponseWriter, _ *http.Request) { rw.WriteHeader(status) })
+		inside := fstest.MapFS{}
+		for at, text := range pack("one", 1) {
+			inside[at] = &fstest.MapFile{Data: []byte(text)}
+		}
+		var log strings.Builder
+		b := newBench(t, func(o *Options) {
+			o.net.roots, o.community, o.first = w.roots(), w.URL+"/community", inside
+			o.Log = slog.New(slog.NewTextHandler(&log, nil))
+		})
+		for range 5 {
+			b.tick(t.Context())
+			b.later(askEvery)
+		}
+		if s := b.look(t, Community); s.Error != "" || s.Packs != 1 || log.Len() > 0 {
+			t.Fatalf("%+v %s", s, log.String())
 		}
 	}
 }

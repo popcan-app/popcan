@@ -9,7 +9,10 @@ The git repositories packs come from: asked, fetched, kept and read, and one com
 - Only packs whose folder has another tree hash are read again. Another version of Popcan reads all of them again, without the network.
 - Links, submodules, odd names and too many or too big files refuse their pack alone. `Packs` lists such a pack with its problems, `Pack` answers `ErrRefused`.
 - Every version is held against the table `pack_seen`: other bytes under the same number (`same-version`) and a number that went down (`lower-version`) are not offered.
-- What went wrong stands in `Source.Error`; the last copy and the last good list of withdrawn packs stay. `OnNew` tells of new packs and of a new list.
+- What went wrong stands in `Source.Error` until a fetch works; the last copy stays. A fetch that failed is tried again at the next ask, one that was too big once a day.
+- A withdrawn version stays withdrawn, in the table `pack_withdrawn`, until its source is deleted: an older or shorter list takes nothing back. A list that cannot be read is `Source.ListBroken` and is not fetched again before it changes.
+- Community that does not exist or lets nobody in, before anything was ever fetched, is no error: its packs are those of the binary.
+- `OnNew` tells of new packs and of a new list.
 
 A repository with `packs/` has a pack in each folder there. One with `pack.yaml` in its root is one pack, and only the files a pack may have are taken from it.
 
@@ -17,7 +20,7 @@ A repository with `packs/` has a pack in each folder there. One with `pack.yaml`
 
 - `https://` is public and has no key. Everything else is SSH with an ed25519 key made for that source alone. The private half is in the Stash; `Source` and `Fork` show the public half.
 - An address the owner typed may be in the home network, but not on this machine. Any other host, which only a redirect can name, has to be public.
-- The first host key seen is trusted. Another one is `host-key` until `AcceptHost`, which trusts the key that was refused and no third one.
+- The first host key seen is trusted. Another one is `host-key` until `AcceptHost`, which trusts the key that was refused and no third one. The same holds for the host of the owner's copy: `Fork.OtherHostKey` and `AcceptForkHost`.
 
 ## The folder
 

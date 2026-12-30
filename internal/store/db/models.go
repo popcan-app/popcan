@@ -1129,12 +1129,13 @@ type Pack struct {
 }
 
 type PackFork struct {
-	Source    string
-	Address   string
-	Login     string
-	Secret    string
-	PublicKey string
-	HostKey   string
+	Source     string
+	Address    string
+	Login      string
+	Secret     string
+	PublicKey  string
+	HostKey    string
+	RefusedKey string
 }
 
 type PackSeen struct {
@@ -1165,6 +1166,14 @@ type PackSource struct {
 	ReadAt     int64
 	Error      string
 	CreatedAt  int64
+}
+
+type PackWithdrawn struct {
+	Source  string
+	Pack    string
+	Version int64
+	Why     string
+	OnDay   string
 }
 
 type PageLink struct {

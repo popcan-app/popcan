@@ -58,10 +58,10 @@ func (s *Service) SetFork(ctx context.Context, source, at, login string) (Fork, 
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Fork{}, err
 	}
-	next := db.PackForkPutParams{Source: source, Address: a.text, Login: login, Secret: old.Secret, PublicKey: old.PublicKey, HostKey: old.HostKey}
+	next := db.PackForkPutParams{Source: source, Address: a.text, Login: login, Secret: old.Secret, PublicKey: old.PublicKey, HostKey: old.HostKey, RefusedKey: old.RefusedKey}
 	ctx = context.WithoutCancel(ctx)
 	if old.Address != a.text {
-		next.HostKey = ""
+		next.HostKey, next.RefusedKey = "", ""
 		if next.Secret, next.PublicKey, err = s.sealKey(ctx, "Packs · copy of "+row.Name, "Used by Popcan to send packs to your copy of a source"); err != nil {
 			return Fork{}, err
 		}
@@ -77,12 +77,34 @@ func (s *Service) SetFork(ctx context.Context, source, at, login string) (Fork, 
 			s.o.Log.Warn("the old key of a copy of a source stays in the Stash", "source", source, "error", err)
 		}
 	}
-	return Fork{Source: source, Address: next.Address, Login: login, PublicKey: next.PublicKey}, nil
+	return Fork{Source: source, Address: next.Address, Login: login, PublicKey: next.PublicKey, OtherHostKey: next.RefusedKey != ""}, nil
 }
 
 func (s *Service) Fork(ctx context.Context, source string) (Fork, error) {
 	f, err := s.fork(ctx, source)
-	return Fork{Source: f.Source, Address: f.Address, Login: f.Login, PublicKey: f.PublicKey}, err
+	return Fork{Source: f.Source, Address: f.Address, Login: f.Login, PublicKey: f.PublicKey, OtherHostKey: f.RefusedKey != ""}, err
+}
+
+// AcceptForkHost trusts the key the host of the owner's copy showed when it was refused, and no third one.
+func (s *Service) AcceptForkHost(ctx context.Context, source string) error {
+	s.adding.Lock()
+	defer s.adding.Unlock()
+	f, err := s.fork(ctx, source)
+	if err != nil || f.RefusedKey == "" {
+		return err
+	}
+	_, err = s.o.Store.Q.PackForkHostKeySet(ctx, db.PackForkHostKeySetParams{HostKey: f.RefusedKey, Source: source})
+	return err
+}
+
+// keyOfFork writes down what the host of the owner's copy showed.
+func (s *Service) keyOfFork(ctx context.Context, f db.PackFork, host *hostKey) error {
+	trusted, refused := host.result()
+	if trusted == f.HostKey && refused == f.RefusedKey {
+		return nil
+	}
+	_, err := s.o.Store.Q.PackForkHostKeySet(context.WithoutCancel(ctx), db.PackForkHostKeySetParams{HostKey: trusted, RefusedKey: refused, Source: f.Source})
+	return err
 }
 
 func (s *Service) fork(ctx context.Context, source string) (db.PackFork, error) {
@@ -211,12 +233,7 @@ func (s *Service) push(ctx context.Context, f db.PackFork, a address, branch, th
 	}
 	host := &hostKey{trusted: f.HostKey}
 	c, err := s.o.net.open(ctx, a, []byte(key), host)
-	if trusted, refused := host.result(); trusted != f.HostKey && refused == "" {
-		if _, err := s.o.Store.Q.PackForkHostKeySet(context.WithoutCancel(ctx), db.PackForkHostKeySetParams{HostKey: trusted, Source: f.Source}); err != nil {
-			return err
-		}
-	}
-	if err != nil {
+	if err := errors.Join(err, s.keyOfFork(ctx, f, host)); err != nil {
 		return err
 	}
 	defer c.close()
@@ -245,7 +262,11 @@ func (s *Service) push(ctx context.Context, f db.PackFork, a address, branch, th
 	if err != nil {
 		return err
 	}
-	return s.give(ctx, a, []byte(key), host, plumbing.NewBranchReferenceName(branch), commit, b)
+	err = s.give(ctx, a, []byte(key), host, plumbing.NewBranchReferenceName(branch), commit, b)
+	if _, refused := host.result(); refused != "" {
+		err = errors.Join(err, s.keyOfFork(ctx, f, host))
+	}
+	return err
 }
 
 // give moves the branch of this pack and version. It is Popcan's own, so a second try takes the place of the first.

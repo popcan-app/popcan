@@ -96,6 +96,12 @@ func (s *Service) view(ctx context.Context, row db.PackSource) (Source, error) {
 		ID: row.ID, Name: row.Name, Address: row.Address, Access: Access(row.Access), PublicKey: row.PublicKey,
 		Community: row.ID == Community, Off: row.IsOff != 0, Commit: row.CommitHash, ReadAt: row.ReadAt, Error: row.Error,
 	}
+	st := s.state(row.ID)
+	out.ListBroken = st.ListBroken
+	if out.Community && row.CommitHash == "" && (row.Error == Reason(ErrMissing) || row.Error == Reason(ErrDenied)) {
+		// Before the repository exists the copy inside is all there is, and nobody can do anything about it.
+		out.Error = ""
+	}
 	err := s.with(ctx, row, func(sh *shelf) error {
 		if sh != nil {
 			out.Packs = sh.packs()
@@ -393,7 +399,19 @@ func (s *Service) Withdrawn(ctx context.Context, source string) ([]packfile.With
 	if _, err := s.row(ctx, source); err != nil {
 		return nil, err
 	}
-	return s.state(source).Withdrawn, nil
+	rows, err := s.o.Store.Q.PackWithdrawnList(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	out := []packfile.Withdrawal{}
+	for _, r := range rows {
+		n := len(out) - 1
+		if n < 0 || out[n].Pack != r.Pack || out[n].Why != r.Why || out[n].On != r.OnDay {
+			out, n = append(out, packfile.Withdrawal{Pack: r.Pack, Why: r.Why, On: r.OnDay}), n+1
+		}
+		out[n].Versions = append(out[n].Versions, int(r.Version))
+	}
+	return out, nil
 }
 
 func (s *Service) Add(ctx context.Context, in Add) (Source, error) {
@@ -586,7 +604,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		if _, err := q.PackForkDelete(ctx, id); err != nil {
 			return err
 		}
-		if err := q.PackSeenForget(ctx, id); err != nil {
+		if err := errors.Join(q.PackSeenForget(ctx, id), q.PackWithdrawnForget(ctx, id)); err != nil {
 			return err
 		}
 		_, err := q.PackSourceDelete(ctx, id)

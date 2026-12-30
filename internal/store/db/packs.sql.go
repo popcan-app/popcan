@@ -34,7 +34,7 @@ func (q *Queries) PackForkDelete(ctx context.Context, source string) (int64, err
 }
 
 const packForkGet = `-- name: PackForkGet :one
-SELECT source, address, login, secret, public_key, host_key FROM pack_forks WHERE source = ?
+SELECT source, address, login, secret, public_key, host_key, refused_key FROM pack_forks WHERE source = ?
 `
 
 func (q *Queries) PackForkGet(ctx context.Context, source string) (PackFork, error) {
@@ -47,21 +47,23 @@ func (q *Queries) PackForkGet(ctx context.Context, source string) (PackFork, err
 		&i.Secret,
 		&i.PublicKey,
 		&i.HostKey,
+		&i.RefusedKey,
 	)
 	return i, err
 }
 
 const packForkHostKeySet = `-- name: PackForkHostKeySet :execrows
-UPDATE pack_forks SET host_key = ? WHERE source = ?
+UPDATE pack_forks SET host_key = ?, refused_key = ? WHERE source = ?
 `
 
 type PackForkHostKeySetParams struct {
-	HostKey string
-	Source  string
+	HostKey    string
+	RefusedKey string
+	Source     string
 }
 
 func (q *Queries) PackForkHostKeySet(ctx context.Context, arg PackForkHostKeySetParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, packForkHostKeySet, arg.HostKey, arg.Source)
+	result, err := q.db.ExecContext(ctx, packForkHostKeySet, arg.HostKey, arg.RefusedKey, arg.Source)
 	if err != nil {
 		return 0, err
 	}
@@ -69,17 +71,18 @@ func (q *Queries) PackForkHostKeySet(ctx context.Context, arg PackForkHostKeySet
 }
 
 const packForkPut = `-- name: PackForkPut :exec
-INSERT INTO pack_forks (source, address, login, secret, public_key, host_key) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (source) DO UPDATE SET address = excluded.address, login = excluded.login, secret = excluded.secret, public_key = excluded.public_key, host_key = excluded.host_key
+INSERT INTO pack_forks (source, address, login, secret, public_key, host_key, refused_key) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (source) DO UPDATE SET address = excluded.address, login = excluded.login, secret = excluded.secret, public_key = excluded.public_key, host_key = excluded.host_key, refused_key = excluded.refused_key
 `
 
 type PackForkPutParams struct {
-	Source    string
-	Address   string
-	Login     string
-	Secret    string
-	PublicKey string
-	HostKey   string
+	Source     string
+	Address    string
+	Login      string
+	Secret     string
+	PublicKey  string
+	HostKey    string
+	RefusedKey string
 }
 
 func (q *Queries) PackForkPut(ctx context.Context, arg PackForkPutParams) error {
@@ -90,6 +93,7 @@ func (q *Queries) PackForkPut(ctx context.Context, arg PackForkPutParams) error 
 		arg.Secret,
 		arg.PublicKey,
 		arg.HostKey,
+		arg.RefusedKey,
 	)
 	return err
 }
@@ -622,4 +626,70 @@ func (q *Queries) PackStoppedSet(ctx context.Context, arg PackStoppedSetParams) 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const packWithdrawnForget = `-- name: PackWithdrawnForget :exec
+DELETE FROM pack_withdrawn WHERE source = ?
+`
+
+func (q *Queries) PackWithdrawnForget(ctx context.Context, source string) error {
+	_, err := q.db.ExecContext(ctx, packWithdrawnForget, source)
+	return err
+}
+
+const packWithdrawnList = `-- name: PackWithdrawnList :many
+SELECT source, pack, version, why, on_day FROM pack_withdrawn WHERE source = ? ORDER BY pack, version
+`
+
+func (q *Queries) PackWithdrawnList(ctx context.Context, source string) ([]PackWithdrawn, error) {
+	rows, err := q.db.QueryContext(ctx, packWithdrawnList, source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PackWithdrawn{}
+	for rows.Next() {
+		var i PackWithdrawn
+		if err := rows.Scan(
+			&i.Source,
+			&i.Pack,
+			&i.Version,
+			&i.Why,
+			&i.OnDay,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const packWithdrawnPut = `-- name: PackWithdrawnPut :exec
+INSERT INTO pack_withdrawn (source, pack, version, why, on_day) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (source, pack, version) DO UPDATE SET why = excluded.why, on_day = excluded.on_day
+`
+
+type PackWithdrawnPutParams struct {
+	Source  string
+	Pack    string
+	Version int64
+	Why     string
+	OnDay   string
+}
+
+func (q *Queries) PackWithdrawnPut(ctx context.Context, arg PackWithdrawnPutParams) error {
+	_, err := q.db.ExecContext(ctx, packWithdrawnPut,
+		arg.Source,
+		arg.Pack,
+		arg.Version,
+		arg.Why,
+		arg.OnDay,
+	)
+	return err
 }

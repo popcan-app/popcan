@@ -59,6 +59,7 @@ var kept = map[string]string{
 	"owner.password_at":              "when the password was set",
 	"pack_forks.host_key":            "a public key",
 	"pack_forks.public_key":          "a public key",
+	"pack_forks.refused_key":         "a public key",
 	"pack_forks.secret":              "id of an entry in Stash, whose value stays sealed",
 	"pack_sources.commit_hash":       "a hash of content, to notice a change",
 	"pack_sources.host_key":          "a public key",

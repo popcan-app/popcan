@@ -16,6 +16,10 @@ CREATE TABLE pack_seen (
   source TEXT NOT NULL, pack TEXT NOT NULL, version INTEGER NOT NULL, digest TEXT NOT NULL,
   seen_at INTEGER NOT NULL, PRIMARY KEY (source, pack, version)
 ) STRICT;
+CREATE TABLE pack_withdrawn (
+  source TEXT NOT NULL, pack TEXT NOT NULL, version INTEGER NOT NULL, why TEXT NOT NULL, on_day TEXT NOT NULL,
+  PRIMARY KEY (source, pack, version)
+) STRICT;
 CREATE TABLE pack_shares (
   id TEXT PRIMARY KEY, pack TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL
 ) STRICT;
@@ -25,5 +29,5 @@ CREATE TABLE skill_settings (
 ) STRICT;
 CREATE TABLE pack_forks (
   source TEXT PRIMARY KEY, address TEXT NOT NULL, login TEXT NOT NULL, secret TEXT NOT NULL,
-  public_key TEXT NOT NULL, host_key TEXT NOT NULL DEFAULT ''
+  public_key TEXT NOT NULL, host_key TEXT NOT NULL DEFAULT '', refused_key TEXT NOT NULL DEFAULT ''
 ) STRICT;
