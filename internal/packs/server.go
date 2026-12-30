@@ -1,10 +1,12 @@
 package packs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"maps"
 	"path"
+	"slices"
 
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/packs/sources"
@@ -156,6 +158,61 @@ func (s *Service) Alone(ctx context.Context, app string) bool {
 	return err == nil && have[composeAt(app)] == filesOf(base)[composeAt(app)]
 }
 
+// adopt notes a server app the owner installed on the page of the shop as the pack its file is of. A pack with code was not
+// added by that.
+func (s *Service) adopt(ctx context.Context, app string, version int) error {
+	if version == 0 {
+		return nil
+	}
+	have, err := s.mine(ctx, []string{path.Join(workspace.Server, app)})
+	if err != nil {
+		return err
+	}
+	listed, err := s.o.From.Packs(ctx)
+	if err != nil {
+		return err
+	}
+	slices.SortStableFunc(listed, func(a, b sources.Listed) int {
+		return cmp.Compare(foreign(a.Source), foreign(b.Source))
+	})
+	for _, l := range listed {
+		if l.Header.ID != app || l.Header.Version != version || l.Header.Server == nil || len(l.Problems) > 0 {
+			continue
+		}
+		p, err := s.o.From.Pack(ctx, l.Source, app)
+		if err != nil {
+			continue
+		}
+		next := installed(p)
+		if len(code(next)) > 0 || next[composeAt(app)] != have[composeAt(app)] && l.Source != sources.Community {
+			continue
+		}
+		name, err := s.called(ctx, l.Source)
+		if err != nil {
+			return err
+		}
+		head, err := json.Marshal(p.Header)
+		if err != nil {
+			return err
+		}
+		if err := s.o.Code.SetPackBase(ctx, app, texts(p.Files)); err != nil {
+			return err
+		}
+		now := s.o.Now().Unix()
+		return s.o.Store.Q.PackPut(ctx, db.PackPutParams{
+			ID: app, Source: l.Source, SourceName: name, Version: int64(version), Digest: p.Digest, Header: string(head), BaseRef: app, State: string(Added), AddedAt: now, UpdatedAt: now,
+		})
+	}
+	return nil
+}
+
+func foreign(source string) int {
+	if source == sources.Community {
+		return 0
+	}
+	return 1
+}
+
 // lower notes that the app went back by itself, or that it is gone or has a file of its own when version is 0. A pack with
 // code stays then: only its server part is not here.
 func (s *Service) lower(ctx context.Context, r *db.Pack, version int) error {
@@ -198,7 +255,7 @@ func (s *Service) Updated(ctx context.Context, app string, version int) error {
 		return err
 	}
 	if r == nil {
-		return nil
+		return s.adopt(ctx, app, version)
 	}
 	if j, err := s.work(ctx, app); err != nil || j != nil || int(r.Version) == version {
 		return err

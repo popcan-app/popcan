@@ -536,3 +536,41 @@ func TestAServerAppUpdatesAloneOnlyWithinItsServerPart(t *testing.T) {
 		t.Error("the owner changed the file")
 	}
 }
+
+func TestAnAppOfTheShopBecomesItsPack(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, map[string]string{composeFile: composed("a:1")}, served)
+	w.edits(composeFile, composed("b:1"))
+	if err := w.Updated(t.Context(), thePack, 1); err != nil || w.get().State != Free {
+		t.Fatalf("another file counts as the pack: %v", err)
+	}
+	w.edits(composeFile, composed("a:1"))
+	if err := w.Updated(t.Context(), thePack, 1); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.get(); v.State != Added || v.Installed != 1 || len(w.jobs) != 0 {
+		t.Fatalf("%+v %v", v, w.jobs)
+	}
+	if text, ok := w.Base(t.Context(), thePack); !ok || text != composed("a:1") {
+		t.Errorf("%q", text)
+	}
+	if err := w.Updated(t.Context(), thePack, 0); err != nil || w.get().State == Added {
+		t.Errorf("the app is gone and its pack stays: %v", err)
+	}
+}
+
+func TestAServerAppThatWentBackIsAtItsEarlierVersion(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(map[string]string{composeFile: composed("a:1")}, served)
+	w.offers(2, map[string]string{composeFile: composed("a:2")}, served)
+	w.updates()
+	w.edits(composeFile, composed("a:1"))
+	if err := w.Updated(t.Context(), thePack, 1); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.get(); v.Installed != 1 || v.Waiting != 2 || v.Back != 0 {
+		t.Fatalf("%+v", v)
+	}
+}
