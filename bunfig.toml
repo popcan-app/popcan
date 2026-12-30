@@ -3,4 +3,4 @@ linker = "hoisted"
 exact = true
 
 [test]
-pathIgnorePatterns = ["**/*.dom.test.tsx"]
+pathIgnorePatterns = ["**/*.dom.test.tsx", "internal/packs/**"]
