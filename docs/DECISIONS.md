@@ -5351,3 +5351,11 @@ Every checked app named amd64 alone, so a server with arm64, a Mac among them, w
 - **Panel and apps on two sites** need `Partitioned` cookies in a frame. The door then refuses parts of an app that another site asks for. A browser that keeps nothing in a frame is led to a tab.
 - **Rejected**: the password in a form of the browser (a script of the app could read it), and one address for panel and apps (an app could then act as the panel).
 - **Tried** with Chromium, Firefox and WebKit on Linux. **Not verified**: Safari on a Mac and an iPhone.
+
+## 456. The owner's sign-in to an app is kept, shown and replaced in Popcan (2026-12-30, amends 455)
+
+- **Whether an app has an owner is kept in the database.** One that refused the account Popcan wanted to make is not asked again, after a restart neither, since each try could make a second account. No answer, and 502, 503 or 504, decide nothing: the next opening goes on with the same password. An app that starts without its data has no owner again.
+- **Refused and silent are two ends.** The page of the app tells them apart by the last opening from this session of the panel, kept in memory only.
+- **Another password is kept beside the one of the file**, not in its place: that one is in the settings of the app's containers, and changing it there would make them anew. The app is not told.
+- **"Every time" is for the app and the owner alone.** Members open apps in a tab and are not asked.
+- **What an app may reach is worked out from its plan**, what it does with that is a sentence of ours. Where we do not know it, nothing is said.

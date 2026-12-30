@@ -16,11 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
-	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 // enterFor is how long somebody who opens an app waits for its sign-in at most.
@@ -70,102 +68,121 @@ func (m *Manager) enters(ctx context.Context, app string) (record, shelf.Test, e
 }
 
 // login is the sign-in of this person alone: the owner's is never taken for a member.
-func (m *Manager) login(ctx context.Context, app string, p spec.Plan, e *shelf.Enter, person string) (login, password string, err error) {
-	if person != "" {
-		l, err := found(m.o.Store.Q.PersonLoginGet(ctx, db.PersonLoginGetParams{Person: person, App: app}))
-		if errors.Is(err, ErrNotFound) {
-			return "", "", ErrNoSignIn
+func (m *Manager) login(ctx context.Context, app string, p spec.Plan, person string) (login, password string, err error) {
+	if person == "" {
+		if p.Admin == nil {
+			m.claiming.Lock()
+			defer m.claiming.Unlock()
 		}
-		if err != nil {
-			return "", "", err
-		}
-		password, err = m.o.Secrets.Value(ctx, l.Secret, reader)
-		return l.Login, password, err
+		k, err := m.owners(ctx, app, p)
+		return k.login, k.password, err
 	}
-	if p.Admin == nil {
-		m.claiming.Lock()
-		defer m.claiming.Unlock()
-		return m.claimed(ctx, app, e)
+	l, err := found(m.o.Store.Q.PersonLoginGet(ctx, db.PersonLoginGetParams{Person: person, App: app}))
+	if errors.Is(err, ErrNotFound) {
+		return "", "", ErrNoSignIn
+	}
+	if err != nil {
+		return "", "", err
+	}
+	password, err = m.o.Secrets.Value(ctx, l.Secret, reader)
+	return l.Login, password, err
+}
+
+// claims says whether an app with this recipe belongs to whoever signs up first, or comes with an account everybody can read
+// the password of.
+func claims(p spec.Plan, t shelf.Test) bool {
+	return t.Enter != nil && len(t.First) > 0 && (p.First == spec.FirstSignup || t.Enter.Login != "")
+}
+
+// claim makes the owner's account in such an app or takes that account over. An app that somebody owns already could make a
+// second account of it, so what it said is kept and it is not asked again. The password is kept before it is sent, since an
+// account nobody has the password of is worse than a password without an account. Without an answer the next opening goes on
+// with the same one.
+func (m *Manager) claim(ctx context.Context, app string, r record, t shelf.Test, v Visit) (login, password string, err error) {
+	p := r.runs.plan
+	if v.Person != "" || !claims(p, t) {
+		return "", "", ErrNoSignIn
+	}
+	m.claiming.Lock()
+	defer m.claiming.Unlock()
+	row, err := m.o.Store.Q.ServerAppGet(ctx, app)
+	if err != nil {
+		return "", "", err
+	}
+	if row.OwnedAt > 0 {
+		k, err := m.owners(ctx, app, p)
+		return k.login, k.password, err
 	}
 	have, _, err := m.values(ctx, app)
 	if err != nil {
 		return "", "", err
 	}
-	for _, s := range p.Secrets {
-		if s.Ref == p.Admin.Password && have[s.Name] != "" {
-			return p.Admin.Login, have[s.Name], nil
+	login, password = row.OwnerLogin, have[ownersSecret]
+	again := password != ""
+	if !again {
+		login, password = cmp.Or(t.Enter.Login, ownersLogin), rand.Text()
+		if err := m.keepOwners(ctx, p, login, password); err != nil {
+			return "", "", err
 		}
 	}
-	return "", "", ErrNoSignIn
-}
-
-const (
-	// ownersLogin is the name the owner's account has in an app that belongs to whoever signs up first, and ownersSecret what
-	// its password is kept as.
-	ownersLogin  = "owner"
-	ownersSecret = "popcan.owner"
-)
-
-func (m *Manager) claimed(ctx context.Context, app string, e *shelf.Enter) (login, password string, err error) {
-	rows, err := m.o.Store.Q.ServerAppSecrets(ctx, app)
-	if err != nil {
+	goes := func(steps []shelf.Request) error {
+		_, err := m.enter(ctx, app, *p.Web, v.Address, r.InnerHost, steps, m.words(app, v, login, password), visitor{client: v.Client, agent: v.Agent})
+		return err
+	}
+	err = goes(t.First)
+	if again && err != nil || errors.Is(err, errSilent) {
+		if in := goes(stepsOf(t)); in == nil || errors.Is(in, errSilent) {
+			err = in
+		}
+	}
+	if errors.Is(err, errSilent) {
 		return "", "", err
 	}
-	for _, r := range rows {
-		if r.Name == ownersSecret {
-			password, err = m.o.Secrets.Value(ctx, r.Secret, reader)
-			return cmp.Or(e.Login, ownersLogin), password, err
+	late := context.WithoutCancel(ctx)
+	if err != nil {
+		if dropped := m.dropOwners(late, app); dropped != nil {
+			return "", "", dropped
 		}
+		err = ErrNoSignIn
 	}
-	return "", "", ErrNoSignIn
+	_, noted := m.o.Store.Q.ServerAppOwnedSet(late, db.ServerAppOwnedSetParams{OwnedAt: m.o.Now().Unix(), ID: app})
+	return login, password, errors.Join(err, noted)
 }
 
-// claim makes the owner's account in an app that belongs to whoever signs up first, or takes over the one everybody can read
-// the password of. That is tried once: an app that somebody owns already could make a second account of it. The password is
-// kept before it is sent, since an account nobody has the password of is worse than a password without an account.
-func (m *Manager) claim(ctx context.Context, app string, r record, t shelf.Test, v Visit) error {
-	p := r.runs.plan
-	if v.Person != "" || len(t.First) == 0 || p.First != spec.FirstSignup && t.Enter.Login == "" {
-		return ErrNoSignIn
+func stepsOf(t shelf.Test) []shelf.Request {
+	if len(t.Enter.Steps) > 0 {
+		return t.Enter.Steps
 	}
-	m.claiming.Lock()
-	defer m.claiming.Unlock()
-	if _, _, err := m.claimed(ctx, app, t.Enter); err == nil || !errors.Is(err, ErrNoSignIn) {
-		return err
+	return t.SignIn
+}
+
+func (m *Manager) words(app string, v Visit, login, password string) map[string]string {
+	device := sha256.Sum256([]byte("device\n" + app + "\n" + v.Session))
+	words := map[string]string{
+		"login": login, "password": password, "address": v.Address, "device": hex.EncodeToString(device[:16]), "now": strconv.FormatInt(m.o.Now().UnixMilli(), 10), "role": "admin",
 	}
-	if m.owned[app] {
-		return ErrNoSignIn
+	if v.Person != "" {
+		words["role"] = "regular"
 	}
-	login, password := cmp.Or(t.Enter.Login, ownersLogin), rand.Text()
-	id, err := m.o.Secrets.Put(ctx, "", secrets.Secret{Kind: secrets.KindPassword, Name: textcap.Line(p.Title, 80), Username: login, Value: password, Private: true})
-	if err != nil {
-		return err
-	}
-	late := context.WithoutCancel(ctx)
-	if err := m.o.Store.Q.ServerAppSecretPut(ctx, db.ServerAppSecretPutParams{App: app, Name: ownersSecret, Secret: id}); err != nil {
-		return errors.Join(err, m.o.Secrets.Delete(late, id))
-	}
-	words := map[string]string{"login": login, "password": password, "address": v.Address}
-	_, err = m.enter(ctx, app, *p.Web, v.Address, r.InnerHost, t.First, words, visitor{client: v.Client, agent: v.Agent})
-	if err == nil || errors.Is(err, errSilent) {
-		return nil
-	}
-	if m.owned == nil {
-		m.owned = map[string]bool{}
-	}
-	m.owned[app] = true
-	_, dropped := m.o.Store.Q.ServerAppSecretDelete(late, db.ServerAppSecretDeleteParams{App: app, Name: ownersSecret})
-	return errors.Join(ErrNoSignIn, dropped, m.o.Secrets.Delete(late, id))
+	return words
 }
 
 // Enter signs a person in to an app as a new browser would, and hands over the session the app made. A session the browser
 // has already goes on where the recipe says how to see that.
 func (m *Manager) Enter(ctx context.Context, app string, v Visit) (Entry, error) {
+	within, done := context.WithTimeout(ctx, enterFor)
+	defer done()
+	e, err := m.signIn(within, app, v)
+	if v.Person == "" && ctx.Err() == nil {
+		m.ended(opening{app, v.Session}, err, within.Err() != nil)
+	}
+	return e, err
+}
+
+func (m *Manager) signIn(ctx context.Context, app string, v Visit) (Entry, error) {
 	if m.o.Dial == nil {
 		return Entry{}, ErrNoSignIn
 	}
-	ctx, done := context.WithTimeout(ctx, enterFor)
-	defer done()
 	r, t, err := m.enters(ctx, app)
 	if err != nil {
 		return Entry{}, err
@@ -175,22 +192,14 @@ func (m *Manager) Enter(ctx context.Context, app string, v Visit) (Entry, error)
 		return Entry{}, ErrNoSignIn
 	}
 	p := r.runs.plan
-	login, password, err := m.login(ctx, app, p, e, v.Person)
+	login, password, err := m.login(ctx, app, p, v.Person)
 	if errors.Is(err, ErrNoSignIn) {
-		if err = m.claim(ctx, app, r, t, v); err == nil {
-			login, password, err = m.login(ctx, app, p, e, v.Person)
-		}
+		login, password, err = m.claim(ctx, app, r, t, v)
 	}
 	if err != nil {
 		return Entry{}, err
 	}
-	device := sha256.Sum256([]byte("device\n" + app + "\n" + v.Session))
-	words := map[string]string{
-		"login": login, "password": password, "address": v.Address, "device": hex.EncodeToString(device[:16]), "now": strconv.FormatInt(m.o.Now().UnixMilli(), 10), "role": "admin",
-	}
-	if v.Person != "" {
-		words["role"] = "regular"
-	}
+	words := m.words(app, v, login, password)
 	b := visitor{client: v.Client, agent: v.Agent}
 	if e.Alive != nil && v.Cookie != "" {
 		b.cookie = v.Cookie
@@ -199,11 +208,7 @@ func (m *Manager) Enter(ctx context.Context, app string, v Visit) (Entry, error)
 		}
 		b.cookie = ""
 	}
-	steps := e.Steps
-	if len(steps) == 0 {
-		steps = t.SignIn
-	}
-	set, err := m.enter(ctx, app, *p.Web, v.Address, r.InnerHost, steps, words, b)
+	set, err := m.enter(ctx, app, *p.Web, v.Address, r.InnerHost, stepsOf(t), words, b)
 	if err != nil {
 		return Entry{}, err
 	}

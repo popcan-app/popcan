@@ -148,10 +148,8 @@ type Manager struct {
 
 	drafting sync.Mutex
 	claiming sync.Mutex
-	// owned are the apps that did not take the owner's account.
-	owned   map[string]bool
-	drafted []time.Time
-	checked []time.Time
+	drafted  []time.Time
+	checked  []time.Time
 
 	mu       sync.Mutex
 	working  map[string]bool
@@ -181,6 +179,9 @@ type Manager struct {
 	shelved map[shelfKey]*fromShelf
 	// listed are the apps of the public list the reader takes, read once.
 	listed func() ([]listedApp, error)
+
+	// openings are how the owner's last opening of each app ended.
+	openings map[opening]openingEnd
 
 	// booking is held while a job looks for room and takes it.
 	booking sync.Mutex
@@ -257,7 +258,7 @@ func New(o Options) *Manager {
 		o: o, listed: listed, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{}, shared: map[string]int64{},
 		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, swept: map[string]time.Time{}, returned: map[string]bool{},
-		trials: map[string]*trial{}, cleared: map[string]bool{},
+		trials: map[string]*trial{}, cleared: map[string]bool{}, openings: map[opening]openingEnd{},
 		engines: map[string]*refusal{}, moves: addresses{seen: map[string]string{}, tried: map[string]string{}}, shelved: map[shelfKey]*fromShelf{},
 		left: leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},
 	}

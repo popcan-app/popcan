@@ -12,6 +12,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf/shelftest"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -23,6 +24,8 @@ type site struct {
 	open  bool
 	tells bool
 	hangs bool
+	// loads answers like an app that is not up yet.
+	loads bool
 	asked []string
 }
 
@@ -32,6 +35,8 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	user, password := r.FormValue("user"), r.FormValue("password")
 	s.asked = append(s.asked, r.Method+" "+r.URL.Path+" "+user+" "+r.Header.Get("User-Agent")+" "+r.Header.Get("X-Forwarded-For"))
 	switch {
+	case s.loads:
+		w.WriteHeader(http.StatusServiceUnavailable)
 	case r.URL.Path == "/me":
 		if r.Header.Get("Cookie") == "sid=of-owner" {
 			return
@@ -144,6 +149,8 @@ func TestAnAppSomebodyHasIsLeftAlone(t *testing.T) {
 	r := demoOf(t, shelftest.Signup(t), s.ServeHTTP)
 	r.installDemo(false)
 	for range 2 {
+		r.server()
+		r.serve()
 		if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Address: demoAt}); !errors.Is(err, serverapps.ErrNoSignIn) {
 			t.Error(err)
 		}
@@ -161,5 +168,127 @@ func TestAPasswordNeverReachesTheBrowser(t *testing.T) {
 	r.member("anna", "anna", "of anna & ben")
 	if e, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Person: "anna", Session: "b", Address: demoAt}); err == nil || len(e.Cookies) != 0 || len(e.Store) != 0 || strings.Contains(err.Error(), "anna") {
 		t.Errorf("%+v %v", e, err)
+	}
+}
+
+func (r *rig) signIn(session string) serverapps.ServerAppSignIn {
+	r.t.Helper()
+	return did[serverapps.ServerAppSignIn](r.t)(r.m.SignIn(r.t.Context(), "demo", session))
+}
+
+func (r *rig) change(in serverapps.ServerAppSignInChange) serverapps.ServerAppSignIn {
+	r.t.Helper()
+	return did[serverapps.ServerAppSignIn](r.t)(r.m.ChangeSignIn(r.t.Context(), "demo", "a", in))
+}
+
+func (s *site) set(by func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	by()
+}
+
+func TestTheAccountPopcanMadeIsTheOwnersToSee(t *testing.T) {
+	t.Parallel()
+	s := &site{users: map[string]string{}, open: true}
+	r := demoOf(t, shelftest.Signup(t), s.ServeHTTP)
+	r.installDemo(false)
+	if got := r.signIn("a"); got != (serverapps.ServerAppSignIn{Known: true, Makes: true, Login: "owner", Frame: true}) {
+		t.Errorf("before the first opening: %+v", got)
+	}
+	r.enters(serverapps.Visit{Session: "a"})
+	got := r.signIn("a")
+	if got.Makes || !got.Known || got.Login != "owner" || got.Last != serverapps.SignInDone || got.At != r.clock().Unix() {
+		t.Errorf("after it: %+v", got)
+	}
+	if other := r.signIn("b"); other.Last != "" || other.At != 0 {
+		t.Errorf("another session of the panel: %+v", other)
+	}
+	if shown := did[string](t)(r.m.ShowSecret(t.Context(), "demo", got.Secret)); shown == "" || shown != s.users["owner"] {
+		t.Error("the password shown is not the one of the account")
+	}
+	if c := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), "demo")).Card; c == nil || c.Kind != serverapps.CardPassword || c.Login != "owner" || c.Secret != got.Secret {
+		t.Errorf("%+v", c)
+	}
+}
+
+func TestAnAppThatIsNotUpIsNotTakenForOneSomebodyHas(t *testing.T) {
+	t.Parallel()
+	s := &site{users: map[string]string{}, open: true}
+	r := demoOf(t, shelftest.Signup(t), s.ServeHTTP)
+	r.installDemo(false)
+	s.set(func() { s.loads = true })
+	if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Address: demoAt}); err == nil || errors.Is(err, serverapps.ErrNoSignIn) {
+		t.Error(err)
+	}
+	if got := r.signIn("a"); got.Last != serverapps.SignInSilent || !got.Makes || got.Secret != "" {
+		t.Errorf("%+v", got)
+	}
+	s.set(func() { s.loads = false })
+	if e := r.enters(serverapps.Visit{Session: "a"}); len(e.Cookies) != 1 || r.stash.Len() != 1 || r.signIn("a").Makes {
+		t.Errorf("%+v", e)
+	}
+	s.set(func() { s.users, s.open = map[string]string{}, true })
+	if _, err := r.st.Q.ServerAppOwnedSet(t.Context(), db.ServerAppOwnedSetParams{ID: "demo"}); err != nil {
+		t.Fatal(err)
+	}
+	if e := r.enters(serverapps.Visit{Session: "a"}); len(e.Cookies) != 1 || r.stash.Len() != 1 {
+		t.Errorf("an app that began anew: %+v", e)
+	}
+}
+
+func TestARefusedPasswordIsReplacedInTheStash(t *testing.T) {
+	t.Parallel()
+	for name, of := range map[string]*shelf.Shelf{"the file makes the account": shelftest.New(t), "somebody has the app": shelftest.Signup(t)} {
+		s := &site{users: map[string]string{"me": "my own words"}}
+		r := demoOf(t, of, s.ServeHTTP)
+		r.installDemo(false)
+		_, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Address: demoAt})
+		if got := r.signIn("a"); err == nil || got.Known && got.Last != serverapps.SignInRefused || !got.Known && got.Last != "" || got.Makes {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+		for _, half := range []serverapps.ServerAppSignInChange{{Login: "me"}, {Password: "x"}, {Login: " ", Password: "x"}, {Login: "m\ne", Password: "x"}} {
+			if _, err := r.m.ChangeSignIn(t.Context(), "demo", "a", half); !errors.Is(err, serverapps.ErrInvalid) {
+				t.Errorf("%s: %+v %v", name, half, err)
+			}
+		}
+		yes := true
+		if got := r.change(serverapps.ServerAppSignInChange{Login: "me", Password: "my own words", Always: &yes}); !got.Known || got.Login != "me" || !got.Always || got.Last != "" {
+			t.Errorf("%s: %+v", name, got)
+		}
+		signups := s.times("POST /signup")
+		r.server()
+		r.serve()
+		if e := r.enters(serverapps.Visit{Session: "a"}); !slices.Equal(e.Cookies, []string{"sid=of-me; Path=/"}) || s.times("POST /signup") != signups {
+			t.Errorf("%s: %+v", name, e)
+		}
+		if got := r.signIn("a"); !got.Always || got.Last != serverapps.SignInDone {
+			t.Errorf("%s: %+v", name, got)
+		}
+		kept := r.stash.Len()
+		if r.change(serverapps.ServerAppSignInChange{Login: "me", Password: "newer"}); r.stash.Len() != kept {
+			t.Errorf("%s: a second password is kept beside the first", name)
+		}
+	}
+}
+
+func TestAPasswordGoneFromTheStashMakesNoSecondAccount(t *testing.T) {
+	t.Parallel()
+	s := &site{users: map[string]string{}, open: true}
+	r := demoOf(t, shelftest.Signup(t), s.ServeHTTP)
+	r.installDemo(false)
+	r.enters(serverapps.Visit{Session: "a"})
+	id := did[[]db.ServerAppSecret](t)(r.st.Q.ServerAppSecrets(t.Context(), "demo"))[0].Secret
+	if err := r.stash.Delete(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	s.set(func() { s.open = true })
+	if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "a", Address: demoAt}); !errors.Is(err, serverapps.ErrNoSignIn) || s.times("POST /signup") != 1 {
+		t.Error(err, s.asked)
+	}
+	if got := r.signIn("a"); got.Known || got.Makes || got.Secret != "" {
+		t.Errorf("%+v", got)
+	}
+	if got := r.change(serverapps.ServerAppSignInChange{Login: "owner", Password: "new words"}); !got.Known || got.Login != "owner" {
+		t.Errorf("%+v", got)
 	}
 }

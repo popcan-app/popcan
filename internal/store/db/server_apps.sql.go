@@ -98,8 +98,25 @@ func (q *Queries) ServerAppDelete(ctx context.Context, id string) (int64, error)
 	return result.RowsAffected()
 }
 
+const serverAppEnterAlwaysSet = `-- name: ServerAppEnterAlwaysSet :execrows
+UPDATE server_apps SET enter_always = ? WHERE id = ?
+`
+
+type ServerAppEnterAlwaysSetParams struct {
+	EnterAlways int64
+	ID          string
+}
+
+func (q *Queries) ServerAppEnterAlwaysSet(ctx context.Context, arg ServerAppEnterAlwaysSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppEnterAlwaysSet, arg.EnterAlways, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const serverAppGet = `-- name: ServerAppGet :one
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at FROM server_apps WHERE id = ?
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login FROM server_apps WHERE id = ?
 `
 
 func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error) {
@@ -122,6 +139,9 @@ func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error
 		&i.InnerHost,
 		&i.Address,
 		&i.CardRefusedAt,
+		&i.EnterAlways,
+		&i.OwnedAt,
+		&i.OwnerLogin,
 	)
 	return i, err
 }
@@ -144,7 +164,7 @@ func (q *Queries) ServerAppInnerHostSet(ctx context.Context, arg ServerAppInnerH
 }
 
 const serverAppList = `-- name: ServerAppList :many
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at FROM server_apps ORDER BY title COLLATE NOCASE, id
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login FROM server_apps ORDER BY title COLLATE NOCASE, id
 `
 
 func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
@@ -173,6 +193,9 @@ func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
 			&i.InnerHost,
 			&i.Address,
 			&i.CardRefusedAt,
+			&i.EnterAlways,
+			&i.OwnedAt,
+			&i.OwnerLogin,
 		); err != nil {
 			return nil, err
 		}
@@ -198,6 +221,40 @@ type ServerAppMachineSetParams struct {
 
 func (q *Queries) ServerAppMachineSet(ctx context.Context, arg ServerAppMachineSetParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, serverAppMachineSet, arg.Machine, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppOwnedSet = `-- name: ServerAppOwnedSet :execrows
+UPDATE server_apps SET owned_at = ? WHERE id = ?
+`
+
+type ServerAppOwnedSetParams struct {
+	OwnedAt int64
+	ID      string
+}
+
+func (q *Queries) ServerAppOwnedSet(ctx context.Context, arg ServerAppOwnedSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppOwnedSet, arg.OwnedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppOwnerLoginSet = `-- name: ServerAppOwnerLoginSet :execrows
+UPDATE server_apps SET owner_login = ? WHERE id = ?
+`
+
+type ServerAppOwnerLoginSetParams struct {
+	OwnerLogin string
+	ID         string
+}
+
+func (q *Queries) ServerAppOwnerLoginSet(ctx context.Context, arg ServerAppOwnerLoginSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppOwnerLoginSet, arg.OwnerLogin, arg.ID)
 	if err != nil {
 		return 0, err
 	}

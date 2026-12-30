@@ -26,6 +26,15 @@ UPDATE server_apps SET card_seen_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND 
 -- name: ServerAppCardRefusedSet :execrows
 UPDATE server_apps SET card_refused_at = ? WHERE id = ?;
 
+-- name: ServerAppEnterAlwaysSet :execrows
+UPDATE server_apps SET enter_always = ? WHERE id = ?;
+
+-- name: ServerAppOwnedSet :execrows
+UPDATE server_apps SET owned_at = ? WHERE id = ?;
+
+-- name: ServerAppOwnerLoginSet :execrows
+UPDATE server_apps SET owner_login = ? WHERE id = ?;
+
 -- name: ServerAppInnerHostSet :execrows
 UPDATE server_apps SET inner_host = ? WHERE id = ?;
 

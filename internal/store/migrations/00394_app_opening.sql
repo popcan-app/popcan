@@ -1,0 +1,4 @@
+-- +goose Up
+ALTER TABLE server_apps ADD COLUMN enter_always INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE server_apps ADD COLUMN owned_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE server_apps ADD COLUMN owner_login TEXT NOT NULL DEFAULT '';

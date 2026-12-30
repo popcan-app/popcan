@@ -260,6 +260,13 @@ func cardOf(p spec.Plan, f ServerAppFiles, row db.ServerApp) *ServerAppCard {
 
 // cardOfRunning reads the file of the plan that runs: a draft of somebody else does not speak for the app.
 func (m *Manager) cardOfRunning(ctx context.Context, r record) (*ServerAppCard, error) {
+	k, err := m.owners(ctx, r.ID, r.runs.plan)
+	switch {
+	case err == nil && k.secret == ownersSecret:
+		return &ServerAppCard{Kind: CardPassword, Login: k.login, Secret: k.secret, Seen: r.CardSeenAt}, nil
+	case err != nil && !errors.Is(err, ErrNoSignIn):
+		return nil, err
+	}
 	var said ServerAppFiles
 	if p := r.runs.plan; p.Admin == nil && p.First == "" {
 		var err error

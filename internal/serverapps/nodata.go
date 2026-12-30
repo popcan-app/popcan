@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // CodeNoData is an app that had data and whose machine has nothing of it, as after a restore on another server.
@@ -139,5 +140,6 @@ func (m *Manager) StartEmpty(ctx context.Context, app string, by By) (ServerJob,
 		return ServerJob{}, err
 	}
 	m.o.Empty(ctx, app)
-	return j, nil
+	_, err = m.o.Store.Q.ServerAppOwnedSet(ctx, db.ServerAppOwnedSetParams{ID: app})
+	return j, err
 }

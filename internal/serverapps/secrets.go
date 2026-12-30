@@ -180,6 +180,7 @@ func (m *Manager) forget(ctx context.Context, app string) error {
 	if err := m.forgetUpdates(ctx, app); err != nil {
 		return err
 	}
+	m.forgetOpenings(app)
 	_, err = q.ServerAppDelete(ctx, app)
 	return err
 }

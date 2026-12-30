@@ -1331,6 +1331,9 @@ type ServerApp struct {
 	InnerHost     string
 	Address       string
 	CardRefusedAt int64
+	EnterAlways   int64
+	OwnedAt       int64
+	OwnerLogin    string
 }
 
 type ServerAppName struct {

@@ -155,7 +155,7 @@ func (m *Manager) enter(ctx context.Context, app string, web spec.Web, address, 
 			}
 		}
 		status, said, given, err := ask(&browser, r)
-		if err != nil {
+		if err != nil || status != q.Status && loads(status) {
 			return nil, fmt.Errorf("%s %s: %w", q.Method, q.Path, errSilent)
 		}
 		for _, line := range given {
@@ -169,6 +169,11 @@ func (m *Manager) enter(ctx context.Context, app string, web spec.Web, address, 
 		}
 	}
 	return set, nil
+}
+
+// loads is an answer for an app that has none itself yet.
+func loads(status int) bool {
+	return status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout
 }
 
 // withPath says which part of the app a cookie is for where the app left that to the browser, which gets it elsewhere.

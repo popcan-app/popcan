@@ -56,11 +56,3 @@ func registerSignIn(s *api.Server, svc SignInService, op operation) {
 			return answer(svc.ChangeSignIn(ctx, in.App, session(ctx), in.Body))
 		})
 }
-
-func (m *Manager) SignIn(context.Context, string, string) (ServerAppSignIn, error) {
-	return ServerAppSignIn{}, ErrNotBuilt
-}
-
-func (m *Manager) ChangeSignIn(context.Context, string, string, ServerAppSignInChange) (ServerAppSignIn, error) {
-	return ServerAppSignIn{}, ErrNotBuilt
-}
