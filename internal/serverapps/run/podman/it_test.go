@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -398,29 +399,94 @@ func TestITServerAppsHaveAPage(t *testing.T) {
 	if _, err := b.Dial(t.Context(), "one", "web", 81); err == nil {
 		t.Error("a port that is not the page's")
 	}
-	there, err := b.list(t.Context())
+	takes := b.pipeMemory(t, "one", "memory.current")
+	t.Logf("the pipe takes %d KiB", takes>>10)
+	if takes <= 0 || takes > 12<<20 {
+		t.Error("a pipe should take a few MB")
+	}
+}
+
+func (b *bench) pipeMemory(t *testing.T, app, file string) int64 {
+	t.Helper()
+	var i struct{ State struct{ CgroupPath string } }
+	if err := b.e.Do(t.Context(), http.MethodGet, at(named(app, b.record(app).RunsMark, "-pipe"), "json"), nil, nil, &i); err != nil {
+		t.Fatal(err)
+	}
+	n, err := os.ReadFile("/sys/fs/cgroup/" + i.State.CgroupPath + "/" + file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, x := range there {
-		if x.Labels[labelRole] != rolePipe {
-			continue
-		}
-		var i struct{ State struct{ CgroupPath string } }
-		if err := b.e.Do(t.Context(), http.MethodGet, at(name, "json"), nil, nil, &i); err != nil {
-			t.Fatal(err)
-		}
-		n, err := os.ReadFile("/sys/fs/cgroup/" + i.State.CgroupPath + "/memory.current")
-		if err != nil {
-			t.Fatal(err)
-		}
-		takes, _ := strconv.ParseInt(strings.TrimSpace(string(n)), 10, 64)
-		t.Logf("the pipe takes %d KiB", takes>>10)
-		if takes <= 0 || takes > 12<<20 {
-			t.Error("a pipe should take a few MB")
-		}
+	v, err := strconv.ParseInt(strings.TrimSpace(string(n)), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestITServerAppsHoldManyBusyConnections(t *testing.T) {
+	const asleep = 5 * time.Second
+	for name, x := range map[string]struct {
+		conns       int
+		slow, sends bool
+	}{"busy": {32, false, false}, "readers asleep": {256, true, false}, "both sides asleep": {256, true, true}} {
+		t.Run(name, func(t *testing.T) {
+			b := itRuntime(t)
+			// Its page never ends, and it reads nothing.
+			endless := `printf '#!/bin/sh\nprintf "HTTP/1.1 200 OK\\r\\n\\r\\n"; exec cat /dev/zero\n' >/page; chmod +x /page; exec nc -lk -p 8080 -e /page`
+			if err := b.start(t, b.shell("one", endless, func(p *spec.Plan) {
+				p.Web = &spec.Web{Service: "web", Port: 8080}
+				p.Services[0].Limits = spec.Limits{Memory: 1 << 30, MemoryAndSwap: 1 << 30, Processes: 1024}
+			})); err != nil {
+				t.Fatal(err)
+			}
+			b.until(t, "one", "up", func(s run.AppState) bool { return s.State == run.Healthy })
+			var open []net.Conn
+			for end := time.Now().Add(time.Minute); len(open) < x.conns; {
+				c, err := b.Dial(t.Context(), "one", "web", 8080)
+				if err != nil {
+					if time.Now().After(end) {
+						t.Fatalf("connection %d: %v", len(open)+1, err)
+					}
+					time.Sleep(100 * time.Millisecond)
+					continue
+				}
+				defer c.Close()
+				open = append(open, c)
+			}
+			var all sync.WaitGroup
+			lost := make(chan error, 2*len(open))
+			end := time.Now().Add(asleep)
+			for _, c := range open {
+				if x.sends {
+					all.Go(func() {
+						_ = c.SetWriteDeadline(end)
+						if _, err := io.Copy(c, zeros{}); !errors.Is(err, os.ErrDeadlineExceeded) {
+							lost <- fmt.Errorf("sending: %w", err)
+						}
+					})
+				}
+				all.Go(func() {
+					if x.slow {
+						time.Sleep(asleep)
+					}
+					_ = c.SetReadDeadline(time.Now().Add(time.Minute))
+					if _, err := io.CopyN(io.Discard, c, 32<<20); err != nil {
+						lost <- fmt.Errorf("reading: %w", err)
+					}
+				})
+			}
+			all.Wait()
+			if len(lost) > 0 {
+				t.Fatalf("%d of %d connections were cut, the first: %v", len(lost), len(open), <-lost)
+			}
+			t.Logf("the pipe took %d KiB at the most", b.pipeMemory(t, "one", "memory.peak")>>10)
+		})
 	}
 }
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
 func TestITServerAppsFindThemselvesUnderLocalhost(t *testing.T) {
 	b := itRuntime(t)

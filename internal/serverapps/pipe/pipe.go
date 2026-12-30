@@ -20,7 +20,10 @@ const (
 	maxLine    = 300
 	greet      = 10 * time.Second
 	reach      = 10 * time.Second
-	most       = 1024
+	most       = 256
+	// buffer bounds what the kernel holds for each direction of a socket. It counts against the memory of the container,
+	// and left alone it grows to megabytes for every connection whose reader is slow.
+	buffer = 64 << 10
 
 	Yes = '+'
 	No  = '-'
@@ -57,6 +60,7 @@ func Serve(ctx context.Context, l net.Listener, targets []string) error {
 
 func serve(ctx context.Context, c net.Conn, targets []string) {
 	defer c.Close()
+	bound(c)
 	_ = c.SetDeadline(time.Now().Add(greet))
 	target, err := Line(c)
 	if err != nil || !slices.Contains(targets, target) {
@@ -71,6 +75,7 @@ func serve(ctx context.Context, c net.Conn, targets []string) {
 		return
 	}
 	defer app.Close()
+	bound(app)
 	_ = c.SetDeadline(time.Now().Add(greet))
 	if _, err := c.Write([]byte{Yes}); err != nil {
 		return
@@ -78,6 +83,15 @@ func serve(ctx context.Context, c net.Conn, targets []string) {
 	_ = c.SetDeadline(time.Time{})
 	defer context.AfterFunc(ctx, func() { _ = c.Close(); _ = app.Close() })()
 	join(c, app)
+}
+
+func bound(c net.Conn) {
+	if b, ok := c.(interface {
+		SetReadBuffer(bytes int) error
+		SetWriteBuffer(bytes int) error
+	}); ok {
+		_, _ = b.SetReadBuffer(buffer), b.SetWriteBuffer(buffer)
+	}
 }
 
 // Line reads the first line of a connection byte by byte, so that nothing after it is lost.

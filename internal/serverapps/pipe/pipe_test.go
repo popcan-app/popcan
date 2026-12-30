@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func echo(t *testing.T) string {
@@ -102,6 +103,28 @@ func TestOnlyWhatIsOnTheList(t *testing.T) {
 	}
 	if err := Serve(t.Context(), gone, nil); err == nil {
 		t.Error("a pipe to nowhere")
+	}
+}
+
+func TestThereIsRoomForSoManyConnections(t *testing.T) {
+	t.Parallel()
+	app := echo(t)
+	dial := served(t, app)
+	var last net.Conn
+	for range most {
+		last = dial()
+		if err := Ask(t.Context(), last, app); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Ask(t.Context(), dial(), app); !errors.Is(err, ErrRefused) {
+		t.Fatalf("one more: %v", err)
+	}
+	_ = last.Close()
+	for end := time.Now().Add(10 * time.Second); Ask(t.Context(), dial(), app) != nil; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("a place that is free again is not given")
+		}
 	}
 }
 

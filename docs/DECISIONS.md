@@ -5710,3 +5710,13 @@ Decided by the agent and may be revisited.
 - **The end of a window and a new pin change nothing here.** Neither is the owner saying no to what was read.
 - **Not reached:** what an agent already took into a chat, a run or a trace. That has its own way to be removed.
 - **Quiet is counted for both directions together.** A connection that passes through ends after five minutes without a byte either way, not when one side only listens.
+
+## 486. The pipe of an app holds 256 connections within 128 MB (2026-12-30, amends 406)
+
+Decided by the agent and may be revisited.
+
+- **The buffers of its sockets are bounded to 64 KiB each way.** The kernel counts them against the container, and left alone they grow by megabytes for each connection: 32 busy ones went over the 64 MB the pipe had, and the kernel ended it with every open page of the app.
+- **It may take 128 MB and 256 connections at once**, before 64 MB and 1024. Measured on x86 with 256 connections: 53 MB while no reader took anything, 96 MB with both directions stuck. At rest it takes about 5 MB as before; the limit reserves nothing.
+- **Rejected**: 128 KiB, which took 159 MB with both directions stuck and was no faster for one connection, and only a higher limit: with 512 MB and unbounded buffers 256 connections still ended it.
+- **The price**: the 257th connection is refused until one ends.
+- **Not verified**: arm64.

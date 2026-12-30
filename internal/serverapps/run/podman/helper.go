@@ -19,7 +19,7 @@ import (
 
 const (
 	helperMemory = 128 << 20
-	pipeMemory   = 64 << 20
+	pipeMemory   = 128 << 20
 	helperTime   = 5 * time.Minute
 	program      = "/usr/local/bin/popcan"
 	pipeProgram  = "/usr/local/bin/popcan-pipe"
