@@ -195,6 +195,7 @@ func (s *Service) lintSpec(meta Meta, fns []scripthost.FnSpec) scripthost.LintSp
 		},
 		Sources:   []string{"codes"},
 		Sinks:     []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*", "ai.*", "mcp.*"},
+		Sends:     []string{"http.*"},
 		Actions:   []string{"devices"},
 		MetaNeeds: meta.Needs,
 	}

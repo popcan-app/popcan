@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/net/publicsuffix"
+
 	"github.com/popcan-app/popcan/internal/traffic"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
@@ -304,6 +306,9 @@ func parseMeta(raw json.RawMessage, hint func(string) string) (Meta, error) {
 		if !fetch.HostAllowed(fetch.Policy{Allow: []string{"*"}}, strings.TrimPrefix(h, "*.")) || strings.Contains(h, "*") && !strings.HasPrefix(h, "*.") {
 			return Meta{}, fmt.Errorf("%w: meta.hosts", ErrInvalid)
 		}
+		if WideHost(h) {
+			return Meta{}, fmt.Errorf("%w: meta.hosts has %s, which lets in the pages of anybody; name the hosts of the app or service", ErrInvalid, truncate(h, 64))
+		}
 	}
 	for _, n := range m.Needs {
 		if !ValidNeed(n) {
@@ -326,6 +331,17 @@ func parseMeta(raw json.RawMessage, hint func(string) string) (Meta, error) {
 	m.Hosts = sortedSet(m.Hosts)
 	m.Needs = sortedSet(m.Needs)
 	return m, nil
+}
+
+// WideHost says whether a pattern stands on a suffix anybody can get a name under, like *.co.uk or *.github.io.
+func WideHost(host string) bool {
+	rest, ok := strings.CutPrefix(host, "*")
+	if !ok {
+		return false
+	}
+	rest = strings.TrimPrefix(rest, ".")
+	suffix, _ := publicsuffix.PublicSuffix(rest)
+	return rest == "" || suffix == rest
 }
 
 func sortedSet(in []string) []string {

@@ -28,9 +28,11 @@ type LintSpec struct {
 	Packages  map[string]LintPackage         `json:"packages"`
 	Sources   []string                       `json:"sources"`
 	Sinks     []string                       `json:"sinks"`
-	Actions   []string                       `json:"actions"`
-	Strict    []string                       `json:"strict,omitempty"`
-	MetaNeeds []string                       `json:"metaNeeds,omitempty"`
+	// Sends are calls a value of a source must not reach, while a credential of another origin may.
+	Sends     []string `json:"sends,omitempty"`
+	Actions   []string `json:"actions"`
+	Strict    []string `json:"strict,omitempty"`
+	MetaNeeds []string `json:"metaNeeds,omitempty"`
 }
 
 const (

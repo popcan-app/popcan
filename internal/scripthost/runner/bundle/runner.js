@@ -9028,7 +9028,7 @@ class Graph {
 }
 
 // src/analyze.ts
-var MAX_NODES2 = 20000000, MAX_BODIES = 500, MAX_SHOWN = 4, CREDENTIAL = /^(password|passwd|passcode|pin|otp|secret|client_?secret|token|access_?token|refresh_?token|id_?token|auth_?token|api_?key|cookie|set-cookie|authorization)$/i, SECRET_PARTS = /* @__PURE__ */ new Set(["code", "link", "url", "value"]), STOPS = /* @__PURE__ */ new Set(["checkpoint", "checkpoint.soft", "assert"]), full = (c) => c.module === "" ? c.name : `${c.module}.${c.name}`, isSecretPart = (name) => SECRET_PARTS.has(name) || CREDENTIAL.test(name);
+var MAX_NODES2 = 20000000, MAX_BODIES = 500, MAX_SHOWN = 4, CREDENTIAL = /^(password|passwd|passcode|pin|otp|secret|client_?secret|token|access_?token|refresh_?token|id_?token|auth_?token|api_?key|cookie|set-cookie|authorization)$/i, NO_SENDING = "a code goes into the app or page that asked for it, never over the network", SECRET_PARTS = /* @__PURE__ */ new Set(["code", "link", "url", "value"]), STOPS = /* @__PURE__ */ new Set(["checkpoint", "checkpoint.soft", "assert"]), full = (c) => c.module === "" ? c.name : `${c.module}.${c.name}`, isSecretPart = (name) => SECRET_PARTS.has(name) || CREDENTIAL.test(name);
 function leading(v) {
   let literal = text(v);
   if (literal !== void 0)
@@ -9168,16 +9168,16 @@ class Analyzer {
           return !0;
         if (this.#fromSource(unit, m.object, secrets))
           return found = isSecretPart(m.property), !1;
-        found = CREDENTIAL.test(m.property);
+        found = secrets.named && CREDENTIAL.test(m.property);
       }
       return !found;
     }), found;
   }
-  #isSink(c) {
-    return (this.#spec.sinks ?? []).some((s) => s.endsWith(".*") ? c.module === s.slice(0, -2) : c.module === "" && c.name === s);
+  #isSink(c, sinks) {
+    return (sinks ?? []).some((s) => s.endsWith(".*") ? c.module === s.slice(0, -2) : c.module === "" && c.name === s);
   }
-  #leaks(unit) {
-    let { program } = unit.file, secrets = { values: /* @__PURE__ */ new Set, objects: /* @__PURE__ */ new Set };
+  #secrets(unit, named) {
+    let { program } = unit.file, secrets = { values: /* @__PURE__ */ new Set, objects: /* @__PURE__ */ new Set, named };
     for (let round = 0;round < 8; round++) {
       let before = secrets.values.size + secrets.objects.size;
       if (walk(program, this.#budget, (n) => {
@@ -9189,11 +9189,19 @@ class Analyzer {
       }), secrets.values.size + secrets.objects.size === before)
         break;
     }
-    walk(program, this.#budget, (n) => {
+    return secrets;
+  }
+  #leaks(unit) {
+    let secrets = this.#secrets(unit, !0), codes = this.#secrets(unit, !1);
+    walk(unit.file.program, this.#budget, (n) => {
       let c = n.type === "CallExpression" ? this.#callee(unit, n.callee) : void 0;
-      if (!c || !this.#isSink(c))
+      if (!c)
         return !0;
       let args = nodes(n.arguments);
+      if (this.#isSink(c, this.#spec.sends) && args.some((a) => this.#secret(unit, a, codes)))
+        this.#report(unit, n, "error", `a sign-in code reaches ${full(c)}; ${NO_SENDING}`);
+      if (!this.#isSink(c, this.#spec.sinks))
+        return !0;
       if ((full(c) === "step" ? args.slice(0, 1) : args).some((a) => this.#secret(unit, a, secrets))) {
         let what = `a sign-in code, password or token reaches ${full(c)}`;
         this.#report(unit, n, "error", `${what}; never log, show or store codes and credentials`);
@@ -9884,7 +9892,7 @@ function lockdown(write, fetch) {
 }
 
 // src/views.ts
-var NODE = Symbol("popcan.node"), SIZES = ["s", "m", "l", "w"], VIEW_FILE = /^(db|wallet|widgets)\.(ts|tsx)$|^widgets\/[^/]+\.(ts|tsx)$|^pages\/[^/]+\.(mdx|ts|tsx)$/, MODULE_FILE = /^[^/]+\.(ts|tsx)$|^pages\/[^/]+\.(mdx|ts|tsx)$/, TEST_FILE = /(^|\/|\.)test\.\w+$/, DECLARES = /\bdefine(Widget|Wallet|Database|Page)\b|\b(source|action)\s*\(/, MAX_DEPTH2 = 50, SPAN = /^(\d{1,4})(m|h|d)$/, MINUTES = { m: 1, h: 60, d: 1440 }, TONES = ["accent", "mid", "soft", "ink", "pill"], MAX_SHAPES = 16, MAX_PATH_CHARS = 4096, MIN_WIDTH = 0.5, MAX_WIDTH = 32, PATH = /^\s*[Mm][MLHVCSQTAZmlhvcsqtaz0-9eE \t\n,.+-]*$/, SHAPE_KEYS = ["d", "fill", "stroke", "width"], TAPS = ["onTap", "onResult"], isBag2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var NODE = Symbol("popcan.node"), SIZES = ["s", "m", "l", "w"], VIEW_FILE = /^(db|settings|wallet|widgets)\.(ts|tsx)$|^widgets\/[^/]+\.(ts|tsx)$|^pages\/[^/]+\.(mdx|ts|tsx)$/, MODULE_FILE = /^[^/]+\.(ts|tsx)$|^pages\/[^/]+\.(mdx|ts|tsx)$/, TEST_FILE = /(^|\/|\.)test\.\w+$/, DECLARES = /\bdefine(Widget|Wallet|Database|Page|Settings)\b|\b(source|action)\s*\(/, MAX_DEPTH2 = 50, SPAN = /^(\d{1,4})(m|h|d)$/, MINUTES = { m: 1, h: 60, d: 1440 }, TONES = ["accent", "mid", "soft", "ink", "pill"], MAX_SHAPES = 16, MAX_PATH_CHARS = 4096, MIN_WIDTH = 0.5, MAX_WIDTH = 32, PATH = /^\s*[Mm][MLHVCSQTAZmlhvcsqtaz0-9eE \t\n,.+-]*$/, SHAPE_KEYS = ["d", "fill", "stroke", "width"], TAPS = ["onTap", "onResult"], isBag2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function declaresViews(name, src, module = !1) {
   return (module ? MODULE_FILE.test(name) && !TEST_FILE.test(name) : VIEW_FILE.test(name)) && (name.endsWith(".mdx") || DECLARES.test(src));
 }
@@ -10555,6 +10563,70 @@ function metaOfService(exports) {
   return { ...rest, meta };
 }
 
+// src/settings.ts
+var NAME2 = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/, MAX_SETTINGS = 24, KEYS2 = /* @__PURE__ */ new Set(["label", "default", "needed"]);
+function kindOf2(v) {
+  if (typeof v === "string")
+    return "text";
+  if (typeof v === "number" && Number.isFinite(v))
+    return "number";
+  if (typeof v === "boolean")
+    return "switch";
+  return Array.isArray(v) && v.every((e) => typeof e === "string") ? "list" : void 0;
+}
+
+class Settings {
+  all = [];
+  #host;
+  constructor(host) {
+    this.#host = host;
+  }
+  define = (input) => {
+    if (!isBag2(input))
+      throw TypeError("defineSettings needs { name: { label, default } }");
+    if (this.all.length > 0)
+      throw TypeError("defineSettings is called twice; keep all settings in settings.ts");
+    let names = Object.keys(input);
+    if (names.length === 0 || names.length > MAX_SETTINGS)
+      throw TypeError(`defineSettings takes 1 to ${MAX_SETTINGS} settings`);
+    for (let name of names)
+      this.all.push(settingOf(name, input[name]));
+    let known = (name) => {
+      let s = this.all.find((x) => x.name === name);
+      if (!s)
+        throw TypeError(`there is no setting ${String(name).slice(0, 40)}`);
+      return s;
+    };
+    return Object.freeze({
+      get: (name) => {
+        let s = known(name), v = this.#host()?.get?.(s.name);
+        return kindOf2(v) === s.kind ? v : structuredClone(s.default);
+      },
+      ref: (name) => {
+        let s = known(name);
+        if (s.kind !== "text" && s.kind !== "list")
+          throw TypeError(`settings.ref takes a text or a list of texts, and ${s.name} is a ${s.kind}`);
+        return Object.freeze({ __setting: s.name });
+      }
+    });
+  };
+}
+function settingOf(name, spec) {
+  if (!NAME2.test(name))
+    throw TypeError(`defineSettings: ${name.slice(0, 40)} is not a name for a setting`);
+  if (!isBag2(spec) || typeof spec.label !== "string" || spec.label.trim() === "")
+    throw TypeError(`defineSettings: ${name} needs a label`);
+  let other = Object.keys(spec).find((k) => !KEYS2.has(k));
+  if (other !== void 0)
+    throw TypeError(`defineSettings: ${name} takes label, default and needed, not ${other}`);
+  let kind = kindOf2(spec.default);
+  if (kind === void 0)
+    throw TypeError(`defineSettings: the default of ${name} is a text, a number, true or false, or a list of texts`);
+  if (spec.needed !== void 0 && typeof spec.needed !== "boolean")
+    throw TypeError(`defineSettings: needed of ${name} is true or false`);
+  return { name, label: spec.label, kind, default: spec.default, ...spec.needed === !0 ? { needed: !0 } : {} };
+}
+
 // src/work.ts
 var isBag4 = (v) => typeof v === "object" && v !== null && !Array.isArray(v), EVERY = {
   "10m": 10,
@@ -10609,14 +10681,14 @@ function every(opts) {
     retry
   };
 }
-var KEYS2 = {
+var KEYS3 = {
   source: /* @__PURE__ */ new Set(["every", "around", "window", "retry", "hosts", "needs", "why", "timeoutMs", "mutates"]),
   action: /* @__PURE__ */ new Set(["mutates", "pays", "hosts", "needs", "why", "timeoutMs"])
 };
 function options(what, opts, impl) {
   if (!isBag4(opts) || typeof impl !== "function")
     throw TypeError(`${what} needs options and a function`);
-  let odd = Object.keys(opts).find((k) => !KEYS2[what].has(k));
+  let odd = Object.keys(opts).find((k) => !KEYS3[what].has(k));
   if (odd !== void 0)
     throw TypeError(`${what} does not take ${odd}`);
   return opts;
@@ -10725,6 +10797,9 @@ class Session {
   #databases = new Databases(() => {
     return;
   });
+  #settings = new Settings(() => {
+    return;
+  });
   #calls = 0;
   #lines = 0;
   #npm;
@@ -10738,7 +10813,11 @@ class Session {
     switch (this.#req.op) {
       case "describe": {
         let all = await this.#all(exports);
-        return this.#json({ ...describeModule(all), databases: this.#databases.all });
+        return this.#json({
+          ...describeModule(all),
+          databases: this.#databases.all,
+          settings: this.#settings.all
+        });
       }
       case "call": {
         let all = Object.hasOwn(exports, name) && !this.#module ? this.#placed(exports) : await this.#all(exports);
@@ -10853,7 +10932,7 @@ class Session {
     let checkpoint = (name, opts) => this.#checkpoint(name, opts, !1);
     checkpoint.soft = (name, opts) => this.#checkpoint(name, opts, !0);
     let globals = { step: this.#stepper(), checkpoint, assert: this.#assert.bind(this) }, { [FIT]: fit, ...modules } = await this.#modules();
-    this.#databases = new Databases(() => modules.db);
+    this.#databases = new Databases(() => modules.db), this.#settings = new Settings(() => modules.settings);
     let primary = () => this.#databases.primary(), context = (params) => ({
       db: primary() ?? modules.db,
       config: isBag2(params.config) ? params.config : {}
@@ -10861,6 +10940,7 @@ class Session {
     Object.assign(sdk, views(() => modules.db, primary), pages(() => modules.db, primary), work2(context), hooks, components, {
       testPage: pageTester(() => fit),
       defineDatabase: this.#databases.define,
+      defineSettings: this.#settings.define,
       testWidget: widgetTester(() => fit)
     });
     for (let key of DEVICE_GLOBALS) {
