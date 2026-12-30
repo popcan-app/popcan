@@ -12,6 +12,7 @@ import {
   backupsPlanGet,
   backupsPlanPut,
   backupsStatus,
+  machinesList,
   systemRestart,
   systemRestartState,
   type BackupStatus,
@@ -31,6 +32,7 @@ import { PageShell } from "../../shell/page-shell"
 import { followed, newestContents, readBack, splitDone, weeklyMiss, wholeIn } from "../backups-model"
 import { toPhone } from "../phone-back"
 import { phonePath } from "../phone-view"
+import { machinesOn } from "../machines/model"
 import { serverAppPath } from "../server-apps/paths"
 import { ask } from "./ask"
 import { Act, alertClass, Column, momentOf, Note, Open, Rows, Section } from "./bits"
@@ -166,10 +168,15 @@ function BackupsPage({ match }: Partial<RouteProps>) {
   const phone = useQuery("backups-status", () => backupsStatus(), SLOW)
   const restart = useQuery("system-restart", () => systemRestartState(), pace)
   const settings = useSettings()
+  const several = machinesOn(settings)
   const [restored, setRestored] = useState(readRestored)
   const [read, setRead] = useState(() => readFailed("own"))
   const [keyAsk, setKeyAsk] = useState<KeyAsk>()
   const [asked, setAsked] = useState<Asked>()
+  const choosing = asked?.kind === "add" || asked?.kind === "change"
+  const servers = useQuery(`backups-servers:${several && choosing}`, () =>
+    several && choosing ? machinesList() : Promise.resolve([]),
+  )
   const [busy, setBusy] = useState(false)
   const [turn, setTurn] = useState(0)
 
@@ -423,6 +430,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
           of={placeOf}
           again={asked.kind === "change" && asked.again}
           phone={all?.phone}
+          machines={servers.data?.filter((m) => !m.main && m.state === "works")}
           onSaved={() => {
             close()
             reload()

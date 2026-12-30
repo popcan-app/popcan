@@ -172,3 +172,11 @@ test("an app of the phone says what it loses, is found by its name, and waits fo
   await shows(t("backups.part.blocked.older"))
   expect(byText("[role=dialog] button", t("backups.part.put"))?.hasAttribute("disabled")).toBe(true)
 })
+
+test("a part that still looks through its backup can be ended", async () => {
+  const p = open()
+  p.state.works = [{ id: "pt_1", backup: "bk_1", kind: "skill", what: "shop", state: "looking", created: NOW }]
+  await click(await until(() => byText("button:not(:disabled)", t("common.action.cancel")), "cancel"))
+  await until(() => p.state.works.length === 0, "ended")
+  expect(net.sent("DELETE", "/backups-parts/pt_1")).toHaveLength(1)
+})

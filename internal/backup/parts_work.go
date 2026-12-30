@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -60,6 +61,9 @@ type partsState struct {
 	apps  AppMover
 	seen  []*partsSeen
 	reads bool
+	// looks is the part that is read out of its backup now, stop ends that.
+	looks string
+	stop  context.CancelFunc
 }
 
 type partsSeen struct {
@@ -153,12 +157,20 @@ func (p *Popcan) unsee(s *partsSeen) {
 
 // see answers nil while other work on the backups goes on.
 func (p *Popcan) see(ctx context.Context, it db.BackupItem, spot db.BackupSpotsOfRow) *partsSeen {
-	if !p.s.shortTurn() {
+	s := &partsSeen{backup: it.ID, area: spot.AreaID}
+	if spot.Place == places.Here {
+		if !p.s.shortTurn() {
+			return nil
+		}
+		defer p.end()
+		s.err = p.able(ctx)
+	} else {
+		s.err = p.readied(ctx)
+	}
+	if errors.Is(s.err, ErrBusy) {
 		return nil
 	}
-	defer p.end()
-	s := &partsSeen{backup: it.ID, area: spot.AreaID}
-	if s.err = p.able(ctx); s.err != nil {
+	if s.err != nil {
 		return s
 	}
 	s.err = p.reads(ctx, spot, func(a engine.Area) (err error) {
@@ -169,10 +181,13 @@ func (p *Popcan) see(ctx context.Context, it db.BackupItem, spot db.BackupSpotsO
 		}
 		return err
 	})
+	if errors.Is(s.err, ErrBusy) {
+		return nil
+	}
 	return s
 }
 
-// reads runs f on the area a backup lies in. The caller has the turn.
+// reads runs f on the area a backup lies in. The caller has the turn, unless that area is elsewhere.
 func (p *Popcan) reads(ctx context.Context, spot db.BackupSpotsOfRow, f func(engine.Area) error) error {
 	ctx, leave, err := p.claim(ctx, spot.Place)
 	if err != nil {
@@ -298,9 +313,60 @@ func (p *Popcan) PutPart(ctx context.Context, in BackupPartStart) (BackupPartWor
 		return BackupPartWork{}, err
 	}
 	p.step("part listed")
+	if spot.Place != places.Here {
+		p.bringFar(row, it, spot)
+		return workOf(row), nil
+	}
 	p.partDoing(ctx, row)
-	p.background(func(ctx context.Context) { p.bringPart(ctx, row, it, spot) })
+	p.background(func(ctx context.Context) {
+		w := p.partOf(row, it, spot)
+		look, stop := context.WithCancel(ctx)
+		defer stop()
+		p.partLooks(row.ID, stop)
+		err := looked(look, w)
+		p.partLooks("", nil)
+		p.bringPart(ctx, row, w, err)
+	})
 	return workOf(row), nil
+}
+
+// bringFar gives the turn of this server back while a part comes from a place elsewhere, which may be slow.
+func (p *Popcan) bringFar(row db.BackupPart, it db.BackupItem, spot db.BackupSpotsOfRow) {
+	ctx, stop := context.WithCancel(p.s.life)
+	p.partLooks(row.ID, stop)
+	p.end()
+	p.s.spawn(func() {
+		defer stop()
+		w := p.partOf(row, it, spot)
+		err := looked(ctx, w)
+		terr := p.turnOfApp(p.s.life)
+		p.partLooks("", nil)
+		if terr != nil {
+			return
+		}
+		p.partDoing(p.s.life, row)
+		p.background(func(ctx context.Context) { p.bringPart(ctx, row, w, err) })
+	})
+}
+
+func looked(ctx context.Context, w partWork) error {
+	err := w.look(ctx)
+	if err != nil && ctx.Err() != nil {
+		return engine.ErrInterrupted
+	}
+	return err
+}
+
+func (p *Popcan) partLooks(id string, stop context.CancelFunc) {
+	p.parted.mu.Lock()
+	defer p.parted.mu.Unlock()
+	p.parted.looks, p.parted.stop = id, stop
+}
+
+func (p *Popcan) isLooking(id string) bool {
+	p.parted.mu.Lock()
+	defer p.parted.mu.Unlock()
+	return p.parted.looks == id
 }
 
 func (p *Popcan) partDoing(ctx context.Context, row db.BackupPart) {
@@ -311,9 +377,8 @@ func (p *Popcan) partDoing(ctx context.Context, row db.BackupPart) {
 	p.doing(ctx, w)
 }
 
-func (p *Popcan) bringPart(ctx context.Context, row db.BackupPart, it db.BackupItem, spot db.BackupSpotsOfRow) {
-	w := p.partOf(row, it, spot)
-	err := w.look(ctx)
+// bringPart goes on after the look of w, which answered err.
+func (p *Popcan) bringPart(ctx context.Context, row db.BackupPart, w partWork, err error) {
 	p.step("part read")
 	if err == nil {
 		err = p.partStep(ctx, &row, partKeeping, "")
@@ -459,6 +524,13 @@ func (p *Popcan) DropPart(ctx context.Context, id string) error {
 	if _, err := p.partRow(ctx, id); err != nil {
 		return err
 	}
+	p.parted.mu.Lock()
+	looks, stop := p.parted.looks == id, p.parted.stop
+	p.parted.mu.Unlock()
+	if looks {
+		stop()
+		return nil
+	}
 	if err := p.s.turn(ctx); err != nil {
 		return err
 	}
@@ -518,6 +590,9 @@ func (p *Popcan) tidyParts(ctx context.Context) error {
 	var errs []error
 	for _, r := range rows {
 		known[r.ID] = goesOn(r.State) || r.State == partDone
+		if p.isLooking(r.ID) {
+			continue
+		}
 		_, gone := os.Lstat(p.partDir(r.ID))
 		switch {
 		case r.State == partLooking, r.State == partKeeping:

@@ -258,7 +258,7 @@ export function PlaceDialog({
           title={t("backups.places.removeTitle", { place: name })}
           description={[
             t(oldKey ? "backups.places.removeOld" : "backups.places.removeText"),
-            p.kind === "onedrive" ? t("backups.cloud.revoke") : "",
+            isCloud(p.kind) && p.kind !== "dropbox" ? t("backups.cloud.revoke", { cloud: VENDOR[p.kind] }) : "",
           ]
             .filter(Boolean)
             .join(" ")}

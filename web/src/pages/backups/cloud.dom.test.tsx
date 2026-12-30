@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
 import { backupPlace, backupsServer, type BackupState } from "../../testing/backups"
 import { button, byText, click, goTo, mount, press, until, type, type Mounted } from "../../testing/dom"
+import { main, server } from "../../testing/machines"
 import { setNarrow } from "../../testing/page"
 import { Refusal, serve, type Route } from "../../testing/server"
 
@@ -259,7 +260,7 @@ test("removing a place at OneDrive says where its right ends", async () => {
   open({ places: [backupPlace(), drive({ kind: "onedrive" })] })
   await row("Drive")
   await click(await inDialog(t("backups.places.remove")))
-  await shows(t("backups.cloud.revoke"))
+  await shows(t("backups.cloud.revoke", { cloud: "Microsoft" }))
 })
 
 test("Nextcloud: what its password opens is said first", async () => {
@@ -301,6 +302,20 @@ test("another server is offered only where one can keep backups, with what it do
   await click(await inDialog(t("common.action.add")))
   await until(() => saved, "saved")
   expect(net.sent("POST", "/backups-places")).toEqual([{ kind: "machine", name: "Cellar", machine: "m_b" }])
+})
+
+test("the page offers the other servers that work", async () => {
+  open(
+    {},
+    {
+      "GET /settings": () => [{ key: "machines.enabled", value: "true", kind: "bool", group: "x", isSet: true }],
+      "GET /machines": () => [main(), server(), server({ id: "m_shed", name: "Shed", state: "away" })],
+    },
+  )
+  await choose(t("backups.places.machine"))
+  await until(() => document.querySelector("[role=dialog] [name=name]"), "the form")
+  expect(text()).toContain("Attic")
+  expect(text()).not.toContain("Shed")
 })
 
 test("only a page with https is opened", () => {

@@ -122,6 +122,8 @@ type appWork struct {
 	it   db.BackupItem
 	spot db.BackupSpotsOfRow
 	now  AppFacts
+	// saved is the app in the backup.
+	saved savedApp
 }
 
 func (a *appWork) look(ctx context.Context) error {
@@ -143,7 +145,7 @@ func (a *appWork) look(ctx context.Context) error {
 		if err := blockedApp(saved, now, there); err != nil {
 			return err
 		}
-		a.now = now
+		a.now, a.saved = now, saved
 		const top = engine.VolumeFolder
 		there, err = a.p.fetchPart(ctx, ar, a.spot.Snapshot, path.Join(top, "data", a.pkg), to(deviceapi.AppPartData))
 		if err == nil && !there {
@@ -162,6 +164,16 @@ func (a *appWork) look(ctx context.Context) error {
 func (a *appWork) keep(ctx context.Context) error {
 	ctx, stop := context.WithTimeout(ctx, appMost)
 	defer stop()
+	// The data may have come for hours, and the app may be another one by now.
+	here, err := a.m.Installed(ctx)
+	if err != nil {
+		return err
+	}
+	now, there := here[a.pkg]
+	if err := blockedApp(a.saved, now, there); err != nil {
+		return err
+	}
+	a.now = now
 	kept := a.p.partDir(a.id, dirKept)
 	if err := os.MkdirAll(kept, 0o700); err != nil {
 		return err

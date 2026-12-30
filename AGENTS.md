@@ -52,7 +52,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/backup`: the backups of Popcan and of the phone (`phone.go`) on restic (`Popcan`, DECISIONS 374, 387); whatever writes there has a `step`, and `stops_test.go` cuts the server at each; `web/src/testing/backups.ts` answers them in memory for tests of the panel
 - `internal/backup/engine`: the contract of the program that keeps backups, with the seams to whatever starts it and to the places; `engine/restic` is it over restic, `enginetest` its fake, its suite and a local runner.
 - `internal/backup/sftp`: `popcan sidecar sftp`, the SSH connection under restic's SFTP, with the host's key compared; the container restic runs in is `internal/devices/docker/backup.go`
-- `internal/backup/rest`, `clouds`, `webdav`, `internal/machines/shelf`: places the program reaches through this process, not built yet (DECISIONS 465); `clouds/clients.json` is replaced by the build of a release
+- `internal/backup/rest`, `clouds`, `webdav`, `internal/machines/shelf`: places the program reaches through this process (DECISIONS 465); `doors` joins them; `clouds/clients.json` is replaced by the build of a release
 - `internal/backup/export`: the file `.popcan` for another server, a tar of areas; `move.go`, `arrival.go` and `accept.go` of `internal/backup` are the way out and in (DECISIONS 388)
 - `internal/backup/places`: where those backups go (this server, another disk, SFTP, S3), the files with their secrets, the test of a place, and which server writes to an area
 - `internal/serverapps/compose`, `internal/serverapps/spec`: the strict reader of compose files for server apps, and the plan it makes, the only form later parts see

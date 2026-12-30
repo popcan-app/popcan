@@ -41244,7 +41244,7 @@
             ]
           }
         ],
-        "summary": "Delete what was kept (owner session)",
+        "summary": "Delete what was kept, or end one that is still looking (owner session)",
         "tags": [
           "Backups"
         ]

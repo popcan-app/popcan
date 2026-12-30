@@ -1829,7 +1829,7 @@ const messages: Messages = {
   "backups.cloud.pasteHint": "{cloud} shows it once you have allowed Popcan.",
   "backups.cloud.pasteWrong": "This is not the code. Copy it again.",
   "backups.cloud.ready": "Signed in as {account}",
-  "backups.cloud.revoke": "Popcan forgets the sign-in. To end it at Microsoft too, remove Popcan from the apps of your account there.",
+  "backups.cloud.revoke": "Popcan forgets the sign-in. To end it at {cloud} too, remove Popcan from the apps of your account there.",
   "backups.cloud.rights": "Popcan sees only its own files there, nothing else of yours.",
   "backups.cloud.saving": "Popcan checks that the backups are there",
   "backups.cloud.sealed": "Everything is encrypted before it leaves this server. {cloud} sees sizes and times, but no names.",

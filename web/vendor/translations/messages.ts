@@ -11704,6 +11704,7 @@ export interface MessageArgs {
   "backups.cloud.ownNeeded": { cloud: string | number }
   "backups.cloud.pasteHint": { cloud: string | number }
   "backups.cloud.ready": { account: string | number }
+  "backups.cloud.revoke": { cloud: string | number }
   "backups.cloud.sealed": { cloud: string | number }
   "backups.cloud.signIn": { cloud: string | number }
   "backups.cloud.until": { time: string | number }

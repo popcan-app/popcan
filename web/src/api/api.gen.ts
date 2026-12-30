@@ -10147,7 +10147,7 @@ export function backupsOwnStatus(options?: RequestOptions): Promise<OwnBackupSta
   return request<OwnBackupStatus>("GET", `/api/v1/backups-own/status`, undefined, undefined, options)
 }
 
-/** Delete what was kept (owner session) */
+/** Delete what was kept, or end one that is still looking (owner session) */
 export function backupsPartsDrop(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/backups-parts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }

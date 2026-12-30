@@ -59,7 +59,7 @@ type Parts interface {
 	PartWorks(ctx context.Context) (BackupPartWorks, error)
 	PutPart(ctx context.Context, in BackupPartStart) (BackupPartWork, error)
 	UndoPart(ctx context.Context, id string) (BackupPartWork, error)
-	// DropPart deletes what was kept.
+	// DropPart deletes what was kept, or ends a part that is still looking.
 	DropPart(ctx context.Context, id string) error
 }
 
@@ -87,6 +87,6 @@ func RegisterParts(s *api.Server, own Parts, signIns api.SignIns, window func(co
 		func(ctx context.Context, in *idIn) (*ownBody[BackupPartWork], error) {
 			return answer(own.UndoPart(ctx, in.ID))
 		})
-	route(s, op("backups-parts-drop", http.MethodDelete, path+"/{id}", "Delete what was kept (owner session)", write), api.OwnerOnly,
+	route(s, op("backups-parts-drop", http.MethodDelete, path+"/{id}", "Delete what was kept, or end one that is still looking (owner session)", write), api.OwnerOnly,
 		func(ctx context.Context, in *idIn) (*none, error) { return &none{}, ownErr(own.DropPart(ctx, in.ID)) })
 }

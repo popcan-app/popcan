@@ -296,6 +296,10 @@ export function PartWorks({
                     },
                   ]}
                 />
+              ) : w.state === "looking" ? (
+                <Act disabled={busy} onClick={() => run(() => backupsPartsDrop({ id: w.id }))}>
+                  {t("common.action.cancel")}
+                </Act>
               ) : null}
             </Row>
           )

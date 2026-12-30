@@ -938,3 +938,61 @@ func TestAPartFromAPlaceElsewhere(t *testing.T) {
 		}
 	}
 }
+
+func TestAPartFromASlowPlaceHoldsNothingUp(t *testing.T) {
+	t.Parallel()
+	r := partRigged(t)
+	disk := r.disk("usb")
+	r.own = r.made()
+	r.pumped()
+	row, ok, err := r.areaOf(t.Context(), ThingPopcan, disk)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	at, err := r.peek(t.Context(), &row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	begin := func() (BackupPartWork, func()) {
+		t.Helper()
+		release := r.fake.Hold(at.Name)
+		w, err := r.PutPart(t.Context(), BackupPartStart{Backup: r.own.ID, Place: disk, Kind: partPage, What: "hello"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w, release
+	}
+	before := r.state()
+	w, release := begin()
+	if !r.svc.shortTurn() {
+		t.Fatal("the turn of this server is taken")
+	}
+	if err := r.tidyParts(t.Context()); err != nil {
+		t.Error(err)
+	}
+	r.end()
+	if x := r.newest(); x.State != partLooking {
+		t.Errorf("%+v", x)
+	}
+	if _, err := r.PutPart(t.Context(), BackupPartStart{Backup: r.own.ID, Kind: partSkill, What: "shop"}); !errors.Is(err, ErrBusy) {
+		t.Errorf("a second part: %v", err)
+	}
+	if err := r.DropPart(t.Context(), w.ID); err != nil {
+		t.Error(err)
+	}
+	r.svc.Wait()
+	release()
+	if x := r.newest(); x.State != partFailed || x.Error != TroubleInterrupted || r.state() != before {
+		t.Errorf("%+v", x)
+	}
+	w, release = begin()
+	release()
+	r.svc.Wait()
+	all, err := r.PartWorks(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(all.Items, func(x BackupPartWork) bool { return x.ID == w.ID && x.State == partDone }) {
+		t.Errorf("%+v", all.Items)
+	}
+}
