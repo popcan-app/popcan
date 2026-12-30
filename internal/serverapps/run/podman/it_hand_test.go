@@ -15,7 +15,7 @@ import (
 func TestITServerAppsTakeAFile(t *testing.T) {
 	b := itRuntime(t)
 	script := `echo ready
-until [ -e "/in/Bill 1.pdf" ]; do ls -A /in | grep -v "^[.]popcan" && echo early; done
+until [ -e "/in/Bill 1.pdf" ]; do ls -A /in | grep -v "^[.]popcan" | grep -vxF "Bill 1.pdf" && echo early; done
 stat -c "%u %g %a" "/in/Bill 1.pdf"; wc -c <"/in/Bill 1.pdf"; ls -A /in | wc -l
 cat "/in/Bill 1.pdf" >/dev/null && rm "/in/Bill 1.pdf"; echo end; sleep 1000`
 	s := b.shell("one", "chown 33:33 /in; "+as33(script), func(p *spec.Plan) {
