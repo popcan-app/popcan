@@ -194,6 +194,17 @@ test("erasing waits for the word, and for the tunnel to end", async () => {
   expect(control("Erase everything")).toBeUndefined()
 })
 
+test("erasing names the apps on the server only while there can be some", async () => {
+  const answers = { "GET /api/v1/storage": usage, "GET /api/v1/tunnel": { state: "off", tokenUrl: "" } }
+  for (const on of ["false", "true"]) {
+    page = openPage(Storage, answers, { settings: { "serverapps.enabled": on } })
+    await click(await there("Erase"))
+    await says("Goes for good")
+    expect(document.body.textContent?.includes(t("settings.erase.goes.apps"))).toBe(on === "true")
+    page.close()
+  }
+})
+
 test("erasing waits until the other servers are removed", async () => {
   page = openPage(
     Storage,

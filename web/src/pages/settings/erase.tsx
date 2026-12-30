@@ -9,13 +9,14 @@ import { useSettings } from "../../lib/settings"
 import { useQuery } from "../../lib/use-query"
 import { listed, machinesOn } from "../machines/model"
 import { SERVERS } from "../machines/paths"
+import { ENABLED } from "../server-apps/switch"
 import { settingsPath } from "./map"
 import { Act, Dlg, DlgActions, Group, Row } from "./quiet"
 import { saidWhen } from "./said"
 
 const WORD = "erase"
 
-const GOES = ["account", "stash", "personal", "agents", "settings"] as const
+const GOES = ["account", "stash", "personal", "agents", "apps", "settings"] as const
 const STAYS = ["phone", "backups", "downloads", "elsewhere"] as const
 
 const Items = ({ title, items }: { title: string; items: readonly string[] }) => (
@@ -35,7 +36,9 @@ function EraseDialog({ now, onClose }: { now: number; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const tunnel = useQuery("tunnel", () => tunnelGet())
   const last = useQuery("backups-own-status", () => backupsOwnStatus()).data?.last
-  const several = machinesOn(useSettings())
+  const settings = useSettings()
+  const several = machinesOn(settings)
+  const goes = GOES.filter((x) => x !== "apps" || settings.get(ENABLED) === "true")
   const list = useQuery(`machines:${several}`, () => (several ? machinesList() : Promise.resolve([])))
   const panel = tunnel.data?.panel
   const servers = (list.data ?? []).filter((m) => !m.main)
@@ -79,7 +82,7 @@ function EraseDialog({ now, onClose }: { now: number; onClose: () => void }) {
       }
     >
       <div className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-4 max-md:grid-cols-1">
-        <Items title={t("settings.erase.goes.title")} items={GOES.map((x) => t(`settings.erase.goes.${x}`))} />
+        <Items title={t("settings.erase.goes.title")} items={goes.map((x) => t(`settings.erase.goes.${x}`))} />
         <Items title={t("settings.erase.stays.title")} items={STAYS.map((x) => t(`settings.erase.stays.${x}`))} />
       </div>
       <p className="text-sm text-muted-foreground">{t("settings.erase.giveAway")}</p>
