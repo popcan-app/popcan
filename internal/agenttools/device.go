@@ -146,6 +146,8 @@ type Devices interface {
 	UITree(ctx context.Context, display int) (UINode, error)
 	Act(ctx context.Context, display int, sel Selector, act Action) error
 	LaunchApp(ctx context.Context, display int, pkg string, profile int) error
+	// RestartApp stops an app and launches it, when it may be launched at all.
+	RestartApp(ctx context.Context, display int, pkg string, profile int) error
 	StopApp(ctx context.Context, pkg string, profile int) error
 	Apps(ctx context.Context, profile int) ([]App, error)
 	Shell(ctx context.Context, cmd Command) (CommandResult, error)

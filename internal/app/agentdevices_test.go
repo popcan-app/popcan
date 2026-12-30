@@ -82,8 +82,18 @@ func TestAgentDevicesHonourAppPolicy(t *testing.T) {
 	if err := ad.LaunchApp(ctx, 0, "com.example.notes", 0); !errors.Is(err, agenttools.ErrDenied) {
 		t.Fatalf("launch: %v", err)
 	}
-	if err := (agentDevices{m: m}).LaunchApp(ctx, 0, "com.example.notes", 0); err != nil {
+	phone := p.Device(fleet.PhoneID)
+	if err := ad.RestartApp(ctx, 0, "com.example.notes", 0); !errors.Is(err, agenttools.ErrDenied) || slices.Contains(phone.Calls(), "apps.stop") {
+		t.Fatalf("an app agents may not open was stopped: %v", err)
+	}
+	if err := (agentDevices{m: m}).RestartApp(ctx, 0, agenttools.Browser, 0); !errors.Is(err, agenttools.ErrInvalid) || slices.Contains(phone.Calls(), "apps.stop") {
+		t.Fatalf("restart of the browser: %v", err)
+	}
+	if err := (agentDevices{m: m}).RestartApp(ctx, 0, "com.example.notes", 0); err != nil {
 		t.Fatal(err)
+	}
+	if c := phone.Calls(); slices.Index(c, "apps.stop") < 0 || slices.Index(c, "display.launch") < slices.Index(c, "apps.stop") {
+		t.Fatalf("a fresh start asked the phone for %v", c)
 	}
 	if _, err := ad.Screenshot(ctx, 0); !errors.Is(err, agenttools.ErrDenied) {
 		t.Fatalf("screenshot: %v", err)

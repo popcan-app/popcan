@@ -321,6 +321,16 @@ func (d *Devices) LaunchApp(_ context.Context, display int, pkg string, profile 
 	return nil
 }
 
+func (d *Devices) RestartApp(ctx context.Context, display int, pkg string, profile int) error {
+	if pkg == agenttools.Browser {
+		return agenttools.ErrInvalid
+	}
+	if err := d.StopApp(ctx, pkg, profile); err != nil {
+		return err
+	}
+	return d.LaunchApp(ctx, display, pkg, profile)
+}
+
 func (d *Devices) StopApp(_ context.Context, pkg string, profile int) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()

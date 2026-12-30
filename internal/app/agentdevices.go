@@ -744,6 +744,18 @@ func (d agentDevices) leaseUser(ctx context.Context, pkg string) int {
 }
 
 func (d agentDevices) LaunchApp(ctx context.Context, display int, pkg string, profile int) error {
+	return d.launch(ctx, display, pkg, profile, false)
+}
+
+// RestartApp refuses the browser: its one process has the pages of every display and session.
+func (d agentDevices) RestartApp(ctx context.Context, display int, pkg string, profile int) error {
+	if pkg == agenttools.Browser {
+		return fmt.Errorf("%w: the browser has the pages of every display and is not started afresh; open the address with web_navigate", agenttools.ErrInvalid)
+	}
+	return d.launch(ctx, display, pkg, profile, true)
+}
+
+func (d agentDevices) launch(ctx context.Context, display int, pkg string, profile int, fresh bool) error {
 	if !agenttools.ValidPackage(pkg) || !agenttools.ValidProfile(profile) {
 		return agenttools.ErrInvalid
 	}
@@ -762,6 +774,11 @@ func (d agentDevices) LaunchApp(ctx context.Context, display int, pkg string, pr
 		return nil
 	}
 	return d.opened(ctx, pkg, user, d.do(ctx, func(c *deviceapi.Client) error {
+		if fresh {
+			if err := c.StopAppUser(ctx, pkg, user); err != nil {
+				return err
+			}
+		}
 		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: pkg, User: user})
 		return err
 	}))

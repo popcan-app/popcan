@@ -41,6 +41,7 @@ func TestNoDeviceCallWithoutALease(t *testing.T) {
 			return ad.Act(ctx, 0, agenttools.Selector{Text: "Notes"}, agenttools.Action{Kind: "click"})
 		},
 		"launch":     func(ctx context.Context) error { return ad.LaunchApp(ctx, 0, "com.example.notes", 0) },
+		"restart":    func(ctx context.Context) error { return ad.RestartApp(ctx, 0, "com.example.notes", 0) },
 		"stop":       func(ctx context.Context) error { return ad.StopApp(ctx, "com.example.notes", 0) },
 		"screenshot": func(ctx context.Context) error { _, err := ad.Screenshot(ctx, 0); return err },
 		"tree":       func(ctx context.Context) error { _, err := ad.UITree(ctx, 0); return err },

@@ -55,6 +55,8 @@ func (u unavailable) Act(context.Context, int, Selector, Action) error { return 
 
 func (u unavailable) LaunchApp(context.Context, int, string, int) error { return u.err }
 
+func (u unavailable) RestartApp(context.Context, int, string, int) error { return u.err }
+
 func (u unavailable) StopApp(context.Context, string, int) error { return u.err }
 
 func (u unavailable) Apps(context.Context, int) ([]App, error) { return nil, u.err }

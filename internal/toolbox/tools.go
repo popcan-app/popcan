@@ -520,12 +520,13 @@ func deviceTools(d Deps) []Tool {
 	ok := Result{Text: `{"ok":true}`}
 	return []Tool{
 		{
-			Name: "device_status", Scope: "devices.read", Description: "Phone state, whether the owner turned it off, displays, features and Android profiles.", Schema: obj(nil),
+			Name: "device_status", Scope: "devices.read", Description: "Phone state, whether the owner turned it off, displays and Android profiles.", Schema: obj(nil),
 			Call: func(ctx context.Context, _ Caller, _ json.RawMessage) (Result, error) {
 				st, err := dev.Status(ctx)
 				if err != nil {
 					return Result{}, err
 				}
+				st.Features = nil
 				return jsonText(st)
 			},
 		},
@@ -719,19 +720,23 @@ func deviceTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "device_launch_app", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Launch an app by package name.",
-			Schema: obj(with(map[string]prop{"package": str("Android package name", 200), "profile": profile()}), "package"),
+			Name: "device_launch_app", Leased: true, Digest: true, Scope: "devices.control", Mutates: true, Description: "Launch an app by package name. An app that runs already only comes to the front; fresh starts it from its first screen, so that its first requests are captured too.",
+			Schema: obj(with(map[string]prop{"package": str("Android package name", 200), "profile": profile(), "fresh": {"type": "boolean", "description": "Stop the app first. What was typed and not saved is lost, sign-ins stay. Not for the browser"}}), "package"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					target
 					Package string `json:"package"`
 					Profile int    `json:"profile"`
+					Fresh   bool   `json:"fresh"`
 				}](args)
 				if err != nil {
 					return Result{}, err
 				}
 				if !agenttools.ValidPackage(in.Package) {
 					return Result{}, badPackage(in.Package)
+				}
+				if in.Fresh {
+					return ok, dev.RestartApp(ctx, d.displayFor(ctx, in.Display), in.Package, in.Profile)
 				}
 				return ok, dev.LaunchApp(ctx, d.displayFor(ctx, in.Display), in.Package, in.Profile)
 			},
