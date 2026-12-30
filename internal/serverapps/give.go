@@ -45,7 +45,7 @@ func (m *Manager) Takers(ctx context.Context) ([]ServerAppTaker, error) {
 			return nil, err
 		}
 		if r.takes() && r.Machine == "" {
-			out = append(out, ServerAppTaker{App: r.ID, Title: r.Title, IconPath: m.iconPath(r.ID)})
+			out = append(out, ServerAppTaker{App: r.ID, Title: r.Title, IconPath: m.iconPath(ctx, r.ID)})
 		}
 	}
 	return out, nil

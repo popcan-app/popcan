@@ -54,6 +54,8 @@ type ServerAppVersions struct {
 	// Plan is what an update goes to. It is no draft of the app until the update begins or the owner is asked.
 	Plan  *ServerAppPlan `json:"plan,omitempty" doc:"The plan with everything that is newer; absent when nothing is"`
 	Alone bool           `json:"alone" doc:"The app updates by itself at night, but for big versions"`
+	// Misfit goes with an app of a pack.
+	Misfit Misfit `json:"misfit,omitempty" enum:"changes,file,answers" doc:"What the owner changed does not go with the newer file of the pack. changes: plan is the new file without them. file: both changed the same file. answers: the new file asks something. Without plan the owner has to edit the file"`
 }
 
 // UpdateService is the part of Service for new versions. The files update.go and versions.go have all of it.
@@ -170,7 +172,7 @@ func (m *Manager) newer(ctx context.Context, r record) (bool, error) {
 	if r.isNew() {
 		return false, nil
 	}
-	if from := m.runsFromShelf(ctx, r); from != nil {
+	if from := m.runsFromPack(ctx, r); from != nil {
 		return from.next != nil && from.next.hash != r.Plan, nil
 	}
 	rows, err := m.o.Store.Q.ServerAppVersions(ctx, r.ID)
@@ -197,7 +199,7 @@ func (m *Manager) Versions(ctx context.Context, app string) (ServerAppVersions, 
 	if err != nil {
 		return ServerAppVersions{}, err
 	}
-	from := m.runsFromShelf(ctx, r)
+	from := m.runsFromPack(ctx, r)
 	for _, s := range r.runs.plan.Services {
 		x := ServerAppVersion{Service: s.Name, Image: s.Image.Source + ":" + s.Image.Tag}
 		if s.Image.Tag == "" {
@@ -216,9 +218,10 @@ func (m *Manager) Versions(ctx context.Context, app string) (ServerAppVersions, 
 	p, changed := newerPlan(r, rows, true)
 	switch {
 	case from != nil && (from.next == nil || from.next.hash == r.Plan):
+		out.Misfit = from.misfit
 		return out, nil
 	case from != nil:
-		p = from.next.plan
+		p, out.Misfit = from.next.plan, from.misfit
 	case len(changed) == 0:
 		return out, nil
 	}
@@ -280,10 +283,10 @@ func (m *Manager) UpdateAlone(ctx context.Context, app string, alone bool, by By
 	return m.Versions(ctx, app)
 }
 
-// lookNewer asks the registries about every image of the plan that runs and writes down what they say. A file of the shelf
+// lookNewer asks the registries about every image of the plan that runs and writes down what they say. A file of a pack
 // is followed by the next one there, and what a registry has does not count.
 func (m *Manager) lookNewer(ctx context.Context, r record) error {
-	if m.runsFromShelf(ctx, r) != nil {
+	if m.runsFromPack(ctx, r) != nil {
 		return nil
 	}
 	began := m.o.Now().Unix()
@@ -409,6 +412,7 @@ func (m *Manager) browseApp(ctx context.Context, a db.ServerApp) error {
 	if err != nil || r.isNew() {
 		return err
 	}
+	m.tellPacks(ctx, a.ID)
 	rows, err := m.o.Store.Q.ServerAppVersions(ctx, a.ID)
 	if err != nil {
 		return err
@@ -447,9 +451,9 @@ func (m *Manager) updateByItself(ctx context.Context, r record, rows []db.Server
 		return nil
 	}
 	p, changed := newerPlan(r, rows, false)
-	from := m.runsFromShelf(ctx, r)
+	from := m.runsFromPack(ctx, r)
 	switch {
-	case from != nil && (from.next == nil || from.next.hash == r.Plan || from.app.Person):
+	case from != nil && (from.next == nil || from.next.hash == r.Plan || !m.comesAlone(r, from)):
 		return nil
 	case from != nil:
 		p = from.next.plan

@@ -1,4 +1,4 @@
-// Package shelftest has a shelf with made-up apps.
+// Package shelftest has a public list and a pack with made-up apps.
 package shelftest
 
 import (
@@ -19,7 +19,7 @@ const Album = "name: album\nservices:\n  album:\n    image: docker.io/example/al
 //go:embed all:files
 var files embed.FS
 
-// New has the checked app demo, the app album of the list with a mend, and lights, which is not offered.
+// New has the app album of the list with a mend, and lights, which is not offered.
 func New(t testing.TB) *shelf.Shelf {
 	t.Helper()
 	s, err := shelf.Load(Files(t, map[string]string{"album": Album}))
@@ -29,25 +29,36 @@ func New(t testing.TB) *shelf.Shelf {
 	return s
 }
 
-// Signup is New with a demo that belongs to whoever signs up first, at POST /signup.
-func Signup(t testing.TB) *shelf.Shelf {
+// Demo is the pack of the app demo.
+func Demo(t testing.TB) []shelf.Packed {
 	t.Helper()
-	from := Files(t, map[string]string{"album": Album})
+	return packed(t, Files(t, nil))
+}
+
+// Signup is Demo when the app belongs to whoever signs up first, at POST /signup.
+func Signup(t testing.TB) []shelf.Packed {
+	t.Helper()
+	from := Files(t, nil)
 	change := func(at string, by func(string) string) {
 		from[at] = &fstest.MapFile{Data: []byte(by(string(from[at].Data)))}
 	}
-	change("apps/demo/compose.yaml", func(text string) string {
+	change("packs/demo/files/server/demo/compose.yaml", func(text string) string {
 		head, _, _ := strings.Cut(text, "  secrets:\n")
 		return strings.Replace(head, "    environment:\n      ADMIN_USER: owner\n      ADMIN_PASSWORD: ${ADMIN_PASSWORD}\n", "", 1) + "  first: signup\n"
 	})
-	change("apps/demo/test.json", func(text string) string {
+	change("packs/demo/test.json", func(text string) string {
 		return strings.Replace(text, "{", `{"first":[{"method":"POST","path":"/signup","form":{"user":"{login}","password":"{password}"},"status":201}],`, 1)
 	})
-	s, err := shelf.Load(from)
+	return packed(t, from)
+}
+
+func packed(t testing.TB, from fs.FS) []shelf.Packed {
+	t.Helper()
+	out, err := shelf.FromPacks(from)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s
+	return out
 }
 
 // Files is what New loads, with these files of the public list.

@@ -119,12 +119,12 @@ func readList(s *shelf.Shelf) (taken []listedApp, refused []Refused, err error) 
 	return taken, refused, nil
 }
 
-func (m *Manager) found(app string, checked bool, of string, words, replaces []string) ServerAppFound {
-	return ServerAppFound{Checked: checked, Category: m.o.Shelf.Category(of), Words: append([]string{}, words...), Replaces: append([]string{}, replaces...), IconPath: m.iconPath(app), Pictures: []ServerAppPicture{}}
+func (m *Manager) found(ctx context.Context, app string, checked bool, of string, words, replaces []string) ServerAppFound {
+	return ServerAppFound{Checked: checked, Category: m.o.Shelf.Category(of), Words: append([]string{}, words...), Replaces: append([]string{}, replaces...), IconPath: m.iconPath(ctx, app), Pictures: []ServerAppPicture{}}
 }
 
-func (m *Manager) iconPath(app string) string {
-	if !m.o.Shelf.HasIcon(app) {
+func (m *Manager) iconPath(ctx context.Context, app string) string {
+	if p, ok := m.packOf(ctx, app); (!ok || len(p.App.Icon) == 0) && !m.o.Shelf.HasIcon(app) {
 		return ""
 	}
 	return shelfPath + "/icons/" + app
@@ -170,7 +170,7 @@ func (m *Manager) here(ctx context.Context, app string) (installed, kept bool, e
 func (m *Manager) more(ctx context.Context, x listedApp, room ServerAppRoom, secure bool) (ServerAppMore, error) {
 	needs := x.plan.Web != nil && x.plan.Web.Secure
 	out := ServerAppMore{
-		App: x.Name, ServerAppFound: m.found(x.Name, false, x.Kind, x.Words, x.Replaces), Title: x.Title, Kind: x.Kind, Text: x.Text, Lost: x.Lost,
+		App: x.Name, ServerAppFound: m.found(ctx, x.Name, false, x.Kind, x.Words, x.Replaces), Title: x.Title, Kind: x.Kind, Text: x.Text, Lost: x.Lost,
 		Processors: x.Processors, Memory: x.plan.Memory(), Shared: wantsShared(x.plan), Page: x.plan.Web != nil, Secure: needs, Known: knownFor(shelf.KnownOf(x.plan)),
 	}
 	out.Missing = lacks(room, out.Memory, 0, x.Processors, needs && !secure)
@@ -185,7 +185,7 @@ func (m *Manager) More(ctx context.Context) (ServerShelfMore, error) {
 	for _, c := range m.o.Shelf.Categories() {
 		out.Categories = append(out.Categories, ServerShelfCategory{ID: c.ID, Words: append([]string{}, c.Words...)})
 	}
-	taken, err := m.listed()
+	taken, err := m.others(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -202,7 +202,7 @@ func (m *Manager) More(ctx context.Context) (ServerShelfMore, error) {
 }
 
 func (m *Manager) MoreOffered(ctx context.Context, app string) (ServerAppMoreOffered, error) {
-	taken, err := m.listed()
+	taken, err := m.others(ctx)
 	if err != nil {
 		return ServerAppMoreOffered{}, err
 	}
@@ -217,7 +217,19 @@ func (m *Manager) MoreOffered(ctx context.Context, app string) (ServerAppMoreOff
 	return ServerAppMoreOffered{ServerAppMore: a, Files: taken[i].files, File: src.Page + "/" + at.EscapedPath(), About: about(taken[i].plan, shelf.About{}, m.o.Shelf.Facts(app))}, err
 }
 
-func (m *Manager) Icon(app string) ([]byte, error) {
+// others are the apps of the public list without those a pack has.
+func (m *Manager) others(ctx context.Context) ([]listedApp, error) {
+	all, err := m.listed()
+	packs := m.packApps(ctx)
+	return slices.DeleteFunc(slices.Clone(all), func(x listedApp) bool {
+		return slices.ContainsFunc(packs, func(p PackApp) bool { return p.App.Name == x.Name })
+	}), err
+}
+
+func (m *Manager) Icon(ctx context.Context, app string) ([]byte, error) {
+	if p, ok := m.packOf(ctx, app); ok && len(p.App.Icon) > 0 {
+		return p.App.Icon, nil
+	}
 	b, ok := m.o.Shelf.Icon(app)
 	if !ok {
 		return nil, ErrNotFound

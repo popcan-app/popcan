@@ -1,0 +1,30 @@
+format: 1
+version: 1
+name: Demo
+text: Keeps your photos and shows them on every device.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+server:
+  purpose: photos
+  download: 52428800
+  disk: 1073741824
+  processors: [amd64, arm64]
+  does:
+    - Your phones send their photos here.
+  site: https://demo.example
+  maker: Demo makers
+  licence: MIT
+  reach:
+    own: Your photos.
+    "shared:Gallery": It shows the photos in it.
+  pictures:
+    - address: https://raw.githubusercontent.com/example/demo/0000000000000000000000000000000000000000/one.png
+      sha256: "3333333333333333333333333333333333333333333333333333333333333333"
+      width: 300
+      height: 200
+    - address: https://raw.githubusercontent.com/example/demo/0000000000000000000000000000000000000000/two.png
+      sha256: "4444444444444444444444444444444444444444444444444444444444444444"
+      width: 300
+      height: 200

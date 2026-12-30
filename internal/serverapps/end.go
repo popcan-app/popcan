@@ -310,6 +310,7 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 	if status == JobDone && w.kind == Install && title != "" {
 		w.m.o.Tell(ctx, Notice{App: w.app, Title: title, Kind: NoticeReady, Refused: refused})
 	}
+	w.m.tellPacks(ctx, w.app)
 	w.m.ring()
 	return nil
 }

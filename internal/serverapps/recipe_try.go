@@ -109,7 +109,7 @@ func (m *Manager) SetupSignIn(ctx context.Context, app string, r *Recipe, by By)
 	if err != nil {
 		return RecipeTried{}, err
 	}
-	if from := m.shelfOf(ctx, app, at.runs.Tree); from != nil {
+	if from := m.fileOfPack(ctx, app, at.runs.Tree); from != nil {
 		return RecipeTried{Code: TriedChecked}, nil
 	}
 	leave, ok := m.locks.try("sign-in:" + app)

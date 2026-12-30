@@ -294,7 +294,10 @@ func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, 
 	if err != nil {
 		return ServerJob{}, err
 	}
-	made := m.remade(ctx, app, c)
+	made, version := m.remade(ctx, app, c), int64(0)
+	if f, err := m.o.Files.Get(ctx, app, c.Tree); err == nil {
+		version = m.versionOf(ctx, app, f, nil)
+	}
 	to, err := m.chosen(ctx, r, r.shown(), in.Machine)
 	if err != nil {
 		return ServerJob{}, err
@@ -302,6 +305,15 @@ func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, 
 	return m.orderPart(ctx, app, Restore, by, func(q *db.Queries, now db.ServerApp, d *jobData) error {
 		if err := takesPlan(ctx, q, app, c, made, m.o.Now().Unix(), d); err != nil {
 			return err
+		}
+		if row == nil && made != "" {
+			if err := bringPlan(ctx, q, app, c, made, version, m.o.Now().Unix()); err != nil {
+				return err
+			}
+			d.Plan = c.Plan
+		}
+		if row != nil && row.ApprovedAt > 0 {
+			d.Plan = c.Plan
 		}
 		d.Copy = &copyData{ID: in.Copy, Keep: in.Keep}
 		return again(ctx, q, now, to, came, d)
@@ -366,7 +378,7 @@ func (m *Manager) remade(ctx context.Context, app string, c ServerAppCopy) strin
 }
 
 // bringPlan writes the row of such a plan, older than the newest one. The owner agrees to it with the copy.
-func bringPlan(ctx context.Context, q *db.Queries, app string, c ServerAppCopy, plan string, now int64) error {
+func bringPlan(ctx context.Context, q *db.Queries, app string, c ServerAppCopy, plan string, version, now int64) error {
 	at := c.Created
 	newest, err := some(q.ServerAppPlanNewest(ctx, app))
 	if err != nil {
@@ -375,7 +387,7 @@ func bringPlan(ctx context.Context, q *db.Queries, app string, c ServerAppCopy, 
 	if newest != nil {
 		at = min(at, newest.CreatedAt-1)
 	}
-	if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: c.Plan, Plan: plan, Tree: c.Tree, CreatedAt: at}); err != nil {
+	if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: c.Plan, Plan: plan, Tree: c.Tree, PackVersion: version, CreatedAt: at}); err != nil {
 		return err
 	}
 	_, err = q.ServerAppPlanApprove(ctx, db.ServerAppPlanApproveParams{ApprovedAt: now, ApprovedBy: "owner", App: app, Hash: c.Plan})

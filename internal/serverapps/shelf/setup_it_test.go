@@ -210,7 +210,7 @@ func TestITSetup(t *testing.T) {
 	go func() { _ = s.Serve(l) }()
 	defer s.Close()
 	m := &machine{t: t}
-	m.open(place{*first, ""})
+	m.open(place{*homeAt, ""})
 	defer func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -222,7 +222,7 @@ func TestITSetup(t *testing.T) {
 		m.call(http.MethodPut, "/settings/"+k, map[string]string{"value": v}, nil)
 	}
 	_, port, _ := net.SplitHostPort(l.Addr().String())
-	m.call(http.MethodPost, "/agent/connections", map[string]string{"name": "Script", "provider": agent.ProviderAnthropic, "model": "m", "baseUrl": "http://" + net.JoinHostPort(*first, port), "apiKey": "of-a-script"}, nil)
+	m.call(http.MethodPost, "/agent/connections", map[string]string{"name": "Script", "provider": agent.ProviderAnthropic, "model": "m", "baseUrl": "http://" + net.JoinHostPort(*homeAt, port), "apiKey": "of-a-script"}, nil)
 	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
 	m.began = held{}
 	var is serverapps.ServerAppSetup
@@ -269,12 +269,12 @@ func TestITOwn(t *testing.T) {
 	go func() { _ = s.Serve(l) }()
 	defer s.Close()
 	m := &machine{t: t}
-	m.open(place{*first, ""})
+	m.open(place{*homeAt, ""})
 	for k, v := range map[string]string{"agent.enabled": "true", "agent.consent": "true"} {
 		m.call(http.MethodPut, "/settings/"+k, map[string]string{"value": v}, nil)
 	}
 	_, port, _ := net.SplitHostPort(l.Addr().String())
-	m.call(http.MethodPost, "/agent/connections", map[string]string{"name": "Script", "provider": agent.ProviderAnthropic, "model": "m", "baseUrl": "http://" + net.JoinHostPort(*first, port), "apiKey": "of-a-script"}, nil)
+	m.call(http.MethodPost, "/agent/connections", map[string]string{"name": "Script", "provider": agent.ProviderAnthropic, "model": "m", "baseUrl": "http://" + net.JoinHostPort(*homeAt, port), "apiKey": "of-a-script"}, nil)
 	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
 	m.began = held{}
 	var is serverapps.ServerAppSetup
@@ -308,7 +308,15 @@ func TestITOwn(t *testing.T) {
 			t.Errorf("%s failed", p.Code)
 		}
 	}
-	m.signedIn(guide{})
+	packs, ok := packIn(t, *now)
+	if !ok {
+		t.Fatalf("no pack has the app %q", *app)
+	}
+	if packs.Test.Enter == nil {
+		m.signedIn(guide{})
+	} else {
+		m.entered(packs.Test)
+	}
 	var j serverapps.ServerJob
 	m.call(http.MethodDelete, "/server-apps/"+*app+"?data=true", nil, &j)
 	m.job(j)
@@ -324,14 +332,21 @@ func (m *machine) agrees(is serverapps.ServerAppSetup) int {
 	return 1
 }
 
-// signedIn opens the app as the owner does and looks whether it knows them.
-func (m *machine) signedIn(g guide) {
+// opens is a browser that comes from the panel with the ticket of the owner.
+func (m *machine) opens() (*visit, *http.Response, string) {
 	m.t.Helper()
 	d := m.detail()
-	v := &visit{m: m, c: client(m.t), at: d.Address, words: map[string]string{}}
+	v := &visit{m: m, c: client(m.t), at: d.Address, words: map[string]string{"address": d.Address}}
 	var o struct{ Action, Ticket string }
 	m.call(http.MethodPost, "/door/"+*app+"/open?once=true", nil, &o)
 	res, b := v.do(http.MethodPost, o.Action, map[string]string{"Origin": "http://" + net.JoinHostPort(m.at.panel, "8080"), "Content-Type": "application/x-www-form-urlencoded"}, url.Values{"ticket": {o.Ticket}}.Encode())
+	return v, res, b
+}
+
+// signedIn opens the app as the owner does and looks whether it knows them.
+func (m *machine) signedIn(g guide) {
+	m.t.Helper()
+	v, res, b := m.opens()
 	m.t.Logf("the way in answered %d, %d bytes", res.StatusCode, len(b))
 	if g.handed != "" && !strings.Contains(b, g.handed) {
 		m.t.Errorf("the page that lets the owner in does not hand the session over: %.600s", b)

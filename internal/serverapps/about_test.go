@@ -36,13 +36,10 @@ func TestWhatAnAppMayReachComesFromItsPlan(t *testing.T) {
 
 func TestEveryCheckedAppSaysWhatItDoesWithWhatItReaches(t *testing.T) {
 	t.Parallel()
-	s, err := shelf.Embedded()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, app := range s.Apps() {
+	for _, k := range realPacks(t) {
+		app := k.App
 		p, _ := compose.Read(compose.Files{Compose: []byte(app.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
-		a, said := serverapps.About(p, app.About, s.Facts(app.Name)), 0
+		a, said := serverapps.About(p, app.About, shelf.Facts{}), 0
 		if len(a.Does) == 0 || a.Version == "" || a.Code == "" || a.Licence == "" {
 			t.Errorf("%s: %+v", app.Name, a)
 		}

@@ -105,17 +105,6 @@
       "lost": "The second page with a desktop of its own is left out. Saving pages does not need it."
     },
     {
-      "name": "audiobookshelf",
-      "title": "Audiobookshelf",
-      "kind": "audiobooks",
-      "text": "Plays your audiobooks and podcasts, and remembers where you stopped.",
-      "words": ["podcasts", "listen"],
-      "replaces": ["Audible"],
-      "path": "Audiobookshelf/docker-compose.yml",
-      "sum": "afbd1e648c60ba93c22ba384c6a4c68e101308eabaf65de5585e8e9f796fe14e",
-      "processors": ["amd64", "arm64"]
-    },
-    {
       "name": "autobrr",
       "title": "Autobrr",
       "kind": "downloads",
@@ -467,17 +456,6 @@
       "processors": ["amd64", "arm64"]
     },
     {
-      "name": "freshrss",
-      "title": "FreshRSS",
-      "kind": "news",
-      "text": "Collects what is new on the sites you follow, on one page without advertising.",
-      "words": ["rss", "feeds", "reader"],
-      "replaces": ["Feedly", "Google Reader"],
-      "path": "FreshRSS/docker-compose.yml",
-      "sum": "c06ebf2394d0b67e52c588b4b857552031ec93041bc13bb1d89f81f4a33a82a4",
-      "processors": ["amd64", "arm64"]
-    },
-    {
       "name": "frigate",
       "title": "Frigate",
       "kind": "home",
@@ -590,17 +568,6 @@
       "why": "home-network"
     },
     {
-      "name": "immich",
-      "title": "Immich",
-      "kind": "photos",
-      "text": "Keeps the photos and videos of your phones, and finds them by place, face or what is in them.",
-      "words": ["photos", "videos", "backup", "faces"],
-      "replaces": ["Google Photos", "iCloud Photos"],
-      "path": "Immich/docker-compose.yml",
-      "sum": "c75c82459cae265c57940507d1a3bc6247e047cb1c06338ccb2168af61d1f5c7",
-      "processors": ["amd64", "arm64"]
-    },
-    {
       "name": "jackett",
       "title": "Jackett",
       "kind": "downloads",
@@ -622,18 +589,6 @@
       "processors": ["amd64", "arm64"]
     },
     {
-      "name": "jellyfin",
-      "title": "Jellyfin",
-      "kind": "films",
-      "text": "Plays your films and series on every screen you have.",
-      "words": ["movies", "tv", "media server", "stream"],
-      "replaces": ["Netflix", "Plex"],
-      "path": "Jellyfin/docker-compose.yml",
-      "sum": "30decefd669076001573526ccc4d6202067654fca6bc853db4c9842c0706d5ab",
-      "processors": ["amd64", "arm64"],
-      "lost": "It converts films with the processor, not with a graphics chip, and televisions in your home do not find it by themselves."
-    },
-    {
       "name": "jellyseerr",
       "title": "Jellyseerr",
       "kind": "films",
@@ -652,17 +607,6 @@
       "replaces": ["Travis CI", "CircleCI"],
       "path": "Jenkin/docker-compose.yml",
       "sum": "9fae3cee1a762d0d8e44412f5983f488ba573b9d142cd9f87015e0a99f38b2fa",
-      "processors": ["amd64", "arm64"]
-    },
-    {
-      "name": "karakeep",
-      "title": "Karakeep",
-      "kind": "bookmarks",
-      "text": "Keeps links, texts and pictures, and finds them again.",
-      "words": ["bookmarks", "read later", "hoarder"],
-      "replaces": ["Pocket", "Raindrop"],
-      "path": "Karakeep/docker-compose.yml",
-      "sum": "5b7572328234fc5e5d0813cf4565e8058ad3e5f06ddae99de55f81e539f77f97",
       "processors": ["amd64", "arm64"]
     },
     {
@@ -838,17 +782,6 @@
       "processors": ["amd64", "arm64"]
     },
     {
-      "name": "memos",
-      "title": "Memos",
-      "kind": "notes",
-      "text": "Keeps short notes, as quick as a message to yourself.",
-      "words": ["notes", "memo", "markdown"],
-      "replaces": ["Google Keep"],
-      "path": "Memos/docker-compose.yml",
-      "sum": "ce9c76d3342aa9420450af75521d76705e2840f5e02370f3c56b8d43e86c46a7",
-      "processors": ["amd64", "arm64"]
-    },
-    {
       "name": "mineos-node",
       "title": "MineOS",
       "kind": "games",
@@ -942,17 +875,6 @@
       "processors": ["amd64", "arm64"]
     },
     {
-      "name": "navidrome",
-      "title": "Navidrome",
-      "kind": "music",
-      "text": "Plays your own music in the browser and in many music apps.",
-      "words": ["songs", "stream", "subsonic"],
-      "replaces": ["Spotify"],
-      "path": "Navidrome/docker-compose.yml",
-      "sum": "83b597710c751928e6f68428ad7749f3980d638bfe20b88c9c7eaa06557ad141",
-      "processors": ["amd64", "arm64"]
-    },
-    {
       "name": "netronome",
       "title": "Netronome",
       "kind": "network",
@@ -960,17 +882,6 @@
       "sum": "5a10a9f7395a234a2e16bc230a8f69781a1f70ce1a6ed4ba23a44b95e2ac18f9",
       "processors": [],
       "why": "home-network"
-    },
-    {
-      "name": "nextcloud",
-      "title": "Nextcloud",
-      "kind": "files",
-      "text": "Keeps your files, calendars and contacts, and brings them to all your devices.",
-      "words": ["cloud", "sync", "calendar", "contacts", "share"],
-      "replaces": ["Google Drive", "Dropbox", "iCloud"],
-      "path": "Nextcloud/docker-compose.yml",
-      "sum": "bd752729b847b07b6e1141f9a88c5247b580eb849b810173ed76bbb3b3986deb",
-      "processors": ["amd64", "arm64"]
     },
     {
       "name": "nginxproxymanager",
@@ -1586,17 +1497,6 @@
       "replaces": ["UptimeRobot", "Pingdom"],
       "path": "UptimeKuma/docker-compose.yml",
       "sum": "760b125b56447df6dac5e080510b02413c0f83249686f07dc556d3f261f22bf9",
-      "processors": ["amd64", "arm64"]
-    },
-    {
-      "name": "vaultwarden",
-      "title": "Vaultwarden",
-      "kind": "passwords",
-      "text": "Keeps your passwords for the Bitwarden apps and browser extensions.",
-      "words": ["password manager", "vault"],
-      "replaces": ["1Password", "LastPass", "Bitwarden"],
-      "path": "Vaultwarden/docker-compose.yml",
-      "sum": "5f5fb7684476b17a3308b770a4a929c17cc0d9bf05a7eb66e59c6343fd8025ae",
       "processors": ["amd64", "arm64"]
     },
     {

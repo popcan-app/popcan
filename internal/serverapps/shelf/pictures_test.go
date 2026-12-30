@@ -26,9 +26,6 @@ func TestTheIconsAreOursAndSmall(t *testing.T) {
 		t.Fatal(err)
 	}
 	apps := []string{}
-	for _, a := range s.Apps() {
-		apps = append(apps, a.Name)
-	}
 	for _, o := range s.Offered() {
 		apps = append(apps, o.Name)
 	}

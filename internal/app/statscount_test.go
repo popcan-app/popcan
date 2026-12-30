@@ -25,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/packs/first"
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -382,13 +383,13 @@ func TestTheListsOfTheContractAreThoseOfPopcan(t *testing.T) {
 	if !slices.Equal(agent.ConnectCodes, ingest.AgentFaults()) {
 		t.Errorf("%v, the contract has %v", agent.ConnectCodes, ingest.AgentFaults())
 	}
-	s, err := shelf.Embedded()
+	packs, err := shelf.FromPacks(first.Packs())
 	if err != nil {
 		t.Fatal(err)
 	}
 	var tested []serverapps.ServerApp
-	for _, x := range s.Apps() {
-		tested = append(tested, serverapps.ServerApp{ID: x.Name, Checked: serverapps.CheckedAsIs})
+	for _, x := range packs {
+		tested = append(tested, serverapps.ServerApp{ID: x.App.Name, Checked: serverapps.CheckedAsIs})
 	}
 	names := namesOfApps(append(tested, serverapps.ServerApp{ID: "own"}, serverapps.ServerApp{ID: "own2"}))
 	if len(tested)+1 > ingest.MaxApps || len(names) != len(tested)+1 || !slices.Contains(names, ingest.Other) || slices.Contains(names, "own") {

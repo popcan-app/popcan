@@ -59,7 +59,7 @@ func (m *Manager) AgreeShopNotice(ctx context.Context, version int) (ServerShelf
 
 // mayTake holds a file of the shop back until the owner agreed. An app that is here already goes on with its updates.
 func (m *Manager) mayTake(ctx context.Context, r record, f ServerAppFiles) error {
-	if r.isNew() && !m.agreed(ctx) && m.o.Shelf.Ships(f.Compose) {
+	if r.isNew() && !m.agreed(ctx) && m.ships(ctx, f.Compose) {
 		return ErrShopNotice
 	}
 	return nil
@@ -70,7 +70,7 @@ func (m *Manager) pictures(ctx context.Context, app string, most int) []ServerAp
 	if !m.agreed(ctx) {
 		return out
 	}
-	for i, p := range m.o.Shelf.Facts(app).Pictures {
+	for i, p := range m.factsOf(ctx, app).Pictures {
 		if i < most {
 			out = append(out, ServerAppPicture{Path: shelfPath + "/pictures/" + app + "/" + strconv.Itoa(i+1), Width: p.Width, Height: p.Height})
 		}
@@ -80,7 +80,7 @@ func (m *Manager) pictures(ctx context.Context, app string, most int) []ServerAp
 
 // Picture answers one of an app, counted from 1, and its type. A picture that cannot be had is not there.
 func (m *Manager) Picture(ctx context.Context, app string, n int) ([]byte, string, error) {
-	all := m.o.Shelf.Facts(app).Pictures
+	all := m.factsOf(ctx, app).Pictures
 	if n < 1 || n > min(len(all), shelf.MaxPictures) || m.o.Picture == nil {
 		return nil, "", ErrNotFound
 	}

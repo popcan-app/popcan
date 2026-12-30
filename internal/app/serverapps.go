@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/service"
+	"github.com/popcan-app/popcan/internal/packs/first"
 	"github.com/popcan-app/popcan/internal/people"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -66,7 +67,7 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		},
 		Dial:   g.dial(),
 		Memory: func(context.Context) int64 { return int64(hostProbe.Host().MemMiB) << 20 },
-		Opens:  a.appOpens, Secure: a.appsSecure, Shelf: a.appShelf(), Chats: a.setupChats(),
+		Opens:  a.appOpens, Secure: a.appsSecure, Packs: serverapps.NewFirstPacks(a.Store, g.files, a.firstApps()), Shelf: a.appShelf(), Chats: a.setupChats(),
 		Machines: a.appMachines, Ready: a.farReady,
 		Secrets: stash.New(a.Surfaces.Stash), Shown: stash.NewShown(a.Surfaces.Stash),
 		On:   a.serverAppsOn,
@@ -85,9 +86,17 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 func (a *App) appShelf() *shelf.Shelf {
 	s, err := shelf.Embedded()
 	if err != nil {
-		a.Log.Error("the checked apps cannot be read", "error", err)
+		a.Log.Error("the public list of server apps cannot be read", "error", err)
 	}
 	return s
+}
+
+func (a *App) firstApps() []shelf.Packed {
+	apps, err := shelf.FromPacks(first.Packs())
+	if err != nil {
+		a.Log.Error("a server app that came with Popcan cannot be read", "error", err)
+	}
+	return apps
 }
 
 func (a *App) serverAppHeld(ctx context.Context, app string) bool {

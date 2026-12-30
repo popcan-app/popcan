@@ -1,31 +1,43 @@
 #!/usr/bin/env bash
-# Tests the apps of internal/serverapps/shelf one after another on a machine made like Popcan's: its Alpine, its packages,
-# the scripts and settings of host/, and the whole server on it. The host lends its kernel alone, and must be amd64 or arm64
-# as the apps are to be tested. Needs Docker or rootful Podman.
-# Usage: scripts/it-shelf.sh [--newer] [app...], or --more app... for apps of the public list that nobody checked, which are
-# only installed, opened, started again and removed, or --setup app... for those an agent of a script sets up, which has to
-# know the app, or --own app... for checked ones that Popcan sets up without any call of a model. With --newer it takes the
-# newest images instead and updates to them from the file on the shelf; an app that has the newest ones is passed over.
+# Tests the server apps of the packs one after another on a machine made like Popcan's: its Alpine, its packages, the scripts
+# and settings of host/, and the whole server on it. The host lends its kernel alone, and must be amd64 or arm64 as the apps
+# are to be tested. Needs Docker or rootful Podman.
+# Usage: scripts/it-shelf.sh [--packs DIR] [--before DIR] [--newer] [app...]. DIR has a folder for each pack; without --packs
+# they are those in the binary. --before has the packs as they were: an app begins there, on a server that has them, and is
+# updated once the new server runs. Without it the history of the copy in the binary is asked. An app whose file did not
+# change is not updated. With --newer it takes the newest images and updates to them from the pack; an app that has the newest
+# ones is passed over.
+# In place of --newer: --more app... for apps of the public list that nobody checked, which are only installed, opened,
+# started again and removed; --setup app... for those an agent of a script sets up, which has to know the app; --own app...
+# for those of packs that Popcan sets up without any call of a model.
 # Exit 75: a registry gave no more images, so not all was tested, and nothing failed.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 go="${GO:-go}"
+vendored=internal/packs/first/community/packs
+packs=$vendored
+before=
 newer=
 more=
 kind=
-case "${1:-}" in
---newer) newer=1; shift ;;
---more | --setup | --own)
-	more=1 kind=More
-	[ "$1" != --setup ] || kind=Setup
-	[ "$1" != --own ] || kind=Own
-	shift
-	[ $# -gt 0 ] || { echo "it-shelf: --more, --setup and --own need the names of apps" >&2; exit 2; }
-	;;
-esac
-shelf=internal/serverapps/shelf/apps
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--packs) packs="${2:?}"; shift 2 ;;
+	--before) before="${2:?}"; shift 2 ;;
+	--newer) newer=1; shift ;;
+	--more | --setup | --own)
+		more=1 kind=More
+		[ "$1" != --setup ] || kind=Setup
+		[ "$1" != --own ] || kind=Own
+		shift
+		[ $# -gt 0 ] || { echo "it-shelf: --more, --setup and --own need the names of apps" >&2; exit 2; }
+		;;
+	-*) echo "it-shelf: $1 is not known" >&2; exit 2 ;;
+	*) break ;;
+	esac
+done
 apps=("$@")
-[ ${#apps[@]} -gt 0 ] || for d in "$shelf"/*/; do apps+=("$(basename "$d")"); done
+[ ${#apps[@]} -gt 0 ] || for d in "$packs"/*/files/server/*/; do apps+=("$(basename "$d")"); done
 work="$(mktemp -d)"
 name="popcan-it-shelf-$$"
 root=()
@@ -48,46 +60,66 @@ failed=0
 limited=0
 say() { results+=("$1: $2"); }
 
-# earlier writes the newest file of ours before the one on the shelf, which only the history still has.
+versionof() { sed -n 's/^version: //p' "$1/pack.yaml"; }
+
+# earlier writes the last version of a pack before this one, which only the history still has.
 earlier() {
-	want="$(jq -r '.earlier[0] // empty' "$shelf/$1/app.json")"
-	[ -n "$want" ] || return 0
+	local c is
+	is="$(versionof "$work/now/packs/$1")"
 	while read -r c; do
-		[ "$(git show "$c:$shelf/$1/compose.yaml" 2>/dev/null | sum)" = "$want" ] || continue
-		git show "$c:$shelf/$1/compose.yaml" >"$work/before/$1.yaml"
+		rm -rf "$work/then"
+		mkdir "$work/then"
+		git archive "$c" "$vendored/$1" 2>/dev/null | tar -xf - -C "$work/then" 2>/dev/null || continue
+		[ "$(versionof "$work/then/$vendored/$1")" -lt "$is" ] || continue
+		cp -R "$work/then/$vendored/$1" "$work/before/packs/"
 		return 0
-	done < <(git log --format=%H -- "$shelf/$1/compose.yaml")
-	echo "it-shelf: the history has no file of $1 with the checksum $want" >&2
-	return 1
+	done < <(git log --format=%H -- "$vendored/$1/pack.yaml")
 }
 
-mkdir -p "$work/before" "$work/new"
+# overlay has the packs of a folder in place of those in the binary.
+overlay() {
+	{
+		find "$vendored" -type f | jq -R --arg root "$PWD" '{key: ($root + "/" + .), value: ""}'
+		(cd "$1" && find packs -type f) | jq -R --arg at "$PWD/$(dirname "$vendored")" --arg by "$1" '{key: ($at + "/" + .), value: ($by + "/" + .)}'
+	} | jq -s '{Replace: from_entries}'
+}
+
+mkdir -p "$work/before/packs" "$work/now/packs" "$work/new"
+cp -R "$packs"/. "$work/now/packs/"
 tested=()
-overlay='{"Replace":{}}'
 [ -z "$newer" ] || CGO_ENABLED=0 "$go" test -tags it -c -o "$work/newer.test" ./internal/serverapps
 for a in "${apps[@]}"; do
+	if [ "$kind" = More ] || [ "$kind" = Setup ]; then tested+=("$a"); continue; fi
+	[ -f "$packs/$a/files/server/$a/compose.yaml" ] || { echo "it-shelf: no pack has the app $a" >&2; exit 2; }
 	if [ -n "$more" ]; then tested+=("$a"); continue; fi
-	[ -f "$shelf/$a/compose.yaml" ] || { echo "it-shelf: no app $a on the shelf" >&2; exit 2; }
 	if [ -z "$newer" ]; then
-		if earlier "$a"; then tested+=("$a"); else say "$a" "FAILED, no earlier file"; failed=1; fi
+		if [ -z "$before" ]; then
+			earlier "$a"
+		elif [ -d "$before/$a" ]; then
+			cp -R "$before/$a" "$work/before/packs/"
+		fi
+		tested+=("$a")
 		continue
 	fi
-	mkdir "$work/new/$a"
-	if ! "$work/newer.test" -test.v -test.run '^TestITShelfNewer$' -app "$a" -out "$work/new/$a" >"$work/newer.log" 2>&1; then
+	cp -R "$packs/$a" "$work/new/$a"
+	if ! "$work/newer.test" -test.v -test.run '^TestITShelfNewer$' -app "$a" -packs "$work/now" -out "$work/new/$a" >"$work/newer.log" 2>&1; then
 		cat "$work/newer.log"
 		say "$a" "not tested, its registry did not say what is newer"
 		limited=1
-	elif [ -f "$work/new/$a/compose.yaml" ]; then
+	elif ! cmp -s "$packs/$a/pack.yaml" "$work/new/$a/pack.yaml"; then
 		grep -E ': .*, now ' "$work/newer.log"
-		cp "$shelf/$a/compose.yaml" "$work/before/$a.yaml"
-		for f in compose.yaml app.json; do
-			overlay="$(jq -c --arg at "$PWD/$shelf/$a/$f" --arg by "$work/new/$a/$f" '.Replace[$at] = $by' <<<"$overlay")"
-		done
+		cp -R "$packs/$a" "$work/before/packs/"
 		tested+=("$a")
 	else
 		say "$a" "has the newest images"
 	fi
 done
+if [ -n "$newer" ]; then
+	for a in "${tested[@]}"; do
+		rm -r "$work/now/packs/$a"
+		cp -R "$work/new/$a" "$work/now/packs/"
+	done
+fi
 report() {
 	printf '\n'
 	printf '%s\n' "${results[@]}"
@@ -98,9 +130,16 @@ report() {
 }
 [ ${#tested[@]} -gt 0 ] || report
 
-printf '%s' "$overlay" >"$work/overlay.json"
+mkdir "$work/old"
+overlay "$work/now" >"$work/overlay.json"
 CGO_ENABLED=0 "$go" build -overlay "$work/overlay.json" -o "$work/" ./cmd/popcan ./cmd/popcan-pipe
-CGO_ENABLED=0 "$go" test -tags it -overlay "$work/overlay.json" -c -o "$work/shelf.test" ./internal/serverapps/shelf
+servers=(latest)
+if [ -n "$(ls "$work/before/packs")" ]; then
+	overlay "$work/before" >"$work/old.json"
+	CGO_ENABLED=0 "$go" build -overlay "$work/old.json" -o "$work/old/" ./cmd/popcan
+	servers+=(before)
+fi
+CGO_ENABLED=0 "$go" test -tags it -c -o "$work/shelf.test" ./internal/serverapps/shelf
 cp -R host/root host/packages host/popcan.conf "$work/"
 scripts/build-again.sh "${root[@]}" docker build -q --target restic -t "$name-server" -f images/popcan/Dockerfile images/popcan >/dev/null
 "${root[@]}" docker create --name "$name-server" "$name-server" true >/dev/null
@@ -150,11 +189,9 @@ wait
 SH
 cat >"$work/test" <<'SH'
 #!/bin/sh
-before=
-[ ! -f "/it/before/$1.yaml" ] || before="/it/before/$1.yaml"
 first="$(ip -4 route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 code=0
-/it/shelf.test -test.v -test.timeout 60m -test.run "^TestIT${2:-Shelf}\$" -app "$1" -before "$before" -first "$first" -second "${first%.*}.$((254 - ${first##*.} % 100))" || code=$?
+/it/shelf.test -test.v -test.timeout 60m -test.run "^TestIT${2:-Shelf}\$" -app "$1" -packs /it/now -before /it/before -first "$first" -second "${first%.*}.$((254 - ${first##*.} % 100))" || code=$?
 [ "$code" = 0 ] || {
 	podman logs --tail 60 popcan
 	tail -n 20 /var/log/popcan-apps.log /var/log/popcan-wishes.log
@@ -174,7 +211,9 @@ RUN printf '%s\n' "IMAGE=localhost/$NAME:latest" PAGES_PORT= CALL_PORT= MACHINES
 COPY rc-service /usr/local/bin/
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS server
-COPY popcan popcan-pipe restic /usr/local/bin/
+ARG FROM=.
+COPY popcan-pipe restic /usr/local/bin/
+COPY $FROM/popcan /usr/local/bin/
 COPY --from=machine /it/rsync /
 ENV POPCAN_DATA=/data SQLITE_TMPDIR=/data
 ENTRYPOINT ["/usr/local/bin/popcan"]
@@ -183,6 +222,7 @@ CMD ["server"]
 FROM machine
 COPY boot test shelf.test server.tar /it/
 COPY before /it/before
+COPY now /it/now
 BOX
 : >"$work/server.tar"
 
@@ -193,9 +233,15 @@ if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ] && comma
 	confined=(--security-opt "apparmor=$name")
 fi
 
-scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" --target server -t "localhost/$name:latest" -f "$work/Containerfile" "$work" >/dev/null
-"${root[@]}" docker save "localhost/$name:latest" >"$work/server.tar"
-"${root[@]}" docker rmi "localhost/$name:latest" >/dev/null
+images=()
+for tag in "${servers[@]}"; do
+	from=.
+	[ "$tag" = latest ] || from=old
+	scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" --build-arg "FROM=$from" --target server -t "localhost/$name:$tag" -f "$work/Containerfile" "$work" >/dev/null
+	images+=("localhost/$name:$tag")
+done
+"${root[@]}" docker save "${images[@]}" >"$work/server.tar"
+"${root[@]}" docker rmi "${images[@]}" >/dev/null
 scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" -t "$name" -f "$work/Containerfile" "$work" >/dev/null
 
 for a in "${tested[@]}"; do

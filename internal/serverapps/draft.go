@@ -303,7 +303,7 @@ func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by
 	if err != nil {
 		return ServerAppCheck{}, err
 	}
-	now := m.o.Now().Unix()
+	now, version := m.o.Now().Unix(), m.versionOf(ctx, app, f, r.runs)
 	var put db.ServerAppPlan
 	err = m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		row, err := takesDraft(ctx, q, app)
@@ -334,7 +334,7 @@ func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by
 		if newest != nil && newest.Hash != out.Plan.Hash {
 			at = max(at, newest.CreatedAt+1)
 		}
-		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: out.Plan.Hash, Plan: string(b), Tree: tree, CreatedAt: at}); err != nil {
+		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: out.Plan.Hash, Plan: string(b), Tree: tree, PackVersion: version, CreatedAt: at}); err != nil {
 			return err
 		}
 		if _, err := q.ServerAppPlanReplaced(ctx, db.ServerAppPlanReplacedParams{App: app, Newest: out.Plan.Hash}); err != nil {
@@ -440,7 +440,7 @@ func (m *Manager) RefuseDraft(ctx context.Context, app string, by By) (ServerApp
 		if newest.Hash != r.Plan {
 			at = max(m.o.Now().Unix(), at+1)
 		}
-		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: r.Plan, Plan: r.runs.Plan, Tree: tree, CreatedAt: at}); err != nil {
+		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: r.Plan, Plan: r.runs.Plan, Tree: tree, PackVersion: r.runs.PackVersion, CreatedAt: at}); err != nil {
 			return err
 		}
 		_, err = q.ServerAppPlanReplaced(ctx, db.ServerAppPlanReplacedParams{App: app, Newest: r.Plan})

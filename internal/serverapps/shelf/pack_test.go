@@ -1,57 +1,83 @@
 package shelf_test
 
 import (
-	"bytes"
-	"reflect"
+	"errors"
+	"maps"
+	"strings"
 	"testing"
+	"testing/fstest"
 
-	"github.com/popcan-app/popcan/internal/packs/first"
-	"github.com/popcan-app/popcan/internal/serverapps/compose"
+	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
-	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf/shelftest"
 )
 
-func TestThePacksGiveWhatTheShelfGave(t *testing.T) {
+func TestAPackIsRefusedForWhatNoServerAppCanHave(t *testing.T) {
 	t.Parallel()
-	old := did[*shelf.Shelf](t)(shelf.Embedded())
-	packs := did[[]shelf.Packed](t)(shelf.FromPacks(first.Packs()))
-	if len(packs) != 12 || len(old.Apps()) != 12 {
-		t.Fatalf("%d packs for %d apps", len(packs), len(old.Apps()))
+	const file, at = "files/server/demo/compose.yaml", "packs/demo/"
+	from := shelftest.Files(t, nil)
+	good := map[string][]byte{}
+	for name, f := range from {
+		if in, ok := strings.CutPrefix(name, at); ok {
+			good[in] = f.Data
+		}
 	}
-	plan := func(file string) (spec.Plan, string) {
-		vars := compose.Vars{PUID: "1000", PGID: "1000", TZ: "Europe/Vilnius", Answers: map[string]string{}}
-		_, lines := compose.Read(compose.Files{Compose: []byte(file)}, vars)
-		for _, name := range spec.Unanswered(lines) {
-			vars.Answers[name] = "x"
-		}
-		p, lines := compose.Read(compose.Files{Compose: []byte(file)}, vars)
-		if spec.Blocked(lines) {
-			t.Error(lines)
-		}
-		return p, did[string](t)(spec.Hash(p))
+	header, problems := packfile.Parse("demo", good[packfile.File])
+	if len(problems) > 0 {
+		t.Fatal(problems)
 	}
-	for i, was := range old.Apps() {
-		is := packs[i].App
-		now, hash := plan(is.Compose)
-		if before, h := plan(was.Compose); hash != h || !reflect.DeepEqual(before, now) || is.Compose != was.Compose || is.Title != now.Title {
-			t.Errorf("%s: another plan", was.Name)
+	const one = `[{"method":"GET","path":"/","status":200}]`
+	enters := func(step string) string {
+		return `{"signIn":` + one + `,"write":` + one + `,"read":` + one + `,"enter":{"steps":[` + step + `]}}`
+	}
+	for name, x := range map[string]struct {
+		header func(h *packfile.Header)
+		file   string
+		text   string
+		says   string
+	}{
+		"as it is":                   {},
+		"no server app":              {header: func(h *packfile.Header) { h.Server = nil }, says: "no server app"},
+		"another purpose":            {header: func(h *packfile.Header) { h.Server.Purpose = "other" }, says: "purpose"},
+		"an address without https":   {header: func(h *packfile.Header) { h.Server.Site = "http://demo.example" }, says: "field of server"},
+		"a file with another name":   {file: file, text: "name: other\nservices:\n  web:\n    image: docker.io/example/demo:1\n", says: "name other"},
+		"a file nobody may run":      {file: file, text: "name: demo\nservices:\n  web:\n    image: docker.io/example/demo:1\n    privileged: true\n", says: "is refused"},
+		"no file":                    {file: file, says: "missing"},
+		"a file beside it":           {file: "files/server/demo/files/a.conf", text: "a", says: "a.conf"},
+		"a test that runs a program": {file: "test.json", text: `{"run":"sh"}`, says: "test.json"},
+		"a test that does nothing":   {file: "test.json", text: `{"signIn":` + one + `}`, says: "signIn, write and read"},
+		"a named password":           {file: "test.json", text: enters(`{"path":"/in","body":"{login} {password}","status":200}`)},
+		"a password of nobody":       {file: "test.json", text: enters(`{"path":"/in","body":"owner {password}","status":200}`), says: "whose"},
+		"a named one in the address": {file: "test.json", text: enters(`{"path":"/in?u={login}","body":"{password}","status":200}`)},
+		"a password for elsewhere":   {file: "test.json", text: enters(`{"path":"@evil.example/{login}","body":"{password}","status":200}`), says: "leaves its app"},
+		"an answer names the login":  {file: "test.json", text: enters(`{"path":"/in","status":200,"keep":{"login":"(.*)"}}`), says: "enter"},
+		"and the password":           {file: "test.json", text: enters(`{"path":"/in","status":200,"keep":{"password":"(.*)"}}`), says: "enter"},
+	} {
+		p := packfile.Pack{Header: header, Files: maps.Clone(good)}
+		own := *header.Server
+		p.Server = &own
+		if x.header != nil {
+			x.header(&p.Header)
 		}
-		if !reflect.DeepEqual(packs[i].Test, old.Test(was.Name)) {
-			t.Errorf("%s: another test", was.Name)
+		if x.file != "" {
+			p.Files[x.file] = []byte(x.text)
 		}
-		icon, _ := old.Icon(was.Name)
-		facts := old.Facts(was.Name)
-		if !bytes.Equal(icon, is.Icon) || is.About.Maker != facts.Maker || len(is.Pictures) != len(facts.Pictures) {
-			t.Errorf("%s: another icon, maker or number of pictures", was.Name)
+		a, _, err := shelf.FromPack(p)
+		if x.says == "" && (err != nil || a.Name != "demo") || x.says != "" && (!errors.Is(err, shelf.ErrShelf) || !strings.Contains(err.Error(), x.says)) {
+			t.Errorf("%s: %v", name, err)
 		}
-		for n, p := range facts.Pictures {
-			if q := is.Pictures[n]; q.Address(shelf.Source{}) != p.Address(old.Source()) || q.Sum != p.Sum || q.Width != p.Width || q.Height != p.Height {
-				t.Errorf("%s: another picture %+v", was.Name, q)
-			}
-		}
-		is.Title, is.Icon, is.Pictures, is.About.Maker, was.Earlier = "", nil, nil, "", nil
-		if !reflect.DeepEqual(is, was) {
-			t.Errorf("%s:\n%+v\n%+v", was.Name, is, was)
-		}
+	}
+}
+
+func TestOneWrongPackLeavesTheOthers(t *testing.T) {
+	t.Parallel()
+	from := shelftest.Files(t, nil)
+	from["packs/bad/pack.yaml"] = &fstest.MapFile{Data: []byte("format: 1\n")}
+	all, err := shelf.FromPacks(from)
+	if len(all) != 1 || all[0].App.Name != "demo" || all[0].Version != 1 || err == nil || !strings.HasPrefix(err.Error(), "bad: ") {
+		t.Errorf("%+v %v", all, err)
+	}
+	if all, err := shelf.FromPacks(fstest.MapFS{}); len(all) != 0 || err != nil {
+		t.Error(all, err)
 	}
 }

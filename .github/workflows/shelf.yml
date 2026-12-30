@@ -61,7 +61,7 @@ jobs:
           GROUP: ${{ matrix.group }}
           WHAT: ${{ matrix.what }}
         run: |
-          read -ra all <<<"${APPS:-$(ls -d internal/serverapps/shelf/apps/*/ | xargs -n1 basename | xargs)}"
+          read -ra all <<<"${APPS:-$(ls -d internal/packs/first/community/packs/*/files/server/*/ | xargs -n1 basename | xargs)}"
           apps=()
           for i in "${!all[@]}"; do [ $((i % 3 + 1)) != "$GROUP" ] || apps+=("${all[$i]}"); done
           [ ${#apps[@]} -gt 0 ] || exit 0
@@ -72,7 +72,7 @@ jobs:
           case "$code" in
           0) ;;
           75) echo "::warning::a registry gave no more images, so not all was tested" ;;
-          *) [ "$WHAT" = newer ] || exit "$code"; echo "::warning::a newer version did not pass; the shelf stays as it is" ;;
+          *) [ "$WHAT" = newer ] || exit "$code"; echo "::warning::a newer version did not pass; the pack stays as it is" ;;
           esac
 
   images:

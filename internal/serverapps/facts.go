@@ -71,8 +71,8 @@ func (m *Manager) pageFacts(ctx context.Context, r record, w spec.Web) []ServerA
 	case errors.Is(err, ErrNoSignIn) && r.runs.plan.First == spec.FirstSignup && r.OwnedAt == 0:
 		owned.State, owned.Why = FactFails, "nobody"
 	}
-	if from := m.shelfOf(ctx, r.ID, r.runs.Tree); from != nil {
-		e := m.o.Shelf.Test(from.app.Name).Enter
+	if from := m.fileOfPack(ctx, r.ID, r.runs.Tree); from != nil {
+		e := from.pack.Test.Enter
 		switch {
 		case e == nil:
 			signIn.State, signIn.Why = FactOff, "by-hand"

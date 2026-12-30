@@ -11,6 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/popcan-app/popcan/internal/packs/first"
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
@@ -18,55 +19,62 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
-func TestTheShelf(t *testing.T) {
-	t.Parallel()
-	real, err := shelf.Embedded()
-	if err != nil {
-		t.Fatal(err)
+func realPacks(t *testing.T) []shelf.Packed {
+	t.Helper()
+	return did[[]shelf.Packed](t)(shelf.FromPacks(first.Packs()))
+}
+
+func appOf(t *testing.T, name string) shelf.App {
+	t.Helper()
+	for _, k := range realPacks(t) {
+		if k.App.Name == name {
+			return k.App
+		}
 	}
-	for _, a := range append(real.Apps(), shelftest.New(t).Apps()...) {
-		answers := map[string]string{}
-		read := func() (spec.Plan, []spec.Line) {
-			return compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC", Answers: answers})
+	t.Fatalf("no pack has %s", name)
+	return shelf.App{}
+}
+
+func TestTheAppsOfThePacks(t *testing.T) {
+	t.Parallel()
+	real := did[*shelf.Shelf](t)(shelf.Embedded())
+	names := []string{}
+	for _, k := range realPacks(t) {
+		a := k.App
+		names = append(names, a.Name)
+		p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
+		if p.Web == nil || p.Title != a.Title || len(a.Icon) == 0 || len(a.Pictures) == 0 || a.About.Maker == "" || a.About.Licence == "" || real.Category(string(a.Purpose)) == "" {
+			t.Errorf("%s: %+v", a.Name, a.About)
 		}
-		_, lines := read()
-		open := spec.Unanswered(lines)
-		for _, name := range open {
-			answers[name] = "x"
-		}
-		p, lines := read()
-		if spec.Blocked(lines) || p.App != a.Name || p.Web == nil {
-			t.Errorf("%s: %q %v", a.Name, p.App, lines)
-			continue
-		}
-		for _, s := range p.Services {
-			if !s.Image.Fixed() || s.Image.Tag == "" || s.Image.Tag == "latest" {
-				t.Errorf("%s: %s names no version and digest", a.Name, s.Image)
+		for _, x := range a.Pictures {
+			if x.Address(shelf.Source{}) == "" {
+				t.Errorf("%s: %+v", a.Name, x)
 			}
 		}
-		asks := len(open)
-		for _, s := range p.Secrets {
-			if s.Ask != "" {
-				asks++
-			}
+	}
+	if front := real.Front(); len(front.Start) == 0 || slices.ContainsFunc(append(front.Start, front.Featured), func(name string) bool { return !slices.Contains(names, name) }) {
+		t.Errorf("the shop begins with %+v, and there are %v", front, names)
+	}
+	for _, p := range shelf.Purposes {
+		if real.Category(string(p)) == "" {
+			t.Errorf("no part of the shop has %s", p)
 		}
-		if asks > shelf.MaxAsks {
-			t.Errorf("%s asks %d things", a.Name, asks)
+	}
+	for _, o := range real.Others() {
+		if slices.Contains(names, o.Name) {
+			t.Errorf("%s is in the list and in a pack", o.Name)
 		}
 	}
 }
 
 func TestTheNightTestsEveryProcessorTheAppsName(t *testing.T) {
 	t.Parallel()
-	real, err := shelf.Embedded()
-	if err != nil {
-		t.Fatal(err)
-	}
 	night, err := os.ReadFile("../../../.github/workflows/shelf.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range real.Apps() {
+	for _, k := range realPacks(t) {
+		a := k.App
 		if line := "arch: [" + strings.Join(a.Processors, ", ") + "]"; !strings.Contains(string(night), line) {
 			t.Errorf("%s names the processors %v, and the workflow Shelf tests others", a.Name, a.Processors)
 		}
@@ -76,24 +84,21 @@ func TestTheNightTestsEveryProcessorTheAppsName(t *testing.T) {
 // TestWhatTheTrialsTaughtTheFiles holds what a file lost would bring back only on a slow or busy server.
 func TestWhatTheTrialsTaughtTheFiles(t *testing.T) {
 	t.Parallel()
-	real, err := shelf.Embedded()
-	if err != nil {
-		t.Fatal(err)
-	}
 	for name, has := range map[string]string{
 		"paperless": "init_command=PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL;PRAGMA busy_timeout=60000;",
 		"jellyfin":  "curl -fsS localhost:8096/System/Info/Public && curl -fsS localhost:8096/web/",
 	} {
-		if a, ok := real.App(name); !ok || !strings.Contains(a.Compose, has) {
+		if a := appOf(t, name); !strings.Contains(a.Compose, has) {
 			t.Errorf("%s has no %q", name, has)
 		}
 	}
-	for _, a := range real.Apps() {
+	for _, k := range realPacks(t) {
+		a := k.App
 		p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
 		if p.Admin == nil {
 			continue
 		}
-		steps := real.Test(a.Name).SignIn
+		steps := k.Test.SignIn
 		if !slices.ContainsFunc(steps, func(q shelf.Request) bool { return q.Holds("login") }) || !slices.ContainsFunc(steps, func(q shelf.Request) bool { return q.Holds("password") }) {
 			t.Errorf("%s: nothing says how Popcan tries the sign-in it makes", a.Name)
 		}
@@ -104,12 +109,9 @@ func TestWhatTheTrialsTaughtTheFiles(t *testing.T) {
 // browser can pass.
 func TestTheMakersAppsAreNotPromised(t *testing.T) {
 	t.Parallel()
-	real, err := shelf.Embedded()
-	if err != nil {
-		t.Fatal(err)
-	}
 	promises := regexp.MustCompile(`(?i)extensions?\b|(music|news|bitwarden) apps|your phones|every device\b|your devices\b|every screen|computer and phone|with one press|with a link`)
-	for _, a := range real.Apps() {
+	for _, k := range realPacks(t) {
+		a := k.App
 		p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
 		if p.Web == nil || p.Web.SignIn == spec.SignInApp || len(p.Web.Open) > 0 {
 			continue
@@ -127,11 +129,7 @@ func TestTheMakersAppsAreNotPromised(t *testing.T) {
 
 func TestTheJobsOfNextcloudRunBesideItsPage(t *testing.T) {
 	t.Parallel()
-	real, err := shelf.Embedded()
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, _ := real.App("nextcloud")
+	a := appOf(t, "nextcloud")
 	p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
 	at := func(name string) spec.Service {
 		i := slices.IndexFunc(p.Services, func(s spec.Service) bool { return s.Name == name })
@@ -174,115 +172,46 @@ func TestARequestIsFilledAndItsAnswerRead(t *testing.T) {
 	}
 }
 
-func TestOnlyTheBytesSayWhatWasChecked(t *testing.T) {
+func TestAWrongListIsRefused(t *testing.T) {
 	t.Parallel()
-	s := shelftest.New(t)
-	demo, ok := s.App("demo")
-	if !ok || len(s.Apps()) != 1 || len(s.Others()) != 2 || len(s.Test("demo").Read) == 0 || s.Source().Commit == "" {
-		t.Fatal(demo, ok)
-	}
-	if a, newest, ok := s.Of(demo.Compose); !ok || !newest || a.Name != "demo" {
-		t.Error(a.Name, newest, ok)
-	}
-	for _, other := range []string{"", demo.Compose + "\n", strings.Replace(demo.Compose, "owner", "Owner", 1)} {
-		if _, _, ok := s.Of(other); ok {
-			t.Errorf("%q counts as checked", other)
-		}
-	}
-	if _, _, ok := s.Mend(shelftest.Album + "\n"); ok {
-		t.Error("a mend for another file")
-	}
-	var none shelf.Shelf
-	if _, _, ok := none.Of(""); ok || len(none.Apps()) != 0 {
-		t.Error("an empty shelf has an app")
-	}
-}
-
-func TestAnEarlierFileIsKnown(t *testing.T) {
-	t.Parallel()
-	const before = "name: demo\n"
 	from := fstest.MapFS{
-		"apps/demo/compose.yaml": {Data: []byte("name: demo\nservices: {}\n")},
-		"apps/demo/test.json":    {Data: []byte(`{"signIn":[{"method":"GET","path":"/","status":200}],"write":[{"method":"GET","path":"/","status":200}],"read":[{"method":"GET","path":"/","status":200}]}`)},
-		"apps/demo/app.json":     {Data: []byte(`{"purpose":"notes","text":"Notes.","download":1,"disk":1,"processors":["amd64"],"earlier":["` + shelf.Sum(before) + `"]}`)},
-		"mends/README.md":        {},
-		"more.json":              {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
-		"categories.json":        {Data: []byte(`[{"id":"notes","of":["notes"],"words":["wiki"]}]`)},
-		"icons.json":             {Data: []byte(`{}`)},
-		"facts.json":             {Data: []byte(`{}`)},
-		"shop.json":              {Data: []byte(`{"featured":"demo","start":[]}`)},
+		"mends/README.md": {},
+		"more.json":       {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
+		"categories.json": {Data: []byte(`[{"id":"notes","of":["notes"],"words":["wiki"]}]`)},
+		"icons.json":      {Data: []byte(`{}`)},
+		"facts.json":      {Data: []byte(`{}`)},
+		"shop.json":       {Data: []byte(`{"featured":"demo","start":[]}`)},
 	}
-	s, err := shelf.Load(from)
-	if err != nil {
+	if _, err := shelf.Load(from); err != nil {
 		t.Fatal(err)
 	}
-	if a, newest, ok := s.Of(before); !ok || newest || a.Name != "demo" {
-		t.Error(a.Name, newest, ok)
-	}
 	for file, text := range map[string]string{
-		"apps/demo/app.json":     `{"purpose":"other","text":"Notes.","download":1,"disk":1,"processors":["amd64"],"earlier":[]}`,
-		"apps/demo/test.json":    `{"run":"sh"}`,
-		"apps/demo/compose.yaml": "",
-		"mends/nobody.yaml":      "services: {}",
-		"more.json":              `{"apps":[{"name":"x"}]}`,
-		"categories.json":        `[{"id":"notes","of":["news"],"words":[]}]`,
-		"icons.json":             `{"../x":{}}`,
-		"facts.json":             `{"demo":{"site":"http://notes.example"}}`,
-		"shop.json":              `{"featured":"nobody","start":[]}`,
+		"mends/nobody.yaml": "services: {}",
+		"more.json":         `{"apps":[{"name":"x"}]}`,
+		"categories.json":   `[{"id":"notes","of":[],"words":[]}]`,
+		"icons.json":        `{"../x":{}}`,
+		"facts.json":        `{"demo":{"site":"https://notes.example"}}`,
+		"shop.json":         `{"featured":"../x","start":[]}`,
 	} {
-		broken := fstest.MapFS{}
-		maps.Copy(broken, from)
+		broken := maps.Clone(from)
 		broken[file] = &fstest.MapFile{Data: []byte(text)}
 		if _, err := shelf.Load(broken); !errors.Is(err, shelf.ErrShelf) || !strings.Contains(err.Error(), file) {
 			t.Errorf("%s: %v", file, err)
 		}
 	}
-	for about, want := range map[string]bool{
-		`{"site":"https://notes.example","reach":{"own":"Notes.","shared:Media":"Films."}}`: true,
-		`{"site":"http://notes.example"}`: false, `{"code":"https://me@notes.example"}`: false, `{"code":"javascript:alert(1)"}`: false,
-		`{"does":[""]}`: false, `{"does":["a","b","c","d","e"]}`: false, `{"reach":{"phone":"x"}}`: false, `{"reach":{"own":""}}`: false,
-		`{"phones":"` + strings.Repeat("x", 201) + `"}`: false,
-	} {
-		other := maps.Clone(from)
-		other["apps/demo/app.json"] = &fstest.MapFile{Data: []byte(strings.Replace(string(from["apps/demo/app.json"].Data), "{", `{"about":`+about+",", 1))}
-		if _, err := shelf.Load(other); (err == nil) != want {
-			t.Errorf("%s: %v", about, err)
-		}
+	if s := shelftest.New(t); len(s.Others()) != 2 || s.Source().Commit == "" {
+		t.Error(s.Others())
 	}
-	if slices.Contains(shelf.Purposes, "") {
-		t.Error("a purpose without a name")
-	}
-	for _, p := range shelf.Purposes {
-		if !strings.Contains(string(packfile.Schema()), string(p)) {
-			t.Errorf("people who write a pack are not told of the purpose %s", p)
-		}
+	if _, _, ok := shelftest.New(t).Mend(shelftest.Album + "\n"); ok {
+		t.Error("a mend for another file")
 	}
 }
 
-func TestASignInNamesWhoseItIs(t *testing.T) {
+func TestThePurposesAreInTheFormOfAPack(t *testing.T) {
 	t.Parallel()
-	const one = `[{"method":"GET","path":"/","status":200}]`
-	for steps, want := range map[string]bool{
-		`{"path":"/in","body":"{login} {password}","status":200}`:           true,
-		`{"path":"/in","body":"owner {password}","status":200}`:             false,
-		`{"path":"/in?u={login}","body":"{password}","status":200}`:         true,
-		`{"path":"@evil.example/{login}","body":"{password}","status":200}`: false,
-		`{"path":"/in","status":200,"keep":{"login":"(.*)"}}`:               false,
-		`{"path":"/in","status":200,"keep":{"password":"(.*)"}}`:            false,
-	} {
-		from := fstest.MapFS{
-			"apps/demo/compose.yaml": {Data: []byte("name: demo\nservices: {}\n")},
-			"apps/demo/test.json":    {Data: []byte(`{"signIn":` + one + `,"write":` + one + `,"read":` + one + `,"enter":{"steps":[` + steps + `]}}`)},
-			"apps/demo/app.json":     {Data: []byte(`{"purpose":"notes","text":"Notes.","download":1,"disk":1,"processors":["amd64"],"earlier":[]}`)},
-			"mends/README.md":        {},
-			"more.json":              {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
-			"categories.json":        {Data: []byte(`[{"id":"notes","of":["notes"],"words":[]}]`)},
-			"icons.json":             {Data: []byte(`{}`)},
-			"facts.json":             {Data: []byte(`{}`)},
-			"shop.json":              {Data: []byte(`{"featured":"demo","start":[]}`)},
-		}
-		if _, err := shelf.Load(from); (err == nil) != want {
-			t.Errorf("%s: %v", steps, err)
+	for _, p := range shelf.Purposes {
+		if p == "" || !strings.Contains(string(packfile.Schema()), string(p)) {
+			t.Errorf("people who write a pack are not told of the purpose %s", p)
 		}
 	}
 }

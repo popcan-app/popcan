@@ -1,4 +1,4 @@
-// Package shelf has the server apps Popcan checked itself, in files of its own, and what it knows of other known files.
+// Package shelf reads server apps out of packs and has the public list of others with what is known of its files.
 package shelf
 
 import (
@@ -23,7 +23,6 @@ import (
 
 const (
 	composeFile = "compose.yaml"
-	appFile     = "app.json"
 	testFile    = "test.json"
 	moreFile    = "more.json"
 
@@ -60,46 +59,40 @@ const (
 // Purposes are all purposes in the order the panel shows them.
 var Purposes = []Purpose{Photos, Films, Files, Documents, Audiobooks, Music, Shares, Recipes, Notes, News, Bookmarks, Passwords}
 
-// App is one app Popcan checked: apps/<name>/.
+// App is the server app of a pack.
 type App struct {
-	Name string `json:"-"`
+	Name string
+	// Title is the name people read.
+	Title string
 	// Compose is the whole file, byte for byte what is installed.
-	Compose string  `json:"-"`
-	Purpose Purpose `json:"purpose"`
+	Compose string
+	Purpose Purpose
 	// Text says in one sentence what it does.
-	Text string `json:"text"`
+	Text string
 	// Words and Replaces find it: what somebody types, and the services it stands in for.
-	Words    []string `json:"words,omitempty"`
-	Replaces []string `json:"replaces,omitempty"`
+	Words, Replaces []string
 	// Download is what its images take on the line, Disk what app and images need on the disk to begin with, in bytes.
-	Download int64 `json:"download"`
-	Disk     int64 `json:"disk"`
+	Download, Disk int64
 	// Processors are those it was tested on, amd64 and arm64.
-	Processors []string `json:"processors"`
-	// Earlier are the checksums of files of ours before this one, the newest first.
-	Earlier []string `json:"earlier"`
+	Processors []string
 	// Person says that this version asks somebody to do something first, so it never comes by itself.
-	Person bool `json:"person,omitempty"`
-	// Broken is an app whose test failed. It is neither installed nor updated until it is mended.
-	Broken bool  `json:"broken,omitempty"`
-	About  About `json:"about,omitzero"`
-	// Title is the name people read, Icon a picture in WebP. Pictures are fetched when somebody looks at the app.
-	Title    string    `json:"-"`
-	Icon     []byte    `json:"-"`
-	Pictures []Picture `json:"-"`
+	Person bool
+	// Broken is an app that does not work now. It is neither installed nor updated until it is mended.
+	Broken bool
+	About  About
+	// Icon is a picture in WebP. Pictures are fetched when somebody looks at the app.
+	Icon     []byte
+	Pictures []Picture
 }
 
 // About is what the page of an app says beside Text, in sentences of ours. What is not known is left out.
 type About struct {
-	Does   []string `json:"does,omitempty"`
-	Phones string   `json:"phones,omitempty"`
+	Does   []string
+	Phones string
 	// Site and Code are https addresses, of the maker and of the source.
-	Site    string `json:"site,omitempty"`
-	Code    string `json:"code,omitempty"`
-	Licence string `json:"licence,omitempty"`
-	Maker   string `json:"-"`
+	Site, Code, Maker, Licence string
 	// Reach says what the app does with what it can reach: own, internet, outside, shared:<folder> or app:<name>.
-	Reach map[string]string `json:"reach,omitempty"`
+	Reach map[string]string
 }
 
 var reachForm = regexp.MustCompile(`^(own|internet|outside|(shared|app):.+)$`)
@@ -354,8 +347,6 @@ type list struct {
 
 // Shelf is all of it. The zero one is empty.
 type Shelf struct {
-	apps  []App
-	tests map[string]Test
 	mends map[string]string
 	more  list
 
@@ -366,41 +357,14 @@ type Shelf struct {
 	from       fs.FS
 }
 
-//go:embed all:apps all:mends all:icons more.json categories.json icons.json facts.json shop.json listed.zip
+//go:embed all:mends all:icons more.json categories.json icons.json facts.json shop.json listed.zip
 var files embed.FS
 
 // Embedded is the shelf of this version of Popcan.
 var Embedded = sync.OnceValues(func() (*Shelf, error) { return Load(files) })
 
 func Load(from fs.FS) (*Shelf, error) {
-	s := &Shelf{tests: map[string]Test{}, mends: map[string]string{}, from: from}
-	dirs, err := fs.ReadDir(from, "apps")
-	if err != nil {
-		return nil, bad("apps")
-	}
-	for _, d := range dirs {
-		if !d.IsDir() {
-			continue
-		}
-		at := path.Join("apps", d.Name())
-		a, t := App{}, Test{}
-		if err := errors.Join(decode(from, path.Join(at, appFile), &a), decode(from, path.Join(at, testFile), &t)); err != nil {
-			return nil, err
-		}
-		if a.Name = d.Name(); !a.ok() {
-			return nil, bad(path.Join(at, appFile))
-		}
-		if a.Compose, err = text(from, path.Join(at, composeFile)); err != nil {
-			return nil, err
-		}
-		if len(t.SignIn) == 0 || len(t.Write) == 0 || len(t.Read) == 0 || !t.Enter.ok(t.SignIn) {
-			return nil, bad(path.Join(at, testFile))
-		}
-		s.apps, s.tests[a.Name] = append(s.apps, a), t
-	}
-	slices.SortFunc(s.apps, func(a, b App) int {
-		return slices.Index(Purposes, a.Purpose) - slices.Index(Purposes, b.Purpose)
-	})
+	s := &Shelf{mends: map[string]string{}, from: from}
 	if err := decode(from, moreFile, &s.more); err != nil {
 		return nil, err
 	}
@@ -459,40 +423,12 @@ func runsOn(processors []string) bool {
 }
 
 func (a App) ok() bool {
-	return spec.ValidApp(a.Name) && slices.Contains(Purposes, a.Purpose) && a.Text != "" && len(a.Text) <= maxText && wordsOK(a.Words) && wordsOK(a.Replaces) && a.Download > 0 && a.Disk > 0 && a.About.ok() &&
-		runsOn(a.Processors) && !slices.ContainsFunc(a.Earlier, func(s string) bool { return !sumForm.MatchString(s) })
+	return spec.ValidApp(a.Name) && slices.Contains(Purposes, a.Purpose) && a.Text != "" && len(a.Text) <= maxText && wordsOK(a.Words) && wordsOK(a.Replaces) && a.Download > 0 && a.Disk > 0 && a.About.ok() && runsOn(a.Processors)
 }
 
 func (o Other) ok() bool {
 	return o.Name != "" && o.Title != "" && o.Path != "" && sumForm.MatchString(o.Sum) && len(o.Lost) <= maxText && (o.Why != "" || runsOn(o.Processors) && o.Text != "") && len(o.Text) <= maxText && wordsOK(o.Words) && wordsOK(o.Replaces) &&
 		slices.Contains([]Why{"", HomeNetwork, OpenPorts, ImageGone}, o.Why)
-}
-
-// Apps are the checked apps by purpose.
-func (s *Shelf) Apps() []App { return slices.Clone(s.apps) }
-
-func (s *Shelf) App(name string) (App, bool) {
-	i := slices.IndexFunc(s.apps, func(a App) bool { return a.Name == name })
-	if i < 0 {
-		return App{}, false
-	}
-	return s.apps[i], true
-}
-
-func (s *Shelf) Test(name string) Test { return s.tests[name] }
-
-// Of is the checked app a file is, by its bytes alone. newest is false for an earlier file of ours.
-func (s *Shelf) Of(compose string) (a App, newest, ok bool) {
-	sum := Sum(compose)
-	for _, a := range s.apps {
-		if a.Compose == compose {
-			return a, true, true
-		}
-		if slices.Contains(a.Earlier, sum) {
-			return a, false, true
-		}
-	}
-	return App{}, false, false
 }
 
 func (s *Shelf) Source() Source { return s.more.Source }

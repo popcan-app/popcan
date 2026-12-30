@@ -50,8 +50,8 @@ func registerShelf(s *api.Server, svc ShelfService, op operation) {
 		return o
 	}
 	api.Register(s, image("server-shelf-icon", "/icons/{app}", "The icon of an app of the shop", "image/webp"),
-		func(_ context.Context, in *AppPath) (*picture, error) {
-			b, err := svc.Icon(in.App)
+		func(ctx context.Context, in *AppPath) (*picture, error) {
+			b, err := svc.Icon(ctx, in.App)
 			return shown(b, "image/webp", err)
 		})
 	api.Register(s, image("server-shelf-picture", "/pictures/{app}/{number}", "A picture of an app of the shop. This server gets it from its repository at the first request and keeps it", "image/jpeg", "image/png"),

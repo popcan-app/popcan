@@ -1503,11 +1503,11 @@ type ServerApp struct {
 	KnownChangedAt int64
 }
 
-type ServerAppAwaySecret struct {
-	Away   string
-	Person string
-	Name   string
-	Secret string
+type ServerAppBasis struct {
+	App     string
+	Version int64
+	Compose string
+	IsNow   int64
 }
 
 type ServerAppName struct {
@@ -1516,15 +1516,16 @@ type ServerAppName struct {
 }
 
 type ServerAppPlan struct {
-	App        string
-	Hash       string
-	Plan       string
-	Tree       string
-	ApprovedAt int64
-	ApprovedBy string
-	AskedAt    int64
-	AskedBy    string
-	CreatedAt  int64
+	App         string
+	Hash        string
+	Plan        string
+	Tree        string
+	ApprovedAt  int64
+	ApprovedBy  string
+	AskedAt     int64
+	AskedBy     string
+	CreatedAt   int64
+	PackVersion int64
 }
 
 type ServerAppRecipe struct {
@@ -1558,6 +1559,7 @@ type ServerAppSetup struct {
 	Step    string
 	Handed  string
 	Pages   int64
+	Alone   int64
 }
 
 type ServerAppVersion struct {

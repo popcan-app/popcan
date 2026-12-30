@@ -191,10 +191,10 @@ func (m *Manager) setupOf(ctx context.Context, app string) (setupOf, error) {
 	if err != nil {
 		return out, err
 	}
-	if a, ok := m.o.Shelf.App(app); ok {
-		out.files, broken = &ServerAppFiles{Compose: a.Compose}, a.Broken
+	if p, ok := m.packOf(ctx, app); ok {
+		out.files, broken = &ServerAppFiles{Compose: p.App.Compose}, p.App.Broken
 		plan, _ = m.parse(ctx, app, *out.files)
-		site, code = a.About.Site, a.About.Code
+		site, code = p.App.About.Site, p.App.About.Code
 	} else if taken, err := m.listed(); err != nil {
 		return out, err
 	} else if i := slices.IndexFunc(taken, func(x listedApp) bool { return x.Name == app }); i >= 0 {
@@ -204,7 +204,7 @@ func (m *Manager) setupOf(ctx context.Context, app string) (setupOf, error) {
 		return out, ErrNotFound
 	}
 	if out.files != nil {
-		f := m.o.Shelf.Facts(app)
+		f := m.factsOf(ctx, app)
 		out.links = linksOf("docs", f.Docs, "site", cmp.Or(site, f.Site), "source", cmp.Or(code, f.Code), "support", f.Support)
 	}
 	out.title = cmpTitle(plan.Title, app)
@@ -350,6 +350,10 @@ func reportOf(text string) *ServerAppReport {
 }
 
 func (m *Manager) BeginSetup(ctx context.Context, app string, in ServerAppSetupStart) (ServerAppSetup, error) {
+	return m.beginSetup(ctx, app, in, false)
+}
+
+func (m *Manager) beginSetup(ctx context.Context, app string, in ServerAppSetupStart, alone bool) (ServerAppSetup, error) {
 	if utf8.RuneCountInString(in.Wish) > MaxWish || !utf8.ValidString(in.Wish) {
 		return ServerAppSetup{}, ErrInvalid
 	}
@@ -386,17 +390,20 @@ func (m *Manager) BeginSetup(ctx context.Context, app string, in ServerAppSetupS
 	}
 	wished := strings.TrimSpace(in.Wish) != ""
 	own := x.own && !wished
+	if alone && !own {
+		return ServerAppSetup{}, ErrNotAlone
+	}
 	if !own && x.agent != "" {
 		return ServerAppSetup{}, &SetupError{x.agent}
 	}
 	went := false
-	if is.State == SetupStopped && is.Chat != "" {
+	if is.State == SetupStopped && is.Chat != "" && (!alone || row.Alone == 1) {
 		switch {
 		case wished:
 			if err = m.o.Chats.Wish(ctx, is.Chat, in.Wish); err == nil {
 				_, err = q.ServerAppSetupWished(ctx, app)
 			}
-		case row.Handed == "" && (row.Step != "" || own && row.Own == 1), own && x.agent != "":
+		case alone, row.Handed == "" && (row.Step != "" || own && row.Own == 1), own && x.agent != "":
 			err = m.ownGoesOn(ctx, *row, x)
 		default:
 			err = m.o.Chats.GoOn(ctx, is.Chat, SayGoOn, "", true)
@@ -408,7 +415,7 @@ func (m *Manager) BeginSetup(ctx context.Context, app string, in ServerAppSetupS
 	if !went {
 		// The new row is there before the first word, since an agent may end its work at once.
 		keep := func(chat string) error {
-			if err := errors.Join(q.ServerAppSetupPut(ctx, db.ServerAppSetupPutParams{App: app, Kind: string(x.kind()), Chat: chat, Own: bit(own), Wished: bit(wished), Now: m.o.Now().Unix()}), m.setupKnows(ctx, app)); err != nil || !own {
+			if err := errors.Join(q.ServerAppSetupPut(ctx, db.ServerAppSetupPutParams{App: app, Kind: string(x.kind()), Chat: chat, Own: bit(own), Alone: bit(alone), Wished: bit(wished), Now: m.o.Now().Unix()}), m.setupKnows(ctx, app)); err != nil || !own {
 				return err
 			}
 			return m.ownBegins(ctx, app, chat, x)
@@ -493,8 +500,8 @@ func (m *Manager) SetupLook(ctx context.Context, app string) (ServerAppLook, err
 			_, t, err := m.enters(ctx, app)
 			out.Recipe = err == nil && t.Enter != nil
 		}
-	} else if _, ok := m.o.Shelf.App(app); ok {
-		out.Checked, out.Recipe = CheckedAsIs, m.o.Shelf.Test(app).Enter != nil
+	} else if p, ok := m.packOf(ctx, app); ok {
+		out.Checked, out.Recipe = p.says(CheckedAsIs), p.Test.Enter != nil
 	}
 	if files != nil {
 		told := *files

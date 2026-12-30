@@ -12,7 +12,7 @@ import (
 func about(p spec.Plan, says shelf.About, facts shelf.Facts) ServerAppAbout {
 	out := ServerAppAbout{
 		Does: append([]string{}, says.Does...), Phones: says.Phones, Reach: reach(p),
-		Maker: facts.Maker, Packager: facts.Packager, Site: cmp.Or(says.Site, facts.Site), Code: cmp.Or(says.Code, facts.Code), Docs: facts.Docs, Support: facts.Support,
+		Maker: cmp.Or(says.Maker, facts.Maker), Packager: facts.Packager, Site: cmp.Or(says.Site, facts.Site), Code: cmp.Or(says.Code, facts.Code), Docs: facts.Docs, Support: facts.Support,
 		Licence: cmp.Or(says.Licence, facts.Licence),
 	}
 	if out.Licence == facts.Licence {

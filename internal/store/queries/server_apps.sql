@@ -66,8 +66,23 @@ UPDATE server_apps SET placement = ? WHERE id = ?;
 UPDATE server_apps SET machine = ? WHERE id = ?;
 
 -- name: ServerAppPlanPut :exec
-INSERT INTO server_app_plans (app, hash, plan, tree, created_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (app, hash) DO UPDATE SET plan = excluded.plan, tree = excluded.tree, created_at = excluded.created_at;
+INSERT INTO server_app_plans (app, hash, plan, tree, pack_version, created_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (app, hash) DO UPDATE SET plan = excluded.plan, tree = excluded.tree, pack_version = excluded.pack_version, created_at = excluded.created_at;
+
+-- name: ServerAppBase :one
+SELECT compose FROM server_app_bases WHERE app = ? AND is_now = 1;
+
+-- name: ServerAppBaseAt :one
+SELECT compose FROM server_app_bases WHERE app = ? AND version = ?;
+
+-- name: ServerAppBasePut :exec
+INSERT INTO server_app_bases (app, version, compose, is_now) VALUES (?, ?, ?, 0) ON CONFLICT (app, version) DO NOTHING;
+
+-- name: ServerAppBaseNow :exec
+UPDATE server_app_bases SET is_now = (version = sqlc.arg(version)) WHERE app = sqlc.arg(app);
+
+-- name: ServerAppBasesForget :exec
+DELETE FROM server_app_bases WHERE app = ?;
 
 -- name: ServerAppPlanGet :one
 SELECT * FROM server_app_plans WHERE app = ? AND hash = ?;
@@ -120,8 +135,8 @@ INSERT INTO server_app_names (app, placement) VALUES (sqlc.arg(app), sqlc.arg(pl
 ON CONFLICT (app) DO UPDATE SET placement = max(placement, excluded.placement);
 
 -- name: ServerAppSetupPut :exec
-INSERT INTO server_app_setups (app, kind, chat, own, wished, began_at) VALUES (sqlc.arg(app), sqlc.arg(kind), sqlc.arg(chat), sqlc.arg(own), sqlc.arg(wished), sqlc.arg(now))
-ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, own = excluded.own, wished = excluded.wished, began_at = excluded.began_at,
+INSERT INTO server_app_setups (app, kind, chat, own, alone, wished, began_at) VALUES (sqlc.arg(app), sqlc.arg(kind), sqlc.arg(chat), sqlc.arg(own), sqlc.arg(alone), sqlc.arg(wished), sqlc.arg(now))
+ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, own = excluded.own, alone = excluded.alone, wished = excluded.wished, began_at = excluded.began_at,
   told_job = '', rounds = 0, refused = 0, step = '', handed = '', pages = 0, ended_at = 0;
 
 -- name: ServerAppSetupGet :one

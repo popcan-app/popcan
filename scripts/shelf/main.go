@@ -57,9 +57,6 @@ const (
 // beside are the icons the list has not.
 var beside = map[string]source{
 	"dsh-harness": {icons + "deepseek.png", "Apache-2.0"},
-	"filebrowser": {icons + "filebrowser-quantum.png", "Apache-2.0"},
-	"mealie":      {icons + "mealie.png", "Apache-2.0"},
-	"paperless":   {icons + "paperless-ngx.png", "Apache-2.0"},
 }
 
 func main() {
@@ -94,13 +91,8 @@ func run(ctx context.Context, archive, to string) error {
 		}
 	}
 	names := []string{}
-	for _, a := range s.Apps() {
-		names = append(names, a.Name)
-	}
 	for _, o := range offered {
-		if !slices.Contains(names, o.Name) {
-			names = append(names, o.Name)
-		}
+		names = append(names, o.Name)
 	}
 	slices.Sort(names)
 	if err := pack(filepath.Join(to, shelf.ListedFile), of, offered); err != nil {

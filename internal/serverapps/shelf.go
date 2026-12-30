@@ -1,6 +1,7 @@
 package serverapps
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/netip"
@@ -41,7 +42,7 @@ var (
 	errAddress = errors.New("serverapps: the app needs its own address and has none")
 )
 
-// Checked says whether the file of an app is one of the shelf. It is worked out from the bytes and stands in no file.
+// Checked says whether the file of an app is that of a pack Popcan checked. It is worked out from the bytes and stands in no file.
 type Checked string
 
 const (
@@ -190,14 +191,15 @@ type ShelfService interface {
 	Offered(ctx context.Context, app string) (ServerAppOffered, error)
 	More(ctx context.Context) (ServerShelfMore, error)
 	MoreOffered(ctx context.Context, app string) (ServerAppMoreOffered, error)
-	Icon(app string) ([]byte, error)
+	Icon(ctx context.Context, app string) ([]byte, error)
 	Picture(ctx context.Context, app string, n int) (b []byte, kind string, err error)
 	ShopNotice(ctx context.Context) ServerShelfNotice
 	AgreeShopNotice(ctx context.Context, version int) (ServerShelfNotice, error)
 	SeeCard(ctx context.Context, app string) (ServerAppDetail, error)
 }
 
-func (m *Manager) offer(ctx context.Context, a shelf.App, room ServerAppRoom, secure bool) (ServerAppOffer, error) {
+func (m *Manager) offer(ctx context.Context, k PackApp, room ServerAppRoom, secure bool) (ServerAppOffer, error) {
+	a := k.App
 	p, lines := m.parse(ctx, a.Name, ServerAppFiles{Compose: a.Compose})
 	if spec.Blocked(lines) {
 		return ServerAppOffer{}, shelf.ErrShelf
@@ -205,10 +207,10 @@ func (m *Manager) offer(ctx context.Context, a shelf.App, room ServerAppRoom, se
 	out := ServerAppOffer{
 		App: a.Name, Title: p.Title, Icon: p.Icon, Purpose: a.Purpose, Text: a.Text, Download: a.Download, Disk: a.Disk, Memory: p.Memory(),
 		Shared: wantsShared(p), Secure: p.Web != nil && p.Web.Secure, Broken: a.Broken,
-		ServerAppFound: m.found(a.Name, true, string(a.Purpose), a.Words, a.Replaces),
+		ServerAppFound: m.found(ctx, a.Name, k.Trusted, string(a.Purpose), a.Words, a.Replaces),
 	}
 	if out.Title == "" {
-		out.Title = a.Name
+		out.Title = cmp.Or(a.Title, a.Name)
 	}
 	out.Missing = lacks(room, out.Memory, out.Disk, a.Processors, out.Secure && !secure)
 	var err error
@@ -217,8 +219,15 @@ func (m *Manager) offer(ctx context.Context, a shelf.App, room ServerAppRoom, se
 }
 
 func (m *Manager) Shelf(ctx context.Context) (ServerShelf, error) {
-	out := ServerShelf{Apps: []ServerAppOffer{}, Featured: m.o.Shelf.Front().Featured, Start: append([]string{}, m.o.Shelf.Front().Start...)}
-	apps := m.o.Shelf.Apps()
+	apps := m.packApps(ctx)
+	is := func(app string) bool {
+		return slices.ContainsFunc(apps, func(p PackApp) bool { return p.Trusted && p.App.Name == app })
+	}
+	front := m.o.Shelf.Front()
+	out := ServerShelf{Apps: []ServerAppOffer{}, Start: append([]string{}, slices.DeleteFunc(front.Start, func(app string) bool { return !is(app) })...)}
+	if is(front.Featured) {
+		out.Featured = front.Featured
+	}
 	if len(apps) == 0 {
 		return out, nil
 	}
@@ -226,6 +235,10 @@ func (m *Manager) Shelf(ctx context.Context) (ServerShelf, error) {
 	out.Room = room
 	for _, a := range apps {
 		o, err := m.offer(ctx, a, room, secure)
+		if errors.Is(err, shelf.ErrShelf) {
+			m.warn(ctx, "a server app of a pack is not offered", a.App.Name, err)
+			continue
+		}
 		if err != nil {
 			return out, err
 		}
@@ -239,14 +252,15 @@ func (m *Manager) Shelf(ctx context.Context) (ServerShelf, error) {
 }
 
 func (m *Manager) Offered(ctx context.Context, app string) (ServerAppOffered, error) {
-	a, ok := m.o.Shelf.App(app)
+	k, ok := m.packOf(ctx, app)
 	if !ok {
 		return ServerAppOffered{}, ErrNotFound
 	}
-	o, err := m.offer(ctx, a, m.room(ctx, "", ""), m.o.Secure(ctx))
+	a := k.App
+	o, err := m.offer(ctx, k, m.room(ctx, "", ""), m.o.Secure(ctx))
 	o.Pictures = m.pictures(ctx, a.Name, shelf.MaxPictures)
 	p, _ := m.parse(ctx, a.Name, ServerAppFiles{Compose: a.Compose})
-	return ServerAppOffered{ServerAppOffer: o, Files: ServerAppFiles{Compose: a.Compose}, About: about(p, a.About, m.o.Shelf.Facts(a.Name))}, err
+	return ServerAppOffered{ServerAppOffer: o, Files: ServerAppFiles{Compose: a.Compose}, About: about(p, a.About, m.factsOf(ctx, a.Name))}, err
 }
 
 // cardOf is nil when there is nothing to say about the first sign-in.

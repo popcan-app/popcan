@@ -14,7 +14,7 @@ import (
 func TestAnAppNobodyTestedIsOfferedAsSuch(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	r.shelf = shelftest.New(t)
+	r.shelf, r.packs = shelftest.New(t), shelftest.Demo(t)
 	r.server()
 	r.serve()
 	ctx := t.Context()
@@ -63,9 +63,9 @@ func TestAnAppNobodyTestedIsOfferedAsSuch(t *testing.T) {
 func TestThePicturesOfTheShopComeFromThisServer(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	r.shelf = shelftest.New(t)
+	r.shelf, r.packs = shelftest.New(t), shelftest.Demo(t)
 	r.server()
-	if b := did[[]byte](t)(r.m.Icon("album")); len(b) == 0 {
+	if b := did[[]byte](t)(r.m.Icon(t.Context(), "album")); len(b) == 0 {
 		t.Error("no icon")
 	}
 	b, kind, err := r.m.Picture(t.Context(), "album", 1)
@@ -88,7 +88,7 @@ func TestThePicturesOfTheShopComeFromThisServer(t *testing.T) {
 func TestNothingComesFromTheShopBeforeItsNoticeIsAccepted(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	r.shelf, r.notice = shelftest.New(t), new(int)
+	r.shelf, r.packs, r.notice = shelftest.New(t), shelftest.Demo(t), new(int)
 	r.server()
 	r.serve()
 	ctx := t.Context()
@@ -141,7 +141,7 @@ func TestTheRealListIsOffered(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := newRig(t)
-	r.shelf = s
+	r.shelf, r.packs = s, realPacks(t)
 	r.server()
 	more := did[serverapps.ServerShelfMore](t)(r.m.More(t.Context()))
 	if len(more.Apps) != len(s.Offered()) {

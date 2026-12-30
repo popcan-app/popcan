@@ -225,37 +225,6 @@
       }
     ]
   },
-  "audiobookshelf": {
-    "maker": "advplyr",
-    "packager": "advplyr",
-    "site": "https://audiobookshelf.org",
-    "code": "https://github.com/advplyr/audiobookshelf",
-    "docs": "https://www.audiobookshelf.org/docs",
-    "support": "https://github.com/advplyr/audiobookshelf/issues",
-    "licence": "GPL-3.0",
-    "licenceAt": "https://github.com/audiobookshelf/audiobookshelf",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "Audiobookshelf/screenshot-1.png",
-        "width": 1919,
-        "height": 1017,
-        "sum": "0a73f604934f1111071e1a31ac8a13830de144d94946619aef5786358e13c68c"
-      },
-      {
-        "from": "Audiobookshelf/screenshot-2.png",
-        "width": 1194,
-        "height": 657,
-        "sum": "9458a8decde9208a1ea8486390469922ad424b5cdd0eb06f0bf67ee32d132be9"
-      },
-      {
-        "from": "Audiobookshelf/screenshot-3.png",
-        "width": 1154,
-        "height": 789,
-        "sum": "be1bbb56038c305eba18453dc0a5a1634bbc7a75f54f6100ce8eff1488f88d2c"
-      }
-    ]
-  },
   "autobrr": {
     "maker": "Autobrr Team",
     "packager": "Autobrr Team",
@@ -1011,34 +980,6 @@
       }
     ]
   },
-  "filebrowser": {
-    "maker": "gtsteffaniak",
-    "docs": "https://filebrowserquantum.com/en/docs/",
-    "support": "https://github.com/gtsteffaniak/filebrowser/issues",
-    "licence": "Apache-2.0",
-    "licenceAt": "https://github.com/gtsteffaniak/filebrowser",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/listing/view-mode-normal-dark.jpg",
-        "width": 1280,
-        "height": 720,
-        "sum": "ca309a4776bc4670ffed66c081bf89b546c02db925d9a08c2ec29c28cf359516"
-      },
-      {
-        "from": "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/listing/view-mode-gallery-dark.jpg",
-        "width": 1280,
-        "height": 720,
-        "sum": "8e8b419fca1fea17c4974bf52f3e72fec1dde458fd28487b5c04d90657a7388f"
-      },
-      {
-        "from": "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/viewer/markdown-viewer-dark.jpg",
-        "width": 1280,
-        "height": 720,
-        "sum": "08f0b11b731c18f0a0c24f020e554845bf990ed1f392fa133b3dea09b84fef76"
-      }
-    ]
-  },
   "filedrop": {
     "maker": "Noé Favier",
     "packager": "Noé Favier",
@@ -1128,25 +1069,6 @@
         "width": 1273,
         "height": 967,
         "sum": "1d06635b0bab7dc11c92c5d6eae00c3e8d4cd4261ce4c8d7fa6a61faf00dfa0a"
-      }
-    ]
-  },
-  "freshrss": {
-    "maker": "FreshRSS",
-    "packager": "FreshRSS",
-    "site": "https://freshrss.org/",
-    "code": "https://github.com/FreshRSS/FreshRSS",
-    "docs": "https://freshrss.github.io/FreshRSS/en/",
-    "support": "https://github.com/FreshRSS/FreshRSS/issues",
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/FreshRSS/FreshRSS",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "FreshRSS/screenshot-1.png",
-        "width": 1280,
-        "height": 720,
-        "sum": "78c3178b91edad34357a62db1f2715182252335d7cf760e617889003de5ec1d0"
       }
     ]
   },
@@ -1331,37 +1253,6 @@
       }
     ]
   },
-  "immich": {
-    "maker": "alextran1502",
-    "packager": "Cp0204",
-    "site": "https://immich.app/",
-    "code": "https://github.com/immich-app/immich",
-    "docs": "https://immich.app/docs",
-    "support": "https://github.com/immich-app/immich/issues",
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/immich-app/immich",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "Immich/screenshot-1.png",
-        "width": 1568,
-        "height": 884,
-        "sum": "9cecdabdce9d4964e1127c35ce8b35ee758d45128116eedfe8b5371a10c9a712"
-      },
-      {
-        "from": "Immich/screenshot-2.png",
-        "width": 1280,
-        "height": 721,
-        "sum": "95c45b4d595449d5811c81c57df31b93f97b32668c31afb72eb61e5407e147e7"
-      },
-      {
-        "from": "Immich/screenshot-3.png",
-        "width": 1280,
-        "height": 721,
-        "sum": "e74edf76ef108c450ad978b8c421d756fbc2fdf0fd7a0f0f8bdfab76b9a29935"
-      }
-    ]
-  },
   "jackett": {
     "maker": "Jackett",
     "packager": "ZimaOS Team",
@@ -1409,37 +1300,6 @@
         "width": 916,
         "height": 621,
         "sum": "77a06779a2c2bdafa9397d19a68a9c674563c0be49615a6f05c4d4545c254295"
-      }
-    ]
-  },
-  "jellyfin": {
-    "maker": "Jellyfin",
-    "packager": "ZimaOS Team",
-    "site": "https://jellyfin.org/",
-    "code": "https://github.com/jellyfin/jellyfin",
-    "docs": "https://jellyfin.org/docs/",
-    "support": "https://github.com/jellyfin/jellyfin/issues",
-    "licence": "GPL-2.0",
-    "licenceAt": "https://github.com/jellyfin/jellyfin",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "Jellyfin/screenshot-1.png",
-        "width": 1568,
-        "height": 884,
-        "sum": "dfb746030b3cf49f1a1fe79b1edf754e51408dc6d559c07434d5e044543ae86a"
-      },
-      {
-        "from": "Jellyfin/screenshot-2.png",
-        "width": 1568,
-        "height": 884,
-        "sum": "d12b69f6adad029cacacb2ab00b476dd7d66773786bc63d0cdb17f1783f2ec11"
-      },
-      {
-        "from": "Jellyfin/screenshot-3.png",
-        "width": 1568,
-        "height": 884,
-        "sum": "bd4a8b2aef9a410323ce0ca7e16de797f9156cee46ca4beeca146bd03e467374"
       }
     ]
   },
@@ -1502,37 +1362,6 @@
         "width": 1920,
         "height": 893,
         "sum": "585645890c360f6e55e61eb2f3e1ee51d30b84fc977868a6d4a299803e9798eb"
-      }
-    ]
-  },
-  "karakeep": {
-    "maker": "karakeep-app",
-    "packager": "karakeep",
-    "site": "https://karakeep.app/",
-    "code": "https://github.com/karakeep-app/karakeep",
-    "docs": "https://docs.karakeep.app/",
-    "support": "https://github.com/karakeep-app/karakeep/issues",
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/karakeep-app/karakeep",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "Karakeep/screenshot-1.png",
-        "width": 2972,
-        "height": 1660,
-        "sum": "00969148a9d6be4125812698f75832d5c184f0a97b0c1565ebbc153d0bb76d64"
-      },
-      {
-        "from": "Karakeep/screenshot-2.png",
-        "width": 3774,
-        "height": 2570,
-        "sum": "f0dba0e02b1fccb43a9de4513abf56a6b39e02a0ab34d892836a9665f8bff59d"
-      },
-      {
-        "from": "Karakeep/screenshot-3.png",
-        "width": 2604,
-        "height": 1692,
-        "sum": "9893e9203dca1e47eb218c7a5962c06ffed22fcfb1831e1642814d3c9a269da5"
       }
     ]
   },
@@ -1933,34 +1762,6 @@
       }
     ]
   },
-  "mealie": {
-    "maker": "mealie-recipes",
-    "docs": "https://docs.mealie.io/",
-    "support": "https://github.com/mealie-recipes/mealie/issues",
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/mealie-recipes/mealie",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/frontend/public/screenshots/home-wide.png",
-        "width": 2560,
-        "height": 1460,
-        "sum": "11cfc927bb1dc4c2ec28c4a5ecdb748d728a52ff6933275e7c640a7f3b2ddae6"
-      },
-      {
-        "from": "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/frontend/public/screenshots/recipe-wide.png",
-        "width": 2560,
-        "height": 1460,
-        "sum": "bd37cd7cf14932037141dce4931557e10c87627124b8da323891137ad681ac2b"
-      },
-      {
-        "from": "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/docs/docs/assets/img/home/meal-planner.webp",
-        "width": 1600,
-        "height": 1000,
-        "sum": "43ffe47afed62f428ee12d00ddc3f85d0f3cdb7259b8fffcf48a47d4f6f691de"
-      }
-    ]
-  },
   "medusa": {
     "maker": "pyMedusa",
     "packager": "Jason McFeetors",
@@ -1988,37 +1789,6 @@
         "width": 1280,
         "height": 720,
         "sum": "e9fe0ef755fd133e9a00d3ddddc14b823015b121bf980ff432f5eab4db47d851"
-      }
-    ]
-  },
-  "memos": {
-    "maker": "usememos Team",
-    "packager": "usememos Team",
-    "site": "https://usememos.com/",
-    "code": "https://github.com/usememos/memos",
-    "docs": "https://www.usememos.com/docs",
-    "support": "https://github.com/usememos/memos/issues",
-    "licence": "MIT",
-    "licenceAt": "https://github.com/usememos/memos",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "Memos/screenshot-1.png",
-        "width": 1280,
-        "height": 780,
-        "sum": "c35bfd95361acbda9bb8eecfe78322bbbdb790bcb5d1df2cb9f5597cac41bc4d"
-      },
-      {
-        "from": "Memos/screenshot-2.png",
-        "width": 1280,
-        "height": 782,
-        "sum": "b1b8cabfaf36293c6a6f55afc5636fe8f1a2348af18a5e688adc77ab29acfdee"
-      },
-      {
-        "from": "Memos/screenshot-3.png",
-        "width": 1280,
-        "height": 782,
-        "sum": "b0924b53b0f87f5bf228bff7450fc8d651554f9be8b7daf5ed3f5c4fa279befc"
       }
     ]
   },
@@ -2225,62 +1995,6 @@
         "width": 3024,
         "height": 2132,
         "sum": "8efa33d6bec19a628368bdb284adfe8bc1c750a875df7af199be81b160193126"
-      }
-    ]
-  },
-  "navidrome": {
-    "maker": "The Navidrome Authors",
-    "packager": "The Navidrome Authors",
-    "site": "https://www.navidrome.org",
-    "code": "https://github.com/navidrome/navidrome",
-    "docs": "https://www.navidrome.org/docs/",
-    "support": "https://github.com/navidrome/navidrome/issues",
-    "licence": "GPL-3.0",
-    "licenceAt": "https://github.com/navidrome/navidrome",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "Navidrome/screenshot-1.png",
-        "width": 1492,
-        "height": 1093,
-        "sum": "816973d190c364456c0fc5016b49aae35e7ef53f5a05dd996640af8f552533f6"
-      },
-      {
-        "from": "Navidrome/screenshot-2.png",
-        "width": 1552,
-        "height": 964,
-        "sum": "8717d919232304e6c9bb00abc9ec86c37bb5bbeac631647f9f48c1526ca5e391"
-      }
-    ]
-  },
-  "nextcloud": {
-    "maker": "Nextcloud",
-    "packager": "ZimaOS Team",
-    "site": "https://nextcloud.com",
-    "code": "https://github.com/nextcloud/server",
-    "docs": "https://docs.nextcloud.com/server/latest/admin_manual/",
-    "support": "https://help.nextcloud.com",
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/nextcloud/server",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "Nextcloud/screenshot-1.png",
-        "width": 1568,
-        "height": 884,
-        "sum": "5c788889411c9705a78fc74f6686d348d672884bd029ee444e4feb14234f8d51"
-      },
-      {
-        "from": "Nextcloud/screenshot-2.png",
-        "width": 1568,
-        "height": 884,
-        "sum": "98baa7b2f11d301d5f95c791520dea45d4d00b15df3f732422b5c2e1edfa9caa"
-      },
-      {
-        "from": "Nextcloud/screenshot-3.png",
-        "width": 1568,
-        "height": 884,
-        "sum": "12bed814d1b6633e7665c74ccf2ec8384d243d5ef0edb729e7efc844555bb0d5"
       }
     ]
   },
@@ -2613,34 +2327,6 @@
         "width": 2557,
         "height": 1263,
         "sum": "4bbb96892caaab694c2071b7bc24f8cc14168f3134ea535063c0dfdc4b75a3f6"
-      }
-    ]
-  },
-  "paperless": {
-    "maker": "paperless-ngx",
-    "docs": "https://docs.paperless-ngx.com/",
-    "support": "https://github.com/paperless-ngx/paperless-ngx/issues",
-    "licence": "GPL-3.0",
-    "licenceAt": "https://github.com/paperless-ngx/paperless-ngx",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/documents-smallcards.png",
-        "width": 3824,
-        "height": 2786,
-        "sum": "5374b704a49c04c872d5b176f7d5516d48c81c70ed69573199810416a9db4567"
-      },
-      {
-        "from": "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/dashboard.png",
-        "width": 3824,
-        "height": 2786,
-        "sum": "612eaee59d04ff3dcc3f37aa0bb08c5cfc55d4c4b33860567daa9d788d3f1307"
-      },
-      {
-        "from": "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/documents-table.png",
-        "width": 3824,
-        "height": 2786,
-        "sum": "99f0dfcadfc5efb605673623d165c9f6546522c449e92af23cf305bc43e2c920"
       }
     ]
   },
@@ -3760,37 +3446,6 @@
         "width": 1280,
         "height": 720,
         "sum": "4d6537517925e745e5037115b59679bfd373d4fb6af941a79f5c9f1ca7c98e6d"
-      }
-    ]
-  },
-  "vaultwarden": {
-    "maker": "Daniel García",
-    "packager": "ZimaOS Team",
-    "site": "https://vaultwarden.net",
-    "code": "https://github.com/dani-garcia/vaultwarden",
-    "docs": "https://github.com/dani-garcia/vaultwarden/wiki",
-    "support": "https://github.com/dani-garcia/vaultwarden/discussions",
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/dani-garcia/vaultwarden",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      {
-        "from": "Vaultwarden/screenshot-1.png",
-        "width": 1280,
-        "height": 720,
-        "sum": "7c353a4b2c9d94b0edab5548683343673f4028fcfd38668e59904efa6ac33e7c"
-      },
-      {
-        "from": "Vaultwarden/screenshot-2.png",
-        "width": 1280,
-        "height": 720,
-        "sum": "2b46eb8a180ea9ef69172ea7191b737a55e1a2bbc8054689b97974a2f8a879bd"
-      },
-      {
-        "from": "Vaultwarden/screenshot-3.png",
-        "width": 1280,
-        "height": 720,
-        "sum": "addea7e239a06c3d47492ce2cd473f46e51f4a6473495894223ee6c2ed423260"
       }
     ]
   },

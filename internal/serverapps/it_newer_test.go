@@ -3,7 +3,6 @@
 package serverapps
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"io"
@@ -11,30 +10,34 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 var (
-	shelfApp = flag.String("app", "", "an app of the shelf")
-	shelfOut = flag.String("out", "", "the folder for its file with newer images")
+	newerApp = flag.String("app", "", "the server app of a pack")
+	newerIn  = flag.String("packs", "", "the folder with packs/")
+	newerOut = flag.String("out", "", "the folder for its files with newer images")
 )
 
-// TestITShelfNewer writes the file of a checked app with the newest images, and nothing when it has them. The main version
+// TestITShelfNewer writes the next version of a pack with the newest images, and nothing when it has them. The main version
 // of a database stays.
 func TestITShelfNewer(t *testing.T) {
-	s, err := shelf.Embedded()
+	packs, err := shelf.FromPacks(os.DirFS(*newerIn))
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, ok := s.App(*shelfApp)
-	if !ok {
-		t.Fatalf("no app %q on the shelf", *shelfApp)
+	i := slices.IndexFunc(packs, func(p shelf.Packed) bool { return p.App.Name == *newerApp })
+	if i < 0 {
+		t.Fatalf("no pack has the app %q", *newerApp)
 	}
-	p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{Answers: s.Test(a.Name).Answers})
+	a := packs[i].App
+	p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{Answers: packs[i].Test.Answers})
 	r, newer, together := NewRegistry(), map[string]spec.Image{}, map[string]string{}
 	for _, x := range p.Services {
 		tags, err := r.Tags(t.Context(), x.Image)
@@ -74,13 +77,20 @@ func TestITShelfNewer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.Earlier = append([]string{shelf.Sum(a.Compose)}, a.Earlier...)
-	about, err := json.Marshal(a)
+	text, err := os.ReadFile(filepath.Join(*newerIn, packfile.Folder, a.Name, packfile.File))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, b := range map[string][]byte{"compose.yaml": f.Compose, "app.json": about} {
-		if err := os.WriteFile(filepath.Join(*shelfOut, name), b, 0o600); err != nil {
+	h, problems := packfile.Parse(a.Name, text)
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	h.Version, h.News = h.Version+1, "It has the newest images."
+	if text, err = packfile.Write(h); err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range map[string][]byte{"files/server/" + a.Name + "/compose.yaml": f.Compose, packfile.File: text} {
+		if err := os.WriteFile(filepath.Join(*newerOut, name), b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

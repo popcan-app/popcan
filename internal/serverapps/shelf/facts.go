@@ -98,20 +98,16 @@ func (s *Shelf) Facts(app string) Facts { return s.facts[app] }
 
 func (s *Shelf) loadFacts() error {
 	for name, f := range s.facts {
-		_, checked := s.App(name)
 		_, offered := s.OfferedApp(name)
-		if !checked && !offered || !f.ok(s.more.Source) {
+		if !offered || !f.ok(s.more.Source) {
 			return bad(FactsFile + ": " + name)
 		}
 	}
 	return nil
 }
 
-// Ships says whether a file is one the shop offers, by its bytes alone.
+// Ships says whether a file is one the list offers, by its bytes alone.
 func (s *Shelf) Ships(compose string) bool {
-	if _, _, ok := s.Of(compose); ok {
-		return true
-	}
 	sum := Sum(compose)
 	for _, o := range s.more.Apps {
 		if o.Why == "" && o.Sum == sum {

@@ -45,11 +45,6 @@
     "licenceAt": "https://github.com/ArchiveBox/ArchiveBox",
     "licenceRead": "2026-12-30"
   },
-  "audiobookshelf": {
-    "licence": "GPL-3.0",
-    "licenceAt": "https://github.com/audiobookshelf/audiobookshelf",
-    "licenceRead": "2026-12-30"
-  },
   "autobrr": {
     "licence": "GPL-2.0",
     "licenceAt": "https://github.com/autobrr/autobrr",
@@ -193,19 +188,6 @@
     "licenceAt": "https://github.com/excalidraw/excalidraw",
     "licenceRead": "2026-12-30"
   },
-  "filebrowser": {
-    "maker": "gtsteffaniak",
-    "docs": "https://filebrowserquantum.com/en/docs/",
-    "support": "https://github.com/gtsteffaniak/filebrowser/issues",
-    "licence": "Apache-2.0",
-    "licenceAt": "https://github.com/gtsteffaniak/filebrowser",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/listing/view-mode-normal-dark.jpg",
-      "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/listing/view-mode-gallery-dark.jpg",
-      "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/viewer/markdown-viewer-dark.jpg"
-    ]
-  },
   "filedrop": {
     "maker": "Noé Favier",
     "code": "https://github.com/Noe-Favier/filedrop-v2",
@@ -225,11 +207,6 @@
     "docs": "https://github.com/FlowiseAI/Flowise#readme",
     "licence": "Apache-2.0, parts commercial",
     "licenceAt": "https://github.com/FlowiseAI/Flowise",
-    "licenceRead": "2026-12-30"
-  },
-  "freshrss": {
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/FreshRSS/FreshRSS",
     "licenceRead": "2026-12-30"
   },
   "gitea": {
@@ -270,19 +247,9 @@
     "licenceAt": "https://github.com/stephane-r/HoloPlay",
     "licenceRead": "2026-12-30"
   },
-  "immich": {
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/immich-app/immich",
-    "licenceRead": "2026-12-30"
-  },
   "jackett": {
     "licence": "GPL-2.0",
     "licenceAt": "https://github.com/Jackett/Jackett",
-    "licenceRead": "2026-12-30"
-  },
-  "jellyfin": {
-    "licence": "GPL-2.0",
-    "licenceAt": "https://github.com/jellyfin/jellyfin",
     "licenceRead": "2026-12-30"
   },
   "jellyseerr": {
@@ -294,11 +261,6 @@
     "maker": "Jenkins",
     "licence": "MIT",
     "licenceAt": "https://github.com/jenkinsci/jenkins",
-    "licenceRead": "2026-12-30"
-  },
-  "karakeep": {
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/karakeep-app/karakeep",
     "licenceRead": "2026-12-30"
   },
   "kavita": {
@@ -377,28 +339,10 @@
     "licenceAt": "https://github.com/maybe-finance/maybe",
     "licenceRead": "2026-12-30"
   },
-  "mealie": {
-    "maker": "mealie-recipes",
-    "docs": "https://docs.mealie.io/",
-    "support": "https://github.com/mealie-recipes/mealie/issues",
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/mealie-recipes/mealie",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/frontend/public/screenshots/home-wide.png",
-      "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/frontend/public/screenshots/recipe-wide.png",
-      "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/docs/docs/assets/img/home/meal-planner.webp"
-    ]
-  },
   "medusa": {
     "maker": "pyMedusa",
     "licence": "GPL-3.0",
     "licenceAt": "https://github.com/pymedusa/Medusa",
-    "licenceRead": "2026-12-30"
-  },
-  "memos": {
-    "licence": "MIT",
-    "licenceAt": "https://github.com/usememos/memos",
     "licenceRead": "2026-12-30"
   },
   "mongodb": {
@@ -440,17 +384,6 @@
   "nametag": {
     "licence": "AGPL-3.0",
     "licenceAt": "https://github.com/mattogodoy/nametag",
-    "licenceRead": "2026-12-30"
-  },
-  "navidrome": {
-    "maker": "The Navidrome Authors",
-    "licence": "GPL-3.0",
-    "licenceAt": "https://github.com/navidrome/navidrome",
-    "licenceRead": "2026-12-30"
-  },
-  "nextcloud": {
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/nextcloud/server",
     "licenceRead": "2026-12-30"
   },
   "node-red": {
@@ -514,19 +447,6 @@
     "licence": "MIT",
     "licenceAt": "https://github.com/sct/overseerr",
     "licenceRead": "2026-12-30"
-  },
-  "paperless": {
-    "maker": "paperless-ngx",
-    "docs": "https://docs.paperless-ngx.com/",
-    "support": "https://github.com/paperless-ngx/paperless-ngx/issues",
-    "licence": "GPL-3.0",
-    "licenceAt": "https://github.com/paperless-ngx/paperless-ngx",
-    "licenceRead": "2026-12-30",
-    "pictures": [
-      "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/documents-smallcards.png",
-      "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/dashboard.png",
-      "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/documents-table.png"
-    ]
   },
   "pdfding": {
     "code": "https://codeberg.org/mrmn/PdfDing",
@@ -737,11 +657,6 @@
   "uptimekuma": {
     "licence": "MIT",
     "licenceAt": "https://github.com/louislam/uptime-kuma",
-    "licenceRead": "2026-12-30"
-  },
-  "vaultwarden": {
-    "licence": "AGPL-3.0",
-    "licenceAt": "https://github.com/dani-garcia/vaultwarden",
     "licenceRead": "2026-12-30"
   },
   "vocechat": {

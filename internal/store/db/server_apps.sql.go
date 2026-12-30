@@ -26,6 +26,71 @@ func (q *Queries) ServerAppAddressSet(ctx context.Context, arg ServerAppAddressS
 	return result.RowsAffected()
 }
 
+const serverAppBase = `-- name: ServerAppBase :one
+SELECT compose FROM server_app_bases WHERE app = ? AND is_now = 1
+`
+
+func (q *Queries) ServerAppBase(ctx context.Context, app string) (string, error) {
+	row := q.db.QueryRowContext(ctx, serverAppBase, app)
+	var compose string
+	err := row.Scan(&compose)
+	return compose, err
+}
+
+const serverAppBaseAt = `-- name: ServerAppBaseAt :one
+SELECT compose FROM server_app_bases WHERE app = ? AND version = ?
+`
+
+type ServerAppBaseAtParams struct {
+	App     string
+	Version int64
+}
+
+func (q *Queries) ServerAppBaseAt(ctx context.Context, arg ServerAppBaseAtParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, serverAppBaseAt, arg.App, arg.Version)
+	var compose string
+	err := row.Scan(&compose)
+	return compose, err
+}
+
+const serverAppBaseNow = `-- name: ServerAppBaseNow :exec
+UPDATE server_app_bases SET is_now = (version = ?1) WHERE app = ?2
+`
+
+type ServerAppBaseNowParams struct {
+	Version int64
+	App     string
+}
+
+func (q *Queries) ServerAppBaseNow(ctx context.Context, arg ServerAppBaseNowParams) error {
+	_, err := q.db.ExecContext(ctx, serverAppBaseNow, arg.Version, arg.App)
+	return err
+}
+
+const serverAppBasePut = `-- name: ServerAppBasePut :exec
+INSERT INTO server_app_bases (app, version, compose, is_now) VALUES (?, ?, ?, 0) ON CONFLICT (app, version) DO NOTHING
+`
+
+type ServerAppBasePutParams struct {
+	App     string
+	Version int64
+	Compose string
+}
+
+func (q *Queries) ServerAppBasePut(ctx context.Context, arg ServerAppBasePutParams) error {
+	_, err := q.db.ExecContext(ctx, serverAppBasePut, arg.App, arg.Version, arg.Compose)
+	return err
+}
+
+const serverAppBasesForget = `-- name: ServerAppBasesForget :exec
+DELETE FROM server_app_bases WHERE app = ?
+`
+
+func (q *Queries) ServerAppBasesForget(ctx context.Context, app string) error {
+	_, err := q.db.ExecContext(ctx, serverAppBasesForget, app)
+	return err
+}
+
 const serverAppCardRefusedSet = `-- name: ServerAppCardRefusedSet :execrows
 UPDATE server_apps SET card_refused_at = ? WHERE id = ?
 `
@@ -393,7 +458,7 @@ func (q *Queries) ServerAppPlanAsk(ctx context.Context, arg ServerAppPlanAskPara
 }
 
 const serverAppPlanGet = `-- name: ServerAppPlanGet :one
-SELECT app, hash, "plan", tree, approved_at, approved_by, asked_at, asked_by, created_at FROM server_app_plans WHERE app = ? AND hash = ?
+SELECT app, hash, "plan", tree, approved_at, approved_by, asked_at, asked_by, created_at, pack_version FROM server_app_plans WHERE app = ? AND hash = ?
 `
 
 type ServerAppPlanGetParams struct {
@@ -414,12 +479,13 @@ func (q *Queries) ServerAppPlanGet(ctx context.Context, arg ServerAppPlanGetPara
 		&i.AskedAt,
 		&i.AskedBy,
 		&i.CreatedAt,
+		&i.PackVersion,
 	)
 	return i, err
 }
 
 const serverAppPlanNewest = `-- name: ServerAppPlanNewest :one
-SELECT app, hash, "plan", tree, approved_at, approved_by, asked_at, asked_by, created_at FROM server_app_plans WHERE app = ? ORDER BY created_at DESC, rowid DESC LIMIT 1
+SELECT app, hash, "plan", tree, approved_at, approved_by, asked_at, asked_by, created_at, pack_version FROM server_app_plans WHERE app = ? ORDER BY created_at DESC, rowid DESC LIMIT 1
 `
 
 func (q *Queries) ServerAppPlanNewest(ctx context.Context, app string) (ServerAppPlan, error) {
@@ -435,6 +501,7 @@ func (q *Queries) ServerAppPlanNewest(ctx context.Context, app string) (ServerAp
 		&i.AskedAt,
 		&i.AskedBy,
 		&i.CreatedAt,
+		&i.PackVersion,
 	)
 	return i, err
 }
@@ -460,16 +527,17 @@ func (q *Queries) ServerAppPlanPrune(ctx context.Context, arg ServerAppPlanPrune
 }
 
 const serverAppPlanPut = `-- name: ServerAppPlanPut :exec
-INSERT INTO server_app_plans (app, hash, plan, tree, created_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (app, hash) DO UPDATE SET plan = excluded.plan, tree = excluded.tree, created_at = excluded.created_at
+INSERT INTO server_app_plans (app, hash, plan, tree, pack_version, created_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (app, hash) DO UPDATE SET plan = excluded.plan, tree = excluded.tree, pack_version = excluded.pack_version, created_at = excluded.created_at
 `
 
 type ServerAppPlanPutParams struct {
-	App       string
-	Hash      string
-	Plan      string
-	Tree      string
-	CreatedAt int64
+	App         string
+	Hash        string
+	Plan        string
+	Tree        string
+	PackVersion int64
+	CreatedAt   int64
 }
 
 func (q *Queries) ServerAppPlanPut(ctx context.Context, arg ServerAppPlanPutParams) error {
@@ -478,6 +546,7 @@ func (q *Queries) ServerAppPlanPut(ctx context.Context, arg ServerAppPlanPutPara
 		arg.Hash,
 		arg.Plan,
 		arg.Tree,
+		arg.PackVersion,
 		arg.CreatedAt,
 	)
 	return err
@@ -773,7 +842,7 @@ func (q *Queries) ServerAppSetupEnd(ctx context.Context, arg ServerAppSetupEndPa
 }
 
 const serverAppSetupGet = `-- name: ServerAppSetupGet :one
-SELECT app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide, own, wished, step, handed, pages FROM server_app_setups WHERE app = ?
+SELECT app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide, own, wished, step, handed, pages, alone FROM server_app_setups WHERE app = ?
 `
 
 func (q *Queries) ServerAppSetupGet(ctx context.Context, app string) (ServerAppSetup, error) {
@@ -795,6 +864,7 @@ func (q *Queries) ServerAppSetupGet(ctx context.Context, app string) (ServerAppS
 		&i.Step,
 		&i.Handed,
 		&i.Pages,
+		&i.Alone,
 	)
 	return i, err
 }
@@ -829,8 +899,8 @@ func (q *Queries) ServerAppSetupPage(ctx context.Context, arg ServerAppSetupPage
 }
 
 const serverAppSetupPut = `-- name: ServerAppSetupPut :exec
-INSERT INTO server_app_setups (app, kind, chat, own, wished, began_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, own = excluded.own, wished = excluded.wished, began_at = excluded.began_at,
+INSERT INTO server_app_setups (app, kind, chat, own, alone, wished, began_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, own = excluded.own, alone = excluded.alone, wished = excluded.wished, began_at = excluded.began_at,
   told_job = '', rounds = 0, refused = 0, step = '', handed = '', pages = 0, ended_at = 0
 `
 
@@ -839,6 +909,7 @@ type ServerAppSetupPutParams struct {
 	Kind   string
 	Chat   string
 	Own    int64
+	Alone  int64
 	Wished int64
 	Now    int64
 }
@@ -849,6 +920,7 @@ func (q *Queries) ServerAppSetupPut(ctx context.Context, arg ServerAppSetupPutPa
 		arg.Kind,
 		arg.Chat,
 		arg.Own,
+		arg.Alone,
 		arg.Wished,
 		arg.Now,
 	)
@@ -962,7 +1034,7 @@ func (q *Queries) ServerAppSetupWished(ctx context.Context, app string) (int64, 
 }
 
 const serverAppSetupsOpen = `-- name: ServerAppSetupsOpen :many
-SELECT app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide, own, wished, step, handed, pages FROM server_app_setups WHERE ended_at = 0 ORDER BY began_at, app
+SELECT app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide, own, wished, step, handed, pages, alone FROM server_app_setups WHERE ended_at = 0 ORDER BY began_at, app
 `
 
 func (q *Queries) ServerAppSetupsOpen(ctx context.Context) ([]ServerAppSetup, error) {
@@ -990,6 +1062,7 @@ func (q *Queries) ServerAppSetupsOpen(ctx context.Context) ([]ServerAppSetup, er
 			&i.Step,
 			&i.Handed,
 			&i.Pages,
+			&i.Alone,
 		); err != nil {
 			return nil, err
 		}

@@ -227,7 +227,10 @@ type rig struct {
 	// address is where every app opens, nothing while it is empty.
 	address string
 	shelf   *shelf.Shelf
-	secure  bool
+	// packs are those of the binary, source stands in for them.
+	packs  []shelf.Packed
+	source serverapps.Packs
+	secure bool
 	// memory is all of this machine, dial leads to its apps.
 	memory int64
 	dial   func(ctx context.Context, app, service string, port int) (net.Conn, error)
@@ -327,6 +330,9 @@ func (r *rig) picture(_ context.Context, address, sum string) ([]byte, string, e
 // server is a new server on the same database and machine, which does nothing before serve.
 func (r *rig) server() {
 	r.stop()
+	if r.source == nil || r.packs != nil {
+		r.source = serverapps.NewFirstPacks(r.st, r.files, r.packs)
+	}
 	boxes := serverappstest.Runtimes{"": r.box}
 	maps.Copy(boxes, r.far)
 	r.m = serverapps.New(serverapps.Options{
@@ -369,7 +375,7 @@ func (r *rig) server() {
 			return nil
 		},
 		Empty: func(_ context.Context, app string) { r.emptied = append(r.emptied, app) },
-		Now:   r.clock, Log: r.logger(), Tags: r.tags, Shelf: r.shelf,
+		Now:   r.clock, Log: r.logger(), Tags: r.tags, Shelf: r.shelf, Packs: r.source,
 		Agreed: r.agreed, Agree: r.agree, Picture: r.picture,
 		Address: func(context.Context, string) string {
 			r.mu.Lock()

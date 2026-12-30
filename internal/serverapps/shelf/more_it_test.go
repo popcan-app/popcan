@@ -18,7 +18,7 @@ import (
 // that the app starts, shows its page through the door, starts again and goes away, and nothing of what the app does.
 func TestITMore(t *testing.T) {
 	m := &machine{t: t}
-	m.open(place{*first, ""})
+	m.open(place{*homeAt, ""})
 	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
 	var offer serverapps.ServerAppMoreOffered
 	m.call(http.MethodGet, "/server-shelf/more/"+*app, nil, &offer)

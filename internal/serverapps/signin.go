@@ -55,11 +55,11 @@ func (w *work) signsIn(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	from := w.m.shelfOf(ctx, w.app, kept.Tree)
+	from := w.m.fileOfPack(ctx, w.app, kept.Tree)
 	if from == nil || p.Admin == nil || p.Web == nil {
 		return nil
 	}
-	steps := w.m.o.Shelf.Test(from.app.Name).SignIn
+	steps := from.pack.Test.SignIn
 	if len(steps) == 0 {
 		return nil
 	}

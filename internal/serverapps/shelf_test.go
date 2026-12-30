@@ -38,7 +38,7 @@ func (f *fakeService) ChangeSignIn(_ context.Context, _, _ string, in serverapps
 	return serverapps.ServerAppSignIn{Known: true, Login: "the-owner", Always: in.Always != nil && *in.Always}, nil
 }
 
-func (f *fakeService) Icon(app string) ([]byte, error) {
+func (f *fakeService) Icon(_ context.Context, app string) ([]byte, error) {
 	if app != "album" {
 		return nil, serverapps.ErrNotFound
 	}
@@ -78,7 +78,7 @@ func (f *fakeService) Check(context.Context, string, serverapps.ServerAppFiles, 
 func TestACheckedAppIsOfferedAndInstalledFromItsFile(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	r.shelf, r.room = shelftest.New(t), serverapps.ServerAppRoom{Memory: 1, Disk: 40 << 30}
+	r.packs, r.room = shelftest.Demo(t), serverapps.ServerAppRoom{Memory: 1, Disk: 40 << 30}
 	r.server()
 	r.serve()
 	ctx := t.Context()

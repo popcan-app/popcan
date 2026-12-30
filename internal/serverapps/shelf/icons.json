@@ -55,13 +55,6 @@
     "height": 128,
     "sum": "7a58184117deb46cd1a3d793cd6a70b7b9a81e379e918354d594525ba32c2929"
   },
-  "audiobookshelf": {
-    "from": "Audiobookshelf/icon.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "1081585e4356ba7a355fb0d5332765dfd33cf03074e2a0b640e7295f74a3c219"
-  },
   "autobrr": {
     "from": "Autobrr/icon.png",
     "licence": "Apache-2.0",
@@ -251,13 +244,6 @@
     "height": 128,
     "sum": "6e52df708be9fad909601ef9f16a0a3451b7a888f11cc6171753f1f8ca86dc57"
   },
-  "filebrowser": {
-    "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/filebrowser-quantum.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "762ad1c3329a37da661eefba043a42bec36a679664b28645328394b23a007f80"
-  },
   "filedrop": {
     "from": "Filedrop/icon.png",
     "licence": "Apache-2.0",
@@ -285,13 +271,6 @@
     "width": 128,
     "height": 128,
     "sum": "65ec692f079e4a5c6b257038df689a33fbf58d1dd68eff0e0909d9977e6c5d1b"
-  },
-  "freshrss": {
-    "from": "FreshRSS/icon.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "994ec2a481717ad3adbbe3b04c2a21a2691c0a8c02ee4e9cb8491c40738ad07b"
   },
   "gitea": {
     "from": "Gitea/icon.png",
@@ -342,13 +321,6 @@
     "height": 128,
     "sum": "4f197a63863db425efe98a767d69b6a902b0d3c075ee374b425e3c518cafac36"
   },
-  "immich": {
-    "from": "Immich/icon.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "da8ad1874e59e45efe2b459b6167558fbad17d08ac94c4b9ce0c766750be080f"
-  },
   "jackett": {
     "from": "Jackett/icon.png",
     "licence": "Apache-2.0",
@@ -363,13 +335,6 @@
     "height": 128,
     "sum": "ffa8981121442efee97f373b81ec5da69535f2c326bbe79f08614b519d1a748b"
   },
-  "jellyfin": {
-    "from": "Jellyfin/icon.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "8bacfe6bd256dfed4d1e0460705c2d3bf8fd8591a794c766be67614c52b8626d"
-  },
   "jellyseerr": {
     "from": "Jellyseerr/icon.png",
     "licence": "Apache-2.0",
@@ -383,13 +348,6 @@
     "width": 128,
     "height": 128,
     "sum": "05556f20b433f799fc34aaad8bb4dc46bb6226bba53f129f60845d80edf91636"
-  },
-  "karakeep": {
-    "from": "Karakeep/icon.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "6423e58cef89bf89a03740c472e105e873630b76d6f78d94460eec9636bc5ff6"
   },
   "kavita": {
     "from": "Kavita/icon.png",
@@ -489,26 +447,12 @@
     "height": 128,
     "sum": "99bdcbbdd14d8e2bf7acb7557aa5abdb8db0c0a6c67d368cd14e9b26d1b44c7e"
   },
-  "mealie": {
-    "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/mealie.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "5892191180def4348653d93b12b0583ac07b417c248c759fd6ad7dffb6e5fff5"
-  },
   "medusa": {
     "from": "Medusa/icon.png",
     "licence": "Apache-2.0",
     "width": 128,
     "height": 128,
     "sum": "07def4e0ac6a28cd2b08869e208ef6c5a75a9858a7170e820cdf1e1f31ce9622"
-  },
-  "memos": {
-    "from": "Memos/icon.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "19b1ea2bb4f1a41e75cf2dc9268fc983d2c47dad047e9c63a3fdbb349bc00efd"
   },
   "mongodb": {
     "from": "Mongo/icon.png",
@@ -565,20 +509,6 @@
     "width": 128,
     "height": 128,
     "sum": "4a7a6bb63d5090be2f55513e3feb8b35c0471c4c03d3a1f7f95b52ead3ecc8dd"
-  },
-  "navidrome": {
-    "from": "Navidrome/icon.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "a75a1ffdd5a3f45d4d95029bcc2db8d99015710435b6d0fbbef40ee1dd4eb2db"
-  },
-  "nextcloud": {
-    "from": "Nextcloud/icon.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "8dc1d2feedb9ab33113a372efe22fc263a6643f45b113aaf8e94bd351493668f"
   },
   "node-red": {
     "from": "Node-RED/icon.png",
@@ -656,13 +586,6 @@
     "width": 128,
     "height": 128,
     "sum": "64f0d3786e8bd5036804b3b9ee6f2de92d92ed719b535634a7c53608a1d3771c"
-  },
-  "paperless": {
-    "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/paperless-ngx.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "46661662735c96604f846bda6ad0856dbcc90ed174e97cfedb6e2d807bb5077e"
   },
   "pdfding": {
     "from": "PdfDing/icon.png",
@@ -950,13 +873,6 @@
     "width": 128,
     "height": 128,
     "sum": "8506e6956c878a2adacb489360fbe65919b9b4b99abc6d06068971aa11b7812c"
-  },
-  "vaultwarden": {
-    "from": "Vaultwarden/icon.png",
-    "licence": "Apache-2.0",
-    "width": 128,
-    "height": 128,
-    "sum": "2b981c9d714bc2f0173cf7072f2dee78b7e3154620332a6b0de6c2d3529ef155"
   },
   "vocechat": {
     "from": "VoceChat/icon.png",

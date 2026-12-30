@@ -18,13 +18,6 @@ func TestTheShopNamesWhoMakesAnApp(t *testing.T) {
 	t.Parallel()
 	s := did[*shelf.Shelf](t)(shelf.Embedded())
 	names := []string{}
-	for _, a := range s.Apps() {
-		names = append(names, a.Name)
-		f := s.Facts(a.Name)
-		if len(f.Pictures) == 0 || f.Docs == "" || a.About.Licence != f.Licence {
-			t.Errorf("%s: %+v, and we say %s", a.Name, f, a.About.Licence)
-		}
-	}
 	for _, o := range s.Offered() {
 		names = append(names, o.Name)
 	}

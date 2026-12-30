@@ -32,25 +32,25 @@ var popcanBy = By{Key: "popcan", Label: "Popcan", Setup: true}
 // ownWay says whether Popcan can do the whole setup of an app without an agent: a file it checked, which nobody changed and
 // which leaves nothing open.
 func (m *Manager) ownWay(ctx context.Context, app string, x setupOf) (bool, error) {
-	a, ok := m.o.Shelf.App(app)
-	if !ok || a.Broken || m.o.Chats == nil || x.cannot != "" {
+	p, ok := m.packOf(ctx, app)
+	if !ok || p.App.Broken || m.o.Chats == nil || x.cannot != "" {
 		return false, nil
 	}
 	f, err := m.ownFiles(ctx, app, x)
 	if err != nil {
 		return false, err
 	}
-	if m.checkedFile(ctx, app, f) != CheckedAsIs {
+	if mark, _ := m.mark(ctx, p, f); mark != CheckedAsIs {
 		return false, nil
 	}
 	if x.kind() == SetupFurther {
 		return !x.r.asks() && slices.Contains([]State{Running, Starting}, State(x.r.State)), nil
 	}
-	p, lines := m.parse(ctx, app, f)
-	if p.App != app || spec.Blocked(lines) || len(spec.Unanswered(lines)) > 0 {
+	plan, lines := m.parse(ctx, app, f)
+	if plan.App != app || spec.Blocked(lines) || len(spec.Unanswered(lines)) > 0 {
 		return false, nil
 	}
-	lacks, err := m.lacks(ctx, app, p, nil)
+	lacks, err := m.lacks(ctx, app, plan, nil)
 	return !lacks, err
 }
 
@@ -124,7 +124,7 @@ func (m *Manager) heard(ctx context.Context, row db.ServerAppSetup, n setupNews)
 
 // calls wakes the agent for what is open, once for each step. It is false when nobody can be asked.
 func (m *Manager) calls(ctx context.Context, x setupOf, row db.ServerAppSetup, step, handed string, word SetupWord, code string) (bool, error) {
-	if x.agent != "" || row.Rounds >= MaxRounds {
+	if x.agent != "" || row.Alone == 1 || row.Rounds >= MaxRounds {
 		return false, nil
 	}
 	err := m.o.Chats.GoOn(ctx, row.Chat, word, code, false)
@@ -236,7 +236,7 @@ func (m *Manager) signsInItself(ctx context.Context, x setupOf, row db.ServerApp
 		return false, err
 	}
 	// The recipe of a checked app is Popcan's own and no other is taken, so an agent could do nothing.
-	if word == SayOpen && m.shelfOf(ctx, row.App, x.r.runs.Tree) == nil {
+	if word == SayOpen && m.fileOfPack(ctx, row.App, x.r.runs.Tree) == nil {
 		if asked, err := m.calls(ctx, x, row, ownSignIn, ownSignIn, SayOpen, code); asked || err != nil {
 			return false, err
 		}
@@ -325,7 +325,7 @@ func (m *Manager) signInTry(ctx context.Context, app string) (word SetupWord, co
 	if err != nil {
 		return "", "", false, err
 	}
-	if m.shelfOf(ctx, app, at.runs.Tree) == nil {
+	if m.fileOfPack(ctx, app, at.runs.Tree) == nil {
 		tried, err := m.SetupSignIn(ctx, app, nil, popcanBy)
 		if err != nil {
 			return "", "", false, err

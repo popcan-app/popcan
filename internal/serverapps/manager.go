@@ -45,7 +45,7 @@ const (
 	starvedFor = time.Minute
 )
 
-// Options is what a Manager stands on. Shown, Zone, Room, Memory, Address, Opens, Secure, Dial, Shelf, Hide and Tell may be left out, and Copier, Tags, Carry
+// Options is what a Manager stands on. Shown, Zone, Room, Memory, Address, Opens, Secure, Dial, Packs, Shelf, Hide and Tell may be left out, and Copier, Tags, Carry
 // and LineSpeed too: what needs them is ErrNotBuilt then.
 type Options struct {
 	Store    *store.Store
@@ -73,7 +73,8 @@ type Options struct {
 	Secure func(ctx context.Context) bool
 	// Dial opens a connection to a port of an app, wherever it runs. Without it no sign-in is tried.
 	Dial func(ctx context.Context, app, service string, port int) (net.Conn, error)
-	// Shelf are the apps Popcan checked.
+	// Packs have the server apps people share, Shelf the public list.
+	Packs Packs
 	Shelf *shelf.Shelf
 	// Agreed is the version of the notice of the shop the owner agreed to, Agree keeps it. Without them nobody has to.
 	Agreed func(ctx context.Context) int
@@ -189,11 +190,11 @@ type Manager struct {
 	// cleared are the jobs that have nothing beside the folders of their app any more.
 	cleared map[string]bool
 
-	// engines are the machines whose engine refuses to run anything, moves the new addresses of apps, shelved what is known
-	// of files of the shelf.
+	// engines are the machines whose engine refuses to run anything, moves the new addresses of apps, packed what is known
+	// of files of packs.
 	engines map[string]*refusal
 	moves   addresses
-	shelved map[shelfKey]*fromShelf
+	packed  map[packKey]*fromPack
 	// listed are the apps of the public list the reader takes, read once.
 	listed func() ([]listedApp, error)
 
@@ -286,7 +287,7 @@ func New(o Options) *Manager {
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{}, shared: map[string]int64{},
 		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, swept: map[string]time.Time{}, returned: map[string]bool{},
 		trials: map[string]*trial{}, cleared: map[string]bool{}, openings: map[opening]openingEnd{},
-		engines: map[string]*refusal{}, moves: addresses{seen: map[string]string{}, tried: map[string]string{}}, shelved: map[shelfKey]*fromShelf{},
+		engines: map[string]*refusal{}, moves: addresses{seen: map[string]string{}, tried: map[string]string{}}, packed: map[packKey]*fromPack{},
 		tries: map[string][]time.Time{}, reads: map[string][]time.Time{}, setups: make(chan struct{}, 1), trialled: map[string]bool{}, following: map[string]bool{},
 		left: leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},
 	}
@@ -520,7 +521,7 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	p := r.shown()
 	state, disk := m.now(r)
 	out := ServerApp{
-		ID: r.ID, Title: r.Title, Icon: p.Icon, IconPath: m.iconPath(r.ID), Machine: r.Machine, State: state, Code: r.Code, Since: r.Since,
+		ID: r.ID, Title: r.Title, Icon: p.Icon, IconPath: m.iconPath(ctx, r.ID), Machine: r.Machine, State: state, Code: r.Code, Since: r.Since,
 		Page: p.Web != nil, Asks: r.asks(), Disk: disk,
 	}
 	if r.runs == nil && r.newest != nil {
@@ -546,7 +547,7 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	}
 	var err error
 	if k := r.shownRow(); k != nil {
-		if from := m.shelfOf(ctx, r.ID, k.Tree); from != nil {
+		if from := m.fileOfPack(ctx, r.ID, k.Tree); from != nil {
 			out.Checked = from.checked
 		}
 	}

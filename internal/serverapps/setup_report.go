@@ -126,7 +126,7 @@ func (m *Manager) stillEnters(ctx context.Context, app string, r record) bool {
 
 // firstPassword works when the password a checked app came with is refused now, and fails while it still gets in.
 func (m *Manager) firstPassword(ctx context.Context, app string, r record) (FactState, error) {
-	if m.shelfOf(ctx, app, r.runs.Tree) == nil || State(r.State) != Running {
+	if m.fileOfPack(ctx, app, r.runs.Tree) == nil || State(r.State) != Running {
 		return FactOff, nil
 	}
 	at, t, err := m.enters(ctx, app)

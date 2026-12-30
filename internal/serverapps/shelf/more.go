@@ -36,7 +36,7 @@ type Category struct {
 	Words []string `json:"words"`
 }
 
-// Front is what the shop begins with. Featured is chosen by us with each release, Start is for a server without apps.
+// Front is what the shop begins with, by the names of packs. Featured is chosen by us with each release, Start is for a server without apps.
 type Front struct {
 	Featured string   `json:"featured"`
 	Start    []string `json:"start"`
@@ -69,11 +69,6 @@ func (s *Shelf) loadShop(from fs.FS) error {
 			return bad(categoriesFile)
 		}
 	}
-	for _, a := range s.apps {
-		if s.Category(string(a.Purpose)) == "" {
-			return bad(categoriesFile)
-		}
-	}
 	for _, o := range s.more.Apps {
 		if o.Why == "" && s.Category(o.Kind) == "" {
 			return bad(categoriesFile)
@@ -84,15 +79,10 @@ func (s *Shelf) loadShop(from fs.FS) error {
 			return bad(IconsFile)
 		}
 	}
-	if len(s.front.Start) > maxStart || slices.ContainsFunc(append(slices.Clone(s.front.Start), s.front.Featured), func(name string) bool { return !s.checks(name) }) {
+	if len(s.front.Start) > maxStart || slices.ContainsFunc(append(slices.Clone(s.front.Start), s.front.Featured), func(name string) bool { return !spec.ValidApp(name) }) {
 		return bad(frontFile)
 	}
 	return s.loadFacts()
-}
-
-func (s *Shelf) checks(name string) bool {
-	_, ok := s.App(name)
-	return ok
 }
 
 func (s *Shelf) Front() Front { return s.front }
@@ -109,11 +99,10 @@ func (s *Shelf) Category(of string) string {
 	return ""
 }
 
-// Offered are the apps of the public list somebody may install, without those Popcan checked itself.
+// Offered are the apps of the public list somebody may install.
 func (s *Shelf) Offered() []Other {
 	return slices.DeleteFunc(s.Others(), func(o Other) bool {
-		_, checked := s.App(o.Name)
-		return checked || o.Why != ""
+		return o.Why != ""
 	})
 }
 

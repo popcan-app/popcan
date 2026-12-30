@@ -261,7 +261,7 @@ func TestAnAppThatIsNotUpIsNotTakenForOneSomebodyHas(t *testing.T) {
 
 func TestARefusedPasswordIsReplacedInTheStash(t *testing.T) {
 	t.Parallel()
-	for name, of := range map[string]*shelf.Shelf{"the file makes the account": shelftest.New(t), "somebody has the app": shelftest.Signup(t)} {
+	for name, of := range map[string][]shelf.Packed{"the file makes the account": shelftest.Demo(t), "somebody has the app": shelftest.Signup(t)} {
 		s := &site{users: map[string]string{"me": "my own words"}}
 		r := demoOf(t, of, s.ServeHTTP)
 		r.installDemo(false)

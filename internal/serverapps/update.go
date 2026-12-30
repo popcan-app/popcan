@@ -94,7 +94,7 @@ func (m *Manager) AskUpdate(ctx context.Context, app, plan string, by By) (Serve
 
 // draftNewer makes the plan with everything newer the newest one, when its hash is still the one that was looked at.
 func (m *Manager) draftNewer(ctx context.Context, r record, hash string, by By) error {
-	if from := m.runsFromShelf(ctx, r); from != nil {
+	if from := m.runsFromPack(ctx, r); from != nil {
 		if from.next == nil || from.next.hash != hash {
 			return ErrChanged
 		}
@@ -102,7 +102,7 @@ func (m *Manager) draftNewer(ctx context.Context, r record, hash string, by By) 
 		if err != nil {
 			return ErrInvalid
 		}
-		return m.renew(ctx, r.ID, hash, string(b), from.next.files, by)
+		return m.renew(ctx, r.ID, hash, string(b), int64(from.pack.Version), from.next.files, by)
 	}
 	rows, err := m.o.Store.Q.ServerAppVersions(ctx, r.ID)
 	if err != nil {
@@ -124,13 +124,13 @@ func (m *Manager) draftNewer(ctx context.Context, r record, hash string, by By) 
 		if err != nil {
 			return ErrInvalid
 		}
-		return m.renew(ctx, r.ID, hash, string(b), f, by)
+		return m.renew(ctx, r.ID, hash, string(b), r.runs.PackVersion, f, by)
 	}
 	return ErrChanged
 }
 
 // renew makes a plan the newest one with its files. Nothing that runs changes.
-func (m *Manager) renew(ctx context.Context, app, hash, plan string, f ServerAppFiles, by By) error {
+func (m *Manager) renew(ctx context.Context, app, hash, plan string, version int64, f ServerAppFiles, by By) error {
 	m.drafting.Lock()
 	defer m.drafting.Unlock()
 	resting := func(q *db.Queries) error {
@@ -159,7 +159,7 @@ func (m *Manager) renew(ctx context.Context, app, hash, plan string, f ServerApp
 		if newest.Hash != hash {
 			at = max(m.o.Now().Unix(), at+1)
 		}
-		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: hash, Plan: plan, Tree: tree, CreatedAt: at}); err != nil {
+		if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: hash, Plan: plan, Tree: tree, PackVersion: version, CreatedAt: at}); err != nil {
 			return err
 		}
 		_, err = q.ServerAppPlanReplaced(ctx, db.ServerAppPlanReplacedParams{App: app, Newest: hash})
@@ -191,7 +191,7 @@ func (m *Manager) downgrade(ctx context.Context, app string, r db.WaysBack, by B
 	if err := m.presentNow(ctx, app); err != nil {
 		return ServerJob{}, err
 	}
-	if err := m.renew(ctx, app, k.Hash, k.Plan, f, by); err != nil {
+	if err := m.renew(ctx, app, k.Hash, k.Plan, k.PackVersion, f, by); err != nil {
 		return ServerJob{}, err
 	}
 	return m.orderPart(ctx, app, Downgrade, by, func(q *db.Queries, _ db.ServerApp, d *jobData) error {

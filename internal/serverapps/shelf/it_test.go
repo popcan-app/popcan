@@ -33,10 +33,11 @@ import (
 // scripts/it-shelf.sh runs this inside a machine that is made like Popcan's, with the whole server on it.
 
 var (
-	app    = flag.String("app", "", "the app to test")
-	before = flag.String("before", "", "an earlier file of ours to update from")
-	first  = flag.String("first", "", "an address of this machine")
-	second = flag.String("second", "", "another one")
+	app     = flag.String("app", "", "the app to test")
+	now     = flag.String("packs", "", "the folder with packs/ of this server")
+	before  = flag.String("before", "", "that of the server of before, whose packs an update begins from")
+	homeAt  = flag.String("first", "", "an address of this machine")
+	movedAt = flag.String("second", "", "another one")
 )
 
 const (
@@ -63,7 +64,7 @@ type place struct{ panel, appsPort string }
 
 // fixed is what the settings name. An address of the home network is found out.
 func (p place) fixed() string {
-	if p.panel == *first {
+	if p.panel == *homeAt {
 		return ""
 	}
 	return p.panel
@@ -336,16 +337,17 @@ func (v *visit) must(what string, list []shelf.Request) {
 }
 
 func TestITShelf(t *testing.T) {
-	s, err := shelf.Embedded()
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, ok := s.App(*app)
+	next, ok := packIn(t, *now)
 	if !ok {
-		t.Fatalf("no app %q on the shelf", *app)
+		t.Fatalf("no pack has the app %q", *app)
 	}
-	test, m := s.Test(a.Name), &machine{t: t}
-	home, moved := place{*first, ""}, place{*second, ""}
+	test, a, m := next.Test, next.App, &machine{t: t}
+	was, updates := packIn(t, *before)
+	if updates = updates && was.Version < next.Version && was.App.Compose != a.Compose; updates {
+		a = was.App
+		m.server("latest", "before")
+	}
+	home, moved := place{*homeAt, ""}, place{*movedAt, ""}
 	if strings.Contains(a.Compose, "secure: true") {
 		home, moved = place{"localhost", "8082"}, place{"localhost", "8092"}
 	}
@@ -369,15 +371,6 @@ func TestITShelf(t *testing.T) {
 	})
 	m.began = m.holds()
 	files := serverapps.ServerAppFiles{Compose: a.Compose, Answers: test.Answers}
-	if *before != "" {
-		b, err := os.ReadFile(*before)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if files.Compose = string(b); !slices.Contains(a.Earlier, shelf.Sum(files.Compose)) {
-			t.Fatal("this is no earlier file of ours")
-		}
-	}
 	var c serverapps.ServerAppCheck
 	m.call(http.MethodPut, "/server-apps/"+a.Name+"/draft", files, &c)
 	if c.Plan == nil {
@@ -422,7 +415,7 @@ func TestITShelf(t *testing.T) {
 	still("after a restart")
 
 	since := time.Now().Unix()
-	if home.panel == *first {
+	if home.panel == *homeAt {
 		m.moves(moved)
 	} else {
 		m.open(moved)
@@ -436,20 +429,31 @@ func TestITShelf(t *testing.T) {
 	still("at another address")
 
 	full := m.copy()
-	if *before == "" {
-		t.Log("no earlier file, so no update was tried")
+	if !updates {
+		t.Log("no earlier version with another file, so no update was tried")
 	} else {
-		var next serverapps.ServerAppVersions
-		m.call(http.MethodGet, "/server-apps/"+a.Name+"/versions", nil, &next)
-		if next.Plan == nil {
-			t.Fatalf("no update is offered: %+v", next)
+		m.server("before", "latest")
+		m.run("popcan-server")
+		m.look(m.at)
+		still("on the next Popcan")
+		if d := m.detail(); d.Files.Compose != a.Compose || d.Checked != serverapps.CheckedAsIs || !d.Newer {
+			t.Fatalf("on the next Popcan it is %q, newer %v", d.Checked, d.Newer)
 		}
-		m.call(http.MethodPost, "/server-apps/"+a.Name+"/update", serverapps.ServerAppUpdate{Plan: next.Plan.Hash, Yes: true}, &j)
+		a = next.App
+		var v serverapps.ServerAppVersions
+		m.call(http.MethodGet, "/server-apps/"+a.Name+"/versions", nil, &v)
+		if v.Plan == nil || v.Misfit != "" {
+			t.Fatalf("no update is offered: %+v", v)
+		}
+		m.call(http.MethodPost, "/server-apps/"+a.Name+"/update", serverapps.ServerAppUpdate{Plan: v.Plan.Hash, Yes: true}, &j)
 		m.job(j)
 		if d := m.detail(); d.Files.Compose != a.Compose || d.Checked != serverapps.CheckedAsIs {
 			t.Fatalf("after the update it is %q", d.Checked)
 		}
 		still("after the update")
+	}
+	if d.Card.Kind == serverapps.CardPassword && test.Enter != nil {
+		m.entered(test)
 	}
 
 	m.restore(empty)
@@ -471,6 +475,65 @@ func TestITShelf(t *testing.T) {
 		t.Errorf("the app is still %s", d.State)
 	}
 	m.nothingLeft()
+}
+
+func packIn(t *testing.T, folder string) (shelf.Packed, bool) {
+	t.Helper()
+	if folder == "" {
+		return shelf.Packed{}, false
+	}
+	all, err := shelf.FromPacks(os.DirFS(folder))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(all, func(p shelf.Packed) bool { return p.App.Name == *app })
+	if i < 0 {
+		return shelf.Packed{}, false
+	}
+	return all[i], true
+}
+
+// server names the image popcan-server starts next.
+func (m *machine) server(from, to string) {
+	m.t.Helper()
+	b, err := os.ReadFile(conf)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	out := regexp.MustCompile(`(?m)^(IMAGE=localhost/.*:)`+from+`$`).ReplaceAll(b, []byte("${1}"+to))
+	if bytes.Equal(b, out) {
+		m.t.Fatalf("the settings name no server %s", from)
+	}
+	if err := os.WriteFile(conf, out, 0o644); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+// entered opens the app from the panel and asks as its page would whether Popcan signed the owner in.
+func (m *machine) entered(test shelf.Test) {
+	m.t.Helper()
+	m.signIn()
+	v, res, _ := m.opens()
+	m.t.Logf("the way in answered %d", res.StatusCode)
+	var s serverapps.ServerAppSignIn
+	m.call(http.MethodGet, "/server-apps/"+*app+"/signin", nil, &s)
+	if s.Last != serverapps.SignInDone {
+		m.t.Fatalf("Popcan did not sign the owner in: %+v\n%s", s.Last, m.log())
+	}
+	v.words["login"] = s.Login
+	alive := test.Enter.Alive
+	if alive == nil {
+		m.t.Log("the owner is signed in, as the sign-in itself says")
+		return
+	}
+	for _, name := range regexp.MustCompile(`\{([a-z]+)\}`).FindAllStringSubmatch(fmt.Sprint(alive.Path, alive.Heads, alive.Body, alive.Form), -1) {
+		if v.words[name[1]] == "" {
+			m.t.Logf("the owner is signed in; only the page itself knows the %s it asks with", name[1])
+			return
+		}
+	}
+	v.must("signed in by Popcan", []shelf.Request{*alive})
+	m.t.Log("the owner is signed in, and the app says so")
 }
 
 // whole waits until all parts of the app have run for a while: its page answers without some of them.

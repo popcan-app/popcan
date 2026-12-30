@@ -24,15 +24,15 @@ const demoAt = "http://192.0.2.1:8101"
 // demo is a server with the checked app of shelftest, whose page is answered by h.
 func demo(t *testing.T, h http.HandlerFunc) *rig {
 	t.Helper()
-	return demoOf(t, shelftest.New(t), h)
+	return demoOf(t, shelftest.Demo(t), h)
 }
 
-func demoOf(t *testing.T, s *shelf.Shelf, h http.HandlerFunc) *rig {
+func demoOf(t *testing.T, packs []shelf.Packed, h http.HandlerFunc) *rig {
 	t.Helper()
 	page := httptest.NewServer(h)
 	t.Cleanup(page.Close)
 	r := newRig(t)
-	r.shelf, r.address = s, demoAt
+	r.packs, r.address = packs, demoAt
 	r.dial = func(ctx context.Context, app, service string, port int) (net.Conn, error) {
 		if app != "demo" || service != "web" || port != 8080 {
 			return nil, errors.New("another app")
@@ -264,7 +264,7 @@ func TestAnEngineThatRefusesIsNoFaultOfACopy(t *testing.T) {
 func TestTheShelfSaysWhatFitsTheMemoryOfThisServer(t *testing.T) {
 	t.Parallel()
 	const gb = 1 << 30
-	real := did[*shelf.Shelf](t)(shelf.Embedded())
+	real := realPacks(t)
 	for name, x := range map[string]struct {
 		memory, room int64
 		small        int
@@ -274,13 +274,13 @@ func TestTheShelfSaysWhatFitsTheMemoryOfThisServer(t *testing.T) {
 	}{
 		"4 GB":  {memory: 4 * gb * 95 / 100, room: gb + gb/4, small: 2, big: []string{"Immich", "Karakeep"}, enough: 8 * gb},
 		"8 GB":  {memory: 8 * gb * 95 / 100, room: 4 * gb, small: 7},
-		"64 GB": {memory: 64 * gb, room: 56 * gb, small: len(real.Apps()) - 1, all: true},
+		"64 GB": {memory: 64 * gb, room: 56 * gb, small: len(real) - 1, all: true},
 		"3 GB":  {memory: 3 * gb, room: gb / 3, small: 0, enough: 8 * gb},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r := newRig(t)
-			r.shelf, r.memory, r.room = real, x.memory, serverapps.ServerAppRoom{Memory: x.room, Disk: 90 * gb}
+			r.packs, r.memory, r.room = real, x.memory, serverapps.ServerAppRoom{Memory: x.room, Disk: 90 * gb}
 			r.server()
 			f := did[serverapps.ServerShelf](t)(r.m.Shelf(t.Context())).Fits
 			if f == nil || f.Memory != x.memory || f.Small != x.small || f.All != x.all || f.Enough != x.enough {
@@ -300,7 +300,7 @@ func TestTheShelfSaysWhatFitsTheMemoryOfThisServer(t *testing.T) {
 		})
 	}
 	r := newRig(t)
-	r.shelf, r.room = real, serverapps.ServerAppRoom{Memory: gb}
+	r.packs, r.room = real, serverapps.ServerAppRoom{Memory: gb}
 	r.server()
 	if f := did[serverapps.ServerShelf](t)(r.m.Shelf(t.Context())).Fits; f != nil {
 		t.Errorf("nobody knows the memory: %+v", f)

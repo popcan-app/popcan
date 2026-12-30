@@ -62,11 +62,11 @@ func (m *Manager) enters(ctx context.Context, app string) (record, shelf.Test, e
 	if r.runs == nil || r.runs.plan.Web == nil {
 		return record{}, shelf.Test{}, ErrNotFound
 	}
-	from := m.shelfOf(ctx, app, r.runs.Tree)
+	from := m.fileOfPack(ctx, app, r.runs.Tree)
 	if from == nil {
 		return r, m.keptRecipe(ctx, r), nil
 	}
-	return r, m.o.Shelf.Test(from.app.Name), nil
+	return r, from.pack.Test, nil
 }
 
 // login is the sign-in of this person alone: the owner's is never taken for a member.
