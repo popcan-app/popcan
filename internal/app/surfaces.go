@@ -169,10 +169,9 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		if a.tunnel != nil {
 			a.tunnel.Forget()
 		}
+		var spoken error
 		if a.localSpeech != nil {
-			if err := a.localSpeech.Forget(ctx); err != nil {
-				return err
-			}
+			spoken = a.localSpeech.Forget(ctx)
 		}
 		if a.Agents.External != nil {
 			if err := a.Agents.External.Reset(ctx); err != nil {
@@ -187,7 +186,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		if err := a.machines.service.Forget(ctx); err != nil {
 			return err
 		}
-		if err := errors.Join(a.Surfaces.Link.Forget(ctx), a.Stats.Forget(ctx)); err != nil {
+		if err := errors.Join(spoken, a.Surfaces.Link.Forget(ctx), a.Stats.Forget(ctx)); err != nil {
 			return err
 		}
 		if err := errors.Join(keyring.Forget(), a.Surfaces.Backups.Forget(), a.Surfaces.Own.Forget(), a.serverLog.Forget()); err != nil {
