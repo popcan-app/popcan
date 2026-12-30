@@ -63,24 +63,27 @@ const around = (dir) => {
 around("/")
 console.log(JSON.stringify(settings))`
 
-// guard answers the CLI before each call of a tool that takes a path. It refuses what is not open; "ask" leaves the rest
+// guard answers the CLI before each call of a tool that takes a path, and of its own question, which would never reach
+// the owner. It refuses what is not open; "ask" leaves the rest
 // to the rules. When it fails the CLI goes on with the rules alone.
 const guard = `const fs = require("fs"), path = require("path")
+let name, args
 const isOpen = () => {
-  const { name, args } = JSON.parse(fs.readFileSync(0, "utf8")).toolCall
+  ({ name, args } = JSON.parse(fs.readFileSync(0, "utf8")).toolCall)
   const kind = name === "read_file" ? "read_file(" : "write_file("
   const { allow } = JSON.parse(fs.readFileSync(path.join(__dirname, "` + settingsFile + `"), "utf8")).permissions
   const open = allow.filter((rule) => rule.startsWith(kind)).map((rule) => rule.slice(kind.length, -1))
   if (name === "read_file") open.push("` + home + `/` + data + `/mcp")
   const p = path.resolve("` + projectDir + `", args.Path)
-  return name !== "run_workflow" && open.some((dir) => p === dir || p.startsWith(dir + "/"))
+  return !["run_workflow", "ask_question"].includes(name) && open.some((dir) => p === dir || p.startsWith(dir + "/"))
 }
 let ok = false
 try { ok = isOpen() } catch {}
-console.log(JSON.stringify(ok ? { decision: "ask" } : { decision: "deny", reason: "This is not open to you. Do not try another way to it." }))
+const why = name === "ask_question" ? "Ask with ask_owner of Popcan." : "This is not open to you. Do not try another way to it."
+console.log(JSON.stringify(ok ? { decision: "ask" } : { decision: "deny", reason: why }))
 `
 
-const hooks = `{"popcan":{"PreToolUse":[{"matcher":"read_file|write_file|edit_file|run_workflow","hooks":[{"type":"command","command":"node ` + agentcli.InputDir + `/` + guardFile + `"}]}]}}
+const hooks = `{"popcan":{"PreToolUse":[{"matcher":"read_file|write_file|edit_file|run_workflow|ask_question","hooks":[{"type":"command","command":"node ` + agentcli.InputDir + `/` + guardFile + `"}]}]}}
 `
 
 // The CLI reads MCP servers and hooks from its workspace only, so the run gets one in memory.

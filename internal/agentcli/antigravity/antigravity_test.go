@@ -244,6 +244,8 @@ func TestTheGuardRefusesEveryPathThatIsNotOpen(t *testing.T) {
 		{"a path that is no text", `{"toolCall":{"name":"read_file","args":{"Path":["/workspace/x"]}}}`, false, false},
 		{"a script", `{"toolCall":{"name":"run_workflow","args":{"Script":"return 1"}}}`, false, false},
 		{"a script with a path", call("run_workflow", "/workspace/x"), false, false},
+		{"its own question", `{"toolCall":{"name":"ask_question","args":{"questions":[{"question":"Which?"}]}}}`, false, false},
+		{"its own question with a path", call("ask_question", "/workspace/x"), false, false},
 		{"no JSON", `{`, false, false},
 		{"nothing", ``, false, false},
 	} {
@@ -275,6 +277,9 @@ func TestTheGuardRefusesEveryPathThatIsNotOpen(t *testing.T) {
 			if got["decision"] != decision {
 				t.Errorf("%s, with files %v: %s", c.name, files, out)
 			}
+			if strings.Contains(c.in, "ask_question") && got["reason"] != "Ask with ask_owner of Popcan." {
+				t.Errorf("%s: %s", c.name, out)
+			}
 		}
 	}
 }
@@ -294,7 +299,7 @@ func TestTheGuardIsAskedBeforeEveryFile(t *testing.T) {
 		t.Fatalf("%s %v", c.Files[hooksFile], err)
 	}
 	for _, h := range hooks {
-		if len(h.PreToolUse) != 1 || h.PreToolUse[0].Matcher != "read_file|write_file|edit_file|run_workflow" || h.PreToolUse[0].Hooks[0].Command != "node /run/popcan/"+guardFile {
+		if len(h.PreToolUse) != 1 || h.PreToolUse[0].Matcher != "read_file|write_file|edit_file|run_workflow|ask_question" || h.PreToolUse[0].Hooks[0].Command != "node /run/popcan/"+guardFile {
 			t.Errorf("%+v", h)
 		}
 	}
