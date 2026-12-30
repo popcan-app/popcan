@@ -871,7 +871,7 @@ export type AskField = {
   name: string
   optional?: boolean
   options?: AskOption[]
-  /** The answer may also be the owner's own words instead of an option */
+  /** The answer may also be the owner's own words instead of an option. When every field has it, {"_said": text} alone answers the whole card */
   own?: boolean
   /** More than one option may be picked; the answer is an array of strings */
   several?: boolean
@@ -3816,8 +3816,8 @@ export type InboxResult = {
   /** The id of the send in Mail */
   mail?: string
   reason?: string
-  /** nothing: the answer changed nothing, since what it was about was settled or changed before */
-  state: "done" | "failed" | "nothing"
+  /** nothing: the answer changed nothing, since what it was about was settled or changed before; again: a later question of the same agent took its place */
+  state: "done" | "failed" | "nothing" | "again"
   /** The conversation in Calls the message is in */
   thread?: string
 }

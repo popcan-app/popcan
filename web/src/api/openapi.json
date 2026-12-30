@@ -3133,7 +3133,7 @@
             "type": "array"
           },
           "own": {
-            "description": "The answer may also be the owner's own words instead of an option",
+            "description": "The answer may also be the owner's own words instead of an option. When every field has it, {\"_said\": text} alone answers the whole card",
             "type": "boolean"
           },
           "several": {
@@ -14025,11 +14025,12 @@
             "type": "string"
           },
           "state": {
-            "description": "nothing: the answer changed nothing, since what it was about was settled or changed before",
+            "description": "nothing: the answer changed nothing, since what it was about was settled or changed before; again: a later question of the same agent took its place",
             "enum": [
               "done",
               "failed",
-              "nothing"
+              "nothing",
+              "again"
             ],
             "type": "string"
           },
@@ -33938,7 +33939,7 @@
         ]
       },
       "patch": {
-        "description": "What is left out stays. The title may change while the agent works, the rest answers 409 then. A program that opened a chat cannot rename it.",
+        "description": "What is left out stays. The title may change while the agent works, the rest answers 409 then. Only the owner renames a chat.",
         "operationId": "agent-chat-update",
         "parameters": [
           {
