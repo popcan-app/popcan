@@ -592,7 +592,7 @@ const Declarations = `declare module "popcan" {
    * text: codes.wait({ channel }) has it (need "codes"). Links lose their secret parts.
    */
   export interface HookEvent {
-    kind: "notification" | "mail" | "sms" | "call" | "app-updated"
+    kind: "notification" | "mail" | "sms" | "call" | "app-updated" | "file"
     id: string
     /** Milliseconds. */
     at: number
@@ -608,8 +608,23 @@ const Declarations = `declare module "popcan" {
     previousVersion?: string
     previousCode?: number
     seconds?: number
+    /** Of a file; title is its name. files.* takes the path, and profile when it is not 0. */
+    path?: string
+    type?: string
+    size?: number
+    saved?: "print" | "download" | "saved"
+    profile?: number
   }
   interface MessageFilter { /** Any of these senders: a mail address or "@domain", a phone number or sender name. */ from?: string | string[]; /** Any of these words, 3 characters or more, in the title or text. */ words?: string | string[] }
+  interface FileFilter {
+    /** The package that saved, downloaded or printed the file. */
+    app?: string
+    /** Any of these words, 3 characters or more, in the name. */
+    words?: string | string[]
+    kind?: "print" | "download" | "saved"
+    /** Such as "application/pdf" or "image/*". */
+    type?: string
+  }
   interface NotificationFilter extends MessageFilter { app: string }
   interface HookSpec { /** The function of index.ts that runs. */ run: string; title?: string }
   interface WaitOptions { /** 2 minutes by default, at most 10, and 3 with keepPhone. The function's own timeoutMs has to be longer. */ timeoutMs?: number; keepPhone?: boolean }
@@ -617,9 +632,11 @@ const Declarations = `declare module "popcan" {
    * tasks.ts: export const paid = hooks.onMail({ run: "onReceipt", from: "@shop.example", words: "receipt" }) runs the
    * function in the background each time, with { event: HookEvent } as its params. The owner approves each hook with the
    * skill and can turn it off in Tasks. A filter has to be narrow: an app for notifications and updates, from or words for
-   * the rest. The function needs the right to read the event: "notifications", "mail", "sms", "calls", or "devices" for
-   * updates. Each event runs it once, events wait while a run goes, and at most 30 run in an hour, 200 in a day. Mail comes only as far as the owner lets skills read it. onCall runs when the
-   * text of a recorded call is ready.
+   * the rest. The function needs the right to read the event: "notifications", "mail", "sms", "calls", "files.read" for files, or
+   * "devices" for updates. Each event runs it once, events wait while a run goes, and at most 30 run in an hour, 200 in a day. Mail comes only as far as the owner lets skills read it. onCall runs when the
+   * text of a recorded call is ready. onFile runs once for each new file that is whole: a print, a download or a file an
+   * app saved, narrowed by app, type, words, or the kind print or download. Files Popcan or a skill writes, renames or
+   * moves start nothing.
    *
    * The wait functions wait inside a run for something that comes after its start, each event once. Meanwhile the phone is
    * free for others, so open the app again afterwards, or pass keepPhone. waitNotification reads only the skill's own apps.
@@ -633,10 +650,12 @@ const Declarations = `declare module "popcan" {
     onSms<T extends HookSpec & MessageFilter>(spec: T): Declared<T>
     onCall<T extends HookSpec & MessageFilter>(spec: T): Declared<T>
     onAppUpdated<T extends HookSpec & { app?: string }>(spec: T): Declared<T>
+    onFile<T extends HookSpec & FileFilter>(spec: T): Declared<T>
     waitNotification(filter: NotificationFilter, opts?: WaitOptions): HookEvent
     waitMail(filter: MessageFilter, opts?: WaitOptions): HookEvent
     waitSms(filter: MessageFilter, opts?: WaitOptions): HookEvent
     waitCall(filter: MessageFilter, opts?: WaitOptions): HookEvent
+    waitFile(filter: FileFilter, opts?: WaitOptions): HookEvent
   }
   /**
    * What one run of a task leaves for the next (need "db"): JSON of at most 64 KB, the last 100 of each task, the newest

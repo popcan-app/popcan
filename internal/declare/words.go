@@ -134,6 +134,9 @@ func (b DeclaredBackup) lines() []line {
 
 func (h DeclaredHook) words() string {
 	out := "Starts " + h.Run + " on " + h.Text()
+	if h.On == hooks.File {
+		return out + " and gives it the name and place"
+	}
 	if h.On != hooks.AppUpdated {
 		out += " and gives it the text"
 	}

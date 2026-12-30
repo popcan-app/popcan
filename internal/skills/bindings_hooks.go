@@ -42,7 +42,7 @@ type Arrivals interface {
 	Await(ctx context.Context, c CommCaller, a Await) (hooks.Event, error)
 }
 
-var waits = map[string]string{"waitNotification": hooks.Notification, "waitMail": hooks.Mail, "waitSms": hooks.SMS, "waitCall": hooks.Call}
+var waits = map[string]string{"waitNotification": hooks.Notification, "waitMail": hooks.Mail, "waitSms": hooks.SMS, "waitCall": hooks.Call, "waitFile": hooks.File}
 
 type waitFunc func(ctx context.Context, a Await) (hooks.Event, error)
 
@@ -57,6 +57,8 @@ func waitModule(wait waitFunc, apps appScope, since time.Time) scripthost.Module
 				App   string `json:"app"`
 				From  anyOf  `json:"from"`
 				Words anyOf  `json:"words"`
+				Kind  string `json:"kind"`
+				Type  string `json:"type"`
 			}
 			var opts struct {
 				TimeoutMs *int `json:"timeoutMs"`
@@ -65,11 +67,11 @@ func waitModule(wait waitFunc, apps appScope, since time.Time) scripthost.Module
 			if len(a) == 0 || a[0] == nil || optObject(a, 0, &in) != nil || optObject(a, 1, &opts) != nil {
 				return nil, errArgs
 			}
-			f, err := hooks.Filter{On: kind, App: in.App, From: in.From, Words: in.Words}.Valid()
+			f, err := hooks.Filter{On: kind, App: in.App, From: in.From, Words: in.Words, Kind: in.Kind, Type: in.Type}.Valid()
 			if err != nil {
 				return nil, fmt.Errorf("%w: hooks.%s: %w", scripthost.ErrScript, name, err)
 			}
-			if pkg, _, _ := strings.Cut(f.App, "@"); pkg != "" && !apps.any && !slices.Contains(apps.apps, pkg) {
+			if pkg, _, _ := strings.Cut(f.App, "@"); kind == hooks.Notification && !apps.any && !slices.Contains(apps.apps, pkg) {
 				return nil, fmt.Errorf("%w: hooks.%s reads notifications of the skill's own apps only (meta.app and meta.apps)", scripthost.ErrCapability, name)
 			}
 			most := maxHookWait

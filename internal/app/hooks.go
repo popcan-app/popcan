@@ -36,7 +36,7 @@ const (
 )
 
 var hookNames = map[string]string{
-	hooks.Notification: "a notification", hooks.Mail: "a mail", hooks.SMS: "an SMS", hooks.Call: "a call", hooks.AppUpdated: "an app update",
+	hooks.Notification: "a notification", hooks.Mail: "a mail", hooks.SMS: "an SMS", hooks.Call: "a call", hooks.AppUpdated: "an app update", hooks.File: "a new file",
 }
 
 func hookName(kind string) string { return cmp.Or(hookNames[kind], "an event") }

@@ -75,7 +75,7 @@ func joined(v []string) string {
 	return s
 }
 
-// ParseTask reads a TASK.md. The header takes title, enabled, model, profile and one of cron, every with around or window, event and hook with app, from and words, one a line.
+// ParseTask reads a TASK.md. The header takes title, enabled, model, profile and one of cron, every with around or window, event and hook with app, from, words, kind and type, one a line.
 func ParseTask(src string) (PromptTask, error) {
 	if len(src) > MaxTaskBytes || !utf8.ValidString(src) {
 		return PromptTask{}, taskErr("must be UTF-8 text of at most %d bytes", MaxTaskBytes)
@@ -132,6 +132,10 @@ func ParseTask(src string) (PromptTask, error) {
 			f.From = listOf(val)
 		case "words":
 			f.Words = listOf(val)
+		case "kind":
+			f.Kind = val
+		case "type":
+			f.Type = val
 		case "profile":
 			n, err := strconv.Atoi(val)
 			if err != nil || n < 0 || n > 999 {
@@ -151,7 +155,7 @@ func ParseTask(src string) (PromptTask, error) {
 				t.Model = val
 			}
 		default:
-			return PromptTask{}, taskErr("the header takes title, cron, every, around, window, event, hook, app, from, words, enabled, model and profile")
+			return PromptTask{}, taskErr("the header takes title, cron, every, around, window, event, hook, app, from, words, kind, type, enabled, model and profile")
 		}
 	}
 	if f.On != "" {
@@ -187,8 +191,8 @@ func ParseTask(src string) (PromptTask, error) {
 	switch {
 	case t.Title == "" || utf8.RuneCountInString(t.Title) > maxTaskTitle || textcap.Line(t.Title, maxTaskTitle) != t.Title:
 		return PromptTask{}, taskErr("title must be one line of 1 to %d characters", maxTaskTitle)
-	case f.On == "" && (f.App != "" || f.From != nil || f.Words != nil):
-		return PromptTask{}, taskErr("app, from and words go with hook: one of %s", strings.Join(hooks.Kinds, ", "))
+	case f.On == "" && (f.App != "" || f.From != nil || f.Words != nil || f.Kind != "" || f.Type != ""):
+		return PromptTask{}, taskErr("app, from, words, kind and type go with hook: one of %s", strings.Join(hooks.Kinds, ", "))
 	case starts > 1:
 		return PromptTask{}, taskErr("give one of cron, every, event and hook")
 	case utf8.RuneCountInString(t.Prompt) > MaxTaskPrompt:
@@ -227,6 +231,8 @@ func (t PromptTask) Encode() (string, error) {
 		line("app", t.Hook.App)
 		line("from", joined(t.Hook.From))
 		line("words", joined(t.Hook.Words))
+		line("kind", t.Hook.Kind)
+		line("type", t.Hook.Type)
 	}
 	b.WriteString("enabled: " + strconv.FormatBool(t.Enabled) + "\n")
 	line("model", t.Model)

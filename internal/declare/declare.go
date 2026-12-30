@@ -120,6 +120,7 @@ type DeclaredBackup struct {
 // HookKinds are the define functions of tasks.ts and the events they wait for.
 var HookKinds = map[string]string{
 	"onNotification": hooks.Notification, "onMail": hooks.Mail, "onSms": hooks.SMS, "onCall": hooks.Call, "onAppUpdated": hooks.AppUpdated,
+	"onFile": hooks.File,
 }
 
 // DeclaredHook runs a function of the skill when something its filter lets through happens.
@@ -447,6 +448,8 @@ func (p parser) hook(fn, on string, raw json.RawMessage) (DeclaredHook, error) {
 		App   string `json:"app"`
 		From  anyOf  `json:"from"`
 		Words anyOf  `json:"words"`
+		Kind  string `json:"kind"`
+		Type  string `json:"type"`
 	}
 	if err := strict(raw, &in); err != nil {
 		return DeclaredHook{}, err
@@ -468,7 +471,7 @@ func (p parser) hook(fn, on string, raw json.RawMessage) (DeclaredHook, error) {
 			in.App += "@" + profile
 		}
 	}
-	f, err := hooks.Filter{On: on, App: in.App, From: in.From, Words: in.Words}.Valid()
+	f, err := hooks.Filter{On: on, App: in.App, From: in.From, Words: in.Words, Kind: in.Kind, Type: in.Type}.Valid()
 	if err != nil {
 		return DeclaredHook{}, bad("%s for %s: %s", fn, in.Run, strings.TrimPrefix(err.Error(), hooks.ErrFilter.Error()+": "))
 	}

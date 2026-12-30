@@ -21,6 +21,8 @@ type Plan struct {
 	// Files are those of the owner that the plan uses, by their names. Start is copied once.
 	Files []File      `json:"files,omitempty"`
 	Start []StartCopy `json:"start,omitempty"`
+	// Takes is the own folder new files for the app are put into.
+	Takes string `json:"takes,omitzero"`
 }
 
 type Service struct {
