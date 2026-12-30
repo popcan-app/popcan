@@ -22,6 +22,14 @@ Entries of Popcan itself (`own`, written through `internal/secrets/stash`: mailb
 
 `Delete` puts an entry of the owner's list aside for 30 days (`deleted_at`); `Restore`, `Purge` and the hourly `PurgeOld` do the rest. Every reader goes through `get` or a query that asks for live rows, so a deleted or joined entry can be read, filled, signed with or used by nobody. Only `PartToHide` reads it, to keep a value hidden that was typed lately. A deleted entry leaves its slots and keeps its slug. `RemovePasskey` moves one passkey into a login of its own and deletes that one. Popcan's own entries are deleted at once. `Clear` (`stash-clear`, the owner's session signed in recently) deletes the whole list for good, with "Recently deleted" and what was joined; Popcan's own entries stay.
 
+## Earlier values
+
+A change that replaces or empties a value (password, key, setup key for codes, CVC, a field, a persona) keeps the earlier one in `stash_earlier`, in the transaction of the change (`keep`): `Update`, `SaveSignIn` and `BringBack` all go through it. Only what was replaced is kept, sealed under the Stash key and bound to the entry and to that change. User names, notes and other plain columns are not kept, and neither is anything of Popcan's own entries.
+
+Of each entry the last 50 values are kept for each of those who had set them, so that a program that changes an entry over and over pushes out only values of its own; reads push out nothing. A copy of an entry has none, deleting an entry for good deletes them, and `stash-export` never has them.
+
+`stash-earlier` lists them without values, for the owner's session alone. `stash-earlier-reveal`, `stash-earlier-restore` and `stash-earlier-forget` need a recent sign-in as `stash-reveal` does. `BringBack` puts back only what that change took, keeps what it replaces and drops the line it came from. No tool, scope or skill reaches any of it, and `stash-get` does not mention it.
+
 ## Encryption at rest
 
 Every value (the value, a card's CVC, persona fields) is sealed as one JSON blob with XChaCha20-Poly1305 under a 32-byte key in `$POPCAN_DATA/stash.key`. The key file is created with mode 0600 the first time a value is sealed or opened (not at `popcan openapi`, which builds the app against a temporary directory), and is never written to the database or a backup that leaves the server unencrypted. The entry id is bound as associated data, so a sealed blob copied to another row does not open. Names, slugs, usernames, notes, bindings and card display data (brand, last four digits, holder, expiry) stay plain so the list and detail views work without the key. Losing `stash.key` makes every value unreadable; backups include it (see `internal/backup`).

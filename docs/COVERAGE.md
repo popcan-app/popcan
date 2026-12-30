@@ -430,6 +430,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Import of logins from a file (DECISIONS 342) | /stash | stash-import | done |
 | panel: Removing a passkey (DECISIONS 342) | /stash | stash-passkey-remove | done |
 | panel: Deleting one item for good (DECISIONS 342) | /stash | stash-purge | done |
+| panel: Earlier values of an item, shown on request, brought back or deleted for good | /stash | stash-earlier, stash-earlier-reveal, stash-earlier-restore, stash-earlier-forget | done |
 | panel: History of an item, all of it or its uses (DECISIONS 342) | /stash | stash-get | done |
 
 ## Wallet

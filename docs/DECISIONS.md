@@ -5677,3 +5677,13 @@ These details were decided by the agent and may be revisited.
 - **Off is never late**, and a plan that is turned on or changed begins a new interval. A phone that is off changes nothing, so its backup is not missed.
 - **Shared folders in no backup are named once each**, until the owner chose a plan for them, also "off".
 - **A place that does not answer one look at the copies of an app is not asked for the others** for five minutes, so an app that waits for its data waits for one answer and not for one per app.
+
+## 483. A replaced password is kept for the owner (2026-12-30, amends 302, 306)
+
+- **Whatever replaces a value of an entry keeps the earlier one**, sealed, in the same transaction: a password, a key, the setup key for codes, the CVC, a field or a persona. The owner sees the earlier values on the item, opens them after a recent sign-in and brings one back. The value it replaces is kept in turn.
+- **Agents, skills and tokens learn nothing of it.** The list is an operation of its own for the owner's session and is not in `stash-get`, which tokens read.
+- **50 values are kept for each of those who had set them**, not 50 for the entry. With one limit for all, a program that changes an entry over and over would push out the password of the owner.
+- **Bringing back returns only what that change took.** A code that was added since stays.
+- **The owner can delete an earlier value for good**, for example after a leak. Otherwise it stays as long as the entry.
+- **User names, notes and addresses are not kept**, and neither are values of Popcan's own entries, which it renews by itself.
+- **Deleted entries stay as decided in 306**: 30 days, whoever deleted them.
