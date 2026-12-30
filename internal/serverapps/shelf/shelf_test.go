@@ -157,6 +157,7 @@ func TestAnEarlierFileIsKnown(t *testing.T) {
 		"more.json":              {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
 		"categories.json":        {Data: []byte(`[{"id":"notes","of":["notes"],"words":["wiki"]}]`)},
 		"icons.json":             {Data: []byte(`{}`)},
+		"facts.json":             {Data: []byte(`{}`)},
 		"shop.json":              {Data: []byte(`{"featured":"demo","start":[]}`)},
 	}
 	s, err := shelf.Load(from)
@@ -174,6 +175,7 @@ func TestAnEarlierFileIsKnown(t *testing.T) {
 		"more.json":              `{"apps":[{"name":"x"}]}`,
 		"categories.json":        `[{"id":"notes","of":["news"],"words":[]}]`,
 		"icons.json":             `{"../x":{}}`,
+		"facts.json":             `{"demo":{"site":"http://notes.example"}}`,
 		"shop.json":              `{"featured":"nobody","start":[]}`,
 	} {
 		broken := fstest.MapFS{}
@@ -219,6 +221,7 @@ func TestASignInNamesWhoseItIs(t *testing.T) {
 			"more.json":              {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
 			"categories.json":        {Data: []byte(`[{"id":"notes","of":["notes"],"words":[]}]`)},
 			"icons.json":             {Data: []byte(`{}`)},
+			"facts.json":             {Data: []byte(`{}`)},
 			"shop.json":              {Data: []byte(`{"featured":"demo","start":[]}`)},
 		}
 		if _, err := shelf.Load(from); (err == nil) != want {

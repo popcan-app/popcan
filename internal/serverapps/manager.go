@@ -74,6 +74,11 @@ type Options struct {
 	Dial func(ctx context.Context, app, service string, port int) (net.Conn, error)
 	// Shelf are the apps Popcan checked.
 	Shelf *shelf.Shelf
+	// Agreed is the version of the notice of the shop the owner agreed to, Agree keeps it. Without them nobody has to.
+	Agreed func(ctx context.Context) int
+	Agree  func(ctx context.Context, version int) error
+	// Picture gets the file with this SHA-256 from its address, or from the disk once it was got.
+	Picture func(ctx context.Context, address, sum string) ([]byte, string, error)
 	// Hide takes other known secrets out of a line of a log.
 	Hide func(text string) string
 	Tell func(ctx context.Context, n Notice)

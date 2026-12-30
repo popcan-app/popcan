@@ -152,13 +152,19 @@ type ServerAppOffered struct {
 
 // ServerAppAbout is what the page of an app says beside its sentence. What is not known is empty.
 type ServerAppAbout struct {
-	Does    []string         `json:"does" doc:"What it does, one sentence each"`
-	Phones  string           `json:"phones" doc:"Which apps for phones there are, in one sentence"`
-	Version string           `json:"version" doc:"The version its file names, for a checked app the one Popcan tested"`
-	Site    string           `json:"site" doc:"The maker's site, an https address"`
-	Code    string           `json:"code" doc:"Where its source is, an https address"`
-	Licence string           `json:"licence" doc:"The short name of its licence, such as AGPL-3.0"`
-	Reach   []ServerAppReach `json:"reach" doc:"What it may reach, worked out from its file. What is not here it cannot reach"`
+	Does        []string         `json:"does" doc:"What it does, one sentence each"`
+	Phones      string           `json:"phones" doc:"Which apps for phones there are, in one sentence"`
+	Version     string           `json:"version" doc:"The version its file names, for a checked app the one Popcan tested"`
+	Maker       string           `json:"maker" doc:"Who makes it, as the public list or the maker says it: plain text of a stranger"`
+	Packager    string           `json:"packager" doc:"Who wrote its file for the public list, plain text of a stranger"`
+	Site        string           `json:"site" doc:"The maker's site, an https address"`
+	Code        string           `json:"code" doc:"Where its source is, an https address"`
+	Docs        string           `json:"docs" doc:"Its documentation, an https address"`
+	Support     string           `json:"support" doc:"Where its makers answer questions, an https address"`
+	Licence     string           `json:"licence" doc:"The short name of its licence, such as AGPL-3.0"`
+	LicenceAt   string           `json:"licenceAt" doc:"Where the licence was read, an https address"`
+	LicenceRead string           `json:"licenceRead" doc:"The day it was read, as 2026-12-30"`
+	Reach       []ServerAppReach `json:"reach" doc:"What it may reach, worked out from its file. What is not here it cannot reach"`
 }
 
 type ReachKind string
@@ -185,7 +191,9 @@ type ShelfService interface {
 	More(ctx context.Context) (ServerShelfMore, error)
 	MoreOffered(ctx context.Context, app string) (ServerAppMoreOffered, error)
 	Icon(app string) ([]byte, error)
-	Picture(app string, n int) ([]byte, error)
+	Picture(ctx context.Context, app string, n int) (b []byte, kind string, err error)
+	ShopNotice(ctx context.Context) ServerShelfNotice
+	AgreeShopNotice(ctx context.Context, version int) (ServerShelfNotice, error)
 	SeeCard(ctx context.Context, app string) (ServerAppDetail, error)
 }
 
@@ -221,6 +229,9 @@ func (m *Manager) Shelf(ctx context.Context) (ServerShelf, error) {
 		if err != nil {
 			return out, err
 		}
+		if o.App == out.Featured {
+			o.Pictures = m.pictures(ctx, o.App, 1)
+		}
 		out.Apps = append(out.Apps, o)
 	}
 	out.Fits = fits(out.Apps, m.o.Memory(ctx), m.o.Room(ctx, "").Memory)
@@ -233,8 +244,9 @@ func (m *Manager) Offered(ctx context.Context, app string) (ServerAppOffered, er
 		return ServerAppOffered{}, ErrNotFound
 	}
 	o, err := m.offer(ctx, a, m.room(ctx, "", ""), m.o.Secure(ctx))
+	o.Pictures = m.pictures(ctx, a.Name, shelf.MaxPictures)
 	p, _ := m.parse(ctx, a.Name, ServerAppFiles{Compose: a.Compose})
-	return ServerAppOffered{ServerAppOffer: o, Files: ServerAppFiles{Compose: a.Compose}, About: about(p, a.About)}, err
+	return ServerAppOffered{ServerAppOffer: o, Files: ServerAppFiles{Compose: a.Compose}, About: about(p, a.About, m.o.Shelf.Facts(a.Name))}, err
 }
 
 // cardOf is nil when there is nothing to say about the first sign-in.

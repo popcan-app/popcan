@@ -350,6 +350,7 @@ func TestITShelf(t *testing.T) {
 		home, moved = place{"localhost", "8082"}, place{"localhost", "8092"}
 	}
 	m.open(home)
+	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
 	var offer serverapps.ServerAppOffered
 	m.call(http.MethodGet, "/server-shelf/"+a.Name, nil, &offer)
 	if offer.Files.Compose != a.Compose || offer.Broken {

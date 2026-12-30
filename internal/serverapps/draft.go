@@ -196,6 +196,9 @@ func (m *Manager) Check(ctx context.Context, app string, f ServerAppFiles, by By
 			}
 		}
 	}
+	if err := m.mayTake(ctx, r, f); err != nil {
+		return ServerAppCheck{}, err
+	}
 	out, _, err := m.check(ctx, r, f)
 	return out, err
 }
@@ -218,6 +221,9 @@ func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by
 		if r, err = m.record(ctx, *row); err != nil {
 			return ServerAppCheck{}, err
 		}
+	}
+	if err := m.mayTake(ctx, r, f); err != nil {
+		return ServerAppCheck{}, err
 	}
 	if !by.Owner {
 		m.drafting.Lock()

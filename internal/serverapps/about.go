@@ -1,15 +1,22 @@
 package serverapps
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
-func about(p spec.Plan, says shelf.About) ServerAppAbout {
+// about joins what we say of a checked app with what the list and its makers say. Ours comes first.
+func about(p spec.Plan, says shelf.About, facts shelf.Facts) ServerAppAbout {
 	out := ServerAppAbout{
-		Does: append([]string{}, says.Does...), Phones: says.Phones, Site: says.Site, Code: says.Code, Licence: says.Licence, Reach: reach(p),
+		Does: append([]string{}, says.Does...), Phones: says.Phones, Reach: reach(p),
+		Maker: facts.Maker, Packager: facts.Packager, Site: cmp.Or(says.Site, facts.Site), Code: cmp.Or(says.Code, facts.Code), Docs: facts.Docs, Support: facts.Support,
+		Licence: cmp.Or(says.Licence, facts.Licence),
+	}
+	if out.Licence == facts.Licence {
+		out.LicenceAt, out.LicenceRead = facts.LicenceAt, facts.LicenceRead
 	}
 	for i, r := range out.Reach {
 		at := string(r.Kind)

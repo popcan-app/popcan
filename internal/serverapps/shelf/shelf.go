@@ -330,11 +330,11 @@ type Shelf struct {
 	categories []Category
 	front      Front
 	icons      map[string]Icon
-	pictures   map[string][]Picture
+	facts      map[string]Facts
 	from       fs.FS
 }
 
-//go:embed all:apps all:mends all:icons all:own more.json categories.json icons.json shop.json listed.zip
+//go:embed all:apps all:mends all:icons more.json categories.json icons.json facts.json shop.json listed.zip
 var files embed.FS
 
 // Embedded is the shelf of this version of Popcan.

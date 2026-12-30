@@ -59,6 +59,8 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, CodeSecure, "the app needs a secure address")
 	case errors.Is(err, ErrBroken):
 		return api.Coded(http.StatusConflict, CodeBroken, "this app does not work at the moment")
+	case errors.Is(err, ErrShopNotice):
+		return api.Coded(http.StatusConflict, CodeShopNotice, "the owner has to read and accept the notice of the shop in the panel first")
 	case errors.Is(err, run.ErrRegistryLimit):
 		return api.Coded(http.StatusServiceUnavailable, CodeRegistryLimit, "the registry gives no more images for a while")
 	case errors.Is(err, run.ErrRegistry):

@@ -39,6 +39,7 @@ func (g serverAppGround) dial() func(ctx context.Context, app, service string, p
 
 func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapps.Manager {
 	var m *serverapps.Manager
+	shop := a.shopSide()
 	m = serverapps.New(serverapps.Options{
 		Returns: func(ctx context.Context, app string) error {
 			if a.Surfaces.Own == nil {
@@ -63,6 +64,7 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		On:   a.serverAppsOn,
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
 		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Held: a.serverAppHeld, Waits: a.serverAppWaits, Empty: a.serverAppEmpty, Now: time.Now, Log: a.Log,
+		Agreed: shop.agreed, Agree: shop.agree, Picture: shop.picture,
 		Copier: a.appCopier(), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again,
 	})
 	a.background(ctx, m.Run)

@@ -1,0 +1,37 @@
+{
+  "album": {
+    "maker": "Example",
+    "packager": "Somebody",
+    "site": "https://album.example.org/",
+    "code": "https://example.org/album",
+    "docs": "https://example.org/album/docs",
+    "support": "https://example.org/album/issues",
+    "licence": "MIT",
+    "licenceAt": "https://example.org/album",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      { "from": "Album/screenshot 1.png", "width": 400, "height": 200, "sum": "1111111111111111111111111111111111111111111111111111111111111111" },
+      { "from": "Album/screenshot-2.png", "width": 400, "height": 200, "sum": "2222222222222222222222222222222222222222222222222222222222222222" }
+    ]
+  },
+  "demo": {
+    "maker": "Demo makers",
+    "licence": "MIT",
+    "licenceAt": "https://example.org/demo",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "https://raw.githubusercontent.com/example/demo/0000000000000000000000000000000000000000/one.png",
+        "width": 300,
+        "height": 200,
+        "sum": "3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/example/demo/0000000000000000000000000000000000000000/two.png",
+        "width": 300,
+        "height": 200,
+        "sum": "4444444444444444444444444444444444444444444444444444444444444444"
+      }
+    ]
+  }
+}

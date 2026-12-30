@@ -1,0 +1,3877 @@
+{
+  "2fauth": {
+    "maker": "Bubka",
+    "packager": "ZimaOS Team",
+    "site": "https://2fauth.app",
+    "code": "https://github.com/Bubka/2FAuth",
+    "docs": "https://docs.2fauth.app",
+    "support": "https://github.com/Bubka/2FAuth/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/Bubka/2FAuth",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "2FAuth/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "9c368a06334412d3147b065062f61cf34fad1d70b32d7faf8ad87257d1c7f1eb"
+      },
+      {
+        "from": "2FAuth/screenshot-2.png",
+        "width": 369,
+        "height": 200,
+        "sum": "765423f04d7d12ca126c9893fbc7802da86e53fdec55ad38118ebd284c0fe954"
+      },
+      {
+        "from": "2FAuth/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "686ee838e2d71c0074eaae707548f1dd264c2edd54382505728976b7189c6f37"
+      }
+    ]
+  },
+  "actualbudget": {
+    "maker": "ActualBudget",
+    "packager": "ZimaOS Team",
+    "site": "https://actualbudget.org",
+    "code": "https://github.com/actualbudget/actual",
+    "docs": "https://actualbudget.org/docs",
+    "support": "https://github.com/actualbudget/actual/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/actualbudget/actual",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "ActualBudget/screenshot-1.png",
+        "width": 1912,
+        "height": 962,
+        "sum": "a2948ebb460456b2213dfcfb6011a2c105449a2c4ce9be4175495f32aa495cf1"
+      },
+      {
+        "from": "ActualBudget/screenshot-2.png",
+        "width": 1229,
+        "height": 665,
+        "sum": "4a09f809af472e10934da6921c882d4f5de769cdba1fe2a2c437c039aed675a6"
+      },
+      {
+        "from": "ActualBudget/screenshot-3.png",
+        "width": 1227,
+        "height": 716,
+        "sum": "db9e5330aaf8f1f216f66871ca7d08df0f19a0e80034838a657bbbd3655d7ae8"
+      }
+    ]
+  },
+  "adminer": {
+    "maker": "Jakub Vrána",
+    "packager": "Tim Düsterhus",
+    "site": "https://www.adminer.org",
+    "code": "https://github.com/vrana/adminer",
+    "docs": "https://www.adminer.org/en/",
+    "support": "https://github.com/vrana/adminer/issues",
+    "licence": "Apache-2.0 or GPL-2.0",
+    "licenceAt": "https://github.com/vrana/adminer",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Adminer/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "6896f15551291e1aacf5a842c115c51f6919a9f70d29906021f70cc985558cdc"
+      },
+      {
+        "from": "Adminer/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "ac31733b8b7f4493cf8eb4b9af7e3b90b7c4e627d9f41683d3fe802a65a7c9b5"
+      },
+      {
+        "from": "Adminer/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "768893c61eb60eaf4b4fd3a876d4750207829ea34e8a99546519d2be1d7b341c"
+      }
+    ]
+  },
+  "albyhub": {
+    "maker": "Alby",
+    "packager": "calganaygun",
+    "site": "https://albyhub.com/",
+    "code": "https://github.com/getAlby/hub",
+    "docs": "https://guides.getalby.com/user-guide/alby-hub",
+    "support": "https://support.getalby.com/",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/getAlby/hub",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "https://raw.githubusercontent.com/getAlby/umbrel-community-app-store/2fe4f0f0c04f6fd83acc6d21bf003875376d3d7d/alby-albyhub/images/node.png",
+        "width": 2988,
+        "height": 1850,
+        "sum": "509c99947ed268b4938953aaafef1f81d3f55cc257201bbc9e371f765176505c"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/getAlby/umbrel-community-app-store/2fe4f0f0c04f6fd83acc6d21bf003875376d3d7d/alby-albyhub/images/store.png",
+        "width": 2988,
+        "height": 1850,
+        "sum": "f84e3fb7a16455766849451f17fea3af871e6509aa0b386761fdb3e574069562"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/getAlby/umbrel-community-app-store/2fe4f0f0c04f6fd83acc6d21bf003875376d3d7d/alby-albyhub/images/wallet.png",
+        "width": 2988,
+        "height": 1850,
+        "sum": "047cbd7ad2cc130750827710d89a8e5e4fa41ab8a73607f5f1a7467a98949613"
+      }
+    ]
+  },
+  "alist": {
+    "maker": "Xhofe",
+    "packager": "Xhofe",
+    "site": "https://alistgo.com/",
+    "code": "https://github.com/AlistGo/alist",
+    "docs": "https://alistgo.com/guide/",
+    "support": "https://github.com/AlistGo/alist/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/AlistGo/alist",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Alist/screenshot-1.png",
+        "width": 1280,
+        "height": 1006,
+        "sum": "6d6fbd03095fc6b34ef61b338c04b41a272dba0da1ea273c0abead71bdb90d78"
+      },
+      {
+        "from": "Alist/screenshot-2.png",
+        "width": 1280,
+        "height": 784,
+        "sum": "c44f1e2af131518347020776f67427be4737058db3794f785a767180057a0d22"
+      },
+      {
+        "from": "Alist/screenshot-3.png",
+        "width": 1280,
+        "height": 782,
+        "sum": "535b6dfdfe69e955e32e9f9c0f3b2c400ec676cb94b0d431d3404fb2aa830337"
+      }
+    ]
+  },
+  "alist-sync": {
+    "maker": "xjxjin",
+    "packager": "xjxjin",
+    "code": "https://github.com/xjxjin/alist-sync",
+    "docs": "https://github.com/xjxjin/alist-sync#readme",
+    "support": "https://github.com/xjxjin/alist-sync/issues",
+    "licence": "MulanPSL-2.0",
+    "licenceAt": "https://github.com/xjxjin/alist-sync",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Alist-Sync/screenshot-1.png",
+        "width": 1280,
+        "height": 824,
+        "sum": "953297cfafe7860ab19c00999bbee0117c2e2f83061aa18c1d85ea3d7bbe5423"
+      },
+      {
+        "from": "Alist-Sync/screenshot-2.png",
+        "width": 1280,
+        "height": 614,
+        "sum": "1d0ef653b228df124ae27afb3d952a1656702d579e4bb1c8751db0d0c01211d1"
+      },
+      {
+        "from": "Alist-Sync/screenshot-3.png",
+        "width": 1280,
+        "height": 751,
+        "sum": "d01fc74d4beae097b8054186c3bc6d52399f6205b9e72762d6b9d785beea1a55"
+      }
+    ]
+  },
+  "anythingllm": {
+    "maker": "Mintplex Labs",
+    "site": "https://anythingllm.com",
+    "code": "https://github.com/Mintplex-Labs/anything-llm",
+    "docs": "https://docs.anythingllm.com",
+    "support": "https://github.com/Mintplex-Labs/anything-llm/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/Mintplex-Labs/anything-llm",
+    "licenceRead": "2026-12-30"
+  },
+  "archivebox": {
+    "maker": "ArchiveBox",
+    "packager": "ArchiveBox",
+    "site": "https://archivebox.io",
+    "code": "https://github.com/ArchiveBox/ArchiveBox",
+    "docs": "https://github.com/ArchiveBox/ArchiveBox/wiki",
+    "support": "https://github.com/ArchiveBox/ArchiveBox/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/ArchiveBox/ArchiveBox",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "ArchiveBox/screenshot-1.png",
+        "width": 1913,
+        "height": 833,
+        "sum": "16639f894dec2dd12c042847072165ef5f11cb897e13331bcd2db5c930ba3cb1"
+      },
+      {
+        "from": "ArchiveBox/screenshot-2.png",
+        "width": 935,
+        "height": 862,
+        "sum": "9631657eea82dbcf70f09b438803dcdd4fcf28843ca3bb8dcfb4db2bce25dde9"
+      },
+      {
+        "from": "ArchiveBox/screenshot-3.png",
+        "width": 4092,
+        "height": 2350,
+        "sum": "1707f104c13bf5cc6b2411e3976ac7fdfc36c075b9f1cabe6b65fadf9d5685c1"
+      }
+    ]
+  },
+  "audiobookshelf": {
+    "maker": "advplyr",
+    "packager": "advplyr",
+    "site": "https://audiobookshelf.org",
+    "code": "https://github.com/advplyr/audiobookshelf",
+    "docs": "https://www.audiobookshelf.org/docs",
+    "support": "https://github.com/advplyr/audiobookshelf/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/audiobookshelf/audiobookshelf",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Audiobookshelf/screenshot-1.png",
+        "width": 1919,
+        "height": 1017,
+        "sum": "0a73f604934f1111071e1a31ac8a13830de144d94946619aef5786358e13c68c"
+      },
+      {
+        "from": "Audiobookshelf/screenshot-2.png",
+        "width": 1194,
+        "height": 657,
+        "sum": "9458a8decde9208a1ea8486390469922ad424b5cdd0eb06f0bf67ee32d132be9"
+      },
+      {
+        "from": "Audiobookshelf/screenshot-3.png",
+        "width": 1154,
+        "height": 789,
+        "sum": "be1bbb56038c305eba18453dc0a5a1634bbc7a75f54f6100ce8eff1488f88d2c"
+      }
+    ]
+  },
+  "autobrr": {
+    "maker": "Autobrr Team",
+    "packager": "Autobrr Team",
+    "site": "https://autobrr.com",
+    "code": "https://github.com/autobrr/autobrr",
+    "docs": "https://autobrr.com",
+    "support": "https://github.com/autobrr/autobrr/issues",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/autobrr/autobrr",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Autobrr/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "47da0ad5751232bd91101727b0096636732d20278e28619f2e0d2c2ee49e183e"
+      }
+    ]
+  },
+  "bazarr": {
+    "maker": "morpheus65535",
+    "packager": "ZimaOS Team",
+    "site": "https://www.bazarr.media",
+    "code": "https://github.com/morpheus65535/bazarr",
+    "docs": "https://wiki.bazarr.media",
+    "support": "https://github.com/morpheus65535/bazarr/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/morpheus65535/bazarr",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Bazarr/screenshot-1.png",
+        "width": 1105,
+        "height": 490,
+        "sum": "f6627a57b5b56341aa43b22f4ea988b1527ea9684d413e8e1f44761b93fddc3a"
+      },
+      {
+        "from": "Bazarr/screenshot-2.png",
+        "width": 962,
+        "height": 306,
+        "sum": "48b14a7d7a819c7fd12e38f24615a8fe174073d6d37389ebeb82e0cd2854b1df"
+      },
+      {
+        "from": "Bazarr/screenshot-3.png",
+        "width": 1187,
+        "height": 292,
+        "sum": "65368ddf9335d87da67541afc2d8f638cce5a19efaaee4f30c8acb437b8286c1"
+      }
+    ]
+  },
+  "beaverhabittracker": {
+    "maker": "daya0576",
+    "packager": "daya0576",
+    "site": "https://beaverhabits.com/",
+    "code": "https://github.com/daya0576/beaverhabits",
+    "docs": "https://github.com/daya0576/beaverhabits#readme",
+    "support": "https://github.com/daya0576/beaverhabits/issues",
+    "licence": "BSD-3-Clause",
+    "licenceAt": "https://github.com/daya0576/beaverhabits",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "BeaverHabitTracker/screenshot-1.png",
+        "width": 3190,
+        "height": 2238,
+        "sum": "c4a08c0482ac6fca02a982cdb927fae066ceb382dd6d9c16c39898eeb322e3ac"
+      },
+      {
+        "from": "BeaverHabitTracker/screenshot-2.png",
+        "width": 3640,
+        "height": 2006,
+        "sum": "5a080ef441641e820ab60d788c0af1607d5b61b11780985003ab5c862895691c"
+      },
+      {
+        "from": "BeaverHabitTracker/screenshot-3.png",
+        "width": 2788,
+        "height": 2002,
+        "sum": "d7c9475a8f293ecad11f00277412a7bda46958f1a9ddc23fb57a37acec8bc86b"
+      }
+    ]
+  },
+  "bentopdf": {
+    "maker": "BentoPDF",
+    "packager": "CasaOS Team",
+    "site": "https://bentopdf.com",
+    "code": "https://github.com/alam00000/bentopdf",
+    "docs": "https://www.bentopdf.com/docs",
+    "support": "https://github.com/alam00000/bentopdf/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/alam00000/bentopdf",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "BentoPDF/screenshot-1.png",
+        "width": 1919,
+        "height": 916,
+        "sum": "8e3e3aead97ff360e3ddbcc17504d5e710ed7c40025ffe8863b4c483b6ec5c3e"
+      },
+      {
+        "from": "BentoPDF/screenshot-2.png",
+        "width": 2560,
+        "height": 1464,
+        "sum": "f2279db8182099f7e66fbd037cb129f0a351f2bd8a40c9e2b84d7abd88b66412"
+      },
+      {
+        "from": "BentoPDF/screenshot-3.png",
+        "width": 1920,
+        "height": 918,
+        "sum": "f25e32f57e5171bd0c99a89cedacd0e1f461936d6fda87de8a7bc923f4cf0603"
+      }
+    ]
+  },
+  "blinko": {
+    "maker": "blinkospace",
+    "packager": "blinkospace",
+    "site": "https://blinko.space/",
+    "code": "https://github.com/blinkospace/blinko",
+    "docs": "https://docs.blinko.space/en/introduction",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/blinkospace/blinko",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Blinko/screenshot-1.png",
+        "width": 1726,
+        "height": 916,
+        "sum": "207307cafa330d21b974cabd7a6865eb427e405ac7517baf4d38ef896a2bb3df"
+      },
+      {
+        "from": "Blinko/screenshot-2.png",
+        "width": 1776,
+        "height": 967,
+        "sum": "64db47ec1a640815e64b0a045f81f3f7966b501a62e6f049e28b5595bad19470"
+      },
+      {
+        "from": "Blinko/screenshot-3.png",
+        "width": 1790,
+        "height": 972,
+        "sum": "8cc42864a9fa040122a7184ba55bb12c89ae889762ff899afb4b1aee346d84da"
+      }
+    ]
+  },
+  "calibre-web": {
+    "maker": "janeczku",
+    "packager": "ZimaOS Team",
+    "code": "https://github.com/janeczku/calibre-web",
+    "docs": "https://github.com/janeczku/calibre-web/wiki",
+    "support": "https://github.com/janeczku/calibre-web/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/janeczku/calibre-web",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Calibre-web/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "7308c0862035bedf26225839052594bb885f7f658949c5ab5395b7a22aac937f"
+      },
+      {
+        "from": "Calibre-web/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "7b16b8452eb1ce98c2dde04e9f75d3c437bc0f9245982407b7cfb419f7ca7f68"
+      },
+      {
+        "from": "Calibre-web/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "bc606dab90289dd62e9935632f2fdaab52ce6885a780e989be7092e7673fcfd6"
+      }
+    ]
+  },
+  "chatbot-ui": {
+    "maker": "Mckay Wrigley",
+    "packager": "ZimaOS Team",
+    "code": "https://github.com/mckaywrigley/chatbot-ui",
+    "docs": "https://github.com/mckaywrigley/chatbot-ui#readme",
+    "support": "https://github.com/mckaywrigley/chatbot-ui/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/mckaywrigley/chatbot-ui",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "ChatbotUI/screenshot-1.jpg",
+        "width": 1920,
+        "height": 952,
+        "sum": "bc2e9380aee5f103cee9d2f0c501091efe528f46f7bb7de1254a627870d4f283"
+      }
+    ]
+  },
+  "chatgpt-next-web": {
+    "maker": "Yidadaa",
+    "packager": "CorrectRoadH,Cp0204",
+    "site": "https://nextchat.club",
+    "code": "https://github.com/ChatGPTNextWeb/NextChat",
+    "docs": "https://docs.nextchat.dev/introduction",
+    "support": "https://github.com/ChatGPTNextWeb/NextChat/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/ChatGPTNextWeb/NextChat",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "ChatGPT-Next-Web/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "d83c809a9364ab6fc8a84e52d95a107ce3b7e7fd8e6d5f5f2b8770660be8b3ae"
+      },
+      {
+        "from": "ChatGPT-Next-Web/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "52c459d79edcd4321428f2bd57d44c86f7f8df371ea7147d393728701143e27f"
+      }
+    ]
+  },
+  "cloudbeaver": {
+    "maker": "dbeaver",
+    "packager": "joaobosconff",
+    "site": "https://dbeaver.com/download/cloudbeaver/",
+    "code": "https://github.com/dbeaver/cloudbeaver",
+    "docs": "https://dbeaver.com/docs/cloudbeaver/",
+    "support": "https://github.com/dbeaver/cloudbeaver/issues",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/dbeaver/cloudbeaver",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "CloudBeaver/screenshot-1.png",
+        "width": 3190,
+        "height": 1908,
+        "sum": "f4e99569975b3b9c536898b2fd7a5ebbc2f16c91b82271dc0a3db1cebb8f90c9"
+      },
+      {
+        "from": "CloudBeaver/screenshot-2.png",
+        "width": 2148,
+        "height": 1570,
+        "sum": "87713791d57df5e0987514a0aa96884c281d9c9553a12c6edf62d05db965e55b"
+      },
+      {
+        "from": "CloudBeaver/screenshot-3.png",
+        "width": 1176,
+        "height": 795,
+        "sum": "3d0be154471540e263cc3899a2d7dbfd53734832654df5e42a167a3b2261877d"
+      }
+    ]
+  },
+  "clumoove": {
+    "maker": "Marcel Meyer",
+    "packager": "Marcel Meyer",
+    "site": "https://clumoove.com",
+    "code": "https://github.com/xXRoxXeRXx/clumoove",
+    "docs": "https://github.com/xXRoxXeRXx/clumoove#readme",
+    "support": "https://github.com/xXRoxXeRXx/clumoove/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/xXRoxXeRXx/clumoove",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Clumoove/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "82bbf409cda58d981793faceee3bf1ffaa8cad702795d303995d5e1ac4f74382"
+      },
+      {
+        "from": "Clumoove/screenshot-2.png",
+        "width": 1280,
+        "height": 800,
+        "sum": "acd4e26e425b1b8f0f69d358db87a4bb267195c854c8d2647132f78d3d131b52"
+      }
+    ]
+  },
+  "convertx": {
+    "maker": "c4illin",
+    "packager": "c4illin",
+    "code": "https://github.com/c4illin/convertx",
+    "docs": "https://github.com/c4illin/convertx#readme",
+    "support": "https://github.com/c4illin/convertx/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/C4illin/ConvertX",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "ConvertX/screenshot-1.png",
+        "width": 2546,
+        "height": 1062,
+        "sum": "f0d07ed9862104cccfdbd067720fa3330d3771bded91795dc50d83d82973fa31"
+      },
+      {
+        "from": "ConvertX/screenshot-2.png",
+        "width": 2492,
+        "height": 1061,
+        "sum": "e9c3eb32e48dce7cc49fd72e8d56afd4dce113c92448ea6e6b613a0eea86f54c"
+      },
+      {
+        "from": "ConvertX/screenshot-3.png",
+        "width": 2530,
+        "height": 1063,
+        "sum": "519fe808fb24886153c74e5ee50edbfa02b1b386d9d605bc67e2b5e40f48a9c1"
+      }
+    ]
+  },
+  "copyparty": {
+    "maker": "CopyParty",
+    "packager": "CopyParty",
+    "site": "https://copyparty.eu/",
+    "code": "https://github.com/9001/copyparty",
+    "docs": "https://github.com/9001/copyparty/tree/hovudstraum/docs",
+    "support": "https://github.com/9001/copyparty/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/9001/copyparty",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "CopyParty/screenshot-1.png",
+        "width": 2758,
+        "height": 1631,
+        "sum": "63167d9ebdecd4c35a2911e9dbd42cf00387f8b52c6078c2acc965d6943b4a0e"
+      },
+      {
+        "from": "CopyParty/screenshot-2.png",
+        "width": 2790,
+        "height": 1649,
+        "sum": "704a89096e547a8eeb51f503ff1ac01527d94fe3bf50220c14535a9a5df233bc"
+      },
+      {
+        "from": "CopyParty/screenshot-3.png",
+        "width": 2788,
+        "height": 1637,
+        "sum": "7eb2b7ebdfe80fe0fb512b4fe1fa805e815001a56856263c2d5cc2afa6d9888c"
+      }
+    ]
+  },
+  "crafty": {
+    "maker": "Crafty Team",
+    "packager": "Chàra Rose",
+    "site": "https://craftycontrol.com",
+    "code": "https://gitlab.com/crafty-controller/crafty-4",
+    "docs": "https://docs.craftycontrol.com",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://gitlab.com/crafty-controller/crafty-4",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Crafty/screenshot-1.png",
+        "width": 1312,
+        "height": 920,
+        "sum": "aae6446a25ffb729815baee2dd099f1719d37cf74781ee280380e0ce5bcb3a79"
+      },
+      {
+        "from": "Crafty/screenshot-2.png",
+        "width": 1312,
+        "height": 920,
+        "sum": "d11c16216845acb83ce6c6c9285845c4226ee576fb69091fc59f547f0f8088fa"
+      },
+      {
+        "from": "Crafty/screenshot-3.png",
+        "width": 1321,
+        "height": 920,
+        "sum": "9e2858618079882f0632b6d98141b681c30c772b66bcfc4d2dfecde13279f97a"
+      }
+    ]
+  },
+  "databag": {
+    "maker": "balzack",
+    "packager": "Pierre Balzack",
+    "code": "https://github.com/balzack/databag",
+    "docs": "https://github.com/balzack/databag/tree/main/doc",
+    "support": "https://github.com/balzack/databag/discussions",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/balzack/databag",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Databag/screenshot-1.png",
+        "width": 1024,
+        "height": 606,
+        "sum": "109998a22947650865d57442620fceb830645236effa5bf438d72f0efc6ec452"
+      },
+      {
+        "from": "Databag/screenshot-2.png",
+        "width": 968,
+        "height": 572,
+        "sum": "e7403d7ddbd246e6dfe6fa3a5423a77503b5af4dbda7e316d4aeb56c282c6501"
+      }
+    ]
+  },
+  "ddns-go": {
+    "maker": "jeessy2",
+    "packager": "zxxhz,Cp0204",
+    "code": "https://github.com/jeessy2/ddns-go",
+    "docs": "https://github.com/jeessy2/ddns-go#readme",
+    "support": "https://github.com/jeessy2/ddns-go/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/jeessy2/ddns-go",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Ddns-go/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "045a8190401a273ffc424c2df774952b89593f3df5df95f85acd61e778047ddd"
+      }
+    ]
+  },
+  "ddns-updater": {
+    "maker": "qmcgaw",
+    "packager": "rstuhlmuller",
+    "code": "https://github.com/qdm12/ddns-updater",
+    "docs": "https://github.com/qdm12/ddns-updater/tree/master/docs",
+    "support": "https://github.com/qdm12/ddns-updater/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/qdm12/ddns-updater",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "DDNS-Updater/screenshot-1.png",
+        "width": 900,
+        "height": 353,
+        "sum": "6a6450142a4f8ec24ebadea0dfb8cf9417730cec0ecc9a11fa59963d03857578"
+      }
+    ]
+  },
+  "deluge": {
+    "maker": "Deluge Team",
+    "packager": "ZimaOS Team",
+    "site": "https://deluge-torrent.org",
+    "code": "https://github.com/deluge-torrent/deluge",
+    "docs": "https://dev.deluge-torrent.org/wiki/UserGuide",
+    "support": "https://forum.deluge-torrent.org",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/deluge-torrent/deluge",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Deluge/screenshot-1.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "a066efdf0c26d11b2a514bc42ccaa03391f952ffa8b1898abbd58ec3aad158ea"
+      },
+      {
+        "from": "Deluge/screenshot-2.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "15573325de56900254a79b741926a2488275124b082a9094cd721f770d02f19d"
+      },
+      {
+        "from": "Deluge/screenshot-3.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "cec3b63ef3e1718e5746e338562dca3d7f934f2c19ea898c2b713c8b817a0750"
+      }
+    ]
+  },
+  "dify": {
+    "maker": "LangGenius",
+    "packager": "IceWhaleTech",
+    "site": "https://dify.ai",
+    "code": "https://github.com/langgenius/dify",
+    "docs": "https://docs.dify.ai/en/use-dify/getting-started/introduction",
+    "support": "https://github.com/langgenius/dify/discussions",
+    "licence": "Apache-2.0 with more conditions",
+    "licenceAt": "https://github.com/langgenius/dify/blob/0.15.8/LICENSE",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Dify/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "e5c6943795d6988db7d899d673a8efc0de8fc2a174dc8d0c13718691212b6a7a"
+      },
+      {
+        "from": "Dify/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "0e747c7a7aba503974542bd57497948fe9655c03ff18b857d5ee558142806178"
+      },
+      {
+        "from": "Dify/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "f9d12a5aa74e9d0ae0b279fa26365f78f605a3d4f077bc9685f4249c64da3267"
+      }
+    ]
+  },
+  "dispatcharr": {
+    "maker": "Dispatcharr",
+    "packager": "yassinyl",
+    "site": "https://dispatcharr.tv/",
+    "code": "https://github.com/Dispatcharr/Dispatcharr",
+    "docs": "https://dispatcharr.github.io/Dispatcharr-Docs/",
+    "support": "https://github.com/Dispatcharr/Dispatcharr/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/Dispatcharr/Dispatcharr",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "dispatcharr/screenshot-1.png",
+        "width": 1920,
+        "height": 955,
+        "sum": "4da391e69ae2e9ed869eb4f50e3be0e57936e89cad9e37be9f715be6e6304b81"
+      },
+      {
+        "from": "dispatcharr/screenshot-2.png",
+        "width": 1920,
+        "height": 955,
+        "sum": "23663aef57da0874bf8f558cb545eb7f6847df36eed5666c9c8898d496d475fb"
+      }
+    ]
+  },
+  "docmost": {
+    "maker": "docmost",
+    "packager": "docmost",
+    "site": "https://docmost.com/",
+    "code": "https://github.com/docmost/docmost",
+    "docs": "https://docmost.com/docs",
+    "support": "https://github.com/docmost/docmost/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/docmost/docmost",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Docmost/screenshot-2.png",
+        "width": 3436,
+        "height": 1816,
+        "sum": "5265f7e92ea4f3459adeadd150a89c980c6851cb36b16b68c1278562ce45139c"
+      },
+      {
+        "from": "Docmost/screenshot-3.png",
+        "width": 3436,
+        "height": 1816,
+        "sum": "64401d837ff3462d5e64021f5abb915d8978b8caac9acc54331d2201e457cc49"
+      },
+      {
+        "from": "Docmost/screenshot-4.png",
+        "width": 2606,
+        "height": 1820,
+        "sum": "eb1194d5a474a97f36972273eac26ee7e0bf9a5f2e5228ae0ff702d2278b39aa"
+      }
+    ]
+  },
+  "downtify": {
+    "maker": "Henrique Sebastião",
+    "packager": "Henrique Sebastião",
+    "site": "https://downtify.henriquesebastiao.com",
+    "code": "https://github.com/henriquesebastiao/downtify",
+    "docs": "https://github.com/henriquesebastiao/downtify#readme",
+    "support": "https://github.com/henriquesebastiao/downtify/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/henriquesebastiao/downtify",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Downtify/screenshot-1.png",
+        "width": 1271,
+        "height": 754,
+        "sum": "0e4c67ebd2c63d3b9f9344f0b0e67864038e58480dba504ad9cd4c42997abe44"
+      },
+      {
+        "from": "Downtify/screenshot-2.png",
+        "width": 1271,
+        "height": 754,
+        "sum": "e3a76ee24aab84b99f0222a8e33024f2e0f3a43fc4affe10a93d309cac7f5eff"
+      },
+      {
+        "from": "Downtify/screenshot-3.png",
+        "width": 1271,
+        "height": 754,
+        "sum": "1bc6cf4d4d55bca7f382d17e0a79a2a4a917652e96ded52d215569ef2028fb75"
+      }
+    ]
+  },
+  "dsh-harness": {
+    "maker": "DeepSeek",
+    "packager": "ZimaOS Team",
+    "site": "https://www.deepseek.com",
+    "code": "https://github.com/deepseek-ai/deepseek-harness",
+    "docs": "https://api-docs.deepseek.com/",
+    "support": "https://github.com/deepseek-ai/deepseek-harness/discussions",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/deepseek-ai/deepseek-harness",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "DeepSeekHarness/screenshot-1.png",
+        "width": 2548,
+        "height": 1348,
+        "sum": "bf9ea3dd0a4ac6ca5c34e271b8aed2694d2a65614c828602a3de09fc882b1623"
+      },
+      {
+        "from": "DeepSeekHarness/screenshot-2.png",
+        "width": 2542,
+        "height": 1338,
+        "sum": "ed2bc287926dbe72ea3de6e43261d3d8c6bd1447cb1cac3b3476de8e590d6996"
+      },
+      {
+        "from": "DeepSeekHarness/screenshot-3.png",
+        "width": 2555,
+        "height": 1343,
+        "sum": "b6f10c02f62e6ad5bb63752fa8a13a2c56ba62701a5be03b5ec3dc691baa86b8"
+      }
+    ]
+  },
+  "duplicati": {
+    "maker": "duplicati",
+    "packager": "ZimaOS Team",
+    "site": "https://duplicati.com/",
+    "code": "https://github.com/duplicati/duplicati",
+    "docs": "https://docs.duplicati.com",
+    "support": "https://forum.duplicati.com",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/duplicati/duplicati",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Duplicati/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "26c85536a199face6da7d9a4a9e061a8a90861f68340883d793483da516a166a"
+      },
+      {
+        "from": "Duplicati/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "d7f5f882dca932923b86bec7a956e7d8fdcd7c66a81022fae11571861458e9c8"
+      },
+      {
+        "from": "Duplicati/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "c55473283058c95d2aaa52525918ecd17a32d1272a79f33b1832c499f3613471"
+      }
+    ]
+  },
+  "emby": {
+    "maker": "Emby Team",
+    "packager": "ZimaOS Team",
+    "site": "https://emby.media/",
+    "docs": "https://www.zimaspace.com/docs/zimaos/app-store/setup-emby-server",
+    "support": "https://support.emby.media/support",
+    "licence": "Proprietary",
+    "licenceAt": "https://emby.media/terms.html",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Emby/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "f4bd7ee5da1f20a020a4296d4d02f74d2f7ad7e89d3413085e1a5a6f07335f0c"
+      },
+      {
+        "from": "Emby/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "f20695aaf1f1324c4fa4cb5f89bc855bbaa96523b507747efbdb1a4af42e20a3"
+      },
+      {
+        "from": "Emby/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "fbba6bc0bde8631bddbb7c83a40a3fa458f2d6852a24cc9be9cb9d5ca8001149"
+      }
+    ]
+  },
+  "embystat": {
+    "maker": "mregni",
+    "packager": "ZimaOS Team",
+    "code": "https://github.com/mregni/EmbyStat",
+    "docs": "https://github.com/mregni/EmbyStat/wiki",
+    "support": "https://github.com/mregni/EmbyStat/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/mregni/EmbyStat",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Embystat/screenshot-1.png",
+        "width": 2200,
+        "height": 1486,
+        "sum": "002ea641b8d1610b2038a4434d4450caa0527281cd2ba7e40afe40b223894609"
+      },
+      {
+        "from": "Embystat/screenshot-2.png",
+        "width": 2200,
+        "height": 1486,
+        "sum": "2984b68c52645d3055267299c360eeca7ce368d1f944e82b3e6dfb15faa7f2f3"
+      },
+      {
+        "from": "Embystat/screenshot-3.png",
+        "width": 2200,
+        "height": 1486,
+        "sum": "86922fa7c885483860a343b295f86aeedb02e8003aed7dff74ec2f152596aae3"
+      }
+    ]
+  },
+  "etherpad": {
+    "maker": "Etherpad Foundation",
+    "packager": "CasaOS Community",
+    "site": "https://etherpad.org/",
+    "code": "https://github.com/ether/etherpad",
+    "docs": "https://docs.etherpad.org/",
+    "support": "https://github.com/ether/etherpad/issues",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/ether/etherpad",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Etherpad/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "ea7fa0478a57cd462aa45108835daee11c92344e687791f2f795ea22287dca7d"
+      },
+      {
+        "from": "Etherpad/screenshot-2.png",
+        "width": 1478,
+        "height": 452,
+        "sum": "c4a2b58aad557487e710aed65c150a2a4feb61ba3d54ca17aaaf41d222e3e1ea"
+      },
+      {
+        "from": "Etherpad/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "f1c1c99f1f9d4fcdf727770ec7dea3e350385bc8f09f31d6eb96991a8c108532"
+      }
+    ]
+  },
+  "excalidraw": {
+    "maker": "excalidraw",
+    "packager": "excalidraw",
+    "site": "https://excalidraw.com/",
+    "code": "https://github.com/excalidraw/excalidraw",
+    "docs": "https://docs.excalidraw.com",
+    "support": "https://github.com/excalidraw/excalidraw/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/excalidraw/excalidraw",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Excalidraw/screenshot-2.png",
+        "width": 2340,
+        "height": 1410,
+        "sum": "18e05d1a2489ae4b0e9768f89dfcc189b07a2237f83fb9d05ab465c2f3be98d1"
+      },
+      {
+        "from": "Excalidraw/screenshot-3.png",
+        "width": 2832,
+        "height": 2012,
+        "sum": "5b794d4a8e4d0625ca969db1083cda3abf970fadf754d4da9cc14f6bdb741451"
+      },
+      {
+        "from": "Excalidraw/screenshot-4.png",
+        "width": 1461,
+        "height": 696,
+        "sum": "8a49cf3fc1d040fb73e302ab7aafddedbadff82c6e5c8007fd0c8311816269cc"
+      }
+    ]
+  },
+  "filebrowser": {
+    "maker": "gtsteffaniak",
+    "docs": "https://filebrowserquantum.com/en/docs/",
+    "support": "https://github.com/gtsteffaniak/filebrowser/issues",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/gtsteffaniak/filebrowser",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/listing/view-mode-normal-dark.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "ca309a4776bc4670ffed66c081bf89b546c02db925d9a08c2ec29c28cf359516"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/listing/view-mode-gallery-dark.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "8e8b419fca1fea17c4974bf52f3e72fec1dde458fd28487b5c04d90657a7388f"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/viewer/markdown-viewer-dark.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "08f0b11b731c18f0a0c24f020e554845bf990ed1f392fa133b3dea09b84fef76"
+      }
+    ]
+  },
+  "filedrop": {
+    "maker": "Noé Favier",
+    "packager": "Noé Favier",
+    "code": "https://github.com/Noe-Favier/filedrop-v2",
+    "support": "https://github.com/Noe-Favier/filedrop-v2/issues",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/Noe-Favier/filedrop-v2",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Filedrop/screenshot-1.png",
+        "width": 1388,
+        "height": 818,
+        "sum": "46b4948bb4c7dfbc8f738693213598ce82ff531a25fb18628d35b160095be6bf"
+      }
+    ]
+  },
+  "fileflows": {
+    "maker": "FileFlows",
+    "packager": "FileFlows",
+    "site": "https://fileflows.com/",
+    "docs": "https://fileflows.com/docs",
+    "support": "https://fileflows.com/docs",
+    "pictures": [
+      {
+        "from": "FileFlows/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "3fa88480b2daa09a785cd5fea162f32287ad0cb6f1a8085435f013fb50c811b0"
+      },
+      {
+        "from": "FileFlows/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "f532a0f4fd20ae75ed14323f87631d984ad4d6024a047d45adac1870e9b2d5da"
+      },
+      {
+        "from": "FileFlows/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "ff569e1951268ee774f959204f4e00ef35802b231ac006c0fc6165fdb7908da6"
+      }
+    ]
+  },
+  "flaresolverr": {
+    "maker": "FlareSolverr",
+    "packager": "calganaygun",
+    "code": "https://github.com/FlareSolverr/FlareSolverr",
+    "docs": "https://github.com/FlareSolverr/FlareSolverr#readme",
+    "support": "https://github.com/FlareSolverr/FlareSolverr/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/FlareSolverr/FlareSolverr",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "FlareSolverr/screenshot-1.png",
+        "width": 750,
+        "height": 423,
+        "sum": "356e738fcccad15ae73782d0b93f5c9b4cdaa14d9a20a4f46539033260a29aae"
+      }
+    ]
+  },
+  "flowise": {
+    "maker": "Flowise",
+    "packager": "Flowise",
+    "code": "https://github.com/flowiseai/flowise",
+    "docs": "https://github.com/FlowiseAI/Flowise#readme",
+    "support": "https://github.com/FlowiseAI/Flowise/issues",
+    "licence": "Apache-2.0, parts commercial",
+    "licenceAt": "https://github.com/FlowiseAI/Flowise",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "FlowiseAi/screenshot-1.png",
+        "width": 4536,
+        "height": 2388,
+        "sum": "8d83430411470ff847aa74dbf50ffc39ddccdc9e201f6f069d117c36a2c91029"
+      },
+      {
+        "from": "FlowiseAi/screenshot-2.png",
+        "width": 1920,
+        "height": 912,
+        "sum": "ccaf9e38cca5a655349569cca153ba6e7f66e6ba0cd522dc69e1c74013a883c1"
+      },
+      {
+        "from": "FlowiseAi/screenshot-3.png",
+        "width": 1273,
+        "height": 967,
+        "sum": "1d06635b0bab7dc11c92c5d6eae00c3e8d4cd4261ce4c8d7fa6a61faf00dfa0a"
+      }
+    ]
+  },
+  "freshrss": {
+    "maker": "FreshRSS",
+    "packager": "FreshRSS",
+    "site": "https://freshrss.org/",
+    "code": "https://github.com/FreshRSS/FreshRSS",
+    "docs": "https://freshrss.github.io/FreshRSS/en/",
+    "support": "https://github.com/FreshRSS/FreshRSS/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/FreshRSS/FreshRSS",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "FreshRSS/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "78c3178b91edad34357a62db1f2715182252335d7cf760e617889003de5ec1d0"
+      }
+    ]
+  },
+  "gitea": {
+    "maker": "Gitea",
+    "packager": "ZimaOS Team",
+    "site": "https://about.gitea.com/",
+    "code": "https://github.com/go-gitea/gitea",
+    "docs": "https://docs.gitea.com/",
+    "support": "https://github.com/go-gitea/gitea/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/go-gitea/gitea",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Gitea/screenshot-1.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "91d30e813e969fa59fbaa40c1893466b83c4d9d25b770362fdfc2308f22b9cec"
+      },
+      {
+        "from": "Gitea/screenshot-2.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "f0c456a0912b7b97fe554ab5ed747261476b5649584071ef171b718afdeed5de"
+      },
+      {
+        "from": "Gitea/screenshot-3.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "08c38c1081cc70ff066c088d5b0be17faad908f5cc2bb2adab655d0280c68167"
+      }
+    ]
+  },
+  "gopeed": {
+    "maker": "GopeedLab",
+    "packager": "joaobosconff",
+    "site": "https://gopeed.com",
+    "code": "https://github.com/gopeedlab/gopeed",
+    "docs": "https://gopeed.com/docs",
+    "support": "https://github.com/GopeedLab/gopeed/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/GopeedLab/gopeed",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Gopeed/screenshot-1.png",
+        "width": 900,
+        "height": 500,
+        "sum": "b7de6c67d68380d57cb321dde0dd9a9b8ffe9bbd7943bced4ca2bd4849d79c23"
+      },
+      {
+        "from": "Gopeed/screenshot-2.png",
+        "width": 3106,
+        "height": 2332,
+        "sum": "9cfa2a20ad9f94c0e770e3bcb0e92ec242731fb61995b7a46d1945024c6c5004"
+      },
+      {
+        "from": "Gopeed/screenshot-3.png",
+        "width": 806,
+        "height": 433,
+        "sum": "232fc0062a7f9d9eeab81131ed91117390073f2045909bd0c491cfeed3155b78"
+      }
+    ]
+  },
+  "grafana": {
+    "maker": "grafana",
+    "packager": "ZimaOS Team",
+    "site": "https://grafana.com/",
+    "code": "https://github.com/grafana/grafana",
+    "docs": "https://grafana.com/docs/grafana/latest/",
+    "support": "https://github.com/grafana/grafana/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/grafana/grafana",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Grafana/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "a39cb6085b1f5fda1bc31a14e6e92dbc4572eb6eda788bf503f5055e10b5ae98"
+      },
+      {
+        "from": "Grafana/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "35ed2150dfb474a47748b8ff50c2f19a63ccf9525b6b525214cc29404844b917"
+      },
+      {
+        "from": "Grafana/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "55f198e50a60a719c4d6049c264960c060aad2ba70248e8b603649779b2dd188"
+      }
+    ]
+  },
+  "handbrake": {
+    "maker": "The HandBrake Team",
+    "site": "https://handbrake.fr",
+    "code": "https://github.com/HandBrake/HandBrake",
+    "docs": "https://github.com/jlesage/docker-handbrake#readme",
+    "support": "https://github.com/jlesage/docker-handbrake/issues",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/HandBrake/HandBrake",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Handbrake/screenshot-1.png",
+        "width": 2555,
+        "height": 1277,
+        "sum": "e6125cf8ac27f737751fe6e88260609eb962705a926673474e99c296d8db31b7"
+      }
+    ]
+  },
+  "hermes": {
+    "maker": "Nous Research",
+    "packager": "Nous Research",
+    "site": "https://hermes-agent.nousresearch.com/",
+    "code": "https://github.com/NousResearch/hermes-agent",
+    "docs": "https://hermes-agent.nousresearch.com/docs/",
+    "support": "https://github.com/NousResearch/hermes-agent/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/NousResearch/hermes-agent",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Hermes/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "9a6e1949e0381164f3f8af09f155ab085351369c39b89d1ebe7f2e118e1544d6"
+      },
+      {
+        "from": "Hermes/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "6d931d69adfdeb4736e66aa077080cae96d6a96edd1df9d59c1d26037d105f28"
+      },
+      {
+        "from": "Hermes/screenshot-3.png",
+        "width": 1920,
+        "height": 1200,
+        "sum": "fc84d5c60b774faa72acbd67e1d9cf6f705d8841391ab1ceb08a35e49379e440"
+      }
+    ]
+  },
+  "hfs": {
+    "maker": "rejetto",
+    "packager": "rejetto",
+    "code": "https://github.com/rejetto/hfs",
+    "docs": "https://github.com/rejetto/hfs/wiki/Docker",
+    "support": "https://github.com/rejetto/hfs/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/rejetto/hfs",
+    "licenceRead": "2026-12-30"
+  },
+  "holoplay": {
+    "maker": "Stéphane Richin",
+    "code": "https://github.com/stephane-r/HoloPlay",
+    "docs": "https://github.com/stephane-r/HoloPlay#readme",
+    "support": "https://github.com/stephane-r/HoloPlay/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/stephane-r/HoloPlay",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "HoloPlay/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "37a9b2af037ed107f967cc905737acf05a032ae0e9f00473a936e13219d7b093"
+      },
+      {
+        "from": "HoloPlay/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "2f7df3bcd3ff33eaa344132713727553037948b9cb5b131669fad399d02a03eb"
+      },
+      {
+        "from": "HoloPlay/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "bb23c0975b7a8b6ef3ed11154c1ecd6689f8674844f9ee5a1e0c7f2ea5516729"
+      }
+    ]
+  },
+  "immich": {
+    "maker": "alextran1502",
+    "packager": "Cp0204",
+    "site": "https://immich.app/",
+    "code": "https://github.com/immich-app/immich",
+    "docs": "https://immich.app/docs",
+    "support": "https://github.com/immich-app/immich/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/immich-app/immich",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Immich/screenshot-1.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "9cecdabdce9d4964e1127c35ce8b35ee758d45128116eedfe8b5371a10c9a712"
+      },
+      {
+        "from": "Immich/screenshot-2.png",
+        "width": 1280,
+        "height": 721,
+        "sum": "95c45b4d595449d5811c81c57df31b93f97b32668c31afb72eb61e5407e147e7"
+      },
+      {
+        "from": "Immich/screenshot-3.png",
+        "width": 1280,
+        "height": 721,
+        "sum": "e74edf76ef108c450ad978b8c421d756fbc2fdf0fd7a0f0f8bdfab76b9a29935"
+      }
+    ]
+  },
+  "jackett": {
+    "maker": "Jackett",
+    "packager": "ZimaOS Team",
+    "code": "https://github.com/Jackett/Jackett",
+    "docs": "https://github.com/Jackett/Jackett#readme",
+    "support": "https://github.com/Jackett/Jackett/issues",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/Jackett/Jackett",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Jackett/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "2217468a81618ca1797460efb35f17a9b2fd7e7c4315f6565de661e47072bd25"
+      },
+      {
+        "from": "Jackett/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "efffc1bf948f3c713c224f5971261db7102a0fb25fa54622ba9b093e9c509698"
+      },
+      {
+        "from": "Jackett/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "4bf16610f2018df39329097e7d45167aada4a7788094d59e4ddcaeb1d28d9510"
+      }
+    ]
+  },
+  "jdownloader2": {
+    "maker": "jdownloader",
+    "packager": "Fabio Tea",
+    "docs": "https://support.jdownloader.org/",
+    "support": "https://support.jdownloader.org/",
+    "pictures": [
+      {
+        "from": "JDownloader2/screenshot-1.jpg",
+        "width": 1005,
+        "height": 717,
+        "sum": "bfbda391492c8b614f5f649d1b1b3265bc81154146757a82600a339cae089e17"
+      },
+      {
+        "from": "JDownloader2/screenshot-2.jpg",
+        "width": 916,
+        "height": 621,
+        "sum": "77a06779a2c2bdafa9397d19a68a9c674563c0be49615a6f05c4d4545c254295"
+      }
+    ]
+  },
+  "jellyfin": {
+    "maker": "Jellyfin",
+    "packager": "ZimaOS Team",
+    "site": "https://jellyfin.org/",
+    "code": "https://github.com/jellyfin/jellyfin",
+    "docs": "https://jellyfin.org/docs/",
+    "support": "https://github.com/jellyfin/jellyfin/issues",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/jellyfin/jellyfin",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Jellyfin/screenshot-1.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "dfb746030b3cf49f1a1fe79b1edf754e51408dc6d559c07434d5e044543ae86a"
+      },
+      {
+        "from": "Jellyfin/screenshot-2.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "d12b69f6adad029cacacb2ab00b476dd7d66773786bc63d0cdb17f1783f2ec11"
+      },
+      {
+        "from": "Jellyfin/screenshot-3.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "bd4a8b2aef9a410323ce0ca7e16de797f9156cee46ca4beeca146bd03e467374"
+      }
+    ]
+  },
+  "jellyseerr": {
+    "maker": "Fallenbagel",
+    "packager": "Fallenbagel",
+    "site": "https://seerr.dev/",
+    "code": "https://github.com/Fallenbagel/jellyseerr",
+    "docs": "https://docs.seerr.dev/",
+    "support": "https://github.com/Fallenbagel/jellyseerr/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/seerr-team/seerr",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Jellyseerr/screenshot-1.jpg",
+        "width": 1376,
+        "height": 661,
+        "sum": "4a220b877f0a2ed8ea1fede74d471c62a3ca05b745988069b1d6e49e170772de"
+      },
+      {
+        "from": "Jellyseerr/screenshot-2.jpg",
+        "width": 1920,
+        "height": 921,
+        "sum": "1c1c31084aa35959d72dd555601dad28b570fe756afc69a09da3989d53f31633"
+      },
+      {
+        "from": "Jellyseerr/screenshot-3.jpg",
+        "width": 1897,
+        "height": 860,
+        "sum": "d9cd714fde870804727dd94422493adab9989e92c1244756bd55f00e8dad0fd7"
+      }
+    ]
+  },
+  "jenkins": {
+    "maker": "Jenkins",
+    "packager": "bepp-boop",
+    "site": "https://www.jenkins.io/",
+    "code": "https://github.com/jenkinsci/jenkins",
+    "docs": "https://www.jenkins.io/doc/",
+    "support": "https://www.jenkins.io/participate/",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/jenkinsci/jenkins",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Jenkin/screenshot-1.png",
+        "width": 1917,
+        "height": 895,
+        "sum": "05167f0d1a9a8479c38cb3a4dcaddf5d65faec2ddb6a070001ac5f8c7a5109dc"
+      },
+      {
+        "from": "Jenkin/screenshot-2.png",
+        "width": 1920,
+        "height": 893,
+        "sum": "e32f726a94ea0a17d7b0810c23a1792b36196b397579eb0655b2dcd7556a4d85"
+      },
+      {
+        "from": "Jenkin/screenshot-3.png",
+        "width": 1920,
+        "height": 893,
+        "sum": "585645890c360f6e55e61eb2f3e1ee51d30b84fc977868a6d4a299803e9798eb"
+      }
+    ]
+  },
+  "karakeep": {
+    "maker": "karakeep-app",
+    "packager": "karakeep",
+    "site": "https://karakeep.app/",
+    "code": "https://github.com/karakeep-app/karakeep",
+    "docs": "https://docs.karakeep.app/",
+    "support": "https://github.com/karakeep-app/karakeep/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/karakeep-app/karakeep",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Karakeep/screenshot-1.png",
+        "width": 2972,
+        "height": 1660,
+        "sum": "00969148a9d6be4125812698f75832d5c184f0a97b0c1565ebbc153d0bb76d64"
+      },
+      {
+        "from": "Karakeep/screenshot-2.png",
+        "width": 3774,
+        "height": 2570,
+        "sum": "f0dba0e02b1fccb43a9de4513abf56a6b39e02a0ab34d892836a9665f8bff59d"
+      },
+      {
+        "from": "Karakeep/screenshot-3.png",
+        "width": 2604,
+        "height": 1692,
+        "sum": "9893e9203dca1e47eb218c7a5962c06ffed22fcfb1831e1642814d3c9a269da5"
+      }
+    ]
+  },
+  "kavita": {
+    "maker": "jvmilazz0",
+    "packager": "jvmilazz0",
+    "site": "https://www.kavitareader.com",
+    "code": "https://github.com/Kareadita/Kavita",
+    "docs": "https://wiki.kavitareader.com/",
+    "support": "https://github.com/Kareadita/Kavita/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Kareadita/Kavita",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Kavita/screenshot-2.png",
+        "width": 1285,
+        "height": 597,
+        "sum": "12a6994b9dd8a8055d3119d22e995a5426c86aad6baeeeb4616950a3fa77d537"
+      },
+      {
+        "from": "Kavita/screenshot-3.png",
+        "width": 1348,
+        "height": 742,
+        "sum": "e7dbe2cb8dae775819821858af4259ab19bd1956fc3619cc7b4d3dca79d5949d"
+      },
+      {
+        "from": "Kavita/screenshot-4.png",
+        "width": 1134,
+        "height": 735,
+        "sum": "ffa39f9250395c721d8a3fee5481cfce355387c8fa2de47ed353161334bd204c"
+      }
+    ]
+  },
+  "komga": {
+    "maker": "gotson",
+    "packager": "gotson",
+    "site": "https://komga.org",
+    "code": "https://github.com/gotson/komga",
+    "docs": "https://komga.org/docs/introduction/",
+    "support": "https://github.com/gotson/komga/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/gotson/komga",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Komga/screenshot-1.png",
+        "width": 1775,
+        "height": 934,
+        "sum": "188be18b06a57f15d6444c8ef69f8a59a457290f597a49cad064c6a241ff511d"
+      },
+      {
+        "from": "Komga/screenshot-2.png",
+        "width": 1438,
+        "height": 1000,
+        "sum": "8ab2a34a295e906207a4a6507579bbeffbf9acfe2342e5c5a28b1f28d6fbb86b"
+      },
+      {
+        "from": "Komga/screenshot-3.png",
+        "width": 2054,
+        "height": 1192,
+        "sum": "7940f1e2a44af9a9a1b10f1a4672fd00f26586033ec2cab84f64cee4052c122f"
+      }
+    ]
+  },
+  "label-studio": {
+    "maker": "HumanSignal",
+    "packager": "CorrectRoadH",
+    "site": "https://labelstud.io/",
+    "code": "https://github.com/HumanSignal/label-studio",
+    "docs": "https://labelstud.io/guide/",
+    "support": "https://github.com/HumanSignal/label-studio/issues",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/HumanSignal/label-studio",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "LabelStudio/screenshot-1.jpg",
+        "width": 3252,
+        "height": 1229,
+        "sum": "725c80842a748e18d7304eeaab9f7908ee5a29788863eb9c23675594f009c292"
+      }
+    ]
+  },
+  "langflow": {
+    "maker": "langflowai",
+    "packager": "langflowai",
+    "site": "https://www.langflow.org",
+    "code": "https://github.com/langflow-ai/langflow",
+    "docs": "https://docs.langflow.org",
+    "support": "https://github.com/langflow-ai/langflow/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/langflow-ai/langflow",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "LangFlow/screenshot-1.png",
+        "width": 1394,
+        "height": 690,
+        "sum": "4d979ce4258ba55dc4e2de8c039e20ce1dc791360cdded833f16cf5022402fd3"
+      },
+      {
+        "from": "LangFlow/screenshot-2.png",
+        "width": 1382,
+        "height": 698,
+        "sum": "b97e7866e3a9bdfc4b176f16b7483a2f64acc3fb6798232bb7a27cb26181d03e"
+      },
+      {
+        "from": "LangFlow/screenshot-3.png",
+        "width": 1396,
+        "height": 690,
+        "sum": "f947338b0203b45387aac56511851bf447cc9ad5c5339e9198cf4c7653dd519f"
+      }
+    ]
+  },
+  "lazylibrarian": {
+    "maker": "Lazylibrarian Team",
+    "packager": "ZimaOS Team",
+    "site": "https://lazylibrarian.gitlab.io/",
+    "code": "https://gitlab.com/LazyLibrarian/LazyLibrarian",
+    "docs": "https://lazylibrarian.gitlab.io/",
+    "support": "https://gitlab.com/LazyLibrarian/LazyLibrarian/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://gitlab.com/LazyLibrarian/LazyLibrarian",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Lazylibrarian/screenshot-1.png",
+        "width": 1345,
+        "height": 900,
+        "sum": "bd81a2e9ca35aec42e493c27cf808bb2bcc430fdc2616e6fb107868fe2fe790a"
+      },
+      {
+        "from": "Lazylibrarian/screenshot-2.png",
+        "width": 1344,
+        "height": 882,
+        "sum": "0e9b0041d22bf1619cb95ec38698c770d3be06ee514c2e5a9a0fc19ad955e06b"
+      },
+      {
+        "from": "Lazylibrarian/screenshot-3.png",
+        "width": 1343,
+        "height": 766,
+        "sum": "65a912f128a11ef592ca96fbaa06062d9975a99c42d28e10b15a2ce29a3642f8"
+      }
+    ]
+  },
+  "librechat": {
+    "maker": "LibreChat",
+    "packager": "LibreChat",
+    "site": "https://www.librechat.ai",
+    "code": "https://github.com/danny-avila/LibreChat",
+    "docs": "https://www.librechat.ai/docs/configuration/librechat_yaml/ai_endpoints",
+    "support": "https://github.com/danny-avila/LibreChat/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/LibreChat-AI/LibreChat",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "LibreChat/screenshot-1.png",
+        "width": 1899,
+        "height": 808,
+        "sum": "9cb3817bd0de98b006b3618a80744298d91bce443ae684c974cff75e4b696065"
+      },
+      {
+        "from": "LibreChat/screenshot-2.png",
+        "width": 1907,
+        "height": 829,
+        "sum": "b7a42d2a00599af14207251962820ef662d200077310f48d2f36c52bb28e3be1"
+      },
+      {
+        "from": "LibreChat/screenshot-3.png",
+        "width": 4564,
+        "height": 2790,
+        "sum": "60982678b25bb076787ef434c74c883febe68faaf53c65a85b1f4ceebec9a438"
+      }
+    ]
+  },
+  "libredb-studio": {
+    "maker": "libredb",
+    "packager": "libredb",
+    "site": "https://libredb.org",
+    "code": "https://github.com/libredb/libredb-studio",
+    "docs": "https://github.com/libredb/libredb-studio/tree/main/docs",
+    "support": "https://github.com/libredb/libredb-studio/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/libredb/libredb-studio",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "LibreDBStudio/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "a257ed679e24a462c71ebd562bccd63f8c37fd544193d1fdc6c91f7df1ab5fe8"
+      },
+      {
+        "from": "LibreDBStudio/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "ee4afc5cb13fbf262db972a05d32bf60dfed171a1dc2810c46c7964e14a7ce16"
+      },
+      {
+        "from": "LibreDBStudio/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "5e83bf27a881f870626b243464b8caff6b4e732c427aef455ecbfd4fe770b30b"
+      }
+    ]
+  },
+  "lidarr": {
+    "maker": "lidarr Team",
+    "packager": "ZimaOS Team",
+    "site": "https://lidarr.audio/",
+    "code": "https://github.com/Lidarr/Lidarr",
+    "docs": "https://wiki.servarr.com/lidarr",
+    "support": "https://github.com/Lidarr/Lidarr/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Lidarr/Lidarr",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Lidarr/screenshot-1.png",
+        "width": 520,
+        "height": 308,
+        "sum": "81452fee5b335125763d45537a4b7774ef6df6abcc73cd1fea73a2f1df3d34ea"
+      },
+      {
+        "from": "Lidarr/screenshot-2.png",
+        "width": 439,
+        "height": 215,
+        "sum": "6a22bbeef56fea677ae4335399748c4b174d36b2c84617ab00f955fe7cef0d82"
+      },
+      {
+        "from": "Lidarr/screenshot-3.png",
+        "width": 445,
+        "height": 166,
+        "sum": "7536525876540157693c086338598aebf2f0df8134c4740f604751c4fea3c044"
+      }
+    ]
+  },
+  "linkwarden": {
+    "maker": "linkwarden",
+    "packager": "linkwarden",
+    "site": "https://linkwarden.app/",
+    "code": "https://github.com/linkwarden/linkwarden",
+    "docs": "https://docs.linkwarden.app/",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/linkwarden/linkwarden",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Linkwarden/screenshot-1.png",
+        "width": 1782,
+        "height": 957,
+        "sum": "8f2afe1dfc91e90d2602dbc3837ccc5dea89cc759c0c4fcfd6ba6c23d88aae02"
+      },
+      {
+        "from": "Linkwarden/screenshot-2.png",
+        "width": 1771,
+        "height": 972,
+        "sum": "3721123b0954e73b87297a9c98b9eed70a77a350bb4be47c6d872df0eb0b21fc"
+      },
+      {
+        "from": "Linkwarden/screenshot-3.png",
+        "width": 1769,
+        "height": 927,
+        "sum": "42d0c811a18612bb52399f2ff02d23ba0b914adc91de017bf3cc0026732c599b"
+      }
+    ]
+  },
+  "llamacpp": {
+    "maker": "ggml-org",
+    "code": "https://github.com/ggml-org/llama.cpp",
+    "docs": "https://github.com/ggml-org/llama.cpp#readme",
+    "support": "https://github.com/ggml-org/llama.cpp/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/ggml-org/llama.cpp",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "llama.cpp/screenshot-1.png",
+        "width": 1280,
+        "height": 800,
+        "sum": "b3054121615ed7a72d40c070f7cd6146a1d9476aa980897d549fffae64827b9c"
+      },
+      {
+        "from": "llama.cpp/screenshot-2.png",
+        "width": 1280,
+        "height": 800,
+        "sum": "b82a909599e3c910a0c792a0f61b0786aeeb456e79379da2b4f8abeacd8d6eba"
+      },
+      {
+        "from": "llama.cpp/screenshot-3.png",
+        "width": 1280,
+        "height": 800,
+        "sum": "b58c2fc6020672ffd687cae9be89f48258ee95fcffe5dcce3d3e3a273e23be78"
+      }
+    ]
+  },
+  "logseq": {
+    "maker": "Logseq Team",
+    "packager": "ZimaOS Team",
+    "site": "https://logseq.com/",
+    "code": "https://github.com/logseq/logseq",
+    "docs": "https://docs.logseq.com/",
+    "support": "https://github.com/logseq/logseq/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/logseq/logseq",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Logseq/screenshot-1.png",
+        "width": 1408,
+        "height": 840,
+        "sum": "5bf5d32068c2e66a360b6aadb6c963bfe2cfa7e46124c998de7696e6fde583a1"
+      },
+      {
+        "from": "Logseq/screenshot-2.png",
+        "width": 1408,
+        "height": 840,
+        "sum": "6b5ccf5e5032651ea160d529d0ad75e6599a231e3e5b2ebd565f16fe3f9c10ca"
+      },
+      {
+        "from": "Logseq/screenshot-3.png",
+        "width": 1408,
+        "height": 840,
+        "sum": "dba0178d6e30fcbab7742b245ee6d784603e3cfb250b06f4581e54f311517193"
+      }
+    ]
+  },
+  "lyrionmusicserver": {
+    "maker": "LMS-Community",
+    "packager": "lmscommunity",
+    "site": "https://www.lyrion.org",
+    "code": "https://github.com/lms-community/slimserver",
+    "docs": "https://lyrion.org/getting-started/",
+    "licence": "GPL-2.0, parts under other terms",
+    "licenceAt": "https://github.com/LMS-Community/slimserver",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "LyrionMusicServer/screenshot-1.png",
+        "width": 4562,
+        "height": 2572,
+        "sum": "b4173e500740c0b02d09b45e2ac0cd88ba7840ad9d9fd66361e617c49a87d3b4"
+      },
+      {
+        "from": "LyrionMusicServer/screenshot-2.png",
+        "width": 4530,
+        "height": 2754,
+        "sum": "e6b92cebedfab19ba057d602511bc8b55cef6991425723c0b36cb6484540ccd9"
+      },
+      {
+        "from": "LyrionMusicServer/screenshot-3.png",
+        "width": 4564,
+        "height": 2768,
+        "sum": "de0202893a7c2b1ce2bbf363329da7259d907dc3229bdc80a6ca4baea225d1c9"
+      }
+    ]
+  },
+  "mariadb": {
+    "maker": "MariaDB Foundation",
+    "packager": "WisdomSky",
+    "site": "https://mariadb.org/",
+    "code": "https://github.com/MariaDB/server",
+    "docs": "https://mariadb.com/kb/en/documentation/",
+    "support": "https://mariadb.com/docs/general-resources/community/community/faq/getting-help-with-mariadb",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/MariaDB/server",
+    "licenceRead": "2026-12-30"
+  },
+  "maybe": {
+    "maker": "maybe-finance",
+    "packager": "maybe-finance",
+    "code": "https://github.com/maybe-finance/maybe",
+    "docs": "https://github.com/maybe-finance/maybe#readme",
+    "support": "https://github.com/maybe-finance/maybe/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/maybe-finance/maybe",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Maybe/screenshot-1.png",
+        "width": 1887,
+        "height": 816,
+        "sum": "7aba45fd5cb7a9221d65a2f2038139104af3d39d9cfa8d896e38121161c863fd"
+      },
+      {
+        "from": "Maybe/screenshot-2.png",
+        "width": 1901,
+        "height": 837,
+        "sum": "6c137a8c6e759cab796ab7cfef64bb57f2a31974d7e44374b02cb906bb2226f7"
+      },
+      {
+        "from": "Maybe/screenshot-3.png",
+        "width": 1813,
+        "height": 820,
+        "sum": "3f65679ed85a4ccf88554a8d182704074449b3d8f69046dc3dea6b5f996e94ad"
+      }
+    ]
+  },
+  "mealie": {
+    "maker": "mealie-recipes",
+    "docs": "https://docs.mealie.io/",
+    "support": "https://github.com/mealie-recipes/mealie/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/mealie-recipes/mealie",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/frontend/public/screenshots/home-wide.png",
+        "width": 2560,
+        "height": 1460,
+        "sum": "11cfc927bb1dc4c2ec28c4a5ecdb748d728a52ff6933275e7c640a7f3b2ddae6"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/frontend/public/screenshots/recipe-wide.png",
+        "width": 2560,
+        "height": 1460,
+        "sum": "bd37cd7cf14932037141dce4931557e10c87627124b8da323891137ad681ac2b"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/docs/docs/assets/img/home/meal-planner.webp",
+        "width": 1600,
+        "height": 1000,
+        "sum": "43ffe47afed62f428ee12d00ddc3f85d0f3cdb7259b8fffcf48a47d4f6f691de"
+      }
+    ]
+  },
+  "medusa": {
+    "maker": "pyMedusa",
+    "packager": "Jason McFeetors",
+    "code": "https://github.com/pymedusa/Medusa",
+    "docs": "https://github.com/pymedusa/Medusa/wiki",
+    "support": "https://github.com/pymedusa/Medusa/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/pymedusa/Medusa",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Medusa/screenshot-1.png",
+        "width": 1208,
+        "height": 720,
+        "sum": "b995f6d70709765e102d6813d446e8e19e266d3af6526f2df51fb39070de9654"
+      },
+      {
+        "from": "Medusa/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "ac3029d7756924afb9411bc2e36b55fb7b33ec8220831185ae628e23e5837c83"
+      },
+      {
+        "from": "Medusa/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "e9fe0ef755fd133e9a00d3ddddc14b823015b121bf980ff432f5eab4db47d851"
+      }
+    ]
+  },
+  "memos": {
+    "maker": "usememos Team",
+    "packager": "usememos Team",
+    "site": "https://usememos.com/",
+    "code": "https://github.com/usememos/memos",
+    "docs": "https://www.usememos.com/docs",
+    "support": "https://github.com/usememos/memos/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/usememos/memos",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Memos/screenshot-1.png",
+        "width": 1280,
+        "height": 780,
+        "sum": "c35bfd95361acbda9bb8eecfe78322bbbdb790bcb5d1df2cb9f5597cac41bc4d"
+      },
+      {
+        "from": "Memos/screenshot-2.png",
+        "width": 1280,
+        "height": 782,
+        "sum": "b1b8cabfaf36293c6a6f55afc5636fe8f1a2348af18a5e688adc77ab29acfdee"
+      },
+      {
+        "from": "Memos/screenshot-3.png",
+        "width": 1280,
+        "height": 782,
+        "sum": "b0924b53b0f87f5bf228bff7450fc8d651554f9be8b7daf5ed3f5c4fa279befc"
+      }
+    ]
+  },
+  "mongodb": {
+    "maker": "MongoDB Inc.",
+    "packager": "WisdomSky",
+    "site": "https://www.mongodb.com/",
+    "code": "https://github.com/mongodb/mongo",
+    "docs": "https://www.mongodb.com/docs/",
+    "support": "https://www.mongodb.com/community/forums/",
+    "licence": "SSPL-1.0",
+    "licenceAt": "https://github.com/mongodb/mongo",
+    "licenceRead": "2026-12-30"
+  },
+  "mongodb4": {
+    "maker": "MongoDB Inc.",
+    "packager": "WisdomSky",
+    "site": "https://www.mongodb.com/",
+    "code": "https://github.com/mongodb/mongo",
+    "docs": "https://www.mongodb.com/docs/v4.4/",
+    "support": "https://www.mongodb.com/community/forums/",
+    "licence": "SSPL-1.0",
+    "licenceAt": "https://github.com/mongodb/mongo",
+    "licenceRead": "2026-12-30"
+  },
+  "monica": {
+    "maker": "monica",
+    "packager": "monica",
+    "site": "https://www.monicahq.com",
+    "code": "https://github.com/monicahq/monica",
+    "docs": "https://github.com/monicahq/monica#readme",
+    "support": "https://github.com/monicahq/monica/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/monicahq/monica",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Monica/screenshot-1.png",
+        "width": 4564,
+        "height": 2774,
+        "sum": "ad8be91952a94975c0aa122b5769c0f687c5004f5acd36aa7a29def6894faf4f"
+      },
+      {
+        "from": "Monica/screenshot-2.png",
+        "width": 4564,
+        "height": 2786,
+        "sum": "ec84da81d55655474691d9de546e8a163c925c4303125847080a91c9efde2a6c"
+      },
+      {
+        "from": "Monica/screenshot-3.png",
+        "width": 4564,
+        "height": 2774,
+        "sum": "d950179a54021e6f45ad30f5abcc58e24883c4735a75905990300d9cb6695cdc"
+      }
+    ]
+  },
+  "motioneye": {
+    "maker": "Motioneye",
+    "packager": "f4bio",
+    "code": "https://github.com/motioneye-project/motioneye",
+    "docs": "https://github.com/motioneye-project/motioneye/wiki",
+    "support": "https://github.com/motioneye-project/motioneye/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/motioneye-project/motioneye",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Motioneye/screenshot-1.png",
+        "width": 1920,
+        "height": 933,
+        "sum": "49503b3b2573b482ef80e488d03cf667cc4dd280b26d2f8de063a97c7ec1b6f2"
+      },
+      {
+        "from": "Motioneye/screenshot-2.png",
+        "width": 1200,
+        "height": 630,
+        "sum": "fbb4d2184ab1cfdffc52044c9e2ee0e963fd67aede69186b90ca33c564fa4420"
+      },
+      {
+        "from": "Motioneye/screenshot-3.png",
+        "width": 1923,
+        "height": 947,
+        "sum": "bf8405a7d0d4f0188c9a6e69ef7476dd8b81095e59af218afa3ee5722e6c79f7"
+      }
+    ]
+  },
+  "mylar3": {
+    "maker": "Mylar3 Team",
+    "packager": "ZimaOS Team",
+    "code": "https://github.com/mylar3/mylar3",
+    "docs": "https://github.com/mylar3/mylar3/wiki",
+    "support": "https://github.com/mylar3/mylar3/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/mylar3/mylar3",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Mylar3/screenshot-1.png",
+        "width": 1920,
+        "height": 1080,
+        "sum": "4a1722f657cfd03151d60e9a75f2f7062558e8a8b25e60514a7039858c81c62a"
+      },
+      {
+        "from": "Mylar3/screenshot-2.png",
+        "width": 2846,
+        "height": 1358,
+        "sum": "c110f66551784b84dc654fae3e6eee0f4a6c4c7fb844c3dfd91829a855d26ebe"
+      },
+      {
+        "from": "Mylar3/screenshot-3.png",
+        "width": 2880,
+        "height": 1478,
+        "sum": "a02d46611ca653e3abd6577d55cf2de5750c8149b1910a514bd429ff12b351d9"
+      }
+    ]
+  },
+  "myspeed": {
+    "maker": "Mathias Wagner",
+    "packager": "joaobosconff",
+    "site": "https://myspeed.dev",
+    "code": "https://github.com/gnmyt/myspeed",
+    "docs": "https://docs.myspeed.dev",
+    "support": "https://github.com/gnmyt/myspeed/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/gnmyt/MySpeed",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "MySpeed/screenshot-1.png",
+        "width": 1580,
+        "height": 928,
+        "sum": "3aa7e45e9ff649183c0202339b2695b239e8da0bc9079ad0283a4f7a8cca29a0"
+      },
+      {
+        "from": "MySpeed/screenshot-2.png",
+        "width": 1580,
+        "height": 928,
+        "sum": "9cd75dc3130e54713095d75aca89adfb86a018be60c823a126f767c3a2badf76"
+      },
+      {
+        "from": "MySpeed/screenshot-3.png",
+        "width": 1920,
+        "height": 1080,
+        "sum": "b61569a21cabf58c5c97903a90072a0cc10ff5486ae5ab1f05d17f544493ddd8"
+      }
+    ]
+  },
+  "n8n": {
+    "maker": "n8n",
+    "packager": "YoussofKhawaja",
+    "site": "https://n8n.io",
+    "code": "https://github.com/n8n-io/n8n",
+    "docs": "https://docs.n8n.io",
+    "support": "https://community.n8n.io/",
+    "licence": "Sustainable Use License",
+    "licenceAt": "https://github.com/n8n-io/n8n",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "N8n/screenshot-1.png",
+        "width": 960,
+        "height": 575,
+        "sum": "09207a853a14ad8325d603c6d37de27ec062538675883badccca6aaeda088257"
+      },
+      {
+        "from": "N8n/screenshot-2.png",
+        "width": 700,
+        "height": 400,
+        "sum": "5b7766151e9a816cb507d31413aae1195a2c78c13d708d94b5162227b973f590"
+      },
+      {
+        "from": "N8n/screenshot-3.png",
+        "width": 960,
+        "height": 575,
+        "sum": "15561631986627e57a9b4ec3d3f63594540e093d511dcc1a1ae8993ee8849009"
+      }
+    ]
+  },
+  "nametag": {
+    "maker": "Matto Godoy",
+    "packager": "Matto Godoy",
+    "site": "https://nametag.one",
+    "code": "https://github.com/mattogodoy/nametag",
+    "docs": "https://docs.nametag.one",
+    "support": "https://github.com/mattogodoy/nametag/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/mattogodoy/nametag",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Nametag/screenshot-1.png",
+        "width": 3024,
+        "height": 2690,
+        "sum": "a34281633011f164c6fb302c10a12d7b838c982800fe83d33f5260929ff93eab"
+      },
+      {
+        "from": "Nametag/screenshot-2.png",
+        "width": 3024,
+        "height": 1674,
+        "sum": "e984fa9fc31ef6571c6bb678bc858036570332b706e5ea36b1b66846db545bae"
+      },
+      {
+        "from": "Nametag/screenshot-3.png",
+        "width": 3024,
+        "height": 2132,
+        "sum": "8efa33d6bec19a628368bdb284adfe8bc1c750a875df7af199be81b160193126"
+      }
+    ]
+  },
+  "navidrome": {
+    "maker": "The Navidrome Authors",
+    "packager": "The Navidrome Authors",
+    "site": "https://www.navidrome.org",
+    "code": "https://github.com/navidrome/navidrome",
+    "docs": "https://www.navidrome.org/docs/",
+    "support": "https://github.com/navidrome/navidrome/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/navidrome/navidrome",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Navidrome/screenshot-1.png",
+        "width": 1492,
+        "height": 1093,
+        "sum": "816973d190c364456c0fc5016b49aae35e7ef53f5a05dd996640af8f552533f6"
+      },
+      {
+        "from": "Navidrome/screenshot-2.png",
+        "width": 1552,
+        "height": 964,
+        "sum": "8717d919232304e6c9bb00abc9ec86c37bb5bbeac631647f9f48c1526ca5e391"
+      }
+    ]
+  },
+  "nextcloud": {
+    "maker": "Nextcloud",
+    "packager": "ZimaOS Team",
+    "site": "https://nextcloud.com",
+    "code": "https://github.com/nextcloud/server",
+    "docs": "https://docs.nextcloud.com/server/latest/admin_manual/",
+    "support": "https://help.nextcloud.com",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/nextcloud/server",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Nextcloud/screenshot-1.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "5c788889411c9705a78fc74f6686d348d672884bd029ee444e4feb14234f8d51"
+      },
+      {
+        "from": "Nextcloud/screenshot-2.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "98baa7b2f11d301d5f95c791520dea45d4d00b15df3f732422b5c2e1edfa9caa"
+      },
+      {
+        "from": "Nextcloud/screenshot-3.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "12bed814d1b6633e7665c74ccf2ec8384d243d5ef0edb729e7efc844555bb0d5"
+      }
+    ]
+  },
+  "node-red": {
+    "maker": "Node-RED",
+    "packager": "ZimaOS Team",
+    "site": "https://nodered.org/",
+    "code": "https://github.com/node-red/node-red",
+    "docs": "https://nodered.org/docs/",
+    "support": "https://discourse.nodered.org",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/node-red/node-red",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Node-RED/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "8e3e674d9cf221061417fc6f5bc6c167d31df174cd51765c7470d4d808a1a3a3"
+      },
+      {
+        "from": "Node-RED/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "f4cc4b16a83369eb2f4145269386fa8e8e6a979c880498588417b36c288214f5"
+      },
+      {
+        "from": "Node-RED/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "66b612444cec58cfd7cb89317e7c996c97635344343eef3a58c7a10c0bf0f57d"
+      }
+    ]
+  },
+  "nzbfast": {
+    "maker": "nzbfast",
+    "packager": "nzbfast",
+    "site": "https://nzbfast.github.io/nzbfast/",
+    "code": "https://github.com/nzbfast/nzbfast",
+    "docs": "https://nzbfast.github.io/nzbfast/MANUAL.html",
+    "support": "https://github.com/nzbfast/nzbfast/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/nzbfast/nzbfast",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "nzbfast/screenshot-1.png",
+        "width": 2400,
+        "height": 1500,
+        "sum": "d5146d3612c74477d23eba5e7304c9179656815709dfaed5c607188348743f24"
+      },
+      {
+        "from": "nzbfast/screenshot-2.png",
+        "width": 2000,
+        "height": 1250,
+        "sum": "30a97f3122fde2cbd63a2e80072562518ef7bbb89a6de5c762b01aeda23fb375"
+      },
+      {
+        "from": "nzbfast/screenshot-3.png",
+        "width": 1600,
+        "height": 1000,
+        "sum": "0a76fa722cc936bba549f7cab30acdce9d2b79aa61ba426d00ad882b1cdc5e77"
+      }
+    ]
+  },
+  "nzbget": {
+    "maker": "Nzbget Team",
+    "packager": "ZimaOS Team",
+    "site": "https://nzbget.com",
+    "code": "https://github.com/nzbgetcom/nzbget",
+    "docs": "https://nzbget.com/documentation",
+    "support": "https://github.com/nzbgetcom/nzbget/discussions",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/nzbgetcom/nzbget",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Nzbget/screenshot-1.png",
+        "width": 2880,
+        "height": 990,
+        "sum": "8d9bdb783e708aad4f792e7306473c5325b77aa42b83b8fd9ba3f3df72e04aa2"
+      },
+      {
+        "from": "Nzbget/screenshot-2.png",
+        "width": 2878,
+        "height": 586,
+        "sum": "c42739de32207804767480313ad6f42a4e4fd521af8ee96410962c7caeb04687"
+      },
+      {
+        "from": "Nzbget/screenshot-3.png",
+        "width": 2876,
+        "height": 660,
+        "sum": "4247cd9a602d398b866ef24e5c744c1df246bd3c5781de434bb0856d1f65ad91"
+      }
+    ]
+  },
+  "obsidian": {
+    "maker": "Obsidian",
+    "packager": "ZimaOS Team",
+    "site": "https://obsidian.md",
+    "docs": "https://help.obsidian.md",
+    "support": "https://help.obsidian.md/Help+and+support",
+    "licence": "Proprietary",
+    "licenceAt": "https://obsidian.md/terms",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Obsidian/screenshot-1.png",
+        "width": 3648,
+        "height": 2194,
+        "sum": "998966d1ee0f1683e833c44c1504692d2f1e78158249fb3fcf53c70534be2318"
+      },
+      {
+        "from": "Obsidian/screenshot-2.png",
+        "width": 3648,
+        "height": 2194,
+        "sum": "98534d3782f08fe323cd026b37d841b81df950318b2db1d08d36471cc7d36444"
+      },
+      {
+        "from": "Obsidian/screenshot-3.png",
+        "width": 2560,
+        "height": 1357,
+        "sum": "29def8d8253d7a3d0b47f3796b768ef1006e41b30292d90146ac01eaa43ea8db"
+      }
+    ]
+  },
+  "ollama": {
+    "maker": "ollama",
+    "packager": "ollama",
+    "site": "https://ollama.com/",
+    "code": "https://github.com/ollama/ollama",
+    "docs": "https://docs.ollama.com",
+    "support": "https://github.com/ollama/ollama/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/ollama/ollama",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Ollama/screenshot-1.png",
+        "width": 2788,
+        "height": 1768,
+        "sum": "3a8caf2dcb8c1aff2fac379eab9afe8bd8f7fb8521c2c51ab87050bfa5e1154d"
+      },
+      {
+        "from": "Ollama/screenshot-2.png",
+        "width": 3352,
+        "height": 1566,
+        "sum": "e9d83af233915779c22dfed02b7a0b9161249178d40458766cf577445ef332f6"
+      },
+      {
+        "from": "Ollama/screenshot-3.png",
+        "width": 2412,
+        "height": 1394,
+        "sum": "86a8efad1f95f9b47636d826f1843e8450090957af54c059b5c355241bea4df9"
+      }
+    ]
+  },
+  "ombi": {
+    "maker": "Ombi-app",
+    "packager": "ZimaOS Team",
+    "site": "https://ombi.io",
+    "code": "https://github.com/Ombi-app/Ombi",
+    "docs": "https://docs.ombi.app",
+    "support": "https://github.com/Ombi-app/Ombi/issues",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/Ombi-app/Ombi",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Ombi/screenshot-1.png",
+        "width": 350,
+        "height": 173,
+        "sum": "46da7e5dc7af478f4ceb55c9086725715b1a056a9478f28c24c082472e85f17e"
+      },
+      {
+        "from": "Ombi/screenshot-2.png",
+        "width": 350,
+        "height": 173,
+        "sum": "400457322cfcce758d1bd135aefa2101c3f5f85b9a59bfd51cad391ecec32861"
+      },
+      {
+        "from": "Ombi/screenshot-3.png",
+        "width": 350,
+        "height": 173,
+        "sum": "4dce4bf178894cc382a28cd03ec32c539578c751a55b50f59f14b01e10d0d4f6"
+      }
+    ]
+  },
+  "open-webui-ollama": {
+    "maker": "Tim J. Baek",
+    "site": "https://openwebui.com",
+    "code": "https://github.com/open-webui/open-webui",
+    "docs": "https://docs.openwebui.com",
+    "support": "https://github.com/open-webui/open-webui/discussions",
+    "licence": "Open WebUI License",
+    "licenceAt": "https://github.com/open-webui/open-webui",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "OpenWebUI/screenshot-1.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "a2a4746abcf4aa9aa9294fa0b44a8a4c5ae444e83c12eb3deb22625663677f68"
+      },
+      {
+        "from": "OpenWebUI/screenshot-2.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "ca87f10c2ee65249dc13499868fab716300fb6b0ffe4dfbc181a03197904375f"
+      },
+      {
+        "from": "OpenWebUI/screenshot-3.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "37cb3991d31ebd0457b86b9bd496aa7c7e0738c0a249c66278c83954884e246a"
+      }
+    ]
+  },
+  "openlist": {
+    "maker": "OpenListTeam",
+    "packager": "OpenList Team",
+    "site": "https://oplist.org/",
+    "code": "https://github.com/OpenListTeam/OpenList",
+    "docs": "https://doc.oplist.org/",
+    "support": "https://github.com/OpenListTeam/OpenList/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/OpenListTeam/OpenList",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "OpenList/screenshot-1.png",
+        "width": 1440,
+        "height": 900,
+        "sum": "47f3cc930c5f57701835b5958b83cb9a0616e9347fa858d32b74a6344d8429f1"
+      },
+      {
+        "from": "OpenList/screenshot-2.png",
+        "width": 1440,
+        "height": 900,
+        "sum": "2347718dc0fda5f76c649de63c956495ae9aa66f21edfb7e15fa9c7552656e95"
+      },
+      {
+        "from": "OpenList/screenshot-3.png",
+        "width": 1440,
+        "height": 900,
+        "sum": "5cd1d170e66ec43368bc396223cd867e33d18de2a15c1134d232dcb3a80a616f"
+      }
+    ]
+  },
+  "openspeedtest": {
+    "maker": "OpenSpeedTest",
+    "packager": "OpenSpeedTest",
+    "site": "https://openspeedtest.com/",
+    "code": "https://github.com/openspeedtest/Speed-Test",
+    "docs": "https://github.com/openspeedtest/Speed-Test#readme",
+    "support": "https://github.com/openspeedtest/Speed-Test/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/openspeedtest/Speed-Test",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "OpenSpeedTest/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "0a395802b6ca4ee631477664a5c25ce16819b4a123abc11735496f4fba851c5d"
+      },
+      {
+        "from": "OpenSpeedTest/screenshot-2.png",
+        "width": 369,
+        "height": 200,
+        "sum": "45a4eed180289ab47fbce98614feb412d7ecf3842cca0a3927b53d6fd291befc"
+      },
+      {
+        "from": "OpenSpeedTest/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "faa8921d62219a93810cfbb0ef92d1cb718276ce501ac7d6da90f68a4cd9740c"
+      }
+    ]
+  },
+  "opodsync": {
+    "maker": "kd2org",
+    "packager": "ganeshlab",
+    "code": "https://github.com/kd2org/oPodSync",
+    "docs": "https://github.com/kd2org/oPodSync#readme",
+    "support": "https://github.com/kd2org/oPodSync/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/kd2org/opodsync",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "oPodSync/screenshot-1.png",
+        "width": 894,
+        "height": 675,
+        "sum": "01287ca0c293789a396096d56a1132d89b6c1ac7e1b451acc77933e49a91c897"
+      },
+      {
+        "from": "oPodSync/screenshot-2.png",
+        "width": 870,
+        "height": 807,
+        "sum": "24fc68ec15368f1193fec6f6f939a2dc75b1f404925dbb850d9d93308dbf62e6"
+      }
+    ]
+  },
+  "overseerr": {
+    "maker": "sct",
+    "packager": "WisdomSky",
+    "site": "https://overseerr.dev",
+    "code": "https://github.com/sct/overseerr",
+    "docs": "https://docs.overseerr.dev",
+    "support": "https://github.com/sct/overseerr/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/sct/overseerr",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Overseerr/screenshot-1.png",
+        "width": 2559,
+        "height": 1258,
+        "sum": "55ef11c8196a0a01e09aa8c080c5debc089a33f32276db0b74bc8eada5d677fd"
+      },
+      {
+        "from": "Overseerr/screenshot-2.png",
+        "width": 2536,
+        "height": 1273,
+        "sum": "9ef09aaf3c81425ca07e3957f2d698f335c12748c61f5e69b3ad53d4ab2c7155"
+      },
+      {
+        "from": "Overseerr/screenshot-3.png",
+        "width": 2557,
+        "height": 1263,
+        "sum": "4bbb96892caaab694c2071b7bc24f8cc14168f3134ea535063c0dfdc4b75a3f6"
+      }
+    ]
+  },
+  "paperless": {
+    "maker": "paperless-ngx",
+    "docs": "https://docs.paperless-ngx.com/",
+    "support": "https://github.com/paperless-ngx/paperless-ngx/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/paperless-ngx/paperless-ngx",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/documents-smallcards.png",
+        "width": 3824,
+        "height": 2786,
+        "sum": "5374b704a49c04c872d5b176f7d5516d48c81c70ed69573199810416a9db4567"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/dashboard.png",
+        "width": 3824,
+        "height": 2786,
+        "sum": "612eaee59d04ff3dcc3f37aa0bb08c5cfc55d4c4b33860567daa9d788d3f1307"
+      },
+      {
+        "from": "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/documents-table.png",
+        "width": 3824,
+        "height": 2786,
+        "sum": "99f0dfcadfc5efb605673623d165c9f6546522c449e92af23cf305bc43e2c920"
+      }
+    ]
+  },
+  "pdfding": {
+    "maker": "mrmn2",
+    "packager": "mrmn2",
+    "site": "https://www.pdfding.com",
+    "code": "https://codeberg.org/mrmn/PdfDing",
+    "docs": "https://codeberg.org/mrmn/PdfDing",
+    "support": "https://codeberg.org/mrmn/PdfDing/issues",
+    "pictures": [
+      {
+        "from": "PdfDing/screenshot-1.png",
+        "width": 1918,
+        "height": 957,
+        "sum": "80e806358fd541ceb6ee2a3b1387bed1c7346f55d5aa6f277d3ffba661b032f7"
+      },
+      {
+        "from": "PdfDing/screenshot-2.png",
+        "width": 1365,
+        "height": 705,
+        "sum": "3756cba2cf6cc073aef3cb1b3f967755930e6ba6ad7f250f05303f087fc9dff4"
+      },
+      {
+        "from": "PdfDing/screenshot-3.png",
+        "width": 1365,
+        "height": 705,
+        "sum": "7f4bbb8caf1f3142ad8284b81fe5e8d7f2b014994403d2aa2eb2a15c4d5e208e"
+      }
+    ]
+  },
+  "peanut": {
+    "maker": "brandawg93",
+    "packager": "brandawg93",
+    "code": "https://github.com/brandawg93/peanut",
+    "docs": "https://github.com/Brandawg93/PeaNUT#readme",
+    "support": "https://github.com/brandawg93/PeaNUT/issues",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/Brandawg93/PeaNUT",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Peanut/screenshot-1.png",
+        "width": 2582,
+        "height": 1592,
+        "sum": "350707e4e517419a06ef08dad96811b35d36326056091df8fa40aab034d2539c"
+      },
+      {
+        "from": "Peanut/screenshot-2.png",
+        "width": 3452,
+        "height": 2756,
+        "sum": "b4f45cce055aa297962b8d06f2099b1d979bf753fe6ac7ec63ab87d9c840045f"
+      },
+      {
+        "from": "Peanut/screenshot-3.png",
+        "width": 1550,
+        "height": 620,
+        "sum": "c839002de4dab3df2aeb8b24afa6528ef289d4b39540a6d5d0aa8c3c476403f1"
+      }
+    ]
+  },
+  "petio": {
+    "maker": "Petio Team",
+    "packager": "WisdomSky",
+    "site": "https://petio.tv",
+    "code": "https://github.com/petio-team/petio",
+    "docs": "https://docs.petio.tv",
+    "support": "https://github.com/petio-team/petio/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/petio-team/petio",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Petio/screenshot-1.png",
+        "width": 1280,
+        "height": 634,
+        "sum": "09e92d0a0a8f5d03e2460c59cb1c783ddbf8539b45b301465f0286e874e5c735"
+      },
+      {
+        "from": "Petio/screenshot-2.png",
+        "width": 1280,
+        "height": 635,
+        "sum": "5619c8928b9fcfd2f98c821e24dce4977672087ae5a4e539629cff625ac7d81a"
+      },
+      {
+        "from": "Petio/screenshot-3.png",
+        "width": 1280,
+        "height": 635,
+        "sum": "a056b6937b0a307a599346a80288d4cf9fda33f8e67dfdaada87610d12053bd3"
+      }
+    ]
+  },
+  "photoprism": {
+    "maker": "PhotoPrism",
+    "packager": "ZimaOS Team",
+    "site": "https://www.photoprism.app",
+    "code": "https://github.com/photoprism/photoprism",
+    "docs": "https://docs.photoprism.app",
+    "support": "https://www.photoprism.app/contact",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/photoprism/photoprism",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "PhotoPrism/screenshot-1.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "e4d80a69e5901afd0c6c0d1d9b1bfc6476b823796d644c6f91943ba9aa06c817"
+      },
+      {
+        "from": "PhotoPrism/screenshot-2.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "bd43ae27b74e86eff39e6ef8fea07822c8e33676b1c4f9f39b697c827363bcc9"
+      },
+      {
+        "from": "PhotoPrism/screenshot-3.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "9afbc1b19e941f1f1d1060bd398ac24e3009d3dcb3364128807b4f01ca1f5bab"
+      }
+    ]
+  },
+  "pinchflat": {
+    "maker": "kieraneglin",
+    "packager": "kieraneglin",
+    "code": "https://github.com/kieraneglin/pinchflat",
+    "docs": "https://github.com/kieraneglin/pinchflat#readme",
+    "support": "https://github.com/kieraneglin/pinchflat/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/kieraneglin/pinchflat",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Pinchflat/screenshot-1.png",
+        "width": 1680,
+        "height": 1016,
+        "sum": "a9bfbdf965095abdc68f6bf044b8453ed1fb373fbaa51fec68f8246f47cef88f"
+      },
+      {
+        "from": "Pinchflat/screenshot-2.png",
+        "width": 1681,
+        "height": 1014,
+        "sum": "5ecae32bbc6c65936259dc634b709b7f829d111c25dd259cf6ab1e1c1a6c5640"
+      }
+    ]
+  },
+  "pingvin-share": {
+    "maker": "stonith404",
+    "packager": "stonith404",
+    "site": "https://stonith404.github.io/pingvin-share/",
+    "code": "https://github.com/stonith404/pingvin-share",
+    "docs": "https://stonith404.github.io/pingvin-share/",
+    "support": "https://github.com/stonith404/pingvin-share/issues",
+    "licence": "BSD-2-Clause",
+    "licenceAt": "https://github.com/stonith404/pingvin-share",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Pingvin-Share/screenshot-1.png",
+        "width": 1859,
+        "height": 885,
+        "sum": "28334f169308678b4b5193adae6ba4b5c8292b2c5fbf656dd0af7cbaeccab86f"
+      },
+      {
+        "from": "Pingvin-Share/screenshot-2.png",
+        "width": 1878,
+        "height": 885,
+        "sum": "77f858f32a819f077f1e39b562a5f9b72345228f8ffafc0f7ce8a808146e910a"
+      },
+      {
+        "from": "Pingvin-Share/screenshot-3.png",
+        "width": 1886,
+        "height": 885,
+        "sum": "8e45293c4f1d5b4c19333820c66a141a6387560a4a415e003bbc6b9b2f549bdd"
+      }
+    ]
+  },
+  "playit-agent": {
+    "maker": "Patrick Lorio",
+    "packager": "mafen",
+    "site": "https://playit.gg",
+    "code": "https://github.com/playit-cloud/playit-agent",
+    "docs": "https://playit.gg/docs",
+    "support": "https://playit.gg/support/",
+    "licence": "BSD-2-Clause",
+    "licenceAt": "https://github.com/playit-cloud/playit-agent",
+    "licenceRead": "2026-12-30"
+  },
+  "plex": {
+    "maker": "Plex",
+    "packager": "ZimaOS Team",
+    "site": "https://www.plex.tv",
+    "docs": "https://support.plex.tv",
+    "support": "https://support.plex.tv",
+    "licence": "Proprietary",
+    "licenceAt": "https://www.plex.tv/about/privacy-legal/plex-terms-of-service/",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Plex/screenshot-1.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "0b9cfbc787e6a49d6454092ae883b9dedc2ab2f6d8695a86305ba3056be1be74"
+      },
+      {
+        "from": "Plex/screenshot-2.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "e131f815ef4f8524ded96a7c6db979d1f2f10037366f68cd30ad0480d72c264c"
+      },
+      {
+        "from": "Plex/screenshot-3.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "b6c16bee1761e41d05bd2df1303634ea8bc2282e2e5a599332212269cc3a71d7"
+      }
+    ]
+  },
+  "pocketbase": {
+    "maker": "Gani Georgiev",
+    "packager": "ZimaOS Team",
+    "site": "https://pocketbase.io",
+    "code": "https://github.com/pocketbase/pocketbase",
+    "docs": "https://pocketbase.io/docs/",
+    "support": "https://github.com/pocketbase/pocketbase/discussions",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/pocketbase/pocketbase",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "PocketBase/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "dff5e5cec412dafda29e1f03270ee6d8007eee6b112fc55cb3236c4d7e66463a"
+      },
+      {
+        "from": "PocketBase/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "8e82f93cd32580dc13d96ada7778dc583ca5881e6847f0bbf0a55cbb4f12f405"
+      },
+      {
+        "from": "PocketBase/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "24f1b9c729f899c2c22b962524c4b1ce762c5e71432077185bf2023b73e75593"
+      }
+    ]
+  },
+  "podfetch": {
+    "maker": "SamTV12345",
+    "packager": "SamTV12345",
+    "site": "https://samtv12345.github.io/PodFetch/",
+    "code": "https://github.com/SamTV12345/PodFetch",
+    "docs": "https://samtv12345.github.io/PodFetch/",
+    "support": "https://github.com/SamTV12345/PodFetch/issues",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/SamTV12345/PodFetch",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "PodFetch/screenshot-1.png",
+        "width": 1280,
+        "height": 800,
+        "sum": "5e66ac33bfc13cc2f6d3fff006727af1894da5d8679ffca212f1bbab856166eb"
+      },
+      {
+        "from": "PodFetch/screenshot-2.png",
+        "width": 1280,
+        "height": 800,
+        "sum": "863fcf157e66fd1a101fd1230f47473740753f7b1b9f35948fe1a488f722fe28"
+      },
+      {
+        "from": "PodFetch/screenshot-3.png",
+        "width": 1280,
+        "height": 800,
+        "sum": "3d0c8c121a63a88456429fa20705e7b52fde41564e9d8f3841371ff372617241"
+      }
+    ]
+  },
+  "postgresql": {
+    "maker": "PostgreSQL Global Dev't Group",
+    "packager": "WisdomSky",
+    "site": "https://www.postgresql.org",
+    "code": "https://github.com/postgres/postgres",
+    "docs": "https://www.postgresql.org/docs/17/",
+    "support": "https://www.postgresql.org/support/",
+    "licence": "PostgreSQL",
+    "licenceAt": "https://github.com/postgres/postgres",
+    "licenceRead": "2026-12-30"
+  },
+  "prowlarr": {
+    "maker": "Prowlarr Team",
+    "packager": "ZimaOS Team",
+    "site": "https://prowlarr.com",
+    "code": "https://github.com/Prowlarr/Prowlarr",
+    "docs": "https://wiki.servarr.com/prowlarr",
+    "support": "https://wiki.servarr.com/prowlarr/troubleshooting",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Prowlarr/Prowlarr",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Prowlarr/screenshot-1.png",
+        "width": 1380,
+        "height": 440,
+        "sum": "dfcb9dd90da7ba4d746064ec52cc8c678df14dc511fa708ecf83830778ec935c"
+      },
+      {
+        "from": "Prowlarr/screenshot-2.png",
+        "width": 918,
+        "height": 814,
+        "sum": "c5a33313021096b63c19b53e2916a51c6e2c6c334f9520d0ab0889732eef9bf5"
+      }
+    ]
+  },
+  "psitransfer": {
+    "maker": "psitrax",
+    "packager": "psitrax",
+    "code": "https://github.com/psi-4ward/psitransfer",
+    "docs": "https://github.com/psi-4ward/psitransfer#readme",
+    "support": "https://github.com/psi-4ward/psitransfer/issues",
+    "licence": "BSD-2-Clause",
+    "licenceAt": "https://github.com/psi-4ward/psitransfer",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "PsiTransfer/screenshot-1.png",
+        "width": 1580,
+        "height": 775,
+        "sum": "063b57f0e57c3fc07db1b3cfae9703a4e0d2e9111e4ac24a7c648f4639f354bc"
+      },
+      {
+        "from": "PsiTransfer/screenshot-2.png",
+        "width": 1421,
+        "height": 802,
+        "sum": "d828eec2aed71b04fe99b59c0d78a41395aab2bdd236130078119c5c7355668e"
+      }
+    ]
+  },
+  "pyload": {
+    "maker": "pyLoad",
+    "packager": "joaobosconff",
+    "site": "https://pyload.net",
+    "code": "https://github.com/pyload/pyload",
+    "docs": "https://github.com/pyload/pyload/wiki",
+    "support": "https://github.com/pyload/pyload/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/pyload/pyload",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "PyLoad/screenshot-1.png",
+        "width": 1215,
+        "height": 674,
+        "sum": "e9811e8463d21eebb648064543c09ee31c39989906058d281216896d02d1ee0c"
+      },
+      {
+        "from": "PyLoad/screenshot-2.png",
+        "width": 5120,
+        "height": 1702,
+        "sum": "d63f1af4faeb228909222f1d3391f201dde61438e487f81effbbd64da7692201"
+      },
+      {
+        "from": "PyLoad/screenshot-3.png",
+        "width": 5112,
+        "height": 1406,
+        "sum": "60f8da10d8a8780833077ca7a31b2a8dd582f0b2b871de163e94fbf612d2e522"
+      }
+    ]
+  },
+  "qbittorrent": {
+    "maker": "qBittorrent",
+    "packager": "ZimaOS Team",
+    "site": "https://www.qbittorrent.org",
+    "code": "https://github.com/qbittorrent/qBittorrent",
+    "docs": "https://github.com/qbittorrent/qBittorrent/wiki",
+    "support": "https://github.com/qbittorrent/qBittorrent/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/qbittorrent/qBittorrent",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "qBittorrent/screenshot-1.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "56f45ec96942a0778dca98a69a79e1845a194100fc7934e922b1da998f71c5f0"
+      },
+      {
+        "from": "qBittorrent/screenshot-2.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "0d0655b60fd0bdbb2ed6532aeec4ca7fd8eb3b16532cc0276dce1424ea90ba8e"
+      },
+      {
+        "from": "qBittorrent/screenshot-3.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "fd99c751b03c37c1ce2f27dc54870a1126b91a03696b77d0b0158e8317381b5a"
+      }
+    ]
+  },
+  "qui": {
+    "maker": "autobrr",
+    "packager": "CasaOS Team",
+    "site": "https://getqui.com",
+    "code": "https://github.com/autobrr/qui",
+    "docs": "https://github.com/autobrr/qui#readme",
+    "support": "https://github.com/autobrr/qui/issues",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/autobrr/qui",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Qui/screenshot-1.png",
+        "width": 4532,
+        "height": 2720,
+        "sum": "ab55f3acaad26f685899a0957c92009299fe094947e080e1592296a4014f12e8"
+      },
+      {
+        "from": "Qui/screenshot-2.png",
+        "width": 1919,
+        "height": 901,
+        "sum": "557df82640b40770aab3e5be403fb27375cba06a5d671fd1e3934393a6182d4b"
+      },
+      {
+        "from": "Qui/screenshot-3.png",
+        "width": 1919,
+        "height": 914,
+        "sum": "f2ec6d5351845d15230f9ac39a7793457fc703b5d10c6b4d44bacaaae7bde378"
+      }
+    ]
+  },
+  "radarr": {
+    "maker": "Radarr",
+    "packager": "ZimaOS Team",
+    "site": "https://radarr.video",
+    "code": "https://github.com/Radarr/Radarr",
+    "docs": "https://wiki.servarr.com/radarr",
+    "support": "https://radarr.video/support",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Radarr/Radarr",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Radarr/screenshot-1.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "daa6b1d993feb17a9f880d6ec2c1533f17fafd916c4dffccb5b40ad7d67ad96c"
+      },
+      {
+        "from": "Radarr/screenshot-2.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "515b7db46da26e5270838b045bc181c4b5d561904232764a0c46463113f66490"
+      },
+      {
+        "from": "Radarr/screenshot-3.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "e6cba4aca39fdad375c239aed673f77ed5e9afc7c6553d64ad47ed1a41e4eec2"
+      }
+    ]
+  },
+  "rdtclient": {
+    "maker": "rogerfar",
+    "packager": "calganaygun",
+    "code": "https://github.com/rogerfar/rdt-client",
+    "docs": "https://github.com/rogerfar/rdt-client/wiki",
+    "support": "https://github.com/rogerfar/rdt-client/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/rogerfar/rdt-client",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "RDTClient/screenshot-1.png",
+        "width": 2926,
+        "height": 1474,
+        "sum": "6e22aa955ba3bb94457168e256133ca6e665dd902577e19856330fdbaab43806"
+      }
+    ]
+  },
+  "readarr": {
+    "maker": "Readarr Team",
+    "packager": "ZimaOS Team",
+    "site": "https://readarr.com",
+    "code": "https://github.com/Readarr/Readarr",
+    "docs": "https://wiki.servarr.com/readarr",
+    "support": "https://wiki.servarr.com/readarr",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Readarr/Readarr",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Readarr/screenshot-1.png",
+        "width": 1000,
+        "height": 566,
+        "sum": "31afcc55d64bfddeb7a744b29385e57ba65b283100ad4dba4af4ecd204d4b026"
+      },
+      {
+        "from": "Readarr/screenshot-2.png",
+        "width": 805,
+        "height": 525,
+        "sum": "43f880461ced4636bcbb98f5aef7c9540fa7c5dfcac6506001758a60be4e73ae"
+      },
+      {
+        "from": "Readarr/screenshot-3.png",
+        "width": 977,
+        "height": 516,
+        "sum": "698ab3bffe003d286129c28f92994bd4e67c9a480d2649a4178c1fb2627ed403"
+      }
+    ]
+  },
+  "resilio-sync": {
+    "maker": "Resilio",
+    "site": "https://www.resilio.com/sync/",
+    "docs": "https://docs.linuxserver.io/images/docker-resilio-sync/",
+    "support": "https://github.com/linuxserver/docker-resilio-sync/issues",
+    "pictures": [
+      {
+        "from": "Resilio-sync/screenshot-1.jpg",
+        "width": 2532,
+        "height": 1135,
+        "sum": "ff68e136194dc891af5d3ea76af272ae0eb253989ddf7368f033e5b63f7f0065"
+      }
+    ]
+  },
+  "retroarch": {
+    "maker": "libretro",
+    "packager": "inglebard",
+    "site": "https://www.retroarch.com",
+    "code": "https://github.com/libretro/RetroArch",
+    "docs": "https://docs.libretro.com/",
+    "support": "https://github.com/libretro/RetroArch/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/libretro/RetroArch",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "RetroArch/screenshot-1.png",
+        "width": 4564,
+        "height": 2650,
+        "sum": "325361bbc2727ba0008512ffbcdde88c14ce2aec8c8274e735bca97752fcbc79"
+      },
+      {
+        "from": "RetroArch/screenshot-2.png",
+        "width": 4564,
+        "height": 2652,
+        "sum": "9e0f2e8f98e6450d355fa3504517bb9f9af4bd212281cdad5377306b0d3e5f69"
+      },
+      {
+        "from": "RetroArch/screenshot-3.png",
+        "width": 4564,
+        "height": 2790,
+        "sum": "370548054e27085c7ebf9f98b5103c0e678472d2afb90e9007582e4bf59fe38a"
+      }
+    ]
+  },
+  "romm": {
+    "maker": "rommapp",
+    "packager": "rommapp",
+    "site": "https://romm.app",
+    "code": "https://github.com/rommapp/romm",
+    "docs": "https://docs.romm.app/",
+    "support": "https://github.com/rommapp/romm/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/rommapp/romm",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "RomM/screenshot-1.png",
+        "width": 1920,
+        "height": 1080,
+        "sum": "c18f06f835d89da6e4cfad51046d0192c21bb2fa60d766aeaa1cfb748f8a25c1"
+      },
+      {
+        "from": "RomM/screenshot-2.png",
+        "width": 1920,
+        "height": 1080,
+        "sum": "27e137a54c03343afc5991ac5d51942e3a7ee447f3214f6f57ec9c5ca8935069"
+      },
+      {
+        "from": "RomM/screenshot-3.png",
+        "width": 1698,
+        "height": 851,
+        "sum": "3e1b07f555e2ddd9ad65568c9666f5b2ab195a69a334d50df323ec664f97a94c"
+      }
+    ]
+  },
+  "sabnzbd": {
+    "maker": "Sabnzbd Team",
+    "packager": "ZimaOS Team",
+    "site": "https://sabnzbd.org",
+    "code": "https://github.com/sabnzbd/sabnzbd",
+    "docs": "https://sabnzbd.org/wiki/",
+    "support": "https://forums.sabnzbd.org",
+    "licence": "GPL-2.0-or-later",
+    "licenceAt": "https://github.com/sabnzbd/sabnzbd",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Sabnzbd/screenshot-1.png",
+        "width": 1000,
+        "height": 820,
+        "sum": "b1919bde336c56c8463ea2724c8ef876d638993b91fd0635a0c832aa5058c896"
+      },
+      {
+        "from": "Sabnzbd/screenshot-2.png",
+        "width": 1000,
+        "height": 820,
+        "sum": "60be0ebc2e94ffc60e0dbe89bf25a14bc769b6b08be250575668f526215a5f88"
+      },
+      {
+        "from": "Sabnzbd/screenshot-3.png",
+        "width": 1000,
+        "height": 820,
+        "sum": "a4a470923063ed9a9c5595049667cf4f779d1af5196d28d79ff8d256468831b7"
+      }
+    ]
+  },
+  "sickchill": {
+    "maker": "Sickchill Team",
+    "packager": "ZimaOS Team",
+    "site": "https://sickchill.github.io",
+    "code": "https://github.com/SickChill/SickChill",
+    "docs": "https://github.com/SickChill/SickChill/wiki",
+    "support": "https://github.com/SickChill/SickChill/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/SickChill/sickchill",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Sickchill/screenshot-1.png",
+        "width": 1044,
+        "height": 725,
+        "sum": "3be47cf4e37a905c9c0585eb568151e7c7744071fcec611fa64e6b5b45357114"
+      },
+      {
+        "from": "Sickchill/screenshot-2.png",
+        "width": 1040,
+        "height": 739,
+        "sum": "c20ba94a74a04a5fbf3ab094d5e1ec283aaa24b3dbc2d912d61c14b588d57976"
+      },
+      {
+        "from": "Sickchill/screenshot-3.png",
+        "width": 1161,
+        "height": 740,
+        "sum": "374486fbef8f0cefd00c86c375a43533c50a3d561c517e35ffcb04e271dfd50c"
+      }
+    ]
+  },
+  "siyuan-note": {
+    "maker": "siyuan-note",
+    "packager": "ZimaOS Team",
+    "site": "https://b3log.org/siyuan/",
+    "code": "https://github.com/siyuan-note/siyuan",
+    "docs": "https://b3log.org/siyuan/en/",
+    "support": "https://github.com/siyuan-note/siyuan/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/siyuan-note/siyuan",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Siyuan-Note/screenshot-1.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "df311017a82545f42fd321a1f0f5abd8e8d9ec92d00addf5bff888177ea5de2d"
+      },
+      {
+        "from": "Siyuan-Note/screenshot-2.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "40f5e8d1eafb3cd3587b4a616f943f68f4aa0608dbee3b14188091724f733658"
+      },
+      {
+        "from": "Siyuan-Note/screenshot-3.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "8b59e63d1191faf94ca7dbc3b346b9335b36702ab2c51b6be4d1d0db897d3415"
+      }
+    ]
+  },
+  "smokeping": {
+    "maker": "oetiker",
+    "packager": "ZimaOS Team",
+    "site": "https://oss.oetiker.ch/smokeping/",
+    "code": "https://github.com/oetiker/SmokePing",
+    "docs": "https://oss.oetiker.ch/smokeping/doc/",
+    "support": "https://github.com/oetiker/SmokePing/issues",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/oetiker/SmokePing",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Smokeping/screenshot-1.png",
+        "width": 697,
+        "height": 310,
+        "sum": "735aaf343fe4629cb71be6fb6658cf818fca7e47aac8040d85e0873f6239f8d6"
+      },
+      {
+        "from": "Smokeping/screenshot-2.png",
+        "width": 2874,
+        "height": 1526,
+        "sum": "5f019cacc28eb69b9319bd0d53598bde0e14103d4e441b2b33bb4e70315d2cbd"
+      },
+      {
+        "from": "Smokeping/screenshot-3.png",
+        "width": 2856,
+        "height": 1534,
+        "sum": "b7eeff34117cd9d7798960541f3f9f9924212c9a2494189033dc2ceff0b01602"
+      }
+    ]
+  },
+  "snapdrop": {
+    "maker": "RobinLinus",
+    "site": "https://snapdrop.net",
+    "code": "https://github.com/RobinLinus/snapdrop",
+    "docs": "https://github.com/RobinLinus/snapdrop#readme",
+    "support": "https://github.com/RobinLinus/snapdrop/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/RobinLinus/snapdrop",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Snapdrop/screenshot-1.png",
+        "width": 2331,
+        "height": 1280,
+        "sum": "a5efbeb0205e796c21548e351360a8e55df62a614fdf53c9cc8b66de3c8e9d19"
+      }
+    ]
+  },
+  "snapotter": {
+    "maker": "SnapOtter",
+    "packager": "SnapOtter",
+    "site": "https://snapotter.com",
+    "code": "https://github.com/snapotter-hq/SnapOtter",
+    "docs": "https://docs.snapotter.com/guide/getting-started",
+    "support": "https://discord.gg/hr3s7HPUsr",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/snapotter-hq/SnapOtter",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "SnapOtter/screenshot-1.png",
+        "width": 1280,
+        "height": 800,
+        "sum": "c52ea861bf438eab2d52301f2b305d15e67fa4c5afbbfd6930f98f42bcd9f3ff"
+      }
+    ]
+  },
+  "sonarr": {
+    "maker": "Sonarr",
+    "packager": "ZimaOS Team",
+    "site": "https://sonarr.tv",
+    "code": "https://github.com/Sonarr/Sonarr",
+    "docs": "https://wiki.servarr.com/sonarr",
+    "support": "https://sonarr.tv/#support",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Sonarr/Sonarr",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Sonarr/screenshot-1.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "ce97ad86a30107c38880bc617a73e2a940d85026f87cc53db53e067f99de96f7"
+      },
+      {
+        "from": "Sonarr/screenshot-2.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "679796ebd9c4cc9b108fb18e26dc17847437a2fb8185b572935344fc21061096"
+      },
+      {
+        "from": "Sonarr/screenshot-3.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "b6607cffb787c07f5f959c6d190017af4cddc7137bad4ae42ec73375e73db4e5"
+      }
+    ]
+  },
+  "stremio": {
+    "maker": "Andreas Tsarida / Stremio",
+    "packager": "joaobosconff",
+    "site": "https://www.stremio.com",
+    "code": "https://github.com/tsaridas/stremio-docker",
+    "docs": "https://github.com/tsaridas/stremio-docker#readme",
+    "support": "https://github.com/tsaridas/stremio-docker/issues",
+    "pictures": [
+      {
+        "from": "Stremio/screenshot-1.png",
+        "width": 850,
+        "height": 478,
+        "sum": "19e24b886be0be7fef768dc1a19e9aece0b7a85913a0481e6e47e47ada4225d9"
+      },
+      {
+        "from": "Stremio/screenshot-2.png",
+        "width": 1000,
+        "height": 551,
+        "sum": "e9f86cf2d8adca5a726381bff4ca48c2f5e395e3ed18baaef9676ddb721ea884"
+      },
+      {
+        "from": "Stremio/screenshot-3.png",
+        "width": 1024,
+        "height": 595,
+        "sum": "3616a6f0e754439913e9cfde586a705f0119f1914cf63b98e428bdffb607535a"
+      }
+    ]
+  },
+  "sure": {
+    "maker": "we-promise",
+    "packager": "we-promise",
+    "site": "https://sure.am",
+    "code": "https://github.com/we-promise/sure",
+    "docs": "https://github.com/we-promise/sure/wiki",
+    "support": "https://github.com/we-promise/sure/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/we-promise/sure",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Sure/screenshot-1.png",
+        "width": 1916,
+        "height": 887,
+        "sum": "37581b6e8a6779f2c03fd861ea20cd1a765f7475a9977ea74952efb889fa47cf"
+      },
+      {
+        "from": "Sure/screenshot-2.png",
+        "width": 1916,
+        "height": 887,
+        "sum": "3ee344fc6d6f7df46621b1f797db884ab06c0f8686942e2f13ab073a218718ca"
+      },
+      {
+        "from": "Sure/screenshot-3.png",
+        "width": 1916,
+        "height": 887,
+        "sum": "f5b3628b7f977c828d654150cd078d315944b2d05e6ba7ea579e4528d2e94d18"
+      }
+    ]
+  },
+  "swingmusic": {
+    "maker": "SwingMX",
+    "packager": "SwingMX",
+    "site": "https://swingmx.com",
+    "code": "https://github.com/swing-opensource/swingmusic",
+    "docs": "https://github.com/swing-opensource/swingmusic#readme",
+    "support": "https://github.com/swing-opensource/swingmusic/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/swingmx/swingmusic",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "SwingMusic/screenshot-1.png",
+        "width": 1280,
+        "height": 940,
+        "sum": "5fa2388e456c2d394ad7fc952b452fb0b156d87415d77a6925c71a9c0a9b00ef"
+      },
+      {
+        "from": "SwingMusic/screenshot-2.png",
+        "width": 1280,
+        "height": 782,
+        "sum": "e03c0f115a5c6ee8fd2c1501e9ef3c07a419cfaf17c1fce4a3e1721328e8bb4f"
+      },
+      {
+        "from": "SwingMusic/screenshot-3.png",
+        "width": 1280,
+        "height": 782,
+        "sum": "467f4d43a60e9a0458b889bcc8c50aa0418f2b85c005faa5fdc57f54706ae56f"
+      }
+    ]
+  },
+  "syncthing": {
+    "maker": "Syncthing",
+    "packager": "ZimaOS Team",
+    "site": "https://syncthing.net",
+    "code": "https://github.com/syncthing/syncthing",
+    "docs": "https://docs.syncthing.net/",
+    "support": "https://forum.syncthing.net",
+    "licence": "MPL-2.0",
+    "licenceAt": "https://github.com/syncthing/syncthing",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Syncthing/screenshot-1.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "f6a7ce3fec9783c746a4f655ffcbf2ed75da87bcc80387627fc6d3713a72fbce"
+      },
+      {
+        "from": "Syncthing/screenshot-2.png",
+        "width": 1568,
+        "height": 884,
+        "sum": "2cab4f97bafa953b1c00fd1919ea203b46bb56c4d8e48e436688de5806adf266"
+      }
+    ]
+  },
+  "taskingai": {
+    "maker": "TaskingAI Team",
+    "packager": "ZimaOS Team",
+    "code": "https://github.com/TaskingAI/TaskingAI",
+    "docs": "https://github.com/TaskingAI/TaskingAI#readme",
+    "support": "https://github.com/TaskingAI/TaskingAI/issues",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/TaskingAI/TaskingAI",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "TaskingAI/screenshot-1.png",
+        "width": 1600,
+        "height": 800,
+        "sum": "43e261c55e033f7f862f633b7d2577a90e5dc21e83693427da236f439027dd51"
+      },
+      {
+        "from": "TaskingAI/screenshot-2.png",
+        "width": 1600,
+        "height": 800,
+        "sum": "abe6f3706e392bba4466502a73065aea5dea52157169e3055e75813dac537646"
+      },
+      {
+        "from": "TaskingAI/screenshot-3.png",
+        "width": 1600,
+        "height": 800,
+        "sum": "f68624e52ae3de507e23ca3e501c6a006ebb99a56814911ddf1014f3cab2f5b4"
+      }
+    ]
+  },
+  "tautulli": {
+    "maker": "Tautulli Team",
+    "packager": "Triskae",
+    "site": "https://tautulli.com",
+    "code": "https://github.com/Tautulli/Tautulli",
+    "docs": "https://github.com/Tautulli/Tautulli-Wiki/wiki",
+    "support": "https://github.com/Tautulli/Tautulli/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Tautulli/Tautulli",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Tautulli/screenshot-1.png",
+        "width": 1705,
+        "height": 966,
+        "sum": "1a184827858b3c926dae00adcf747a128bf6e80ec8456a7acb9aecc15a1420f7"
+      },
+      {
+        "from": "Tautulli/screenshot-2.png",
+        "width": 1709,
+        "height": 971,
+        "sum": "d90fb81891482b8ffe4fb3dec9350fd4ce78d6e6c2e28284116a5dcc5fe7dad4"
+      },
+      {
+        "from": "Tautulli/screenshot-3.png",
+        "width": 1705,
+        "height": 966,
+        "sum": "08f2b22f9eec0c461643b0bded1abaead8c662ac117f6ceda7185943852df420"
+      }
+    ]
+  },
+  "teable": {
+    "maker": "teableio",
+    "packager": "teableio",
+    "site": "https://teable.ai",
+    "code": "https://github.com/teableio/teable",
+    "docs": "https://help.teable.ai/en/basic/ai/overview",
+    "support": "https://help.teable.ai/en/basic/ai/overview",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/teableio/teable",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Teable/screenshot-1.png",
+        "width": 2466,
+        "height": 1573,
+        "sum": "cb9ece59cb3cf39d1a4d9bf3849493a566832fd04955753cdb6da3125540bd27"
+      },
+      {
+        "from": "Teable/screenshot-2.png",
+        "width": 1381,
+        "height": 1066,
+        "sum": "1461b722233fff1b2c80c1470d4a19ce42ce45d0f2e50563a72ec9ebde1162ee"
+      },
+      {
+        "from": "Teable/screenshot-3.png",
+        "width": 1325,
+        "height": 977,
+        "sum": "fdf179c8b6d76d9b85c9ff12f57b7f5395c3513c560868d4204c665daad459fe"
+      }
+    ]
+  },
+  "threadfin": {
+    "maker": "Threadfin",
+    "packager": "Fabio Tea",
+    "code": "https://github.com/Threadfin/Threadfin",
+    "docs": "https://github.com/Threadfin/Threadfin#readme",
+    "support": "https://github.com/Threadfin/Threadfin/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/Threadfin/Threadfin",
+    "licenceRead": "2026-12-30"
+  },
+  "transmission": {
+    "maker": "Transmission",
+    "packager": "ZimaOS Team",
+    "site": "https://transmissionbt.com/",
+    "code": "https://github.com/transmission/transmission",
+    "docs": "https://github.com/transmission/transmission/blob/main/docs/README.md",
+    "support": "https://github.com/transmission/transmission/issues",
+    "licence": "GPL-2.0 or GPL-3.0",
+    "licenceAt": "https://github.com/transmission/transmission",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Transmission/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "fbf6a1db2a6434d66f61ac751d98f0137282ba0ba3c7927529146e9feba6e3a0"
+      },
+      {
+        "from": "Transmission/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "dcc0039b0dc7f4c964b1ca38ac47fe8cb68bd08e54a26d46dd1d1229a3320b99"
+      },
+      {
+        "from": "Transmission/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "c8ecfb0ff90c6cdecffc5f03de118a3fea479e18e6dca616009d8a2dd735ca2a"
+      }
+    ]
+  },
+  "trilium": {
+    "maker": "TriliumNext",
+    "packager": "Jason McFeetors",
+    "site": "https://triliumnext.github.io/Docs/",
+    "code": "https://github.com/TriliumNext/Trilium",
+    "docs": "https://triliumnext.github.io/Docs/",
+    "support": "https://github.com/TriliumNext/Trilium/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/TriliumNext/Trilium",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Trilium/screenshot-1.png",
+        "width": 1295,
+        "height": 929,
+        "sum": "aa50efe29e10c472dcf15e49a0dae5cf6bf4e3e6d5587c665061db9f1c14e50a"
+      },
+      {
+        "from": "Trilium/screenshot-2.png",
+        "width": 910,
+        "height": 703,
+        "sum": "5f53e5162b483bac6e56be94ebee235e0e284af9b92fd9135c23d1fbb6317ca0"
+      },
+      {
+        "from": "Trilium/screenshot-3.png",
+        "width": 941,
+        "height": 758,
+        "sum": "030c5a190fcfe6de4383028e9ba0c4d361a17de2d09dee9da4ef3a32110a669c"
+      }
+    ]
+  },
+  "upload-assistant": {
+    "maker": "wastaken7",
+    "packager": "wastaken7",
+    "code": "https://github.com/wastaken7/Upload-Assistant",
+    "docs": "https://github.com/wastaken7/Upload-Assistant/blob/development/docs/docker-gui.md",
+    "support": "https://github.com/wastaken7/Upload-Assistant/issues",
+    "licence": "Upload Assistant Public License 1.0",
+    "licenceAt": "https://github.com/wastaken7/Upload-Assistant",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "UploadAssistant/screenshot-1.png",
+        "width": 1920,
+        "height": 1080,
+        "sum": "4c95149ca05ac9238ca120fe8cb42c63eb96107113a8b4bfa7f1edfdf88fcb7c"
+      },
+      {
+        "from": "UploadAssistant/screenshot-2.png",
+        "width": 1920,
+        "height": 1080,
+        "sum": "cb6e04ad6e910c1f9f4ec2d54e446ef51c35e01eb95ff3614120cbf4520d8e0b"
+      },
+      {
+        "from": "UploadAssistant/screenshot-3.png",
+        "width": 1920,
+        "height": 1080,
+        "sum": "86c6402f84d25db6def6542214f6d16e3f864fa6e2505ea1ab7600416a7cf466"
+      }
+    ]
+  },
+  "uptimekuma": {
+    "maker": "Louis Lam",
+    "packager": "ZimaOS Team",
+    "site": "https://uptimekuma.org",
+    "code": "https://github.com/louislam/uptime-kuma",
+    "docs": "https://github.com/louislam/uptime-kuma/wiki",
+    "support": "https://github.com/louislam/uptime-kuma/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/louislam/uptime-kuma",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "UptimeKuma/screenshot-1.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "30a876f5c72646361862fb6784da8adeb8668598487a2a36d2ac8bb887aa9de0"
+      },
+      {
+        "from": "UptimeKuma/screenshot-2.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "e9446803cb556e63d82a0ed5267734fa7c101f9aba1bcfc0ce68d3ebe0631406"
+      },
+      {
+        "from": "UptimeKuma/screenshot-3.jpg",
+        "width": 1280,
+        "height": 720,
+        "sum": "4d6537517925e745e5037115b59679bfd373d4fb6af941a79f5c9f1ca7c98e6d"
+      }
+    ]
+  },
+  "vaultwarden": {
+    "maker": "Daniel García",
+    "packager": "ZimaOS Team",
+    "site": "https://vaultwarden.net",
+    "code": "https://github.com/dani-garcia/vaultwarden",
+    "docs": "https://github.com/dani-garcia/vaultwarden/wiki",
+    "support": "https://github.com/dani-garcia/vaultwarden/discussions",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/dani-garcia/vaultwarden",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Vaultwarden/screenshot-1.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "7c353a4b2c9d94b0edab5548683343673f4028fcfd38668e59904efa6ac33e7c"
+      },
+      {
+        "from": "Vaultwarden/screenshot-2.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "2b46eb8a180ea9ef69172ea7191b737a55e1a2bbc8054689b97974a2f8a879bd"
+      },
+      {
+        "from": "Vaultwarden/screenshot-3.png",
+        "width": 1280,
+        "height": 720,
+        "sum": "addea7e239a06c3d47492ce2cd473f46e51f4a6473495894223ee6c2ed423260"
+      }
+    ]
+  },
+  "vocechat": {
+    "maker": "Privoce",
+    "packager": "Privoce",
+    "site": "https://voce.chat",
+    "code": "https://github.com/Privoce/vocechat-server-rust",
+    "docs": "https://doc.voce.chat/",
+    "support": "https://github.com/Privoce/vocechat-server-rust/issues",
+    "licence": "Big Time Public License 2.0.0",
+    "licenceAt": "https://github.com/Privoce/vocechat-server-rust",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "VoceChat/screenshot-1.png",
+        "width": 1280,
+        "height": 826,
+        "sum": "378c3f021a3521efc340144adcf3794789b63062068f1329c1b31d2f89c7ae10"
+      },
+      {
+        "from": "VoceChat/screenshot-2.png",
+        "width": 1280,
+        "height": 782,
+        "sum": "11ea91a98d87c90a03e459d641fbe73aa84c1e0aed2526e5694b7bab319dfcd7"
+      },
+      {
+        "from": "VoceChat/screenshot-3.png",
+        "width": 1280,
+        "height": 782,
+        "sum": "35d63ff3163b8bce537676e6f7cd886f6176045472bc5e445b7ab998de534e26"
+      }
+    ]
+  },
+  "wallabag": {
+    "maker": "wallabag",
+    "packager": "ZimaOS Team",
+    "site": "https://wallabag.org",
+    "code": "https://github.com/wallabag/wallabag",
+    "docs": "https://doc.wallabag.org",
+    "support": "https://github.com/wallabag/wallabag/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/wallabag/wallabag",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "Wallabag/screenshot-1.png",
+        "width": 2078,
+        "height": 1244,
+        "sum": "927d59013a3fce3a3c60b420aa0a58a396e98ab8c9a9bc67ecf7f57ca4fd5888"
+      },
+      {
+        "from": "Wallabag/screenshot-2.png",
+        "width": 4564,
+        "height": 2782,
+        "sum": "cc9f09ea5ee2d1ac49f9ed52d10fafe6ee465894d49a528ba4493ef195cf6267"
+      },
+      {
+        "from": "Wallabag/screenshot-3.png",
+        "width": 4522,
+        "height": 2780,
+        "sum": "6371b9fbbae508aee1abe58a8fc08216f601830bf96c0ecf404866a7ac606545"
+      }
+    ]
+  },
+  "webdav": {
+    "maker": "ugeek",
+    "packager": "ZimaOS Team",
+    "code": "https://github.com/ugeek/docker-webdav",
+    "docs": "https://github.com/ugeek/docker-webdav#readme",
+    "support": "https://github.com/ugeek/docker-webdav/issues",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/uGeek/docker-webdav",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      {
+        "from": "WebDav/screenshot-1.png",
+        "width": 1284,
+        "height": 906,
+        "sum": "e86fbf4f99cf84d351f6581f5f98329b801df79a7fccc512977d6ef91b07dcc7"
+      }
+    ]
+  }
+}

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/storepics"
 )
 
 var (
@@ -199,6 +201,8 @@ func (m *machine) Logs(ctx context.Context, app, service string, since time.Time
 }
 
 type rig struct {
+	notice  *int
+	fetched []string
 	log     io.Writer
 	returns func(ctx context.Context, app string) error
 	t       *testing.T
@@ -299,6 +303,26 @@ func newRig(t *testing.T) *rig {
 	return r
 }
 
+func (r *rig) agreed(context.Context) int {
+	if r.notice == nil {
+		return serverapps.ShopNoticeVersion
+	}
+	return *r.notice
+}
+
+func (r *rig) agree(_ context.Context, version int) error {
+	r.notice = &version
+	return nil
+}
+
+func (r *rig) picture(_ context.Context, address, sum string) ([]byte, string, error) {
+	r.fetched = append(r.fetched, address)
+	if strings.HasPrefix(sum, "4") {
+		return nil, "", storepics.ErrRefused
+	}
+	return []byte("a-picture"), "image/jpeg", nil
+}
+
 // server is a new server on the same database and machine, which does nothing before serve.
 func (r *rig) server() {
 	r.stop()
@@ -345,6 +369,7 @@ func (r *rig) server() {
 		},
 		Empty: func(_ context.Context, app string) { r.emptied = append(r.emptied, app) },
 		Now:   r.clock, Log: r.logger(), Tags: r.tags, Shelf: r.shelf,
+		Agreed: r.agreed, Agree: r.agree, Picture: r.picture,
 		Address: func(context.Context, string) string {
 			r.mu.Lock()
 			defer r.mu.Unlock()

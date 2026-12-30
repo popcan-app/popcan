@@ -19,6 +19,7 @@ import (
 func TestITMore(t *testing.T) {
 	m := &machine{t: t}
 	m.open(place{*first, ""})
+	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
 	var offer serverapps.ServerAppMoreOffered
 	m.call(http.MethodGet, "/server-shelf/more/"+*app, nil, &offer)
 	if offer.Checked || len(offer.Missing) > 0 {

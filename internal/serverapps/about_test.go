@@ -20,10 +20,16 @@ func TestWhatAnAppMayReachComesFromItsPlan(t *testing.T) {
 		Connect: []spec.Connection{{From: "web", App: "mail", Service: "smtp"}, {From: "web", App: "mail", Service: "imap"}},
 		Network: spec.Network{Exit: spec.NoExit}, Web: &spec.Web{Service: "web", Outside: true},
 	}
-	a := serverapps.About(p, shelf.About{Reach: map[string]string{"app:mail": "It sends mail."}})
+	a := serverapps.About(p, shelf.About{Reach: map[string]string{"app:mail": "It sends mail."}, Site: "https://ours.example"}, shelf.Facts{Maker: "Somebody", Site: "https://theirs.example", Code: "https://code.example", Licence: "MIT", LicenceAt: "https://code.example", LicenceRead: "2026-12-30"})
 	if want := []serverapps.ServerAppReach{
 		{Kind: serverapps.ReachShared, Subject: "Media", Write: true}, {Kind: serverapps.ReachApp, Subject: "mail", Write: true, Text: "It sends mail."}, {Kind: serverapps.ReachOutside},
 	}; a.Version != "2.1" || !slices.Equal(a.Reach, want) {
+		t.Errorf("%+v", a)
+	}
+	if a.Maker != "Somebody" || a.Site != "https://ours.example" || a.Code != "https://code.example" || a.LicenceRead != "2026-12-30" {
+		t.Errorf("%+v", a)
+	}
+	if a := serverapps.About(p, shelf.About{Licence: "GPL-3.0"}, shelf.Facts{Licence: "MIT", LicenceAt: "https://code.example", LicenceRead: "2026-12-30"}); a.Licence != "GPL-3.0" || a.LicenceAt != "" || a.LicenceRead != "" {
 		t.Errorf("%+v", a)
 	}
 }
@@ -36,7 +42,7 @@ func TestEveryCheckedAppSaysWhatItDoesWithWhatItReaches(t *testing.T) {
 	}
 	for _, app := range s.Apps() {
 		p, _ := compose.Read(compose.Files{Compose: []byte(app.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
-		a, said := serverapps.About(p, app.About), 0
+		a, said := serverapps.About(p, app.About, s.Facts(app.Name)), 0
 		if len(a.Does) == 0 || a.Version == "" || a.Code == "" || a.Licence == "" {
 			t.Errorf("%s: %+v", app.Name, a)
 		}

@@ -6,7 +6,6 @@ import (
 	"path"
 	"runtime"
 	"slices"
-	"strconv"
 
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
@@ -15,21 +14,21 @@ import (
 
 const shelfPath = "/api/v1/server-shelf"
 
-// ServerAppPicture is a picture of an app that lies on this server.
+// ServerAppPicture is a picture of an app that this server gives out. Width and height are for the room it takes.
 type ServerAppPicture struct {
 	Path   string `json:"path" doc:"A path of this server, for an image in the panel"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
 }
 
-// ServerAppFound is what a search in the shop goes by, and what the shop shows of an app. All of it lies on this server.
+// ServerAppFound is what a search in the shop goes by, and what the shop shows of an app.
 type ServerAppFound struct {
 	Checked  bool               `json:"checked" doc:"Popcan tested this app itself. false: it comes from a public list, and nobody of Popcan tested it"`
 	Category string             `json:"category" doc:"The id of one of the categories of server-shelf-more"`
 	Words    []string           `json:"words" doc:"English words that find it beside its title and its text"`
 	Replaces []string           `json:"replaces" doc:"Services it can stand in for"`
 	IconPath string             `json:"iconPath,omitempty" doc:"Its icon as WebP, a path of this server; absent when there is none"`
-	Pictures []ServerAppPicture `json:"pictures" doc:"At most three, taken by Popcan of a checked app. Often there is none"`
+	Pictures []ServerAppPicture `json:"pictures" doc:"Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing"`
 }
 
 // ServerAppMore is an app of the public list before it is installed.
@@ -119,11 +118,7 @@ func readList(s *shelf.Shelf) (taken []listedApp, refused []Refused, err error) 
 }
 
 func (m *Manager) found(app string, checked bool, of string, words, replaces []string) ServerAppFound {
-	out := ServerAppFound{Checked: checked, Category: m.o.Shelf.Category(of), Words: append([]string{}, words...), Replaces: append([]string{}, replaces...), IconPath: m.iconPath(app), Pictures: []ServerAppPicture{}}
-	for i, p := range m.o.Shelf.Pictures(app) {
-		out.Pictures = append(out.Pictures, ServerAppPicture{Path: shelfPath + "/pictures/" + app + "/" + strconv.Itoa(i+1), Width: p.Width, Height: p.Height})
-	}
-	return out
+	return ServerAppFound{Checked: checked, Category: m.o.Shelf.Category(of), Words: append([]string{}, words...), Replaces: append([]string{}, replaces...), IconPath: m.iconPath(app), Pictures: []ServerAppPicture{}}
 }
 
 func (m *Manager) iconPath(app string) string {
@@ -184,8 +179,7 @@ func (m *Manager) more(ctx context.Context, x listedApp, room ServerAppRoom, sec
 
 // More asks nobody outside this server.
 func (m *Manager) More(ctx context.Context) (ServerShelfMore, error) {
-	src := m.o.Shelf.Source()
-	out := ServerShelfMore{Apps: []ServerAppMore{}, Categories: []ServerShelfCategory{}, Source: ServerShelfSource{Name: src.Name, Page: src.Page, Licence: src.Licence}}
+	out := ServerShelfMore{Apps: []ServerAppMore{}, Categories: []ServerShelfCategory{}, Source: m.source()}
 	for _, c := range m.o.Shelf.Categories() {
 		out.Categories = append(out.Categories, ServerShelfCategory{ID: c.ID, Words: append([]string{}, c.Words...)})
 	}
@@ -215,21 +209,14 @@ func (m *Manager) MoreOffered(ctx context.Context, app string) (ServerAppMoreOff
 		return ServerAppMoreOffered{}, ErrNotFound
 	}
 	a, err := m.more(ctx, taken[i], m.room(ctx, "", ""), m.o.Secure(ctx))
+	a.Pictures = m.pictures(ctx, app, shelf.MaxPictures)
 	src := m.o.Shelf.Source()
 	at := &url.URL{Path: path.Join("blob", src.Commit, "Apps", taken[i].Path)}
-	return ServerAppMoreOffered{ServerAppMore: a, Files: taken[i].files, File: src.Page + "/" + at.EscapedPath(), About: about(taken[i].plan, shelf.About{})}, err
+	return ServerAppMoreOffered{ServerAppMore: a, Files: taken[i].files, File: src.Page + "/" + at.EscapedPath(), About: about(taken[i].plan, shelf.About{}, m.o.Shelf.Facts(app))}, err
 }
 
 func (m *Manager) Icon(app string) ([]byte, error) {
 	b, ok := m.o.Shelf.Icon(app)
-	if !ok {
-		return nil, ErrNotFound
-	}
-	return b, nil
-}
-
-func (m *Manager) Picture(app string, n int) ([]byte, error) {
-	b, ok := m.o.Shelf.Picture(app, n)
 	if !ok {
 		return nil, ErrNotFound
 	}

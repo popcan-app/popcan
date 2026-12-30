@@ -31,12 +31,21 @@ func TestAnAppNobodyTestedIsOfferedAsSuch(t *testing.T) {
 		t.Errorf("%+v", front)
 	}
 	checked := front.Apps
-	if len(checked) != 1 || !checked[0].Checked || checked[0].Category != "media" || len(checked[0].Pictures) != 1 || checked[0].Pictures[0] != (serverapps.ServerAppPicture{Path: "/api/v1/server-shelf/pictures/demo/1", Width: 128, Height: 128}) {
+	if len(checked) != 1 || !checked[0].Checked || checked[0].Category != "media" || len(checked[0].Pictures) != 1 || checked[0].Pictures[0] != (serverapps.ServerAppPicture{Path: "/api/v1/server-shelf/pictures/demo/1", Width: 300, Height: 200}) {
 		t.Errorf("%+v", checked)
 	}
 	one := did[serverapps.ServerAppMoreOffered](t)(r.m.MoreOffered(ctx, "album"))
 	if one.Files.Compose != shelftest.Album || one.Files.Override == "" || !strings.HasSuffix(one.File, "/Apps/Album/docker-compose.yml") {
 		t.Errorf("%+v", one)
+	}
+	if len(one.Pictures) != 2 || one.About.Maker != "Example" || one.About.Packager != "Somebody" || one.About.Docs == "" || one.About.Licence != "MIT" || one.About.LicenceRead == "" {
+		t.Errorf("%+v %+v", one.Pictures, one.About)
+	}
+	if demo := did[serverapps.ServerAppOffered](t)(r.m.Offered(ctx, "demo")); len(demo.Pictures) != 2 || demo.About.Maker != "Demo makers" {
+		t.Errorf("%+v", demo)
+	}
+	if len(r.fetched) != 0 {
+		t.Errorf("a list fetched %q", r.fetched)
 	}
 	for _, app := range []string{"demo", "lights", "nobody"} {
 		if _, err := r.m.MoreOffered(ctx, app); !errors.Is(err, serverapps.ErrNotFound) {
@@ -59,16 +68,69 @@ func TestThePicturesOfTheShopComeFromThisServer(t *testing.T) {
 	if b := did[[]byte](t)(r.m.Icon("album")); len(b) == 0 {
 		t.Error("no icon")
 	}
-	if b := did[[]byte](t)(r.m.Picture("demo", 1)); len(b) == 0 {
-		t.Error("no picture")
+	b, kind, err := r.m.Picture(t.Context(), "album", 1)
+	if err != nil || len(b) == 0 || kind != "image/jpeg" || !slices.Equal(r.fetched, []string{"https://raw.githubusercontent.com/example/list/0000000000000000000000000000000000000000/Apps/Album/screenshot%201.png"}) {
+		t.Error(kind, err, r.fetched)
+	}
+	if _, _, err := r.m.Picture(t.Context(), "demo", 2); !errors.Is(err, serverapps.ErrNotFound) || len(r.fetched) != 2 {
+		t.Error(err, r.fetched)
 	}
 	for _, x := range []struct {
 		app string
 		n   int
-	}{{"demo", 0}, {"demo", 2}, {"album", 1}, {"../demo", 1}} {
-		if _, err := r.m.Picture(x.app, x.n); !errors.Is(err, serverapps.ErrNotFound) {
+	}{{"demo", 0}, {"demo", 3}, {"lights", 1}, {"../demo", 1}} {
+		if _, _, err := r.m.Picture(t.Context(), x.app, x.n); !errors.Is(err, serverapps.ErrNotFound) || len(r.fetched) != 2 {
 			t.Error(x, err)
 		}
+	}
+}
+
+func TestNothingComesFromTheShopBeforeItsNoticeIsAccepted(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.shelf, r.notice = shelftest.New(t), new(int)
+	r.server()
+	r.serve()
+	ctx := t.Context()
+	if n := r.m.ShopNotice(ctx); n.Agreed || n.Version != serverapps.ShopNoticeVersion || n.Source.Page == "" {
+		t.Errorf("%+v", n)
+	}
+	one := did[serverapps.ServerAppMoreOffered](t)(r.m.MoreOffered(ctx, "album"))
+	demo := did[serverapps.ServerAppOffered](t)(r.m.Offered(ctx, "demo"))
+	if len(one.Pictures)+len(demo.Pictures)+len(did[serverapps.ServerShelf](t)(r.m.Shelf(ctx)).Apps[0].Pictures) != 0 {
+		t.Errorf("%+v %+v", one, demo)
+	}
+	refused := func(when string) {
+		t.Helper()
+		_, _, pic := r.m.Picture(ctx, "album", 1)
+		_, check := r.m.Check(ctx, "album", one.Files, owner)
+		_, draft := r.m.PutDraft(ctx, "album", one.Files, owner)
+		_, ours := r.m.PutDraft(ctx, "demo", demo.Files, owner)
+		for _, err := range []error{pic, check, draft, ours} {
+			if !errors.Is(err, serverapps.ErrShopNotice) {
+				t.Error(when, err)
+			}
+		}
+	}
+	refused("before")
+	if _, err := r.m.AgreeShopNotice(ctx, serverapps.ShopNoticeVersion+1); !errors.Is(err, serverapps.ErrChanged) {
+		t.Error(err)
+	}
+	refused("after a yes to other words")
+	if len(r.fetched) != 0 {
+		t.Errorf("fetched %q", r.fetched)
+	}
+	if _, err := r.m.PutDraft(ctx, "own", serverapps.ServerAppFiles{Compose: version("1")}, owner); err != nil {
+		t.Error("a file of the owner's own needs no shop", err)
+	}
+	if n := did[serverapps.ServerShelfNotice](t)(r.m.AgreeShopNotice(ctx, serverapps.ShopNoticeVersion)); !n.Agreed {
+		t.Errorf("%+v", n)
+	}
+	if _, err := r.m.PutDraft(ctx, "album", one.Files, owner); err != nil {
+		t.Error(err)
+	}
+	if _, _, err := r.m.Picture(ctx, "album", 1); err != nil {
+		t.Error(err)
 	}
 }
 

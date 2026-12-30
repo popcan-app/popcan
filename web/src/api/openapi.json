@@ -23286,6 +23286,10 @@
             "description": "Where its source is, an https address",
             "type": "string"
           },
+          "docs": {
+            "description": "Its documentation, an https address",
+            "type": "string"
+          },
           "does": {
             "description": "What it does, one sentence each",
             "items": {
@@ -23295,6 +23299,22 @@
           },
           "licence": {
             "description": "The short name of its licence, such as AGPL-3.0",
+            "type": "string"
+          },
+          "licenceAt": {
+            "description": "Where the licence was read, an https address",
+            "type": "string"
+          },
+          "licenceRead": {
+            "description": "The day it was read, as 2026-12-30",
+            "type": "string"
+          },
+          "maker": {
+            "description": "Who makes it, as the public list or the maker says it: plain text of a stranger",
+            "type": "string"
+          },
+          "packager": {
+            "description": "Who wrote its file for the public list, plain text of a stranger",
             "type": "string"
           },
           "phones": {
@@ -23312,6 +23332,10 @@
             "description": "The maker's site, an https address",
             "type": "string"
           },
+          "support": {
+            "description": "Where its makers answer questions, an https address",
+            "type": "string"
+          },
           "version": {
             "description": "The version its file names, for a checked app the one Popcan tested",
             "type": "string"
@@ -23321,9 +23345,15 @@
           "does",
           "phones",
           "version",
+          "maker",
+          "packager",
           "site",
           "code",
+          "docs",
+          "support",
           "licence",
+          "licenceAt",
+          "licenceRead",
           "reach"
         ],
         "type": "object"
@@ -24059,7 +24089,7 @@
             "type": "boolean"
           },
           "pictures": {
-            "description": "At most three, taken by Popcan of a checked app. Often there is none",
+            "description": "Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -24197,7 +24227,7 @@
             "type": "boolean"
           },
           "pictures": {
-            "description": "At most three, taken by Popcan of a checked app. Often there is none",
+            "description": "Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -24347,7 +24377,7 @@
             "type": "array"
           },
           "pictures": {
-            "description": "At most three, taken by Popcan of a checked app. Often there is none",
+            "description": "Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -24493,7 +24523,7 @@
             "type": "array"
           },
           "pictures": {
-            "description": "At most three, taken by Popcan of a checked app. Often there is none",
+            "description": "Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -25590,6 +25620,19 @@
         ],
         "type": "object"
       },
+      "ServerShelfAgree": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
       "ServerShelfCategory": {
         "additionalProperties": false,
         "properties": {
@@ -25639,6 +25682,29 @@
           "categories",
           "source",
           "room"
+        ],
+        "type": "object"
+      },
+      "ServerShelfNotice": {
+        "additionalProperties": false,
+        "properties": {
+          "agreed": {
+            "description": "The owner agreed to this version. Until then the shop shows no picture and installs nothing",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ServerShelfSource",
+            "description": "The public list"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "agreed",
+          "source"
         ],
         "type": "object"
       },
@@ -61312,7 +61378,7 @@
             "content": {
               "image/webp": {}
             },
-            "description": "WebP",
+            "description": "The picture",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -61446,6 +61512,86 @@
         ]
       }
     },
+    "/api/v1/server-shelf/notice": {
+      "get": {
+        "operationId": "server-shelf-notice",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerShelfNotice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "server.read"
+            ]
+          }
+        ],
+        "summary": "The notice the owner agrees to before the first look at the shop, and whether they did",
+        "tags": [
+          "Server apps"
+        ]
+      },
+      "post": {
+        "operationId": "server-shelf-notice-agree",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerShelfAgree"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerShelfNotice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Agree to the notice of the shop (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
     "/api/v1/server-shelf/pictures/{app}/{number}": {
       "get": {
         "operationId": "server-shelf-picture",
@@ -61474,9 +61620,10 @@
         "responses": {
           "200": {
             "content": {
-              "image/webp": {}
+              "image/jpeg": {},
+              "image/png": {}
             },
-            "description": "WebP",
+            "description": "The picture",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -61511,7 +61658,7 @@
             ]
           }
         ],
-        "summary": "A picture of an app of the shop",
+        "summary": "A picture of an app of the shop. This server gets it from its repository at the first request and keeps it",
         "tags": [
           "Server apps"
         ]

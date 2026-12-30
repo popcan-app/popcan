@@ -2,7 +2,7 @@
   "source": {
     "name": "Example list",
     "page": "https://example.org/list",
-    "files": "https://example.org/files/",
+    "files": "https://raw.githubusercontent.com/example/list/0000000000000000000000000000000000000000/Apps/",
     "commit": "0000000000000000000000000000000000000000",
     "licence": "Apache-2.0"
   },

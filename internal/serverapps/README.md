@@ -145,7 +145,7 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 
 ## Passwords
 
-`check` makes those with `make`, each once: a value that is gone from the Stash is not made again, because the data of the app knows the old one, and has to come from the owner (`ErrValue`). They stay through changes and a removal without data. The log is cleaned by `signin.Mask` with the values of the app.
+`check` makes those with `make` (`password`, or `key` for 64 hex digits), each once: a value that is gone from the Stash is not made again, because the data of the app knows the old one, and has to come from the owner (`ErrValue`). They stay through changes and a removal without data. The log is cleaned by `signin.Mask` with the values of the app.
 
 ## Rights
 

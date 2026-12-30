@@ -9,9 +9,6 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
-
-	"golang.org/x/image/webp"
 
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
@@ -23,11 +20,9 @@ const (
 	categoriesFile = "categories.json"
 	frontFile      = "shop.json"
 
-	IconSide    = 128
+	IconSide = 128
+	// MaxPictures is how many an app shows.
 	MaxPictures = 3
-	// PictureSide and PictureBytes are the most a picture of ours may have.
-	PictureSide  = 1600
-	PictureBytes = 256 << 10
 
 	maxStart = 6
 	maxWords = 12
@@ -56,9 +51,6 @@ type Icon struct {
 	Sum     string `json:"sum"`
 }
 
-// Picture is one we took of a checked app.
-type Picture struct{ Width, Height int }
-
 var (
 	categoryForm = regexp.MustCompile(`^[a-z]{2,20}$`)
 	wordForm     = regexp.MustCompile(`^[\pL\pN][\pL\pN .+/&'-]*$`)
@@ -69,7 +61,7 @@ func wordsOK(words []string) bool {
 }
 
 func (s *Shelf) loadShop(from fs.FS) error {
-	if err := errors.Join(decode(from, categoriesFile, &s.categories), decode(from, IconsFile, &s.icons), decode(from, frontFile, &s.front)); err != nil {
+	if err := errors.Join(decode(from, categoriesFile, &s.categories), decode(from, IconsFile, &s.icons), decode(from, frontFile, &s.front), decode(from, FactsFile, &s.facts)); err != nil {
 		return err
 	}
 	for _, c := range s.categories {
@@ -95,30 +87,7 @@ func (s *Shelf) loadShop(from fs.FS) error {
 	if len(s.front.Start) > maxStart || slices.ContainsFunc(append(slices.Clone(s.front.Start), s.front.Featured), func(name string) bool { return !s.checks(name) }) {
 		return bad(frontFile)
 	}
-	return s.loadPictures(from)
-}
-
-// loadPictures takes what lies in own/<app>. An app may have none.
-func (s *Shelf) loadPictures(from fs.FS) error {
-	s.pictures = map[string][]Picture{}
-	for _, a := range s.apps {
-		for n := 1; n <= MaxPictures; n++ {
-			at := pictureAt(a.Name, n)
-			b, err := fs.ReadFile(from, at)
-			if errors.Is(err, fs.ErrNotExist) {
-				break
-			}
-			if err != nil {
-				return bad(at)
-			}
-			c, err := webp.DecodeConfig(bytes.NewReader(b))
-			if err != nil || len(b) > PictureBytes || max(c.Width, c.Height) > PictureSide {
-				return bad(at)
-			}
-			s.pictures[a.Name] = append(s.pictures[a.Name], Picture{c.Width, c.Height})
-		}
-	}
-	return nil
+	return s.loadFacts()
 }
 
 func (s *Shelf) checks(name string) bool {
@@ -184,20 +153,6 @@ func (s *Shelf) Listed(name string) (compose, override string, err error) {
 }
 
 func IconAt(app string) string { return "icons/" + app + ".webp" }
-
-func pictureAt(app string, n int) string { return "own/" + app + "/" + strconv.Itoa(n) + ".webp" }
-
-// Pictures are those we took of an app, in the order the shop shows them.
-func (s *Shelf) Pictures(app string) []Picture { return slices.Clone(s.pictures[app]) }
-
-// Picture is the file of one of them, counted from 1.
-func (s *Shelf) Picture(app string, n int) ([]byte, bool) {
-	if n < 1 || n > len(s.pictures[app]) {
-		return nil, false
-	}
-	b, err := fs.ReadFile(s.from, pictureAt(app, n))
-	return b, err == nil
-}
 
 func (s *Shelf) HasIcon(app string) bool {
 	_, ok := s.icons[app]

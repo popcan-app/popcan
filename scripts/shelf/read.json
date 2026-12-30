@@ -1,0 +1,763 @@
+{
+  "2fauth": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/Bubka/2FAuth",
+    "licenceRead": "2026-12-30"
+  },
+  "actualbudget": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/actualbudget/actual",
+    "licenceRead": "2026-12-30"
+  },
+  "adminer": {
+    "licence": "Apache-2.0 or GPL-2.0",
+    "licenceAt": "https://github.com/vrana/adminer",
+    "licenceRead": "2026-12-30"
+  },
+  "albyhub": {
+    "maker": "Alby",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/getAlby/hub",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      "https://raw.githubusercontent.com/getAlby/umbrel-community-app-store/2fe4f0f0c04f6fd83acc6d21bf003875376d3d7d/alby-albyhub/images/node.png",
+      "https://raw.githubusercontent.com/getAlby/umbrel-community-app-store/2fe4f0f0c04f6fd83acc6d21bf003875376d3d7d/alby-albyhub/images/store.png",
+      "https://raw.githubusercontent.com/getAlby/umbrel-community-app-store/2fe4f0f0c04f6fd83acc6d21bf003875376d3d7d/alby-albyhub/images/wallet.png"
+    ]
+  },
+  "alist": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/AlistGo/alist",
+    "licenceRead": "2026-12-30"
+  },
+  "alist-sync": {
+    "licence": "MulanPSL-2.0",
+    "licenceAt": "https://github.com/xjxjin/alist-sync",
+    "licenceRead": "2026-12-30"
+  },
+  "anythingllm": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/Mintplex-Labs/anything-llm",
+    "licenceRead": "2026-12-30"
+  },
+  "archivebox": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/ArchiveBox/ArchiveBox",
+    "licenceRead": "2026-12-30"
+  },
+  "audiobookshelf": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/audiobookshelf/audiobookshelf",
+    "licenceRead": "2026-12-30"
+  },
+  "autobrr": {
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/autobrr/autobrr",
+    "licenceRead": "2026-12-30"
+  },
+  "bazarr": {
+    "maker": "morpheus65535",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/morpheus65535/bazarr",
+    "licenceRead": "2026-12-30"
+  },
+  "beaverhabittracker": {
+    "licence": "BSD-3-Clause",
+    "licenceAt": "https://github.com/daya0576/beaverhabits",
+    "licenceRead": "2026-12-30"
+  },
+  "bentopdf": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/alam00000/bentopdf",
+    "licenceRead": "2026-12-30"
+  },
+  "blinko": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/blinkospace/blinko",
+    "licenceRead": "2026-12-30"
+  },
+  "calibre-web": {
+    "maker": "janeczku",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/janeczku/calibre-web",
+    "licenceRead": "2026-12-30"
+  },
+  "chatbot-ui": {
+    "site": "",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/mckaywrigley/chatbot-ui",
+    "licenceRead": "2026-12-30"
+  },
+  "chatgpt-next-web": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/ChatGPTNextWeb/NextChat",
+    "licenceRead": "2026-12-30"
+  },
+  "cloudbeaver": {
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/dbeaver/cloudbeaver",
+    "licenceRead": "2026-12-30"
+  },
+  "clumoove": {
+    "docs": "https://github.com/xXRoxXeRXx/clumoove#readme",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/xXRoxXeRXx/clumoove",
+    "licenceRead": "2026-12-30"
+  },
+  "convertx": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/C4illin/ConvertX",
+    "licenceRead": "2026-12-30"
+  },
+  "copyparty": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/9001/copyparty",
+    "licenceRead": "2026-12-30"
+  },
+  "crafty": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://gitlab.com/crafty-controller/crafty-4",
+    "licenceRead": "2026-12-30"
+  },
+  "databag": {
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/balzack/databag",
+    "licenceRead": "2026-12-30"
+  },
+  "ddns-go": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/jeessy2/ddns-go",
+    "licenceRead": "2026-12-30"
+  },
+  "ddns-updater": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/qdm12/ddns-updater",
+    "licenceRead": "2026-12-30"
+  },
+  "deluge": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/deluge-torrent/deluge",
+    "licenceRead": "2026-12-30"
+  },
+  "dify": {
+    "licence": "Apache-2.0 with more conditions",
+    "licenceAt": "https://github.com/langgenius/dify/blob/0.15.8/LICENSE",
+    "licenceRead": "2026-12-30"
+  },
+  "dispatcharr": {
+    "site": "https://dispatcharr.tv/",
+    "docs": "https://dispatcharr.github.io/Dispatcharr-Docs/",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/Dispatcharr/Dispatcharr",
+    "licenceRead": "2026-12-30"
+  },
+  "docmost": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/docmost/docmost",
+    "licenceRead": "2026-12-30"
+  },
+  "downtify": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/henriquesebastiao/downtify",
+    "licenceRead": "2026-12-30"
+  },
+  "dsh-harness": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/deepseek-ai/deepseek-harness",
+    "licenceRead": "2026-12-30"
+  },
+  "duplicati": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/duplicati/duplicati",
+    "licenceRead": "2026-12-30"
+  },
+  "emby": {
+    "code": "",
+    "licence": "Proprietary",
+    "licenceAt": "https://emby.media/terms.html",
+    "licenceRead": "2026-12-30"
+  },
+  "embystat": {
+    "maker": "mregni",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/mregni/EmbyStat",
+    "licenceRead": "2026-12-30"
+  },
+  "etherpad": {
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/ether/etherpad",
+    "licenceRead": "2026-12-30"
+  },
+  "excalidraw": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/excalidraw/excalidraw",
+    "licenceRead": "2026-12-30"
+  },
+  "filebrowser": {
+    "maker": "gtsteffaniak",
+    "docs": "https://filebrowserquantum.com/en/docs/",
+    "support": "https://github.com/gtsteffaniak/filebrowser/issues",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/gtsteffaniak/filebrowser",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/listing/view-mode-normal-dark.jpg",
+      "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/listing/view-mode-gallery-dark.jpg",
+      "https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/viewer/markdown-viewer-dark.jpg"
+    ]
+  },
+  "filedrop": {
+    "maker": "Noé Favier",
+    "code": "https://github.com/Noe-Favier/filedrop-v2",
+    "support": "https://github.com/Noe-Favier/filedrop-v2/issues",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/Noe-Favier/filedrop-v2",
+    "licenceRead": "2026-12-30"
+  },
+  "flaresolverr": {
+    "maker": "FlareSolverr",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/FlareSolverr/FlareSolverr",
+    "licenceRead": "2026-12-30"
+  },
+  "flowise": {
+    "site": "",
+    "docs": "https://github.com/FlowiseAI/Flowise#readme",
+    "licence": "Apache-2.0, parts commercial",
+    "licenceAt": "https://github.com/FlowiseAI/Flowise",
+    "licenceRead": "2026-12-30"
+  },
+  "freshrss": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/FreshRSS/FreshRSS",
+    "licenceRead": "2026-12-30"
+  },
+  "gitea": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/go-gitea/gitea",
+    "licenceRead": "2026-12-30"
+  },
+  "gopeed": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/GopeedLab/gopeed",
+    "licenceRead": "2026-12-30"
+  },
+  "grafana": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/grafana/grafana",
+    "licenceRead": "2026-12-30"
+  },
+  "handbrake": {
+    "maker": "The HandBrake Team",
+    "code": "https://github.com/HandBrake/HandBrake",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/HandBrake/HandBrake",
+    "licenceRead": "2026-12-30"
+  },
+  "hermes": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/NousResearch/hermes-agent",
+    "licenceRead": "2026-12-30"
+  },
+  "hfs": {
+    "site": "",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/rejetto/hfs",
+    "licenceRead": "2026-12-30"
+  },
+  "holoplay": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/stephane-r/HoloPlay",
+    "licenceRead": "2026-12-30"
+  },
+  "immich": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/immich-app/immich",
+    "licenceRead": "2026-12-30"
+  },
+  "jackett": {
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/Jackett/Jackett",
+    "licenceRead": "2026-12-30"
+  },
+  "jellyfin": {
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/jellyfin/jellyfin",
+    "licenceRead": "2026-12-30"
+  },
+  "jellyseerr": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/seerr-team/seerr",
+    "licenceRead": "2026-12-30"
+  },
+  "jenkins": {
+    "maker": "Jenkins",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/jenkinsci/jenkins",
+    "licenceRead": "2026-12-30"
+  },
+  "karakeep": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/karakeep-app/karakeep",
+    "licenceRead": "2026-12-30"
+  },
+  "kavita": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Kareadita/Kavita",
+    "licenceRead": "2026-12-30"
+  },
+  "komga": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/gotson/komga",
+    "licenceRead": "2026-12-30"
+  },
+  "label-studio": {
+    "maker": "HumanSignal",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/HumanSignal/label-studio",
+    "licenceRead": "2026-12-30"
+  },
+  "langflow": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/langflow-ai/langflow",
+    "licenceRead": "2026-12-30"
+  },
+  "lazylibrarian": {
+    "code": "https://gitlab.com/LazyLibrarian/LazyLibrarian",
+    "support": "https://gitlab.com/LazyLibrarian/LazyLibrarian/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://gitlab.com/LazyLibrarian/LazyLibrarian",
+    "licenceRead": "2026-12-30"
+  },
+  "librechat": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/LibreChat-AI/LibreChat",
+    "licenceRead": "2026-12-30"
+  },
+  "libredb-studio": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/libredb/libredb-studio",
+    "licenceRead": "2026-12-30"
+  },
+  "lidarr": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Lidarr/Lidarr",
+    "licenceRead": "2026-12-30"
+  },
+  "linkwarden": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/linkwarden/linkwarden",
+    "licenceRead": "2026-12-30"
+  },
+  "llamacpp": {
+    "maker": "ggml-org",
+    "site": "",
+    "docs": "https://github.com/ggml-org/llama.cpp#readme",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/ggml-org/llama.cpp",
+    "licenceRead": "2026-12-30"
+  },
+  "logseq": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/logseq/logseq",
+    "licenceRead": "2026-12-30"
+  },
+  "lyrionmusicserver": {
+    "licence": "GPL-2.0, parts under other terms",
+    "licenceAt": "https://github.com/LMS-Community/slimserver",
+    "licenceRead": "2026-12-30"
+  },
+  "mariadb": {
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/MariaDB/server",
+    "licenceRead": "2026-12-30"
+  },
+  "maybe": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/maybe-finance/maybe",
+    "licenceRead": "2026-12-30"
+  },
+  "mealie": {
+    "maker": "mealie-recipes",
+    "docs": "https://docs.mealie.io/",
+    "support": "https://github.com/mealie-recipes/mealie/issues",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/mealie-recipes/mealie",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/frontend/public/screenshots/home-wide.png",
+      "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/frontend/public/screenshots/recipe-wide.png",
+      "https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/docs/docs/assets/img/home/meal-planner.webp"
+    ]
+  },
+  "medusa": {
+    "maker": "pyMedusa",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/pymedusa/Medusa",
+    "licenceRead": "2026-12-30"
+  },
+  "memos": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/usememos/memos",
+    "licenceRead": "2026-12-30"
+  },
+  "mongodb": {
+    "licence": "SSPL-1.0",
+    "licenceAt": "https://github.com/mongodb/mongo",
+    "licenceRead": "2026-12-30"
+  },
+  "mongodb4": {
+    "licence": "SSPL-1.0",
+    "licenceAt": "https://github.com/mongodb/mongo",
+    "licenceRead": "2026-12-30"
+  },
+  "monica": {
+    "docs": "https://github.com/monicahq/monica#readme",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/monicahq/monica",
+    "licenceRead": "2026-12-30"
+  },
+  "motioneye": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/motioneye-project/motioneye",
+    "licenceRead": "2026-12-30"
+  },
+  "mylar3": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/mylar3/mylar3",
+    "licenceRead": "2026-12-30"
+  },
+  "myspeed": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/gnmyt/MySpeed",
+    "licenceRead": "2026-12-30"
+  },
+  "n8n": {
+    "licence": "Sustainable Use License",
+    "licenceAt": "https://github.com/n8n-io/n8n",
+    "licenceRead": "2026-12-30"
+  },
+  "nametag": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/mattogodoy/nametag",
+    "licenceRead": "2026-12-30"
+  },
+  "navidrome": {
+    "maker": "The Navidrome Authors",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/navidrome/navidrome",
+    "licenceRead": "2026-12-30"
+  },
+  "nextcloud": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/nextcloud/server",
+    "licenceRead": "2026-12-30"
+  },
+  "node-red": {
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/node-red/node-red",
+    "licenceRead": "2026-12-30"
+  },
+  "nzbfast": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/nzbfast/nzbfast",
+    "licenceRead": "2026-12-30"
+  },
+  "nzbget": {
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/nzbgetcom/nzbget",
+    "licenceRead": "2026-12-30"
+  },
+  "obsidian": {
+    "maker": "Obsidian",
+    "code": "",
+    "licence": "Proprietary",
+    "licenceAt": "https://obsidian.md/terms",
+    "licenceRead": "2026-12-30"
+  },
+  "ollama": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/ollama/ollama",
+    "licenceRead": "2026-12-30"
+  },
+  "ombi": {
+    "maker": "Ombi-app",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/Ombi-app/Ombi",
+    "licenceRead": "2026-12-30"
+  },
+  "open-webui-ollama": {
+    "licence": "Open WebUI License",
+    "licenceAt": "https://github.com/open-webui/open-webui",
+    "licenceRead": "2026-12-30"
+  },
+  "openlist": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/OpenListTeam/OpenList",
+    "licenceRead": "2026-12-30"
+  },
+  "openspeedtest": {
+    "site": "https://openspeedtest.com/",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/openspeedtest/Speed-Test",
+    "licenceRead": "2026-12-30"
+  },
+  "opodsync": {
+    "maker": "kd2org",
+    "site": "",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/kd2org/opodsync",
+    "licenceRead": "2026-12-30"
+  },
+  "overseerr": {
+    "maker": "sct",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/sct/overseerr",
+    "licenceRead": "2026-12-30"
+  },
+  "paperless": {
+    "maker": "paperless-ngx",
+    "docs": "https://docs.paperless-ngx.com/",
+    "support": "https://github.com/paperless-ngx/paperless-ngx/issues",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/paperless-ngx/paperless-ngx",
+    "licenceRead": "2026-12-30",
+    "pictures": [
+      "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/documents-smallcards.png",
+      "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/dashboard.png",
+      "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/documents-table.png"
+    ]
+  },
+  "pdfding": {
+    "code": "https://codeberg.org/mrmn/PdfDing",
+    "docs": "https://codeberg.org/mrmn/PdfDing",
+    "support": "https://codeberg.org/mrmn/PdfDing/issues"
+  },
+  "peanut": {
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/Brandawg93/PeaNUT",
+    "licenceRead": "2026-12-30"
+  },
+  "petio": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/petio-team/petio",
+    "licenceRead": "2026-12-30"
+  },
+  "photoprism": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/photoprism/photoprism",
+    "licenceRead": "2026-12-30"
+  },
+  "pinchflat": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/kieraneglin/pinchflat",
+    "licenceRead": "2026-12-30"
+  },
+  "pingvin-share": {
+    "licence": "BSD-2-Clause",
+    "licenceAt": "https://github.com/stonith404/pingvin-share",
+    "licenceRead": "2026-12-30"
+  },
+  "playit-agent": {
+    "licence": "BSD-2-Clause",
+    "licenceAt": "https://github.com/playit-cloud/playit-agent",
+    "licenceRead": "2026-12-30"
+  },
+  "plex": {
+    "code": "",
+    "licence": "Proprietary",
+    "licenceAt": "https://www.plex.tv/about/privacy-legal/plex-terms-of-service/",
+    "licenceRead": "2026-12-30"
+  },
+  "pocketbase": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/pocketbase/pocketbase",
+    "licenceRead": "2026-12-30"
+  },
+  "podfetch": {
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/SamTV12345/PodFetch",
+    "licenceRead": "2026-12-30"
+  },
+  "postgresql": {
+    "licence": "PostgreSQL",
+    "licenceAt": "https://github.com/postgres/postgres",
+    "licenceRead": "2026-12-30"
+  },
+  "prowlarr": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Prowlarr/Prowlarr",
+    "licenceRead": "2026-12-30"
+  },
+  "psitransfer": {
+    "licence": "BSD-2-Clause",
+    "licenceAt": "https://github.com/psi-4ward/psitransfer",
+    "licenceRead": "2026-12-30"
+  },
+  "pyload": {
+    "maker": "pyLoad",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/pyload/pyload",
+    "licenceRead": "2026-12-30"
+  },
+  "qbittorrent": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/qbittorrent/qBittorrent",
+    "licenceRead": "2026-12-30"
+  },
+  "qui": {
+    "docs": "https://github.com/autobrr/qui#readme",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/autobrr/qui",
+    "licenceRead": "2026-12-30"
+  },
+  "radarr": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Radarr/Radarr",
+    "licenceRead": "2026-12-30"
+  },
+  "rdtclient": {
+    "maker": "rogerfar",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/rogerfar/rdt-client",
+    "licenceRead": "2026-12-30"
+  },
+  "readarr": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Readarr/Readarr",
+    "licenceRead": "2026-12-30"
+  },
+  "resilio-sync": {
+    "maker": "Resilio",
+    "code": ""
+  },
+  "retroarch": {
+    "maker": "libretro",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/libretro/RetroArch",
+    "licenceRead": "2026-12-30"
+  },
+  "romm": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/rommapp/romm",
+    "licenceRead": "2026-12-30"
+  },
+  "sabnzbd": {
+    "licence": "GPL-2.0-or-later",
+    "licenceAt": "https://github.com/sabnzbd/sabnzbd",
+    "licenceRead": "2026-12-30"
+  },
+  "sickchill": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/SickChill/sickchill",
+    "licenceRead": "2026-12-30"
+  },
+  "siyuan-note": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/siyuan-note/siyuan",
+    "licenceRead": "2026-12-30"
+  },
+  "smokeping": {
+    "maker": "oetiker",
+    "licence": "GPL-2.0",
+    "licenceAt": "https://github.com/oetiker/SmokePing",
+    "licenceRead": "2026-12-30"
+  },
+  "snapdrop": {
+    "maker": "RobinLinus",
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/RobinLinus/snapdrop",
+    "licenceRead": "2026-12-30"
+  },
+  "snapotter": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/snapotter-hq/SnapOtter",
+    "licenceRead": "2026-12-30"
+  },
+  "sonarr": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Sonarr/Sonarr",
+    "licenceRead": "2026-12-30"
+  },
+  "sure": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/we-promise/sure",
+    "licenceRead": "2026-12-30"
+  },
+  "swingmusic": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/swingmx/swingmusic",
+    "licenceRead": "2026-12-30"
+  },
+  "syncthing": {
+    "licence": "MPL-2.0",
+    "licenceAt": "https://github.com/syncthing/syncthing",
+    "licenceRead": "2026-12-30"
+  },
+  "taskingai": {
+    "site": "",
+    "docs": "https://github.com/TaskingAI/TaskingAI#readme",
+    "licence": "Apache-2.0",
+    "licenceAt": "https://github.com/TaskingAI/TaskingAI",
+    "licenceRead": "2026-12-30"
+  },
+  "tautulli": {
+    "licence": "GPL-3.0",
+    "licenceAt": "https://github.com/Tautulli/Tautulli",
+    "licenceRead": "2026-12-30"
+  },
+  "teable": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/teableio/teable",
+    "licenceRead": "2026-12-30"
+  },
+  "threadfin": {
+    "maker": "Threadfin",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/Threadfin/Threadfin",
+    "licenceRead": "2026-12-30"
+  },
+  "transmission": {
+    "licence": "GPL-2.0 or GPL-3.0",
+    "licenceAt": "https://github.com/transmission/transmission",
+    "licenceRead": "2026-12-30"
+  },
+  "trilium": {
+    "maker": "TriliumNext",
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/TriliumNext/Trilium",
+    "licenceRead": "2026-12-30"
+  },
+  "upload-assistant": {
+    "site": "",
+    "licence": "Upload Assistant Public License 1.0",
+    "licenceAt": "https://github.com/wastaken7/Upload-Assistant",
+    "licenceRead": "2026-12-30"
+  },
+  "uptimekuma": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/louislam/uptime-kuma",
+    "licenceRead": "2026-12-30"
+  },
+  "vaultwarden": {
+    "licence": "AGPL-3.0",
+    "licenceAt": "https://github.com/dani-garcia/vaultwarden",
+    "licenceRead": "2026-12-30"
+  },
+  "vocechat": {
+    "licence": "Big Time Public License 2.0.0",
+    "licenceAt": "https://github.com/Privoce/vocechat-server-rust",
+    "licenceRead": "2026-12-30"
+  },
+  "wallabag": {
+    "licence": "MIT",
+    "licenceAt": "https://github.com/wallabag/wallabag",
+    "licenceRead": "2026-12-30"
+  },
+  "webdav": {
+    "maker": "ugeek",
+    "licence": "MIT",
+    "licenceAt": "https://github.com/uGeek/docker-webdav",
+    "licenceRead": "2026-12-30"
+  }
+}

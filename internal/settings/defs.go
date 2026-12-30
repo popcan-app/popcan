@@ -67,6 +67,7 @@ var Builtin = []Def{
 	{Key: "a11y.excludePackages", Kind: String, Default: "", Group: "accessibility", Owner: true, Check: packageList},
 	{Key: "a11y.cloud", Kind: Bool, Default: "false", Group: "accessibility", Owner: true, Fresh: func(v string) bool { return v != "false" }},
 	{Key: "serverapps.enabled", Kind: Bool, Default: "false", Group: "devices", Owner: true, Fresh: func(v string) bool { return v != "false" }},
+	{Key: "serverapps.shopNotice", Kind: Int, Default: "0", Min: 0, Max: 1000, Group: "devices", Owner: true},
 	{Key: "a11y.guessLabels", Kind: Bool, Default: "false", Group: "accessibility"},
 	{Key: "a11y.recognize", Kind: Bool, Default: "false", Group: "accessibility"},
 	{Key: "a11y.captions", Kind: Bool, Default: "false", Group: "accessibility"},

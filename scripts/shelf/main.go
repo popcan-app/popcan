@@ -9,7 +9,6 @@ import (
 	"compress/flate"
 	"compress/gzip"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -83,7 +82,7 @@ func run(ctx context.Context, archive, to string) error {
 	if err != nil {
 		return err
 	}
-	of, err := list(ctx, s.Source(), archive)
+	of, pics, err := list(ctx, s.Source(), archive)
 	if err != nil {
 		return err
 	}
@@ -114,72 +113,74 @@ func run(ctx context.Context, archive, to string) error {
 		return err
 	}
 	about := make([]*shelf.Icon, len(names))
-	g, ctx := errgroup.WithContext(ctx)
+	g, drawing := errgroup.WithContext(ctx)
 	g.SetLimit(max(1, runtime.NumCPU()-2))
 	for i, name := range names {
 		g.Go(func() (err error) {
-			about[i], err = draws(ctx, to, name, folders[name], s.Source().Licence, of)
+			about[i], err = draws(drawing, to, name, folders[name], s.Source().Licence, of)
 			return err
 		})
 	}
 	if err := g.Wait(); err != nil {
 		return err
 	}
-	b := bytes.Buffer{}
-	e := json.NewEncoder(&b)
-	e.SetEscapeHTML(false)
-	e.SetIndent("", "  ")
 	all := map[string]*shelf.Icon{}
 	for i, name := range names {
 		if about[i] != nil {
 			all[name] = about[i]
 		}
 	}
-	if err := e.Encode(all); err != nil {
+	if err := write(filepath.Join(to, shelf.IconsFile), all); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(to, shelf.IconsFile), b.Bytes(), 0o644) //nolint:gosec // a file of the repository
+	return facts(ctx, to, names, folders, of, pics)
 }
 
-// list keeps the files and icons of the archive in memory, by their path below Apps.
-func list(ctx context.Context, src shelf.Source, archive string) (map[string][]byte, error) {
+// list keeps the files and icons of the archive in memory, by their path below Apps, and what its pictures are.
+func list(ctx context.Context, src shelf.Source, archive string) (map[string][]byte, shots, error) {
 	var r io.Reader
 	if archive != "" {
 		f, err := os.Open(archive) //nolint:gosec // named by whoever runs this
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		defer f.Close()
 		r = f
 	} else {
 		res, err := ask(ctx, strings.Replace(src.Page, "https://github.com/", "https://codeload.github.com/", 1)+"/tar.gz/"+src.Commit)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		defer res.Close()
 		r = res
 	}
 	z, err := gzip.NewReader(r)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	of := map[string][]byte{}
+	of, pics := map[string][]byte{}, shots{}
 	for t := tar.NewReader(z); ; {
 		h, err := t.Next()
 		if errors.Is(err, io.EOF) {
-			return of, nil
+			return of, pics, nil
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		_, at, ok := strings.Cut(h.Name, "/Apps/")
 		base := path.Base(at)
-		if !ok || h.Typeflag != tar.TypeReg || h.Size > maxFile || strings.Count(at, "/") != 1 ||
-			base != "docker-compose.yml" && !strings.HasPrefix(base, "icon.") {
+		kept := base == "docker-compose.yml" || strings.HasPrefix(base, "icon.")
+		if !ok || h.Typeflag != tar.TypeReg || h.Size > maxFile || strings.Count(at, "/") != 1 || !kept && path.Ext(base) == ".psd" {
 			continue
 		}
-		if of[at], err = io.ReadAll(io.LimitReader(t, maxFile)); err != nil {
-			return nil, err
+		b, err := io.ReadAll(io.LimitReader(t, maxFile))
+		if err != nil {
+			return nil, nil, err
+		}
+		if kept {
+			of[at] = b
+		} else {
+			pics.keep(at, b)
 		}
 	}
 }

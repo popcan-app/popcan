@@ -6355,16 +6355,28 @@ export type ServerApp = {
 export type ServerAppAbout = {
   /** Where its source is, an https address */
   code: string
+  /** Its documentation, an https address */
+  docs: string
   /** What it does, one sentence each */
   does: string[]
   /** The short name of its licence, such as AGPL-3.0 */
   licence: string
+  /** Where the licence was read, an https address */
+  licenceAt: string
+  /** The day it was read, as 2026-12-30 */
+  licenceRead: string
+  /** Who makes it, as the public list or the maker says it: plain text of a stranger */
+  maker: string
+  /** Who wrote its file for the public list, plain text of a stranger */
+  packager: string
   /** Which apps for phones there are, in one sentence */
   phones: string
   /** What it may reach, worked out from its file. What is not here it cannot reach */
   reach: ServerAppReach[]
   /** The maker's site, an https address */
   site: string
+  /** Where its makers answer questions, an https address */
+  support: string
   /** The version its file names, for a checked app the one Popcan tested */
   version: string
 }
@@ -6591,7 +6603,7 @@ export type ServerAppMore = {
   missing: ("memory" | "disk" | "processor" | "secure")[]
   /** It has a page to open. false: it only works for other apps */
   page: boolean
-  /** At most three, taken by Popcan of a checked app. Often there is none */
+  /** Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing */
   pictures: ServerAppPicture[]
   /** The processors all of its images exist for */
   processors: ("amd64" | "arm64")[]
@@ -6635,7 +6647,7 @@ export type ServerAppMoreOffered = {
   missing: ("memory" | "disk" | "processor" | "secure")[]
   /** It has a page to open. false: it only works for other apps */
   page: boolean
-  /** At most three, taken by Popcan of a checked app. Often there is none */
+  /** Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing */
   pictures: ServerAppPicture[]
   /** The processors all of its images exist for */
   processors: ("amd64" | "arm64")[]
@@ -6680,7 +6692,7 @@ export type ServerAppOffer = {
   memory: number
   /** What this server lacks for it; empty when it fits. What is not known is not missing */
   missing: ("memory" | "disk" | "processor" | "secure")[]
-  /** At most three, taken by Popcan of a checked app. Often there is none */
+  /** Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing */
   pictures: ServerAppPicture[]
   purpose: "photos" | "films" | "files" | "documents" | "audiobooks" | "music" | "shares" | "recipes" | "notes" | "news" | "bookmarks" | "passwords"
   /** Services it can stand in for */
@@ -6721,7 +6733,7 @@ export type ServerAppOffered = {
   memory: number
   /** What this server lacks for it; empty when it fits. What is not known is not missing */
   missing: ("memory" | "disk" | "processor" | "secure")[]
-  /** At most three, taken by Popcan of a checked app. Often there is none */
+  /** Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing */
   pictures: ServerAppPicture[]
   purpose: "photos" | "films" | "files" | "documents" | "audiobooks" | "music" | "shares" | "recipes" | "notes" | "news" | "bookmarks" | "passwords"
   /** Services it can stand in for */
@@ -7030,6 +7042,10 @@ export type ServerShelf = {
   start: string[]
 }
 
+export type ServerShelfAgree = {
+  version: number
+}
+
 export type ServerShelfCategory = {
   id: string
   /** English words that find it */
@@ -7043,6 +7059,14 @@ export type ServerShelfMore = {
   room: ServerAppRoom
   /** The public list the apps are from */
   source: ServerShelfSource
+}
+
+export type ServerShelfNotice = {
+  /** The owner agreed to this version. Until then the shop shows no picture and installs nothing */
+  agreed: boolean
+  /** The public list */
+  source: ServerShelfSource
+  version: number
 }
 
 export type ServerShelfSource = {
@@ -12411,7 +12435,17 @@ export function serverShelfMoreGet(params: { app: string }, options?: RequestOpt
   return request<ServerAppMoreOffered>("GET", `/api/v1/server-shelf/more/${encodeURIComponent(String(params.app))}`, undefined, undefined, options)
 }
 
-/** A picture of an app of the shop */
+/** The notice the owner agrees to before the first look at the shop, and whether they did */
+export function serverShelfNotice(options?: RequestOptions): Promise<ServerShelfNotice> {
+  return request<ServerShelfNotice>("GET", `/api/v1/server-shelf/notice`, undefined, undefined, options)
+}
+
+/** Agree to the notice of the shop (owner only) */
+export function serverShelfNoticeAgree(body: ServerShelfAgree, options?: RequestOptions): Promise<ServerShelfNotice> {
+  return request<ServerShelfNotice>("POST", `/api/v1/server-shelf/notice`, undefined, body, options)
+}
+
+/** A picture of an app of the shop. This server gets it from its repository at the first request and keeps it */
 export function serverShelfPicture(params: { app: string; number: number }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/server-shelf/pictures/${encodeURIComponent(String(params.app))}/${encodeURIComponent(String(params.number))}`, undefined, undefined, options)
 }
