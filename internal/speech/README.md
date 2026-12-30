@@ -11,7 +11,7 @@ Voice for the whole panel: what the owner says, written down by the model of the
 - **Speaking.** `POST /api/v1/voice/speak` returns the model's audio as it came, for text cut to 4000 bytes at a character boundary.
 - **Captions.** `Captioner` is the `stt` role for `hear.NewCaptions`, under the same consent, and counts the seconds it hears per day (`CaptionSeconds`, in `Status` as `captionSeconds`), together with a call's (`CountCaption`); `Deps.Usage` keeps the count in `caption_usage` for 31 days, so a restart does not reset it. Phrases are cut at 8 s and end after 500 ms of quiet, so a caption comes while somebody is still talking.
 - **Speaking as samples.** `SpeakPCM` asks the `tts` role for WAV, decodes it (`audio.DecodeWAV`, PCM16 8–48 kHz, one or two channels) and resamples it to the rate asked, for the phone's microphone and for calls; at most 1000 bytes of text and 120 s of sound. A model that answers in another format is `failed`.
-- **Words while somebody speaks.** Where local speech has the role, captions of the phone also send `partial`: the words of the phrase so far, replaced by each next one and at last by `transcript`. A phrase whose early words fail is written down from its whole sound.
+- **Captions come in whole phrases.** `Captioner` never asks for words while somebody speaks (`hear.Early`): that costs several times the work of the whole phrase, and no page shows them.
 
 ## hear
 

@@ -8,7 +8,9 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,6 +34,7 @@ type own struct {
 	heard    int
 	language string
 	said     string
+	early    atomic.Int32
 }
 
 func (o *own) Ready(context.Context, ai.Role) bool { return !o.off }
@@ -46,6 +49,7 @@ func (o *own) Transcribe(_ context.Context, r ai.AudioCall) (string, error) {
 }
 
 func (o *own) Listen(context.Context, string, func(string)) (ai.Listening, error) {
+	o.early.Add(1)
 	return nil, ai.ErrFailed
 }
 
@@ -163,6 +167,33 @@ func TestSpokenTextComesBackAsSamples(t *testing.T) {
 	}
 	if st, _ := b.voice.Status(ctx); st.CaptionSeconds != 2 {
 		t.Fatalf("%+v", st)
+	}
+}
+
+func TestCaptionsAskForNoLiveWords(t *testing.T) {
+	b := newBench(t)
+	b.own.off = false
+	said := make(chan hear.Out, 64)
+	s := hear.NewCaptions(t.Context(), b.voice.Captioner(), func(o hear.Out) { said <- o })
+	defer s.Close()
+	pcm := slices.Concat(make([]int16, hear.Rate/2), voice(1000), make([]int16, hear.Rate))
+	for f := range slices.Chunk(pcm, hear.Rate/10) {
+		buf := make([]byte, 2*len(f))
+		for i, v := range f {
+			binary.LittleEndian.PutUint16(buf[2*i:], uint16(v))
+		}
+		s.Audio(buf)
+	}
+	for o := range said {
+		if o.Type == "partial" {
+			t.Fatal("words came while somebody spoke")
+		}
+		if o.Type == "transcript" {
+			break
+		}
+	}
+	if n := b.own.early.Load(); n != 0 {
+		t.Fatalf("%d phrases were asked for live words", n)
 	}
 }
 

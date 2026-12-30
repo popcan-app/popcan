@@ -90,44 +90,8 @@ func (c captioner) Transcribe(ctx context.Context, pcm []int16) (string, error) 
 	return text, err
 }
 
-// earlyAI is what a router of models may do too: write down a phrase while it is still being said.
-type earlyAI interface {
-	Listen(ctx context.Context, c ai.Caller, language string, partial func(string)) (ai.Listening, error)
-}
-
-func (c captioner) Begin(ctx context.Context, partial func(string)) hear.Phrase {
-	l, ok := c.s.d.AI.(earlyAI)
-	if !ok {
-		return nil
-	}
-	p, err := l.Listen(ctx, ai.Caller{Popcan: caller, Consent: c.s.consent}, "", partial)
-	if err != nil {
-		return nil
-	}
-	return &counted{Listening: p, s: c.s}
-}
-
-// counted adds the sound of a phrase to the day's captions once its words are there.
-type counted struct {
-	ai.Listening
-	s *Service
-	n int
-}
-
-func (c *counted) Audio(pcm []int16) {
-	c.n += len(pcm)
-	c.Listening.Audio(pcm)
-}
-
-func (c *counted) End(ctx context.Context) (string, error) {
-	text, err := c.Listening.End(ctx)
-	if err == nil {
-		c.s.captioned.add(min(c.n, hear.MaxPhrase))
-	}
-	return text, mapErr(err)
-}
-
-// Captioner writes down phrases for captions through the role stt and counts their sound.
+// Captioner writes down whole phrases for captions through the role stt and counts their sound. It is not hear.Early: words
+// while somebody speaks cost several times the work, and no page shows them.
 func (s *Service) Captioner() hear.Transcriber { return captioner{s} }
 
 // CaptionSeconds is how much sound went to the role stt for captions today, of the phone and of calls.
