@@ -128,13 +128,13 @@ func TestListsStayInTheirBucket(t *testing.T) {
 	at := l.serve(t, objects.From{App: "a"})
 	for _, q := range []string{"prefix=../foreign/", "prefix=..%5Cforeign%5C", "prefix=a/..%5C../foreign", "prefix=./../foreign/x"} {
 		got := send(t, at, k, call{method: "GET", path: "/files", query: "list-type=2&" + q})
-		if got.status != http.StatusOK || strings.Contains(string(got.body), "<Key>") {
+		if got.status != http.StatusOK || strings.Contains(got.body, "<Key>") {
 			t.Errorf("%s: %d %s", q, got.status, got.body)
 		}
 	}
 	for _, q := range []string{"", "&start-after=../foreign/a", "&start-after=..%5Cforeign"} {
 		got := send(t, at, k, call{method: "GET", path: "/files", query: "list-type=2" + q})
-		if body := string(got.body); !strings.Contains(body, "<Key>d</Key>") || strings.Contains(body, "<Key>..") || strings.Contains(body, "b/../c") || strings.Contains(body, "<Prefix>../") {
+		if body := got.body; !strings.Contains(body, "<Key>d</Key>") || strings.Contains(body, "<Key>..") || strings.Contains(body, "b/../c") || strings.Contains(body, "<Prefix>../") {
 			t.Errorf("%s: %s", q, body)
 		}
 	}
@@ -156,7 +156,7 @@ func TestAForgedMarkIsNotPassedOn(t *testing.T) {
 	at := l.serve(t, objects.From{App: "a"})
 	page := func(token string) string {
 		got := send(t, at, k, call{method: "GET", path: "/files", query: "list-type=2&continuation-token=" + token})
-		_, rest, _ := strings.Cut(string(got.body), "<NextContinuationToken>")
+		_, rest, _ := strings.Cut(got.body, "<NextContinuationToken>")
 		next, _, _ := strings.Cut(rest, "<")
 		return next
 	}
