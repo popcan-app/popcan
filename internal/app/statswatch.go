@@ -129,7 +129,7 @@ func (a *App) lookAtPhone(ctx context.Context, now time.Time) {
 	if err != nil || f.Code == "" || f.Code == faultSilent && now.Sub(w.down) < silentAfter {
 		return
 	}
-	a.Stats.PhoneFault(f.Code)
+	a.Stats.PhoneFault(countedFault(f.Code))
 }
 
 // noteBoot counts a phone that is up again after the machine restarted. back is false for one the restart did not stop.
@@ -226,4 +226,11 @@ func (a *App) ownSkills(ctx context.Context) (int64, error) {
 		}
 	}
 	return n, nil
+}
+
+func countedFault(code string) string {
+	if code == codeSignature {
+		return "download"
+	}
+	return code
 }

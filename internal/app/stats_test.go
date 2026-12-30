@@ -58,7 +58,9 @@ func TestAServerStartsWithoutItsStatistics(t *testing.T) {
 func TestTheContractKnowsEveryFaultOfThePhone(t *testing.T) {
 	t.Parallel()
 	f, _ := reflect.TypeFor[fleet.PhoneFault]().FieldByName("Code")
-	if codes := strings.Split(f.Tag.Get("enum"), ","); !slices.Equal(codes, ingest.PhoneFaults()) {
-		t.Fatalf("%v, the contract has %v", codes, ingest.PhoneFaults())
+	for _, code := range strings.Split(f.Tag.Get("enum"), ",") {
+		if !slices.Contains(ingest.PhoneFaults(), countedFault(code)) {
+			t.Errorf("%q is counted as %q, the contract has %v", code, countedFault(code), ingest.PhoneFaults())
+		}
 	}
 }
