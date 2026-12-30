@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"slices"
 
 	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/agentcli/antigravity"
@@ -68,7 +67,7 @@ func publicOnly(addrs func() ([]net.Addr, error), lan func() ([]netip.Prefix, er
 		if err != nil {
 			return false
 		}
-		return !slices.ContainsFunc(append(ipNets(list), own...), func(p netip.Prefix) bool { return p.Contains(a) })
+		return !dialguard.Within(append(ipNets(list), own...), a)
 	}
 }
 

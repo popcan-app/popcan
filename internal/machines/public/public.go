@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"net/netip"
-	"slices"
 	"strings"
 	"time"
 
@@ -67,8 +66,7 @@ func (w *Way) Dial(ctx context.Context, to netip.AddrPort) (net.Conn, error) {
 		return here, nil
 	}
 	to = netip.AddrPortFrom(to.Addr().Unmap(), to.Port())
-	own := func(p netip.Prefix) bool { return p.Contains(to.Addr()) }
-	if !to.IsValid() || to.Port() == 0 || !dialguard.Public.Allows(to.Addr()) || slices.ContainsFunc(w.o.Closed(), own) {
+	if !to.IsValid() || to.Port() == 0 || !dialguard.Public.Allows(to.Addr()) || dialguard.Within(w.o.Closed(), to.Addr()) {
 		return nil, ErrRefused
 	}
 	c, err := w.o.Dial(ctx, to)

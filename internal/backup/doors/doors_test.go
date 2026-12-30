@@ -153,8 +153,10 @@ func TestWhereAPasswordGoes(t *testing.T) {
 	if err := open(srv.URL, func(netip.Addr) bool { return false }); !errors.Is(err, places.ErrAddress) {
 		t.Errorf("an address that is not allowed: %v", err)
 	}
-	if err := open("http://1.1.1.1", all); !errors.Is(err, places.ErrAddress) {
-		t.Errorf("a password in plain words to the internet: %v", err)
+	for _, a := range []string{"1.1.1.1", "[64:ff9b::101:101]", "[2002:101:101::1]", "[2606:4700::5efe:101:101]"} {
+		if err := open("http://"+a, all); !errors.Is(err, places.ErrAddress) {
+			t.Errorf("a password in plain words to the internet at %s: %v", a, err)
+		}
 	}
 	if _, err := PublicClient().Get(srv.URL); !errors.Is(err, places.ErrAddress) {
 		t.Errorf("a cloud at home: %v", err)

@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"slices"
 	"strconv"
 	"time"
 
@@ -66,7 +65,7 @@ func ownNetworks(addrs ifaceAddrs, contained bool) func(netip.Addr) bool {
 			return true
 		}
 		list, err := addrs()
-		return err == nil && !slices.ContainsFunc(ipNets(list), func(p netip.Prefix) bool { return p.Contains(ip) })
+		return err == nil && !dialguard.Within(ipNets(list), ip)
 	}
 }
 

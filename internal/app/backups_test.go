@@ -27,6 +27,9 @@ func TestABackupNeverGoesToPopcansOwnNetworks(t *testing.T) {
 	}{
 		{mine, true, "10.89.0.1", false},
 		{mine, true, "::ffff:10.89.0.9", false},
+		{mine, true, "64:ff9b::a59:1", false},
+		{mine, true, "2002:a59:1::1", false},
+		{mine, true, "64:ff9b::c0a8:114", true},
 		{mine, true, "192.168.1.20", true},
 		{mine, true, "198.51.100.7", true},
 		{mine, true, "127.0.0.1", false},

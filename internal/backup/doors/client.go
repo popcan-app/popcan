@@ -57,6 +57,9 @@ func client(allow func(netip.Addr) bool) *http.Client {
 // PublicClient reaches the internet alone.
 func PublicClient() *http.Client { return client(dialguard.Public.Allows) }
 
+// shared is the range of overlay networks such as Tailscale.
+var shared = netip.MustParsePrefix("100.64.0.0/10")
+
 // homeClient sends a password without encryption to the home network alone.
 func homeClient(address string, allow func(netip.Addr) bool) *http.Client {
 	if allow == nil {
@@ -65,5 +68,5 @@ func homeClient(address string, allow func(netip.Addr) bool) *http.Client {
 	if !plain(address) {
 		return client(allow)
 	}
-	return client(func(a netip.Addr) bool { return allow(a) && !dialguard.Public.Allows(a) })
+	return client(func(a netip.Addr) bool { return allow(a) && (dialguard.Near.Allows(a) || shared.Contains(a.Unmap())) })
 }
