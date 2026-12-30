@@ -20,7 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
-// serverAppGround is what server apps stand on. room may be nil.
+// serverAppGround is what server apps stand on. room may be nil, and copier for the backups of Popcan.
 type serverAppGround struct {
 	runtimes serverapps.Runtimes
 	digests  serverapps.Digests
@@ -28,6 +28,14 @@ type serverAppGround struct {
 	room     func(ctx context.Context, machine string) serverapps.ServerAppRoom
 	dialer   appdoor.Dialer
 	again    func(ctx context.Context, machine string) error
+	copier   serverapps.Copier
+}
+
+func (g serverAppGround) copies(own serverapps.Copier) serverapps.Copier {
+	if g.copier != nil {
+		return g.copier
+	}
+	return own
 }
 
 func (g serverAppGround) dial() func(ctx context.Context, app, service string, port int) (net.Conn, error) {
@@ -65,7 +73,7 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
 		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Held: a.serverAppHeld, Waits: a.serverAppWaits, Empty: a.serverAppEmpty, Now: time.Now, Log: a.Log,
 		Agreed: shop.agreed, Agree: shop.agree, Picture: shop.picture,
-		Copier: a.appCopier(), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again,
+		Copier: g.copies(a.appCopier()), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again,
 	})
 	a.background(ctx, m.Run)
 	if a.Surfaces.Own != nil {

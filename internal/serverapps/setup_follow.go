@@ -35,7 +35,10 @@ func (m *Manager) setupNews(ctx context.Context, row db.ServerAppSetup) (setupNe
 		m.mu.Lock()
 		over = over && !m.trialled[last.ID]
 		m.mu.Unlock()
-		n.word = SayCopied
+		n.word = SayFailed
+		if last.Status == string(JobDone) {
+			n.word = SayCopied
+		}
 	case kind == Remove:
 		// A plan of an app that never ran is refused by removing it.
 		at, err := some(m.o.Store.Q.ServerAppGet(ctx, row.App))
