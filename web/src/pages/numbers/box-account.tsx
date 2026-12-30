@@ -20,6 +20,7 @@ import {
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
+import { errorText } from "../../lib/act"
 import { clock } from "../../lib/format"
 import { Quiet, soft, touch, Wrong } from "./bits"
 import { FaultNote, NoBox, PressLeft, useBoxAct, useServerNow, type BoxAct } from "./box"
@@ -35,7 +36,7 @@ function BoxNow({ known, action }: { known: KnownBox; action: BoxAct }) {
   const { box, error } = known
   if (!box)
     return error ? (
-      <Wrong>{t("numbers.trouble.boxProvider.short")}</Wrong>
+      <Wrong>{errorText(error)}</Wrong>
     ) : (
       <StatusLabel status="busy">{t("numbers.box.state.loading")}</StatusLabel>
     )

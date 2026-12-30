@@ -61,20 +61,19 @@ export function boxServer(start: NumbersBox = newBox()) {
       return box
     }
   }
-  const at = "/numbers/boxes"
   const routes: Record<string, Route> = {
-    [`POST ${at}`]: answers((body) => {
+    "POST /numbers/boxes": answers((body) => {
       const { name, address, user } = body as NumbersBoxInput
       box = { ...box, name: name ?? box.name, address, user }
     }),
-    [`GET ${at}/${box.id}`]: () => box,
-    [`PUT ${at}/${box.id}`]: answers((body) => {
+    [`GET /numbers/boxes/${box.id}`]: () => box,
+    [`PUT /numbers/boxes/${box.id}`]: answers((body) => {
       const { name, address, user, certificate } = body as NumbersBoxChange
       box = { ...box, name: name ?? box.name, address: address ?? box.address, user: user ?? box.user }
       if (certificate) box = { ...box, certificate, offered: undefined }
     }),
-    [`POST ${at}/${box.id}/refresh`]: answers(),
-    [`POST ${at}/${box.id}/phone`]: answers((body) => {
+    [`POST /numbers/boxes/${box.id}/refresh`]: answers(),
+    [`POST /numbers/boxes/${box.id}/phone`]: answers((body) => {
       const { number, full } = body as NumbersBoxPhoneInput
       const until = seconds() + PRESS_SECONDS
       box = {
@@ -86,8 +85,8 @@ export function boxServer(start: NumbersBox = newBox()) {
       }
       step("phone", { state: "waiting", until })
     }),
-    [`POST ${at}/${box.id}/phone/stop`]: answers(() => fail("confirm-expired")),
-    [`PUT ${at}/${box.id}/confirm`]: answers((body) => {
+    [`POST /numbers/boxes/${box.id}/phone/stop`]: answers(() => fail("confirm-expired")),
+    [`PUT /numbers/boxes/${box.id}/confirm`]: answers((body) => {
       const { way, secret } = body as NumbersBoxConfirmInput
       box = { ...box, confirm: { ...box.confirm, way, hasCode: box.confirm.hasCode || Boolean(secret) } }
     }),
