@@ -8,7 +8,6 @@ import {
   byState,
   canCancel,
   canOpen,
-  fitsText,
   changeText,
   doable,
   faultsOf,
@@ -32,9 +31,7 @@ import {
   withName,
   withSettings,
 } from "./model"
-import { serverAppPath, serverViewOf } from "./paths"
-
-const GB = 2 ** 30
+import { offerPath, serverAppPath, serverViewOf, shopPath } from "./paths"
 
 const spec = (file: string) => readFileSync(join(import.meta.dir, "../../../../internal/serverapps/spec", file), "utf8")
 const camel = (code: string) => code.replaceAll(/-([a-z])/g, (_, c: string) => c.toUpperCase())
@@ -186,21 +183,11 @@ test("no sentence about trouble leaves out what to do, or names what only a term
   const file = readFileSync(join(import.meta.dir, "../../../vendor/translations/locales/en.ts"), "utf8")
   const texts = file
     .split("\n")
-    .filter((l) => /^ {2}"(serverapps\.(why|card|offer|shelf)|settings\.address\.apps)\./.test(l))
+    .filter((l) => /^ {2}"(serverapps\.(why|card|offer|open|shop)|settings\.address\.apps)\./.test(l))
   expect(texts.length).toBeGreaterThan(80)
   expect(texts.filter((l) => /_PORTS?\b|popcan-server|\/etc\//.test(l))).toEqual([])
   for (const code of ["ended", "unhealthy", "other"])
     expect(whyText(code)).toMatch(/Try again\. If it happens again, remove the app and take another one\.$/)
-})
-
-test("what fits is said from the memory of this server", () => {
-  const fits = { memory: 3.8 * GB, small: 2, all: false, tooBig: ["Immich", "Paperless"], enough: 8 * GB }
-  expect(fitsText(fits, "en")).toBe(
-    "This server has 4 GB of memory, enough for your phone and 2 small apps at once. For Immich and Paperless it should have 8 GB or more.",
-  )
-  expect(fitsText({ ...fits, small: 1, tooBig: [], enough: 0 }, "en")).toContain("your phone and 1 small app at once.")
-  expect(fitsText({ ...fits, small: 0 }, "en")).toContain("your phone needs most of it")
-  expect(fitsText({ ...fits, memory: 31.2 * GB, all: true }, "en")).toContain("32 GB of memory. All of these apps fit")
 })
 
 test("the list has what waits, what is here and what was kept", () => {
@@ -212,7 +199,13 @@ test("the list has what waits, what is here and what was kept", () => {
 })
 
 test("addresses", () => {
-  expect(serverViewOf("/apps/server")).toEqual({ kind: "list" })
+  expect(serverViewOf("/apps/server")).toEqual({ kind: "shop", query: "", of: null })
+  expect(serverViewOf(shopPath("family photos", "watch"))).toEqual({ kind: "shop", query: "family photos", of: "watch" })
+  expect(shopPath("", "all")).toBe("/apps/server")
+  expect(serverViewOf("/apps/server/mine")).toEqual({ kind: "mine" })
+  expect(serverViewOf(offerPath("notes"))).toEqual({ kind: "offer", app: "notes", checked: true })
+  expect(serverViewOf(offerPath("notes", false))).toEqual({ kind: "offer", app: "notes", checked: false })
+  expect(serverViewOf(serverAppPath("notes", "open"))).toEqual({ kind: "app", app: "notes", part: "open" })
   expect(serverViewOf(serverAppPath("notes", "log"))).toEqual({ kind: "app", app: "notes", part: "log" })
   expect(serverViewOf(serverAppPath("notes"))).toEqual({ kind: "app", app: "notes", part: undefined })
   expect(serverViewOf("/apps/com.example.notes")).toBeUndefined()

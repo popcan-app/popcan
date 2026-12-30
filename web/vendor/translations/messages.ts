@@ -6071,8 +6071,6 @@ export type MessageKey =
   | "serverapps.line.unknownVariable"
   | "serverapps.line.volumeDriver"
   | "serverapps.line.wrongForm"
-  | "serverapps.list.about"
-  | "serverapps.list.add"
   | "serverapps.list.apps"
   | "serverapps.list.bring.ask"
   | "serverapps.list.bring.askText"
@@ -6084,8 +6082,6 @@ export type MessageKey =
   | "serverapps.list.removed"
   | "serverapps.list.removedHint"
   | "serverapps.list.settings"
-  | "serverapps.list.status"
-  | "serverapps.list.title"
   | "serverapps.list.waiting"
   | "serverapps.log.about"
   | "serverapps.log.all"
@@ -6140,7 +6136,6 @@ export type MessageKey =
   | "serverapps.name.title"
   | "serverapps.notes.dropped"
   | "serverapps.notes.said"
-  | "serverapps.offer.about"
   | "serverapps.offer.allows"
   | "serverapps.offer.asks"
   | "serverapps.offer.asksHint"
@@ -6153,13 +6148,10 @@ export type MessageKey =
   | "serverapps.offer.entry"
   | "serverapps.offer.failed"
   | "serverapps.offer.failedText"
-  | "serverapps.offer.fits"
-  | "serverapps.offer.folder"
   | "serverapps.offer.folderAll"
   | "serverapps.offer.folderHint"
   | "serverapps.offer.folderIs"
   | "serverapps.offer.have"
-  | "serverapps.offer.installed"
   | "serverapps.offer.kept"
   | "serverapps.offer.keptText"
   | "serverapps.offer.keptTitle"
@@ -6173,7 +6165,6 @@ export type MessageKey =
   | "serverapps.offer.missingText.secure"
   | "serverapps.offer.opens"
   | "serverapps.offer.ready"
-  | "serverapps.offer.small"
   | "serverapps.offer.titleMissing"
   | "serverapps.offer.titleProcessor"
   | "serverapps.offer.titleSecure"
@@ -6240,18 +6231,6 @@ export type MessageKey =
   | "serverapps.place.roomMemory"
   | "serverapps.place.text"
   | "serverapps.place.title"
-  | "serverapps.purpose.audiobooks"
-  | "serverapps.purpose.bookmarks"
-  | "serverapps.purpose.documents"
-  | "serverapps.purpose.files"
-  | "serverapps.purpose.films"
-  | "serverapps.purpose.music"
-  | "serverapps.purpose.news"
-  | "serverapps.purpose.notes"
-  | "serverapps.purpose.passwords"
-  | "serverapps.purpose.photos"
-  | "serverapps.purpose.recipes"
-  | "serverapps.purpose.shares"
   | "serverapps.reach.app"
   | "serverapps.reach.internet"
   | "serverapps.reach.outside"
@@ -6361,13 +6340,6 @@ export type MessageKey =
   | "serverapps.shared.title"
   | "serverapps.shared.turnOn"
   | "serverapps.shared.unknown"
-  | "serverapps.shelf.about"
-  | "serverapps.shelf.fits.all"
-  | "serverapps.shelf.fits.big"
-  | "serverapps.shelf.fits.none"
-  | "serverapps.shelf.fits.some"
-  | "serverapps.shelf.list"
-  | "serverapps.shelf.title"
   | "serverapps.shop.all"
   | "serverapps.shop.ask"
   | "serverapps.shop.askPrompt"
@@ -12115,7 +12087,6 @@ export interface MessageArgs {
   "serverapps.line.unknownTag": { name: string | number }
   "serverapps.line.unknownVariable": { name: string | number }
   "serverapps.list.bring.title": { count: number }
-  "serverapps.list.status": { count: number }
   "serverapps.menu.remove": { title: string | number }
   "serverapps.mine.notFound": { query: string | number }
   "serverapps.missing.copy": { when: string | number }
@@ -12176,10 +12147,6 @@ export interface MessageArgs {
   "serverapps.shared.offerText": { free: string | number; size: string | number }
   "serverapps.shared.restoreText": { when: string | number }
   "serverapps.shared.some": { names: string | number }
-  "serverapps.shelf.fits.all": { memory: string | number }
-  "serverapps.shelf.fits.big": { count: number; enough: string | number; memory: string | number; names: string | number }
-  "serverapps.shelf.fits.none": { enough: string | number; memory: string | number }
-  "serverapps.shelf.fits.some": { count: number; memory: string | number }
   "serverapps.shop.askPrompt": { query: string | number }
   "serverapps.shop.found": { count: number; query: string | number }
   "serverapps.shop.install": { title: string | number }
