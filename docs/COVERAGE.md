@@ -26,6 +26,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Chats API clients open with agent_chat: who opened it, read-only, Stop (not in the design, DECISIONS 145) | /agent/:id | agent-chats, agent-chat-get, agent-chat-cancel | done |
 | panel: Mode and scopes of a new MCP client (not in the design, DECISIONS 145) | /settings/:tab/:part | tokens-create, tokens-list | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
+| panel: Suggested replies that fill the box, a message that waits while the agent works, a text that answers the open question, and renaming a chat (not in the design) | /agent/:id | agent-chat-get, agent-chat-update, agent-chat-send, agent-chat-next-take, agent-chat-next-send, inbox-answer | done |
 | panel: Answers of the built-in agent while they are written (not in the design, DECISIONS 284) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
 | panel: External agents: set up, sign in, version, hosts and notes, model, remove (not in the design, DECISIONS 152) | /settings/:tab/:part | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |

@@ -661,6 +661,11 @@ test("a tap in the first half second is not an answer, a key is", async () => {
   await until(() => posts.length === 1, "the answer")
 })
 
+async function choose(n: number) {
+  await click(rows()[n]!)
+  await until(() => rows()[n]?.getAttribute("aria-checked") === "true", `the row ${n} chosen`)
+}
+
 test("several questions are sent at once, and the first one without an answer gets the focus", async () => {
   inChat(colours)
   await has("You can choose more than one")
@@ -672,19 +677,18 @@ test("several questions are sent at once, and the first one without an answer ge
     "checkbox",
     "checkbox",
   ])
-  await click(rows()[0]!)
+  await choose(0)
   expect(posts).toHaveLength(0)
   await click(await find("Send answer"))
   await has("Fill this in.")
-  expect(document.activeElement).toBe(rows()[3]!)
-  await click(rows()[3]!)
-  await click(rows()[5]!)
-  await click(await find("Send answer"))
+  expect(document.activeElement === rows()[3]).toBe(true)
+  await choose(3)
+  await choose(5)
   expect(posts).toHaveLength(0)
   const own = await until(() => document.querySelector("textarea"), "the own words")
-  expect(document.activeElement).toBe(own)
+  expect(document.activeElement === own).toBe(true)
   type(own, "something dark green")
-  await settle()
+  await until(() => own.textContent === "something dark green", "the words drawn")
   await click(await find("Send answer"))
   await until(() => posts.length === 1, "the answer")
   expect(JSON.parse(String(posts[0]?.body.answer))).toEqual({ q1: "M", q2: ["Black", "something dark green"] })
@@ -693,7 +697,7 @@ test("several questions are sent at once, and the first one without an answer ge
 test("one question with several choices waits for a choice and for Send", async () => {
   inChat({ ...colours, fields: colours.fields?.slice(1) })
   expect((await find("Send answer")).disabled).toBe(true)
-  await click(rows()[1]!)
+  await choose(1)
   await until(() => button("Send answer")?.disabled === false, "an answer to send")
   expect(posts).toHaveLength(0)
   await click(await find("Don’t answer"))
