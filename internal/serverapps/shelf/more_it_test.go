@@ -50,7 +50,7 @@ func TestITMore(t *testing.T) {
 	m.call(http.MethodPost, "/server-apps/"+*app+"/restart", nil, &j)
 	m.job(j)
 	m.shows(offer.Page, "after a restart")
-	for _, line := range strings.Split(m.run("podman", "--url", appsEngine, "stats", "--no-stream", "--format", "{{.Name}} {{.MemUsage}}"), "\n") {
+	for line := range strings.SplitSeq(m.run("podman", "--url", appsEngine, "stats", "--no-stream", "--format", "{{.Name}} {{.MemUsage}}"), "\n") {
 		t.Log(line)
 	}
 	m.signIn()
