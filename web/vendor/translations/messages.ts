@@ -339,6 +339,7 @@ export type MessageKey =
   | "achievements.page.title"
   | "achievements.refresh"
   | "achievements.refreshFailed"
+  | "achievements.statsOff"
   | "agent.backend.test"
   | "agent.chats.deleteQuestion"
   | "agent.chats.new"
@@ -7630,6 +7631,7 @@ export type MessageKey =
   | "settings.map.find.sessions"
   | "settings.map.find.sites"
   | "settings.map.find.spend"
+  | "settings.map.find.statistics"
   | "settings.map.find.timeFormat"
   | "settings.map.find.timeZone"
   | "settings.map.find.weather"
@@ -7674,6 +7676,8 @@ export type MessageKey =
   | "settings.map.popcan.label"
   | "settings.map.rules.about"
   | "settings.map.rules.label"
+  | "settings.map.sent.about"
+  | "settings.map.sent.label"
   | "settings.map.serverAdd.about"
   | "settings.map.serverAdd.label"
   | "settings.map.serverAway"
@@ -7776,6 +7780,8 @@ export type MessageKey =
   | "settings.panel.link.receives.news.title"
   | "settings.panel.link.receives.off.text"
   | "settings.panel.link.receives.off.title"
+  | "settings.panel.link.receives.statistics.text"
+  | "settings.panel.link.receives.statistics.title"
   | "settings.panel.link.receives.title"
   | "settings.panel.link.state.offHint"
   | "settings.panel.link.state.offLabel"
@@ -8295,6 +8301,8 @@ export type MessageKey =
   | "setup.popcan.off"
   | "setup.popcan.offTitle"
   | "setup.popcan.say"
+  | "setup.popcan.statistics"
+  | "setup.popcan.statisticsTitle"
   | "setup.popcan.title"
   | "setup.position"
   | "setup.power.aheadText"
@@ -9372,7 +9380,7 @@ export type MessageKey =
   | "stats.agent.day"
   | "stats.agent.failed"
   | "stats.agent.mcp"
-  | "stats.agent.models"
+  | "stats.agent.model"
   | "stats.agent.otherName"
   | "stats.agent.tokens"
   | "stats.agentFault.keyRefused"
@@ -9395,6 +9403,7 @@ export type MessageKey =
   | "stats.erase.explain"
   | "stats.erase.hint"
   | "stats.erase.label"
+  | "stats.erase.link"
   | "stats.erase.on"
   | "stats.erase.question"
   | "stats.erase.waiting"
@@ -9411,6 +9420,7 @@ export type MessageKey =
   | "stats.group.backups"
   | "stats.group.inbox"
   | "stats.group.opened"
+  | "stats.group.other"
   | "stats.group.phone"
   | "stats.group.server"
   | "stats.group.setup"
@@ -9423,6 +9433,7 @@ export type MessageKey =
   | "stats.never.apps"
   | "stats.never.errors"
   | "stats.never.internet"
+  | "stats.never.models"
   | "stats.never.others"
   | "stats.never.people"
   | "stats.never.places"
@@ -9431,6 +9442,7 @@ export type MessageKey =
   | "stats.never.texts"
   | "stats.never.times"
   | "stats.never.title"
+  | "stats.other.value"
   | "stats.phone.apps"
   | "stats.phone.comebacks"
   | "stats.phone.down"
@@ -9446,16 +9458,17 @@ export type MessageKey =
   | "stats.sent.empty"
   | "stats.sent.emptyOff"
   | "stats.sent.emptyText"
-  | "stats.sent.hint"
+  | "stats.sent.example"
+  | "stats.sent.exampleText"
   | "stats.sent.label"
   | "stats.sent.lead"
   | "stats.sent.never"
-  | "stats.sent.neverAll"
   | "stats.sent.raw"
   | "stats.sent.signed"
-  | "stats.sent.title"
+  | "stats.sent.unread"
   | "stats.server.apps"
   | "stats.server.appsCount"
+  | "stats.server.instance"
   | "stats.server.kind.mac"
   | "stats.server.kind.pc"
   | "stats.server.kind.server"
@@ -9474,6 +9487,7 @@ export type MessageKey =
   | "stats.step.answered"
   | "stats.step.power"
   | "stats.switch.hint"
+  | "stats.switch.ifOff"
   | "stats.switch.label"
   | "stats.switch.off"
   | "stats.window.small"
@@ -10950,10 +10964,21 @@ export type MessageKey =
   | "usage.advice.for.hard"
   | "usage.advice.for.hardText"
   | "usage.advice.for.listen"
+  | "usage.advice.for.listenText"
   | "usage.advice.for.pictures"
+  | "usage.advice.for.picturesText"
   | "usage.advice.for.quick"
   | "usage.advice.for.quickText"
   | "usage.advice.for.speak"
+  | "usage.advice.for.speakText"
+  | "usage.advice.hint.close"
+  | "usage.advice.hint.label"
+  | "usage.advice.hint.more"
+  | "usage.advice.hint.never"
+  | "usage.advice.hint.paid"
+  | "usage.advice.hint.plan"
+  | "usage.advice.hint.text"
+  | "usage.advice.hint.title"
   | "usage.advice.level.high"
   | "usage.advice.level.low"
   | "usage.advice.level.max"
@@ -10961,7 +10986,9 @@ export type MessageKey =
   | "usage.advice.level.minimal"
   | "usage.advice.level.none"
   | "usage.advice.level.xhigh"
+  | "usage.advice.levelNote"
   | "usage.advice.none"
+  | "usage.advice.noneHere"
   | "usage.advice.old"
   | "usage.advice.recommended"
   | "usage.advice.title"
@@ -11036,6 +11063,8 @@ export type MessageKey =
   | "usage.models.shareLabel"
   | "usage.models.title"
   | "usage.models.unpriced"
+  | "usage.models.worth"
+  | "usage.models.worthNote"
   | "usage.page.status"
   | "usage.page.title"
   | "usage.period.days"
@@ -11053,7 +11082,6 @@ export type MessageKey =
   | "usage.prices.description"
   | "usage.prices.invalid"
   | "usage.prices.save"
-  | "usage.prices.title"
   | "usage.spend.chartLabel"
   | "usage.spend.daysAgo"
   | "usage.spend.localFree"
@@ -12958,6 +12986,7 @@ export interface MessageArgs {
   "stash.who.skill": { name: string | number }
   "stats.agent.chats": { count: number }
   "stats.agent.failed": { reason: string | number }
+  "stats.agent.model": { count: number; name: string | number }
   "stats.agent.tokens": { count: number; name: string | number }
   "stats.alone.repairs": { count: number; fixed: string | number }
   "stats.alone.runs": { count: number; ok: string | number }
@@ -12965,6 +12994,7 @@ export interface MessageArgs {
   "stats.alone.tasks": { count: number }
   "stats.backup.restored": { count: number }
   "stats.erase.done": { ago: string | number }
+  "stats.other.value": { key: string | number; value: string | number }
   "stats.phone.apps": { count: number }
   "stats.phone.comebacks": { count: number }
   "stats.phone.down": { reason: string | number }
@@ -12976,8 +13006,9 @@ export interface MessageArgs {
   "stats.sent.day": { date: string | number }
   "stats.server.apps": { apps: string | number }
   "stats.server.appsCount": { count: number }
+  "stats.server.instance": { name: string | number; number: string | number }
   "stats.server.machines": { count: number }
-  "stats.server.version": { version: string | number }
+  "stats.server.version": { arch: string | number; version: string | number }
   "stats.state.last": { ago: string | number }
   "stats.state.quiet": { when: string | number }
   "stats.step.answered": { step: string | number }
@@ -13242,6 +13273,9 @@ export interface MessageArgs {
   "ui.yearGrid.countLabel": { count: number }
   "usage.advice.checked": { date: string | number }
   "usage.advice.cost": { cost: string | number }
+  "usage.advice.hint.paid": { cost: string | number; model: string | number; percent: string | number }
+  "usage.advice.hint.plan": { cost: string | number; model: string | number; percent: string | number }
+  "usage.advice.hint.title": { model: string | number }
   "usage.advice.old": { date: string | number }
   "usage.advice.worth": { cost: string | number }
   "usage.budget.monthCaption": { spent: string | number }
@@ -13256,6 +13290,7 @@ export interface MessageArgs {
   "usage.modelList.context": { count: number }
   "usage.modelList.since": { date: string | number }
   "usage.models.shareLabel": { name: string | number }
+  "usage.models.worth": { cost: string | number }
   "usage.page.status": { cost: string | number; period: "today" | "week" | (string & {}) }
   "usage.period.days": { count: number }
   "usage.spend.chartLabel": { unit: "hour" | (string & {}) }

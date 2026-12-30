@@ -49,6 +49,7 @@ import { PopcanLink } from "./popcan"
 import { Repair } from "./repair"
 import { Rules } from "./rules"
 import { findSettings } from "./search"
+import { Sent } from "./sent"
 import { showRow } from "./show-row"
 import { Statement } from "./statement"
 import { Storage } from "./storage"
@@ -99,6 +100,7 @@ const BODIES: Readonly<Record<SettingsPageId, ComponentType<BodyProps>>> = {
   "servers/lost": Lost,
   advanced: Advanced,
   "advanced/popcan": PopcanLink,
+  "advanced/sent": Sent,
   "advanced/webhooks": Integrations,
   "advanced/git": GitAccess,
   "advanced/activity": Activity,

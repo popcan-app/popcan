@@ -14,6 +14,7 @@ import { locale, t, tIf, type MessageKey } from "../../i18n"
 import { attempt } from "../../lib/act"
 import { navigate } from "../../lib/router"
 import { connStatus, hostList, modelNameOk, providerKey } from "../agent-model"
+import { AdvicePicks } from "../usage-advice"
 import { SignInSteps } from "./connection-sign-in"
 import { useHead } from "./head"
 import { settingsPath } from "./map"
@@ -63,43 +64,46 @@ function ModelRow({
   const list = useId()
   const [bad, setBad] = useState(false)
   return (
-    <Row
-      label={t("agentp.conn.model")}
-      hint={
-        bad ? (
-          <span role="alert" className="text-danger">
-            {t("agentp.conn.bad.model")}
-          </span>
-        ) : (
-          t(own ? "agentp.ext.modelHint" : "agentp.conn.modelHint")
-        )
-      }
-    >
-      <Input
-        key={c.model}
-        aria-label={t("agentp.conn.model")}
-        aria-invalid={bad || undefined}
-        defaultValue={c.model}
-        placeholder={own ? t("agentp.ext.autoModel") : undefined}
-        list={list}
-        maxLength={128}
-        dir="ltr"
-        autoComplete="off"
-        spellCheck={false}
-        className="w-52 max-w-full max-md:min-h-11 max-md:w-40"
-        onBlur={(e) => {
-          const next = e.currentTarget.value.trim()
-          const ok = modelNameOk(next) && (own || next !== "")
-          setBad(!ok)
-          if (ok && next !== c.model) onSave(next)
-        }}
-      />
-      <datalist id={list}>
-        {models.map((m) => (
-          <option key={m} value={m} />
-        ))}
-      </datalist>
-    </Row>
+    <>
+      <Row
+        label={t("agentp.conn.model")}
+        hint={
+          bad ? (
+            <span role="alert" className="text-danger">
+              {t("agentp.conn.bad.model")}
+            </span>
+          ) : (
+            t(own ? "agentp.ext.modelHint" : "agentp.conn.modelHint")
+          )
+        }
+      >
+        <Input
+          key={c.model}
+          aria-label={t("agentp.conn.model")}
+          aria-invalid={bad || undefined}
+          defaultValue={c.model}
+          placeholder={own ? t("agentp.ext.autoModel") : undefined}
+          list={list}
+          maxLength={128}
+          dir="ltr"
+          autoComplete="off"
+          spellCheck={false}
+          className="w-52 max-w-full max-md:min-h-11 max-md:w-40"
+          onBlur={(e) => {
+            const next = e.currentTarget.value.trim()
+            const ok = modelNameOk(next) && (own || next !== "")
+            setBad(!ok)
+            if (ok && next !== c.model) onSave(next)
+          }}
+        />
+        <datalist id={list}>
+          {models.map((m) => (
+            <option key={m} value={m} />
+          ))}
+        </datalist>
+      </Row>
+      <AdvicePicks provider={c.provider} model={c.model} onPick={onSave} />
+    </>
   )
 }
 

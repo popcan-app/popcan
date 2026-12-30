@@ -9,13 +9,9 @@ export const KEPT: Reasons = {
   "common.action.manage": "part of the resources the device app vendors, goes with its next update",
   "common.action.search": "part of the resources the device app vendors, goes with its next update",
   "device.*": "words of the device app",
-  "linkid.words.*": "for the 12 words in the first setup, whose page is not built yet",
   "machines.app.onRequest": "for the page of a server app, which comes with the apps themselves",
   "settings.panel.scope.*": "the key ends with the name of a right, which has a dot",
   "settings.panel.webhooks.event.*": "the key ends with the name of an event, which has a dot",
-  "stats.*": "for the statistics in Settings, whose pages are not built yet",
-  "usage.advice.*": "for the advice on models, which no page shows yet",
-  "usage.modelList.*": "for the published prices, which no page shows yet",
 }
 
 const HOLE = "\0"

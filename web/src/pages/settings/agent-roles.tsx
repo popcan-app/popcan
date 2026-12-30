@@ -6,6 +6,7 @@ import { ErrorLine, useAct } from "../../lib/act"
 import { Loaded } from "../../lib/loaded"
 import { useQuery } from "../../lib/use-query"
 import { connectionsFor, emptyPick, modelNameOk } from "../agent-model"
+import { AdvicePicks } from "../usage-advice"
 import { Act, ChooseField, Dlg, DlgActions, Group, Row } from "./quiet"
 
 const EMPTY = "none"
@@ -88,6 +89,12 @@ function RoleDialog({
             />
           </Field>
         )}
+        <AdvicePicks
+          provider={picked?.provider}
+          role={r.role}
+          model={model || (picked?.model ?? "")}
+          onPick={setModel}
+        />
       </form>
       <ErrorLine text={error} />
     </Dlg>

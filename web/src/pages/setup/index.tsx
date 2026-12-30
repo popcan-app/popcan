@@ -81,10 +81,11 @@ import {
   type StepId,
 } from "./model"
 import { Note, wide } from "./parts"
+import { PopcanId, PopcanLine } from "./popcan-id"
 import { Restore } from "./restore"
 import { Stage, type StageState } from "./stage"
 import { StashStep, TodoList, type Todo } from "./steps-end"
-import { Agent, Allow, NewsLine, Power, powerWords, type AgentProblem } from "./steps-phone"
+import { Agent, Allow, Power, powerWords, type AgentProblem } from "./steps-phone"
 import { Access, Services, Welcome, You } from "./steps-start"
 
 const PHONE_MS = 2_000
@@ -720,7 +721,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
         return (
           <>
             <Allow d={d} set={set} open={openTopic} />
-            <NewsLine enabled={data.data?.newsOn !== false} open={openTopic} />
+            <PopcanLine enabled={data.data?.newsOn !== false} open={openTopic} />
           </>
         )
       case "stash":
@@ -988,6 +989,7 @@ function Ready({
   return (
     <>
       <TodoList label={t("setup.ready.first")} items={first} />
+      <PopcanId />
       <TodoList label={t("setup.ready.when")} items={later} />
     </>
   )

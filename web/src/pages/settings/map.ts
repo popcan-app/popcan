@@ -115,6 +115,7 @@ export const SETTINGS_PAGES = {
   },
   advanced: { group: "server", label: "settings.map.advanced.label", about: "settings.map.advanced.about" },
   "advanced/popcan": { label: "settings.map.popcan.label", about: "settings.map.popcan.about" },
+  "advanced/sent": { label: "settings.map.sent.label", about: "settings.map.sent.about" },
   "advanced/webhooks": { label: "settings.map.webhooks.label", about: "settings.map.webhooks.about" },
   "advanced/git": { label: "settings.map.git.label", about: "settings.map.git.about" },
   "advanced/activity": { label: "settings.map.activity.label", about: "settings.map.activity.about" },

@@ -72,6 +72,7 @@ import { RenameDialog, Replies, Waiting } from "./chat-next"
 import { askedNow, repliesFor, toldInChat } from "./chat-next-model"
 import { ScreenFrame } from "./screen-frame"
 import { ProblemNote } from "./settings/agents"
+import { WeeklyHint } from "./usage-advice"
 import { taskPath } from "./tasks-model"
 import { agentPath } from "./addresses"
 import { ChatVoice, useSpeakReplies } from "./voice-bar"
@@ -443,6 +444,7 @@ function ChatPane({
             onStop={live ? state.stop : undefined}
           />
         ) : null}
+        {live || byClient ? null : <WeeklyHint chat={id} />}
         <Replies
           replies={replies}
           onPick={(text) => {

@@ -3,14 +3,16 @@ import { useMemo, useState } from "react"
 import { linkStatus } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { useQuery } from "../../lib/use-query"
+import type { BodyProps } from "./body"
 import { useHead } from "./head"
 import { LinkIdentity } from "./link-id"
 import { Dlg, Group, OpenRow, Row } from "./quiet"
+import { Statistics } from "./statistics"
 
-const RECEIVES = ["news", "achievements", "off"] as const
+const RECEIVES = ["news", "achievements", "statistics", "off"] as const
 
-/** What the server exchanges with popcan.app, as plain information, and the ID the owner may make there. */
-export function PopcanLink() {
+/** What the server exchanges with popcan.app, the switch of the statistics and the ID of this server. */
+export function PopcanLink({ now }: Pick<BodyProps, "now">) {
   useHead(useMemo(() => ({ description: t("settings.panel.link.intro") }), []))
   const status = useQuery("link-status-settings", () => linkStatus(), 60_000).data
   const [open, setOpen] = useState(false)
@@ -27,6 +29,7 @@ export function PopcanLink() {
           onOpen={() => setOpen(true)}
         />
       </Group>
+      <Statistics now={now} />
       <LinkIdentity />
       <Dlg
         open={open}

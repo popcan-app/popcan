@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ReactNode } from "react"
 import { t, type MessageKey } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { TEXTS, type AgreementText } from "../agreements-model"
+import { Example, NeverSent } from "../settings/sent-parts"
 import { Answer } from "./parts"
 
 export type Topic = "microg" | "store" | "limits" | "apps" | "answers" | "traffic" | "popcan" | "stash"
@@ -114,6 +115,7 @@ export const DOCS: Readonly<Record<Topic, Doc>> = {
     items: [
       { title: "setup.popcan.alwaysTitle", text: "setup.popcan.always" },
       { title: "setup.popcan.idTitle", text: "setup.popcan.id" },
+      { title: "setup.popcan.statisticsTitle", text: "setup.popcan.statistics" },
       { title: "setup.popcan.offTitle", text: "setup.popcan.off" },
     ],
   },
@@ -347,6 +349,15 @@ function Body({
               {t(doc.say)}
             </Cover>
             <Items items={items} />
+            {topic === "popcan" ? (
+              <>
+                <section className="grid gap-2">
+                  <h3 className="text-title font-medium">{t("stats.never.title")}</h3>
+                  <NeverSent />
+                </section>
+                <Example />
+              </>
+            ) : null}
           </>
         )}
         {topic === "apps" ? (

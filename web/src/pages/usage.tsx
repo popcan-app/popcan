@@ -29,7 +29,7 @@ import {
 } from "@popcan/ui"
 import { Bot, Code, ListChecks, MessageCircle, Plug, RefreshCw, ShieldCheck, TriangleAlert, Zap } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import { usageGet, type Price, type UsageReport, type UsageRow } from "../api/api.gen"
+import { usageGet, usageModels, type Price, type UsageModel, type UsageReport, type UsageRow } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
@@ -37,6 +37,9 @@ import { OpenTable } from "../lib/open-table"
 import { useSettings, type Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { AdviceList } from "./usage-advice"
+import { findModel, worthOf } from "./usage-advice-model"
+import { ModelPrices } from "./usage-models"
 import {
   budgetPercent,
   cachedPerRequest,
@@ -115,7 +118,11 @@ function nameOf(r: UsageRow): string {
   return r.label || r.subject
 }
 
-function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<UsageRow>[] {
+function whereColumns(
+  group: Group,
+  prices: readonly Price[],
+  list: readonly UsageModel[],
+): DataTableColumn<UsageRow>[] {
   const name: DataTableColumn<UsageRow> = {
     id: "name",
     header: t(`usage.where.column.${groupKind[group]}`),
@@ -184,7 +191,13 @@ function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<U
       align: "end",
       cell: (r) => (
         <b className="tabular-nums">
-          {r.cost ? money(r.cost) : r.plan > 0 ? t("usage.where.plan") : ownModel(r) ? t("usage.where.notBilled") : "—"}
+          {r.cost
+            ? money(r.cost)
+            : r.plan > 0
+              ? (worth(r, list) ?? t("usage.where.plan"))
+              : ownModel(r)
+                ? t("usage.where.notBilled")
+                : "—"}
         </b>
       ),
     },
@@ -200,7 +213,13 @@ function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<U
   ]
 }
 
-function modelColumns(total: number, metric: Metric): DataTableColumn<ModelTotal>[] {
+/** What the tokens of a plan would have cost without it. */
+function worth(x: Pick<UsageRow, "input" | "output" | "cached" | "written" | "model">, list: readonly UsageModel[]) {
+  const model = findModel(list, x.model)
+  return model && t("usage.models.worth", { cost: money(worthOf(x, model.rates)) })
+}
+
+function modelColumns(total: number, metric: Metric, list: readonly UsageModel[]): DataTableColumn<ModelTotal>[] {
   return [
     {
       id: "model",
@@ -254,7 +273,7 @@ function modelColumns(total: number, metric: Metric): DataTableColumn<ModelTotal
             : m.price === "unpriced"
               ? t("usage.models.unpriced")
               : m.price === "plan"
-                ? t("usage.models.plan")
+                ? (worth(m, list) ?? t("usage.models.plan"))
                 : money(m.cost)}
         </b>
       ),
@@ -274,56 +293,6 @@ function modelColumns(total: number, metric: Metric): DataTableColumn<ModelTotal
     },
   ]
 }
-
-const perMTok = (micro: number) => money(micro)
-
-const priceColumns = (): DataTableColumn<Price>[] => [
-  {
-    id: "model",
-    header: t("usage.prices.column.model"),
-    mono: true,
-    cell: (p) => (
-      <span className="truncate" title={p.model}>
-        {p.model}
-      </span>
-    ),
-  },
-  {
-    id: "input",
-    header: t("usage.prices.column.input"),
-    align: "end",
-    cell: (p) => <span className="tabular-nums">{perMTok(p.input)}</span>,
-  },
-  {
-    id: "output",
-    header: t("usage.prices.column.output"),
-    align: "end",
-    cell: (p) => <span className="tabular-nums">{perMTok(p.output)}</span>,
-  },
-  {
-    id: "read",
-    header: t("usage.prices.column.cacheRead"),
-    align: "end",
-    cell: (p) => <span className="tabular-nums">{perMTok(p.cacheRead)}</span>,
-  },
-  {
-    id: "write",
-    header: t("usage.prices.column.cacheWrite"),
-    align: "end",
-    cell: (p) => (
-      <span className="tabular-nums">
-        {perMTok(p.cacheWrite5m)} / {perMTok(p.cacheWrite1h)}
-      </span>
-    ),
-  },
-  {
-    id: "source",
-    header: t("usage.prices.column.source"),
-    cell: (p) => (
-      <span className="text-muted-foreground">{p.custom ? t("usage.prices.custom") : t("usage.prices.builtin")}</span>
-    ),
-  },
-]
 
 function Heading({ children, side }: { children: string; side?: ReactNode }) {
   return <SectionHeading as="h2" title={children} action={side} className="mt-2" />
@@ -409,6 +378,8 @@ export default function UsagePage() {
   const [group, setGroup] = useState<Group>("tasks")
   const q = useQuery(`usage:${period}`, () => usageGet({ days: Number(period) }), 60_000)
   const settings = useSettings()
+  const known = useQuery("usage-models", () => usageModels())
+  const list = known.data?.items ?? []
   const r = q.data
   const prices = r?.prices ?? []
   const models = r ? modelTotals(r.rows, prices) : []
@@ -550,7 +521,7 @@ export default function UsagePage() {
             >
               <OpenTable
                 label={t("usage.models.title")}
-                columns={modelColumns(total, metric)}
+                columns={modelColumns(total, metric, list)}
                 rows={models}
                 getRowId={(m) => m.id}
                 loading={q.loading && !r}
@@ -558,6 +529,9 @@ export default function UsagePage() {
                 end="cost"
               />
             </Panel>
+            {models.some((m) => m.price === "plan") ? (
+              <p className="text-xs text-muted-foreground">{t("usage.models.worthNote")}</p>
+            ) : null}
 
             <Heading>{t("usage.limits.title")}</Heading>
             <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(13.125rem,1fr))] gap-2.5">
@@ -613,7 +587,7 @@ export default function UsagePage() {
             >
               <OpenTable
                 label={t("usage.where.label", { group: group })}
-                columns={whereColumns(group, prices)}
+                columns={whereColumns(group, prices, list)}
                 rows={where}
                 getRowId={(x) => `${x.kind}/${x.subject}/${x.model ?? ""}`}
                 loading={q.loading && !r}
@@ -706,21 +680,20 @@ export default function UsagePage() {
               </SettingsRow>
             </SettingsGroup>
 
-            <Heading>{t("usage.prices.title")}</Heading>
-            <Panel
-              padding="none"
-              className="max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none md:overflow-x-auto"
-            >
-              <OpenTable
-                label={t("usage.prices.title")}
-                columns={priceColumns()}
-                rows={prices}
-                getRowId={(p) => p.model}
-                loading={q.loading && !r}
-                end="output"
+            <Heading>{t("usage.advice.title")}</Heading>
+            <AdviceList />
+
+            <Heading>{t("usage.modelList.title")}</Heading>
+            <ModelPrices q={known}>
+              <PricesEditor
+                settings={settings}
+                invalid={known.data?.invalid ?? r?.pricesInvalid ?? false}
+                onSaved={() => {
+                  q.reload()
+                  known.reload()
+                }}
               />
-              <PricesEditor settings={settings} invalid={r?.pricesInvalid ?? false} onSaved={q.reload} />
-            </Panel>
+            </ModelPrices>
             <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0">
               <TriangleAlert aria-hidden />
               <span className="min-w-0">{t("usage.disclaimer")}</span>

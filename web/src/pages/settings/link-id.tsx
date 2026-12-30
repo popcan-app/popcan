@@ -1,6 +1,6 @@
 import { Button, Field, Input, PublicId, RecoveryPhraseGrid } from "@popcan/ui"
 import { useState } from "react"
-import { linkIdCreate, linkIdForget, linkIdRestore, linkStatus } from "../../api/api.gen"
+import { linkIdCreate, linkIdForget, linkIdKept, linkIdRestore, linkStatus } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { attempt, copy } from "../../lib/act"
@@ -16,6 +16,7 @@ import {
   type PhraseProblem,
 } from "./link-id-model"
 import { LinkIdActionDialog, LinkIdRows, PhraseField, type IdAction } from "./link-id-actions"
+import { LinkWordsRow } from "./link-words"
 import { Act, Ask, Dlg, DlgActions, Group, Quiet, Row } from "./quiet"
 
 type Flow =
@@ -121,6 +122,7 @@ export function LinkIdentity() {
                     onCopy={(v) => copy(v)}
                   />
                 </Row>
+                <LinkWordsRow status={st} reload={q.reload} />
                 <LinkIdRows status={st} setAction={setAction} reload={q.reload} deletions={deletions} />
                 <Row label={t("linkid.row.replace.label")} hint={t("linkid.row.replace.description")}>
                   <Act onClick={() => setFlow(startCreate(true))}>{t("linkid.action.replaceCreate")}</Act>
@@ -266,7 +268,7 @@ function CreateDialog({
     setFlow({ ...flow, answers, mismatch: false })
   }
   const finish = () => {
-    if (confirmMatches(flow.words, flow.positions, flow.answers)) close()
+    if (confirmMatches(flow.words, flow.positions, flow.answers)) void attempt(() => linkIdKept().then(close))
     else setFlow({ ...flow, mismatch: true })
   }
   return (

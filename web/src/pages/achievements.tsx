@@ -1,7 +1,7 @@
 import { AchievementCard, AsyncView, Button, Empty, IntegrationOffNotice, LevelCard, LoadError, Tag } from "@popcan/ui"
 import { RefreshCw, Trophy } from "lucide-react"
 import { useMemo, useState } from "react"
-import { linkAchievements, linkRefresh, linkStatus, type LinkAchievement } from "../api/api.gen"
+import { linkAchievements, linkRefresh, linkStatus, statsGet, type LinkAchievement } from "../api/api.gen"
 import { has, locale, t, tOr, type MessageKey } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
@@ -38,7 +38,7 @@ function Badge({ a }: { a: LinkAchievement }) {
   return a.tabIcon ? <TabIcon d={a.tabIcon} /> : null
 }
 
-function Card({ a }: { a: LinkAchievement }) {
+function Card({ a, counted = true }: { a: LinkAchievement; counted?: boolean }) {
   return (
     <AchievementCard
       {...kitProps.achievementCard}
@@ -51,7 +51,7 @@ function Card({ a }: { a: LinkAchievement }) {
       points={a.points}
       unlockedAt={unlockedMs(a)}
       locale={locale}
-      progress={!a.unlocked && a.target > 0 ? { value: a.current, max: a.target } : undefined}
+      progress={counted && !a.unlocked && a.target > 0 ? { value: a.current, max: a.target } : undefined}
     />
   )
 }
@@ -59,6 +59,8 @@ function Card({ a }: { a: LinkAchievement }) {
 export default function Page() {
   const list = useQuery("link-achievements", () => linkAchievements({ locale }), 60_000)
   const status = useQuery("link-status", () => linkStatus(), 60_000)
+  const stats = useQuery("stats", () => statsGet()).data
+  const counted = stats?.on !== false
   const now = useNow(60_000)
   const [category, setCategory] = useState(ALL)
   const [busy, setBusy] = useState(false)
@@ -143,7 +145,8 @@ export default function Page() {
         }
         className="grid min-w-0 gap-4 px-4 py-4 md:px-4.5"
       >
-        {data && lv ? (
+        {counted ? null : <p className="text-sm text-pretty text-muted-foreground">{t("achievements.statsOff")}</p>}
+        {data && lv && counted ? (
           <LevelCard
             {...kitProps.levelCard}
             level={lv.level}
@@ -166,14 +169,14 @@ export default function Page() {
             ))}
           </LevelCard>
         ) : null}
-        {data && !data.identity ? (
+        {data && !data.identity && counted ? (
           <p className="text-sm text-muted-foreground">{t("achievements.noIdentity")}</p>
         ) : null}
         {failed ? <p className="text-sm text-danger">{t("achievements.refreshFailed")}</p> : null}
         <ul className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(17.5rem,100%),1fr))] gap-2.5">
           {shown.map((a) => (
             <li key={a.slug} className="min-w-0">
-              <Card a={a} />
+              <Card a={a} counted={counted} />
             </li>
           ))}
         </ul>

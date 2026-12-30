@@ -10,6 +10,7 @@ import { readLastPage, rememberPage, shortcutsOn, sidebarWidth } from "../lib/pr
 import { followLink, match, navigate, useLocation } from "../lib/router"
 import { useDebounced } from "../lib/use-debounced"
 import { asksForNew } from "../pages/skills-address"
+import { useOpened } from "../stats/opened"
 import { openCommandPalette } from "./commands"
 import { InboxBell } from "./inbox-bell"
 import { PausedLine } from "./paused"
@@ -50,6 +51,7 @@ export function Shell({
     600,
   )
   const pins = usePins(status?.prefs, shell.reload)
+  useOpened(section)
   const mode = section ? modeOf(section) : "everyday"
   const skills = match("/skills/*", location)
   const dialog = skills !== null && asksForNew(skills.query)

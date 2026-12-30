@@ -14,6 +14,7 @@ import {
   type ConnectionDraft,
   type Provider,
 } from "../agent-model"
+import { AdvicePicks } from "../usage-advice"
 import {
   draftOk,
   EMPTY_DRAFT,
@@ -103,6 +104,11 @@ function ModelKey({ onClose, onBack, onAdded }: Step) {
         <Field label={t("agentp.conn.model")} description={t("agentp.conn.modelHint")} error={bad("model")}>
           <Input dir="ltr" value={draft.model} onChange={set("model")} maxLength={128} autoComplete="off" />
         </Field>
+        <AdvicePicks
+          provider={draft.provider}
+          model={draft.model}
+          onPick={(model) => setDraft((d) => ({ ...d, model }))}
+        />
         <Field
           label={t("agentp.conn.key")}
           description={t(own ? "agentp.conn.keyOptional" : "agentp.conn.keyHint")}
@@ -193,6 +199,7 @@ function AgentApp({ agent, onClose, onBack, onAdded }: Step & { agent: ExternalA
             />
           </Field>
         )}
+        {agent.pickModel && <AdvicePicks provider={agent.id} model={model} onPick={setModel} />}
         <datalist id={list}>
           {agent.models.map((m) => (
             <option key={m} value={m} />
