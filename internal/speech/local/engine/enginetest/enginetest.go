@@ -66,8 +66,8 @@ type box struct {
 }
 
 var (
-	errMissing = errors.New("enginetest: no such image")
-	errDead    = errors.New("enginetest: no engine")
+	errMissing = errors.New("speech: no such image")
+	errDead    = errors.New("speech: no engine")
 )
 
 func (c *Containers) Image(_ context.Context, image string) (local.Program, error) {
