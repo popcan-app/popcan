@@ -125,6 +125,24 @@ func TestACopyGoesToItsOtherPlacesAfterItsAppWasPutAway(t *testing.T) {
 	}
 }
 
+func TestTheCopiesOfAnAppThatWasPutAwayAreReadBackNowAndThen(t *testing.T) {
+	r := withApps(t)
+	one := r.save("notes", "one", AppOrder{})
+	r.pumped()
+	r.puts("notes", awayID, one.ID)
+	r.c.t = r.c.t.Add(28 * 24 * time.Hour)
+	if _, err := r.Upkeep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	row, err := r.appHere(t.Context(), spec.AwayOf(awayID))
+	if err != nil || row.CheckedAt != r.c.t.UnixMilli() {
+		t.Fatalf("%+v %v", row, err)
+	}
+	if left := r.of(spec.AwayOf(awayID)); len(left) != 1 {
+		t.Fatalf("%+v", left)
+	}
+}
+
 func TestAnAppThatWasPutAwayIsForgottenAlone(t *testing.T) {
 	r := withApps(t)
 	one := r.save("notes", "one", AppOrder{})

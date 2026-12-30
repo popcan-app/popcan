@@ -7,11 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -458,7 +460,12 @@ func (p *Popcan) serve(ctx context.Context, place string, areas []db.BackupArea,
 	var errs []error
 	for _, a := range areas {
 		plan := plans[a.Thing]
-		if a.Old != 0 || plan.Preset == presetOff {
+		_, away := spec.AwayIn(strings.TrimPrefix(a.Thing, appThing))
+		if away {
+			// Its copies are all there is of the app, and nothing else ever reads them.
+			plan.Rules = RulesLight
+		}
+		if a.Old != 0 || plan.Preset == presetOff && !away {
 			continue
 		}
 		did := false
@@ -466,7 +473,7 @@ func (p *Popcan) serve(ctx context.Context, place string, areas []db.BackupArea,
 			due bool
 			do  func(context.Context, *db.BackupArea) error
 		}{
-			{p.s.now().Sub(time.UnixMilli(a.PrunedAt)) >= pruneEvery && a.KeepsAll == 0, p.prune},
+			{p.s.now().Sub(time.UnixMilli(a.PrunedAt)) >= pruneEvery && a.KeepsAll == 0 && !away, p.prune},
 			{due(plan.Rules.CheckEvery, a.CheckedAt, p.s.now()), func(ctx context.Context, row *db.BackupArea) error {
 				return p.checkNext(ctx, row, plan.Rules.CheckParts, false)
 			}},
