@@ -90,6 +90,8 @@ type secret struct {
 	CVC     string        `json:"cvc,omitempty"`
 	Fields  []StashField  `json:"fields,omitempty"`
 	Persona *StashPersona `json:"persona,omitempty"`
+	// Set names who set each part, but for the owner.
+	Set map[string]string `json:"set,omitempty"`
 }
 
 type StashActor struct {
@@ -513,6 +515,7 @@ func (s *Service) create(ctx context.Context, q *db.Queries, in StashInput, by S
 	if in.Kind == KindCard && ref == "" && sec.Value != "" {
 		sec.Value, _ = cardDigits(sec.Value)
 	}
+	sec.sign(secret{}, "", ref, string(in.Kind), by)
 	id := ids.New("stash_")
 	sealed, err := s.sealSecret(id, sec)
 	if err != nil {
@@ -833,11 +836,11 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 		if r.Kind == string(KindCard) && ref == "" && sec.Value != "" {
 			sec.Value, _ = cardDigits(sec.Value)
 		}
-		sealed, err := s.sealSecret(r.ID, sec)
-		if err != nil {
+		if err := s.keep(ctx, q, r, &sec, ref, by); err != nil {
 			return err
 		}
-		if err := s.keep(ctx, q, r, sec, ref, by); err != nil {
+		sealed, err := s.sealSecret(r.ID, sec)
+		if err != nil {
 			return err
 		}
 		meta := r.Meta

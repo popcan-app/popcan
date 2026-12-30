@@ -26,7 +26,7 @@ Entries of Popcan itself (`own`, written through `internal/secrets/stash`: mailb
 
 A change that replaces or empties a value (password, key, setup key for codes, CVC, a field, a persona) keeps the earlier one in `stash_earlier`, in the transaction of the change (`keep`): `Update`, `SaveSignIn` and `BringBack` all go through it. Only what was replaced is kept, sealed under the Stash key and bound to the entry and to that change. User names, notes and other plain columns are not kept, and neither is anything of Popcan's own entries.
 
-Of each entry the last 50 values are kept for each of those who had set them, so that a program that changes an entry over and over pushes out only values of its own; reads push out nothing. A copy of an entry has none, deleting an entry for good deletes them, and `stash-export` never has them.
+Of each entry the last 50 values are kept for each of those who had set them (`secret.Set` names who set each value that is there now, sealed with it), so that a program that changes an entry over and over pushes out only values of its own; reads push out nothing. A copy of an entry has none, deleting an entry for good deletes them, and `stash-export` never has them.
 
 `stash-earlier` lists them without values, for the owner's session alone. `stash-earlier-reveal`, `stash-earlier-restore` and `stash-earlier-forget` need a recent sign-in as `stash-reveal` does. `BringBack` puts back only what that change took, keeps what it replaces and drops the line it came from. No tool, scope or skill reaches any of it, and `stash-get` does not mention it.
 

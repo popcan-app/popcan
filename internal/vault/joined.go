@@ -192,14 +192,17 @@ func (s *Service) join(ctx context.Context, q *db.Queries, into, from string, ke
 		return ErrDiffers
 	}
 	g := gave{At: s.now().Unix()}
+	took := func(part string) { sec.setBy(part, more.Set[part]) }
 	if name = textcap.Line(name, 200); name != "" && name != r.Name {
 		g.Was, g.Named, r.Name = r.Name, name, name
 	}
 	if !sec.hasValue(r.Ref) && more.hasValue(p.Ref) {
 		sec.Value, r.Ref, g.Password = more.Value, p.Ref, true
+		took(PartPassword)
 	}
 	if !sec.hasSeed() && more.hasSeed() {
 		sec.Seed, sec.SeedRef, g.Code = more.Seed, more.SeedRef, true
+		took(PartCode)
 	}
 	if r.Username == "" && p.Username != "" {
 		r.Username, g.Username = p.Username, true
@@ -213,6 +216,7 @@ func (s *Service) join(ctx context.Context, q *db.Queries, into, from string, ke
 	for _, f := range more.Fields {
 		if len(sec.Fields) < maxFields && !slices.ContainsFunc(sec.Fields, func(x StashField) bool { return x.Label == f.Label }) {
 			sec.Fields, g.Fields = append(sec.Fields, f), append(g.Fields, f.Label)
+			took(PartField + f.Label)
 		}
 	}
 	sites, apps := listOf(r.Sites), listOf(r.Apps)

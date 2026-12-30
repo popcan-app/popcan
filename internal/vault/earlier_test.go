@@ -60,6 +60,32 @@ func TestNobodyPushesOutAPasswordOfTheOwner(t *testing.T) {
 	}
 }
 
+func TestNewFieldsPushOutNothingOfTheOwner(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, _, _ := newSvc(t)
+	e, err := s.Create(ctx, StashInput{Kind: KindLogin, Name: "Shop", Value: new("mine"), Access: AccessAll}, you)
+	if err != nil {
+		t.Fatal(err)
+	}
+	overwrite(t, s, e.ID, "", client)
+	overwrite(t, s, e.ID, "mine again", you)
+	overwrite(t, s, e.ID, "junk", client)
+	for i := range keepEarlier + 3 {
+		in := StashInput{Name: "Shop", Fields: []StashField{{Label: "F" + strconv.Itoa(i), Value: "junk"}}}
+		if _, err := s.Update(ctx, e.ID, in, client); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range keepEarlier + 3 {
+		overwrite(t, s, e.ID, "junk-"+strconv.Itoa(i), client)
+	}
+	got := earlierValues(t, s, e.ID)
+	if !slices.Contains(got, "mine") || !slices.Contains(got, "mine again") || len(got) != keepEarlier+2 {
+		t.Fatalf("%d kept: %q", len(got), got)
+	}
+}
+
 func TestAnEarlierValueIsSealedInItsPlace(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

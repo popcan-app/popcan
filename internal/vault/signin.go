@@ -262,11 +262,11 @@ func (s *Service) updateSignIn(ctx context.Context, q *db.Queries, r db.StashEnt
 			sec.Fields = append(sec.Fields, f)
 		}
 	}
-	sealed, err := s.sealSecret(r.ID, sec)
-	if err != nil {
+	if err := s.keep(ctx, q, r, &sec, r.Ref, by); err != nil {
 		return err
 	}
-	if err := s.keep(ctx, q, r, sec, r.Ref, by); err != nil {
+	sealed, err := s.sealSecret(r.ID, sec)
+	if err != nil {
 		return err
 	}
 	if err := q.StashUpdate(ctx, db.StashUpdateParams{

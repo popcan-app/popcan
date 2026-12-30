@@ -5660,7 +5660,7 @@ These details were decided by the agent and may be revisited.
 Decided by the agent on the maintainer's plan.
 
 - **An IPv6 address is judged with every IPv4 address its form can hold**: mapped, compatible, translated, both NAT64 prefixes, 6to4, Teredo and ISATAP. The strictest of them decides, for every policy. `Public` refuses these forms as a whole, but for the mapped one and ISATAP, whose prefix is an ordinary one, and refuses site-local addresses. The home network's own NAT64 stays usable for `Network` and `Home`.
-- **Networks of the caller's own are compared the same way**, with `dialguard.Within`.
+- **Networks of the caller's own are compared the same way**, with `dialguard.Within`, also those the phone's apps may not reach.
 - **A place for backups without encryption is on the home network or an overlay network such as Tailscale**, not merely at an address that is not public.
 - **A tool of an MCP server is gone after two listings in a row without it**, not after one. What the owner said about it is kept for 30 days and counts again only for the same version. A tool the owner never allowed is dropped at once, so a server cannot fill the database with names.
 
@@ -5682,7 +5682,7 @@ These details were decided by the agent and may be revisited.
 
 - **Whatever replaces a value of an entry keeps the earlier one**, sealed, in the same transaction: a password, a key, the setup key for codes, the CVC, a field or a persona. The owner sees the earlier values on the item, opens them after a recent sign-in and brings one back. The value it replaces is kept in turn.
 - **Agents, skills and tokens learn nothing of it.** The list is an operation of its own for the owner's session and is not in `stash-get`, which tokens read.
-- **50 values are kept for each of those who had set them**, not 50 for the entry. With one limit for all, a program that changes an entry over and over would push out the password of the owner.
+- **50 values are kept for each of those who had set them**, not 50 for the entry. Who set a value is noted when it is set, since the changes after it do not say so of a value that replaced nothing. With one limit for all, a program that changes an entry over and over would push out the password of the owner.
 - **Bringing back returns only what that change took.** A code that was added since stays.
 - **The owner can delete an earlier value for good**, for example after a leak. Otherwise it stays as long as the entry.
 - **User names, notes and addresses are not kept**, and neither are values of Popcan's own entries, which it renews by itself.

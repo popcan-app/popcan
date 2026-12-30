@@ -93,8 +93,35 @@ func (s *Service) openEarlier(r db.StashEarlier) (earlier, error) {
 	return e, nil
 }
 
-// keep seals what a change takes out of an entry, in the transaction of that change. Entries of Popcan itself keep nothing.
-func (s *Service) keep(ctx context.Context, q *db.Queries, r db.StashEntry, next secret, ref string, by StashActor) error {
+func (sec *secret) setBy(part, who string) {
+	if who == "" {
+		delete(sec.Set, part)
+		return
+	}
+	if sec.Set == nil {
+		sec.Set = map[string]string{}
+	}
+	sec.Set[part] = who
+}
+
+// sign notes who set the parts that differ from old. The others keep the name they had.
+func (sec *secret) sign(old secret, oldRef, ref, kind string, by StashActor) {
+	sec.Set = nil
+	who := ""
+	if by.Kind != byOwner {
+		who = by.Kind + ":" + by.Name
+	}
+	for _, part := range replaced(*sec, ref, secret{}, "").parts(kind) {
+		sec.setBy(part, old.Set[part])
+	}
+	for _, part := range replaced(*sec, ref, old, oldRef).parts(kind) {
+		sec.setBy(part, who)
+	}
+}
+
+// keep notes in next who made the change and seals what it takes out of an entry, in the transaction of that change.
+// Entries of Popcan itself keep nothing.
+func (s *Service) keep(ctx context.Context, q *db.Queries, r db.StashEntry, next *secret, ref string, by StashActor) error {
 	if r.Own == 1 {
 		return nil
 	}
@@ -102,15 +129,13 @@ func (s *Service) keep(ctx context.Context, q *db.Queries, r db.StashEntry, next
 	if err != nil {
 		return err
 	}
-	e := replaced(old, r.Ref, next, ref)
+	next.sign(old, r.Ref, ref, r.Kind, by)
+	e := replaced(old, r.Ref, *next, ref)
 	parts := e.parts(r.Kind)
 	if len(parts) == 0 {
 		return nil
 	}
-	setter, err := s.setterOf(ctx, q, r, parts)
-	if err != nil {
-		return err
-	}
+	setter := old.setter(parts)
 	id := ids.New("was_")
 	sealed, err := s.SealFor(earlierID(r.ID, id), []byte(jsonOf(e)))
 	if err != nil {
@@ -124,34 +149,16 @@ func (s *Service) keep(ctx context.Context, q *db.Queries, r db.StashEntry, next
 	return q.StashEarlierPrune(ctx, db.StashEarlierPruneParams{EntryID: r.ID, Setter: setter, Keep: keepEarlier})
 }
 
-// setterOf is who had set what is replaced now, empty for the owner or when it is not known. Whoever changes an entry over
-// and over then pushes out only values of their own.
-func (s *Service) setterOf(ctx context.Context, q *db.Queries, r db.StashEntry, parts []string) (string, error) {
-	rows, err := q.StashEarlierOf(ctx, r.ID)
-	if err != nil {
-		return "", err
-	}
-	setter, left := "", slices.Clone(parts)
-	for _, x := range rows {
-		e, err := s.openEarlier(x)
-		if err != nil {
-			continue
-		}
-		had := e.parts(r.Kind)
-		n := len(left)
-		left = slices.DeleteFunc(left, func(part string) bool { return slices.Contains(had, part) })
-		if len(left) == n {
-			continue
-		}
-		if x.ActorKind == byOwner {
-			return "", nil
-		}
-		setter = x.ActorKind + ":" + x.Actor
-		if len(left) == 0 {
-			return setter, nil
+// setter is who had set these parts, empty when the owner set one of them. Whoever changes an entry over and over then
+// pushes out only values of their own.
+func (sec *secret) setter(parts []string) string {
+	who := ""
+	for _, part := range parts {
+		if who = sec.Set[part]; who == "" {
+			return ""
 		}
 	}
-	return "", nil
+	return who
 }
 
 // Earlier lists the values an entry had before, the last replaced first.
@@ -245,7 +252,7 @@ func (s *Service) BringBack(ctx context.Context, id, which string, by StashActor
 				return ErrInvalid
 			}
 		}
-		if err := s.keep(ctx, q, r, sec, ref, by); err != nil {
+		if err := s.keep(ctx, q, r, &sec, ref, by); err != nil {
 			return err
 		}
 		if _, err := q.StashEarlierDelete(ctx, db.StashEarlierDeleteParams{EntryID: id, ID: which}); err != nil {
