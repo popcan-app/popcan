@@ -150,7 +150,7 @@ func (j *job) count(ctx context.Context, c *copier, p *objects.BucketMovePlan) (
 	if err := removeTable(path); err != nil {
 		return nil, err
 	}
-	list := openTable(ctx, path, j.m.times.settle, j.m.o.Now, j.m.o.Log)
+	list := openTable(ctx, path, true, j.m.times.settle, j.m.o.Now, j.m.o.Log)
 	defer func() { _ = list.close(false); _ = removeTable(path) }()
 	disk := c.to.storage.Kind == objects.Own
 	sample, cold := []objects.Object{}, false

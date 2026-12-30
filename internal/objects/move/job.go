@@ -89,14 +89,14 @@ func (j *job) halt() {
 	}
 }
 
-func (j *job) watch(ctx context.Context) {
+func (j *job) watch(ctx context.Context, fresh bool) {
 	if j.list != nil {
 		return
 	}
 	if err := os.MkdirAll(j.m.o.Dir, 0o700); err != nil {
 		j.m.o.Log.Error("the folder of the lists of moves was not made", "err", err)
 	}
-	list := openTable(ctx, j.path(), j.m.times.settle, j.m.o.Now, j.m.o.Log)
+	list := openTable(ctx, j.path(), fresh, j.m.times.settle, j.m.o.Now, j.m.o.Log)
 	j.off = j.m.o.Gate.Watch(j.bucket, list)
 	j.mu.Lock()
 	defer j.mu.Unlock()

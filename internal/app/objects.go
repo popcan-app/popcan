@@ -133,3 +133,13 @@ func (a *App) wireObjects() {
 		s.Storage = a.objects.built && a.serverAppsOn(ctx)
 	}))
 }
+
+// bucketSwitched makes a backup of Popcan, since one from before the switch leads a bucket to its old files.
+func (a *App) bucketSwitched(ctx context.Context, bucket string) {
+	if a.Surfaces.Own == nil {
+		return
+	}
+	if _, err := a.Surfaces.Own.Create(ctx); err != nil {
+		a.Log.Warn("no backup was made after a bucket moved", "bucket", bucket, "err", err)
+	}
+}

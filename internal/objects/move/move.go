@@ -234,7 +234,7 @@ func (m *Mover) launch(j *job) {
 		return
 	}
 	if moves(j.now()) {
-		j.watch(ctx)
+		j.watch(ctx, false)
 	}
 	ctx, stop := context.WithCancel(ctx)
 	ended := make(chan struct{})
@@ -431,7 +431,7 @@ func (m *Mover) Start(ctx context.Context, bucket, move string) (objects.BucketM
 		if run == nil {
 			return objects.ErrState
 		}
-		j.watch(run)
+		j.watch(run, true)
 		j.data.Files, j.data.Bytes = j.data.Plan.Files, j.data.Plan.Bytes
 		err = j.save(ctx, objects.MoveCopy, "")
 		if err = errors.Join(err, m.o.Store.Flush()); err == nil {

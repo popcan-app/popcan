@@ -81,6 +81,7 @@ type table struct {
 	fromTime time.Time
 	losses   int
 	shut     bool
+	fresh    bool
 }
 
 var _ objects.Journal = (*table)(nil)
@@ -95,9 +96,10 @@ func removeTable(path string) error {
 	return err
 }
 
-// openTable never fails: a list that cannot be opened is broken and mended later, so that the app goes on.
-func openTable(ctx context.Context, path string, settle time.Duration, now func() time.Time, log *slog.Logger) *table {
-	t := &table{path: path, settle: settle, now: now, log: log, writes: map[string]*running{}, claims: map[string]bool{}}
+// openTable never fails: a list that cannot be opened is broken and mended later, so that the app goes on. A fresh one is of
+// a move that begins now, so nothing can be missing in it.
+func openTable(ctx context.Context, path string, fresh bool, settle time.Duration, now func() time.Time, log *slog.Logger) *table {
+	t := &table{path: path, settle: settle, now: now, log: log, writes: map[string]*running{}, claims: map[string]bool{}, fresh: fresh}
 	if err := t.mend(ctx); err != nil {
 		log.Error("the list of a move was not opened", "err", err)
 	}
@@ -156,15 +158,18 @@ func (t *table) open(ctx context.Context) error {
 			return fail(err)
 		}
 	}
-	t.whole = !t.broken && whole == 1 && clean == 1
+	t.whole = !t.broken && (whole == 1 && clean == 1 || t.fresh)
+	t.fresh = false
 	t.fromTime = t.now()
 	if err := put(ctx, db, factClean, 0); err != nil {
 		return fail(err)
 	}
-	if !t.whole {
-		if err := put(ctx, db, factWhole, 0); err != nil {
-			return fail(err)
-		}
+	whole = 0
+	if t.whole {
+		whole = 1
+	}
+	if err := put(ctx, db, factWhole, whole); err != nil {
+		return fail(err)
 	}
 	for name := range t.writes {
 		if _, err := db.ExecContext(ctx, markSQL, name); err != nil {
