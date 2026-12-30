@@ -1,6 +1,6 @@
 # holes
 
-Compares what Popcan runs with OSV, the public database of known security holes, and with CISA's list of holes that are used in attacks (DECISIONS NEXT.).
+Compares what Popcan runs with OSV, the public database of known security holes, and with CISA's list of holes that are used in attacks (DECISIONS 489).
 
 ## What it is asked about
 

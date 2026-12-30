@@ -77,7 +77,7 @@ A server that another one took over from (`replaced` in `machine/role.json`) can
 
 ## Updates of Alpine
 
-`popcan-system` keeps Alpine's packages and the kernel up to date (DECISIONS NEXT). Alpine is asked once a day, by `/etc/periodic/hourly/popcan-system`; nothing is installed by itself. What waits, what goes on and how the last wish ended stands in `/run/popcan-host/system`, which the server reads. The log is `/var/log/popcan-system.log`. As root, `popcan-system look`, `update` and `restart` do the same by hand.
+`popcan-system` keeps Alpine's packages and the kernel up to date (DECISIONS 487). Alpine is asked once a day, by `/etc/periodic/hourly/popcan-system`; nothing is installed by itself. What waits, what goes on and how the last wish ended stands in `/run/popcan-host/system`, which the server reads. The log is `/var/log/popcan-system.log`. As root, `popcan-system look`, `update` and `restart` do the same by hand.
 
 - `update` installs everything but `linux-lts`. The kernel that runs could load no module any more once its files are replaced. Podman and sshd are restarted when their files changed; the phone goes on. When other programs of the machine still run with replaced files, the report says that a restart is due.
 - `restart` installs a new kernel when one waits, looks whether it has binder, whether its start file belongs to it and whether `/boot` had the room, stops the server and the phone in order, and restarts the machine.
