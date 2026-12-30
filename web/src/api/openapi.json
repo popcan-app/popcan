@@ -8749,7 +8749,7 @@
         "additionalProperties": false,
         "properties": {
           "app": {
-            "description": "The app of a notification or an update, required for both. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else",
+            "description": "The app of a notification or an update, required for both, or the app that saved a file. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else",
             "maxLength": 259,
             "type": "string"
           },
@@ -8760,6 +8760,15 @@
             },
             "type": "array"
           },
+          "kind": {
+            "description": "How a file came: printed, downloaded, or saved by an app. For files only",
+            "enum": [
+              "print",
+              "download",
+              "saved"
+            ],
+            "type": "string"
+          },
           "on": {
             "description": "The kind of event",
             "enum": [
@@ -8767,7 +8776,8 @@
               "mail",
               "sms",
               "call",
-              "app-updated"
+              "app-updated",
+              "file"
             ],
             "type": "string"
           },
@@ -8777,8 +8787,13 @@
           "title": {
             "type": "string"
           },
+          "type": {
+            "description": "The type of a file, such as application/pdf or image/*. For files only",
+            "maxLength": 100,
+            "type": "string"
+          },
           "words": {
-            "description": "Text the subject, title or message has, without regard to case",
+            "description": "Text the subject, title or message has, or the name of a file, without regard to case",
             "items": {
               "type": "string"
             },
@@ -12209,6 +12224,13 @@
           "overwrite": {
             "type": "boolean"
           },
+          "profile": {
+            "description": "The Android profile whose storage is meant",
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
+            "type": "integer"
+          },
           "to": {
             "maxLength": 4096,
             "minLength": 2,
@@ -12233,6 +12255,13 @@
             "maxLength": 4096,
             "minLength": 2,
             "type": "string"
+          },
+          "profile": {
+            "description": "The Android profile whose storage is meant",
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -12251,6 +12280,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "saved": {
+            "$ref": "#/components/schemas/FilesSource"
           },
           "size": {
             "description": "Bytes; 0 for directories",
@@ -12284,6 +12316,9 @@
           },
           "path": {
             "type": "string"
+          },
+          "saved": {
+            "$ref": "#/components/schemas/FilesSource"
           },
           "size": {
             "format": "int64",
@@ -12393,6 +12428,135 @@
         "required": [
           "treeHash",
           "files"
+        ],
+        "type": "object"
+      },
+      "FilesSavedList": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "description": "Every app that has files, the one with most first",
+            "items": {
+              "$ref": "#/components/schemas/SavedApp"
+            },
+            "type": "array"
+          },
+          "files": {
+            "description": "The newest first. A file an app deleted since may still be here",
+            "items": {
+              "$ref": "#/components/schemas/SavedFile"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Pass it as before for older ones; absent at the end",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "apps"
+        ],
+        "type": "object"
+      },
+      "FilesSendRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "An app of files-takers",
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 4096,
+            "minLength": 2,
+            "type": "string"
+          },
+          "profile": {
+            "description": "The Android profile whose storage is meant",
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "waitSeconds": {
+            "description": "Wait until the app took it out of its folder",
+            "format": "int64",
+            "maximum": 120,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "app"
+        ],
+        "type": "object"
+      },
+      "FilesSent": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name in the folder of the app; another one when the name was taken there",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "taken": {
+            "description": "The app took it within the time to wait. An app that leaves files in its folder never does",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "app",
+          "name",
+          "taken"
+        ],
+        "type": "object"
+      },
+      "FilesSource": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "The app that saved it; empty when the phone could not tell",
+            "type": "string"
+          },
+          "at": {
+            "description": "When it was saved, milliseconds since the epoch",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "print",
+              "download",
+              "saved"
+            ],
+            "type": "string"
+          },
+          "profile": {
+            "description": "The Android profile of the app",
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "description": "Its MIME type as the app said it; empty when it said none",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "profile",
+          "kind",
+          "type",
+          "at"
         ],
         "type": "object"
       },
@@ -12535,7 +12699,7 @@
         "additionalProperties": false,
         "properties": {
           "app": {
-            "description": "The app of a notification or an update, required for both. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else",
+            "description": "The app of a notification or an update, required for both, or the app that saved a file. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else",
             "maxLength": 259,
             "type": "string"
           },
@@ -12546,6 +12710,15 @@
             },
             "type": "array"
           },
+          "kind": {
+            "description": "How a file came: printed, downloaded, or saved by an app. For files only",
+            "enum": [
+              "print",
+              "download",
+              "saved"
+            ],
+            "type": "string"
+          },
           "on": {
             "description": "The kind of event",
             "enum": [
@@ -12553,12 +12726,18 @@
               "mail",
               "sms",
               "call",
-              "app-updated"
+              "app-updated",
+              "file"
             ],
             "type": "string"
           },
+          "type": {
+            "description": "The type of a file, such as application/pdf or image/*. For files only",
+            "maxLength": 100,
+            "type": "string"
+          },
           "words": {
-            "description": "Text the subject, title or message has, without regard to case",
+            "description": "Text the subject, title or message has, or the name of a file, without regard to case",
             "items": {
               "type": "string"
             },
@@ -22949,6 +23128,85 @@
         ],
         "type": "object"
       },
+      "SavedApp": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "profile": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "app",
+          "profile",
+          "files"
+        ],
+        "type": "object"
+      },
+      "SavedFile": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "The app that saved it; empty when the phone could not tell",
+            "type": "string"
+          },
+          "at": {
+            "description": "When it was saved, milliseconds since the epoch",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "print",
+              "download",
+              "saved"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "profile": {
+            "description": "The Android profile of the app, in whose storage the file is",
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "description": "Its MIME type as the app said it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "app",
+          "profile",
+          "kind",
+          "name",
+          "type",
+          "size",
+          "at"
+        ],
+        "type": "object"
+      },
       "SavedSignIn": {
         "additionalProperties": false,
         "properties": {
@@ -25670,6 +25928,26 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ServerAppTaker": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "iconPath": {
+            "description": "Its icon as WebP, a path of this server",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "title"
+        ],
         "type": "object"
       },
       "ServerAppTarget": {
@@ -51590,6 +51868,19 @@
             }
           },
           {
+            "description": "The Android profile whose storage is meant; 0 is the main one",
+            "explode": false,
+            "in": "query",
+            "name": "profile",
+            "schema": {
+              "description": "The Android profile whose storage is meant; 0 is the main one",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "recursive",
@@ -51639,6 +51930,19 @@
         "operationId": "files-list",
         "parameters": [
           {
+            "description": "The Android profile whose storage is meant; 0 is the main one",
+            "explode": false,
+            "in": "query",
+            "name": "profile",
+            "schema": {
+              "description": "The Android profile whose storage is meant; 0 is the main one",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "path",
@@ -51670,6 +51974,33 @@
               "maximum": 1000,
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only files this app saved: a package, or package@profile",
+            "explode": false,
+            "in": "query",
+            "name": "app",
+            "schema": {
+              "description": "Only files this app saved: a package, or package@profile",
+              "maxLength": 259,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only files that came this way",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Only files that came this way",
+              "enum": [
+                "",
+                "print",
+                "download",
+                "saved"
+              ],
+              "type": "string"
             }
           }
         ],
@@ -51790,6 +52121,19 @@
               "maxLength": 4096,
               "minLength": 1,
               "type": "string"
+            }
+          },
+          {
+            "description": "The Android profile whose storage is meant; 0 is the main one",
+            "explode": false,
+            "in": "query",
+            "name": "profile",
+            "schema": {
+              "description": "The Android profile whose storage is meant; 0 is the main one",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
             }
           },
           {
@@ -52113,6 +52457,149 @@
         ]
       }
     },
+    "/api/v1/files/saved": {
+      "get": {
+        "operationId": "files-saved",
+        "parameters": [
+          {
+            "description": "A package, or package@profile",
+            "explode": false,
+            "in": "query",
+            "name": "app",
+            "schema": {
+              "description": "A package, or package@profile",
+              "maxLength": 259,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "",
+                "print",
+                "download",
+                "saved"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only older ones, milliseconds since the epoch",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only older ones, milliseconds since the epoch",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesSavedList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "files.read"
+            ]
+          }
+        ],
+        "summary": "Files that apps saved, downloaded or printed, in all folders",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
+    "/api/v1/files/send": {
+      "post": {
+        "operationId": "files-send",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesSendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesSent"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "files.write"
+            ]
+          }
+        ],
+        "summary": "Give a copy of a file to an app on the server",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
     "/api/v1/files/stat": {
       "get": {
         "operationId": "files-stat",
@@ -52128,6 +52615,19 @@
               "maxLength": 4096,
               "minLength": 1,
               "type": "string"
+            }
+          },
+          {
+            "description": "The Android profile whose storage is meant; 0 is the main one",
+            "explode": false,
+            "in": "query",
+            "name": "profile",
+            "schema": {
+              "description": "The Android profile whose storage is meant; 0 is the main one",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -52164,6 +52664,50 @@
           }
         ],
         "summary": "Describe one file or folder",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
+    "/api/v1/files/takers": {
+      "get": {
+        "operationId": "files-takers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServerAppTaker"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "files.read"
+            ]
+          }
+        ],
+        "summary": "Apps on the server that take new files",
         "tags": [
           "Files"
         ]

@@ -43,7 +43,16 @@ func (h *Handler) mkdir(ctx context.Context, p string) (bool, error) {
 }
 
 func (h *Handler) moveFile(ctx context.Context, from, to string, overwrite bool) error {
-	return h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.MoveFile(ctx, from, to, overwrite) })
+	if h.o.Saved != nil {
+		h.o.Saved.Ours(profileOf(ctx), to, -1)
+	}
+	err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.MoveFile(ctx, from, to, overwrite) })
+	if err == nil && h.o.Saved != nil {
+		if err := h.o.Saved.Moved(context.WithoutCancel(ctx), profileOf(ctx), from, to); err != nil {
+			h.o.Log.Warn("a moved file lost the app that saved it", "err", err)
+		}
+	}
+	return err
 }
 
 func (h *Handler) removeFile(ctx context.Context, p string, recursive bool) (int, error) {
@@ -53,15 +62,22 @@ func (h *Handler) removeFile(ctx context.Context, p string, recursive bool) (int
 		n, err = c.DeleteFile(ctx, p, recursive)
 		return err
 	})
+	if err == nil || deviceapi.Code(err) == "not_found" {
+		h.forget(ctx, p)
+	}
 	return n, err
 }
 
 func (h *Handler) readFile(ctx context.Context, p string, size int64) (deviceapi.FileReadInfo, io.ReadCloser, error) {
+	return h.readPart(ctx, p, 0, size)
+}
+
+func (h *Handler) readPart(ctx context.Context, p string, offset, size int64) (deviceapi.FileReadInfo, io.ReadCloser, error) {
 	conn, err := h.open(ctx)
 	if err != nil {
 		return deviceapi.FileReadInfo{}, nil, err
 	}
-	info, body, err := deviceapi.ReadFile(ctx, conn, deviceapi.FileRead{Path: p, Size: size})
+	info, body, err := deviceapi.ReadFile(ctx, conn, deviceapi.FileRead{User: profileOf(ctx), Path: p, Offset: offset, Size: size})
 	if err != nil {
 		_ = conn.Close()
 		return deviceapi.FileReadInfo{}, nil, err
@@ -75,7 +91,14 @@ func (h *Handler) writeFile(ctx context.Context, p string, size int64, was *devi
 		return deviceapi.FileWriteResult{}, err
 	}
 	defer conn.Close()
-	return deviceapi.WriteFile(ctx, conn, deviceapi.FileWrite{Path: p, Size: size, Expect: was}, body)
+	if h.o.Saved != nil {
+		h.o.Saved.Ours(profileOf(ctx), p, size)
+	}
+	res, err := deviceapi.WriteFile(ctx, conn, deviceapi.FileWrite{Path: p, Size: size, Expect: was}, body)
+	if err == nil && was == nil {
+		h.forget(ctx, p)
+	}
+	return res, err
 }
 
 func (h *Handler) usage(ctx context.Context) (Usage, error) {

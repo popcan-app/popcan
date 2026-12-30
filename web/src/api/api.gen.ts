@@ -2361,15 +2361,19 @@ export type DeclaredDisplay = {
 }
 
 export type DeclaredHook = {
-  /** The app of a notification or an update, required for both. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else */
+  /** The app of a notification or an update, required for both, or the app that saved a file. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else */
   app?: string
   /** Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification */
   from?: string[]
+  /** How a file came: printed, downloaded, or saved by an app. For files only */
+  kind?: "print" | "download" | "saved"
   /** The kind of event */
-  on: "notification" | "mail" | "sms" | "call" | "app-updated"
+  on: "notification" | "mail" | "sms" | "call" | "app-updated" | "file"
   run: string
   title?: string
-  /** Text the subject, title or message has, without regard to case */
+  /** The type of a file, such as application/pdf or image/*. For files only */
+  type?: string
+  /** Text the subject, title or message has, or the name of a file, without regard to case */
   words?: string[]
 }
 
@@ -3299,18 +3303,23 @@ export type FilesMkdirResponse = {
 export type FilesMoveRequest = {
   from: string
   overwrite?: boolean
+  /** The Android profile whose storage is meant */
+  profile?: number
   to: string
 }
 
 export type FilesRenameRequest = {
   name: string
   path: string
+  /** The Android profile whose storage is meant */
+  profile?: number
 }
 
 export type FilesEntry = {
   /** Milliseconds since the epoch */
   mtime: number
   name: string
+  saved?: FilesSource
   /** Bytes; 0 for directories */
   size: number
   type: "file" | "dir" | "link" | "other"
@@ -3319,6 +3328,7 @@ export type FilesEntry = {
 export type FilesInfo = {
   mtime: number
   path: string
+  saved?: FilesSource
   size: number
   type: "file" | "dir" | "link" | "other"
 }
@@ -3348,6 +3358,46 @@ export type FilesMoved = {
 export type FilesOut = {
   files: File[]
   treeHash: string
+}
+
+export type FilesSavedList = {
+  /** Every app that has files, the one with most first */
+  apps: SavedApp[]
+  /** The newest first. A file an app deleted since may still be here */
+  files: SavedFile[]
+  /** Pass it as before for older ones; absent at the end */
+  next?: number
+}
+
+export type FilesSendRequest = {
+  /** An app of files-takers */
+  app: string
+  path: string
+  /** The Android profile whose storage is meant */
+  profile?: number
+  /** Wait until the app took it out of its folder */
+  waitSeconds?: number
+}
+
+export type FilesSent = {
+  app: string
+  /** Its name in the folder of the app; another one when the name was taken there */
+  name: string
+  path: string
+  /** The app took it within the time to wait. An app that leaves files in its folder never does */
+  taken: boolean
+}
+
+export type FilesSource = {
+  /** The app that saved it; empty when the phone could not tell */
+  app: string
+  /** When it was saved, milliseconds since the epoch */
+  at: number
+  kind: "print" | "download" | "saved"
+  /** The Android profile of the app */
+  profile: number
+  /** Its MIME type as the app said it; empty when it said none */
+  type: string
 }
 
 export type FilesTransferFailure = {
@@ -3385,13 +3435,17 @@ export type FilesUsage = {
 }
 
 export type Filter = {
-  /** The app of a notification or an update, required for both. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else */
+  /** The app of a notification or an update, required for both, or the app that saved a file. A notification of its copy in the Android profile 10 is of com.example.shop@10 and matches nothing else */
   app?: string
   /** Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification */
   from?: string[]
+  /** How a file came: printed, downloaded, or saved by an app. For files only */
+  kind?: "print" | "download" | "saved"
   /** The kind of event */
-  on: "notification" | "mail" | "sms" | "call" | "app-updated"
-  /** Text the subject, title or message has, without regard to case */
+  on: "notification" | "mail" | "sms" | "call" | "app-updated" | "file"
+  /** The type of a file, such as application/pdf or image/*. For files only */
+  type?: string
+  /** Text the subject, title or message has, or the name of a file, without regard to case */
   words?: string[]
 }
 
@@ -6245,6 +6299,28 @@ export type SafetyView = {
   vpnDns: boolean
 }
 
+export type SavedApp = {
+  app: string
+  files: number
+  profile: number
+}
+
+export type SavedFile = {
+  /** The app that saved it; empty when the phone could not tell */
+  app: string
+  /** When it was saved, milliseconds since the epoch */
+  at: number
+  id: number
+  kind: "print" | "download" | "saved"
+  name: string
+  path: string
+  /** The Android profile of the app, in whose storage the file is */
+  profile: number
+  size: number
+  /** Its MIME type as the app said it */
+  type: string
+}
+
 export type SavedSignIn = {
   id: string
   name: string
@@ -7063,6 +7139,13 @@ export type ServerAppSignInChange = {
   login?: string
   /** Kept in the Stash in place of the one Popcan knows. The app is not told */
   password?: string
+}
+
+export type ServerAppTaker = {
+  app: string
+  /** Its icon as WebP, a path of this server */
+  iconPath?: string
+  title: string
 }
 
 export type ServerAppTarget = {
@@ -11400,13 +11483,13 @@ export function filesArchive(params: { path: string[]; name?: string }, options?
 }
 
 /** Delete a file, an empty folder, or a tree with recursive */
-export function filesDelete(params: { path: string; recursive?: boolean }, options?: RequestOptions): Promise<FilesDeleteResponse> {
-  return request<FilesDeleteResponse>("DELETE", `/api/v1/files`, { "path": params.path, "recursive": params.recursive }, undefined, options)
+export function filesDelete(params: { path: string; profile?: number; recursive?: boolean }, options?: RequestOptions): Promise<FilesDeleteResponse> {
+  return request<FilesDeleteResponse>("DELETE", `/api/v1/files`, { "path": params.path, "profile": params.profile, "recursive": params.recursive }, undefined, options)
 }
 
 /** Download a file as an attachment */
-export function filesDownload(params: { path: string; size?: number }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/files/content`, { "path": params.path, "size": params.size }, undefined, options)
+export function filesDownload(params: { path: string; profile?: number; size?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/files/content`, { "path": params.path, "profile": params.profile, "size": params.size }, undefined, options)
 }
 
 /** Let the phone read an app file from its storage; apps-files-install installs it */
@@ -11415,8 +11498,8 @@ export function filesInstall(body: FilesInstallRequest, options?: RequestOptions
 }
 
 /** List a folder of the phone's storage */
-export function filesList(params: { path?: string; offset?: number; limit?: number } = {}, options?: RequestOptions): Promise<FilesListing> {
-  return request<FilesListing>("GET", `/api/v1/files`, { "path": params.path, "offset": params.offset, "limit": params.limit }, undefined, options)
+export function filesList(params: { profile?: number; path?: string; offset?: number; limit?: number; app?: string; kind?: "" | "print" | "download" | "saved" } = {}, options?: RequestOptions): Promise<FilesListing> {
+  return request<FilesListing>("GET", `/api/v1/files`, { "profile": params.profile, "path": params.path, "offset": params.offset, "limit": params.limit, "app": params.app, "kind": params.kind }, undefined, options)
 }
 
 /** Create a folder with its parents */
@@ -11434,9 +11517,24 @@ export function filesRename(body: FilesRenameRequest, options?: RequestOptions):
   return request<FilesMoved>("POST", `/api/v1/files/rename`, undefined, body, options)
 }
 
+/** Files that apps saved, downloaded or printed, in all folders */
+export function filesSaved(params: { app?: string; kind?: "" | "print" | "download" | "saved"; before?: number; limit?: number } = {}, options?: RequestOptions): Promise<FilesSavedList> {
+  return request<FilesSavedList>("GET", `/api/v1/files/saved`, { "app": params.app, "kind": params.kind, "before": params.before, "limit": params.limit }, undefined, options)
+}
+
+/** Give a copy of a file to an app on the server */
+export function filesSend(body: FilesSendRequest, options?: RequestOptions): Promise<FilesSent> {
+  return request<FilesSent>("POST", `/api/v1/files/send`, undefined, body, options)
+}
+
 /** Describe one file or folder */
-export function filesStat(params: { path: string }, options?: RequestOptions): Promise<FilesInfo> {
-  return request<FilesInfo>("GET", `/api/v1/files/stat`, { "path": params.path }, undefined, options)
+export function filesStat(params: { path: string; profile?: number }, options?: RequestOptions): Promise<FilesInfo> {
+  return request<FilesInfo>("GET", `/api/v1/files/stat`, { "path": params.path, "profile": params.profile }, undefined, options)
+}
+
+/** Apps on the server that take new files */
+export function filesTakers(options?: RequestOptions): Promise<ServerAppTaker[]> {
+  return request<ServerAppTaker[]>("GET", `/api/v1/files/takers`, undefined, undefined, options)
 }
 
 /** A small JPEG of a picture, made on the server */

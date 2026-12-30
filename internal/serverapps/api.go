@@ -21,6 +21,9 @@ const (
 	EventsPath = "/api/v1/server-jobs/events"
 )
 
+// HTTPError is the answer of the API to an error of the service.
+func HTTPError(err error) error { return errHTTP(err) }
+
 func errHTTP(err error) error {
 	if no, ok := errors.AsType[*SetupError](err); ok {
 		if no.Why == WhyFull {
@@ -87,6 +90,10 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "no-page", "the app has no page that answers")
 	case errors.Is(err, ErrNotBuilt):
 		return api.Coded(http.StatusNotImplemented, CodeNotBuilt, "this version of Popcan cannot do this yet")
+	case errors.Is(err, ErrTakesNone):
+		return api.Coded(http.StatusConflict, "takes-none", "the app has no folder for new files")
+	case errors.Is(err, ErrElsewhere):
+		return api.Coded(http.StatusConflict, "elsewhere", "files can only be sent to apps on the server Popcan runs on")
 	case errors.Is(err, ErrCopy):
 		return api.Coded(http.StatusConflict, CodeCopy, "the copy cannot be used")
 	}

@@ -71,9 +71,11 @@ func (h *Handler) registerContent(s *api.Server) {
 	dl.Responses = map[string]*huma.Response{"200": {Description: "File bytes, always application/octet-stream", Headers: map[string]*huma.Param{"ETag": {Description: "The version of the file", Schema: &huma.Schema{Type: "string"}}}, Content: map[string]*huma.MediaType{"application/octet-stream": {}}}}
 	api.Register(s, dl, func(ctx context.Context, in *struct {
 		PathQuery
+		ProfileQuery
 		Size int64 `query:"size" minimum:"0" doc:"Read at most this many bytes from the start (0: the whole file)"`
 	},
 	) (*huma.StreamResponse, error) {
+		ctx = InProfile(ctx, in.Profile)
 		p, err := cleanItem(in.Path)
 		if err != nil {
 			return nil, Err(err)

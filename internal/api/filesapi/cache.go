@@ -12,7 +12,9 @@ import (
 
 type listingKey struct {
 	path          string
+	app, kind     string
 	offset, limit int
+	profile       int
 }
 
 type cached struct {

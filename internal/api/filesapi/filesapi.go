@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api/devicesapi"
 	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/savedfiles"
 )
 
 const (
@@ -42,8 +43,12 @@ type Options struct {
 	MaxThumbs     int
 	// Inspect takes an app file to where installs read it.
 	Inspect func(ctx context.Context, name string, size int64, body io.Reader) (appinstall.AppFile, error)
-	Now     func() time.Time
-	Log     *slog.Logger
+	// Saved remembers which app saved a file.
+	Saved *savedfiles.Store
+	// ServerApps take files that are sent to them. Without them there are none.
+	ServerApps ServerApps
+	Now        func() time.Time
+	Log        *slog.Logger
 }
 
 type Handler struct {
@@ -86,11 +91,13 @@ func Register(s *api.Server, f Fleet, o Options) *Handler {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Files")
+	s.PrefixSchemas(reflect.TypeFor[savedfiles.File]().PkgPath(), "Saved")
 	h := &Handler{f: f, o: o, slots: make(chan struct{}, o.MaxTransfers), thumbs: make(chan struct{}, o.MaxThumbs), cache: newListingCache(o.MaxCached, o.Now)}
 	h.registerControl(s)
 	h.registerTransfer(s)
 	h.registerContent(s)
 	h.registerExtras(s)
+	h.registerSaved(s)
 	return h
 }
 
@@ -112,6 +119,9 @@ func Err(err error) error {
 		return huma.NewError(http.StatusInsufficientStorage, "device error storage")
 	case "conflict":
 		return huma.Error409Conflict("device error conflict")
+	}
+	if errors.Is(err, errBusy) {
+		return huma.Error503ServiceUnavailable("too many transfers")
 	}
 	if errors.Is(err, errInvalidPath) || errors.Is(err, deviceapi.ErrInvalid) {
 		return huma.Error422UnprocessableEntity("invalid path")
@@ -144,7 +154,7 @@ func (h *Handler) do(ctx context.Context, f func(context.Context, *deviceapi.Cli
 		if !c.Hello().Has("files") {
 			return &deviceapi.Error{Code: "unsupported"}
 		}
-		return f(ctx, c)
+		return f(ctx, c.FilesOf(profileOf(ctx)))
 	})
 }
 
