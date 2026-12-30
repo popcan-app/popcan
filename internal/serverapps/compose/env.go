@@ -191,8 +191,8 @@ func (r *reader) envLines(name string, raw bool) []envLine {
 func (r *reader) parseEnv(name, text string, raw bool) ([]envLine, bool) {
 	text = strings.ReplaceAll(strings.TrimPrefix(text, "\ufeff"), "\r\n", "\n")
 	var out []envLine
-	good := true
-	for line := 1; text != ""; {
+	faults := 0
+	for line := 1; text != "" && faults < maxSaid; {
 		row, rest, _ := strings.Cut(text, "\n")
 		l := envLine{line: line, plain: raw}
 		body := strings.TrimLeft(row, " \t")
@@ -231,7 +231,7 @@ func (r *reader) parseEnv(name, text string, raw bool) ([]envLine, bool) {
 		}
 		if !ok {
 			r.put(spec.Refused, &node{file: ownName(name), line: l.line, column: l.column}, spec.WrongForm, "")
-			good = false
+			faults++
 			continue
 		}
 		if len(out) == maxList {
@@ -243,7 +243,7 @@ func (r *reader) parseEnv(name, text string, raw bool) ([]envLine, bool) {
 		}
 		out = append(out, l)
 	}
-	return out, good
+	return out, faults == 0
 }
 
 // quoted reads what stands between the first quote of s and the one that ends it, and how much of s that is.

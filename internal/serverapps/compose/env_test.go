@@ -117,6 +117,18 @@ func TestEveryFaultOfAnEnvFile(t *testing.T) {
 	}
 }
 
+func TestAFileOfOpenQuotesIsNotReadOverAndOver(t *testing.T) {
+	t.Parallel()
+	_, lines := withFiles(envOf("./files/a.env"), "", map[string]string{"a.env": strings.Repeat("A='\n", 3) + strings.Repeat("A=\"\n", spec.MaxFill/4-3)})
+	if got := said(lines, spec.WrongForm); len(got) == 0 || len(got) > maxSaid {
+		t.Error(len(got))
+	}
+	_, lines = withFiles(envOf("./files/a.env"), "", map[string]string{"a.env": strings.Repeat("A\n=", spec.MaxFill/3)})
+	if got := said(lines, spec.WrongForm); len(got) != maxSaid {
+		t.Error(len(got))
+	}
+}
+
 const textsBase = `name: notes
 services:
   web:
