@@ -20,22 +20,31 @@ func obj(props map[string]prop, required ...string) json.RawMessage {
 	return b
 }
 
+func (p prop) says(desc string) prop {
+	if desc != "" {
+		p["description"] = desc
+	}
+	return p
+}
+
+func text(desc string) prop { return prop{"type": "string"}.says(desc) }
+
 func str(desc string, maxLen int) prop {
-	return prop{"type": "string", "description": desc, "maxLength": maxLen}
+	return prop{"type": "string", "maxLength": maxLen}.says(desc)
 }
 
 func enum(desc string, values ...string) prop {
-	return prop{"type": "string", "description": desc, "enum": values}
+	return prop{"type": "string", "enum": values}.says(desc)
 }
 
 func integer(desc string, lo, hi int) prop {
-	return prop{"type": "integer", "description": desc, "minimum": lo, "maximum": hi}
+	return prop{"type": "integer", "minimum": lo, "maximum": hi}.says(desc)
 }
 
 func anyValue(desc string) prop { return prop{"description": desc} }
 
 func object(desc string, props map[string]prop, required ...string) prop {
-	p := prop{"type": "object", "description": desc, "properties": props, "additionalProperties": false}
+	p := prop{"type": "object", "properties": props, "additionalProperties": false}.says(desc)
 	if len(required) > 0 {
 		p["required"] = required
 	}
@@ -47,13 +56,13 @@ func freeObject(desc string) prop {
 }
 
 func array(desc string, items prop, maxItems int) prop {
-	return prop{"type": "array", "description": desc, "items": items, "maxItems": maxItems}
+	return prop{"type": "array", "items": items, "maxItems": maxItems}.says(desc)
 }
 
 func profile() prop {
-	return integer("Android profile user id (0 is personal, 10+ are managed profiles); default 0", 0, agenttools.MaxProfileUser)
+	return integer("Android profile: 0 (default) is personal, 10 and up are managed", 0, agenttools.MaxProfileUser)
 }
 
 func display() prop {
-	return integer("Display id, 0 is the main display; without it the display your work holds, else 0", 0, 64)
+	return integer("Display, 0 is the main one; default: the one your work holds, else 0", 0, 64)
 }

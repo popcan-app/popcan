@@ -47,7 +47,7 @@ func codeFormats() []string {
 }
 
 func walletKey() prop {
-	return prop{"type": "string", "description": "Your stable key for the item, for example the app's own id: the same key updates the item instead of adding another. 1-100 of A-Z a-z 0-9 _ . : @ / -, not starting with wal_", "pattern": `^[A-Za-z0-9_.:@/-]{1,100}$`, "maxLength": 100}
+	return prop{"type": "string", "description": "Your stable key, e.g. the app's own id: the same key updates the item. Not starting with wal_", "pattern": `^[A-Za-z0-9_.:@/-]{1,100}$`, "maxLength": 100}
 }
 
 func walletRef() prop {
@@ -56,58 +56,64 @@ func walletRef() prop {
 
 func pairsProp(desc string, n int) prop {
 	return array(desc, object("", map[string]prop{
-		"label": str("Label", 80), "value": str("Value", 300), "qty": str("Quantity", 20),
+		"label": text(""), "value": text(""), "qty": text(""),
 	}, "label"), n)
 }
 
-func walletDataProp() prop {
+// walletDataProps have no lengths: the Wallet cuts text to what it can show. offer leaves out what only other kinds have.
+func walletDataProps(offer bool) prop {
 	b := prop{"type": "boolean"}
-	return object("What the kind shows. Everything is optional; text is cut to its cap.", map[string]prop{
-		"image":         str("asset:<sha256> from assets_save: the picture of an offer or promo", 80),
-		"logo":          str("asset:<sha256> from assets_save: a card's logo, only when it should differ from the app's launcher icon", 80),
-		"details":       str("Longer text: what an offer gives, how to use it", 4000),
-		"note":          str("A short note", 2000),
-		"fields":        pairsProp("Label and value pairs", 24),
-		"lines":         pairsProp("Receipt or order lines", 100),
-		"total":         str("Total", 40),
-		"steps":         array("Order steps", str("", 60), 12),
-		"step":          integer("Index of the current step", 0, 11),
-		"progress":      integer("Progress to the next tier or reward, 0-100", 0, 100),
-		"tier":          str("Tier", 60),
-		"tierNext":      str("Next tier or reward", 60),
-		"stamps":        array("[have, of]", integer("", 0, 50), 2),
-		"price":         str("Price", 40),
-		"period":        enum("Subscription period", "month", "year"),
-		"terms":         array("Terms", str("", 300), 12),
-		"headline":      str("A ticket's headline", 120),
-		"carrier":       str("Carrier", 80),
-		"tracking":      str("Tracking number", 80),
-		"locker":        str("Locker number", 20),
-		"pickupDays":    integer("Days to pick up from the locker", 0, 60),
-		"returnDays":    integer("Days to return", 0, 730),
-		"warranty":      str("Warranty", 80),
-		"warrantyUntil": integer("Warranty end, Unix seconds", 0, 1<<40),
-		"left":          {"type": "number", "minimum": 0, "description": "A gift card's amount left"},
-		"of":            {"type": "number", "minimum": 0, "description": "A gift card's original amount"},
-		"trial":         b,
-		"usage":         str("How much of a subscription is used", 120),
-		"idleDays":      integer("Days a subscription went unused", 0, 3650),
-		"spent":         str("Spent while unused", 40),
-		"yearTotal":     str("A subscription's cost per year", 40),
-		"offerKind":     enum("An offer's kind: activate (the app needs a tap), code, coupon (shown at the till) or info", "activate", "code", "coupon", "info"),
-		"badge":         str("Short badge on an offer, for example -20% or x2", 12),
-		"tone":          enum("An offer's colour when it has no image", "neutral", "primary", "agent", "ok", "warn", "danger"),
-		"live":          b,
-		"found":         str("Where a promo code was found", 120),
-	})
+	p := map[string]prop{
+		"image":     text("asset:<sha256> from assets_save: the picture of an offer or promo"),
+		"logo":      text("asset:<sha256> of a card's logo, only when it should differ from the app's icon"),
+		"details":   text("Longer text: what an offer gives, how to use it"),
+		"note":      text("Short"),
+		"fields":    pairsProp("", 24),
+		"lines":     pairsProp("Receipt or order lines", 100),
+		"progress":  integer("To the next tier or reward", 0, 100),
+		"stamps":    array("[have, of]", prop{"type": "integer", "minimum": 0}, 2),
+		"price":     text(""),
+		"terms":     array("", text(""), 12),
+		"offerKind": enum("activate needs a tap in the app, coupon is shown at the till", "activate", "code", "coupon", "info"),
+		"badge":     text("At most 12 characters, e.g. -20% or x2"),
+		"tone":      enum("Colour of an offer without an image", "neutral", "primary", "agent", "ok", "warn", "danger"),
+		"live":      b,
+		"found":     text("Where a promo code was found"),
+	}
+	if !offer {
+		maps.Copy(p, map[string]prop{
+			"total":         text(""),
+			"steps":         array("Of an order", text(""), 12),
+			"step":          integer("Index of the current step", 0, 11),
+			"tier":          text(""),
+			"tierNext":      text("Next tier or reward"),
+			"period":        enum("Of a subscription", "month", "year"),
+			"headline":      text("Of a ticket"),
+			"carrier":       text(""),
+			"tracking":      text("Tracking number"),
+			"locker":        text("Locker number"),
+			"pickupDays":    integer("Days to pick up from the locker", 0, 60),
+			"returnDays":    integer("Days to return", 0, 730),
+			"warranty":      text(""),
+			"warrantyUntil": integer("Unix seconds", 0, 1<<40),
+			"left":          {"type": "number", "minimum": 0, "description": "A gift card's amount left"},
+			"of":            {"type": "number", "minimum": 0, "description": "A gift card's original amount"},
+			"trial":         b,
+			"usage":         text("How much of a subscription is used"),
+			"idleDays":      integer("Days a subscription went unused", 0, 3650),
+			"spent":         text("Spent while unused"),
+			"yearTotal":     text("A subscription's cost per year"),
+		})
+	}
+	return object("All optional; long text is cut", p)
 }
 
 func walletActionsProp() prop {
 	acts := make(map[string]prop, len(wallet.ActionNames))
 	for _, a := range wallet.ActionNames {
-		acts[a] = str("Skill function slug#fn", 200)
+		acts[a] = text("")
 	}
-	return object("Skill functions the item's actions run; refresh on a card is what Find new offers runs", acts)
+	return object("Skill function slug#fn for each action; refresh on a card is what Find new offers runs", acts)
 }
 
 // plainWalletProps leave out the functions an item runs: a lite caller could otherwise have the owner press a button for
@@ -121,13 +127,16 @@ func plainWalletProps() map[string]prop {
 
 func walletUpsertSchema(p map[string]prop) json.RawMessage {
 	p["key"] = walletKey()
-	p["parentId"] = str("An offer's card id", 40)
-	p["parentKey"] = str("An offer's card by your key", 100)
+	p["parentId"] = str("Of an offer: its card's id", 40)
+	p["parentKey"] = str("Or your key for that card", 100)
 	return obj(p, "key", "kind", "title")
 }
 
 func walletOffersSchema(p map[string]prop) json.RawMessage {
-	delete(p, "kind")
+	for _, k := range []string{"kind", "balance", "balanceValue", "unit"} {
+		delete(p, k)
+	}
+	p["data"] = walletDataProps(true)
 	p["key"] = walletKey()
 	return obj(map[string]prop{
 		"card":   walletRef(),
@@ -148,27 +157,27 @@ func itemRefs(items ...wallet.Keyed) []string {
 
 func walletItemProps() map[string]prop {
 	return map[string]prop{
-		"kind":         {"type": "string", "description": "card (loyalty card), offer (a card's promotion), promo (promo code), order, ticket, subscription, receipt, giftcard or pass", "enum": walletKinds()},
-		"title":        str("Title", 200),
-		"subtitle":     str("Subtitle; for an offer the short text under its title", 300),
+		"kind":         {"type": "string", "description": "card is a loyalty card, offer a card's promotion, promo a code", "enum": walletKinds()},
+		"title":        str("", 200),
+		"subtitle":     str("For an offer the short text under its title", 300),
 		"app":          str("App or store name", 120),
-		"color":        str("Leave it out to use the app's own colour, read from package; set it only to override: a colour name (green, amber, blue, yellow, violet, teal, orange, slate, pink, red, sky, emerald, indigo, purple, gold, charcoal, brown) or #rrggbb", 20),
-		"number":       str("The card, coupon or ticket number printed under the code, as the app shows it; drawn as codeFormat when codeValue is empty", 128),
-		"codeValue":    str("What the QR code or barcode encodes when it is not the printed number, for example a time-stamped QR payload from image_codes; never printed. Send an empty value to draw the number again", 1024),
-		"codeFormat":   {"type": "string", "description": "How codeValue, or else the number, is drawn: qr, aztec, pdf417, datamatrix, code128, code39, code93, ean13, ean8, upca, upce, itf, codabar; image_codes reports the format of a code on screen", "enum": codeFormats()},
-		"balance":      str("Balance", 40),
-		"unit":         str("Unit of the balance", 20),
-		"balanceValue": str("The balance's money value when the app shows one, for example €3.35", 40),
-		"status":       enum("Status; leave it out on refreshes so the owner's choice stays", "active", "done", "later", "expired", "archived"),
+		"color":        str("Only to override the colour of the app in package: #rrggbb or green, amber, blue, yellow, violet, teal, orange, slate, pink, red, sky, emerald, indigo, purple, gold, charcoal, brown", 20),
+		"number":       str("Card, coupon or ticket number as the app shows it, printed under the code; drawn as codeFormat when codeValue is empty", 128),
+		"codeValue":    str("What the code encodes when it is not the printed number, e.g. a QR payload from image_codes; never printed. Empty draws the number again", 1024),
+		"codeFormat":   {"type": "string", "description": "How the code is drawn; image_codes tells the format of one on screen", "enum": codeFormats()},
+		"balance":      str("", 40),
+		"unit":         str("Of the balance", 20),
+		"balanceValue": str("The balance in money when the app shows it, e.g. €3.35", 40),
+		"status":       enum("Leave it out on refreshes: the owner's choice stays", "active", "done", "later", "expired", "archived"),
 		"deadline":     integer("Unix seconds: an offer's or promo's end, a ticket's start, an order's arrival", 0, 1<<40),
 		"action":       str("What the owner should do before the deadline", 60),
-		"actionRef":    str("Skill function slug#fn the primary action runs", 200),
+		"actionRef":    str("Skill function slug#fn of the primary action", 200),
 		"actions":      walletActionsProp(),
-		"package":      str("Android package of the app; the card then shows the app's launcher icon and colour (an offer without one takes its card's)", 200),
+		"package":      str("Android package: gives the item the app's icon and colour (an offer takes its card's)", 200),
 		"profile":      profile(),
 		"sourceRef":    str("Where it was read: mail:, sms:, notification:, web: or agent: and an id", 160),
 		"secret":       str("A PIN or entry code, sealed in Stash; an item that already has one keeps it", 256),
-		"data":         walletDataProp(),
+		"data":         walletDataProps(false),
 	}
 }
 
@@ -250,7 +259,7 @@ func walletTools(d Deps) []Tool {
 		},
 		{
 			Name: "wallet_offers_set", Scope: "wallet.write", Mutates: true,
-			Description: "Replace the active offers you keep on one loyalty card in one call: offers with new keys are added, known keys are updated (fields and data keys you leave out keep their stored values), and your active offers missing from the list end (status expired). Offers the owner or others added stay. Give a new offer an image from assets_save when the app shows one; an offer you already keep keeps its image, so leave image out unless the picture changed. When a skill will refresh the card, let its run set the offers (wallet.offers) instead of you.",
+			Description: "Replace the active offers you keep on one loyalty card in one call: offers with new keys are added, known keys are updated (fields and data keys you leave out keep their stored values), and your active offers missing from the list end (status expired). Offers the owner or others added stay. Give a new offer an image from assets_save when the app shows one; an offer you already keep keeps its image, so leave image out unless the picture changed. An offer takes any other field through wallet_upsert with parentKey. When a skill will refresh the card, let its run set the offers (wallet.offers) instead of you.",
 			Schema:      walletOffersSchema(walletItemProps()),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {

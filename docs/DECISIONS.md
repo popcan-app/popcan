@@ -5317,3 +5317,14 @@ Every checked app named amd64 alone, so a server with arm64, a Mac among them, w
 - **Stop ends the work at once**, also while a tool still answers and when a run joined it; that run loses the phone. A turn that ends by itself still leaves the lease to its runs.
 - **`lease_release` says what it released.** For the id of an ended or unknown work the answer is `released: false`, and the live work of the turn keeps what it holds.
 - **Rejected**: a shorter time after a touch for everyone, which would take the screen from under the owner's hand.
+
+## 453. What an agent reads has ceilings, and types come in parts (2026-12-30)
+
+- **A test holds the sizes.** `TestWhatAnAgentReadsStaysSmall` has a ceiling in bytes for the tool list, the base rules, the guides, the types and the answers of `device_status` and `workspace_tree`. Everything there is sent again with each request of a chat.
+- **Types are read by topic.** `.popcan/popcan.d.ts` stays whole for the compiler. `.popcan/types/index.md` lists what exists, and `.popcan/types/<topic>.md` has the declarations of one topic, each in one part only, with the names it takes from others. `typeTopics` in `internal/skills/typesindex.go` says where a topic begins; a new declaration falls into the topic before it. The parts are no `.d.ts`, so the compiler does not see them twice. `skills_types` takes topics too.
+- **`device_status` leaves out the features of the phone.** No tool takes one, and a tool the phone cannot serve says so. Skills still get them from `devices.status()`.
+- **`workspace_tree` shows an example, and the types, as one line** with the number of files. `dir` inside `.popcan/examples` or `.popcan/types` lists the files.
+- **`AGENTS.md` is read before files are changed**, not before a greeting is answered.
+- **`device_launch_app` has `fresh`.** It force-stops the app through `apps.stop` of the device API and launches it under the same lease, so its first requests are captured. Whether agents may open the app is asked before it is stopped. The browser is refused: its one process has the pages of every display and session.
+- **Schemas of the Wallet say less.** The lengths of `data` are gone from them: the Wallet cuts long text itself, so a text that is too long is now cut and no longer refused. `wallet_offers_set` names only what an offer shows; any other field of an offer goes through `wallet_upsert`.
+- **Rejected**: one free-form `data` with its fields in words (a model guesses names), and `$ref` for what both Wallet tools share (DECISIONS 134).
