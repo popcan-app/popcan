@@ -19,10 +19,7 @@ import (
 	"unicode/utf8"
 )
 
-var (
-	ErrPicture = errors.New("takes: the run needs a picture; write a test for this function instead")
-	ErrTake    = errors.New("takes: not a take")
-)
+var ErrTake = errors.New("takes: not a take")
 
 const (
 	maxDepth   = 200

@@ -424,8 +424,10 @@ func TestWhatAReplayNotices(t *testing.T) {
 		"a tap somewhere else":        {r, made, `{ text: "Show courier" }`, `{ text: "Show map" }`, `recorded devices.act(0,{`},
 		"one more look at the screen": {r, made, `const rows =`, `devices.tree(0); const rows =`, ""},
 		"a new checkpoint":            {r, made, `const rows =`, `checkpoint("More", { ui: { id: "x" } }); const rows =`, `got checkpoint("More")`},
-		"one more column": {p, parcels, `create table parcels (id text primary key, shop text, state text, day text)"]`,
-			`create table parcels (id text primary key, shop text, state text, day text)", "alter table parcels add column seen text"]`, ""},
+		"one more column": {
+			p, parcels, `create table parcels (id text primary key, shop text, state text, day text)"]`,
+			`create table parcels (id text primary key, shop text, state text, day text)", "alter table parcels add column seen text"]`, "",
+		},
 		"another address": {p, parcels, `"&limit=20"`, `"&limit=30"`, "no recorded answer to http.fetch("},
 	} {
 		t.Run(name, func(t *testing.T) {

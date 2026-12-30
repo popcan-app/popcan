@@ -23,6 +23,7 @@
     "internal/widgetimage/testdata/**",
     "internal/packs/packfile/testdata/**",
     "internal/packs/check/testdata/**",
+    "internal/takes/testdata/**",
     "internal/speech/local/languages.json",
     "web/src/lib/testdata/**",
     "docs/COVERAGE.md"

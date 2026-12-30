@@ -21,7 +21,7 @@ func decode(raw json.RawMessage) (any, bool) {
 		return nil, false
 	}
 	_, err := d.Token()
-	return v, err == io.EOF //nolint:errorlint // the decoder answers the sentinel itself
+	return v, err == io.EOF
 }
 
 // SameShape says whether two return values have the same fields, lengths and states, and are empty in the same places.

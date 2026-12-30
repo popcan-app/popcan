@@ -28,7 +28,7 @@ func Parse(b []byte) (Take, error) {
 	if err := d.Decode(&t); err != nil {
 		return Take{}, fmt.Errorf("%w: %w", ErrTake, err)
 	}
-	if _, err := d.Token(); err != io.EOF { //nolint:errorlint // the decoder answers the sentinel itself
+	if _, err := d.Token(); err != io.EOF {
 		return Take{}, fmt.Errorf("%w: something follows it", ErrTake)
 	}
 	if t.Format != Format {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
@@ -24,9 +25,7 @@ func (s *Service) PlayTake(ctx context.Context, files scripthost.Files, t takes.
 	mods["signin"] = signInModule(nil, SignInCaller{}, signInScope{}, 0)
 	mods["ask"] = testAskModule(nil)
 	mods["artifacts"] = s.runArtifacts(slug, nil, Hooks{}, &life{ended: true})
-	for name, m := range switchModule(nil, appScope{}) {
-		mods["devices"][name] = m
-	}
+	maps.Copy(mods["devices"], switchModule(nil, appScope{}))
 	if mods["traffic"] == nil {
 		mods["traffic"] = testTrafficModule(nil)
 	}

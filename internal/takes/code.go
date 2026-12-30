@@ -302,18 +302,16 @@ func Lex(src string, f func(Token)) {
 		case r == '/' && patternMayStart(last):
 			from, class := i+1, false
 			end := -1
-			for j := from; j < len(src) && src[j] != '\n'; j++ {
-				if src[j] == '\\' {
+			for j := from; end < 0 && j < len(src) && src[j] != '\n'; j++ {
+				switch {
+				case src[j] == '\\':
 					j++
-					continue
-				}
-				if src[j] == '[' {
+				case src[j] == '[':
 					class = true
-				} else if src[j] == ']' {
+				case src[j] == ']':
 					class = false
-				} else if src[j] == '/' && !class {
+				case src[j] == '/' && !class:
 					end = j
-					break
 				}
 			}
 			if end < 0 {

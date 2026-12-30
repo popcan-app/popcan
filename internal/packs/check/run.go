@@ -177,7 +177,7 @@ func (c *checking) migrations(ctx context.Context, s Skills, m module, meta skil
 	}
 	if err != nil {
 		c.look("The version before of %s could not be read, so its migrations were not compared.", m.Slug)
-		return nil
+		return nil //nolint:nilerr // said to the person, and no end of the check
 	}
 	for _, old := range was.Databases {
 		var now []string
