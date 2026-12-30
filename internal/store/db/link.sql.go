@@ -162,6 +162,18 @@ func (q *Queries) LinkIdentityGet(ctx context.Context) (LinkIdentity, error) {
 	return i, err
 }
 
+const linkIdentityKeepWords = `-- name: LinkIdentityKeepWords :execrows
+UPDATE link_identity SET words_kept_at = ? WHERE slot = 1
+`
+
+func (q *Queries) LinkIdentityKeepWords(ctx context.Context, wordsKeptAt int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, linkIdentityKeepWords, wordsKeptAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const linkIdentityPut = `-- name: LinkIdentityPut :exec
 INSERT INTO link_identity (slot, secret_id, pop_id, created_at) VALUES (1, ?, ?, ?)
 ON CONFLICT (slot) DO UPDATE SET secret_id = excluded.secret_id, pop_id = excluded.pop_id, created_at = excluded.created_at, words_kept_at = 0
@@ -225,5 +237,34 @@ DELETE FROM link_news_read WHERE read_at < ?
 
 func (q *Queries) LinkNewsReadPrune(ctx context.Context, readAt int64) error {
 	_, err := q.db.ExecContext(ctx, linkNewsReadPrune, readAt)
+	return err
+}
+
+const linkStatisticsOff = `-- name: LinkStatisticsOff :one
+SELECT count(*) FROM link_statistics
+`
+
+func (q *Queries) LinkStatisticsOff(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, linkStatisticsOff)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const linkStatisticsSetOff = `-- name: LinkStatisticsSetOff :exec
+INSERT INTO link_statistics (slot, off_at) VALUES (1, ?) ON CONFLICT (slot) DO NOTHING
+`
+
+func (q *Queries) LinkStatisticsSetOff(ctx context.Context, offAt int64) error {
+	_, err := q.db.ExecContext(ctx, linkStatisticsSetOff, offAt)
+	return err
+}
+
+const linkStatisticsSetOn = `-- name: LinkStatisticsSetOn :exec
+DELETE FROM link_statistics
+`
+
+func (q *Queries) LinkStatisticsSetOn(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, linkStatisticsSetOn)
 	return err
 }

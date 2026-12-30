@@ -47,3 +47,15 @@ ON CONFLICT (slot) DO UPDATE SET secret_id = excluded.secret_id, pop_id = exclud
 
 -- name: LinkIdentityDelete :exec
 DELETE FROM link_identity;
+
+-- name: LinkIdentityKeepWords :execrows
+UPDATE link_identity SET words_kept_at = ? WHERE slot = 1;
+
+-- name: LinkStatisticsOff :one
+SELECT count(*) FROM link_statistics;
+
+-- name: LinkStatisticsSetOff :exec
+INSERT INTO link_statistics (slot, off_at) VALUES (1, ?) ON CONFLICT (slot) DO NOTHING;
+
+-- name: LinkStatisticsSetOn :exec
+DELETE FROM link_statistics;

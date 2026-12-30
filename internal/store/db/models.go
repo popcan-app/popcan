@@ -785,6 +785,11 @@ type LinkNewsRead struct {
 	ReadAt int64
 }
 
+type LinkStatistic struct {
+	Slot  int64
+	OffAt int64
+}
+
 type ListCall struct {
 	List  string
 	Day   int64

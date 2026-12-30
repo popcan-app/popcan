@@ -44,8 +44,6 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("invalid input")
 	case errors.Is(err, ErrUnpinned):
 		return huma.Error503ServiceUnavailable("this build has no popcan.app root key")
-	case errors.Is(err, ErrNotBuilt):
-		return api.Coded(http.StatusNotImplemented, "not-built", "not built yet")
 	case errors.Is(err, ErrFetch), errors.Is(err, ErrDocument), errors.Is(err, ErrRollback):
 		return huma.Error502BadGateway("popcan.app refused or unreachable")
 	}

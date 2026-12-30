@@ -51,6 +51,10 @@ type IdentityStore interface {
 	Identity
 	Create(ctx context.Context, replace bool) (phrase string, popID string, err error)
 	Restore(ctx context.Context, phrase string, replace bool) (popID string, err error)
+	// Begin makes an ID on a server that has none, and leaves one alone that cannot be opened.
+	Begin(ctx context.Context) error
+	Words(ctx context.Context) (phrase string, popID string, err error)
+	KeepWords(ctx context.Context) error
 	Forget(ctx context.Context) error
 }
 
@@ -139,7 +143,42 @@ func (k *Keeper) Restore(ctx context.Context, phrase string, replace bool) (stri
 	if err := k.keep(ctx, ident); err != nil {
 		return "", err
 	}
-	return ident.ID(), nil
+	return ident.ID(), k.KeepWords(ctx)
+}
+
+func (k *Keeper) Begin(ctx context.Context) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if _, err := k.q.LinkIdentityGet(ctx); !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	ident, err := id.Generate(k.rand)
+	if err != nil {
+		return err
+	}
+	return k.keep(ctx, ident)
+}
+
+func (k *Keeper) Words(ctx context.Context) (string, string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	row, err := k.q.LinkIdentityGet(ctx)
+	if err != nil {
+		return "", "", ErrNoIdentity
+	}
+	ident, err := k.open(ctx, row)
+	if err != nil {
+		return "", "", ErrNoIdentity
+	}
+	return ident.Mnemonic(), ident.ID(), nil
+}
+
+func (k *Keeper) KeepWords(ctx context.Context) error {
+	n, err := k.q.LinkIdentityKeepWords(ctx, k.now().Unix())
+	if err == nil && n == 0 {
+		return ErrNoIdentity
+	}
+	return err
 }
 
 func (k *Keeper) Forget(ctx context.Context) error {

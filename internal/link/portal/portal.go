@@ -30,7 +30,7 @@ var (
 	ErrAsset    = fmt.Errorf("portal: asset does not match its reference: %w", link.ErrDocument)
 )
 
-// userAgent names the product alone: no version, no system and no number of this server.
+// userAgent names the product alone. The version and what else popcan.app may know of this server is in a batch of statistics, and nowhere else.
 const userAgent = "Popcan"
 
 type Client struct {
@@ -182,18 +182,7 @@ func (c *Client) ExportRead(ctx context.Context, portal string, signer sign.Sign
 }
 
 func (c *Client) post(ctx context.Context, portal, target string, body []byte, signReq func(*http.Request)) error {
-	o, err := origin(portal)
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o+target, bytes.NewReader(body))
-	if err != nil {
-		return ErrOrigin
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	signReq(req)
-	res, err := c.do(req)
+	res, err := c.write(ctx, portal, target, body, func(r *http.Request) error { signReq(r); return nil })
 	if err != nil {
 		return err
 	}
@@ -209,6 +198,69 @@ func (c *Client) post(ctx context.Context, portal, target string, body []byte, s
 		return ErrStatus
 	}
 	return nil
+}
+
+func (c *Client) write(ctx context.Context, portal, target string, body []byte, signReq func(*http.Request) error) (*http.Response, error) {
+	o, err := origin(portal)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o+target, bytes.NewReader(body))
+	if err != nil {
+		return nil, ErrOrigin
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	if err := signReq(req); err != nil {
+		return nil, ErrFetch
+	}
+	return c.do(req)
+}
+
+// ask is write for whoever wants the answer itself. Something in between may answer without the words of the contract;
+// only its wish to wait is heard then.
+func (c *Client) ask(ctx context.Context, portal, target string, body []byte, signReq func(*http.Request) error) (ingest.Answer, error) {
+	res, err := c.write(ctx, portal, target, body, signReq)
+	if err != nil {
+		return ingest.Answer{}, err
+	}
+	defer res.Body.Close()
+	raw, err := readCapped(res.Body, ingest.MaxAnswer)
+	if err != nil {
+		return ingest.Answer{}, err
+	}
+	ans, err := ingest.DecodeAnswer(res.StatusCode, raw)
+	if err == nil {
+		ans.RetryAfter = max(ans.RetryAfter, retryHeader(res.Header))
+		return ans, nil
+	}
+	switch res.StatusCode {
+	case http.StatusTooManyRequests:
+		return ingest.Answer{Status: res.StatusCode, Error: ingest.KindRateLimited, RetryAfter: retryHeader(res.Header)}, nil
+	case http.StatusServiceUnavailable:
+		return ingest.Answer{Status: res.StatusCode, Error: ingest.KindUnavailable, RetryAfter: retryHeader(res.Header)}, nil
+	}
+	return ingest.Answer{}, ErrStatus
+}
+
+// Batch sends statistics, signed at a time the caller chose.
+func (c *Client) Batch(ctx context.Context, portal string, signer sign.Signer, body []byte, at time.Time) (ingest.Answer, error) {
+	if signer == nil {
+		return ingest.Answer{}, ErrFetch
+	}
+	return c.ask(ctx, portal, ingest.PathBatches, body, func(r *http.Request) error {
+		sign.SignRequest(r, signer, body, at)
+		return nil
+	})
+}
+
+func (c *Client) EraseStatistics(ctx context.Context, portal string, signer sign.Signer, at time.Time) (ingest.Answer, error) {
+	if signer == nil {
+		return ingest.Answer{}, ErrFetch
+	}
+	return c.ask(ctx, portal, ingest.PathStatisticsDelete(signer.ID()), nil, func(r *http.Request) error {
+		return ingest.SignErasure(r, signer, at)
+	})
 }
 
 func (c *Client) Delete(ctx context.Context, portal string, signer sign.Signer) error {

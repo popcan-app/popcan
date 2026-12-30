@@ -10,6 +10,7 @@ import (
 	"github.com/popcan-app/contracts/bundle"
 	"github.com/popcan-app/contracts/contractstest"
 	"github.com/popcan-app/contracts/id"
+	"github.com/popcan-app/contracts/ingest"
 	"github.com/popcan-app/contracts/sign"
 
 	"github.com/popcan-app/popcan/internal/store"
@@ -70,6 +71,14 @@ func (f *fakeFetch) Export(context.Context, string, sign.Signer, []byte) error {
 
 func (f *fakeFetch) ExportRead(context.Context, string, sign.Signer) ([]byte, error) {
 	return nil, f.err
+}
+
+func (f *fakeFetch) Batch(context.Context, string, sign.Signer, []byte, time.Time) (ingest.Answer, error) {
+	return ingest.Answer{}, f.err
+}
+
+func (f *fakeFetch) EraseStatistics(context.Context, string, sign.Signer, time.Time) (ingest.Answer, error) {
+	return ingest.Answer{}, f.err
 }
 
 func (f *fakeFetch) Merge(context.Context, string, sign.Signer, sign.Signer, []byte) error {

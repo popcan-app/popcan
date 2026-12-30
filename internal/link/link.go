@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/contracts/bundle"
+	"github.com/popcan-app/contracts/ingest"
 	"github.com/popcan-app/contracts/sign"
 
 	"github.com/popcan-app/popcan/internal/link/assets"
@@ -56,6 +57,9 @@ type Fetcher interface {
 	Export(ctx context.Context, portal string, signer sign.Signer, body []byte) error
 	ExportRead(ctx context.Context, portal string, signer sign.Signer) ([]byte, error)
 	Merge(ctx context.Context, portal string, from, into sign.Signer, body []byte) error
+	// Batch and EraseStatistics fail only without an answer that can be read.
+	Batch(ctx context.Context, portal string, signer sign.Signer, body []byte, at time.Time) (ingest.Answer, error)
+	EraseStatistics(ctx context.Context, portal string, signer sign.Signer, at time.Time) (ingest.Answer, error)
 }
 
 type Identity interface {
@@ -69,9 +73,11 @@ type Options struct {
 	Identity Identity
 	Assets   *assets.Cache
 	Switches func(context.Context) Switches
-	Now      func() time.Time
-	Rand     io.Reader
-	Log      *slog.Logger
+	// Counts says whether statistics are on.
+	Counts func(context.Context) bool
+	Now    func() time.Time
+	Rand   io.Reader
+	Log    *slog.Logger
 }
 
 type Service struct {
@@ -346,6 +352,9 @@ func (s *Service) Status(ctx context.Context) LinkStatus {
 	if signer, err := s.signer(ctx); err == nil {
 		if sw.Enabled {
 			out.Receives = append(out.Receives, "id-request")
+			if s.opt.Counts != nil && s.opt.Counts(ctx) {
+				out.Receives = append(out.Receives, "statistics")
+			}
 		}
 		out.Identity = true
 		out.ID = signer.ID()
