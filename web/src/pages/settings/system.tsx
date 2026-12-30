@@ -25,9 +25,21 @@ import { phonePath } from "../phone-view"
 import type { BodyProps } from "./body"
 import { doctorName } from "./doctor"
 import { settingsPath } from "./map"
+import { HolesMark, useHoles } from "./holes"
 import { diskFull } from "./model"
 import { Act, Ask, Group, OpenRow, PageRow, Row } from "./quiet"
 import { saidWhen } from "./said"
+import {
+  machineOf,
+  releaseHead,
+  ReleaseLook,
+  releaseText,
+  UpdateActs,
+  UpdateRows,
+  useRelease,
+  useUpdates,
+} from "./system-updates"
+import { updateHead, type UpdateHead } from "./system-updates-model"
 
 const RESTART_COMMAND = "podman restart popcan"
 
@@ -86,7 +98,7 @@ function Health({ checks }: { checks: readonly AdminCheck[] }) {
 interface HeadState {
   status: Status
   title: string
-  text?: string
+  text?: ReactNode
   action?: ReactNode
 }
 
@@ -146,8 +158,25 @@ export function System({ s, now }: BodyProps) {
   const night = useQuery("settings-upkeep", () => upkeepStatus(), 60_000).data
   const backups = useQuery("backups-own-status", () => backupsOwnStatus()).data
   const { data: state, reload } = useQuery("system-restart", () => systemRestartState(), 30_000)
+  const updates = useUpdates(now)
+  const release = useRelease()
+  const holes = useHoles().data
   const [asking, setAsking] = useState(false)
 
+  const machine = machineOf(updates.machines)
+  const update = machine && updateHead(machine, now, updates.goneMs)
+  const updating = (weight: UpdateHead["weight"]): HeadState | undefined =>
+    machine && update?.weight === weight
+      ? {
+          status: update.status,
+          title: update.title,
+          text: update.text,
+          action: update.acts.length > 0 && <UpdateActs m={machine} head={update} reload={updates.reload} />,
+        }
+      : undefined
+  const working = updating("work")
+  const pressing = updating("bad")
+  const calm = updating("plain") ?? releaseHead(release.data)
   const failing = checks?.filter((c) => c.status === "fail") ?? []
   const short = shortOfMemory(checks)
   const full = usage !== undefined && diskFull(usage)
@@ -164,13 +193,15 @@ export function System({ s, now }: BodyProps) {
         { when: saidWhen(about.started, now) },
       ),
   }
-  if (failing.length > 0)
+  if (working) head = working
+  else if (failing.length > 0)
     head = {
       status: "error",
       title: t("settings.system.bad.title", { name: doctorName(failing[0]!.id) }),
       text: t("settings.system.bad.text"),
       action: open("system/log", "settings.system.openLog"),
     }
+  else if (pressing) head = pressing
   else if (full)
     head = {
       status: "warn",
@@ -196,6 +227,7 @@ export function System({ s, now }: BodyProps) {
         </Act>
       ),
     }
+  else if (calm) head = calm
 
   const recent = state && now / 1000 - state.started < DAY_SECONDS
   const phone = about?.versions.find((v) => v.part === "phone")
@@ -207,9 +239,14 @@ export function System({ s, now }: BodyProps) {
       <Group title={t("settings.system.versions")}>
         <Row
           label={t("settings.system.popcan")}
-          hint={popcan && t("settings.system.versionSince", { when: saidWhen(popcan.since, now) })}
+          hint={
+            releaseText(release.data, now) ??
+            (popcan && t("settings.system.versionSince", { when: saidWhen(popcan.since, now) }))
+          }
           value={version}
-        />
+        >
+          {release.data && release.data.kind !== "own" && <ReleaseLook reload={release.reload} />}
+        </Row>
         <OpenRow
           label={t("settings.system.phone")}
           hint={
@@ -233,8 +270,10 @@ export function System({ s, now }: BodyProps) {
           }
         />
       </Group>
+      {machine && <UpdateRows m={machine} now={now} looks={!update?.acts.includes("look")} reload={updates.reload} />}
       <Group title={t("settings.system.server")}>
         {checks && checks.length > 0 && <Health checks={checks} />}
+        <PageRow page="system/holes" value={holes && <HolesMark r={holes} />} />
         <PageRow page="system/storage" value={usage && t("settings.system.free", { size: bytes(usage.diskFree) })} />
         <OpenRow
           label={t("settings.links.backups")}

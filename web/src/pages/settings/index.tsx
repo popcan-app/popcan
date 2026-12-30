@@ -25,6 +25,7 @@ import { Components } from "./components"
 import { General } from "./general"
 import { GitAccess } from "./git"
 import { HeadContext, type Head } from "./head"
+import { Holes, OneHole } from "./holes"
 import { Integrations } from "./integrations"
 import { KeyboardPage } from "./keyboard"
 import { Keys } from "./keys"
@@ -87,6 +88,8 @@ const BODIES: Readonly<Record<SettingsPageId, ComponentType<BodyProps>>> = {
   "system/night": Upkeep,
   "system/storage": Storage,
   "system/log": Log,
+  "system/holes": Holes,
+  "system/hole": OneHole,
   components: Components,
   "components/languages": Languages,
   "components/language": OneLanguage,

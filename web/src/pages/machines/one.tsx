@@ -21,6 +21,8 @@ import { phonePath } from "../phone-view"
 import { serverAppPath } from "../server-apps/paths"
 import { Act, Ask, Flip, Group, NoRows, OpenRow, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
+import { machineOf, UpdateActs, UpdateRows, useUpdates } from "../settings/system-updates"
+import { updateHead } from "../settings/system-updates-model"
 import { Headline, Mark, useServer, useServerHead } from "./bits"
 import { goingOut, inUse, listed, oneHead, said, usedName } from "./model"
 import { NameDialog } from "./name"
@@ -213,6 +215,7 @@ export function OneServer({ item = "", now }: BodyProps) {
   const { q, instead } = useServer(item)
   const [naming, setNaming] = useState(false)
   const [busy, setBusy] = useState(false)
+  const updates = useUpdates(now)
   const m = q.data
   useServerHead(m?.name)
   if (instead || !m) return instead
@@ -225,6 +228,8 @@ export function OneServer({ item = "", now }: BodyProps) {
     })
   }
   const head = oneHead(m, now)
+  const system = m.main ? undefined : machineOf(updates.machines, m.id)
+  const waits = system && updateHead(system, now, updates.goneMs)
   return (
     <>
       <Headline {...head}>
@@ -236,6 +241,11 @@ export function OneServer({ item = "", now }: BodyProps) {
           <Act onClick={() => navigate(checksPath(m.id))}>{t("machines.one.slow.look")}</Act>
         ) : null}
       </Headline>
+      {system && waits && (
+        <Headline status={waits.status} title={waits.title} text={waits.text}>
+          {waits.acts.length > 0 && <UpdateActs m={system} head={waits} reload={updates.reload} />}
+        </Headline>
+      )}
       {away && (
         <Headline title={t("machines.one.away.first")} text={t("machines.one.away.firstText")}>
           <Act onClick={() => navigate(lostPath(m.id))}>{t("machines.one.away.gone")}</Act>
@@ -244,6 +254,7 @@ export function OneServer({ item = "", now }: BodyProps) {
       <Runs m={m} />
       {away && <Meanwhile machine={m.id} />}
       <Room m={m} now={now} />
+      {system && <UpdateRows m={system} now={now} looks={!waits?.acts.includes("look")} reload={updates.reload} />}
       <Group title={t("machines.one.settings.title")}>
         {!m.main && <Connection m={m} now={now} />}
         <Exit m={m} reload={q.reload} />

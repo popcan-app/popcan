@@ -121,13 +121,22 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     "agentp.setting.mcp.enabled",
     "agentp.setting.npm.registry",
   ),
-  ...rows("system", "settings.system.phone", "settings.system.restart.label"),
+  ...rows("system", "settings.system.phone", "settings.system.restart.label", [
+    "settings.system.updates.looked",
+    "settings.map.find.holes",
+  ]),
+  ...rows(
+    "system/holes",
+    ["settings.holes.check.label", "settings.map.find.holes"],
+    ["settings.holes.agent.label", "settings.map.find.holes"],
+  ),
   ...rows(
     "system/night",
     "settings.upkeep.every.label",
     "settings.upkeep.start.label",
     "settings.upkeep.hours.label",
     "settings.upkeep.phoneImage.label",
+    "settings.upkeep.machines.label",
     "settings.upkeep.last.label",
   ),
   ...rows(

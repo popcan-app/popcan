@@ -1,3 +1,4 @@
+import type { Status } from "@popcan/ui"
 import type {
   Device,
   MachinePhonePlace,
@@ -24,7 +25,7 @@ export const listed = (names: readonly string[]): string =>
   new Intl.ListFormat(locale, { type: "conjunction" }).format(names)
 
 export type Shown = MachineServer["state"] | "tight"
-type Dot = "ok" | "warn" | "error" | "busy"
+type Dot = Status
 
 export const DOTS: Readonly<Record<Shown, Dot>> = {
   works: "ok",

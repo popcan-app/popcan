@@ -76,3 +76,9 @@ describe("service time", () => {
     expect(noSpace(jobs[2]!.last!)).toBe(true)
   })
 })
+
+test("a restart of the server that did not work points to the page of the system", () => {
+  for (const code of ["went-back", "no-way-back", "lost", "boot-full"])
+    expect(resultKey({ job: "machines", status: "failed", code })?.key).toBe("settings.upkeep.result.machinesFailed")
+  expect(resultKey({ job: "machines", status: "done", count: 1 })?.key).toBe("settings.upkeep.result.machines")
+})

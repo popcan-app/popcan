@@ -28,6 +28,7 @@ const jobLabel: Record<string, MessageKey> = {
   blocklists: "settings.upkeep.job.blocklists",
   phoneImage: "settings.upkeep.job.phoneImage",
   phoneCopy: "settings.upkeep.job.phoneCopy",
+  machines: "settings.upkeep.job.machines",
 }
 
 const doneLabel: Record<string, MessageKey> = {
@@ -37,6 +38,7 @@ const doneLabel: Record<string, MessageKey> = {
   blocklists: "settings.upkeep.result.blocklists",
   phoneImage: "settings.upkeep.result.phoneImage",
   phoneCopy: "settings.upkeep.result.phoneCopy",
+  machines: "settings.upkeep.result.machines",
 }
 
 const codeLabel: Record<string, MessageKey> = {
@@ -79,8 +81,23 @@ export function jobKey(job: string): MessageKey | undefined {
   return pick(jobLabel, job)
 }
 
+const machinesFailed: ReadonlySet<string> = new Set([
+  "offline",
+  "unwell",
+  "disk-full",
+  "boot-full",
+  "no-kernel",
+  "failed",
+  "went-back",
+  "cut-off",
+  "no-way-back",
+  "lost",
+])
+
 /** What a log line says beside the job's name, and whether its count is bytes. */
 export function resultKey(e: UpkeepEntry): { key: MessageKey; bytes: boolean } | undefined {
+  if (e.job === "machines" && e.code && machinesFailed.has(e.code))
+    return { key: "settings.upkeep.result.machinesFailed", bytes: false }
   const code = e.code ? pick(codeLabel, e.code) : undefined
   if (code) return { key: code, bytes: false }
   if (e.status === "late") return { key: "settings.upkeep.result.late", bytes: false }

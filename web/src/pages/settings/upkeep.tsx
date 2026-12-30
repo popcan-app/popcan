@@ -189,6 +189,12 @@ export function Upkeep({ s, now }: BodyProps) {
           label={t("settings.upkeep.phoneImage.label")}
           hint={t("settings.upkeep.phoneImage.description")}
         />
+        <SettingFlip
+          s={s}
+          k="upkeep.machines"
+          label={t("settings.upkeep.machines.label")}
+          hint={t("settings.upkeep.machines.description")}
+        />
         <OpenRow label={t("settings.upkeep.appsRow")} hint={t("settings.upkeep.appsHint")} href="/apps/updates" />
       </Group>
     </>
