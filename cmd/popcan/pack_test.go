@@ -13,7 +13,10 @@ import (
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 )
 
-const badPacks = "../../internal/packs/check/testdata/bad"
+const (
+	badPacks = "../../internal/packs/check/testdata/bad"
+	badRuns  = "../../internal/packs/check/testdata/bad-run"
+)
 
 func packCommand(t *testing.T, args ...string) (string, error) {
 	t.Helper()
@@ -23,11 +26,11 @@ func packCommand(t *testing.T, args ...string) (string, error) {
 }
 
 func TestPackCheckEndsWithAnErrorOnAProblem(t *testing.T) {
-	out, err := packCommand(t, "check", "--static", "--community", badPacks+"/secret/packs/parcels", badPacks+"/take-fails/packs/parcels")
+	out, err := packCommand(t, "check", "--static", "--community", badPacks+"/secret/packs/parcels", badRuns+"/take-fails/packs/parcels")
 	if !errors.Is(err, errPack) || !strings.Contains(out, "parcels: 1 problems\n  files/workflows/parcels/index.ts:4: ") || !strings.Contains(out, "parcels: good") {
 		t.Fatal(out, err)
 	}
-	out, err = packCommand(t, "check", "--static", "--community", "--json", badPacks+"/take-fails/packs/parcels")
+	out, err = packCommand(t, "check", "--static", "--community", "--json", badRuns+"/take-fails/packs/parcels")
 	var reps []check.Report
 	if err != nil || json.Unmarshal([]byte(out), &reps) != nil || len(reps) != 1 || reps[0].Pack != "parcels" || reps[0].Problems == nil || reps[0].Look == nil {
 		t.Fatal(out, err)
@@ -35,7 +38,7 @@ func TestPackCheckEndsWithAnErrorOnAProblem(t *testing.T) {
 }
 
 func TestPackCheckComparesWithTheRepositoryBefore(t *testing.T) {
-	dir := badPacks + "/migration"
+	dir := badRuns + "/migration"
 	if out, err := packCommand(t, "check", "--static", "--community", "--against", dir+"/main", dir+"/packs/parcels"); err != nil {
 		t.Fatal(out, err)
 	}
@@ -46,7 +49,7 @@ func TestPackCheckComparesWithTheRepositoryBefore(t *testing.T) {
 
 func TestPackCheckFollowsNoLink(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "parcels")
-	if err := os.CopyFS(dir, os.DirFS(badPacks+"/take-fails/packs/parcels")); err != nil {
+	if err := os.CopyFS(dir, os.DirFS(badRuns+"/take-fails/packs/parcels")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink("/etc/passwd", filepath.Join(dir, "files", "link.ts")); err != nil {
@@ -58,7 +61,7 @@ func TestPackCheckFollowsNoLink(t *testing.T) {
 }
 
 func TestPackCheckNeedsAnEngineForCode(t *testing.T) {
-	out, err := packCommand(t, "check", "--community", "--socket", filepath.Join(t.TempDir(), "none.sock"), badPacks+"/take-fails/packs/parcels")
+	out, err := packCommand(t, "check", "--community", "--socket", filepath.Join(t.TempDir(), "none.sock"), badRuns+"/take-fails/packs/parcels")
 	if err == nil || errors.Is(err, errPack) || strings.Contains(out, "good") {
 		t.Fatal(out, err)
 	}

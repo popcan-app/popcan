@@ -23,6 +23,8 @@
   },
   "ignorePatterns": [
     "**/storybook-static/**",
+    "internal/packs/*/testdata/**",
+    "internal/packs/first/community/**",
     "**/components/ui/**",
     "**/*.gen.ts",
     "**/*.gen.js",
