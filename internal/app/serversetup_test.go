@@ -48,15 +48,15 @@ func (f *forge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html")
 	form := func(action string, fields ...string) {
 		f.words++
-		page := fmt.Sprintf(`<!doctype html><html><body>%s<form method="post" action="%s"><input type="hidden" name="_csrf" value="w%d">`, f.hostile, action, f.words)
+		_, _ = fmt.Fprintf(w, `<!doctype html><html><body>%s<form method="post" action="%s"><input type="hidden" name="_csrf" value="w%d">`, f.hostile, action, f.words)
 		for _, x := range fields {
 			kind := "text"
 			if strings.Contains(x, "pass") {
 				kind = "password"
 			}
-			page += fmt.Sprintf(`<input type="%s" name="%s">`, kind, x)
+			_, _ = fmt.Fprintf(w, `<input type="%s" name="%s">`, kind, x)
 		}
-		_, _ = io.WriteString(w, page+"<button>Go</button></form></body></html>")
+		_, _ = io.WriteString(w, "<button>Go</button></form></body></html>")
 	}
 	user, password := r.FormValue("user_name"), r.FormValue("password")
 	fresh := r.FormValue("_csrf") == fmt.Sprintf("w%d", f.words)
@@ -107,22 +107,23 @@ func (p *player) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = json.Unmarshal(b, &in)
-	said := ""
+	var all strings.Builder
 	if n := len(in.Messages); n > 0 {
 		for _, x := range in.Messages[n-1].Content {
-			said += x.Text
+			all.WriteString(x.Text)
 			var parts []struct{ Text string }
 			if json.Unmarshal(x.Content, &parts) == nil {
 				for _, y := range parts {
-					said += y.Text
+					all.WriteString(y.Text)
 				}
 			}
 			var plain string
 			if json.Unmarshal(x.Content, &plain) == nil {
-				said += plain
+				all.WriteString(plain)
 			}
 		}
 	}
+	said := all.String()
 	p.mu.Lock()
 	p.heard = append(p.heard, said)
 	turn, hold := p.plays(said), p.hold
@@ -154,12 +155,6 @@ func (p *player) all() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return slices.Clone(p.heard)
-}
-
-func (p *player) play(f func(said string) string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.plays = f
 }
 
 // usual goes the way the rules name. between may say something else at a word.

@@ -4,8 +4,8 @@
 # as the apps are to be tested. Needs Docker or rootful Podman.
 # Usage: scripts/it-shelf.sh [--newer] [app...], or --more app... for apps of the public list that nobody checked, which are
 # only installed, opened, started again and removed, or --setup app... for those an agent of a script sets up, which has to
-# know the app. With --newer it takes the newest images instead and updates to them from the file on the shelf; an app that has the newest ones is passed over. Exit 75: a registry gave no more images, so not all was
-# tested, and nothing failed.
+# know the app. With --newer it takes the newest images instead and updates to them from the file on the shelf; an app that
+# has the newest ones is passed over. Exit 75: a registry gave no more images, so not all was tested, and nothing failed.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 go="${GO:-go}"

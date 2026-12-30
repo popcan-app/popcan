@@ -177,18 +177,19 @@ func (p *player) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = json.Unmarshal(b, &in)
-	name, said := "", ""
+	name := ""
+	var all strings.Builder
 	if n := len(in.Messages); n > 0 {
 		for _, x := range in.Messages[n-1].Content {
-			said += x.Text
+			all.WriteString(x.Text)
 			var parts []struct{ Text string }
 			var plain string
 			if json.Unmarshal(x.Content, &parts) == nil {
 				for _, y := range parts {
-					said += y.Text
+					all.WriteString(y.Text)
 				}
 			} else if json.Unmarshal(x.Content, &plain) == nil {
-				said += plain
+				all.WriteString(plain)
 			}
 			if x.Type == "tool_result" && n > 1 {
 				before := in.Messages[n-2].Content
@@ -196,6 +197,7 @@ func (p *player) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	said := all.String()
 	p.mu.Lock()
 	p.calls = append(p.calls, fmt.Sprintf("%s said: %.1500s", name, said))
 	turn := p.turn(name, said)

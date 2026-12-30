@@ -74,11 +74,16 @@ func (s setupChats) Wish(ctx context.Context, chat, wish string) error {
 
 func setupErr(err error) error {
 	for _, x := range []struct{ is, as error }{
-		{agent.ErrNotFound, serverapps.ErrNotFound}, {agent.ErrChatFull, serverapps.ErrNotFound},
-		{agent.ErrRunning, serverapps.ErrBusy}, {agent.ErrStopped, serverapps.ErrBusy},
-		{agent.ErrBusy, &serverapps.SetupError{Why: serverapps.WhyFull}}, {agent.ErrBudget, &serverapps.SetupError{Why: serverapps.WhyBudget}},
-		{agent.ErrDisabled, &serverapps.SetupError{Why: serverapps.WhyAgent}}, {agent.ErrNoConsent, &serverapps.SetupError{Why: serverapps.WhyAgent}},
-		{agent.ErrNoProvider, &serverapps.SetupError{Why: serverapps.WhyAgent}}, {agent.ErrNoKey, &serverapps.SetupError{Why: serverapps.WhyAgent}},
+		{agent.ErrNotFound, serverapps.ErrNotFound},
+		{agent.ErrChatFull, serverapps.ErrNotFound},
+		{agent.ErrRunning, serverapps.ErrBusy},
+		{agent.ErrStopped, serverapps.ErrBusy},
+		{agent.ErrBusy, &serverapps.SetupError{Why: serverapps.WhyFull}},
+		{agent.ErrBudget, &serverapps.SetupError{Why: serverapps.WhyBudget}},
+		{agent.ErrDisabled, &serverapps.SetupError{Why: serverapps.WhyAgent}},
+		{agent.ErrNoConsent, &serverapps.SetupError{Why: serverapps.WhyAgent}},
+		{agent.ErrNoProvider, &serverapps.SetupError{Why: serverapps.WhyAgent}},
+		{agent.ErrNoKey, &serverapps.SetupError{Why: serverapps.WhyAgent}},
 		{agent.ErrConnNotFound, &serverapps.SetupError{Why: serverapps.WhyAgent}},
 	} {
 		if errors.Is(err, x.is) {
