@@ -61,6 +61,7 @@ const (
 	MachineWants     Kind = "machine.wants"
 	MachineUpdate    Kind = "machine.update"
 	MachineLeave     Kind = "machine.leave"
+	MachineSystem    Kind = "machine.system"
 
 	AskPhone    Kind = "phone.get"
 	AskPhones   Kind = "phone.list"
@@ -260,7 +261,7 @@ func (o Order) Check() error {
 	return err
 }
 
-// Read answers Phone, App, Addresses, Wants, Update, Leave or one of those of the main machine, checked for the kind.
+// Read answers Phone, App, Addresses, Wants, Update, Leave, SystemWish or one of those of the main machine, checked for the kind.
 func (o Order) Read() (any, error) {
 	if n, ok := phoneOrders[o.Kind]; ok {
 		return readPhone(o.Args, n)
@@ -277,6 +278,8 @@ func (o Order) Read() (any, error) {
 		return read[Update](o.Args)
 	case MachineLeave:
 		return read[Leave](o.Args)
+	case MachineSystem:
+		return read[SystemWish](o.Args)
 	case MainGround:
 		return read[MainGrounds](o.Args)
 	case MainFetch:

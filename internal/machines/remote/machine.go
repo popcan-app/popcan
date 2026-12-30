@@ -38,6 +38,11 @@ func (p *Provider) Upgrade(ctx context.Context, digest string) error {
 	return p.tell(ctx, wire.MachineUpdate, wire.Update{Digest: digest})
 }
 
+// System asks root there to look for updates, to install them or to restart the machine. How it ended shows in the facts.
+func (p *Provider) System(ctx context.Context, w wire.SystemWish) error {
+	return p.tell(ctx, wire.MachineSystem, w)
+}
+
 // Leave ends the bond and removes what lies there. A machine that left already is no error.
 func (p *Provider) Leave(ctx context.Context) error {
 	err := p.tell(ctx, wire.MachineLeave, wire.Leave{Data: true})

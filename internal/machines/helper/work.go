@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"strconv"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -17,6 +18,7 @@ const (
 	wishAddresses = "addresses"
 	wishImage     = "image"
 	wishRole      = "role"
+	wishSystem    = "system"
 )
 
 type settingsKey struct{}
@@ -57,6 +59,8 @@ func (h *Helper) do(ctx context.Context, e *entry, args any) (v any, err error) 
 		return nil, Wish(h.o.Wishes, a)
 	case wire.Update:
 		return nil, files(h.o.Wishes).put(wishImage, []byte(a.Digest+"\n"))
+	case wire.SystemWish:
+		return nil, WishSystem(h.o.Wishes, a)
 	case wire.Leave:
 		return nil, h.leave(ctx, e, a.Data)
 	}
@@ -271,6 +275,14 @@ func Wish(dir string, w wire.Wants) error {
 		return err
 	}
 	return f.put(wishApps, []byte(apps))
+}
+
+// WishSystem asks root to look for updates of the machine, to install them or to restart it.
+func WishSystem(dir string, w wire.SystemWish) error {
+	if err := w.Check(); err != nil {
+		return err
+	}
+	return files(dir).put(wishSystem, []byte(string(w.Do)+" "+strconv.FormatInt(w.Number, 10)+"\n"))
 }
 
 // leave stops what runs here for the main machine and with data removes it. The bond ends later, in Serve.

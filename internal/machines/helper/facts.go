@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/home/host"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/osupdates"
 )
 
 // Machine reads the facts of the machine this process runs on.
@@ -39,6 +40,9 @@ func (m Machine) Facts(ctx context.Context) wire.Facts {
 		f.Port = m.Port()
 	}
 	bare := f
+	if b, err := m.Probe.ReadFile(osupdates.File); err == nil {
+		f.System = osupdates.Parse(b)
+	}
 	if m.Networks != nil {
 		f.Networks = m.Networks(ctx)
 	}

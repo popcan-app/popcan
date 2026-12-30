@@ -197,7 +197,7 @@ func TestOrdersCarryWhatTheirKindNeeds(t *testing.T) {
 	digest := "sha256:" + strings.Repeat("0a", 32)
 	for kind, args := range map[Kind]any{
 		MachineAddresses: Addresses{UDP: []string{"192.0.2.1:20001", "main.example.com:20001"}}, MachineWants: Wants{Apps: true, Public: []netip.Addr{netip.MustParseAddr("192.0.2.1")}},
-		MachineUpdate: Update{Digest: digest}, MachineLeave: Leave{Data: true},
+		MachineUpdate: Update{Digest: digest}, MachineLeave: Leave{Data: true}, MachineSystem: SystemWish{Do: SystemRestart, Number: 1},
 	} {
 		if err := order(kind, 0, args).Check(); err != nil {
 			t.Errorf("%s: %v", kind, err)
@@ -288,6 +288,8 @@ func TestOrdersThatAreRefused(t *testing.T) {
 		"a short token":     order(PhoneToken, 1, Phone{ID: "phone", Token: "short"}),
 		"an address":        order(MachineAddresses, 0, Addresses{UDP: []string{"user@example.com:1"}}),
 		"too many":          order(MachineAddresses, 0, Addresses{UDP: strings.Split(strings.Repeat("192.0.2.1:1,", 9)+"192.0.2.1:1", ",")}),
+		"another command":   order(MachineSystem, 0, SystemWish{Do: "restart; reboot", Number: 1}),
+		"no number":         order(MachineSystem, 0, SystemWish{Do: SystemLook}),
 		"no arguments":      {Protocol: Protocol, ID: "o_aaaaaaaaaaaaaaaa", Term: Term{Number: 1}, Kind: MachineLeave},
 		"a direction mark":  order(MachineAddresses, 0, Addresses{Panel: "https://\u202eexample.com"}),
 		"two sets of words": {Protocol: Protocol, ID: "o_aaaaaaaaaaaaaaaa", Term: Term{Number: 1}, Kind: MachineLeave, Args: []byte(`{"data":true}{"data":true}`)},

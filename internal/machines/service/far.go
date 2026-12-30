@@ -261,7 +261,8 @@ func (s *Service) look(ctx context.Context, row db.Machine, f *far) {
 		f.noted = now
 	}
 	starting := f.said.Facts.Apps == wire.AppsRoom{} && time.Now().Before(f.starts)
-	fresh := !turned && !starting && now.Unix()-f.said.CheckedAt < int64(factsEvery/time.Second)
+	busy := f.said.Facts.System != nil && f.said.Facts.System.Doing != ""
+	fresh := !turned && !starting && !busy && now.Unix()-f.said.CheckedAt < int64(factsEvery/time.Second)
 	f.mu.Unlock()
 	if turned {
 		f.mu.Lock()

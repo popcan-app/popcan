@@ -291,6 +291,9 @@ func acts() []act {
 			return wish(p, wishApps) == "on\n" && wish(p, wishAddresses) == "203.0.113.4\n2001:db8::4\n"
 		}},
 		{wire.MachineUpdate, func(*testing.T, place) any { return wire.Update{Digest: digest} }, create, func(_ *testing.T, p place) bool { return wish(p, wishImage) == digest+"\n" }},
+		{wire.MachineSystem, func(*testing.T, place) any { return wire.SystemWish{Do: wire.SystemUpdate, Number: 7} }, create, func(_ *testing.T, p place) bool {
+			return wish(p, wishSystem) == "update 7\n"
+		}},
 		{wire.MachineLeave, func(*testing.T, place) any { return wire.Leave{Data: true} }, func(t *testing.T, p place) {
 			copied(t, p)
 			if err := p.phone.Start(t.Context(), "phone"); err != nil {
