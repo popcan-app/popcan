@@ -283,6 +283,16 @@ test("a restore needs no key, waits for the restart and says what it did", async
     </StatusProvider>,
   )
   await shows(t("backups.hero.restoredWeek"))
+  expect(text()).not.toContain(t("backups.hero.restoredCopy"))
+  app.unmount()
+  b.state.status.lastRestore = { id: "bk_1", needsRestart: false, copy: "bk_2", readableUntil: NOW + 3600 }
+  app = mount(
+    <StatusProvider>
+      <Backups />
+    </StatusProvider>,
+  )
+  await shows(t("backups.hero.restoredCopy"))
+  await shows("The database and the Stash key from before the restore stay on this server until ")
   await click(await named(t("common.action.done")))
   await gone(t("backups.hero.restoredWeek"))
 })
@@ -810,4 +820,22 @@ test("recordings of calls go into the backups only when the owner turns them on"
   await row(t("backups.contents.title"))
   await shows(t("backups.sound.held"))
   expect(text()).not.toContain(t("backups.contents.noSoundText"))
+})
+
+test("one line says that everything is backed up, or what is late", async () => {
+  const oldest = NOW - 20 * 3600
+  open({ status: { copied: { things: 9, copied: 9, oldest, late: [] } } })
+  await shows("All 9 things are backed up, the oldest ")
+  app?.unmount()
+  net?.stop()
+  const late = [
+    { thing: "popcan" as const, last: oldest },
+    { thing: "app" as const, name: "Immich" },
+    { thing: "shared" as const },
+  ]
+  open({ status: { copied: { things: 9, copied: 7, oldest, late } } })
+  const names = [t("backups.things.popcan"), "Immich", t("serverapps.shared.title")].join(", ")
+  await shows(t("backups.copied.late", { names }))
+  await shows("7 of 9 things are backed up, the oldest ")
+  expect(text()).not.toContain("All 9 things")
 })

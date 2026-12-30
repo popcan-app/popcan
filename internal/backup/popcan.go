@@ -65,7 +65,10 @@ type Options struct {
 	Opens func(ctx context.Context, conn *sql.DB, keyFile string) error
 	Tell  func(context.Context, Notice)
 	// KeyBack hears that the key can be read, at each start and when the owner mended it.
-	KeyBack  func(context.Context)
+	KeyBack func(context.Context)
+	// Late hears of everything without a new backup for too long, of none when that is over. again says that the owner may
+	// be called for it, else only what stands in the Inbox changes.
+	Late     func(ctx context.Context, late []LateThing, again bool) error
 	Failed   func(ctx context.Context, id, code string)
 	Finished func(ctx context.Context, id string)
 	// Coming is told when more is known of the apps another server left.
@@ -128,6 +131,8 @@ type Popcan struct {
 	signs     []*signIn
 	wish      func(ctx context.Context, app string) AppWish
 	appsMu    sync.Mutex
+	kept      func(ctx context.Context) (map[string]KeptThing, error)
+	lateMu    sync.Mutex
 	// glance is how long the panel waits for the machine of a phone elsewhere.
 	glance time.Duration
 	// reachWait is how long a restore waits for that machine before it begins.
@@ -398,8 +403,11 @@ func (p *Popcan) tx(ctx context.Context, f func(*db.Queries) error) error {
 // Run makes the planned backups and does whatever the tables say is still to do, until ctx ends.
 func (p *Popcan) Run(ctx context.Context, every time.Duration) {
 	ctx, cancel := context.WithCancel(ctx)
+	var beside sync.WaitGroup
+	defer beside.Wait()
 	defer cancel()
 	defer context.AfterFunc(p.s.life, cancel)()
+	beside.Go(func() { p.watch(ctx, every) })
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -486,6 +494,14 @@ func (p *Popcan) next(ctx context.Context, place string, done map[string]bool, f
 			err = nil
 		}
 		p.rested(x.key, err)
+		if x.first && place != "" && slices.Contains([]BackupTrouble{TroubleAway, TroubleSlow, TroubleInterrupted}, TroubleOf(err)) {
+			// The place does not answer. An app that waits for its data does not wait for that once per area.
+			for _, other := range all {
+				if other.first && other.key != x.key && !p.resting(other.key) {
+					p.rested(other.key, err)
+				}
+			}
+		}
 		if err != nil {
 			p.o.Log.WarnContext(ctx, "work on the backups was not done and is tried again later", "work", x.key, "err", err)
 		}

@@ -998,6 +998,9 @@ func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 			st.OneDisk = false
 		}
 	}
+	if c, err := p.Copied(ctx); err == nil {
+		st.Copied = &c
+	}
 	readable := p.readableUntil(ctx)
 	st.KeySaved, st.First = err == nil && key.Saved, p.first(ctx)
 	p.mu.Lock()

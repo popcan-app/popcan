@@ -151,11 +151,12 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	}
 	a.serverSide.comes = make(chan struct{}, 1)
 	own := svc.Own(backup.Options{
-		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Failed: failed, Finished: finished, Coming: a.appsCome, About: a.aboutServer, Phone: a.machinesOn, Clouds: providers(), Clients: clouds.Clients(), Settled: a.phoneIsUp, Came: handover.CameFile(machineDir(a.Config)),
+		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Late: a.tellLate, Failed: failed, Finished: finished, Coming: a.appsCome, About: a.aboutServer, Phone: a.machinesOn, Clouds: providers(), Clients: clouds.Clients(), Settled: a.phoneIsUp, Came: handover.CameFile(machineDir(a.Config)),
 		Packed: func() { a.Stats.Mark(stats.BackupMovedOut) }, Dropped: func() { a.Stats.Mark(stats.RestoreDropped) },
 	})
 	a.Surfaces.Own = own
 	own.SetWeekly(a.weeklyTry)
+	own.SetKept(a.keptThings)
 	own.OnPhoneFailure(func(ctx context.Context, id string, why backup.BackupTrouble) {
 		body := "Backup " + id + " of the phone failed (" + string(why) + "). Open the copies of the phone to try again."
 		if why == backup.TroubleNoSpace {

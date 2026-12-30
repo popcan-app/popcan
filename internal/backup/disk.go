@@ -167,7 +167,7 @@ func (p *Popcan) dropReadable(ctx context.Context) error {
 // Forget removes the data from before the last restore, for a reset of Popcan.
 func (s *Service) Forget() error {
 	var errs []error
-	for _, name := range []string{dirPrevious, dirAside, lastFile, ownLastFile, filepath.Join(dirBackups, noteArriving)} {
+	for _, name := range []string{dirPrevious, dirAside, lastFile, ownLastFile, filepath.Join(dirBackups, noteArriving), filepath.Join(dirBackups, lateFile)} {
 		errs = append(errs, os.RemoveAll(filepath.Join(s.data, name)))
 	}
 	return errors.Join(errs...)

@@ -197,6 +197,10 @@ export function BackupsHero(p: HeroProps) {
           }
         >
           <p>{t("backups.hero.restoredPhone")}</p>
+          {st.lastRestore?.copy ? <p>{t("backups.hero.restoredCopy")}</p> : null}
+          {st.lastRestore?.readableUntil ? (
+            <p>{t("backups.hero.restoredReadable", { time: momentOf(st.lastRestore.readableUntil, now) })}</p>
+          ) : null}
           <p>{t("backups.hero.restoredWeek")}</p>
         </Hero>
       )

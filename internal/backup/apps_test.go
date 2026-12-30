@@ -671,3 +671,41 @@ func TestTheCopiesOfAppsAreKnownBeforeALongDownload(t *testing.T) {
 		})
 	}
 }
+
+func TestAPlaceThatHangsIsAskedOnceForAllApps(t *testing.T) {
+	t.Parallel()
+	r := withApps(t)
+	disk := r.disk("nas")
+	apps := []string{"notes", "photos", "books"}
+	for _, app := range apps {
+		if err := r.SetAppPlan(t.Context(), app, presetLight, []string{disk}); err != nil {
+			t.Fatal(err)
+		}
+		r.save(app, "x", AppOrder{})
+	}
+	r.pumped()
+	r.wire()
+	r.lookFirst(t.Context(), "")
+	r.fake.Fail("", enginetest.Any, engine.ErrPlaceGone)
+	seen := len(r.fake.Calls())
+	asked := func() int {
+		areas := map[string]bool{}
+		for _, c := range r.fake.Calls()[seen:] {
+			areas[c.Area] = true
+		}
+		return len(areas)
+	}
+	r.lookFirst(t.Context(), disk)
+	r.lookFirst(t.Context(), disk)
+	if n := asked(); n != 1 {
+		t.Fatalf("an app waits for %d answers of a place that gives none", n)
+	}
+	r.fake.Fail("", enginetest.Any, nil)
+	r.c.t = r.c.t.Add(restFirst + time.Second)
+	r.lookFirst(t.Context(), disk)
+	for _, app := range apps {
+		if read, err := r.AppRead(t.Context(), app); err != nil || !read {
+			t.Errorf("%s was not looked at again: %v", app, err)
+		}
+	}
+}

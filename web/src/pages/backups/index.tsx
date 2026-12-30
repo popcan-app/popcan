@@ -38,6 +38,7 @@ import { ask } from "./ask"
 import { Act, alertClass, Column, momentOf, Note, Open, Rows, Section } from "./bits"
 import { ChecksDialog } from "./checks"
 import { ContentsDialog } from "./contents"
+import { CopiedLine } from "./copied"
 import { useAppCopies } from "./apps"
 import { BackupsHero, nextText, WorkLine } from "./hero"
 import { KeyDialogs, KeyRows, showKey, type KeyAsk } from "./key"
@@ -267,6 +268,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
         />
         {restarting === undefined ? (
           <>
+            <CopiedLine of={st.copied} now={now} />
             {(work ? [work, ...elsewhere] : elsewhere).map((w) => (
               <WorkLine key={w.place ?? w.kind} work={w} places={all.items} />
             ))}

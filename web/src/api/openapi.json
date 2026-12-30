@@ -5472,6 +5472,39 @@
         },
         "type": "object"
       },
+      "BackupsCopied": {
+        "additionalProperties": false,
+        "properties": {
+          "copied": {
+            "description": "How many of them have a whole backup",
+            "format": "int64",
+            "type": "integer"
+          },
+          "late": {
+            "description": "Those without a new backup for longer than two of their planned times. Time the server was off does not count",
+            "items": {
+              "$ref": "#/components/schemas/LateThing"
+            },
+            "type": "array"
+          },
+          "oldest": {
+            "description": "When the newest backup was made of the thing that has waited longest",
+            "format": "int64",
+            "type": "integer"
+          },
+          "things": {
+            "description": "How many things have a plan that is on",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "things",
+          "copied",
+          "late"
+        ],
+        "type": "object"
+      },
       "Blocklist": {
         "additionalProperties": false,
         "properties": {
@@ -15024,6 +15057,34 @@
         ],
         "type": "object"
       },
+      "LateThing": {
+        "additionalProperties": false,
+        "properties": {
+          "last": {
+            "description": "When the newest whole backup was made; absent when there is none",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Of the app, or of the server whose folders they are; absent for the server itself",
+            "type": "string"
+          },
+          "thing": {
+            "description": "shared: the shared folders of a server",
+            "enum": [
+              "popcan",
+              "phone",
+              "app",
+              "shared"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "thing"
+        ],
+        "type": "object"
+      },
       "Layout": {
         "additionalProperties": false,
         "properties": {
@@ -20262,6 +20323,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "copied": {
+            "$ref": "#/components/schemas/BackupsCopied",
+            "description": "Popcan, the phone, the apps and the shared folders together; absent while that is not known"
+          },
           "count": {
             "description": "Finished backups",
             "format": "int64",
@@ -20461,6 +20526,11 @@
           },
           "needsRestart": {
             "type": "boolean"
+          },
+          "readableUntil": {
+            "description": "Until when the database and the Stash key from before the restore lie on this server without encryption; absent when they are gone",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [

@@ -1479,6 +1479,17 @@ export type BackupsRestoreRequest = {
   place?: string
 }
 
+export type BackupsCopied = {
+  /** How many of them have a whole backup */
+  copied: number
+  /** Those without a new backup for longer than two of their planned times. Time the server was off does not count */
+  late: LateThing[]
+  /** When the newest backup was made of the thing that has waited longest */
+  oldest?: number
+  /** How many things have a plan that is on */
+  things: number
+}
+
 export type Blocklist = {
   domains: number
   enabled: boolean
@@ -4076,6 +4087,15 @@ export type LAN = {
   mode: "auto" | "off" | "custom"
 }
 
+export type LateThing = {
+  /** When the newest whole backup was made; absent when there is none */
+  last?: number
+  /** Of the app, or of the server whose folders they are; absent for the server itself */
+  name?: string
+  /** shared: the shared folders of a server */
+  thing: "popcan" | "phone" | "app" | "shared"
+}
+
 export type Layout = {
   hidden: boolean
   position: number
@@ -5492,6 +5512,8 @@ export type OwnBackupStatus = {
   blocked?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   /** What all of them take on this server together */
   bytes: number
+  /** Popcan, the phone, the apps and the shared folders together; absent while that is not known */
+  copied?: BackupsCopied
   /** Finished backups */
   count: number
   /** What the first backup waits for; absent when there is one or none is planned. now: it begins within minutes. phone: until the phone is ready. key: until the owner says that the key is saved or adds a place, and otherwise until next */
@@ -5542,6 +5564,8 @@ export type OwnRestore = {
   finished?: number
   id: string
   needsRestart: boolean
+  /** Until when the database and the Stash key from before the restore lie on this server without encryption; absent when they are gone */
+  readableUntil?: number
 }
 
 export type OwnRestoring = {

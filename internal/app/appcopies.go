@@ -314,6 +314,9 @@ func (a *App) planCopies(ctx context.Context, m *serverapps.Manager) {
 		a.bringAppsOnce(ctx, a.Surfaces.Own, m, a.appWord, came)
 		if !known {
 			a.planCopiesOnce(ctx, m, tried)
+			if err := a.tellUnkept(ctx); err != nil {
+				a.Log.Warn("the owner was not told which shared folders are in no backup", "err", err)
+			}
 		}
 	}
 }

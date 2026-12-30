@@ -5663,3 +5663,17 @@ Decided by the agent on the maintainer's plan.
 - **Networks of the caller's own are compared the same way**, with `dialguard.Within`.
 - **A place for backups without encryption is on the home network or an overlay network such as Tailscale**, not merely at an address that is not public.
 - **A tool of an MCP server is gone after two listings in a row without it**, not after one. What the owner said about it is kept for 30 days and counts again only for the same version. A tool the owner never allowed is dropped at once, so a server cannot fill the database with names.
+
+## 482. What a restore leaves, and backups that never began (2026-12-30, amends 374, 387)
+
+These details were decided by the agent and may be revisited.
+
+- **The database and the Stash key from before a restore do not stay readable.** The backup made before the restore has both, encrypted, in the list of backups, and going back is restoring it. They are deleted at the first look after the start. A second, sealed copy would need a key and a way back of its own for the same data.
+- **Where that backup is missing, or is more than an hour older than the restart, they stay for a day**, and Backups says until when. Deleting them at once would take the only way back.
+- **What no backup may have stays a week as before**: replaced files of skills and recordings of calls.
+- **A thing is late after two planned times without a whole backup**, plus six hours for its turn. A failed backup still speaks for itself; this is for backups that never began.
+- **One message for everything that is late**, at most one call a day. It closes itself.
+- **Time the server was off does not count.** A stop as long as the interval of a thing begins that anew. Shorter ones are added up instead, or a server that is off every night would never say anything.
+- **Off is never late**, and a plan that is turned on or changed begins a new interval. A phone that is off changes nothing, so its backup is not missed.
+- **Shared folders in no backup are named once each**, until the owner chose a plan for them, also "off".
+- **A place that does not answer one look at the copies of an app is not asked for the others** for five minutes, so an app that waits for its data waits for one answer and not for one per app.

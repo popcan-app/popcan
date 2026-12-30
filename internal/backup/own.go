@@ -165,27 +165,28 @@ type OwnBackups struct {
 }
 
 type OwnBackupStatus struct {
-	Blocked     BackupTrouble `json:"blocked,omitempty" doc:"Why no backup can be made now: key, engine or places"`
-	Work        *BackupWork   `json:"work,omitempty" doc:"What goes on on this server; each place elsewhere has its own"`
-	Next        int64         `json:"next,omitempty" doc:"When the next planned backup is made; absent when none is planned"`
-	First       First         `json:"first,omitempty" enum:"now,phone,key" doc:"What the first backup waits for; absent when there is one or none is planned. now: it begins within minutes. phone: until the phone is ready. key: until the owner says that the key is saved or adds a place, and otherwise until next"`
-	Last        *OwnBackup    `json:"last,omitempty" doc:"The newest backup, also one that failed or runs"`
-	LastGood    int64         `json:"lastGood,omitempty" doc:"When the newest finished backup was made"`
-	Count       int           `json:"count" doc:"Finished backups"`
-	Bytes       int64         `json:"bytes" doc:"What all of them take on this server together"`
-	Free        int64         `json:"free,omitempty" doc:"Free bytes on the disk of this server"`
-	Needed      int64         `json:"needed,omitempty" doc:"About how many free bytes the next backup needs"`
-	Light       int64         `json:"light,omitempty" doc:"About how many bytes the backups of the preset light take, by what there is now"`
-	Full        int64         `json:"full,omitempty" doc:"The same for full"`
-	Sound       int64         `json:"soundBytes,omitempty" doc:"What the recordings of calls take now"`
-	Places      int           `json:"places" doc:"How many places the plan uses, this server included"`
-	PlacesGood  int           `json:"placesGood" doc:"How many of them are well"`
-	OneDisk     bool          `json:"oneDisk" doc:"Every place lies on the disk the backups protect"`
-	KeySaved    bool          `json:"keySaved" doc:"The owner showed that the present key is saved, or said so"`
-	Pending     string        `json:"pendingRestore,omitempty" doc:"The backup that takes its place at the next start"`
-	Restoring   *OwnRestoring `json:"restoring,omitempty"`
-	LastRestore *OwnRestore   `json:"lastRestore,omitempty"`
-	AppFiles    int           `json:"appFiles,omitempty" doc:"Apps whose restored files wait for the phone"`
+	Blocked     BackupTrouble  `json:"blocked,omitempty" doc:"Why no backup can be made now: key, engine or places"`
+	Work        *BackupWork    `json:"work,omitempty" doc:"What goes on on this server; each place elsewhere has its own"`
+	Next        int64          `json:"next,omitempty" doc:"When the next planned backup is made; absent when none is planned"`
+	First       First          `json:"first,omitempty" enum:"now,phone,key" doc:"What the first backup waits for; absent when there is one or none is planned. now: it begins within minutes. phone: until the phone is ready. key: until the owner says that the key is saved or adds a place, and otherwise until next"`
+	Last        *OwnBackup     `json:"last,omitempty" doc:"The newest backup, also one that failed or runs"`
+	LastGood    int64          `json:"lastGood,omitempty" doc:"When the newest finished backup was made"`
+	Count       int            `json:"count" doc:"Finished backups"`
+	Bytes       int64          `json:"bytes" doc:"What all of them take on this server together"`
+	Free        int64          `json:"free,omitempty" doc:"Free bytes on the disk of this server"`
+	Needed      int64          `json:"needed,omitempty" doc:"About how many free bytes the next backup needs"`
+	Light       int64          `json:"light,omitempty" doc:"About how many bytes the backups of the preset light take, by what there is now"`
+	Full        int64          `json:"full,omitempty" doc:"The same for full"`
+	Sound       int64          `json:"soundBytes,omitempty" doc:"What the recordings of calls take now"`
+	Places      int            `json:"places" doc:"How many places the plan uses, this server included"`
+	PlacesGood  int            `json:"placesGood" doc:"How many of them are well"`
+	OneDisk     bool           `json:"oneDisk" doc:"Every place lies on the disk the backups protect"`
+	KeySaved    bool           `json:"keySaved" doc:"The owner showed that the present key is saved, or said so"`
+	Pending     string         `json:"pendingRestore,omitempty" doc:"The backup that takes its place at the next start"`
+	Restoring   *OwnRestoring  `json:"restoring,omitempty"`
+	LastRestore *OwnRestore    `json:"lastRestore,omitempty"`
+	Copied      *BackupsCopied `json:"copied,omitempty" doc:"Popcan, the phone, the apps and the shared folders together; absent while that is not known"`
+	AppFiles    int            `json:"appFiles,omitempty" doc:"Apps whose restored files wait for the phone"`
 }
 
 type BackupWork struct {
