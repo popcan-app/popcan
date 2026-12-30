@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -333,6 +334,9 @@ func family(id string) int {
 	return 3
 }
 
+// plain is what a version may be made of when its order is not known. It reaches a task of an agent.
+var plain = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+~_-]{0,63}$`)
+
 // fixed is the version that closes the hole for an installed one, empty when the database names none that is certain.
 func (k known) fixed(p Package) string {
 	var all, in []string
@@ -357,7 +361,7 @@ func (k known) fixed(p Package) string {
 			out = newest(p.Ecosystem, out, f)
 		}
 		return out
-	case !comparable && len(all) == 1:
+	case !comparable && len(all) == 1 && plain.MatchString(all[0]):
 		return all[0]
 	}
 	return ""
