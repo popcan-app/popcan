@@ -17,7 +17,7 @@ func ReadWithdrawn(text []byte) ([]Withdrawal, []Problem) {
 	if root == nil {
 		return nil, r.problems
 	}
-	var out []Withdrawal
+	out := []Withdrawal{}
 	r.take(root, reflect.ValueOf(&out).Elem(), "", "")
 	for i, w := range out {
 		path := "[" + strconv.Itoa(i) + "]"

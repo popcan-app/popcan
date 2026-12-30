@@ -285,7 +285,7 @@ func TestReadWithdrawn(t *testing.T) {
 	if _, ok := Withdrawn(list, phone, 8); ok {
 		t.Error("version 8 is withdrawn")
 	}
-	if list, problems := ReadWithdrawn([]byte("[]\n")); len(list)+len(problems) > 0 {
+	if list, problems := ReadWithdrawn([]byte("[]\n")); list == nil || len(list)+len(problems) > 0 {
 		t.Errorf("%v %v", list, problems)
 	}
 	for _, src := range []string{"", "{}", "- pack: a", strings.Replace(good, "[6, 7]", "[]", 1), strings.Replace(good, "[6, 7]", "[6, 6]", 1), strings.Replace(good, "12-30", "02-30", 1), good + "- pack: ../a\n  versions: [1]\n  why: b\n  on: 2026-12-30\n", strings.Replace(good, "why:", "warn:", 1)} {
@@ -388,8 +388,8 @@ func FuzzReadWithdrawn(f *testing.F) {
 	f.Add([]byte("- pack: a\n  versions: [1]\n  why: b\n  on: 2026-12-30\n"))
 	f.Add([]byte("[]"))
 	f.Fuzz(func(t *testing.T, src []byte) {
-		if list, problems := ReadWithdrawn(src); len(problems) > 0 && list != nil {
-			t.Fatal("a list with problems is a list")
+		if list, problems := ReadWithdrawn(src); (len(problems) > 0) != (list == nil) {
+			t.Fatal("nil stands for a list with problems, and for nothing else")
 		}
 	})
 }
