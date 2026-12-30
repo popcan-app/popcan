@@ -97,7 +97,7 @@ type Server struct {
 	API     huma.API
 	auth    Authenticator
 	members MemberSignIns
-	observe func(ctx context.Context, e Event)
+	observe []func(ctx context.Context, e Event)
 	hide    func([]byte) []byte
 	protect Protection
 	limit   Limit
@@ -265,8 +265,8 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 				return
 			}
 			next(c)
-			if s.observe != nil && op != nil && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
-				s.observe(context.WithoutCancel(c.Context()), Event{Principal: p, Operation: op.OperationID, Target: firstParam(ctx, op), Status: ctx.Status()})
+			if len(s.observe) > 0 && op != nil && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
+				s.tell(context.WithoutCancel(c.Context()), Event{Principal: p, Operation: op.OperationID, Target: firstParam(ctx, op), Status: ctx.Status()})
 			}
 			return
 		}
@@ -280,7 +280,14 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 	_ = huma.WriteErr(s.API, c, http.StatusUnauthorized, "sign in first")
 }
 
-func (s *Server) Observe(f func(ctx context.Context, e Event)) { s.observe = f }
+// Observe adds one more who hears of every change that was asked for.
+func (s *Server) Observe(f func(ctx context.Context, e Event)) { s.observe = append(s.observe, f) }
+
+func (s *Server) tell(ctx context.Context, e Event) {
+	for _, f := range s.observe {
+		f(ctx, e)
+	}
+}
 
 // Protection answers a status and a reason to refuse a request, or no reason. Raw routes have no operation.
 type Protection func(ctx context.Context, operation string, param func(string) string) (int, string)

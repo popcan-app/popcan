@@ -170,6 +170,9 @@ type Deps struct {
 	Unread func(ctx context.Context, chat string) bool
 	// Hidden is what Hide puts in the place of a secret.
 	Hidden string
+	// Started hears of every new chat by its source, Refused of the code a connection was refused with. nil tells nobody.
+	Started func(source string)
+	Refused func(code string)
 }
 
 // Workspace keeps the drafts of chats.
@@ -374,6 +377,9 @@ func (s *Service) CreateOn(ctx context.Context, title, source, taskID, event str
 	id := ids.New("chat_")
 	if err := s.d.Q.InsertAgentChat(ctx, db.InsertAgentChatParams{ID: id, Title: title, TitleBy: by, Source: source, TaskID: taskID, Event: event, CreatedAt: now, UpdatedAt: now}); err != nil {
 		return Chat{}, ErrStorage
+	}
+	if s.d.Started != nil {
+		s.d.Started(source)
 	}
 	return s.Get(ctx, id)
 }

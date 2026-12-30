@@ -69,6 +69,7 @@ type Handler struct {
 	a11yMu      sync.Mutex
 	a11ySubs    map[int]int
 	voice       Voice
+	logRead     func(ctx context.Context)
 	as          func(ctx context.Context, c *deviceapi.Client) (*deviceapi.Client, error)
 	said        saying
 	captioning  atomic.Bool
@@ -122,6 +123,8 @@ type Options struct {
 	As func(ctx context.Context, c *deviceapi.Client) (*deviceapi.Client, error)
 	// Voice writes down what the phone plays as captions and says typed text into its microphone.
 	Voice Voice
+	// LogRead hears that the phone's log was read.
+	LogRead func(ctx context.Context)
 }
 
 func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
@@ -133,7 +136,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, used: o.Used, holder: o.Holder, present: o.Present, excluded: o.Excluded, notice: o.Notice, a11yOn: o.A11yOn, readingOff: o.ReadingOff, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates, soon: soonWait}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, used: o.Used, holder: o.Holder, present: o.Present, excluded: o.Excluded, notice: o.Notice, a11yOn: o.A11yOn, readingOff: o.ReadingOff, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, logRead: o.LogRead, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates, soon: soonWait}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)

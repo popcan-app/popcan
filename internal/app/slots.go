@@ -10,6 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/slots"
+	"github.com/popcan-app/popcan/internal/stats"
 )
 
 type fleetDisplays struct{ m *fleet.Manager }
@@ -92,6 +93,7 @@ func (f fleetProfiles) Shown(ctx context.Context, display int) (pkg string, user
 func (a *App) wireSlots(ctx context.Context) error {
 	s := slots.NewManager(fleetDisplays{a.Fleet}, time.Now)
 	s.SetProfileOps(fleetProfiles{a.Fleet})
+	s.OnTakeover(func() { a.Stats.Mark(stats.PhoneTakeover) })
 	a.Slots = s
 	slotsapi.Register(a.API, s)
 	a.background(ctx, func(ctx context.Context) {

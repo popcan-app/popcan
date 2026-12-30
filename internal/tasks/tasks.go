@@ -181,6 +181,7 @@ type Service struct {
 	mu          sync.Mutex
 	agent       Agent
 	onRefused   func(Task, string)
+	onStarted   func()
 	early       map[string]string
 	onEvent     func(Task, Notice)
 	onDeleted   func(ctx context.Context, id string)
@@ -770,7 +771,7 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id string) (Tas
 	if err != nil {
 		return Task{}, err
 	}
-	if err := s.launch(ctx, t, caller); err != nil {
+	if _, err := s.launch(ctx, t, caller); err != nil {
 		return Task{}, err
 	}
 	return s.Get(ctx, id)
@@ -787,6 +788,13 @@ func (s *Service) busy(id string) bool {
 		}
 	}
 	return false
+}
+
+// OnStarted hears of every task that started by itself, not of the ones the owner runs.
+func (s *Service) OnStarted(f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onStarted = f
 }
 
 func (s *Service) trigger(ctx context.Context, t Task) error {
@@ -825,7 +833,16 @@ func (s *Service) trigger(ctx context.Context, t Task) error {
 		}
 		return err
 	}
-	return s.launch(ctx, t, caller)
+	started, err := s.launch(ctx, t, caller)
+	if started {
+		s.mu.Lock()
+		f := s.onStarted
+		s.mu.Unlock()
+		if f != nil {
+			f()
+		}
+	}
+	return err
 }
 
 // edited says whether the skill a task runs is being edited; a task the agent repairs waits for that instead.
@@ -841,17 +858,17 @@ func (s *Service) edited(t Task) bool {
 	return held
 }
 
-func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) error {
+// launch says whether something was started: a task at work is skipped and that is no error.
+func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) (started bool, err error) {
 	now := s.now().Unix()
 	if t.LastStatus == StatusRepairing || t.LastStatus == StatusWaiting && now-t.LastAt < int64(maxWaiting/time.Second) {
-		return nil
+		return false, nil
 	}
 	if s.busy(t.ID) {
 		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: now, LastStatus: StatusSkipped, LastRunID: t.LastRunID})
-		return nil
+		return false, nil
 	}
 	var runID string
-	var err error
 	switch t.Kind {
 	case KindScript:
 		var r runs.SkillRun
@@ -870,7 +887,7 @@ func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) erro
 	}
 	if err != nil {
 		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: now, LastStatus: StatusSkipped, LastRunID: t.LastRunID})
-		return err
+		return false, err
 	}
 	status := StatusStarted
 	s.mu.Lock()
@@ -880,7 +897,7 @@ func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) erro
 	}
 	s.mu.Unlock()
 	_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: now, LastStatus: status, LastRunID: runID})
-	return nil
+	return true, nil
 }
 
 func (s *Service) Report(ctx context.Context, taskID, runID, status string) {

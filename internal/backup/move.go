@@ -257,6 +257,9 @@ func (p *Popcan) pack(ctx context.Context, id string, inside []string) error {
 		m.file, m.used = f, now
 		m.at.State, m.at.Step, m.at.Name, m.at.Bytes = "ready", "", export.NameOf(now), f.Size()
 	})
+	if p.o.Packed != nil {
+		p.o.Packed()
+	}
 	return nil
 }
 

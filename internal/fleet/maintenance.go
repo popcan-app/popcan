@@ -98,8 +98,17 @@ func (m *Manager) conclude(ctx context.Context, c chore, err error) {
 		m.restored(ctx, c.Snapshot, err)
 	case choreUpdate, choreRollback:
 		m.tellCopy(ctx, c)
+		if c.Kind == choreRollback && err == nil {
+			m.swapped(false)
+		}
 	}
 	m.forget(ctx)
+}
+
+func (m *Manager) swapped(ok bool) {
+	if m.onSwap != nil {
+		m.onSwap(ok)
+	}
 }
 
 func (m *Manager) tellCopy(ctx context.Context, c chore) {
@@ -277,6 +286,7 @@ func (m *Manager) settle(ctx context.Context, u devices.ImageUpdater, c chore, h
 		m.log.Info("device image updated", "device", PhoneID)
 		m.forgetOrder()
 		m.tidyAfterUpdate(bg, c.Image, c.Snapshot)
+		m.swapped(true)
 		m.conclude(bg, c, nil)
 		return m.haltUnwanted(bg)
 	}

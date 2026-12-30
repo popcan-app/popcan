@@ -93,17 +93,28 @@ func errHTTP(err error) error {
 }
 
 func connectHTTP(err error) error {
+	code, status := connectCode(err)
+	if code == "" {
+		return errHTTP(err)
+	}
+	return api.Coded(status, code, err.Error())
+}
+
+// ConnectCodes are the codes a connection is refused with.
+var ConnectCodes = []string{"key-refused", "provider-busy", "model-needed", "provider-failed"}
+
+func connectCode(err error) (string, int) {
 	switch {
 	case errors.Is(err, ErrAuth):
-		return api.Coded(http.StatusUnprocessableEntity, "key-refused", err.Error())
+		return "key-refused", http.StatusUnprocessableEntity
 	case errors.Is(err, ErrRateLimited):
-		return api.Coded(http.StatusTooManyRequests, "provider-busy", err.Error())
+		return "provider-busy", http.StatusTooManyRequests
 	case errors.Is(err, ErrPickModel):
-		return api.Coded(http.StatusUnprocessableEntity, "model-needed", err.Error())
+		return "model-needed", http.StatusUnprocessableEntity
 	case errors.Is(err, ErrProvider), errors.Is(err, ErrRequest), errors.Is(err, ErrResponse):
-		return api.Coded(http.StatusBadGateway, "provider-failed", err.Error())
+		return "provider-failed", http.StatusBadGateway
 	}
-	return errHTTP(err)
+	return "", 0
 }
 
 // caller marks requests of the owner's own session, the only ones an external agent takes.
@@ -402,6 +413,9 @@ func Register(s *api.Server, svc *Service) {
 			}
 			c, err := svc.Connect(ctx, NewConnection{Name: in.Body.Name, Provider: in.Body.Provider, Model: in.Body.Model, BaseURL: in.Body.BaseURL, APIKey: in.Body.APIKey})
 			if err != nil {
+				if code, _ := connectCode(err); code != "" && svc.d.Refused != nil {
+					svc.d.Refused(code)
+				}
 				return nil, connectHTTP(err)
 			}
 			return &connOut{Body: c}, nil

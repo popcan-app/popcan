@@ -73,6 +73,9 @@ type Options struct {
 	Phone func(ctx context.Context) bool
 	// Came is a file that is there after Popcan moved to this server, until the backups here are known anew.
 	Came string
+	// Packed is told that the file for another server is ready, Dropped that a restore which waited for the restart was cancelled.
+	Packed  func()
+	Dropped func()
 	// Settled says that the phone is up or is not to be, so that the first backup takes nothing from its start.
 	Settled func(ctx context.Context) bool
 	Log     *slog.Logger

@@ -11,7 +11,8 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 )
 
-// movedFile is the address a backup of another server came in at, until the start that restores it.
+// movedFile is the address a backup of another server came in at, until the start that restores it. It is empty for an
+// address that only this machine has.
 const movedFile = "restore.address"
 
 // earlier is the panel's address from before the last change. It goes on working until the owner has opened the new one
@@ -115,11 +116,11 @@ func (a *App) endEarlier(next http.Handler) http.Handler {
 // movedTo keeps the address a backup of another server was brought in at. The restored server knows only its old one,
 // which still leads to the old server.
 func (a *App) movedTo(page string) {
-	u, err := url.Parse(page)
-	if err != nil || u.Host == "" || api.LocalName(api.HostName(u.Host)) {
-		return
+	at := ""
+	if u, err := url.Parse(page); err == nil && u.Host != "" && !api.LocalName(api.HostName(u.Host)) {
+		at = u.Scheme + "://" + u.Host
 	}
-	if err := os.WriteFile(filepath.Join(a.Config.DataDir, movedFile), []byte(u.Scheme+"://"+u.Host), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(a.Config.DataDir, movedFile), []byte(at), 0o600); err != nil {
 		a.Log.Warn("the address of this server was not kept", "err", err)
 	}
 }
@@ -135,7 +136,13 @@ func (a *App) arrivedAt(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	if at := string(b); st.HasOwner && a.origin(ctx) != "" && api.NameOf(at) != api.NameOf(a.origin(ctx)) {
+	a.moved = a.restored && st.HasOwner
+	at := string(b)
+	if at == "" {
+		_ = os.Remove(file)
+		return
+	}
+	if st.HasOwner && a.origin(ctx) != "" && api.NameOf(at) != api.NameOf(a.origin(ctx)) {
 		a.keepEarlier(ctx, at, true)
 	} else if st.HasOwner && a.origin(ctx) == "" {
 		if err := a.Settings.Set(ctx, "server.origin", at); err != nil {

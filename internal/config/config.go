@@ -18,6 +18,8 @@ const (
 	DefaultData   = "/var/lib/popcan"
 	DefaultListen = ":8080"
 
+	// SettingsFile is what the installer and the owner set for the container.
+	SettingsFile = "/etc/conf.d/popcan"
 	// AddressFile holds the address and port the panel has in the home network. popcan-server writes it on the machine,
 	// and popcan-addresses mends it when the router gave another one.
 	AddressFile = "/etc/conf.d/popcan.address"

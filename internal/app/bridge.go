@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/signals"
+	"github.com/popcan-app/popcan/internal/stats"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
@@ -248,6 +249,7 @@ func (b *bridge) post(ctx context.Context, n deviceapi.Notification, fresh bool)
 		return
 	}
 	ib.MarkSeen(ctx, n.Key, hash)
+	b.a.Stats.Mark(stats.AppNote)
 	if !fresh {
 		return
 	}
@@ -493,6 +495,9 @@ func (a *App) resumeRestore(ctx context.Context) {
 func (a *App) phoneRestored(ctx context.Context, snap string, err error) {
 	if a.Surfaces.Own != nil {
 		a.Surfaces.Own.RestoreEnded(ctx, snap, err)
+	}
+	if err == nil {
+		a.Stats.Add(stats.BackupsRestored, 1)
 	}
 }
 

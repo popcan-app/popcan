@@ -173,14 +173,14 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (s *Server) RawObserved(scope, operation string, h http.HandlerFunc) http.Handler {
 	return s.Raw(scope, func(w http.ResponseWriter, r *http.Request) {
-		if s.observe == nil || r.Method == http.MethodGet || r.Method == http.MethodHead {
+		if len(s.observe) == 0 || r.Method == http.MethodGet || r.Method == http.MethodHead {
 			h(w, r)
 			return
 		}
 		sw := &statusWriter{ResponseWriter: w}
 		defer func() {
 			p, _ := PrincipalFrom(r.Context())
-			s.observe(context.WithoutCancel(r.Context()), Event{Principal: p, Operation: operation, Target: r.PathValue("id"), Status: max(sw.status, http.StatusOK)})
+			s.tell(context.WithoutCancel(r.Context()), Event{Principal: p, Operation: operation, Target: r.PathValue("id"), Status: max(sw.status, http.StatusOK)})
 		}()
 		h(sw, r)
 	})

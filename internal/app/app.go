@@ -173,13 +173,16 @@ type App struct {
 	scriptZone      string
 	restored        bool
 	madeAt          int64
-	stop            context.CancelFunc
-	serverLog       *serverlog.Log
-	halfway         stopped
-	noteOnce        sync.Once
-	earlier         earlier
-	here            pagesHere
-	sweepScripts    func(context.Context) error
+	// moved says that the database came from a backup of another server.
+	moved        bool
+	watch        statsWatch
+	stop         context.CancelFunc
+	serverLog    *serverlog.Log
+	halfway      stopped
+	noteOnce     sync.Once
+	earlier      earlier
+	here         pagesHere
+	sweepScripts func(context.Context) error
 	// skillsRead closes once every skill is read. It is nil without an engine.
 	skillsRead <-chan struct{}
 }

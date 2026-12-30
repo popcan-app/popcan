@@ -48,6 +48,9 @@ func (h *Handler) registerLogs(s *api.Server) {
 			if err != nil {
 				return nil, err
 			}
+			if h.logRead != nil {
+				h.logRead(ctx)
+			}
 			if out.Entries == nil {
 				out.Entries = []deviceapi.LogEntry{}
 			}

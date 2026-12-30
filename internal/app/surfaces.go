@@ -135,8 +135,9 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 				Portal:  a.Settings.Get(ctx, "link.portal"),
 			}
 		},
-		Now: now,
-		Log: a.Log,
+		Now:    now,
+		Log:    a.Log,
+		Counts: a.statisticsOn,
 	})
 	link.Register(a.API, a.Surfaces.Link, link.Auth{SignIns: a.Auth, Window: window})
 	a.Shell.Add(count("news", "link.read", func(ctx context.Context) int { return a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread }))

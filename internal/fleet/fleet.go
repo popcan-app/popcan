@@ -88,6 +88,8 @@ type Options struct {
 	Flush func(ctx context.Context) error
 	// Orders is the file that holds an update the owner asked for until it ended; empty keeps none.
 	Orders string
+	// Swapped is told when a new image of the phone works, and with false when the one before it came back.
+	Swapped func(ok bool)
 }
 
 type PoolLimits struct {
@@ -135,6 +137,7 @@ type Manager struct {
 	copied   func(ctx context.Context, snap devices.Snapshot)
 	restored func(ctx context.Context, snap string, err error)
 	coming   func() bool
+	onSwap   func(ok bool)
 	flush    func(ctx context.Context) error
 	orders   string
 	startErr error
@@ -233,7 +236,7 @@ func New(o Options) *Manager {
 	if o.Flush == nil {
 		o.Flush = func(context.Context) error { return nil }
 	}
-	return &Manager{wake: make(chan struct{}, 1), free: o.Free, line: o.Line, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, copied: o.Copied, restored: o.Restored, coming: o.Coming, flush: o.Flush, orders: o.Orders, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, glance: glanceWait, faultWait: faultWait, renewWait: fetchAgain, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
+	return &Manager{wake: make(chan struct{}, 1), free: o.Free, line: o.Line, onGaveUp: o.GaveUp, keeps: o.Keeps, updated: o.Updated, copied: o.Copied, restored: o.Restored, coming: o.Coming, onSwap: o.Swapped, flush: o.Flush, orders: o.Orders, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, glance: glanceWait, faultWait: faultWait, renewWait: fetchAgain, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 func (m *Manager) newToken() (string, error) {

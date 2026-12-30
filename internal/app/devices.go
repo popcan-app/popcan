@@ -72,7 +72,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	m := fleet.New(fleet.Options{
 		Provider: placed, Queries: a.Store.Q, Now: now, Log: a.Log, Free: placed.Free, Line: a.machines.service.PhoneLine, GaveUp: a.phoneGaveUp, Updated: a.phoneUpdated,
 		Restored: a.phoneRestored, Coming: a.phoneComing, Orders: filepath.Join(a.Config.DataDir, "phone.update"),
-		Flush: func(context.Context) error { return a.Store.Flush() },
+		Flush: func(context.Context) error { return a.Store.Flush() }, Swapped: a.countSwap,
 	})
 	a.closers = append(a.closers, m.Close)
 	if _, err := m.EnsurePhone(ctx); err != nil {
@@ -128,6 +128,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 		a.PlayUpdates.Done(pkg)
 	}}
 	o.FrameRates = a.frameRates
+	o.LogRead = a.countLogRead
 	if a.Surfaces.Inbox != nil {
 		o.Forwarding = phoneForwarding{a.Surfaces.Inbox}
 		o.AppForwarding = a.Surfaces.Inbox

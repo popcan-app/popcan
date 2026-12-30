@@ -32,11 +32,12 @@ type Manager struct {
 	// ice lets one freeze or thaw run at a time, each after a look at the leases there are by then. It is taken before mu.
 	ice sync.Mutex
 
-	mu      sync.Mutex
-	core    *Core
-	waiting map[string]chan Decision
-	changed chan struct{}
-	placed  map[copyOf]place
+	mu       sync.Mutex
+	takeover func()
+	core     *Core
+	waiting  map[string]chan Decision
+	changed  chan struct{}
+	placed   map[copyOf]place
 	// touched are the displays whose app in front is looked at, and whether somebody worked there by hand since the last look.
 	touched map[int]bool
 }
@@ -374,6 +375,13 @@ const (
 	ActionRelease  Action = "release"
 )
 
+// OnTakeover is told when the owner took a display from an agent or a skill that held it. It must not wait.
+func (m *Manager) OnTakeover(f func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.takeover = f
+}
+
 func (m *Manager) OwnerAction(display int, a Action) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -403,6 +411,9 @@ func (m *Manager) OwnerAction(display int, a Action) error {
 		err = m.core.Revoke(l.ID)
 	default:
 		err = ErrInvalid
+	}
+	if a == ActionTakeover && err == nil && m.takeover != nil {
+		m.takeover()
 	}
 	m.notify()
 	return err
