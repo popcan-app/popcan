@@ -84,8 +84,15 @@ func called(name string, in any) string {
 func (p *player) turn(name, said string) string {
 	switch name {
 	case "":
-		if strings.HasPrefix(said, "The owner allowed it") {
+		switch {
+		case strings.HasPrefix(said, "The owner allowed it"):
 			return called("server_app_apply", map[string]string{"plan": p.plan})
+		case strings.HasPrefix(said, "Popcan could not sign"):
+			return called("server_app_signin", map[string]string{})
+		case strings.HasPrefix(said, "Popcan did its part"):
+			return called("server_app_report", map[string]any{"works": []string{"The app runs."}, "fails": []string{}, "left": []string{"I did not set up mail."}, "guide": "One container."})
+		case strings.HasPrefix(said, "The job went back"):
+			return called("server_app_log", map[string]int{"limit": 50})
 		}
 		return called("server_app_look", map[string]bool{"file": true})
 	case "server_app_look":
@@ -98,11 +105,9 @@ func (p *player) turn(name, said string) string {
 			p.last = said
 			return called("http_fetch", map[string]any{"url": p.g.docs, "maxBytes": 4096})
 		case look.Installed && look.Job != nil && look.Job.Status == serverapps.JobFailed:
-			return called("server_app_log", map[string]int{"lines": 50})
-		case look.Installed && !look.Recipe:
-			return called("server_app_signin", map[string]string{})
+			return called("server_app_log", map[string]int{"limit": 50})
 		}
-		return called("server_app_backup", map[string]bool{})
+		return "There is nothing left to do."
 	case "http_fetch":
 		in := map[string]any{}
 		if p.g.file != nil {
@@ -125,7 +130,7 @@ func (p *player) turn(name, said string) string {
 	case "server_app_signin":
 		if strings.HasPrefix(said, `{"code"`) {
 			if err := json.Unmarshal([]byte(said), &p.tried); err != nil || p.tried.Code == serverapps.TriedWorked {
-				return called("server_app_backup", map[string]bool{"try": true})
+				return "You are signed in."
 			}
 		}
 		if p.pages < len(p.g.pages) {
@@ -136,13 +141,7 @@ func (p *player) turn(name, said string) string {
 			p.at++
 			return called("server_app_signin", map[string]json.RawMessage{"recipe": json.RawMessage(p.g.recipes[p.at-1])})
 		}
-		return called("server_app_backup", map[string]bool{"try": true})
-	case "server_app_backup":
-		var c serverapps.ServerAppCopyLook
-		if json.Unmarshal([]byte(said), &c) == nil && c.Job != nil {
-			return "I wait for the copy."
-		}
-		return called("server_app_report", map[string]any{"works": []string{"The app runs."}, "fails": []string{}, "left": []string{"I did not set up mail."}, "guide": "One container."})
+		return "I found no way in."
 	}
 	return "Done."
 }
@@ -246,6 +245,70 @@ func TestITSetup(t *testing.T) {
 	}
 	m.signedIn(g)
 	m.signIn()
+	var j serverapps.ServerJob
+	m.call(http.MethodDelete, "/server-apps/"+*app+"?data=true", nil, &j)
+	m.job(j)
+}
+
+// TestITOwn has Popcan set a checked app up by itself. An agent is connected, and no call of it is right.
+func TestITOwn(t *testing.T) {
+	calls := 0
+	var mu sync.Mutex
+	l, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &http.Server{ReadHeaderTimeout: time.Minute, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		mu.Lock()
+		calls++
+		t.Logf("a model was asked: %.3000s", b[max(0, len(b)-3000):])
+		mu.Unlock()
+		w.WriteHeader(http.StatusInternalServerError)
+	})}
+	go func() { _ = s.Serve(l) }()
+	defer s.Close()
+	m := &machine{t: t}
+	m.open(place{*first, ""})
+	for k, v := range map[string]string{"agent.enabled": "true", "agent.consent": "true"} {
+		m.call(http.MethodPut, "/settings/"+k, map[string]string{"value": v}, nil)
+	}
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	m.call(http.MethodPost, "/agent/connections", map[string]string{"name": "Script", "provider": agent.ProviderAnthropic, "model": "m", "baseUrl": "http://" + net.JoinHostPort(*first, port), "apiKey": "of-a-script"}, nil)
+	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
+	m.began = held{}
+	var is serverapps.ServerAppSetup
+	began := time.Now()
+	m.call(http.MethodPost, "/server-apps/"+*app+"/setup", map[string]string{}, &is)
+	planned := time.Since(began)
+	if is.State != serverapps.SetupWaits || is.Plan == "" || !is.Own {
+		t.Fatalf("the plan is not there at once: %+v", is)
+	}
+	agreed := time.Now()
+	m.agrees(is)
+	m.until("the setup", 20*time.Minute, func() (bool, string) {
+		if err := m.ask(http.MethodGet, "/server-apps/"+*app+"/setup", nil, &is); err != nil {
+			return false, err.Error()
+		}
+		return is.State == serverapps.SetupDone || is.State == serverapps.SetupStopped, string(is.State) + " " + string(is.Why)
+	})
+	mu.Lock()
+	n := calls
+	mu.Unlock()
+	t.Logf("%s: the plan after %s, the report %s after the yes, %d calls of a model", *app, planned.Round(time.Millisecond), time.Since(agreed).Round(time.Second), n)
+	for _, f := range is.Facts {
+		t.Logf("%s: %s %s", f.Code, f.State, f.Why)
+	}
+	if is.State != serverapps.SetupDone || is.Report == nil || n != 0 {
+		t.Fatalf("%+v", is)
+	}
+	for _, p := range is.Report.Proved {
+		t.Logf("report, %s: %s", p.List, p.Code)
+		if p.List == serverapps.ListFails {
+			t.Errorf("%s failed", p.Code)
+		}
+	}
+	m.signedIn(guide{})
 	var j serverapps.ServerJob
 	m.call(http.MethodDelete, "/server-apps/"+*app+"?data=true", nil, &j)
 	m.job(j)

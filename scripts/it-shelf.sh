@@ -4,7 +4,7 @@
 # as the apps are to be tested. Needs Docker or rootful Podman.
 # Usage: scripts/it-shelf.sh [--newer] [app...], or --more app... for apps of the public list that nobody checked, which are
 # only installed, opened, started again and removed, or --setup app... for those an agent of a script sets up, which has to
-# know the app. With --newer it takes the newest images instead and updates to them from the file on the shelf; an app that
+# know the app, or --own app... for checked ones that Popcan sets up without any call of a model. With --newer it takes the newest images instead and updates to them from the file on the shelf; an app that
 # has the newest ones is passed over. Exit 75: a registry gave no more images, so not all was tested, and nothing failed.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -14,11 +14,12 @@ more=
 kind=
 case "${1:-}" in
 --newer) newer=1; shift ;;
---more | --setup)
+--more | --setup | --own)
 	more=1 kind=More
-	[ "$1" = --more ] || kind=Setup
+	[ "$1" != --setup ] || kind=Setup
+	[ "$1" != --own ] || kind=Own
 	shift
-	[ $# -gt 0 ] || { echo "it-shelf: --more and --setup need the names of apps" >&2; exit 2; }
+	[ $# -gt 0 ] || { echo "it-shelf: --more, --setup and --own need the names of apps" >&2; exit 2; }
 	;;
 esac
 shelf=internal/serverapps/shelf/apps
