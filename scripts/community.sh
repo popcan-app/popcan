@@ -14,14 +14,16 @@ vendor)
   commit="$(git -C "$src" rev-parse --verify "$ref^{commit}")"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
-  git -C "$src" archive "$commit" packs LICENSE | tar -x -C "$tmp"
+  parts=(packs LICENSE)
+  if git -C "$src" cat-file -e "$commit:NOTICE" 2>/dev/null; then parts+=(NOTICE); fi
+  git -C "$src" archive "$commit" "${parts[@]}" | tar -x -C "$tmp"
   if [ -n "$(find "$tmp" ! -type f ! -type d)" ]; then
     echo "community has links, which packs may not have" >&2
     exit 1
   fi
   rm -rf "$dest"
   mkdir -p "$dest"
-  cp -R "$tmp/packs" "$tmp/LICENSE" "$dest/"
+  cp -R "${parts[@]/#/$tmp/}" "$dest/"
   find "$dest" -type f -exec chmod 644 {} +
   printf 'commit %s\ntree %s\n' "$commit" "$(tree_hash)" > "$dest/COMMUNITY_VERSION"
   echo "vendored community $commit"

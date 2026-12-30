@@ -5753,3 +5753,11 @@ People will share packs: one folder about one app with its skill, widgets, servi
 - **A take holds what the code asked and returned over the replaced answers**, never the originals, so a replay compares like with like.
 - **Reading may change its order, changing something may not.** A better skill that reads less still passes its old takes.
 - **One check for everybody.** The server, the author's machine and a repository run the same `popcan pack check`; without a container engine it still does the static half.
+
+## NEXT. Sources of packs are read with our own small reader of git objects (2026-12-30)
+
+Popcan asks every source for its newest commit within six hours and fetches the whole repository at depth 1, at most once a day by itself. The conversation is go-git's, over https and SSH. What arrives is stored as it is and read by a small index of our own, because the index of go-git keeps up to 96 MiB in memory and has no limits for what strangers send. A source of 1,900 packs and 250 MiB takes 60 MiB of memory at most.
+
+The commit in the database says which copy counts. A new copy is made in a folder of its own, so a server that stops halfway has the old one or the new one, and nothing has to survive in that folder: what is lost is fetched again. The host key of an SSH source is kept whole and not as a fingerprint, so that a host with several keys shows the same one every time.
+
+An address the owner typed may be in the home network but not on this machine. Wherever a redirect leads has to be public. A version that was seen once never comes back with other bytes, and a source never goes back to a lower version; both are said beside the pack.
