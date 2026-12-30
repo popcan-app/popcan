@@ -5654,3 +5654,12 @@ These details were decided by the agent and may be revisited.
 - **The same address in one chat within ten minutes comes from memory** and says so, unless the site forbids keeping it.
 - **An answer that did not arrive is an error in the record** of the chat, with its size.
 - **Rejected**: letting the app read the files it writes itself, since they lie outside the folders it may read; and one short length for all, which would cost the others many calls.
+
+## 481. An address counts with what is inside it, and a listing without a tool is asked about twice (2026-12-30, amends 195, 280)
+
+Decided by the agent on the maintainer's plan.
+
+- **An IPv6 address is judged with every IPv4 address its form can hold**: mapped, compatible, translated, both NAT64 prefixes, 6to4, Teredo and ISATAP. The strictest of them decides, for every policy. `Public` refuses these forms as a whole, but for the mapped one and ISATAP, whose prefix is an ordinary one, and refuses site-local addresses. The home network's own NAT64 stays usable for `Network` and `Home`.
+- **Networks of the caller's own are compared the same way**, with `dialguard.Within`.
+- **A place for backups without encryption is on the home network or an overlay network such as Tailscale**, not merely at an address that is not public.
+- **A tool of an MCP server is gone after two listings in a row without it**, not after one. What the owner said about it is kept for 30 days and counts again only for the same version. A tool the owner never allowed is dropped at once, so a server cannot fill the database with names.
