@@ -84,6 +84,9 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 			"DELETE FROM door_key",
 			"DELETE FROM ways_back WHERE kind = 'move' AND machine = ''",
 			"UPDATE storage_buckets SET closed = 'unseen' WHERE closed = ''",
+			// The list of what changed since is in no backup, so no move goes on and none goes back.
+			"UPDATE storage_moves SET step = 'ended', old = '', paused = 0, ended_at = unixepoch() WHERE step NOT IN ('open', 'over', 'ended')",
+			"UPDATE storage_moves SET step = 'over', code = '', paused = 0, until_at = 0, step_at = unixepoch() WHERE step = 'open'",
 		)
 	}
 	for _, s := range run {

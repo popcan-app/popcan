@@ -540,3 +540,27 @@ func FuzzDecode(f *testing.F) {
 		}
 	})
 }
+
+func TestABucketServesABackupOrAnApp(t *testing.T) {
+	t.Parallel()
+	o := options(t)
+	o.Apps = func(address, bucket string) bool {
+		return address == "https://s3.example.com" && bucket == "notes-files"
+	}
+	b := open(t, o)
+	taken := bucket()
+	taken.Address, taken.Bucket = "HTTPS://S3.example.com:443/", "notes-files"
+	if _, err := b.Save(t.Context(), taken, nil); !errors.Is(err, ErrInvalid) || len(b.List()) != 1 {
+		t.Fatal("the bucket of an app became a place", err)
+	}
+	save(t, b, bucket())
+	at, region, err := S3Address(" S3.example.com ", "")
+	if err != nil || at != "https://s3.example.com" || region != "us-east-1" || !b.HasBucket(at, "copies") || b.HasBucket(at, "notes-files") || b.HasBucket("https://other.example", "copies") {
+		t.Fatal(at, region, err)
+	}
+	for _, bad := range [][2]string{{"ftp://a.example", ""}, {"https://a.example/x", ""}, {"https://a.example", "a b"}, {"https://s3.eu-west-1.amazonaws.com", "eu-west-2"}} {
+		if _, _, err := S3Address(bad[0], bad[1]); !errors.Is(err, ErrInvalid) {
+			t.Error(bad, err)
+		}
+	}
+}
