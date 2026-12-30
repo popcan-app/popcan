@@ -176,21 +176,18 @@ func fault(t *testing.T, err error, want string) {
 	}
 }
 
-func (e *env) send(owner bool) error {
+func (e *env) send(person bool) error {
 	b, err := e.st.Q.TelLineList(e.t.Context())
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	ctx := e.t.Context()
+	if person {
+		ctx = telephony.WithPerson(ctx)
+	}
 	for _, l := range b {
 		if l.Number == fritzboxtest.Number {
-			if owner {
-				_, err = e.numbers.Send(e.t.Context(), numbers.Viewer{Owner: true}, numbers.SmsSendInput{Line: l.ID, To: "+37060000001", Text: "hi"})
-				return err
-			}
-			a, _ := e.st.Q.TelAccountGet(e.t.Context(), l.AccountID)
-			c, _ := e.s.find(e.t.Context(), a.ID)
-			cred, _ := e.s.cred(e.t.Context(), c)
-			_, err = e.s.box.Send(e.t.Context(), cred, l.Number, "+37060000001", "hi")
+			_, err = e.numbers.Send(ctx, numbers.Viewer{Owner: true}, numbers.SmsSendInput{Line: l.ID, To: "+37060000001", Text: "hi"})
 			return err
 		}
 	}
@@ -214,9 +211,9 @@ func TestFromAPasswordToAnSMSWithoutAPress(t *testing.T) {
 		t.Fatalf("%s %+v", steps(b), b)
 	}
 	e.press.Store(false)
-	for _, owner := range []bool{true, false} {
-		if err := e.send(owner); err != nil {
-			t.Fatal(owner, err)
+	for _, person := range []bool{true, false} {
+		if err := e.send(person); err != nil {
+			t.Fatal(person, err)
 		}
 	}
 	b = e.phone(b.ID, fritzboxtest.Landline, "")
@@ -392,7 +389,9 @@ func TestTheWaysToConfirm(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := e.box.Started()
-	fault(t, e.send(false), "confirm-nobody")
+	if err := e.send(false); !errors.Is(err, numbers.ErrSend) {
+		t.Fatal(err)
+	}
 	if e.box.Started() != started {
 		t.Fatal("a press nobody gives was asked for")
 	}
@@ -442,7 +441,9 @@ func TestABoxThatIgnoresTheTelephoneIsConfirmedAnotherWay(t *testing.T) {
 	}
 	e.sip.deaf.Store(true)
 	e.press.Store(false)
-	fault(t, e.send(false), "confirm-expired")
+	if err := e.send(false); !errors.Is(err, numbers.ErrSend) {
+		t.Fatal(err)
+	}
 	if err := e.send(false); err != nil || e.box.Failed() != 0 {
 		t.Fatal("the code was not used", err)
 	}

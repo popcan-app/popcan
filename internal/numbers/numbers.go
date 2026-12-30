@@ -1296,11 +1296,7 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendR
 		}
 		defer s.settled(ctx, pass.Item)
 	}
-	sending := ctx
-	if v.Owner {
-		sending = telephony.WithPerson(ctx)
-	}
-	t, left, err := s.sendNow(sending, l, to, text, in.Replace)
+	t, left, err := s.sendNow(ctx, l, to, text, in.Replace)
 	if !v.Owner {
 		msg.Thread = t.ID
 		if err != nil {

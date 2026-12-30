@@ -224,7 +224,11 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 		})
 	api.Register(s, op("numbers-send", http.MethodPost, "/api/v1/numbers/send", "Send an SMS from a line; an agent's send follows the owner's policy and limits, and above a limit it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up", "numbers.write"),
 		func(ctx context.Context, in *struct{ Body SmsSendInput }) (*struct{ Body SmsSendResult }, error) {
-			r, err := svc.Send(ctx, viewer(ctx), in.Body)
+			v := viewer(ctx)
+			if v.Owner {
+				ctx = telephony.WithPerson(ctx)
+			}
+			r, err := svc.Send(ctx, v, in.Body)
 			if err != nil {
 				return nil, apiErr(err)
 			}
