@@ -53,6 +53,11 @@ SELECT * FROM owner_asks WHERE run = ? ORDER BY created_at DESC, id DESC LIMIT 5
 -- name: AskPendingOf :one
 SELECT COUNT(*) FROM owner_asks WHERE caller = ? AND list = '' AND status = 'pending' AND expires_at > ?;
 
+-- name: AskPendingOfTask :many
+SELECT a.* FROM owner_asks AS a JOIN inbox_items AS i ON i.id = a.item
+WHERE i.task_id = sqlc.arg(task) AND a.kind = 'question' AND a.status = 'pending' AND a.run = '' AND a.caller = sqlc.arg(caller) AND a.chat != sqlc.arg(chat)
+ORDER BY a.created_at, a.id LIMIT 100;
+
 -- name: AskPendingOutside :one
 SELECT COUNT(*) AS every, CAST(COALESCE(SUM(list = sqlc.arg(list)), 0) AS INTEGER) AS own FROM owner_asks WHERE list != '' AND status = 'pending' AND expires_at > sqlc.arg(now);
 

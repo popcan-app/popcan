@@ -185,7 +185,7 @@ func asker(ctx context.Context, c toolbox.Caller) asks.Caller {
 }
 
 func (o ownerAsk) Ask(ctx context.Context, c toolbox.Caller, q toolbox.Question) (asks.Ask, error) {
-	return o.asks.Request(ctx, asker(ctx, c), asks.Request{Task: ofTask(ctx, o.task), Kind: asks.KindQuestion, Title: q.Title, Body: q.Text, Options: q.Options, Own: q.Own, Fields: q.Fields, Apps: where(ctx, o.held)})
+	return o.asks.Request(ctx, asker(ctx, c), asks.Request{Task: ofTask(ctx, o.task), Kind: asks.KindQuestion, Title: q.Title, Body: q.Text, Options: q.Options, Fields: q.Fields, EachRun: chatref.Event(ctx) != "", Apps: where(ctx, o.held)})
 }
 
 func (o ownerAsk) Answer(ctx context.Context, c toolbox.Caller, id string, wait time.Duration) (asks.Ask, error) {

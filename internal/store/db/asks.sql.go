@@ -568,6 +568,71 @@ func (q *Queries) AskPendingOf(ctx context.Context, arg AskPendingOfParams) (int
 	return count, err
 }
 
+const askPendingOfTask = `-- name: AskPendingOfTask :many
+SELECT a.id, a.kind, a.caller, a.who, a.chat, a.run, a.step, a.bind, a.title, a.body, a.fields, a.amount, a.known, a.currency, a.recipient, a.status, a.auto, a.used, a.answer, a.unattended, a.item, a.told, a.created_at, a.expires_at, a.closed_at, a.send_limit, a.app, a.list, a.follows FROM owner_asks AS a JOIN inbox_items AS i ON i.id = a.item
+WHERE i.task_id = ?1 AND a.kind = 'question' AND a.status = 'pending' AND a.run = '' AND a.caller = ?2 AND a.chat != ?3
+ORDER BY a.created_at, a.id LIMIT 100
+`
+
+type AskPendingOfTaskParams struct {
+	Task   string
+	Caller string
+	Chat   string
+}
+
+func (q *Queries) AskPendingOfTask(ctx context.Context, arg AskPendingOfTaskParams) ([]OwnerAsk, error) {
+	rows, err := q.db.QueryContext(ctx, askPendingOfTask, arg.Task, arg.Caller, arg.Chat)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OwnerAsk{}
+	for rows.Next() {
+		var i OwnerAsk
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Caller,
+			&i.Who,
+			&i.Chat,
+			&i.Run,
+			&i.Step,
+			&i.Bind,
+			&i.Title,
+			&i.Body,
+			&i.Fields,
+			&i.Amount,
+			&i.Known,
+			&i.Currency,
+			&i.Recipient,
+			&i.Status,
+			&i.Auto,
+			&i.Used,
+			&i.Answer,
+			&i.Unattended,
+			&i.Item,
+			&i.Told,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.ClosedAt,
+			&i.SendLimit,
+			&i.App,
+			&i.List,
+			&i.Follows,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const askPendingOutside = `-- name: AskPendingOutside :one
 SELECT COUNT(*) AS every, CAST(COALESCE(SUM(list = ?1), 0) AS INTEGER) AS own FROM owner_asks WHERE list != '' AND status = 'pending' AND expires_at > ?2
 `

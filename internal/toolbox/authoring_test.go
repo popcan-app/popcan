@@ -167,11 +167,13 @@ func TestAuthoringFlow(t *testing.T) {
 type fakeAsker struct {
 	toolbox.Asker
 	asked  []string
+	forms  []toolbox.Question
 	answer string
 }
 
 func (f *fakeAsker) Ask(_ context.Context, c toolbox.Caller, q toolbox.Question) (asks.Ask, error) {
 	f.asked = append(f.asked, c.ID+": "+q.Title)
+	f.forms = append(f.forms, q)
 	return asks.Ask{ID: "q1", Kind: asks.KindQuestion, Status: asks.StatusPending}, nil
 }
 

@@ -16,6 +16,10 @@ An answer that comes between the card and its stored request waits for the reque
 
 What a question says about a step of `agentpolicy` comes from `internal/app/stepwords.go`, about a tool in an agent's chat from `internal/agent/stepwords.go`.
 
+A question of a chat stays open for a day (`UnattendedTTL`), and the chat goes on by itself after the answer, whoever watches it: `internal/app/signin.go` waits for the end of the present turn and sends one message. A chat that reads the answer in its own call marks it told (`Tell`), so it does not go on twice, and `FirstWait` lets it wait for a question only once. `Untold` finds after a restart what no chat read.
+
+A task has one open question: when a later run asks, the older card closes as `again`. Runs that events start (`Request.EachRun`) are each about something else, so only the same words close an older card there.
+
 A question can be declined, in the Inbox and on a card. An answer to a request that is already settled another way answers `ErrClosed`.
 
 ## Rules per app

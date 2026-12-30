@@ -28,14 +28,12 @@ const (
 	askHint    = "ask_owner only asks the owner a question; to wait for a skill run call runs_wait"
 )
 
-// Question is what an agent asks the owner: one of the options, free text, or a form.
+// Question is what is asked of the owner: a form, or one of the options.
 type Question struct {
 	Title   string
 	Text    string
 	Options []string
-	// Own lets the owner answer in their own words beside the options.
-	Own    bool
-	Fields []askform.AskField
+	Fields  []askform.AskField
 }
 
 // Asker puts a question to the owner in the Inbox and reads its answer.
@@ -56,6 +54,8 @@ type askStatus struct {
 	Status    string              `json:"status"`
 	Title     string              `json:"title,omitempty"`
 	Answer    string              `json:"answer,omitempty"`
+	Answers   []askAnswer         `json:"answers,omitempty"`
+	Said      string              `json:"said,omitempty"`
 	Values    json.RawMessage     `json:"values,omitempty"`
 	Payment   *askform.AskPayment `json:"payment,omitempty"`
 	Missing   []string            `json:"missing,omitempty"`
@@ -84,10 +84,15 @@ func askStatusOf(ctx context.Context, a asks.Ask) askStatus {
 			out.Next = "The question stays open for a day and this chat goes on by itself after the answer. Say in one sentence what you wait for, then stop."
 		}
 	case asks.StatusAnswered:
-		if len(a.Fields) > 0 {
-			out.Values = json.RawMessage(a.Answer)
-		} else {
+		switch {
+		case len(a.Fields) == 0:
 			out.Answer = a.Answer
+		case !askform.Whole(a.Fields):
+			out.Values = json.RawMessage(a.Answer)
+		default:
+			if out.Answers, out.Said = answersOf(a); out.Said != "" {
+				out.Next = "The owner wrote this while your question was open. It may answer it or be something new."
+			}
 		}
 	case asks.StatusDenied:
 		out.Next = "The owner said no. Do not ask again for the same thing."
@@ -105,7 +110,7 @@ type askCard struct {
 	Fields  []askform.AskField `json:"fields"`
 }
 
-func (d Deps) askResult(ctx context.Context, c Caller, a asks.Ask, options, missing []string) (Result, error) {
+func (d Deps) askResult(ctx context.Context, c Caller, a asks.Ask, missing []string) (Result, error) {
 	st := askStatusOf(ctx, a)
 	st.Missing = missing
 	res, err := jsonText(st)
@@ -116,11 +121,8 @@ func (d Deps) askResult(ctx context.Context, c Caller, a asks.Ask, options, miss
 	if a.Limit != nil {
 		text = strings.TrimSpace(text + "\n\n" + a.Limit.Why())
 	}
-	card := askCard{askStatus: st, Who: a.Who, Text: text, Options: options, Fields: a.Fields}
+	card := askCard{askStatus: st, Who: a.Who, Text: text, Options: []string{}, Fields: a.Fields}
 	card.Status = a.Status
-	if card.Options == nil {
-		card.Options = []string{}
-	}
 	if card.Fields == nil {
 		card.Fields = []askform.AskField{}
 	}
@@ -179,30 +181,21 @@ func (d Deps) missingOf(ctx context.Context, c Caller, ref string, params json.R
 	return Question{Title: title, Text: "The skill " + g.Skill.Meta.Name + " needs this to start.", Fields: fields}, rest, nil
 }
 
-func fieldProps() prop {
-	return array("A form with several fields; never a password, code or card number", object("", map[string]prop{
-		"name": str("Key in the answer", askform.MaxName), "kind": enum("", askform.Kinds...), "label": str("", askform.MaxLabel), "hint": str("", askform.MaxHint),
-		"options": array("For choice and size", str("", askform.MaxOption), askform.MaxOptions),
-		"min":     {"type": "number"}, "max": {"type": "number"}, "optional": {"type": "boolean"},
-	}, "name", "kind"), askform.MaxFields)
-}
-
 func askTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "ask_owner", Scope: askScope, Mutates: true,
-			Description: "Ask the owner a question, on a card in the chat and in the Inbox: free text, one of options, or a form of fields. With skill and params, a form for the required parameters you do not know. With request, show the confirmation or question a run of yours waits for. Without an answer yet it returns the question id; call again with that id to wait. Only for questions to the owner, never to pause: wait for a skill run with runs_wait.",
+			Description: "Ask the owner, on a card in the chat and in the Inbox: 1 to 4 questions at once, each with options, options of which several fit, or free text. The owner can always write an own answer. With skill and params, asks for the required parameters you do not know. With request, shows what a run of yours waits for. Without an answer yet it returns an id; call again with it to wait. Never to pause: runs_wait waits for a run.",
 			Schema: obj(map[string]prop{
-				"question": str("The question", asks.MaxTitle),
-				"text":     str("More about it", 2000),
-				"options":  array("Answers to pick from", str("", 200), 8),
-				"fields":   fieldProps(),
-				"skill":    str("slug#function whose missing parameters to ask for", 130),
-				"params":   anyValue("The parameters you already have"),
-				"request":  str("A request from a run that waits for the owner", 64),
-				"id":       str("A question asked before", 64),
-				"waitMs":   integer("How long to wait", 0, int(maxAskWait/time.Millisecond)),
+				"questions": questionProps(),
+				"text":      str("What the owner must know to decide", 2000),
+				"skill":     str("slug#function whose missing parameters to ask for", 130),
+				"params":    anyValue("The parameters you already have"),
+				"request":   str("A request from a run that waits for the owner", 64),
+				"id":        str("A question asked before", 64),
+				"waitMs":    integer("How long to wait", 0, int(maxAskWait/time.Millisecond)),
 			}),
+			Mend: mendQuestions,
 			Card: &CardSpec{Name: cards.Ask, Calls: []string{"ask_answer"}},
 			Call: d.askOwner,
 		},
@@ -237,15 +230,13 @@ func askTools(d Deps) []Tool {
 
 func (d Deps) askOwner(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 	in, err := decode[struct {
-		Question string             `json:"question"`
-		Text     string             `json:"text"`
-		Options  []string           `json:"options"`
-		Fields   []askform.AskField `json:"fields"`
-		Skill    string             `json:"skill"`
-		Params   json.RawMessage    `json:"params"`
-		Request  string             `json:"request"`
-		ID       string             `json:"id"`
-		WaitMs   *int               `json:"waitMs"`
+		Questions []askQuestion   `json:"questions"`
+		Text      string          `json:"text"`
+		Skill     string          `json:"skill"`
+		Params    json.RawMessage `json:"params"`
+		Request   string          `json:"request"`
+		ID        string          `json:"id"`
+		WaitMs    *int            `json:"waitMs"`
 	}](args)
 	if err != nil {
 		return Result{}, err
@@ -255,7 +246,7 @@ func (d Deps) askOwner(ctx context.Context, c Caller, args json.RawMessage) (Res
 		if err != nil {
 			return Result{}, err
 		}
-		return d.askResult(ctx, c, a, nil, nil)
+		return d.askResult(ctx, c, a, nil)
 	}
 	wait := askWait
 	if in.ID == "" && c.Kind == "token" {
@@ -270,17 +261,14 @@ func (d Deps) askOwner(ctx context.Context, c Caller, args json.RawMessage) (Res
 	}
 	var missing []string
 	if in.ID == "" {
-		q := Question{Title: in.Question, Text: in.Text, Options: in.Options, Own: len(in.Options) > 0, Fields: in.Fields}
+		var q Question
 		if in.Skill != "" {
-			if q, missing, err = d.missingOf(ctx, c, in.Skill, in.Params); err != nil {
-				return Result{}, err
-			}
+			q, missing, err = d.missingOf(ctx, c, in.Skill, in.Params)
+		} else {
+			q, err = questionOf(in.Questions, in.Text)
 		}
-		if strings.TrimSpace(q.Title) == "" {
-			return Result{}, fmt.Errorf("%w: question is empty; %s", ErrArgs, askHint)
-		}
-		if len(q.Options) > 0 && len(q.Fields) > 0 {
-			return Result{}, fmt.Errorf("%w: give options or fields, not both", ErrArgs)
+		if err != nil {
+			return Result{}, err
 		}
 		a, err := d.Owner.Ask(ctx, c, q)
 		if err != nil {
@@ -298,7 +286,7 @@ func (d Deps) askOwner(ctx context.Context, c Caller, args json.RawMessage) (Res
 	if err != nil {
 		return Result{}, err
 	}
-	return d.askResult(ctx, c, a, in.Options, missing)
+	return d.askResult(ctx, c, a, missing)
 }
 
 func askMessage(err error) (string, bool) {

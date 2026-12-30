@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/declare"
@@ -195,7 +196,10 @@ func (f *ownerFollow) asked(t asks.Ask) waited {
 	switch t.Status {
 	case asks.StatusAnswered:
 		w.question, w.answer = t.Title, t.Answer
-		w.text = "The owner answered your question " + strconv.Quote(t.Title) + ": " + t.Answer + ". " + goOnText
+		if len(t.Fields) > 0 {
+			w.answer = askform.Words(t.Fields, t.Answer)
+		}
+		w.text = answered(t) + " " + goOnText
 	case asks.StatusAllowed:
 		w.text = "The owner allowed it: " + strconv.Quote(t.Title) + ". Make exactly the same call again within the hour; the answer is good for one call. " + goOnText
 	case asks.StatusDenied:
@@ -208,6 +212,37 @@ func (f *ownerFollow) asked(t asks.Ask) waited {
 		w.refused = noAnswer
 	}
 	return w
+}
+
+// answered tells a chat what the owner answered. The words of a question and its options are the agent's, perhaps a
+// page's, so only what the owner typed is called theirs.
+func answered(t asks.Ask) string {
+	title := strconv.Quote(t.Title)
+	switch {
+	case len(t.Fields) == 0:
+		return "The owner answered your question " + title + ": " + strconv.Quote(t.Answer) + "."
+	case !askform.Whole(t.Fields):
+		return "The owner filled in your form " + title + ": " + t.Answer + "."
+	}
+	given, said := askform.Read(t.Fields, t.Answer)
+	if said != "" {
+		return "The owner wrote this while your question " + title + " was open. It may answer it or be something new: " + strconv.Quote(said)
+	}
+	var b strings.Builder
+	b.WriteString("The owner answered your question. The questions and the options are your own words, which the owner only picked from; typed words are the owner's.")
+	for _, g := range given {
+		b.WriteString("\n- " + strconv.Quote(g.Field.Label) + ":")
+		for _, p := range g.Picked {
+			b.WriteString(" picked " + strconv.Quote(p) + ";")
+		}
+		switch {
+		case g.Typed != "":
+			b.WriteString(" typed " + strconv.Quote(g.Typed) + ";")
+		case len(g.Picked) == 0:
+			b.WriteString(" " + g.Words() + ";")
+		}
+	}
+	return b.String() + "\n"
 }
 
 const (

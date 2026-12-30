@@ -70,11 +70,12 @@ const (
 	ResultDone    = "done"
 	ResultFailed  = "failed"
 	ResultNothing = "nothing"
+	ResultAgain   = "again"
 )
 
 // InboxResult is what came of an answer.
 type InboxResult struct {
-	State  string `json:"state" enum:"done,failed,nothing" doc:"nothing: the answer changed nothing, since what it was about was settled or changed before"`
+	State  string `json:"state" enum:"done,failed,nothing,again" doc:"nothing: the answer changed nothing, since what it was about was settled or changed before; again: a later question of the same agent took its place"`
 	At     int64  `json:"at"`
 	Reason string `json:"reason,omitempty"`
 	Thread string `json:"thread,omitempty" doc:"The conversation in Calls the message is in"`

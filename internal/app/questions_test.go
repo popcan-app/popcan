@@ -12,8 +12,11 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/tasks"
 )
 
 // askingModel is a model that calls ask_owner with what follows "ask:" in a message, and answers everything else with a word.
@@ -128,7 +131,7 @@ func TestAnAnswerWithinTheCallMakesNoTurn(t *testing.T) {
 	e := newSignInEnv(t)
 	m, chat := e.askingChat()
 	e.say(chat, askSize+`60000}`)
-	e.reply(e.card(chat), "M")
+	e.reply(e.card(chat), `{"q1":"M"}`)
 	e.idle(chat)
 	e.settled()
 	e.idle(chat)
@@ -150,8 +153,8 @@ func TestALateAnswerMakesOneTurn(t *testing.T) {
 	if _, results := m.said(); len(results) != 1 || !strings.Contains(results[0], "goes on by itself") {
 		t.Fatalf("%q", results)
 	}
-	e.reply(it, "Something in between")
-	if err := e.a.Surfaces.Inbox.Answer(t.Context(), it.ID, it.Nonce, "L"); err == nil {
+	e.reply(it, `{"q1":"Something in between"}`)
+	if err := e.a.Surfaces.Inbox.Answer(t.Context(), it.ID, it.Nonce, `{"q1":"L"}`); err == nil {
 		t.Fatal("a second answer counted")
 	}
 	e.until("the chat goes on", func() bool { texts, _ := m.said(); return len(texts) == 2 })
@@ -192,7 +195,7 @@ func TestAnOrdinaryChatThatCannotGoOnSaysWhyOnTheCard(t *testing.T) {
 	e.idle(chat)
 	it := e.card(chat)
 	e.set("agent.enabled", "false")
-	e.reply(it, "M")
+	e.reply(it, `{"q1":"M"}`)
 	e.until("the card says why", func() bool {
 		got, err := e.a.Surfaces.Inbox.Get(t.Context(), it.ID)
 		return err == nil && got.Result != nil && strings.Contains(got.Result.Reason, "turned off")
@@ -227,7 +230,7 @@ func TestAStoppedChatDoesNotGoOnAfterAnAnswer(t *testing.T) {
 	e.idle(chat)
 	it := e.card(chat)
 	e.a.Agents.Agent.Stop(t.Context(), chat)
-	err := e.a.Surfaces.Inbox.Answer(t.Context(), it.ID, it.Nonce, "M")
+	err := e.a.Surfaces.Inbox.Answer(t.Context(), it.ID, it.Nonce, `{"q1":"M"}`)
 	if got, _ := e.a.Surfaces.Inbox.Get(t.Context(), it.ID); !errors.Is(err, inbox.ErrNoEffect) || got.Result == nil || !strings.Contains(got.Result.Reason, "was stopped") {
 		t.Fatalf("%v %+v", err, got.Result)
 	}
@@ -266,4 +269,68 @@ func TestAnAnswerOutlivesALongTurn(t *testing.T) {
 	if len(chats.sent) != 1 || !strings.Contains(chats.sent[0], "M") {
 		t.Fatalf("%q", chats.sent)
 	}
+}
+
+func TestWhatAChatReadsOfAnAnswer(t *testing.T) {
+	t.Parallel()
+	fields := []askform.AskField{
+		{Name: "q1", Kind: askform.KindChoice, Label: "Which size?", Options: askform.OptionsOf("M", "L"), Own: true},
+		{Name: "q2", Kind: askform.KindChoice, Label: "Which colours?", Options: askform.OptionsOf("Black", "Red"), Several: true, Own: true},
+		{Name: "q3", Kind: askform.KindNumber, Label: "How many?", Own: true},
+	}
+	form := []askform.AskField{{Name: "size", Kind: askform.KindSize, Options: askform.OptionsOf("M", "L")}}
+	for name, tc := range map[string]struct {
+		fields []askform.AskField
+		answer string
+		want   []string
+		words  string
+	}{
+		"picked and typed":  {fields, `{"q1":"M","q2":["Black","dark\nred"],"q3":1000000}`, []string{`"Which size?": picked "M";`, `"Which colours?": picked "Black"; typed "dark\nred";`, `"How many?": 1000000;`, "your own words"}, "Which size?: M\nWhich colours?: Black, dark red\nHow many?: 1000000"},
+		"the whole card":    {fields, `{"_said":"What about Friday?"}`, []string{"It may answer it or be something new", `"What about Friday?"`}, "What about Friday?"},
+		"a form of a skill": {form, `{"size":"M"}`, []string{`{"size":"M"}`}, "M"},
+		"plain":             {nil, "me@example.com", []string{`"me@example.com"`}, "me@example.com"},
+	} {
+		w := (&ownerFollow{}).asked(asks.Ask{Kind: asks.KindQuestion, Status: asks.StatusAnswered, Title: "Some questions", Fields: tc.fields, Answer: tc.answer})
+		for _, want := range append(tc.want, "Go on from where you stopped") {
+			if !strings.Contains(w.text, want) {
+				t.Errorf("%s: %q lacks %q", name, w.text, want)
+			}
+		}
+		if w.answer != tc.words || w.question != "Some questions" || !w.follows {
+			t.Errorf("%s: %q", name, w.answer)
+		}
+	}
+}
+
+func TestATaskAsksOnceEveryNight(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	m, _ := e.askingChat()
+	task, err := e.a.Agents.Tasks.Create(ctx, auth.Principal{Kind: "owner"}, tasks.Input{Name: "Shop", Kind: tasks.KindAgent, Enabled: true, Cron: "0 3 * * *", Prompt: "Buy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	night := func(question string) inbox.InboxItem {
+		t.Helper()
+		c, err := e.a.Agents.Agent.Create(ctx, "Shop", agent.SourceTask, task.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.say(c.ID, `ask:{"question":"`+question+`","options":["M","L"]}`)
+		e.idle(c.ID)
+		return e.card(c.ID)
+	}
+	first, second := night("Which size?"), night("What size do you want?")
+	if it, err := e.a.Surfaces.Inbox.Get(ctx, first.ID); err != nil || it.Result == nil || it.Result.State != inbox.ResultAgain {
+		t.Fatalf("%+v %v", it, err)
+	}
+	e.reply(second, `{"q1":"L"}`)
+	e.until("the task goes on", func() bool { texts, _ := m.said(); return len(texts) == 3 })
+	e.settled()
+	e.idle(second.Chat)
+	if texts, _ := m.said(); len(texts) != 3 || !strings.Contains(texts[2], `picked "L"`) {
+		t.Fatalf("%q", texts)
+	}
+	e.noFailure()
 }

@@ -94,9 +94,7 @@ type Request struct {
 	Body    string
 	Details string
 	Options []string
-	// Own lets the owner answer in their own words beside the options.
-	Own    bool
-	Fields []askform.AskField
+	Fields  []askform.AskField
 	// Amount is in thousandths and means nothing unless Known.
 	Amount   int64
 	Known    bool
@@ -113,6 +111,8 @@ type Request struct {
 	Limit *askform.AskLimit
 	// Task is the scheduled task it is asked for.
 	Task string
+	// EachRun says that an event started this run of the task, so its question is about something of its own.
+	EachRun bool
 	// Apps are the apps it happens in, the main one first, and Acts what happens there: the owner's rules for them decide first.
 	Apps []string
 	Acts []Act
@@ -169,6 +169,7 @@ type Inbox interface {
 	Granted(ctx context.Context, key string) bool
 	Close(ctx context.Context, id, status string) error
 	TakeBack(ctx context.Context, id, why string) error
+	AskedAgain(ctx context.Context, id string) error
 	Report(ctx context.Context, id string, res inbox.InboxResult)
 }
 
@@ -592,8 +593,11 @@ func (s *Service) limits(ctx context.Context, p *askform.AskPayment) *askform.As
 }
 
 func (s *Service) ask(ctx context.Context, c Caller, r Request, b string, now time.Time) (Ask, error) {
-	if err := s.room(ctx, c, now); err != nil {
-		return Ask{}, err
+	older := s.older(ctx, c, r, b)
+	if len(older) == 0 {
+		if err := s.room(ctx, c, now); err != nil {
+			return Ask{}, err
+		}
 	}
 	row := s.row(c, r, b, now)
 	ttl := time.Unix(row.ExpiresAt, 0).Sub(now)
@@ -602,7 +606,7 @@ func (s *Service) ask(ctx context.Context, c Caller, r Request, b string, now ti
 	if r.Kind == KindQuestion {
 		row.Item, err = s.d.Inbox.Ask(ctx, inbox.QuestionRequest{
 			Asker: Asker, Ref: row.ID, Sender: row.Who, SenderKey: "agent:" + c.Key, Title: r.Title, Body: r.Body, Details: r.Details,
-			Options: r.Options, AllowText: r.Own || len(r.Options) == 0 && len(r.Fields) == 0, Fields: r.Fields, TTL: ttl, Chat: c.Chat, TaskID: r.Task, Facts: facts,
+			Options: r.Options, AllowText: len(r.Options) == 0 && len(r.Fields) == 0, Fields: r.Fields, TTL: ttl, Chat: c.Chat, TaskID: r.Task, Facts: facts,
 		})
 	} else {
 		var t inbox.Ticket
@@ -624,7 +628,28 @@ func (s *Service) ask(ctx context.Context, c Caller, r Request, b string, now ti
 		_ = s.d.Inbox.Withdraw(context.WithoutCancel(ctx), row.Item)
 		return Ask{}, ErrStorage
 	}
-	return s.get(context.WithoutCancel(ctx), row.ID)
+	ctx = context.WithoutCancel(ctx)
+	for _, o := range older {
+		_, _ = s.d.Q.AskTold(ctx, o.ID)
+		_ = s.d.Inbox.AskedAgain(ctx, o.Item)
+	}
+	return s.get(ctx, row.ID)
+}
+
+// older are the open questions of earlier runs of the task that this one takes the place of: all of them, or for runs
+// that events start only those with the same words.
+func (s *Service) older(ctx context.Context, c Caller, r Request, b string) []db.OwnerAsk {
+	if r.Kind != KindQuestion || r.Task == "" || c.Run != "" || c.Chat == "" {
+		return nil
+	}
+	rows, err := s.d.Q.AskPendingOfTask(ctx, db.AskPendingOfTaskParams{Task: r.Task, Caller: c.Key, Chat: c.Chat})
+	if err != nil {
+		return nil
+	}
+	if r.EachRun {
+		rows = slices.DeleteFunc(rows, func(o db.OwnerAsk) bool { return o.Bind != b })
+	}
+	return rows
 }
 
 func (s *Service) get(ctx context.Context, id string) (Ask, error) {

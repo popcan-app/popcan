@@ -1208,6 +1208,19 @@ func (s *Service) Withdraw(ctx context.Context, id string) error { return s.Take
 
 // TakeBack is Withdraw that keeps why the request ended. A late answer gets ErrNoEffect then, and the item says why.
 func (s *Service) TakeBack(ctx context.Context, id, why string) error {
+	res := InboxResult{}
+	if why != "" {
+		res = InboxResult{State: ResultNothing, Reason: why}
+	}
+	return s.end(ctx, id, res)
+}
+
+// AskedAgain takes a question back because a later one of the same agent took its place.
+func (s *Service) AskedAgain(ctx context.Context, id string) error {
+	return s.end(ctx, id, InboxResult{State: ResultAgain, Reason: "The agent asked this again."})
+}
+
+func (s *Service) end(ctx context.Context, id string, res InboxResult) error {
 	r, err := s.q.InboxGet(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
@@ -1222,8 +1235,8 @@ func (s *Service) TakeBack(ctx context.Context, id, why string) error {
 	if n != 1 {
 		return ErrNotPending
 	}
-	if why != "" {
-		s.Report(ctx, id, InboxResult{State: ResultNothing, Reason: why})
+	if res.State != "" {
+		s.Report(ctx, id, res)
 	}
 	_ = s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: Kind(r.Kind), Decision: Expired})
 	return nil

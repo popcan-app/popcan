@@ -36,7 +36,7 @@ func liteViews() map[string]Lite {
 		"notifications_recent": {Description: "App notifications from the phone that reached the owner's Inbox, newest first: app, title, text and a messaging app's conversation; withheld means it carried a code or a link the owner does not let agents read." + untrustedNote},
 		"inbox_post":           {},
 		"ask_owner": {
-			Description: "Ask the owner a question, on a card in the chat and in the Inbox: free text, one of options, or a form of fields. With skill and params, a form for the required parameters you do not know. With request, show the confirmation or question a run of yours waits for. Without an answer yet it returns the question id; call again with that id to wait. Never for a password, code or card number.",
+			Description: "Ask the owner, on a card in the chat and in the Inbox: 1 to 4 questions at once, each with options, options of which several fit, or free text. The owner can always write an own answer. With skill and params, asks for the required parameters you do not know. With request, shows what a run of yours waits for. Without an answer yet it returns an id; call again with it to wait. Never for a password, code or card number.",
 		},
 		"ask_answer": {},
 		"credentials_request": {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -535,14 +536,59 @@ func TestWhatTheOwnerDoesThemselvesWaitsAlsoWhileAgentsArePaused(t *testing.T) {
 func TestTheOwnersOwnWordsAnswerOptions(t *testing.T) {
 	e := setup(t)
 	for own, ok := range map[bool]bool{true: true, false: false} {
-		a := e.req(t, Caller{Key: "agent:builtin", Chat: "chat_1"}, Request{Kind: KindQuestion, Title: "Which?", Options: []string{"A", "B"}, Own: own, Body: map[bool]string{true: "own"}[own]})
+		f := []askform.AskField{{Name: "q1", Kind: askform.KindChoice, Options: askform.OptionsOf("A", "B"), Own: own}}
+		a := e.req(t, Caller{Key: "agent:builtin", Chat: "chat_1"}, Request{Kind: KindQuestion, Title: "Which?", Fields: f})
 		it, err := e.in.Get(t.Context(), a.Item)
-		if err != nil || it.AllowText != own || len(it.Options) != 2 {
-			t.Fatalf("%+v %v", it, err)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if err := e.in.Answer(t.Context(), a.Item, it.Nonce, "Neither, take C"); (err == nil) != ok {
+		if err := e.in.Answer(t.Context(), a.Item, it.Nonce, `{"q1":"Neither, take C"}`); (err == nil) != ok {
 			t.Fatalf("own=%v: %v", own, err)
 		}
+	}
+}
+
+func TestATaskHasOneOpenQuestion(t *testing.T) {
+	for name, tc := range map[string]struct {
+		event       bool
+		first, then string
+		task        string
+		open        int // of the first run
+	}{
+		"by the clock, other words": {false, "Which size?", "What size do you want?", "task_1", 0},
+		"two events":                {true, "Answer Bo?", "Answer Ann?", "task_1", 2},
+		"two events, same words":    {true, "Answer Bo?", "Answer Bo?", "task_1", 1},
+		"no task":                   {false, "Which size?", "Which size?", "", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t)
+			ask := func(chat, title string) Ask {
+				return e.req(t, Caller{Key: "agent:builtin", Chat: chat, Unattended: true}, Request{Kind: KindQuestion, Title: title, Task: tc.task, EachRun: tc.event})
+			}
+			first := ask("chat_1", tc.first)
+			second := ask("chat_1", "And which colour?")
+			ask("chat_2", tc.then)
+			open := 0
+			for _, a := range []Ask{first, second} {
+				if got, err := e.Get(t.Context(), a.ID); err != nil {
+					t.Fatal(err)
+				} else if got.Status == StatusPending {
+					open++
+				} else if it, _ := e.in.Get(t.Context(), a.Item); !got.Told() || it.Status != inbox.StatusExpired || it.Result == nil || it.Result.State != inbox.ResultAgain {
+					t.Fatalf("%+v %+v", got, it)
+				}
+			}
+			if open != tc.open {
+				t.Fatalf("%d of the first run are open, want %d", open, tc.open)
+			}
+		})
+	}
+}
+
+func TestATaskThatAsksEveryNightDoesNotFillTheRoom(t *testing.T) {
+	e := setup(t)
+	for i := range maxPendingOf + 5 {
+		e.req(t, Caller{Key: "agent:builtin", Chat: "chat_" + strconv.Itoa(i), Unattended: true}, Request{Kind: KindQuestion, Title: "Which?", Task: "task_1"})
 	}
 }
 

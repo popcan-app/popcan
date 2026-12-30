@@ -175,7 +175,9 @@ type Tool struct {
 	// Group is empty for the base set; other tools are listed only when their group is asked for.
 	Group  string
 	Schema json.RawMessage
-	Call   func(ctx context.Context, c Caller, args json.RawMessage) (Result, error)
+	// Mend puts arguments that models often get wrong into the form of the schema, before they are checked.
+	Mend func(args json.RawMessage) json.RawMessage
+	Call func(ctx context.Context, c Caller, args json.RawMessage) (Result, error)
 
 	Card *CardSpec
 
@@ -433,6 +435,9 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 			args = withoutWork(args)
 		}
 		args = withoutDevice(t.Name, args)
+		if t.Mend != nil {
+			args = t.Mend(args)
+		}
 	}
 	if err := scripthost.ValidateArgs(t.Schema, args, MaxArgsBytes); err != nil {
 		return Result{}, fmt.Errorf("%w: %s", ErrArgs, strings.TrimPrefix(err.Error(), scripthost.ErrInvalid.Error()+": "))

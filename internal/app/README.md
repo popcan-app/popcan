@@ -34,4 +34,4 @@ Apps of a lost server (`taking.go`, `appcopies.go`, DECISIONS 433): the owner's 
 
 ## Sign-ins
 
-`signin.go` wires `internal/signin` to tools, skills and tasks and goes on with waiting runs and scheduled chats after the answer; what waited when the server stopped is settled at start. `signinphone.go` checks the app, its signer and the window, or the page's origin, and types (DECISIONS 138).
+`signin.go` wires `internal/signin` to tools, skills and tasks and goes on with waiting runs and chats after the answer (a sign-in only in chats nobody watches); what waited when the server stopped is settled at start. `signinphone.go` checks the app, its signer and the window, or the page's origin, and types (DECISIONS 138).
