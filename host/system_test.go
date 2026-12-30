@@ -35,6 +35,9 @@ update) [ ! -e "$WORLD/offline" ] ;;
 "info -e "*) exit 1 ;;
 esac`
 
+// tarOf refuses to unpack while there is no room.
+const tarOf = `case "$*" in *-xpf*) [ ! -e "$WORLD/full" ] || exit 1 ;; esac; exec /usr/bin/tar "$@"`
+
 type aSystem struct{ root, conf, world, calls string }
 
 func systemMachine(t *testing.T) aSystem {
@@ -59,7 +62,7 @@ func (m aSystem) run(t *testing.T, word, number string, env ...string) (report, 
 		"apk": systemApk, "id": "echo 0", "flock": "", "sleep": "", "sync": "", "uname": `echo "${RUNS:-old}"`, "reboot": `echo reboot >>"$CALLS"`,
 		"timeout": `shift; exec "$@"`, "podman": `echo "podman $*" >>"$CALLS"; case "$*" in "container inspect"*) echo true ;; esac`,
 		"wget": `[ -z "${SICK:-}" ] || ! grep -q "$SICK" "$ROOT/usr/bin/tool" "$ROOT/boot/vmlinuz-lts"`,
-		"df":   `printf 'x\nx 1 1 %s 1 x\n' "${FREE:-9000000}"`, "zcat": `exec cat "$1"`, "cpio": "cat", "mkinitfs": "exit 1",
+		"df":   `printf 'x\nx 1 1 %s 1 x\n' "${FREE:-9000000}"`, "zcat": `exec cat "$1"`, "cpio": "cat", "mkinitfs": "exit 1", "tar": tarOf,
 		"rc-service": `echo "rc-service $*" >>"$CALLS"`, "grep": `case "$*" in *deleted*) exit 1 ;; esac; exec /usr/bin/grep "$@"`,
 	}), append([]string{"CALLS=" + m.calls, "ROOT=" + m.root, "WORLD=" + m.world}, env...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -195,6 +198,63 @@ func TestSystemGoesBackToTheKernelOfBefore(t *testing.T) {
 	contains(t, report, "ended went-back ", "back 7.3.12-r0 ")
 	if strings.Contains(calls, "reboot") {
 		t.Error("it restarts again and again:", calls)
+	}
+}
+
+func TestSystemKeepsTheOnlyWayBackUntilItWorked(t *testing.T) {
+	t.Parallel()
+	m := systemMachine(t)
+	m.run(t, "look", "1")
+	full := filepath.Join(m.world, "full")
+	write(t, full, "", 0o644)
+	report, calls := m.run(t, "restart", "13", "BINDER=no")
+	contains(t, report, "ended no-way-back ")
+	m.has(t, "var/lib/popcan-system/before/names", "linux-lts")
+	if strings.Contains(calls, "reboot") {
+		t.Error("restarted into a kernel that runs no phone:", calls)
+	}
+	report, calls = m.run(t, "restart", "14", "BINDER=no")
+	contains(t, report, "ended no-way-back ")
+	if strings.Contains(calls, "reboot") || strings.Contains(calls, "apk upgrade") {
+		t.Error(calls)
+	}
+	if err := os.Remove(full); err != nil {
+		t.Fatal(err)
+	}
+	_, calls = m.run(t, "restart", "15", "BINDER=no")
+	contains(t, calls, "reboot\n")
+	m.has(t, "boot/vmlinuz-lts", "old")
+	m.has(t, "lib/modules/old/m", "old")
+	report, _ = m.run(t, "settle", "")
+	contains(t, report, "ended went-back ", "back 7.3.12-r0 ")
+	m.gone(t, "var/lib/popcan-system/before")
+}
+
+func TestSystemDoesNotReplaceTheFilesOfWorkThatIsNotOver(t *testing.T) {
+	t.Parallel()
+	m := systemMachine(t)
+	state := filepath.Join(m.root, "var/lib/popcan-system")
+	write(t, filepath.Join(state, "trial"), "begun\n", 0o600)
+	report, calls := m.run(t, "update", "16")
+	contains(t, report, "ended cut-off ")
+	if strings.Contains(calls, "apk upgrade") {
+		t.Error(calls)
+	}
+	write(t, filepath.Join(state, "trial"), "kernel 7.3.12-r0\n", 0o600)
+	if _, calls = m.run(t, "update", "17"); strings.Contains(calls, "apk upgrade") || !strings.Contains(calls, "reboot") {
+		t.Error("a new kernel waits for its first start:", calls)
+	}
+	m.has(t, "var/lib/popcan-system/trial", "kernel 7.3.12-r0")
+}
+
+func TestSystemDoesAWishOnceAlsoAfterAnotherByHand(t *testing.T) {
+	t.Parallel()
+	m := systemMachine(t)
+	m.run(t, "restart", "18")
+	m.run(t, "settle", "")
+	m.run(t, "look", "")
+	if _, calls := m.run(t, "restart", "18"); calls != "" {
+		t.Error("the last wish of the server was done again:", calls)
 	}
 }
 

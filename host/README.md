@@ -85,6 +85,8 @@ A server that another one took over from (`replaced` in `machine/role.json`) can
 
 **The way back.** Before anything changes, the files of the packages in question, Alpine's list of what is installed and the kernel's start file are kept in `/var/lib/popcan-system/before`. When the machine does not work afterwards, they are put back: after `update` at once, after a new kernel with one more restart. Alpine keeps one kernel only, and its mirrors only the newest version of a package, so `apk` alone has no way back.
 
+When they cannot be put back, for example because the disk is full, they stay there, the report says `no-way-back`, and the next start or the next wish tries that again before anything else. Make room and do not restart the machine by hand before that.
+
 What this does not cover:
 
 - A kernel that does not come as far as the start scripts. Nothing on the machine runs then, and it needs the console of the provider or a rescue system: unpack `/var/lib/popcan-system/before/files.tar` over the disk.

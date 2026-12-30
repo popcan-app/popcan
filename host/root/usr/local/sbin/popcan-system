@@ -34,6 +34,8 @@ if [ -z "${POPCAN_SYSTEM_LOCKED:-}" ]; then
 	exit "$done"
 fi
 unset POPCAN_SYSTEM_LOCKED
+# Packages and services write files that others have to read. What is kept here lies in a folder of root alone.
+umask 022
 LISTEN=:8080
 # shellcheck disable=SC1090
 . "$conf"
@@ -174,6 +176,18 @@ put_back() {
 	waiting
 }
 
+# goes_back brings back the files of before $1. When that does not work, for example on a full disk, they stay for another
+# try, at the next start or the next wish: they are the only way back.
+goes_back() {
+	put_back && return 0
+	rm -f "${state:?}"/apk/*.apk
+	put_back && return 0
+	say "the files of before could not be put back; do not restart this machine"
+	note trial "stuck $1"
+	code=no-way-back
+	return 1
+}
+
 drop() {
 	rm -rf "${before:?}"
 	rm -f "${state:?}/trial" "${state:?}"/apk/*.apk
@@ -191,7 +205,7 @@ install() {
 	was="$(installed)"
 	note trial begun
 	if packages upgrade --cache-packages --cache-predownload "$@"; then return 0; fi
-	if [ "$was" != "$(installed)" ]; then put_back || say "the files of before could not be put back"; fi
+	if [ "$was" != "$(installed)" ]; then goes_back "${version:-packages}" || return 1; fi
 	drop
 	return 1
 }
@@ -234,7 +248,7 @@ update() {
 	fi
 	say "the machine does not work with the new packages, so those of before come back"
 	apps_before="$(apps_state "$root")"
-	put_back || say "the files of before could not be put back"
+	goes_back packages || { ends "$code"; return; }
 	renew "$apps_before"
 	if comes_up 18; then
 		note back "packages $(now)"
@@ -276,9 +290,9 @@ restart() {
 		# setup.sh says why a virtual machine has none.
 		! apk info -e linux-firmware-none >/dev/null 2>&1 || rm -rf "${root:?}/boot/dtbs-lts"
 		if ! kernel_fits; then
-			put_back || say "the kernel of before could not be put back; do not restart this machine"
-			drop
-			ends no-kernel
+			code=no-kernel
+			! goes_back "$version" || drop
+			ends "$code"
 			return
 		fi
 		note trial "kernel $version"
@@ -318,6 +332,14 @@ settle() {
 		ends went-back
 		return
 		;;
+	stuck*)
+		if ! goes_back "${trial#stuck }"; then
+			ends no-way-back
+			return
+		fi
+		note trial "back ${trial#stuck }"
+		turn_off
+		;;
 	esac
 	if comes_up 60; then
 		drop
@@ -325,18 +347,20 @@ settle() {
 		return
 	fi
 	say "the machine does not work after $trial, so the files of before come back"
-	if put_back; then
-		note trial "back ${trial#kernel }"
+	case "$trial" in kernel*) what="${trial#kernel }" ;; *) what=packages ;; esac
+	if goes_back "$what"; then
+		note trial "back $what"
 		turn_off
 	fi
-	drop
 	ends no-way-back
 }
 
 case "$word" in
 look | update | restart)
 	if [ -n "$number" ]; then
-		[ "$number" != "$(known wish | cut -d' ' -f2)" ] || exit 0
+		# One by hand has a number of its own, and the last one of the server still stands in its file.
+		[ "$number" != "$(known asked)" ] || exit 0
+		note asked "$number"
 	else
 		number="$(now)"
 	fi
@@ -353,5 +377,13 @@ daily)
 	ask || say "Alpine did not answer"
 	tell
 	;;
-*) "$word" ;;
+settle) settle ;;
+*)
+	# The files kept aside belong to work that is not over, and new work would replace them.
+	case "$(known trial)" in
+	"") "$word" ;;
+	kernel* | back*) turn_off ;;
+	*) settle ;;
+	esac
+	;;
 esac
