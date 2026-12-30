@@ -5699,3 +5699,14 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **It may take 256 MiB**, and PHP in it 192 MiB, so a job that wants more ends with an error of its own. Measured: 176 MB at most without that limit. While files were uploaded, the first run took 169 seconds with it and 70 without, later ones two seconds or less. Rejected: the 512 MiB of the image, with which Nextcloud would no longer fit a server with 4 GB.
 - **Stopping takes ten seconds more**, because cron does not answer the signal. A job that runs just then has this time to end.
 - **Not verified**: a large Nextcloud with many files or added parts, whose jobs may need more memory, and the apps of the public list, whose texts were not changed.
+
+## 485. "Never" also ends what is open and forgets what was read (2026-12-30, amends 53)
+
+Decided by the agent and may be revisited.
+
+- **Open connections are reset.** A decrypted connection cannot go on undecrypted, because the app agreed its keys with Popcan. The app opens a new one, which passes through. Connections that were never read are not touched.
+- **What was read is forgotten at once.** The list keeps who spoke to whom, when and how much, as for any connection that passes through. Addresses, headers and bodies go, and so do the requests kept for replays. A connection that ends after the choice is cut down as it arrives.
+- **It holds for the default too.** Switching reading off for all apps does the same for apps without a choice of their own.
+- **The end of a window and a new pin change nothing here.** Neither is the owner saying no to what was read.
+- **Not reached:** what an agent already took into a chat, a run or a trace. That has its own way to be removed.
+- **Quiet is counted for both directions together.** A connection that passes through ends after five minutes without a byte either way, not when one side only listens.
