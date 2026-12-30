@@ -4,6 +4,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -76,10 +77,6 @@ func (a likeOutside) Turn(t agentcli.Turn) (agentcli.Command, error) {
 		if i := slices.IndexFunc(c.Argv, func(x string) bool { return strings.HasPrefix(x, "tool_output_token_limit=") }); i > 0 {
 			c.Argv = slices.Delete(c.Argv, i-1, i+1)
 		}
-		if raw, ok := c.Files["mcp_config.json"]; ok {
-			c.Files["mcp_config.json"] = []byte(strings.Replace(string(raw), `"serverUrl"`, `"maxOutputBytes":400000,"mcpMaxOutputBytes":400000,"serverUrl"`, 1))
-			c.Files["settings.json"] = []byte(strings.Replace(string(c.Files["settings.json"]), "{", `{"mcpMaxOutputBytes":400000,"maxOutputBytes":400000,`, 1))
-		}
 	}
 	return c, err
 }
@@ -102,7 +99,9 @@ func (k *keptBodies) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	k.next.ServeHTTP(w, r)
 }
 
-// TestITAnswersArrive finds how long an answer of a tool may be for each published CLI, with a scripted model and no account.
+// TestITAnswersArrive proves that each published CLI passes on answers as long as Popcan gives it, with a scripted model and
+// no account. POPCAN_IT_MEASURE=1 finds the length from which on it does not, POPCAN_IT_OUTSIDE=1 that of a CLI Popcan did not
+// set up.
 func TestITAnswersArrive(t *testing.T) {
 	if os.Getenv("POPCAN_IT_AGENTS") == "" {
 		t.Skip("set POPCAN_IT_AGENTS=1; it needs Docker, the docker CLI and the internet")
@@ -202,6 +201,17 @@ func TestITAnswersArrive(t *testing.T) {
 				return full
 			}
 			for _, kind := range []string{"lines", "wide"} {
+				if os.Getenv("POPCAN_IT_MEASURE") == "" {
+					a, _ := h.Registry().Find(c.id)
+					most := cmp.Or(a.Info().Answer, toolbox.MaxTextBytes)
+					if kind == "wide" {
+						most = most * 10 / 18
+					}
+					if !arrives(most, kind, true) {
+						t.Errorf("%s does not pass on %d characters", c.id, most)
+					}
+					continue
+				}
 				good, bad := 1000, 0
 				for _, n := range []int{8000, 20000, 95000, 300000} {
 					if arrives(n, kind, true) {
