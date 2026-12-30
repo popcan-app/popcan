@@ -34,7 +34,7 @@ type Options struct {
 type Keeper struct {
 	o     Options
 	due   bool
-	off   bool
+	told  bool
 	quiet time.Time
 }
 
@@ -43,7 +43,7 @@ func New(o Options) *Keeper { return &Keeper{o: o, due: true} }
 func (k *Keeper) Run(ctx context.Context) {
 	t := time.NewTicker(Look)
 	defer t.Stop()
-	for !k.off {
+	for {
 		k.look(ctx)
 		select {
 		case <-ctx.Done():
@@ -73,7 +73,11 @@ func (k *Keeper) look(ctx context.Context) {
 	switch end {
 	case Stopped, Pressure:
 	case Unsupported:
-		k.off = true
+		k.due = false
+		if k.told {
+			break
+		}
+		k.told = true
 		k.o.Log.Info("cold memory of the phone stays where it is: this machine has other swap than zram, no figures of memory pressure or a kernel before 6.16")
 	default:
 		k.due = false

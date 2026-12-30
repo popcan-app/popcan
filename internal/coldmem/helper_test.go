@@ -116,3 +116,31 @@ func TestAWriteThatWouldBlockIsAnAnswer(t *testing.T) {
 		t.Fatal(string(b), err)
 	}
 }
+
+func TestAShareOfZramIsNeverOneOfADisk(t *testing.T) {
+	t.Parallel()
+	const gib = 1 << 30
+	for name, c := range map[string]struct {
+		swaps       string
+		limit, want int64
+	}{
+		"half of the limit":                      {head + zram, 4 * gib, 2 * gib},
+		"half of zram at most":                   {head + zram, 64 * gib, 12000000 << 10 / 2 &^ (1<<20 - 1)},
+		"no limit":                               {head + zram, 0, 0},
+		"no swap":                                {head, 4 * gib, 0},
+		"a disk":                                 {head + disk, 4 * gib, 0},
+		"a disk behind zram":                     {head + zram + disk, 4 * gib, 0},
+		"a file nobody can read":                 {"", 4 * gib, 0},
+		"what lies in zram already is no matter": {head + full, 4 * gib, 2 * gib},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := host(t, map[string]string{"swaps": c.swaps}, nil).Share(c.limit); got != c.want {
+				t.Fatal(got, c.want)
+			}
+		})
+	}
+	if got := (Host{Proc: t.TempDir()}).Share(gib); got != 0 {
+		t.Fatal(got)
+	}
+}

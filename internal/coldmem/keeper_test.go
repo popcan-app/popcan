@@ -166,7 +166,7 @@ func TestHowAPassEndsSaysWhatFollows(t *testing.T) {
 	}{
 		"nothing cold is left":           {Nothing, nil, 1, 2},
 		"the machine is short of memory": {Pressure, nil, 12, 23},
-		"a machine that cannot":          {Unsupported, nil, 1, 1},
+		"a machine that cannot":          {Unsupported, nil, 1, 2},
 		"an engine that fails":           {Failed, errors.New("no"), 1, 2},
 	} {
 		t.Run(name, func(t *testing.T) {

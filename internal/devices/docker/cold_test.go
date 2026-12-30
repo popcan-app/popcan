@@ -21,11 +21,11 @@ func TestColdMemoryIsMovedByAContainerWithOneFile(t *testing.T) {
 	var made []byte
 	group := ""
 	var steps atomic.Int32
-	var limit int64
+	var limit, both int64
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/v4.0.0/libpod/containers/"+androidName("dcold")+"/json" && group != "":
-			writeJSON(w, 200, map[string]any{"Id": "abc", "State": map[string]any{"Running": true, "CgroupPath": group}, "HostConfig": map[string]any{"Memory": limit}})
+			writeJSON(w, 200, map[string]any{"Id": "abc", "State": map[string]any{"Running": true, "CgroupPath": group}, "HostConfig": map[string]any{"Memory": limit, "MemorySwap": both}})
 			return
 		case strings.HasSuffix(r.URL.Path, "/attach"):
 			conn, rw, err := w.(http.Hijacker).Hijack()
@@ -77,11 +77,15 @@ func TestColdMemoryIsMovedByAContainerWithOneFile(t *testing.T) {
 	}
 
 	made = nil
-	limit = 1 << 30
+	limit, both = 1<<30, 1<<30
 	if end, err := p.CoolDown(t.Context(), "dcold", func() bool { return true }); err != nil || end != coldmem.Nothing || made != nil {
 		t.Fatal("a phone with a limit has no swap:", end, err, string(made))
 	}
-	limit = 0
+	both = 3 << 29
+	if end, err := p.CoolDown(t.Context(), "dcold", func() bool { return false }); err != nil || end != coldmem.Whole || made == nil {
+		t.Fatal("a phone with a limit and a share of zram:", end, err)
+	}
+	made, limit, both = nil, 0, 0
 	for _, elsewhere := range []string{"/x", "/", "/libpod_parent", "/libpod_parent/libpod-abc/..", "/libpod_parent/libpod-other"} {
 		group = elsewhere
 		if end, err := p.CoolDown(t.Context(), "dcold", func() bool { return true }); err != nil || end != coldmem.Unsupported || made != nil {

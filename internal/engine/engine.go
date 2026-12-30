@@ -394,6 +394,8 @@ type ContainerInfo struct {
 		Memory    int64 `json:"Memory"`
 		PidsLimit int64 `json:"PidsLimit"`
 
+		MemorySwap int64 `json:"MemorySwap"`
+
 		DeviceCgroupRules []string `json:"DeviceCgroupRules"`
 
 		NetworkMode   string `json:"NetworkMode"`

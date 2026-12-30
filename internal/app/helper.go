@@ -101,6 +101,7 @@ func runHelper(ctx context.Context, cfg config.Config, log *slog.Logger, server 
 	watching, stop := context.WithCancel(ctx)
 	defer stop()
 	watch.Go(func() { phone.WatchTrials(watching) })
+	watch.Go(func() { phone.WatchSwap(watching) })
 	if err := runner.Sweep(ctx); err != nil {
 		log.Warn("containers of an earlier backup may still run", "err", err)
 	}

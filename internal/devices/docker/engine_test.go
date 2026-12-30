@@ -53,6 +53,8 @@ type fakeEngine struct {
 	stuck             string
 	started           func(c *fakeContainer)
 	copyStatus        int
+	failUpdate        bool
+	updates           int
 	seq               int
 	requests          []string
 	created           []containerConfig
@@ -501,6 +503,7 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 		ci.Config.Image, ci.Config.Env, ci.Config.Labels = c.Config.Image, c.Config.Env, c.Config.Labels
 		ci.HostConfig.NanoCpus, ci.HostConfig.Memory = c.Config.HostConfig.NanoCpus, c.Config.HostConfig.Memory
 		ci.HostConfig.PidsLimit = c.Config.HostConfig.PidsLimit
+		ci.HostConfig.MemorySwap = c.Config.HostConfig.MemorySwap
 		ci.HostConfig.DeviceCgroupRules = c.Config.HostConfig.DeviceCgroupRules
 		b, _ := json.Marshal(ci)
 		var m map[string]any
@@ -576,8 +579,19 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 	case "wait":
 		writeJSON(w, 200, map[string]int{"StatusCode": c.Exit})
 	case "update":
+		if f.failUpdate {
+			fail(w, 500, "test: update")
+			return
+		}
 		hc := &c.Config.HostConfig
-		_ = json.NewDecoder(r.Body).Decode(&struct{ NanoCpus, Memory, MemorySwap, PidsLimit *int64 }{&hc.NanoCpus, &hc.Memory, &hc.MemorySwap, &hc.PidsLimit})
+		var nano, quota, period int64
+		_ = json.NewDecoder(r.Body).Decode(&struct{ NanoCpus, CpuQuota, CpuPeriod, Memory, MemorySwap, PidsLimit *int64 }{&nano, &quota, &period, &hc.Memory, &hc.MemorySwap, &hc.PidsLimit})
+		if f.podman && period > 0 {
+			hc.NanoCpus = quota * 1e9 / period
+		} else if !f.podman && nano > 0 {
+			hc.NanoCpus = nano
+		}
+		f.updates++
 		writeJSON(w, 200, map[string]any{})
 	case "archive":
 		if r.Method != http.MethodPut {

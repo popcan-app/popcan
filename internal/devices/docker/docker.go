@@ -75,7 +75,9 @@ type Config struct {
 	Network      string
 	Uplink       string
 	ProcDevices  string
-	Self         string
+	// Proc is where the swap of the machine is read.
+	Proc string
+	Self string
 	// Dir is a folder of this process that outlasts it, for the end of trials and the sockets of copies between machines.
 	// Without one a phone does not move.
 	Dir string
@@ -122,6 +124,9 @@ func (p *Provider) config(ctx context.Context) (Config, *engine) {
 	}
 	if c.ProcDevices == "" {
 		c.ProcDevices = binder.ProcDevices
+	}
+	if c.Proc == "" {
+		c.Proc = "/proc"
 	}
 	if c.SidecarPort == 0 {
 		c.SidecarPort = DefaultSidecarPort
@@ -276,7 +281,7 @@ func (p *Provider) androidConfig(c Config, m meta, driver binder.Driver) contain
 	hc.NanoCpus = int64(m.Res.CPUMillis) * 1e6
 	if m.Res.MemoryMiB > 0 {
 		hc.Memory = int64(m.Res.MemoryMiB) << 20
-		hc.MemorySwap = hc.Memory
+		hc.MemorySwap = withSwap(c, hc.Memory)
 	}
 	hc.PidsLimit = androidPids
 	hc.LogConfig = cappedLog()
@@ -894,6 +899,9 @@ func (p *Provider) start(ctx context.Context, c Config, e *engine, id string) er
 			c.Log.Warn("the phone's limit of threads not updated", "device", id)
 		}
 	}
+	if err := p.shareSwap(ctx, c, e, a); err != nil {
+		c.Log.Warn("the phone's share of zram not updated", "device", id, "err", err)
+	}
 	if a.State.Running {
 		if s, err := p.inspect(ctx, e, sidecarName(id)); err == nil && s.State.Running {
 			return nil
@@ -1100,7 +1108,14 @@ func (p *Provider) Update(ctx context.Context, id string, r devices.Resources) e
 		if r.CPUMillis == 0 || r.MemoryMiB == 0 {
 			return devices.ErrState
 		}
-		body := map[string]int64{"NanoCpus": int64(r.CPUMillis) * 1e6, "Memory": int64(r.MemoryMiB) << 20, "MemorySwap": int64(r.MemoryMiB) << 20}
+		limit := int64(r.MemoryMiB) << 20
+		body := map[string]int64{"Memory": limit, "MemorySwap": withSwap(c, limit)}
+		if e.Podman(ctx) {
+			// Podman takes NanoCpus only when it makes a container and passes over it here without a word.
+			body["CpuPeriod"], body["CpuQuota"] = 100000, int64(r.CPUMillis)*100
+		} else {
+			body["NanoCpus"] = int64(r.CPUMillis) * 1e6
+		}
 		return mapErr(e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(androidName(id))+"/update", nil, body, nil))
 	}
 	m.Res = r

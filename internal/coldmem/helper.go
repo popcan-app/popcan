@@ -119,6 +119,20 @@ func (h Host) Fits() bool {
 	return err == nil && ok
 }
 
+// Share is how much zram a phone with this limit of memory may fill, in bytes. What lies there is outside the limit, so
+// it is half of it at most, and never the half of zram the machine keeps for itself.
+func (h Host) Share(limit int64) int64 {
+	b, err := h.read("swaps")
+	if err != nil || !onlyZram(b) || limit <= 0 {
+		return 0
+	}
+	var size int64
+	for _, s := range readSwaps(b) {
+		size += s.size << 10
+	}
+	return min(limit, size) / 2 &^ (1<<20 - 1)
+}
+
 func (h Host) read(name string) ([]byte, error) {
 	f, err := os.Open(filepath.Join(h.Proc, name))
 	if err != nil {

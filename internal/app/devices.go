@@ -59,6 +59,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 			a.own = dp
 		}
 		a.background(ctx, dp.WatchTrials)
+		a.background(ctx, dp.WatchSwap)
 	}
 	if c, ok := p.(closer); ok {
 		a.closers = append(a.closers, c.Close)

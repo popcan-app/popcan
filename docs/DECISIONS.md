@@ -5373,3 +5373,25 @@ Every checked app named amd64 alone, so a server with arm64, a Mac among them, w
 - **For the model, options are its own words**, since a page can plant them. Only what the owner typed is called theirs.
 - **A message written while the agent works waits**, one at a time, and goes out after a turn that ended by itself, with no question open and no answer on its way. After a stop or an error it stays until the owner sends it.
 - **Rejected**: the agents' own suggestions and question tools, titles inside the answer, replies that send at once, and a time after which the recommended option counts.
+
+## 458. A phone with a limit of memory may use zram (2026-12-30, amends 447)
+
+These details were decided by the agent and may be revisited. Such a phone had no swap at all, so nothing of it could go to zram and Linux dropped files or ended processes at the limit.
+
+- **Half of the limit, and at most half of zram.** What lies in zram is outside the limit, so the share is what the limit gives away. With pages that do not get smaller at all, a phone of 2 GiB can cost the machine 3 GiB; as measured it was 100 MiB more. Rejected: a share as large as the limit. It freed another 400 MiB after a pass, but its worst case is twice the limit, and after four apps the phone read 1 GiB back from it.
+- **Only where zram is the only swap**, as for a pass. Beside a swap on a disk the share is 0, since nobody can say where a page would go.
+- **The share follows the machine.** It is set when the phone is made, started or given another limit, and `/proc/swaps` is read once a minute. The engine is asked only when that says something new, or when it failed before. The wait after zram went or came was at most a minute.
+- **A pass works for it as it is.** cgroup v2 counts memory and swap apart. The pass ends when the share is full. A machine without zram no longer turns passes off until Popcan starts again: the next use of the phone asks anew.
+- **The live limit of processors did nothing on Podman**, which passes over `NanoCpus` in an update without an error. It gets the period and the quota.
+- **Measured** on Alpine 3.25 with Podman 6.2.1, 4 processors, 8 GiB and zram of 12 GiB, amd64, a limit of 2 GiB, four apps and three pages, three rounds each in turn. RAM of the machine in MiB:
+
+|                                         | no share           | half               | as large as the limit |
+| --------------------------------------- | ------------------ | ------------------ | --------------------- |
+| after use                               | 2447 / 2384 / 2383 | 2289 / 2327 / 2306 | 2275 / 2290 / 2286    |
+| after a pass                            | 2441 / 2380 / 2387 | 1371 / 1352 / 1385 | 970 / 980 / 960       |
+| after the apps were opened again        | 2444 / 2394 / 2380 | 1596 / 1558 / 1598 | 1520 / 1467 / 1482    |
+| processes the kernel ended at the limit | 1 / 0 / 1          | 0 / 0 / 0          | 0 / 0 / 0             |
+
+- **The price**: the first look at the browser with its pages after a pass took 5.9 s, 2.4 s without a share. The apps took as long as before, but the first of them about 130 ms more.
+- **The pause of 5 minutes stays.** An earlier measurement found 1784 MiB forty minutes after two tasks. Its tasks spoke to the phone from a container in the phone's network, past Popcan, so for Popcan the phone was never used and no pass was due. Use through Popcan brings the next pass. The work of service time puts it off, also when it is made up for during the day. A shorter pause needs figures of how often people and agents come back within those minutes, and what the pages read back then cost them.
+- **Not verified**: arm64, machines with 2 GiB, Docker, whose API takes the same two numbers.

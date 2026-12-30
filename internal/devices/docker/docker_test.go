@@ -18,7 +18,7 @@ const testToken = "pcs_docker_test_token_abcdefghijklmnopqrstuv"
 
 func provider(hs string, mod func(*Config)) *Provider {
 	return New(func(context.Context) Config {
-		c := Config{Socket: hs, Image: "ghcr.io/popcan-app/device:16", SidecarImage: "ghcr.io/popcan-app/popcan:test", ProcDevices: "testdata/proc-devices"}
+		c := Config{Socket: hs, Image: "ghcr.io/popcan-app/device:16", SidecarImage: "ghcr.io/popcan-app/popcan:test", ProcDevices: "testdata/proc-devices", Proc: "testdata/noswap"}
 		if mod != nil {
 			mod(&c)
 		}

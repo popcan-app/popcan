@@ -78,8 +78,7 @@ func (p *Provider) CoolDown(ctx context.Context, id string, more func() bool) (s
 	return coldmem.Whole, nil
 }
 
-// coldFile asks Podman's own API, since the common one does not name the cgroup. A phone with a limit of memory has no
-// swap, and the kernel would take pages of files instead.
+// coldFile asks Podman's own API, since the common one does not name the cgroup.
 func (p *Provider) coldFile(ctx context.Context, e *engine, id string) (place, end string, err error) {
 	var ci struct {
 		ID    string `json:"Id"`
@@ -87,7 +86,7 @@ func (p *Provider) coldFile(ctx context.Context, e *engine, id string) (place, e
 			Running    bool
 			CgroupPath string
 		}
-		HostConfig struct{ Memory int64 }
+		HostConfig struct{ Memory, MemorySwap int64 }
 	}
 	if err := e.do(ctx, http.MethodGet, "/libpod/containers/"+url.PathEscape(androidName(id))+"/json", nil, nil, &ci); err != nil {
 		if errors.Is(err, errMissing) {
@@ -95,7 +94,7 @@ func (p *Provider) coldFile(ctx context.Context, e *engine, id string) (place, e
 		}
 		return "", coldmem.Failed, mapErr(err)
 	}
-	if !ci.State.Running || ci.HostConfig.Memory > 0 {
+	if !ci.State.Running || ci.HostConfig.Memory > 0 && ci.HostConfig.MemorySwap == ci.HostConfig.Memory {
 		return "", coldmem.Nothing, nil
 	}
 	group := path.Clean("/" + ci.State.CgroupPath)
