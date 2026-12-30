@@ -43,6 +43,7 @@ import (
 	"github.com/popcan-app/popcan/internal/skillfiles"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/sources"
+	"github.com/popcan-app/popcan/internal/stats"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/usage"
@@ -218,6 +219,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 		MonthlyBudget: func(ctx context.Context) int64 {
 			return int64(a.Settings.Int(ctx, "usage.monthlyBudgetUsd")) * 1_000_000
 		},
+		Counted: a.Stats.Tokens,
+		Models:  a.Surfaces.Link.Models,
+		Advice:  a.Surfaces.Link.Advice,
 	})
 	a.wireModels(now)
 	bundler, _ := engine.(npmget.Bundler)
@@ -332,6 +336,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 			secs = r.FinishedAt - r.StartedAt
 		}
 		_ = ag.Usage.RecordRun(bg, r.Skill, r.Status == runs.StatusFailed, secs)
+		a.countRun(r)
 		ag.Tasks.Report(bg, r.TaskID, r.ID, r.Status)
 	})
 
@@ -422,6 +427,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 				return
 			}
 			_ = ag.Usage.RecordClient(ctx, c.ID, c.Label)
+			a.Stats.Mark(stats.UsedMCP)
 		},
 	}))
 
@@ -473,6 +479,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.Shell.Add(ag.Agent)
 	ag.Tasks.SetAgent(ag.Agent)
 	ag.Agent.OnGone(func() { a.endAsks(context.WithoutCancel(ctx)) })
+	ag.Agent.OnFinish(a.countAnswer)
 	ag.Agent.OnFinish(func(c agent.Chat) {
 		if why := a.chatAsked(context.WithoutCancel(ctx), c.ID); why != "" {
 			a.endAsks(context.WithoutCancel(ctx))
@@ -499,6 +506,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		rd.Reports = repairReports{a.Surfaces.Inbox}
 	}
 	ag.Repairs = repair.New(rd)
+	ag.Repairs.OnDone(a.countRepair)
 	if a.Surfaces.Inbox != nil {
 		a.Surfaces.Inbox.OnResolved(repair.Asker, repairAnswered(a.Surfaces.Inbox, ag.Repairs))
 	}

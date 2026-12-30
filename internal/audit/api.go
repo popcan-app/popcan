@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/stats"
 )
 
 type AuditPage struct {
@@ -36,6 +37,9 @@ func Actor(e api.Event) string {
 
 func Watch(s *api.Server, l *Log) {
 	s.Observe(func(ctx context.Context, e api.Event) {
+		if e.Operation == stats.Opened {
+			return
+		}
 		_ = l.Record(ctx, Actor(e), e.Operation, e.Target, e.Status)
 	})
 }

@@ -294,3 +294,20 @@ func TestTheTitleOfAGoneChatIsTakenLater(t *testing.T) {
 		t.Fatalf("%+v %+v", gone, task)
 	}
 }
+
+func TestEveryRequestIsCountedOnceWithoutTheCache(t *testing.T) {
+	svc, _ := setup(t)
+	var got []int64
+	svc.Configure(usage.Config{Counted: func(provider, model string, tokens int64) {
+		if provider != "claude" || model != "claude-opus-5-6" {
+			t.Errorf("%s %s", provider, model)
+		}
+		got = append(got, tokens)
+	}})
+	if err := svc.RecordTokens(t.Context(), usage.Tokens{Provider: "claude", Model: "claude-opus-5-6", Source: usage.KindChat, SourceID: "c", Input: 100, Written: 30, Output: 7, Cached: 5000, Plan: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != 137 {
+		t.Fatalf("counted %v", got)
+	}
+}

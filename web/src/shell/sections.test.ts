@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import openapi from "../api/openapi.json"
 import { modeOf, pageOfMode, PINNED_KEY, pinnedSections, SECTIONS, sectionsIn } from "./sections"
 
 const ids = (list: readonly { id: string }[]) => list.map((s) => s.id)
@@ -32,6 +33,11 @@ test("the mode follows the section, and the switch opens the last page of the ot
   expect(pageOfMode("everyday", "/tasks/t1?run=r1")).toBe("/tasks/t1?run=r1")
   for (const bad of ["//example.com", "https://example.com", "/nowhere", "/skills"])
     expect(pageOfMode("everyday", bad)).toBe("/")
+})
+
+test("the server can be told of every section that was opened", () => {
+  const known = openapi.components.schemas.StatsOpened.properties.section.enum
+  expect([...known].toSorted()).toEqual(ids(SECTIONS).toSorted())
 })
 
 test("the server knows the same sections and the same default", async () => {

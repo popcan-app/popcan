@@ -146,7 +146,7 @@ func (q *Queries) LinkIdentityDelete(ctx context.Context) error {
 }
 
 const linkIdentityGet = `-- name: LinkIdentityGet :one
-SELECT slot, secret_id, pop_id, created_at FROM link_identity WHERE slot = 1
+SELECT slot, secret_id, pop_id, created_at, words_kept_at FROM link_identity WHERE slot = 1
 `
 
 func (q *Queries) LinkIdentityGet(ctx context.Context) (LinkIdentity, error) {
@@ -157,6 +157,7 @@ func (q *Queries) LinkIdentityGet(ctx context.Context) (LinkIdentity, error) {
 		&i.SecretID,
 		&i.PopID,
 		&i.CreatedAt,
+		&i.WordsKeptAt,
 	)
 	return i, err
 }

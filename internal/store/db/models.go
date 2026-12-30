@@ -773,10 +773,11 @@ type LinkExport struct {
 }
 
 type LinkIdentity struct {
-	Slot      int64
-	SecretID  string
-	PopID     string
-	CreatedAt int64
+	Slot        int64
+	SecretID    string
+	PopID       string
+	CreatedAt   int64
+	WordsKeptAt int64
 }
 
 type LinkNewsRead struct {

@@ -62,6 +62,7 @@ import (
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/speech"
 	"github.com/popcan-app/popcan/internal/speech/local"
+	"github.com/popcan-app/popcan/internal/stats"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/trace"
@@ -92,8 +93,10 @@ type App struct {
 	// Sessions are the separate sessions of the phone's browser.
 	Sessions *browsersessions.Service
 	Traces   *trace.Store
-	Signals  *signals.Service
-	Apps     *apppolicy.Service
+	// Stats counts what goes to popcan.app. It is nil when its file cannot be used; then nothing is counted.
+	Stats   *stats.Service
+	Signals *signals.Service
+	Apps    *apppolicy.Service
 	// Agreements is the owner's word about the services in the phone's image, Services keeps the phone to it.
 	Agreements     *agreements.Service
 	Services       *agreements.Keeper
@@ -216,6 +219,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.background(ctx, func(ctx context.Context) { a.API.Watch(ctx, sessionLook) })
 	session.Register(a.API, a.Auth, a.setUpAt, a.serverFit, a.membersComeIn)
 	settingsapi.Register(a.API, a.Settings, a.recentOwner)
+	a.wireStats(ctx, dbPath)
 	a.wireEarlier(ctx)
 	a.wireReach()
 	a.Shell = shell.New(cfg.DataDir, Version, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.name") })
@@ -329,6 +333,7 @@ func (a *App) Serve(ctx context.Context) error {
 	a.background(ctx, a.tunnel.Run)
 	a.background(ctx, a.tunnel.RunNames)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
+	a.background(ctx, a.runStats)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {

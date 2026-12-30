@@ -185,7 +185,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		if err := a.machines.service.Forget(ctx); err != nil {
 			return err
 		}
-		if err := a.Surfaces.Link.Forget(ctx); err != nil {
+		if err := errors.Join(a.Surfaces.Link.Forget(ctx), a.Stats.Forget(ctx)); err != nil {
 			return err
 		}
 		if err := errors.Join(keyring.Forget(), a.Surfaces.Backups.Forget(), a.Surfaces.Own.Forget(), a.serverLog.Forget()); err != nil {

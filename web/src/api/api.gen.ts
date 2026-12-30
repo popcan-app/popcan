@@ -4085,10 +4085,12 @@ export type LinkStatus = {
   lastError?: "busy" | "rollback" | "document" | "merged" | "deleted" | "no-service" | "unreachable" | "failed"
   lastTry?: number
   pinned: boolean
-  /** What popcan.app gets by itself, besides the internet address it comes from: news-request, a request without anything about this server; id-request, a request signed by the popcan.app ID for its own achievements, only while there is an ID */
-  receives: ("news-request" | "id-request")[]
+  /** What popcan.app gets by itself, besides the internet address it comes from: news-request, a request without anything about this server; id-request, a request signed by the popcan.app ID for its own achievements, only while there is an ID; statistics, how Popcan is used, signed by the same ID, as stats-get says */
+  receives: ("news-request" | "id-request" | "statistics")[]
   retryAt?: number
   shortId?: string
+  /** The owner said that the 12 words of the ID are written down; false without an ID */
+  wordsKept: boolean
 }
 
 export type LinkSupport = {
@@ -8238,6 +8240,43 @@ export type StateOutBody = {
   signedIn: boolean
 }
 
+export type StatsBatch = {
+  /** The batch letter for letter: JSON of contracts/ingest */
+  body: string
+  sentAt: number
+  seq: number
+}
+
+export type StatsOpened = {
+  section: "home" | "inbox" | "phone" | "apps" | "files" | "network" | "backups" | "mail" | "calls" | "contacts" | "calendar" | "pages" | "wallet" | "vault" | "data" | "agentdata" | "browsersessions" | "tasks" | "skills" | "usage" | "settings" | "achievements" | "news" | "hosting" | "support"
+  /** The window is wider than one column */
+  wide: boolean
+}
+
+export type StatsSent = {
+  /** The last batches popcan.app took, newest first */
+  items: StatsBatch[]
+}
+
+export type StatsStatus = {
+  /** When popcan.app last took the request to delete what was sent */
+  erasedAt?: number
+  /** The owner asked to delete what was sent and popcan.app has not taken it yet */
+  erasing: boolean
+  /** Nothing is sent before this time, in Unix seconds */
+  firstAt: number
+  /** Why not: owner, turned off here; server, whoever started the server turned statistics off; link, all of popcan.app is off. Only the first can be changed here */
+  off?: "owner" | "server" | "link"
+  /** Whether Popcan counts and sends */
+  on: boolean
+  /** When the last batch was sent */
+  sentAt?: number
+}
+
+export type StatsSwitch = {
+  on: boolean
+}
+
 export type Status = {
   /** A token gets the chats with agent.read, the tasks with tasks.read and the runs it started with skills.read */
   activity: Activity
@@ -8745,6 +8784,28 @@ export type UpkeepRunRequest = {
   job?: string
 }
 
+export type UsageAdvice = {
+  checkedOn: string
+  connection: "anthropic" | "openai" | "gemini" | "claude" | "codex" | "copilot" | "antigravity"
+  /** What a usual task costs, in micro-dollars; missing when it is not known */
+  cost?: number
+  for: "quick" | "everyday" | "hard" | "pictures" | "listen" | "speak"
+  level?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+  /** What this connection is given */
+  model: string
+  name?: string
+  /** Nobody has checked this for more than 60 days */
+  old: boolean
+  /** The connection has a plan, so the cost is what it is worth */
+  plan: boolean
+  why: string
+}
+
+export type UsageAdviceList = {
+  /** In the order of popcan.app: the first for pictures, listen and speak is the best */
+  items: UsageAdvice[]
+}
+
 export type UsageDay = {
   cached: number
   cost: number
@@ -8755,6 +8816,44 @@ export type UsageDay = {
   /** Tokens of input and output used within the owner's plan of an external agent */
   plan: number
   requests: number
+}
+
+export type UsageModel = {
+  aliases: string[]
+  can: ("audio" | "images" | "pdf" | "thinking" | "tools" | "vectors")[]
+  /** Tokens that fit */
+  context?: number
+  /** The UTC day since when the price holds */
+  from?: string
+  /** Levels of thinking */
+  levels: ("none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")[]
+  maker?: string
+  model: string
+  name?: string
+  /** Whose price holds: the owner's, that of popcan.app or the one Popcan came with */
+  origin: "own" | "published" | "builtin"
+  rates: UsageRates
+  retired: boolean
+  tiers: UsageTier[]
+}
+
+export type UsageModels = {
+  /** When popcan.app last changed its list */
+  changedAt?: number
+  fetchedAt?: number
+  /** The owner's own list has an error and is left out */
+  invalid: boolean
+  items: UsageModel[]
+  /** Where the published prices come from; empty without them */
+  sources: UsageSource[]
+}
+
+export type UsageRates = {
+  cacheRead?: number
+  cacheWrite?: number
+  cacheWrite1h?: number
+  input: number
+  output: number
 }
 
 export type UsageReport = {
@@ -8788,6 +8887,20 @@ export type UsageRow = {
   seconds: number
   subject: string
   written: number
+}
+
+export type UsageSource = {
+  copyright: string
+  license: string
+  name: string
+  notice: string
+  url: string
+}
+
+export type UsageTier = {
+  /** A request with more input tokens than this costs these rates as a whole */
+  above: number
+  rates: UsageRates
 }
 
 export type Variant = {
@@ -10869,6 +10982,11 @@ export function linkIdForget(options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/link/id/forget`, undefined, undefined, options)
 }
 
+/** Note that the owner has written the recovery phrase down */
+export function linkIdKept(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/link/id/kept`, undefined, undefined, options)
+}
+
 /** Merge another popcan.app ID, given by its phrase, into this server's ID */
 export function linkIdMerge(body: LinkIdMergeRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/link/id/merge`, undefined, body, options)
@@ -10877,6 +10995,11 @@ export function linkIdMerge(body: LinkIdMergeRequest, options?: RequestOptions):
 /** Restore this server's popcan.app ID from its recovery phrase */
 export function linkIdRestore(body: LinkIdRestoreRequest, options?: RequestOptions): Promise<LinkID> {
   return request<LinkID>("POST", `/api/v1/link/id/restore`, undefined, body, options)
+}
+
+/** The recovery phrase of this server's popcan.app ID, for the owner to write down */
+export function linkIdWords(options?: RequestOptions): Promise<LinkCreatedID> {
+  return request<LinkCreatedID>("POST", `/api/v1/link/id/words`, undefined, undefined, options)
 }
 
 /** News from popcan.app, pinned first, newest first */
@@ -12489,6 +12612,31 @@ export function stashUpdate(params: { id: string }, body: StashEdit, options?: R
   return request<StashEntry>("PUT", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
+/** Ask popcan.app to delete what was sent, with the rewards it brought (owner only) */
+export function statsErase(options?: RequestOptions): Promise<StatsStatus> {
+  return request<StatsStatus>("POST", `/api/v1/stats/erase`, undefined, undefined, options)
+}
+
+/** Whether Popcan sends statistics to popcan.app (owner only) */
+export function statsGet(options?: RequestOptions): Promise<StatsStatus> {
+  return request<StatsStatus>("GET", `/api/v1/stats`, undefined, undefined, options)
+}
+
+/** Note that a section was opened today (owner only) */
+export function statsOpened(body: StatsOpened, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/stats/opened`, undefined, body, options)
+}
+
+/** The last batches, letter for letter (owner only) */
+export function statsSent(options?: RequestOptions): Promise<StatsSent> {
+  return request<StatsSent>("GET", `/api/v1/stats/sent`, undefined, undefined, options)
+}
+
+/** Turn statistics on or off; what was sent stays (owner only) */
+export function statsSwitch(body: StatsSwitch, options?: RequestOptions): Promise<StatsStatus> {
+  return request<StatsStatus>("PUT", `/api/v1/stats`, undefined, body, options)
+}
+
 /** What takes the disk the phone lives on: the phone, Popcan's images and data, and the rest */
 export function storageBreakdown(options?: RequestOptions): Promise<DiskBreakdown> {
   return request<DiskBreakdown>("GET", `/api/v1/storage/disk`, undefined, undefined, options)
@@ -12779,9 +12927,19 @@ export function upkeepStatus(options?: RequestOptions): Promise<ServiceTime> {
   return request<ServiceTime>("GET", `/api/v1/upkeep`, undefined, undefined, options)
 }
 
+/** Which model popcan.app recommends for what, by kind of connection */
+export function usageAdvice(params: { locale?: string } = {}, options?: RequestOptions): Promise<UsageAdviceList> {
+  return request<UsageAdviceList>("GET", `/api/v1/usage/advice`, { "locale": params.locale }, undefined, options)
+}
+
 /** Token, run and client usage per day */
 export function usageGet(params: { days?: number } = {}, options?: RequestOptions): Promise<UsageReport> {
   return request<UsageReport>("GET", `/api/v1/usage`, { "days": params.days }, undefined, options)
+}
+
+/** Models with the price that holds now, where it comes from and since when */
+export function usageModels(options?: RequestOptions): Promise<UsageModels> {
+  return request<UsageModels>("GET", `/api/v1/usage/models`, undefined, undefined, options)
 }
 
 /** The settings of a skill's views */

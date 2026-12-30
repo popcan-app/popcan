@@ -44,6 +44,7 @@ func (a *App) setUpAt(ctx context.Context, r api.Request) api.Request {
 		}
 	}
 	_ = os.Remove(filepath.Join(a.Config.DataDir, movedFile))
+	a.beginID(context.WithoutCancel(ctx))
 	u, err := url.Parse(r.Page)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || a.origin(ctx) != "" {
 		return r

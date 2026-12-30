@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/audit"
+	"github.com/popcan-app/popcan/internal/stats"
 )
 
 type keySigner struct{ k ed25519.PrivateKey }
@@ -163,4 +164,19 @@ func verify(pub ed25519.PublicKey, t audit.AuditTrailer) bool {
 		return false
 	}
 	return ed25519.Verify(pub, sum, sig)
+}
+
+func TestOpeningASectionIsNoActivity(t *testing.T) {
+	e := apitest.New(t)
+	l := audit.New(e.Store.Q, time.Now, keySigner{ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))})
+	audit.Register(e.API, l)
+	stats.Register(e.API, nil, api.OwnerOnly)
+	e.Start()
+	e.Owner()
+	if code, body := e.Do(http.MethodPost, "/api/v1/stats/opened", `{"section":"wallet","wide":true}`); code != http.StatusNoContent {
+		t.Fatalf("%d %s", code, body)
+	}
+	if got, err := l.List(t.Context(), 0, 0); err != nil || len(got) != 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
 }

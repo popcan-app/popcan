@@ -35,6 +35,7 @@ const st = (over: Partial<LinkStatus>): LinkStatus => ({
   bundleVersion: 0,
   enabled: true,
   identity: false,
+  wordsKept: false,
   pinned: true,
   receives: ["news-request"],
   ...over,

@@ -17,3 +17,5 @@ Daily usage counters: model tokens (input, output, cached, requests) per provide
 ## API
 
 `usage-get` (`usage.read`): `GET /api/v1/usage?days=N` with grouped rows (tokens, cache writes, cost, saved), a per-day model series with cost, today's tokens and the daily token budget, the month's cost and budget, and the effective price table. `usage.cacheWarnBelow` and `agent.cacheTtl` are ordinary settings the Usage page edits.
+
+`usage-models` and `usage-advice` (`usage.read`) are for the prices and the advice popcan.app publishes (`Config.Models`, `Config.Advice`) and answer 501 `not-built` for now. `Config.Counted` hears of the tokens of every request, for `internal/stats`.

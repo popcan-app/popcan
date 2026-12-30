@@ -5416,3 +5416,14 @@ These details were decided by the agent and may be revisited. Such a phone had n
 - **Unknown fields are skipped**, and an unknown value of a closed list becomes a neutral one, as `contracts/bundle` says per field. "A bundle that still carries a map is refused like any unknown field" no longer holds. A known field that is wrong or missing still refuses the whole document, and the stored copy stays.
 - **The signature covers the bytes received.** What is stored is the envelope as it came. An update of Popcan therefore shows fields it has learned without another download.
 - **News has no channel any more.** There is one Popcan.
+
+## 460. Where statistics are kept, and what turns them off (2026-12-30, amends 335)
+
+Nothing is counted or sent yet. This is the ground for it.
+
+- **A database of its own**, `stats.db`, beside `popcan.db` and in no backup. After a restore an older copy would send days twice and number batches again, which popcan.app drops. Rejected: tables in `popcan.db` that a backup leaves out and a restore puts back, since every way in and out would have to know them.
+- **A server never fails for it.** A file that cannot be used is reported in the log, and nothing is counted.
+- **`POPCAN_APP_LINK=no-statistics`** turns statistics off and leaves news, achievements and support. It is no second variable, and `off` still turns off everything. It goes over the owner's switch, which is for the panel alone.
+- **Places of events pass constants**, not texts, and get no answer.
+- **That a section was opened is no activity**, so it is not in the list of what the owner changed.
+- **The popcan.app ID comes with the owner.** Creating the owner is the moment it is made, on the server and not by the page, so that a setup left halfway has one too. A server that starts from a backup keeps the ID in it. `link-id-words` shows the 12 words after a recent sign-in, since Stash holds them, and `link-id-kept` notes that the owner has them.

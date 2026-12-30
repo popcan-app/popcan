@@ -44,6 +44,8 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("invalid input")
 	case errors.Is(err, ErrUnpinned):
 		return huma.Error503ServiceUnavailable("this build has no popcan.app root key")
+	case errors.Is(err, ErrNotBuilt):
+		return api.Coded(http.StatusNotImplemented, "not-built", "not built yet")
 	case errors.Is(err, ErrFetch), errors.Is(err, ErrDocument), errors.Is(err, ErrRollback):
 		return huma.Error502BadGateway("popcan.app refused or unreachable")
 	}
@@ -226,6 +228,24 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 				CacheControl string `header:"Cache-Control"`
 				Body         LinkCreatedID
 			}{CacheControl: "no-store", Body: out}, nil
+		})
+	api.Register(s, op("link-id-words", http.MethodPost, "/api/v1/link/id/words", "The recovery phrase of this server's popcan.app ID, for the owner to write down", "link.write"),
+		func(ctx context.Context, _ *struct{}) (*wordsOut, error) {
+			if err := auth.recent(ctx, svc.opt.Now()); err != nil {
+				return nil, err
+			}
+			out, err := svc.Words(ctx)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &wordsOut{CacheControl: "no-store", Body: out}, nil
+		})
+	api.Register(s, op("link-id-kept", http.MethodPost, "/api/v1/link/id/kept", "Note that the owner has written the recovery phrase down", "link.write"),
+		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.KeepWords(ctx))
 		})
 	api.Register(s, op("link-id-restore", http.MethodPost, "/api/v1/link/id/restore", "Restore this server's popcan.app ID from its recovery phrase", "link.write"),
 		func(ctx context.Context, in *struct {

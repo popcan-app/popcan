@@ -8,3 +8,11 @@ sql:
         package: db
         out: internal/store/db
         emit_empty_slices: true
+  - engine: sqlite
+    schema: internal/stats/migrations
+    queries: internal/stats/queries
+    gen:
+      go:
+        package: statsdb
+        out: internal/stats/statsdb
+        emit_empty_slices: true

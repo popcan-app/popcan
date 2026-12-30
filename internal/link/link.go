@@ -322,9 +322,10 @@ func (s *Service) refreshState(ctx context.Context, portal string) error {
 
 type LinkStatus struct {
 	Enabled           bool     `json:"enabled" doc:"Off only when the server was started with POPCAN_APP_LINK=off"`
-	Receives          []string `json:"receives" enum:"news-request,id-request" doc:"What popcan.app gets by itself, besides the internet address it comes from: news-request, a request without anything about this server; id-request, a request signed by the popcan.app ID for its own achievements, only while there is an ID"`
+	Receives          []string `json:"receives" enum:"news-request,id-request,statistics" doc:"What popcan.app gets by itself, besides the internet address it comes from: news-request, a request without anything about this server; id-request, a request signed by the popcan.app ID for its own achievements, only while there is an ID; statistics, how Popcan is used, signed by the same ID, as stats-get says"`
 	Pinned            bool     `json:"pinned"`
 	Identity          bool     `json:"identity"`
+	WordsKept         bool     `json:"wordsKept" doc:"The owner said that the 12 words of the ID are written down; false without an ID"`
 	ID                string   `json:"id,omitempty"`
 	ShortID           string   `json:"shortId,omitempty"`
 	BundleVersion     int64    `json:"bundleVersion"`
@@ -349,6 +350,9 @@ func (s *Service) Status(ctx context.Context) LinkStatus {
 		out.Identity = true
 		out.ID = signer.ID()
 		out.ShortID = shortID(signer.ID())
+		if row, err := s.opt.Q.LinkIdentityGet(ctx); err == nil {
+			out.WordsKept = row.WordsKeptAt > 0
+		}
 	}
 	if b != nil {
 		out.BundleVersion = b.Version

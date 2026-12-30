@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/popcan-app/contracts/bundle"
+
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -44,6 +46,11 @@ type Tokens struct {
 type Config struct {
 	Prices        func(ctx context.Context) string
 	MonthlyBudget func(ctx context.Context) int64
+	// Counted hears of the tokens in and out of every request, without those read from a cache.
+	Counted func(provider, model string, tokens int64)
+	// Models are the models popcan.app publishes and when they were fetched, Advice what it recommends.
+	Models func(ctx context.Context) (bundle.Models, int64, bool)
+	Advice func(ctx context.Context) []bundle.Advice
 }
 
 type Service struct {
@@ -109,6 +116,9 @@ func nonNeg(v int64) int64 { return min(max(v, 0), MaxTokens) }
 
 func (s *Service) RecordTokens(ctx context.Context, t Tokens) error {
 	in, out, cached, written := nonNeg(t.Input), nonNeg(t.Output), nonNeg(t.Cached), nonNeg(t.Written)
+	if s.cfg.Counted != nil {
+		s.cfg.Counted(t.Provider, t.Model, in+written+out)
+	}
 	var cost, saved int64
 	prices, _ := s.Prices(ctx)
 	if p, ok := lookup(prices, t.Model); ok && !t.Plan {
