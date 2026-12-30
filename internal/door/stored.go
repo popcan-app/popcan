@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -41,6 +42,7 @@ type Stored struct {
 type pageOf struct {
 	title string
 	web   *spec.Web
+	known bool
 }
 
 // pageOf reads a plan once: what is behind a hash never changes.
@@ -60,7 +62,7 @@ func (s *Stored) pageOf(ctx context.Context, app, hash string) (pageOf, error) {
 	if err != nil {
 		return pageOf{}, err
 	}
-	p = pageOf{title: cmp.Or(plan.Title, app), web: plan.Web}
+	p = pageOf{title: cmp.Or(plan.Title, app), web: plan.Web, known: shelf.KnownOf(plan) != nil}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.read == nil || len(s.read) >= maxRead {
@@ -303,7 +305,11 @@ func (s *Stored) Page(ctx context.Context, app string) (Page, error) {
 	if p.web == nil {
 		return Page{}, ErrNoApp
 	}
-	out := Page{App: app, Title: p.title, Web: *p.web, State: Failing, Inner: a.InnerHost, Frame: s.Frames != nil && s.Frames(ctx, app)}
+	web := p.web
+	if p.known && a.KnownChangedAt == 0 {
+		web = serverapps.BehindDoor(web)
+	}
+	out := Page{App: app, Title: p.title, Web: *web, State: Failing, Inner: a.InnerHost, Frame: s.Frames != nil && s.Frames(ctx, app)}
 	j, err := s.Q.ServerJobLast(ctx, "app:"+app)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Page{}, err

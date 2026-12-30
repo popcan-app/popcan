@@ -673,7 +673,7 @@ func (m *Manager) Page(ctx context.Context, app string) (PageOf, error) {
 	a, err := m.app(ctx, r)
 	web := r.runs.plan.Web
 	if knownOf(r.ServerApp, r.runs.plan) != nil {
-		web = behindDoor(web)
+		web = BehindDoor(web)
 	}
 	return PageOf{App: a, Web: web, Away: m.isAway(r.Machine)}, err
 }

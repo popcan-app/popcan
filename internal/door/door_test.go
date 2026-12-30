@@ -59,8 +59,13 @@ func (h *house) now() time.Time { return time.Now().Add(time.Duration(h.later.Lo
 
 func (h *house) addApp(id string, web *spec.Web) {
 	h.t.Helper()
-	ctx, q := h.t.Context(), h.store.Q
-	b, err := spec.Encode(spec.Plan{App: id, Title: strings.ToUpper(id[:1]) + id[1:], Web: web})
+	h.addPlan(spec.Plan{App: id, Title: strings.ToUpper(id[:1]) + id[1:], Web: web})
+}
+
+func (h *house) addPlan(p spec.Plan) {
+	h.t.Helper()
+	ctx, q, id := h.t.Context(), h.store.Q, p.App
+	b, err := spec.Encode(p)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -494,6 +499,23 @@ func TestPathsWithoutASignIn(t *testing.T) {
 	} {
 		if a := h.ask(c.method, c.app+".apps.example", c.path, c.heads...); a.StatusCode != c.want {
 			t.Errorf("%s: %d", name, a.StatusCode)
+		}
+	}
+}
+
+func TestAnAppWithAPasswordEverybodyKnowsStaysBehindTheSignIn(t *testing.T) {
+	t.Parallel()
+	h := build(t)
+	web := webOf()
+	web.SignIn, web.Outside = spec.SignInApp, true
+	h.addPlan(spec.Plan{App: "feeds", Web: web, Services: []spec.Service{{Image: spec.Image{Source: "docker.io/linuxserver/calibre-web"}}}})
+	for at, want := range map[int64]int{0: http.StatusUnauthorized, 30: http.StatusOK} {
+		_, err := h.store.Q.ServerAppKnownChangedSet(t.Context(), db.ServerAppKnownChangedSetParams{KnownChangedAt: at, ID: "feeds"})
+		h.must(err)
+		for _, path := range []string{"/", "/api/x"} {
+			if a := h.ask(http.MethodGet, "feeds.apps.example", path); a.StatusCode != want {
+				t.Errorf("%s changed at %d: %d", path, at, a.StatusCode)
+			}
 		}
 	}
 }

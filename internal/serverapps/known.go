@@ -34,8 +34,8 @@ func knownFor(k *shelf.Known) *ServerAppKnown {
 	return &ServerAppKnown{k.Login, k.Password}
 }
 
-// behindDoor is the page of an app that lets nobody in without Popcan's sign-in, whatever its plan says.
-func behindDoor(w *spec.Web) *spec.Web {
+// BehindDoor is the page of an app that lets nobody in without Popcan's sign-in, whatever its plan says.
+func BehindDoor(w *spec.Web) *spec.Web {
 	if w == nil {
 		return nil
 	}
