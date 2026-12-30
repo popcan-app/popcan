@@ -109,7 +109,13 @@ func (s *Service) Turn(ctx context.Context) error {
 	if now.Before(sane) {
 		return nil
 	}
-	st, err := s.change(ctx, func(st *statsdb.StatsState) { mend(st, now) })
+	jump := s.jumped(now)
+	st, err := s.change(ctx, func(st *statsdb.StatsState) {
+		if jump > 0 && now.Add(-jump).Before(time.Unix(st.BeganAt, 0).Add(Quiet)) {
+			st.BeganAt += int64(jump / time.Second)
+		}
+		mend(st, now)
+	})
 	if err != nil {
 		return err
 	}
@@ -240,7 +246,25 @@ func (s *Service) send(ctx context.Context, popID string, b statsdb.StatsBatch) 
 		return false, nil
 	}
 	at := time.Unix(max(s.o.Now().Unix(), st.ErasedAt+1), 0)
-	ans, err := s.o.Link.SendBatch(ctx, popID, b.Body, at)
+	way, end := context.WithCancel(ctx)
+	defer end()
+	s.mu.Lock()
+	s.cut = end
+	s.mu.Unlock()
+	on := false
+	err = s.locked(func() error {
+		if on = s.counting.Load(); !on {
+			return nil
+		}
+		return s.q.PutTried(ctx, statsdb.PutTriedParams{TriedAt: at.Unix(), Seq: b.Seq})
+	})
+	if err != nil || !on {
+		return false, err
+	}
+	ans, err := s.o.Link.SendBatch(way, popID, b.Body, at)
+	s.mu.Lock()
+	s.cut = nil
+	s.mu.Unlock()
 	if err != nil {
 		if ctx.Err() == nil {
 			s.o.Log.Info("popcan.app did not take the statistics, they go out later", "err", err)
@@ -248,7 +272,8 @@ func (s *Service) send(ctx context.Context, popID string, b statsdb.StatsBatch) 
 		return false, s.retry(ctx, at, 0)
 	}
 	if !ans.Accepted {
-		return false, s.refused(ctx, popID, ans)
+		err := s.locked(func() error { return s.q.PutTried(ctx, statsdb.PutTriedParams{Seq: b.Seq}) })
+		return false, errors.Join(err, s.refused(ctx, popID, ans))
 	}
 	s.fails = 0
 	now := s.o.Now()
@@ -291,7 +316,7 @@ func (s *Service) refused(ctx context.Context, popID string, ans ingest.Answer) 
 func (s *Service) stop(ctx context.Context, popID string) error {
 	s.wanted.Store(false)
 	_, err := s.change(ctx, func(st *statsdb.StatsState) { st.StoppedFor = popID })
-	return errors.Join(err, s.locked(func() error { return s.q.ForgetWaiting(ctx) }))
+	return errors.Join(err, s.locked(func() error { return dropBatches(ctx, s.q) }))
 }
 
 // retry waits as long as popcan.app says, and without a word longer each time. A request without an answer may have
@@ -311,6 +336,28 @@ func (s *Service) retry(ctx context.Context, signed time.Time, after time.Durati
 		}
 	})
 	return err
+}
+
+// jumped is how far the clock was set forward since the last look, so that nobody's first day is over early.
+func (s *Service) jumped(now time.Time) time.Duration {
+	if s.o.Passed == nil {
+		return 0
+	}
+	passed := s.o.Passed()
+	was, before := s.looked, s.passed
+	s.looked, s.passed = now, passed
+	if was.IsZero() {
+		return 0
+	}
+	if jump := now.Round(0).Sub(was.Round(0)) - (passed - before); jump > every {
+		return jump
+	}
+	return 0
+}
+
+// dropBatches ends what waits. One that left without an answer may have arrived, so it stays among those shown.
+func dropBatches(ctx context.Context, q *statsdb.Queries) error {
+	return errors.Join(q.GiveUpWaiting(ctx), q.ForgetWaiting(ctx))
 }
 
 // mend puts right what a clock that was changed left behind.
@@ -361,7 +408,7 @@ func under(ctx context.Context, q *statsdb.Queries, st *statsdb.StatsState, popI
 		return false, nil
 	}
 	st.Instance, st.EraseAskedAt, st.HoldUntil = newInstance(), st.ErasedAt, 0
-	return true, errors.Join(q.ForgetTotals(ctx), q.ForgetOnce(ctx), q.ForgetWaiting(ctx))
+	return true, errors.Join(q.ForgetTotals(ctx), q.ForgetOnce(ctx), dropBatches(ctx, q))
 }
 
 // anew forgets what is in memory of another installation. The caller holds work.

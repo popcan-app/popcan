@@ -44,6 +44,8 @@ var migrations embed.FS
 
 type Options struct {
 	Now func() time.Time
+	// Passed is the time since the start, whatever is done to the clock. It comes with the default of Now.
+	Passed func() time.Duration
 	// Off says that whoever started the server turned statistics off, and why: OffServer or OffLink.
 	Off string
 	Log *slog.Logger
@@ -83,22 +85,30 @@ type Service struct {
 	work   sync.Mutex
 	pruned string
 
-	// sending has room for one: whoever talks to popcan.app. It also guards fails and soonAt.
+	// switching lets one change of the switch run at a time. cut, under mu, ends the batch that is on its way.
+	switching sync.Mutex
+	cut       context.CancelFunc
+
+	// sending has room for one: whoever talks to popcan.app. It also guards fails, soonAt and the last look at the clock.
 	sending chan struct{}
 	fails   int
 	soonAt  time.Time
+	looked  time.Time
+	passed  time.Duration
 }
 
 func Open(ctx context.Context, path string, o Options) (*Service, error) {
 	if o.Now == nil {
+		start := time.Now()
 		o.Now = time.Now
+		o.Passed = func() time.Duration { return time.Since(start) }
 	}
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	dsn := "file::memory:"
 	if path != ":memory:" {
-		dsn = "file:" + (&url.URL{Path: path}).EscapedPath() + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)&_pragma=secure_delete(1)&_txlock=immediate"
+		dsn = "file:" + (&url.URL{Path: path}).EscapedPath() + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(FULL)&_pragma=secure_delete(1)&_txlock=immediate"
 	}
 	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -106,6 +116,7 @@ func Open(ctx context.Context, path string, o Options) (*Service, error) {
 	}
 	conn.SetMaxOpenConns(1)
 	s := &Service{o: o, db: conn, q: statsdb.New(conn), keys: map[string]ingest.Key{}, kick: make(chan struct{}, 1), wait: newPending(), once: map[string]bool{}, sending: make(chan struct{}, 1)}
+	s.looked = o.Now()
 	for _, k := range ingest.Keys() {
 		s.keys[k.Name] = k
 	}
@@ -163,7 +174,7 @@ func (s *Service) offByOwner(ctx context.Context) (bool, error) {
 // level forgets what was counted and not sent, and keeps what a later batch of the same day has to be reckoned from.
 func (s *Service) level(ctx context.Context) error {
 	return s.tx(ctx, func(q *statsdb.Queries) error {
-		return errors.Join(q.ForgetUnsent(ctx), q.LevelTotals(ctx), q.ForgetWaiting(ctx))
+		return errors.Join(q.ForgetUnsent(ctx), q.LevelTotals(ctx), dropBatches(ctx, q))
 	})
 }
 
@@ -237,9 +248,16 @@ func (s *Service) Switch(ctx context.Context, on bool) error {
 	if s == nil {
 		return ErrGone
 	}
+	s.switching.Lock()
+	defer s.switching.Unlock()
 	if !on {
 		s.counting.Store(false)
 		s.wanted.Store(false)
+		s.mu.Lock()
+		if s.cut != nil {
+			s.cut()
+		}
+		s.mu.Unlock()
 	}
 	if s.o.Choice != nil {
 		if err := s.o.Choice.SetOff(ctx, !on); err != nil {
@@ -271,10 +289,10 @@ type StatsBatch struct {
 }
 
 type StatsSent struct {
-	Items []StatsBatch `json:"items" doc:"The last batches popcan.app took, newest first"`
+	Items []StatsBatch `json:"items" doc:"The last batches that left, newest first"`
 }
 
-// Sent are the last batches popcan.app took.
+// Sent are the last batches popcan.app took, or may have taken before the owner turned statistics off.
 func (s *Service) Sent(ctx context.Context) (StatsSent, error) {
 	if s == nil {
 		return StatsSent{}, ErrGone
@@ -302,7 +320,7 @@ func (s *Service) Renew(ctx context.Context) error {
 				return err
 			}
 			st.Instance = newInstance()
-			return errors.Join(save(ctx, q, st), q.ForgetTotals(ctx), q.ForgetWaiting(ctx))
+			return errors.Join(save(ctx, q, st), q.ForgetTotals(ctx), dropBatches(ctx, q))
 		})
 		if err == nil {
 			s.dropWaiting()

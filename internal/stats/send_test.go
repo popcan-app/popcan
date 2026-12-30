@@ -804,3 +804,119 @@ func TestRebooted(t *testing.T) {
 		}
 	}
 }
+
+// slow is a link whose request hangs until it is given up.
+type slow struct {
+	*wire
+	began chan struct{}
+}
+
+func (s slow) SendBatch(ctx context.Context, _ string, _ []byte, _ time.Time) (ingest.Answer, error) {
+	close(s.began)
+	<-ctx.Done()
+	return ingest.Answer{}, ctx.Err()
+}
+
+func TestOffEndsABatchThatIsOnItsWay(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	link := slow{r.wire, make(chan struct{})}
+	r.o.Link = link
+	r.restart()
+	r.now = r.now.Add(day)
+	r.Mark(stats.UsedSMS)
+	r.SendSoon()
+	turned := make(chan error, 1)
+	go func() { turned <- r.Turn(t.Context()) }()
+	<-link.began
+	if err := r.Switch(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-turned; err != nil {
+		t.Fatal(err)
+	}
+	r.o.Link = r.wire
+	r.restart()
+	r.pass(2 * day)
+	if r.wire.tried != 0 {
+		t.Fatal("sent while off")
+	}
+	if len(r.sent()) != 1 {
+		t.Fatal("a batch that may have arrived is not shown")
+	}
+}
+
+func TestOffShowsWhatMayHaveArrived(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name       string
+		deaf, busy bool
+		shown      int
+	}{{name: "no answer", deaf: true, shown: 1}, {name: "refused", busy: true}} {
+		r := rigged(t)
+		r.now = r.now.Add(day)
+		r.Mark(stats.UsedSMS)
+		r.wire.deaf = c.deaf
+		if c.busy {
+			r.wire.edge.FailNext(ingest.KindUnavailable, time.Hour, 1)
+		}
+		r.SendSoon()
+		r.turn()
+		if err := r.Switch(t.Context(), false); err != nil {
+			t.Fatal(err)
+		}
+		tried := r.wire.tried
+		r.wire.deaf = false
+		r.pass(2 * day)
+		if len(r.sent()) != c.shown || r.wire.tried != tried || tried != 1 {
+			t.Fatalf("%s: %+v, %d tries", c.name, r.sent(), r.wire.tried)
+		}
+		if err := r.Switch(t.Context(), true); err != nil {
+			t.Fatal(err)
+		}
+		r.Mark(stats.UsedCall)
+		r.pass(2 * day)
+		if got := r.batches(); got[len(got)-1].Seq != 2 {
+			t.Fatalf("%s: seq %d", c.name, got[len(got)-1].Seq)
+		}
+	}
+}
+
+func TestAClockSetForwardDoesNotShortenTheFirstDay(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	var passed time.Duration
+	r.o.Passed = func() time.Duration { return passed }
+	r.at = filepath.Join(t.TempDir(), stats.File)
+	r.restart()
+	r.Mark(stats.UsedSMS)
+	r.turn()
+	step := func(d time.Duration) {
+		for end := passed + d; passed < end; r.turn() {
+			passed += time.Hour
+			r.now = r.now.Add(time.Hour)
+			r.SendSoon()
+		}
+	}
+	step(2 * time.Hour)
+	r.now = r.now.Add(10 * day)
+	step(21 * time.Hour)
+	if r.wire.tried != 0 {
+		t.Fatal("sent within a day of the setup")
+	}
+	step(2 * time.Hour)
+	if len(r.batches()) != 1 {
+		t.Fatalf("%d batches", len(r.batches()))
+	}
+	r.now = r.now.Add(-10 * day)
+	r.turn()
+	r.now = r.now.Add(10 * day)
+	r.Mark(stats.UsedCall)
+	step(3 * time.Hour)
+	seqs := r.batches()
+	for i, b := range seqs {
+		if b.Seq != int64(i+1) {
+			t.Fatalf("batch %d has the number %d", i, b.Seq)
+		}
+	}
+}

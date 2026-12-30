@@ -5,10 +5,11 @@
 package statsdb
 
 type StatsBatch struct {
-	Seq    int64
-	Body   []byte
-	MadeAt int64
-	SentAt int64
+	Seq     int64
+	Body    []byte
+	MadeAt  int64
+	SentAt  int64
+	TriedAt int64
 }
 
 type StatsOnce struct {

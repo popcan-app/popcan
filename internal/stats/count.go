@@ -69,6 +69,9 @@ func (s *Service) Highest(g Gauge, n int64) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.counting.Load() {
+		return
+	}
 	at := cell{s.today(), kindGauge, name}
 	s.wait.cells[at] = max(s.wait.cells[at], n)
 }
@@ -84,6 +87,9 @@ func (s *Service) Tokens(agent, model string, n int64) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.counting.Load() {
+		return
+	}
 	if !s.wait.models[model] {
 		if model == "" || len(model) > maxName || len(s.wait.models) >= maxNames {
 			model = ingest.Other
@@ -133,6 +139,9 @@ func (s *Service) count(name string, n int64) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.counting.Load() {
+		return
+	}
 	day := s.today()
 	if s.keys[name].Once {
 		if s.once[name] {

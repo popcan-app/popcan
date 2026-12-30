@@ -131,6 +131,15 @@ func (q *Queries) ForgetWaiting(ctx context.Context) error {
 	return err
 }
 
+const giveUpWaiting = `-- name: GiveUpWaiting :exec
+UPDATE stats_batches SET sent_at = tried_at WHERE sent_at = 0 AND tried_at > 0
+`
+
+func (q *Queries) GiveUpWaiting(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, giveUpWaiting)
+	return err
+}
+
 const lastSent = `-- name: LastSent :one
 SELECT CAST(coalesce(max(sent_at), 0) AS INTEGER) FROM stats_batches
 `
@@ -250,6 +259,20 @@ func (q *Queries) PutSent(ctx context.Context, arg PutSentParams) error {
 	return err
 }
 
+const putTried = `-- name: PutTried :exec
+UPDATE stats_batches SET tried_at = ? WHERE seq = ? AND sent_at = 0
+`
+
+type PutTriedParams struct {
+	TriedAt int64
+	Seq     int64
+}
+
+func (q *Queries) PutTried(ctx context.Context, arg PutTriedParams) error {
+	_, err := q.db.ExecContext(ctx, putTried, arg.TriedAt, arg.Seq)
+	return err
+}
+
 const raise = `-- name: Raise :exec
 INSERT INTO stats_totals (day, kind, name, total, sent) VALUES (?, 'gauge', ?, ?, -1)
 ON CONFLICT (day, kind, name) DO UPDATE SET total = max(stats_totals.total, excluded.total)
@@ -305,7 +328,7 @@ func (q *Queries) SaveState(ctx context.Context, arg SaveStateParams) error {
 }
 
 const sentBatches = `-- name: SentBatches :many
-SELECT seq, body, made_at, sent_at FROM stats_batches WHERE sent_at > 0 ORDER BY seq DESC LIMIT ?
+SELECT seq, body, made_at, sent_at, tried_at FROM stats_batches WHERE sent_at > 0 ORDER BY seq DESC LIMIT ?
 `
 
 func (q *Queries) SentBatches(ctx context.Context, limit int64) ([]StatsBatch, error) {
@@ -322,6 +345,7 @@ func (q *Queries) SentBatches(ctx context.Context, limit int64) ([]StatsBatch, e
 			&i.Body,
 			&i.MadeAt,
 			&i.SentAt,
+			&i.TriedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -400,7 +424,7 @@ func (q *Queries) Totals(ctx context.Context, arg TotalsParams) ([]StatsTotal, e
 }
 
 const waitingBatch = `-- name: WaitingBatch :one
-SELECT seq, body, made_at, sent_at FROM stats_batches WHERE sent_at = 0 ORDER BY seq LIMIT 1
+SELECT seq, body, made_at, sent_at, tried_at FROM stats_batches WHERE sent_at = 0 ORDER BY seq LIMIT 1
 `
 
 func (q *Queries) WaitingBatch(ctx context.Context) (StatsBatch, error) {
@@ -411,6 +435,7 @@ func (q *Queries) WaitingBatch(ctx context.Context) (StatsBatch, error) {
 		&i.Body,
 		&i.MadeAt,
 		&i.SentAt,
+		&i.TriedAt,
 	)
 	return i, err
 }

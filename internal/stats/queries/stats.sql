@@ -63,6 +63,12 @@ SELECT * FROM stats_batches WHERE sent_at = 0 ORDER BY seq LIMIT 1;
 -- name: SentBatches :many
 SELECT * FROM stats_batches WHERE sent_at > 0 ORDER BY seq DESC LIMIT ?;
 
+-- name: PutTried :exec
+UPDATE stats_batches SET tried_at = ? WHERE seq = ? AND sent_at = 0;
+
+-- name: GiveUpWaiting :exec
+UPDATE stats_batches SET sent_at = tried_at WHERE sent_at = 0 AND tried_at > 0;
+
 -- name: ForgetWaiting :exec
 DELETE FROM stats_batches WHERE sent_at = 0;
 
