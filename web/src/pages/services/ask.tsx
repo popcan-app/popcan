@@ -7,6 +7,7 @@ import { ErrorLine, errorText } from "../../lib/act"
 import { dayTime } from "../../lib/day-time"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
+import { writes } from "../../lib/written-here"
 import { chatPath, MAX_PROMPT } from "../addresses"
 import { StartProblem } from "../home-composer"
 import { OpenRow, Page, rows, Section, State } from "./bits"
@@ -100,8 +101,12 @@ function useAsk(prompt: (wish: string) => string, start = "") {
     if (busy || !wish.trim()) return
     setBusy(true)
     setError(undefined)
-    agentChatCreate({ text: prompt(wish.trim()) })
-      .then((chat) => setSent({ chat: chat.id, wish: wish.trim(), since: chat.createdAt }))
+    const asked = prompt(wish.trim())
+    agentChatCreate({ text: asked })
+      .then((chat) => {
+        writes(chat.id, asked)
+        setSent({ chat: chat.id, wish: wish.trim(), since: chat.createdAt })
+      })
       .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
   }

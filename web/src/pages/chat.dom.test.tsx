@@ -386,3 +386,59 @@ test("the history holds a question with its answer, and the card over the box is
   expect(about.textContent).toBe("Which day?")
   expect(document.querySelector(`[aria-label="${t("agentp.chat.waiting")}"]`)).toBeNull()
 })
+
+test("a reply is read aloud where its message was written, and not one to another device", async () => {
+  setNarrow(false)
+  const read: string[] = []
+  class Line extends EventTarget {
+    static readonly OPEN = 1
+    readyState = 1
+    readonly url: string
+    constructor(url: string) {
+      super()
+      this.url = url
+      setTimeout(() => this.dispatchEvent(new Event("open")))
+    }
+    send(raw: string) {
+      if (this.url.endsWith("/voice/speak")) read.push((JSON.parse(raw) as { text: string }).text)
+    }
+    close() {}
+  }
+  const before = globalThis.WebSocket
+  Object.assign(globalThis, { WebSocket: Line })
+  try {
+    const items = [{ id: "1.0", role: "you", text: "When?", at: 1 }, reply] as object[]
+    const elsewhere = [
+      { id: "5.0", role: "you", text: "And from the phone?", at: 5 },
+      { id: "6.0", role: "agent", text: "Also on Friday.", at: 6 },
+    ]
+    let others = elsewhere
+    await openChat(() => ({ items: [...items] }), {
+      "/shell": { prefs: { "voice.speakReplies": "true" } },
+      "POST /agent/chats/{id}/messages": (one) => {
+        const n = items.length + 10
+        items.push({ id: `${n}.0`, role: "you", text: (one.body as { text: string }).text, at: n })
+        items.push({ id: `${n + 1}.0`, role: "agent", text: `Answer ${n}.`, at: n }, ...others)
+        return {}
+      },
+    })
+    const says = async (text: string) => {
+      const now = items.length
+      await typed(text)
+      await until(() => send()?.disabled === false, "Send")
+      await click(send()!)
+      await until(() => items.length > now, "the message")
+      const last = (items.at(-1) as { text: string }).text
+      await until(() => document.body.textContent?.includes(last), "the reply")
+      await settle()
+    }
+    await says("At noon?")
+    expect(read).toEqual([])
+    others = []
+    await says("In the evening?")
+    await until(() => read.length === 1, "the reading")
+    expect(read).toEqual([(items.at(-1) as { text: string }).text])
+  } finally {
+    Object.assign(globalThis, { WebSocket: before })
+  }
+})

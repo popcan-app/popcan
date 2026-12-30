@@ -8,6 +8,7 @@ import {
   type ChatCard,
 } from "../api/api.gen"
 import { navigate } from "../lib/router"
+import { takesBack, writes } from "../lib/written-here"
 import { readAsk } from "./ask-model"
 import { CodeCard } from "./code"
 import { DiffCard } from "./diff"
@@ -95,7 +96,10 @@ export function chatCard(chat: string, item: string, card: ChatCard): ReactNode 
         : await agentChatCard({ id: chat, item }, { tool, arguments: args }),
     )
   const note = told.has(card.name)
-    ? (text: string) => void agentChatSend({ id: chat }, { text }).catch(() => undefined)
+    ? (text: string) => {
+        writes(chat, text)
+        agentChatSend({ id: chat }, { text }).catch(() => takesBack(chat))
+      }
     : undefined
   return <Card data={card.data} call={call} note={note} panel open={openInPanel} />
 }

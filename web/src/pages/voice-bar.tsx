@@ -10,6 +10,7 @@ import { useQuery } from "../lib/use-query"
 import { problemText, useVoice, type Voice } from "../lib/use-voice"
 import { grammarOf, match, personal, type Grammar, type Phrase, type Prefix } from "../lib/voice-grammar"
 import { speak } from "../lib/voice-speak"
+import { repliesHere } from "../lib/written-here"
 import { useShellStatus } from "../shell/status"
 import { lastReply } from "./agent-model"
 import { answerByVoice, fillCode, usePersonalPhrases } from "./voice-actions"
@@ -142,7 +143,10 @@ export function ChatVoice({
   return <VoiceBar voice={voice} disabled={disabled} />
 }
 
-/** Reads each new reply of the agent aloud while voice.speakReplies is on; the first one on the page is not new. */
+/**
+ * Reads each new reply of the agent aloud while voice.speakReplies is on, in the tab its message was written in alone. The first
+ * one on the page is not new.
+ */
 export function useSpeakReplies(chat: string | undefined, items: readonly ChatItem[] | undefined) {
   const on = speaksReplies(useShellStatus().data?.prefs)
   const reply = items ? lastReply(items) : undefined
@@ -151,10 +155,11 @@ export function useSpeakReplies(chat: string | undefined, items: readonly ChatIt
   useEffect(() => {
     const before = seen.current
     seen.current = { chat, id: reply?.id }
-    if (!on || !reply || !chat || before.chat !== chat || before.id === reply.id) return
+    const here = chat !== undefined && items !== undefined && repliesHere(chat, items, reply?.id)
+    if (!on || !here || !reply || before.chat !== chat || before.id === reply.id) return
     speak(reply.text).catch(() => {
       if (!failed) announce(t("a11y.voice.error.speak"))
       setFailed(true)
     })
-  }, [on, chat, reply, failed])
+  }, [on, chat, items, reply, failed])
 }

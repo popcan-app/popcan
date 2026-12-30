@@ -17,6 +17,7 @@ import { useAttachments } from "../lib/attachments"
 import { keptText, noteText } from "../lib/kept-text"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
+import { writes } from "../lib/written-here"
 import { addToDraft, chatPick, problemOf, problemPage } from "./agent-model"
 import { problemText } from "./settings/agent-problem"
 import { FileChips, useFilePicker } from "./chat-files"
@@ -132,6 +133,7 @@ export function TaskComposer({ prompt }: { prompt: string | undefined }) {
     const files = attachments.take()
     agentChatCreate({ text, connection, files: files.map((f) => f.id) })
       .then((c) => {
+        writes(c.id, text)
         if (!spoken) {
           typed = ""
           noteText("home", "")

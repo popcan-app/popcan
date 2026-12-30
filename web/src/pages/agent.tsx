@@ -49,6 +49,7 @@ import { navigate } from "../lib/router"
 import { useNarrow } from "../lib/use-narrow"
 import { useQuery } from "../lib/use-query"
 import { chatEventsPath, useServerEvents } from "../lib/widget-events"
+import { answered, answering, takesBack, writes } from "../lib/written-here"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth } from "../shell/reauth"
@@ -203,7 +204,11 @@ function useChat(id: string, onError: (e: string | undefined) => void) {
     onError(undefined)
     const run = () =>
       inboxAnswer({ id: item.id }, { answer: typedAnswer(item, text) ?? text, nonce: item.nonce ?? "", place: "chat" })
-    const back = () => changeDrafts((d) => unsent(d, id, text))
+    const back = () => {
+      takesBack(id)
+      changeDrafts((d) => unsent(d, id, text))
+    }
+    answering(id)
     run()
       .catch(async (err: unknown) => {
         if (needsReauth(err)) {
@@ -223,10 +228,12 @@ function useChat(id: string, onError: (e: string | undefined) => void) {
     onError(undefined)
     setSpent(last)
     const files = attachments.take()
+    writes(id, text)
     agentChatSend({ id }, { text, files: files.map((f) => f.id), queue: true })
       .then(view.reload)
       .catch((err: unknown) => {
         setSpent(undefined)
+        takesBack(id)
         changeDrafts((d) => unsent(d, id, text))
         attachments.put(files)
         onError(errorText(err))
@@ -256,6 +263,7 @@ function useChat(id: string, onError: (e: string | undefined) => void) {
     editNext: () =>
       move(
         agentChatNextTake({ id }).then((m) => {
+          takesBack(id)
           changeDrafts((d) => unsent(d, id, m.text))
           attachments.put(m.files)
         }),
@@ -414,7 +422,10 @@ function ChatPane({
             items={view.data.pending}
             quiet={asked && written}
             told={(item) => toldInChat(items ?? [], item)}
-            onChanged={view.reload}
+            onChanged={() => {
+              answered(id)
+              view.reload()
+            }}
           />
         ) : null}
         <SetupYes />

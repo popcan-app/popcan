@@ -53,6 +53,7 @@ import { navigate } from "../../lib/router"
 import { useA11yMirror } from "../../lib/use-a11y-mirror"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
+import { writes } from "../../lib/written-here"
 import { useAnnounceChange } from "../../shell/announcer"
 import { useShellStatus } from "../../shell/status"
 import { Hide, useKept } from "../requests/chat-requests"
@@ -449,18 +450,19 @@ function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "r
   const chat = use?.kind === "agent" ? use.chat : undefined
   const send = (text: string) =>
     work.act("tell", async () => {
+      const said = chat ? text : aboutApp(name, row.app, text)
       const c = chat
-        ? await agentChatSend({ id: chat }, { text })
-        : await agentChatCreate({ title: name.slice(0, 100), text: aboutApp(name, row.app, text) })
+        ? await agentChatSend({ id: chat }, { text: said })
+        : await agentChatCreate({ title: name.slice(0, 100), text: said })
+      writes(c.id, said)
       setSent(c.id)
       draft.onChange("")
     })
   const teach = () =>
     work.act("teach", async () => {
-      const c = await agentChatCreate({
-        title: name.slice(0, 100),
-        text: t("apps.tell.teach", { name: toldName(name, row.app), package: row.app }),
-      })
+      const text = t("apps.tell.teach", { name: toldName(name, row.app), package: row.app })
+      const c = await agentChatCreate({ title: name.slice(0, 100), text })
+      writes(c.id, text)
       goOn(chatPath(c.id))
     })
   const noAgent = agent.data && !agent.data.ready ? t("apps.tell.noAgent") : undefined
