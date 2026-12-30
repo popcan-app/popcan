@@ -5909,3 +5909,13 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - **A password the box refuses is tried less and less often**, after ten minutes at first and once a day at last, because each attempt makes the box wait longer, for the owner too.
 - **A send that was confirmed is never repeated by itself.** An answer Popcan does not know, or the page for people in its place, counts as "may have been sent".
 - **Not tried:** sending an SMS and making a telephone on a real box.
+## The gate in front of the storages (2026-12-30, amends 487)
+
+Decided by the agent, may be revisited.
+
+- **What the gate does not know it refuses with 501**, in the address and in the `x-amz-` headers. An operation done without a part of what was asked would be a false yes, for example a file replaced where something was to be appended.
+- **Only signatures of version 4.** boto3 and the older `aws` still sign addresses for a while by version 2 unless they are told `s3v4`. Version 2 does not cover the host and most of the address, so it is not offered.
+- **A bucket the key opens and the table does not know is closed (503), never "not found".** An app must not take it for files that are lost.
+- **Names with `//` or a part `.` or `..` are refused for every storage**, also where Amazon takes them. One key of Popcan opens all buckets of a storage.
+- **A checksum is compared and not kept.** So the storage need not know it, and a head does not have it.
+- **A cut body counts as unclear for a move** unless the storage passed the test that it refuses halves.
