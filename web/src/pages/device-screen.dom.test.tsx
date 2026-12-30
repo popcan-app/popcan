@@ -65,6 +65,7 @@ test("canvas click focuses stage, forwards keys and paste, and releases on outsi
   canvas.dispatchEvent(new MouseEvent("click", init))
   await settle()
   expect(document.activeElement).toBe(stage)
+  expect(stage.querySelector("p")?.className).toBe("sr-only")
 
   await press("a")
   await press("Backspace")

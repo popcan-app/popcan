@@ -48,7 +48,7 @@ export function DeviceScreen({
       aria-label={label}
       aria-describedby={keys ? hintId : undefined}
       tabIndex={0}
-      className="group relative flex size-full min-h-0 min-w-0 touch-none items-center justify-center bg-stage outline-hidden select-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative flex size-full min-h-0 min-w-0 touch-none items-center justify-center bg-stage outline-hidden select-none focus-visible:ring-2 focus-visible:ring-ring"
       onBlur={(e) => {
         if (e.relatedTarget !== null || document.activeElement !== e.currentTarget) setActive(false)
       }}
@@ -104,10 +104,7 @@ export function DeviceScreen({
     >
       <ScreenFrame stream={stream} />
       {keys ? (
-        <p
-          id={hintId}
-          className="pointer-events-none invisible absolute inset-x-2 bottom-2 rounded-md bg-background/90 px-2 py-1 text-center text-xs text-foreground group-focus-within:visible"
-        >
+        <p id={hintId} className="sr-only">
           {hint}
         </p>
       ) : null}
