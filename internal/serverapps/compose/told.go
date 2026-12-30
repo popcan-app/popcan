@@ -22,9 +22,9 @@ func Told(file, override []byte, tips bool) []byte {
 		changed = drop(under(doc.Content[0], "x-casaos"), "tips")
 	}
 	if len(over.Content) == 1 {
-		made := names(under(over.Content[0], "x-popcan", "secrets"))
+		made := keys(under(over.Content[0], "x-popcan", "secrets"))
 		by := under(over.Content[0], "services")
-		for _, service := range names(by) {
+		for _, service := range keys(by) {
 			is := under(doc.Content[0], "services", service, "environment")
 			for _, part := range []string{"command", "entrypoint"} {
 				if x, was := under(by, service, part), under(doc.Content[0], "services", service, part); x != nil && was != nil && holds(x, made) {
@@ -61,7 +61,7 @@ func under(n *yaml.Node, path ...string) *yaml.Node {
 		if n == nil || n.Kind != yaml.MappingNode {
 			return nil
 		}
-		i := slices.Index(names(n), name)
+		i := slices.Index(keys(n), name)
 		if i < 0 {
 			return nil
 		}
@@ -70,7 +70,7 @@ func under(n *yaml.Node, path ...string) *yaml.Node {
 	return n
 }
 
-func names(n *yaml.Node) (out []string) {
+func keys(n *yaml.Node) (out []string) {
 	if n == nil || n.Kind != yaml.MappingNode {
 		return nil
 	}
@@ -81,7 +81,7 @@ func names(n *yaml.Node) (out []string) {
 }
 
 func drop(n *yaml.Node, name string) bool {
-	i := slices.Index(names(n), name)
+	i := slices.Index(keys(n), name)
 	if i >= 0 {
 		n.Content = slices.Delete(n.Content, 2*i, 2*i+2)
 	}
@@ -91,7 +91,7 @@ func drop(n *yaml.Node, name string) bool {
 // environment is a map or a list of NAME=value.
 func environment(n *yaml.Node) map[string]string {
 	out := map[string]string{}
-	for i, name := range names(n) {
+	for i, name := range keys(n) {
 		out[name] = n.Content[2*i+1].Value
 	}
 	if n != nil && n.Kind == yaml.SequenceNode {
@@ -105,7 +105,7 @@ func environment(n *yaml.Node) map[string]string {
 
 func put(n *yaml.Node, name, value string) bool {
 	text := yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value}
-	if i := slices.Index(names(n), name); i >= 0 {
+	if i := slices.Index(keys(n), name); i >= 0 {
 		*n.Content[2*i+1] = text
 		return true
 	}

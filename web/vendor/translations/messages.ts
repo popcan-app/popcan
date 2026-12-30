@@ -339,6 +339,7 @@ export type MessageKey =
   | "achievements.page.title"
   | "achievements.refresh"
   | "achievements.refreshFailed"
+  | "achievements.statsOff"
   | "agent.backend.test"
   | "agent.chats.deleteQuestion"
   | "agent.chats.new"
@@ -4058,6 +4059,18 @@ export type MessageKey =
   | "linkid.show.description"
   | "linkid.show.next"
   | "linkid.show.title"
+  | "linkid.words.failed"
+  | "linkid.words.kept"
+  | "linkid.words.later"
+  | "linkid.words.laterText"
+  | "linkid.words.restore"
+  | "linkid.words.row.hint"
+  | "linkid.words.row.label"
+  | "linkid.words.row.open"
+  | "linkid.words.show"
+  | "linkid.words.text"
+  | "linkid.words.title"
+  | "linkid.words.warning"
   | "machines.add.address.action"
   | "machines.add.address.text"
   | "machines.add.address.title"
@@ -5944,10 +5957,13 @@ export type MessageKey =
   | "requests.until"
   | "requests.voice"
   | "requests.writes"
+  | "serverapps.about.by"
   | "serverapps.about.code"
   | "serverapps.about.disk"
+  | "serverapps.about.docs"
   | "serverapps.about.does"
   | "serverapps.about.licence"
+  | "serverapps.about.licenceRead"
   | "serverapps.about.maker"
   | "serverapps.about.memory"
   | "serverapps.about.needs"
@@ -5956,13 +5972,19 @@ export type MessageKey =
   | "serverapps.about.neverText"
   | "serverapps.about.newTab"
   | "serverapps.about.no"
+  | "serverapps.about.packager"
   | "serverapps.about.reach"
   | "serverapps.about.site"
   | "serverapps.about.size"
   | "serverapps.about.sizeFree"
+  | "serverapps.about.support"
   | "serverapps.about.version"
   | "serverapps.about.versionChecked"
   | "serverapps.about.yes"
+  | "serverapps.account.give"
+  | "serverapps.account.hint"
+  | "serverapps.account.kept"
+  | "serverapps.account.title"
   | "serverapps.action.address"
   | "serverapps.action.bringBack"
   | "serverapps.action.continue"
@@ -6471,6 +6493,10 @@ export type MessageKey =
   | "serverapps.job.slowDisk"
   | "serverapps.job.stop"
   | "serverapps.job.stopping"
+  | "serverapps.known.both"
+  | "serverapps.known.password"
+  | "serverapps.known.text"
+  | "serverapps.known.title"
   | "serverapps.line.aboveLimit"
   | "serverapps.line.addressElsewhere"
   | "serverapps.line.addressHere"
@@ -6505,6 +6531,7 @@ export type MessageKey =
   | "serverapps.line.hostNetwork"
   | "serverapps.line.kernelRight"
   | "serverapps.line.keyTwice"
+  | "serverapps.line.knownPassword"
   | "serverapps.line.later"
   | "serverapps.line.looksSecret"
   | "serverapps.line.machineAddress"
@@ -6637,6 +6664,13 @@ export type MessageKey =
   | "serverapps.name.title"
   | "serverapps.notes.dropped"
   | "serverapps.notes.said"
+  | "serverapps.notice.agree"
+  | "serverapps.notice.licence"
+  | "serverapps.notice.list"
+  | "serverapps.notice.makers"
+  | "serverapps.notice.pictures"
+  | "serverapps.notice.risk"
+  | "serverapps.notice.title"
   | "serverapps.offer.allows"
   | "serverapps.offer.asks"
   | "serverapps.offer.asksHint"
@@ -6815,6 +6849,95 @@ export type MessageKey =
   | "serverapps.settings.popcanHint"
   | "serverapps.settings.portBad"
   | "serverapps.settings.toFile"
+  | "serverapps.setup.again"
+  | "serverapps.setup.cannot.agent"
+  | "serverapps.setup.cannot.agentFurther"
+  | "serverapps.setup.cannot.broken"
+  | "serverapps.setup.cannot.budget"
+  | "serverapps.setup.cannot.full"
+  | "serverapps.setup.cannot.kept"
+  | "serverapps.setup.cannot.rights"
+  | "serverapps.setup.cannot.secure"
+  | "serverapps.setup.does"
+  | "serverapps.setup.doesFurther"
+  | "serverapps.setup.fact.copy"
+  | "serverapps.setup.fact.door"
+  | "serverapps.setup.fact.frame"
+  | "serverapps.setup.fact.owned"
+  | "serverapps.setup.fact.runs"
+  | "serverapps.setup.fact.secure"
+  | "serverapps.setup.fact.signin"
+  | "serverapps.setup.fact.trial"
+  | "serverapps.setup.facts"
+  | "serverapps.setup.further"
+  | "serverapps.setup.goOn"
+  | "serverapps.setup.guide"
+  | "serverapps.setup.is.fails"
+  | "serverapps.setup.is.known"
+  | "serverapps.setup.is.likely"
+  | "serverapps.setup.is.off"
+  | "serverapps.setup.is.openPaths"
+  | "serverapps.setup.is.tab"
+  | "serverapps.setup.is.unknown"
+  | "serverapps.setup.is.works"
+  | "serverapps.setup.is.yourself"
+  | "serverapps.setup.links"
+  | "serverapps.setup.lookAtPlan"
+  | "serverapps.setup.offer.connection"
+  | "serverapps.setup.offer.service"
+  | "serverapps.setup.offer.widget"
+  | "serverapps.setup.openChat"
+  | "serverapps.setup.openPage"
+  | "serverapps.setup.report.fails"
+  | "serverapps.setup.report.left"
+  | "serverapps.setup.report.offers"
+  | "serverapps.setup.report.works"
+  | "serverapps.setup.reportBy"
+  | "serverapps.setup.short"
+  | "serverapps.setup.shortOf"
+  | "serverapps.setup.start"
+  | "serverapps.setup.state.done"
+  | "serverapps.setup.state.stopped"
+  | "serverapps.setup.state.waits"
+  | "serverapps.setup.state.working"
+  | "serverapps.setup.step.apply"
+  | "serverapps.setup.step.apps"
+  | "serverapps.setup.step.ask"
+  | "serverapps.setup.step.backup"
+  | "serverapps.setup.step.check"
+  | "serverapps.setup.step.draft"
+  | "serverapps.setup.step.log"
+  | "serverapps.setup.step.look"
+  | "serverapps.setup.step.read"
+  | "serverapps.setup.step.report"
+  | "serverapps.setup.step.signin"
+  | "serverapps.setup.strip"
+  | "serverapps.setup.task.connection"
+  | "serverapps.setup.task.service"
+  | "serverapps.setup.task.widget"
+  | "serverapps.setup.title"
+  | "serverapps.setup.toAgents"
+  | "serverapps.setup.toBackups"
+  | "serverapps.setup.toRights"
+  | "serverapps.setup.toSettings"
+  | "serverapps.setup.told.copied"
+  | "serverapps.setup.told.failed"
+  | "serverapps.setup.told.goOn"
+  | "serverapps.setup.told.refused"
+  | "serverapps.setup.told.runs"
+  | "serverapps.setup.why.budget"
+  | "serverapps.setup.why.error"
+  | "serverapps.setup.why.owner"
+  | "serverapps.setup.why.rounds"
+  | "serverapps.setup.why.steps"
+  | "serverapps.setup.wish"
+  | "serverapps.setup.wishHint"
+  | "serverapps.setup.without"
+  | "serverapps.setup.yes.changes"
+  | "serverapps.setup.yes.review"
+  | "serverapps.setup.yes.runs"
+  | "serverapps.setup.yes.text"
+  | "serverapps.setup.yes.title"
   | "serverapps.shared.about"
   | "serverapps.shared.all"
   | "serverapps.shared.beside"
@@ -6964,6 +7087,7 @@ export type MessageKey =
   | "serverapps.why.engine"
   | "serverapps.why.gone"
   | "serverapps.why.interrupted"
+  | "serverapps.why.known"
   | "serverapps.why.lost"
   | "serverapps.why.lostBack"
   | "serverapps.why.memory"
@@ -8098,12 +8222,15 @@ export type MessageKey =
   | "settings.map.claude.label"
   | "settings.map.cloudflare.about"
   | "settings.map.cloudflare.label"
+  | "settings.map.components.about"
+  | "settings.map.components.label"
   | "settings.map.find.budget"
   | "settings.map.find.captions"
   | "settings.map.find.density"
   | "settings.map.find.erase"
   | "settings.map.find.free"
   | "settings.map.find.language"
+  | "settings.map.find.languages"
   | "settings.map.find.look"
   | "settings.map.find.motion"
   | "settings.map.find.passkeys"
@@ -8113,6 +8240,7 @@ export type MessageKey =
   | "settings.map.find.sessions"
   | "settings.map.find.sites"
   | "settings.map.find.spend"
+  | "settings.map.find.statistics"
   | "settings.map.find.timeFormat"
   | "settings.map.find.timeZone"
   | "settings.map.find.weather"
@@ -8130,6 +8258,10 @@ export type MessageKey =
   | "settings.map.keyboard.label"
   | "settings.map.keys.about"
   | "settings.map.keys.label"
+  | "settings.map.languageOne.about"
+  | "settings.map.languageOne.label"
+  | "settings.map.languages.about"
+  | "settings.map.languages.label"
   | "settings.map.log.about"
   | "settings.map.log.label"
   | "settings.map.models.about"
@@ -8153,6 +8285,8 @@ export type MessageKey =
   | "settings.map.popcan.label"
   | "settings.map.rules.about"
   | "settings.map.rules.label"
+  | "settings.map.sent.about"
+  | "settings.map.sent.label"
   | "settings.map.serverAdd.about"
   | "settings.map.serverAdd.label"
   | "settings.map.serverAway"
@@ -8258,6 +8392,8 @@ export type MessageKey =
   | "settings.panel.link.receives.news.title"
   | "settings.panel.link.receives.off.text"
   | "settings.panel.link.receives.off.title"
+  | "settings.panel.link.receives.statistics.text"
+  | "settings.panel.link.receives.statistics.title"
   | "settings.panel.link.receives.title"
   | "settings.panel.link.state.offHint"
   | "settings.panel.link.state.offLabel"
@@ -8553,37 +8689,11 @@ export type MessageKey =
   | "settings.voice.endOfSpeech.label"
   | "settings.voice.endOfSpeech.value"
   | "settings.voice.insecure"
-  | "settings.voice.install.again"
-  | "settings.voice.install.button"
-  | "settings.voice.install.description"
-  | "settings.voice.install.failed.connect"
-  | "settings.voice.install.failed.models"
-  | "settings.voice.install.failed.server"
-  | "settings.voice.install.failed.start"
-  | "settings.voice.install.label"
-  | "settings.voice.install.more"
-  | "settings.voice.install.remove"
-  | "settings.voice.install.removeHint"
-  | "settings.voice.install.removeModels"
-  | "settings.voice.install.removeModelsHint"
-  | "settings.voice.install.removeQuestion"
-  | "settings.voice.install.state.none"
-  | "settings.voice.install.state.ready"
-  | "settings.voice.install.state.stopped"
-  | "settings.voice.install.state.unavailable"
-  | "settings.voice.install.step.connect"
-  | "settings.voice.install.step.models"
-  | "settings.voice.install.step.server"
-  | "settings.voice.install.step.start"
   | "settings.voice.intent.description"
   | "settings.voice.intent.label"
   | "settings.voice.keys.description"
   | "settings.voice.keys.stop"
   | "settings.voice.keys.talk"
-  | "settings.voice.language.auto"
-  | "settings.voice.language.description"
-  | "settings.voice.language.en"
-  | "settings.voice.language.label"
   | "settings.voice.leaves.audio"
   | "settings.voice.leaves.text"
   | "settings.voice.listen"
@@ -8620,9 +8730,6 @@ export type MessageKey =
   | "settings.voice.speakReplies.description"
   | "settings.voice.speakReplies.label"
   | "settings.voice.speaking.title"
-  | "settings.voice.ttsVoice.description"
-  | "settings.voice.ttsVoice.label"
-  | "settings.voice.ttsVoice.own"
   | "settings.weather.badPosition"
   | "settings.weather.choose"
   | "settings.weather.description"
@@ -8762,6 +8869,18 @@ export type MessageKey =
   | "setup.home.steps"
   | "setup.home.title"
   | "setup.home.waiting"
+  | "setup.languages.add"
+  | "setup.languages.later"
+  | "setup.languages.more"
+  | "setup.languages.none"
+  | "setup.languages.notNow"
+  | "setup.languages.note"
+  | "setup.languages.noteOwn"
+  | "setup.languages.remove"
+  | "setup.languages.space"
+  | "setup.languages.text"
+  | "setup.languages.title"
+  | "setup.languages.yours"
   | "setup.limits.banks"
   | "setup.limits.banksSource"
   | "setup.limits.banksTitle"
@@ -8794,6 +8913,8 @@ export type MessageKey =
   | "setup.popcan.off"
   | "setup.popcan.offTitle"
   | "setup.popcan.say"
+  | "setup.popcan.statistics"
+  | "setup.popcan.statisticsTitle"
   | "setup.popcan.title"
   | "setup.position"
   | "setup.power.aheadText"
@@ -8974,6 +9095,7 @@ export type MessageKey =
   | "setup.step.allow"
   | "setup.step.backups"
   | "setup.step.done"
+  | "setup.step.languages"
   | "setup.step.power"
   | "setup.step.services"
   | "setup.step.stash"
@@ -8994,6 +9116,7 @@ export type MessageKey =
   | "setup.todo.backups"
   | "setup.todo.key"
   | "setup.todo.keyText"
+  | "setup.todo.languages"
   | "setup.todo.mail"
   | "setup.todo.mailText"
   | "setup.todo.number"
@@ -9378,6 +9501,147 @@ export type MessageKey =
   | "skillsp.view.page"
   | "skillsp.view.wallet"
   | "skillsp.view.widget"
+  | "speech.about"
+  | "speech.error.busy"
+  | "speech.error.engine"
+  | "speech.error.missing"
+  | "speech.error.newest"
+  | "speech.error.source"
+  | "speech.error.space"
+  | "speech.error.terms"
+  | "speech.error.used"
+  | "speech.hear.choose"
+  | "speech.hear.languages"
+  | "speech.hear.noLanguage"
+  | "speech.hear.none"
+  | "speech.hear.space"
+  | "speech.hear.spaceHint"
+  | "speech.hear.text"
+  | "speech.hear.title"
+  | "speech.job.again"
+  | "speech.job.cancel"
+  | "speech.job.cancelOf"
+  | "speech.job.failed.changed"
+  | "speech.job.failed.engine"
+  | "speech.job.failed.failed"
+  | "speech.job.failed.network"
+  | "speech.job.failed.space"
+  | "speech.job.failed.trial"
+  | "speech.job.label"
+  | "speech.job.leave"
+  | "speech.job.percent"
+  | "speech.job.trial"
+  | "speech.job.waiting"
+  | "speech.language.add"
+  | "speech.language.addHere"
+  | "speech.language.added"
+  | "speech.language.cannotHear"
+  | "speech.language.noVoice"
+  | "speech.language.oneVoice"
+  | "speech.language.remove"
+  | "speech.language.removeKeep"
+  | "speech.language.removeQuestion"
+  | "speech.language.removeText"
+  | "speech.language.removed"
+  | "speech.language.together"
+  | "speech.language.understand"
+  | "speech.language.understandHint"
+  | "speech.language.voice"
+  | "speech.language.voiceHint"
+  | "speech.languages.about"
+  | "speech.languages.add"
+  | "speech.languages.chosen"
+  | "speech.languages.found"
+  | "speech.languages.list"
+  | "speech.languages.nameNoVoice"
+  | "speech.languages.nameOnlyHears"
+  | "speech.languages.nameOnlySpeaks"
+  | "speech.languages.nameVoice"
+  | "speech.languages.none"
+  | "speech.languages.nothing"
+  | "speech.languages.nothingText"
+  | "speech.languages.onlyHears"
+  | "speech.languages.onlySpeaks"
+  | "speech.languages.search"
+  | "speech.languages.searchCount"
+  | "speech.languages.showAll"
+  | "speech.languages.total"
+  | "speech.languages.voice"
+  | "speech.languages.yours"
+  | "speech.own"
+  | "speech.remove.do"
+  | "speech.remove.done"
+  | "speech.remove.keep"
+  | "speech.remove.question"
+  | "speech.remove.text"
+  | "speech.speak.change"
+  | "speech.speak.changeOf"
+  | "speech.speak.none"
+  | "speech.speak.text"
+  | "speech.speak.title"
+  | "speech.terms.accept"
+  | "speech.terms.link"
+  | "speech.terms.loading"
+  | "speech.terms.read"
+  | "speech.terms.refuse"
+  | "speech.terms.setup"
+  | "speech.terms.text"
+  | "speech.terms.title"
+  | "speech.thanks.asr"
+  | "speech.thanks.espeak"
+  | "speech.thanks.everyone"
+  | "speech.thanks.licence"
+  | "speech.thanks.piper"
+  | "speech.thanks.runtime"
+  | "speech.thanks.text"
+  | "speech.thanks.title"
+  | "speech.thanks.vad"
+  | "speech.thanks.voices"
+  | "speech.unavailable"
+  | "speech.update.backText"
+  | "speech.update.backTitle"
+  | "speech.update.do"
+  | "speech.update.done"
+  | "speech.update.failedText"
+  | "speech.update.failedTitle"
+  | "speech.update.goOn"
+  | "speech.update.label"
+  | "speech.update.step.models"
+  | "speech.update.step.program"
+  | "speech.update.step.switch"
+  | "speech.update.step.trial"
+  | "speech.version.failed"
+  | "speech.version.look"
+  | "speech.version.looked"
+  | "speech.version.newer"
+  | "speech.version.newest"
+  | "speech.version.plain"
+  | "speech.version.updating"
+  | "speech.versions.fixed"
+  | "speech.versions.fixedText"
+  | "speech.versions.newest"
+  | "speech.versions.newestText"
+  | "speech.versions.title"
+  | "speech.voice.by"
+  | "speech.voice.choose"
+  | "speech.voice.chooseName"
+  | "speech.voice.chosen"
+  | "speech.voice.download"
+  | "speech.voice.downloadName"
+  | "speech.voice.facts"
+  | "speech.voice.list"
+  | "speech.voice.more"
+  | "speech.voice.page"
+  | "speech.voice.play"
+  | "speech.voice.playOf"
+  | "speech.voice.remove"
+  | "speech.voice.sampleFailed"
+  | "speech.voice.shared"
+  | "speech.voice.stop"
+  | "speech.voice.stopOf"
+  | "speech.voice.use"
+  | "speech.voice.useName"
+  | "speech.voice.used"
   | "stash.access.all"
   | "stash.access.allCard"
   | "stash.access.allLogin"
@@ -9727,6 +9991,122 @@ export type MessageKey =
   | "stash.who.skill"
   | "stash.who.task"
   | "stash.who.you"
+  | "stats.agent.chats"
+  | "stats.agent.day"
+  | "stats.agent.failed"
+  | "stats.agent.mcp"
+  | "stats.agent.model"
+  | "stats.agent.otherName"
+  | "stats.agent.tokens"
+  | "stats.agentFault.keyRefused"
+  | "stats.agentFault.modelNeeded"
+  | "stats.agentFault.providerBusy"
+  | "stats.agentFault.providerFailed"
+  | "stats.alone.repairs"
+  | "stats.alone.runs"
+  | "stats.alone.skills"
+  | "stats.alone.tasks"
+  | "stats.backup.away"
+  | "stats.backup.dropped"
+  | "stats.backup.failed"
+  | "stats.backup.made"
+  | "stats.backup.movedIn"
+  | "stats.backup.movedOut"
+  | "stats.backup.restored"
+  | "stats.erase.confirm"
+  | "stats.erase.done"
+  | "stats.erase.explain"
+  | "stats.erase.hint"
+  | "stats.erase.label"
+  | "stats.erase.link"
+  | "stats.erase.on"
+  | "stats.erase.question"
+  | "stats.erase.waiting"
+  | "stats.fault.download"
+  | "stats.fault.engine"
+  | "stats.fault.exited"
+  | "stats.fault.host"
+  | "stats.fault.memory"
+  | "stats.fault.refused"
+  | "stats.fault.silent"
+  | "stats.fault.space"
+  | "stats.group.agents"
+  | "stats.group.alone"
+  | "stats.group.backups"
+  | "stats.group.inbox"
+  | "stats.group.opened"
+  | "stats.group.other"
+  | "stats.group.phone"
+  | "stats.group.server"
+  | "stats.group.setup"
+  | "stats.inbox.call"
+  | "stats.inbox.notes"
+  | "stats.inbox.reply"
+  | "stats.inbox.sms"
+  | "stats.look.changed"
+  | "stats.never.access"
+  | "stats.never.apps"
+  | "stats.never.errors"
+  | "stats.never.internet"
+  | "stats.never.models"
+  | "stats.never.others"
+  | "stats.never.people"
+  | "stats.never.places"
+  | "stats.never.secrets"
+  | "stats.never.security"
+  | "stats.never.texts"
+  | "stats.never.times"
+  | "stats.never.title"
+  | "stats.other.value"
+  | "stats.phone.apps"
+  | "stats.phone.comebacks"
+  | "stats.phone.down"
+  | "stats.phone.log"
+  | "stats.phone.ready"
+  | "stats.phone.rollbacks"
+  | "stats.phone.rules"
+  | "stats.phone.takeover"
+  | "stats.phone.updates"
+  | "stats.phone.watched"
+  | "stats.sent.batch"
+  | "stats.sent.day"
+  | "stats.sent.empty"
+  | "stats.sent.emptyOff"
+  | "stats.sent.emptyText"
+  | "stats.sent.example"
+  | "stats.sent.exampleText"
+  | "stats.sent.label"
+  | "stats.sent.lead"
+  | "stats.sent.never"
+  | "stats.sent.raw"
+  | "stats.sent.signed"
+  | "stats.sent.unread"
+  | "stats.server.apps"
+  | "stats.server.appsCount"
+  | "stats.server.instance"
+  | "stats.server.kind.mac"
+  | "stats.server.kind.pc"
+  | "stats.server.kind.server"
+  | "stats.server.kind.unknown"
+  | "stats.server.machines"
+  | "stats.server.otherApps"
+  | "stats.server.version"
+  | "stats.setup.line"
+  | "stats.setup.see"
+  | "stats.state.broken"
+  | "stats.state.last"
+  | "stats.state.link"
+  | "stats.state.none"
+  | "stats.state.quiet"
+  | "stats.state.server"
+  | "stats.step.answered"
+  | "stats.step.power"
+  | "stats.switch.hint"
+  | "stats.switch.ifOff"
+  | "stats.switch.label"
+  | "stats.switch.off"
+  | "stats.window.small"
+  | "stats.window.wide"
   | "support.amount.custom"
   | "support.amount.customPlaceholder"
   | "support.amount.once"
@@ -11223,6 +11603,42 @@ export type MessageKey =
   | "ui.widgetUpdated.longAgo"
   | "ui.widgetUpdated.minutes"
   | "ui.yearGrid.countLabel"
+  | "usage.advice.checked"
+  | "usage.advice.cost"
+  | "usage.advice.for.everyday"
+  | "usage.advice.for.everydayText"
+  | "usage.advice.for.hard"
+  | "usage.advice.for.hardText"
+  | "usage.advice.for.listen"
+  | "usage.advice.for.listenText"
+  | "usage.advice.for.pictures"
+  | "usage.advice.for.picturesText"
+  | "usage.advice.for.quick"
+  | "usage.advice.for.quickText"
+  | "usage.advice.for.speak"
+  | "usage.advice.for.speakText"
+  | "usage.advice.hint.close"
+  | "usage.advice.hint.cost"
+  | "usage.advice.hint.label"
+  | "usage.advice.hint.more"
+  | "usage.advice.hint.never"
+  | "usage.advice.hint.text"
+  | "usage.advice.hint.title"
+  | "usage.advice.level.high"
+  | "usage.advice.level.low"
+  | "usage.advice.level.max"
+  | "usage.advice.level.medium"
+  | "usage.advice.level.minimal"
+  | "usage.advice.level.none"
+  | "usage.advice.level.xhigh"
+  | "usage.advice.levelNote"
+  | "usage.advice.none"
+  | "usage.advice.noneHere"
+  | "usage.advice.old"
+  | "usage.advice.recommended"
+  | "usage.advice.title"
+  | "usage.advice.use"
+  | "usage.advice.worth"
   | "usage.budget.aria"
   | "usage.budget.description"
   | "usage.budget.label"
@@ -11268,6 +11684,18 @@ export type MessageKey =
   | "usage.limits.pauseNote"
   | "usage.limits.title"
   | "usage.limits.tokensToday"
+  | "usage.modelList.above"
+  | "usage.modelList.builtin"
+  | "usage.modelList.cacheWrite1h"
+  | "usage.modelList.changed"
+  | "usage.modelList.context"
+  | "usage.modelList.notice"
+  | "usage.modelList.published"
+  | "usage.modelList.retired"
+  | "usage.modelList.since"
+  | "usage.modelList.sources"
+  | "usage.modelList.thanks"
+  | "usage.modelList.title"
   | "usage.models.column.cached"
   | "usage.models.column.cost"
   | "usage.models.column.input"
@@ -11280,6 +11708,8 @@ export type MessageKey =
   | "usage.models.shareLabel"
   | "usage.models.title"
   | "usage.models.unpriced"
+  | "usage.models.worth"
+  | "usage.models.worthNote"
   | "usage.page.status"
   | "usage.page.title"
   | "usage.period.days"
@@ -11297,7 +11727,6 @@ export type MessageKey =
   | "usage.prices.description"
   | "usage.prices.invalid"
   | "usage.prices.save"
-  | "usage.prices.title"
   | "usage.spend.chartLabel"
   | "usage.spend.daysAgo"
   | "usage.spend.localFree"
@@ -12582,9 +13011,12 @@ export interface MessageArgs {
   "requests.until": { time: string | number }
   "requests.voice": { code: string | number }
   "requests.writes": { who: string | number }
+  "serverapps.about.licenceRead": { date: string | number }
   "serverapps.about.size": { need: string | number }
   "serverapps.about.sizeFree": { free: string | number; need: string | number }
   "serverapps.about.versionChecked": { version: string | number }
+  "serverapps.account.kept": { login: string | number }
+  "serverapps.account.title": { title: string | number }
   "serverapps.app.partMemory": { memory: string | number }
   "serverapps.app.password": { name: string | number }
   "serverapps.app.qrOf": { title: string | number }
@@ -12650,6 +13082,8 @@ export interface MessageArgs {
   "serverapps.history.size": { after: string | number; before: string | number }
   "serverapps.import.title": { name: string | number }
   "serverapps.job.long": { minutes: number; step: string | number; steps: string | number }
+  "serverapps.known.both": { login: string | number; password: string | number }
+  "serverapps.known.password": { password: string | number }
   "serverapps.line.addressHere": { name: string | number }
   "serverapps.line.badImage": { name: string | number }
   "serverapps.line.badName": { name: string | number }
@@ -12722,6 +13156,9 @@ export interface MessageArgs {
   "serverapps.move.stop.text": { name: string | number; title: string | number }
   "serverapps.move.text": { name: string | number }
   "serverapps.move.title": { title: string | number }
+  "serverapps.notice.licence": { licence: string | number }
+  "serverapps.notice.list": { name: string | number }
+  "serverapps.notice.risk": { checked: string | number }
   "serverapps.offer.folderIs": { name: string | number }
   "serverapps.offer.missingText.disk": { need: string | number }
   "serverapps.offer.missingText.memory": { need: string | number }
@@ -12765,6 +13202,15 @@ export interface MessageArgs {
   "serverapps.review.titleBlocked": { title: string | number }
   "serverapps.settings.memoryBad": { least: string | number }
   "serverapps.settings.memoryOf": { name: string | number }
+  "serverapps.setup.links": { title: string | number }
+  "serverapps.setup.reportBy": { agent: string | number }
+  "serverapps.setup.shortOf": { title: string | number }
+  "serverapps.setup.strip": { title: string | number }
+  "serverapps.setup.task.connection": { title: string | number }
+  "serverapps.setup.task.service": { title: string | number }
+  "serverapps.setup.task.widget": { title: string | number }
+  "serverapps.setup.yes.changes": { title: string | number }
+  "serverapps.setup.yes.title": { title: string | number }
   "serverapps.shared.into": { folder: string | number }
   "serverapps.shared.offerText": { free: string | number; size: string | number }
   "serverapps.shared.restoreText": { when: string | number }
@@ -13050,6 +13496,11 @@ export interface MessageArgs {
   "setup.backups.about": { size: string | number }
   "setup.backups.free": { size: string | number }
   "setup.home.steps": { count: number; steps: string | number }
+  "setup.languages.more": { count: number }
+  "setup.languages.note": { size: string | number }
+  "setup.languages.noteOwn": { size: string | number }
+  "setup.languages.remove": { language: string | number }
+  "setup.languages.space": { free: string | number; needed: string | number }
   "setup.open": { count: string | number }
   "setup.position": { at: string | number; of: string | number }
   "setup.power.last": { time: string | number }
@@ -13145,6 +13596,54 @@ export interface MessageArgs {
   "skillsp.view.advice": { function: string | number; needs: string | number }
   "skillsp.view.drawnAt": { time: string | number }
   "skillsp.view.error": { reason: string | number }
+  "speech.error.space": { free: string | number; needed: string | number }
+  "speech.hear.spaceHint": { size: string | number }
+  "speech.job.cancelOf": { language: string | number }
+  "speech.job.label": { language: string | number }
+  "speech.job.percent": { percent: number }
+  "speech.language.add": { size: string | number }
+  "speech.language.added": { language: string | number }
+  "speech.language.remove": { language: string | number }
+  "speech.language.removeQuestion": { language: string | number }
+  "speech.language.removed": { language: string | number }
+  "speech.language.together": { languages: string | number }
+  "speech.languages.nameNoVoice": { language: string | number }
+  "speech.languages.nameOnlyHears": { language: string | number }
+  "speech.languages.nameOnlySpeaks": { language: string | number }
+  "speech.languages.nameVoice": { language: string | number; name: string | number }
+  "speech.languages.nothing": { query: string | number }
+  "speech.languages.searchCount": { count: number }
+  "speech.languages.showAll": { count: number }
+  "speech.languages.total": { size: string | number }
+  "speech.languages.voice": { name: string | number }
+  "speech.remove.text": { size: string | number }
+  "speech.speak.changeOf": { language: string | number }
+  "speech.terms.setup": { count: number }
+  "speech.thanks.licence": { licence: string | number }
+  "speech.thanks.voices": { count: number; names: string | number }
+  "speech.update.backText": { version: string | number }
+  "speech.update.backTitle": { version: string | number }
+  "speech.update.done": { version: string | number }
+  "speech.update.failedText": { version: string | number }
+  "speech.update.failedTitle": { version: string | number }
+  "speech.update.goOn": { version: string | number }
+  "speech.version.failed": { version: string | number }
+  "speech.version.newer": { newest: string | number; version: string | number }
+  "speech.version.newest": { version: string | number }
+  "speech.version.plain": { version: string | number }
+  "speech.version.updating": { version: string | number }
+  "speech.voice.by": { author: string | number; licence: string | number }
+  "speech.voice.chooseName": { name: string | number }
+  "speech.voice.downloadName": { name: string | number }
+  "speech.voice.facts": { region: string | number; size: string | number }
+  "speech.voice.list": { language: string | number }
+  "speech.voice.more": { name: string | number }
+  "speech.voice.play": { name: string | number }
+  "speech.voice.playOf": { language: string | number }
+  "speech.voice.remove": { name: string | number }
+  "speech.voice.stop": { name: string | number }
+  "speech.voice.stopOf": { language: string | number }
+  "speech.voice.useName": { name: string | number }
   "stash.access.sinceAsk": { name: string | number }
   "stash.access.sinceMe": { name: string | number }
   "stash.alias.from": { service: string | number }
@@ -13221,6 +13720,34 @@ export interface MessageArgs {
   "stash.used.last": { when: string | number; who: string | number }
   "stash.uses.service": { name: string | number }
   "stash.who.skill": { name: string | number }
+  "stats.agent.chats": { count: number }
+  "stats.agent.failed": { reason: string | number }
+  "stats.agent.model": { count: number; name: string | number }
+  "stats.agent.tokens": { count: number; name: string | number }
+  "stats.alone.repairs": { count: number; fixed: string | number }
+  "stats.alone.runs": { count: number; ok: string | number }
+  "stats.alone.skills": { count: number }
+  "stats.alone.tasks": { count: number }
+  "stats.backup.restored": { count: number }
+  "stats.erase.done": { ago: string | number }
+  "stats.other.value": { key: string | number; value: string | number }
+  "stats.phone.apps": { count: number }
+  "stats.phone.comebacks": { count: number }
+  "stats.phone.down": { reason: string | number }
+  "stats.phone.ready": { count: number }
+  "stats.phone.rollbacks": { count: number }
+  "stats.phone.updates": { count: number }
+  "stats.phone.watched": { count: number }
+  "stats.sent.batch": { date: string | number }
+  "stats.sent.day": { date: string | number }
+  "stats.server.apps": { apps: string | number }
+  "stats.server.appsCount": { count: number }
+  "stats.server.instance": { name: string | number; number: string | number }
+  "stats.server.machines": { count: number }
+  "stats.server.version": { arch: string | number; version: string | number }
+  "stats.state.last": { ago: string | number }
+  "stats.state.quiet": { when: string | number }
+  "stats.step.answered": { step: string | number }
   "support.cta.support": { amount: string | number; frequency: "month" | (string & {}) }
   "tasks.budget.taskValue": { cost: string | number; tokens: string | number }
   "tasks.budget.tokens": { max: string | number; used: string | number }
@@ -13480,6 +14007,12 @@ export interface MessageArgs {
   "ui.widgetUpdated.hours": { count: string | number }
   "ui.widgetUpdated.minutes": { count: string | number }
   "ui.yearGrid.countLabel": { count: number }
+  "usage.advice.checked": { date: string | number }
+  "usage.advice.cost": { cost: string | number }
+  "usage.advice.hint.cost": { cost: string | number; model: string | number; title: string | number; would: string | number }
+  "usage.advice.hint.title": { model: string | number }
+  "usage.advice.old": { date: string | number }
+  "usage.advice.worth": { cost: string | number }
   "usage.budget.monthCaption": { spent: string | number }
   "usage.cache.biggest.value": { tokens: string | number }
   "usage.cache.warning": { hit: string | number; threshold: string | number }
@@ -13487,7 +14020,12 @@ export interface MessageArgs {
   "usage.card.cache.caption": { saved: string | number }
   "usage.card.requests.caption": { tokens: string | number }
   "usage.card.spent.caption": { period: "today" | "week" | (string & {}) }
+  "usage.modelList.above": { count: number }
+  "usage.modelList.changed": { date: string | number }
+  "usage.modelList.context": { count: number }
+  "usage.modelList.since": { date: string | number }
   "usage.models.shareLabel": { name: string | number }
+  "usage.models.worth": { cost: string | number }
   "usage.page.status": { cost: string | number; period: "today" | "week" | (string & {}) }
   "usage.period.days": { count: number }
   "usage.spend.chartLabel": { unit: "hour" | (string & {}) }
