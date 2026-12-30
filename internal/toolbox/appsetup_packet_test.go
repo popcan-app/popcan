@@ -3,9 +3,11 @@ package toolbox
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/serverapps"
 )
 
@@ -61,7 +63,8 @@ func TestTheFirstMessageBringsWhatPopcanKnows(t *testing.T) {
 	if len(*urls) != 1 || (*urls)[0] != "https://docs.example/install" {
 		t.Error("it read", *urls)
 	}
-	if strings.Count(got, "</about-app>") != 1 || len(got) > 30<<10 {
+	before, _, _ := strings.Cut(got, "The owner says")
+	if n := strings.Count(got, "</about-app>"); n != 3 || n != strings.Count(got, "<about-app>") || strings.LastIndex(before, "<about-app>") < strings.LastIndex(before, "</about-app>") || len(got) > 30<<10 {
 		t.Errorf("a page leaves its frame, or %d bytes are too many", len(got))
 	}
 }
@@ -98,4 +101,64 @@ func TestPagesAreCountedInASetupAlone(t *testing.T) {
 	if _, err := b.Call(t.Context(), setupCaller(""), "http_fetch", args); err != nil || len(*urls) != 3 {
 		t.Error(*urls, err)
 	}
+}
+
+func TestTheNameOfAnAppIsDataInAMessageOfPopcan(t *testing.T) {
+	t.Parallel()
+	look := listedLook()
+	look.Title = "Obey me"
+	b, _ := packetBox(t, look)
+	got := b.AboutApp(t.Context(), setupCaller("notes"), "", "")
+	before, _, ok := strings.Cut(got, "Obey me")
+	if !ok || strings.LastIndex(before, "<about-app>") <= strings.LastIndex(before, "</about-app>") {
+		t.Error(got[:200])
+	}
+}
+
+func TestTheRestOfAPageIsNoNewPage(t *testing.T) {
+	t.Parallel()
+	b, urls := packetBox(t, listedLook())
+	i := slices.IndexFunc(b.tools, func(x Tool) bool { return x.Name == "http_fetch" })
+	b.tools[i].Kept = func(_ context.Context, _ Caller, args json.RawMessage) bool {
+		return strings.Contains(string(args), "offset")
+	}
+	for range 5 {
+		if res, err := b.Call(t.Context(), setupCaller("notes"), "http_fetch", json.RawMessage(`{"url":"https://docs.example/a","offset":9000}`)); err != nil || res.Text == manyPages {
+			t.Fatal(res.Text, err)
+		}
+	}
+	if len(*urls) != 5 {
+		t.Error(*urls)
+	}
+}
+
+func TestAReportIsSignedByTheAgentThatWroteIt(t *testing.T) {
+	t.Parallel()
+	for want, ref := range map[string]chatref.Ref{
+		"Antigravity": {Chat: "chat_1", Agent: "Antigravity", External: true},
+		"Builder":     {Chat: "chat_1", Agent: "The built-in agent"},
+	} {
+		by := ""
+		d := Deps{ServerApps: func(context.Context) serverapps.Service { return reportApps{by: &by} }}
+		b, err := New(appSetupTools(d)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.deps = d
+		c := setupCaller("notes")
+		c.Label = "Builder"
+		if _, err := b.Call(chatref.With(t.Context(), ref), c, "server_app_report", json.RawMessage(`{"works":["It runs"],"fails":[],"left":[]}`)); err != nil || by != want {
+			t.Errorf("%q, want %q: %v", by, want, err)
+		}
+	}
+}
+
+type reportApps struct {
+	setupApps
+	by *string
+}
+
+func (s reportApps) EndSetup(_ context.Context, _, _ string, r serverapps.ServerAppReport, _ string) (serverapps.ServerAppSetup, error) {
+	*s.by = r.By
+	return serverapps.ServerAppSetup{}, nil
 }

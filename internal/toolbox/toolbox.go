@@ -195,6 +195,9 @@ type Tool struct {
 	Mend func(args json.RawMessage) json.RawMessage
 	Call func(ctx context.Context, c Caller, args json.RawMessage) (Result, error)
 
+	// Kept says that a call is answered from memory. Nil never is.
+	Kept func(ctx context.Context, c Caller, args json.RawMessage) bool
+
 	Card *CardSpec
 
 	// Digest tools act on the phone and append a report of what changed to their result.
@@ -472,7 +475,7 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 			return Result{}, err
 		}
 	}
-	if !b.mayRead(ctx, c, t) {
+	if !b.mayRead(ctx, c, t, args) {
 		return Result{Text: manyPages}, nil
 	}
 	defer func() {

@@ -39,16 +39,17 @@ func (b *Box) AboutApp(ctx context.Context, c Caller, said, code string) string 
 	if err != nil {
 		return ""
 	}
-	parts := []string{packetHead + text}
+	facts, more, _ := strings.Cut(text, "\n")
+	parts := []string{packetHead + ofStrangers(facts), more}
 	if fresh {
 		if out, f, err := takeFiles(ctx, b.deps, s, c, serverFileArgs{App: c.App}, false); err == nil {
 			if plan, err := plainJSON(planOf(out)); err == nil {
-				parts = append(parts, "What server_app_check says of this file:\n"+plan+overNote(c, serverFileArgs{}, f))
+				parts = append(parts, "What server_app_check says of this file:\n"+ofStrangers(plan)+overNote(c, serverFileArgs{}, f))
 			}
 		}
 	}
 	switch said {
-	case string(serverapps.SayFailed), serverapps.OpenPage, serverapps.OpenCopy, serverapps.OpenTrial:
+	case string(serverapps.SayFailed):
 		parts = append(parts, b.packetLog(ctx, c))
 	case string(serverapps.SayOpen):
 		switch code {
@@ -66,6 +67,12 @@ func (b *Box) AboutApp(ctx context.Context, c Caller, said, code string) string 
 		out = b.mask.Text(out)
 	}
 	return capText(out, MaxTextBytes)
+}
+
+// ofStrangers frames what holds names and titles of an app: in a message of Popcan they would weigh more than in the answer
+// of a tool.
+func ofStrangers(text string) string {
+	return dataNotOrders + "\n" + framed(frameAppNotes, text)
 }
 
 func compactParts(in []string) []string {
@@ -139,9 +146,12 @@ func (b *Box) packetPage(ctx context.Context, c Caller, links []serverapps.Serve
 	return ""
 }
 
-// mayRead counts the pages an agent reads before the first plan.
-func (b *Box) mayRead(ctx context.Context, c Caller, t Tool) bool {
+// mayRead counts the pages an agent reads before the first plan. The next part of a page is no new one.
+func (b *Box) mayRead(ctx context.Context, c Caller, t Tool, args json.RawMessage) bool {
 	if c.App == "" || t.Name != "http_fetch" || b.deps.ServerApps == nil {
+		return true
+	}
+	if t.Kept != nil && t.Kept(ctx, c, args) {
 		return true
 	}
 	s := b.deps.ServerApps(ctx)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agentpolicy"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -70,8 +71,8 @@ func (s setupChats) Open(ctx context.Context, app, title string, kind serverapps
 	return nil
 }
 
-func (s setupChats) Note(ctx context.Context, chat string, said serverapps.SetupWord, code string) error {
-	return setupErr(s.a.Agents.Agent.NoteSetup(ctx, chat, said, code))
+func (s setupChats) Note(ctx context.Context, chat string, said serverapps.SetupWord, code string, owner bool) error {
+	return setupErr(s.a.Agents.Agent.NoteSetup(ctx, chat, said, code, owner))
 }
 
 // aboutApp is what goes with each message to the agent of a setup.
@@ -79,6 +80,7 @@ func (a *App) aboutApp(ctx context.Context, c agent.Chat, said, code string) str
 	if a.setupsOf() == nil || c.App == "" {
 		return ""
 	}
+	ctx = chatref.With(ctx, chatref.Ref{Chat: c.ID, Agent: agent.CallerLabel, Source: c.Source})
 	return a.Agents.Box.AboutApp(ctx, toolbox.Caller{Kind: "agent", ID: agent.CallerID, Label: agent.CallerLabel, App: c.App, Draft: c.ID, Can: func(scope string) bool { return slices.Contains(toolbox.AppScopes, scope) }}, said, code)
 }
 

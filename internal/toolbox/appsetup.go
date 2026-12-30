@@ -317,6 +317,9 @@ func appSetupTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				in.By, in.At = label(c), 0
+				if r, ok := chatref.From(ctx); ok && r.External && r.Agent != "" {
+					in.By = r.Agent
+				}
 				out, err := s.EndSetup(ctx, in.App, chatref.Chat(ctx), in.ServerAppReport, in.Guide)
 				if err != nil {
 					return Result{}, err

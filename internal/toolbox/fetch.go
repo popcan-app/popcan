@@ -30,6 +30,18 @@ func fetchTool(d Deps) Tool {
 			"keep":     keep(),
 			"maxBytes": integer("Cap in bytes", 1024, maxFetchText),
 		}, "url"),
+		Kept: func(ctx context.Context, c Caller, args json.RawMessage) bool {
+			var in struct {
+				fetch.Request
+				Via string `json:"via"`
+				readWish
+			}
+			if json.Unmarshal(args, &in) != nil || in.Via == "browser" {
+				return false
+			}
+			_, _, ok := kept.find(kept.key(ctx, c, in.Request), in.goesOn())
+			return ok
+		},
 		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 			in, err := decode[struct {
 				fetch.Request
