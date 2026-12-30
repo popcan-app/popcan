@@ -2,6 +2,7 @@ package serverapps
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
@@ -110,6 +111,17 @@ func (w *work) eachBucket(ctx context.Context, do func(bucket string) error) err
 
 func (w *work) swapBuckets(ctx context.Context, back bool) error {
 	return w.eachBucket(ctx, func(b string) error { return w.m.o.Keeper.SwapBucket(ctx, b, w.id, back) })
+}
+
+func (m *Manager) dropBucketsOf(ctx context.Context, job string) error {
+	j, err := m.o.Store.Q.ServerJobGet(ctx, job)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return (&work{m: m, id: job, d: decodeJob(j.Data)}).dropBuckets(ctx)
 }
 
 func (w *work) dropBuckets(ctx context.Context) error {

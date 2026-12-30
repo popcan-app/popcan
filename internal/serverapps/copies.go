@@ -66,10 +66,10 @@ type ServerAppCopyPlan struct {
 }
 
 type ServerAppCopies struct {
-	Copies []ServerAppCopy   `json:"copies" doc:"The newest first"`
-	Plan   ServerAppCopyPlan `json:"plan"`
-	First  string            `json:"first,omitempty" enum:"now,phone,key" doc:"When the first copy comes by itself; absent when there is one or none is planned. now: about ten minutes after the installation. phone: once the phone is ready. key: once the owner says that the backup key is saved or adds a place, and otherwise at the hour of the other backups"`
-	Files *ServerAppKeptFiles `json:"files,omitempty" doc:"The files the app keeps in buckets; absent when there are none"`
+	Copies []ServerAppCopy     `json:"copies" doc:"The newest first"`
+	Plan   ServerAppCopyPlan   `json:"plan"`
+	First  string              `json:"first,omitempty" enum:"now,phone,key" doc:"When the first copy comes by itself; absent when there is one or none is planned. now: about ten minutes after the installation. phone: once the phone is ready. key: once the owner says that the backup key is saved or adds a place, and otherwise at the hour of the other backups"`
+	Files  *ServerAppKeptFiles `json:"files,omitempty" doc:"The files the app keeps in buckets; absent when there are none"`
 	// Problem is there when no copy can be made now.
 	Problem string `json:"problem,omitempty" enum:"off,place,room,machine" doc:"Why no copy can be made now: backups are off, no place takes them, the disk is full, or the machine of the app cannot"`
 }
@@ -77,7 +77,7 @@ type ServerAppCopies struct {
 type ServerAppRestore struct {
 	Copy string `json:"copy" minLength:"1" maxLength:"64" doc:"The id of the copy"`
 	// Keep is a copy of now, made first.
-	Keep bool `json:"keep,omitempty" doc:"Make a copy of what is there now first"`
+	Keep  bool `json:"keep,omitempty" doc:"Make a copy of what is there now first"`
 	Files bool `json:"files,omitempty" doc:"Put the files the app has in buckets on servers of the owner back too, as they were at the time of that copy. Those whose files are gone always come back"`
 	// Machine is for an app that is nowhere.
 	Machine string `json:"machine,omitempty" maxLength:"40" doc:"The id of the machine for an app that was removed or whose machine is gone; empty is the machine of the server"`

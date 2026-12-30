@@ -12,6 +12,7 @@ import {
   type ServerAppCopy,
   type ServerAppCopyPlan,
   type ServerAppDetail,
+  type ServerAppKeptFiles,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { bytes, shortDate } from "../../lib/format"
@@ -109,9 +110,46 @@ export function PlanDialog({
   )
 }
 
+const fits = (files: ServerAppKeptFiles | undefined, copy: ServerAppCopy): number | undefined =>
+  files && files.own > 0 && !files.moving ? files.made[copy.id] : undefined
+
+function FilesBack({
+  files,
+  made,
+  now,
+  on,
+  onChange,
+}: {
+  files: ServerAppKeptFiles
+  made: number | undefined
+  now: number
+  on: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <>
+      {made !== undefined && (
+        <Field
+          layout="choice"
+          label={t("serverapps.copies.files")}
+          description={t("serverapps.copies.filesHint", { when: saidWhen(made, now) })}
+        >
+          <Checkbox checked={on} onCheckedChange={(v) => onChange(v === true)} />
+        </Field>
+      )}
+      {files.own > 0 && made === undefined && (
+        <p className="text-sm">{t(files.moving ? "serverapps.copies.filesMoving" : "serverapps.copies.filesNone")}</p>
+      )}
+      {files.outside > 0 && <p className="text-sm">{t("serverapps.copies.filesOutside")}</p>}
+    </>
+  )
+}
+
 function RestoreDialog({
   detail,
   copy,
+  files,
+  now,
   when,
   canKeep,
   reload,
@@ -119,17 +157,24 @@ function RestoreDialog({
 }: {
   detail: ServerAppDetail
   copy: ServerAppCopy
+  files: ServerAppKeptFiles | undefined
+  now: number
   when: string
   canKeep: boolean
   reload: () => void
   onClose: () => void
 }) {
+  const made = fits(files, copy)
   const [keep, setKeep] = useState(canKeep)
+  const [back, setBack] = useState(true)
   const [busy, setBusy] = useState(false)
   const restore = () => {
     setBusy(true)
     void tried(async () => {
-      await serverAppsRestore({ app: detail.id }, { copy: copy.id, ...(keep && { keep }) })
+      await serverAppsRestore(
+        { app: detail.id },
+        { copy: copy.id, ...(keep && { keep }), ...(back && made !== undefined && { files: true }) },
+      )
       reload()
       navigate(serverAppPath(detail.id), true)
     }).then(() => {
@@ -153,6 +198,7 @@ function RestoreDialog({
           <Checkbox checked={keep} onCheckedChange={(on) => setKeep(on === true)} />
         </Field>
       )}
+      {files && <FilesBack files={files} made={made} now={now} on={back} onChange={setBack} />}
     </Dlg>
   )
 }
@@ -308,6 +354,8 @@ function Copies({
         <RestoreDialog
           detail={detail}
           copy={asked.copy}
+          files={data.files}
+          now={now}
           when={saidWhen(asked.copy.created, now)}
           canKeep={problem === undefined}
           reload={reload}

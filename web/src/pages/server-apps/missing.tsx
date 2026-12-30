@@ -18,6 +18,7 @@ export function MissingData({ detail, reload }: { detail: ServerAppDetail; reloa
   const q = useQuery(`server-app-missing:${detail.id}`, () => serverAppsCopies({ app: detail.id }), AGAIN)
   const lost = isLost(detail)
   const last = q.data?.copies.find((c) => c.status === "done")
+  const files = q.data?.files
   const act = (run: () => Promise<unknown>) => void tried(() => run().finally(reload))
   return (
     <Notice
@@ -36,6 +37,9 @@ export function MissingData({ detail, reload }: { detail: ServerAppDetail; reloa
     >
       <p>{t(lost ? "serverapps.why.lost" : "serverapps.why.noData")}</p>
       {last && <p>{t("serverapps.missing.copy", { when: saidWhen(last.created, now) })}</p>}
+      {last && files && files.own > 0 && (
+        <p>{t(files.made[last.id] === undefined ? "serverapps.missing.filesNone" : "serverapps.missing.files")}</p>
+      )}
       {q.data && !last && <p>{t("serverapps.missing.none")}</p>}
       <Ask
         open={asking}

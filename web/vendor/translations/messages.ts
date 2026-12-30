@@ -6768,6 +6768,11 @@ export type MessageKey =
   | "serverapps.copies.deleteText"
   | "serverapps.copies.deleteTitle"
   | "serverapps.copies.failed"
+  | "serverapps.copies.files"
+  | "serverapps.copies.filesHint"
+  | "serverapps.copies.filesMoving"
+  | "serverapps.copies.filesNone"
+  | "serverapps.copies.filesOutside"
   | "serverapps.copies.first.key"
   | "serverapps.copies.first.now"
   | "serverapps.copies.first.phone"
@@ -7287,6 +7292,8 @@ export type MessageKey =
   | "serverapps.missing.copy"
   | "serverapps.missing.emptyText"
   | "serverapps.missing.emptyTitle"
+  | "serverapps.missing.files"
+  | "serverapps.missing.filesNone"
   | "serverapps.missing.lostTitle"
   | "serverapps.missing.none"
   | "serverapps.missing.title"
@@ -14744,6 +14751,7 @@ export interface MessageArgs {
   "serverapps.change.user": { name: string | number }
   "serverapps.change.variables": { name: string | number }
   "serverapps.copies.deleteOf": { when: string | number }
+  "serverapps.copies.filesHint": { when: string | number }
   "serverapps.copies.last": { when: string | number }
   "serverapps.copies.places": { names: string | number }
   "serverapps.copies.plan.ask": { title: string | number }

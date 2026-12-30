@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -48,6 +49,11 @@ func (a *App) keptThings(ctx context.Context) (map[string]backup.KeptThing, erro
 			out[backup.ThingOfApp(x.ID)] = backup.KeptThing{Name: x.Title}
 		}
 	}
+	buckets, err := a.keptBuckets(ctx, out)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(out, buckets)
 	names, err := a.Surfaces.Own.Shared(ctx)
 	if err != nil {
 		return nil, err

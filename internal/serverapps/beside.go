@@ -76,6 +76,9 @@ func (m *Manager) dropBeside(ctx context.Context, machine, app string, placement
 	if err != nil {
 		return err
 	}
+	if err := m.dropBucketsOf(ctx, job); err != nil {
+		return err
+	}
 	f, err := run.CopiesOf(rt)
 	if err == nil {
 		err = f.DropBeside(ctx, app, placement, job)

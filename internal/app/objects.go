@@ -60,8 +60,12 @@ func (a *App) makeObjects(g serverAppGround) {
 		},
 		Room:      g.disk,
 		InBackups: inBackups,
-		Moves:     func() objects.MoveService { return a.objects.mover },
-		Gate:      func() objects.Gate { return a.objects.gate },
+		Backed: func(ctx context.Context, bucket string) (objects.BucketBackup, objects.Warning) {
+			return a.objects.care.Backed(ctx, bucket)
+		},
+		Gone:  func(ctx context.Context, bucket string) { a.objects.care.Forget(ctx, bucket) },
+		Moves: func() objects.MoveService { return a.objects.mover },
+		Gate:  func() objects.Gate { return a.objects.gate },
 	})
 	o.desk = d
 	o.gate = appgate.New(appgate.Options{Table: d, Storages: d, Dialer: d, Clients: d, Log: a.Log})
@@ -85,7 +89,7 @@ func (a *App) makeObjects(g serverAppGround) {
 		InBackups: inBackups,
 		Switched:  a.bucketSwitched,
 	})
-	o.care = care.New(care.Options{Gate: o.gate, Desk: d, Clients: d, Now: time.Now, Log: a.Log})
+	o.care = a.makeCare(g, d)
 	apps := appgate.NewInward(o.gate, inwardHosts, a.Log)
 	a.closers = append(a.closers, apps.Close)
 	o.inward = objects.Inwards{spec.WayStorage: apps}

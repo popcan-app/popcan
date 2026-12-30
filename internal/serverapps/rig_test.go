@@ -224,6 +224,7 @@ type rig struct {
 	storage objects.ForApps
 	offers  func(context.Context, int) ([]objects.StorageOffer, error)
 	buckets objects.BucketService
+	stored  serverapps.BucketKeeper
 	stash   *memory.Store
 	room    serverapps.ServerAppRoom
 	// copier and tags are nil until a test needs them, server gives them to the manager.
@@ -339,7 +340,7 @@ func (r *rig) server() {
 	r.m = serverapps.New(serverapps.Options{
 		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil }, Ready: r.readies,
 		Store: r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(), Carry: r.line, Chats: r.chats,
-		Storage: r.storage, Offers: r.offers, Buckets: r.buckets,
+		Storage: r.storage, Offers: r.offers, Buckets: r.buckets, Keeper: r.stored,
 		On: func(context.Context) bool {
 			r.mu.Lock()
 			defer r.mu.Unlock()

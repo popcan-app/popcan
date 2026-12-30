@@ -4,6 +4,7 @@ import {
   serverAppsRestart,
   type ServerAppDetail,
   type ServerAppFiles,
+  type ServerAppKeptFiles,
   type ServerShared,
 } from "../../api/api.gen"
 import { button, byText, click, mount, type Mounted, type, until } from "../../testing/dom"
@@ -854,6 +855,54 @@ test("no copy can be asked for while there is no room, and one is brought back w
   await click(await inDialog("Bring back"))
   await until(() => sent.length === 1, "the copy")
   expect(sent[0]?.body).toEqual({ copy: "c1" })
+})
+
+const filesOf = (change: Partial<ServerAppKeptFiles> = {}): ServerAppKeptFiles => ({
+  own: 1,
+  outside: 0,
+  moving: false,
+  made: { c1: 1_790_000_000 },
+  ...change,
+})
+
+const asksForCopy = async (stored: ServerAppKeptFiles) => {
+  const sent = await app(
+    {},
+    {
+      "/backups-places": places2,
+      "/server-apps/notes/copies": { copies: [copy()], plan: held, files: stored },
+      "POST /server-apps/notes/restore": job({ kind: "restore" }),
+    },
+    "/apps/server/app/notes/copies",
+  )
+  await click(await button("Bring back"))
+  await says("goes back to how it was")
+  return sent
+}
+
+test("the stored files of an app come back with its copy unless the owner says no", async () => {
+  const sent = await asksForCopy(filesOf({ outside: 1 }))
+  await says("Bring its stored files back too")
+  await says("The files it keeps at a provider are in no backup")
+  await click(await inDialog("Bring back"))
+  await until(() => sent.length === 1, "the copy")
+  expect(sent[0]?.body).toEqual({ copy: "c1", keep: true, files: true })
+})
+
+test("stored files that cannot come back are not asked for", async () => {
+  for (const [stored, text] of [
+    [filesOf({ moving: true }), "one of its buckets is moving"],
+    [filesOf({ made: {} }), "There is no backup yet of the files it keeps in Storage"],
+    [filesOf({ own: 0, outside: 1, made: {} }), "The files it keeps at a provider are in no backup"],
+  ] as const) {
+    const sent = await asksForCopy(stored)
+    await says(text)
+    expect(document.body.textContent).not.toContain("Bring its stored files back too")
+    await click(await inDialog("Bring back"))
+    await until(() => sent.length === 1, "the copy")
+    expect(sent[0]?.body).toEqual({ copy: "c1", keep: true })
+    page?.unmount()
+  }
 })
 
 const HOME = { way: "ports", example: "http://192.168.1.20:8101", problems: [], apps: [] }

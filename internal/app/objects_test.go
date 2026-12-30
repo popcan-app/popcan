@@ -156,21 +156,32 @@ func (b *boxes) env(app string) map[string]string {
 	return out
 }
 
-// TestTheFilesOfAnAppFromAStorageToItsEnd goes the whole way with versitygw. Only the engine is made up: it starts the
-// real program, and the test is the app, which has nothing but its environment and the way to popcan.internal.
-func TestTheFilesOfAnAppFromAStorageToItsEnd(t *testing.T) {
-	t.Parallel()
+// storing is a server with a storage of its own and an app that keeps files there. The test is the app: it has nothing but
+// its environment and the way to popcan.internal.
+type storing struct {
+	door  *door
+	box   *boxes
+	card  objects.StorageCard
+	env   map[string]string
+	call  func(method, path string, in any, want int, into any)
+	until func(what string, is func() bool)
+	ended func(j serverapps.ServerJob)
+}
+
+func newStoring(t *testing.T, copier serverapps.Copier) *storing {
+	t.Helper()
 	box := newBoxes(t)
 	d := openDoor(t, func(a *App) {
 		a.objects.built = true
 		a.serverSide.ground = &serverAppGround{
-			runtimes: serverappstest.Runtimes{"": box}, digests: &serverappstest.Digests{}, dialer: box,
+			runtimes: serverappstest.Runtimes{"": box}, digests: &serverappstest.Digests{}, dialer: box, copier: copier,
 			disk: func(context.Context, string) (int64, int64) { return 400 << 30, 500 << 30 },
 		}
 	})
 	const panel = "http://localhost:8080"
 	owner := d.setUp(panel, nil).Cookies()[0]
 	d.turn(t, "true")
+	r := &storing{door: d, box: box}
 	call := func(method, path string, in any, want int, into any) {
 		t.Helper()
 		body := ""
@@ -213,12 +224,13 @@ func TestTheFilesOfAnAppFromAStorageToItsEnd(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { defer close(done); d.a.objects.run(ctx) }()
-	defer func() { stop(); <-done }()
+	t.Cleanup(func() { stop(); <-done })
 
-	var card objects.StorageCard
-	call(http.MethodPost, "/storages", objects.StorageAdd{Name: "Home", Usual: true}, http.StatusOK, &card)
+	r.call, r.until, r.ended = call, until, ended
+	card := &r.card
+	call(http.MethodPost, "/storages", objects.StorageAdd{Name: "Home", Usual: true}, http.StatusOK, card)
 	until("the storage", func() bool {
-		call(http.MethodGet, "/storages/"+card.ID, nil, http.StatusOK, &card)
+		call(http.MethodGet, "/storages/"+card.ID, nil, http.StatusOK, card)
 		if card.Making != nil && card.Making.Status == "failed" {
 			t.Fatalf("%+v", card.Making)
 		}
@@ -234,19 +246,31 @@ func TestTheFilesOfAnAppFromAStorageToItsEnd(t *testing.T) {
 	call(http.MethodPost, "/server-apps/notes/apply", serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true, Storage: map[string]string{"files": card.ID}}, http.StatusOK, &applied)
 	ended(*applied.Job)
 
-	env := box.env("notes")
-	client := func(app string) objects.Client {
-		return s3.New(s3.Options{Address: env["AT"], Region: env["REGION"], Key: env["KEY"], Secret: objects.NewSecret(env["SECRET"]), Dial: func(ctx context.Context) (net.Conn, error) {
-			ours, theirs := net.Pipe()
-			go d.a.objects.inward.Take(context.WithoutCancel(ctx), app, spec.WayStorage, theirs)
-			return ours, nil
-		}})
-	}
+	r.env = box.env("notes")
+	return r
+}
+
+func (r *storing) client(app string) objects.Client {
+	return s3.New(s3.Options{Address: r.env["AT"], Region: r.env["REGION"], Key: r.env["KEY"], Secret: objects.NewSecret(r.env["SECRET"]), Dial: func(ctx context.Context) (net.Conn, error) {
+		ours, theirs := net.Pipe()
+		go r.door.a.objects.inward.Take(context.WithoutCancel(ctx), app, spec.WayStorage, theirs)
+		return ours, nil
+	}})
+}
+
+func (r *storing) put(ctx context.Context, app, bucket, key, text string) error {
+	_, err := r.client(app).Put(ctx, bucket, key, strings.NewReader(text), int64(len(text)), objects.Object{Type: "image/png"}, objects.Condition{})
+	return err
+}
+
+// TestTheFilesOfAnAppFromAStorageToItsEnd goes the whole way with versitygw. Only the engine is made up: it starts the
+// real program, and the test is the app, which has nothing but its environment and the way to popcan.internal.
+func TestTheFilesOfAnAppFromAStorageToItsEnd(t *testing.T) {
+	t.Parallel()
+	r := newStoring(t, nil)
+	d, box, call, ended, card, env := r.door, r.box, r.call, r.ended, r.card, r.env
 	const text = "a picture"
-	put := func(app, bucket string) error {
-		_, err := client(app).Put(t.Context(), bucket, "2026/a b.png", strings.NewReader(text), int64(len(text)), objects.Object{Type: "image/png"}, objects.Condition{})
-		return err
-	}
+	put := func(app, bucket string) error { return r.put(t.Context(), app, bucket, "2026/a b.png", text) }
 	if err := put("notes", env["BUCKET"]); err != nil {
 		t.Fatal(err)
 	}

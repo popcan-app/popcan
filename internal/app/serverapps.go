@@ -78,7 +78,7 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		Copier: g.copies(a.appCopier()), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again,
 	}
 	if d := a.objects.desk; d != nil {
-		o.Storage, o.Offers, o.Buckets = d.ForApps(), d.Offers, d
+		o.Storage, o.Offers, o.Buckets, o.Keeper = d.ForApps(), d.Offers, d, a.objects.care
 	}
 	m = serverapps.New(o)
 	a.background(ctx, m.Run)

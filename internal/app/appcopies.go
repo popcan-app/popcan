@@ -39,6 +39,15 @@ func (a *App) appCopier() serverapps.Copier {
 
 // appWish is what the plan that holds for an app says about its copies.
 func (a *App) appWish(ctx context.Context, app string) backup.AppWish {
+	if spec.IsBucket(app) {
+		b, ok := a.bucketKept(ctx, app)
+		if !ok {
+			return backup.AppWish{}
+		}
+		w := a.appWish(ctx, b.App)
+		w.With = b.App
+		return w
+	}
 	row, err := a.Store.Q.ServerAppGet(ctx, app)
 	if err != nil {
 		return backup.AppWish{}
@@ -255,7 +264,7 @@ func (c appCopies) List(ctx context.Context, app string) (serverapps.ServerAppCo
 		return serverapps.ServerAppCopies{}, err
 	}
 	out := serverapps.ServerAppCopies{Copies: offered(st.Copies), Plan: serverapps.ServerAppCopyPlan{Preset: st.Plan.Preset, Places: st.Plan.Places}, Problem: st.Problem}
-	if _, shared := spec.SharedIn(app); !shared {
+	if _, shared := spec.SharedIn(app); !shared && !spec.IsBucket(app) {
 		out.First = string(st.First)
 	}
 	if out.Plan.Preset == "own" {
@@ -370,6 +379,13 @@ func (a *App) bringAppsOnce(ctx context.Context, own lostStore, m appBringer, sa
 	left := own.ArrivingApps(ctx)
 	waits := a.bringShared(ctx, own, m, left, tried)
 	for app, id := range left {
+		if spec.IsBucket(app) {
+			// It comes with its app.
+			if err := own.AppArrived(app); err != nil {
+				a.Log.Warn("the files of an app are still waited for", "err", err)
+			}
+			continue
+		}
 		if _, shared := spec.SharedIn(app); shared || waits && a.usesShared(ctx, app) {
 			continue
 		}

@@ -125,6 +125,9 @@ func copiedName(app string) string {
 	if _, away := spec.AwayIn(app); away {
 		return "an app that was put away"
 	}
+	if spec.IsBucket(app) {
+		return "the files of an app"
+	}
 	return app
 }
 

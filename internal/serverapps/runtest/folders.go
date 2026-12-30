@@ -43,6 +43,7 @@ var (
 	_ run.Carries = (*Fake)(nil)
 	_ run.Shares  = (*Fake)(nil)
 	_ run.Hands   = (*Fake)(nil)
+	_ run.Buckets = (*Fake)(nil)
 )
 
 func newFolders() *folders {
@@ -111,7 +112,11 @@ func (f *Fake) Save(ctx context.Context, app string, placement int64, _ run.Vaul
 	if _, ok := spec.SharedIn(app); ok {
 		at = SharedText(".")
 	}
-	text, s := f.Text(at), f.folders.shelf
+	return f.keep(app, f.Text(at), said), nil
+}
+
+func (f *Fake) keep(app, text string, said func(devices.Fetched)) run.Saved {
+	s := f.folders.shelf
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sum := sha256.Sum256([]byte(app + text + strconv.Itoa(len(s.saved))))
@@ -120,13 +125,17 @@ func (f *Fake) Save(ctx context.Context, app string, placement int64, _ run.Vaul
 	if said != nil {
 		said(devices.Fetched{Bytes: int64(len(text)), Total: int64(len(text))})
 	}
-	return run.Saved{Snapshot: id, Files: 1, Size: int64(len(text))}, nil
+	return run.Saved{Snapshot: id, Files: 1, Size: int64(len(text))}
 }
 
 func (f *Fake) Bring(ctx context.Context, app string, placement int64, job string, v run.Vault, said func(devices.Fetched)) error {
 	if err := f.known(ctx, app, placement); err != nil {
 		return err
 	}
+	return f.lay(app, job, v, said)
+}
+
+func (f *Fake) lay(app, job string, v run.Vault, said func(devices.Fetched)) error {
 	s := f.folders.shelf
 	s.mu.Lock()
 	text, ok := s.saved[v.Snapshot]
@@ -159,7 +168,11 @@ func (f *Fake) Swap(ctx context.Context, app string, placement int64, job string
 	if a.state == run.Healthy {
 		return run.ErrState
 	}
-	x, k := f.folders, app+" "+job
+	return f.folders.swap(app, job, back)
+}
+
+func (x *folders) swap(app, job string, back bool) error {
+	k := app + " " + job
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	other, ok := x.beside[k]
@@ -177,11 +190,15 @@ func (f *Fake) DropBeside(ctx context.Context, app string, placement int64, job 
 	if err := f.known(ctx, app, placement); err != nil {
 		return err
 	}
-	f.folders.mu.Lock()
-	defer f.folders.mu.Unlock()
-	delete(f.folders.beside, app+" "+job)
-	delete(f.folders.swapped, app+" "+job)
+	f.folders.drop(app, job)
 	return nil
+}
+
+func (x *folders) drop(app, job string) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	delete(x.beside, app+" "+job)
+	delete(x.swapped, app+" "+job)
 }
 
 // Settle keeps what the shared folders hold, by the folder it came into: "." for where it was.
@@ -282,4 +299,45 @@ func (f *Fake) Handed(ctx context.Context, app string, placement int64, _ string
 	f.folders.mu.Lock()
 	defer f.folders.mu.Unlock()
 	return f.folders.took[app], nil
+}
+
+// The files of a bucket are one text too, by the name of the bucket in the backups.
+
+func (f *Fake) holds(ctx context.Context, b run.BucketAt) error {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	_, err = f.find(b.App, b.Placement)
+	return err
+}
+
+func (f *Fake) SaveBucket(ctx context.Context, b run.BucketAt, _ run.Vault, said func(devices.Fetched)) (run.Saved, error) {
+	if err := f.holds(ctx, b); err != nil {
+		return run.Saved{}, err
+	}
+	return f.keep(b.Name, f.Text(b.Name), said), nil
+}
+
+func (f *Fake) BringBucket(ctx context.Context, b run.BucketAt, job string, v run.Vault, said func(devices.Fetched)) error {
+	if err := f.holds(ctx, b); err != nil {
+		return err
+	}
+	return f.lay(b.Name, job, v, said)
+}
+
+func (f *Fake) SwapBucket(ctx context.Context, b run.BucketAt, job string, back bool) error {
+	if err := f.holds(ctx, b); err != nil {
+		return err
+	}
+	return f.folders.swap(b.Name, job, back)
+}
+
+func (f *Fake) DropBucket(ctx context.Context, b run.BucketAt, job string) error {
+	if err := f.holds(ctx, b); err != nil {
+		return err
+	}
+	f.folders.drop(b.Name, job)
+	return nil
 }
