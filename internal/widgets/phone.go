@@ -102,7 +102,7 @@ func (s *Service) Render(ctx context.Context, id, platform, size string) (PhoneS
 	}
 	if raw, err := json.Marshal(out); err != nil {
 		return PhoneSnapshot{}, err
-	} else if _, err := phone.Decode(raw); err != nil {
+	} else if err := phone.Check(raw); err != nil {
 		return PhoneSnapshot{}, invalid("snapshot", "contract")
 	}
 	if bySkill && len(w.Sizes) > 0 && s.seen != nil {

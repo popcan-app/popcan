@@ -171,6 +171,9 @@ func TestASnapshotDoesNotGiveAwayAHiddenValue(t *testing.T) {
 		one := func(token string) seen {
 			res, b := ask(t, e, http.MethodGet, "/api/v1/widgets/docs/render?platform=ios&size=s", bearer(token))
 			s, err := phone.Decode(b)
+			if err == nil {
+				err = phone.Check(b)
+			}
 			if err != nil || res.StatusCode != http.StatusOK || res.Header.Get("ETag") == "" {
 				t.Fatalf("%d %v %s", res.StatusCode, err, b)
 			}
@@ -363,7 +366,7 @@ func TestAPhoneLearnsOfAChangeWithoutAPush(t *testing.T) {
 	session := bearer(e.Owner())
 	const path = "/api/v1/widgets/glasses/render?platform=android&size=s"
 	res, body := ask(t, e, http.MethodGet, path, session)
-	if _, err := phone.Decode(body); err != nil || res.Header.Get("ETag") == "" {
+	if err := phone.Check(body); err != nil || res.Header.Get("ETag") == "" {
 		t.Fatal(res.StatusCode, err)
 	}
 	session["If-None-Match"] = res.Header.Get("ETag")

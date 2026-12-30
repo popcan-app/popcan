@@ -2,8 +2,9 @@
 
 What a phone app needs to draw Popcan widgets on its home screen and open their pages (DECISIONS 207). There is no
 phone app yet: this is the contract one will be built against. The wire types and their checks are the `phone`
-package of [contracts](https://github.com/popcan-app/contracts) (`phone.Decode`, `phone.ParsePath`,
-`phone.DecodeResolved`); `internal/widgets/phone_test.go` decodes what the server answers with it, field for field,
+package of [contracts](https://github.com/popcan-app/contracts): a phone reads with `phone.Decode`, `phone.ParsePath` and
+`phone.DecodeResolved`, and the server checks every snapshot with the strict `phone.Check` before it leaves, since
+`Decode` leaves out what it does not know. `internal/widgets/phone_test.go` compares the answer field for field
 and draws the widget of the contract's `phone.Example()` to compare places and links; `internal/pages` tests read
 every resolve answer with `phone.DecodeResolved`.
 
@@ -84,6 +85,9 @@ draws it again.
   the `popcan://` scheme is reserved and unused.
 - **Opened from outside**: a phone opened by an App Link checks its path with `phone.ParsePath` (one of the panel's 9
   pages, or `/pages/<module>/<page>` with at most 8 sorted params) before it shows anything.
+- **What a phone does not know**: only a place in `taps` can be pressed, never an action read from the tree. A place
+  whose link the app does not know does nothing. A page that `widgets-tap` answers (`open`) is opened only if
+  `phone.ParsePath` takes it.
 
 ## Resolve
 

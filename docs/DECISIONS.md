@@ -1989,7 +1989,7 @@ Track T16 of the widgets rework plan (D-25, §7). Decided by the agent; the main
 ## 208. The review of T16: a phone gets only what the Overview shows, and only snapshots the contract takes (2026-12-20, amends 207)
 
 - **Hidden and paused widgets are not drawn for a phone.** 207 said `widgets-render` tells `SetSeen` "as the Overview does", but it served hidden widgets and widgets of paused skills, which the Overview leaves out, and told the view it was seen, so a phone polling every 15 minutes kept a removed or paused clock or weather view being drawn. A hidden widget is now `404`; one of a paused skill is `409` (`ErrPaused`), so a phone can keep its slot and ask again. Neither calls `SetSeen`.
-- **The server checks its answer with `phone.Decode` before it leaves.** `widgetdef` allows far more presses than the contract's 256 (`phone.MaxTaps`): 64 blocks of 8 shortcuts or 24 gallery items. Such a widget got `200` with a snapshot every phone would refuse. It is now `422` (`taps maxItems`), as is anything else the contract would refuse. `MaxTaps` stays: no home-screen frame shows more presses, and cutting taps would leave presses that do nothing.
+- **The server checks its answer with `phone.Check` before it leaves** (until 2026-12-30 with `phone.Decode`, which now leaves out what it does not know). Only a place in `taps` can be pressed, a place whose link the app does not know does nothing, and a page a tap answers is opened only if `phone.ParsePath` takes it. `widgetdef` allows far more presses than the contract's 256 (`phone.MaxTaps`): 64 blocks of 8 shortcuts or 24 gallery items. Such a widget got `200` with a snapshot every phone would refuse. It is now `422` (`taps maxItems`), as is anything else the contract would refuse. `MaxTaps` stays: no home-screen frame shows more presses, and cutting taps would leave presses that do nothing.
 - **Both sides test against one example.** The contracts example named a place `face.buttons[0]`, a form the server never writes; contracts DECISIONS 21 fixes it to `face.buttons.0`, exports it as `phone.Example()`, and `internal/widgets` draws the same widget and compares places and links with it. `internal/pages` tests read every resolve answer with `phone.DecodeResolved`. The contracts decoders now take exactly one JSON value (a trailing `]` or `}` was taken).
 
 ## 209. The panel's chat: copied code, code, diff and repair cards, and a stream of chat events (2026-12-20)
@@ -5411,11 +5411,13 @@ These details were decided by the agent and may be revisited. Such a phone had n
 - **It answers for `stt` and `tts` while the owner gave the role to no model** (`builtin` in the roles).
 - **The setup asks for languages right after the account**, and the step can be left without one.
 - **Rejected**: a version for each half, which only people who test them would need, and an operation for each voice of a choice, which would ask for the terms and the size several times.
+
 ## 460. A document of a later popcan.app is read, not refused (2026-12-30, supersedes a line of 275)
 
 - **Unknown fields are skipped**, and an unknown value of a closed list becomes a neutral one, as `contracts/bundle` says per field. "A bundle that still carries a map is refused like any unknown field" no longer holds. A known field that is wrong or missing still refuses the whole document, and the stored copy stays.
 - **The signature covers the bytes received.** What is stored is the envelope as it came. An update of Popcan therefore shows fields it has learned without another download.
 - **News has no channel any more.** There is one Popcan.
+- **A text is looked for with less and less of the locale** (`internal/link/locales`): `pt-BR`, `pt`, `en`, and `zh-Hant-HK`, `zh-Hant`, `en`, since `zh` alone is the other script. The panel may ask in any spelling. A text under a key that is no locale is left out by contracts, one without English refuses the document.
 
 ## 461. Where statistics are kept, and what turns them off (2026-12-30, amends 335)
 

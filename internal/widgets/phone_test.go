@@ -32,6 +32,9 @@ func snapshotOf(t *testing.T, s widgets.PhoneSnapshot) phone.Snapshot {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := phone.Check(raw); err != nil {
+		t.Fatalf("the contract refuses %s: %v", raw, err)
+	}
 	got, err := phone.Decode(raw)
 	if err != nil {
 		t.Fatalf("the contract refuses %s: %v", raw, err)
@@ -208,7 +211,7 @@ func TestTheRenderEndpoint(t *testing.T) {
 	if c != http.StatusOK {
 		t.Fatal(c, body)
 	}
-	if _, err := phone.Decode([]byte(body)); err != nil {
+	if err := phone.Check([]byte(body)); err != nil {
 		t.Fatalf("%v: %s", err, body)
 	}
 	for path, want := range map[string]int{

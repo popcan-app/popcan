@@ -37,7 +37,10 @@
       },
       "why": {
         "de": "Gute Antworten zu mittlerem Preis.",
-        "en": "Good answers at a middling price."
+        "de_DE": "Good answers at a middling price.",
+        "en": "Good answers at a middling price.",
+        "zh-Hant-HK": "Good answers at a middling price.",
+        "zh-Hant-HK-x-later": "Good answers at a middling price."
       }
     },
     {
@@ -74,7 +77,49 @@
     },
     "severity": "maintenance",
     "texts": {
+      "de_DE": {
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "text": "Edges are catching up."
+      },
       "en": {
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "text": "Edges are catching up."
+      },
+      "zh-Hant-HK": {
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "text": "Edges are catching up."
+      },
+      "zh-Hant-HK-x-later": {
         "laterField": {
           "list": [
             null,
@@ -169,6 +214,21 @@
       "slug": "screen.rotations.1k",
       "tabIcon": "M4 4h16v16H4z",
       "texts": {
+        "de_DE": {
+          "description": "Rotate a device 1,000 times.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "title": "Spin Doctor"
+        },
         "en": {
           "description": "Rotate a device 1,000 times.",
           "laterField": {
@@ -187,6 +247,36 @@
         "pt-BR": {
           "description": "Gire um dispositivo 1.000 vezes.",
           "title": "Doutor Giro"
+        },
+        "zh-Hant-HK": {
+          "description": "Rotate a device 1,000 times.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "title": "Spin Doctor"
+        },
+        "zh-Hant-HK-x-later": {
+          "description": "Rotate a device 1,000 times.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "title": "Spin Doctor"
         }
       },
       "tier": 2,
@@ -440,7 +530,52 @@
       "severity": "celebration",
       "tag": "event",
       "texts": {
+        "de_DE": {
+          "body": "Faster screens.\nNew cans.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "title": "Popcan 0.8"
+        },
         "en": {
+          "body": "Faster screens.\nNew cans.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "title": "Popcan 0.8"
+        },
+        "zh-Hant-HK": {
+          "body": "Faster screens.\nNew cans.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "title": "Popcan 0.8"
+        },
+        "zh-Hant-HK-x-later": {
           "body": "Faster screens.\nNew cans.",
           "laterField": {
             "list": [
@@ -502,6 +637,20 @@
           "ramMb": 4096,
           "sort": 1,
           "texts": {
+            "de_DE": {
+              "laterField": {
+                "list": [
+                  null,
+                  true,
+                  {
+                    "deep": "x"
+                  }
+                ],
+                "ratio": 0.25,
+                "value": 6
+              },
+              "name": "ARM 2"
+            },
             "en": {
               "laterField": {
                 "list": [
@@ -518,6 +667,34 @@
             },
             "pt-BR": {
               "name": "ARM 2 núcleos"
+            },
+            "zh-Hant-HK": {
+              "laterField": {
+                "list": [
+                  null,
+                  true,
+                  {
+                    "deep": "x"
+                  }
+                ],
+                "ratio": 0.25,
+                "value": 6
+              },
+              "name": "ARM 2"
+            },
+            "zh-Hant-HK-x-later": {
+              "laterField": {
+                "list": [
+                  null,
+                  true,
+                  {
+                    "deep": "x"
+                  }
+                ],
+                "ratio": 0.25,
+                "value": 6
+              },
+              "name": "ARM 2"
             }
           },
           "trafficTb": 20
@@ -546,6 +723,20 @@
           "ramMb": 4096,
           "sort": 1,
           "texts": {
+            "de_DE": {
+              "laterField": {
+                "list": [
+                  null,
+                  true,
+                  {
+                    "deep": "x"
+                  }
+                ],
+                "ratio": 0.25,
+                "value": 6
+              },
+              "name": "ARM 2"
+            },
             "en": {
               "laterField": {
                 "list": [
@@ -562,6 +753,34 @@
             },
             "pt-BR": {
               "name": "ARM 2 núcleos"
+            },
+            "zh-Hant-HK": {
+              "laterField": {
+                "list": [
+                  null,
+                  true,
+                  {
+                    "deep": "x"
+                  }
+                ],
+                "ratio": 0.25,
+                "value": 6
+              },
+              "name": "ARM 2"
+            },
+            "zh-Hant-HK-x-later": {
+              "laterField": {
+                "list": [
+                  null,
+                  true,
+                  {
+                    "deep": "x"
+                  }
+                ],
+                "ratio": 0.25,
+                "value": 6
+              },
+              "name": "ARM 2"
             }
           },
           "trafficTb": 20
@@ -573,6 +792,23 @@
       "slug": "example-cloud",
       "sort": 10,
       "texts": {
+        "de_DE": {
+          "description": "ARM servers in Europe.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "name": "Example Cloud",
+          "promoText": "Use the code at checkout.\nNew accounts only.",
+          "promoTitle": "First month free"
+        },
         "en": {
           "description": "ARM servers in Europe.",
           "laterField": {
@@ -593,6 +829,40 @@
         "pt-BR": {
           "description": "Servidores ARM na Europa.",
           "name": "Example Nuvem"
+        },
+        "zh-Hant-HK": {
+          "description": "ARM servers in Europe.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "name": "Example Cloud",
+          "promoText": "Use the code at checkout.\nNew accounts only.",
+          "promoTitle": "First month free"
+        },
+        "zh-Hant-HK-x-later": {
+          "description": "ARM servers in Europe.",
+          "laterField": {
+            "list": [
+              null,
+              true,
+              {
+                "deep": "x"
+              }
+            ],
+            "ratio": 0.25,
+            "value": 4
+          },
+          "name": "Example Cloud",
+          "promoText": "Use the code at checkout.\nNew accounts only.",
+          "promoTitle": "First month free"
         }
       }
     }

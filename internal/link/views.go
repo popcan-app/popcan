@@ -9,28 +9,18 @@ import (
 	"github.com/popcan-app/contracts/bundle"
 	"github.com/popcan-app/contracts/id"
 
+	"github.com/popcan-app/popcan/internal/link/locales"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-const fallbackLocale = "en"
-
 func pick[T any](m map[string]T, locale string) T {
-	if v, ok := m[locale]; ok {
-		return v
-	}
-	return m[fallbackLocale]
+	v, _ := locales.Pick(m, locale, func(T) bool { return true })
+	return v
 }
 
 func field[T any](m map[string]T, locale, last string, get func(T) string) string {
-	if v, ok := m[locale]; ok {
-		if s := get(v); s != "" {
-			return s
-		}
-	}
-	if v, ok := m[fallbackLocale]; ok {
-		if s := get(v); s != "" {
-			return s
-		}
+	if v, ok := locales.Pick(m, locale, func(v T) bool { return get(v) != "" }); ok {
+		return get(v)
 	}
 	return last
 }

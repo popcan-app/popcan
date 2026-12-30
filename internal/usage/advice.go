@@ -2,12 +2,12 @@ package usage
 
 import (
 	"context"
-	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/popcan-app/contracts/bundle"
+
+	"github.com/popcan-app/popcan/internal/link/locales"
 )
 
 const adviceFresh = 60 * 24 * time.Hour
@@ -50,8 +50,9 @@ func (s *Service) advice(ctx context.Context, t table, locale string) ([]UsageAd
 		if p.model.Retired {
 			continue
 		}
+		why, _ := locales.Pick(a.Why, locale, func(s string) bool { return s != "" })
 		item := UsageAdvice{
-			For: a.For, Connection: a.Connection, Model: a.Model, Name: p.model.Name, Level: a.Level, Why: inLocale(a.Why, locale),
+			For: a.For, Connection: a.Connection, Model: a.Model, Name: p.model.Name, Level: a.Level, Why: why,
 			Plan: slices.Contains(plans, a.Connection), CheckedOn: a.CheckedOn, Old: old(a.CheckedOn, t.now),
 		}
 		if a.Task != nil && known {
@@ -67,17 +68,4 @@ func old(day string, now time.Time) bool {
 	at, err := time.Parse(time.DateOnly, day)
 	today := now.UTC().Truncate(24 * time.Hour)
 	return err != nil || today.Sub(at) > adviceFresh
-}
-
-func inLocale(texts map[string]string, locale string) string {
-	base, _, _ := strings.Cut(locale, "-")
-	for _, l := range []string{locale, base, "en"} {
-		if v := texts[l]; v != "" {
-			return v
-		}
-	}
-	for _, l := range slices.Sorted(maps.Keys(texts)) {
-		return texts[l]
-	}
-	return ""
 }

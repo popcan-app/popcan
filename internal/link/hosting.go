@@ -6,6 +6,8 @@ import (
 	"slices"
 
 	"github.com/popcan-app/contracts/bundle"
+
+	"github.com/popcan-app/popcan/internal/link/locales"
 )
 
 const (
@@ -197,9 +199,6 @@ func nonNil(v []string) []string {
 }
 
 func promo(m map[string]bundle.ProviderText, locale string) (title, text string) {
-	if t, ok := m[locale]; ok && (t.PromoTitle != "" || t.PromoText != "") {
-		return t.PromoTitle, t.PromoText
-	}
-	t := m[fallbackLocale]
+	t, _ := locales.Pick(m, locale, func(t bundle.ProviderText) bool { return t.PromoTitle != "" || t.PromoText != "" })
 	return t.PromoTitle, t.PromoText
 }
