@@ -6012,7 +6012,7 @@ export type PackHeader = {
   authors: PackAuthor[]
   broken?: PackBroken
   format: number
-  from?: PackOrigin[]
+  from?: PackInside[]
   id: string
   licence?: string
   name: string
@@ -6022,6 +6022,12 @@ export type PackHeader = {
   setup?: PackSetup
   text: string
   version: number
+}
+
+export type PackInside = {
+  address: string
+  licence: string
+  what: string
 }
 
 export type PackJoined = {
@@ -6037,12 +6043,6 @@ export type PackNote = {
 export type PackNotice = {
   agreed: boolean
   version: number
-}
-
-export type PackOrigin = {
-  address: string
-  licence: string
-  what: string
 }
 
 export type PackPhoneApp = {

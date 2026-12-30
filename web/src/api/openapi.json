@@ -22136,7 +22136,7 @@
           },
           "from": {
             "items": {
-              "$ref": "#/components/schemas/PackOrigin"
+              "$ref": "#/components/schemas/PackInside"
             },
             "type": "array"
           },
@@ -22177,6 +22177,26 @@
           "text",
           "authors",
           "popcan"
+        ],
+        "type": "object"
+      },
+      "PackInside": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "licence",
+          "what"
         ],
         "type": "object"
       },
@@ -22233,26 +22253,6 @@
         "required": [
           "version",
           "agreed"
-        ],
-        "type": "object"
-      },
-      "PackOrigin": {
-        "additionalProperties": false,
-        "properties": {
-          "address": {
-            "type": "string"
-          },
-          "licence": {
-            "type": "string"
-          },
-          "what": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "address",
-          "licence",
-          "what"
         ],
         "type": "object"
       },

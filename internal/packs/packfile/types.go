@@ -24,7 +24,7 @@ type Author struct {
 	Name   string `yaml:"name,omitempty" json:"name,omitempty"`
 }
 
-type Origin struct {
+type Inside struct {
 	Address string `yaml:"address" json:"address"`
 	Licence string `yaml:"licence" json:"licence"`
 	What    string `yaml:"what" json:"what"`
@@ -90,7 +90,7 @@ type Header struct {
 	Authors []Author   `yaml:"authors" json:"authors"`
 	Popcan  string     `yaml:"popcan" json:"popcan"`
 	Licence string     `yaml:"licence,omitempty" json:"licence,omitempty"`
-	From    []Origin   `yaml:"from,omitempty" json:"from,omitempty"`
+	From    []Inside   `yaml:"from,omitempty" json:"from,omitempty"`
 	App     *PhoneApp  `yaml:"app,omitempty" json:"app,omitempty"`
 	Server  *ServerApp `yaml:"server,omitempty" json:"server,omitempty"`
 	Setup   *Setup     `yaml:"setup,omitempty" json:"setup,omitempty"`
