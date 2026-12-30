@@ -228,7 +228,7 @@ Review of 48. (a) `internal/link` picks the promo title and text together: the r
 
 Answers QUESTIONS 7 (root key part) as recommended. `internal/link/root.go` holds the root public key as one constant, `RootID = "pop1m2kxvfgexfnv8jfzgluaa0299emhkuurkmwppm3cmeh6j6ssfxssxmvr9g"` (base64 `2qxmJRkyZsPJIkf53r1FLnd7c4O23BDuON5vqWoQSaE=`), parsed once with `contracts/id` and handed to the link service by `internal/app` as `Options.Root`. A test checks that the `pop1` text and the base64 give the same 32 bytes and that the key is not the `contractstest` root; every other test injects `contractstest` keys through `Options`, so no test depends on production data. This key is temporary: the maintainer will regenerate it offline, and rotating it is a one-line change to `RootID` plus a release (servers on an older release refuse documents under the new root until they update). No private key is in the repository. Because a root is now pinned, the refresh loop moved from `Build` to `Serve`, so `popcan openapi`, `setup-link`, `recover-link` and the app tests never contact popcan.app.
 
-## 52. The server's popcan.app ID is created or restored in Settings and sealed in Stash (2026-12-05, creating it amended by 460 and 462)
+## 52. The server's popcan.app ID is created or restored in Settings and sealed in Stash (2026-12-05, creating it amended by 461 and 463)
 
 Answers QUESTIONS 7 (ID part) and 14 as recommended, with 12 words (what `contracts/id` generates; the 24 in QUESTIONS 7 was wrong). Settings → popcan.app gains a "popcan.app ID" group. Create: the server draws the entropy from `crypto/rand`, stores the phrase, and returns it once in the create response (`no-store`); the panel shows it with the kit's `RecoveryPhraseGrid`, asks the owner to tick "saved", then to type two words picked at random before closing. The ID already exists once the phrase is shown; an owner who closes early can still reveal the phrase in Stash, which is the only other way to see it. Restore: the owner types the 12 words; a wrong count, an unknown word (with its position) or a bad checksum is refused with a reason and the input is never echoed. The phrase is a Stash entry made through `secrets.Store` with a new `Private` flag that sets every Stash reader (skills, agents, MCP) to `never`; `link_identity` (migration 00081) keeps only the entry id and the `pop1` ID. A Stash entry edited into another phrase does not silently switch the ID: an ID that does not match the stored one counts as no ID. Create, restore, replace and forget need the owner's own session signed in within `stash.revealMinutes`, like reveal and the other ID actions; replacing or forgetting drops the old ID's achievement state and export seeds, and forgetting leaves the ID on popcan.app (deleting it there stays a separate action). The phrase never reaches a log, an error or any other response. The panel's ID section has no story in label's design, so its COVERAGE rows are `panel:` rows, which `scripts/coverage.ts` now keeps when it re-renders the file.
 
@@ -5411,13 +5411,13 @@ These details were decided by the agent and may be revisited. Such a phone had n
 - **It answers for `stt` and `tts` while the owner gave the role to no model** (`builtin` in the roles).
 - **The setup asks for languages right after the account**, and the step can be left without one.
 - **Rejected**: a version for each half, which only people who test them would need, and an operation for each voice of a choice, which would ask for the terms and the size several times.
-## 459. A document of a later popcan.app is read, not refused (2026-12-30, supersedes a line of 275)
+## 460. A document of a later popcan.app is read, not refused (2026-12-30, supersedes a line of 275)
 
 - **Unknown fields are skipped**, and an unknown value of a closed list becomes a neutral one, as `contracts/bundle` says per field. "A bundle that still carries a map is refused like any unknown field" no longer holds. A known field that is wrong or missing still refuses the whole document, and the stored copy stays.
 - **The signature covers the bytes received.** What is stored is the envelope as it came. An update of Popcan therefore shows fields it has learned without another download.
 - **News has no channel any more.** There is one Popcan.
 
-## 460. Where statistics are kept, and what turns them off (2026-12-30, amends 335)
+## 461. Where statistics are kept, and what turns them off (2026-12-30, amends 335)
 
 - **A database of its own**, `stats.db`, beside `popcan.db` and in no backup. After a restore an older copy would send days twice and number batches again, which popcan.app drops. Rejected: tables in `popcan.db` that a backup leaves out and a restore puts back, since every way in and out would have to know them.
 - **A server never fails for it.** A file that cannot be used is reported in the log, and nothing is counted.
@@ -5434,7 +5434,7 @@ These details were decided by the agent and may be revisited. Such a phone had n
 - **A chat that ends with a question to the owner counts as a day with an agent.** The number says that an agent was used, not that the work is done.
 - **A phone is down only from the second look on**, a minute later, and `silent` only after 15 minutes, since one that starts has that code too.
 
-## 461. Prices and advice for models from popcan.app (2026-12-30)
+## 462. Prices and advice for models from popcan.app (2026-12-30)
 
 - **The owner's price, then popcan.app's, then the built-in one.** The built-in table stays, so that a server without the link has prices for the models it knows.
 - **A cost is worked out once, when the tokens are used.** Rejected: counting the past again with new prices, since the bill of that day was made with the old ones.
@@ -5445,7 +5445,7 @@ These details were decided by the agent and may be revisited. Such a phone had n
 - **The list of popcan.app is asked for without `If-None-Match`.** The header would tell popcan.app which list this server held, so how long it was away and whether it is new, and that is a word about the server in a request that has none. It would save at most four downloads a day; the models, the largest part that changes by itself, are at most 256 KiB of each.
 - **A list that changed is no news.** Nobody is told, the prices are simply there.
 
-## 462. Popcan says what it sends, and the panel shows it (2026-12-30, amends 52 and 335)
+## 463. Popcan says what it sends, and the panel shows it (2026-12-30, amends 52 and 335)
 
 The owner decided that Popcan sends statistics from the start, that the setup says so in one line without a choice, that they can be turned off and deleted, and that the ID comes by itself. The rest was decided by the agent and may be revisited.
 
@@ -5454,7 +5454,7 @@ The owner decided that Popcan sends statistics from the start, that the setup sa
 - **The page "What was sent"** says each batch in words and shows it below as it left. A number the panel has no words for stands under its own key, so nothing that left is hidden. Before the first batch there is an example, called one.
 - **Off is said without begging.** Achievements shows what was earned and no progress. One sentence says that use brings no new ones.
 - **Which section was opened** is told to the server once a day for each section and width of the window, wide or narrow, and only as a name from the closed list.
-- **What a plan was worth is called worth, not cost**, since nobody paid it. The server works it out when the tokens are used (461), and the panel only shows it.
+- **What a plan was worth is called worth, not cost**, since nobody paid it. The server works it out when the tokens are used (462), and the panel only shows it.
 - **"Recommended" is a mark, never a choice made for the owner.** It has its level and reason, and advice older than 60 days says that it is old.
-- **The weekly hint** stands under the chat it is about. The server chooses it (461) and keeps that it was seen, so another browser does not show it again.
+- **The weekly hint** stands under the chat it is about. The server chooses it (462) and keeps that it was seen, so another browser does not show it again.
 - **Not verified**: the panel in a browser and with a screen reader.
