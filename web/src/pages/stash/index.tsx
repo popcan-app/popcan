@@ -286,6 +286,15 @@ function Stash({ app, badge }: { app: string; badge: ReactNode }) {
               onRemovePasskey={(passkey) => setShown({ is: "passkey", passkey })}
               onTakeOut={(part) => setShown({ is: "part", part })}
               onSlots={() => setShown({ is: "slots" })}
+              onBack={(entry) => {
+                reload()
+                setFresh({ entry, at: Date.now() })
+                say(t("stash.said.earlierBack"))
+              }}
+              onForgotten={() => {
+                loaded.reload()
+                say(t("stash.said.earlierGone"))
+              }}
             />
           ) : open && loaded.error ? (
             <Failed onRetry={loaded.reload} />

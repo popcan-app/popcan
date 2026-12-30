@@ -21,7 +21,6 @@ import {
   type StashOTP,
   type StashPart,
   type StashPasskey,
-  type StashSecret,
 } from "../../api/api.gen"
 import { locale, t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
@@ -32,7 +31,9 @@ import { iconUrl } from "../apps-model"
 import { limitsPath } from "../settings/send-limits-model"
 import { AccessChoice } from "./access"
 import type { PhoneApps } from "./apps"
-import { Line, Mark, PlainLine, SecretLine, Section, useCopied, type Hidden } from "./parts"
+import { Earlier } from "./earlier"
+import { Line, Mark, PlainLine, SecretLine, Section, useCopied } from "./parts"
+import { useSecret, type Secrets } from "./secret"
 import {
   atText,
   changeText,
@@ -44,37 +45,6 @@ import {
   whoText,
   type Access,
 } from "./stash-model"
-
-/** What the owner asked to see of an entry. Nothing secret is fetched before, and nothing is kept once every line is hidden again. */
-function useSecret(entry: StashEntry) {
-  const [state, setState] = useState<{ version: number; open: readonly string[]; secret?: StashSecret }>({
-    version: entry.version,
-    open: [],
-  })
-  if (state.version !== entry.version) setState({ version: entry.version, open: [] })
-  const read = async () => state.secret ?? (await stashReveal({ id: entry.id }))
-  const show = (id: string) =>
-    void attempt(async () => {
-      const secret = await read()
-      setState((s) => (s.version === entry.version ? { ...s, secret, open: [...s.open, id] } : s))
-    })
-  const hide = (id: string) =>
-    setState((s) => {
-      const open = s.open.filter((x) => x !== id)
-      return { version: s.version, open, secret: open.length > 0 ? s.secret : undefined }
-    })
-  return {
-    secret: state.secret,
-    line: (id: string, pick: (secret: StashSecret) => string): Hidden => ({
-      value: state.secret && state.open.includes(id) ? pick(state.secret) : undefined,
-      onShow: () => show(id),
-      onHide: () => hide(id),
-      read: async () => pick(await read()),
-    }),
-  }
-}
-
-type Secrets = ReturnType<typeof useSecret>
 
 function RunningCode({ otp, onAgain }: { otp: StashOTP; onAgain: () => void }) {
   const now = useNow(1000)
@@ -467,6 +437,8 @@ export function Detail({
   onRemovePasskey,
   onTakeOut,
   onSlots,
+  onBack,
+  onForgotten,
 }: {
   entry: StashEntry
   apps: PhoneApps
@@ -479,9 +451,12 @@ export function Detail({
   onRemovePasskey: (passkey: StashPasskey) => void
   onTakeOut: (part: StashPart) => void
   onSlots: () => void
+  /** An earlier value is in its place again */
+  onBack: (entry: StashEntry) => void
+  onForgotten: () => void
 }) {
   const now = useNow(60_000)
-  const secrets = useSecret(entry)
+  const secrets = useSecret(entry.version, () => stashReveal({ id: entry.id }))
   const unresolved = secrets.secret?.resolved === false
   const strict = entry.parts?.find((p) => p.stricter && p.access === entry.access)
   return (
@@ -536,6 +511,7 @@ export function Detail({
       ) : (
         <Details entry={entry} secrets={secrets} />
       )}
+      <Earlier entry={entry} onBack={onBack} onForgotten={onForgotten} />
       <Belongs entry={entry} apps={apps} />
 
       {entry.parts && entry.parts.length > 0 && (

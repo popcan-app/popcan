@@ -8,6 +8,7 @@ import {
   changeText,
   daysLeft,
   detailOf,
+  earlierLines,
   editOf,
   emptyPersona,
   formatBirthday,
@@ -213,4 +214,28 @@ test("the last app taken off leaves a login without a place by the server's rule
   expect(losesPlace(none, bound([]))).toBe(false)
   expect(losesPlace(none, { ...bound([]), unplaced: true })).toBe(true)
   expect(losesPlace(none, undefined)).toBe(false)
+})
+
+test("each value one change replaced has a line of its own", () => {
+  const actor = { kind: "agent" as const }
+  const lines = earlierLines("login", {
+    id: "w",
+    at: 0,
+    actor,
+    parts: ["password", "code", "field"],
+    fields: ["PIN", "Word"],
+  })
+  const secret = {
+    value: "one",
+    seed: "two",
+    fields: [
+      { label: "PIN", value: "three", secret: true },
+      { label: "Word", value: "four", secret: true },
+    ],
+    resolved: true,
+  }
+  expect(lines.map((l) => l.pick(secret))).toEqual(["one", "two", "three", "four"])
+  expect(new Set(lines.map((l) => l.id)).size).toBe(4)
+  const [all] = earlierLines("persona", { id: "w", at: 0, actor, parts: ["persona"] })
+  expect(all?.pick({ value: "", persona, resolved: true })).toContain("1 Main Street")
 })

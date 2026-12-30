@@ -151,6 +151,14 @@ export function PurgeDialog({ name, ...decide }: { name: string } & Decide) {
   )
 }
 
+export function ForgetDialog({ label, ...decide }: { label: string } & Decide) {
+  return (
+    <Sure {...decide} danger title={t("stash.earlier.forget", { label })} action={t("stash.purge.action")}>
+      <p>{t("stash.purge.text")}</p>
+    </Sure>
+  )
+}
+
 export function DeleteAllDialog({ count, ...decide }: { count: number } & Decide) {
   const logins = useQuery("stash-all:login", () => allItems("login"))
   const passkeys = (logins.data ?? []).reduce((sum, e) => sum + e.passkeys, 0)

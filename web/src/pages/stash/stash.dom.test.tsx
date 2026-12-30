@@ -43,6 +43,8 @@ const entry = (over: Partial<StashEntry>): StashEntry => ({
 
 const side = (id: string, name: string) => ({ ...summary({ id, name }), sites: ["shop.example"], apps: [] })
 
+const was = (id: string) => ({ id, at: 100, actor: { kind: "mcp", name: "Scout" }, parts: ["password"] })
+
 interface Sent {
   method: string
   path: string
@@ -71,6 +73,7 @@ beforeEach(() => {
     }),
     "GET /api/v1/stash": ({ kind }) => ({ body: list(kind && kind !== "login" ? [] : [summary({})]) }),
     "GET /api/v1/stash/s1": () => ({ body: entry({}) }),
+    "GET /api/v1/stash/s1/earlier": () => ({ body: { items: [] } }),
     "GET /api/v1/stash-alike": () => ({ body: { pairs: [] } }),
     "GET /api/v1/stash-deleted": () => ({ body: { items: [] } }),
     "GET /api/v1/stash-slots": () => ({ body: { slots: [] } }),
@@ -410,6 +413,49 @@ test("a deleted item can be taken back at once, and says which skills must choos
   await shows(t("stash.said.deleted", { name: "Corner Shop" }))
   await press(t("stash.said.undo"))
   await shows(t("stash.said.backSkills", { name: "Corner Shop", skills: "Find a train", count: 1 }))
+})
+
+test("a password somebody replaced is shown only on request and can be brought back or deleted", async () => {
+  let items = [was("was_1"), was("was_2")]
+  let now = entry({ version: 2 })
+  answers["GET /api/v1/stash/s1"] = () => ({ body: now })
+  answers["GET /api/v1/stash/s1/earlier"] = () => ({ body: { items } })
+  answers["POST /api/v1/stash/s1/earlier/was_1/reveal"] = () => ({ body: { value: "hunter-one", resolved: true } })
+  answers["POST /api/v1/stash/s1/earlier/was_1/restore"] = () => {
+    items = [was("was_2")]
+    now = entry({ version: 3 })
+    return { body: now }
+  }
+  answers["DELETE /api/v1/stash/s1/earlier/was_2"] = () => {
+    items = []
+    return {}
+  }
+  await open()
+  await shows(t("stash.earlier.title"))
+  const rows = () => all(`ul[aria-label="${t("stash.earlier.title")}"] > li`)
+  expect(rows()).toHaveLength(2)
+  expect(rows()[0]?.textContent).toContain("Scout")
+  expect(sent.some((s) => s.path.endsWith("/reveal"))).toBe(false)
+  const label = t("stash.field.password")
+  const inFirst = (name: string) =>
+    until(
+      () => [...(rows()[0]?.querySelectorAll("button") ?? [])].find((b) => b.getAttribute("aria-label") === name),
+      name,
+    )
+  await click(await inFirst(t("stash.show.field", { label })))
+  await shows("hunter-one")
+  expect(made("POST", "/api/v1/stash/s1/reveal")).toHaveLength(0)
+  await click(await inFirst(t("stash.earlier.backName", { label })))
+  await shows(t("stash.said.earlierBack"))
+  await until(() => rows().length === 1, "the other one")
+  expect(text()).not.toContain("hunter-one")
+  await click(await inFirst(t("stash.more.of", { name: label })))
+  await press(t("stash.purge.action"))
+  await shows(t("stash.earlier.forget", { label }))
+  expect(sent.some((s) => s.method === "DELETE")).toBe(false)
+  await press(t("stash.purge.action"))
+  await until(() => !text().includes(t("stash.earlier.title")), "no earlier values")
+  expect(made("DELETE", "/api/v1/stash/s1/earlier/was_2")).toHaveLength(1)
 })
 
 test("deleting for good asks first", async () => {

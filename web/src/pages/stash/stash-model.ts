@@ -2,6 +2,7 @@ import type {
   StashActor,
   StashAlike,
   StashChange,
+  StashEarlier,
   StashEdit,
   StashEntry,
   StashInput,
@@ -9,6 +10,7 @@ import type {
   StashPersona,
   StashPersonaAddress,
   StashPersonaItem,
+  StashSecret,
   StashSummary,
   StashUse,
 } from "../../api/api.gen"
@@ -79,6 +81,9 @@ const SUMMARIES: Readonly<Record<string, MessageKey>> = {
   Deleted: "stash.done.deleted",
   Restored: "stash.done.restored",
   Duplicated: "stash.done.duplicated",
+  "Earlier value shown": "stash.done.earlierShown",
+  "Earlier value brought back": "stash.done.earlierBack",
+  "Earlier value deleted": "stash.done.earlierGone",
 }
 
 function usedText(used: NonNullable<StashUse["used"]>): string {
@@ -247,6 +252,52 @@ export function personaLines(p: StashPersona, locale: string): PersonaLine[] {
       : []),
     ...key("extra", of("extra")),
   ]
+}
+
+interface EarlierLine {
+  id: string
+  label: string
+  /** A text of several lines */
+  long?: boolean
+  pick: (secret: StashSecret) => string
+}
+
+const VALUE_NAMES: Record<Kind, MessageKey> = {
+  login: "stash.field.password",
+  card: "stash.card.number",
+  persona: "stash.kind.persona",
+  key: "stash.field.key",
+  note: "stash.field.text",
+}
+
+/** What one change replaced in an item, a line for each value. */
+export function earlierLines(kind: Kind, earlier: StashEarlier): EarlierLine[] {
+  return earlier.parts.flatMap((part): EarlierLine[] => {
+    switch (part) {
+      case "code":
+        return [{ id: part, label: t("stash.form.seed"), pick: (s) => s.seed ?? "" }]
+      case "cvc":
+        return [{ id: part, label: t("stash.card.cvc"), pick: (s) => s.cvc ?? "" }]
+      case "field":
+        return (earlier.fields ?? []).map((label, i) => ({
+          id: `field:${i}`,
+          label,
+          pick: (s) => s.fields?.[i]?.value ?? "",
+        }))
+      case "persona":
+        return [
+          {
+            id: part,
+            label: t("stash.kind.persona"),
+            long: true,
+            pick: (s) =>
+              (s.persona ? personaLines(s.persona, shown).map((l) => `${l.label}: ${l.value}`) : []).join("\n"),
+          },
+        ]
+      default:
+        return [{ id: part, label: t(VALUE_NAMES[kind]), long: kind === "note", pick: (s) => s.value }]
+    }
+  })
 }
 
 const idsOf = (p: StashPersona): string[] =>
