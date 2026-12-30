@@ -14,7 +14,8 @@ import { Act, Dlg } from "../settings/quiet"
 import { Notice, tried } from "./bits"
 import { FirstSignIn, Says } from "./card"
 import { SharedOffer } from "./shared"
-import { advises, canOpen, opensAt } from "./model"
+import { openPath } from "../member/paths"
+import { advises, canOpen } from "./model"
 
 function CardText({ detail }: { detail: ServerAppDetail }) {
   const { id: app, card, checked } = detail
@@ -55,7 +56,7 @@ function FirstOpen({ app, onClose }: { app: ServerApp; onClose: () => void }) {
         <>
           <Button onClick={onClose}>{t("common.action.cancel")}</Button>
           <Button asChild variant="neutral">
-            <a href={opensAt(app)} target="_blank" rel="noreferrer" onClick={go}>
+            <a href={openPath(app.id)} target="_blank" rel="noopener" onClick={go}>
               {t("serverapps.action.open")}
             </a>
           </Button>
@@ -96,7 +97,7 @@ export function OpenApp({ app, label, variant }: { app: ServerApp; label?: strin
     )
   return (
     <Act variant={variant} asChild>
-      <a href={opensAt(app)} target="_blank" rel="noreferrer" aria-label={label}>
+      <a href={openPath(app.id)} target="_blank" rel="noopener" aria-label={label}>
         {t("serverapps.action.open")}
       </a>
     </Act>

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
-import { doorEnter, sessionState } from "../../api/api.gen"
+import { doorEnter, doorOpen, sessionState } from "../../api/api.gen"
 import { codeOf } from "../../api/problem"
 import { ApiError } from "../../api/request"
 import { Actions, Big, Entry, Side } from "../../auth/frame"
 import { SignIn } from "../../auth/sign-in"
 import { t } from "../../i18n"
+import { isWeb, sendOpening } from "../../lib/open-app"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { MemberSignIn, NoAnswer, NotHere, Waiting } from "./bits"
@@ -21,7 +22,9 @@ function refusal(e: unknown): At {
 
 const replacePage = (url: string) => window.location.replace(url)
 
-const isWeb = (url: string) => URL.canParse(url) && /^https?:$/.test(new URL(url).protocol)
+/** A link from elsewhere leads here too, but only a page of the panel can have sent the visitor on by itself. */
+const cameFromPanel = () =>
+  URL.canParse(document.referrer) && new URL(document.referrer).origin === window.location.origin
 
 function OwnerSignIn({ onDone }: { onDone: () => void }) {
   const s = useQuery("open-session", () => sessionState())
@@ -37,13 +40,16 @@ export function Open({
   app,
   nonce: sent,
   leave = replacePage,
+  send = sendOpening,
 }: {
   app: string
   nonce: string
   leave?: (url: string) => void
+  send?: typeof sendOpening
 }) {
   const [nonce] = useState(sent)
   const [at, setAt] = useState<At>("opening")
+  const [wanted, setWanted] = useState(() => sent === "" && cameFromPanel())
   const enter = useCallback(() => setAt("opening"), [])
   useEffect(() => {
     if (window.location.search) window.history.replaceState(null, "", window.location.pathname)
@@ -65,13 +71,38 @@ export function Open({
     }
   }, [app, nonce, opening, leave])
 
+  const signing = at === "opening" && nonce === "" && wanted
+  useEffect(() => {
+    if (!signing) return undefined
+    let gone = false
+    doorOpen({ app }).then(
+      (o) => {
+        if (gone) return
+        if (isWeb(o.action)) send(o)
+        else setAt("failed")
+      },
+      (e: unknown) => !gone && setAt(refusal(e)),
+    )
+    return () => {
+      gone = true
+    }
+  }, [app, signing, send])
+
   const end = (title: string, text: string, more?: ReactNode) => (
     <Entry step={at} art="apart" off title={title} text={text}>
       {more}
     </Entry>
   )
   const apps = <Side onClick={() => navigate(MY_APPS, true)}>{t("member.open.apps")}</Side>
-  if (!nonce) return end(t("member.open.staleTitle"), t("member.open.stale"), apps)
+  if (!nonce && !wanted)
+    return end(
+      t("member.open.staleTitle"),
+      t("member.open.stale"),
+      <Actions>
+        <Big onClick={() => setWanted(true)}>{t("common.action.open")}</Big>
+        {apps}
+      </Actions>,
+    )
   switch (at) {
     case "opening":
       return (

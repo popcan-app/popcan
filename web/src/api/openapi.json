@@ -10594,6 +10594,29 @@
         ],
         "type": "object"
       },
+      "DoorOpening": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "Where the panel sends the form",
+            "type": "string"
+          },
+          "frame": {
+            "description": "The page works in a frame of the panel",
+            "type": "boolean"
+          },
+          "ticket": {
+            "description": "Goes along as the field ticket. It works once and for 30 seconds",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "ticket",
+          "frame"
+        ],
+        "type": "object"
+      },
       "DoorTicket": {
         "additionalProperties": false,
         "properties": {
@@ -46734,6 +46757,56 @@
           }
         ],
         "summary": "Let this browser into an app (the owner's session or a member who may open it)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/door/{app}/open": {
+      "post": {
+        "operationId": "door-open",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoorOpening"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Open an app from the panel, signed in where Popcan can do that (the owner's session or a member who may open it)",
         "tags": [
           "Server apps"
         ]

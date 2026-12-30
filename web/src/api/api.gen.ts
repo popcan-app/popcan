@@ -2883,6 +2883,15 @@ export type DoorEnterRequest = {
   nonce: string
 }
 
+export type DoorOpening = {
+  /** Where the panel sends the form */
+  action: string
+  /** The page works in a frame of the panel */
+  frame: boolean
+  /** Goes along as the field ticket. It works once and for 30 seconds */
+  ticket: string
+}
+
 export type DoorTicket = {
   /** Where the browser goes next. It works once and for 30 seconds */
   url: string
@@ -10137,6 +10146,11 @@ export function devicesUiTree(params: { display?: number; compact?: boolean } = 
 /** Let this browser into an app (the owner's session or a member who may open it) */
 export function doorEnter(params: { app: string }, body: DoorEnterRequest, options?: RequestOptions): Promise<DoorTicket> {
   return request<DoorTicket>("POST", `/api/v1/door/${encodeURIComponent(String(params.app))}/enter`, undefined, body, options)
+}
+
+/** Open an app from the panel, signed in where Popcan can do that (the owner's session or a member who may open it) */
+export function doorOpen(params: { app: string }, options?: RequestOptions): Promise<DoorOpening> {
+  return request<DoorOpening>("POST", `/api/v1/door/${encodeURIComponent(String(params.app))}/open`, undefined, undefined, options)
 }
 
 /** Download files and folders as one ZIP archive */

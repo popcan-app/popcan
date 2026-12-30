@@ -4,6 +4,9 @@ export const MY_APPS = "/my-apps"
 export const MY_ACCOUNT = "/my-apps/account"
 export const INVITED = "/invite"
 
+/** Opens an app from a page of the panel in a tab of its own, signed in where Popcan can do that. */
+export const openPath = (app: string) => `/open/${encodeURIComponent(app)}`
+
 export type MemberPlace =
   | { at: "home" }
   | { at: "account" }

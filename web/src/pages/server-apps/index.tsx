@@ -16,6 +16,7 @@ import { AppHome, AppPart } from "./app"
 import { Area } from "./area"
 import { Column, JOBS_EVENTS_PATH } from "./bits"
 import { Flow } from "./flow"
+import { FramedApp } from "./framed"
 import { ServerAppsList } from "./list"
 import { works } from "./model"
 import { OfferPage } from "./offer"
@@ -90,6 +91,7 @@ const TITLES = {
   copies: "serverapps.copies.row",
   versions: "serverapps.version.row",
   move: "serverapps.move.row",
+  open: "serverapps.action.open",
 } as const
 
 function AppPage({ app, part }: { app: string; part: Part | undefined }) {
@@ -121,6 +123,18 @@ function AppPage({ app, part }: { app: string; part: Part | undefined }) {
       </Loaded>
     )
   }
+  if (part === "open" && q.data)
+    return (
+      <PageShell
+        section="apps"
+        pageKey={`server:${app}:open`}
+        title={name}
+        onBack={() => navigate(serverAppPath(app))}
+        backLabel={t("common.action.back")}
+      >
+        <FramedApp detail={q.data} />
+      </PageShell>
+    )
   return (
     <Page
       pageKey={`server:${app}:${part ?? ""}`}

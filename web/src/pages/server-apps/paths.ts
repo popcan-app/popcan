@@ -6,7 +6,7 @@ export const FILE_PATH = "/apps/server/file"
 export const AREA_PATH = "/apps/server/settings"
 export const SHARED_PATH = "/apps/server/shared"
 
-export const PARTS = ["change", "settings", "log", "file", "copies", "versions", "move"] as const
+export const PARTS = ["change", "settings", "log", "file", "copies", "versions", "move", "open"] as const
 export type Part = (typeof PARTS)[number]
 
 export type ServerView =
