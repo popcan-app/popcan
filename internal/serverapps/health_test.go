@@ -206,6 +206,9 @@ func TestAppsOfAServerThatCameBackStartAgain(t *testing.T) {
 	turnedOff()
 	r.m.Returned(row.Machine)
 	r.m.Look(t.Context())
+	if j := r.good(r.job().ID); j.Kind != serverapps.Restart {
+		t.Fatalf("%+v", j)
+	}
 	r.until("the app runs again", func() bool {
 		s := r.onMachine()
 		return s != nil && s.State == run.Healthy && r.listed() == serverapps.Running

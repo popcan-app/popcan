@@ -542,9 +542,23 @@ func TestAWordAfterTheReportOpensTheSetupAgain(t *testing.T) {
 	if is := r.setup(); is.State != serverapps.SetupDone || is.Ended == 0 {
 		t.Fatalf("a word that needed no work: %+v", is)
 	}
+	r.m.SetupRests()
+	r.until("the setup to end again", func() bool {
+		return did[db.ServerAppSetup](t)(r.st.Q.ServerAppSetupGet(t.Context(), app)).EndedAt > 0
+	})
+	c.is(serverapps.SetupWorking)
+	if err := r.m.SetupWrote(t.Context(), app, chat); err != nil {
+		t.Fatal(err)
+	}
 	r.installed(version("3"))
+	if len(c.words()) != 0 {
+		t.Fatal("a chat that works is told", c.words())
+	}
+	c.is(serverapps.SetupNone)
+	r.m.SetupRests()
 	r.until("how the change ended", func() bool { return len(c.words()) == 1 })
 	ends()
+	r.advance(time.Minute)
 	// A setup that goes on in another chat is not taken away from it.
 	next := r.begins().Chat
 	if err := r.m.SetupWrote(t.Context(), app, chat); err != nil || next == chat || r.setup().Chat != next {
