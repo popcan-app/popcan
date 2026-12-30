@@ -1065,6 +1065,10 @@ func (f *fakeChats) GoOn(_ context.Context, _, text string) (agent.Chat, error) 
 	return agent.Chat{}, nil
 }
 
+func (f *fakeChats) GoOnAnswer(ctx context.Context, id, text, _, _ string) (agent.Chat, error) {
+	return f.GoOn(ctx, id, text)
+}
+
 func TestAScheduledChatGoesOnOnce(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
@@ -1080,7 +1084,7 @@ func TestAScheduledChatGoesOnOnce(t *testing.T) {
 	nonce, _ := e.a.Surfaces.SignIn.Private(ctx, tk)
 	chats := &fakeChats{busy: 2}
 	failed := 0
-	f := &ownerFollow{ctx: ctx, signIn: e.a.Surfaces.SignIn, agent: chats, why: e.a.couldNot, retry: time.Millisecond, failed: func(context.Context, agent.Chat, string) { failed++ }}
+	f := &ownerFollow{ctx: ctx, signIn: e.a.Surfaces.SignIn, agent: chats, why: e.a.couldNot, retry: time.Millisecond, patience: time.Minute, failed: func(context.Context, agent.Chat, string) { failed++ }}
 	e.a.Surfaces.SignIn = signin.New(signin.Deps{Q: e.a.Store.Q, Stash: e.a.Surfaces.Stash, Inbox: e.a.Surfaces.Inbox, Mask: e.a.Surfaces.Secrets, Now: time.Now, Log: e.a.Log})
 	f.signIn = e.a.Surfaces.SignIn
 	done, err := e.a.Surfaces.SignIn.Answer(ctx, tk.ID, nonce, signin.Answer{Values: map[string]string{"password": typedOne}, Save: true})

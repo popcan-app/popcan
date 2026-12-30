@@ -1,0 +1,269 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/inbox"
+)
+
+// askingModel is a model that calls ask_owner with what follows "ask:" in a message, and answers everything else with a word.
+type askingModel struct {
+	mu      sync.Mutex
+	texts   []string
+	results []string
+}
+
+func (m *askingModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Messages []struct {
+			Content []struct {
+				Type    string          `json:"type"`
+				Text    string          `json:"text"`
+				Content json.RawMessage `json:"content"`
+			} `json:"content"`
+		} `json:"messages"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&in)
+	content, stop := []any{map[string]any{"type": "text", "text": "Fine"}}, "end_turn"
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(in.Messages) > 0 {
+		for _, b := range in.Messages[len(in.Messages)-1].Content {
+			switch b.Type {
+			case "tool_result":
+				m.results = append(m.results, string(b.Content))
+			case "text":
+				m.texts = append(m.texts, b.Text)
+				if args, ok := strings.CutPrefix(b.Text, "ask:"); ok {
+					content, stop = []any{map[string]any{"type": "tool_use", "id": "toolu_1", "name": "ask_owner", "input": json.RawMessage(args)}}, "tool_use"
+				}
+			}
+		}
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"model": "claude-sonnet-5-5", "stop_reason": stop, "content": content, "usage": map[string]any{"input_tokens": 1, "output_tokens": 1}})
+}
+
+func (m *askingModel) said() (texts, results []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string{}, m.texts...), append([]string{}, m.results...)
+}
+
+func (e *signInEnv) askingChat() (*askingModel, string) {
+	e.t.Helper()
+	m := &askingModel{}
+	srv := httptest.NewServer(m)
+	e.t.Cleanup(srv.Close)
+	e.set("agent.enabled", "true")
+	e.set("agent.consent", "true")
+	if _, err := e.a.Agents.Agent.Connect(e.t.Context(), agent.NewConnection{Name: "Local", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", BaseURL: srv.URL, APIKey: "test-key"}); err != nil {
+		e.t.Fatal(err)
+	}
+	c, err := e.a.Agents.Agent.Create(e.t.Context(), "Shop", agent.SourceChat, "")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return m, c.ID
+}
+
+func (e *signInEnv) say(chat, text string) {
+	e.t.Helper()
+	if _, err := e.a.Agents.Agent.Send(e.t.Context(), chat, text); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *signInEnv) idle(chat string) agent.Chat {
+	e.t.Helper()
+	c, err := e.a.Agents.Agent.Wait(e.t.Context(), chat, time.Minute)
+	if err != nil || c.Status == agent.StatusRunning {
+		e.t.Fatalf("%+v %v", c, err)
+	}
+	return c
+}
+
+func (e *signInEnv) card(chat string) inbox.InboxItem {
+	e.t.Helper()
+	var it inbox.InboxItem
+	e.until("the card is up", func() bool {
+		l, err := e.a.Surfaces.Inbox.PendingForChat(e.t.Context(), chat)
+		if err == nil && len(l) == 1 {
+			it = l[0]
+		}
+		return it.ID != ""
+	})
+	return it
+}
+
+func (e *signInEnv) reply(it inbox.InboxItem, answer string) {
+	e.t.Helper()
+	if err := e.a.Surfaces.Inbox.Answer(e.t.Context(), it.ID, it.Nonce, answer); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// settled waits until nothing follows an answer any more, so that a turn too many would be seen.
+func (e *signInEnv) settled() {
+	e.t.Helper()
+	e.until("nothing follows", func() bool {
+		return len(e.a.Surfaces.Asks.Untold(e.t.Context())) == 0
+	})
+	time.Sleep(200 * time.Millisecond)
+}
+
+const askSize = `ask:{"question":"Which size?","options":["M","L"],"waitMs":`
+
+func TestAnAnswerWithinTheCallMakesNoTurn(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	m, chat := e.askingChat()
+	e.say(chat, askSize+`60000}`)
+	e.reply(e.card(chat), "M")
+	e.idle(chat)
+	e.settled()
+	e.idle(chat)
+	if texts, results := m.said(); len(texts) != 1 || len(results) != 1 || !strings.Contains(results[0], "answered") {
+		t.Fatalf("%q %q", texts, results)
+	}
+}
+
+func TestALateAnswerMakesOneTurn(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	m, chat := e.askingChat()
+	e.say(chat, askSize+`1}`)
+	e.idle(chat)
+	it := e.card(chat)
+	if left := time.Until(time.Unix(it.ExpiresAt, 0)); left < 23*time.Hour {
+		t.Fatalf("the question is open for %v", left)
+	}
+	if _, results := m.said(); len(results) != 1 || !strings.Contains(results[0], "goes on by itself") {
+		t.Fatalf("%q", results)
+	}
+	e.reply(it, "Something in between")
+	if err := e.a.Surfaces.Inbox.Answer(t.Context(), it.ID, it.Nonce, "L"); err == nil {
+		t.Fatal("a second answer counted")
+	}
+	e.until("the chat goes on", func() bool { texts, _ := m.said(); return len(texts) == 2 })
+	e.settled()
+	e.idle(chat)
+	if texts, _ := m.said(); len(texts) != 2 || !strings.Contains(texts[1], "Something in between") {
+		t.Fatalf("%q", texts)
+	}
+}
+
+func TestAChatWaitsForAQuestionOnce(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	_, chat := e.askingChat()
+	e.say(chat, askSize+`1}`)
+	e.idle(chat)
+	start := time.Now()
+	e.say(chat, askSize+`100000}`)
+	e.idle(chat)
+	if took := time.Since(start); took > 30*time.Second {
+		t.Fatalf("it waited again for %v", took)
+	}
+	e.card(chat)
+}
+
+func (e *signInEnv) noFailure() {
+	e.t.Helper()
+	if l := e.get(e.owner, "/api/v1/inbox"); strings.Contains(l, "A task failed") || e.a.Notify.Pending() != 0 {
+		e.t.Fatal(l)
+	}
+}
+
+func TestAnOrdinaryChatThatCannotGoOnSaysWhyOnTheCard(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	m, chat := e.askingChat()
+	e.say(chat, askSize+`1}`)
+	e.idle(chat)
+	it := e.card(chat)
+	e.set("agent.enabled", "false")
+	e.reply(it, "M")
+	e.until("the card says why", func() bool {
+		got, err := e.a.Surfaces.Inbox.Get(t.Context(), it.ID)
+		return err == nil && got.Result != nil && strings.Contains(got.Result.Reason, "turned off")
+	})
+	if texts, _ := m.said(); len(texts) != 1 {
+		t.Fatalf("%q", texts)
+	}
+	e.noFailure()
+}
+
+func TestAnUnansweredQuestionLeavesAnOrdinaryChatQuiet(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	m, chat := e.askingChat()
+	e.say(chat, askSize+`1}`)
+	e.idle(chat)
+	if err := e.a.Surfaces.Inbox.Withdraw(t.Context(), e.card(chat).ID); err != nil {
+		t.Fatal(err)
+	}
+	e.settled()
+	if texts, _ := m.said(); len(texts) != 1 {
+		t.Fatalf("%q", texts)
+	}
+	e.noFailure()
+}
+
+func TestAStoppedChatDoesNotGoOnAfterAnAnswer(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	m, chat := e.askingChat()
+	e.say(chat, askSize+`1}`)
+	e.idle(chat)
+	it := e.card(chat)
+	e.a.Agents.Agent.Stop(t.Context(), chat)
+	err := e.a.Surfaces.Inbox.Answer(t.Context(), it.ID, it.Nonce, "M")
+	if got, _ := e.a.Surfaces.Inbox.Get(t.Context(), it.ID); !errors.Is(err, inbox.ErrNoEffect) || got.Result == nil || !strings.Contains(got.Result.Reason, "was stopped") {
+		t.Fatalf("%v %+v", err, got.Result)
+	}
+	e.settled()
+	if texts, _ := m.said(); len(texts) != 1 {
+		t.Fatalf("%q", texts)
+	}
+}
+
+type longTurn struct {
+	fakeChats
+	left int
+}
+
+func (l *longTurn) Wait(context.Context, string, time.Duration) (agent.Chat, error) {
+	if l.left > 0 {
+		l.left--
+		return agent.Chat{ID: "chat_1", Status: agent.StatusRunning}, nil
+	}
+	return agent.Chat{ID: "chat_1", Status: agent.StatusIdle}, nil
+}
+
+func TestAnAnswerOutlivesALongTurn(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	a, err := e.a.Surfaces.Asks.Request(ctx, asks.Caller{Key: "agent:builtin", Label: "Agent", Chat: "chat_1"}, asks.Request{Kind: asks.KindQuestion, Title: "Which size?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Status, a.Answer = asks.StatusAnswered, "M"
+	chats := &longTurn{left: 50}
+	f := &ownerFollow{ctx: ctx, asks: e.a.Surfaces.Asks, agent: chats, why: e.a.couldNot, retry: time.Millisecond, failed: func(context.Context, agent.Chat, string) { t.Error("it failed") }}
+	f.chat(ctx, f.asked(a))
+	f.chat(ctx, f.asked(a))
+	if len(chats.sent) != 1 || !strings.Contains(chats.sent[0], "M") {
+		t.Fatalf("%q", chats.sent)
+	}
+}

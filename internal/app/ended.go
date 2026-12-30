@@ -25,6 +25,7 @@ const (
 	draftRun    = "draft:"
 	cannotGoOn  = "the owner answered, but the run could not go on: "
 	stoppedChat = "The chat that asked was stopped."
+	goneChat    = "The chat that asked was deleted."
 	lostToken   = "the API token that started it was revoked or has expired"
 	goneProgram = "The program that asked has no access any more."
 )
@@ -85,7 +86,7 @@ func (a *App) chatAsked(ctx context.Context, id string) string {
 	c, err := a.Agents.Agent.Get(ctx, id)
 	switch {
 	case errors.Is(err, agent.ErrNotFound):
-		return "The chat that asked was deleted."
+		return goneChat
 	case err != nil:
 		return ""
 	case c.Status == agent.StatusFailed:

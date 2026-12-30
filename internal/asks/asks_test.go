@@ -545,3 +545,29 @@ func TestTheOwnersOwnWordsAnswerOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAnswerNobodyReadIsFoundAfterARestart(t *testing.T) {
+	e := setup(t)
+	ask := func(chat string, r Request, unattended bool) Ask {
+		return e.req(t, Caller{Key: "agent:builtin", Chat: chat, Unattended: unattended}, r)
+	}
+	q := Request{Kind: KindQuestion, Title: "Which?", Options: []string{"A", "B"}}
+	step := Request{Kind: KindConfirm, Action: "x", Title: "Allow it?"}
+	mine, read, late := ask("chat_1", q, false), ask("chat_2", q, false), ask("chat_4", step, false)
+	for _, a := range []Ask{mine, read} {
+		it, _ := e.in.Get(t.Context(), a.Item)
+		if err := e.in.Answer(t.Context(), a.Item, it.Nonce, "A"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.decide(t, late, inbox.AllowOnce)
+	e.Tell(t.Context(), read.ID)
+	*e.now = e.now.Add(5 * time.Hour)
+	if l := e.Untold(t.Context()); len(l) != 1 || l[0].ID != mine.ID {
+		t.Fatalf("%+v", l)
+	}
+	*e.now = e.now.Add(24 * time.Hour)
+	if l := e.Untold(t.Context()); len(l) != 0 {
+		t.Fatalf("%+v", l)
+	}
+}

@@ -740,11 +740,19 @@ func (q *Queries) AskTold(ctx context.Context, id string) (int64, error) {
 }
 
 const askUntoldChats = `-- name: AskUntoldChats :many
-SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit, app, list, follows FROM owner_asks WHERE unattended = 1 AND run = '' AND chat != '' AND told = 0 AND status != 'pending' AND auto != 1 AND closed_at > ? ORDER BY closed_at, id LIMIT 100
+SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit, app, list, follows FROM owner_asks
+WHERE (unattended = 1 OR kind = 'question') AND run = '' AND chat != '' AND told = 0 AND status != 'pending' AND auto != 1
+  AND (closed_at > ?1 OR kind = 'question' AND closed_at > ?2)
+ORDER BY closed_at, id LIMIT 100
 `
 
-func (q *Queries) AskUntoldChats(ctx context.Context, closedAt int64) ([]OwnerAsk, error) {
-	rows, err := q.db.QueryContext(ctx, askUntoldChats, closedAt)
+type AskUntoldChatsParams struct {
+	Since     int64
+	Questions int64
+}
+
+func (q *Queries) AskUntoldChats(ctx context.Context, arg AskUntoldChatsParams) ([]OwnerAsk, error) {
+	rows, err := q.db.QueryContext(ctx, askUntoldChats, arg.Since, arg.Questions)
 	if err != nil {
 		return nil, err
 	}

@@ -60,7 +60,10 @@ SELECT COUNT(*) AS every, CAST(COALESCE(SUM(list = sqlc.arg(list)), 0) AS INTEGE
 SELECT * FROM owner_asks WHERE status = 'pending' ORDER BY created_at, id LIMIT 1000;
 
 -- name: AskUntoldChats :many
-SELECT * FROM owner_asks WHERE unattended = 1 AND run = '' AND chat != '' AND told = 0 AND status != 'pending' AND auto != 1 AND closed_at > ? ORDER BY closed_at, id LIMIT 100;
+SELECT * FROM owner_asks
+WHERE (unattended = 1 OR kind = 'question') AND run = '' AND chat != '' AND told = 0 AND status != 'pending' AND auto != 1
+  AND (closed_at > sqlc.arg(since) OR kind = 'question' AND closed_at > sqlc.arg(questions))
+ORDER BY closed_at, id LIMIT 100;
 
 -- name: AskWaitingChat :one
 SELECT COUNT(*) FROM owner_asks WHERE chat = ? AND run = '' AND unattended = 1 AND status = 'pending' AND expires_at > ?;

@@ -80,6 +80,8 @@ func askStatusOf(ctx context.Context, a asks.Ask) askStatus {
 		} else if a.Unattended {
 			out.Status = WaitingOwner
 			out.Next = "Nobody waits here, so the phone was released and the question stays in the Inbox for a day. Stop now. A scheduled chat goes on by itself after the answer; any other client calls ask_owner with the id later."
+		} else if a.Chat != "" {
+			out.Next = "The question stays open for a day and this chat goes on by itself after the answer. Say in one sentence what you wait for, then stop."
 		}
 	case asks.StatusAnswered:
 		if len(a.Fields) > 0 {

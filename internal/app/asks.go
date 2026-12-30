@@ -193,10 +193,19 @@ func (o ownerAsk) Answer(ctx context.Context, c toolbox.Caller, id string, wait 
 	if errors.Is(err, asks.ErrNotFound) {
 		return a, toolbox.ErrQuestion
 	}
-	if err != nil || a.Status != asks.StatusPending || wait <= 0 {
+	if err != nil {
 		return a, err
 	}
-	return o.asks.Wait(ctx, id, wait)
+	if a.Status == asks.StatusPending && wait > 0 && (a.Chat == "" || o.asks.FirstWait(id)) {
+		if a, err = o.asks.Wait(ctx, id, wait); err != nil {
+			return a, err
+		}
+	}
+	if a.Status != asks.StatusPending && ctx.Err() == nil {
+		// The chat reads it now, so it does not go on with the same answer again.
+		o.asks.Tell(ctx, id)
+	}
+	return a, nil
 }
 
 func (o ownerAsk) OfRun(ctx context.Context, run string) []asks.Ask { return o.asks.OfRun(ctx, run) }

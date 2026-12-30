@@ -142,13 +142,17 @@ type followAgent interface {
 	Get(ctx context.Context, id string) (agent.Chat, error)
 	Wait(ctx context.Context, id string, max time.Duration) (agent.Chat, error)
 	GoOn(ctx context.Context, id, text string) (agent.Chat, error)
+	GoOnAnswer(ctx context.Context, id, text, question, answer string) (agent.Chat, error)
 }
 
 // waited is a sign-in or another request somebody waited for.
 type waited struct {
 	id, run, chat string
 	pending, told bool
-	unattended    bool
+	// follows says that the chat goes on after the answer.
+	follows bool
+	// question and answer are what the owner sees of an answered question.
+	question, answer string
 	// refused is why nothing goes on, empty after a yes or an answer.
 	refused string
 	// text is what a chat is told, empty when nobody answered.
@@ -166,7 +170,7 @@ func (w waited) changed(ctx context.Context, why string) {
 
 func (f *ownerFollow) signedIn(t signin.Ticket) waited {
 	w := waited{
-		id: t.ID, run: t.Run, chat: t.Chat, pending: t.Status == signin.StatusPending, told: t.Told(), unattended: t.Unattended,
+		id: t.ID, run: t.Run, chat: t.Chat, pending: t.Status == signin.StatusPending, told: t.Told(), follows: t.Unattended,
 		text: "The owner signed in: request " + t.ID + " is answered, reference " + t.Reference + ". " + goOnText,
 		tell: func(ctx context.Context) bool { return f.signIn.Tell(ctx, t.ID) },
 	}
@@ -184,12 +188,13 @@ func (f *ownerFollow) signedIn(t signin.Ticket) waited {
 
 func (f *ownerFollow) asked(t asks.Ask) waited {
 	w := waited{
-		id: t.ID, run: t.Run, chat: t.Chat, pending: t.Status == asks.StatusPending, told: t.Told() || t.Auto, unattended: t.Unattended,
+		id: t.ID, run: t.Run, chat: t.Chat, pending: t.Status == asks.StatusPending, told: t.Told() || t.Auto, follows: t.Unattended || t.Kind == asks.KindQuestion,
 		tell:    func(ctx context.Context) bool { return f.asks.Tell(ctx, t.ID) },
 		nothing: func(ctx context.Context, why string) { f.asks.Nothing(ctx, t.ID, why) },
 	}
 	switch t.Status {
 	case asks.StatusAnswered:
+		w.question, w.answer = t.Title, t.Answer
 		w.text = "The owner answered your question " + strconv.Quote(t.Title) + ": " + t.Answer + ". " + goOnText
 	case asks.StatusAllowed:
 		w.text = "The owner allowed it: " + strconv.Quote(t.Title) + ". Make exactly the same call again within the hour; the answer is good for one call. " + goOnText
@@ -210,8 +215,8 @@ const (
 	giveUpText = "Finish without it and say what is left to do; do not ask for it again."
 )
 
-// ownerFollow goes on with what waited for the owner: a skill run as a new run from its first unfinished step, a
-// scheduled chat with one message. The request is told once, so neither goes on twice.
+// ownerFollow goes on with what waited for the owner: a skill run as a new run from its first unfinished step, a chat
+// with one message. The request is told once, so neither goes on twice.
 type ownerFollow struct {
 	ctx    context.Context
 	wg     sync.WaitGroup
@@ -227,13 +232,15 @@ type ownerFollow struct {
 	failed func(ctx context.Context, chat agent.Chat, why string)
 	why    func(ctx context.Context, what string, err error) string
 	retry  time.Duration
+	// patience is how long an answer waits for a free place among the running chats.
+	patience time.Duration
 }
 
 func (f *ownerFollow) closed(w waited) {
 	switch {
 	case w.run != "":
 		f.wg.Go(func() { f.run(f.ctx, w.run, false) })
-	case w.chat != "" && w.unattended:
+	case w.chat != "" && w.follows:
 		f.wg.Go(func() { f.chat(f.ctx, w) })
 	}
 }
@@ -317,54 +324,77 @@ func (f *ownerFollow) chat(ctx context.Context, w waited) {
 		}
 		return
 	}
-	end := time.Now().Add(chatPatience)
 	told := false
-	for time.Now().Before(end) && ctx.Err() == nil {
+	var full time.Time
+	for ; ctx.Err() == nil; f.pause(ctx) {
 		c, err := f.agent.Wait(ctx, w.chat, time.Minute)
-		if err != nil {
+		if ctx.Err() != nil {
 			return
 		}
-		if c.Status == agent.StatusRunning {
+		if err == nil && c.Status == agent.StatusRunning {
 			continue
 		}
 		if !told && !w.tell(ctx) {
 			return
 		}
 		told = true
-		if c.Stopped() {
-			w.changed(ctx, stoppedChat)
-			return
-		}
-		sctx := ctx
 		switch {
-		case c.Source == agent.SourceClient:
-			sctx = agent.AsPopcan(ctx)
-		case c.Connection != "":
-			sctx = agent.AsOwner(ctx)
-		}
-		if _, err = f.agent.GoOn(sctx, c.ID, w.text); err == nil {
+		case errors.Is(err, agent.ErrNotFound):
+			w.changed(ctx, goneChat)
 			return
-		}
-		if errors.Is(err, agent.ErrStopped) {
+		case err != nil:
+			w.changed(ctx, f.why(ctx, "chat", err))
+			return
+		case c.Stopped():
 			w.changed(ctx, stoppedChat)
 			return
 		}
-		if !errors.Is(err, agent.ErrRunning) && !errors.Is(err, agent.ErrBusy) {
-			why := f.why(ctx, "chat", err)
-			w.changed(ctx, why)
-			f.failed(ctx, c, why)
+		err = f.send(ctx, c, w)
+		switch {
+		case err == nil:
 			return
+		case errors.Is(err, agent.ErrStopped):
+			w.changed(ctx, stoppedChat)
+			return
+		case errors.Is(err, agent.ErrRunning):
+			full = time.Time{}
+			continue
+		case errors.Is(err, agent.ErrBusy):
+			if full.IsZero() {
+				full = time.Now()
+			}
+			if time.Since(full) < f.patience {
+				continue
+			}
 		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(f.retry):
-		}
-	}
-	if c, err := f.agent.Get(ctx, w.chat); told && err == nil {
-		why := f.why(ctx, "chat", agent.ErrBusy)
+		why := f.why(ctx, "chat", err)
 		w.changed(ctx, why)
 		f.failed(ctx, c, why)
+		return
 	}
+}
+
+func (f *ownerFollow) pause(ctx context.Context) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(f.retry):
+	}
+}
+
+func (f *ownerFollow) send(ctx context.Context, c agent.Chat, w waited) error {
+	switch {
+	case c.Source == agent.SourceClient:
+		ctx = agent.AsPopcan(ctx)
+	case c.Connection != "":
+		ctx = agent.AsOwner(ctx)
+	}
+	var err error
+	if w.question != "" {
+		_, err = f.agent.GoOnAnswer(ctx, c.ID, w.text, w.question, w.answer)
+	} else {
+		_, err = f.agent.GoOn(ctx, c.ID, w.text)
+	}
+	return err
 }
 
 // runCaller is who a kept run belongs to, with the rights that are left now.
@@ -417,11 +447,14 @@ func (a *App) followOwner(ctx context.Context) *ownerFollow {
 	base, stop := context.WithCancel(context.WithoutCancel(ctx))
 	f := &ownerFollow{
 		ctx: base, signIn: a.Surfaces.SignIn, asks: a.Surfaces.Asks, runs: a.Agents.Runs, skills: a.Agents.Skills, works: a.Works, agent: a.Agents.Agent,
-		caller: a.runCaller, moved: a.Agents.Tasks.Continued, tapped: a.pressMoved, why: a.couldNot, retry: chatRetry,
+		caller: a.runCaller, moved: a.Agents.Tasks.Continued, tapped: a.pressMoved, why: a.couldNot, retry: chatRetry, patience: chatPatience,
 		failed: func(ctx context.Context, c agent.Chat, why string) {
 			body := strings.TrimSpace("It needed you and could not go on. " + why)
 			if c.Source == agent.SourceClient {
 				_ = a.Notify.Failed(ctx, notify.Failure{Sender: agent.CallerLabel, Title: "A chat of " + c.Client + " stopped: " + c.Title, Body: body})
+				return
+			}
+			if c.Source != agent.SourceTask {
 				return
 			}
 			a.Agents.Tasks.Report(ctx, c.TaskID, c.ID, runs.StatusFailed)

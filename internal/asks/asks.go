@@ -195,12 +195,13 @@ type Service struct {
 
 	mu     sync.Mutex
 	codes  map[string]code
+	waited map[string]bool
 	wake   chan struct{}
 	closed []func(ctx context.Context, a Ask)
 }
 
 func New(d Deps) *Service {
-	return &Service{d: d, codes: map[string]code{}, wake: make(chan struct{})}
+	return &Service{d: d, codes: map[string]code{}, waited: map[string]bool{}, wake: make(chan struct{})}
 }
 
 // PaysItself says whether payments within the owner's limits go ahead without them.
@@ -282,7 +283,7 @@ func bind(r Request) string {
 
 func (s *Service) row(c Caller, r Request, b string, now time.Time) db.AskInsertParams {
 	ttl := TTL
-	if c.Unattended {
+	if c.Unattended || r.Kind == KindQuestion && c.Chat != "" && c.Run == "" {
 		ttl = UnattendedTTL
 	}
 	if r.TTL > 0 {
@@ -673,6 +674,17 @@ func (s *Service) Wait(ctx context.Context, id string, max time.Duration) (Ask, 
 	}
 }
 
+// FirstWait is true once for an open request. A chat does not wait again: it goes on by itself after the answer.
+func (s *Service) FirstWait(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.waited[id] {
+		return false
+	}
+	s.waited[id] = true
+	return true
+}
+
 // Withdraw takes a pending request back from the owner, because what asked for it ended.
 func (s *Service) Withdraw(ctx context.Context, id string) {
 	if a, err := s.get(ctx, id); err == nil && a.Status == StatusPending && a.Item != "" {
@@ -770,7 +782,8 @@ func (s *Service) Waiting(ctx context.Context, chat string) bool {
 
 // Untold are the answers whose chats were not told yet, after a restart.
 func (s *Service) Untold(ctx context.Context) []Ask {
-	rows, err := s.d.Q.AskUntoldChats(ctx, s.d.Now().Add(-Fresh).Unix())
+	now := s.d.Now()
+	rows, err := s.d.Q.AskUntoldChats(ctx, db.AskUntoldChatsParams{Since: now.Add(-Fresh).Unix(), Questions: now.Add(-freshAnswer).Unix()})
 	if err != nil {
 		return nil
 	}
@@ -873,6 +886,7 @@ func (s *Service) wakeUp(id string) []func(ctx context.Context, a Ask) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.codes, id)
+	delete(s.waited, id)
 	close(s.wake)
 	s.wake = make(chan struct{})
 	return s.closed
