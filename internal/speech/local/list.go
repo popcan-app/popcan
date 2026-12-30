@@ -23,8 +23,8 @@ const (
 	maxWord      = 300
 )
 
-// Image is the program of this release as name@sha256:digest, set by the build. A build of one's own names a local image, localhost/...;
-// while it is empty nothing can be downloaded.
+// Image is the program of this release as name@sha256:digest, with the list that is embedded here. The build argument VOICE_IMAGE names
+// another one, such as localhost/voice. While it is empty nothing can be downloaded.
 var Image = ""
 
 // imageBytes is about what the program of this release downloads; the engine says it exactly once the download runs.

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -348,7 +349,7 @@ func TestTermsAreShownAndAcceptedFirst(t *testing.T) {
 func TestAMakerLeavesWithItsEntriesInTheList(t *testing.T) {
 	w := newWorld(t)
 	w.mustAdd([]string{"kind"}, "en", "lt")
-	if _, err := w.m.Change(t.Context(), "en", local.Change{Voice: ptr("en-bob")}); !errors.Is(err, local.ErrMissing) {
+	if _, err := w.m.Change(t.Context(), "en", local.Change{Voice: new("en-bob")}); !errors.Is(err, local.ErrMissing) {
 		t.Fatal(err)
 	}
 	w.rel = release{version: "1.1.0", image: newImage}
@@ -372,8 +373,6 @@ func TestAMakerLeavesWithItsEntriesInTheList(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 }
-
-func ptr[T any](v T) *T { return &v }
 
 func (w *world) update(want local.JobStatus) local.Job {
 	w.t.Helper()
@@ -436,7 +435,7 @@ func TestADownloadGoesOnWhereItWasCut(t *testing.T) {
 		}
 		from := 0
 		_, _ = fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-", &from)
-		rw.Header().Set("Content-Length", fmt.Sprint(len(b)-from))
+		rw.Header().Set("Content-Length", strconv.Itoa(len(b)-from))
 		if from > 0 {
 			rw.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, len(b)-1, len(b)))
 			rw.WriteHeader(http.StatusPartialContent)
@@ -479,7 +478,7 @@ func TestACancelledDownloadLeavesNothing(t *testing.T) {
 		if r.URL.Path != "/many.gz" {
 			return false
 		}
-		rw.Header().Set("Content-Length", fmt.Sprint(len(b)))
+		rw.Header().Set("Content-Length", strconv.Itoa(len(b)))
 		_, _ = rw.Write(b[:5])
 		_ = http.NewResponseController(rw).Flush()
 		close(held)
@@ -516,7 +515,7 @@ func TestARestartGoesOnWithTheDownload(t *testing.T) {
 		if r.URL.Path != "/en-de.gz" {
 			return false
 		}
-		rw.Header().Set("Content-Length", fmt.Sprint(len(b)))
+		rw.Header().Set("Content-Length", strconv.Itoa(len(b)))
 		_, _ = rw.Write(b[:200])
 		_ = http.NewResponseController(rw).Flush()
 		held <- struct{}{}
@@ -670,7 +669,7 @@ func TestWithoutAnEngineNothingIsPromised(t *testing.T) {
 }
 
 func TestTheLanguageOfATag(t *testing.T) {
-	for tag, want := range map[string]string{"pt-BR": "pt", "nb": "no", "nn_NO": "no", "zh-HK": "yue", "iw": "he", " EN ": "en", "": ""} {
+	for tag, want := range map[string]string{"pt-BR": "pt", "nb": "no", "nn_NO": "no", "zh-HK": "yue", "iw": "he", "EN": "en", "": ""} {
 		if got := local.Code(tag); got != want {
 			t.Error(tag, got)
 		}

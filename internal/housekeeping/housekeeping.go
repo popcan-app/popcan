@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -105,6 +106,7 @@ type walked struct {
 func walk(root string, f func(path string, info fs.FileInfo)) walked {
 	var w walked
 	n := 0
+	linked := map[int64][]fs.FileInfo{}
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			w.partial = true
@@ -122,6 +124,14 @@ func walk(root string, f func(path string, info fs.FileInfo)) walked {
 		if !ok {
 			w.partial = true
 			return nil
+		}
+		// A file with several names takes its room once.
+		if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
+			same := func(o fs.FileInfo) bool { return os.SameFile(o, info) }
+			if slices.ContainsFunc(linked[info.Size()], same) {
+				return nil
+			}
+			linked[info.Size()] = append(linked[info.Size()], info)
 		}
 		w.bytes += info.Size()
 		w.files++

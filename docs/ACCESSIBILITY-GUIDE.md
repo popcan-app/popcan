@@ -47,7 +47,7 @@ Some browsers and ChromeOS use Alt+Shift for their own shortcuts; change ours if
 
 ## Voice
 
-Voice needs a speech model (Settings → Voice): the local voice Popcan installs on this server, or a model elsewhere if you allow audio to leave the server. Commands are matched in English, by Popcan itself, without a model.
+Voice needs a language of its own speech on this server (Settings → Components → Languages and voices), or a model elsewhere if you allow audio to leave the server. Commands are matched in English, by Popcan itself, without a model.
 
 | Say                                                       | What happens                                                                                 |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -115,6 +115,6 @@ Text the tools return comes from apps and people; the assistant's model must not
 ## Privacy
 
 - **The accessibility tree** of the phone (what the text view reads) stays on your server. It goes to a model only for guessed names, recognised screens and spoken requests, and to a model outside the server only while **Let screen contents leave this server** is on.
-- **Audio.** Your voice, the phone's sound for captions and text read aloud go to the speech models you chose. With local voice they never leave the server; a model elsewhere is used only while **Cloud voice** is on (Settings → Voice), and the panel names the host. Popcan keeps transcripts of your commands only when you record your own phrases, never the audio; captions are not stored.
+- **Audio.** Your voice, the phone's sound for captions and text read aloud go to the speech models you chose. With the languages and voices on this server they never leave it; a model elsewhere is used only while **Cloud voice** is on (Settings → Voice), and the panel names the host. Popcan keeps transcripts of your commands only when you record your own phrases, never the audio; captions are not stored.
 - **Calls.** Call captions follow the call transcripts' consent, `calls.transcribe`.
 - **Helpers** see what the screen shows for as long as the link lasts. Use **View** when that is enough.

@@ -99,7 +99,7 @@ func TestPurgeTakesEverything(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	for _, want := range []string{
-		"volume rm vol-app.popcan.device\n", "volume rm vol-app.popcan.agent\n", "volume rm vol-app.popcan.voice\n", "volume rm vol-app.popcan.backup\n", "network rm popcan-voice\n",
+		"volume rm vol-app.popcan.device\n", "volume rm vol-app.popcan.agent\n", "volume rm vol-app.popcan.backup\n", "network rm popcan-agents\n",
 		"image rm helper.example/image@sha256:1\n", "image rm ghcr.io/popcan-app/popcan:main\n", "image rm localhost/popcan/pinned:0123\n", "image rm b2\n", "image rm d4\n",
 	} {
 		if !strings.Contains(calls, want) {

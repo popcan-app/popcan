@@ -1,6 +1,6 @@
 # speech
 
-Voice for the whole panel: what the owner says, written down by the model of the role `stt`, and text read aloud by the model of the role `tts` (DECISIONS 187). It also installs and keeps the local speech server, a Speaches container on this machine.
+Voice for the whole panel: what the owner says, written down by the model of the role `stt`, and text read aloud by the model of the role `tts` (DECISIONS 187). While a role has no model, the languages and voices on this server do its work ([local](local/README.md)).
 
 ## Guarantees
 
@@ -8,10 +8,10 @@ Voice for the whole panel: what the owner says, written down by the model of the
 - **Consent per request.** A model whose address is not local is used only while `voice.cloud` is on, asked before every request; otherwise `ErrCloud`. The panel shows the host that would get the audio.
 - **Endpointing on the server.** `hear.Endpointer` decides where a phrase starts and ends from the loudness of 20 ms frames at 16 kHz over an adaptive noise floor: speech starts after 60 ms over it, keeps 300 ms before that, counts only after 200 ms and ends after `voice.endOfSpeechMs` of quiet or 30 s. It is no recogniser: a cough is a phrase, the model then hears nothing.
 - **The listening socket.** `GET /api/v1/voice/listen` (owner's session only) takes JSON control (`start` with `pushToTalk` or `conversation`, `end`, `cancel`) and binary PCM16 little-endian mono 16 kHz, at most 32000 bytes a message. It answers `ready`, `speech`, `heard`, `transcript`, `nothing` and `error` with the codes `unset`, `cloud`, `refused`, `timeout`, `busy`, `failed` and `bad_input`. At most 4 phrases wait; one is written down at a time.
-- **Speaking.** `POST /api/v1/voice/speak` returns the model's audio as it came, for text cut to 4000 bytes at a character boundary, with `voice.ttsVoice`.
-- **Captions.** `Captioner` is the `stt` role for `hear.NewCaptions`, under the same consent, and counts the seconds it sends per day (`CaptionSeconds`, in `Status` as `captionSeconds`), together with a call's (`CountCaption`); `Deps.Usage` keeps the count in `caption_usage` for 31 days, so a restart does not reset it. Phrases are cut at 8 s and end after 500 ms of quiet, so a caption comes while somebody is still talking.
+- **Speaking.** `POST /api/v1/voice/speak` returns the model's audio as it came, for text cut to 4000 bytes at a character boundary.
+- **Captions.** `Captioner` is the `stt` role for `hear.NewCaptions`, under the same consent, and counts the seconds it hears per day (`CaptionSeconds`, in `Status` as `captionSeconds`), together with a call's (`CountCaption`); `Deps.Usage` keeps the count in `caption_usage` for 31 days, so a restart does not reset it. Phrases are cut at 8 s and end after 500 ms of quiet, so a caption comes while somebody is still talking.
 - **Speaking as samples.** `SpeakPCM` asks the `tts` role for WAV, decodes it (`audio.DecodeWAV`, PCM16 8–48 kHz, one or two channels) and resamples it to the rate asked, for the phone's microphone and for calls; at most 1000 bytes of text and 120 s of sound. A model that answers in another format is `failed`.
-- **Local voice.** `POST /api/v1/voice/local` starts the installer in the background: the container (`voice.image`, CPU only, no ports published, capabilities dropped, 4 GiB, 4 CPUs), its health, the models (`Systran/faster-whisper-small`, `speaches-ai/Kokoro-82M-v1.0-ONNX`), a compatible connection "Local voice" that never becomes the agent's default (`voice.connection`, its address updated when the container's changes) and the roles `stt` and `tts`. `Resume` starts a stopped container at startup. `DELETE` removes the container, the roles and the connection, and the downloaded models with `models=true`. A server without Docker says `unavailable`.
+- **Words while somebody speaks.** Where local speech has the role, captions of the phone also send `partial`: the words of the phrase so far, replaced by each next one and at last by `transcript`. A phrase whose early words fail is written down from its whole sound.
 
 ## hear
 

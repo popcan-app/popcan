@@ -53,10 +53,10 @@ if [ -z "$purge" ]; then
 	exit 0
 fi
 
-for label in app.popcan.device app.popcan.agent app.popcan.voice app.popcan.backup; do
+for label in app.popcan.device app.popcan.agent app.popcan.backup; do
 	podman volume ls -q --filter "label=$label" | xargs -r podman volume rm >/dev/null
 done
-for network in popcan-devices popcan-uplink popcan-agents popcan-voice; do
+for network in popcan-devices popcan-uplink popcan-agents; do
 	podman network rm "$network" >/dev/null 2>&1 || true
 done
 # Names go first, then what only has a digest. An image the owner gave a name of his own stays.
