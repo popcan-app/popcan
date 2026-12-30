@@ -1,0 +1,451 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/appinstall"
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/packs"
+	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/workspace"
+)
+
+const (
+	packAsksEvery  = time.Second
+	packInstallFor = 30 * time.Minute
+	packServerFor  = 2 * time.Hour
+	packRunFor     = 5 * time.Minute
+)
+
+// packWaits asks until done says so. What it asks is of this server and costs nothing.
+func packWaits(ctx context.Context, most time.Duration, done func(ctx context.Context) (bool, error)) error {
+	ctx, stop := context.WithTimeout(ctx, most)
+	defer stop()
+	t := time.NewTicker(packAsksEvery)
+	defer t.Stop()
+	for {
+		if ok, err := done(ctx); ok || err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-t.C:
+		}
+	}
+}
+
+type packFiles struct{ a *App }
+
+func (f packFiles) Files(_ context.Context, folders []string) (map[string]string, error) {
+	return f.of("", folders)
+}
+
+func (f packFiles) of(actor string, folders []string) (map[string]string, error) {
+	repo := f.a.Agents.Skills.Repo()
+	v, err := repo.View(actor)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for p, b := range v.Files {
+		if !slices.ContainsFunc(folders, func(dir string) bool { return strings.HasPrefix(p, dir+"/") }) {
+			continue
+		}
+		if out[p], err = repo.Blob(b); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+type packPhone struct{ a *App }
+
+func (p packPhone) App(ctx context.Context, pkg string) (packs.AppHere, error) {
+	all := p.a.Workspaces.Installed(ctx)
+	i := slices.IndexFunc(all, func(x deviceapi.Package) bool { return x.Package == pkg })
+	if i < 0 {
+		return packs.AppHere{}, nil
+	}
+	x := all[i]
+	return packs.AppHere{There: true, Version: x.VersionName, Code: x.VersionCode, Signers: slices.Concat(x.Signers, x.Lineage)}, nil
+}
+
+func (p packPhone) Install(ctx context.Context, pkg, _ string) error {
+	if p.a.AppStore == nil || p.a.Installs == nil {
+		return packs.ErrNoStore
+	}
+	job, err := p.job(ctx, pkg)
+	if err != nil {
+		return err
+	}
+	if job == "" {
+		if job, err = p.begin(ctx, pkg); err != nil {
+			return err
+		}
+	}
+	return packWaits(ctx, packInstallFor, func(ctx context.Context) (bool, error) {
+		row, err := p.a.Store.Q.AppJobGet(ctx, job)
+		if err != nil {
+			return false, err
+		}
+		switch row.Status {
+		case appinstall.Done:
+			return true, p.a.Workspaces.Refresh(ctx)
+		case appinstall.Failed, appinstall.Cancelled:
+			return false, fmt.Errorf("app: the app of a pack was not installed: %s", row.Reason)
+		}
+		return false, nil
+	})
+}
+
+func (p packPhone) job(ctx context.Context, pkg string) (string, error) {
+	active, _, err := p.a.Installs.Jobs(ctx)
+	if i := slices.IndexFunc(active, func(j appinstall.AppJob) bool { return j.App == pkg }); i >= 0 {
+		return active[i].ID, err
+	}
+	return "", err
+}
+
+func (p packPhone) begin(ctx context.Context, pkg string) (string, error) {
+	from, err := p.a.AppStore.Sources(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, src := range from {
+		if !src.Available {
+			continue
+		}
+		page, err := p.a.AppStore.App(ctx, src.ID, pkg)
+		if err != nil || page.App == nil || page.App.Package != pkg || !page.App.Installable {
+			continue
+		}
+		j, err := p.a.AppStore.Install(ctx, src.ID, page.App.ID, 0, appinstall.By{Kind: "owner", Actor: "owner"}, appinstall.How{})
+		if errors.Is(err, appinstall.ErrActive) {
+			return p.job(ctx, pkg)
+		}
+		return j.ID, err
+	}
+	return "", packs.ErrNoStore
+}
+
+type packRuns struct{ a *App }
+
+func (r packRuns) run(ctx context.Context, ref string, dry bool) (runs.SkillRun, error) {
+	x, err := r.a.Agents.Runs.Submit(ctx, runs.Request{Ref: ref, Caller: skills.Caller{Kind: "owner"}, CallerLabel: "Popcan", DryRun: dry})
+	if err != nil {
+		return x, err
+	}
+	if x, err = r.a.Agents.Runs.Wait(ctx, x.ID, packRunFor); err != nil {
+		return x, err
+	}
+	if x.Status == runs.StatusRunning || x.Status == runs.StatusQueued {
+		_, err = r.a.Agents.Runs.Cancel(context.WithoutCancel(ctx), x.ID)
+		return x, errors.Join(errors.New("app: a function of a pack does not end"), ctx.Err(), err)
+	}
+	return x, nil
+}
+
+func (r packRuns) Ready(ctx context.Context, ref string) (bool, error) {
+	x, err := r.run(ctx, ref, false)
+	if err != nil || x.Status == runs.StatusWaiting || x.Status == runs.StatusContinued {
+		return false, err
+	}
+	if x.Status != runs.StatusDone {
+		return false, fmt.Errorf("app: %s failed: %s", ref, x.Error)
+	}
+	return string(x.Result) == "true", nil
+}
+
+func (r packRuns) First(ctx context.Context, ref string) error {
+	x, err := r.run(ctx, ref, true)
+	if err == nil && x.Status != runs.StatusDone {
+		err = fmt.Errorf("app: %s failed: %s", ref, x.Error)
+	}
+	return err
+}
+
+// packServer follows what the server apps do for a pack to its end. Each step looks first what is done already, since a restart
+// may have cut the last try.
+type packServer struct{ a *App }
+
+var asOwner = serverapps.By{Key: "owner", Owner: true}
+
+func (s packServer) manager(ctx context.Context) (*serverapps.Manager, error) {
+	if m := s.a.setupsOf(); m != nil && s.a.serverAppsOn(ctx) {
+		return m, nil
+	}
+	return nil, packs.ErrWaits
+}
+
+func (s packServer) Has(ctx context.Context, app string) (bool, error) {
+	m := s.a.setupsOf()
+	if m == nil {
+		return false, nil
+	}
+	d, err := m.Get(ctx, app)
+	if errors.Is(err, serverapps.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && d.State != serverapps.Removed, err
+}
+
+func (s packServer) check(ctx context.Context, m *serverapps.Manager, app, compose string, own bool) (serverapps.ServerAppCheck, bool, error) {
+	f, _, err := m.SetupFiles(ctx, app)
+	if err != nil && !errors.Is(err, serverapps.ErrNotFound) {
+		return serverapps.ServerAppCheck{}, false, err
+	}
+	changed := f.Override != ""
+	f.Compose = compose
+	if !own {
+		f.Override = ""
+	}
+	c, err := m.Check(ctx, app, f, asOwner)
+	return c, changed, err
+}
+
+func (s packServer) Look(ctx context.Context, app, compose string) (packs.ServerLook, error) {
+	m := s.a.setupsOf()
+	if m == nil {
+		return packs.ServerLook{}, errors.ErrUnsupported
+	}
+	c, changed, err := s.check(ctx, m, app, compose, true)
+	if err != nil {
+		return packs.ServerLook{}, err
+	}
+	out := packs.ServerLook{}
+	if c.Plan == nil && changed {
+		out.Misfit = true
+		if c, _, err = s.check(ctx, m, app, compose, false); err != nil {
+			return packs.ServerLook{}, err
+		}
+	}
+	if c.Plan != nil {
+		out.Wishes = c.Plan.Wishes
+	}
+	return out, nil
+}
+
+// wants says whether the app runs with the file of the pack already.
+func (s packServer) wants(ctx context.Context, m *serverapps.Manager, app string) (compose string, runs bool, err error) {
+	compose, ok := s.a.packs.Load().Merged(ctx, app)
+	if !ok {
+		return "", false, fmt.Errorf("app: the pack of %s has no file", app)
+	}
+	d, err := m.Get(ctx, app)
+	if errors.Is(err, serverapps.ErrNotFound) || err == nil && d.Plan == "" {
+		return compose, false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	c, _, err := s.check(ctx, m, app, compose, true)
+	return compose, err == nil && c.Plan != nil && c.Plan.Hash == d.Plan, err
+}
+
+// follow waits for the job that runs for the app, if any.
+func (s packServer) follow(ctx context.Context, m *serverapps.Manager, app string) error {
+	d, err := m.Get(ctx, app)
+	if errors.Is(err, serverapps.ErrNotFound) {
+		return nil
+	}
+	if err != nil || d.Job == nil || d.Job.Status != serverapps.JobRunning {
+		return err
+	}
+	return s.ends(ctx, m, d.Job.ID)
+}
+
+func (s packServer) ends(ctx context.Context, m *serverapps.Manager, id string) error {
+	return packWaits(ctx, packServerFor, func(ctx context.Context) (bool, error) {
+		j, err := m.Job(ctx, id)
+		if err != nil {
+			return false, err
+		}
+		if j.Status == serverapps.JobFailed || j.Status == serverapps.JobBack {
+			return false, fmt.Errorf("app: the job %s of a server app failed: %s", j.Kind, j.Code)
+		}
+		return j.Status == serverapps.JobDone, nil
+	})
+}
+
+func (s packServer) Install(ctx context.Context, app string) error {
+	m, err := s.manager(ctx)
+	if err != nil {
+		return err
+	}
+	compose, there, err := s.wants(ctx, m, app)
+	if err != nil {
+		return err
+	}
+	is, err := m.Setup(ctx, app)
+	if err != nil {
+		return err
+	}
+	if is.State == serverapps.SetupDone && there {
+		return nil
+	}
+	seen, err := s.Look(ctx, app, compose)
+	if err != nil {
+		return err
+	}
+	if is, err = m.BeginPack(ctx, app, asOwner); err != nil {
+		return err
+	}
+	return packWaits(ctx, packServerFor, func(ctx context.Context) (bool, error) {
+		if is, err = m.Setup(ctx, app); err != nil {
+			return false, err
+		}
+		switch is.State {
+		case serverapps.SetupDone:
+			return true, nil
+		case serverapps.SetupStopped:
+			return false, fmt.Errorf("app: the setup of a server app stopped: %s", is.Why)
+		case serverapps.SetupWaits:
+			d, err := m.Get(ctx, app)
+			if err != nil {
+				return false, err
+			}
+			// The yes was given to these wishes. Anything else the owner sees on the page of the app.
+			if d.Draft == nil || d.Draft.Hash != is.Plan || !slices.Equal(d.Draft.Wishes, seen.Wishes) {
+				return false, packs.ErrWaits
+			}
+			_, err = m.Apply(ctx, app, serverapps.ServerAppApply{Plan: is.Plan, Yes: true}, asOwner)
+			if errors.Is(err, serverapps.ErrBusy) {
+				err = nil
+			}
+			return false, err
+		}
+		return false, nil
+	})
+}
+
+func (s packServer) Update(ctx context.Context, app string) error {
+	m, err := s.manager(ctx)
+	if err != nil {
+		return err
+	}
+	if err := s.follow(ctx, m, app); err != nil {
+		return err
+	}
+	if _, runs, err := s.wants(ctx, m, app); err != nil || runs {
+		return err
+	}
+	v, err := m.LookForVersions(ctx, app, asOwner)
+	if err != nil {
+		return err
+	}
+	if v.Plan == nil {
+		return errors.New("app: the server app has no plan for the version of its pack")
+	}
+	j, err := m.Update(ctx, app, serverapps.ServerAppUpdate{Plan: v.Plan.Hash, Yes: true}, asOwner)
+	if err != nil {
+		return err
+	}
+	return s.ends(ctx, m, j.ID)
+}
+
+func (s packServer) Back(ctx context.Context, app string) error {
+	m, err := s.manager(ctx)
+	if err != nil {
+		return err
+	}
+	if err := s.follow(ctx, m, app); err != nil {
+		return err
+	}
+	if _, runs, err := s.wants(ctx, m, app); err != nil || runs {
+		return err
+	}
+	j, err := m.GoBack(ctx, app, asOwner)
+	if err != nil {
+		return err
+	}
+	return s.ends(ctx, m, j.ID)
+}
+
+func (s packServer) Remove(ctx context.Context, app string, data bool) error {
+	m := s.a.setupsOf()
+	if m == nil {
+		return packs.ErrWaits
+	}
+	j, err := m.Remove(ctx, app, data, asOwner)
+	if err != nil {
+		return err
+	}
+	return s.ends(ctx, m, j.ID)
+}
+
+type packChats struct{ a *App }
+
+func packDraftOf(chat string) skills.Caller {
+	return skills.Caller{Kind: "agent", ID: agent.CallerID, Draft: chat}
+}
+
+func (c packChats) Begin(ctx context.Context, j packs.Joining) (string, error) {
+	svc := c.a.Agents.Agent
+	if err := svc.Check(agent.OwnerWrote(ctx), ""); err != nil {
+		return "", err
+	}
+	chat, err := svc.Create(ctx, j.Title, agent.SourceChat, "")
+	if err != nil {
+		return "", err
+	}
+	if err = c.draft(ctx, chat.ID, j); err == nil {
+		_, err = svc.Send(agent.OwnerWrote(ctx), chat.ID, j.Text)
+	}
+	if err != nil {
+		return "", errors.Join(err, svc.Delete(context.WithoutCancel(ctx), chat.ID))
+	}
+	return chat.ID, nil
+}
+
+func (c packChats) draft(ctx context.Context, chat string, j packs.Joining) error {
+	have, err := c.Draft(ctx, "", packs.Folders(j.Files))
+	if err != nil {
+		return err
+	}
+	by, rest := map[string][]skills.FileChange{}, []skills.FileChange{}
+	put := func(p string, ch skills.FileChange) {
+		if m, rel, ok := workspace.Split(p); ok && m.Slug != "" {
+			ch.Path = rel
+			by[m.Slug] = append(by[m.Slug], ch)
+			return
+		}
+		ch.Path = p
+		rest = append(rest, ch)
+	}
+	for p, text := range j.Files {
+		if old, ok := have[p]; !ok || old != text {
+			put(p, skills.FileChange{Content: &text})
+		}
+	}
+	for _, p := range j.Gone {
+		put(p, skills.FileChange{Delete: true})
+	}
+	who, sk := packDraftOf(chat), c.a.Agents.Skills
+	for _, slug := range slices.Sorted(maps.Keys(by)) {
+		if _, _, err := sk.SaveDraft(ctx, who, agent.CallerLabel, slug, by[slug], false, j.Title); err != nil {
+			return err
+		}
+	}
+	if len(rest) > 0 {
+		_, err = sk.EditWorkspace(ctx, who, agent.CallerLabel, rest, false, j.Title)
+	}
+	return err
+}
+
+func (c packChats) Draft(_ context.Context, chat string, folders []string) (map[string]string, error) {
+	actor := ""
+	if chat != "" {
+		actor = skills.ActorOf(packDraftOf(chat))
+	}
+	return packFiles{c.a}.of(actor, folders)
+}

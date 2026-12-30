@@ -52,6 +52,7 @@ import (
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/packs"
 	packsources "github.com/popcan-app/popcan/internal/packs/sources"
 	"github.com/popcan-app/popcan/internal/permpolicy"
 	"github.com/popcan-app/popcan/internal/publish"
@@ -149,6 +150,7 @@ type App struct {
 	backupEngine engine.Engine
 	serverSide   serverSide
 	packSources  *packsources.Service
+	packs        atomic.Pointer[packs.Service]
 	stopArrival  func(context.Context) error
 	machines     machineSide
 
@@ -361,7 +363,7 @@ func (a *App) Serve(ctx context.Context) error {
 	a.keepCold(ctx)
 	a.background(ctx, a.servePages)
 	a.serveServerSide(ctx)
-	a.background(ctx, a.packSources.Run)
+	a.servePacks(ctx)
 	a.background(ctx, a.tunnel.Run)
 	a.background(ctx, a.tunnel.RunNames)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
