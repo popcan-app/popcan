@@ -1,5 +1,6 @@
 import { afterEach, expect, mock, test } from "bun:test"
 import { serverAppsRemove, type ServerAppSetup } from "../../api/api.gen"
+import { repliesHere } from "../../lib/written-here"
 import { button, byText, click, press, type, until, type Mounted } from "../../testing/dom"
 import { named, openPage, restore, type Sent, serve, setNarrow } from "../../testing/page"
 import {
@@ -39,6 +40,16 @@ const ready = (name: string) => until(() => byText("button:not(:disabled):not([a
 const settings = [{ key: "serverapps.enabled", value: "true", kind: "string", group: "x", isSet: true }]
 const wishes = [{ code: "shared-folder", service: "web", subject: "Gallery", write: true }]
 const conflict = (code: string) => new Response(JSON.stringify({ code, detail: "no" }), { status: 409 })
+
+const readHere = (chat: string, text: string) =>
+  repliesHere(
+    chat,
+    [
+      { id: "1.0", role: "you", text, at: 1 },
+      { id: "2.0", role: "agent", text: "I look first.", at: 2 },
+    ],
+    "2.0",
+  )
 
 const START = "Set up with an agent"
 const WITHOUT = "Install without an agent"
@@ -80,6 +91,7 @@ for (const narrow of [false, true])
     await click(start)
     await at("/agent/chat_a")
     expect(sent.filter((x) => x.path.endsWith("/setup")).map((x) => x.body)).toEqual([{ wish: "Photos of the family" }])
+    expect(readHere("chat_a", "Set up Album on my server.\n\nPhotos of the family")).toBe(true)
   })
 
 test("an app nobody checked is set up with an agent too, by the keyboard and without a wish", async () => {
@@ -89,6 +101,7 @@ test("an app nobody checked is set up with an agent too, by the keyboard and wit
   await press("Enter")
   await at("/agent/chat_r")
   expect(sent.find((x) => x.path === "/server-apps/radio/setup")?.body).toEqual({})
+  expect(readHere("chat_r", "Set up Radio on my server.")).toBe(true)
 })
 
 test("an app without questions is installed at once without an agent", async () => {
@@ -321,6 +334,7 @@ test("a setup that stopped says why and goes on with one press", async () => {
   await click(await button("Go on"))
   await at("/agent/chat_n")
   expect(sent.map((x) => x.body)).toEqual([{}])
+  expect(readHere("chat_n", "Set up Notes on my server.")).toBe(false)
 })
 
 test("an installed app without an agent says how to connect one", async () => {

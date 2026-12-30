@@ -5,6 +5,7 @@ import { codeOf } from "../../api/problem"
 import { t } from "../../i18n"
 import { followLink, navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
+import { writes } from "../../lib/written-here"
 import { agentPath, chatPath } from "../addresses"
 import { settingsPath } from "../settings/map"
 import { Act, Dlg, DlgActions, Group, OpenRow, Row } from "../settings/quiet"
@@ -56,7 +57,7 @@ export function useSetup(app: string | undefined, mark = "") {
 }
 
 /** Begins a setup or goes on with it, and opens its chat. */
-export function useBegin(app: string, reload: () => void) {
+export function useBegin(app: string, before: string | undefined, reload: () => void) {
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
   const begin = (wish = "") => {
@@ -67,7 +68,9 @@ export function useBegin(app: string, reload: () => void) {
     void tried(async () => {
       try {
         const { chat } = await serverAppsSetup({ app }, said ? { wish: said } : {})
-        if (chat) navigate(chatPath(chat))
+        if (!chat) return
+        if (said || chat !== before) writes(chat, said)
+        navigate(chatPath(chat))
       } catch (e) {
         const why = refusedText(codeOf(e))
         throw why === undefined ? e : new Error(why, { cause: e })
@@ -126,7 +129,7 @@ function Wish({ value, onValue }: { value: string; onValue: (wish: string) => vo
 export function useAgentWay(app: string, s: ServerAppSetup | undefined, reload: () => void) {
   const about = useId()
   const [wish, setWish] = useState("")
-  const { busy, begin } = useBegin(app, reload)
+  const { busy, begin } = useBegin(app, s?.chat, reload)
   const big = { size: "lg", variant: "neutral" } as const
   if (!s)
     return {
@@ -171,7 +174,7 @@ export function useAgentWay(app: string, s: ServerAppSetup | undefined, reload: 
 
 /** Where the setup is now, with the way to its chat. */
 export function SetupNow({ app, s, reload }: { app: string; s: ServerAppSetup; reload?: () => void }) {
-  const { busy, begin } = useBegin(app, reload ?? (() => undefined))
+  const { busy, begin } = useBegin(app, s.chat, reload ?? (() => undefined))
   const waits = s.state === "waits" && s.plan !== undefined
   const why = whyText(s)
   return (
@@ -273,7 +276,7 @@ export function SetupFurther({ app, s, reload }: { app: string; s: ServerAppSetu
   const form = useId()
   const [open, setOpen] = useState(false)
   const [wish, setWish] = useState("")
-  const { busy, begin } = useBegin(app, reload)
+  const { busy, begin } = useBegin(app, s.chat, reload)
   if (isGoing(s) || s.state === "stopped" || s.cannot === "kept") return null
   const name = pressText(s)
   return (

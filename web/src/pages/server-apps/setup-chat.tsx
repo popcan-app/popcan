@@ -71,7 +71,7 @@ export function SetupStrip() {
 }
 
 function Strip({ app, about, s, reload }: Here) {
-  const { busy, begin } = useBegin(app, reload)
+  const { busy, begin } = useBegin(app, s?.chat, reload)
   const title = about?.title ?? app
   const why = s && whyText(s)
   return (
