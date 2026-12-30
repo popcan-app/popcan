@@ -72,7 +72,7 @@ func TestACertificateNeedsARecentSignIn(t *testing.T) {
 		t.Fatal(code, b)
 	}
 	recent = nil
-	if code, b := e.Do(http.MethodPut, "/api/v1/numbers/boxes/ta_1", accept); code != http.StatusOK {
+	if code, b := e.Do(http.MethodPut, "/api/v1/numbers/boxes/ta_1", accept); code != http.StatusOK || !strings.Contains(b, `"id":"ta_1"`) {
 		t.Fatal(code, b)
 	}
 }

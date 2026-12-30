@@ -65332,6 +65332,17 @@
       },
       "put": {
         "operationId": "numbers-boxes-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -65383,6 +65394,17 @@
     "/api/v1/numbers/boxes/{id}/confirm": {
       "put": {
         "operationId": "numbers-boxes-confirm",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -65434,6 +65456,17 @@
     "/api/v1/numbers/boxes/{id}/phone": {
       "post": {
         "operationId": "numbers-boxes-phone",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

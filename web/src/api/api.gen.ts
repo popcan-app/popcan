@@ -13730,8 +13730,8 @@ export function numbersBlock(body: NumbersBlockRequest, options?: RequestOptions
 }
 
 /** Choose how Popcan confirms an SMS on the box: its own telephone, a code of an authenticator app or a press */
-export function numbersBoxesConfirm(body: NumbersBoxConfirmInput, options?: RequestOptions): Promise<NumbersBox> {
-  return request<NumbersBox>("PUT", `/api/v1/numbers/boxes/{id}/confirm`, undefined, body, options)
+export function numbersBoxesConfirm(params: { id: string }, body: NumbersBoxConfirmInput, options?: RequestOptions): Promise<NumbersBox> {
+  return request<NumbersBox>("PUT", `/api/v1/numbers/boxes/${encodeURIComponent(String(params.id))}/confirm`, undefined, body, options)
 }
 
 /** Sign in to a FRITZ!Box in the home network and read its numbers; makes no telephone yet */
@@ -13745,8 +13745,8 @@ export function numbersBoxesGet(params: { id: string }, options?: RequestOptions
 }
 
 /** Make Popcan a telephone on the box for one number; the box waits about two minutes for a press of any button, so call it when the owner is there */
-export function numbersBoxesPhone(body: NumbersBoxPhoneInput, options?: RequestOptions): Promise<NumbersBox> {
-  return request<NumbersBox>("POST", `/api/v1/numbers/boxes/{id}/phone`, undefined, body, options)
+export function numbersBoxesPhone(params: { id: string }, body: NumbersBoxPhoneInput, options?: RequestOptions): Promise<NumbersBox> {
+  return request<NumbersBox>("POST", `/api/v1/numbers/boxes/${encodeURIComponent(String(params.id))}/phone`, undefined, body, options)
 }
 
 /** Stop waiting for the press; the box counts it as failed */
@@ -13760,8 +13760,8 @@ export function numbersBoxesRefresh(params: { id: string }, options?: RequestOpt
 }
 
 /** Change the address, the sign-in or the accepted certificate of a box */
-export function numbersBoxesUpdate(body: NumbersBoxChange, options?: RequestOptions): Promise<NumbersBox> {
-  return request<NumbersBox>("PUT", `/api/v1/numbers/boxes/{id}`, undefined, body, options)
+export function numbersBoxesUpdate(params: { id: string }, body: NumbersBoxChange, options?: RequestOptions): Promise<NumbersBox> {
+  return request<NumbersBox>("PUT", `/api/v1/numbers/boxes/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
 /** Recent calls, newest first */

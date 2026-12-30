@@ -40,7 +40,7 @@ type (
 		ID string `path:"id" maxLength:"40"`
 	}
 	with[T any] struct {
-		path
+		ID   string `path:"id" maxLength:"40"`
 		Body T
 	}
 )
