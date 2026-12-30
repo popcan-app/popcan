@@ -32903,6 +32903,27 @@
         ],
         "type": "object"
       },
+      "System-machine-restartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "anyway": {
+            "description": "With now: cut off what is going on",
+            "type": "boolean"
+          },
+          "when": {
+            "description": "quiet waits until nobody uses the phone and no chat or run is going on, at most as long as service time lasts",
+            "enum": [
+              "now",
+              "quiet"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "when"
+        ],
+        "type": "object"
+      },
       "System-resetRequest": {
         "additionalProperties": false,
         "properties": {
@@ -32913,6 +32934,234 @@
         },
         "required": [
           "confirm"
+        ],
+        "type": "object"
+      },
+      "SystemBack": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "In Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "what": {
+            "description": "packages, or the version of the kernel the machine did not work with",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "at"
+        ],
+        "type": "object"
+      },
+      "SystemMachine": {
+        "additionalProperties": false,
+        "properties": {
+          "alpine": {
+            "description": "The release, as 3.25.1",
+            "type": "string"
+          },
+          "back": {
+            "$ref": "#/components/schemas/SystemBack",
+            "description": "When the machine went back to the files of before for the last time"
+          },
+          "busy": {
+            "description": "The first four have to end before an update or a restart; the others would be cut off by a restart now",
+            "items": {
+              "enum": [
+                "backup",
+                "phone",
+                "move",
+                "apps",
+                "phone-in-use",
+                "call",
+                "chats",
+                "runs"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "checkedAt": {
+            "description": "When Alpine was asked and answered last, in Unix seconds; 0 for never",
+            "format": "int64",
+            "type": "integer"
+          },
+          "doing": {
+            "description": "settle is the look whether the machine works after a restart, at most ten minutes",
+            "enum": [
+              "look",
+              "update",
+              "restart",
+              "settle"
+            ],
+            "type": "string"
+          },
+          "failedAt": {
+            "description": "When Alpine did not answer, if that was later",
+            "format": "int64",
+            "type": "integer"
+          },
+          "holes": {
+            "description": "Known holes that the updates close",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kernel": {
+            "description": "The kernel that runs",
+            "type": "string"
+          },
+          "last": {
+            "$ref": "#/components/schemas/SystemWork"
+          },
+          "machine": {
+            "description": "Its id among the servers; empty for the only one",
+            "type": "string"
+          },
+          "main": {
+            "description": "Popcan runs on this one",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The owner's word for it; empty for the only one",
+            "type": "string"
+          },
+          "quiet": {
+            "description": "A restart waits until nobody uses the machine",
+            "type": "boolean"
+          },
+          "restart": {
+            "description": "Why a restart is due: a new kernel waits; the kernel that runs can load no more modules; some programs still run with files of before",
+            "enum": [
+              "kernel",
+              "modules",
+              "programs"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "unknown: nothing on the machine tells about its system, for example because it was set up by an older version",
+            "enum": [
+              "works",
+              "away",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "updates": {
+            "items": {
+              "$ref": "#/components/schemas/SystemUpdate"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "machine",
+          "name",
+          "main",
+          "state",
+          "alpine",
+          "kernel",
+          "checkedAt",
+          "updates",
+          "holes",
+          "quiet",
+          "busy"
+        ],
+        "type": "object"
+      },
+      "SystemUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "holes": {
+            "description": "Known holes the version here has and the new one closes, as CVE-2026-1; at most 50",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kernel": {
+            "description": "It is installed by a restart and not by the update. Alpine lists no holes for it",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "from",
+          "to",
+          "holes",
+          "kernel"
+        ],
+        "type": "object"
+      },
+      "SystemUpdates": {
+        "additionalProperties": false,
+        "properties": {
+          "listedAt": {
+            "description": "When Alpine's list of closed holes was read, in Unix seconds; 0 for never, and then no update names a hole",
+            "format": "int64",
+            "type": "integer"
+          },
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/SystemMachine"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "machines",
+          "listedAt"
+        ],
+        "type": "object"
+      },
+      "SystemWork": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Absent while it goes on. offline: Alpine did not answer; unwell: the machine did not work before, so nothing was changed; no-kernel: the new kernel cannot run a phone, so the one of before stays; went-back: the machine did not work with the new files and has those of before; cut-off: the machine was restarted in the middle; lost: nobody on the machine took it up",
+            "enum": [
+              "ok",
+              "offline",
+              "unwell",
+              "disk-full",
+              "boot-full",
+              "no-kernel",
+              "failed",
+              "went-back",
+              "cut-off",
+              "no-way-back",
+              "lost"
+            ],
+            "type": "string"
+          },
+          "do": {
+            "enum": [
+              "look",
+              "update",
+              "restart"
+            ],
+            "type": "string"
+          },
+          "endedAt": {
+            "description": "In Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "do"
         ],
         "type": "object"
       },
@@ -37068,6 +37317,17 @@
         "required": [
           "ok"
         ],
+        "type": "object"
+      },
+      "Which": {
+        "additionalProperties": false,
+        "properties": {
+          "machine": {
+            "description": "The id of the server; empty for the one Popcan runs on",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Widget": {
@@ -72381,6 +72641,149 @@
         "summary": "Restart Popcan; the phone goes on (owner session signed in recently)",
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/api/v1/system/updates": {
+      "get": {
+        "operationId": "system-updates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemUpdates"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "What updates of Alpine and its kernel wait on each server, and which close known holes",
+        "tags": [
+          "System updates"
+        ]
+      }
+    },
+    "/api/v1/system/updates/check": {
+      "post": {
+        "operationId": "system-updates-check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Which"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask Alpine now (owner session only)",
+        "tags": [
+          "System updates"
+        ]
+      }
+    },
+    "/api/v1/system/updates/install": {
+      "post": {
+        "operationId": "system-updates-install",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Which"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Install what waits, except for a kernel; the phone goes on (owner session signed in recently)",
+        "tags": [
+          "System updates"
+        ]
+      }
+    },
+    "/api/v1/system/updates/restart": {
+      "post": {
+        "operationId": "system-machine-restart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/System-machine-restartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restart a server, with its new kernel when one waits (owner session signed in recently)",
+        "tags": [
+          "System updates"
         ]
       }
     },

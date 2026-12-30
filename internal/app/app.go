@@ -51,6 +51,7 @@ import (
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/osupdates"
 	"github.com/popcan-app/popcan/internal/permpolicy"
 	"github.com/popcan-app/popcan/internal/publish"
 	"github.com/popcan-app/popcan/internal/reach"
@@ -125,6 +126,9 @@ type App struct {
 	Housekeeping *housekeeping.Service
 	// Upkeep is service time: the owner's window for heavy work.
 	Upkeep *upkeep.Service
+	// System is the updates of Alpine on the machines, systemFile what root says of this one in tests.
+	System     *osupdates.Service
+	systemFile string
 	// Capacity is how many jobs run at once.
 	Capacity *capacity.Service
 
@@ -259,6 +263,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	if a.restored {
 		a.background(ctx, a.tellRestored)
 	}
+	a.wireSystem(ctx)
 	a.startUpkeep(ctx)
 	if err := a.Surfaces.Admin.FinishReset(ctx); err != nil {
 		log.Error("a reset that was cut off is tried again at the next start", "err", err)

@@ -127,6 +127,7 @@ var Builtin = []Def{
 	{Key: "upkeep.start", Kind: String, Default: "03:00", Group: "upkeep", Owner: true, Check: upkeep.CheckStart},
 	{Key: "upkeep.hours", Kind: Enum, Default: "2", Options: []string{"1", "2", "3", "4", "6"}, Group: "upkeep", Owner: true},
 	{Key: "upkeep.phoneImage", Kind: Bool, Default: "true", Group: "upkeep", Owner: true},
+	{Key: "upkeep.machines", Kind: Bool, Default: "false", Group: "upkeep", Owner: true},
 	{Key: capacity.Setting, Kind: Enum, Default: capacity.Auto, Options: capacity.Settings, Group: "server", Owner: true},
 	{Key: "retention.artifactRuns", Kind: Enum, Default: "20", Options: []string{"5", "20", "100"}, Group: "storage"},
 	{Key: "retention.runDays", Kind: Enum, Default: "90", Options: []string{"30", "90", "365"}, Group: "storage"},

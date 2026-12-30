@@ -9115,8 +9115,79 @@ export type StoreVersionState = {
   state: "new" | "update" | "installed" | "older" | "other-signer" | "unfit"
 }
 
+export type SystemMachineRestartRequest = {
+  /** With now: cut off what is going on */
+  anyway?: boolean
+  /** quiet waits until nobody uses the phone and no chat or run is going on, at most as long as service time lasts */
+  when: "now" | "quiet"
+}
+
 export type SystemResetRequest = {
   confirm: string
+}
+
+export type SystemBack = {
+  /** In Unix seconds */
+  at: number
+  /** packages, or the version of the kernel the machine did not work with */
+  what: string
+}
+
+export type SystemMachine = {
+  /** The release, as 3.25.1 */
+  alpine: string
+  /** When the machine went back to the files of before for the last time */
+  back?: SystemBack
+  /** The first four have to end before an update or a restart; the others would be cut off by a restart now */
+  busy: ("backup" | "phone" | "move" | "apps" | "phone-in-use" | "call" | "chats" | "runs")[]
+  /** When Alpine was asked and answered last, in Unix seconds; 0 for never */
+  checkedAt: number
+  /** settle is the look whether the machine works after a restart, at most ten minutes */
+  doing?: "look" | "update" | "restart" | "settle"
+  /** When Alpine did not answer, if that was later */
+  failedAt?: number
+  /** Known holes that the updates close */
+  holes: number
+  /** The kernel that runs */
+  kernel: string
+  last?: SystemWork
+  /** Its id among the servers; empty for the only one */
+  machine: string
+  /** Popcan runs on this one */
+  main: boolean
+  /** The owner's word for it; empty for the only one */
+  name: string
+  /** A restart waits until nobody uses the machine */
+  quiet: boolean
+  /** Why a restart is due: a new kernel waits; the kernel that runs can load no more modules; some programs still run with files of before */
+  restart?: "kernel" | "modules" | "programs"
+  /** unknown: nothing on the machine tells about its system, for example because it was set up by an older version */
+  state: "works" | "away" | "unknown"
+  updates: SystemUpdate[]
+}
+
+export type SystemUpdate = {
+  from: string
+  /** Known holes the version here has and the new one closes, as CVE-2026-1; at most 50 */
+  holes: string[]
+  /** It is installed by a restart and not by the update. Alpine lists no holes for it */
+  kernel: boolean
+  name: string
+  to: string
+}
+
+export type SystemUpdates = {
+  /** When Alpine's list of closed holes was read, in Unix seconds; 0 for never, and then no update names a hole */
+  listedAt: number
+  machines: SystemMachine[]
+}
+
+export type SystemWork = {
+  /** Absent while it goes on. offline: Alpine did not answer; unwell: the machine did not work before, so nothing was changed; no-kernel: the new kernel cannot run a phone, so the one of before stays; went-back: the machine did not work with the new files and has those of before; cut-off: the machine was restarted in the middle; lost: nobody on the machine took it up */
+  code?: "ok" | "offline" | "unwell" | "disk-full" | "boot-full" | "no-kernel" | "failed" | "went-back" | "cut-off" | "no-way-back" | "lost"
+  do: "look" | "update" | "restart"
+  /** In Unix seconds */
+  endedAt?: number
 }
 
 export type Table = {
@@ -10234,6 +10305,11 @@ export type WebhookInput = {
 export type WebhookTest = {
   error?: string
   ok: boolean
+}
+
+export type Which = {
+  /** The id of the server; empty for the one Popcan runs on */
+  machine?: string
 }
 
 export type Widget = {
@@ -13829,6 +13905,11 @@ export function systemLogFile(options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/system/log/file`, undefined, undefined, options)
 }
 
+/** Restart a server, with its new kernel when one waits (owner session signed in recently) */
+export function systemMachineRestart(body: SystemMachineRestartRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/system/updates/restart`, undefined, body, options)
+}
+
 /** How many jobs run at once and why */
 export function systemParallel(options?: RequestOptions): Promise<ParallelJobs> {
   return request<ParallelJobs>("GET", `/api/v1/system/parallel`, undefined, undefined, options)
@@ -13847,6 +13928,21 @@ export function systemRestart(options?: RequestOptions): Promise<void> {
 /** Whether Popcan can be restarted here, and what its last end stopped halfway (owner session only) */
 export function systemRestartState(options?: RequestOptions): Promise<AdminRestart> {
   return request<AdminRestart>("GET", `/api/v1/system/restart`, undefined, undefined, options)
+}
+
+/** What updates of Alpine and its kernel wait on each server, and which close known holes */
+export function systemUpdates(options?: RequestOptions): Promise<SystemUpdates> {
+  return request<SystemUpdates>("GET", `/api/v1/system/updates`, undefined, undefined, options)
+}
+
+/** Ask Alpine now (owner session only) */
+export function systemUpdatesCheck(body: Which, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/system/updates/check`, undefined, body, options)
+}
+
+/** Install what waits, except for a kernel; the phone goes on (owner session signed in recently) */
+export function systemUpdatesInstall(body: Which, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/system/updates/install`, undefined, body, options)
 }
 
 /** Create a task */

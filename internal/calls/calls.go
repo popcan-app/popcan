@@ -667,6 +667,13 @@ type CallsOverview struct {
 	Sound *SoundResult `json:"sound,omitempty" doc:"The last check of the sound; missing until one was made since the server started or the sound port changed"`
 }
 
+// Going says that a call rings or goes on.
+func (s *Service) Going() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.live) > 0
+}
+
 func (s *Service) CallsOverview(ctx context.Context) (CallsOverview, error) {
 	var out CallsOverview
 	var err error
