@@ -283,7 +283,7 @@ func (q RecipeStep) sends() (out []sentValue, named bool) {
 			out = append(out, sentValue{name, fmt.Sprint(v), false})
 		}
 	}
-	walk("", map[string]any(q.JSON))
+	walk("", q.JSON)
 	for k, v := range q.Form {
 		named = named && !recipeWord.MatchString(k)
 		out = append(out, sentValue{k, v, true})

@@ -75,8 +75,8 @@ func (c Caller) forApp(t Tool, args json.RawMessage) (json.RawMessage, error) {
 		return args, nil
 	}
 	var m map[string]json.RawMessage
-	if json.Unmarshal(args, &m) != nil || m == nil {
-		return args, nil
+	if err := json.Unmarshal(args, &m); err != nil || m == nil {
+		return nil, fmt.Errorf("%w: arguments must be an object", ErrArgs)
 	}
 	name, err := json.Marshal(c.App)
 	if err != nil {

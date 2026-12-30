@@ -104,3 +104,7 @@ An answer that is stopped, breaks off or meets the end of the server keeps the t
 ## Files of a chat
 
 `files.go` keeps what the owner or a token attaches to a message (DECISIONS 329). `Upload` takes up to 20 MiB (`MaxFileBytes`) and looks at the bytes, never at the claimed type: a picture `internal/assets` can decode (up to 4096 px a side) is also kept turned upright and at most 1568 px a side, valid UTF-8 without control characters is text, the rest is other. `SendFiles` claims uploads for a chat, only for who uploaded them and only once. `history` turns them into framed text and pictures; `prompt` names them to an external agent, which reads them with `attachment_read`. Every read names the chat, and a file of another chat is not found. `FuzzUploadedFile` is the fuzz target.
+
+## The chat of an app
+
+A chat with the source `app` sets one app on the server up (`appsetup.go`). `SetupRules` stand in for `PopcanRules`, its caller has `App`, so the toolbox gives it the tools of that app alone, an agent app gets neither files nor a shell, and only the owner and Popcan write in it. It takes at most `MaxSetupSteps` steps a run.

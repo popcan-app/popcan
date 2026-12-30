@@ -140,6 +140,13 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 - An app whose file is from the shelf updates to the newest file there and to nothing else (`fromshelf.go`): no registry is asked, the override stays. A version with `person`, or one that wants a new yes, never comes by itself. A `broken` app is neither installed nor updated (`ErrBroken`); one that was removed may come back to its data.
 - An app that needs a secure address is refused without one (`ErrSecure`), unless it runs already.
 
+## Setting up with an agent
+
+- `api_setup.go` has the contract (`SetupService`), `setup.go` its service. A setup is no state of the app: it is a row of `server_app_setups` with its chat, and may name an app that has no row yet. **Its methods answer `ErrNotBuilt` so far.**
+- `ServerAppSetup.Facts` is what Popcan found, `Report` what the agent says. They are never mixed.
+- `SetupChats` are the chats (`internal/agent/appsetup.go`). Popcan writes all their messages but the wish of the owner, and sends at most `MaxRounds` without a word of theirs.
+- `recipe.go` is how an agent writes down a sign-in: `Check` refuses whatever could carry the password anywhere but into the login of the app, or use the owner's session to change something. It becomes a `shelf.Enter`; whether the page works in a frame is no word of a recipe.
+
 ## Addresses
 
 `addresses.go` has them. An app with a page gets the smallest free port in the transaction of its first `Apply` and keeps it until its row goes. `server_apps.address` is what the containers that hold their address (`Plan.HoldsAddress`) were started with. When `Options.Opens` answers another one, the app is restarted once for each address and is `starting` until it answers. Apps that refuse a visitor by the new name (400 or 421, asked through `Options.Dial`) go first, at once and together; the others after two looks, one after another; stopped apps get it at their next start. `NoticeMoved` names them after the last. `inner_host` is what the runtime found (`AppState.Host`), forgotten with another plan.

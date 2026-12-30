@@ -119,6 +119,15 @@ The tools exist when `Deps.Tasks` is set and need `tasks.write` (DECISIONS 101).
 - `server_app_update` only finds newer versions and asks the owner for them. No tool begins an update.
 - `server_apps` waits up to 120 seconds for a job, `server_app_apply` for none.
 
+## The chat of an app
+
+`appsetup.go`. A caller with `Caller.App` has the tools with `OfApp` and those in `appTools`, and nothing else, whatever its rights are; no other caller has the `OfApp` tools. `AppScopes` are all the rights such a chat can have.
+
+- The app of the chat is put into every call, and another name is refused. `server_app_check` and `server_app_draft` without `compose` take the file Popcan already has.
+- `http_fetch` is a GET of the server there: no method, header, body or browser.
+- `server_app_signin` takes a recipe as data. `serverapps.Recipe.Check` refuses it before anything is sent, and the answer names a step and a code, never what the app said.
+- Notes, guides and what a file says stand in an `<about-app>` frame nothing in it can close.
+
 ## Ready tools
 
 `Ready` lists the few tools of Popcan that a caller with a closed list may have (`ready.go`, DECISIONS 277), with the arguments the owner can fix. `ReadyInput` is a tool's input without the fixed and hidden ones, `CallReady` runs one and refuses every other name. `Caller.Fixed` reaches the tool, for what a schema cannot hold: `calendar_save` with a fixed calendar does not touch events of another. `mail_search`, `mail_read` and `mail_send` are ready tools without a lite view: a caller has them only from its list, and `Caller.List` makes what it sends count for that list.
