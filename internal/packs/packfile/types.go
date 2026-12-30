@@ -1,9 +1,5 @@
 package packfile
 
-import (
-	"errors"
-)
-
 const (
 	Format        = 1
 	Folder        = "packs"
@@ -130,44 +126,4 @@ func (h Header) Kind() Kind {
 		return Server
 	}
 	return Other
-}
-
-// Installed are the files by their path in the workspace.
-func (p Pack) Installed() map[string][]byte { return nil }
-
-// Takes are the takes by their path below TakesFolder.
-func (p Pack) Takes() map[string][]byte { return nil }
-
-func Parse(id string, text []byte) (Header, []Problem) {
-	return Header{}, unsupported()
-}
-
-func Write(h Header) ([]byte, error) {
-	return nil, errors.ErrUnsupported
-}
-
-func Read(id string, files map[string][]byte, community bool) (Pack, []Problem) {
-	return Pack{}, unsupported()
-}
-
-func Compare(before *Pack, after Pack) []Problem {
-	return unsupported()
-}
-
-func Digest(files map[string][]byte) string {
-	return ""
-}
-
-func Fits(h Header, popcan string) bool {
-	return false
-}
-
-func ReadWithdrawn(text []byte) ([]Withdrawal, []Problem) {
-	return nil, unsupported()
-}
-
-func Schema() []byte { return nil }
-
-func unsupported() []Problem {
-	return []Problem{{Code: "unsupported", Text: errors.ErrUnsupported.Error()}}
 }
