@@ -85,7 +85,7 @@ export class FakeEngine implements Engine {
 }
 
 export interface Script {
-  /** Milliseconds of work per second of sound. */
+  /** Milliseconds of work per second of sound */
   pace?: number
   /** The words it answers with. crash, hang and language are what they say instead. */
   says?: (samples: number) => string

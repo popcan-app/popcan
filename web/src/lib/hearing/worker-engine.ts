@@ -46,7 +46,10 @@ export interface WorkerOptions {
   spawn: Spawn
   /** The files, and what gives back the lock that came with them. */
   parts: () => Promise<{ parts: Parts; release: () => void }>
-  /** Work per second of sound in ms, for each phrase. */
+  /**
+   * Work per second of sound in ms, for each phrase. Live words cost many times that by design, so of a phrase with them
+   * it is what was left to do after its end.
+   */
   spent: (ms: number) => void
   crashed: () => void
   clock: Clock
@@ -200,7 +203,7 @@ export class Recogniser {
     this.forget(mine)
     if (m.type === "phrase") {
       mine.answer({ type: "text", phrase: n, text: m.text.trim() })
-      this.measure(mine, m.spent)
+      this.measure(mine, mine.live ? this.o.clock.now() - (mine.endedAt ?? 0) : m.spent)
     } else mine.answer({ type: "failed", phrase: n, code: "failed" })
     this.rest()
   }

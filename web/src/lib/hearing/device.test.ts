@@ -259,6 +259,18 @@ test("the phrase that shows it became too slow is not written down twice", async
   expect(s.device.choice("chat")).toMatchObject({ place: "server", why: "slow" })
 })
 
+test("the work of live words does not count as slow", async () => {
+  const s = await ready({ script: { pace: 700 } })
+  const ear = s.open(true)
+  for (let n = 1; n <= 4; n++) {
+    ear.push(s.second)
+    ear.end()
+    await turns()
+  }
+  expect(s.texts()).toHaveLength(4)
+  expect([s.device.choice("chat").place, s.memory.get().recent]).toEqual(["device", [0, 0, 0, 0]])
+})
+
 test("a role given to a model by key in the meantime counts from the next phrase", async () => {
   const offer = place()
   const s = await ready({ offer })
