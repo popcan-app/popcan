@@ -231,7 +231,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Registry: func(ctx context.Context) string { return a.Settings.Get(ctx, npmget.Registry) },
 	})
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
-		Traffic: ring, Replay: replay, BrowserUnread: browserUnread, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Wallet: a.Surfaces.Wallet, Calendar: a.Surfaces.Bookings, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
+		Traffic: ring, Replay: replay, BrowserUnread: browserUnread, Devices: ag.Devices, WebContent: ag.WebContent, Files: sharedFiles{a}, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Wallet: a.Surfaces.Wallet, Calendar: a.Surfaces.Bookings, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
 		HTTPPolicy: func(ctx context.Context) fetch.Policy {
 			return fetch.Policy{HTTPSOnly: true, Deny: splitList(a.Settings.Get(ctx, "agent.httpDeny")), DenyLists: "Agent settings"}
 		},
@@ -366,6 +366,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		asker = ownerAsk{asks: a.Surfaces.Asks, held: a.heldApp, task: a.taskOfChat}
 	}
 	box := toolbox.Deps{
+		Files:   sharedFiles{a},
 		Owner:   asker,
 		Traffic: agentNet, Settle: settle,
 		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Wallet: a.Surfaces.Wallet, Assets: ag.Assets, Data: ag.Data, Works: a.Works, AppData: ag.AppData,

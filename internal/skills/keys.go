@@ -43,9 +43,7 @@ var (
 
 func readKey(raw json.RawMessage) (keyAsk, error) {
 	var k keyAsk
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if d.Decode(&k) != nil || k.Slot == "" {
+	if decodeStrict(raw, &k) != nil || k.Slot == "" {
 		return k, askErr(`key is { slot: "<a slot of stash.ts>", header?, prefix? }; it names a key and never holds one`)
 	}
 	if k.Header == "" {

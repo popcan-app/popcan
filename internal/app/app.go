@@ -54,6 +54,7 @@ import (
 	"github.com/popcan-app/popcan/internal/permpolicy"
 	"github.com/popcan-app/popcan/internal/publish"
 	"github.com/popcan-app/popcan/internal/reach"
+	"github.com/popcan-app/popcan/internal/savedfiles"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/serverlog"
 	"github.com/popcan-app/popcan/internal/settings"
@@ -86,6 +87,8 @@ type App struct {
 	Agents   Agents
 	Fleet    *fleet.Manager
 	Files    *filesapi.Handler
+	Saved    *savedfiles.Store
+	newFiles chan struct{}
 	Slots    *slots.Manager
 	// frozenRead says that the apps the phone had frozen when the server started are known.
 	frozenRead atomic.Bool
@@ -207,7 +210,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		return nil, err
 	}
 	now := time.Now
-	a := &App{Config: cfg, Store: st, Log: log, hooks: hooks.NewHub(time.Now), otherProfiles: make(chan struct{}, 1)}
+	a := &App{Config: cfg, Store: st, Log: log, hooks: hooks.NewHub(time.Now), otherProfiles: make(chan struct{}, 1), newFiles: make(chan struct{}, 1)}
 	for _, o := range opts {
 		o(a)
 	}

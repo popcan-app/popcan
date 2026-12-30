@@ -99,30 +99,7 @@ func storageModule(st *skillfiles.Store, slug string, hide func([]byte) []byte) 
 			if err != nil {
 				return nil, storageErr(err)
 			}
-			out := map[string]any{"bytes": size}
-			if o.Encoding != "base64" {
-				for range utf8.UTFMax - 1 {
-					if utf8.Valid(b) || o.Offset+int64(len(b)) >= size && int64(len(b)) < o.Limit {
-						break
-					}
-					b = b[:len(b)-1]
-				}
-			}
-			if next := o.Offset + int64(len(b)); next < size && len(b) > 0 {
-				out["next"] = next
-			}
-			switch o.Encoding {
-			case "base64":
-				out["data"] = base64.StdEncoding.EncodeToString(b)
-			case "", "text":
-				if !utf8.Valid(b) {
-					return nil, fmt.Errorf(`%w: the file is not text here; read it with { encoding: "base64" }`, scripthost.ErrScript)
-				}
-				out["data"] = string(b)
-			default:
-				return nil, errArgs
-			}
-			return out, nil
+			return piece(b, size, o.Offset, o.Limit, o.Encoding)
 		})},
 		"stat": {Need: need, Call: with(func(_ []any, p string) (any, error) {
 			f, err := st.Stat(slug, p)
@@ -160,6 +137,34 @@ func storageModule(st *skillfiles.Store, slug string, hide func([]byte) []byte) 
 			return out, nil
 		}},
 	}
+}
+
+// piece is what reading a part of a file answers. A part of a text ends with a whole character.
+func piece(b []byte, size, offset, limit int64, encoding string) (any, error) {
+	out := map[string]any{"bytes": size}
+	if encoding != "base64" {
+		for range utf8.UTFMax - 1 {
+			if utf8.Valid(b) || offset+int64(len(b)) >= size && int64(len(b)) < limit {
+				break
+			}
+			b = b[:len(b)-1]
+		}
+	}
+	if next := offset + int64(len(b)); next < size && len(b) > 0 {
+		out["next"] = next
+	}
+	switch encoding {
+	case "base64":
+		out["data"] = base64.StdEncoding.EncodeToString(b)
+	case "", "text":
+		if !utf8.Valid(b) {
+			return nil, fmt.Errorf(`%w: the file is not text here; read it with { encoding: "base64" }`, scripthost.ErrScript)
+		}
+		out["data"] = string(b)
+	default:
+		return nil, errArgs
+	}
+	return out, nil
 }
 
 // testStorage gives a test file a storage of its own that starts empty.

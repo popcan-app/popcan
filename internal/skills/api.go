@@ -30,6 +30,8 @@ func NeedScope(need string) string {
 		return "data.write"
 	case need == "widgets":
 		return "widgets.write"
+	case need == needFilesRead || need == needFilesWrite:
+		return need
 	case need == "wallet.read":
 		return "wallet.read"
 	case need == "wallet":

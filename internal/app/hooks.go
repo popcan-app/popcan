@@ -47,6 +47,9 @@ func (a *App) arrived(ctx context.Context, e hooks.Event, code string, readable 
 	for _, v := range []*string{&e.Title, &e.Text, &e.From, &e.Name} {
 		*v = string(a.hide([]byte(*v)))
 	}
+	if e.Path != "" && string(a.hide([]byte(e.Path))) != e.Path {
+		e.Path = ""
+	}
 	if e = e.Clean(code); readable {
 		a.hooks.Add(e)
 	}
@@ -375,6 +378,8 @@ func (a *App) readable(ctx context.Context, kind, id, app string) bool {
 		return s.Calls != nil && s.Calls.MayRead(ctx, false) == nil
 	case hooks.AppUpdated:
 		return true
+	case hooks.File:
+		return a.readsFiles(ctx, app)
 	}
 	return false
 }

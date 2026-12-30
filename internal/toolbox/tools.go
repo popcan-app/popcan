@@ -50,6 +50,8 @@ type Deps struct {
 	Web     agenttools.WebContent
 	Logs    agenttools.Logs
 	Fetch   *fetch.Client
+	// Files are those of the phone's shared storage; the files_ tools exist only when it is set.
+	Files   agenttools.Files
 	Widgets *widgets.Service
 	Wallet  *wallet.Service
 	Assets  *assets.Service
@@ -199,6 +201,9 @@ func Default(d Deps) (*Box, error) {
 		if d.Skills != nil {
 			tools = append(tools, taskDataTools(d)...)
 		}
+	}
+	if d.Files != nil {
+		tools = append(tools, fileTools(d)...)
 	}
 	if d.Fetch != nil {
 		tools = append(tools, fetchTool(d))

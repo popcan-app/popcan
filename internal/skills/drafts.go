@@ -332,6 +332,9 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 		mods["db"] = data
 		storage, cleared := s.testStorage()
 		mods["storage"] = storage
+		phone := testFiles(files)
+		mods["files"] = filesModule(phone, []string{"*"}, testKeep(storage), 0)
+		mods["http"] = testHTTPModule(files, phone)
 		maps.Copy(mods, declareModules())
 		mods["hooks"], mods["task"], mods["agent"] = testHooksModule(files), testTaskModule(files), testAgentModule()
 		maps.Copy(mods, testCommModules(files))

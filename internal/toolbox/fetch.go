@@ -22,6 +22,7 @@ func fetchTool(d Deps) Tool {
 			"method":   enum("HTTP method", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"),
 			"headers":  freeObject("Request headers"),
 			"body":     str("Request body", 1<<20),
+			"file":     filePart(),
 			"format":   enum("readable (default): HTML as text with links; raw: the body as sent", "readable", "raw"),
 			"session":  session(),
 			"keep":     keep(),
@@ -33,6 +34,7 @@ func fetchTool(d Deps) Tool {
 				Via      string          `json:"via"`
 				Keep     agenttools.Keep `json:"keep"`
 				Format   string          `json:"format"`
+				File     *fetch.FileAsk  `json:"file"`
 				MaxBytes int             `json:"maxBytes"`
 			}](args)
 			if err != nil {
@@ -40,6 +42,19 @@ func fetchTool(d Deps) Tool {
 			}
 			if in.Session, err = agenttools.NewSession(in.Session.Name, in.Keep); err != nil {
 				return Result{}, err
+			}
+			if in.File != nil {
+				if in.Via == "browser" || d.Files == nil {
+					return Result{}, fmt.Errorf("%w: a file of the phone goes with a request of the server, without via browser", agenttools.ErrInvalid)
+				}
+				if !c.can("files.read") {
+					return Result{}, fmt.Errorf("%w: file needs files.read", ErrDenied)
+				}
+				done, err := in.AttachPhone(ctx, d.Files, 0, *in.File)
+				if err != nil {
+					return Result{}, err
+				}
+				defer done()
 			}
 			if in.Via != "browser" {
 				if in.Session.Name != "" {
@@ -75,6 +90,12 @@ func fetchTool(d Deps) Tool {
 			return fetchResult(resp, in.Session.Name, in.Format, in.MaxBytes)
 		},
 	}
+}
+
+func filePart() prop {
+	return object("A file of the phone in place of body, up to 64 MiB; you need not read it. With field it is a part of a form beside fields", map[string]prop{
+		"path": str("", 4096), "field": str("", 100), "fields": freeObject(""), "name": str("", 200), "type": str("", 100), "profile": integer("", 0, 999),
+	}, "path")
 }
 
 func nextTry(ctx context.Context, b fetch.Browser, resp fetch.Response, c Caller) string {

@@ -258,7 +258,7 @@ func (h *Handler) registerSaved(s *api.Server) {
 		) {
 			l, err := h.Takers(ctx)
 			if err != nil {
-				return nil, sendErr(err)
+				return nil, SendErr(err)
 			}
 			return &struct {
 				Body []serverapps.ServerAppTaker
@@ -269,13 +269,14 @@ func (h *Handler) registerSaved(s *api.Server) {
 		func(ctx context.Context, in *struct{ Body SendRequest }) (*struct{ Body Sent }, error) {
 			out, err := h.Send(InProfile(ctx, in.Body.Profile), in.Body.Path, in.Body.App, time.Duration(in.Body.WaitSeconds)*time.Second)
 			if err != nil {
-				return nil, sendErr(err)
+				return nil, SendErr(err)
 			}
 			return &struct{ Body Sent }{Body: out}, nil
 		})
 }
 
-func sendErr(err error) error {
+// SendErr is Err for what sending a file to a server app answers.
+func SendErr(err error) error {
 	if se, ok := errors.AsType[huma.StatusError](serverapps.HTTPError(err)); ok && se.GetStatus() != http.StatusInternalServerError {
 		return se
 	}

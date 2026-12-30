@@ -57,6 +57,8 @@ type Request struct {
 	MaxBytes int64             `json:"-"`
 	// Secret is a header with a value nobody else may get: it needs https, and a redirect is answered, not followed.
 	Secret *SecretHeader `json:"-"`
+	// Upload is the body in place of Body.
+	Upload *Upload `json:"-"`
 	// Session is for a request through the browser.
 	Session agenttools.Session `json:"session,omitzero"`
 }
@@ -224,6 +226,9 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 		p.MaxBytes = req.MaxBytes
 	}
 	p = p.withDefaults()
+	if req.Upload != nil {
+		p.Timeout = uploadTime
+	}
 	if len(req.URL) > maxURL || len(req.Body) > maxRequestBody || len(req.Headers) > maxHeaders {
 		return Response{}, fmt.Errorf("%w: the URL is capped at 4096 bytes, the body at 1 MiB and headers at 32", agenttools.ErrTooLarge)
 	}
@@ -258,7 +263,7 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	defer tr.CloseIdleConnections()
 	hops := 0
 	client := &http.Client{Transport: tr, CheckRedirect: func(r *http.Request, _ []*http.Request) error {
-		if req.Secret != nil {
+		if req.Secret != nil || req.Upload != nil {
 			return http.ErrUseLastResponse
 		}
 		hops++
@@ -280,6 +285,9 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 			continue
 		}
 		hr.Header.Set(ck, v)
+	}
+	if req.Upload != nil {
+		req.Upload.into(hr)
 	}
 	if req.Secret != nil {
 		hr.Header.Set(req.Secret.Name, req.Secret.Value)

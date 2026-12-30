@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/machines/remote"
 	"github.com/popcan-app/popcan/internal/permpolicy"
+	"github.com/popcan-app/popcan/internal/savedfiles"
 	"github.com/popcan-app/popcan/internal/shell"
 )
 
@@ -141,7 +142,9 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.wireDiskUse(m)
 	a.appUpdates = updates
 	a.background(ctx, func(ctx context.Context) { checkWhenUp(ctx, m.Ready, updates.Check, time.After) })
-	a.Files = filesapi.Register(a.API, m, filesapi.Options{Log: a.Log, Inspect: func(ctx context.Context, name string, size int64, body io.Reader) (appinstall.AppFile, error) {
+	a.Saved = savedfiles.New(a.Store, time.Now)
+	a.background(ctx, a.hearFiles)
+	a.Files = filesapi.Register(a.API, m, filesapi.Options{Log: a.Log, Saved: a.Saved, ServerApps: fileTakers{a}, Inspect: func(ctx context.Context, name string, size int64, body io.Reader) (appinstall.AppFile, error) {
 		return a.Installs.Inspect(ctx, name, size, "", body)
 	}})
 	a.Shell.Add(count("apps", "devices.read", func(context.Context) int { return a.newVersions() }))

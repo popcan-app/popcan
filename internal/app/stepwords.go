@@ -98,6 +98,7 @@ var stepWords = map[string]func(a *App, ctx context.Context, c stepCall) (stepTe
 	"devices-packages-uninstall": (*App).uninstallWords,
 	"devices-profiles-remove":    (*App).profileWords,
 	"files-delete":               (*App).fileWords,
+	"files_delete":               (*App).fileWords,
 	"server-apps-apply":          serverAppWords(serverAppApply, serverApplyText),
 	"server_app_apply":           serverAppWords(serverAppApply, serverApplyText),
 	"server-apps-copy":           serverAppWords("copy the data of", ""),
@@ -293,7 +294,11 @@ func (a *App) profileWords(ctx context.Context, c stepCall) (stepText, error) {
 }
 
 func (a *App) fileWords(_ context.Context, c stepCall) (stepText, error) {
-	path, err := deviceapi.CleanPath(c.query.Get("path"))
+	at := c.query.Get("path")
+	if at == "" {
+		at = c.arg("path")
+	}
+	path, err := deviceapi.CleanPath(at)
 	name := path[strings.LastIndexByte(path, '/')+1:]
 	if err != nil || name == "" {
 		return stepText{}, agentpolicy.ErrNothing

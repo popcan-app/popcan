@@ -74,6 +74,7 @@ func (b *bridge) ensure(ctx context.Context, _ fleet.Device) {
 }
 
 func (b *bridge) watch(ctx context.Context, ch <-chan deviceapi.Event, tick <-chan time.Time) {
+	b.a.wakeFiles()
 	b.resync(ctx)
 	if p := b.a.presence.Load(); p != nil {
 		p.refresh(ctx)
@@ -86,6 +87,7 @@ func (b *bridge) watch(ctx context.Context, ch <-chan deviceapi.Event, tick <-ch
 			}
 			b.event(ctx, ev)
 		case <-tick:
+			b.a.wakeFiles()
 			b.resync(ctx)
 		}
 	}
@@ -132,7 +134,10 @@ func (b *bridge) event(ctx context.Context, ev deviceapi.Event) {
 			}
 			b.ended(ctx, key)
 		}
+	case deviceapi.EventFilesSaved:
+		b.a.wakeFiles()
 	case fleet.EventReconnected, deviceapi.EventDeviceReady, deviceapi.EventNotificationReady:
+		b.a.wakeFiles()
 		b.resync(ctx)
 	}
 }

@@ -283,6 +283,11 @@ var notes = regexp.MustCompile(`<code \d+>|<link>`)
 
 // Clean caps what came from outside and takes codes and the secret parts of links out. code is what was found already.
 func (e Event) Clean(code string) Event {
+	if e.Kind == File {
+		// The name of a file is no message, and one that was changed would name no file.
+		e.Title, e.App, e.ID, e.Type = textcap.Line(e.Title, MaxTitle), textcap.Line(e.App, maxField), textcap.Line(e.ID, maxField), textcap.Line(e.Type, maxField)
+		return e
+	}
 	const gap = "\n\x01\n"
 	e.Title, e.Text = textcap.Line(e.Title, MaxTitle), textcap.Clean(e.Text, MaxText)
 	both, found := msgscan.Hide(e.Title+gap+e.Text, code, true)

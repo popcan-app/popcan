@@ -53,7 +53,7 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "storage", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "calls", "notifications", "codes", "traffic", "wallet.read", "wallet", "calendar.read", "calendar.free", "calendar.book", "ai"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "storage", "files.read", "files.write", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "calls", "notifications", "codes", "traffic", "wallet.read", "wallet", "calendar.read", "calendar.free", "calendar.book", "ai"}
 
 var stashSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
@@ -171,6 +171,8 @@ func (c Caller) covers(meta Meta, fns []scripthost.FnSpec) bool {
 type Deps struct {
 	Devices    agenttools.Devices
 	WebContent agenttools.WebContent
+	// Files are those of the phone's shared storage.
+	Files      agenttools.Files
 	AppData    agenttools.AppData
 	HTTPPolicy func(ctx context.Context) fetch.Policy
 	// Fetch answers the HTTP requests of runs in place of the network, after the same check of scheme and hosts; tests give it fixtures.
@@ -1056,6 +1058,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
 	if h.DryRun {
 		s.dryWrites(mods, slug)
+		dryFiles(mods["files"], s.deps.Files, h.Profile)
 	}
 	st := s.newRun(ctx, g, ref, h, params)
 	st.signsInAsked = Outside(c.Kind)
@@ -1067,7 +1070,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if Outside(c.Kind) && !st.has(riskSignsIn) {
 		mods["signin"] = closeSignIn(mods["signin"])
 	}
-	mods["http"] = httpModule(s.httpClient(workHosts(g.Function.FnSpec, g.Hosts)), s.browserClient(g.Needs, workHosts(g.Function.FnSpec, g.Hosts)), s.keysOf(slug, h.Profile, h.Draft || g.Function.Status != StatusApproved))
+	mods["http"] = httpModule(s.httpClient(workHosts(g.Function.FnSpec, g.Hosts)), s.browserClient(g.Needs, workHosts(g.Function.FnSpec, g.Hosts)), s.keysOf(slug, h.Profile, h.Draft || g.Function.Status != StatusApproved), s.attach(g.Needs, h.Profile))
 	mods["ask"] = st.askModule()
 	mods["hooks"] = s.hooksModule(slug, runApps(g.Skill.Meta, g.Needs), s.now())
 	mods["task"] = s.snapshotModule(slug, name, h)

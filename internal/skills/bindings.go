@@ -446,9 +446,12 @@ func (s *Service) browserClient(granted, hosts []string) *browserDoer {
 
 type fetchOpts struct {
 	fetch.Request
-	Via string          `json:"via"`
-	Key json.RawMessage `json:"key"`
+	Via  string          `json:"via"`
+	Key  json.RawMessage `json:"key"`
+	File json.RawMessage `json:"file"`
 }
+
+func (o fetchOpts) filed() bool { return len(o.File) > 0 && string(o.File) != "null" }
 
 func (o fetchOpts) keyed() bool { return len(o.Key) > 0 && string(o.Key) != "null" }
 
@@ -473,7 +476,7 @@ func changesSite(a []any) bool {
 	return err == nil && o.Via == viaBrowser && fetch.Changes(o.Method)
 }
 
-func httpModule(c httpDoer, browser *browserDoer, put putKey) scripthost.Module {
+func httpModule(c httpDoer, browser *browserDoer, put putKey, attach attachFile) scripthost.Module {
 	var count atomic.Int32
 	return scripthost.Module{
 		"fetch": {Need: "net", Changes: changesSite, Call: func(ctx context.Context, a []any) (any, error) {
@@ -487,6 +490,8 @@ func httpModule(c httpDoer, browser *browserDoer, put putKey) scripthost.Module 
 			switch {
 			case opts.Via == viaBrowser && opts.keyed():
 				return nil, fmt.Errorf("%w: a key goes out with a request of the server; leave out via \"browser\"", agenttools.ErrInvalid)
+			case opts.Via == viaBrowser && opts.filed():
+				return nil, fmt.Errorf("%w: a file goes out with a request of the server; leave out via \"browser\"", agenttools.ErrInvalid)
 			case opts.Via == viaBrowser:
 				res, err := browser.Do(ctx, opts.Request)
 				return res, toolErr(err)
@@ -494,7 +499,18 @@ func httpModule(c httpDoer, browser *browserDoer, put putKey) scripthost.Module 
 				return nil, fmt.Errorf("%w: via is \"server\" or \"browser\"", agenttools.ErrInvalid)
 			case opts.Session.Name != "":
 				return nil, toolErr(fetch.ErrSession)
-			case opts.keyed():
+			}
+			if opts.filed() {
+				if attach == nil {
+					return nil, askErr("files of the phone are not available here")
+				}
+				done, err := attach(ctx, opts.File, &opts.Request)
+				if err != nil {
+					return nil, toolErr(err)
+				}
+				defer done()
+			}
+			if opts.keyed() {
 				return withKey(ctx, c, put, opts.Key, opts.Request)
 			}
 			res, err := c.Do(ctx, opts.Request)
@@ -736,7 +752,7 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	m := map[string]scripthost.Module{
 		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, s.pageText, granted, defProfile),
 		"appdata": appDataModule(s.deps.AppData, granted, defProfile),
-		"http":    httpModule(s.httpClient(hosts), nil, nil),
+		"http":    httpModule(s.httpClient(hosts), nil, nil, s.attach(granted, defProfile)),
 		"image":   imageModule(),
 		"notify":  notifyModule(s.deps.Notify, owner),
 	}
@@ -757,6 +773,7 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	m["task"] = s.snapshotModule(slug, "", Hooks{DryRun: true})
 	m["agent"] = agentModule(func(string) error { return ErrWaiting })
 	m["storage"] = s.livingStorage(storageModule(s.deps.Storage, slug, s.deps.Hide), slug)
+	m["files"] = filesModule(s.deps.Files, granted, s.keepFile(slug), defProfile)
 	m["mcp"] = (&mcpRun{mcp: s.mcpServers(), granted: granted, hide: s.deps.Hide}).module()
 	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark, replay: s.deps.Replay, granted: granted, policy: s.httpPolicy(hosts), unread: s.deps.BrowserUnread}); t != nil {
 		m["traffic"] = t
@@ -843,11 +860,15 @@ func testRun(files scripthost.Files) *scripthost.Run {
 	return &scripthost.Run{Checkpoint: st.checkpoint}
 }
 
-func testModules(files scripthost.Files) map[string]scripthost.Module {
+func testHTTPModule(files scripthost.Files, phone agenttools.Files) scripthost.Module {
 	fx := fixtureHTTP{responses: map[string]fetch.Response{}}
 	if raw, ok := files["fixtures/http.json"]; ok {
 		_ = json.Unmarshal([]byte(raw), &fx.responses)
 	}
+	return httpModule(fx, fx.browser(), testKeys, attachFrom(phone, []string{"*"}, 0, func(context.Context) error { return nil }))
+}
+
+func testModules(files scripthost.Files) map[string]scripthost.Module {
 	devs := testDevices(files)
 	var mu sync.Mutex
 	kv := map[string]json.RawMessage{}
@@ -856,7 +877,8 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 		"devices":  testDeviceModule(devs),
 		"appdata":  appDataModule(nil, []string{"*"}, 0),
 		"traffic":  testTrafficModule(files),
-		"http":     httpModule(fx, fx.browser(), testKeys),
+		"http":     testHTTPModule(files, testFiles(files)),
+		"files":    filesModule(testFiles(files), []string{"*"}, nil, 0),
 		"image":    imageModule(),
 		"assets":   testAssetsModule(),
 		"wallet":   testWalletModule(),

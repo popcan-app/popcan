@@ -183,6 +183,7 @@ var steps = map[string]Act{
 
 	"calendar_delete": Delete,
 	"contacts_delete": Delete,
+	"files_delete":    Delete,
 	"wallet_remove":   Delete,
 
 	"memory_delete": Work,
