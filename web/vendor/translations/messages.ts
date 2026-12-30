@@ -3860,6 +3860,18 @@ export type MessageKey =
   | "linkid.show.description"
   | "linkid.show.next"
   | "linkid.show.title"
+  | "linkid.words.failed"
+  | "linkid.words.kept"
+  | "linkid.words.later"
+  | "linkid.words.laterText"
+  | "linkid.words.restore"
+  | "linkid.words.row.hint"
+  | "linkid.words.row.label"
+  | "linkid.words.row.open"
+  | "linkid.words.show"
+  | "linkid.words.text"
+  | "linkid.words.title"
+  | "linkid.words.warning"
   | "machines.add.address.action"
   | "machines.add.address.text"
   | "machines.add.address.title"
@@ -9356,6 +9368,116 @@ export type MessageKey =
   | "stash.who.skill"
   | "stash.who.task"
   | "stash.who.you"
+  | "stats.agent.chats"
+  | "stats.agent.day"
+  | "stats.agent.failed"
+  | "stats.agent.mcp"
+  | "stats.agent.models"
+  | "stats.agent.otherName"
+  | "stats.agent.tokens"
+  | "stats.agentFault.keyRefused"
+  | "stats.agentFault.modelNeeded"
+  | "stats.agentFault.providerBusy"
+  | "stats.agentFault.providerFailed"
+  | "stats.alone.repairs"
+  | "stats.alone.runs"
+  | "stats.alone.skills"
+  | "stats.alone.tasks"
+  | "stats.backup.away"
+  | "stats.backup.dropped"
+  | "stats.backup.failed"
+  | "stats.backup.made"
+  | "stats.backup.movedIn"
+  | "stats.backup.movedOut"
+  | "stats.backup.restored"
+  | "stats.erase.confirm"
+  | "stats.erase.done"
+  | "stats.erase.explain"
+  | "stats.erase.hint"
+  | "stats.erase.label"
+  | "stats.erase.on"
+  | "stats.erase.question"
+  | "stats.erase.waiting"
+  | "stats.fault.download"
+  | "stats.fault.engine"
+  | "stats.fault.exited"
+  | "stats.fault.host"
+  | "stats.fault.memory"
+  | "stats.fault.refused"
+  | "stats.fault.silent"
+  | "stats.fault.space"
+  | "stats.group.agents"
+  | "stats.group.alone"
+  | "stats.group.backups"
+  | "stats.group.inbox"
+  | "stats.group.opened"
+  | "stats.group.phone"
+  | "stats.group.server"
+  | "stats.group.setup"
+  | "stats.inbox.call"
+  | "stats.inbox.notes"
+  | "stats.inbox.reply"
+  | "stats.inbox.sms"
+  | "stats.look.changed"
+  | "stats.never.access"
+  | "stats.never.apps"
+  | "stats.never.errors"
+  | "stats.never.internet"
+  | "stats.never.others"
+  | "stats.never.people"
+  | "stats.never.places"
+  | "stats.never.secrets"
+  | "stats.never.security"
+  | "stats.never.texts"
+  | "stats.never.times"
+  | "stats.never.title"
+  | "stats.phone.apps"
+  | "stats.phone.comebacks"
+  | "stats.phone.down"
+  | "stats.phone.log"
+  | "stats.phone.ready"
+  | "stats.phone.rollbacks"
+  | "stats.phone.rules"
+  | "stats.phone.takeover"
+  | "stats.phone.updates"
+  | "stats.phone.watched"
+  | "stats.sent.batch"
+  | "stats.sent.day"
+  | "stats.sent.empty"
+  | "stats.sent.emptyOff"
+  | "stats.sent.emptyText"
+  | "stats.sent.hint"
+  | "stats.sent.label"
+  | "stats.sent.lead"
+  | "stats.sent.never"
+  | "stats.sent.neverAll"
+  | "stats.sent.raw"
+  | "stats.sent.signed"
+  | "stats.sent.title"
+  | "stats.server.apps"
+  | "stats.server.appsCount"
+  | "stats.server.kind.mac"
+  | "stats.server.kind.pc"
+  | "stats.server.kind.server"
+  | "stats.server.kind.unknown"
+  | "stats.server.machines"
+  | "stats.server.otherApps"
+  | "stats.server.version"
+  | "stats.setup.line"
+  | "stats.setup.see"
+  | "stats.state.broken"
+  | "stats.state.last"
+  | "stats.state.link"
+  | "stats.state.none"
+  | "stats.state.quiet"
+  | "stats.state.server"
+  | "stats.step.answered"
+  | "stats.step.power"
+  | "stats.switch.hint"
+  | "stats.switch.label"
+  | "stats.switch.off"
+  | "stats.window.small"
+  | "stats.window.wide"
   | "support.amount.custom"
   | "support.amount.customPlaceholder"
   | "support.amount.once"
@@ -10821,6 +10943,30 @@ export type MessageKey =
   | "ui.widgetUpdated.longAgo"
   | "ui.widgetUpdated.minutes"
   | "ui.yearGrid.countLabel"
+  | "usage.advice.checked"
+  | "usage.advice.cost"
+  | "usage.advice.for.everyday"
+  | "usage.advice.for.everydayText"
+  | "usage.advice.for.hard"
+  | "usage.advice.for.hardText"
+  | "usage.advice.for.listen"
+  | "usage.advice.for.pictures"
+  | "usage.advice.for.quick"
+  | "usage.advice.for.quickText"
+  | "usage.advice.for.speak"
+  | "usage.advice.level.high"
+  | "usage.advice.level.low"
+  | "usage.advice.level.max"
+  | "usage.advice.level.medium"
+  | "usage.advice.level.minimal"
+  | "usage.advice.level.none"
+  | "usage.advice.level.xhigh"
+  | "usage.advice.none"
+  | "usage.advice.old"
+  | "usage.advice.recommended"
+  | "usage.advice.title"
+  | "usage.advice.use"
+  | "usage.advice.worth"
   | "usage.budget.aria"
   | "usage.budget.description"
   | "usage.budget.label"
@@ -10866,6 +11012,18 @@ export type MessageKey =
   | "usage.limits.pauseNote"
   | "usage.limits.title"
   | "usage.limits.tokensToday"
+  | "usage.modelList.above"
+  | "usage.modelList.builtin"
+  | "usage.modelList.cacheWrite1h"
+  | "usage.modelList.changed"
+  | "usage.modelList.context"
+  | "usage.modelList.notice"
+  | "usage.modelList.published"
+  | "usage.modelList.retired"
+  | "usage.modelList.since"
+  | "usage.modelList.sources"
+  | "usage.modelList.thanks"
+  | "usage.modelList.title"
   | "usage.models.column.cached"
   | "usage.models.column.cost"
   | "usage.models.column.input"
@@ -12798,6 +12956,31 @@ export interface MessageArgs {
   "stash.used.last": { when: string | number; who: string | number }
   "stash.uses.service": { name: string | number }
   "stash.who.skill": { name: string | number }
+  "stats.agent.chats": { count: number }
+  "stats.agent.failed": { reason: string | number }
+  "stats.agent.tokens": { count: number; name: string | number }
+  "stats.alone.repairs": { count: number; fixed: string | number }
+  "stats.alone.runs": { count: number; ok: string | number }
+  "stats.alone.skills": { count: number }
+  "stats.alone.tasks": { count: number }
+  "stats.backup.restored": { count: number }
+  "stats.erase.done": { ago: string | number }
+  "stats.phone.apps": { count: number }
+  "stats.phone.comebacks": { count: number }
+  "stats.phone.down": { reason: string | number }
+  "stats.phone.ready": { count: number }
+  "stats.phone.rollbacks": { count: number }
+  "stats.phone.updates": { count: number }
+  "stats.phone.watched": { count: number }
+  "stats.sent.batch": { date: string | number }
+  "stats.sent.day": { date: string | number }
+  "stats.server.apps": { apps: string | number }
+  "stats.server.appsCount": { count: number }
+  "stats.server.machines": { count: number }
+  "stats.server.version": { version: string | number }
+  "stats.state.last": { ago: string | number }
+  "stats.state.quiet": { when: string | number }
+  "stats.step.answered": { step: string | number }
   "support.cta.support": { amount: string | number; frequency: "month" | (string & {}) }
   "tasks.budget.taskValue": { cost: string | number; tokens: string | number }
   "tasks.budget.tokens": { max: string | number; used: string | number }
@@ -13057,6 +13240,10 @@ export interface MessageArgs {
   "ui.widgetUpdated.hours": { count: string | number }
   "ui.widgetUpdated.minutes": { count: string | number }
   "ui.yearGrid.countLabel": { count: number }
+  "usage.advice.checked": { date: string | number }
+  "usage.advice.cost": { cost: string | number }
+  "usage.advice.old": { date: string | number }
+  "usage.advice.worth": { cost: string | number }
   "usage.budget.monthCaption": { spent: string | number }
   "usage.cache.biggest.value": { tokens: string | number }
   "usage.cache.warning": { hit: string | number; threshold: string | number }
@@ -13064,6 +13251,10 @@ export interface MessageArgs {
   "usage.card.cache.caption": { saved: string | number }
   "usage.card.requests.caption": { tokens: string | number }
   "usage.card.spent.caption": { period: "today" | "week" | (string & {}) }
+  "usage.modelList.above": { count: number }
+  "usage.modelList.changed": { date: string | number }
+  "usage.modelList.context": { count: number }
+  "usage.modelList.since": { date: string | number }
   "usage.models.shareLabel": { name: string | number }
   "usage.page.status": { cost: string | number; period: "today" | "week" | (string & {}) }
   "usage.period.days": { count: number }
