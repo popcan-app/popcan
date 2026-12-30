@@ -312,9 +312,7 @@ func TestAMachineJoinsGetsThePhoneAndLeaves(t *testing.T) {
 	if err != nil || len(list) != 2 || !list[0].Main || list[0].Phone || list[0].Name != "Living room" {
 		t.Fatalf("%+v %v", list, err)
 	}
-	if d, err := p.Check(ctx, m.id); err != nil || d.Speed <= 0 {
-		t.Fatalf("%+v %v", d, err)
-	}
+	until(t, "its speed is known", func() bool { d, err := p.Check(ctx, m.id); return err == nil && d.Speed > 0 })
 
 	at, err := p.PlacePhone(ctx, m.id)
 	if err != nil || at.Machine != m.id || at.Made {

@@ -353,8 +353,10 @@ func (s *Service) ask(ctx context.Context, f *far, measure bool) error {
 	next := said{Facts: facts, CheckedAt: s.o.Now().Unix(), Speed: f.said.Speed}
 	f.mu.Unlock()
 	if measure {
-		if next.Speed, err = f.phone.Speed(ctx); err != nil {
-			return err
+		if speed, err := f.phone.Speed(ctx); err == nil {
+			next.Speed = speed
+		} else {
+			s.o.Log.Info("the speed of a machine was not measured", "machine", f.id, "error", err)
 		}
 	}
 	s.believe(ctx, f, facts.Term)
