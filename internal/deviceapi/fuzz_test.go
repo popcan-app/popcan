@@ -408,3 +408,19 @@ func FuzzDecodeBridge(f *testing.F) {
 		}
 	})
 }
+
+func FuzzDecodeSavedFiles(f *testing.F) {
+	f.Add([]byte(`{"files":[{"id":1,"user":10,"package":"app.example","kind":"print","path":"/Download/a.pdf","type":"application/pdf","size":5,"time":1}],"last":2,"more":true}`))
+	f.Add([]byte(`{"files":[{"id":3,"kind":"saved","path":"/../x"},{"id":-1},7],"last":2}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		l, err := deviceapi.DecodeSavedFiles(data, deviceapi.MaxFilesSaved)
+		if err != nil {
+			return
+		}
+		for i, x := range l.Files {
+			if _, err := deviceapi.CleanPath(x.Path); err != nil || x.ID <= 0 || x.ID > l.Last || i > 0 && l.Files[i-1].ID > x.ID || x.Size < 0 {
+				t.Fatalf("%+v", x)
+			}
+		}
+	})
+}

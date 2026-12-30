@@ -12,6 +12,7 @@ import (
 )
 
 type FileRead struct {
+	User   int
 	Path   string
 	Offset int64
 	Size   int64
@@ -93,6 +94,9 @@ func ReadFile(ctx context.Context, conn io.ReadWriter, r FileRead) (FileReadInfo
 	}
 	cancelOnDone(ctx, conn)
 	head := map[string]any{"op": "read", "path": p}
+	if r.User > 0 {
+		head["user"] = r.User
+	}
 	if r.Offset > 0 {
 		head["offset"] = r.Offset
 	}

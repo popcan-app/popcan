@@ -51,6 +51,8 @@ type reply struct {
 type Client struct {
 	*link
 	as string
+	// files is the Android profile whose storage the calls about files mean.
+	files int
 }
 
 type link struct {

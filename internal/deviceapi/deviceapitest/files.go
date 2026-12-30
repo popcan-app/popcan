@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
@@ -26,6 +27,65 @@ type fileNode struct {
 type storage struct {
 	mu    sync.Mutex
 	nodes map[string]*fileNode
+	// users are the storages of the other Android profiles, saved what files.recent answers.
+	users map[int]*storage
+	saved []deviceapi.SavedFile
+}
+
+func (st *storage) of(user int) (*storage, error) {
+	if user == 0 {
+		return st, nil
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if u, ok := st.users[user]; ok {
+		return u, nil
+	}
+	return nil, notFound()
+}
+
+// SaveFile puts a file on the shared storage as an app would and announces it. RecordFile does it while nobody listens.
+func (s *Server) SaveFile(f deviceapi.SavedFile, data []byte) deviceapi.SavedFile {
+	f = s.RecordFile(f, data)
+	s.Emit(deviceapi.EventFilesSaved, deviceapi.SavedFiles{Files: []deviceapi.SavedFile{f}, Last: f.ID})
+	return f
+}
+
+func (s *Server) RecordFile(f deviceapi.SavedFile, data []byte) deviceapi.SavedFile {
+	st := s.files
+	st.mu.Lock()
+	to := st
+	if f.User > 0 {
+		if st.users == nil {
+			st.users = map[int]*storage{}
+		}
+		if st.users[f.User] == nil {
+			st.users[f.User] = newStorage()
+		}
+		to = st.users[f.User]
+	}
+	st.mu.Unlock()
+	to.mu.Lock()
+	to.put(f.Path, slices.Clone(data))
+	to.mu.Unlock()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	f.ID, f.Size = 1, int64(len(data))
+	if n := len(st.saved); n > 0 {
+		f.ID = st.saved[n-1].ID + 1
+	}
+	if f.Time == 0 {
+		f.Time = time.Now().UnixMilli()
+	}
+	st.saved = append(st.saved, f)
+	return f
+}
+
+// ForgetSaved makes the phone count its saved files from the start, as after a reset.
+func (s *Server) ForgetSaved() {
+	s.files.mu.Lock()
+	defer s.files.mu.Unlock()
+	s.files.saved = nil
 }
 
 func newStorage() *storage {
@@ -131,9 +191,10 @@ func (s *Server) FileData(p string) ([]byte, bool) {
 }
 
 func (s *Server) fileHandlers() {
-	st := s.files
+	root := s.files
 	s.handlers["files.list"] = func(c *Call) (any, error) {
 		var p struct {
+			User   int    `json:"user"`
 			Path   string `json:"path"`
 			Offset int    `json:"offset"`
 			Limit  int    `json:"limit"`
@@ -142,6 +203,10 @@ func (s *Server) fileHandlers() {
 			return nil, err
 		}
 		dir, err := clean(p.Path)
+		if err != nil {
+			return nil, err
+		}
+		st, err := root.of(p.User)
 		if err != nil {
 			return nil, err
 		}
@@ -171,12 +236,17 @@ func (s *Server) fileHandlers() {
 	}
 	s.handlers["files.stat"] = func(c *Call) (any, error) {
 		var p struct {
+			User int    `json:"user"`
 			Path string `json:"path"`
 		}
 		if err := decode(c, &p); err != nil {
 			return nil, err
 		}
 		fp, err := clean(p.Path)
+		if err != nil {
+			return nil, err
+		}
+		st, err := root.of(p.User)
 		if err != nil {
 			return nil, err
 		}
@@ -193,12 +263,17 @@ func (s *Server) fileHandlers() {
 	}
 	s.handlers["files.mkdir"] = func(c *Call) (any, error) {
 		var p struct {
+			User int    `json:"user"`
 			Path string `json:"path"`
 		}
 		if err := decode(c, &p); err != nil {
 			return nil, err
 		}
 		fp, err := clean(p.Path)
+		if err != nil {
+			return nil, err
+		}
+		st, err := root.of(p.User)
 		if err != nil {
 			return nil, err
 		}
@@ -220,6 +295,7 @@ func (s *Server) fileHandlers() {
 	}
 	s.handlers["files.move"] = func(c *Call) (any, error) {
 		var p struct {
+			User      int    `json:"user"`
 			From      string `json:"from"`
 			To        string `json:"to"`
 			Overwrite bool   `json:"overwrite"`
@@ -237,6 +313,10 @@ func (s *Server) fileHandlers() {
 		}
 		if from == "/" || to == "/" || to == from || strings.HasPrefix(to, from+"/") {
 			return nil, bad()
+		}
+		st, err := root.of(p.User)
+		if err != nil {
+			return nil, err
 		}
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -260,6 +340,7 @@ func (s *Server) fileHandlers() {
 	}
 	s.handlers["files.delete"] = func(c *Call) (any, error) {
 		var p struct {
+			User      int    `json:"user"`
 			Path      string `json:"path"`
 			Recursive bool   `json:"recursive"`
 		}
@@ -272,6 +353,10 @@ func (s *Server) fileHandlers() {
 		}
 		if fp == "/" {
 			return nil, rejected()
+		}
+		st, err := root.of(p.User)
+		if err != nil {
+			return nil, err
 		}
 		st.mu.Lock()
 		defer st.mu.Unlock()
@@ -288,6 +373,29 @@ func (s *Server) fileHandlers() {
 		}
 		return map[string]any{"path": fp, "deleted": len(gone)}, nil
 	}
+	s.handlers["files.recent"] = func(c *Call) (any, error) {
+		var p struct {
+			After int64 `json:"after"`
+			Limit int   `json:"limit"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, err
+		}
+		root.mu.Lock()
+		defer root.mu.Unlock()
+		out := deviceapi.SavedFiles{Files: []deviceapi.SavedFile{}}
+		for _, f := range root.saved {
+			out.Last = f.ID
+			switch {
+			case f.ID <= p.After:
+			case len(out.Files) == p.Limit:
+				out.More = true
+			default:
+				out.Files = append(out.Files, f)
+			}
+		}
+		return out, nil
+	}
 	s.sockets["files"] = s.serveFiles
 }
 
@@ -302,6 +410,7 @@ func (s *Server) serveFiles(conn net.Conn) {
 		return
 	}
 	var h struct {
+		User   int    `json:"user"`
 		Op     string `json:"op"`
 		Path   string `json:"path"`
 		Offset *int64 `json:"offset"`
@@ -319,7 +428,11 @@ func (s *Server) serveFiles(conn net.Conn) {
 		refuse(conn, "rejected")
 		return
 	}
-	st := s.files
+	st, err := s.files.of(h.User)
+	if err != nil {
+		refuse(conn, "not_found")
+		return
+	}
 	switch h.Op {
 	case "read":
 		st.mu.Lock()

@@ -183,7 +183,7 @@ func (c *Client) Files(ctx context.Context, dir string, offset, limit int) (File
 		p["limit"] = limit
 	}
 	var raw json.RawMessage
-	if err := c.Call(ctx, "files.list", p, &raw); err != nil {
+	if err := c.filesCall(ctx, "files.list", p, &raw); err != nil {
 		return FileList{}, err
 	}
 	return DecodeFileList(raw, dir)
@@ -195,7 +195,7 @@ func (c *Client) StatFile(ctx context.Context, p string) (FileInfo, error) {
 		return FileInfo{}, err
 	}
 	var raw json.RawMessage
-	if err := c.Call(ctx, "files.stat", map[string]string{"path": p}, &raw); err != nil {
+	if err := c.filesCall(ctx, "files.stat", map[string]any{"path": p}, &raw); err != nil {
 		return FileInfo{}, err
 	}
 	return DecodeFileInfo(raw, p)
@@ -209,7 +209,7 @@ func (c *Client) Mkdir(ctx context.Context, p string) (bool, error) {
 	var out struct {
 		Created bool `json:"created"`
 	}
-	err = c.Call(ctx, "files.mkdir", map[string]string{"path": p}, &out)
+	err = c.filesCall(ctx, "files.mkdir", map[string]any{"path": p}, &out)
 	return out.Created, err
 }
 
@@ -222,7 +222,7 @@ func (c *Client) MoveFile(ctx context.Context, from, to string, overwrite bool) 
 	if err != nil || to == "/" || to == from || strings.HasPrefix(to, from+"/") {
 		return ErrInvalid
 	}
-	return c.Call(ctx, "files.move", map[string]any{"from": from, "to": to, "overwrite": overwrite}, nil)
+	return c.filesCall(ctx, "files.move", map[string]any{"from": from, "to": to, "overwrite": overwrite}, nil)
 }
 
 func (c *Client) DeleteFile(ctx context.Context, p string, recursive bool) (int, error) {
@@ -233,6 +233,6 @@ func (c *Client) DeleteFile(ctx context.Context, p string, recursive bool) (int,
 	var out struct {
 		Deleted int `json:"deleted"`
 	}
-	err = c.Call(ctx, "files.delete", map[string]any{"path": p, "recursive": recursive}, &out)
+	err = c.filesCall(ctx, "files.delete", map[string]any{"path": p, "recursive": recursive}, &out)
 	return max(out.Deleted, 0), err
 }
