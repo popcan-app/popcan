@@ -201,38 +201,6 @@ func (m *Manager) withOwn(ctx context.Context, app string, f ServerAppFiles) (Se
 	return f, nil
 }
 
-func (m *Manager) OwnFiles(context.Context, string, string) (ServerAppOwnFiles, error) {
-	return ServerAppOwnFiles{}, ErrNotBuilt
-}
-
-func (m *Manager) OwnFile(context.Context, string, string, string) ([]byte, error) {
-	return nil, ErrNotBuilt
-}
-
-func (m *Manager) Upload(context.Context, string, []byte, By) (ServerAppUpload, error) {
-	return ServerAppUpload{}, ErrNotBuilt
-}
-
-func (m *Manager) CheckEdit(context.Context, string, ServerAppEdit, By) (ServerAppCheck, error) {
-	return ServerAppCheck{}, ErrNotBuilt
-}
-
-func (m *Manager) Edit(context.Context, string, ServerAppEdit, By) (ServerAppCheck, error) {
-	return ServerAppCheck{}, ErrNotBuilt
-}
-
-func (m *Manager) History(context.Context, string, string) (ServerAppHistory, error) {
-	return ServerAppHistory{}, ErrNotBuilt
-}
-
-func (m *Manager) Differences(context.Context, string, string, string) (ServerAppDiff, error) {
-	return ServerAppDiff{}, ErrNotBuilt
-}
-
-func (m *Manager) PutBack(context.Context, string, string, By) (ServerAppCheck, error) {
-	return ServerAppCheck{}, ErrNotBuilt
-}
-
 func (m *Manager) Data(context.Context, string, string) (ServerAppData, error) {
 	return ServerAppData{}, ErrNotBuilt
 }

@@ -157,3 +157,5 @@ SELECT * FROM server_app_recipes WHERE app = ?;
 
 -- name: ServerAppRecipeDelete :execrows
 DELETE FROM server_app_recipes WHERE app = ?;
+-- name: ServerAppPlanTrees :many
+SELECT hash, tree, approved_at FROM server_app_plans WHERE app = ? ORDER BY created_at, rowid;

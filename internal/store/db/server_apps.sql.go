@@ -522,6 +522,39 @@ func (q *Queries) ServerAppPlanSwitch(ctx context.Context, arg ServerAppPlanSwit
 	return result.RowsAffected()
 }
 
+const serverAppPlanTrees = `-- name: ServerAppPlanTrees :many
+SELECT hash, tree, approved_at FROM server_app_plans WHERE app = ? ORDER BY created_at, rowid
+`
+
+type ServerAppPlanTreesRow struct {
+	Hash       string
+	Tree       string
+	ApprovedAt int64
+}
+
+func (q *Queries) ServerAppPlanTrees(ctx context.Context, app string) ([]ServerAppPlanTreesRow, error) {
+	rows, err := q.db.QueryContext(ctx, serverAppPlanTrees, app)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ServerAppPlanTreesRow{}
+	for rows.Next() {
+		var i ServerAppPlanTreesRow
+		if err := rows.Scan(&i.Hash, &i.Tree, &i.ApprovedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const serverAppPlansOf = `-- name: ServerAppPlansOf :many
 SELECT p.plan FROM server_app_plans p JOIN server_apps a ON a.id = p.app WHERE a.machine = ?
 `

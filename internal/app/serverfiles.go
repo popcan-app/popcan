@@ -99,6 +99,38 @@ func (s serverFiles) Remove(ctx context.Context, app string) error {
 
 func (s serverFiles) Newest(context.Context) (map[string]string, error) { return s.sk.ServerTrees() }
 
+func (s serverFiles) History(_ context.Context, app, before string, most int) ([]serverapps.FileVersion, string, error) {
+	all, more, err := s.sk.ServerHistory(app, before, most)
+	out := make([]serverapps.FileVersion, 0, len(all))
+	for _, v := range all {
+		out = append(out, serverapps.FileVersion{ServerAppVersionOf: serverapps.ServerAppVersionOf{Version: v.Hash, At: v.At, By: v.Author, Says: v.Message, Files: v.Files}, Tree: v.Tree})
+	}
+	return out, more, notThere(err)
+}
+
+func (s serverFiles) Differences(_ context.Context, app, from, to string) ([]serverapps.ServerAppFileDiff, error) {
+	all, err := s.sk.ServerDifferences(app, from, to)
+	out := make([]serverapps.ServerAppFileDiff, 0, len(all))
+	for _, d := range all {
+		out = append(out, serverapps.ServerAppFileDiff{
+			Path: d.Path, Status: d.Status, Patch: d.Patch, Cut: d.Cut, Text: d.Text, Old: d.Old, New: d.New, OldRun: d.OldRun, NewRun: d.NewRun,
+		})
+	}
+	return out, notThere(err)
+}
+
+func (s serverFiles) Guide(_ context.Context, app string) (string, error) {
+	text, err := s.sk.ServerGuide(app)
+	return text, notThere(err)
+}
+
+func notThere(err error) error {
+	if errors.Is(err, skills.ErrNotFound) {
+		return serverapps.ErrNotFound
+	}
+	return err
+}
+
 // serverWorkspace tells server apps what the owner changed in server/ of the workspace.
 type serverWorkspace struct {
 	a     *App

@@ -377,4 +377,15 @@ type Files interface {
 	Remove(ctx context.Context, app string) error
 	// Newest answers the newest tree of every app that has files.
 	Newest(ctx context.Context) (map[string]string, error)
+	// History lists the versions of an app, the newest first, below the version before. Get takes one of them as a tree.
+	History(ctx context.Context, app, before string, most int) (all []FileVersion, more string, err error)
+	// Differences compares two versions, an empty from being the one before to.
+	Differences(ctx context.Context, app, from, to string) ([]ServerAppFileDiff, error)
+	Guide(ctx context.Context, app string) (string, error)
+}
+
+// FileVersion is a version of the files with the tree that names what is in them.
+type FileVersion struct {
+	ServerAppVersionOf
+	Tree string
 }

@@ -157,6 +157,9 @@ type Manager struct {
 	claiming sync.Mutex
 	drafted  []time.Time
 	checked  []time.Time
+	// brought are the bytes of new files everybody but the owner kept, sent those on their way.
+	brought, sent []portion
+	uploads       map[string]*upload
 
 	mu       sync.Mutex
 	working  map[string]bool

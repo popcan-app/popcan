@@ -1,6 +1,7 @@
 package serverapps
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -212,13 +213,20 @@ func (m *Manager) Check(ctx context.Context, app string, f ServerAppFiles, by By
 	if err := m.mayTake(ctx, r, f); err != nil {
 		return ServerAppCheck{}, err
 	}
-	out, _, err := m.check(ctx, r, f)
+	f, err := m.withOwn(ctx, app, f)
+	if err != nil {
+		return ServerAppCheck{}, err
+	}
+	out, _, err := m.examine(ctx, r, f, by)
 	return out, err
 }
 
 func (m *Manager) PutDraft(ctx context.Context, app string, f ServerAppFiles, by By) (ServerAppCheck, error) {
 	return m.putDraft(ctx, app, f, by, "")
 }
+
+// noVersion is the only of an app that must not have files yet.
+const noVersion = "none"
 
 // putDraft is ErrChanged when only is a tree and no longer the newest one.
 func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by By, only string) (ServerAppCheck, error) {
@@ -249,16 +257,26 @@ func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by
 			return ServerAppCheck{}, err
 		}
 	}
-	out, p, err := m.check(ctx, r, f)
+	stay := f.Own == nil
+	f, err = m.withOwn(ctx, app, f)
 	if err != nil {
 		return ServerAppCheck{}, err
 	}
-	if slices.ContainsFunc(out.Lines, func(l spec.Line) bool { return l.Code == spec.HiddenCharacter }) {
+	out, p, err := m.examine(ctx, r, f, by)
+	if err != nil {
+		return ServerAppCheck{}, err
+	}
+	if unseen(out.Lines) {
 		return out, nil
 	}
 	// What an agent sent and nobody can run leaves the file that is there.
 	if !by.Owner && spec.Blocked(out.Lines) {
 		return out, nil
+	}
+	if !by.Owner {
+		if err := m.brings(ctx, app, f.Own); err != nil {
+			return ServerAppCheck{}, err
+		}
 	}
 	m.drafting.Lock()
 	defer m.drafting.Unlock()
@@ -271,7 +289,13 @@ func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by
 		}
 	}
 	if only != "" {
-		if trees, err := m.o.Files.Newest(ctx); err != nil || trees[app] != only {
+		if trees, err := m.o.Files.Newest(ctx); err != nil || cmp.Or(trees[app], noVersion) != only {
+			return ServerAppCheck{}, firstOf(err, ErrChanged)
+		}
+	}
+	if stay {
+		now, err := m.withOwn(ctx, app, ServerAppFiles{})
+		if err != nil || !maps.EqualFunc(now.Own, f.Own, func(a, b OwnFile) bool { return a.Own == b.Own }) {
 			return ServerAppCheck{}, firstOf(err, ErrChanged)
 		}
 	}

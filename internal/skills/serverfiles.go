@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
@@ -317,29 +316,10 @@ func (r *Repo) putOwn(t workspace.Tree, app string, own map[string]ServerOwnPut)
 	return nil
 }
 
-func (r *Repo) serverTree(app, tree string) (workspace.Tree, error) {
-	if !compose.ValidName(app) || tree != "" && !validTreeHash(tree) {
-		return nil, ErrNotFound
-	}
+func (r *Repo) serverTree(app, version string) (workspace.Tree, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var files workspace.Tree
-	if tree == "" {
-		main, err := r.main()
-		if err != nil {
-			return nil, err
-		}
-		files = planTree(main, app)
-	} else if r.r.Storer.HasEncodedObject(plumbing.NewHash(tree)) == nil {
-		var err error
-		if files, err = r.tree(plumbing.NewHash(tree)); err != nil {
-			return nil, err
-		}
-	}
-	if len(files) == 0 {
-		return nil, ErrNotFound
-	}
-	return files, nil
+	return r.versionTree(app, version)
 }
 
 func (r *Repo) serverFiles(app, tree string) (map[string]string, error) {

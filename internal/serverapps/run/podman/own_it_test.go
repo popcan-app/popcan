@@ -62,7 +62,7 @@ func (o *ownIt) slot() run.Slot {
 			}},
 		},
 	}
-	for _, name := range []string{"conf.d/default.conf", "conf.d/token.conf", "index.html", "run.sh", "settings.ini"} {
+	for _, name := range []string{"conf.d/default.conf", "conf.d/token.inc", "index.html", "run.sh", "settings.ini"} {
 		text := o.files[name]
 		p.Files = append(p.Files, spec.File{Path: name, Sum: sumOf([]byte(text)), Size: int64(len(text)), Run: strings.HasPrefix(text, "#!"), Fill: o.fill[name]})
 	}
@@ -122,14 +122,14 @@ func ownItem(b *bench) *ownIt {
 	return &ownIt{
 		bench: b,
 		files: map[string]string{
-			"conf.d/default.conf": "server { listen 80; root /usr/share/nginx/html; include /etc/nginx/conf.d/token.conf; }\n",
-			"conf.d/token.conf":   "location = /token { return 200 \"$TOKEN\"; }\n",
+			"conf.d/default.conf": "server { listen 80; root /usr/share/nginx/html; include /etc/nginx/conf.d/token.inc; }\n",
+			"conf.d/token.inc":   "location = /token { return 200 \"$TOKEN\"; }\n",
 			"index.html":          "page one\n",
 			"run.sh":              "#!/bin/sh\necho begins >>/data/settings.ini\ncat /data/settings.ini\necho \"id $(id -u)\"\n(echo no >/tool/run.sh) 2>/dev/null && echo WROTE\nexec sleep 100000\n",
 			"settings.ini":        "token=$TOKEN\n",
 		},
 		fill: map[string]spec.Text{
-			"conf.d/token.conf": {{Text: "location = /token { return 200 \""}, {Secret: ownSecret}, {Text: "\"; }\n"}},
+			"conf.d/token.inc": {{Text: "location = /token { return 200 \""}, {Secret: ownSecret}, {Text: "\"; }\n"}},
 			"settings.ini":      {{Text: "token="}, {Secret: ownSecret}, {Text: "\n"}},
 		},
 		start: []spec.StartCopy{{From: "settings.ini", To: "data/settings.ini"}},
@@ -283,7 +283,7 @@ x-popcan:
   version: 1
   web: {service: web, port: 80}
   secrets: {TOKEN: {make: password}}
-  fill: [files/conf.d/token.conf]
+  fill: [files/conf.d/token.inc]
   start: [{from: files/index.html, to: ./data/first.html}]
 `
 
@@ -335,7 +335,7 @@ func TestITServerAppsMoveWithTheFilesOfTheirOwner(t *testing.T) {
 		t.Helper()
 		o.files["index.html"] = page
 		own := map[string]serverapps.OwnFile{}
-		for _, name := range []string{"conf.d/default.conf", "conf.d/token.conf", "index.html"} {
+		for _, name := range []string{"conf.d/default.conf", "conf.d/token.inc", "index.html"} {
 			b := []byte(o.files[name])
 			own[name] = serverapps.OwnFile{Own: compose.Own{Sum: sumOf(b), Size: int64(len(b)), Text: string(b)}, Data: b}
 		}
