@@ -681,7 +681,7 @@ func TestGuarded(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &p.Sidecar
-	for _, a := range []string{"127.0.0.1", "::1", "169.254.169.254", "fe80::1", "0.0.0.0", "::", "224.0.0.1", "172.30.0.2", "172.30.9.9", "192.0.2.10", "::ffff:127.0.0.1", "::ffff:169.254.169.254"} {
+	for _, a := range []string{"127.0.0.1", "::1", "169.254.169.254", "fe80::1", "0.0.0.0", "::", "224.0.0.1", "172.30.0.2", "172.30.9.9", "192.0.2.10", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "64:ff9b::ac1e:2", "2002:ac1e:2::1"} {
 		if !s.Guarded(netip.MustParseAddr(a)) {
 			t.Errorf("%s reachable through the sidecar", a)
 		}
@@ -689,7 +689,7 @@ func TestGuarded(t *testing.T) {
 	if s.Guarded(netip.Addr{}) != true {
 		t.Error("invalid address allowed")
 	}
-	for _, a := range []string{"203.0.113.7", "2001:db8::1"} {
+	for _, a := range []string{"203.0.113.7", "2001:db8::1", "64:ff9b::cb00:7107"} {
 		if s.Guarded(netip.MustParseAddr(a)) {
 			t.Errorf("%s refused", a)
 		}

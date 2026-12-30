@@ -19,6 +19,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/exits"
 	"github.com/popcan-app/popcan/internal/routing"
 	"github.com/popcan-app/popcan/internal/traffic"
@@ -186,12 +187,7 @@ func (s *Sidecar) Guarded(a netip.Addr) bool {
 	if ap, err := netip.ParseAddrPort(s.Egress.Addr); err == nil && ap.Addr().Unmap() == a {
 		return true
 	}
-	for _, p := range s.Guard {
-		if p.Contains(a) {
-			return true
-		}
-	}
-	return false
+	return dialguard.Within(s.Guard, a)
 }
 
 func (s *Sidecar) Prints() (policy, uids string) {
