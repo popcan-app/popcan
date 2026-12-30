@@ -10041,6 +10041,7 @@ const messages: Messages = {
   "stats.inbox.notes": "A notification of the phone arrived",
   "stats.inbox.reply": "You answered a notification",
   "stats.inbox.sms": "An SMS went through a connected number",
+  "stats.inbox.speech": "Speech was written down on your own device",
   "stats.look.changed": "You chose another look",
   "stats.never.access": "Whether accessibility is on",
   "stats.never.apps": "The names of apps on the phone, and of server apps Popcan does not test itself",

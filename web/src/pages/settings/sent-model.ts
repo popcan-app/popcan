@@ -77,6 +77,7 @@ const FLAGS: Readonly<Record<string, readonly [GroupId, MessageKey]>> = {
   "inbox.replies": ["inbox", "stats.inbox.reply"],
   "used.calls": ["inbox", "stats.inbox.call"],
   "used.sms": ["inbox", "stats.inbox.sms"],
+  "used.device_speech": ["inbox", "stats.inbox.speech"],
   "setup.step.power": ["setup", "stats.step.power"],
 }
 

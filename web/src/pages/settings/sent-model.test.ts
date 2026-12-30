@@ -15,7 +15,10 @@ const COUNTERS = [
   ...under("agent.tokens.", "claude codex antigravity copilot anthropic openai gemini compatible other"),
   ...under("phone.", "ready_minutes watch_minutes updates rollbacks comebacks takeovers log_opened"),
   ...under("backups.", "made away failed restored restore_dropped moved_out moved_in"),
-  ...under("", "panel.small panel.wide look.changed net.rules inbox.app_notes inbox.replies used.calls used.sms"),
+  ...under(
+    "",
+    "panel.small panel.wide look.changed net.rules inbox.app_notes inbox.replies used.calls used.sms used.device_speech",
+  ),
   ...under("", "agent.day chats.started used.mcp tasks.runs skills.runs skills.runs_ok repairs.done repairs.fixed"),
 ]
 const GAUGES = under("", "phone.apps skills.count server_apps.count machines.count")

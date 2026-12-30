@@ -10056,6 +10056,7 @@ export type MessageKey =
   | "stats.inbox.notes"
   | "stats.inbox.reply"
   | "stats.inbox.sms"
+  | "stats.inbox.speech"
   | "stats.look.changed"
   | "stats.never.access"
   | "stats.never.apps"
