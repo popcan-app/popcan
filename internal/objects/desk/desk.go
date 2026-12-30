@@ -64,7 +64,7 @@ const (
 	dialWait   = 10 * time.Second
 )
 
-var errForbidden = errors.New("desk: this address is not allowed")
+var errForbidden = errors.New("objects: this address is not allowed")
 
 // Desk keeps storages, buckets and keys. It is the Table, Storages, Dialer, Clients, Desk and ForApps of the contract and
 // answers the panel about storages and buckets.

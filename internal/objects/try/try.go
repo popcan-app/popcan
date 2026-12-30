@@ -52,12 +52,12 @@ var Whats = []string{Reach, Clock, List, Make, Write, Delete, Changes, IfNoneMat
 
 var (
 	// ErrKey is a key nobody knows there, ErrList one that may not list buckets while no bucket was named.
-	ErrKey  = errors.New("try: the storage does not know the key")
-	ErrList = errors.New("try: the key may not list buckets")
+	ErrKey  = errors.New("objects: the storage does not know the key")
+	ErrList = errors.New("objects: the key may not list buckets")
 	// ErrEmpty is a storage where no bucket can be made and no empty one is.
-	ErrEmpty = errors.New("try: there is no empty bucket")
+	ErrEmpty = errors.New("objects: there is no empty bucket")
 	// ErrWrong is a storage that answered with something else than was written, or showed what is no longer there.
-	ErrWrong = errors.New("try: the storage does not give back what was written")
+	ErrWrong = errors.New("objects: the storage does not give back what was written")
 )
 
 // Failure is a test that ended before its time, or that could not take away what it wrote. Left are names of files, and
