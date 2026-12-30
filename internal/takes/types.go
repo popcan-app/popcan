@@ -44,6 +44,8 @@ type Result struct {
 	Of       int    `json:"of"`
 	Diverged string `json:"diverged,omitempty"`
 	Error    string `json:"error,omitempty"`
+	// Unused are the names of recorded calls the code never made.
+	Unused []string `json:"unused,omitempty"`
 }
 
 type Private struct{ Kind, Text string }

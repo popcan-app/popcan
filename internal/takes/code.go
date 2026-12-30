@@ -22,6 +22,7 @@ type spoken struct {
 	literals []string // folded, longest first
 	patterns []*regexp.Regexp
 	names    map[string]bool
+	idents   map[string]bool // names that are no text of the code
 	numbers  map[string]bool
 }
 
@@ -46,7 +47,7 @@ func IsData(file string) bool {
 }
 
 func readCode(code map[string]string) spoken {
-	s := spoken{names: map[string]bool{}, numbers: map[string]bool{}}
+	s := spoken{names: map[string]bool{}, numbers: map[string]bool{}, idents: map[string]bool{}}
 	for file, text := range code {
 		if IsCode(file) {
 			Lex(text, func(t Token) {
@@ -59,6 +60,7 @@ func readCode(code map[string]string) spoken {
 				case TokPattern:
 					s.pattern(t.Text)
 				case TokName:
+					s.idents[t.Text] = !s.names[t.Text] || s.idents[t.Text]
 					s.names[t.Text] = true
 				case TokNumber:
 					s.numbers[digitsOf(t.Text)] = true
@@ -85,6 +87,7 @@ func (s *spoken) literal(text string) {
 		return
 	}
 	s.names[text] = true
+	delete(s.idents, text)
 	s.literals = append(s.literals, fold(text))
 	if t := strings.TrimSpace(text); t != text {
 		s.literals = append(s.literals, fold(t))

@@ -452,7 +452,11 @@ func TestAReplayHasOneClockAndNoChance(t *testing.T) {
 export const meta = { name: "A" }
 export const roll = fn({ why: "Rolls" }, () => [Math.random(), new Date().toISOString().slice(0, 10)])
 `}
-	take := takes.Take{Format: takes.Format, Ref: "a#roll", On: "2026-12-30", Returns: json.RawMessage(`[0.5,"2026-12-30"]`)}
+	take := takes.Take{Format: takes.Format, Ref: "a#roll", On: "2026-12-30", Returns: json.RawMessage(`[0,"2026-12-30"]`)}
+	_, made := svc.PlayTake(t.Context(), files, take, takes.Follow)
+	if take.Returns = made.Returns; !strings.Contains(string(take.Returns), "2026-12-30") {
+		t.Fatalf("%+v", made)
+	}
 	if res, _ := svc.PlayTake(t.Context(), files, take, takes.Loose); !res.OK {
 		t.Fatalf("%+v", res)
 	}

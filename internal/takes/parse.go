@@ -15,7 +15,10 @@ const (
 	maxNow   = 1000
 )
 
-var refText = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*#[A-Za-z_$][\w$]*$`)
+var (
+	refText  = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*#[A-Za-z_$][\w$]*$`)
+	callText = regexp.MustCompile(`^[a-z]\w{0,40}\.[a-z]\w{0,40}$`)
+)
 
 // Parse reads a take strictly: whatever it does not know is refused.
 func Parse(b []byte) (Take, error) {
@@ -39,6 +42,9 @@ func Parse(b []byte) (Take, error) {
 	}
 	if _, err := time.Parse(time.DateOnly, t.On); err != nil {
 		return Take{}, fmt.Errorf("%w: on is not a day like 2026-01-31", ErrTake)
+	}
+	if t.StoppedBefore != "" && !callText.MatchString(t.StoppedBefore) {
+		return Take{}, fmt.Errorf("%w: stoppedBefore is no call like http.fetch", ErrTake)
 	}
 	if t.App != nil && (t.App.Version == "" || t.App.Code <= 0) {
 		return Take{}, fmt.Errorf("%w: app needs version and code", ErrTake)

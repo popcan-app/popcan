@@ -1,8 +1,10 @@
 package takes
 
 import (
+	"fmt"
 	"math/big"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -10,6 +12,7 @@ import (
 
 const (
 	maxTries   = 200
+	longToken  = 16
 	vowels     = "aeiou"
 	consonants = "bdfgklmnprstv"
 	letters    = "abcdefghijklmnopqrstuvwxyz"
@@ -113,7 +116,7 @@ func (w *words) speaks(word string) bool {
 
 func (w *words) digit() byte { return byte('0' + w.rand.IntN(10)) }
 
-// number is another number of as many digits. The last four digits of a long one have their own stand-in, as cards are found by them.
+// number is the stand-in of a number: one of as many digits. The last four digits of a long one have their own stand-in, as cards are found by them.
 func (w *words) number(digits string) string {
 	if to, ok := w.nums[digits]; ok {
 		return to
@@ -121,9 +124,20 @@ func (w *words) number(digits string) string {
 	if w.only {
 		return digits
 	}
+	to := w.another(digits)
+	w.nums[digits], w.taken[to] = to, true
+	return to
+}
+
+// another invents a number of as many digits. One with a check digit gets one again, since code looks at it.
+func (w *words) another(digits string) string {
 	n, tail := len(digits), ""
 	if n >= 8 {
 		tail = w.number(digits[n-4:])
+	}
+	card, goods := n >= 13 && n <= 19 && luhn(digits), slices.Contains([]int{8, 12, 13, 14}, n) && gtin(digits)
+	if goods && !card {
+		tail = ""
 	}
 	to := ""
 	for range maxTries {
@@ -139,6 +153,15 @@ func (w *words) number(digits string) string {
 		if zeros < n && b[zeros] == '0' {
 			b[zeros] = byte('1' + w.rand.IntN(9))
 		}
+		if zeros == 1 && n >= 10 && n <= 13 {
+			copy(b[1:], unusedCountry)
+		}
+		if card {
+			b[0] = '9'
+			checked(b, n-5, luhn)
+		} else if goods {
+			checked(b, n-1, gtin)
+		}
 		to = string(b)
 		if strings.Trim(digits, "0") == "" {
 			break
@@ -147,8 +170,26 @@ func (w *words) number(digits string) string {
 			break
 		}
 	}
-	w.nums[digits], w.taken[to] = to, true
 	return to
+}
+
+// checked changes one digit so that a number is right.
+func checked(b []byte, at int, right func(string) bool) {
+	for d := byte('0'); d <= '9'; d++ {
+		if b[at] = d; right(string(b)) {
+			return
+		}
+	}
+}
+
+// gtin says whether the last digit of a number of goods is the right one, as under barcodes.
+func gtin(digits string) bool {
+	n := 0
+	for i := range len(digits) {
+		d := int(digits[len(digits)-1-i] - '0')
+		n += d * (1 + 2*(i%2))
+	}
+	return n%10 == 0
 }
 
 // mixed is for tokens of letters and digits: ids, plates, codes.
@@ -163,11 +204,16 @@ func (w *words) mixed(token string) string {
 		if len(key) >= 8 && strings.Trim(key, "0123456789abcdef-") == "" {
 			from = hexLetters
 		}
+		numbers := "0123456789"
+		if len(key) >= longToken {
+			// So few signs that nobody, and no search for secrets, takes it for a real token.
+			from, numbers = "ab", "12"
+		}
 		for range maxTries {
 			to = strings.Map(func(r rune) rune {
 				switch {
 				case r >= '0' && r <= '9':
-					return rune(w.digit())
+					return pick(w.rand, numbers)
 				case r >= 'a' && r <= 'z':
 					return pick(w.rand, from)
 				case unicode.IsLetter(r):
@@ -186,9 +232,10 @@ func (w *words) mixed(token string) string {
 
 // cardNumber says whether digits could be the number of a real card.
 func cardNumber(digits string) bool {
-	if len(digits) < 13 || len(digits) > 19 || digits[0] == '0' {
-		return false
-	}
+	return len(digits) >= 13 && len(digits) <= 19 && digits[0] >= '2' && digits[0] <= '6' && luhn(digits)
+}
+
+func luhn(digits string) bool {
 	sum := 0
 	for i := range len(digits) {
 		d := int(digits[len(digits)-1-i] - '0')
@@ -204,9 +251,13 @@ func cardNumber(digits string) bool {
 
 // account says whether a text is a valid international account number.
 func account(s string) bool {
-	s = strings.ReplaceAll(s, " ", "")
+	n, ok := accountSum(strings.ReplaceAll(s, " ", ""))
+	return ok && n == 1
+}
+
+func accountSum(s string) (int64, bool) {
 	if len(s) < 15 || len(s) > 34 {
-		return false
+		return 0, false
 	}
 	var b strings.Builder
 	for _, r := range s[4:] + s[:4] {
@@ -216,11 +267,14 @@ func account(s string) bool {
 		case r >= 'A' && r <= 'Z':
 			b.WriteString(big.NewInt(int64(r - 'A' + 10)).String())
 		default:
-			return false
+			return 0, false
 		}
 	}
 	n, ok := new(big.Int).SetString(b.String(), 10)
-	return ok && new(big.Int).Mod(n, big.NewInt(97)).Int64() == 1
+	if !ok {
+		return 0, false
+	}
+	return n.Mod(n, big.NewInt(97)).Int64(), true
 }
 
 func (w *words) account(s string) string {
@@ -229,13 +283,16 @@ func (w *words) account(s string) string {
 	if !ok && w.only {
 		return s
 	}
-	for !ok || account(plain) {
+	for !ok {
 		plain, ok = strings.Map(func(r rune) rune {
 			if r >= '0' && r <= '9' {
 				return rune(w.digit())
 			}
 			return unicode.ToUpper(pick(w.rand, letters))
 		}, strings.ReplaceAll(s, " ", "")), true
+		plain = noCountry + "00" + plain[4:]
+		n, _ := accountSum(plain)
+		plain = noCountry + fmt.Sprintf("%02d", 98-n) + plain[4:]
 	}
 	w.of[key] = plain
 	at := 0

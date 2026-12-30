@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -124,7 +126,7 @@ func (p *Player) take1(i int) {
 }
 
 func (p *Player) over(kind, name string, args json.RawMessage) error {
-	if p.take.StoppedBefore != "" {
+	if kind == kindCall && name == p.take.StoppedBefore {
 		p.ended = true
 		return ErrEnd
 	}
@@ -218,6 +220,15 @@ func (p *Player) End(returns json.RawMessage, failed error) (Result, Take) {
 		next = p.pos
 	}
 	res := Result{Calls: p.answered, Of: len(p.take.Calls)}
+	made := map[string]bool{}
+	for i, c := range p.take.Calls {
+		made[c.Name] = made[c.Name] || p.used[i]
+	}
+	for _, name := range slices.Sorted(maps.Keys(made)) {
+		if !made[name] {
+			res.Unused = append(res.Unused, name)
+		}
+	}
 	switch {
 	case p.diverged != "":
 	case p.ended:
@@ -225,6 +236,8 @@ func (p *Player) End(returns json.RawMessage, failed error) (Result, Take) {
 		res.Error = failed.Error()
 	case next < len(p.take.Calls):
 		_ = p.leave(next, "", "", nil)
+	case p.answered == 0 && len(p.take.Calls) > 0:
+		p.diverged = "the code asked for nothing that was recorded"
 	case p.take.StoppedBefore != "":
 		p.diverged = "the code never came to " + p.take.StoppedBefore
 	case p.mode == Loose && !sameValue(p.take.Returns, returns):

@@ -4,15 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"hash/fnv"
 	"maps"
+	"math/rand/v2"
 	"strings"
+	"sync"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/takes"
 )
-
-const takeRandom = 0.5
 
 // PlayTake runs a function of the files against a take. The database and the storage are real, empty and gone afterwards;
 // everything else answers from the take, so nothing reaches a device, the network or a store.
@@ -54,7 +55,7 @@ func (s *Service) PlayTake(ctx context.Context, files scripthost.Files, t takes.
 		params = json.RawMessage("{}")
 	}
 	env := scripthost.Env{
-		Modules: mods, Granted: []string{"*"}, Now: p.Now, Rand: func() float64 { return takeRandom }, Limits: scripthost.Limits{Timeout: testTimeout}, Slug: slug,
+		Modules: mods, Granted: []string{"*"}, Now: p.Now, Rand: takeRandom(t.Ref), Limits: scripthost.Limits{Timeout: testTimeout}, Slug: slug,
 		Run: &scripthost.Run{
 			Checkpoint: func(_ context.Context, cp scripthost.Checkpoint) (json.RawMessage, error) {
 				return played(p.Next(tapeCheck, cp.Name, nil))
@@ -70,6 +71,19 @@ func (s *Service) PlayTake(ctx context.Context, files scripthost.Files, t takes.
 		err = errors.New(truncate(problemText(err), 500))
 	}
 	return p.End(out, err)
+}
+
+// takeRandom gives the same numbers in every replay of a function, and no function can tell them from chance by looking.
+func takeRandom(ref string) func() float64 {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(ref))
+	r := rand.New(rand.NewPCG(h.Sum64(), 1)) //nolint:gosec // a replay has to be repeatable
+	var mu sync.Mutex
+	return func() float64 {
+		mu.Lock()
+		defer mu.Unlock()
+		return r.Float64()
+	}
 }
 
 func playedCall(p *takes.Player, full string) func(context.Context, []any) (any, error) {

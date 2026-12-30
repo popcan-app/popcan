@@ -329,6 +329,41 @@ func TestAnEngineThatIsAwaySaysNothingAboutThePack(t *testing.T) {
 	}
 }
 
+func TestATestThatTestsNothing(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	head := "import { fn, http } from \"popcan\"\n\nexport const meta = { name: \"Parcels\", description: \"x\", hosts: [\"api.parcels.example\"], needs: [\"net\"] }\n\n"
+	calls := `() => {
+  http.fetch("https://api.parcels.example/other", { method: "POST", body: "x" })
+  throw new Error("this never worked")
+}`
+	empty := `{"format":1,"ref":"parcels#list","on":"2026-12-30","params":{},"calls":[],"stoppedBefore":"http.fetch"}`
+	for name, c := range map[string]struct{ options, code, take, test, refused, look string }{
+		"no call before the stop":  {`mutates: true`, calls, empty, "", codeTake, ""},
+		"another stop":             {`mutates: true`, calls, strings.Replace(empty, "http.fetch", "devices.act", 1), "", codeTakeFails, ""},
+		"a constant":               {`mutates: false`, `() => ["VK 73"]`, takeJSON, "", codeTakeFails, ""},
+		"a file without a test":    {`mutates: false, needs: []`, `() => { throw new Error("this never worked") }`, "", "import { list } from \"./index\"\n\nlist\n", codeUntested, ""},
+		"a test that only imports": {`mutates: false, needs: []`, `() => { throw new Error("this never worked") }`, "", "import { expect, test } from \"popcan/test\"\nimport { list } from \"./index\"\n\ntest(\"x\", () => expect(1).toBe(1))\nvoid list\n", codeUntested, ""},
+		"an empty list":            {`mutates: false`, `() => JSON.parse(http.fetch("https://api.parcels.example/v1/parcels").body).filter((p: { id: string }) => p.id === "x")`, strings.Replace(takeJSON, `["VK 73"]`, `[]`, 1), "", "", "returns nothing"},
+	} {
+		needs := `needs: ["net"], `
+		if strings.Contains(c.options, "needs") {
+			needs = ""
+		}
+		f := files{packfile.File: []byte(header), "README.md": []byte("# Parcels\n\nLists parcels.\n"), entry: []byte(head + `export const list = fn({ why: "Lists", ` + needs + c.options + ` }, ` + c.code + ")\n")}
+		if c.take != "" {
+			f[takeOf] = []byte(c.take)
+		}
+		if c.test != "" {
+			f[parcelsDir+"index.test.ts"] = []byte(c.test)
+		}
+		rep := checked(t, s, nil, read(t, f))
+		if c.refused != "" && !slices.ContainsFunc(rep.Problems, func(p packfile.Problem) bool { return p.Code == c.refused }) || c.refused == "" && len(rep.Problems) > 0 || !strings.Contains(strings.Join(rep.Look, "\n"), c.look) {
+			t.Errorf("%s: %+v %q", name, rep.Problems, rep.Look)
+		}
+	}
+}
+
 func TestWideHosts(t *testing.T) {
 	t.Parallel()
 	for host, want := range map[string]bool{"*": true, "*.com": true, "*.co.uk": true, "*.github.io": true, "*.shop.example": false, "*.shop.co.uk": false, "api.shop.com": false, "com": false} {

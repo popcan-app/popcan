@@ -20,6 +20,8 @@ const (
 )
 
 var (
+	atHome   = regexp.MustCompile(`\b0[1-9]\d{1,3}[ /-]\d{5,8}\b`)
+	inView   = regexp.MustCompile(`:id/\w*?(\d{10,15})\b`)
 	cardText = regexp.MustCompile(`\d(?:[ -]?\d){12,18}`)
 
 	examplesOfNumbers = []string{
@@ -47,6 +49,9 @@ func FindPrivate(files map[string]string, known []Private) []Find {
 	for _, file := range sortedNames(files) {
 		text := jsUnicode.ReplaceAllStringFunc(files[file], unescape)
 		for _, s := range sketch.FindSecrets(text, "") {
+			if standIn(s.Value) {
+				continue
+			}
 			out = append(out, Find{File: file, Line: s.Line, Kind: KindSecret, Text: s.Kind, Secret: true})
 		}
 		n := 0
@@ -62,18 +67,28 @@ func FindPrivate(files map[string]string, known []Private) []Find {
 			for _, at := range cardText.FindAllStringIndex(line, -1) {
 				m := line[at[0]:at[1]]
 				d := digitsOf(m)
-				if d[0] >= '2' && d[0] <= '6' && cardNumber(d) && !invented(m) && stands(line, at[0], at[1]) && !strings.HasSuffix(line[:at[0]], ".") {
+				if cardNumber(d) && !invented(m) && stands(line, at[0], at[1]) && !strings.HasSuffix(line[:at[0]], ".") {
 					add(KindNumber, m)
 				}
 			}
 			for _, m := range accountN.FindAllString(line, -1) {
-				if account(m) && !invented(m) {
+				if account(m) && !strings.HasPrefix(m, noCountry) && !invented(m) {
 					add(KindNumber, m)
 				}
 			}
 			for _, m := range abroad.FindAllString(line, -1) {
 				if d := digitsOf(m); !strings.HasPrefix(d, unusedCountry) && !strings.Contains(d, "55501") && len(d) <= 15 {
 					add(KindPattern, m)
+				}
+			}
+			for _, at := range atHome.FindAllStringIndex(line, -1) {
+				if m := line[at[0]:at[1]]; (at[0] == 0 || !strings.ContainsRune("-./", rune(line[at[0]-1]))) && !strings.HasPrefix(m, "0"+unusedCountry) && !strings.Contains(digitsOf(m), "55501") {
+					add(KindPattern, m)
+				}
+			}
+			for _, m := range inView.FindAllStringSubmatch(line, -1) {
+				if !strings.HasPrefix(m[1], unusedCountry) {
+					add(KindPattern, m[1])
 				}
 			}
 			for _, p := range known {
@@ -84,6 +99,19 @@ func FindPrivate(files map[string]string, known []Private) []Find {
 		}
 	}
 	return out
+}
+
+// standIn says whether a token was made by Cleaner: its readable parts begin as no real one does, and the others have few signs.
+func standIn(token string) bool {
+	made := false
+	for part := range strings.SplitSeq(token, ".") {
+		if b, _, ok := decoded(part); ok && strings.HasPrefix(string(b), "{ ") {
+			made = true
+		} else if len(sketch.FindSecrets(`secret = "`+part+`"`, "")) > 0 {
+			return false
+		}
+	}
+	return made
 }
 
 // holds finds a known text as whole words, and a known number however it is written.

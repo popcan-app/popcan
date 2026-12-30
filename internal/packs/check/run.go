@@ -2,6 +2,7 @@ package check
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -37,8 +38,14 @@ func (c *checking) run(ctx context.Context, s Skills, recs []recorded) error {
 			c.refuse(r.file, 0, codeTakeFails, "The code does not follow it: %s. Record it again if this was meant.", res.Diverged)
 		case !res.OK:
 			c.refuse(r.file, 0, codeTakeFails, "The code does not follow it: %s.", strings.TrimSuffix(res.Error, "."))
+		case len(r.take.Calls) == 0 && outside(c.fn(r.take.Ref).Needs):
+			c.refuse(r.file, 0, codeTake, "The take of %s has no call to anything outside, so it tests nothing. Record a run that gets as far as its work.", r.take.Ref)
+			continue
 		case r.take.StoppedBefore == "" && nothing(r.take.Returns):
 			c.look("%s returns nothing, so its take hardly tests it.", r.take.Ref)
+		}
+		if res.OK && len(res.Unused) > 0 {
+			c.look("%s never asks for what was recorded of %s.", r.take.Ref, strings.Join(res.Unused, ", "))
 		}
 	}
 	c.setup()
@@ -46,8 +53,28 @@ func (c *checking) run(ctx context.Context, s Skills, recs []recorded) error {
 }
 
 func nothing(v []byte) bool {
-	t := strings.TrimSpace(string(v))
-	return t == "" || t == "null"
+	var x any
+	return len(v) == 0 || json.Unmarshal(v, &x) == nil && bare(x)
+}
+
+// bare says whether a value holds nothing: an account without anything in it makes such a take.
+func bare(v any) bool {
+	switch v := v.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(v) == ""
+	case []any:
+		return !slices.ContainsFunc(v, func(x any) bool { return !bare(x) })
+	case map[string]any:
+		for _, x := range v {
+			if !bare(x) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func (c *checking) fn(ref string) *scripthost.FnSpec {
@@ -95,7 +122,7 @@ func (c *checking) module(ctx context.Context, s Skills, m module) error {
 	if run.Error != "" {
 		c.refuse(m.at(m.EntryFile()), 0, codeTest, "The tests did not run: %s", run.Error)
 	}
-	c.tested(m, fns)
+	c.tested(m, fns, run.Results)
 	c.unmarked(m, fns)
 	return c.migrations(ctx, s, m, meta)
 }
@@ -110,16 +137,17 @@ func outside(needs []string) bool {
 }
 
 // tested wants a take for every function that needs a real run, and a take or a test for the others.
-func (c *checking) tested(m module, fns []scripthost.FnSpec) {
+func (c *checking) tested(m module, fns []scripthost.FnSpec, results []scripthost.TestOutcome) {
 	named, drawn, any := map[string]bool{}, map[string]bool{}, false
 	for file, src := range m.files {
-		if !takes.IsTest(file) {
+		ran := slices.ContainsFunc(results, func(r scripthost.TestOutcome) bool { return r.OK && strings.HasPrefix(r.Name, file+" › ") })
+		if !takes.IsTest(file) || !ran {
 			continue
 		}
 		any = true
 		draws := strings.Contains(src, "testWidget") || strings.Contains(src, "testPage")
 		takes.Lex(src, func(t takes.Token) {
-			if t.Kind == takes.TokName {
+			if t.Kind == takes.TokName && t.Before != "void" && !imports(src[:t.From]) {
 				named[t.Text] = true
 				drawn[t.Text] = drawn[t.Text] || draws
 			}
@@ -144,6 +172,12 @@ func (c *checking) tested(m module, fns []scripthost.FnSpec) {
 	if m.Kind == workspace.Service && !any {
 		c.refuse(at, 0, codeUntested, "The service %s has no test.", m.Slug)
 	}
+}
+
+// imports says whether the end of a source is inside the braces of an import.
+func imports(src string) bool {
+	open := strings.LastIndexByte(src, '{')
+	return open > strings.LastIndexByte(src, '}') && strings.HasSuffix(strings.TrimSpace(src[:open]), "import")
 }
 
 // unmarked names functions without a risk that look for buttons like Pay.

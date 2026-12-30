@@ -1,8 +1,11 @@
 package takes
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -167,7 +170,7 @@ func TestPicturesAreCutOut(t *testing.T) {
 	t.Parallel()
 	c := NewCleaner(nil, nil)
 	got, _, err := c.Clean(answer(t, "devices.screenshot", map[string]any{"mime": "image/png", "base64": strings.Repeat("iVBORw0KGgo", 100)}))
-	if err != nil || string(got.Calls[0].Result) != `{"base64":"","mime":"image/png"}` {
+	if err != nil || string(got.Calls[0].Result) != `{"base64":"`+onePixel+`","mime":"image/png"}` {
 		t.Fatalf("%s %v", got.Calls[0].Result, err)
 	}
 }
@@ -288,4 +291,154 @@ func FuzzClean(f *testing.F) {
 		c.Files(map[string]string{"a.test.ts": code, "fixtures/a.json": s})
 		FindPrivate(map[string]string{"a": s}, []Private{{"contact", code}})
 	})
+}
+
+func TestNumbersInIdsOfViewsAreReplaced(t *testing.T) {
+	t.Parallel()
+	c := NewCleaner(map[string]string{"index.ts": `/:id\/chat_\d+$/.test(n.resource); by("com.a:id/slot_2024")`}, nil)
+	for id, keep := range map[string]string{"com.a:id/chat_79161234567": "com.a:id/chat_999", "com.a:id/user_anna_berg_1987": "com.a:id/", "com.a:id/title_2": "com.a:id/title_2", "com.a:id/slot_2024": "com.a:id/slot_2024"} {
+		got := c.view(id)
+		if !strings.HasPrefix(got, keep) || len(got) != len(id) || keep != id && (got == id || strings.Contains(got, "anna") || strings.Contains(got, "1987")) {
+			t.Errorf("%s became %s", id, got)
+		}
+		if again := c.view(id); again != got {
+			t.Errorf("%s became %s and then %s", id, got, again)
+		}
+		if finds := FindPrivate(map[string]string{"a": `"` + got + `"`}, nil); len(finds) > 0 {
+			t.Errorf("%s: %+v", got, finds)
+		}
+	}
+	for text, want := range map[string]bool{`"com.a:id/chat_79161234567"`: true, "call 0171 23456789": true, "0171 55501234": false, "0999 23456789": false, "2026-0101 12345": false} {
+		if finds := FindPrivate(map[string]string{"a": text}, nil); (len(finds) == 1) != want {
+			t.Errorf("%s: %+v", text, finds)
+		}
+	}
+}
+
+func TestJSONInsideOfOtherTexts(t *testing.T) {
+	t.Parallel()
+	c := NewCleaner(map[string]string{"index.ts": `x.owner.name`}, nil)
+	inner := `{"owner":{"name":"Anna Berg"},"since":"1987-03-14"}`
+	page := cleanText(t, c, `<p>Anna</p><script>var a = `+inner+`;</script>`)
+	token := cleanText(t, c, "Bearer "+base64.RawURLEncoding.EncodeToString([]byte(inner))+".c2lnbmF0dXJl")
+	head, _, _ := strings.Cut(strings.TrimPrefix(token[strings.IndexByte(token, ' '):], " "), ".")
+	b, err := base64.RawURLEncoding.DecodeString(head)
+	if err != nil {
+		t.Fatalf("%s: %v", token, err)
+	}
+	for _, s := range []string{page, string(b)} {
+		if !strings.Contains(s, `"owner":{"name":"`) || strings.Contains(s, "Anna") || strings.Contains(s, "1987-03-14") {
+			t.Errorf("%s", s)
+		}
+	}
+	name := func(s string) string { _, s, _ = strings.Cut(s, `"name":"`); s, _, _ = strings.Cut(s, `"`); return s }
+	if name(page) != name(string(b)) || strings.HasPrefix(head, "eyJ") {
+		t.Errorf("%s\n%s", page, b)
+	}
+	got := Leaves(json.RawMessage(`{"class":"x.Y","body":"{\"a\":[{\"who\":\"Anna\",\"sum\":118,\"n\":4}]}","html":"<b title=\"Berg\">Weber</b>"}`))
+	if want := []string{"118", "Anna", "Berg", "Weber"}; !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestStandInsOfTokensAreNoSecrets(t *testing.T) {
+	t.Parallel()
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"pat-77120","exp":1796500000}`))
+	for _, token := range []string{"Zk9sd8fj3kdLs02mQxV7", "eyJhbGciOiJIUzI1NiJ9." + payload + ".sig9fQkk28sLwPq77xYz"} {
+		c := NewCleaner(nil, nil)
+		b, _ := json.Marshal(map[string]string{"access_token": cleanText(t, c, token), "authorization": cleanText(t, c, "Bearer "+token)})
+		if finds := FindPrivate(map[string]string{"a": string(b)}, nil); len(finds) > 0 {
+			t.Errorf("%s: %+v", b, finds)
+		}
+		if finds := FindPrivate(map[string]string{"a": `"access_token": "` + token + `"`}, nil); len(finds) == 0 {
+			t.Errorf("%s is a secret", token)
+		}
+	}
+}
+
+func TestWhatIsKeptInsideOfAnAnswerStays(t *testing.T) {
+	t.Parallel()
+	c := NewCleaner(nil, []string{"118.5", "Anna Berg"})
+	if got := cleanText(t, c, `{"id":118.5,"name":"Anna Berg","title":"Weber"}`); !strings.Contains(got, "118.5") || !strings.Contains(got, "Anna Berg") || strings.Contains(got, "Weber") {
+		t.Error(got)
+	}
+}
+
+func TestNumbersKeepWhatTheyHaveToDoWithEachOther(t *testing.T) {
+	t.Parallel()
+	code := map[string]string{"index.ts": `d.total - d.lines[0].amount`}
+	for range 50 {
+		c := NewCleaner(code, nil)
+		got, stayed, err := c.Clean(answer(t, "appdata.query", map[string]any{
+			"total": 124.75, "lines": []any{map[string]any{"amount": 41.25}, map[string]any{"amount": 83.50}}, "count": 103, "rows": make([]int, 103), "code": "4006381333931",
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out struct {
+			Total float64
+			Lines []struct{ Amount float64 }
+			Count int
+			Code  string
+		}
+		if err := json.Unmarshal(got.Calls[0].Result, &out); err != nil {
+			t.Fatal(err)
+		}
+		if out.Count != 103 || !slices.Contains(stayed, "103") || !gtin(out.Code) || out.Code == "4006381333931" {
+			t.Fatalf("%+v %q", out, stayed)
+		}
+	}
+	c := NewCleaner(code, nil)
+	got, _, _ := c.Clean(answer(t, "appdata.query", map[string]any{"total": "124.75", "lines": []any{map[string]any{"amount": "41.25"}, map[string]any{"amount": "83.50"}}}))
+	var out struct {
+		Total string
+		Lines []struct{ Amount string }
+	}
+	_ = json.Unmarshal(got.Calls[0].Result, &out)
+	n := func(s string) int { v, _ := strconv.Atoi(digitsOf(s)); return v }
+	if out.Total == "124.75" || n(out.Total) != n(out.Lines[0].Amount)+n(out.Lines[1].Amount) {
+		t.Fatalf("%+v", out)
+	}
+}
+
+func TestDaysStayInTheirMonthAndSeason(t *testing.T) {
+	t.Parallel()
+	for range 50 {
+		c := NewCleaner(nil, nil)
+		got := cleanText(t, c, "2026-12-01 2026-12-04 2026-11-28 1991-12-14 1979-06-17")
+		now := ran.AddDate(0, 0, c.moves.days)
+		var days []time.Time
+		for f := range strings.FieldsSeq(got) {
+			d, err := time.Parse(time.DateOnly, f)
+			if err != nil {
+				t.Fatal(got)
+			}
+			days = append(days, d)
+		}
+		if days[0].Month() != now.Month() || days[1].Month() != now.Month() || days[2].Month() == now.Month() {
+			t.Fatalf("%s %s", now, got)
+		}
+		soon := func(d time.Time) bool {
+			next := time.Date(now.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.UTC)
+			if next.Before(now.Truncate(24 * time.Hour)) {
+				next = next.AddDate(1, 0, 0)
+			}
+			return next.Sub(now) < 31*24*time.Hour
+		}
+		if !soon(days[3]) || soon(days[4]) {
+			t.Fatalf("%s %s", now, got)
+		}
+	}
+}
+
+func TestStandInsCanBeForgotten(t *testing.T) {
+	t.Parallel()
+	c := NewCleaner(nil, nil)
+	first := cleanText(t, c, "Anna 14.03.1987 at berg.de")
+	back := c.Save()
+	second := cleanText(t, c, "Wolfgang")
+	back()
+	if cleanText(t, c, "Anna 14.03.1987 at berg.de") != first || cleanText(t, c, "Wolfgang") == second {
+		t.Fatal("forgot too much or too little")
+	}
 }

@@ -12,7 +12,13 @@ import (
 	"unicode/utf8"
 )
 
-const nearDays = 60
+const (
+	nearDays = 60
+	maxWeeks = 52
+)
+
+// seasons are how many days lie between the run and the day of the year of a date far away: a birthday soon stays one soon.
+var seasons = []int{0, 7, 31, 62, 183, 304, 365}
 
 var monthNames = []string{
 	"january february march april may june july august september october november december",
@@ -100,7 +106,8 @@ type moves struct {
 	monthFirst bool
 	rand       *rand.Rand
 	seen       map[day]bool
-	only       bool // a day that was not seen before stays
+	only       bool  // a day that was not seen before stays
+	weeks      []int // days all near dates may move by
 }
 
 func newMoves(r *rand.Rand) *moves {
@@ -109,6 +116,29 @@ func newMoves(r *rand.Rand) *moves {
 		days = -days
 	}
 	return &moves{days: days, far: map[day]day{}, rand: r, seen: map[day]bool{}}
+}
+
+// weigh keeps the moves by whole weeks after which most days are as many months from the run as before.
+func (m *moves) weigh(seen map[day]bool) {
+	months := func(a, b time.Time) int { return 12*(a.Year()-b.Year()) + int(a.Month()) - int(b.Month()) }
+	best := -1
+	for w := -maxWeeks; w <= maxWeeks; w++ {
+		if w == 0 {
+			continue
+		}
+		n := 0
+		for d := range seen {
+			if t := d.time(); m.near(t) && months(t, m.run) == months(t.AddDate(0, 0, 7*w), m.run.AddDate(0, 0, 7*w)) {
+				n++
+			}
+		}
+		if n > best {
+			best, m.weeks = n, nil
+		}
+		if n == best {
+			m.weeks = append(m.weeks, 7*w)
+		}
+	}
 }
 
 func (m *moves) near(t time.Time) bool {
@@ -131,6 +161,10 @@ func (m *moves) move(d day) day {
 	if to, ok := m.far[d]; ok {
 		return to
 	}
+	if to, ok := m.anniversary(d); ok {
+		m.far[d] = to
+		return to
+	}
 	by := 20 + m.rand.IntN(300)
 	if t.Before(m.run) || m.run.IsZero() {
 		by = -by
@@ -138,6 +172,36 @@ func (m *moves) move(d day) day {
 	to := dayOf(t.AddDate(0, 0, by))
 	m.far[d] = to
 	return to
+}
+
+// anniversary gives a date far from the run another day and, when it is years away, another year.
+func (m *moves) anniversary(d day) (day, bool) {
+	if m.run.IsZero() {
+		return day{}, false
+	}
+	next := day{m.run.Year(), d.m, d.d}
+	if next.time().Before(m.run) {
+		next.y++
+	}
+	left := int(next.time().Sub(m.run) / (24 * time.Hour))
+	i := 1
+	for i < len(seasons)-1 && left >= seasons[i] {
+		i++
+	}
+	years := next.y - d.y
+	for range maxTries {
+		to := dayOf(m.run.AddDate(0, 0, m.days+seasons[i-1]+m.rand.IntN(seasons[i]-seasons[i-1])))
+		by := years
+		if years > 4 || years < -4 {
+			by += m.rand.IntN(7) - 3
+		}
+		to.y -= by
+		t := to.time()
+		if to.valid() && (to.m != d.m || to.d != d.d) && t.Before(m.run.AddDate(0, 0, m.days)) == d.time().Before(m.run) {
+			return to, true
+		}
+	}
+	return day{}, false
 }
 
 // yearFor is the year that brings a day without one closest to the run.

@@ -118,6 +118,21 @@ func TestARunThatStoppedBeforeAStep(t *testing.T) {
 	}
 }
 
+func TestAReplayHasToAskForSomething(t *testing.T) {
+	t.Parallel()
+	take := sample()
+	take.Calls, take.StoppedBefore, take.Returns = take.Calls[:1], "d.other", nil
+	p := NewPlayer(take, Loose, touches)
+	if _, err := p.Next(kindCall, "d.tap", raw(`[1]`)); !errors.Is(err, ErrDiverged) {
+		t.Fatal("a run that stopped before one call ended before another")
+	}
+	take.StoppedBefore, take.Returns = "", raw(`1`)
+	p = NewPlayer(take, Loose, touches)
+	if res, _ := p.End(raw(`1`), nil); res.OK || len(res.Unused) != 1 || res.Unused[0] != "d.tree" {
+		t.Fatalf("%+v", res)
+	}
+}
+
 func TestSkippedSteps(t *testing.T) {
 	t.Parallel()
 	take := Take{Ref: "a#b", On: "2026-12-30", Calls: []Call{{Kind: kindSkip, Name: "one", Result: raw(`7`)}, {Kind: kindCheck, Name: "open"}}}
@@ -151,6 +166,7 @@ func TestParse(t *testing.T) {
 	for from, to := range map[string]string{
 		`"format": 1`: `"format": 2`, `"ref": "com-greenleaf-example#promos"`: `"ref": "promos"`, `"on": "2026-12-30"`: `"on": "today"`, `"code": 81500`: `"code": 0`,
 		`"params": {}`: `"params": []`, `"kind": "check"`: `"kind": "guess"`, `"language": "en"`: `"language": "en", "owner": "x"`, `"args": [0]`: `"args": {"a": 0}`,
+		`"calls": [`: `"stoppedBefore": "d.tap\n::error::x", "calls": [`,
 	} {
 		bad := strings.Replace(string(good), from, to, 1)
 		if bad == string(good) {
