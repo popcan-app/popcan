@@ -401,8 +401,8 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_types", Scope: "skills.read", Group: GroupSkill,
-			Description: "TypeScript declarations of the modules skills import (popcan, and popcan/test for tests). Without names, an index of every export, one line each; with names, the declarations of those exports (or every export of a module) with the types they use. skills_guide says how to lay out the files.",
-			Schema:      obj(map[string]prop{"names": array("Exports or modules, e.g. db, traffic, Meta, popcan/test", str("", 64), 40)}),
+			Description: "TypeScript declarations of the modules skills import (popcan, and popcan/test for tests). Without names, an index of all of them by topic; with names, the declarations of those topics, modules or exports with the types they use. skills_guide says how to lay out the files.",
+			Schema:      obj(map[string]prop{"names": array("Topics, modules or exports, e.g. traffic, popcan/test, db", str("", 64), 40)}),
 			Call: func(_ context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Names []string `json:"names"`

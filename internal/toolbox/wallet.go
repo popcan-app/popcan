@@ -71,7 +71,7 @@ func walletDataProps(offer bool) prop {
 		"fields":    pairsProp("", 24),
 		"lines":     pairsProp("Receipt or order lines", 100),
 		"progress":  integer("To the next tier or reward", 0, 100),
-		"stamps":    array("[have, of]", prop{"type": "integer", "minimum": 0}, 2),
+		"stamps":    array("[have, of]", integer("", 0, 50), 2),
 		"price":     text(""),
 		"terms":     array("", text(""), 12),
 		"offerKind": enum("activate needs a tap in the app, coupon is shown at the till", "activate", "code", "coupon", "info"),
