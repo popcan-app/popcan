@@ -47,7 +47,7 @@ func TestAChangeOfAChatLeavesTheRest(t *testing.T) {
 	}
 }
 
-func TestNothingWaitsInAChatYet(t *testing.T) {
+func TestNothingWaitsInANewChat(t *testing.T) {
 	e := setup(t)
 	c, err := e.svc.Create(t.Context(), "Name", agent.SourceChat, "")
 	if err != nil {

@@ -215,16 +215,17 @@ func (q *Queries) KeepNewestUnsentAgentFiles(ctx context.Context, arg KeepNewest
 }
 
 const releaseAgentFile = `-- name: ReleaseAgentFile :exec
-UPDATE agent_files SET chat_id = NULL WHERE id = ? AND chat_id = CAST(?2 AS TEXT)
+UPDATE agent_files SET chat_id = NULL, created_at = ?1 WHERE id = ?2 AND chat_id = CAST(?3 AS TEXT)
 `
 
 type ReleaseAgentFileParams struct {
+	At   int64
 	ID   string
 	Chat string
 }
 
 func (q *Queries) ReleaseAgentFile(ctx context.Context, arg ReleaseAgentFileParams) error {
-	_, err := q.db.ExecContext(ctx, releaseAgentFile, arg.ID, arg.Chat)
+	_, err := q.db.ExecContext(ctx, releaseAgentFile, arg.At, arg.ID, arg.Chat)
 	return err
 }
 

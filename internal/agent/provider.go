@@ -53,8 +53,16 @@ type Block struct {
 	Sig string `json:"sig,omitempty"`
 	// Card is shown to the owner and never sent to a model.
 	Card *ChatCard `json:"card,omitempty"`
+	// Reply is what the owner sees of a text that tells the model about their answer; models get the text.
+	Reply *OwnerReply `json:"reply,omitempty"`
 	// File is an attachment of the message; models get what withFiles makes of it.
 	File *ChatFile `json:"file,omitempty"`
+}
+
+// OwnerReply is an answer of the owner to a question of the agent.
+type OwnerReply struct {
+	Question string `json:"question"`
+	Answer   string `json:"answer"`
 }
 
 const (

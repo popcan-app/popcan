@@ -8,7 +8,7 @@ SELECT id, name, mime, kind, size FROM agent_files WHERE id = ? AND uploader = ?
 UPDATE agent_files SET chat_id = CAST(sqlc.arg(chat) AS TEXT) WHERE id = sqlc.arg(id) AND uploader = sqlc.arg(uploader) AND chat_id IS NULL;
 
 -- name: ReleaseAgentFile :exec
-UPDATE agent_files SET chat_id = NULL WHERE id = ? AND chat_id = CAST(sqlc.arg(chat) AS TEXT);
+UPDATE agent_files SET chat_id = NULL, created_at = sqlc.arg(at) WHERE id = sqlc.arg(id) AND chat_id = CAST(sqlc.arg(chat) AS TEXT);
 
 -- name: DeleteUnsentAgentFile :execrows
 DELETE FROM agent_files WHERE id = ? AND uploader = ? AND chat_id IS NULL;

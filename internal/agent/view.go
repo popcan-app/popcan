@@ -155,10 +155,11 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 // ViewFrom is the chat from the message with this number on. History is append-only, so a view changes only where a
 // tool call still waits for its result: Next is the first of those, or the end.
 func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView, error) {
-	chat, err := s.Get(ctx, id)
+	row, err := s.chatRow(ctx, id)
 	if err != nil {
 		return ChatView{}, err
 	}
+	chat := fromRow(row)
 	if from > 0 {
 		last, err := s.d.Q.LastAgentMessage(ctx, id)
 		if err != nil {
@@ -203,7 +204,11 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 				if b.From != "" {
 					role = "client"
 				}
-				items = append(items, ChatItem{ID: itemID, Role: role, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt})
+				item := ChatItem{ID: itemID, Role: role, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt}
+				if b.Reply != nil {
+					item.Text, item.Question = textcap.Clean(b.Reply.Answer, maxItemText), b.Reply.Question
+				}
+				items = append(items, item)
 			case b.Type == BlockFile && b.File != nil && i > 0 && len(items) > 0:
 				last := &items[len(items)-1]
 				last.Files = append(last.Files, *b.File)
@@ -237,7 +242,7 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 		}
 	}
 	keepLatestCards(items)
-	v := ChatView{Chat: chat, Items: items, Writing: s.shownWriting(writing), From: from, Next: next, Pending: []inbox.InboxItem{}, Replies: []string{}, Display: display}
+	v := ChatView{Chat: chat, Items: items, Writing: s.shownWriting(writing), From: from, Next: next, Pending: []inbox.InboxItem{}, Replies: []string{}, Queued: queued(row), Display: display}
 	if s.d.Inbox != nil {
 		if p, err := s.d.Inbox.PendingForChat(ctx, id); err == nil {
 			v.Pending = p

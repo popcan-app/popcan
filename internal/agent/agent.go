@@ -39,6 +39,7 @@ var (
 	ErrBusy       = errors.New("agent: too many chats are running")
 	ErrRunning    = errors.New("agent: this chat is already running")
 	ErrNoNext     = errors.New("agent: no message waits in this chat")
+	ErrNextFull   = errors.New("agent: a message waits in this chat already")
 	ErrRename     = errors.New("agent: only the owner renames a chat")
 	ErrStopped    = errors.New("agent: this chat was stopped")
 	ErrChatFull   = errors.New("agent: this chat is full, start a new one")
@@ -204,8 +205,10 @@ type live struct {
 	name     string
 	cancel   context.CancelFunc
 	done     chan struct{}
-	steps    []string
-	writing  writing
+	// settled closes after everybody who follows the end of a run was told.
+	settled chan struct{}
+	steps   []string
+	writing writing
 }
 
 type Pending interface {
@@ -225,13 +228,15 @@ type Service struct {
 	uploading sync.Mutex
 	uploads   chan struct{}
 	live      map[string]*live
-	waits     map[string]chan bool
-	finished  []func(Chat)
-	left      []func()
-	bells     bell.Bell
-	base      context.Context
-	stop      context.CancelFunc
-	wg        sync.WaitGroup
+	// held are chats whose waiting message found no room to run; it is tried again when another chat ends.
+	held     map[string]bool
+	waits    map[string]chan bool
+	finished []func(Chat)
+	left     []func()
+	bells    bell.Bell
+	base     context.Context
+	stop     context.CancelFunc
+	wg       sync.WaitGroup
 }
 
 func New(d Deps) *Service {
@@ -239,7 +244,7 @@ func New(d Deps) *Service {
 		d.Providers = DefaultProviders
 	}
 	base, stop := context.WithCancel(context.Background())
-	return &Service{d: d, live: map[string]*live{}, waits: map[string]chan bool{}, uploads: make(chan struct{}, maxFileUploads), base: base, stop: stop}
+	return &Service{d: d, live: map[string]*live{}, held: map[string]bool{}, waits: map[string]chan bool{}, uploads: make(chan struct{}, maxFileUploads), base: base, stop: stop}
 }
 
 func DefaultProviders(c ModelConnection, apiKey string) (Provider, error) {
@@ -253,6 +258,7 @@ func (s *Service) Start(ctx context.Context) {
 	_ = s.d.Q.FailRunningAgentChats(ctx)
 	s.dropUnsent(ctx)
 	s.wg.Go(func() { s.sweepUnsent(s.base) })
+	s.wg.Go(func() { s.sendWaiting(s.base) })
 }
 
 func (s *Service) Close() error {
@@ -282,13 +288,21 @@ func fromRow(r db.AgentChat) Chat {
 	return Chat{ID: r.ID, Title: r.Title, TitleBy: r.TitleBy, Source: r.Source, TaskID: r.TaskID, Event: r.Event, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
 }
 
-func (s *Service) Get(ctx context.Context, id string) (Chat, error) {
+func (s *Service) chatRow(ctx context.Context, id string) (db.AgentChat, error) {
 	r, err := s.d.Q.GetAgentChat(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Chat{}, ErrNotFound
+		return r, ErrNotFound
 	}
 	if err != nil {
-		return Chat{}, ErrStorage
+		return r, ErrStorage
+	}
+	return r, nil
+}
+
+func (s *Service) Get(ctx context.Context, id string) (Chat, error) {
+	r, err := s.chatRow(ctx, id)
+	if err != nil {
+		return Chat{}, err
 	}
 	return fromRow(r), nil
 }
@@ -601,22 +615,6 @@ func (s *Service) idle(ctx context.Context, id string) error {
 	return nil
 }
 
-// TakeNext gives the message that waits in line back to whoever wrote it.
-func (s *Service) TakeNext(ctx context.Context, id string) (TakenMessage, error) {
-	if _, err := s.Get(ctx, id); err != nil {
-		return TakenMessage{}, err
-	}
-	return TakenMessage{}, ErrNoNext
-}
-
-// SendNext stops the run of a chat and sends the message that waits in line.
-func (s *Service) SendNext(ctx context.Context, id string) (Chat, error) {
-	if _, err := s.Get(ctx, id); err != nil {
-		return Chat{}, err
-	}
-	return Chat{}, ErrNoNext
-}
-
 func (s *Service) overBudget(ctx context.Context, st Settings) bool {
 	if st.DailyBudget <= 0 || s.d.Usage == nil {
 		return false
@@ -640,6 +638,7 @@ func (s *Service) history(ctx context.Context, id string) ([]Message, error) {
 			if b.Type == BlockText && b.From != "" {
 				blocks[i].Text, blocks[i].From = clientMessage(b.From, b.Text), ""
 			}
+			blocks[i].Reply = nil
 		}
 		out = append(out, Message{Role: r.Role, Content: blocks})
 	}
@@ -665,23 +664,43 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 
 // GoOn is Send after an answer of the owner. A chat that was stopped meanwhile stays stopped.
 func (s *Service) GoOn(ctx context.Context, id, text string) (Chat, error) {
-	return s.send(ctx, id, text, Attached{}, true)
+	return s.send(ctx, id, outgoing{text: text, goOn: true})
 }
 
 // GoOnAnswer is GoOn after an answer to a question: text is what the model reads, question and answer what the owner sees.
 func (s *Service) GoOnAnswer(ctx context.Context, id, text, question, answer string) (Chat, error) {
-	_, _ = question, answer
-	return s.GoOn(ctx, id, text)
+	return s.send(ctx, id, outgoing{text: text, goOn: true, reply: &OwnerReply{Question: textcap.Line(question, maxReplyQuestion), Answer: textcap.Clean(answer, MaxText)}})
 }
 
 // SendFiles is Send with files that were uploaded for the message.
 func (s *Service) SendFiles(ctx context.Context, id, text string, att Attached) (Chat, error) {
-	return s.send(ctx, id, text, att, false)
+	return s.send(ctx, id, outgoing{text: text, att: att})
 }
 
-func (s *Service) send(ctx context.Context, id, text string, att Attached, goOn bool) (Chat, error) {
-	asked := s.d.Now()
-	text = textcap.Clean(text, MaxText)
+// SendOrQueue is SendFiles, but while the chat works the message waits until it is done.
+func (s *Service) SendOrQueue(ctx context.Context, id, text string, att Attached) (Chat, error) {
+	return s.send(ctx, id, outgoing{text: text, att: att, queue: true})
+}
+
+// outgoing is a message on its way into a chat.
+type outgoing struct {
+	text string
+	att  Attached
+	// goOn: the message follows an answer of the owner, so a stopped chat stays stopped.
+	goOn  bool
+	reply *OwnerReply
+	// queue lets the message wait while the chat works; line is one that waited, its files are the chat's already.
+	queue bool
+	line  *waitingMessage
+}
+
+func (s *Service) send(ctx context.Context, id string, o outgoing) (Chat, error) {
+	asked, wrote := s.d.Now(), ownerWrote(ctx)
+	if o.line != nil {
+		o.text, asked, wrote = o.line.Text, time.Unix(o.line.At, 0), o.line.Owner
+	}
+	att, goOn := o.att, o.goOn
+	text := textcap.Clean(o.text, MaxText)
 	if text == "" {
 		return Chat{}, ErrInvalid
 	}
@@ -713,6 +732,9 @@ func (s *Service) send(ctx context.Context, id, text string, att Attached, goOn 
 	if err != nil {
 		return Chat{}, err
 	}
+	if o.line != nil {
+		files = o.line.Files
+	}
 	st, p, err := s.Ready(ctx, chat.Connection)
 	if err != nil {
 		return Chat{}, err
@@ -722,8 +744,14 @@ func (s *Service) send(ctx context.Context, id, text string, att Attached, goOn 
 	}
 	s.mu.Lock()
 	if _, ok := s.live[id]; ok {
-		s.mu.Unlock()
-		return Chat{}, ErrRunning
+		defer s.mu.Unlock()
+		if !o.queue {
+			return Chat{}, ErrRunning
+		}
+		if err := s.putNext(ctx, id, waitingMessage{Text: text, Files: files, At: asked.Unix(), Owner: wrote}, att); err != nil {
+			return Chat{}, err
+		}
+		return s.Get(ctx, id)
 	}
 	if goOn {
 		now, err := s.d.Q.GetAgentChat(ctx, id)
@@ -742,7 +770,7 @@ func (s *Service) send(ctx context.Context, id, text string, att Attached, goOn 
 			return Chat{}, err
 		}
 	}
-	if !goOn && ownerWrote(ctx) {
+	if !goOn && wrote {
 		chat.Asked = asked
 	}
 	rctx, cancel := context.WithCancel(s.base)
@@ -750,16 +778,16 @@ func (s *Service) send(ctx context.Context, id, text string, att Attached, goOn 
 	if chat.byClient() {
 		name = LabelFor(chat.Client)
 	}
-	l := &live{chat: chat, title: chat.Title, conn: p.Connection, external: p.External != "", name: name, cancel: cancel, done: make(chan struct{})}
+	l := &live{chat: chat, title: chat.Title, conn: p.Connection, external: p.External != "", name: name, cancel: cancel, done: make(chan struct{}), settled: make(chan struct{})}
 	s.live[id] = l
 	s.mu.Unlock()
-	content := []Block{{Type: BlockText, Text: text, From: from}}
+	content := []Block{{Type: BlockText, Text: text, From: from, Reply: o.reply}}
 	for _, f := range files {
 		content = append(content, Block{Type: BlockFile, File: &f})
 	}
-	if err = s.claimFiles(ctx, id, att, files); err == nil {
+	if err = s.take(ctx, id, o, files); err == nil {
 		if err = s.append(ctx, id, Message{Role: "user", Content: content}); err != nil {
-			s.releaseFiles(ctx, id, files)
+			s.giveBack(ctx, id, o, files)
 		}
 	}
 	if err != nil {
@@ -809,6 +837,7 @@ func (s *Service) release(id string, l *live) {
 	delete(s.live, id)
 	s.mu.Unlock()
 	close(l.done)
+	close(l.settled)
 }
 
 func (s *Service) Wait(ctx context.Context, id string, max time.Duration) (Chat, error) {
@@ -839,6 +868,7 @@ func (s *Service) step(l *live, label string) {
 func (s *Service) loop(ctx context.Context, l *live, st Settings, p Target) {
 	id := l.chat.ID
 	status, errText := StatusIdle, ""
+	defer close(l.settled)
 	defer func() {
 		if r := recover(); r != nil {
 			status, errText = StatusFailed, "the agent failed"
@@ -864,6 +894,7 @@ func (s *Service) loop(ctx context.Context, l *live, st Settings, p Target) {
 		for _, f := range fs {
 			f(chat)
 		}
+		s.ended(chat)
 	}()
 	err := s.run(ctx, l, st, p)
 	switch {

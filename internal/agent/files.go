@@ -247,7 +247,7 @@ func (s *Service) claimFiles(ctx context.Context, chat string, att Attached, fil
 
 func (s *Service) releaseFiles(ctx context.Context, chat string, files []ChatFile) {
 	for _, f := range files {
-		_ = s.d.Q.ReleaseAgentFile(context.WithoutCancel(ctx), db.ReleaseAgentFileParams{ID: f.ID, Chat: chat})
+		_ = s.d.Q.ReleaseAgentFile(context.WithoutCancel(ctx), db.ReleaseAgentFileParams{At: s.d.Now().Unix(), ID: f.ID, Chat: chat})
 	}
 }
 
