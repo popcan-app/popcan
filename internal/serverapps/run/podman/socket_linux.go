@@ -10,6 +10,21 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
 
+// comesFrom says whether the other end of a socket of ours is the apps' user, whom an app is outside its container.
+func comesFrom(c *net.UnixConn, owner uint32) bool {
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return false
+	}
+	var peer *unix.Ucred
+	if err := raw.Control(func(fd uintptr) {
+		peer, err = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED) //nolint:gosec // a descriptor
+	}); err != nil {
+		return false
+	}
+	return err == nil && peer.Uid == owner
+}
+
 // open connects to a socket below a folder of the apps' user. An app that broke out is that user and could put a link to
 // the machine's own engine there, so no link is followed, the owner has to be right, and what was looked at is what is
 // connected to.
@@ -40,3 +55,6 @@ func open(ctx context.Context, dir, name string, owner uint32) (net.Conn, error)
 	}
 	return c, nil
 }
+
+// peers says that comesFrom tells users apart here.
+const peers = true

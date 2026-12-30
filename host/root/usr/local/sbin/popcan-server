@@ -83,6 +83,7 @@ set -- --replace --name popcan-new --restart unless-stopped \
 	--group-add "$(getent group docker | cut -d: -f3)" \
 	-v /run/podman:/run/podman -v "$DATA:/data" -v "$conf.addresses:/etc/conf.d/popcan.addresses:ro" \
 	-v /run/popcan-apps:/run/popcan-apps:ro -v /run/popcan-doors:/run/popcan-doors:ro -v /run/popcan-host:/run/popcan-host:ro \
+	-v /run/popcan-ways:/run/popcan-ways \
 	-v /sys/fs/cgroup:/run/popcan-cgroups:ro -v "$conf.address:/etc/conf.d/popcan.address:ro"
 reach="${ADDRESS:-$address}"
 [ "$reach" != 0.0.0.0 ] || reach="$("$(dirname "$0")/popcan-addresses" "$conf" home)"

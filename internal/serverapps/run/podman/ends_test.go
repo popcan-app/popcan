@@ -152,7 +152,7 @@ func watched(t *testing.T, plans ...spec.Plan) (*Runtime, *podmans) {
 			n := named(p.App, "m", v.Name)
 			e.all[n] = found{Names: []string{n}, State: "exited", Labels: map[string]string{labelApp: p.App, labelMark: "m", labelRole: roleService, labelService: v.Name}}
 		}
-		if p.Web != nil {
+		if piped(p) {
 			n := named(p.App, "m", "-pipe")
 			e.all[n] = found{Names: []string{n}, State: "running", Labels: map[string]string{labelApp: p.App, labelMark: "m", labelRole: rolePipe}}
 		}

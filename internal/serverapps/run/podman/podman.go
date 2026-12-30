@@ -107,6 +107,8 @@ type Runtime struct {
 	// images is held for reading while images are fetched and containers made, for writing while images go.
 	images sync.RWMutex
 
+	ways ways
+
 	mu   sync.Mutex
 	kept kept
 	apps map[string]*app
@@ -862,6 +864,7 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 	if err := r.sweep(ctx, name, there); err != nil {
 		return err
 	}
+	r.dropWays(name)
 	if err := r.part(ctx, name); err != nil {
 		return err
 	}

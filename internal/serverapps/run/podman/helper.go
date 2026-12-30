@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/engine"
 	"github.com/popcan-app/popcan/internal/serverapps/folders"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 const (
@@ -30,6 +31,14 @@ const (
 type Image interface {
 	ID(ctx context.Context) (string, error)
 	Save(ctx context.Context) (io.ReadCloser, error)
+}
+
+// pipeRoom is what the connections of a pipe need in both of its directions.
+func pipeRoom(p spec.Plan) int64 {
+	if p.Web != nil && len(p.Ways()) > 0 {
+		return 2 * pipeMemory
+	}
+	return pipeMemory
 }
 
 type own struct {

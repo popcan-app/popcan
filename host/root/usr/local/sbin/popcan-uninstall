@@ -89,7 +89,7 @@ for s in popcan-apps popcan-apps-fence popcan-apps-ground; do
 done
 nft delete table inet popcan_apps >/dev/null 2>&1 || true
 rmdir "$root/sys/fs/cgroup/popcan-apps/engine" "$root/sys/fs/cgroup/popcan-apps" 2>/dev/null || true
-rm -rf "$root/var/lib/popcan-apps" "$root/run/popcan-apps" "$root/run/popcan-doors" "$root/run/popcan-host"
+rm -rf "$root/var/lib/popcan-apps" "$root/run/popcan-apps" "$root/run/popcan-doors" "$root/run/popcan-ways" "$root/run/popcan-host"
 deluser popcan-apps >/dev/null 2>&1 || true
 delgroup popcan-apps >/dev/null 2>&1 || true
 for f in subuid subgid; do

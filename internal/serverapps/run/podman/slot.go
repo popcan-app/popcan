@@ -157,6 +157,7 @@ type container struct {
 	Restart    string            `json:"restart_policy"`
 	Health     *healthConfig     `json:"healthconfig,omitempty"`
 	Log        logConfig         `json:"log_configuration"`
+	Sysctl     map[string]string `json:"sysctl,omitempty"`
 }
 
 func bind(from, to string, readOnly bool) mount {
@@ -398,13 +399,16 @@ func join(dir, name string) string {
 }
 
 func (r *Runtime) pipe(p spec.Plan, m, image string) container {
-	c := box(named(p.App, m, "-pipe"), image, rolePipe, pipeMemory)
+	c := box(named(p.App, m, "-pipe"), image, rolePipe, pipeRoom(p))
 	c.Labels[labelApp], c.Labels[labelMark] = p.App, m
 	c.Entrypoint = []string{pipeProgram}
-	c.Command = []string{pipeDir + "/pipe", target(*p.Web)}
 	c.NetNS, c.Networks = &namespace{Mode: "bridge"}, map[string]joined{network(p): {}}
 	c.Limits.Pids.Limit = 128
-	c.Mounts = []mount{bind(r.c.Doors+"/"+p.App, pipeDir, false)}
+	r.inwards(&c, p)
+	if p.Web != nil {
+		c.Command = append(c.Command, pipeDir+"/pipe", target(*p.Web))
+		c.Mounts = append(c.Mounts, bind(r.c.Doors+"/"+p.App, pipeDir, false))
+	}
 	return c
 }
 
@@ -494,12 +498,17 @@ func (r *Runtime) build(ctx context.Context, s run.Slot, m string, images []imag
 		}
 	}
 	image := ""
-	if p.Web != nil {
+	if piped(p) {
 		var err error
 		if image, err = r.helperImage(ctx); err != nil {
 			return err
 		}
+	}
+	if p.Web != nil {
 		job.Door = p.App
+	}
+	if err := r.makeWays(p); err != nil {
+		return err
 	}
 	if len(job.Make) > 0 || job.Door != "" {
 		if _, err := r.folders(ctx, job, refs, 0); err != nil {
@@ -531,7 +540,7 @@ func (r *Runtime) build(ctx context.Context, s run.Slot, m string, images []imag
 			return err
 		}
 	}
-	if c := r.pipe; p.Web != nil {
+	if c := r.pipe; piped(p) {
 		if _, ok := there[named(p.App, m, "-pipe")]; !ok {
 			return r.create(ctx, c(p, m, image))
 		}

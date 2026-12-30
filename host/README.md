@@ -99,13 +99,15 @@ Server apps run in a second Podman without root, as the user `popcan-apps` (2100
 
 | Service              | What it does                                                                                                                                                                                                              |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `popcan-apps-ground` | before Podman: the user, `/var/lib/popcan-apps`, `/run/popcan-apps`, `/run/popcan-doors`, `/run/popcan-host` and the cgroup `popcan-apps` with `cpu.idle` 1 and 256 MiB of swap                                           |
+| `popcan-apps-ground` | before Podman: the user, `/var/lib/popcan-apps`, `/run/popcan-apps`, `/run/popcan-doors`, `/run/popcan-ways`, `/run/popcan-host` and the cgroup `popcan-apps` with `cpu.idle` 1 and 256 MiB of swap                                           |
 | `popcan-apps-fence`  | the table `inet popcan_apps`: these users reach the DNS server of `/etc/resolv.conf` and the internet, but no address of this machine, no private network and nothing over IPv6. The engine needs it: no fence, no engine |
 | `popcan-apps`        | the engine itself. `popcan-wishes` starts and stops it and looks every 2 seconds whether the fence is there. It puts a missing one back, and when that fails it ends everything at once                                   |
 
 All apps together get the machine's memory less 768 MiB, or less 2560 MiB where a phone is. `popcan-wishes` looks at that every minute, and the number stands in `/run/popcan-host/apps` for the server. Below 768 MiB the engine does not start.
 
 `/run/popcan-apps` and `/run/popcan-doors` belong to the user an escaped app would be. No script of root may `chown`, `chmod` or read below them. The engine gives its socket the mode 660 as that user, and the group comes from the folder.
+
+`/run/popcan-ways` is the other way round: it belongs to the server and only the group is that of the apps' user, so an escaped app can open the sockets in it and change nothing. Through them an app reaches Popcan itself.
 
 `/etc/popcan/apps.conf` holds the settings of this engine. It keeps the machine's name and its `/etc/hosts` out of the containers. A name server that has only an IPv6 address does not work for server apps.
 

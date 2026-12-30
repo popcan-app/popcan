@@ -149,6 +149,9 @@ func (r *Runtime) Erase(ctx context.Context) error {
 			}
 		}
 	}
+	for name := range r.records() {
+		r.dropWays(name)
+	}
 	volumes, err := r.volumes(ctx, nil)
 	if err != nil {
 		return err

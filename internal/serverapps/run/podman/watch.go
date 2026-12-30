@@ -64,6 +64,7 @@ func (r *Runtime) Run(ctx context.Context) {
 	r.setAway(true)
 	var work sync.WaitGroup
 	defer work.Wait()
+	defer r.closeAllWays()
 	work.Go(func() { r.watchDisks(ctx) })
 	for {
 		if there, err := r.list(ctx); err != nil {
@@ -113,7 +114,7 @@ func (r *Runtime) known(name string) bool {
 func (r *Runtime) next(records map[string]record, there map[string]found) (turns []string) {
 	names := slices.DeleteFunc(slices.Collect(maps.Keys(records)), func(n string) bool { return !records[n].Wanted })
 	slices.SortFunc(names, func(a, b string) int {
-		return cmp.Or(records[a].Since.Compare(records[b].Since), strings.Compare(a, b))
+		return cmp.Or(before(a, b), records[a].Since.Compare(records[b].Since), strings.Compare(a, b))
 	})
 	now, waits := r.c.Now(), []string{}
 	for _, n := range names {
@@ -201,7 +202,7 @@ func (r *Runtime) fit(there map[string]found) error {
 		if x != y {
 			return map[bool]int{true: -1, false: 1}[x]
 		}
-		return cmp.Or(records[a].Since.Compare(records[b].Since), strings.Compare(a, b))
+		return cmp.Or(before(a, b), records[a].Since.Compare(records[b].Since), strings.Compare(a, b))
 	})
 	var sum int64
 	for _, name := range wanted {
@@ -245,7 +246,7 @@ func (r *Runtime) back() error {
 		}
 	}
 	slices.SortFunc(waits, func(a, b string) int {
-		return cmp.Or(records[a].Since.Compare(records[b].Since), strings.Compare(a, b))
+		return cmp.Or(before(a, b), records[a].Since.Compare(records[b].Since), strings.Compare(a, b))
 	})
 	for _, name := range waits {
 		takes := r.takes(name, records[name])
@@ -353,8 +354,11 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 			return err
 		}
 	}
-	if p.Web != nil && !there[named(p.App, mark, "-pipe")].runs() {
+	if piped(p) && !there[named(p.App, mark, "-pipe")].runs() {
 		resume = true
+	}
+	if err := r.openWays(p); err != nil {
+		return err
 	}
 	if resume && !now.Before(a.later) {
 		err := r.blame(ctx, r.up(ctx, a, p, mark, true))
@@ -518,9 +522,14 @@ func (r *Runtime) up(ctx context.Context, a *app, p spec.Plan, mark string, resu
 	if err != nil {
 		return err
 	}
-	if pipe := named(p.App, mark, "-pipe"); p.Web != nil && !there[pipe].runs() {
-		if err := r.folderOfDoor(ctx, p.App); err != nil {
-			return err
+	if err := r.openWays(p); err != nil {
+		return err
+	}
+	if pipe := named(p.App, mark, "-pipe"); piped(p) && !there[pipe].runs() {
+		if p.Web != nil {
+			if err := r.folderOfDoor(ctx, p.App); err != nil {
+				return err
+			}
 		}
 		if err := r.act(ctx, pipe, "start", nil); err != nil {
 			return err
@@ -660,11 +669,12 @@ func (r *Runtime) down(ctx context.Context, a *app, p spec.Plan, mark string, q 
 		}
 		r.set(s, func(s *service) { s.state = run.Stopped })
 	}
-	if p.Web != nil {
+	if piped(p) {
 		if err := r.act(ctx, named(p.App, mark, "-pipe"), "stop", nil); err != nil && !errors.Is(err, run.ErrNotFound) {
 			errs = append(errs, err)
 		}
 	}
+	r.closeWays(p.App)
 	return errors.Join(errs...)
 }
 
@@ -1092,7 +1102,7 @@ func (r *Runtime) stopLargest(ctx context.Context, free int64) {
 	}
 	name := ""
 	if before != nil {
-		name = largest(wanted, before, got)
+		name = largest(owners(wanted), before, got)
 	}
 	if got != nil && (before == nil || name != "") {
 		r.mu.Lock()

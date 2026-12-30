@@ -27,6 +27,7 @@ wish() {
 ground() {
 	# The server's container mounts these, so they are there whatever fails below.
 	install -d -m 2750 -o "$uid" -g "$server" "$run" "$root/run/popcan-doors"
+	install -d -m 2750 -o "$server" -g "$uid" "$root/run/popcan-ways"
 	install -d -m 0755 "$root/run/popcan-host"
 	getent group "$user" >/dev/null || addgroup -S -g "$uid" "$user"
 	getent passwd "$user" >/dev/null || adduser -S -D -H -h /var/lib/popcan-apps -s /sbin/nologin -u "$uid" -G "$user" "$user"
