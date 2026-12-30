@@ -17,7 +17,7 @@ import (
 func (a *App) wirePacks() {
 	from := packsources.New(packsources.Options{
 		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Folder: filepath.Join(a.Config.DataDir, "packs"),
-		Version: Version, Log: a.Log, Now: time.Now,
+		Version: Version, Log: a.Log, Now: time.Now, Loopback: a.packHost,
 	})
 	svc := packs.New(a.packOptions(from))
 	a.closers = append(a.closers, svc.Close)

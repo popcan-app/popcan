@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"io"
 	"log/slog"
@@ -151,6 +152,8 @@ type App struct {
 	serverSide   serverSide
 	packSources  *packsources.Service
 	packs        atomic.Pointer[packs.Service]
+	packHost     *x509.CertPool
+	language     knownLanguage
 	stopArrival  func(context.Context) error
 	machines     machineSide
 

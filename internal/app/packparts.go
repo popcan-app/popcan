@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
@@ -19,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/takes"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
@@ -27,6 +29,9 @@ const (
 	packInstallFor = 30 * time.Minute
 	packServerFor  = 2 * time.Hour
 	packRunFor     = 5 * time.Minute
+	// packLanguageWait is short, since the list of packs waits for it.
+	packLanguageWait = 2 * time.Second
+	packLanguageFor  = time.Minute
 	// packAppUser stands for whoever an app runs as. Nothing it wishes for hangs on the number.
 	packAppUser = "1000"
 )
@@ -82,7 +87,55 @@ func (p packPhone) App(ctx context.Context, pkg string) (packs.AppHere, error) {
 		return packs.AppHere{}, nil
 	}
 	x := all[i]
-	return packs.AppHere{There: true, Version: x.VersionName, Code: x.VersionCode, Signers: slices.Concat(x.Signers, x.Lineage)}, nil
+	return packs.AppHere{There: true, Version: x.VersionName, Code: x.VersionCode, Language: p.a.phoneLanguage(ctx), Signers: slices.Concat(x.Signers, x.Lineage)}, nil
+}
+
+type knownLanguage struct {
+	mu   sync.Mutex
+	at   time.Time
+	text string
+}
+
+// phoneLanguage is the one apps run in, empty while the phone does not answer. A list of packs asks for each of them, so the
+// answer holds for a minute.
+func (a *App) phoneLanguage(ctx context.Context) string {
+	if a.Fleet == nil || !a.Fleet.Ready() {
+		return ""
+	}
+	k := &a.language
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if time.Since(k.at) < packLanguageFor {
+		return k.text
+	}
+	ctx, stop := context.WithTimeout(ctx, packLanguageWait)
+	defer stop()
+	var st deviceapi.DeviceState
+	err := a.Fleet.Do(ctx, func(c *deviceapi.Client) (err error) {
+		st, err = c.State(ctx)
+		return err
+	})
+	if err != nil {
+		return ""
+	}
+	first, _, _ := strings.Cut(st.Locales, ",")
+	first, _, _ = strings.Cut(strings.TrimSpace(first), "-")
+	k.at, k.text = time.Now(), strings.ToLower(first)
+	return k.text
+}
+
+// appNow is what a take says about the app it was made with.
+func (a *App) appNow(ctx context.Context, pkg string) (takes.App, error) {
+	here, err := packPhone{a}.App(ctx, pkg)
+	switch {
+	case err != nil:
+		return takes.App{}, err
+	case !here.There:
+		return takes.App{}, fmt.Errorf("app: %s is not on the phone", pkg)
+	case here.Language == "":
+		return takes.App{}, errors.New("app: the phone does not say its language")
+	}
+	return takes.App{Version: here.Version, Code: here.Code, Language: here.Language}, nil
 }
 
 func (p packPhone) Install(ctx context.Context, pkg, _ string) error {

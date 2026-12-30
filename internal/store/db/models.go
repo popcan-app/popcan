@@ -1510,13 +1510,6 @@ type ServerApp struct {
 	KnownChangedAt int64
 }
 
-type ServerAppBasis struct {
-	App     string
-	Version int64
-	Compose string
-	IsNow   int64
-}
-
 type ServerAppName struct {
 	App       string
 	Placement int64

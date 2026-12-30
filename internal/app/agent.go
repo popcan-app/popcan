@@ -259,6 +259,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		AutoPays: func(ctx context.Context) bool { return a.agentPolicy(ctx).PaysAlone() },
 		May:      agentRules{a}.Need,
 		AppFacts: a.appFacts,
+		AppNow:   a.appNow,
 		Packages: packages,
 		Scratch:  filepath.Join(a.Config.DataDir, housekeeping.DirTemp),
 	}, now)

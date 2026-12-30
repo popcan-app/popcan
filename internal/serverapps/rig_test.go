@@ -201,6 +201,7 @@ func (m *machine) Logs(ctx context.Context, app, service string, since time.Time
 }
 
 type rig struct {
+	kept    keptFiles
 	notice  *int
 	fetched []string
 	chats   serverapps.SetupChats
@@ -331,7 +332,7 @@ func (r *rig) picture(_ context.Context, address, sum string) ([]byte, string, e
 func (r *rig) server() {
 	r.stop()
 	if r.source == nil || r.packs != nil {
-		r.source = serverapps.NewFirstPacks(r.st, r.files, r.packs)
+		r.source = newFirstPacks(r, r.packs)
 	}
 	boxes := serverappstest.Runtimes{"": r.box}
 	maps.Copy(boxes, r.far)

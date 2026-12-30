@@ -294,9 +294,15 @@ func (s *Service) about(ctx context.Context, v *View, h packfile.Header) {
 	if here.Code > newest.Code {
 		v.Notes = append(v.Notes, Note{Code: "tried-newer", What: here.Version, Was: newest.Version})
 	}
-	if here.Language != "" && !slices.ContainsFunc(h.App.Tried, func(t packfile.Tried) bool { return strings.EqualFold(t.Language, here.Language) }) {
+	if here.Language != "" && !slices.ContainsFunc(h.App.Tried, func(t packfile.Tried) bool { return speaks(t.Language, here.Language) }) {
 		v.Notes = append(v.Notes, Note{Code: "language", What: here.Language, Was: newest.Language})
 	}
+}
+
+func speaks(a, b string) bool {
+	a, _, _ = strings.Cut(a, "-")
+	b, _, _ = strings.Cut(b, "-")
+	return strings.EqualFold(a, b)
 }
 
 // free is the card of a pack that is not here.

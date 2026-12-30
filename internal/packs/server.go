@@ -37,6 +37,8 @@ func (s *Service) Apps(ctx context.Context) []serverapps.PackApp {
 			taken[r.Header.ID] = true
 		}
 	}
+	// Names are given once. Where two sources have the same app, that of Community comes before others.
+	slices.SortStableFunc(rows, func(a, b Row) int { return cmp.Compare(foreign(a.Source), foreign(b.Source)) })
 	var out []serverapps.PackApp
 	for _, r := range rows {
 		id := r.Header.ID
@@ -58,6 +60,7 @@ func (s *Service) Apps(ctx context.Context) []serverapps.PackApp {
 				a.SeenAt = l.SeenAt
 			}
 		}
+		taken[id] = true
 		out = append(out, a)
 	}
 	return out

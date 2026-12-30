@@ -185,7 +185,7 @@ func TestAFileThatCannotBeReadOffersNoVersionOfTheRegistry(t *testing.T) {
 	s := checkedApp(one, nil)
 	r := withPack(t, s, serverapps.ServerAppFiles{Compose: one}, s)
 	m := serverapps.New(serverapps.Options{
-		Store: r.st, Runtimes: serverappstest.Runtimes{"": r.box}, Secrets: r.stash, Digests: r.digests, Files: unread{r.files}, Tags: r.tags, Packs: serverapps.NewFirstPacks(r.st, r.files, s),
+		Store: r.st, Runtimes: serverappstest.Runtimes{"": r.box}, Secrets: r.stash, Digests: r.digests, Files: unread{r.files}, Tags: r.tags, Packs: newFirstPacks(r, s),
 		On: func(context.Context) bool { return true }, Now: r.clock, Log: store.NopLogger(),
 	})
 	if v := did[serverapps.ServerAppVersions](t)(m.LookForVersions(t.Context(), app, owner)); v.Plan != nil || v.Versions[0].Tag != "" {

@@ -72,21 +72,6 @@ ON CONFLICT (app, hash) DO UPDATE SET plan = excluded.plan, tree = excluded.tree
 -- name: ServerAppPackVersionAt :one
 SELECT pack_version FROM server_app_plans WHERE app = ? AND tree = ? AND pack_version > 0 ORDER BY created_at DESC LIMIT 1;
 
--- name: ServerAppBase :one
-SELECT compose FROM server_app_bases WHERE app = ? AND is_now = 1;
-
--- name: ServerAppBaseAt :one
-SELECT compose FROM server_app_bases WHERE app = ? AND version = ?;
-
--- name: ServerAppBasePut :exec
-INSERT INTO server_app_bases (app, version, compose, is_now) VALUES (?, ?, ?, 0) ON CONFLICT (app, version) DO NOTHING;
-
--- name: ServerAppBaseNow :exec
-UPDATE server_app_bases SET is_now = (version = sqlc.arg(version)) WHERE app = sqlc.arg(app);
-
--- name: ServerAppBasesForget :exec
-DELETE FROM server_app_bases WHERE app = ?;
-
 -- name: ServerAppPlanGet :one
 SELECT * FROM server_app_plans WHERE app = ? AND hash = ?;
 

@@ -2,9 +2,11 @@ package sources
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"io/fs"
 	"log/slog"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -118,6 +120,8 @@ type Options struct {
 	Version string
 	Log     *slog.Logger
 	Now     func() time.Time
+	// Loopback, for tests, lets a source be on this machine and trusts these certificates alone.
+	Loopback *x509.CertPool
 
 	community string
 	first     fs.FS
@@ -153,6 +157,10 @@ func New(o Options) *Service {
 	}
 	if o.first == nil {
 		o.first = first.Packs()
+	}
+	if o.Loopback != nil {
+		o.net.roots = o.Loopback
+		o.net.allow = func(typed bool, a netip.Addr) bool { return typed && a.IsLoopback() }
 	}
 	if o.net.allow == nil {
 		o.net.allow = allowed

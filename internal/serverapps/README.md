@@ -143,7 +143,7 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 
 ## Checked apps and the first sign-in
 
-- Server apps come out of packs. `Options.Packs` (`Packs`, `pack_types.go`) has each once, by its name, and keeps the pack of an installed app when its source is gone. It answers from memory. `FirstPacks` is the one over the packs in the binary.
+- Server apps come out of packs. `Options.Packs` (`Packs`, `pack_types.go`) has each once, by its name, and keeps the pack of an installed app when its source is gone. `internal/packs` is behind it (`internal/app/packapps.go`).
 - `shelf.go` answers `server-shelf-*` from those packs: what each app needs and what this server lacks for it. Its file is installed as any other, through a draft.
 - `more.go` answers `server-shelf-more` and `server-shelf-more-get` with the apps of the public list, each with `checked: false`. Their files are embedded and read once by the same reader as any file; one it refuses is left out and named in the log. Nothing here asks a server outside. `server-apps-draft-put` and `server-apps-check` ask the registries of the images, so the panel calls them for such an app only after Install.
 - The icon of an app is in its pack, that of an app of the list in the binary. Pictures are fetched one by one when the panel shows them (`server-shelf-picture`, `Options.Picture`), at most three for the page of an app and one for the app the shop shows large. An app without a picture answers an empty list, and one that cannot be had is not found.
