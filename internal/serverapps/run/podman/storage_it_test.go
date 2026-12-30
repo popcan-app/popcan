@@ -156,6 +156,7 @@ func TestITServerAppsStorage(t *testing.T) {
 	works()
 	same()
 	must(b.Flush(t.Context(), app, b.record(app).Placement))
+	bucketComesBack(t, b, d, is)
 
 	must(d.Remove(t.Context(), is.Name, true))
 	must(d.RemoveStorage(t.Context(), card.ID))
@@ -166,4 +167,82 @@ func TestITServerAppsStorage(t *testing.T) {
 			t.Errorf("%+v", s)
 		}
 	}
+}
+
+// bucketComesBack copies a bucket while files are written, and exchanges its folder below the storage that runs.
+func bucketComesBack(t *testing.T, b *bench, d *desk.Desk, is objects.Bucket) {
+	t.Helper()
+	v, app := b.vault(t), hidden.App(is.At.Storage)
+	at := run.BucketAt{Name: spec.BucketOf(is.Name), App: app, Placement: b.record(app).Placement, Folder: hidden.Folder(is.At.Bucket)}
+	c, err := d.Client(t.Context(), is.At.Storage)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(err)
+	put := func(ctx context.Context, key, text string) error {
+		_, err := c.Put(ctx, is.At.Bucket, key, strings.NewReader(text), int64(len(text)), objects.Object{Type: "text/x-note", Meta: map[string]string{"kind": text}}, objects.Condition{})
+		return err
+	}
+	reads := func(text string) {
+		t.Helper()
+		f, o, err := c.Get(t.Context(), is.At.Bucket, "dir/note", objects.Range{})
+		must(err)
+		raw, err := io.ReadAll(f)
+		must(errors.Join(err, f.Close()))
+		if string(raw) != text || o.Type != "text/x-note" || o.Meta["kind"] != text {
+			t.Fatalf("%q %+v, want %q", raw, o, text)
+		}
+	}
+	must(put(t.Context(), "dir/note", "then"))
+	writes, stop := context.WithCancel(t.Context())
+	wrote := make(chan struct{})
+	go func() {
+		defer close(wrote)
+		for writes.Err() == nil {
+			_ = put(writes, "busy", "x")
+		}
+	}()
+	to, end := v.open(t, true, "")
+	s, err := b.SaveBucket(t.Context(), at, to, nil)
+	end()
+	stop()
+	<-wrote
+	must(err)
+	t.Logf("%+v", s)
+	must(put(t.Context(), "dir/note", "now"))
+	must(put(t.Context(), "later", "now"))
+
+	from, end := v.open(t, false, s.Snapshot)
+	must(b.BringBucket(t.Context(), at, "job", from, nil))
+	end()
+	reads("now")
+	for range 2 {
+		must(b.SwapBucket(t.Context(), at, "job", false))
+		reads("then")
+	}
+	if _, err := c.Head(t.Context(), is.At.Bucket, "later"); !errors.Is(err, objects.ErrNotFound) {
+		t.Error("a file from after the copy is there", err)
+	}
+	must(put(t.Context(), "dir/new", "works"))
+	for range 2 {
+		must(b.SwapBucket(t.Context(), at, "job", true))
+		reads("now")
+	}
+	must(b.SwapBucket(t.Context(), at, "job", false))
+	must(b.DropBucket(t.Context(), at, "job"))
+	reads("then")
+
+	must(os.RemoveAll(b.c.Folders + "/data/" + app + "/" + at.Folder))
+	if _, err := c.List(t.Context(), is.At.Bucket, "", "", "", 1); !errors.Is(err, objects.ErrNotFound) {
+		t.Error("the bucket is still there", err)
+	}
+	from, end = v.open(t, false, s.Snapshot)
+	must(b.BringBucket(t.Context(), at, "lost", from, nil))
+	end()
+	must(b.SwapBucket(t.Context(), at, "lost", false))
+	must(b.DropBucket(t.Context(), at, "lost"))
+	reads("then")
 }

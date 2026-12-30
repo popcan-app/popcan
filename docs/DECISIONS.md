@@ -5967,3 +5967,14 @@ Decided by the agent and may be revisited.
 - **The new bucket always gets a name of its own**, so that a second move never meets what the first one left.
 - **A way back copies only what changed**, and is open for seven days by the clock of the server. Deleting the old files is refused while the side in use does not answer, since they may then be the only ones.
 - **Not verified**: with a provider, only with `versitygw` and storages in memory.
+## Buckets in the backups (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **Each bucket on a server of the owner is a thing of its own in the backups** and follows the plan of its app. Rejected: the files inside the copy of the app, because every copy before an update would wait for them, and an app whose files are large would have no quick copy.
+- **The bucket is copied after the app, while both run.** A file that was deleted in between can be missing. A file the app added later is there without the app knowing it.
+- **The owner chooses whether the files go back in time with the app.** The box is ticked at first. Files that are gone come back without a question.
+- **The copy made before a restore holds the files too** when the restore replaces them.
+- **A bucket deleted with its files loses its copies.** One that was moved to a provider keeps the old ones until the owner deletes them.
+- **Uploads that were never finished end after 7 days**, also at a provider, since their parts are paid for and nothing shows them.
+- **Not verified:** a restore on a second real server, arm64, storages on joined servers, a bucket larger than the test's.

@@ -83,6 +83,8 @@ func newRig(t *testing.T) *rig {
 	}}
 	r.files = r.world.Add(objects.Storage{ID: storage, Kind: objects.Own}, pictures)
 	r.world.Set(objects.Bucket{Name: pictures, App: "notes", At: objects.Side{Storage: storage, Bucket: pictures}})
+	r.world.Add(objects.Storage{ID: "sto_b", Kind: objects.Outside}, "far")
+	r.world.Set(objects.Bucket{Name: "notes-far", App: "notes", At: objects.Side{Storage: "sto_b", Bucket: "far"}})
 	r.engine.Write(name, "then")
 	r.Care = New(Options{
 		Gate: objectstest.NewGate(r.world), Desk: r.desk, Clients: r.world, Runtimes: serverappstest.Runtimes{"": r.engine},
@@ -323,6 +325,7 @@ func TestOldUploadsEndUnlessAClockIsWrong(t *testing.T) {
 	}
 	begin("old", 8*24*time.Hour)
 	begin("new", 24*time.Hour)
+	r.files.Now = time.Now
 	real := r.now
 	r.began, r.seen = real.Add(-2*time.Hour), real.Add(-time.Minute)
 	r.now = real.Add(2 * time.Hour)

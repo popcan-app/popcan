@@ -1,3 +1,13 @@
 # care
 
-Backups of buckets on the servers of the owner, and later limits and old files. Not built yet.
+Keeps the buckets on servers of the owner with the backups, brings them back with their app, and looks after the storages. Each minute it goes round once.
+
+- **A bucket is one thing in the backups**, named by `spec.BucketOf`, and follows the plan of its app. It is copied after each new copy of the app, so every file the database names is in it. A copy that failed rests for 6 hours or until the next copy of the app.
+- **With a copy of an app goes the first copy of its bucket made after it**, or the newest when there is none.
+- **A restore** brings the copy beside the bucket while the app goes on, holds the writes, exchanges the two folders and lets the writes go on. Each step can be repeated and goes back with the app. On the same server the files come only when the owner asks. Those whose files are gone, as on another server, always come.
+- **Refused** while a bucket moves or can still go back.
+- **Buckets at a provider are in no backup.** The panel says so.
+- `Backed` is what the page of the storages says, `Forget` deletes the copies of a bucket that was deleted with its files.
+- After a move Popcan itself is backed up, since an older backup names the side that was left.
+- Uploads nobody finished for 7 days are ended once a day, unless the clocks of the two servers differ by more than an hour or the clock here jumped.
+- The owner hears once about a disk that gets full or is, a storage that is away for 10 minutes, a bucket whose files are gone, and old files a month after a move. The first three and the bucket are taken back when they are over.
