@@ -252,11 +252,11 @@
     "sum": "6e52df708be9fad909601ef9f16a0a3451b7a888f11cc6171753f1f8ca86dc57"
   },
   "filebrowser": {
-    "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/filebrowser.png",
+    "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/filebrowser-quantum.png",
     "licence": "Apache-2.0",
     "width": 128,
     "height": 128,
-    "sum": "8589667dcbfc8e0d11d8fb5cfa67854a6f2dae6c555387d7d667a85f32459ebb"
+    "sum": "762ad1c3329a37da661eefba043a42bec36a679664b28645328394b23a007f80"
   },
   "filedrop": {
     "from": "Filedrop/icon.png",

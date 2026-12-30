@@ -5358,4 +5358,6 @@ Every checked app named amd64 alone, so a server with arm64, a Mac among them, w
 - **Refused and silent are two ends.** The page of the app tells them apart by the last opening from this session of the panel, kept in memory only.
 - **Another password is kept beside the one of the file**, not in its place: that one is in the settings of the app's containers, and changing it there would make them anew. The app is not told.
 - **"Every time" is for the app and the owner alone.** Members open apps in a tab and are not asked.
+- **The server holds to it, not the page alone.** `door-open` signs the owner in with `once`, their yes to this opening, or where "every time" is on. Any other way in, such as a new tab from a menu or a link from elsewhere, opens the app without a sign-in and makes no account.
+- **A first installation that is cancelled leaves no data.** A database whose first start was cut short would keep every later try from working. The file and the passwords stay.
 - **What an app may reach is worked out from its plan**, what it does with that is a sentence of ours. Where we do not know it, nothing is said.

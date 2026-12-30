@@ -58,7 +58,7 @@ const (
 // beside are the icons the list has not.
 var beside = map[string]source{
 	"dsh-harness": {icons + "deepseek.png", "Apache-2.0"},
-	"filebrowser": {icons + "filebrowser.png", "Apache-2.0"},
+	"filebrowser": {icons + "filebrowser-quantum.png", "Apache-2.0"},
 	"mealie":      {icons + "mealie.png", "Apache-2.0"},
 	"paperless":   {icons + "paperless-ngx.png", "Apache-2.0"},
 }
