@@ -5816,6 +5816,6 @@ Community is read out of the binary as long as the repository cannot be reached 
 - **A secret is replaced and never made a setting.** Settings are no place for secrets; code that needs one uses the Stash.
 - **A constant that becomes a setting becomes a function**, because settings have no value while a file is read. Where the code cannot be turned that way, the text is replaced and the owner is told.
 - **"It is fine" counts for one file**, a replacement for all of them. Mail addresses and numbers of cards and accounts stay refused whatever is answered.
-- **Runs are made over an empty database** and by a press for each function that changes something, because a take has to replay from nothing.
+- **Runs are made over an empty database**, because a take has to replay from nothing. The owner presses for them; an agent makes them only with the right to run skills and as itself.
 - **An agent prepares and never sends.** It learns the kind and the place of a private text, not the text.
 - **The digest the owner saw goes with the press.** A pack that changed meanwhile is shown again.
