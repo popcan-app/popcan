@@ -546,7 +546,10 @@ func (x *Sharer) Zip(ctx context.Context, id string) ([]byte, error) {
 			return nil, err
 		}
 	}
-	return b.Bytes(), z.Close()
+	if err := z.Close(); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
 }
 
 // Send gives the owner's copy of the source exactly what they read.
