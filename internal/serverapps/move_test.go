@@ -192,7 +192,7 @@ func TestAnAppMovesAndGoesBack(t *testing.T) {
 	if j.Bytes == 0 || j.Total < j.Bytes {
 		t.Fatalf("what went over is forgotten: %+v", j)
 	}
-	if j.Status != serverapps.JobDone || far.Text(app) != "one" || !r.box.Data(app) || r.row().Placement != was.Placement+1 {
+	if j.Status != serverapps.JobDone || far.Text(app) != "one" || !r.box.HasData(app) || r.row().Placement != was.Placement+1 {
 		t.Fatalf("%+v %+v", j, r.row())
 	}
 	got := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), app))
@@ -230,13 +230,13 @@ func TestTheOldSideGoesAfterAWeekAndOnlyWhenTheNewOneIsWell(t *testing.T) {
 	r.ended(moveTo(attic)(r).ID)
 	r.advance(serverapps.KeepsBack - 2*time.Hour)
 	r.m.CleanUp(t.Context())
-	if !r.box.Data(app) {
+	if !r.box.HasData(app) {
 		t.Fatal("it went before its time")
 	}
 	far.Away(true)
 	r.advance(3 * time.Hour)
 	r.m.CleanUp(t.Context())
-	if !r.box.Data(app) {
+	if !r.box.HasData(app) {
 		t.Fatal("it went while nobody knew how the new side is")
 	}
 	far.Away(false)
@@ -245,7 +245,7 @@ func TestTheOldSideGoesAfterAWeekAndOnlyWhenTheNewOneIsWell(t *testing.T) {
 	}
 	r.advance(25 * time.Hour)
 	r.m.CleanUp(t.Context())
-	if r.box.Data(app) || !far.Data(app) || len(r.ways()) != 0 {
+	if r.box.HasData(app) || !far.HasData(app) || len(r.ways()) != 0 {
 		t.Fatal("it stayed")
 	}
 	r.settled(attic)
@@ -261,12 +261,12 @@ func TestTheOldSideOfAStoppedAppGoesToo(t *testing.T) {
 	r.ended(moveTo(attic)(r).ID)
 	r.advance(serverapps.KeepsBack - time.Hour)
 	r.m.CleanUp(t.Context())
-	if !r.box.Data(app) {
+	if !r.box.HasData(app) {
 		t.Fatal("it went before its time")
 	}
 	r.advance(2 * time.Hour)
 	r.m.CleanUp(t.Context())
-	if r.box.Data(app) || !far.Data(app) || len(r.ways()) != 0 {
+	if r.box.HasData(app) || !far.HasData(app) || len(r.ways()) != 0 {
 		t.Fatal("it stayed")
 	}
 	r.settled(attic)
@@ -303,7 +303,7 @@ func TestAMoveThatFailsLeavesTheAppWhereItWas(t *testing.T) {
 			r.until("the given up side to go", func() bool {
 				r.advance(time.Hour)
 				r.m.CleanUp(t.Context())
-				return !far.Data(app) && len(r.ways()) == 0
+				return !far.HasData(app) && len(r.ways()) == 0
 			})
 		})
 	}
@@ -580,7 +580,7 @@ func TestARemovalWithDataTakesTheOldSideToo(t *testing.T) {
 	r, far, _ := moving(t)
 	r.ended(moveTo(attic)(r).ID)
 	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, true, owner)).ID)
-	r.until("both sides to go", func() bool { return !r.box.Data(app) && !far.Data(app) && len(r.ways()) == 0 })
+	r.until("both sides to go", func() bool { return !r.box.HasData(app) && !far.HasData(app) && len(r.ways()) == 0 })
 	r.installed(kept("1"))
 	r.sound()
 }
@@ -679,7 +679,7 @@ func TestAnAppFromBeforeAMachineJoinedIsNotTakenOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	far.Away(false)
-	if err := r.m.DropBefore(t.Context(), app, attic, owner); err != nil || far.Data(app) {
+	if err := r.m.DropBefore(t.Context(), app, attic, owner); err != nil || far.HasData(app) {
 		t.Fatal(err)
 	}
 }

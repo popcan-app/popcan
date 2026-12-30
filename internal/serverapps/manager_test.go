@@ -71,7 +71,7 @@ func TestAnAppFromItsFileToItsEnd(t *testing.T) {
 	j := did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner))
 	r.ended(j.ID)
 	r.sound()
-	if !r.box.Data(app) || r.secret("KEY") != key || r.row().State != string(serverapps.Removed) {
+	if !r.box.HasData(app) || r.secret("KEY") != key || r.row().State != string(serverapps.Removed) {
 		t.Fatal("the data of a removed app is gone")
 	}
 	_, err = r.m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: version("3")}, agent)
@@ -548,7 +548,7 @@ func TestAnAppThatRanIsNoDraftAgain(t *testing.T) {
 		}
 	}
 	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID)
-	if !r.box.Data(app) || r.row().State != string(serverapps.Removed) {
+	if !r.box.HasData(app) || r.row().State != string(serverapps.Removed) {
 		t.Fatal("its data is gone without a question")
 	}
 }

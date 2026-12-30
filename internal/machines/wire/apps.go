@@ -32,6 +32,8 @@ const (
 	AppDrop     Kind = "app.drop"
 	// AppSettle is run.Shares.
 	AppSettle Kind = "app.settle"
+	// AppData is run.Data. Its parts are at most MaxAppPart.
+	AppData Kind = "app.data"
 
 	AskApps    Kind = "app.state"
 	AskAppLogs Kind = "app.logs"
@@ -52,18 +54,23 @@ const (
 	needJob
 	needSettling
 	needFile
+	needData
 	// orShared is an order that takes the shared folders of a machine for an app too.
 	orShared
 )
 
-const maxImages = 1024
+const (
+	maxImages = 1024
+	// MaxAppPart still fits into an order when it is written as text.
+	MaxAppPart = 4 << 20
+)
 
 var appOrders = map[Kind]need{
 	AppPull: needImages, AppPrepare: needSlot | needPlace, AppFile: needApp | needFile, AppStart: needApp | needPlace, AppConfirm: needApp | needPlace, AppStop: needApp | needPlace,
 	AppRemove: needApp | needPlace, AppDump: needApp | needPlace | needDatabase, AppSweep: 0, AppErase: 0,
 	AppCarry: needApp | needPlace | needAppCarry, AppCarryEnd: needApp | needPlace | needAppCarry, AppSave: needApp | needPlace | needAppSave | orShared,
 	AppBring: needApp | needPlace | needAppBring | needJob | orShared, AppSwap: needApp | needPlace | needJob, AppDrop: needApp | needPlace | needJob | orShared,
-	AppSettle: needApp | needPlace | needJob | needSettling | orShared,
+	AppSettle: needApp | needPlace | needJob | needSettling | orShared, AppData: needApp | needPlace | needData,
 }
 
 // App says that the kind is an order about server apps.
@@ -92,6 +99,8 @@ type App struct {
 	// Sum and Content are for AppFile.
 	Sum     string `json:"sum,omitempty"`
 	Content []byte `json:"content,omitempty"`
+	// Order is for AppData.
+	Order *run.DataOrder `json:"order,omitempty"`
 }
 
 func validName(app string, n need) bool {
@@ -113,6 +122,9 @@ func readApp(o Order, n need) (any, error) {
 		return nil, ErrMessage
 	}
 	if !has(needFile, a.Sum != "") || a.Sum != "" && !spec.ValidSum(a.Sum) || a.Sum == "" && len(a.Content) > 0 || len(a.Content) > spec.MaxFile {
+		return nil, ErrMessage
+	}
+	if !has(needData, a.Order != nil) || a.Order != nil && (a.Order.Check() != nil || len(a.Order.Part) > MaxAppPart) {
 		return nil, ErrMessage
 	}
 	if s := a.Slot; s != nil && (s.Placement != o.Placement || s.Check() != nil || spec.Check(s.Plan) != nil) {

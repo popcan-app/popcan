@@ -257,7 +257,7 @@ func TestAServerFromABackupTakesOverWhatRuns(t *testing.T) {
 		t.Errorf("a machine with an app nobody decided about was removed: %v", err)
 	}
 
-	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "made", false); err != nil || runsApp(t, apps, "made") || !apps.Data("made") {
+	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "made", false); err != nil || runsApp(t, apps, "made") || !apps.HasData("made") {
 		t.Fatalf("left is off with its data: %v", err)
 	}
 	if next, err := q.st.Q.ServerAppPlacementNext(ctx, "made"); err != nil || next <= 4 {
@@ -266,7 +266,7 @@ func TestAServerFromABackupTakesOverWhatRuns(t *testing.T) {
 	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "made", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "changed", false); err != nil || runsApp(t, apps, "changed") || !apps.Data("changed") {
+	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "changed", false); err != nil || runsApp(t, apps, "changed") || !apps.HasData("changed") {
 		t.Fatal(err)
 	}
 	if _, err := q.AnswerFinding(ctx, m.id, kindApp, "known", false); !errors.Is(err, machines.ErrNoWay) {
@@ -428,7 +428,7 @@ func TestAnAppOnAMachineThatComesLateIsTurnedOffWhenAnotherWasTaken(t *testing.T
 	}
 	m.goesTo(q)
 	until(t, "the late one is off", func() bool { return q.taken().State == "taken" && !runsApp(t, apps, "notes") })
-	if !apps.Data("notes") || q.Held(ctx, kindApp, "notes") {
+	if !apps.HasData("notes") || q.Held(ctx, kindApp, "notes") {
 		t.Error("its data is gone, or the one that was taken waits")
 	}
 	until(t, "that is written down", func() bool { t, _ := q.took(); return !t.Compared[m.id][0].Owes })

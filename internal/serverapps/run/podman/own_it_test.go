@@ -123,14 +123,14 @@ func ownItem(b *bench) *ownIt {
 		bench: b,
 		files: map[string]string{
 			"conf.d/default.conf": "server { listen 80; root /usr/share/nginx/html; include /etc/nginx/conf.d/token.inc; }\n",
-			"conf.d/token.inc":   "location = /token { return 200 \"$TOKEN\"; }\n",
+			"conf.d/token.inc":    "location = /token { return 200 \"$TOKEN\"; }\n",
 			"index.html":          "page one\n",
 			"run.sh":              "#!/bin/sh\necho begins >>/data/settings.ini\ncat /data/settings.ini\necho \"id $(id -u)\"\n(echo no >/tool/run.sh) 2>/dev/null && echo WROTE\nexec sleep 100000\n",
 			"settings.ini":        "token=$TOKEN\n",
 		},
 		fill: map[string]spec.Text{
 			"conf.d/token.inc": {{Text: "location = /token { return 200 \""}, {Secret: ownSecret}, {Text: "\"; }\n"}},
-			"settings.ini":      {{Text: "token="}, {Secret: ownSecret}, {Text: "\n"}},
+			"settings.ini":     {{Text: "token="}, {Secret: ownSecret}, {Text: "\n"}},
 		},
 		start: []spec.StartCopy{{From: "settings.ini", To: "data/settings.ini"}},
 	}

@@ -28,7 +28,10 @@ var (
 	// ErrMissing is a Prepare without the images, which only Pull brings.
 	ErrMissing = errors.New("run: an image is not here")
 	// ErrFiles is a Prepare without the owner's own files, which only PutFile brings.
-	ErrFiles  = errors.New("run: a file of the owner is not here")
+	ErrFiles = errors.New("run: a file of the owner is not here")
+	// ErrThere and ErrPart are answers of Data: the name is taken, and not where the upload goes on.
+	ErrThere  = errors.New("run: something of this name is there")
+	ErrPart   = errors.New("run: not the next part of the file")
 	ErrMemory = errors.New("run: not enough memory for all apps together")
 	ErrDisk   = errors.New("run: not enough room on the disk")
 	// ErrFolder is a folder that cannot be used: a link is in its way, or its user is not in the image.

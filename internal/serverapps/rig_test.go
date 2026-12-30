@@ -517,7 +517,7 @@ func (r *rig) sound() {
 	st := r.onMachine()
 	row, err := r.st.Q.ServerAppGet(r.t.Context(), app)
 	if err != nil {
-		if st != nil || r.box.Data(app) || r.stash.Len() > 0 || len(r.files.Apps()) > 0 {
+		if st != nil || r.box.HasData(app) || r.stash.Len() > 0 || len(r.files.Apps()) > 0 {
 			r.t.Fatalf("something is left of an app that is gone: %+v", st)
 		}
 		return
@@ -535,7 +535,7 @@ func (r *rig) sound() {
 		if st != nil || row.Wanted != 0 {
 			r.t.Fatalf("%+v is still there: %+v", row, st)
 		}
-		if serverapps.State(row.State) == serverapps.Draft && r.box.Data(app) {
+		if serverapps.State(row.State) == serverapps.Draft && r.box.HasData(app) {
 			r.t.Fatalf("an app that never ran left data: %+v", row)
 		}
 	default:

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
 
 // Where the container has what it works on.
@@ -31,6 +33,10 @@ var (
 	ErrOther = errors.New("folders: another folder is mounted")
 	ErrJob   = errors.New("folders: not a job")
 	ErrNone  = errors.New("folders: it is not there")
+	ErrThere = errors.New("folders: something of this name is there")
+	// ErrPart is a part that does not begin where the last one ended, or an end before the last one.
+	ErrPart = errors.New("folders: not the next part")
+	ErrFull = errors.New("folders: the disk is full")
 )
 
 // User is a user or `user:group` by number or name. A name is looked up in the image with this number.
@@ -74,6 +80,8 @@ type Job struct {
 	Measure bool   `json:"measure,omitempty"`
 	// Own reads a Version and what is in its files from the standard input, the files in their order.
 	Own bool `json:"own,omitempty"`
+	// Data is something in the own folder of an app, done for its owner. A part is read from the standard input.
+	Data *Data `json:"data,omitempty"`
 	// Erase empties all three places.
 	Erase bool `json:"erase,omitempty"`
 
@@ -94,6 +102,13 @@ type Job struct {
 	Swap *Swap `json:"swap,omitempty"`
 	// Settle moves files that lie beside into the shared folders. Both have to be in one mount.
 	Settle *Settled `json:"settle,omitempty"`
+}
+
+// Data is run.DataOrder with its part on another way.
+type Data struct {
+	App string `json:"app"`
+	run.DataOrder
+	Length int64 `json:"length,omitempty"`
 }
 
 // Version is one set of the owner's own files of an app. It is written once and never changed after that.
@@ -200,10 +215,11 @@ type Result struct {
 	Other []Place  `json:"other,omitempty"`
 	Names []string `json:"names,omitempty"`
 	// Seeded are the folders that got something from Seed.
-	Seeded []string `json:"seeded,omitempty"`
+	Seeded []string        `json:"seeded,omitempty"`
+	Data   *run.DataAnswer `json:"data,omitempty"`
 }
 
-var faults = map[string]error{"link": ErrLink, "user": ErrUser, "other": ErrOther, "job": ErrJob, "none": ErrNone}
+var faults = map[string]error{"link": ErrLink, "user": ErrUser, "other": ErrOther, "job": ErrJob, "none": ErrNone, "there": ErrThere, "part": ErrPart, "full": ErrFull}
 
 // Fault is the error behind the word of a result.
 func (r Result) Fault() error {

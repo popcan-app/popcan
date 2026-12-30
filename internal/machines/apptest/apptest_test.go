@@ -167,7 +167,7 @@ func TestAMachineThatLeavesHasNoAppsLeft(t *testing.T) {
 	if err := m.Far.Leave(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if f.Known() || f.Data("demo") || f.Has(image) {
+	if f.Known() || f.HasData("demo") || f.Has(image) {
 		t.Fatal("something of the app is still there")
 	}
 }

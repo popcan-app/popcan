@@ -93,11 +93,11 @@ func TestAPlanThatCannotBeReadCostsItsAppAlone(t *testing.T) {
 	spoil()
 	r.done(r.m.Remove(t.Context(), "notes", false, owner))
 	r.is("notes", serverapps.Removed, serverapps.CodeUnreadable)
-	if !r.box.Data("notes") {
+	if !r.box.HasData("notes") {
 		t.Error("the data went")
 	}
 	r.done(r.m.Remove(t.Context(), "notes", true, owner))
-	if r.box.Data("notes") {
+	if r.box.HasData("notes") {
 		t.Error("the data stayed")
 	}
 }

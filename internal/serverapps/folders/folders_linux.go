@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"slices"
 	"strconv"
@@ -114,6 +115,20 @@ func (t tree) do(j Job, r *Result) error {
 		if err := t.own(&chunks{in: os.Stdin}); err != nil {
 			return err
 		}
+	}
+	if j.Data != nil {
+		in := &chunks{in: os.Stdin}
+		a, err := t.data(*j.Data, in)
+		if err != nil && j.Data.Length > 0 {
+			_, _ = io.Copy(io.Discard, in)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			err = ErrNone
+		}
+		if err != nil {
+			return err
+		}
+		r.Data = &a
 	}
 	for _, name := range j.Unshare {
 		if _, err := parts(name); err != nil || name == "." {

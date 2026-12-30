@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -233,6 +234,64 @@ func Run(t *testing.T, factory func(t *testing.T) Bench) {
 		twice(t, func() error { return b.Runtime.Prepare(t.Context(), s) })
 		missing(sum)
 		twice(t, func() error { return b.Runtime.Remove(t.Context(), app, 1, false) })
+	})
+
+	t.Run("the owner sends a file into the own folder", func(t *testing.T) {
+		b, _ := prepared(t, "1", 1)
+		d, err := run.DataOf(b.Runtime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		do := func(o run.DataOrder) (run.DataAnswer, error) { return d.Data(t.Context(), app, 1, o) }
+		send := func(id string, over bool, data string) error {
+			t.Helper()
+			if _, err := do(run.DataOrder{Do: run.DataBegin, ID: id, Path: "films/one.bin", Size: int64(len(data)), Over: over}); err != nil {
+				return err
+			}
+			half := len(data) / 2
+			_, err := do(run.DataOrder{Do: run.DataFinish, ID: id})
+			want(t, err, run.ErrPart)
+			twice(t, func() error {
+				a, err := do(run.DataOrder{Do: run.DataPart, ID: id, Part: []byte(data[:half])})
+				if err == nil && a.Done != int64(half) {
+					t.Fatalf("%+v", a)
+				}
+				return err
+			})
+			_, err = do(run.DataOrder{Do: run.DataPart, ID: id, At: 1, Part: []byte(data[half:])})
+			want(t, err, run.ErrPart)
+			if _, err := do(run.DataOrder{Do: run.DataList, Path: "films/one.bin"}); err == nil {
+				t.Fatal("a file is a folder")
+			}
+			if a, err := do(run.DataOrder{Do: run.DataState, ID: id}); err != nil || a.Done != int64(half) || a.Size != int64(len(data)) || a.Path != "films/one.bin" {
+				t.Fatalf("%+v %v", a, err)
+			}
+			if _, err := do(run.DataOrder{Do: run.DataPart, ID: id, At: int64(half), Part: []byte(data[half:])}); err != nil {
+				t.Fatal(err)
+			}
+			a, err := do(run.DataOrder{Do: run.DataFinish, ID: id})
+			if err == nil && (len(a.Entries) != 1 || a.Entries[0].Name != "one.bin" || a.Entries[0].Size != int64(len(data)) || a.Path != "films") {
+				t.Fatalf("%+v", a)
+			}
+			return err
+		}
+		one, two := strings.Repeat("A", 26), strings.Repeat("B", 26)
+		if err := send(one, false, "0123456789"); err != nil {
+			t.Fatal(err)
+		}
+		_, err = do(run.DataOrder{Do: run.DataState, ID: one})
+		want(t, err, run.ErrNotFound)
+		want(t, send(two, false, "abcdef"), run.ErrThere)
+		if err := send(two, true, "abcdef"); err != nil {
+			t.Fatal(err)
+		}
+		if a, err := do(run.DataOrder{Do: run.DataList, Path: "."}); err != nil || !slices.ContainsFunc(a.Entries, func(e run.DataEntry) bool { return e.Name == "films" && e.Folder }) {
+			t.Fatalf("%+v %v", a, err)
+		}
+		for _, bad := range []string{"../x", "/x", "a/../../x", "", ".popcan/x", "a//b", "a\nb"} {
+			_, err := do(run.DataOrder{Do: run.DataBegin, ID: one, Path: bad, Size: 1})
+			want(t, err, run.ErrInvalid)
+		}
 	})
 
 	t.Run("a trial ends by itself", func(t *testing.T) {

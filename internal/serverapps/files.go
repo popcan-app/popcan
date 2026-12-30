@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
@@ -12,6 +13,8 @@ var (
 	ErrFilesFull = errors.New("serverapps: these are more or larger files than Popcan keeps for an app; put large things into the app's own folder")
 	// ErrName: a file cannot have this name.
 	ErrName = errors.New("serverapps: a file cannot have this name")
+	// ErrRoom: the disk has no room for a file on its way into the app's own folder.
+	ErrRoom = errors.New("serverapps: the disk of the server has not enough room for this file")
 	// ErrFileThere: a file would take the place of another one, and nobody said it may.
 	ErrFileThere = errors.New("serverapps: a file of this name is there already")
 )
@@ -22,7 +25,7 @@ const (
 	CodeFileThere = "there"
 
 	// MaxDataPart is one piece of an upload into the app's own folder. Proxies and tunnels take no body over 100 MB.
-	MaxDataPart = 16 << 20
+	MaxDataPart = run.MaxDataPart
 	// MaxFileChanges is how many changes one request brings, enough for every file of an app.
 	MaxFileChanges = 2 * spec.MaxFiles
 	// MaxPackage is the largest file of an app that is brought in, packed.
@@ -200,28 +203,6 @@ func (m *Manager) withOwn(ctx context.Context, app string, f ServerAppFiles) (Se
 	f.Own = now.Own
 	return f, nil
 }
-
-func (m *Manager) Data(context.Context, string, string) (ServerAppData, error) {
-	return ServerAppData{}, ErrNotBuilt
-}
-
-func (m *Manager) StartData(context.Context, string, ServerAppDataStart) (ServerAppDataUpload, error) {
-	return ServerAppDataUpload{}, ErrNotBuilt
-}
-
-func (m *Manager) DataUpload(context.Context, string, string) (ServerAppDataUpload, error) {
-	return ServerAppDataUpload{}, ErrNotBuilt
-}
-
-func (m *Manager) PutData(context.Context, string, string, int64, []byte) (ServerAppDataUpload, error) {
-	return ServerAppDataUpload{}, ErrNotBuilt
-}
-
-func (m *Manager) FinishData(context.Context, string, string) (ServerAppData, error) {
-	return ServerAppData{}, ErrNotBuilt
-}
-
-func (m *Manager) StopData(context.Context, string, string) error { return ErrNotBuilt }
 
 func (m *Manager) Export(context.Context, string, string, bool) ([]byte, error) {
 	return nil, ErrNotBuilt

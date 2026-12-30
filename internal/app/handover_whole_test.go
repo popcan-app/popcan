@@ -524,7 +524,7 @@ func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
 	if d := time.Since(from); d > 40*time.Second {
 		t.Error("a restart took", d)
 	}
-	if cellar.state() != role.Main || !shed.appRuns("feeds") || !home.apps.Data("notes") {
+	if cellar.state() != role.Main || !shed.appRuns("feeds") || !home.apps.HasData("notes") {
 		t.Error("the new server or what it has is gone")
 	}
 }

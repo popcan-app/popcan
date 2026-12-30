@@ -74,7 +74,7 @@ func TestTheOwnerChoosesTheMachineOfANewApp(t *testing.T) {
 	if len(c.Places) != 2 || !c.Places[0].Main || c.Places[1].Name != "Attic" || len(c.Places[1].Problems) != 0 {
 		t.Fatalf("%+v", c.Places)
 	}
-	if !far.Data(app) || r.box.Data(app) || r.row().Machine != attic {
+	if !far.HasData(app) || r.box.HasData(app) || r.row().Machine != attic {
 		t.Fatal("it is on the wrong machine")
 	}
 	got := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), app))
@@ -193,10 +193,10 @@ func TestAnInstallationThatGoesBackLeavesNothingOnTheMachine(t *testing.T) {
 	if j := r.ended(a.Job.ID); j.Status != serverapps.JobBack {
 		t.Fatalf("%+v", j)
 	}
-	if far.Data(app) || r.row().Machine != "" || r.row().State != string(serverapps.Draft) {
-		t.Fatalf("%v %+v", far.Data(app), r.row())
+	if far.HasData(app) || r.row().Machine != "" || r.row().State != string(serverapps.Draft) {
+		t.Fatalf("%v %+v", far.HasData(app), r.row())
 	}
-	if _, err := r.put(app, version("1"), home); err != nil || !r.box.Data(app) {
+	if _, err := r.put(app, version("1"), home); err != nil || !r.box.HasData(app) {
 		t.Fatal(err)
 	}
 }
@@ -256,10 +256,10 @@ func TestAnAppOfALostMachineComesBackOnAnother(t *testing.T) {
 	if d.Code != serverapps.CodeNoData {
 		t.Errorf("%+v", d.ServerApp)
 	}
-	if _, err := r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: d.Draft.Hash, Yes: true, Again: true}, owner); !errors.Is(err, serverapps.ErrNoData) || r.box.Data(app) {
+	if _, err := r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: d.Draft.Hash, Yes: true, Again: true}, owner); !errors.Is(err, serverapps.ErrNoData) || r.box.HasData(app) {
 		t.Fatal("an app whose data is gone would start empty", err)
 	}
-	if j := r.ended(did[serverapps.ServerJob](t)(r.m.StartEmpty(t.Context(), app, owner)).ID); j.Status != serverapps.JobDone || r.row().Machine != "" || !r.box.Data(app) {
+	if j := r.ended(did[serverapps.ServerJob](t)(r.m.StartEmpty(t.Context(), app, owner)).ID); j.Status != serverapps.JobDone || r.row().Machine != "" || !r.box.HasData(app) {
 		t.Fatalf("%+v %+v", j, r.row())
 	}
 }
@@ -302,7 +302,7 @@ func TestAnInstallationThatBeganNothingEndsWithoutItsMachine(t *testing.T) {
 	if j := r.ended(a.Job.ID); j.Status != serverapps.JobBack || j.Code != serverapps.CodeAway || r.row().Machine != "" || r.row().State != string(serverapps.Draft) {
 		t.Fatalf("%+v %+v", j, r.row())
 	}
-	if _, err := r.put(app, version("1"), home); err != nil || !r.box.Data(app) {
+	if _, err := r.put(app, version("1"), home); err != nil || !r.box.HasData(app) {
 		t.Fatal(err)
 	}
 }

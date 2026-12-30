@@ -284,7 +284,7 @@ func TestAnAppOfALostMachineComesBackFromItsLastCopy(t *testing.T) {
 		}
 		j := r.ended(did[serverapps.ServerJob](t)(r.m.Restore(t.Context(), app, serverapps.ServerAppRestore{Copy: id, Machine: home, Keep: true}, owner)).ID)
 		if fails {
-			if j.Status != serverapps.JobBack || r.row().Machine != attic || r.row().Placement != was.Placement || r.box.Data(app) {
+			if j.Status != serverapps.JobBack || r.row().Machine != attic || r.row().Placement != was.Placement || r.box.HasData(app) {
 				t.Errorf("%+v %+v", j, r.row())
 			}
 			continue

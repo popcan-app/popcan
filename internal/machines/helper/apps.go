@@ -50,6 +50,12 @@ func (h *Helper) app(ctx context.Context, e *entry, a wire.App) (any, error) {
 		return nil, r.Pull(ctx, a.Images, func(f devices.Fetched) { h.said(e, f) })
 	case wire.AppFile:
 		return nil, r.PutFile(ctx, a.App, a.Sum, a.Content)
+	case wire.AppData:
+		d, err := apprun.DataOf(r)
+		if err != nil {
+			return nil, err
+		}
+		return d.Data(ctx, a.App, placement, *a.Order)
 	case wire.AppPrepare:
 		return nil, r.Prepare(ctx, *a.Slot)
 	case wire.AppStart:

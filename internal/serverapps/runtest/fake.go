@@ -27,6 +27,8 @@ type Fake struct {
 	files  map[string]map[string][]byte
 	away   bool
 
+	own map[string]*ownData
+
 	folders *folders
 }
 
@@ -49,7 +51,7 @@ type fakeApp struct {
 var _ run.Runtime = (*Fake)(nil)
 
 func NewFake(now func() time.Time) *Fake {
-	return &Fake{now: now, images: map[string]bool{}, last: map[string]int64{}, apps: map[string]*fakeApp{}, data: map[string]bool{}, files: map[string]map[string][]byte{}, folders: newFolders()}
+	return &Fake{now: now, images: map[string]bool{}, last: map[string]int64{}, apps: map[string]*fakeApp{}, data: map[string]bool{}, files: map[string]map[string][]byte{}, own: map[string]*ownData{}, folders: newFolders()}
 }
 
 // Away makes every call answer ErrUnavailable. Apps go on.
@@ -92,8 +94,8 @@ func (f *Fake) Came(app string) bool {
 	return f.apps[app] != nil && f.apps[app].came
 }
 
-// Data says whether folders of the app are here.
-func (f *Fake) Data(app string) bool {
+// HasData says whether folders of the app are here.
+func (f *Fake) HasData(app string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.data[app]

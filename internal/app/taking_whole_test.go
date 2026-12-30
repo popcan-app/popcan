@@ -294,7 +294,7 @@ func TestAServerThatWasReplacedTurnsOffWhatRunsHere(t *testing.T) {
 	if d, err := s.a.Store.Q.GetDevice(ctx, fleet.PhoneID); err != nil || d.State != "stopped" {
 		t.Errorf("%+v %v", d, err)
 	}
-	if !box.Data("notes") || !s.ended.Load() {
+	if !box.HasData("notes") || !s.ended.Load() {
 		t.Error("its data is gone, or it goes on")
 	}
 }

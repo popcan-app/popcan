@@ -27,7 +27,7 @@ func restored(t *testing.T) *rig {
 
 func (r *rig) nothing(when string) {
 	r.t.Helper()
-	if r.box.Data(app) || r.onMachine() != nil {
+	if r.box.HasData(app) || r.onMachine() != nil {
 		r.t.Fatalf("%s: the app began empty: %+v", when, r.onMachine())
 	}
 }

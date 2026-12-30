@@ -46,10 +46,10 @@ func TestTheFakeCanFail(t *testing.T) {
 	if err := f.Stop(t.Context(), "demo", 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Remove(t.Context(), "demo", 1, false); err != nil || !f.Data("demo") {
-		t.Fatal(err, f.Data("demo"))
+	if err := f.Remove(t.Context(), "demo", 1, false); err != nil || !f.HasData("demo") {
+		t.Fatal(err, f.HasData("demo"))
 	}
-	if err := f.Remove(t.Context(), "demo", 1, true); err != nil || f.Data("demo") {
-		t.Fatal(err, f.Data("demo"))
+	if err := f.Remove(t.Context(), "demo", 1, true); err != nil || f.HasData("demo") {
+		t.Fatal(err, f.HasData("demo"))
 	}
 }

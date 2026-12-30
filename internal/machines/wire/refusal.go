@@ -62,6 +62,8 @@ var refusals = []struct {
 	{"app-placement", run.ErrPlacement},
 	{"app-missing", run.ErrMissing},
 	{"app-files", run.ErrFiles},
+	{"app-there", run.ErrThere},
+	{"app-part", run.ErrPart},
 	{appMemory, run.ErrMemory},
 	{"app-disk", run.ErrDisk},
 	{"app-folder", run.ErrFolder},

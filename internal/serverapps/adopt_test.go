@@ -95,7 +95,7 @@ func TestTheAppThatIsTakenIsTheOnlyOneThatRuns(t *testing.T) {
 	}
 	r.until("the app to be seen", func() bool { r.m.Look(ctx); return r.row().State == string(serverapps.Running) })
 	r.settled(attic)
-	if !r.box.Data(app) {
+	if !r.box.HasData(app) {
 		t.Error("the data of the other one is gone")
 	}
 }

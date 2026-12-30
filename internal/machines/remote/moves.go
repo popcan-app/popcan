@@ -101,3 +101,19 @@ func (a Apps) DropBeside(ctx context.Context, app string, placement int64, job s
 func (a Apps) Settle(ctx context.Context, name, job string, to run.Settling) error {
 	return a.one(ctx, wire.AppSettle, name, 1, wire.App{Job: job, Settle: &to})
 }
+
+func (a Apps) Data(ctx context.Context, app string, placement int64, o run.DataOrder) (run.DataAnswer, error) {
+	if placement <= 0 || !spec.ValidApp(app) || o.Check() != nil {
+		return run.DataAnswer{}, run.ErrInvalid
+	}
+	rest := o.Part
+	for {
+		o.Part = rest[:min(len(rest), wire.MaxAppPart)]
+		rest = rest[len(o.Part):]
+		out, err := give(ctx, a.p, wire.AppData, placement, wire.App{App: app, Order: &o}, nil, func(d run.DataAnswer) bool { return d.Check() == nil })
+		if err != nil || len(rest) == 0 {
+			return out, runs(ctx, err)
+		}
+		o.At += int64(len(o.Part))
+	}
+}
