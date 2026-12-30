@@ -98,6 +98,8 @@ var kept = map[string]string{
 	"tel_accounts.hook_at":           "when the webhook was last called",
 	"tel_accounts.public_key":        "a public key",
 	"tel_accounts.secret_id":         "ids of entries in Stash, whose values stay sealed",
+	"tel_box_phones.secret_id":       "ids of entries in Stash, whose values stay sealed",
+	"tel_boxes.code_secret":          "id of an entry in Stash, whose value stays sealed",
 	"tel_pending.token_id":           "the id of a token, never its value",
 	"alias_service.secret":           "id of an entry in Stash, whose value stays sealed",
 	"tunnel.key_secret":              "ids of entries in Stash, whose values stay sealed",

@@ -113,7 +113,7 @@ func (b *Box) Dial(ctx context.Context, network, address string) (net.Conn, erro
 	}
 	to := map[string]*httptest.Server{"80": b.pages, "49443": b.soap}[port]
 	if to == nil {
-		return nil, errors.New("fritzboxtest: no such port")
+		return nil, errors.New("no such port")
 	}
 	return new(net.Dialer).DialContext(ctx, network, to.Listener.Addr().String())
 }
