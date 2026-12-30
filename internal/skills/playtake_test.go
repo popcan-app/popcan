@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/packs/check"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -133,22 +134,10 @@ func record(t *testing.T, sc scene) recorded {
 	return recorded{svc: svc, files: sc.files, take: take, planted: sc.planted}
 }
 
-// cleaned cleans a take, lets the code follow it and replays what came out.
-func (r recorded) cleaned(ctx context.Context, keep ...string) (takes.Take, error) {
-	c := takes.NewCleaner(r.files, keep)
-	clean, _, err := c.Clean(r.take)
+func (r recorded) cleaned(ctx context.Context) (takes.Take, error) {
+	made, _, err := check.MakeTake(ctx, r.svc, takes.NewCleaner(r.files, nil), r.files, r.take)
 	if err != nil {
-		return takes.Take{}, err
-	}
-	res, made := r.svc.PlayTake(ctx, r.files, clean, takes.Follow)
-	if !res.OK {
-		return clean, fmt.Errorf("follow: %+v", res)
-	}
-	if !c.SameShape(r.take.Returns, made.Returns) {
-		return made, fmt.Errorf("shape: %s became %s", r.take.Returns, made.Returns)
-	}
-	if res, _ := r.svc.PlayTake(ctx, r.files, made, takes.Loose); !res.OK {
-		return made, fmt.Errorf("replay: %+v", res)
+		return made, err
 	}
 	b, _ := json.Marshal(made)
 	for _, p := range r.planted {
@@ -409,5 +398,64 @@ func TestFiveRunsReplayAfterCleaning(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestWhatAReplayNotices(t *testing.T) {
+	t.Parallel()
+	r := record(t, orderScene())
+	made, err := r.cleaned(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := record(t, parcelsScene())
+	parcels, err := p.cleaned(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		r        recorded
+		take     takes.Take
+		from, to string
+		want     string
+	}{
+		"a parser that breaks":        {r, made, `/^(\d+) × (.+)$/`, `/^(\d+) × (.)/`, "returns something else than the take: $.items[0].name"},
+		"a tap that is missing":       {r, made, `devices.act(0, { text: "Show courier" }, { kind: "click" })`, ``, "the end of the function"},
+		"a tap somewhere else":        {r, made, `{ text: "Show courier" }`, `{ text: "Show map" }`, `recorded devices.act(0,{`},
+		"one more look at the screen": {r, made, `const rows =`, `devices.tree(0); const rows =`, ""},
+		"a new checkpoint":            {r, made, `const rows =`, `checkpoint("More", { ui: { id: "x" } }); const rows =`, `got checkpoint("More")`},
+		"one more column": {p, parcels, `create table parcels (id text primary key, shop text, state text, day text)"]`,
+			`create table parcels (id text primary key, shop text, state text, day text)", "alter table parcels add column seen text"]`, ""},
+		"another address": {p, parcels, `"&limit=20"`, `"&limit=30"`, "no recorded answer to http.fetch("},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := maps.Clone(c.r.files)
+			files["index.ts"] = strings.Replace(files["index.ts"], c.from, c.to, 1)
+			if files["index.ts"] == c.r.files["index.ts"] {
+				t.Fatal("nothing changed")
+			}
+			res, _ := c.r.svc.PlayTake(t.Context(), files, c.take, takes.Loose)
+			if res.OK != (c.want == "") || !strings.Contains(res.Diverged+res.Error, c.want) {
+				t.Fatalf("%+v", res)
+			}
+		})
+	}
+}
+
+func TestAReplayHasOneClockAndNoChance(t *testing.T) {
+	t.Parallel()
+	svc := skills.New(nil, nil, runnertest.New(t), skills.Deps{Scratch: t.TempDir()}, clock)
+	files := scripthost.Files{"index.ts": `import { fn } from "popcan"
+export const meta = { name: "A" }
+export const roll = fn({ why: "Rolls" }, () => [Math.random(), new Date().toISOString().slice(0, 10)])
+`}
+	take := takes.Take{Format: takes.Format, Ref: "a#roll", On: "2026-12-30", Returns: json.RawMessage(`[0.5,"2026-12-30"]`)}
+	if res, _ := svc.PlayTake(t.Context(), files, take, takes.Loose); !res.OK {
+		t.Fatalf("%+v", res)
+	}
+	take.Ref = "nothing"
+	if res, _ := svc.PlayTake(t.Context(), files, take, takes.Loose); res.OK || res.Error == "" {
+		t.Fatalf("%+v", res)
 	}
 }
