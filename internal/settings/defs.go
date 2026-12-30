@@ -111,6 +111,8 @@ var Builtin = []Def{
 	{Key: "mcp.enabled", Kind: Bool, Default: "true", Group: "agent"},
 	{Key: "traces.keepDays", Kind: Int, Default: "7", Min: 1, Max: 90, Group: "agent", Owner: true},
 	{Key: "traces.maxMiB", Kind: Int, Default: "512", Min: 16, Max: 1 << 16, Group: "agent", Owner: true},
+	{Key: "holes.check", Kind: Bool, Default: "true", Group: "agent", Owner: true},
+	{Key: "holes.agent", Kind: Bool, Default: "false", Group: "agent", Owner: true},
 	{Key: "npm.registry", Kind: String, Default: npmget.DefaultRegistry, Group: "agent", Owner: true, Check: npmget.CheckRegistry, Fresh: func(v string) bool { return v != npmget.DefaultRegistry }},
 	{Key: "backups.beforeUpdates", Kind: Bool, Default: "false", Group: "backups", Owner: true},
 	{Key: "contacts.conflictRule", Kind: Enum, Default: "newest", Options: []string{"popcan", "device", "newest"}, Group: "contacts", Owner: true},

@@ -229,6 +229,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	packages := npmget.New(npmget.Options{
 		Dir: filepath.Join(a.Config.DataDir, "npm"), Q: q, Bundler: bundler, Now: now,
 		Registry: func(ctx context.Context) string { return a.Settings.Get(ctx, npmget.Registry) },
+		Closes:   a.closesHole,
 	})
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
 		Traffic: ring, Replay: replay, BrowserUnread: browserUnread, Devices: ag.Devices, WebContent: ag.WebContent, Files: sharedFiles{a}, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Wallet: a.Surfaces.Wallet, Calendar: a.Surfaces.Bookings, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
@@ -535,6 +536,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 	})
 	a.closers = append(a.closers, ag.Repairs.Close)
 	repair.Register(a.API, ag.Repairs)
+
+	a.wireHoles(packages, now)
 
 	follow = a.followOwner(ctx)
 	a.pauseAgents(context.WithoutCancel(ctx))

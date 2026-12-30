@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/apppolicy"
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/holes"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agreements"
@@ -105,6 +106,7 @@ type App struct {
 	// Agreements is the owner's word about the services in the phone's image, Services keeps the phone to it.
 	Agreements     *agreements.Service
 	Services       *agreements.Keeper
+	Holes          *holes.Service
 	GoogleAccounts *googleaccounts.Service
 	Play           *play.Source
 	PlayUpdates    *play.Updates
@@ -360,6 +362,7 @@ func (a *App) Serve(ctx context.Context) error {
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
 	a.background(ctx, a.Surfaces.Tickets.Run)
 	a.background(ctx, a.runStats)
+	a.background(ctx, a.Holes.Run)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {
