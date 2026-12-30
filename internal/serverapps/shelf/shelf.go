@@ -83,6 +83,10 @@ type App struct {
 	// Broken is an app whose test failed. It is neither installed nor updated until it is mended.
 	Broken bool  `json:"broken,omitempty"`
 	About  About `json:"about,omitzero"`
+	// Title is the name people read, Icon a picture in WebP. Pictures are fetched when somebody looks at the app.
+	Title    string    `json:"-"`
+	Icon     []byte    `json:"-"`
+	Pictures []Picture `json:"-"`
 }
 
 // About is what the page of an app says beside Text, in sentences of ours. What is not known is left out.
@@ -93,6 +97,7 @@ type About struct {
 	Site    string `json:"site,omitempty"`
 	Code    string `json:"code,omitempty"`
 	Licence string `json:"licence,omitempty"`
+	Maker   string `json:"-"`
 	// Reach says what the app does with what it can reach: own, internet, outside, shared:<folder> or app:<name>.
 	Reach map[string]string `json:"reach,omitempty"`
 }
