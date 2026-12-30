@@ -239,6 +239,7 @@ type ServerAppDetail struct {
 	Web      *spec.Web          `json:"web,omitempty"`
 	Login    string             `json:"login" doc:"The name of the first sign-in of the app"`
 	Card     *ServerAppCard     `json:"card,omitempty" doc:"How somebody gets in for the first time; only for the owner, absent when there is nothing to say"`
+	Known    *ServerAppKnown    `json:"known,omitempty" doc:"The app still has the first password everybody knows. It is not opened to everybody before that is changed; only for the owner"`
 	QR       []string           `json:"qr,omitempty" doc:"Opens as a QR code, a row of 0 and 1 for each line; absent when another device cannot open it"`
 	Secrets  []ServerAppSecret  `json:"secrets"`
 	Shared   []string           `json:"shared" doc:"The shared folders it uses, . for all of them. What lies there is in no copy"`
@@ -259,6 +260,7 @@ type ServerAppCheck struct {
 	Unanswered []string          `json:"unanswered" doc:"Variables that need a value"`
 	Secrets    []ServerAppSecret `json:"secrets"`
 	Plan       *ServerAppPlan    `json:"plan,omitempty"`
+	Known      *ServerAppKnown   `json:"known,omitempty" doc:"The app starts with a password everybody knows"`
 	Parts      []ServerAppPart   `json:"parts" doc:"The services of the plan; empty without one"`
 	Web        *spec.Web         `json:"web,omitempty" doc:"The page the plan opens"`
 	Checked    Checked           `json:"checked,omitempty" enum:"checked,changed" doc:"As for an app"`

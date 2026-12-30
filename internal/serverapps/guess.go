@@ -201,6 +201,9 @@ func (t *trying) finds(ctx context.Context, pages []string) (asksFor, error) {
 // guess makes a recipe of the forms of the app. What an app without an account asks for is sent once, with a password that
 // is kept before.
 func (t *trying) guess(ctx context.Context) (*Recipe, error) {
+	if t.known != nil && t.r.OwnedAt == 0 {
+		return nil, ErrNoPage
+	}
 	if err := t.account(ctx, ""); err != nil {
 		return nil, err
 	}

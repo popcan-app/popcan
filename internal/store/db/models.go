@@ -1361,25 +1361,26 @@ type ScheduleSeed struct {
 }
 
 type ServerApp struct {
-	ID            string
-	Title         string
-	Machine       string
-	Placement     int64
-	Plan          string
-	Wanted        int64
-	State         string
-	Code          string
-	Since         int64
-	CreatedAt     int64
-	UpdatesAlone  int64
-	Port          int64
-	CardSeenAt    int64
-	InnerHost     string
-	Address       string
-	CardRefusedAt int64
-	EnterAlways   int64
-	OwnedAt       int64
-	OwnerLogin    string
+	ID             string
+	Title          string
+	Machine        string
+	Placement      int64
+	Plan           string
+	Wanted         int64
+	State          string
+	Code           string
+	Since          int64
+	CreatedAt      int64
+	UpdatesAlone   int64
+	Port           int64
+	CardSeenAt     int64
+	InnerHost      string
+	Address        string
+	CardRefusedAt  int64
+	EnterAlways    int64
+	OwnedAt        int64
+	OwnerLogin     string
+	KnownChangedAt int64
 }
 
 type ServerAppName struct {

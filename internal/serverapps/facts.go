@@ -62,6 +62,8 @@ func (m *Manager) pageFacts(ctx context.Context, r record, w spec.Web) []ServerA
 	k, err := m.owners(ctx, r.ID, r.runs.plan)
 	refused := r.CardRefusedAt > 0 && k.secret != ownersSecret
 	switch {
+	case knownOf(r.ServerApp, r.runs.plan) != nil:
+		owned.State, owned.Why = FactFails, "known"
 	case err == nil && refused:
 		owned.State, owned.Why = FactFails, "refused"
 	case err == nil:

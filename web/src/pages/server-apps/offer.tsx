@@ -21,6 +21,7 @@ import { About, Head, Pictures } from "./facts"
 import { Read, Refusal } from "./failed"
 import { Flow } from "./flow"
 import { install } from "./install"
+import { KnownPassword } from "./known"
 import { askedOf, askText, firstPlace, roomFor, wishText } from "./model"
 import { Opens, SecureAct } from "./opens"
 import { serverAppPath } from "./paths"
@@ -99,6 +100,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
 
   const check = other ?? q.data
   const plan = check?.plan
+  const known = check?.known ?? ("known" in offer ? offer.known : undefined)
   const machine = chosen ?? firstPlace(check?.places ?? [])
   const place = check?.places.find((p) => p.machine === machine)
   const free = place?.room ?? check?.room
@@ -189,6 +191,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
       {!offer.checked && !lack && (
         <Notice title={t("serverapps.offer.uncheckedTitle")}>{t("serverapps.offer.uncheckedText")}</Notice>
       )}
+      {known && !lack && <KnownPassword known={known} />}
       <form
         id={form}
         className="grid min-w-0 gap-8 empty:hidden"

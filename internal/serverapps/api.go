@@ -49,6 +49,8 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, CodeNoData, "the data of the app is not on this server; bring it back from a copy first")
 	case errors.Is(err, ErrTaken):
 		return api.Coded(http.StatusConflict, "taken", "a removed app of this name still has its data here")
+	case errors.Is(err, ErrKnown):
+		return api.Coded(http.StatusConflict, "known", "everybody knows this password; change it in the app first")
 	case errors.Is(err, ErrChanged):
 		return api.Coded(http.StatusConflict, "changed", "the draft changed meanwhile; look at it again")
 	case errors.Is(err, ErrYes):
@@ -147,7 +149,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
 			d, err := svc.Get(ctx, in.App)
 			if !byOf(ctx).Owner {
-				d.Places, d.Back, d.Card, d.First = []ServerAppPlace{}, nil, nil, false
+				d.Places, d.Back, d.Card, d.Known, d.First = []ServerAppPlace{}, nil, nil, nil, false
 			}
 			return answer(d, err)
 		})

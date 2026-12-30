@@ -1,6 +1,7 @@
 package serverapps
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -66,6 +67,7 @@ type trying struct {
 	address string
 	hide    *signin.Mask
 	own     ownersKept
+	known   *shelf.Known
 }
 
 func (m *Manager) runningPage(ctx context.Context, app string) (record, error) {
@@ -120,7 +122,7 @@ func (m *Manager) SetupSignIn(ctx context.Context, app string, r *Recipe, by By)
 	}
 	ctx, done := context.WithTimeout(ctx, recipeFor)
 	defer done()
-	t := &trying{m: m, app: app, r: at, web: *at.runs.plan.Web, address: m.o.Address(ctx, app)}
+	t := &trying{m: m, app: app, r: at, web: *at.runs.plan.Web, address: m.o.Address(ctx, app), known: knownOf(at.ServerApp, at.runs.plan)}
 	guessed := r == nil
 	if guessed {
 		if r, err = t.guess(ctx); err == nil {
@@ -144,7 +146,7 @@ func (m *Manager) SetupSignIn(ctx context.Context, app string, r *Recipe, by By)
 	if err != nil {
 		return RecipeTried{}, err
 	}
-	r.First = nil
+	r.First, r.Change = nil, nil
 	b, err := json.Marshal(r)
 	if err != nil {
 		return RecipeTried{}, err
@@ -166,14 +168,22 @@ func (t *trying) whole(ctx context.Context, r Recipe) (FactState, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := t.account(ctx, r.Login); err != nil {
+	login := r.Login
+	if t.known != nil {
+		login = cmp.Or(t.known.Login, login)
+	}
+	if err := t.account(ctx, login); err != nil {
 		return "", err
 	}
 	if err := t.wrong(ctx, e.Steps); err != nil {
 		return "", err
 	}
 	made := false
-	if !t.owned() {
+	if t.known != nil && !t.owned() {
+		if err := t.changes(ctx, r.Change, e.Steps); err != nil {
+			return "", err
+		}
+	} else if !t.owned() {
 		if made, err = t.claim(ctx, first, e.Steps); err != nil {
 			return "", err
 		}
@@ -190,6 +200,14 @@ func (t *trying) whole(ctx context.Context, r Recipe) (FactState, error) {
 	}
 	if made {
 		if err := t.wrong(ctx, e.Steps); err != nil {
+			return "", err
+		}
+	}
+	if t.known != nil && (t.known.Login == "" || t.known.Login == t.own.login) {
+		if err := t.wrongAs(ctx, e.Steps, t.known.Password); err != nil {
+			return "", err
+		}
+		if err := t.m.knownChanged(ctx, t.app); err != nil {
 			return "", err
 		}
 	}
@@ -253,6 +271,10 @@ func (t *trying) newAccount(ctx context.Context, login string) (ownersKept, erro
 	}
 	if k.password == "" {
 		k.password = rand.Text()
+		if t.known != nil {
+			// Such an app often has rules for a new password.
+			k.password += "-z9"
+		}
 	}
 	if k.login = login; login == "" {
 		k.login = ownersLogin
@@ -288,9 +310,40 @@ func (t *trying) claim(ctx context.Context, first, steps []shelf.Request) (made 
 	return true, nil
 }
 
-// wrong is an error when a wrong password gets in.
+// changes puts the password that was kept in place of the known one. An earlier try may have done it without a word of it.
+func (t *trying) changes(ctx context.Context, change []RecipeStep, steps []shelf.Request) error {
+	if len(change) == 0 {
+		return nil
+	}
+	g, err := t.guest(t.own.password)
+	if err != nil {
+		return err
+	}
+	defer g.leave()
+	g.words["old"] = t.known.Password
+	for i, q := range change {
+		if err = t.step(ctx, g, PartChange, i+1, q.request(), t.own.password); err != nil {
+			break
+		}
+	}
+	if err == nil {
+		return nil
+	}
+	in, no := t.goes(ctx, PartSteps, steps, t.own.password)
+	if no != nil {
+		return err
+	}
+	in.leave()
+	return nil
+}
+
 func (t *trying) wrong(ctx context.Context, steps []shelf.Request) error {
-	g, err := t.goes(ctx, PartSteps, steps, rand.Text())
+	return t.wrongAs(ctx, steps, rand.Text())
+}
+
+// wrongAs is an error when a password that is wrong gets in.
+func (t *trying) wrongAs(ctx context.Context, steps []shelf.Request, password string) error {
+	g, err := t.goes(ctx, PartSteps, steps, password)
 	if err == nil {
 		g.leave()
 		return &triedErr{RecipeTried{Code: TriedProves}}

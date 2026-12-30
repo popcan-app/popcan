@@ -35,18 +35,19 @@ type ServerAppFound struct {
 type ServerAppMore struct {
 	App string `json:"app"`
 	ServerAppFound
-	Title      string    `json:"title"`
-	Kind       string    `json:"kind" doc:"What it is for, finer than the category"`
-	Text       string    `json:"text" doc:"What it does, in one sentence of Popcan's own"`
-	Lost       string    `json:"lost,omitempty" doc:"What it does without here, in one sentence"`
-	Processors []string  `json:"processors" enum:"amd64,arm64" doc:"The processors all of its images exist for"`
-	Memory     int64     `json:"memory" doc:"The room it needs beside the other apps, in bytes; a guess when its file says nothing"`
-	Shared     []string  `json:"shared" doc:"The shared folders it wants"`
-	Page       bool      `json:"page" doc:"It has a page to open. false: it only works for other apps"`
-	Secure     bool      `json:"secure" doc:"Its page works only at a secure address"`
-	Missing    []Missing `json:"missing" enum:"memory,disk,processor,secure" doc:"What this server lacks for it. What is not known is not missing"`
-	Installed  bool      `json:"installed" doc:"An app of this name is here already"`
-	Kept       bool      `json:"kept,omitempty" doc:"It was removed, and its data is still here: it can be brought back"`
+	Title      string          `json:"title"`
+	Kind       string          `json:"kind" doc:"What it is for, finer than the category"`
+	Text       string          `json:"text" doc:"What it does, in one sentence of Popcan's own"`
+	Lost       string          `json:"lost,omitempty" doc:"What it does without here, in one sentence"`
+	Processors []string        `json:"processors" enum:"amd64,arm64" doc:"The processors all of its images exist for"`
+	Memory     int64           `json:"memory" doc:"The room it needs beside the other apps, in bytes; a guess when its file says nothing"`
+	Shared     []string        `json:"shared" doc:"The shared folders it wants"`
+	Page       bool            `json:"page" doc:"It has a page to open. false: it only works for other apps"`
+	Secure     bool            `json:"secure" doc:"Its page works only at a secure address"`
+	Known      *ServerAppKnown `json:"known,omitempty" doc:"It starts with a password everybody knows"`
+	Missing    []Missing       `json:"missing" enum:"memory,disk,processor,secure" doc:"What this server lacks for it. What is not known is not missing"`
+	Installed  bool            `json:"installed" doc:"An app of this name is here already"`
+	Kept       bool            `json:"kept,omitempty" doc:"It was removed, and its data is still here: it can be brought back"`
 }
 
 type ServerShelfCategory struct {
@@ -170,7 +171,7 @@ func (m *Manager) more(ctx context.Context, x listedApp, room ServerAppRoom, sec
 	needs := x.plan.Web != nil && x.plan.Web.Secure
 	out := ServerAppMore{
 		App: x.Name, ServerAppFound: m.found(x.Name, false, x.Kind, x.Words, x.Replaces), Title: x.Title, Kind: x.Kind, Text: x.Text, Lost: x.Lost,
-		Processors: x.Processors, Memory: x.plan.Memory(), Shared: wantsShared(x.plan), Page: x.plan.Web != nil, Secure: needs,
+		Processors: x.Processors, Memory: x.plan.Memory(), Shared: wantsShared(x.plan), Page: x.plan.Web != nil, Secure: needs, Known: knownFor(shelf.KnownOf(x.plan)),
 	}
 	out.Missing = lacks(room, out.Memory, 0, x.Processors, needs && !secure)
 	var err error

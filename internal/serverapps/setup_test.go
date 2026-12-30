@@ -30,6 +30,7 @@ type door struct {
 	anybody  bool
 	echoes   bool
 	fills    bool
+	keepsOld bool
 	page     string
 	requests int
 }
@@ -45,6 +46,10 @@ func (d *door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/signup" && len(d.users) == 0:
 		d.users[user] = password
 		w.WriteHeader(http.StatusCreated)
+	case r.URL.Path == "/me" && r.Method == http.MethodPost && r.Header.Get("Authorization") == "Bearer t-admin" && d.users["admin"] == r.FormValue("old_password"):
+		if !d.keepsOld {
+			d.users["admin"] = password
+		}
 	case r.URL.Path == "/login" && r.Method == http.MethodPost && (d.anybody || d.users[user] != "" && d.users[user] == password):
 		if d.echoes {
 			_, _ = io.WriteString(w, `{"password":"`+password+`"}`)
@@ -72,6 +77,11 @@ const (
 
 func atDoor(t *testing.T, d *door) *rig {
 	t.Helper()
+	return atDoorOf(t, d, version("1"))
+}
+
+func atDoorOf(t *testing.T, d *door, compose string) *rig {
+	t.Helper()
 	if d.users == nil {
 		d.users = map[string]string{}
 	}
@@ -88,7 +98,7 @@ func atDoor(t *testing.T, d *door) *rig {
 	}
 	r.server()
 	r.serve()
-	r.installed(version("1"))
+	r.installed(compose)
 	return r
 }
 
@@ -569,25 +579,75 @@ func TestAnAgentReadsNoPasswordThatPopcanReplaced(t *testing.T) {
 	}
 }
 
-func listedPlan(t *testing.T, s *shelf.Shelf, name string) spec.Plan {
-	t.Helper()
-	file, mend, err := s.Listed(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, lines := compose.Read(compose.Files{Compose: []byte(file), Override: []byte(mend)}, compose.Vars{App: name, TZ: "UTC", PUID: "1000", PGID: "1000"})
-	if spec.Blocked(lines) {
-		t.Fatal(name, lines)
-	}
-	return plan
+const (
+	changes = `"change":[{"method":"POST","path":"/login","status":200,"form":{"user":"{login}","password":"{old}"},"keep":{"token":"\"token\":\"([^\"]+)\""}},{"method":"POST","path":"/me","status":200,"heads":{"Authorization":"Bearer {token}"},"form":{"old_password":"{old}","password":"{password}"}}],`
+	books   = "docker.io/linuxserver/calibre-web"
+)
+
+func withKnown(more string) string {
+	return strings.Replace(fmt.Sprintf(file, "1", more, ""), "example.org/notes", books, 1)
 }
 
-func TestADatabaseOfTheListHasAPassword(t *testing.T) {
+func (r *rig) detail() serverapps.ServerAppDetail {
+	r.t.Helper()
+	return did[serverapps.ServerAppDetail](r.t)(r.m.Get(r.t.Context(), app))
+}
+
+func TestAPasswordEverybodyKnowsIsReplaced(t *testing.T) {
 	t.Parallel()
-	s := did[*shelf.Shelf](t)(shelf.Embedded())
-	for _, name := range []string{"mongodb", "mongodb4"} {
-		if p := listedPlan(t, s, name); p.Admin == nil || p.Admin.Login != "root" || len(p.Secrets) != 1 || !slices.ContainsFunc(p.Services[0].Env, func(v spec.Var) bool { return v.Name == "MONGO_INITDB_ROOT_PASSWORD" }) {
-			t.Errorf("%s: %+v", name, p.Admin)
+	d := &door{users: map[string]string{"admin": "admin123"}}
+	r := atDoorOf(t, d, withKnown(""))
+	if k := r.detail().Known; k == nil || k.Login != "admin" || k.Password != "admin123" {
+		t.Fatalf("%+v", k)
+	}
+	if look := did[serverapps.ServerAppLook](t)(r.m.SetupLook(t.Context(), app)); look.Known == nil {
+		t.Fatal("the agent is not told")
+	}
+	if x := r.tries(`{` + signsIn + isIn + `}`); x.Code != serverapps.TriedRefused || r.detail().Known == nil {
+		t.Fatalf("%+v", x)
+	}
+	d.keepsOld = true
+	if x := r.tries(`{` + changes + signsIn + isIn + `}`); x.Code != serverapps.TriedRefused || r.detail().Known == nil {
+		t.Fatalf("%+v", x)
+	}
+	d.keepsOld = false
+	if x := r.tries(`{` + changes + signsIn + isIn + `}`); x.Code != serverapps.TriedWorked || !x.Owned {
+		t.Fatalf("%+v", x)
+	}
+	if r.detail().Known != nil || d.users["admin"] == "admin123" || len(d.users["admin"]) < 20 {
+		t.Fatalf("%+v", d.users)
+	}
+	if e, err := r.opens(); err != nil || e.Store["token"] != "t-admin" {
+		t.Fatalf("%+v %v", e, err)
+	}
+	if x := r.tries(`{` + changes + signsIn + isIn + `}`); x.Code != serverapps.TriedWorked {
+		t.Fatalf("%+v", x)
+	}
+}
+
+func TestAnAppWithAPasswordEverybodyKnowsIsForTheOwnerAlone(t *testing.T) {
+	t.Parallel()
+	open := withKnown(", signin: app")
+	r := atDoorOf(t, &door{}, withKnown(""))
+	refused := func() bool {
+		c := did[serverapps.ServerAppCheck](t)(r.m.Check(t.Context(), app, serverapps.ServerAppFiles{Compose: open}, owner))
+		return c.Known != nil && c.Plan == nil && slices.ContainsFunc(c.Lines, func(l spec.Line) bool { return l.Code == spec.KnownPassword })
+	}
+	if !refused() {
+		t.Fatal("it can be opened to everybody")
+	}
+	in := serverapps.ServerAppSignInChange{Login: "admin", Password: "admin123"}
+	if _, err := r.m.ChangeSignIn(t.Context(), app, "a", in); !errors.Is(err, serverapps.ErrKnown) {
+		t.Fatal(err)
+	}
+	for _, x := range []struct {
+		login string
+		known bool
+	}{{"ann", true}, {"admin", false}} {
+		in.Login, in.Password = x.login, "my own words"
+		did[serverapps.ServerAppSignIn](t)(r.m.ChangeSignIn(t.Context(), app, "a", in))
+		if (r.detail().Known != nil) != x.known || refused() != x.known {
+			t.Fatalf("%+v", x)
 		}
 	}
 }
@@ -612,5 +672,68 @@ func TestTheOwnerGivesTheirOwnAccountToPopcan(t *testing.T) {
 	}
 	if e, err := r.opens(); err != nil || e.Store["token"] != "t-ann" {
 		t.Fatalf("%+v %v", e, err)
+	}
+}
+
+func TestOlderDataHasThePasswordEverybodyKnowsAgain(t *testing.T) {
+	t.Parallel()
+	r := atDoorOf(t, &door{}, strings.Replace(keeping("1"), "example.org/notes", books, 1))
+	if j := r.ended(did[serverapps.ServerJob](t)(r.m.Copy(t.Context(), app, owner)).ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	did[serverapps.ServerAppSignIn](t)(r.m.ChangeSignIn(t.Context(), app, "a", serverapps.ServerAppSignInChange{Login: "admin", Password: "my own words"}))
+	if r.detail().Known != nil {
+		t.Fatal("it was changed")
+	}
+	if j := r.ended(r.restore(false).ID); j.Status != serverapps.JobDone || r.detail().Known == nil {
+		t.Fatalf("%+v", j)
+	}
+}
+
+func listedPlan(t *testing.T, s *shelf.Shelf, name string) spec.Plan {
+	t.Helper()
+	file, mend, err := s.Listed(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, lines := compose.Read(compose.Files{Compose: []byte(file), Override: []byte(mend)}, compose.Vars{App: name, TZ: "UTC", PUID: "1000", PGID: "1000"})
+	if spec.Blocked(lines) {
+		t.Fatal(name, lines)
+	}
+	return plan
+}
+
+func TestADatabaseOfTheListHasAPassword(t *testing.T) {
+	t.Parallel()
+	s := did[*shelf.Shelf](t)(shelf.Embedded())
+	for _, name := range []string{"mongodb", "mongodb4"} {
+		if p := listedPlan(t, s, name); p.Admin == nil || p.Admin.Login != "root" || len(p.Secrets) != 1 || !slices.ContainsFunc(p.Services[0].Env, func(v spec.Var) bool { return v.Name == "MONGO_INITDB_ROOT_PASSWORD" }) {
+			t.Errorf("%s: %+v", name, p.Admin)
+		}
+	}
+}
+
+func TestWhichAppsOfTheListStartWithAPasswordEverybodyKnows(t *testing.T) {
+	t.Parallel()
+	s := did[*shelf.Shelf](t)(shelf.Embedded())
+	left := shelf.KnownImages()
+	for _, o := range s.Offered() {
+		file, mend, err := s.Listed(o.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, _ := compose.Read(compose.Files{Compose: []byte(file), Override: []byte(mend)}, compose.Vars{App: o.Name, TZ: "UTC", PUID: "1000", PGID: "1000"})
+		if shelf.KnownOf(plan) == nil {
+			continue
+		}
+		if plan.Admin != nil || plan.Web == nil || plan.Web.SignIn == spec.SignInApp || len(plan.Web.Open) > 0 {
+			t.Errorf("%s: %+v", o.Name, plan.Web)
+		}
+		left = slices.DeleteFunc(left, func(image string) bool {
+			return slices.ContainsFunc(plan.Services, func(x spec.Service) bool { return x.Image.Source == image })
+		})
+	}
+	if len(left) > 0 {
+		t.Errorf("not in the list: %v", left)
 	}
 }

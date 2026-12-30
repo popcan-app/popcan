@@ -187,10 +187,17 @@ func (m *Manager) ChangeSignIn(ctx context.Context, app, session string, in Serv
 		if t.Enter == nil && m.shelfOf(ctx, app, r.runs.Tree) != nil {
 			return ServerAppSignIn{}, ErrState
 		}
+		k := knownOf(r.ServerApp, r.runs.plan)
+		if k != nil && in.Password == k.Password {
+			return ServerAppSignIn{}, ErrKnown
+		}
 		m.claiming.Lock()
 		err := m.keepOwners(ctx, r.runs.plan, login, in.Password)
 		if err == nil {
 			_, err = m.o.Store.Q.ServerAppOwnedSet(ctx, db.ServerAppOwnedSetParams{OwnedAt: m.o.Now().Unix(), ID: app})
+		}
+		if err == nil && k != nil && (k.Login == "" || k.Login == login) {
+			err = m.knownChanged(ctx, app)
 		}
 		m.claiming.Unlock()
 		if err != nil {

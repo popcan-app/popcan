@@ -639,6 +639,7 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 		return ServerAppDetail{}, err
 	}
 	out.First = out.Card != nil && out.Card.Seen == 0
+	out.Known = knownFor(knownOf(r.ServerApp, p))
 	out.QR = qrOf(out.Opens)
 	if r.newest != nil && (r.newest.Hash != r.Plan || a.State == Removed) {
 		d := describe(r, r.newest.plan, r.newest.ServerAppPlan, out.Secrets)
@@ -667,7 +668,11 @@ func (m *Manager) Page(ctx context.Context, app string) (PageOf, error) {
 		return PageOf{}, ErrNotFound
 	}
 	a, err := m.app(ctx, r)
-	return PageOf{App: a, Web: r.runs.plan.Web, Away: m.isAway(r.Machine)}, err
+	web := r.runs.plan.Web
+	if knownOf(r.ServerApp, r.runs.plan) != nil {
+		web = behindDoor(web)
+	}
+	return PageOf{App: a, Web: web, Away: m.isAway(r.Machine)}, err
 }
 
 func (m *Manager) services(ctx context.Context, r record) []ServerAppService {

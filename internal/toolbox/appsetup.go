@@ -154,6 +154,9 @@ func appSetupTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
+				if look.Known != nil {
+					res.Text += "\n" + knownPassword
+				}
 				for _, x := range []struct{ what, text string }{{"The guide an agent left", look.Guide}, {"Notes", look.Notes}, {"What its file says", look.Says}} {
 					if x.text != "" {
 						res.Text += "\n" + x.what + ". " + dataNotOrders + "\n" + framed(frameAppNotes, cut(x.text, maxServerLog/4))
@@ -180,6 +183,7 @@ func appSetupTools(d Deps) []Tool {
 				"page": str("Only list the forms of this path, such as /login", 300),
 				"recipe": object("", map[string]prop{
 					"first":   recipeSteps("Make the first account, when nobody has one yet", 4),
+					"change":  recipeSteps("Replace a first password everybody knows, when server_app_look names one: sign in with {login} and {old}, then one step sends {password} as the new one", 6),
 					"steps":   recipeSteps("Sign in. One step sends {login} and {password} in their fields; after it only GET", 6),
 					"alive":   recipeSteps("One GET that works only with a session", 1),
 					"store":   freeObject("Keys the page wants in localStorage, filled with kept words"),
@@ -290,9 +294,12 @@ func appSetupTools(d Deps) []Tool {
 	return tools
 }
 
+const knownPassword = "This app has a first password everybody knows, as known says. Replace it with server_app_signin: a recipe with change. When that cannot work, say in left that the owner changes it in the app and then gives Popcan the new one on the page of the app. Until then only the owner gets in, through the sign-in of Popcan."
+
 // sentRecipe is a recipe as the schema has it, with alive as a list of one, since each step has the same form there.
 type sentRecipe struct {
 	First   []serverapps.RecipeStep `json:"first"`
+	Change  []serverapps.RecipeStep `json:"change"`
 	Steps   []serverapps.RecipeStep `json:"steps"`
 	Alive   []serverapps.RecipeStep `json:"alive"`
 	Store   map[string]string       `json:"store"`
@@ -304,7 +311,7 @@ func (r *sentRecipe) recipe() *serverapps.Recipe {
 	if r == nil {
 		return nil
 	}
-	out := &serverapps.Recipe{First: r.First, Steps: r.Steps, Store: r.Store, Cookies: r.Cookies, Login: r.Login}
+	out := &serverapps.Recipe{First: r.First, Change: r.Change, Steps: r.Steps, Store: r.Store, Cookies: r.Cookies, Login: r.Login}
 	if len(r.Alive) > 0 {
 		out.Alive = &r.Alive[0]
 	}
@@ -371,7 +378,7 @@ func mendRecipe(args json.RawMessage) json.RawMessage {
 			delete(m, "recipe")
 			return
 		}
-		for _, name := range []string{"first", "steps", "alive"} {
+		for _, name := range []string{"first", "change", "steps", "alive"} {
 			if x, is := r[name].(map[string]any); is {
 				r[name] = []any{x}
 			} else if r[name] == nil {

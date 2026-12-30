@@ -23548,6 +23548,10 @@
             ],
             "type": "string"
           },
+          "known": {
+            "$ref": "#/components/schemas/ServerAppKnown",
+            "description": "The app starts with a password everybody knows"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/ServerAppLine"
@@ -23826,6 +23830,10 @@
           "job": {
             "$ref": "#/components/schemas/ServerJob"
           },
+          "known": {
+            "$ref": "#/components/schemas/ServerAppKnown",
+            "description": "The app still has the first password everybody knows. It is not opened to everybody before that is changed; only for the owner"
+          },
           "login": {
             "description": "The name of the first sign-in of the app",
             "type": "string"
@@ -24004,6 +24012,23 @@
         ],
         "type": "object"
       },
+      "ServerAppKnown": {
+        "additionalProperties": false,
+        "properties": {
+          "login": {
+            "description": "Empty when the app asks for a password alone",
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "login",
+          "password"
+        ],
+        "type": "object"
+      },
       "ServerAppLine": {
         "additionalProperties": false,
         "properties": {
@@ -24116,6 +24141,10 @@
           "kind": {
             "description": "What it is for, finer than the category",
             "type": "string"
+          },
+          "known": {
+            "$ref": "#/components/schemas/ServerAppKnown",
+            "description": "It starts with a password everybody knows"
           },
           "lost": {
             "description": "What it does without here, in one sentence",
@@ -24254,6 +24283,10 @@
           "kind": {
             "description": "What it is for, finer than the category",
             "type": "string"
+          },
+          "known": {
+            "$ref": "#/components/schemas/ServerAppKnown",
+            "description": "It starts with a password everybody knows"
           },
           "lost": {
             "description": "What it does without here, in one sentence",

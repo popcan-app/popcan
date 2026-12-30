@@ -116,7 +116,7 @@ func (q *Queries) ServerAppEnterAlwaysSet(ctx context.Context, arg ServerAppEnte
 }
 
 const serverAppGet = `-- name: ServerAppGet :one
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login FROM server_apps WHERE id = ?
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at FROM server_apps WHERE id = ?
 `
 
 func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error) {
@@ -142,6 +142,7 @@ func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error
 		&i.EnterAlways,
 		&i.OwnedAt,
 		&i.OwnerLogin,
+		&i.KnownChangedAt,
 	)
 	return i, err
 }
@@ -163,8 +164,42 @@ func (q *Queries) ServerAppInnerHostSet(ctx context.Context, arg ServerAppInnerH
 	return result.RowsAffected()
 }
 
+const serverAppKnownBack = `-- name: ServerAppKnownBack :execrows
+UPDATE server_apps SET known_changed_at = 0 WHERE id = ?1 AND known_changed_at >= ?2
+`
+
+type ServerAppKnownBackParams struct {
+	ID   string
+	Made int64
+}
+
+func (q *Queries) ServerAppKnownBack(ctx context.Context, arg ServerAppKnownBackParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppKnownBack, arg.ID, arg.Made)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppKnownChangedSet = `-- name: ServerAppKnownChangedSet :execrows
+UPDATE server_apps SET known_changed_at = ? WHERE id = ?
+`
+
+type ServerAppKnownChangedSetParams struct {
+	KnownChangedAt int64
+	ID             string
+}
+
+func (q *Queries) ServerAppKnownChangedSet(ctx context.Context, arg ServerAppKnownChangedSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppKnownChangedSet, arg.KnownChangedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const serverAppList = `-- name: ServerAppList :many
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login FROM server_apps ORDER BY title COLLATE NOCASE, id
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at FROM server_apps ORDER BY title COLLATE NOCASE, id
 `
 
 func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
@@ -196,6 +231,7 @@ func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
 			&i.EnterAlways,
 			&i.OwnedAt,
 			&i.OwnerLogin,
+			&i.KnownChangedAt,
 		); err != nil {
 			return nil, err
 		}

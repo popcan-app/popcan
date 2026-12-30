@@ -63,6 +63,7 @@ function factIs({ code, state, why }: ServerAppFact): string {
   if (code === "signin" && (state === "off" || (state === "unknown" && !why))) return t("serverapps.setup.is.yourself")
   if (code === "frame" && (state === "off" || state === "fails")) return t("serverapps.setup.is.tab")
   if (code === "door" && why === "open-paths") return t("serverapps.setup.is.openPaths")
+  if (code === "owned" && why === "known") return t("serverapps.setup.is.known")
   return t(IS[state])
 }
 

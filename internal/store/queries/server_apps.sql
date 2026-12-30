@@ -32,6 +32,12 @@ UPDATE server_apps SET enter_always = ? WHERE id = ?;
 -- name: ServerAppOwnedSet :execrows
 UPDATE server_apps SET owned_at = ? WHERE id = ?;
 
+-- name: ServerAppKnownChangedSet :execrows
+UPDATE server_apps SET known_changed_at = ? WHERE id = ?;
+
+-- name: ServerAppKnownBack :execrows
+UPDATE server_apps SET known_changed_at = 0 WHERE id = sqlc.arg(id) AND known_changed_at >= sqlc.arg(made);
+
 -- name: ServerAppOwnerLoginSet :execrows
 UPDATE server_apps SET owner_login = ? WHERE id = ?;
 

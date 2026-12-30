@@ -124,6 +124,8 @@ const (
 	NoRestart Code = "no-restart"
 	// PlaceKept is one an image declares as a volume and the file does not name. It gets a folder.
 	PlaceKept Code = "place-kept"
+	// KnownPassword: the app has a first password everybody knows, so it stays behind Popcan's sign-in until that is changed.
+	KnownPassword Code = "known-password"
 )
 
 func Blocked(lines []Line) bool {

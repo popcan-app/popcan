@@ -6442,6 +6442,8 @@ export type ServerAppCheck = {
   app: string
   /** As for an app */
   checked?: "checked" | "changed"
+  /** The app starts with a password everybody knows */
+  known?: ServerAppKnown
   lines: ServerAppLine[]
   /** The services of the plan; empty without one */
   parts: ServerAppPart[]
@@ -6524,6 +6526,8 @@ export type ServerAppDetail = {
   /** The name in the file, and in the address */
   id: string
   job?: ServerJob
+  /** The app still has the first password everybody knows. It is not opened to everybody before that is changed; only for the owner */
+  known?: ServerAppKnown
   /** The name of the first sign-in of the app */
   login: string
   /** Empty is the machine of the server */
@@ -6570,6 +6574,12 @@ export type ServerAppFiles = {
   override?: string
 }
 
+export type ServerAppKnown = {
+  /** Empty when the app asks for a password alone */
+  login: string
+  password: string
+}
+
 export type ServerAppLine = {
   answer: string
   code: string
@@ -6607,6 +6617,8 @@ export type ServerAppMore = {
   kept?: boolean
   /** What it is for, finer than the category */
   kind: string
+  /** It starts with a password everybody knows */
+  known?: ServerAppKnown
   /** What it does without here, in one sentence */
   lost?: string
   /** The room it needs beside the other apps, in bytes; a guess when its file says nothing */
@@ -6651,6 +6663,8 @@ export type ServerAppMoreOffered = {
   kept?: boolean
   /** What it is for, finer than the category */
   kind: string
+  /** It starts with a password everybody knows */
+  known?: ServerAppKnown
   /** What it does without here, in one sentence */
   lost?: string
   /** The room it needs beside the other apps, in bytes; a guess when its file says nothing */

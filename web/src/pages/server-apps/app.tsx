@@ -37,6 +37,7 @@ import { Flow } from "./flow"
 import { isPlain, updateNow } from "./install"
 import { JobSteps } from "./job"
 import { MissingData } from "./missing"
+import { KnownPassword } from "./known"
 import { AppLog } from "./log"
 import {
   advises,
@@ -640,6 +641,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           {t("serverapps.card.refusedText")}
         </Notice>
       )}
+      {detail.known && !removed && !draft && <KnownPassword known={detail.known} />}
       {detail.newer && canOpen(detail) && !busy && <NewVersion detail={detail} reload={reload} />}
       {detail.back && !busy && !removed && (
         <WayBack detail={detail} back={detail.back} name={nameOf(detail.back.machine)} reload={reload} />

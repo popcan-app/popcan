@@ -1,5 +1,6 @@
 -- +goose Up
 ALTER TABLE agent_chats ADD COLUMN app TEXT NOT NULL DEFAULT '';
+ALTER TABLE server_apps ADD COLUMN known_changed_at INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE server_app_setups (
   app TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('install', 'further')),

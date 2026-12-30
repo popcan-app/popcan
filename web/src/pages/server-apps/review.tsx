@@ -16,6 +16,7 @@ import { Act, Group, Row } from "../settings/quiet"
 import { Lead, Notice } from "./bits"
 import { Changes, Wishes } from "./changes"
 import { Notes } from "./file"
+import { KnownPassword } from "./known"
 import { askedOf, askText, firstPlace, linesOf, needsTick, partMemory, placeText, roomFor } from "./model"
 import { Opens } from "./opens"
 import { Says } from "./card"
@@ -211,6 +212,7 @@ export function Review({
         )}
       </Lead>
       {!installed && !again && check.says && <Says text={check.says} folded />}
+      {check.known && <KnownPassword known={check.known} />}
       {installed && <Changes changes={changes} />}
       <Wishes
         wishes={plan.wishes}

@@ -5521,3 +5521,15 @@ The owner decided that "Set up with an agent" is the main button of every app, c
 - **The guide the agent leaves is given only to later setups of the same app**, framed as data. An agent with more rights would read the words of strangers in it.
 - **Rejected**: a script by the agent on the page of the app, requests of the agent to the app, a widget or a service made in the same chat (offers open a new one with a task that is not sent), and updates within a setup.
 - **Not verified**: a real model, the frame in a real browser, and an app whose own documentation tries to steer the agent.
+
+## 466. A first password everybody knows is replaced, or the app stays with the owner (2026-12-30, amends 465)
+
+- **Some images bring a first sign-in that no setting changes.** The page of such an app says so with the name and password, before the installation and until they are changed.
+- **Until then nobody passes Popcan's sign-in to it**: its page stays behind the door whatever its plan says, and a plan with its own sign-in, open paths or visitors from outside is refused.
+- **An agent replaces it by a recipe**: `change` signs in with `{old}` and sends `{password}` in one step. It counts only after the new password got in and the known one did not. The password is Popcan's, and the agent never sees it.
+- **The owner replaces it in the app** and gives Popcan the new one on the page of the app. The known password itself is refused there.
+- **A copy from before the change brings the old password back**, so the warning comes back with it.
+- **An account the owner made themselves** goes the same way into the Stash, also before Popcan knows how to sign in to that app. A setup then finds the way in for it.
+- **A word of the owner after the report goes on with the setup**, with its tools.
+- **Rejected**: changing it by running something inside the container, since each app keeps passwords in its own way; and refusing to install such an app at all.
+- **Not verified**: a change at the real apps. An app that takes a new password only inside a list, not in a field of its own, cannot be done by a recipe.

@@ -232,6 +232,43 @@ test("an installed app shows what Popcan checked apart from the words of the age
   expect((await link("Open the chat")).getAttribute("href")).toBe("/agent/chat_a")
 })
 
+const known = { login: "admin", password: "admin123" }
+const WARNING = "This app starts with a password everybody knows"
+
+test("a first password everybody knows is said before the installation", async () => {
+  await offer({}, { "POST /server-apps/check": check({ app: "album", title: "Album", known }) })
+  await ready(START)
+  await says(WARNING)
+  await says("The name is admin and the password is admin123")
+  expect(has("cannot be opened to everybody")).toBe(true)
+})
+
+test("it is said on the page of the app until the owner gives Popcan another one", async () => {
+  let changed = false
+  const sent = await installed(
+    { facts: [{ code: "owned", state: "fails", why: "known" }], state: "done" },
+    {
+      "/server-apps/notes": () => detail(changed ? {} : { known }),
+      "/server-apps/notes/signin": () => signIn({ known: false, login: changed ? "ann" : "", secret: "" }),
+      "PUT /server-apps/notes/signin": () => {
+        changed = true
+        return signIn({ known: false, login: "ann" })
+      },
+    },
+  )
+  await says(WARNING)
+  await says("Not yet, it still has the password everybody knows")
+  await click(await ready("Give it to Popcan"))
+  const form = await until(() => document.querySelector("form input[type=password]")?.closest("form"), "the form")
+  expect(form.textContent).toContain("changes nothing in the app")
+  await type("form input:not([type=password])", " ann ")
+  await type("form input[type=password]", "my own words")
+  await click(await ready("Save"))
+  await says("ann, kept in your Stash")
+  await until(() => !has(WARNING), "the end of the warning")
+  expect(sent.find((x) => x.method === "PUT")?.body).toEqual({ login: "ann", password: "my own words" })
+})
+
 test("the account an owner made in an app is given to Popcan on its page", async () => {
   let login = ""
   const sent = await installed(done, {

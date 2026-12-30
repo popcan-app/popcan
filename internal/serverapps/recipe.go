@@ -14,6 +14,7 @@ import (
 
 const (
 	maxRecipeSteps = 8
+	maxChangeSteps = 6
 	maxRecipePath  = 300
 	maxRecipeText  = 200
 	maxRecipeMap   = 12
@@ -24,7 +25,9 @@ const (
 type Recipe struct {
 	// First makes the owner's account, once.
 	First []RecipeStep `json:"first,omitempty"`
-	Steps []RecipeStep `json:"steps"`
+	// Change replaces a password everybody knows, which is its word old, once.
+	Change []RecipeStep `json:"change,omitempty"`
+	Steps  []RecipeStep `json:"steps"`
 	// Alive is asked with the session a browser has.
 	Alive   *RecipeStep       `json:"alive,omitempty"`
 	Store   map[string]string `json:"store,omitempty"`
@@ -47,10 +50,11 @@ type RecipeStep struct {
 type RecipePart string
 
 const (
-	PartFirst RecipePart = "first"
-	PartSteps RecipePart = "steps"
-	PartAlive RecipePart = "alive"
-	PartEnd   RecipePart = "end"
+	PartFirst  RecipePart = "first"
+	PartChange RecipePart = "change"
+	PartSteps  RecipePart = "steps"
+	PartAlive  RecipePart = "alive"
+	PartEnd    RecipePart = "end"
 )
 
 // RecipeFault is why a recipe is refused before anything is sent.
@@ -68,6 +72,7 @@ const (
 	FaultPassword RecipeFault = "password"
 	FaultLogin    RecipeFault = "login"
 	FaultWrites   RecipeFault = "writes"
+	FaultChange   RecipeFault = "change"
 )
 
 var faultWords = map[RecipeFault]string{
@@ -81,6 +86,7 @@ var faultWords = map[RecipeFault]string{
 	FaultKeep:     "keep needs a new name and an expression with one group",
 	FaultPassword: "{password} is the whole value of a field with pass or pwd in its name, in one step that writes, or beside it in one named retype, repeat, again, confirm or verify, and stands nowhere else; such a field has no other value",
 	FaultLogin:    "the step with {password} needs {login} too",
+	FaultChange:   "in change one step sends {password}; a step that writes without it comes before, has no ? and sends only words in braces, numbers, true, false or nothing",
 	FaultWrites:   "a step that writes without {password} comes before it in steps, has no ? and sends only words in braces, numbers, true, false or nothing",
 }
 
@@ -148,8 +154,13 @@ func secretField(name string) bool {
 // Check refuses what could carry the password anywhere but into the login of the app itself, or use the session of the owner
 // for more than an opening.
 func (r Recipe) Check() error {
-	if b, err := json.Marshal(r); err != nil || len(b) > maxRecipeSize || len(r.Steps) == 0 || len(r.First)+len(r.Steps) > maxRecipeSteps || len(r.Login) > 64 || !plain(r.Login) || strings.ContainsAny(r.Login, "{}") || len(r.Store) > maxRecipeMap || len(r.Cookies) > maxRecipeMap {
+	if b, err := json.Marshal(r); err != nil || len(b) > maxRecipeSize || len(r.Steps) == 0 || len(r.First)+len(r.Steps) > maxRecipeSteps || len(r.Login) > 64 || !plain(r.Login) || strings.ContainsAny(r.Login, "{}") || len(r.Store) > maxRecipeMap || len(r.Cookies) > maxRecipeMap || len(r.Change) > maxChangeSteps {
 		return &RecipeError{PartEnd, 0, FaultSize}
+	}
+	if len(r.Change) > 0 {
+		if err := checkChange(r.Change); err != nil {
+			return err
+		}
 	}
 	if len(r.First) > 0 {
 		if _, err := checkSteps(PartFirst, r.First); err != nil {
@@ -182,6 +193,48 @@ func (r Recipe) Check() error {
 				return &RecipeError{PartEnd, 0, FaultWord}
 			}
 		}
+	}
+	return nil
+}
+
+// checkChange lets a session with the known password do one thing: put the new one in its place.
+func checkChange(steps []RecipeStep) error {
+	known := append(slices.DeleteFunc(slices.Clone(recipeGiven), func(w string) bool { return w == "password" }), "old")
+	sent := false
+	for i, q := range steps {
+		no := func(f RecipeFault) error { return &RecipeError{PartChange, i + 1, f} }
+		if f := q.check(known); f != "" {
+			return no(f)
+		}
+		values, _ := q.sends()
+		carries := false
+		for _, x := range values {
+			secret := secretField(x.name) || repeatField.MatchString(x.name)
+			is := x.value == "{password}" || x.value == "{old}"
+			switch {
+			case strings.Contains(x.value, "{old}") && x.value != "{old}", is && !secret:
+				return no(FaultPassword)
+			case secret && !is && x.text && x.value != "" && recipeWord.FindString(x.value) != x.value:
+				return no(FaultPassword)
+			}
+			carries = carries || x.value == "{password}"
+		}
+		switch {
+		case carries && sent:
+			return no(FaultPassword)
+		case !carries && q.Method != http.MethodGet && (sent || strings.Contains(q.Path, "?") || !q.bare()):
+			return no(FaultChange)
+		}
+		sent = sent || carries
+		for name := range q.Keep {
+			if name == "old" {
+				return no(FaultKeep)
+			}
+			known = append(known, name)
+		}
+	}
+	if !sent {
+		return &RecipeError{PartChange, len(steps), FaultPassword}
 	}
 	return nil
 }

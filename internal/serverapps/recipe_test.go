@@ -90,3 +90,40 @@ func TestARecipeThatCouldCarryThePasswordAwayIsRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestAChangeDoesNothingButReplaceThePassword(t *testing.T) {
+	t.Parallel()
+	const (
+		in  = `{"method":"POST","path":"/login","status":302,"form":{"user":"{login}","password":"{old}","token":"{csrf}","go":""}}`
+		get = `{"method":"GET","path":"/login","status":200,"keep":{"csrf":"csrf=([a-z]+)"}}`
+		me  = `{"method":"POST","path":"/me","status":200,"form":{"lang":"en","pass[old]":"{old}","pass[new][first]":"{password}","pass[new][second]":"{password}","pass[_token]":"{csrf}"}}`
+	)
+	for name, c := range map[string]struct {
+		change string
+		fault  serverapps.RecipeFault
+	}{
+		"taken":            {get + "," + in + "," + me, ""},
+		"no-new-one":       {get + "," + in, serverapps.FaultPassword},
+		"twice":            {me + "," + me, serverapps.FaultWord},
+		"twice-with-words": {get + "," + me + "," + me, serverapps.FaultPassword},
+		"in-a-note":        {`{"method":"POST","path":"/me","status":200,"form":{"text":"{password}"}}`, serverapps.FaultPassword},
+		"old-in-a-note":    {`{"method":"POST","path":"/me","status":200,"form":{"text":"{old}","password":"{password}"}}`, serverapps.FaultPassword},
+		"another-password": {`{"method":"POST","path":"/me","status":200,"form":{"password":"{password}","password2":"hunter2"}}`, serverapps.FaultPassword},
+		"another-user":     {`{"method":"POST","path":"/users","status":200,"form":{"name":"mallory","password":"{old}"}},` + `{"method":"POST","path":"/me","status":200,"form":{"password":"{password}"}}`, serverapps.FaultChange},
+		"writes-after":     {`{"method":"POST","path":"/me","status":200,"form":{"password":"{password}"}},{"method":"POST","path":"/open","status":200}`, serverapps.FaultChange},
+		"writes-by-query":  {`{"method":"POST","path":"/open?all=1","status":200},{"method":"POST","path":"/me","status":200,"form":{"password":"{password}"}}`, serverapps.FaultChange},
+		"old-replaced":     {`{"method":"GET","path":"/","status":200,"keep":{"old":"(.*)"}},{"method":"POST","path":"/me","status":200,"form":{"password":"{password}"}}`, serverapps.FaultKeep},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			err := recipe(t, `{"change":[`+c.change+`],"steps":[`+login+`]}`).Check()
+			no, _ := errors.AsType[*serverapps.RecipeError](err)
+			if c.fault == "" && err != nil || c.fault != "" && (no == nil || no.Fault != c.fault || no.Part != serverapps.PartChange) {
+				t.Fatalf("%v, want %q", err, c.fault)
+			}
+		})
+	}
+	if err := recipe(t, `{"steps":[{"method":"POST","path":"/login","status":200,"form":{"user":"{login}","password":"{old}"}}]}`).Check(); err == nil {
+		t.Fatal("old outside of change")
+	}
+}

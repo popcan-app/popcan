@@ -156,6 +156,11 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 			return out, nil, nil
 		}
 	}
+	k := knownOf(r.ServerApp, *p)
+	if out.Known = knownFor(k); k != nil && opensToAll(p.Web) {
+		out.Lines, out.Room = append(out.Lines, knownLine(*p.Web)), m.room(ctx, p.App, r.Machine)
+		return out, nil, nil
+	}
 	if out.Places, err = m.places(ctx, r, *p); err != nil {
 		return out, nil, err
 	}

@@ -385,6 +385,11 @@ func (w *work) putBack(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// A copy that is not listed any more counts as older than any change of a password.
+	made := int64(0)
+	if c, err := w.m.copyOf(ctx, w.app, w.d.Copy.ID); err == nil {
+		made = c.Created
+	}
 	return w.m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		j, err := q.ServerJobGet(ctx, w.id)
 		if err != nil {
@@ -397,6 +402,9 @@ func (w *work) putBack(ctx context.Context) error {
 			return firstOf(err, ErrYes)
 		}
 		if _, err := q.ServerAppVersionsForget(ctx, w.app); err != nil {
+			return err
+		}
+		if _, err := q.ServerAppKnownBack(ctx, db.ServerAppKnownBackParams{ID: w.app, Made: made}); err != nil {
 			return err
 		}
 		if err := w.m.at(ctx, w.step, "during"); err != nil {

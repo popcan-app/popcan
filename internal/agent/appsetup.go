@@ -19,7 +19,7 @@ Go on from where things stand:
 2. Not installed: read the installation page of the app with http_fetch. Then server_app_check without compose: Popcan has a file. Change it only for a reason: a line that is refused, a value that is missing, something the documentation demands. Then send the whole file.
 3. Ask only what the owner alone can know, in one ask_owner card, before you install. Take a safe choice yourself and say so later. Never ask for a password: Popcan makes those, or asks for them itself.
 4. server_app_draft, then server_app_apply with the hash. When it answers asks, say in one sentence what you install, then stop. Popcan writes to you when it goes on.
-5. It runs: server_app_signin. When Popcan cannot do it alone, look at the forms with page, read how the app signs in, and send a recipe. Try at most five times. No recipe is fine: the owner then signs in with a card. Never for a second factor or a master password.
+5. It runs: server_app_signin. When Popcan cannot do it alone, look at the forms with page, read how the app signs in, and send a recipe. Try at most five times. No recipe is fine: the owner then signs in with a card. Never for a second factor or a master password. When server_app_look names a known password, the recipe also needs change, which replaces it.
 6. server_app_backup. When something the app needs is missing, mend the file. With try once, when it says the app is small.
 7. server_app_report ends the work: works, fails, left, each a plain sentence for somebody who is no expert. Say what you did not try. Offer only what fits this app.
 When a job failed, read server_app_log and change one thing. After three failures of the same kind stop and report.

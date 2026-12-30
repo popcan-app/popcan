@@ -121,7 +121,7 @@ func TestTheRightsOfServerApps(t *testing.T) {
 		t.Errorf("%v", f.calls)
 	}
 	for err, want := range map[error]string{
-		serverapps.ErrBusy: "busy", serverapps.ErrState: "state", serverapps.ErrTaken: "taken", serverapps.ErrChanged: "changed",
+		serverapps.ErrBusy: "busy", serverapps.ErrState: "state", serverapps.ErrTaken: "taken", serverapps.ErrChanged: "changed", serverapps.ErrKnown: "known",
 		serverapps.ErrYes: "yes", serverapps.ErrValue: "value", serverapps.ErrUnavailable: "away",
 		serverapps.ErrFit: "fit", serverapps.ErrLost: "lost", serverapps.ErrSecure: "secure", serverapps.ErrBroken: "broken",
 		run.ErrRegistry: "registry", run.ErrRegistryLimit: "registry-limit",
