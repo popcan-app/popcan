@@ -52,6 +52,7 @@ import { settingMap } from "./agent-model"
 import { skillPath } from "./home-model"
 import { stepsLabel } from "./settings/agent-policy-model"
 import { LimitNote } from "./settings/send-limits"
+import { usePhoneApps } from "./stash/apps"
 import { partTitle, TaskEditor, type TaskPart } from "./task-edit"
 import { RunPage } from "./task-run"
 import { TasksOverview } from "./tasks-list"
@@ -103,11 +104,12 @@ function BudgetRow({ budget }: { budget: TaskBudget }) {
 }
 
 function SkillHook({ task, slug, hook }: { task: Task; slug: string; hook?: HookFilter }) {
+  const apps = usePhoneApps()
   return (
     <div className="grid min-w-0 gap-3">
       <KeyValueList>
         <KeyValueRow label={t("tasks.script.title")} value={task.ref ?? ""} />
-        <KeyValueRow label={t("tasks.when.title")} value={hook ? describeHook(hook) : ""} />
+        <KeyValueRow label={t("tasks.when.title")} value={hook ? describeHook(hook, apps.nameOf) : ""} />
       </KeyValueList>
       <p className="min-w-0 text-sm text-muted-foreground">{t("tasks.edit.skillNote", { slug })}</p>
     </div>
@@ -166,6 +168,7 @@ function TaskPage({ id }: { id: string }) {
   const [actionError, setActionError] = useState<string>()
   const list = useQuery("tasks", () => tasksList(), 15_000)
   const skills = useQuery("skills", () => skillsList())
+  const apps = usePhoneApps()
   const zoneQuery = useQuery("tasks-zone", () => tasksZone(), 300_000)
   const usage = useQuery("tasks-usage", () => usageGet({ days: 1 }), 60_000)
   const settings = useQuery("tasks-settings", () => settingsList(), 60_000)
@@ -350,7 +353,7 @@ function TaskPage({ id }: { id: string }) {
                     <Line
                       title={t("tasks.when.title")}
                       text={task.nextAt ? t("tasks.detail.next", { time: when(task.nextAt, now) }) : undefined}
-                      end={<span className="text-muted-foreground">{describeStart(task)}</span>}
+                      end={<span className="text-muted-foreground">{describeStart(task, apps.nameOf)}</span>}
                       onOpen={() => setPart("when")}
                     />
                   )}

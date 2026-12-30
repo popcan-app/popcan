@@ -310,6 +310,9 @@ test("a hook reads as what it lets through", () => {
     ],
     [{ on: "notification", app: "com.example.shop", words: ["order"] }, "Notification of com.example.shop with order"],
     [{ on: "app-updated", app: "com.example.shop" }, "Update of com.example.shop"],
+    [{ on: "file", kind: "print", type: "application/pdf" }, "When an app prints a PDF"],
+    [{ on: "file", app: "com.example.shop", kind: "download" }, "When com.example.shop downloads a file"],
+    [{ on: "file", type: "image/*", words: ["cat"] }, "When an app saves a picture named cat"],
   ]
   for (const [hook, want] of cases) {
     expect(describeHook(hook)).toBe(want)
@@ -323,7 +326,7 @@ test("a hook reads as what it lets through", () => {
 })
 
 test("a hook that would take everything is no hook", () => {
-  const draft = { on: "mail" as const, app: "", from: " , ", words: "" }
+  const draft = { ...hookDraft(undefined), on: "mail" as const, from: " , " }
   expect(hookOf(draft)).toBeUndefined()
   expect(hookOf({ ...draft, from: "a@shop.example, @bank.example" })).toEqual({
     on: "mail",
@@ -331,12 +334,39 @@ test("a hook that would take everything is no hook", () => {
     words: [],
   })
   expect(hookOf({ ...draft, on: "notification" })).toBeUndefined()
-  expect(hookOf({ on: "app-updated", app: " com.example.shop ", from: "x", words: "y" })).toEqual({
+  expect(hookOf({ ...draft, on: "app-updated", app: " com.example.shop ", from: "x", words: "y" })).toEqual({
     on: "app-updated",
     app: "com.example.shop",
   })
   const hook = { on: "sms" as const, from: ["DHL"], words: ["parcel"] }
   expect(hookOf(hookDraft(hook))).toEqual(hook)
+})
+
+test("a file hook takes any of its parts, and none of them is no hook", () => {
+  const draft = { ...hookDraft(undefined), on: "file" as const }
+  expect(hookOf(draft)).toBeUndefined()
+  expect(hookOf({ ...draft, from: "left from another kind" })).toBeUndefined()
+  expect(hookOf({ ...draft, kind: "print" })).toEqual({ on: "file", kind: "print" })
+  const hook = {
+    on: "file" as const,
+    app: "com.example.shop@10",
+    kind: "saved" as const,
+    type: "image/*",
+    words: ["a"],
+  }
+  expect(hookOf(hookDraft(hook))).toEqual(hook)
+})
+
+const names = (app: string) => (app === "com.example.browser" ? "Chrome" : app)
+
+test("a file hook names the app as the owner knows it", () => {
+  const hook = { on: "file" as const, app: "com.example.browser", kind: "print" as const, type: "application/pdf" }
+  expect(describeHook(hook, names)).toBe("When Chrome prints a PDF")
+  expect(describeStart({ hook }, names)).toBe("When Chrome prints a PDF")
+  expect(describeHook({ ...hook, type: "application/x-odd" }, names)).toBe(
+    "When Chrome prints a file of type application/x-odd",
+  )
+  expect(describeHook({ ...hook, type: "image/png" }, names)).toBe("When Chrome prints a picture")
 })
 
 test("a task says where it is kept and why nothing ran", () => {

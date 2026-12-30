@@ -29,6 +29,7 @@ import {
   newFilePath,
   needKeys,
   outputOf,
+  fileHookWords,
   permissionsFor,
   permissionsOf,
   problemsIn,
@@ -412,6 +413,22 @@ test("permissions are those of the chosen functions", () => {
     ["Runs use a screen"],
     [],
   ])
+})
+
+const called = (app: string) => (app === "com.example.browser" ? "Chrome" : app)
+
+test("a file that starts a function is said in the owner's words, unless a line fits two hooks", () => {
+  const line = "Starts keep on a file of com.example.browser"
+  const other = "Starts read on mail from a@shop.example and gives it the text"
+  const hook = { on: "file", run: "keep", app: "com.example.browser", kind: "print", type: "application/pdf" } as const
+  const mail = { on: "mail", run: "read", from: ["a@shop.example"] } as const
+  const declared = { added: [line, other], removed: [], unchanged: [] }
+  const words = fileHookWords(declared, [hook, { ...mail, from: [...mail.from] }], called)
+  const shown = permissionsFor({ functions: [], declared }, new Set(), words).added.map((x) => x.label)
+  expect(shown).toEqual(["When Chrome prints a PDF, it runs keep", other])
+  expect(fileHookWords(declared, [hook, { ...hook, kind: "saved" }], called).size).toBe(0)
+  expect(fileHookWords({ ...none, added: [line, `${line} too`] }, [hook], called).size).toBe(0)
+  expect(fileHookWords(none, [hook], called).size).toBe(0)
 })
 
 test("a review that did not load can be retried", () => {

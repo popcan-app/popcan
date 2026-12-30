@@ -23,6 +23,7 @@ import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
 import { NewTaskDialog } from "./tasks-new"
 import { agentPath, recentPath, runPath } from "./addresses"
+import { usePhoneApps } from "./stash/apps"
 import {
   approvedRefs,
   describeStart,
@@ -76,6 +77,7 @@ export function QueueRows({ queued }: { queued: readonly Run[] }) {
 }
 
 export function ScheduledRows({ tasks, now }: { tasks: readonly Task[]; now: number }) {
+  const apps = usePhoneApps()
   const [all, setAll] = useState(false)
   if (tasks.length === 0)
     return (
@@ -94,7 +96,7 @@ export function ScheduledRows({ tasks, now }: { tasks: readonly Task[]; now: num
               {...kitProps.taskRow}
               name={x.name}
               kind={x.kind}
-              schedule={rowSchedule(describeStart(x), x)}
+              schedule={rowSchedule(describeStart(x, apps.nameOf), x)}
               next={x.nextAt ? when(x.nextAt, now) : undefined}
               status={taskStatus(x.lastStatus)}
               enabled={x.enabled}

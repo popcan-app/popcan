@@ -27,7 +27,7 @@ import {
   type SendUsage,
   type Task,
 } from "../api/api.gen"
-import { t } from "../i18n"
+import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { errorText as errText } from "../lib/act"
 import { needsReauth, Reauth } from "../shell/reauth"
@@ -42,6 +42,8 @@ import {
   everyDraft,
   everyOf,
   everyPeriods,
+  FILE_KINDS,
+  FILE_TYPES,
   HOOK_KINDS,
   hookDraft,
   hookLabel,
@@ -60,6 +62,7 @@ import {
   type HookKind,
   type Start,
 } from "./tasks-model"
+import { usePhoneApps } from "./stash/apps"
 import { TaskValues } from "./task-values"
 import { valueRows, valuesOf } from "./task-values-model"
 
@@ -95,6 +98,78 @@ function inputOf(task: Task): TaskInput {
   }
 }
 
+const ANY = "any"
+const kindKeys = {
+  print: "tasks.hook.file.byPrint",
+  download: "tasks.hook.file.byDownload",
+  saved: "tasks.hook.file.bySaved",
+} as const
+const types: readonly { type: string; label: MessageKey }[] = [
+  { type: FILE_TYPES.pdf, label: "tasks.hook.type.pdf" },
+  { type: FILE_TYPES.image, label: "tasks.hook.type.image" },
+  { type: FILE_TYPES.video, label: "tasks.hook.type.video" },
+  { type: FILE_TYPES.audio, label: "tasks.hook.type.audio" },
+  { type: FILE_TYPES.text, label: "tasks.hook.type.text" },
+]
+
+function FileFields({ value, set }: { value: HookDraft; set: (part: Partial<HookDraft>) => void }) {
+  const apps = usePhoneApps()
+  const known = apps.rows.map((r) => r.app)
+  const choices = value.app && !known.includes(value.app) ? [value.app, ...known] : known
+  return (
+    <>
+      <Field label={t("tasks.hook.app.label")}>
+        <Select value={value.app || ANY} onValueChange={(app) => set({ app: app === ANY ? "" : app })}>
+          <SelectTrigger />
+          <SelectContent>
+            <SelectItem value={ANY}>{t("tasks.hook.app.any")}</SelectItem>
+            {choices.map((app) => (
+              <SelectItem key={app} value={app}>
+                {apps.nameOf(app)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field label={t("tasks.hook.file.by")}>
+        <Select
+          value={value.kind || ANY}
+          onValueChange={(kind) => set({ kind: FILE_KINDS.find((k) => k === kind) ?? "" })}
+        >
+          <SelectTrigger />
+          <SelectContent>
+            <SelectItem value={ANY}>{t("tasks.hook.file.byAny")}</SelectItem>
+            {FILE_KINDS.map((kind) => (
+              <SelectItem key={kind} value={kind}>
+                {t(kindKeys[kind])}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field label={t("tasks.hook.type.label")}>
+        <Select value={value.type || ANY} onValueChange={(type) => set({ type: type === ANY ? "" : type })}>
+          <SelectTrigger />
+          <SelectContent>
+            <SelectItem value={ANY}>{t("tasks.hook.type.any")}</SelectItem>
+            {types.map(({ type, label }) => (
+              <SelectItem key={type} value={type}>
+                {t(label)}
+              </SelectItem>
+            ))}
+            {value.type && !types.some((x) => x.type === value.type) && (
+              <SelectItem value={value.type}>{value.type}</SelectItem>
+            )}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field label={t("tasks.hook.words.label")} description={t("tasks.hook.words.nameHint")}>
+        <Input value={value.words} maxLength={600} dir="auto" onChange={(e) => set({ words: e.target.value })} />
+      </Field>
+    </>
+  )
+}
+
 function HookEditor({ value, onChange }: { value: HookDraft; onChange: (d: HookDraft) => void }) {
   const set = (part: Partial<HookDraft>) => onChange({ ...value, ...part })
   return (
@@ -121,7 +196,8 @@ function HookEditor({ value, onChange }: { value: HookDraft; onChange: (d: HookD
           />
         </Field>
       )}
-      {value.on !== "app-updated" && (
+      {value.on === "file" && <FileFields value={value} set={set} />}
+      {value.on !== "app-updated" && value.on !== "file" && (
         <>
           <Field
             label={t("tasks.hook.from.label")}
@@ -134,9 +210,11 @@ function HookEditor({ value, onChange }: { value: HookDraft; onChange: (d: HookD
           </Field>
         </>
       )}
-      <p className="text-sm text-muted-foreground">
-        {hookOf(value) || ofApp(value.on) ? t("tasks.hook.note") : t("tasks.hook.narrow")}
-      </p>
+      {value.on !== "file" && (
+        <p className="text-sm text-muted-foreground">
+          {hookOf(value) || ofApp(value.on) ? t("tasks.hook.note") : t("tasks.hook.narrow")}
+        </p>
+      )}
       {value.on === "mail" && <p className="text-sm text-muted-foreground">{t("tasks.hook.mailNote")}</p>}
     </div>
   )

@@ -96,10 +96,11 @@ export function eventLabel(id: string): string {
 
 export type HookKind = Filter["on"]
 
-export const HOOK_KINDS: readonly HookKind[] = ["notification", "mail", "sms", "call", "app-updated"]
+export const HOOK_KINDS: readonly HookKind[] = ["notification", "file", "mail", "sms", "call", "app-updated"]
 
 const hookKeys: Readonly<Record<HookKind, MessageKey>> = {
   notification: "tasks.hook.kind.notification",
+  file: "tasks.hook.kind.file",
   mail: "tasks.hook.kind.mail",
   sms: "tasks.hook.kind.sms",
   call: "tasks.hook.kind.call",
@@ -112,9 +113,39 @@ export function hookLabel(kind: string): string {
 
 export const ofApp = (kind: HookKind) => kind === "notification" || kind === "app-updated"
 
-export function describeHook(h: Filter): string {
-  if (h.on === "app-updated") return t("tasks.hook.text.appUpdated", { app: h.app ?? "" })
-  let what = h.on === "notification" ? t("tasks.hook.text.notification", { app: h.app ?? "" }) : hookLabel(h.on)
+type Names = (app: string) => string
+
+/** The types a task can ask for by name, as the server matches them. */
+export const FILE_TYPES = {
+  pdf: "application/pdf",
+  image: "image/*",
+  video: "video/*",
+  audio: "audio/*",
+  text: "text/*",
+} as const
+
+function typeName(type: string): string {
+  if (type === FILE_TYPES.pdf) return "pdf"
+  const [family = ""] = type.split("/")
+  return family !== "pdf" && Object.hasOwn(FILE_TYPES, family) ? family : ""
+}
+
+export const FILE_KINDS = ["print", "download", "saved"] as const
+
+function describeFile(h: Filter, app: string): string {
+  const type = h.type ?? ""
+  const said = { kind: h.kind ?? "", type: typeName(type) }
+  const start = app ? t("tasks.hook.text.file", { app, ...said }) : t("tasks.hook.text.fileAny", said)
+  const what = type && !said.type ? t("tasks.hook.text.typed", { what: start, type }) : start
+  return h.words?.length ? t("tasks.hook.text.named", { what, words: h.words.join(", ") }) : what
+}
+
+/** What starts a task, in words. Apps are packages in a filter; names has what the owner calls them. */
+export function describeHook(h: Filter, names: Names = (app) => app): string {
+  const app = h.app ? names(h.app) : ""
+  if (h.on === "file") return describeFile(h, app)
+  if (h.on === "app-updated") return t("tasks.hook.text.appUpdated", { app })
+  let what = h.on === "notification" ? t("tasks.hook.text.notification", { app }) : hookLabel(h.on)
   if (h.from?.length) what = t("tasks.hook.text.from", { what, from: h.from.join(", ") })
   if (h.words?.length) what = t("tasks.hook.text.words", { what, words: h.words.join(", ") })
   return what
@@ -125,6 +156,8 @@ export interface HookDraft {
   app: string
   from: string
   words: string
+  kind: NonNullable<Filter["kind"]> | ""
+  type: string
 }
 
 export function hookDraft(h: Filter | undefined): HookDraft {
@@ -133,6 +166,8 @@ export function hookDraft(h: Filter | undefined): HookDraft {
     app: h?.app ?? "",
     from: h?.from?.join(", ") ?? "",
     words: h?.words?.join(", ") ?? "",
+    kind: h?.kind ?? "",
+    type: h?.type ?? "",
   }
 }
 
@@ -144,6 +179,18 @@ const listed = (s: string) =>
 
 /** The filter of a draft, or nothing while it would let everything through. */
 export function hookOf(d: HookDraft): Filter | undefined {
+  if (d.on === "file") {
+    const words = listed(d.words)
+    const app = d.app.trim()
+    if (!app && !d.kind && !d.type && words.length === 0) return undefined
+    return {
+      on: d.on,
+      ...(app && { app }),
+      ...(d.kind && { kind: d.kind }),
+      ...(d.type && { type: d.type }),
+      ...(words.length > 0 && { words }),
+    }
+  }
   if (ofApp(d.on)) {
     const app = d.app.trim()
     if (!app) return undefined
@@ -163,8 +210,8 @@ export function startOf(task: Pick<Task, "cron" | "every" | "event" | "hook">): 
   return task.cron || task.event ? "schedule" : "hand"
 }
 
-export function describeStart(task: Pick<Task, "cron" | "every" | "event" | "hook">): string {
-  if (task.hook) return describeHook(task.hook)
+export function describeStart(task: Pick<Task, "cron" | "every" | "event" | "hook">, names?: Names): string {
+  if (task.hook) return describeHook(task.hook, names)
   if (task.every) return describeEvery(everyDraft(task.every))
   return startOf(task) === "hand" ? t("tasks.schedule.hand") : describeSchedule(scheduleOf(task))
 }

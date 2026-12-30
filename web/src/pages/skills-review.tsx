@@ -10,6 +10,7 @@ import {
   approveBlocked,
   approveRequest,
   commitsOf,
+  fileHookWords,
   gateFailure,
   permissionsFor,
   REVIEW_LINES,
@@ -20,6 +21,7 @@ import {
   reviewOutdated,
   unseenFor,
 } from "./skills-model"
+import { usePhoneApps } from "./stash/apps"
 
 const warnIcon = <TriangleAlert />
 
@@ -43,6 +45,7 @@ export function ReviewPane({
   onStale: () => void
 }) {
   const now = useNow(60_000)
+  const apps = usePhoneApps()
   const entries = useMemo(() => reviewEntries(review.files), [review.files])
   const [id, setId] = useState(entries[0]?.id)
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set(entries.slice(0, 1).map((e) => e.id)))
@@ -212,7 +215,11 @@ export function ReviewPane({
           meta={newest && t("skillsp.review.by", { author: newest.author, time: newest.timeText })}
           permissions={{
             ...kitProps.permissionsDelta,
-            ...permissionsFor(review, chosen),
+            ...permissionsFor(
+              review,
+              chosen,
+              outdated ? undefined : fileHookWords(review.declared, skill.meta.declared?.hooks ?? [], apps.nameOf),
+            ),
             maxItems: 500,
           }}
           approving={busy}

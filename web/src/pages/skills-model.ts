@@ -13,6 +13,7 @@ import {
 } from "@popcan/ui"
 import type {
   Commit,
+  DeclaredHook,
   File,
   Footprint,
   ReviewFile,
@@ -26,6 +27,7 @@ import type {
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 import { match } from "../lib/router"
+import { describeHook } from "./tasks-model"
 
 export const SLUG = /^[a-z][a-z0-9-]{0,63}$/
 
@@ -439,17 +441,37 @@ function mergeSets(sets: readonly ReviewSet[]): ReviewSet {
 export function permissionsFor(
   review: Pick<SkillReview, "functions" | "declared">,
   chosen: ReadonlySet<string>,
+  hookWords: ReadonlyMap<string, string> = new Map(),
 ): Record<keyof ReviewSet, PermissionItem[]> {
   const functions = review.functions.filter((f) => chosen.has(f.name))
   const out = permissionsOf(mergeSets(functions.map((f) => f.needs)), mergeSets(functions.map((f) => f.hosts)))
   const items = (k: keyof ReviewSet) => [
     ...out[k],
-    ...review.declared[k].map((text) => ({ id: `declared:${text}`, label: text })),
+    ...review.declared[k].map((text) => ({
+      id: `declared:${text}`,
+      label: k === "removed" ? text : (hookWords.get(text) ?? text),
+    })),
   ]
   return { added: items("added"), removed: items("removed"), unchanged: items("unchanged") }
 }
 
-const risky = new Set(["devices.control", "devices.shell", "mail.send", "sms.send"])
+/** The owner's words for the lines about files that start a function. A line that fits more than one hook keeps the server's. */
+export function fileHookWords(
+  declared: ReviewSet,
+  hooks: readonly DeclaredHook[],
+  names: (app: string) => string,
+): Map<string, string> {
+  const lines = [...declared.added, ...declared.unchanged]
+  const out = new Map<string, string>()
+  for (const hook of hooks) {
+    if (hook.on !== "file" || hooks.some((h) => h !== hook && h.run === hook.run)) continue
+    const [line, more] = lines.filter((l) => l.startsWith(`Starts ${hook.run} on `))
+    if (line && !more) out.set(line, t("skillsp.review.hook", { when: describeHook(hook, names), run: hook.run }))
+  }
+  return out
+}
+
+const risky = new Set(["devices.control", "devices.shell", "mail.send", "sms.send", "files.write"])
 
 export const needKeys: Readonly<Record<string, MessageKey>> = {
   devices: "skillsp.need.devices",
@@ -480,6 +502,8 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   "calendar.read": "skillsp.need.calendarRead",
   "calendar.free": "skillsp.need.calendarFree",
   "calendar.book": "skillsp.need.calendarBook",
+  "files.read": "skillsp.need.filesRead",
+  "files.write": "skillsp.need.filesWrite",
 }
 
 function needItem(need: string): PermissionItem {

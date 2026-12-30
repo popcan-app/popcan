@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, test } from "bun:test"
 import type { Task } from "../api/api.gen"
-import { click, type, until, type Mounted } from "../testing/dom"
+import { click, press, type, until, type Mounted } from "../testing/dom"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { heading, holding, named, openPage, restore, serve, setNarrow } = await import("../testing/page")
@@ -48,6 +48,9 @@ const tasks = (more: object = {}, last: object = {}, state = "done") =>
     "PUT /tasks/task_1": (sent: { body: unknown }) => sent.body,
     "POST /tasks/task_1/run": {},
     "DELETE /tasks/task_1": {},
+    "/apps/workspaces": {
+      apps: [{ app: "com.example.browser", package: "com.example.browser", label: "Chrome", user: 0 }],
+    },
   })
 
 const dock = () => document.querySelector<HTMLElement>('[data-slot="page-dock"]')
@@ -209,4 +212,41 @@ test("work that waits for the owner stands first, then what goes on", async () =
     t("tasks.scheduled.title"),
     t("tasks.recent.title"),
   ])
+})
+
+const printed = {
+  cron: undefined,
+  hook: { on: "file", app: "com.example.browser", kind: "print", type: "application/pdf" },
+}
+
+for (const narrow of [true, false])
+  test(`a task that a file starts says so in plain words, on a ${narrow ? "narrow" : "wide"} screen`, async () => {
+    setNarrow(narrow)
+    tasks(printed)
+    app = await openPage("/tasks/task_1", Tasks)
+    await until(() => holding("When Chrome prints a PDF"), "the start of the task")
+    app.unmount()
+    app = await openPage("/tasks", Tasks)
+    await until(() => document.body.textContent?.includes("When Chrome prints a PDF"), "the start in the list")
+  })
+
+const choose = async (label: string, option: string) => {
+  const name = await until(() => [...document.querySelectorAll("label")].find((l) => l.textContent === label), label)
+  document.getElementById(name.htmlFor)?.focus()
+  await press("Enter")
+  await click(await until(() => holding(option, "[role=option]"), option))
+}
+
+test("a task is made to start when an app downloads a file", async () => {
+  setNarrow(false)
+  const sent = tasks(printed)
+  app = await openPage("/tasks/task_1", Tasks)
+  await click(await until(() => holding(t("tasks.when.title")), "When"))
+  await choose(t("tasks.hook.file.by"), t("tasks.hook.file.byDownload"))
+  await choose(t("tasks.hook.type.label"), t("tasks.hook.type.any"))
+  await click(named(t("common.action.save"), "button", document.querySelector('[role="dialog"]')!)!)
+  await until(() => sent.some((s) => s.method === "PUT"), "the save")
+  expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({
+    hook: { on: "file", app: "com.example.browser", kind: "download" },
+  })
 })
