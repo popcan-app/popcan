@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/mitm"
@@ -200,19 +202,53 @@ func (p *Plane) sniff(c net.Conn) ([]byte, string) {
 	return buf, ""
 }
 
+// pulse is when a connection last carried something, in either direction.
+type pulse struct {
+	start time.Time
+	last  atomic.Int64
+}
+
+func (p *pulse) beat() { p.last.Store(int64(time.Since(p.start))) }
+
+func (p *pulse) end() time.Time { return p.start.Add(time.Duration(p.last.Load()) + idleSplice) }
+
 type idleConn struct {
 	net.Conn
+	pulse   *pulse
 	mu      sync.Mutex
 	stopped bool
 }
 
 func (c *idleConn) Read(b []byte) (int, error) {
-	c.mu.Lock()
-	if !c.stopped {
-		_ = c.SetReadDeadline(time.Now().Add(idleSplice))
+	for {
+		c.mu.Lock()
+		if !c.stopped {
+			_ = c.SetReadDeadline(c.pulse.end())
+		}
+		c.mu.Unlock()
+		n, err := c.Conn.Read(b)
+		if n > 0 {
+			c.pulse.beat()
+			return n, err
+		}
+		if !errors.Is(err, os.ErrDeadlineExceeded) || c.halted() || !time.Now().Before(c.pulse.end()) {
+			return n, err
+		}
 	}
-	c.mu.Unlock()
-	return c.Conn.Read(b)
+}
+
+func (c *idleConn) Write(b []byte) (int, error) {
+	n, err := c.Conn.Write(b)
+	if n > 0 {
+		c.pulse.beat()
+	}
+	return n, err
+}
+
+func (c *idleConn) halted() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.stopped
 }
 
 func (c *idleConn) stop() {
@@ -223,13 +259,14 @@ func (c *idleConn) stop() {
 }
 
 func splice(a, b net.Conn) (up, down int64) {
-	ia, ib := &idleConn{Conn: a}, &idleConn{Conn: b}
+	p := &pulse{start: time.Now()}
+	ia, ib := &idleConn{Conn: a, pulse: p}, &idleConn{Conn: b, pulse: p}
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		up, _ = mitm.Copy(b, ia)
+		up, _ = mitm.Copy(ib, ia)
 		closeWrite(b)
 	})
-	down, _ = mitm.Copy(a, ib)
+	down, _ = mitm.Copy(ia, ib)
 	closeWrite(a)
 	ia.stop()
 	wg.Wait()
