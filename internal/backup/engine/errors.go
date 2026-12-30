@@ -25,6 +25,10 @@ var (
 	ErrRefused = errors.New("engine: the place refused")
 	// ErrHostKey is an SFTP host that shows another key than the one the owner accepted.
 	ErrHostKey = errors.New("engine: the host has another key")
+	// ErrSignedOut is a cloud that takes the kept sign-in no more; only the owner can sign in again.
+	ErrSignedOut = errors.New("engine: signed out of the place")
+	// ErrLimited is a place that takes no more for now, such as after the bytes of a day.
+	ErrLimited = errors.New("engine: the place takes no more for now")
 	// ErrInterrupted is a run that was cut; it may have left a lock and unused data, and can be repeated.
 	ErrInterrupted = errors.New("engine: interrupted")
 	// ErrCannotRun is a program that could not be started; the area was not touched.

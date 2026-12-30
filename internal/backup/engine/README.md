@@ -42,6 +42,7 @@ To see whether a place can be written, read and cleaned: `Init` (or `Keys` when 
 
 ## What a Place holds to
 
+- `Reach.Pack` is how large new packs are, for places with few requests or many limits. `Reach.Why` is the word of a door of our own in front of a cloud: `ErrSignedOut`, `ErrLimited`, `ErrNoSpace`, `ErrRefused` or `ErrPlaceGone`. When a run fails, it counts before what the program says.
 - `Reach` is asked before each piece of work and never kept. Folder and disk give `Folder`; a disk looks for its marker and answers `ErrPlaceGone` without it.
 - An address gives `URL`, every host and port the program will ask for in `Ends` (Amazon's are the `dualstack` names), and its secrets in `Files`, never in `URL` (a password there is `ErrInvalid`), `Options` or `Env`. For S3 the file is the one of `AWS_SHARED_CREDENTIALS_FILE`, with `s3.bucket-lookup=path` and `s3.region` as options.
 - For SFTP the file is `SFTP.File` and the option is `Word{Text: "sftp.command=" + SFTPCommand, Path: <name of the file>}`. The helper reads it with `ReadSFTP`, goes through `HTTPS_PROXY` when it is set, compares the host's key, and when it fails writes `HostKeyChanged`, `HostRefused` or `HostGone` as a line to its standard error, waits a second and ends with a code other than 0: restic drops the line when the helper ends at once.

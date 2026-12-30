@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"slices"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -47,6 +48,8 @@ type job struct {
 	reads bool
 	out   io.Writer
 	said  func(message)
+	// why are the doors of the areas, which know better than the program what a cloud said.
+	why []func() error
 }
 
 func text(words ...string) []engine.Word {
@@ -72,6 +75,8 @@ func on(a engine.Area, write bool, words ...string) job {
 	}
 	if !write {
 		j.Args = append(j.Args, engine.Text("--no-lock"))
+	} else if a.Reach.Pack > 0 {
+		j.Args = append(j.Args, engine.Text("--pack-size="+strconv.Itoa(a.Reach.Pack)))
 	}
 	j.Args = append(j.Args, text(words...)...)
 	return j
@@ -85,12 +90,24 @@ func (j *job) reach(a engine.Area, write bool, flag, name string) {
 		j.away = true
 		j.Args = append(j.Args, engine.Text(flag+"="+a.Reach.URL))
 	}
+	if a.Reach.Why != nil {
+		j.why = append(j.why, a.Reach.Why)
+	}
 	for _, o := range a.Reach.Options {
 		j.Args = append(j.Args, engine.Word{Text: "--option=" + o.Text, Path: o.Path})
 	}
 	j.Env = append(j.Env, a.Reach.Env...)
 	j.Files = append(j.Files, a.Reach.Files...)
 	j.Ends = append(j.Ends, a.Reach.Ends...)
+}
+
+func (j *job) seen() error {
+	for _, why := range j.why {
+		if err := why(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (j *job) secret(flag, name string, s engine.Secret) {
@@ -136,6 +153,8 @@ func (e *Engine) run(ctx context.Context, j job) error {
 		return nil
 	case ctx.Err() != nil:
 		return cut(ctx)
+	case j.seen() != nil:
+		return j.seen()
 	case errors.Is(context.Cause(limited), errSilent):
 		if why := h.why(); errors.Is(why, engine.ErrRefused) || errors.Is(why, engine.ErrHostKey) || errors.Is(why, engine.ErrNoSpace) {
 			return why

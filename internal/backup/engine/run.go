@@ -79,6 +79,10 @@ type Reach struct {
 	Env     []Var
 	Files   []File
 	Ends    []End
+	// Pack is the size of new packs in MiB; 0 leaves it to the program.
+	Pack int
+	// Why answers what the door to this area saw go wrong first, or nil. It goes before the program's own words.
+	Why func() error `json:"-"`
 }
 
 // Names an engine gives its own mounts and files; a Reach never uses them.

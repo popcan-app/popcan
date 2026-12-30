@@ -16,6 +16,12 @@ var (
 	owned  = []string{NameArea, NameFrom, NameData, NameKey, NameFromKey, NameNewKey}
 )
 
+// Sizes of packs the program takes, in MiB.
+const (
+	MinPack = 4
+	MaxPack = 128
+)
+
 func invalid(what string) error { return fmt.Errorf("%w: %s", ErrInvalid, what) }
 
 func (a Area) Check() error {
@@ -40,6 +46,9 @@ func (r Reach) Check() error {
 	}
 	if r.URL != "" && len(r.Ends) == 0 {
 		return invalid("an address without its ends")
+	}
+	if r.Pack != 0 && (r.Pack < MinPack || r.Pack > MaxPack) {
+		return invalid("size of packs")
 	}
 	names := map[string]bool{}
 	for _, f := range r.Files {

@@ -39,6 +39,8 @@ const (
 	PortEgress  = 7320
 	PortBackups = 7420
 	PortCopies  = 7430
+	// PortShelf is where a machine keeps backups of the main one.
+	PortShelf = 7450
 )
 
 // Paths. HelloPath, LinkPath and RemovedPath are at the panel's address, all others are at PortOrders in the tunnel.

@@ -1,0 +1,5 @@
+{
+  "google": { "id": "", "secret": "" },
+  "dropbox": { "id": "" },
+  "onedrive": { "id": "" }
+}

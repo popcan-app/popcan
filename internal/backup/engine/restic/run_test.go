@@ -373,3 +373,27 @@ func FuzzLines(f *testing.F) {
 		}
 	})
 }
+
+func TestADoorKnowsBetterWhyARunFailed(t *testing.T) {
+	var args []string
+	run := script(func(_ context.Context, c engine.Command) (int, error) {
+		for _, w := range c.Args {
+			args = append(args, w.Text)
+		}
+		return 1, nil
+	})
+	a := engine.Area{Name: "popcan", Key: engine.NewSecret("k"), Reach: engine.Reach{
+		URL: "rest:http://cloud.popcan.invalid:8000/x/", Ends: []engine.End{{Host: "cloud.popcan.invalid", Port: 8000}},
+		Pack: 64, Why: func() error { return engine.ErrSignedOut },
+	}}
+	if err := New(run).Init(t.Context(), a, nil); !errors.Is(err, engine.ErrSignedOut) {
+		t.Errorf("answered %v", err)
+	}
+	if !slices.Contains(args, "--pack-size=64") {
+		t.Errorf("no size of packs in %q", args)
+	}
+	a.Reach.Pack = 200
+	if err := New(run).Init(t.Context(), a, nil); !errors.Is(err, engine.ErrInvalid) {
+		t.Errorf("a pack of 200 MiB: %v", err)
+	}
+}
