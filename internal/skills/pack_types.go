@@ -1,12 +1,6 @@
 package skills
 
-import (
-	"context"
-	"errors"
-
-	"github.com/popcan-app/popcan/internal/packs/packfile"
-	"github.com/popcan-app/popcan/internal/takes"
-)
+import "github.com/popcan-app/popcan/internal/packs/packfile"
 
 type CanLine struct {
 	Kind string `json:"kind" enum:"pays,sends,deletes,pair,app,host,slot,skill,mcp,hook,right,page"`
@@ -52,32 +46,3 @@ type SkillSetting struct {
 	Changed bool   `json:"changed,omitempty"`
 	Needed  bool   `json:"needed,omitempty"`
 }
-
-func (s *Service) Can(ctx context.Context, files map[string]string) (Can, []CodeProblem, error) {
-	return Can{}, nil, errors.ErrUnsupported
-}
-
-// LandPack is for the owner only.
-func (s *Service) LandPack(ctx context.Context, c Caller, l PackLanding) (PackLanded, error) {
-	return PackLanded{}, errors.ErrUnsupported
-}
-
-// PackBase is the whole untouched pack of the installed version by its path in the pack's folder.
-func (s *Service) PackBase(ctx context.Context, pack string) (map[string]string, error) {
-	return nil, errors.ErrUnsupported
-}
-
-func (s *Service) SetPackBase(ctx context.Context, pack string, files map[string]string) error {
-	return errors.ErrUnsupported
-}
-
-// PausePack without a reason lets them go on.
-func (s *Service) PausePack(ctx context.Context, slugs []string, why string) error {
-	return errors.ErrUnsupported
-}
-
-func (s *Service) Take(ctx context.Context, work, run string) (takes.Take, error) {
-	return takes.Take{}, errors.ErrUnsupported
-}
-
-func (s *Service) SetPackOrigin(of func(ctx context.Context, slug string) (PackOrigin, bool)) {}

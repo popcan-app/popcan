@@ -292,6 +292,28 @@ func (s *Store) Swap(o Owner, f func() error) error {
 	return err
 }
 
+// Rename gives an owner's databases to another owner, which has none.
+func (s *Store) Rename(from, to Owner) error {
+	if !from.Valid() || !to.Valid() || from == to {
+		return ErrInvalid
+	}
+	defer s.freeze(from)()
+	defer s.freeze(to)()
+	dst := filepath.Join(s.dir, to.Kind, to.ID)
+	if held, err := s.files(to); err != nil || len(held) > 0 {
+		return ErrFailed
+	}
+	if err := os.RemoveAll(dst); err != nil {
+		return ErrFailed
+	}
+	if err := os.Rename(filepath.Join(s.dir, from.Kind, from.ID), dst); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return ErrFailed
+	}
+	s.told(from, true, nil)
+	s.told(to, true, nil)
+	return nil
+}
+
 func maxPages(path string) int {
 	page := 4096
 	if f, err := os.Open(path); err == nil {

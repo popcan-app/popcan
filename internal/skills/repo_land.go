@@ -256,7 +256,7 @@ func (r *Repo) SharedUnits(tree string) (map[string]scripthost.Files, error) {
 }
 
 // Affected lists the skills whose version a landing changes, through shared/ too, and always.
-func (r *Repo) Affected(l Landing, always string) ([]ModuleChange, error) {
+func (r *Repo) Affected(l Landing, always ...string) ([]ModuleChange, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	from, err := r.tree(plumbing.NewHash(l.From))
@@ -282,7 +282,7 @@ func (r *Repo) Affected(l Landing, always string) ([]ModuleChange, error) {
 		if ch.To, err = r.version(plumbing.NewHash(l.To), slug); err != nil && !errors.Is(err, ErrNotFound) {
 			return nil, err
 		}
-		if ch.From != ch.To || slug == always {
+		if ch.From != ch.To || slices.Contains(always, slug) {
 			out = append(out, ch)
 		}
 	}

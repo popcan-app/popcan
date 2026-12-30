@@ -31,6 +31,7 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
 	"github.com/popcan-app/popcan/internal/skillfiles"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/takes"
 	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/widgets"
 	"github.com/popcan-app/popcan/internal/workspace"
@@ -121,6 +122,7 @@ type Skill struct {
 	Tests     *TestRun   `json:"tests,omitempty"`
 	UpdatedAt int64      `json:"updatedAt"`
 	App       string     `json:"app,omitempty" doc:"The app the skill is bound to and named after"`
+	Paused    string     `json:"paused,omitempty" doc:"Why the pack the skill came with is paused; only the owner can run its functions then"`
 	State     string     `json:"state" enum:"active,paused,held" doc:"paused while the app is not installed on the phone, held while it came back with another signing key"`
 	Installed bool       `json:"installed" doc:"Whether the skill's app is installed on the phone"`
 	Kind      string     `json:"kind" enum:"app,browser,workflow,widget,service" doc:"What the skill is for: an app, a site in the browser, a widget module in widgets/, a service in services/ that programs call over MCP, or neither"`
@@ -211,7 +213,9 @@ type Deps struct {
 	Asks  Asks
 	Rules Rules
 	// Hide is applied to what a run leaves behind: its artifacts and its tape.
-	Hide    func([]byte) []byte
+	Hide func([]byte) []byte
+	// AppNow says which version of an app is on the phone and in which language it runs, for a take. Without it takes name no app.
+	AppNow  func(ctx context.Context, pkg string) (takes.App, error)
 	Traffic *traffic.Ring
 	Replay  Replayer
 	// BrowserUnread says that the browser's own traffic is not read, because the owner chose nothing for it.
@@ -271,6 +275,7 @@ type Service struct {
 	leases     *workspace.Leases
 	relist     func(ctx context.Context)
 	onCode     atomic.Pointer[func(slug string)]
+	origin     atomic.Pointer[func(ctx context.Context, slug string) (PackOrigin, bool)]
 	weather    atomic.Pointer[func(ctx context.Context) any]
 	zone       atomic.Pointer[func(ctx context.Context) *time.Location]
 	reach      atomic.Pointer[func(host string, ok bool)]
@@ -667,7 +672,7 @@ func (s *Service) purge(ctx context.Context, slug string) error {
 	if err := s.arts.DeleteAll(ctx, slug); err != nil {
 		return err
 	}
-	for _, del := range []func(context.Context, string) error{s.q.DeleteSkillApprovals, s.q.DeleteSkillTests, s.q.DeleteSkill, s.q.DeleteSkillApp, s.q.SkillSettingsForget} {
+	for _, del := range []func(context.Context, string) error{s.q.DeleteSkillApprovals, s.q.DeleteSkillTests, s.q.DeleteSkill, s.q.DeleteSkillApp, s.q.SkillSettingsForget, s.goOn} {
 		if err := del(ctx, slug); err != nil {
 			return ErrStorage
 		}
@@ -919,6 +924,8 @@ type Hooks struct {
 	Failed   func(Failure)
 	DryRun   bool
 	Draft    bool
+	// Scratch gives the run an empty database and storage of its own, as a replay has.
+	Scratch bool
 	// Confirmed is the tree hash of the skill whose payment the owner allowed for this run.
 	Confirmed string
 }
@@ -982,6 +989,9 @@ func (s *Service) authorize(ctx context.Context, c Caller, slug, name string) (G
 	if c.owner() {
 		g.Needs, g.Hosts = fn.Needs, sk.Meta.Hosts
 		return g, nil
+	}
+	if err := s.packPaused(ctx, slug); err != nil {
+		return Grant{}, err
 	}
 	if b, ok := s.binding(ctx, slug); ok {
 		if err := pausedErr(slug, b); err != nil {
@@ -1085,6 +1095,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	}
 	maps.Copy(mods["devices"], switchModule(s.switcher(), appScope{apps: runApps(g.Skill.Meta, g.Needs), policy: s.httpPolicy(workHosts(g.Function.FnSpec, g.Hosts)), display: h.Display, profile: h.Profile}))
 	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
+	if h.Scratch {
+		defer s.emptied(mods)()
+	}
 	if h.DryRun {
 		s.dryWrites(mods, slug)
 		dryFiles(mods["files"], s.deps.Files, h.Profile)
@@ -1138,6 +1151,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		err = s.goneDuringRun(ctx, runApps(g.Skill.Meta, g.Needs), err)
 	}
 	if ctx.Err() == nil {
+		if st.stoppedBefore() == "" {
+			st.tape.returned(out)
+		}
 		st.finish(ctx, err)
 	}
 	if g.Function.Source != nil {

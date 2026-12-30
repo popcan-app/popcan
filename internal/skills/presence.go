@@ -249,6 +249,7 @@ func (s *Service) goneDuringRun(ctx context.Context, pkgs []string, err error) e
 }
 
 func (s *Service) appState(ctx context.Context, sk *Skill) {
+	sk.Paused, _ = s.q.SkillPauseGet(ctx, sk.Slug)
 	b, ok := s.binding(ctx, sk.Slug)
 	if !ok {
 		return
@@ -271,6 +272,13 @@ func (s *Service) Paused(ctx context.Context) map[string]string {
 			out[b.Slug] = b.State
 		}
 	}
+	pauses, err := s.q.SkillPauseList(ctx)
+	if err != nil {
+		return out
+	}
+	for _, p := range pauses {
+		out[p.Slug] = StatePaused
+	}
 	return out
 }
 
@@ -279,6 +287,9 @@ func (s *Service) PausedRef(ctx context.Context, ref string) bool {
 	slug, _, ok := strings.Cut(ref, "#")
 	if !ok {
 		return false
+	}
+	if s.packPaused(ctx, slug) != nil {
+		return true
 	}
 	b, found := s.binding(ctx, slug)
 	return found && b.State != StateActive

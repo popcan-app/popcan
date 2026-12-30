@@ -199,6 +199,7 @@ func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, para
 	st.dry = h.DryRun
 	if st.traces != nil && st.work != "" {
 		st.tape = newTapeRecorder(h.RunID, ref, g.Skill.TreeHash, params)
+		st.tape.tape.Scratch = h.Scratch
 	}
 	if s.deps.ScreenText != nil {
 		st.screen = s.deps.ScreenText(ctx)

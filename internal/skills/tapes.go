@@ -71,6 +71,8 @@ type Tape struct {
 	Truncated  bool            `json:"truncated,omitempty"`
 	Failed     bool            `json:"failed,omitempty"`
 	FailedStep int             `json:"failedStep,omitempty"`
+	Scratch    bool            `json:"scratch,omitempty"`
+	Returns    json.RawMessage `json:"returns,omitempty"`
 }
 
 type TapeInfo struct {

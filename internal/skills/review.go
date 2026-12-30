@@ -67,6 +67,7 @@ type SkillReview struct {
 	Hosts     ReviewSet        `json:"hosts"`
 	Declared  ReviewSet        `json:"declared" doc:"What stash.ts, network.ts, media.ts and backup.ts declare, in plain words, against what is in force"`
 	Missed    []string         `json:"missed" doc:"The declared things the phone's device image cannot do yet"`
+	Origin    *PackOrigin      `json:"origin,omitempty" doc:"The pack the skill came with; missing when it is the owner's own"`
 	Reject    *ReviewReject    `json:"reject,omitempty" doc:"The version a reject returns to; missing when there is none"`
 }
 
@@ -249,6 +250,9 @@ func (s *Service) Review(ctx context.Context, slug string) (SkillReview, error) 
 	}
 	if len(sk.Functions) == 0 {
 		hosts = append(hosts, compareSets(nil, sk.Meta.Hosts))
+	}
+	if o, ok := s.originOf(ctx, slug); ok {
+		rv.Origin = &o
 	}
 	rv.Needs, rv.Hosts = mergeSets(needs), mergeSets(hosts)
 	if err := s.reviewDeclared(ctx, &rv, sk.Meta); err != nil {

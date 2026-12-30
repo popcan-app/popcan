@@ -3372,6 +3372,18 @@
         ],
         "type": "object"
       },
+      "Author": {
+        "additionalProperties": false,
+        "properties": {
+          "github": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "BackupClouds": {
         "additionalProperties": false,
         "properties": {
@@ -21835,6 +21847,34 @@
         ],
         "type": "object"
       },
+      "PackOrigin": {
+        "additionalProperties": false,
+        "properties": {
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/Author"
+            },
+            "type": "array"
+          },
+          "pack": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pack",
+          "sourceName",
+          "version",
+          "authors"
+        ],
+        "type": "object"
+      },
       "Page": {
         "additionalProperties": false,
         "properties": {
@@ -30052,6 +30092,10 @@
           "meta": {
             "$ref": "#/components/schemas/Meta"
           },
+          "paused": {
+            "description": "Why the pack the skill came with is paused; only the owner can run its functions then",
+            "type": "string"
+          },
           "slug": {
             "type": "string"
           },
@@ -30271,6 +30315,10 @@
           "needs": {
             "$ref": "#/components/schemas/ReviewSet",
             "description": "Over all functions; added when any function asks for what it was not granted itself"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/PackOrigin",
+            "description": "The pack the skill came with; missing when it is the owner's own"
           },
           "problems": {
             "description": "Hidden characters in the code; nothing can be approved while there are any",

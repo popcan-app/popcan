@@ -32,6 +32,38 @@ func (q *Queries) SkillPauseGet(ctx context.Context, slug string) (string, error
 	return why, err
 }
 
+const skillPauseList = `-- name: SkillPauseList :many
+SELECT slug, why FROM skill_pauses
+`
+
+type SkillPauseListRow struct {
+	Slug string
+	Why  string
+}
+
+func (q *Queries) SkillPauseList(ctx context.Context) ([]SkillPauseListRow, error) {
+	rows, err := q.db.QueryContext(ctx, skillPauseList)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SkillPauseListRow{}
+	for rows.Next() {
+		var i SkillPauseListRow
+		if err := rows.Scan(&i.Slug, &i.Why); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const skillPausePut = `-- name: SkillPausePut :exec
 INSERT INTO skill_pauses (slug, why, at) VALUES (?, ?, ?) ON CONFLICT (slug) DO UPDATE SET why = excluded.why
 `

@@ -95,14 +95,14 @@ func landing(f func() error) error {
 }
 
 // modules reads every skill a landing changes; always is one that counts even when it stays the same.
-func (s *Service) landedModules(ctx context.Context, l Landing, always string) ([]landedModule, error) {
-	changes, err := s.repo.Affected(l, always)
+func (s *Service) landedModules(ctx context.Context, l Landing, always ...string) ([]landedModule, error) {
+	changes, err := s.repo.Affected(l, always...)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]landedModule, 0, len(changes))
 	for _, ch := range changes {
-		m := landedModule{ModuleChange: ch, direct: ch.Slug == always || slices.ContainsFunc(l.Paths, func(p string) bool { return strings.HasPrefix(p, ch.Dir+"/") })}
+		m := landedModule{ModuleChange: ch, direct: slices.Contains(always, ch.Slug) || slices.ContainsFunc(l.Paths, func(p string) bool { return strings.HasPrefix(p, ch.Dir+"/") })}
 		if m.approvals, err = s.q.ListSkillApprovals(ctx, ch.Slug); err != nil {
 			return nil, ErrStorage
 		}
@@ -329,9 +329,9 @@ func (s *Service) tryApply(ctx context.Context, c Caller, label, slug, note stri
 	return res, err
 }
 
-// gateLanding checks and tests the skills and the other files of a landing. What stops it goes to
+// checkLanding checks and tests the skills and the other files of a landing. What stops it goes to
 // res; an error says only that the checks could not run.
-func (s *Service) gateLanding(ctx context.Context, l Landing, mods []landedModule, alone bool, res *ApplyResult) error {
+func (s *Service) checkLanding(ctx context.Context, l Landing, mods []landedModule, alone bool, res *ApplyResult) error {
 	var problems []CodeProblem
 	broken := false
 	for i := range mods {
@@ -400,6 +400,14 @@ func (s *Service) gateLanding(ctx context.Context, l Landing, mods []landedModul
 		res.Failed, res.Reasons = failed, []string{"tests failed"}
 		return nil
 	}
+	return nil
+}
+
+// repeats replays the run that broke last: a mend has to follow it up to where it broke.
+func (s *Service) repeats(ctx context.Context, mods []landedModule, res *ApplyResult) {
+	if len(res.Reasons) > 0 {
+		return
+	}
 	for _, m := range mods {
 		t := s.failedTape(ctx, m.Slug)
 		if t == nil {
@@ -410,9 +418,17 @@ func (s *Service) gateLanding(ctx context.Context, l Landing, mods []landedModul
 		if !r.OK {
 			res.Regression = cmp.Or(r.Diverged, r.Error)
 			res.Reasons = []string{"the new code does not replay the run that broke up to where it broke"}
-			return nil
+			return
 		}
 	}
+}
+
+// gateLanding is checkLanding and, for a skill whose last run broke, a replay of that run.
+func (s *Service) gateLanding(ctx context.Context, l Landing, mods []landedModule, alone bool, res *ApplyResult) error {
+	if err := s.checkLanding(ctx, l, mods, alone, res); err != nil {
+		return err
+	}
+	s.repeats(ctx, mods, res)
 	return nil
 }
 

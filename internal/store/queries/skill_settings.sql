@@ -28,3 +28,6 @@ SELECT why FROM skill_pauses WHERE slug = ?;
 
 -- name: SkillPauseDelete :execrows
 DELETE FROM skill_pauses WHERE slug = ?;
+
+-- name: SkillPauseList :many
+SELECT slug, why FROM skill_pauses;

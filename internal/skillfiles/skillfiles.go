@@ -383,6 +383,22 @@ func (s *Store) Delete(slug string) error {
 	return nil
 }
 
+// Rename gives the files of a skill to another name, which has none.
+func (s *Store) Rename(from, to string) error {
+	if !slugRe.MatchString(from) || !slugRe.MatchString(to) || from == to {
+		return ErrPath
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := os.Remove(filepath.Join(s.dir, to)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return ErrStorage
+	}
+	if err := os.Rename(filepath.Join(s.dir, from), filepath.Join(s.dir, to)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return ErrStorage
+	}
+	return nil
+}
+
 // Clear deletes the files of every skill.
 func (s *Store) Clear() error { return s.Swap(func() error { return os.RemoveAll(s.dir) }) }
 

@@ -946,6 +946,11 @@ export type AuditPage = {
   total: number
 }
 
+export type Author = {
+  github?: string
+  name?: string
+}
+
 export type BackupClouds = {
   /** The clouds Popcan is registered at */
   items: ("google" | "dropbox" | "onedrive")[]
@@ -5936,6 +5941,13 @@ export type OwnerInfo = {
   size: number
 }
 
+export type PackOrigin = {
+  authors: Author[]
+  pack: string
+  sourceName: string
+  version: number
+}
+
 export type Page = {
   blocks: PageBlock[]
   description?: string
@@ -8346,6 +8358,8 @@ export type Skill = {
   /** What the skill is for: an app, a site in the browser, a widget module in widgets/, a service in services/ that programs call over MCP, or neither */
   kind: "app" | "browser" | "workflow" | "widget" | "service"
   meta: Meta
+  /** Why the pack the skill came with is paused; only the owner can run its functions then */
+  paused?: string
   slug: string
   /** paused while the app is not installed on the phone, held while it came back with another signing key */
   state: "active" | "paused" | "held"
@@ -8399,6 +8413,8 @@ export type SkillReview = {
   missed: string[]
   /** Over all functions; added when any function asks for what it was not granted itself */
   needs: ReviewSet
+  /** The pack the skill came with; missing when it is the owner's own */
+  origin?: PackOrigin
   /** Hidden characters in the code; nothing can be approved while there are any */
   problems: CodeProblem[]
   /** The version a reject returns to; missing when there is none */

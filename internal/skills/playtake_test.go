@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -115,21 +116,17 @@ func record(t *testing.T, sc scene) recorded {
 		t.Fatal(err)
 	}
 	defer works.End(w)
-	out, err := svc.Call(work.With(t.Context(), w), owner, sc.slug+"#"+sc.fn, json.RawMessage(sc.params), skills.Hooks{RunID: "run_1"})
+	out, err := svc.Call(work.With(t.Context(), w), owner, sc.slug+"#"+sc.fn, json.RawMessage(sc.params), skills.Hooks{RunID: "run_1", Scratch: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, tape, err := svc.RunTape(t.Context(), w.ID, "run_1")
+	take, err := svc.Take(t.Context(), w.ID, "run_1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	take := takes.Take{Format: takes.Format, Ref: tape.Ref, On: clock().Format(time.DateOnly), Params: tape.Params, Now: tape.Now, StoppedBefore: tape.Stopped, Returns: out}
-	for _, c := range tape.Calls {
-		to := takes.Call{Kind: c.Kind, Name: c.Name, Args: c.Args, Result: c.Result}
-		if c.Error != nil {
-			to.Error, _ = json.Marshal(c.Error)
-		}
-		take.Calls = append(take.Calls, to)
+	var back, now any
+	if json.Unmarshal(out, &back) != nil || json.Unmarshal(take.Returns, &now) != nil || !reflect.DeepEqual(back, now) {
+		t.Fatalf("the take returns %s, the run %s", take.Returns, out)
 	}
 	return recorded{svc: svc, files: sc.files, take: take, planted: sc.planted}
 }
