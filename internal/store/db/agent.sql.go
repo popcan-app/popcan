@@ -215,7 +215,7 @@ func (q *Queries) GetAgentConnection(ctx context.Context, id string) (AgentConne
 }
 
 const insertAgentChat = `-- name: InsertAgentChat :exec
-INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at, event, title_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?, ?, ?)
+INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at, event, title_by, app) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?, ?, ?, ?)
 `
 
 type InsertAgentChatParams struct {
@@ -230,6 +230,7 @@ type InsertAgentChatParams struct {
 	UpdatedAt int64
 	Event     string
 	TitleBy   string
+	App       string
 }
 
 func (q *Queries) InsertAgentChat(ctx context.Context, arg InsertAgentChatParams) error {
@@ -245,6 +246,7 @@ func (q *Queries) InsertAgentChat(ctx context.Context, arg InsertAgentChatParams
 		arg.UpdatedAt,
 		arg.Event,
 		arg.TitleBy,
+		arg.App,
 	)
 	return err
 }
@@ -707,23 +709,6 @@ type RenameAgentChatParams struct {
 
 func (q *Queries) RenameAgentChat(ctx context.Context, arg RenameAgentChatParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, renameAgentChat, arg.Title, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const setAgentChatApp = `-- name: SetAgentChatApp :execrows
-UPDATE agent_chats SET app = ? WHERE id = ? AND source = 'app'
-`
-
-type SetAgentChatAppParams struct {
-	App string
-	ID  string
-}
-
-func (q *Queries) SetAgentChatApp(ctx context.Context, arg SetAgentChatAppParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setAgentChatApp, arg.App, arg.ID)
 	if err != nil {
 		return 0, err
 	}

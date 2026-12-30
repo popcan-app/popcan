@@ -74,6 +74,8 @@ type Caller struct {
 	Fixed map[string]json.RawMessage
 	// List is the closed list of a caller from outside; what it sends counts for the list.
 	List string
+	// App is the app on the server this chat sets up. Such a caller has the tools for that app and no other.
+	App string
 	// ready names the one ready tool this call is for.
 	ready string
 }
@@ -87,6 +89,12 @@ func (c Caller) holds(scope string) bool {
 
 // offered is the tool as this caller gets it. False is the same as no such tool.
 func (c Caller) offered(t Tool) (Tool, bool) {
+	if c.App != "" {
+		return inApp(t)
+	}
+	if t.OfApp {
+		return Tool{}, false
+	}
 	if t.OfTask && (c.Task == "" || c.Lite || c.Client != "") || t.OfChat && (c.Kind != "agent" || c.Lite || c.Client != "") || t.NoClients && c.Client != "" {
 		return Tool{}, false
 	}
@@ -197,6 +205,8 @@ type Tool struct {
 	Asks bool
 	// NoClients tools do not exist in the chat of a client: they show the owner's widgets and pages (DECISIONS 145).
 	NoClients bool
+	// OfApp tools exist only in the chat that sets an app up.
+	OfApp bool
 }
 
 func (t Tool) on(ctx context.Context) bool { return t.On == nil || t.On(ctx) }
@@ -439,6 +449,9 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 			args = t.Mend(args)
 		}
 	}
+	if args, err = c.forApp(t, args); err != nil {
+		return Result{}, err
+	}
 	if err := scripthost.ValidateArgs(t.Schema, args, MaxArgsBytes); err != nil {
 		return Result{}, fmt.Errorf("%w: %s", ErrArgs, strings.TrimPrefix(err.Error(), scripthost.ErrInvalid.Error()+": "))
 	}
@@ -531,12 +544,15 @@ func Message(err error) string {
 		calendar.ErrInvalid, calendar.ErrNotFound, calendar.ErrFull, contacts.ErrInvalid, contacts.ErrNotFound, contacts.ErrFull, contacts.ErrForbidden,
 		inbox.ErrInvalid, inbox.ErrNotFound, inbox.ErrNotPending, errClientButton, ErrNoChat, ErrChatBusy, ErrNoRepair,
 		ErrOwnerPresses, ErrNoAttachment, widgets.ErrPaused, widgets.ErrKeyUsed, pages.ErrNotFound, pages.ErrParams, pages.ErrLink, pages.ErrNotDrawn, pages.ErrInvalid, pages.ErrKeyUsed,
-		serverapps.ErrNotFound, serverapps.ErrInvalid, serverapps.ErrBusy, serverapps.ErrState, serverapps.ErrNoData, serverapps.ErrTaken, serverapps.ErrChanged, serverapps.ErrYes, serverapps.ErrValue, serverapps.ErrFull, serverapps.ErrOften, serverapps.ErrUnavailable,
+		serverapps.ErrNotFound, serverapps.ErrInvalid, serverapps.ErrBusy, serverapps.ErrState, serverapps.ErrNoData, serverapps.ErrTaken, serverapps.ErrChanged, serverapps.ErrYes, serverapps.ErrValue, serverapps.ErrFull, serverapps.ErrOften, serverapps.ErrUnavailable, serverapps.ErrNotBuilt,
 		agentdata.ErrInvalid, agentdata.ErrDenied, agentdata.ErrTooLarge, agentdata.ErrNotFound, agentdata.ErrFailed,
 	} {
 		if errors.Is(err, known) {
 			return errtext.Of(err)
 		}
+	}
+	if _, ok := errors.AsType[*serverapps.RecipeError](err); ok {
+		return errtext.Of(err)
 	}
 	if _, ok := errors.AsType[*barcode.Error](err); ok {
 		return errtext.Of(err)

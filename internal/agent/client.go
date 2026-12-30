@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -109,6 +110,8 @@ func mayWrite(ctx context.Context, c Chat) (from string, err error) {
 	}
 	if ok, _ := ctx.Value(popcanKey{}).(bool); c.byClient() && !ok {
 		return "", ErrClientChat
+	} else if c.Source == SourceApp && !ok && !byOwner(ctx) {
+		return "", ErrAppChat
 	}
 	return "", nil
 }
@@ -142,6 +145,11 @@ func (s *Service) callerOf(ctx context.Context, st Settings, c Chat, external bo
 	out.Unattended = c.unattended()
 	if c.Source == SourceTask {
 		out.Task = c.TaskID
+	}
+	if c.Source == SourceApp {
+		own := out.Can
+		out.App, out.Draft = cmp.Or(c.App, "-"), c.ID
+		out.Can = func(scope string) bool { return slices.Contains(toolbox.AppScopes, scope) && own(scope) }
 	}
 	if !c.byClient() {
 		return out

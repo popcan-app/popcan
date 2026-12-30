@@ -144,6 +144,7 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.ServerApps != nil {
 		tools = append(tools, serverTools(d)...)
+		tools = append(tools, appSetupTools(d)...)
 	}
 	if d.SignIn != nil {
 		tools = append(tools, signInTools(d)...)

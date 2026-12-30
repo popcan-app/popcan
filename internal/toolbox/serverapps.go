@@ -61,10 +61,24 @@ type serverFileArgs struct {
 	Answers  map[string]string `json:"answers"`
 }
 
-// serverFiles are the files a caller sent, or those of its draft of the workspace when it sent none.
-func serverFiles(d Deps, c Caller, in serverFileArgs) (serverapps.ServerAppFiles, error) {
+// serverFiles are the files a caller sent, or those of its draft of the workspace when it sent none. The
+// chat of an app has no workspace and gets the file Popcan already has.
+func serverFiles(ctx context.Context, d Deps, s serverapps.Service, c Caller, in serverFileArgs) (serverapps.ServerAppFiles, error) {
 	if in.Compose != "" {
 		return serverapps.ServerAppFiles{Compose: in.Compose, Override: in.Override, Answers: in.Answers}, nil
+	}
+	if c.App != "" {
+		f, err := s.SetupFiles(ctx, in.App)
+		if err != nil {
+			return serverapps.ServerAppFiles{}, err
+		}
+		if in.Override != "" {
+			f.Override = in.Override
+		}
+		if in.Answers != nil {
+			f.Answers = in.Answers
+		}
+		return f, nil
 	}
 	none := fmt.Errorf("%w: send compose, or write %s/<app>/%s with workspace_edit and name the app", ErrArgs, workspace.Server, workspace.ComposeFile)
 	if in.App == "" || in.Override != "" || d.Skills == nil {
@@ -176,7 +190,7 @@ func serverTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				f, err := serverFiles(d, c, in)
+				f, err := serverFiles(ctx, d, s, c, in)
 				if err != nil {
 					return Result{}, err
 				}
@@ -200,7 +214,7 @@ func serverTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				f, err := serverFiles(d, c, in)
+				f, err := serverFiles(ctx, d, s, c, in)
 				if err != nil {
 					return Result{}, err
 				}

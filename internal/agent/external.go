@@ -173,7 +173,7 @@ func (j *job) external(ctx context.Context) error {
 	if row.SessionConnection == j.p.Connection {
 		session = row.Session
 	}
-	system := SystemPrompt(j.st.Rules)
+	system := systemOf(j.l.chat, j.st.Rules)
 	if j.l.chat.Source == SourceAssist {
 		system += assistPrompt
 	}
@@ -182,7 +182,7 @@ func (j *job) external(ctx context.Context) error {
 	if session == "" {
 		turn.Prompt = prompt(rows, 0)
 	}
-	if s.d.Workspace != nil && j.caller.Can("skills.read") && j.caller.Can("skills.draft") {
+	if s.d.Workspace != nil && j.caller.App == "" && j.caller.Can("skills.read") && j.caller.Can("skills.draft") {
 		turn.Files, tools.files = s.d.Workspace.Checkout(j.caller, j.l.name), true
 		if j.caller.Client == "" && !j.caller.Lite {
 			turn.Shell = &host.Shell{Files: s.d.Workspace.Checkout(j.caller, j.l.name), Allow: tools.command}

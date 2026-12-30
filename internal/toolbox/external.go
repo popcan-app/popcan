@@ -39,7 +39,7 @@ func ExternalName(server, tool string) string {
 }
 
 func (c Caller) ReachesExternal() bool {
-	return c.Kind == "agent" && !c.Lite && c.Client == ""
+	return c.Kind == "agent" && !c.Lite && c.Client == "" && c.App == ""
 }
 
 func (b *Box) externalTools() []Tool {

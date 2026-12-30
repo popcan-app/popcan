@@ -1,5 +1,5 @@
 -- name: InsertAgentChat :exec
-INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at, event, title_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?, ?, ?);
+INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at, event, title_by, app) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?, ?, ?, ?);
 
 -- name: GetAgentChat :one
 SELECT * FROM agent_chats WHERE id = ?;
@@ -132,6 +132,3 @@ UPDATE agent_connections SET base_url = ?, updated_at = ? WHERE id = ? AND kind 
 UPDATE agent_chats SET session = sqlc.arg(session), session_connection = sqlc.arg(connection),
   session_seq = (SELECT CAST(COALESCE(MAX(m.seq), 0) AS INTEGER) FROM agent_messages AS m WHERE m.chat_id = sqlc.arg(id))
 WHERE agent_chats.id = sqlc.arg(id);
-
--- name: SetAgentChatApp :execrows
-UPDATE agent_chats SET app = ? WHERE id = ? AND source = 'app';

@@ -61,6 +61,7 @@ const (
 	MaxText       = 16000
 	MaxSteps      = 32
 	MaxSkillSteps = 120
+	MaxSetupSteps = 60
 	MaxRunning    = 4
 	MaxChats      = 500
 	MaxMessages   = 600
@@ -73,13 +74,15 @@ const (
 	SourceChat    = "chat"
 	SourceTask    = "task"
 	SourceRepair  = "repair"
-	TitleFirst    = "first"
-	TitleModel    = "model"
-	TitleGiven    = "given"
-	TitleOwner    = "owner"
-	RepairTokens  = 400_000
-	CallerID      = "builtin"
-	CallerLabel   = "Built-in agent"
+	// SourceApp chats set one app on the server up.
+	SourceApp    = "app"
+	TitleFirst   = "first"
+	TitleModel   = "model"
+	TitleGiven   = "given"
+	TitleOwner   = "owner"
+	RepairTokens = 400_000
+	CallerID     = "builtin"
+	CallerLabel  = "Built-in agent"
 	// MaxExternalCalls is how often one run may call the owner's MCP servers.
 	MaxExternalCalls = 100
 )
@@ -102,15 +105,7 @@ Answer without tools what needs none. Keep answers short and say what you did.`
 
 const MaxRules = 4000
 
-func SystemPrompt(rules string) string {
-	var b strings.Builder
-	b.WriteString(PopcanRules)
-	if r := textcap.Clean(rules, MaxRules); strings.TrimSpace(r) != "" {
-		b.WriteString("\n\nThe owner's rules:\n")
-		b.WriteString(r)
-	}
-	return b.String()
-}
+func SystemPrompt(rules string) string { return withRules(PopcanRules, rules) }
 
 type Settings struct {
 	Enabled     bool
@@ -186,7 +181,8 @@ type Chat struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
 	TitleBy      string `json:"titleBy" enum:"first,model,given,owner" doc:"Where the title comes from: the first words of the chat, a model, whatever started the chat, or the owner"`
-	Source       string `json:"source" enum:"chat,task,repair,client,assist"`
+	Source       string `json:"source" enum:"chat,task,repair,client,assist,app"`
+	App          string `json:"app,omitempty" doc:"The app on the server this chat sets up"`
 	Client       string `json:"client,omitempty" doc:"The API client that opened the chat with its token and the only one that writes in it"`
 	Token        string `json:"-"`
 	TaskID       string `json:"taskId,omitempty"`
@@ -301,7 +297,7 @@ func (s *Service) forget(ctx context.Context, chat string) {
 }
 
 func fromRow(r db.AgentChat) Chat {
-	return Chat{ID: r.ID, Title: r.Title, TitleBy: r.TitleBy, Source: r.Source, TaskID: r.TaskID, Event: r.Event, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
+	return Chat{ID: r.ID, Title: r.Title, TitleBy: r.TitleBy, Source: r.Source, App: r.App, TaskID: r.TaskID, Event: r.Event, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
 }
 
 // OnAgentApp says that an agent app has worked in this chat, which only the owner may let go on.
@@ -361,9 +357,13 @@ func (s *Service) Create(ctx context.Context, title, source, taskID string) (Cha
 // CreateOn is Create for a chat that works on what an event of this kind started. Without a title the first message
 // names the chat.
 func (s *Service) CreateOn(ctx context.Context, title, source, taskID, event string) (Chat, error) {
+	return s.create(ctx, title, db.InsertAgentChatParams{Source: source, TaskID: taskID, Event: event})
+}
+
+func (s *Service) create(ctx context.Context, title string, p db.InsertAgentChatParams) (Chat, error) {
 	title, by := textcap.Line(title, 120), TitleGiven
 	if title == "" {
-		title, by = chathints.Untitled, titleBy(source)
+		title, by = chathints.Untitled, titleBy(p.Source)
 	}
 	if n, err := s.d.Q.CountAgentChats(ctx); err == nil && n >= MaxChats {
 		if old, err := s.d.Q.OldestAgentChat(ctx); err == nil {
@@ -375,11 +375,12 @@ func (s *Service) CreateOn(ctx context.Context, title, source, taskID, event str
 	}
 	now := s.d.Now().Unix()
 	id := ids.New("chat_")
-	if err := s.d.Q.InsertAgentChat(ctx, db.InsertAgentChatParams{ID: id, Title: title, TitleBy: by, Source: source, TaskID: taskID, Event: event, CreatedAt: now, UpdatedAt: now}); err != nil {
+	p.ID, p.Title, p.TitleBy, p.CreatedAt, p.UpdatedAt = id, title, by, now, now
+	if err := s.d.Q.InsertAgentChat(ctx, p); err != nil {
 		return Chat{}, ErrStorage
 	}
 	if s.d.Started != nil {
-		s.d.Started(source)
+		s.d.Started(p.Source)
 	}
 	return s.Get(ctx, id)
 }
@@ -845,7 +846,7 @@ func (s *Service) fitsBeside(c Chat, owner, external bool, more int) bool {
 	for _, l := range s.live {
 		busy += weight(l.external)
 	}
-	return fits(busy, limit, owner && (c.Source == SourceChat || c.Source == SourceAssist), external)
+	return fits(busy, limit, owner && slices.Contains([]string{SourceChat, SourceAssist, SourceApp}, c.Source), external)
 }
 
 // fits: an external agent's chat counts twice, the owner's own chat may go one above the limit, and one chat always runs.
@@ -994,7 +995,14 @@ func (j *job) next(ctx context.Context) error {
 			return err
 		}
 	}
-	if j.steps >= MaxSteps && !j.skill.Load() || j.steps >= MaxSkillSteps {
+	most := MaxSteps
+	switch {
+	case j.l.chat.Source == SourceApp:
+		most = MaxSetupSteps
+	case j.skill.Load():
+		most = MaxSkillSteps
+	}
+	if j.steps >= most {
 		return ErrSteps
 	}
 	if j.s.overBudget(ctx, j.st) || j.l.chat.Source == SourceRepair && j.spent >= RepairTokens {
@@ -1055,7 +1063,7 @@ func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (r
 
 func (j *job) builtin(ctx context.Context, history []Message) error {
 	s, id, p := j.s, j.l.chat.ID, j.p
-	system := SystemPrompt(j.st.Rules)
+	system := systemOf(j.l.chat, j.st.Rules)
 	if j.l.chat.Source == SourceAssist {
 		system += assistPrompt
 	}
