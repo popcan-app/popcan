@@ -200,7 +200,11 @@ test("the list has what waits, what is here and what was kept", () => {
 
 test("addresses", () => {
   expect(serverViewOf("/apps/server")).toEqual({ kind: "shop", query: "", of: null })
-  expect(serverViewOf(shopPath("family photos", "watch"))).toEqual({ kind: "shop", query: "family photos", of: "watch" })
+  expect(serverViewOf(shopPath("family photos", "watch"))).toEqual({
+    kind: "shop",
+    query: "family photos",
+    of: "watch",
+  })
   expect(shopPath("", "all")).toBe("/apps/server")
   expect(serverViewOf("/apps/server/mine")).toEqual({ kind: "mine" })
   expect(serverViewOf(offerPath("notes"))).toEqual({ kind: "offer", app: "notes", checked: true })

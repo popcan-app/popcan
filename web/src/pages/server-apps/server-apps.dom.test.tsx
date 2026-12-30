@@ -1143,7 +1143,11 @@ test("an app whose data is missing says when no copy is known", async () => {
 test("an app that does not run makes room for a checked one", async () => {
   const sent = await app(
     { state: "failing", code: "ended" },
-    { "DELETE /server-apps/notes": job({ kind: "remove" }), "/server-shelf": shelf(), "/server-shelf/more": moreShelf() },
+    {
+      "DELETE /server-apps/notes": job({ kind: "remove" }),
+      "/server-shelf": shelf(),
+      "/server-shelf/more": moreShelf(),
+    },
   )
   await click(await button("Remove it and take a checked app"))
   await click(await inDialog("Remove"))

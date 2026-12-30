@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { memberPlace } from "./paths"
+import { memberPlace, openPath } from "./paths"
 
 const HASH = "a".repeat(43)
 
@@ -15,4 +15,9 @@ test("an app is opened only with a hash of the right shape", () => {
   expect(memberPlace(`/open/notes?n=${HASH}`)).toEqual({ at: "open", app: "notes", nonce: HASH, self: false })
   for (const bad of ["", "?n=", "?n=short", `?n=${HASH}%2F`, `?x=${HASH}`, `?n=${"a".repeat(65)}`])
     expect(memberPlace(`/open/notes${bad}`)).toEqual({ at: "open", app: "notes", nonce: "", self: false })
+})
+
+test("who signs in alone says so in the address", () => {
+  expect(memberPlace(openPath("notes", true))).toEqual({ at: "open", app: "notes", nonce: "", self: true })
+  expect(memberPlace(openPath("notes"))).toEqual({ at: "open", app: "notes", nonce: "", self: false })
 })
