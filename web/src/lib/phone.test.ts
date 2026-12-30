@@ -7,6 +7,7 @@ import {
   preferG711,
   reconnectDelay,
   ringingCall,
+  type CallEarEvent,
   type PeerLike,
   type PhoneDeps,
   type SocketHandlers,
@@ -139,7 +140,7 @@ class FakePeer implements PeerLike {
   }
 }
 
-function setup(o: { mic?: boolean; check?: PhoneDeps["check"] } = {}) {
+function setup(o: { mic?: boolean; check?: PhoneDeps["check"]; ears?: PhoneDeps["ears"] } = {}) {
   const sockets: FakeSocket[] = []
   const peers: FakePeer[] = []
   const timers = new Map<number, { f: () => void; ms: number }>()
@@ -168,6 +169,7 @@ function setup(o: { mic?: boolean; check?: PhoneDeps["check"] } = {}) {
     },
     microphone: () => (allowed.mic ? Promise.resolve(stream) : Promise.reject(new Error("denied"))),
     play: () => {},
+    ears: o.ears,
     check: o.check ?? (() => Promise.resolve({ sdp: "v=0 answer" })),
     now: () => now,
     setTimeout: (f, ms) => {
@@ -202,8 +204,24 @@ function setup(o: { mic?: boolean; check?: PhoneDeps["check"] } = {}) {
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
-async function talking() {
-  const e = setup()
+function fakeEars() {
+  const did: string[] = []
+  let on: ((e: CallEarEvent) => void) | undefined
+  const ears = () =>
+    Promise.resolve((listener: typeof on & {}) => {
+      on = listener
+      did.push("open")
+      return {
+        hear: () => void did.push("hear"),
+        pause: (now: boolean) => void did.push(now ? "pause" : "go on"),
+        close: () => void did.push("close"),
+      }
+    })
+  return { did, ears, tells: (e: CallEarEvent) => on!(e) }
+}
+
+async function talking(o: Parameters<typeof setup>[0] = {}) {
+  const e = setup(o)
   e.ws().state([call()])
   const done = e.c.answer("tc_1")
   await flush()
@@ -506,5 +524,48 @@ describe("PhoneClient", () => {
     e.ws().h?.message("{oops")
     e.ws().h?.message(42)
     expect(e.c.snapshot().calls).toEqual([])
+  })
+})
+
+describe("captions this device writes", () => {
+  const heard = { streams: [{} as MediaStream] }
+
+  test("the server is told so, and the words come from the device until the call ends", async () => {
+    const f = fakeEars()
+    const e = await talking({ ears: f.ears })
+    expect(e.ws().sent.find((m) => m.type === "answer")).toMatchObject({ captions: "device" })
+    expect(f.did).toEqual([])
+    e.peers[0]!.ontrack!(heard)
+    expect(f.did).toEqual(["open", "go on", "hear"])
+    f.tells({ type: "words", text: "good" })
+    expect(e.c.snapshot().words).toEqual({ call: "tc_1", text: "good" })
+    f.tells({ type: "caption", text: "Good morning" })
+    expect(e.c.snapshot()).toMatchObject({ words: undefined, captions: [{ call: "tc_1", text: "Good morning" }] })
+    f.tells({ type: "problem", code: "consent" })
+    expect(e.c.snapshot().captionProblem).toEqual({ call: "tc_1", code: "consent" })
+    e.ws().state([])
+    expect(f.did.at(-1)).toBe("close")
+  })
+
+  test("nothing is written while the caller is told, or while the call is held", async () => {
+    const f = fakeEars()
+    const e = await talking({ ears: f.ears })
+    e.ws().state([own({ notice: "playing" })])
+    e.peers[0]!.ontrack!(heard)
+    e.ws().state([own({ notice: "played" })])
+    e.ws().state([own({ notice: "played", held: true })])
+    expect(f.did).toEqual(["open", "pause", "hear", "go on", "pause"])
+  })
+
+  test("without it, or while a call is only heard, the server writes", async () => {
+    const e = await talking({ ears: () => Promise.reject(new Error("no file")) })
+    expect(e.ws().sent.find((m) => m.type === "answer")).not.toHaveProperty("captions")
+    const f = fakeEars()
+    const other = setup({ ears: f.ears })
+    other.ws().state([call({ by: { kind: "agent" }, may: ["listen"] })])
+    void other.c.listen("tc_1")
+    await flush()
+    expect(other.ws().last()).toMatchObject({ type: "listen" })
+    expect(other.ws().last()).not.toHaveProperty("captions")
   })
 })

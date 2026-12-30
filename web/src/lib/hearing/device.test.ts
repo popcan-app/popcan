@@ -96,7 +96,10 @@ function setUp({
     busy: () => t.busy,
     visible: () => t.visible,
     today: () => t.day,
-    used: () => Promise.resolve(void t.told++),
+    used: () => {
+      t.told++
+      return Promise.resolve()
+    },
     clock,
   })
   const hearing = makeHearing(
@@ -361,12 +364,13 @@ test("who hears, by the rule", () => {
   for (const [o, answer] of want) expect([o, chosen(o)] as unknown[]).toEqual([o, answer])
 })
 
+const kit = (offer: VoicePlace, language?: string) => {
+  const k = kitOf(offer, () => true, language)
+  return typeof k === "object" ? [k.model.name, k.program.file, k.tongue] : k
+}
+
 test("one language is named to the program, several are left to choose from", () => {
   const all = place({ models: [...place().models, model("lt-lv", "lt")] })
-  const kit = (offer: VoicePlace, language?: string) => {
-    const k = kitOf(offer, () => true, language)
-    return typeof k === "object" ? [k.model.name, k.program.file, k.tongue] : k
-  }
   expect(kit(place())).toEqual(["en-ru-uk", "relaxed", { among: ["en", "ru", "uk"] }])
   expect(kit(all)).toBe("several")
   expect(kit(all, "lt")).toEqual(["lt-lv", "relaxed", { language: "lt" }])

@@ -52,6 +52,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
   ...rows(
     "accessibility/voice",
     "settings.voice.cloud.label",
+    "settings.voice.place.label",
     "settings.voice.mode.label",
     "settings.voice.endOfSpeech.label",
     "settings.voice.noiseSuppression.label",

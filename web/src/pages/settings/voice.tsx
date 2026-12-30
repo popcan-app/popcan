@@ -9,6 +9,7 @@ import { useQuery } from "../../lib/use-query"
 import type { BodyProps } from "./body"
 import { useHead } from "./head"
 import { ShortcutRow } from "./keyboard"
+import { HearingPlace } from "./hearing-place"
 import { Phrases } from "./phrases"
 import { Group, PageRow, Row, SettingFlip } from "./quiet"
 
@@ -107,6 +108,7 @@ export function Voice({ s }: BodyProps) {
         />
       </Group>
       <Group title={t("settings.voice.listening.title")}>
+        <HearingPlace listen={status?.listen} />
         <Row label={modeLabel}>
           <SegmentedControl
             aria-label={modeLabel}

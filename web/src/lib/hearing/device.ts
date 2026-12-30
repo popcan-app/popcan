@@ -51,6 +51,7 @@ export class Device {
   private kit: Kit | undefined
   private kitInUse: string | undefined
   private readonly listeners = new Set<() => void>()
+  private changes = 0
   readonly recogniser: Recogniser
 
   constructor(d: DeviceDeps) {
@@ -58,10 +59,10 @@ export class Device {
     this.recogniser = new Recogniser({
       spawn: (h) => this.d.spawn(this.kit!.worker)(h),
       parts: () => this.parts(),
-      spent: (ms) => this.d.memory.change((k) => afterPhrase(k, ms, this.d.today())),
+      spent: (ms) => this.change((k) => afterPhrase(k, ms, this.d.today())),
       crashed: () => {
         const key = this.kitInUse
-        if (key) this.d.memory.change((k) => afterCrash(k, key, this.d.today()))
+        if (key) this.change((k) => afterCrash(k, key, this.d.today()))
       },
       clock: d.clock,
     })
@@ -71,6 +72,9 @@ export class Device {
     this.listeners.add(f)
     return () => this.listeners.delete(f)
   }
+
+  /** Another number after each change, for whoever draws it. */
+  version = (): number => this.changes
 
   get kept(): Kept {
     return this.d.memory.get()
@@ -302,7 +306,13 @@ export class Device {
     return this.offer && kitOf(this.offer, this.d.runs, language)
   }
 
+  private change(f: (k: Kept) => Kept): void {
+    this.d.memory.change(f)
+    this.tell()
+  }
+
   private tell(): void {
+    this.changes++
     for (const f of this.listeners) f()
   }
 }

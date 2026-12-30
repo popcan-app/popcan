@@ -39,6 +39,8 @@ function setUp(served: Uint8Array[], answer?: (path: string, range: string) => R
   return { files: new Files(deps), kept, asked }
 }
 
+const failure = (p: Promise<unknown>) => p.then(() => "none", String)
+
 const go = () => new AbortController().signal
 const big = bytes(PART_BYTES + 10, 1)
 const small = bytes(100, 2)
@@ -60,7 +62,7 @@ test("files come in parts, are compared and stay whole", async () => {
 test("after a break only what is missing comes", async () => {
   const stop = new AbortController()
   const { files, asked } = setUp([big, small])
-  await expect(files.fetch(list, () => stop.abort(), stop.signal)).rejects.toThrow()
+  expect(await failure(files.fetch(list, () => stop.abort(), stop.signal))).toContain("abort")
   expect(await files.have(list)).toEqual({ bytes: PART_BYTES, whole: false })
   await files.fetch(list, () => {}, go())
   expect(asked.filter((r) => r.startsWith("bytes=0-4"))).toHaveLength(1)
@@ -75,12 +77,12 @@ test("a line that breaks is tried again, a file that is gone is not", async () =
   })
   await files.fetch([list[1]!], () => {}, go())
   expect(failures).toBe(3)
-  await expect(files.fetch([list[0]!], () => {}, go())).rejects.toThrow("404")
+  expect(await failure(files.fetch([list[0]!], () => {}, go()))).toContain("404")
 })
 
 test("a file with another checksum is not kept", async () => {
   const { files, kept } = setUp([small], () => new Response(bytes(100, 9), { status: 206 }))
-  await expect(files.fetch([list[1]!], () => {}, go())).rejects.toThrow("not the file")
+  expect(await failure(files.fetch([list[1]!], () => {}, go()))).toContain("not the file")
   expect(kept.size).toBe(0)
 })
 
@@ -111,6 +113,6 @@ test("a slow line waits while a call or the picture needs it", async () => {
   const other = runs("picture")
   const stopped = lineFree(10_000, stop.signal)
   stop.abort()
-  await expect(stopped).rejects.toThrow()
+  expect(await failure(stopped)).toContain("abort")
   other()
 })

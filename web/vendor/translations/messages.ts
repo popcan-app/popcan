@@ -8718,6 +8718,19 @@ export type MessageKey =
   | "settings.voice.phrases.recording"
   | "settings.voice.phrases.said"
   | "settings.voice.phrases.title"
+  | "settings.voice.place.auto"
+  | "settings.voice.place.device"
+  | "settings.voice.place.label"
+  | "settings.voice.place.now.device"
+  | "settings.voice.place.now.files"
+  | "settings.voice.place.now.here"
+  | "settings.voice.place.now.language"
+  | "settings.voice.place.now.model"
+  | "settings.voice.place.now.server"
+  | "settings.voice.place.now.several"
+  | "settings.voice.place.now.slow"
+  | "settings.voice.place.server"
+  | "settings.voice.place.use"
   | "settings.voice.problem.cloud"
   | "settings.voice.problem.external"
   | "settings.voice.problem.key"
@@ -13487,6 +13500,10 @@ export interface MessageArgs {
   "settings.voice.leaves.audio": { host: string | number }
   "settings.voice.leaves.text": { host: string | number }
   "settings.voice.phrases.entry": { means: string | number; said: string | number }
+  "settings.voice.place.now.files": { here: number; total: number }
+  "settings.voice.place.now.language": { languages: string | number }
+  "settings.voice.place.now.model": { host: string | number }
+  "settings.voice.place.use": { size: string | number }
   "settings.voice.side.uses": { connection: string | number; model: string | number }
   "setup.agent.busy": { provider: string | number }
   "setup.agent.failed": { provider: string | number }

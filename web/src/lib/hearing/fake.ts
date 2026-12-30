@@ -87,8 +87,8 @@ export class FakeEngine implements Engine {
 export interface Script {
   /** Milliseconds of work per second of sound. */
   pace?: number
-  /** Answers with these words, or what is wrong. */
-  says?: (samples: number) => string | "crash" | "hang" | "language"
+  /** The words it answers with. crash, hang and language are what they say instead. */
+  says?: (samples: number) => string
 }
 
 /** A worker without WebAssembly that answers at once, on the next turn. */
