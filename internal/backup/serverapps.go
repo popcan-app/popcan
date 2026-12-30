@@ -24,7 +24,7 @@ const freeSlug = `CASE WHEN "slug" IN (SELECT slug FROM main.stash_entries) THEN
 
 var appTables = []string{
 	"server_apps", "server_app_names", "server_app_plans", "server_app_secrets", "server_jobs", "ways_back", "server_app_versions",
-	"door_cookies", "door_key",
+	"door_cookies", "door_paths", "door_key",
 	"people", "people_passkeys", "people_invites", "people_apps", "people_logins", "people_sessions",
 }
 

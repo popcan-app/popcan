@@ -28,6 +28,8 @@ At home without a domain every app has a port of its own beside the panel's (`At
 - **A page gets a script** (`script.go`) as the first thing in its head, so that `document.cookie` shows and sets the cookies of this app alone, under their own names. The tag stands in the page and not in `/.popcan/c.js`, which a neighbour can load too. The nonce of the page's policy goes along. Only what a browser opens as a page is changed, piece by piece as it comes, and no browser keeps it for later.
 - `Referrer-Policy: no-referrer` becomes `same-origin`. Otherwise a form says `Origin: null`, and over http nothing else tells where it came from: a browser sends `Sec-Fetch-Site` only over https and at localhost, `popcan_door` comes along from a page of a neighbour too, and a page can hide its origin on purpose. So such a form is never taken, and the script turns the same word in a `<meta>` of the page into `same-origin`.
 
+Where apps have names, the cookies of one person go when the next one comes in at the same browser. The door sees only those for `/` then, so it keeps the name and path of every deeper one in `door_paths`.
+
 What stays open: a hostile app can read cookies of its neighbours that are not `HttpOnly`, plant such ones, and sign people out by filling the jar, of the panel too. A name is protected only after the app has hidden it once. A page whose policy allows neither its own address nor a nonce gets no script; when it says `no-referrer` in a `<meta>` it cannot send forms.
 
 ## Every request

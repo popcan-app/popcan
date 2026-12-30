@@ -92,7 +92,7 @@ func atBackup(t *testing.T, data string) *App {
 		addSess+"('sa', 'anna', 1, 9999999999, 1), ('sb', 'ben', 1, 9999999999, 1)",
 		"INSERT INTO sessions VALUES ('o1', 1, 9999999999, ''), ('o2', 1, 9999999999, '')",
 		"INSERT INTO door_sessions VALUES ('d1', 'notes', 'o1', NULL, 1, 1), ('d2', 'notes', NULL, 'sa', 1, 1)",
-		"INSERT INTO door_key VALUES (1, 'then')", "INSERT INTO door_cookies VALUES ('notes', 'sid')",
+		"INSERT INTO door_key VALUES (1, 'then')", "INSERT INTO door_cookies VALUES ('notes', 'sid')", "INSERT INTO door_paths VALUES ('notes', 'sid', '/i')",
 	)
 	return a
 }
@@ -126,7 +126,7 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 	put("three")
 	do(t, a,
 		turnedOn, "UPDATE server_jobs SET status = 'done', ended_at = 5",
-		"UPDATE door_key SET key = 'now'", "INSERT INTO door_cookies VALUES ('notes', 'later')", "UPDATE server_apps SET port = 8100 WHERE id = 'notes'",
+		"UPDATE door_key SET key = 'now'", "INSERT INTO door_cookies VALUES ('notes', 'later')", "INSERT INTO door_paths VALUES ('notes', 'sid', '/later')", "UPDATE server_apps SET port = 8100 WHERE id = 'notes'",
 		"UPDATE server_apps SET plan = 'h2' WHERE id = 'notes'",
 		"DELETE FROM server_app_secrets WHERE app = 'gone'", "DELETE FROM server_apps WHERE id = 'gone'", "DELETE FROM stash_entries WHERE id = 's2'",
 		"UPDATE stash_entries SET sealed = X'11' WHERE id = 's1'",
@@ -150,6 +150,7 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 		"SELECT hash FROM door_sessions":                                                  "",
 		"SELECT key FROM door_key":                                                        "now",
 		"SELECT name FROM door_cookies":                                                   "later sid",
+		"SELECT path FROM door_paths":                                                     "/i /later",
 		"SELECT id FROM server_apps WHERE port = 8100":                                    "notes",
 		"SELECT id || ':' || hex(sealed) FROM stash_entries WHERE id IN ('s1','s2','s3')": "s1:11 s3:04",
 		"SELECT id FROM stash_entries WHERE slug LIKE 'm-%'":                              "s3",
@@ -191,6 +192,7 @@ func TestARestoreOnAnotherServerStartsNoApps(t *testing.T) {
 		"SELECT hash FROM door_sessions":                              "",
 		"SELECT key FROM door_key":                                    "",
 		"SELECT name FROM door_cookies":                               "sid",
+		"SELECT path FROM door_paths":                                 "/i",
 		"SELECT id FROM stash_entries":                                "mine s1 s2",
 	} {
 		if got := rows(t, a, query); got != want {
