@@ -331,6 +331,10 @@ func askFuncs(ask func(context.Context, string, AskRequest) (json.RawMessage, er
 			if len(a) == 0 || a[0] == nil || optObject(a, 0, &in) != nil || in.check() != nil {
 				return nil, errArgs
 			}
+			for i, f := range in.Fields {
+				// A script knows only the values it named, so nothing else may come back.
+				in.Fields[i].Options, in.Fields[i].Several, in.Fields[i].Own = askform.OptionsOf(askform.Labels(f.Options)...), false, false
+			}
 			fields, err := askform.Clean(in.Fields)
 			if err == nil && askform.Secret(in.Title) {
 				err = errors.New("ask for a password or a code with signin.request")

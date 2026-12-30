@@ -66,6 +66,7 @@ export const dropAndAsk = fn({ why: "Drop it", mutates: true, risk: ["deletes"],
 })
 export const unmarked = fn({ why: "Pay", mutates: true, needs: N }, () => { ask.payment({ amount: 1, currency: "EUR", to: "Shop" }) })
 export const question = fn({ why: "Ask" }, () => ask.question({ title: "Which size?", fields: [{ name: "size", kind: "size", options: ["M", "L"] }] }).size)
+export const loose = fn({ why: "Ask" }, () => ask.question({ title: "Which size?", fields: [{ name: "size", kind: "size", options: [{ label: "M", note: "Medium" }, "L"], several: true, own: true } as any] }))
 export const password = fn({ why: "Ask" }, () => ask.question({ title: "Log in", fields: [{ name: "password", kind: "text" }] }))
 export const many = fn({ why: "Ask" }, () => { for (let i = 0; i < 50; i++) { ask.question({ title: "Q" + i, fields: [{ name: "a", kind: "text" }] }) } })
 export const bad = fn({ why: "Pay", risk: ["pays"], mutates: true, params: s.any() }, (p: any) => ask.payment(p))
@@ -168,6 +169,18 @@ func TestWhatTheOwnerIsAsked(t *testing.T) {
 	}
 	if !strings.Contains(o.asked[3].Text, "deletes and sends") {
 		t.Fatalf("%+v", o.asked[3])
+	}
+}
+
+func TestAFormOfASkillStaysStrict(t *testing.T) {
+	t.Parallel()
+	o := &owns{}
+	if _, err := askService(t, o).Call(t.Context(), owner, "shop#loose", nil, skills.Hooks{RunID: "run_1"}); err != nil {
+		t.Fatal(err)
+	}
+	f := o.asked[0].Fields[0]
+	if f.Several || f.Own || len(f.Options) != 2 || f.Options[0].Label != "M" || f.Options[0].Note != "" {
+		t.Fatalf("%+v", f)
 	}
 }
 

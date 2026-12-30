@@ -27,19 +27,24 @@ func TestClean(t *testing.T) {
 	}
 	for name, in := range map[string][]AskField{
 		"none": nil, "too many": many,
-		"repeat":           {{Name: "a", Kind: KindText}, {Name: "a", Kind: KindText}},
-		"bad name":         {{Name: "a b", Kind: KindText}},
-		"bad kind":         {{Name: "a", Kind: "html"}},
-		"no options":       {{Name: "a", Kind: KindChoice}},
-		"options on text":  {{Name: "a", Kind: KindText, Options: OptionsOf("x")}},
-		"same options":     {{Name: "a", Kind: KindChoice, Options: OptionsOf("x", " x")}},
-		"empty option":     {{Name: "a", Kind: KindChoice, Options: OptionsOf("x", " ")}},
-		"min over max":     {{Name: "a", Kind: KindNumber, Min: new(float64(2)), Max: new(float64(1))}},
-		"min on text":      {{Name: "a", Kind: KindText, Min: new(float64(2))}},
-		"password by name": {{Name: "userPassword", Kind: KindText}},
-		"code by label":    {{Name: "a", Kind: KindText, Label: "The SMS code"}},
-		"card by hint":     {{Name: "a", Kind: KindText, Hint: "Your card number"}},
-		"cvv":              {{Name: "cvv", Kind: KindInteger}},
+		"repeat":             {{Name: "a", Kind: KindText}, {Name: "a", Kind: KindText}},
+		"bad name":           {{Name: "a b", Kind: KindText}},
+		"bad kind":           {{Name: "a", Kind: "html"}},
+		"no options":         {{Name: "a", Kind: KindChoice}},
+		"options on text":    {{Name: "a", Kind: KindText, Options: OptionsOf("x")}},
+		"same options":       {{Name: "a", Kind: KindChoice, Options: OptionsOf("x", " x")}},
+		"empty option":       {{Name: "a", Kind: KindChoice, Options: OptionsOf("x", " ")}},
+		"min over max":       {{Name: "a", Kind: KindNumber, Min: new(float64(2)), Max: new(float64(1))}},
+		"min on text":        {{Name: "a", Kind: KindText, Min: new(float64(2))}},
+		"password by name":   {{Name: "userPassword", Kind: KindText}},
+		"code by label":      {{Name: "a", Kind: KindText, Label: "The SMS code"}},
+		"card by hint":       {{Name: "a", Kind: KindText, Hint: "Your card number"}},
+		"cvv":                {{Name: "cvv", Kind: KindInteger}},
+		"code in an option":  {{Name: "a", Kind: KindChoice, Options: OptionsOf("The SMS code", "Nothing")}},
+		"password in a note": {{Name: "a", Kind: KindChoice, Options: []AskOption{{Label: "x", Note: "Type your password"}}}},
+		"two best":           {{Name: "a", Kind: KindChoice, Options: []AskOption{{Label: "x", Best: true}, {Label: "y", Best: true}}}},
+		"several of nothing": {{Name: "a", Kind: KindText, Several: true}},
+		"the reserved name":  {{Name: Said, Kind: KindText}},
 	} {
 		if _, err := Clean(in); err == nil {
 			t.Error(name)
@@ -133,16 +138,75 @@ func TestAmount(t *testing.T) {
 func FuzzDecode(f *testing.F) {
 	f.Add([]byte(`{"size":"M","day":"2026-12-24","to":"x","count":2}`))
 	f.Add([]byte(`{"count":1e400}`))
+	f.Add([]byte(`{"q1":["Black"," dark green "],"q2":"M","q3":"x"}`))
+	f.Add([]byte(`{"_said":"Take any"}`))
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		v, err := Decode(sample, raw)
-		if err != nil {
-			return
-		}
-		again, err := Decode(sample, v)
-		if err != nil || string(again) != string(v) {
-			t.Fatalf("%q: %q %q %v", raw, v, again, err)
+		for _, fields := range [][]AskField{sample, open} {
+			v, err := Decode(fields, raw)
+			if err != nil {
+				continue
+			}
+			again, err := Decode(fields, v)
+			if err != nil || string(again) != string(v) {
+				t.Fatalf("%q: %q %q %v", raw, v, again, err)
+			}
+			if given, said := Read(fields, string(v)); (len(given) == 0) != (said != "" || string(v) == "{}") {
+				t.Fatalf("%q: %+v %q", v, given, said)
+			}
+			Words(fields, string(v))
 		}
 	})
+}
+
+var open = []AskField{
+	{Name: "q1", Kind: KindChoice, Label: "Which colours?", Options: OptionsOf("Black", "White", "Red"), Several: true, Own: true},
+	{Name: "q2", Kind: KindChoice, Label: "Which size?", Options: OptionsOf("M", "L"), Own: true},
+	{Name: "q3", Kind: KindText, Label: "What for?", Own: true, Optional: true},
+}
+
+func TestOwnAnswers(t *testing.T) {
+	for _, tc := range []struct{ in, out, words string }{
+		{`{"q1":["Black"],"q2":"M"}`, `{"q1":["Black"],"q2":"M"}`, "Which colours?: Black\nWhich size?: M"},
+		{`{"q1":["Black"," dark green ","Black"],"q2":" L ","q3":"a\nb"}`, `{"q1":["Black","dark green"],"q2":"L","q3":"a\nb"}`, "Which colours?: Black, dark green\nWhich size?: L\nWhat for?: a b"},
+		{`{"q1":["nothing"],"q2":"XS"}`, `{"q1":["nothing"],"q2":"XS"}`, "Which colours?: nothing\nWhich size?: XS"},
+		{`{"_said":" Take any\nof them "}`, `{"_said":"Take any\nof them"}`, "Take any\nof them"},
+	} {
+		got, err := Decode(open, []byte(tc.in))
+		if err != nil || string(got) != tc.out || Words(open, string(got)) != tc.words {
+			t.Errorf("%s: %s %v %q", tc.in, got, err, Words(open, string(got)))
+		}
+	}
+	for _, bad := range []string{
+		`{"q1":"Black","q2":"M"}`, `{"q1":[],"q2":"M"}`, `{"q1":["one","two"],"q2":"M"}`, `{"q1":["Black",7],"q2":"M"}`, `{"q1":["Black",""],"q2":"M"}`, `{"q1":["Black"],"q2":["M"]}`,
+		`{"q1":["Black"]}`, `{"_said":""}`, `{"_said":7}`, `{"_said":"x","q2":"M"}`, `{"_said":"` + strings.Repeat("x", MaxSaid+1) + `"}`,
+	} {
+		if v, err := Decode(open, []byte(bad)); err == nil {
+			t.Errorf("%.40s: %s", bad, v)
+		}
+	}
+	strict := []AskField{{Name: "a", Kind: KindChoice, Options: OptionsOf("x", "y"), Several: true}}
+	if v, err := Decode(strict, []byte(`{"a":["y","x"]}`)); err != nil || string(v) != `{"a":["y","x"]}` {
+		t.Error(string(v), err)
+	}
+	for _, bad := range []string{`{"a":["z"]}`, `{"_said":"x"}`} {
+		if v, err := Decode(strict, []byte(bad)); err == nil {
+			t.Error(string(v))
+		}
+	}
+	given, _ := Read(open, `{"q1":["Black","dark green"],"q3":"M"}`)
+	if len(given) != 2 || given[0].Typed != "dark green" || len(given[0].Picked) != 1 || given[1].Typed != "M" {
+		t.Errorf("%+v", given)
+	}
+	if got := Words(sample[4:6], `{"price":9.5,"gift":true}`); got != ": 9.5\n: Yes" {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestOptionsKeepTheirNotes(t *testing.T) {
+	got, err := Clean([]AskField{{Name: "a", Kind: KindChoice, Own: true, Several: true, Options: []AskOption{{Label: " x\n", Note: "one\nline", Best: true}, {Label: "y"}}}})
+	if err != nil || !got[0].Own || !got[0].Several || got[0].Options[0] != (AskOption{Label: "x", Note: "one line", Best: true}) {
+		t.Fatalf("%+v %v", got, err)
+	}
 }
 
 func FuzzAmount(f *testing.F) {

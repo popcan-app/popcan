@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -34,11 +35,16 @@ const (
 	MaxOptions = 30
 	MaxOption  = 200
 	MaxName    = 64
-	MaxLabel   = 120
+	MaxLabel   = 200
+	MaxNote    = 160
 	MaxHint    = 300
 	MaxText    = 1000
+	MaxSaid    = 4000
 	MaxAnswer  = 16 << 10
 	dateLayout = "2006-01-02"
+
+	// Said is the key of an answer to the whole card in the owner's own words. It stands alone.
+	Said = "_said"
 )
 
 var Kinds = []string{KindChoice, KindSize, KindText, KindAddress, KindDate, KindNumber, KindInteger, KindBoolean}
@@ -95,7 +101,7 @@ type AskField struct {
 	Max      *float64    `json:"max,omitempty"`
 	Optional bool        `json:"optional,omitempty"`
 	Several  bool        `json:"several,omitempty" doc:"More than one option may be picked; the answer is an array of strings"`
-	Own      bool        `json:"own,omitempty" doc:"The answer may also be the owner's own words instead of an option"`
+	Own      bool        `json:"own,omitempty" doc:"The answer may also be the owner's own words instead of an option. When every field has it, {\"_said\": text} alone answers the whole card"`
 }
 
 var (
@@ -122,7 +128,7 @@ func Clean(in []AskField) ([]AskField, error) {
 	}
 	out := make([]AskField, 0, len(in))
 	for _, f := range in {
-		if !nameShape.MatchString(f.Name) || slices.ContainsFunc(out, func(o AskField) bool { return o.Name == f.Name }) {
+		if !nameShape.MatchString(f.Name) || f.Name == Said || slices.ContainsFunc(out, func(o AskField) bool { return o.Name == f.Name }) {
 			return nil, bad("each field needs its own short name")
 		}
 		if !slices.Contains(Kinds, f.Kind) {
@@ -136,16 +142,23 @@ func Clean(in []AskField) ([]AskField, error) {
 			return nil, bad("%s looks like a password, code or card number; ask for it with credentials_request, never here", f.Name)
 		}
 		n := len(f.Options)
-		labels := textcap.List(Labels(f.Options), MaxOptions, MaxOption)
-		// Decode does not know notes, several choices and own answers yet, so nobody is offered them.
-		f.Options, f.Several, f.Own = OptionsOf(labels...), false, false
-		seen := map[string]bool{}
-		for _, o := range labels {
-			if seen[o] {
+		options := make([]AskOption, 0, min(n, MaxOptions))
+		best := 0
+		for _, o := range f.Options[:min(n, MaxOptions)] {
+			o.Label, o.Note = textcap.Line(o.Label, MaxOption), textcap.Line(o.Note, MaxNote)
+			switch {
+			case o.Label == "":
+				continue
+			case slices.ContainsFunc(options, func(p AskOption) bool { return p.Label == o.Label }):
 				return nil, bad("the options of %s repeat", f.Name)
+			case Secret(o.Label) || Secret(o.Note):
+				return nil, bad("an option of %s looks like a password, code or card number; ask for it with credentials_request, never here", f.Name)
+			case o.Best:
+				best++
 			}
-			seen[o] = true
+			options = append(options, o)
 		}
+		f.Options = options
 		switch {
 		case n > MaxOptions || n != len(f.Options):
 			return nil, bad("%s takes up to %d short options", f.Name, MaxOptions)
@@ -153,6 +166,10 @@ func Clean(in []AskField) ([]AskField, error) {
 			return nil, bad("%s needs options", f.Name)
 		case f.Kind != KindChoice && f.Kind != KindSize && n > 0:
 			return nil, bad("only choice and size take options")
+		case best > 1:
+			return nil, bad("only one option of %s can be the best", f.Name)
+		case f.Several && n == 0:
+			return nil, bad("%s has no options to pick several of", f.Name)
 		case f.Kind != KindNumber && f.Kind != KindInteger && (f.Min != nil || f.Max != nil):
 			return nil, bad("only number and integer take min and max")
 		case f.Min != nil && f.Max != nil && *f.Min > *f.Max:
@@ -180,11 +197,21 @@ func Decode(fields []AskField, raw []byte) (json.RawMessage, error) {
 	if _, err := d.Token(); !errors.Is(err, io.EOF) {
 		return nil, ErrInvalid
 	}
+	if v, ok := in[Said]; ok {
+		s, isText := v.(string)
+		if !isText || len(in) != 1 || !Whole(fields) || utf8.RuneCountInString(s) > MaxSaid {
+			return nil, bad("the answer to the whole card does not fit")
+		}
+		if s = textcap.Clean(s, MaxSaid); s == "" {
+			return nil, bad("the answer is empty")
+		}
+		return json.Marshal(map[string]any{Said: s})
+	}
 	out := map[string]any{}
 	for _, f := range fields {
 		v, ok := in[f.Name]
 		delete(in, f.Name)
-		if s, isText := v.(string); !ok || v == nil || isText && strings.TrimSpace(s) == "" {
+		if !ok || blank(v) {
 			if !f.Optional {
 				return nil, bad("%s is missing", f.Name)
 			}
@@ -202,8 +229,78 @@ func Decode(fields []AskField, raw []byte) (json.RawMessage, error) {
 	return json.Marshal(out)
 }
 
+func blank(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(x) == ""
+	case []any:
+		return len(x) == 0
+	}
+	return false
+}
+
+// Whole says whether the owner may answer the card as a whole in their own words.
+func Whole(fields []AskField) bool {
+	return len(fields) > 0 && !slices.ContainsFunc(fields, func(f AskField) bool { return !f.Own })
+}
+
+func typed(s string) string { return strings.TrimSpace(textcap.Clean(s, MaxText)) }
+
+// pick is one option, or the owner's own words where the field takes them.
+func (f AskField) pick(v any) (s string, own, ok bool) {
+	s, ok = v.(string)
+	if !ok || len(s) > 4*MaxText {
+		return "", false, false
+	}
+	labels := Labels(f.Options)
+	if slices.Contains(labels, s) {
+		return s, false, true
+	}
+	if !f.Own {
+		return "", false, false
+	}
+	s = typed(s)
+	own = !slices.Contains(labels, s)
+	return s, own, s != ""
+}
+
+func (f AskField) several(v any) ([]string, bool) {
+	list, ok := v.([]any)
+	if !ok || len(list) > len(f.Options)+1 {
+		return nil, false
+	}
+	out, words := make([]string, 0, len(list)), 0
+	for _, e := range list {
+		s, own, ok := f.pick(e)
+		if own {
+			words++
+		}
+		if !ok || words > 1 {
+			return nil, false
+		}
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out, true
+}
+
 func value(f AskField, v any) (any, error) {
 	wrong := bad("%s does not fit", f.Name)
+	if f.Several {
+		if l, ok := f.several(v); ok {
+			return l, nil
+		}
+		return nil, wrong
+	}
+	if len(f.Options) > 0 {
+		if s, _, ok := f.pick(v); ok {
+			return s, nil
+		}
+		return nil, wrong
+	}
 	switch f.Kind {
 	case KindBoolean:
 		if b, ok := v.(bool); ok {
@@ -231,12 +328,6 @@ func value(f AskField, v any) (any, error) {
 	if !ok || len(s) > 4*MaxText {
 		return nil, wrong
 	}
-	if len(f.Options) > 0 {
-		if !slices.Contains(Labels(f.Options), s) {
-			return nil, wrong
-		}
-		return s, nil
-	}
 	if f.Kind == KindDate {
 		if _, err := time.Parse(dateLayout, s); err != nil {
 			return nil, wrong
@@ -245,7 +336,7 @@ func value(f AskField, v any) (any, error) {
 	}
 	clean := textcap.Line(s, MaxText)
 	if f.Kind == KindText || f.Kind == KindAddress {
-		clean = strings.TrimSpace(textcap.Clean(s, MaxText))
+		clean = typed(s)
 	}
 	if clean == "" {
 		return nil, wrong
