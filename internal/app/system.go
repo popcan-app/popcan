@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/admin"
@@ -11,6 +12,8 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/osupdates"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/upkeep"
 )
 
@@ -100,13 +103,11 @@ func (a *App) appsWork(ctx context.Context, m osupdates.Machine) bool {
 	if err != nil {
 		return true
 	}
-	for _, j := range jobs {
-		row, err := a.Store.Q.ServerAppGet(ctx, j.Thing)
-		if err != nil || row.Machine == m.ID || row.Machine == "" && m.Main {
-			return true
-		}
+	at := m.ID
+	if m.Main {
+		at = ""
 	}
-	return false
+	return slices.ContainsFunc(jobs, func(j db.ServerJob) bool { return serverapps.WorksOn(j, at) })
 }
 
 // upkeepMachines restarts the machines that need it while nobody uses them: in service time when the owner allowed that, else

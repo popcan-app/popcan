@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/osupdates"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/upkeep"
 )
 
@@ -138,5 +140,19 @@ func TestAMachineRestartsAtNightOnlyWhenTheOwnerAllowedIt(t *testing.T) {
 	e.says("back 6.12.2-r0 9\n" + waits)
 	if due, err := e.a.System.Due(ctx, true); err != nil || len(due) != 0 {
 		t.Fatalf("a kernel that failed is tried again by itself: %+v %v", due, err)
+	}
+}
+
+func TestWorkOnAnAppElsewhereKeepsNoOtherMachineFromItsUpdates(t *testing.T) {
+	t.Parallel()
+	e := newRootEnv(t)
+	ctx := t.Context()
+	far := osupdates.Machine{ID: "m_aaaaaaaaaaaaaaaa"}
+	main := osupdates.Machine{ID: "m_bbbbbbbbbbbbbbbb", Main: true, Phone: true}
+	if err := e.a.Store.Q.ServerJobCreate(ctx, db.ServerJobCreateParams{ID: "sjob_aaaaaaaaaaaaaaaa", Thing: "app:notes", Kind: string(serverapps.PutAway), Step: string(serverapps.StepRemove), Data: `{"machine":"m_aaaaaaaaaaaaaaaa"}`, Actor: "owner", StartedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if !e.a.appsWork(ctx, far) || e.a.appsWork(ctx, main) {
+		t.Fatal(e.a.appsWork(ctx, far), e.a.appsWork(ctx, main))
 	}
 }
