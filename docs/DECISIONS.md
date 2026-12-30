@@ -5492,7 +5492,7 @@ The owner decided that the panel has a page Help with articles first and letters
 - **The entry in the Inbox cannot be muted**, because a token that may write there could then silence support.
 - **Opening Help is not counted** in the statistics.
 - **Not verified**: the real popcan.app, the panel in a browser and with a screen reader.
-## 464. Pictures of the shop are those of the makers, fetched when an app is opened, after a notice (2026-12-30, supersedes the pictures of 454)
+## 467. Pictures of the shop are those of the makers, fetched when an app is opened, after a notice (2026-12-30, supersedes the pictures of 454)
 
 The owner decided on original pictures for every app and on the notice; the details were decided by the agent and may be revisited.
 
@@ -5507,7 +5507,7 @@ The owner decided on original pictures for every app and on the notice; the deta
 - **No listed app starts with a password everybody knows** where its file sets one. Popcan makes it and keeps it in Stash, also for databases inside an app.
 - **Rejected**: all pictures in the binary (66 MiB, and they would be ours to pass on), the browser fetching them itself (GitHub would see the owner), and a fetch for every card (GitHub would learn of every look at the shop).
 
-## 465. An app on the server is set up in a chat with an agent, which proves nothing by its own word (2026-12-30, amends 454, 456)
+## 468. An app on the server is set up in a chat with an agent, which proves nothing by its own word (2026-12-30, amends 454, 456)
 
 The owner decided that "Set up with an agent" is the main button of every app, checked or not, and that installing without an agent stays as the quiet way. The details were decided by the agent and may be revisited.
 
@@ -5522,7 +5522,7 @@ The owner decided that "Set up with an agent" is the main button of every app, c
 - **Rejected**: a script by the agent on the page of the app, requests of the agent to the app, a widget or a service made in the same chat (offers open a new one with a task that is not sent), and updates within a setup.
 - **Not verified**: a real model, the frame in a real browser, and an app whose own documentation tries to steer the agent.
 
-## 466. A first password everybody knows is replaced, or the app stays with the owner (2026-12-30, amends 465)
+## 469. A first password everybody knows is replaced, or the app stays with the owner (2026-12-30, amends 468)
 
 - **Some images bring a first sign-in that no setting changes.** The page of such an app says so with the name and password, before the installation and until they are changed.
 - **Until then nobody passes Popcan's sign-in to it**: its page stays behind the door whatever its plan says, and a plan with its own sign-in, open paths or visitors from outside is refused.
@@ -5535,7 +5535,7 @@ The owner decided that "Set up with an agent" is the main button of every app, c
 - **Rejected**: changing it by running something inside the container, since each app keeps passwords in its own way; and refusing to install such an app at all.
 - **Not verified**: a change at the real apps. An app that takes a new password only inside a list, not in a field of its own, cannot be done by a recipe.
 
-## 468. The files of an app are edited on one page (2026-12-30, amends 373, 380)
+## 470. The files of an app are edited on one page (2026-12-30, amends 373, 380)
 
 These details were decided by the agent and may be revisited.
 
@@ -5549,7 +5549,7 @@ These details were decided by the agent and may be revisited.
 - **What waits is compared with what runs**, not with the version before, so nobody hides a change behind a later harmless one.
 - **What looks like a password in a file is said and stops nothing.** A push with one stays refused.
 - **`env_file` is read by Popcan**, only from `./files/`, and its variables go through the rules of `environment`, so a `$NAME` in it can be a password of the Stash. `file` of `configs` and `secrets` is a read-only mount of an own file, never a copy in the plan. A secret that is a plain file in git is said, not refused.
-- **The agent of a setup sends files in its own tools** (465): new and changed ones by name, those that go by name, all others stay. It has no workspace, and one for it would bring the tools for that. Each draft builds on the version it read, so what the owner wrote meanwhile is never taken back. It reads a file without the passwords of the app, and the card with the plan in its chat shows what stands in the files.
+- **The agent of a setup sends files in its own tools** (468): new and changed ones by name, those that go by name, all others stay. It has no workspace, and one for it would bring the tools for that. Each draft builds on the version it read, so what the owner wrote meanwhile is never taken back. It reads a file without the passwords of the app, and the card with the plan in its chat shows what stands in the files.
 - **An export has only what is in the files of the app.** The sign-in, the report and the guide a setup keeps lie in the database and stay there; a password is in none of it, unless somebody wrote it into a file.
 - **Files that change nothing in the app can be kept without applying anything**, so that notes or a script for later need no restart.
 - **Measured** in the built panel, gzip: a page with a code block no longer loads parts of the editor, which makes the page of an app 98 kB lighter with all it imports. The editor is one file of 139 kB and comes with the first file somebody opens; the page around it is 6 kB.
