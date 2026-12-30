@@ -383,6 +383,13 @@ func (s *Store) Delete(slug string) error {
 	return nil
 }
 
+// Swap runs f while no file of any skill is written, so that it can put others in their place.
+func (s *Store) Swap(f func() error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return f()
+}
+
 // Sweep removes what an interrupted write left behind.
 func (s *Store) Sweep(before time.Time) {
 	_ = filepath.WalkDir(s.dir, func(p string, d fs.DirEntry, err error) error {

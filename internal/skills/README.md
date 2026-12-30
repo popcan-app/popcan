@@ -64,6 +64,10 @@ A program is a file of the workspace that Popcan checks and builds and that is n
 - `ServerFiles(app, tree)` answers a version by the tree of its plan files. `DeleteServerFiles` takes the folder off main, notes too; the history keeps it.
 - `.popcan/server-apps.md` (`ServerAppsGuide`) is what agents read first.
 
+## Code out of a backup
+
+`OfferSkill` and `OfferPage` (`restored.go`) make a draft of the caller `backup` and propose it: the owner always decides, whatever agents may change by themselves. Code that is the same as now is no question. Files of `shared/` come back only where they are gone. Code that does not pass the checks is `ErrNotOffered` and leaves no draft. `Unoffer` takes a question back that was not answered.
+
 ## Artifacts
 
 Small files a skill keeps between runs so an agent can see what changed when the skill breaks (`ArtifactStore`; `SQLArtifacts` in the `skill_artifacts` table, `MemoryArtifacts` for tests). The host module `artifacts` (need `artifacts`, scope `data.write`) has `save(name, value)` (JSON), `json(name, fallback)` (the stored JSON, or `fallback` when missing or of another kind), `text(name, text)` to write and `text(name)` to read (`null` when missing), `screenshot(name, display?)` and `list()`.

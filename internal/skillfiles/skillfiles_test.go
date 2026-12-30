@@ -173,3 +173,30 @@ func TestLimitsHoldUnderParallelWrites(t *testing.T) {
 		t.Fatal(all)
 	}
 }
+
+func TestSwapWaitsForWrites(t *testing.T) {
+	dir := t.TempDir()
+	s := New(dir, DefaultLimits)
+	if _, err := s.Write("shop", "a", []byte("new"), false); err != nil {
+		t.Fatal(err)
+	}
+	wrote := make(chan error, 1)
+	if err := s.Swap(func() error {
+		go func() {
+			_, err := s.Write("shop", "b", []byte("later"), false)
+			wrote <- err
+		}()
+		if err := os.Rename(filepath.Join(dir, "shop"), filepath.Join(dir, "was")); err != nil {
+			return err
+		}
+		return os.Mkdir(filepath.Join(dir, "shop"), 0o700)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "shop", "b")); err != nil {
+		t.Fatal("a file written meanwhile went into the folder that left:", err)
+	}
+}

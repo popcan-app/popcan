@@ -259,6 +259,17 @@ func (s *Store) Reset(o Owner) error {
 	return nil
 }
 
+// Swap runs f while nobody has a file of the owner open, so that it can put other files in their place.
+func (s *Store) Swap(o Owner, f func() error) error {
+	if !o.Valid() {
+		return ErrInvalid
+	}
+	defer s.freeze(o)()
+	err := f()
+	s.told(o, true, nil)
+	return err
+}
+
 func maxPages(path string) int {
 	page := 4096
 	if f, err := os.Open(path); err == nil {

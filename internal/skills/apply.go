@@ -499,6 +499,9 @@ func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods 
 	if c.owner() {
 		return reasons, forced, nil
 	}
+	if c.Kind == restoredKind {
+		reasons, forced = append(reasons, restoredReason), true
+	}
 	if chatref.Client(ctx) != "" {
 		reasons, forced = append(reasons, "an API client asked for this change"), true
 	}
