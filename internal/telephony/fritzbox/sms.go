@@ -1,0 +1,234 @@
+package fritzbox
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf16"
+
+	"github.com/popcan-app/popcan/internal/telephony"
+	"github.com/popcan-app/popcan/internal/textcap"
+)
+
+const (
+	// MaxPart is how many UTF-16 units the box takes in one SMS, MaxParts how many SMS one text may become.
+	MaxPart     = 70
+	MaxParts    = 4
+	maxMessages = 1000
+)
+
+type smsList struct {
+	Confirms loose             `json:"tfaEnabled"`
+	Messages []json.RawMessage `json:"messages"`
+}
+
+type smsRow struct {
+	UID        word `json:"uid"`
+	Sender     word `json:"sender"`
+	Receiver   word `json:"receiver"`
+	StatusName word `json:"status_name"`
+	Date       word `json:"date"`
+	Text       word `json:"text"`
+}
+
+var brokenZone = regexp.MustCompile(`([+-])(\d{1,2}):?(\d{2})?$`)
+
+func readDate(s string) time.Time {
+	if len(s) > 40 {
+		return time.Time{}
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t
+	}
+	clock := strings.IndexByte(s, 'T')
+	if clock < 0 {
+		return time.Time{}
+	}
+	m := brokenZone.FindStringSubmatchIndex(s[clock:])
+	if m == nil {
+		return time.Time{}
+	}
+	zone := s[clock:][m[0]:m[1]]
+	g := brokenZone.FindStringSubmatch(zone)
+	hours := g[2]
+	if len(hours) == 1 {
+		hours = "0" + hours
+	}
+	t, err := time.Parse(time.RFC3339, s[:clock+m[0]]+g[1]+hours+":"+cmp.Or(g[3], "00"))
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+func remoteID(uid string, at time.Time) string {
+	if at.IsZero() {
+		return uid
+	}
+	return uid + "-" + strconv.FormatInt(at.Unix(), 10)
+}
+
+func (b *Box) smsList(ctx context.Context) (smsList, error) {
+	a, _, err := b.page(ctx, url.Values{"page": {"smsList"}})
+	if err != nil {
+		return smsList{}, err
+	}
+	var d struct {
+		List *smsList `json:"smsListData"`
+	}
+	if json.Unmarshal(a.Data, &d) != nil {
+		return smsList{}, fault(FaultBox, telephony.ErrProvider)
+	}
+	if d.List == nil {
+		return smsList{}, fault(FaultNoSMS, telephony.ErrUnsupported)
+	}
+	return *d.List, nil
+}
+
+// Received are the SMS that came to the box at or after since, oldest first. One whose date cannot be read has none.
+func (b *Box) Received(ctx context.Context, since time.Time) ([]telephony.Message, error) {
+	l, err := b.smsList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []telephony.Message
+	for _, raw := range l.Messages {
+		var r smsRow
+		if json.Unmarshal(raw, &r) != nil || r.UID == "" || len(r.UID) > 20 || r.Sender == "" {
+			continue
+		}
+		if r.StatusName != "received" && r.StatusName != "new" && r.StatusName != "unknown" {
+			continue
+		}
+		at, from := readDate(string(r.Date)), telephony.Normalize(string(r.Sender))
+		if from == "" || !at.IsZero() && at.Before(since) {
+			continue
+		}
+		out = append(out, telephony.Message{RemoteID: remoteID(string(r.UID), at), From: from, Text: textcap.Clean(string(r.Text), telephony.MaxText), At: at, Direction: telephony.In})
+	}
+	slices.SortStableFunc(out, func(a, b telephony.Message) int { return a.At.Compare(b.At) })
+	return out[max(0, len(out)-maxMessages):], nil
+}
+
+// Parts splits a text into what the box takes, at a space where there is one.
+func Parts(text string) []string {
+	var out []string
+	for text != "" {
+		units, end, space := 0, len(text), 0
+		for i, r := range text {
+			if units += utf16.RuneLen(r); units > MaxPart {
+				end = i
+				if space > 0 {
+					end = space
+				}
+				break
+			}
+			if r == ' ' && units > MaxPart/2 {
+				space = i + 1
+			}
+		}
+		out, text = append(out, text[:end]), text[end:]
+	}
+	return out
+}
+
+type applied struct {
+	Apply  word `json:"apply"`
+	Second word `json:"second_apply"`
+	Ask    word `json:"twofactor"`
+	NewUID word `json:"new_uid"`
+}
+
+func (b *Box) smsPage(ctx context.Context, form url.Values) (applied, string, error) {
+	form.Set("page", "smsSendMsg")
+	a, sid, err := b.page(ctx, form)
+	if err != nil {
+		return applied{}, sid, err
+	}
+	var d applied
+	if json.Unmarshal(a.Data, &d) != nil || d.Apply == "" && d.Second == "" {
+		return applied{}, sid, fault(FaultBox, telephony.ErrProvider)
+	}
+	return d, sid, nil
+}
+
+// SendSMS sends one part and gives the confirmation the box asks for. A refusal that is no ErrUnsure means that
+// nothing was sent.
+func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
+	if !strings.HasPrefix(to, "+") || telephony.Normalize(to) != to || text == "" || len(Parts(text)) != 1 {
+		return "", fault(FaultInput, telephony.ErrInvalid)
+	}
+	c, err := b.ready(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer c.free()
+	l, err := b.smsList(ctx)
+	if err != nil {
+		return "", notSent(err)
+	}
+	if !l.Confirms {
+		return "", fault(FaultConfirmOff, telephony.ErrRejected)
+	}
+	sid, err := b.signedIn(ctx, "")
+	if err != nil {
+		return "", notSent(err)
+	}
+	if st, err := b.twofactor(ctx, sid, "tfa_active", ""); err != nil {
+		return "", notSent(err)
+	} else if st.Active {
+		return "", fault(FaultConfirmBusy, telephony.ErrRejected)
+	}
+	form := func() url.Values { return url.Values{"recipient": {to}, "newMessage": {text}} }
+	// A confirmation that began goes on when the asker is gone, because one that is dropped counts as failed.
+	ctx = context.WithoutCancel(ctx)
+	first := form()
+	first.Set("apply", "")
+	d, sid, err := b.smsPage(ctx, first)
+	if err != nil {
+		if err = maySent(err); errors.Is(err, telephony.ErrUnsure) {
+			b.fail(ctx, sidVenue{b, sid})
+		}
+		return "", err
+	}
+	if d.Apply == "twofactor" {
+		if err := b.confirm(ctx, c, ParseAsk(string(d.Ask)), sidVenue{b, sid}); err != nil {
+			return "", notSent(err)
+		}
+		again := form()
+		again.Set("apply", "")
+		again.Set("confirmed", "")
+		again.Set("twofactor", "")
+		if d, sid, err = b.smsPage(ctx, again); err != nil {
+			return "", maySent(err)
+		}
+		if d.Apply == "twofactor" {
+			b.fail(ctx, sidVenue{b, sid})
+		}
+	}
+	if d.Apply != "ok" {
+		return "", fault(FaultRefused, telephony.ErrRejected)
+	}
+	if d.NewUID == "" || len(d.NewUID) > 20 {
+		return "", nil
+	}
+	uid := string(d.NewUID)
+	second := form()
+	second.Set("second_apply", "")
+	second.Set("new_uid", uid)
+	d, _, err = b.smsPage(ctx, second)
+	switch {
+	case err != nil:
+		return uid, maySent(err)
+	case cmp.Or(d.Second, d.Apply) != "ok":
+		return uid, fault(FaultRefused, telephony.ErrUnsure)
+	}
+	return uid, nil
+}

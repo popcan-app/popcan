@@ -27,11 +27,13 @@ type Env struct {
 	Now         time.Time
 	Timestamped bool
 	Seed        func(m telephony.Message)
-	Strip       func(r telephony.Request) telephony.Request
-	SeedCall    func(c telephony.Call)
-	Released    func() []string
-	Balance     int64
-	SendCost    int64
+	// RemoteID is the id a seeded message comes back with, when it is not its own.
+	RemoteID func(m telephony.Message) string
+	Strip    func(r telephony.Request) telephony.Request
+	SeedCall func(c telephony.Call)
+	Released func() []string
+	Balance  int64
+	SendCost int64
 }
 
 func one(t *testing.T, evs []telephony.Event) telephony.Message {
@@ -106,6 +108,13 @@ func Run(t *testing.T, factory func(t *testing.T) Env) {
 	})
 	t.Run("Inbound", func(t *testing.T) {
 		e := factory(t)
+		if e.Inbound == nil {
+			evs, _, err := e.Provider.Webhook(ctx, e.Cred, telephony.Request{Method: http.MethodPost, Body: []byte("{}")}, e.Now)
+			if !errors.Is(err, telephony.ErrSignature) || len(evs) != 0 {
+				t.Fatalf("a provider without webhooks took one: %v", err)
+			}
+			return
+		}
 		req := e.Inbound("+1 555 0150", e.Number, "Your Greenleaf code is 739 204.", e.Now)
 		evs, reply, err := e.Provider.Webhook(ctx, e.Cred, req, e.Now)
 		if err != nil {
@@ -125,6 +134,9 @@ func Run(t *testing.T, factory func(t *testing.T) Env) {
 	})
 	t.Run("InboundAttacks", func(t *testing.T) {
 		e := factory(t)
+		if e.Inbound == nil {
+			t.Skip("provider calls no webhook")
+		}
 		valid := func() telephony.Request { return e.Inbound("+15550150", e.Number, "code 739204", e.Now) }
 		tamper := func(r telephony.Request) telephony.Request {
 			r.Body = bytes.Replace(r.Body, []byte("739204"), []byte("000000"), 1)
@@ -165,6 +177,9 @@ func Run(t *testing.T, factory func(t *testing.T) Env) {
 	})
 	t.Run("InboundCaps", func(t *testing.T) {
 		e := factory(t)
+		if e.Inbound == nil {
+			t.Skip("provider calls no webhook")
+		}
 		long := strings.Repeat("я", telephony.MaxText+100) + "\u202e\x00"
 		evs, _, err := e.Provider.Webhook(ctx, e.Cred, e.Inbound("+15550150", e.Number, long, e.Now), e.Now)
 		if err != nil {
@@ -181,13 +196,17 @@ func Run(t *testing.T, factory func(t *testing.T) Env) {
 		if !ok {
 			t.Skip("provider does not poll")
 		}
-		e.Seed(telephony.Message{RemoteID: "r1", From: "+15550150", To: e.Number, Text: "first", At: e.Now.Add(-time.Hour), Direction: telephony.In})
+		first, id := telephony.Message{RemoteID: "r1", From: "+15550150", To: e.Number, Text: "first", At: e.Now.Add(-time.Hour), Direction: telephony.In}, "r1"
+		if e.RemoteID != nil {
+			id = e.RemoteID(first)
+		}
+		e.Seed(first)
 		e.Seed(telephony.Message{RemoteID: "r2", From: e.Number, To: "+15550150", Text: "outgoing", At: e.Now.Add(-time.Hour), Direction: telephony.Out})
 		got, err := p.Poll(ctx, e.Cred, e.Number, e.Now.Add(-2*time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got) != 1 || got[0].RemoteID != "r1" || got[0].Direction != telephony.In || got[0].To != e.Number || got[0].From != "+15550150" {
+		if len(got) != 1 || got[0].RemoteID != id || got[0].Direction != telephony.In || got[0].To != e.Number || got[0].From != "+15550150" {
 			t.Fatalf("poll: %+v", got)
 		}
 		if _, err := p.Poll(ctx, e.Bad, e.Number, e.Now); !errors.Is(err, telephony.ErrAuth) {

@@ -43,6 +43,8 @@ type Credentials struct {
 	Account string
 	Secret  string
 	Key     string
+	// Host is the address of a provider that stands in the owner's home, and Key then the certificate it is known by.
+	Host string
 }
 
 type Number struct {

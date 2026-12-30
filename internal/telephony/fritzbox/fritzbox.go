@@ -1,0 +1,183 @@
+package fritzbox
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"net"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/telephony"
+)
+
+// Kind is the provider's name.
+const Kind = "fritzbox"
+
+const maxBoxes = 32
+
+type Options struct {
+	// Confirmer gives the confirmations of a box; without one nothing that needs one is started.
+	Confirmer func(cred telephony.Credentials) Confirmer
+	// Keeper keeps failed confirmations; in memory when nil.
+	Keeper Keeper
+	// Dial replaces the guarded dialer, for tests.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+	Now  func() time.Time
+	Wait func(ctx context.Context, d time.Duration) error
+}
+
+// Provider keeps one Box for each box and user, so that polls, sends and the setup share a session and one lock.
+type Provider struct {
+	o     Options
+	mu    sync.Mutex
+	boxes map[[sha256.Size]byte]*Box
+	order [][sha256.Size]byte
+}
+
+func New(o Options) *Provider {
+	if o.Dial == nil {
+		o.Dial = guarded()
+	}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Wait == nil {
+		o.Wait = wait
+	}
+	if o.Keeper == nil {
+		o.Keeper = &memory{tries: map[string]Tries{}}
+	}
+	return &Provider{o: o, boxes: map[[sha256.Size]byte]*Box{}}
+}
+
+func wait(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+type memory struct {
+	mu    sync.Mutex
+	tries map[string]Tries
+}
+
+func (m *memory) Tries(_ context.Context, host string) Tries {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.tries[host]
+}
+
+func (m *memory) SetTries(_ context.Context, host string, t Tries) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.tries) >= maxBoxes {
+		clear(m.tries)
+	}
+	m.tries[host] = t
+}
+
+// Box is the one box for these credentials.
+func (p *Provider) Box(cred telephony.Credentials) *Box {
+	key := sha256.Sum256([]byte(strings.Join([]string{cred.Host, cred.Account, cred.Secret, cred.Key}, "\x00")))
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if b, ok := p.boxes[key]; ok {
+		return b
+	}
+	if len(p.order) == maxBoxes {
+		delete(p.boxes, p.order[0])
+		p.order = p.order[1:]
+	}
+	b := newBox(cred, p.o)
+	p.boxes[key] = b
+	p.order = append(p.order, key)
+	return b
+}
+
+func (p *Provider) Kind() string { return Kind }
+
+// Numbers leaves out a number the box does not name in full; the owner types it in the setup.
+func (p *Provider) Numbers(ctx context.Context, cred telephony.Credentials) ([]telephony.Number, error) {
+	b := p.Box(cred)
+	if _, err := b.Rights(ctx); err != nil {
+		return nil, err
+	}
+	nums, err := b.Numbers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sms := false
+	if len(nums) > 0 && nums[0].SIM() {
+		if sms, _, err = b.SMS(ctx); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]telephony.Number, 0, len(nums))
+	for _, n := range nums {
+		if n.Full != "" {
+			out = append(out, telephony.Number{Number: n.Full, RemoteID: n.Raw, Caps: Caps(n, sms)})
+		}
+	}
+	return out, nil
+}
+
+// Caps are what a number can do: every one calls, and that of the SIM card has the SMS of the box.
+func Caps(n Number, sms bool) []telephony.Capability {
+	c := []telephony.Capability{telephony.CapVoice}
+	if sms && n.SIM() {
+		c = append(c, telephony.CapSMS)
+	}
+	return c
+}
+
+// SMS says whether the box has SMS and whether its second confirmation is on, without which it sends none.
+func (b *Box) SMS(ctx context.Context) (has, confirms bool, err error) {
+	l, err := b.smsList(ctx)
+	if f, _ := FaultOf(err); err != nil && f == FaultNoSMS {
+		return false, false, nil
+	}
+	return err == nil, bool(l.Confirms), err
+}
+
+// Send sends a longer text as several SMS, each with a confirmation of its own.
+func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, to, text string) (telephony.Message, error) {
+	to = telephony.Normalize(to)
+	parts := Parts(text)
+	if !strings.HasPrefix(to, "+") || len(parts) == 0 || len(parts) > MaxParts {
+		return telephony.Message{}, fault(FaultInput, telephony.ErrInvalid)
+	}
+	m := telephony.Message{From: from, To: to, Text: text, At: p.o.Now(), Direction: telephony.Out}
+	for i, part := range parts {
+		uid, err := p.Box(cred).SendSMS(ctx, to, part)
+		if err != nil && i > 0 {
+			return m, errors.Join(telephony.ErrPartial, err)
+		}
+		if err != nil {
+			return telephony.Message{}, err
+		}
+		if i == 0 && uid != "" {
+			m.RemoteID = remoteID(uid, m.At)
+		}
+	}
+	return m, nil
+}
+
+func (p *Provider) Poll(ctx context.Context, cred telephony.Credentials, number string, since time.Time) ([]telephony.Message, error) {
+	msgs, err := p.Box(cred).Received(ctx, since)
+	for i := range msgs {
+		msgs[i].To = number
+	}
+	return msgs, err
+}
+
+// Webhook takes nothing: a box calls nobody.
+func (p *Provider) Webhook(context.Context, telephony.Credentials, telephony.Request, time.Time) ([]telephony.Event, telephony.Reply, error) {
+	return nil, telephony.Reply{}, telephony.ErrSignature
+}
