@@ -574,6 +574,23 @@ func (q *Queries) StorageMoveGet(ctx context.Context, id string) (StorageMove, e
 	return i, err
 }
 
+const storageMoveLeave = `-- name: StorageMoveLeave :execrows
+UPDATE storage_moves SET step = 'ended', code = '', paused = 0, old = 'removing', ended_at = ?1, step_at = ?1 WHERE id = ?2
+`
+
+type StorageMoveLeaveParams struct {
+	Now int64
+	ID  string
+}
+
+func (q *Queries) StorageMoveLeave(ctx context.Context, arg StorageMoveLeaveParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, storageMoveLeave, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const storageMoveOfBucket = `-- name: StorageMoveOfBucket :one
 SELECT id, bucket, from_storage, from_bucket, to_storage, to_bucket, back, step, paused, code, old, data, began_at, step_at, switched_at, until_at, ended_at FROM storage_moves WHERE bucket = ? ORDER BY began_at DESC, rowid DESC LIMIT 1
 `
@@ -614,6 +631,33 @@ type StorageMoveOldParams struct {
 
 func (q *Queries) StorageMoveOld(ctx context.Context, arg StorageMoveOldParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, storageMoveOld, arg.Old, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const storageMoveOver = `-- name: StorageMoveOver :execrows
+UPDATE storage_moves SET step = 'over', code = '', old = ?1, data = ?2, until_at = 0, step_at = ?3,
+  switched_at = ?4 WHERE id = ?5
+`
+
+type StorageMoveOverParams struct {
+	Old      string
+	Data     string
+	Now      int64
+	Switched int64
+	ID       string
+}
+
+func (q *Queries) StorageMoveOver(ctx context.Context, arg StorageMoveOverParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, storageMoveOver,
+		arg.Old,
+		arg.Data,
+		arg.Now,
+		arg.Switched,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -682,12 +726,84 @@ func (q *Queries) StorageMoveSwitched(ctx context.Context, arg StorageMoveSwitch
 	return result.RowsAffected()
 }
 
+const storageMoveTurn = `-- name: StorageMoveTurn :execrows
+UPDATE storage_moves SET from_storage = to_storage, from_bucket = to_bucket, to_storage = from_storage, to_bucket = from_bucket, back = 1 - back,
+  step = ?1, code = '', paused = 0, old = ?2, data = ?3, step_at = ?4 WHERE id = ?5
+`
+
+type StorageMoveTurnParams struct {
+	Step string
+	Old  string
+	Data string
+	Now  int64
+	ID   string
+}
+
+func (q *Queries) StorageMoveTurn(ctx context.Context, arg StorageMoveTurnParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, storageMoveTurn,
+		arg.Step,
+		arg.Old,
+		arg.Data,
+		arg.Now,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const storageMoves = `-- name: StorageMoves :many
 SELECT id, bucket, from_storage, from_bucket, to_storage, to_bucket, back, step, paused, code, old, data, began_at, step_at, switched_at, until_at, ended_at FROM storage_moves WHERE step != 'ended' ORDER BY began_at, id
 `
 
 func (q *Queries) StorageMoves(ctx context.Context) ([]StorageMove, error) {
 	rows, err := q.db.QueryContext(ctx, storageMoves)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StorageMove{}
+	for rows.Next() {
+		var i StorageMove
+		if err := rows.Scan(
+			&i.ID,
+			&i.Bucket,
+			&i.FromStorage,
+			&i.FromBucket,
+			&i.ToStorage,
+			&i.ToBucket,
+			&i.Back,
+			&i.Step,
+			&i.Paused,
+			&i.Code,
+			&i.Old,
+			&i.Data,
+			&i.BeganAt,
+			&i.StepAt,
+			&i.SwitchedAt,
+			&i.UntilAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const storageMovesLeft = `-- name: StorageMovesLeft :many
+SELECT id, bucket, from_storage, from_bucket, to_storage, to_bucket, back, step, paused, code, old, data, began_at, step_at, switched_at, until_at, ended_at FROM storage_moves WHERE step = 'ended' AND old = 'removing' ORDER BY began_at, id
+`
+
+func (q *Queries) StorageMovesLeft(ctx context.Context) ([]StorageMove, error) {
+	rows, err := q.db.QueryContext(ctx, storageMovesLeft)
 	if err != nil {
 		return nil, err
 	}

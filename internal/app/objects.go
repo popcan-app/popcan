@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -37,6 +38,9 @@ func (a *App) makeObjects(g serverAppGround) {
 	if o.built = o.built || objects.Built; !o.built {
 		return
 	}
+	inBackups := func(address, bucket string) bool {
+		return a.watch.places != nil && a.watch.places.HasBucket(address, bucket)
+	}
 	d := desk.New(desk.Options{
 		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Runtimes: g.runtimes, Log: a.Log,
 		Client: func(s objects.Storage, dial func(context.Context) (net.Conn, error)) objects.Client {
@@ -54,22 +58,41 @@ func (a *App) makeObjects(g serverAppGround) {
 			}
 			return g.dialer.Dial(ctx, app, service, port)
 		},
-		Room: g.disk,
-		InBackups: func(address, bucket string) bool {
-			return a.watch.places != nil && a.watch.places.HasBucket(address, bucket)
-		},
-		Moves: func() objects.MoveService { return a.objects.mover },
-		Gate:  func() objects.Gate { return a.objects.gate },
+		Room:      g.disk,
+		InBackups: inBackups,
+		Moves:     func() objects.MoveService { return a.objects.mover },
+		Gate:      func() objects.Gate { return a.objects.gate },
 	})
 	o.desk = d
 	o.gate = appgate.New(appgate.Options{Table: d, Storages: d, Dialer: d, Clients: d, Log: a.Log})
 	o.files = files.New(files.Options{Gate: o.gate})
-	o.mover = move.New(move.Options{Store: a.Store, Gate: o.gate, Clients: d, Storages: d, Desk: d, Now: time.Now, Log: a.Log})
+	o.mover = move.New(move.Options{
+		Store: a.Store, Gate: o.gate, Clients: d, Storages: d, Desk: d, Dir: filepath.Join(a.Config.DataDir, dirMoves), Changed: d.Reread, Flush: d.Flush, Now: time.Now, Log: a.Log,
+		Free: func(ctx context.Context, storage string) int64 {
+			c, err := d.Card(ctx, storage)
+			if err != nil {
+				return 0
+			}
+			return c.Free
+		},
+		Room: func() int64 {
+			free, err := a.diskFree()
+			if err != nil {
+				return 0
+			}
+			return free
+		},
+		InBackups: inBackups,
+		Switched:  a.bucketSwitched,
+	})
 	o.care = care.New(care.Options{Gate: o.gate, Desk: d, Clients: d, Now: time.Now, Log: a.Log})
 	apps := appgate.NewInward(o.gate, inwardHosts, a.Log)
 	a.closers = append(a.closers, apps.Close)
 	o.inward = objects.Inwards{spec.WayStorage: apps}
 }
+
+// dirMoves has the list of names of each move that runs or can go back. It is in no backup.
+const dirMoves = "moves"
 
 // inwardHosts are the addresses an app may sign for.
 func inwardHosts() []string {

@@ -166,12 +166,17 @@ func (d *Desk) changed(ctx context.Context, name string, err error) error {
 	return d.reread(context.WithoutCancel(ctx), name)
 }
 
-// used says that a real bucket is a side of a bucket or of a move that is not over.
+// used says that a real bucket is a side of a bucket, of a move that is not over, or of one that still deletes in it.
 func (d *Desk) used(ctx context.Context, storage, real string) (bool, error) {
 	moves, err := d.o.Store.Q.StorageMoves(ctx)
 	if err != nil {
 		return false, err
 	}
+	left, err := d.o.Store.Q.StorageMovesLeft(ctx)
+	if err != nil {
+		return false, err
+	}
+	moves = append(moves, left...)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, b := range d.buckets {
@@ -525,6 +530,17 @@ func (d *Desk) Switch(ctx context.Context, name string, from, to objects.Side, a
 	}
 	return nil
 }
+
+// Reread shows a bucket as its row and its move say now. The mover calls it when a move begins or ends.
+func (d *Desk) Reread(ctx context.Context, name string) error {
+	if err := d.ready(ctx); err != nil {
+		return err
+	}
+	return d.reread(ctx, name)
+}
+
+// Flush writes what the disk of a storage of the owner still owes.
+func (d *Desk) Flush(ctx context.Context, storage string) error { return d.flushDisk(ctx, storage) }
 
 func (d *Desk) doubt(name string) {
 	d.mu.Lock()

@@ -130,3 +130,17 @@ UPDATE storage_keys SET secret = ? WHERE id = ?;
 
 -- name: StoragePlaceSecret :execrows
 UPDATE storage_places SET secret = ? WHERE id = ?;
+
+-- name: StorageMovesLeft :many
+SELECT * FROM storage_moves WHERE step = 'ended' AND old = 'removing' ORDER BY began_at, id;
+
+-- name: StorageMoveTurn :execrows
+UPDATE storage_moves SET from_storage = to_storage, from_bucket = to_bucket, to_storage = from_storage, to_bucket = from_bucket, back = 1 - back,
+  step = sqlc.arg(step), code = '', paused = 0, old = sqlc.arg(old), data = sqlc.arg(data), step_at = sqlc.arg(now) WHERE id = sqlc.arg(id);
+
+-- name: StorageMoveOver :execrows
+UPDATE storage_moves SET step = 'over', code = '', old = sqlc.arg(old), data = sqlc.arg(data), until_at = 0, step_at = sqlc.arg(now),
+  switched_at = sqlc.arg(switched) WHERE id = sqlc.arg(id);
+
+-- name: StorageMoveLeave :execrows
+UPDATE storage_moves SET step = 'ended', code = '', paused = 0, old = 'removing', ended_at = sqlc.arg(now), step_at = sqlc.arg(now) WHERE id = sqlc.arg(id);
