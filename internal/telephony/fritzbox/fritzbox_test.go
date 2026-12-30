@@ -355,6 +355,10 @@ func TestWhatIsKnownOfAMessageThatDidNotWork(t *testing.T) {
 	want(t, send(func(f *fritzboxtest.Faults) { f.SendState = "saveerror" }), fritzbox.FaultRefused, telephony.ErrRejected)
 	want(t, send(func(f *fritzboxtest.Faults) { f.CutSend = true }), fritzbox.FaultAway, telephony.ErrUnsure)
 	want(t, send(func(f *fritzboxtest.Faults) { f.SecondState = "saveerror" }), fritzbox.FaultRefused, telephony.ErrUnsure)
+	err := send(func(f *fritzboxtest.Faults) { f.LockAfterSend = true })
+	if want(t, err, fritzbox.FaultSignInBlocked, telephony.ErrUnsure); errors.Is(err, telephony.ErrAuth) {
+		t.Error("a message the box took counts as not sent")
+	}
 }
 
 func phone() fritzbox.NewPhone {

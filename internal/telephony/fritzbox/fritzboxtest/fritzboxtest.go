@@ -58,6 +58,8 @@ type Faults struct {
 	NoGSM, NoTFA, NoCountry, Redirect, Garbage, Huge, NoMethods bool
 	// CutSend closes the connection after the SMS was taken.
 	CutSend bool
+	// LockAfterSend blocks the sign-in and ends the sessions once the SMS was taken.
+	LockAfterSend bool
 	// SendState is what sending answers instead of ok, SecondState the same for the second step.
 	SendState, SecondState string
 }
@@ -381,6 +383,10 @@ func (b *Box) page(r *http.Request) any {
 			return nil
 		}
 		data["apply"], data["new_uid"] = "ok", 500+len(b.sent)-1
+		if b.faults.LockAfterSend {
+			clear(b.sids)
+			b.blocked = b.now.Add(time.Minute)
+		}
 		if b.faults.SendState != "" {
 			b.sent = b.sent[:len(b.sent)-1]
 			data["apply"] = b.faults.SendState

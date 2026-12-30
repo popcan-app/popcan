@@ -226,7 +226,8 @@ func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
 	d, _, err = b.smsPage(ctx, second)
 	switch {
 	case err != nil:
-		return uid, maySent(err)
+		f, until := FaultOf(err)
+		return uid, faultUntil(f, telephony.ErrUnsure, until)
 	case cmp.Or(d.Second, d.Apply) != "ok":
 		return uid, fault(FaultRefused, telephony.ErrUnsure)
 	}
