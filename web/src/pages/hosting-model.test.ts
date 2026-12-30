@@ -66,6 +66,11 @@ test("planView formats specs and price", () => {
   for (const [over, key, want] of cases) expect(planView(plan(over), "en", text)[key]).toBe(want)
 })
 
+test("a disk of an unknown kind shows its size alone", () => {
+  const shown = { ...text, disk: (gb: number, kind: string) => (kind ? `${gb} GB ${kind}` : text.size(gb)) }
+  expect(planView(plan({ diskKind: "" }), "en", shown).disk).toBe("160 GB")
+})
+
 test("providerView keeps the server's referral link and drops foreign logos", () => {
   const sha = "f".repeat(64)
   const v = providerView(
