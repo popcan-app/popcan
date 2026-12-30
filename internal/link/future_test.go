@@ -73,6 +73,10 @@ func TestDocumentsOfALaterVersionAreRead(t *testing.T) {
 		if i < 0 || a.Items[i].Colors.Tab != bundle.TabMetal || a.Items[i].Target != 1000 || a.Items[i].Current != 412 || a.Items[i].Unit != "rotations" {
 			t.Fatalf("achievements %+v", a.Items)
 		}
+		help, waiting, _ := heldHelp(t, s)
+		if help == nil || help.Mode != bundle.HelpOpen || len(help.Articles) == 0 || !waiting {
+			t.Fatalf("help %+v, waiting %v", help, waiting)
+		}
 		if s.Support(ctx).Subscription != "" {
 			t.Fatalf("support %+v", s.Support(ctx))
 		}
@@ -116,4 +120,36 @@ func TestAnUnknownNewsTagIsLeftOut(t *testing.T) {
 		}
 	}
 	t.Fatal("the item is gone or keeps its tag")
+}
+
+func heldHelp(t *testing.T, s *Service) (*bundle.Help, bool, int64) {
+	t.Helper()
+	b, st := s.current(t.Context())
+	if b == nil || st == nil {
+		t.Fatal("nothing is held")
+	}
+	return b.Help, st.Waiting, st.Revision
+}
+
+func TestHelpAndWaitingAreReadAndSurviveARestart(t *testing.T) {
+	r := setup(t, true)
+	desk, err := contractstest.NewDesk(contractstest.NewEdge(contractstest.Config{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := sampleBundle(3)
+	b.Help = contractstest.Help(desk.Key())
+	r.fetch.bundle = seal(t, b)
+	st := contractstest.State(r.me.ID(), 5)
+	st.Waiting = true
+	r.fetch.state = seal(t, st)
+	if err := r.svc.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []*Service{r.svc, New(r.svc.opt)} {
+		help, waiting, revision := heldHelp(t, s)
+		if help == nil || help.Key == nil || !bytes.Equal(help.Key.Public, desk.Key().Public) || len(help.Articles) != 2 || !waiting || revision != 5 {
+			t.Fatalf("help %+v, waiting %v, revision %d", help, waiting, revision)
+		}
+	}
 }

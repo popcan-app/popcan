@@ -161,12 +161,8 @@ github.com/pjbgf/sha1cd v0.8.0/go.mod h1:pKR5Li+qTCo+ebqITZfwPlJGoCFCvSO00qxjbNt
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
 github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/popcan-app/contracts v0.0.0-20261224221942-aabb80664cae h1:/xDrT6PdJgqrxZLkOPpv3yEjekqCBR7gu6afEc4RJYA=
-github.com/popcan-app/contracts v0.0.0-20261224221942-aabb80664cae/go.mod h1:KhfKQhgWl9/JOkJqNfkmJ7tK/7Z8X04aL5B5yzWyCQ8=
-github.com/popcan-app/contracts v0.0.0-20261224222953-8ac5dba872bd h1:7LO9bl9MasX6wrD7/SF19wVcLvj0d9Ovy8Cy3tcEZpY=
-github.com/popcan-app/contracts v0.0.0-20261224222953-8ac5dba872bd/go.mod h1:KhfKQhgWl9/JOkJqNfkmJ7tK/7Z8X04aL5B5yzWyCQ8=
-github.com/popcan-app/contracts v0.0.0-20261230101510-f6f4e24b3a4f h1:/aSBQSIQCoja404bZK10vDMSvWjFCzLAnj58gqKCWGI=
-github.com/popcan-app/contracts v0.0.0-20261230101510-f6f4e24b3a4f/go.mod h1:KhfKQhgWl9/JOkJqNfkmJ7tK/7Z8X04aL5B5yzWyCQ8=
+github.com/popcan-app/contracts v0.0.0-20261230105857-65e6cb2f39f4 h1:NUB6B1Aiidm90yakK4c3tfbUSNtIcBk2B9NMxwH4GSw=
+github.com/popcan-app/contracts v0.0.0-20261230105857-65e6cb2f39f4/go.mod h1:KhfKQhgWl9/JOkJqNfkmJ7tK/7Z8X04aL5B5yzWyCQ8=
 github.com/pressly/goose/v3 v3.30.2 h1:BybLz+oUOSFZcyEa5J8Mn8CCafx9/9pG7ga9bAHCgM4=
 github.com/pressly/goose/v3 v3.30.2/go.mod h1:zyvw7RV7IZ56Q7Rh0uk59I45vy/RYbsUnbXZd87kMmk=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=

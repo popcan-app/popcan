@@ -372,6 +372,150 @@
     }
   ],
   "channel": "stable",
+  "help": {
+    "articles": [
+      {
+        "id": "phone-does-not-start",
+        "laterField": {
+          "list": [
+            null,
+            true,
+            {
+              "deep": "x"
+            }
+          ],
+          "ratio": 0.25,
+          "value": 3
+        },
+        "texts": {
+          "de_DE": {
+            "body": "Restart it first.\nThen look at the checks.",
+            "laterField": {
+              "list": [
+                null,
+                true,
+                {
+                  "deep": "x"
+                }
+              ],
+              "ratio": 0.25,
+              "value": 5
+            },
+            "title": "The phone does not start"
+          },
+          "en": {
+            "body": "Restart it first.\nThen look at the checks.",
+            "laterField": {
+              "list": [
+                null,
+                true,
+                {
+                  "deep": "x"
+                }
+              ],
+              "ratio": 0.25,
+              "value": 5
+            },
+            "title": "The phone does not start"
+          },
+          "pt-BR": {
+            "body": "Reinicie primeiro.",
+            "title": "O telefone não inicia"
+          },
+          "zh-Hant-HK": {
+            "body": "Restart it first.\nThen look at the checks.",
+            "laterField": {
+              "list": [
+                null,
+                true,
+                {
+                  "deep": "x"
+                }
+              ],
+              "ratio": 0.25,
+              "value": 5
+            },
+            "title": "The phone does not start"
+          },
+          "zh-Hant-HK-x-later": {
+            "body": "Restart it first.\nThen look at the checks.",
+            "laterField": {
+              "list": [
+                null,
+                true,
+                {
+                  "deep": "x"
+                }
+              ],
+              "ratio": 0.25,
+              "value": 5
+            },
+            "title": "The phone does not start"
+          }
+        },
+        "topic": "phone"
+      },
+      {
+        "id": "lost-password",
+        "texts": {
+          "en": {
+            "body": "Set a new one on the server.",
+            "title": "Password lost"
+          }
+        },
+        "topic": "television"
+      }
+    ],
+    "key": {
+      "laterField": {
+        "list": [
+          null,
+          true,
+          {
+            "deep": "x"
+          }
+        ],
+        "ratio": 0.25,
+        "value": 2
+      },
+      "public": "AAEC",
+      "suite": "later-suite"
+    },
+    "laterField": {
+      "list": [
+        null,
+        true,
+        {
+          "deep": "x"
+        }
+      ],
+      "ratio": 0.25,
+      "value": 1
+    },
+    "limits": {
+      "active": 2,
+      "laterField": {
+        "list": [
+          null,
+          true,
+          {
+            "deep": "x"
+          }
+        ],
+        "ratio": 0.25,
+        "value": 2
+      },
+      "perDay": 3,
+      "unanswered": 5
+    },
+    "line": {
+      "de_DE": "New tickets open again on Monday.",
+      "en": "New tickets open again on Monday.",
+      "zh-Hant-HK": "New tickets open again on Monday.",
+      "zh-Hant-HK-x-later": "New tickets open again on Monday."
+    },
+    "mode": "office-hours"
+  },
   "issuedAt": "2026-12-05T10:00:00Z",
   "models": {
     "changedAt": "2026-12-05T10:00:00Z",
@@ -388,8 +532,17 @@
     },
     "list": [
       {
-        "aliases": ["acme-large-2-20261101", "acme-large-2.0"],
-        "can": ["images", "pdf", "thinking", "tools", "video"],
+        "aliases": [
+          "acme-large-2-20261101",
+          "acme-large-2.0"
+        ],
+        "can": [
+          "images",
+          "pdf",
+          "thinking",
+          "tools",
+          "video"
+        ],
         "context": 1000000,
         "id": "acme-large-2",
         "laterField": {
@@ -403,7 +556,12 @@
           "ratio": 0.25,
           "value": 3
         },
-        "levels": ["adaptive", "low", "medium", "high"],
+        "levels": [
+          "adaptive",
+          "low",
+          "medium",
+          "high"
+        ],
         "maker": "acme",
         "name": "Acme Large 2",
         "prices": [
@@ -454,7 +612,9 @@
         ]
       },
       {
-        "can": ["tools"],
+        "can": [
+          "tools"
+        ],
         "context": 128000,
         "id": "acme-old-1",
         "maker": "acme",
@@ -469,7 +629,9 @@
         "retired": true
       },
       {
-        "can": ["vectors"],
+        "can": [
+          "vectors"
+        ],
         "context": 8192,
         "id": "example-vectors",
         "maker": "newcomer",
@@ -595,7 +757,9 @@
   ],
   "providers": [
     {
-      "badges": ["arm64"],
+      "badges": [
+        "arm64"
+      ],
       "laterField": {
         "list": [
           null,
@@ -614,7 +778,9 @@
       },
       "plans": [
         {
-          "badges": ["best-value"],
+          "badges": [
+            "best-value"
+          ],
           "cpu": 2,
           "currency": "EUR",
           "diskGb": 40,
@@ -700,7 +866,9 @@
           "trafficTb": 20
         },
         {
-          "badges": ["best-value"],
+          "badges": [
+            "best-value"
+          ],
           "cpu": 2,
           "currency": "EUR",
           "diskGb": 40,
@@ -894,14 +1062,27 @@
           "ratio": 0.25,
           "value": 3
         },
-        "monthly": [300, 500],
-        "oneTime": [300, 500, 1000],
+        "monthly": [
+          300,
+          500
+        ],
+        "oneTime": [
+          300,
+          500,
+          1000
+        ],
         "region": "*"
       },
       {
         "currency": "EUR",
-        "monthly": [300],
-        "oneTime": [300, 500, 1000],
+        "monthly": [
+          300
+        ],
+        "oneTime": [
+          300,
+          500,
+          1000
+        ],
         "region": "eu"
       }
     ],
