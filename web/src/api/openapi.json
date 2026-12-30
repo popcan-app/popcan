@@ -22626,6 +22626,55 @@
         ],
         "type": "object"
       },
+      "ServerAppAbout": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Where its source is, an https address",
+            "type": "string"
+          },
+          "does": {
+            "description": "What it does, one sentence each",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "licence": {
+            "description": "The short name of its licence, such as AGPL-3.0",
+            "type": "string"
+          },
+          "phones": {
+            "description": "Which apps for phones there are, in one sentence",
+            "type": "string"
+          },
+          "reach": {
+            "description": "What it may reach, worked out from its file. What is not here it cannot reach",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppReach"
+            },
+            "type": "array"
+          },
+          "site": {
+            "description": "The maker's site, an https address",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version its file names, for a checked app the one Popcan tested",
+            "type": "string"
+          }
+        },
+        "required": [
+          "does",
+          "phones",
+          "version",
+          "site",
+          "code",
+          "licence",
+          "reach"
+        ],
+        "type": "object"
+      },
       "ServerAppApplied": {
         "additionalProperties": false,
         "properties": {
@@ -23357,7 +23406,7 @@
             "type": "boolean"
           },
           "pictures": {
-            "description": "At most three",
+            "description": "At most three, taken by Popcan of a checked app. Often there is none",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -23430,6 +23479,9 @@
       "ServerAppMoreOffered": {
         "additionalProperties": false,
         "properties": {
+          "about": {
+            "$ref": "#/components/schemas/ServerAppAbout"
+          },
           "app": {
             "type": "string"
           },
@@ -23492,7 +23544,7 @@
             "type": "boolean"
           },
           "pictures": {
-            "description": "At most three",
+            "description": "At most three, taken by Popcan of a checked app. Often there is none",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -23545,6 +23597,7 @@
         "required": [
           "files",
           "file",
+          "about",
           "app",
           "title",
           "kind",
@@ -23641,7 +23694,7 @@
             "type": "array"
           },
           "pictures": {
-            "description": "At most three",
+            "description": "At most three, taken by Popcan of a checked app. Often there is none",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -23722,6 +23775,9 @@
       "ServerAppOffered": {
         "additionalProperties": false,
         "properties": {
+          "about": {
+            "$ref": "#/components/schemas/ServerAppAbout"
+          },
           "app": {
             "type": "string"
           },
@@ -23784,7 +23840,7 @@
             "type": "array"
           },
           "pictures": {
-            "description": "At most three",
+            "description": "At most three, taken by Popcan of a checked app. Often there is none",
             "items": {
               "$ref": "#/components/schemas/ServerAppPicture"
             },
@@ -23842,6 +23898,7 @@
         },
         "required": [
           "files",
+          "about",
           "app",
           "title",
           "icon",
@@ -24038,6 +24095,40 @@
         ],
         "type": "object"
       },
+      "ServerAppReach": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "own is its folder on this server, app another app, outside that people reach it from the internet",
+            "enum": [
+              "own",
+              "shared",
+              "internet",
+              "app",
+              "outside"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "description": "The shared folder, . for all of them, or the other app",
+            "type": "string"
+          },
+          "text": {
+            "description": "What it does with that, in one sentence; empty for an app Popcan did not check",
+            "type": "string"
+          },
+          "write": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "subject",
+          "write",
+          "text"
+        ],
+        "type": "object"
+      },
       "ServerAppRestore": {
         "additionalProperties": false,
         "properties": {
@@ -24172,6 +24263,79 @@
         "required": [
           "value"
         ],
+        "type": "object"
+      },
+      "ServerAppSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "always": {
+            "description": "The owner is signed in without being asked",
+            "type": "boolean"
+          },
+          "at": {
+            "description": "When that was, in seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "frame": {
+            "description": "The page works inside the panel. false: it opens in a tab of its own",
+            "type": "boolean"
+          },
+          "known": {
+            "description": "Popcan can sign the owner in. false: they do it themselves",
+            "type": "boolean"
+          },
+          "last": {
+            "description": "How the last opening from this session of the panel ended: refused is a password the app did not take, silent an app that did not answer. Empty when there was none",
+            "enum": [
+              "",
+              "done",
+              "refused",
+              "silent"
+            ],
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          },
+          "makes": {
+            "description": "The app belongs to whoever signs up first, and Popcan makes the owner's account at the first opening",
+            "type": "boolean"
+          },
+          "secret": {
+            "description": "The name of the password, for server-apps-secret-show; empty while there is none",
+            "type": "string"
+          }
+        },
+        "required": [
+          "known",
+          "makes",
+          "login",
+          "secret",
+          "always",
+          "frame",
+          "last",
+          "at"
+        ],
+        "type": "object"
+      },
+      "ServerAppSignInChange": {
+        "additionalProperties": false,
+        "properties": {
+          "always": {
+            "type": "boolean"
+          },
+          "login": {
+            "description": "Goes with password",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "password": {
+            "description": "Kept in the Stash in place of the one Popcan knows. The app is not told",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ServerAppTarget": {
@@ -24746,13 +24910,30 @@
             },
             "type": "array"
           },
+          "featured": {
+            "description": "The checked app the shop shows large, chosen with each release",
+            "type": "string"
+          },
           "fits": {
             "$ref": "#/components/schemas/ShelfFits",
             "description": "What fits the memory of this server, counted as if no app ran; absent when that is not known"
+          },
+          "room": {
+            "$ref": "#/components/schemas/ServerAppRoom"
+          },
+          "start": {
+            "description": "Checked apps that are a good start while none is installed, at most six",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "apps"
+          "apps",
+          "room",
+          "featured",
+          "start"
         ],
         "type": "object"
       },
@@ -24792,6 +24973,9 @@
             },
             "type": "array"
           },
+          "room": {
+            "$ref": "#/components/schemas/ServerAppRoom"
+          },
           "source": {
             "$ref": "#/components/schemas/ServerShelfSource",
             "description": "The public list the apps are from"
@@ -24800,7 +24984,8 @@
         "required": [
           "apps",
           "categories",
-          "source"
+          "source",
+          "room"
         ],
         "type": "object"
       },
@@ -47213,6 +47398,16 @@
               "maxLength": 40,
               "type": "string"
             }
+          },
+          {
+            "description": "Only let the browser in: the visitor signs in to the app themselves",
+            "explode": false,
+            "in": "query",
+            "name": "self",
+            "schema": {
+              "description": "Only let the browser in: the visitor signs in to the app themselves",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -57006,6 +57201,98 @@
           }
         },
         "summary": "Show a password of an app (owner only, recent sign-in)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/signin": {
+      "get": {
+        "operationId": "server-apps-signin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How the owner is signed in to an app, and how the last try ended (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      },
+      "put": {
+        "operationId": "server-apps-signin-put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppSignInChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say whether the owner is signed in to an app without being asked, or keep another password for it (owner only)",
         "tags": [
           "Server apps"
         ]

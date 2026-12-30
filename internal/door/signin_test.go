@@ -63,7 +63,7 @@ func (h *house) signing(panel string) *signIns {
 
 func (h *house) opens(v door.Visitor, app string) door.Opening {
 	h.t.Helper()
-	o, err := h.door.Open(h.t.Context(), v, app)
+	o, err := h.door.Open(h.t.Context(), v, app, false)
 	h.must(err)
 	return o
 }
@@ -138,6 +138,12 @@ func TestOnlyThePanelSignsSomebodyIn(t *testing.T) {
 	if b := h.ask(http.MethodGet, notes, "/.popcan/in?c="+h.opens(who, "notes").Ticket, page); b.StatusCode != http.StatusForbidden {
 		t.Error("a ticket was taken as a code", b.StatusCode)
 	}
+	asked := len(s.asked)
+	self, err := h.door.Open(t.Context(), who, "notes", true)
+	h.must(err)
+	if b := h.sends(notes, self.Ticket, fromThePanel); b.StatusCode != http.StatusOK || b.cookie(theDoor).Value == "" || b.cookie("sid").Value != "" || len(s.asked) != asked {
+		t.Error("somebody who signs in themselves was signed in", b.StatusCode, b.Header)
+	}
 	s.err = errors.New("the app refused")
 	if b := h.sends(notes, h.opens(who, "notes").Ticket, fromThePanel); b.StatusCode != http.StatusOK || b.cookie(theDoor).Value == "" || b.cookie("sid").Value != "" {
 		t.Error("the app does not open without a sign-in", b.StatusCode, b.Header)
@@ -152,7 +158,7 @@ func TestAMemberIsSignedInAsThemselves(t *testing.T) {
 	if a := h.sends(notes, h.opens(anna, "notes").Ticket, fromThePanel); a.cookie("sid").Value != "notes-anna" || s.last(t).Person != "anna" {
 		t.Error(a.Header, s.last(t))
 	}
-	if _, err := h.door.Open(t.Context(), anna, "photos"); !errors.Is(err, door.ErrClosed) {
+	if _, err := h.door.Open(t.Context(), anna, "photos", false); !errors.Is(err, door.ErrClosed) {
 		t.Error(err)
 	}
 	late := h.opens(anna, "notes")

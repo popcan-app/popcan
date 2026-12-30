@@ -100,8 +100,11 @@ type ServerAppOffer struct {
 
 // ServerShelf is the apps Popcan checked, and what fits this server beside its phone.
 type ServerShelf struct {
-	Apps []ServerAppOffer `json:"apps"`
-	Fits *ShelfFits       `json:"fits,omitempty" doc:"What fits the memory of this server, counted as if no app ran; absent when that is not known"`
+	Apps     []ServerAppOffer `json:"apps"`
+	Room     ServerAppRoom    `json:"room"`
+	Featured string           `json:"featured" doc:"The checked app the shop shows large, chosen with each release"`
+	Start    []string         `json:"start" doc:"Checked apps that are a good start while none is installed, at most six"`
+	Fits     *ShelfFits       `json:"fits,omitempty" doc:"What fits the memory of this server, counted as if no app ran; absent when that is not known"`
 }
 
 type ShelfFits struct {
@@ -144,6 +147,35 @@ func fits(offers []ServerAppOffer, memory, room int64) *ShelfFits {
 type ServerAppOffered struct {
 	ServerAppOffer
 	Files ServerAppFiles `json:"files"`
+	About ServerAppAbout `json:"about"`
+}
+
+// ServerAppAbout is what the page of an app says beside its sentence. What is not known is empty.
+type ServerAppAbout struct {
+	Does    []string         `json:"does" doc:"What it does, one sentence each"`
+	Phones  string           `json:"phones" doc:"Which apps for phones there are, in one sentence"`
+	Version string           `json:"version" doc:"The version its file names, for a checked app the one Popcan tested"`
+	Site    string           `json:"site" doc:"The maker's site, an https address"`
+	Code    string           `json:"code" doc:"Where its source is, an https address"`
+	Licence string           `json:"licence" doc:"The short name of its licence, such as AGPL-3.0"`
+	Reach   []ServerAppReach `json:"reach" doc:"What it may reach, worked out from its file. What is not here it cannot reach"`
+}
+
+type ReachKind string
+
+const (
+	ReachOwn      ReachKind = "own"
+	ReachShared   ReachKind = "shared"
+	ReachInternet ReachKind = "internet"
+	ReachApp      ReachKind = "app"
+	ReachOutside  ReachKind = "outside"
+)
+
+type ServerAppReach struct {
+	Kind    ReachKind `json:"kind" enum:"own,shared,internet,app,outside" doc:"own is its folder on this server, app another app, outside that people reach it from the internet"`
+	Subject string    `json:"subject" doc:"The shared folder, . for all of them, or the other app"`
+	Write   bool      `json:"write"`
+	Text    string    `json:"text" doc:"What it does with that, in one sentence; empty for an app Popcan did not check"`
 }
 
 // ShelfService is the part of Service for the apps Popcan checked and for the first sign-in to any app.
@@ -177,12 +209,13 @@ func (m *Manager) offer(ctx context.Context, a shelf.App, room ServerAppRoom, se
 }
 
 func (m *Manager) Shelf(ctx context.Context) (ServerShelf, error) {
-	out := ServerShelf{Apps: []ServerAppOffer{}}
+	out := ServerShelf{Apps: []ServerAppOffer{}, Featured: m.o.Shelf.Front().Featured, Start: append([]string{}, m.o.Shelf.Front().Start...)}
 	apps := m.o.Shelf.Apps()
 	if len(apps) == 0 {
 		return out, nil
 	}
 	room, secure := m.room(ctx, "", ""), m.o.Secure(ctx)
+	out.Room = room
 	for _, a := range apps {
 		o, err := m.offer(ctx, a, room, secure)
 		if err != nil {
@@ -200,7 +233,8 @@ func (m *Manager) Offered(ctx context.Context, app string) (ServerAppOffered, er
 		return ServerAppOffered{}, ErrNotFound
 	}
 	o, err := m.offer(ctx, a, m.room(ctx, "", ""), m.o.Secure(ctx))
-	return ServerAppOffered{ServerAppOffer: o, Files: ServerAppFiles{Compose: a.Compose}}, err
+	p, _ := m.parse(ctx, a.Name, ServerAppFiles{Compose: a.Compose})
+	return ServerAppOffered{ServerAppOffer: o, Files: ServerAppFiles{Compose: a.Compose}, About: m.about(p)}, err
 }
 
 // cardOf is nil when there is nothing to say about the first sign-in.

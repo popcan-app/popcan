@@ -98,7 +98,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Add: an app file, a link, a place for apps (not in the design, DECISIONS 324) | /apps | apps-files-install, apps-store-search, apps-update-sources-add | done |
 | panel: Skills of the app that have nothing to run yet, and writing one (not in the design, DECISIONS 324) | /apps/:app | skills-list | done |
 | panel: Apps on the server, only with their switch on: the list, what waits and what was kept, and every app without its data brought back at once (not in the design) | /apps/server | server-apps-list, server-apps-bring, settings-list | partial |
-| panel: The apps Popcan checked, by what they are for, with what this server lacks for each (not in the design) | /apps/server/add | server-shelf-list | partial |
+| panel: The apps Popcan checked, by what they are for, with what this server lacks for each (not in the design) | /apps/server/add | server-shelf-list, server-shelf-more, server-shelf-icon, server-shelf-picture | partial |
 | panel: A checked app before it is installed: how much it downloads, where it opens, which shared folder it uses, its questions, one button and the rest under Details (not in the design) | /apps/server/add/:offer | server-shelf-get, address-apps, server-apps-check, server-apps-draft-put, server-apps-apply | partial |
 | panel: The first Open of an app on the server says how to sign in there: the name and password Popcan made, that the first person owns it, or the words of its file (not in the design) | /apps/server | server-apps-list, server-apps-get, server-apps-secret-show, server-apps-card-seen | partial |
 | panel: Add an app from its compose file: pasted, chosen or dropped, refused lines at their place, a name, open values, what it wishes with one tick, memory, disk and address before the start, and the server it goes to when there are several (not in the design) | /apps/server/file | server-apps-check, server-apps-draft-put, server-apps-apply | partial |
@@ -276,7 +276,8 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: An invited person accepts the link with a passkey (not in the design) | /invite | me-invite-check, me-invite-begin, me-invite-finish | done |
 | panel: Home of an invited person: the apps opened for them and the sign-in kept for one (not in the design) | /my-apps | me-get, me-apps, me-login-show, me-sign-in-begin, me-sign-in-finish | done |
 | panel: Account of an invited person: their passkeys and browsers (not in the design) | /my-apps/account | me-passkeys-list, me-passkeys-begin, me-passkeys-finish, me-passkeys-rename, me-passkeys-delete, me-sessions-list, me-sessions-end, me-sign-out | done |
-| panel: The way into an app from its own address, for the owner and for invited people (not in the design) | /open/:app | door-enter | done |
+| panel: The way into an app from its own address, for the owner and for invited people (not in the design) | /open/:app | door-enter, door-open | done |
+| panel: An app on the server inside the panel, signed in, and what to do when that failed | /apps/server/app/:server/open | door-open, server-apps-signin, server-apps-signin-put | partial |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab/:part | link-status | done |
 | panel: popcan.app ID create with confirm step (not in the design) | /settings/:tab/:part | link-id-create | done |
 | panel: popcan.app ID restore from 12 words (not in the design) | /settings/:tab/:part | link-id-restore | done |

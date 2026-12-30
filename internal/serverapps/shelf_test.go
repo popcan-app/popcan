@@ -30,6 +30,14 @@ func (f *fakeService) MoreOffered(context.Context, string) (serverapps.ServerApp
 	return serverapps.ServerAppMoreOffered{}, serverapps.ErrNotFound
 }
 
+func (f *fakeService) SignIn(context.Context, string, string) (serverapps.ServerAppSignIn, error) {
+	return serverapps.ServerAppSignIn{Known: true, Login: "the-owner"}, nil
+}
+
+func (f *fakeService) ChangeSignIn(_ context.Context, _, _ string, in serverapps.ServerAppSignInChange) (serverapps.ServerAppSignIn, error) {
+	return serverapps.ServerAppSignIn{Known: true, Login: "the-owner", Always: in.Always != nil && *in.Always}, nil
+}
+
 func (f *fakeService) Icon(app string) ([]byte, error) {
 	if app != "album" {
 		return nil, serverapps.ErrNotFound
@@ -201,6 +209,10 @@ func TestOnlyTheOwnerGetsTheCard(t *testing.T) {
 		{e.token, http.MethodPost, "/api/v1/server-apps/check", `{"compose":"x"}`, "words-of-the-file", http.StatusOK, false},
 		{e.owner, http.MethodPost, "/api/v1/server-apps/notes/card/seen", "", "the-owner", http.StatusOK, true},
 		{e.token, http.MethodPost, "/api/v1/server-apps/notes/card/seen", "", "the-owner", http.StatusForbidden, false},
+		{e.owner, http.MethodGet, "/api/v1/server-apps/notes/signin", "", "the-owner", http.StatusOK, true},
+		{e.token, http.MethodGet, "/api/v1/server-apps/notes/signin", "", "the-owner", http.StatusForbidden, false},
+		{e.owner, http.MethodPut, "/api/v1/server-apps/notes/signin", `{"always":true}`, `"always":true`, http.StatusOK, true},
+		{e.token, http.MethodPut, "/api/v1/server-apps/notes/signin", `{"always":true}`, "the-owner", http.StatusForbidden, false},
 		{e.token, http.MethodGet, "/api/v1/server-shelf", "", `"apps":[]`, http.StatusOK, true},
 		{e.token, http.MethodGet, "/api/v1/server-shelf/more", "", `"categories":[]`, http.StatusOK, true},
 		{e.token, http.MethodGet, "/api/v1/server-shelf/more/demo", "", "not found", http.StatusNotFound, true},

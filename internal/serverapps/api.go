@@ -238,6 +238,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 	registerUpdates(s, svc, op)
 	registerMoves(s, svc, op, recent)
 	registerShelf(s, svc, op)
+	registerSignIn(s, svc, op)
 
 	job := func(id, method, path, summary, scope string) huma.Operation {
 		o := op(id, method, path, summary, scope)

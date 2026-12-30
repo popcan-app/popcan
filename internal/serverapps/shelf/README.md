@@ -7,6 +7,7 @@ The server apps Popcan checked itself, in files of its own, and what it knows of
 - `listed.zip`: the files of the offered apps, byte for byte. `Listed` compares each with its checksum in `more.json`.
 - `icons/<app>.webp`, 128 by 128, with `icons.json`: where each came from, the licence of that place, size and checksum.
 - `own/<app>/<n>.webp`: at most three pictures of a checked app that we took ourselves. A missing one is no fault, a broken one is.
+- `shop.json`: the app the shop shows large, chosen with each release, and the first ones for a server without apps.
 - `categories.json`: the parts of the shop, the purposes and kinds in each and words that find it. `words` and `replaces` of an app are beside its `text`.
 
 `go run ./scripts/shelf` makes `listed.zip` and the icons again after `more.json` names another commit or app. It needs `cwebp` 1.6.0 and, for drawings, `rsvg-convert`; a drawing (SVG) is never kept or served as it is.

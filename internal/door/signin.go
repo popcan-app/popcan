@@ -45,7 +45,7 @@ type Opening struct {
 	Frame  bool
 }
 
-func (d *Door) Open(ctx context.Context, v Visitor, app string) (Opening, error) {
+func (d *Door) Open(ctx context.Context, v Visitor, app string, self bool) (Opening, error) {
 	if err := d.o.Rights.May(ctx, v, app); err != nil {
 		return Opening{}, err
 	}
@@ -58,7 +58,7 @@ func (d *Door) Open(ctx context.Context, v Visitor, app string) (Opening, error)
 		return Opening{}, ErrNoAddress
 	}
 	now := d.o.Now()
-	return Opening{Action: at + enterPath, Frame: p.Frame, Ticket: d.codes.put(ticket{visitor: v, app: app, nonce: fromPanel, until: now.Add(codeLife)}, now)}, nil
+	return Opening{Action: at + enterPath, Frame: p.Frame, Ticket: d.codes.put(ticket{visitor: v, app: app, nonce: fromPanel, self: self, until: now.Add(codeLife)}, now)}, nil
 }
 
 // opened takes the form of the panel. A browser names the page a form comes from, and only the panel's own counts: with a link
@@ -108,7 +108,10 @@ func (d *Door) opened(w http.ResponseWriter, r *http.Request, g gate) {
 	if g.host == "" && (unknown != nil || whoIs(had) != whoIs(g.visitor)) {
 		g.forget(w, r)
 	}
-	entry := d.signIn(ctx, r, &g)
+	entry := serverapps.Entry{}
+	if !t.self {
+		entry = d.signIn(ctx, r, &g)
+	}
 	d.giveCookies(ctx, g, w.Header(), entry.Cookies)
 	enterPage(w, panel, g, whoIs(g.visitor), entry.Store, startOf(r.PostForm.Get("to"), g.page.Web.Path))
 }

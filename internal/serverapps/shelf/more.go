@@ -21,6 +21,7 @@ const (
 	ListedFile     = "listed.zip"
 	IconsFile      = "icons.json"
 	categoriesFile = "categories.json"
+	frontFile      = "shop.json"
 
 	IconSide    = 128
 	MaxPictures = 3
@@ -28,6 +29,7 @@ const (
 	PictureSide  = 1600
 	PictureBytes = 256 << 10
 
+	maxStart = 6
 	maxWords = 12
 	maxWord  = 40
 )
@@ -37,6 +39,12 @@ type Category struct {
 	ID    string   `json:"id"`
 	Of    []string `json:"of"`
 	Words []string `json:"words"`
+}
+
+// Front is what the shop begins with. Featured is chosen by us with each release, Start is for a server without apps.
+type Front struct {
+	Featured string   `json:"featured"`
+	Start    []string `json:"start"`
 }
 
 // Icon is one file of ours in WebP. From is where it came from, below the list or as an address.
@@ -61,7 +69,7 @@ func wordsOK(words []string) bool {
 }
 
 func (s *Shelf) loadShop(from fs.FS) error {
-	if err := errors.Join(decode(from, categoriesFile, &s.categories), decode(from, IconsFile, &s.icons)); err != nil {
+	if err := errors.Join(decode(from, categoriesFile, &s.categories), decode(from, IconsFile, &s.icons), decode(from, frontFile, &s.front)); err != nil {
 		return err
 	}
 	for _, c := range s.categories {
@@ -83,6 +91,9 @@ func (s *Shelf) loadShop(from fs.FS) error {
 		if !spec.ValidApp(name) {
 			return bad(IconsFile)
 		}
+	}
+	if len(s.front.Start) > maxStart || slices.ContainsFunc(append(slices.Clone(s.front.Start), s.front.Featured), func(name string) bool { return !s.checks(name) }) {
+		return bad(frontFile)
 	}
 	return s.loadPictures(from)
 }
@@ -109,6 +120,13 @@ func (s *Shelf) loadPictures(from fs.FS) error {
 	}
 	return nil
 }
+
+func (s *Shelf) checks(name string) bool {
+	_, ok := s.App(name)
+	return ok
+}
+
+func (s *Shelf) Front() Front { return s.front }
 
 func (s *Shelf) Categories() []Category { return slices.Clone(s.categories) }
 

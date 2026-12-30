@@ -45,7 +45,9 @@ type ticket struct {
 	visitor Visitor
 	app     string
 	nonce   string
-	until   time.Time
+	// self: whoever opens it signs in to the app themselves.
+	self  bool
+	until time.Time
 }
 
 // codes are in memory only. A session has a few at a time, so nobody can fill it.

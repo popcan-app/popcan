@@ -66,12 +66,14 @@ type ServerShelfMore struct {
 	Apps       []ServerAppMore       `json:"apps"`
 	Categories []ServerShelfCategory `json:"categories" doc:"In the order the shop shows them. They hold the checked apps too"`
 	Source     ServerShelfSource     `json:"source" doc:"The public list the apps are from"`
+	Room       ServerAppRoom         `json:"room"`
 }
 
 type ServerAppMoreOffered struct {
 	ServerAppMore
 	Files ServerAppFiles `json:"files" doc:"The file of the list and what Popcan changes in it, for server-apps-draft-put. That call asks the registries of its images, so it belongs behind Install"`
 	File  string         `json:"file" doc:"Where the list has this file"`
+	About ServerAppAbout `json:"about"`
 }
 
 // listedApp is an app of the list whose file the reader takes.
@@ -192,6 +194,7 @@ func (m *Manager) More(ctx context.Context) (ServerShelfMore, error) {
 		return out, err
 	}
 	room, secure := m.room(ctx, "", ""), m.o.Secure(ctx)
+	out.Room = room
 	for _, x := range taken {
 		a, err := m.more(ctx, x, room, secure)
 		if err != nil {
@@ -214,7 +217,7 @@ func (m *Manager) MoreOffered(ctx context.Context, app string) (ServerAppMoreOff
 	a, err := m.more(ctx, taken[i], m.room(ctx, "", ""), m.o.Secure(ctx))
 	src := m.o.Shelf.Source()
 	at := &url.URL{Path: path.Join("blob", src.Commit, "Apps", taken[i].Path)}
-	return ServerAppMoreOffered{ServerAppMore: a, Files: taken[i].files, File: src.Page + "/" + at.EscapedPath()}, err
+	return ServerAppMoreOffered{ServerAppMore: a, Files: taken[i].files, File: src.Page + "/" + at.EscapedPath(), About: m.about(taken[i].plan)}, err
 }
 
 func (m *Manager) Icon(app string) ([]byte, error) {

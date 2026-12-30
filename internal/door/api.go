@@ -60,10 +60,11 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool) {
 	open := huma.Operation{OperationID: "door-open", Method: http.MethodPost, Path: "/api/v1/door/{app}/open", Summary: "Open an app from the panel, signed in where Popcan can do that (the owner's session or a member who may open it)", Tags: []string{"Server apps"}}
 	api.Register(s, api.Switched(api.Members(open), func(ctx context.Context) bool { return svc != nil && on(ctx) }),
 		func(ctx context.Context, in *struct {
-			App string `path:"app" maxLength:"40"`
+			App  string `path:"app" maxLength:"40"`
+			Self bool   `query:"self" doc:"Only let the browser in: the visitor signs in to the app themselves"`
 		},
 		) (*struct{ Body DoorOpening }, error) {
-			o, err := svc.Open(ctx, visitorOf(ctx), in.App)
+			o, err := svc.Open(ctx, visitorOf(ctx), in.App, in.Self)
 			if err != nil {
 				return nil, errHTTP(err)
 			}

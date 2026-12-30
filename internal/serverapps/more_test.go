@@ -26,7 +26,11 @@ func TestAnAppNobodyTestedIsOfferedAsSuch(t *testing.T) {
 	if a.App != "album" || a.Checked || a.Category != "media" || a.Text == "" || a.Lost == "" || a.Installed || a.Page || !slices.Equal(a.Replaces, []string{"Google Photos"}) || a.IconPath != "/api/v1/server-shelf/icons/album" || len(a.Pictures) != 0 {
 		t.Errorf("%+v", a)
 	}
-	checked := did[serverapps.ServerShelf](t)(r.m.Shelf(ctx)).Apps
+	front := did[serverapps.ServerShelf](t)(r.m.Shelf(ctx))
+	if front.Featured != "demo" || !slices.Equal(front.Start, []string{"demo"}) || front.Room != more.Room {
+		t.Errorf("%+v", front)
+	}
+	checked := front.Apps
 	if len(checked) != 1 || !checked[0].Checked || checked[0].Category != "media" || len(checked[0].Pictures) != 1 || checked[0].Pictures[0] != (serverapps.ServerAppPicture{Path: "/api/v1/server-shelf/pictures/demo/1", Width: 128, Height: 128}) {
 		t.Errorf("%+v", checked)
 	}

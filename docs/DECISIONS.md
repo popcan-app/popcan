@@ -5340,3 +5340,14 @@ Every checked app named amd64 alone, so a server with arm64, a Mac among them, w
 - **Search is data**: words, what an app replaces, and twelve categories over purposes and kinds. The panel searches; the server gets no query.
 - **Rejected**: files of a release on GitHub (GitHub learns who opens the shop and, file by file, which app; it needs a fetcher, a cache and an answer for a server without internet).
 - **Tried on amd64**: Uptime Kuma, Actual Budget, Linkwarden, Docmost, n8n, Flowise, qBittorrent, Kavita, Monica, PhotoPrism, RomM and BentoPDF were installed, opened, started again and removed. **Not verified**: what they do beyond that, signing in to them, any of it on arm64, and the other 116.
+
+## 455. An app opens from the panel signed in, and in a frame where it works in one (2026-12-30, amends 383, 441)
+
+- **A ticket for one opening.** `door-open` gives the panel a form for the app's address: once, for 30 seconds, for this app and this session of the panel. The door takes it only from a page of the panel, by the `Origin` the browser names, and asks for the right again. A code of `door-enter` is no ticket and the other way round.
+- **The server signs in, not the browser.** The recipe `enter` in the `test.json` of a checked app runs from here against that app alone: every step is a path, no redirect is followed, and the connection leads to the app whatever the address says. The browser gets the cookies the app set and the keys its page looks for. The password is in none of them, and an answer that has it is not passed on.
+- **Whose account.** The owner's is the one Popcan made. An app that belongs to whoever signs up first is claimed at the owner's first opening, with the password kept before it is sent. A member is signed in only with what the owner kept for them, else the app asks.
+- **Two people at one browser.** The cookies of the first go when another one comes in, from the panel or from the app's own address. The storage of the page goes too; from the app's own address only over https. Cookies with a path of their own cannot be seen then and stay until the new session replaces them.
+- **Only the panel may frame an app**, and only one whose recipe says `frame`. What the app says against frames is taken away for these alone, and every app gets a policy of the door that names who may frame it.
+- **Panel and apps on two sites** need `Partitioned` cookies in a frame. The door then refuses parts of an app that another site asks for. A browser that keeps nothing in a frame is led to a tab.
+- **Rejected**: the password in a form of the browser (a script of the app could read it), and one address for panel and apps (an app could then act as the panel).
+- **Tried** with Chromium, Firefox and WebKit on Linux. **Not verified**: Safari on a Mac and an iPhone.

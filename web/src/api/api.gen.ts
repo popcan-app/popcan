@@ -6185,6 +6185,23 @@ export type ServerApp = {
   title: string
 }
 
+export type ServerAppAbout = {
+  /** Where its source is, an https address */
+  code: string
+  /** What it does, one sentence each */
+  does: string[]
+  /** The short name of its licence, such as AGPL-3.0 */
+  licence: string
+  /** Which apps for phones there are, in one sentence */
+  phones: string
+  /** What it may reach, worked out from its file. What is not here it cannot reach */
+  reach: ServerAppReach[]
+  /** The maker's site, an https address */
+  site: string
+  /** The version its file names, for a checked app the one Popcan tested */
+  version: string
+}
+
 export type ServerAppApplied = {
   asks: boolean
   job?: ServerJob
@@ -6407,7 +6424,7 @@ export type ServerAppMore = {
   missing: ("memory" | "disk" | "processor" | "secure")[]
   /** It has a page to open. false: it only works for other apps */
   page: boolean
-  /** At most three */
+  /** At most three, taken by Popcan of a checked app. Often there is none */
   pictures: ServerAppPicture[]
   /** The processors all of its images exist for */
   processors: ("amd64" | "arm64")[]
@@ -6425,6 +6442,7 @@ export type ServerAppMore = {
 }
 
 export type ServerAppMoreOffered = {
+  about: ServerAppAbout
   app: string
   /** The id of one of the categories of server-shelf-more */
   category: string
@@ -6450,7 +6468,7 @@ export type ServerAppMoreOffered = {
   missing: ("memory" | "disk" | "processor" | "secure")[]
   /** It has a page to open. false: it only works for other apps */
   page: boolean
-  /** At most three */
+  /** At most three, taken by Popcan of a checked app. Often there is none */
   pictures: ServerAppPicture[]
   /** The processors all of its images exist for */
   processors: ("amd64" | "arm64")[]
@@ -6495,7 +6513,7 @@ export type ServerAppOffer = {
   memory: number
   /** What this server lacks for it; empty when it fits. What is not known is not missing */
   missing: ("memory" | "disk" | "processor" | "secure")[]
-  /** At most three */
+  /** At most three, taken by Popcan of a checked app. Often there is none */
   pictures: ServerAppPicture[]
   purpose: "photos" | "films" | "files" | "documents" | "audiobooks" | "music" | "shares" | "recipes" | "notes" | "news" | "bookmarks" | "passwords"
   /** Services it can stand in for */
@@ -6512,6 +6530,7 @@ export type ServerAppOffer = {
 }
 
 export type ServerAppOffered = {
+  about: ServerAppAbout
   app: string
   /** It failed its last test and cannot be installed now */
   broken: boolean
@@ -6535,7 +6554,7 @@ export type ServerAppOffered = {
   memory: number
   /** What this server lacks for it; empty when it fits. What is not known is not missing */
   missing: ("memory" | "disk" | "processor" | "secure")[]
-  /** At most three */
+  /** At most three, taken by Popcan of a checked app. Often there is none */
   pictures: ServerAppPicture[]
   purpose: "photos" | "films" | "files" | "documents" | "audiobooks" | "music" | "shares" | "recipes" | "notes" | "news" | "bookmarks" | "passwords"
   /** Services it can stand in for */
@@ -6600,6 +6619,16 @@ export type ServerAppPort = {
   protocol: string
 }
 
+export type ServerAppReach = {
+  /** own is its folder on this server, app another app, outside that people reach it from the internet */
+  kind: "own" | "shared" | "internet" | "app" | "outside"
+  /** The shared folder, . for all of them, or the other app */
+  subject: string
+  /** What it does with that, in one sentence; empty for an app Popcan did not check */
+  text: string
+  write: boolean
+}
+
 export type ServerAppRestore = {
   /** The id of the copy */
   copy: string
@@ -6637,6 +6666,32 @@ export type ServerAppService = {
 
 export type ServerAppShown = {
   value: string
+}
+
+export type ServerAppSignIn = {
+  /** The owner is signed in without being asked */
+  always: boolean
+  /** When that was, in seconds */
+  at: number
+  /** The page works inside the panel. false: it opens in a tab of its own */
+  frame: boolean
+  /** Popcan can sign the owner in. false: they do it themselves */
+  known: boolean
+  /** How the last opening from this session of the panel ended: refused is a password the app did not take, silent an app that did not answer. Empty when there was none */
+  last: "" | "done" | "refused" | "silent"
+  login: string
+  /** The app belongs to whoever signs up first, and Popcan makes the owner's account at the first opening */
+  makes: boolean
+  /** The name of the password, for server-apps-secret-show; empty while there is none */
+  secret: string
+}
+
+export type ServerAppSignInChange = {
+  always?: boolean
+  /** Goes with password */
+  login?: string
+  /** Kept in the Stash in place of the one Popcan knows. The app is not told */
+  password?: string
 }
 
 export type ServerAppTarget = {
@@ -6799,8 +6854,13 @@ export type ServerSharedRestore = {
 
 export type ServerShelf = {
   apps: ServerAppOffer[]
+  /** The checked app the shop shows large, chosen with each release */
+  featured: string
   /** What fits the memory of this server, counted as if no app ran; absent when that is not known */
   fits?: ShelfFits
+  room: ServerAppRoom
+  /** Checked apps that are a good start while none is installed, at most six */
+  start: string[]
 }
 
 export type ServerShelfCategory = {
@@ -6813,6 +6873,7 @@ export type ServerShelfMore = {
   apps: ServerAppMore[]
   /** In the order the shop shows them. They hold the checked apps too */
   categories: ServerShelfCategory[]
+  room: ServerAppRoom
   /** The public list the apps are from */
   source: ServerShelfSource
 }
@@ -10286,8 +10347,8 @@ export function doorEnter(params: { app: string }, body: DoorEnterRequest, optio
 }
 
 /** Open an app from the panel, signed in where Popcan can do that (the owner's session or a member who may open it) */
-export function doorOpen(params: { app: string }, options?: RequestOptions): Promise<DoorOpening> {
-  return request<DoorOpening>("POST", `/api/v1/door/${encodeURIComponent(String(params.app))}/open`, undefined, undefined, options)
+export function doorOpen(params: { app: string; self?: boolean }, options?: RequestOptions): Promise<DoorOpening> {
+  return request<DoorOpening>("POST", `/api/v1/door/${encodeURIComponent(String(params.app))}/open`, { "self": params.self }, undefined, options)
 }
 
 /** Download files and folders as one ZIP archive */
@@ -11488,6 +11549,16 @@ export function serverAppsRestore(params: { app: string }, body: ServerAppRestor
 /** Show a password of an app (owner only, recent sign-in) */
 export function serverAppsSecretShow(params: { app: string; name: string }, options?: RequestOptions): Promise<ServerAppShown> {
   return request<ServerAppShown>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/secrets/${encodeURIComponent(String(params.name))}/show`, undefined, undefined, options)
+}
+
+/** How the owner is signed in to an app, and how the last try ended (owner only) */
+export function serverAppsSignin(params: { app: string }, options?: RequestOptions): Promise<ServerAppSignIn> {
+  return request<ServerAppSignIn>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/signin`, undefined, undefined, options)
+}
+
+/** Say whether the owner is signed in to an app without being asked, or keep another password for it (owner only) */
+export function serverAppsSigninPut(params: { app: string }, body: ServerAppSignInChange, options?: RequestOptions): Promise<ServerAppSignIn> {
+  return request<ServerAppSignIn>("PUT", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/signin`, undefined, body, options)
 }
 
 /** Start an app */

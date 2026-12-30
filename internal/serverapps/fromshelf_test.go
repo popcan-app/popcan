@@ -40,6 +40,7 @@ func checkedApp(t *testing.T, compose string, change func(a *shelf.App), earlier
 		"more.json":               {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
 		"categories.json":         {Data: []byte(`[{"id":"media","of":["photos","films","notes","files","news"],"words":[]}]`)},
 		"icons.json":              {Data: []byte(`{}`)},
+		"shop.json":               {Data: []byte(`{"featured":"notes","start":[]}`)},
 	})
 	if err != nil {
 		t.Fatal(err)
