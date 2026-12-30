@@ -210,3 +210,13 @@ test("else the server writes them", async () => {
   expect([paths, sounds]).toEqual([["/api/v1/device/captions"], []])
   Object.assign(globalThis, { WebSocket: silent })
 })
+
+test("a phrase that fails with the end of the press does not leave the bar waiting", async () => {
+  await talk()
+  await press("talk")
+  speaks()
+  const ear = FakeEar.last
+  ear.end = () => ear.tells({ type: "failed", phrase: 1, code: "consent" })
+  await press("done")
+  await is("pushToTalk error")
+})

@@ -92,6 +92,8 @@ export function useVoice(o: VoiceOptions): Voice {
     suppress: noiseSuppression(prefs),
     endMs: endOfSpeech(prefs),
     ear: null as Ear | null,
+    /** What the ear was opened for. */
+    kind: "",
     waiting: 0,
     forget: undefined as ReturnType<typeof setTimeout> | undefined,
     mic: null as (() => void) | null,
@@ -156,7 +158,7 @@ export function useVoice(o: VoiceOptions): Voice {
         c.waiting = Math.max(0, c.waiting - 1)
         if (e.code === "busy" || (c.listening && c.mode === "pushToTalk")) announce(problemText(e.code), "assertive")
         else {
-          c.ear?.end()
+          if (c.listening) c.ear?.end()
           fail(e.code)
         }
         letGo()
@@ -165,8 +167,19 @@ export function useVoice(o: VoiceOptions): Voice {
     }
   }
 
+  const closeEar = () => {
+    const c = r.current
+    c.ear?.close()
+    c.ear = null
+    c.waiting = 0
+    letGo()
+  }
+
   const openEar = (): Ear => {
     const c = r.current
+    const kind = `${c.mode} ${c.endMs}`
+    if (c.kind !== kind) closeEar()
+    c.kind = kind
     c.ear ??= thisHearing().open({
       use: "chat",
       live: true,
@@ -174,14 +187,6 @@ export function useVoice(o: VoiceOptions): Voice {
       on: heard,
     })
     return c.ear
-  }
-
-  const closeEar = () => {
-    const c = r.current
-    c.ear?.close()
-    c.ear = null
-    c.waiting = 0
-    letGo()
   }
 
   const openMic = () => {
@@ -232,12 +237,12 @@ export function useVoice(o: VoiceOptions): Voice {
     const c = r.current
     if (!c.listening) return
     c.listening = false
-    c.ear?.end()
     const said = c.mode === "pushToTalk" && c.said
     if (said) c.waiting++
     else if (c.mode === "pushToTalk") announce(t("a11y.voice.nothing"))
     setPhase(said ? "thinking" : "idle")
     setLoudness(0)
+    c.ear?.end()
     c.idle ??= setTimeout(closeMic, KEEP_MIC_MS)
   }
 
