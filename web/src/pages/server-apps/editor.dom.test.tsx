@@ -11,7 +11,7 @@ import { navigate } from "../../lib/router"
 import { button, byText, click, type Mounted, settle, type, until } from "../../testing/dom"
 import { editor, write, written } from "../../testing/editor"
 import { named, openPage, restore, type Sent, serve, setNarrow } from "../../testing/page"
-import { check, COMPOSE, detail, job, offered, plan } from "../../testing/server-apps"
+import { check, COMPOSE, detail, job, notice, offered, plan } from "../../testing/server-apps"
 import { heldWork } from "./own-files"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
@@ -343,6 +343,7 @@ test("the file of a listed app is read in the same editor before the installatio
     ...BASE,
     "/server-apps": [],
     "/address/apps": { way: "ports", example: "", problems: [], apps: [] },
+    "/server-shelf/notice": notice(),
     "/server-shelf/album": offered(),
     "POST /server-apps/check": check({ app: "album", checked: "checked" }),
   })
