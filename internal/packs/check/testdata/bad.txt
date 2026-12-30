@@ -1,4 +1,4 @@
-bad-take
+bad-take.call
   files/workflows/parcels/index.ts:0 untested: parcels#list has no take. Run it once and record it.
   takes/parcels/list.json:0 bad-take: The take cannot be read: call 1 has no kind or name. Record it again.
 bad-take.function

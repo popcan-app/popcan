@@ -8,6 +8,6 @@ Checks a pack, on the owner's server and in a repository alike. `packfile` has j
 - `Report.Problems` refuse a pack. `Report.Look` is for a person: things that are often fine.
 - `MakeTake` cleans a recorded run and replays it at once, with up to 60 sets of stand-ins in 30 seconds. `ErrMattered` comes with the texts that had to stay.
 
-`testdata/bad` has a pack for each refusal and `testdata/bad.txt` what is said about it; `testdata/good` is a pack without one. `go test ./internal/packs/check -run Bad -update` writes them all.
+`testdata/bad` has a pack for each refusal, `testdata/bad-run` those only a run of the code finds, and `testdata/bad.txt` what is said about it; `testdata/good` is a pack without one. `go test ./internal/packs/check -run Bad -update` writes them all. Community has copies of the three: `scripts/community.sh testdata ../community` brings them there.
 
 `popcan pack check` in `cmd/popcan` is this for a folder.

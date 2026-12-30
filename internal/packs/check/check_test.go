@@ -143,7 +143,7 @@ func badPacks() map[string]bad {
 		"fetched-code.script":  {pack: edit(good(), entry, "const data", "const more = `<script src=\"x\">`\n\nconst data")},
 		"fetched-code.builder": {pack: edit(good(), entry, "const data", "const more = new Function(\"return 1\")\n\nconst data")},
 		"minified":             {pack: edit(good(), entry, "const data", "const n=0"+strings.Repeat(";{let a=1,b=a+n}", 80)+"\n\nconst data")},
-		"bad-take":             {pack: edit(good(), takeOf, `"kind": "call"`, `"kind": "guess"`)},
+		"bad-take.call":        {pack: edit(good(), takeOf, `"kind": "call"`, `"kind": "guess"`)},
 		"bad-take.function":    {pack: edit(good(), entry, "export const list", "const list"), runs: true},
 		"take-fails":           {pack: edit(good(), parcelsDir+"parse.ts", "on its way", "on the way"), runs: true},
 		"take-fails.call":      {pack: edit(good(), entry, "/v1/parcels", "/v2/parcels"), runs: true},
@@ -222,29 +222,37 @@ func TestAGoodPackPasses(t *testing.T) {
 
 func TestEveryBadPackIsRefusedForItsReason(t *testing.T) {
 	t.Parallel()
-	root, all := filepath.Join("testdata", "bad"), badPacks()
+	all := badPacks()
+	folder := func(name string) string {
+		if all[name].runs {
+			return filepath.Join("testdata", "bad-run", name)
+		}
+		return filepath.Join("testdata", "bad", name)
+	}
 	if *update {
-		if err := os.RemoveAll(root); err != nil {
-			t.Fatal(err)
+		for _, set := range []string{"bad", "bad-run"} {
+			if err := os.RemoveAll(filepath.Join("testdata", set)); err != nil {
+				t.Fatal(err)
+			}
 		}
 		writeFiles(t, filepath.Join("testdata", "good", packfile.Folder, parcels), good())
 		for name, b := range all {
-			writeFiles(t, filepath.Join(root, name, packfile.Folder, parcels), b.pack)
+			writeFiles(t, filepath.Join(folder(name), packfile.Folder, parcels), b.pack)
 			for id, f := range b.main {
-				writeFiles(t, filepath.Join(root, name, "main", packfile.Folder, id), f)
+				writeFiles(t, filepath.Join(folder(name), "main", packfile.Folder, id), f)
 			}
 		}
 	}
-	list, err := os.ReadDir(root)
+	list, err := filepath.Glob(filepath.Join("testdata", "bad*", "*", packfile.Folder))
 	if err != nil || len(list) != len(all) {
 		t.Fatalf("%d folders for %d refusals: go test ./internal/packs/check -run Bad -update (%v)", len(list), len(all), err)
 	}
 	var said strings.Builder
 	s := service(t)
 	for _, name := range slices.Sorted(maps.Keys(all)) {
-		p := read(t, readFiles(t, filepath.Join(root, name, packfile.Folder, parcels)))
+		p := read(t, readFiles(t, filepath.Join(folder(name), packfile.Folder, parcels)))
 		var before *packfile.Pack
-		if main := filepath.Join(root, name, "main", packfile.Folder, parcels); all[name].main != nil {
+		if main := filepath.Join(folder(name), "main", packfile.Folder, parcels); all[name].main != nil {
 			b := read(t, readFiles(t, main))
 			before = &b
 		}
