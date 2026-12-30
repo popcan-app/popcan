@@ -24,5 +24,8 @@
       "status": 201
     }
   ],
-  "read": [{ "method": "GET", "path": "/api/v1/bookmarks", "status": 200, "has": ["Popcan shelf"] }]
+  "read": [{ "method": "GET", "path": "/api/v1/bookmarks", "status": 200, "has": ["Popcan shelf"] }],
+  "enter": {
+    "frame": true
+  }
 }

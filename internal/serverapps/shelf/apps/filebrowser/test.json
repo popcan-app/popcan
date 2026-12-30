@@ -26,5 +26,8 @@
   "read": [
     { "method": "GET", "path": "/api/resources?path=/Media/&source=srv", "status": 200, "has": ["popcan-shelf.txt"] },
     { "method": "GET", "path": "/api/users", "status": 200, "has": ["\"username\":\"popcan-shelf\""] }
-  ]
+  ],
+  "enter": {
+    "frame": true
+  }
 }

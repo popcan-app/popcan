@@ -147,8 +147,11 @@ type Manager struct {
 	hook  func(step Step, when string)
 
 	drafting sync.Mutex
-	drafted  []time.Time
-	checked  []time.Time
+	claiming sync.Mutex
+	// owned are the apps that did not take the owner's account.
+	owned   map[string]bool
+	drafted []time.Time
+	checked []time.Time
 
 	mu       sync.Mutex
 	working  map[string]bool

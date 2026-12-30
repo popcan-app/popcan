@@ -34,5 +34,17 @@
       "status": 200,
       "has": ["Popcan shelf"]
     }
-  ]
+  ],
+  "enter": {
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/memos.api.AuthService/SignIn",
+        "body": "{\"passwordCredentials\":{\"username\":\"{login}\",\"password\":\"{password}\"}}",
+        "status": 200,
+        "has": ["\"accessToken\""]
+      }
+    ],
+    "frame": true
+  }
 }

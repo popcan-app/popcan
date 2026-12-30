@@ -41,5 +41,26 @@
       "status": 200,
       "has": ["Popcan shelf"]
     }
-  ]
+  ],
+  "enter": {
+    "login": "changeme@example.com",
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/api/auth/token",
+        "form": {
+          "username": "{login}",
+          "password": "{password}"
+        },
+        "status": 200,
+        "keep": {
+          "token": "\"access_token\":\"([^\"]+)\""
+        }
+      }
+    ],
+    "cookies": {
+      "mealie.access_token": "{token}"
+    },
+    "frame": true
+  }
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io/fs"
 	"net/url"
 	"path"
@@ -91,7 +92,7 @@ type Request struct {
 	// Form is sent as a form in place of Body.
 	Form   map[string]string `json:"form,omitempty"`
 	Status int               `json:"status"`
-	// Has are texts that must be in the answer.
+	// Has are texts that must be in the answer. {login} is what a page of HTML makes of it.
 	Has []string `json:"has,omitempty"`
 	// Keep takes the first group of each expression out of the answer.
 	Keep map[string]string `json:"keep,omitempty"`
@@ -99,12 +100,18 @@ type Request struct {
 
 // Filled is the request with the words in it.
 func (q Request) Filled(words map[string]string) (path string, heads map[string]string, body string) {
-	pairs := []string{}
-	for k, x := range words {
-		pairs = append(pairs, "{"+k+"}", x)
+	with := func(as func(string) string) func(string) string {
+		pairs := []string{}
+		for k, x := range words {
+			if k == "login" || k == "password" {
+				x = as(x)
+			}
+			pairs = append(pairs, "{"+k+"}", x)
+		}
+		return strings.NewReplacer(pairs...).Replace
 	}
-	fill := strings.NewReplacer(pairs...).Replace
-	heads, body = map[string]string{}, fill(q.Body)
+	fill := with(func(x string) string { return x })
+	heads, body = map[string]string{}, with(inJSON)(q.Body)
 	switch {
 	case q.Form != nil:
 		form := url.Values{}
@@ -118,7 +125,16 @@ func (q Request) Filled(words map[string]string) (path string, heads map[string]
 	for k, x := range q.Heads {
 		heads[k] = fill(x)
 	}
-	return fill(q.Path), heads, body
+	return with(url.QueryEscape)(q.Path), heads, body
+}
+
+// inJSON is a text as it stands between the quotes of a JSON string.
+func inJSON(s string) string {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return ""
+	}
+	return string(b[1 : len(b)-1])
 }
 
 // Holds says that the request carries this word.
@@ -142,6 +158,7 @@ func (q Request) Takes(status int, body string, words map[string]string) error {
 		return fmt.Errorf("%s: %d", at, status)
 	}
 	for _, has := range q.Has {
+		has = strings.ReplaceAll(has, "{login}", html.EscapeString(words["login"]))
 		if !strings.Contains(body, has) {
 			return fmt.Errorf("%s: %q is not in the answer", at, has)
 		}
@@ -170,6 +187,37 @@ type Test struct {
 	SignIn []Request `json:"signIn"`
 	Write  []Request `json:"write"`
 	Read   []Request `json:"read"`
+	// Enter is how the door signs somebody in who opens the app from the panel. Without it they do that themselves.
+	Enter *Enter `json:"enter,omitempty"`
+}
+
+// Enter gives a browser a session of the app. The password is in none of what the browser gets.
+type Enter struct {
+	// Login is the account the app comes with. The owner takes it over with the steps of First.
+	Login string `json:"login,omitempty"`
+	// Steps stand in for SignIn where the page wants another session than a program.
+	Steps []Request `json:"steps,omitempty"`
+	// Alive is asked with the cookies a browser has. Answered as expected, that session goes on and no other is made.
+	Alive *Request `json:"alive,omitempty"`
+	// Store are keys of localStorage and Cookies such as the page of the app would set itself, filled with what Keep found.
+	Store   map[string]string `json:"store,omitempty"`
+	Cookies map[string]string `json:"cookies,omitempty"`
+	// Frame says that the page works inside the panel.
+	Frame bool `json:"frame,omitempty"`
+}
+
+func (e *Enter) ok() bool {
+	if e == nil {
+		return true
+	}
+	for _, m := range []map[string]string{e.Store, e.Cookies} {
+		for name, value := range m {
+			if name == "" || strings.Contains(value, "{password}") {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // Source is the public list the other apps come from, at one commit. Path of an Other is below Files.
@@ -243,7 +291,7 @@ func Load(from fs.FS) (*Shelf, error) {
 		if a.Compose, err = text(from, path.Join(at, composeFile)); err != nil {
 			return nil, err
 		}
-		if len(t.SignIn) == 0 || len(t.Write) == 0 || len(t.Read) == 0 {
+		if len(t.SignIn) == 0 || len(t.Write) == 0 || len(t.Read) == 0 || !t.Enter.ok() {
 			return nil, bad(path.Join(at, testFile))
 		}
 		s.apps, s.tests[a.Name] = append(s.apps, a), t

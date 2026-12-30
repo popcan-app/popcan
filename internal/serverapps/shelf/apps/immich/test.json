@@ -31,5 +31,13 @@
   "read": [
     { "method": "GET", "path": "/api/albums", "status": 200, "has": ["Popcan shelf"] },
     { "method": "GET", "path": "/api/assets/{asset}/original", "status": 200, "has": ["<svg"] }
-  ]
+  ],
+  "enter": {
+    "alive": {
+      "method": "GET",
+      "path": "/api/users/me",
+      "status": 200
+    },
+    "frame": true
+  }
 }

@@ -34,5 +34,33 @@
       "status": 200,
       "has": ["Popcan shelf"]
     }
-  ]
+  ],
+  "enter": {
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "body": "{\"username\":\"{login}\",\"password\":\"{password}\"}",
+        "status": 200,
+        "keep": {
+          "token": "\"token\":\"([^\"]+)\"",
+          "id": "\"id\":\"([^\"]+)\"",
+          "name": "\"name\":\"([^\"]*)\"",
+          "salt": "\"subsonicSalt\":\"([^\"]+)\"",
+          "sub": "\"subsonicToken\":\"([^\"]+)\""
+        }
+      }
+    ],
+    "store": {
+      "token": "{token}",
+      "userId": "{id}",
+      "name": "{name}",
+      "username": "{login}",
+      "role": "{role}",
+      "subsonic-salt": "{salt}",
+      "subsonic-token": "{sub}",
+      "is-authenticated": "true"
+    },
+    "frame": true
+  }
 }

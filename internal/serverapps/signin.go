@@ -1,6 +1,7 @@
 package serverapps
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -27,7 +28,10 @@ const (
 	maxPage     = 4 << 20
 )
 
-var errRefused = errors.New("serverapps: the app refused the sign-in that Popcan made")
+var (
+	errRefused = errors.New("serverapps: the app refused the sign-in that Popcan made")
+	errSilent  = errors.New("no answer")
+)
 
 // signsIn tries the sign-in Popcan made, as the shelf describes it: after the first installation, where a refusal restarts
 // the app once, and at each later start of an app that refused it then. What it finds is on the card and ends no job.
@@ -99,7 +103,7 @@ func (w *work) tries(ctx context.Context, p spec.Plan, steps []shelf.Request) er
 	}
 	words := map[string]string{"login": p.Admin.Login, "password": s.Secrets[p.Admin.Password], "address": s.Address}
 	for until := w.m.o.Now().Add(signInFor); ; {
-		err := w.m.enter(ctx, w.app, *p.Web, s.Address, st.Host, steps, words)
+		_, err := w.m.enter(ctx, w.app, *p.Web, s.Address, st.Host, steps, words, visitor{})
 		if err == nil || errors.Is(err, errRefused) || !w.m.o.Now().Before(until) {
 			return err
 		}
@@ -109,15 +113,16 @@ func (w *work) tries(ctx context.Context, p spec.Plan, steps []shelf.Request) er
 	}
 }
 
-// enter goes through the steps as a new browser that the door let in.
-func (m *Manager) enter(ctx context.Context, app string, web spec.Web, address, inner string, steps []shelf.Request, words map[string]string) error {
+// enter goes through the steps as a new browser that the door let in, and answers the cookies the app gave it.
+func (m *Manager) enter(ctx context.Context, app string, web spec.Web, address, inner string, steps []shelf.Request, words map[string]string, v visitor) ([]string, error) {
+	set := []string{}
 	outer, err := url.Parse(address)
 	if err != nil || outer.Host == "" {
 		outer = &url.URL{Scheme: "http", Host: "localhost"}
 	}
 	jar, err := cookiejar.New(nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
 		c, err := m.o.Dial(ctx, app, web.Service, web.Port)
@@ -136,7 +141,7 @@ func (m *Manager) enter(ctx context.Context, app string, web spec.Web, address, 
 		path, heads, body := q.Filled(words)
 		r, err := http.NewRequestWithContext(ctx, q.Method, outer.Scheme+"://"+outer.Host+path, strings.NewReader(body))
 		if err != nil {
-			return shelf.ErrShelf
+			return nil, shelf.ErrShelf
 		}
 		if r.Host = outer.Host; web.Host != "" {
 			r.Host = web.Host
@@ -144,31 +149,48 @@ func (m *Manager) enter(ctx context.Context, app string, web spec.Web, address, 
 			r.Host = inner
 		}
 		at := outer.Scheme + "://" + outer.Host
-		for _, from := range []map[string]string{spec.Browser(at, q.Method), heads, web.Forwarded(at, spec.Unknown)} {
+		for _, from := range []map[string]string{spec.Browser(at, q.Method), v.heads(), heads, web.Forwarded(at, cmp.Or(v.client, spec.Unknown))} {
 			for k, x := range from {
 				r.Header.Set(k, x)
 			}
 		}
-		status, said, err := ask(&browser, r)
+		status, said, given, err := ask(&browser, r)
 		if err != nil {
-			return fmt.Errorf("%s %s: no answer", q.Method, q.Path)
+			return nil, fmt.Errorf("%s %s: %w", q.Method, q.Path, errSilent)
+		}
+		for _, line := range given {
+			set = append(set, withPath(line, r.URL.Path))
 		}
 		if err := q.Takes(status, said, words); err != nil {
 			if q.Holds("password") && (status == http.StatusBadRequest || status == http.StatusUnauthorized || status == http.StatusForbidden) {
-				return errors.Join(errRefused, err)
+				return nil, errors.Join(errRefused, err)
 			}
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return set, nil
 }
 
-func ask(browser *http.Client, r *http.Request) (int, string, error) {
+// withPath says which part of the app a cookie is for where the app left that to the browser, which gets it elsewhere.
+func withPath(line, asked string) string {
+	for _, p := range strings.Split(line, ";")[1:] {
+		if name, at, _ := strings.Cut(strings.TrimSpace(p), "="); strings.EqualFold(name, "Path") && strings.HasPrefix(at, "/") {
+			return line
+		}
+	}
+	at := asked[:strings.LastIndexByte(asked, '/')+1]
+	if at = strings.TrimRight(at, "/"); at == "" {
+		at = "/"
+	}
+	return line + "; Path=" + at
+}
+
+func ask(browser *http.Client, r *http.Request) (status int, body string, set []string, err error) {
 	res, err := browser.Do(r)
 	if err != nil {
-		return 0, "", err
+		return 0, "", nil, err
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(res.Body, maxPage))
-	return res.StatusCode, string(b), err
+	return res.StatusCode, string(b), res.Header.Values("Set-Cookie"), err
 }

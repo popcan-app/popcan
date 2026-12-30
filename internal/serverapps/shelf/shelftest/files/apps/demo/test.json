@@ -3,5 +3,19 @@
     { "method": "POST", "path": "/login", "form": { "user": "{login}", "password": "{password}" }, "status": 303 }
   ],
   "write": [{ "method": "POST", "path": "/notes", "body": "hello", "status": 201 }],
-  "read": [{ "method": "GET", "path": "/notes", "status": 200, "has": ["hello"] }]
+  "read": [{ "method": "GET", "path": "/notes", "status": 200, "has": ["hello"] }],
+  "enter": {
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/login",
+        "form": { "user": "{login}", "password": "{password}" },
+        "status": 303,
+        "keep": { "token": "token=(\\S+)" }
+      }
+    ],
+    "alive": { "method": "GET", "path": "/me", "status": 200 },
+    "store": { "session": "{login} {token} {role}" },
+    "frame": true
+  }
 }

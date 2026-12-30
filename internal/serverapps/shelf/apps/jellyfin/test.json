@@ -43,5 +43,28 @@
       "status": 200,
       "has": ["Popcan shelf"]
     }
-  ]
+  ],
+  "enter": {
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/Users/AuthenticateByName",
+        "heads": {
+          "Authorization": "MediaBrowser Client=\"Jellyfin Web\", Device=\"Browser\", DeviceId=\"{device}\", Version=\"12.4.0\""
+        },
+        "body": "{\"Username\":\"{login}\",\"Pw\":\"{password}\"}",
+        "status": 200,
+        "keep": {
+          "token": "\"AccessToken\":\"([^\"]+)\"",
+          "user": "\"User\":\\{[^{}]*?\"Id\":\"([^\"]+)\"",
+          "server": "\"ServerId\":\"([^\"]+)\""
+        }
+      }
+    ],
+    "store": {
+      "_deviceId2": "{device}",
+      "jellyfin_credentials": "{\"Servers\":[{\"Id\":\"{server}\",\"ManualAddress\":\"{address}\",\"manualAddressOnly\":true,\"LastConnectionMode\":2,\"DateLastAccessed\":{now},\"UserId\":\"{user}\",\"AccessToken\":\"{token}\"}]}"
+    },
+    "frame": true
+  }
 }

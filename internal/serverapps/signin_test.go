@@ -24,10 +24,15 @@ const demoAt = "http://192.0.2.1:8101"
 // demo is a server with the checked app of shelftest, whose page is answered by h.
 func demo(t *testing.T, h http.HandlerFunc) *rig {
 	t.Helper()
+	return demoOf(t, shelftest.New(t), h)
+}
+
+func demoOf(t *testing.T, s *shelf.Shelf, h http.HandlerFunc) *rig {
+	t.Helper()
 	page := httptest.NewServer(h)
 	t.Cleanup(page.Close)
 	r := newRig(t)
-	r.shelf, r.address = shelftest.New(t), demoAt
+	r.shelf, r.address = s, demoAt
 	r.dial = func(ctx context.Context, app, service string, port int) (net.Conn, error) {
 		if app != "demo" || service != "web" || port != 8080 {
 			return nil, errors.New("another app")

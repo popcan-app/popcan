@@ -25,5 +25,41 @@
       "status": 200,
       "has": ["popcan-shelf.xml"]
     }
-  ]
+  ],
+  "enter": {
+    "steps": [
+      {
+        "method": "GET",
+        "path": "/i/?c=auth&a=login",
+        "status": 200,
+        "keep": {
+          "csrf": "name=\"_csrf\" value=\"([^\"]+)\""
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/i/?c=auth&a=login",
+        "form": {
+          "_csrf": "{csrf}",
+          "username": "{login}",
+          "passwordPlain": "{password}",
+          "keep_logged_in": "1"
+        },
+        "status": 302
+      },
+      {
+        "method": "GET",
+        "path": "/i/",
+        "status": 200,
+        "has": ["a=logout"]
+      }
+    ],
+    "alive": {
+      "method": "GET",
+      "path": "/i/",
+      "status": 200,
+      "has": ["a=logout"]
+    },
+    "frame": true
+  }
 }
