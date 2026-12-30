@@ -1,10 +1,12 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -100,5 +102,23 @@ func TestANewFileStartsAHookOnce(t *testing.T) {
 	time.Sleep(time.Second)
 	if n := len(list()); n != 2 {
 		t.Fatalf("%d runs although its app is kept from agents", n)
+	}
+
+	of := sharedFiles{e.a}
+	kept := "/Documents/Prints/Kept.pdf"
+	if _, err := of.Stat(ctx, 0, kept); !errors.Is(err, agenttools.ErrDenied) {
+		t.Errorf("stat: %v", err)
+	}
+	if err := of.Remove(ctx, 0, kept+"/"); !errors.Is(err, agenttools.ErrDenied) {
+		t.Errorf("remove: %v", err)
+	}
+	if _, err := of.Open(ctx, 0, kept, 0, 0); !errors.Is(err, agenttools.ErrDenied) {
+		t.Errorf("open: %v", err)
+	}
+	if l, err := of.List(ctx, 0, "/Documents/Prints", agenttools.FileQuery{Limit: 10}); err != nil || len(l.Files) != 0 {
+		t.Errorf("list: %+v %v", l, err)
+	}
+	if l, err := of.Saved(ctx, agenttools.FileQuery{}); err != nil || len(l) != 0 {
+		t.Errorf("saved: %+v %v", l, err)
 	}
 }

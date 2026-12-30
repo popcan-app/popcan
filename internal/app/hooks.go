@@ -335,19 +335,23 @@ func (x arrivals) await(ctx context.Context, w skills.Await) (hooks.Event, error
 	return x.wait(ctx, w)
 }
 
+// agentsMeet says whether agents may know anything of an app at all.
+func (a *App) agentsMeet(ctx context.Context, app string) bool {
+	if pkg, _, ok := deviceapi.ParseAppTarget(app); !ok || slices.Contains(a.keptApps(ctx), pkg) {
+		return false
+	}
+	l, err := a.appRule(ctx, app, asks.Open)
+	return err == nil && l != asks.Never
+}
+
 // readable says whether the settings of the owner let skills and agents read a kind of event, or the one with this id. app
 // is whose notification it is: an app agents may never use tells them nothing either.
 func (a *App) readable(ctx context.Context, kind, id, app string) bool {
 	s := a.Surfaces
 	switch kind {
 	case hooks.Notification:
-		if app != "" {
-			if pkg, _, ok := deviceapi.ParseAppTarget(app); !ok || slices.Contains(a.keptApps(ctx), pkg) {
-				return false
-			}
-			if l, err := a.appRule(ctx, app, asks.Open); err != nil || l == asks.Never {
-				return false
-			}
+		if app != "" && !a.agentsMeet(ctx, app) {
+			return false
 		}
 		return a.agentPolicy(ctx).Decide(agentpolicy.ReadPeople) == agentpolicy.Go && a.Notify.AppNotifications(ctx)
 	case hooks.Mail:

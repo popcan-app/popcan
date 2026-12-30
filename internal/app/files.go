@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +27,26 @@ func (p sharedFiles) in(ctx context.Context, profile int) (context.Context, *fil
 		return nil, nil, fmt.Errorf("%w: there is no phone", agenttools.ErrUnavailable)
 	}
 	return filesapi.InProfile(ctx, profile), p.a.Files, nil
+}
+
+var errKeptFile = fmt.Errorf("%w: an app that the owner keeps from agents saved this file", agenttools.ErrDenied)
+
+// of is in for one file, which an app kept from agents did not save.
+func (p sharedFiles) of(ctx context.Context, profile int, path string) (context.Context, *filesapi.Handler, error) {
+	ctx, h, err := p.in(ctx, profile)
+	if err != nil {
+		return nil, nil, err
+	}
+	if at, err := deviceapi.CleanPath(path); err == nil {
+		if f, ok := p.a.Saved.Get(ctx, profile, at); ok && p.kept(ctx, f.Target()) {
+			return nil, nil, errKeptFile
+		}
+	}
+	return ctx, h, nil
+}
+
+func (p sharedFiles) kept(ctx context.Context, app string) bool {
+	return app != "" && !p.a.agentsMeet(ctx, app)
 }
 
 func sharedErr(err error) error {
@@ -84,6 +103,9 @@ func (p sharedFiles) List(ctx context.Context, profile int, folder string, q age
 			continue
 		}
 		f := phoneFile(strings.TrimSuffix(l.Path, "/")+"/"+e.Name, profile, e.Saved)
+		if p.kept(ctx, f.App) {
+			continue
+		}
 		f.Folder, f.Size, f.Modified = e.Type == deviceapi.FileTypeDir, e.Size, e.Mtime
 		out.Files = append(out.Files, f)
 	}
@@ -103,13 +125,15 @@ func (p sharedFiles) Saved(ctx context.Context, q agenttools.FileQuery) ([]agent
 	for _, f := range l {
 		x := phoneFile(f.Path, f.Profile, &filesapi.Source{App: f.App, Profile: f.Profile, Kind: f.Kind, Type: f.Type, At: f.At})
 		x.Size = f.Size
-		out = append(out, x)
+		if !p.kept(ctx, x.App) {
+			out = append(out, x)
+		}
 	}
 	return out, sharedErr(err)
 }
 
 func (p sharedFiles) Stat(ctx context.Context, profile int, path string) (agenttools.PhoneFile, error) {
-	ctx, h, err := p.in(ctx, profile)
+	ctx, h, err := p.of(ctx, profile, path)
 	if err != nil {
 		return agenttools.PhoneFile{}, err
 	}
@@ -123,7 +147,7 @@ func (p sharedFiles) Stat(ctx context.Context, profile int, path string) (agentt
 }
 
 func (p sharedFiles) Open(ctx context.Context, profile int, path string, offset, size int64) (agenttools.OpenFile, error) {
-	ctx, h, err := p.in(ctx, profile)
+	ctx, h, err := p.of(ctx, profile, path)
 	if err != nil {
 		return agenttools.OpenFile{}, err
 	}
@@ -135,7 +159,7 @@ func (p sharedFiles) Open(ctx context.Context, profile int, path string, offset,
 }
 
 func (p sharedFiles) Rename(ctx context.Context, profile int, path, name string) (string, error) {
-	ctx, h, err := p.in(ctx, profile)
+	ctx, h, err := p.of(ctx, profile, path)
 	if err != nil {
 		return "", err
 	}
@@ -144,7 +168,7 @@ func (p sharedFiles) Rename(ctx context.Context, profile int, path, name string)
 }
 
 func (p sharedFiles) Move(ctx context.Context, profile int, path, to string) (string, error) {
-	ctx, h, err := p.in(ctx, profile)
+	ctx, h, err := p.of(ctx, profile, path)
 	if err != nil {
 		return "", err
 	}
@@ -153,7 +177,7 @@ func (p sharedFiles) Move(ctx context.Context, profile int, path, to string) (st
 }
 
 func (p sharedFiles) Remove(ctx context.Context, profile int, path string) error {
-	ctx, h, err := p.in(ctx, profile)
+	ctx, h, err := p.of(ctx, profile, path)
 	if err != nil {
 		return err
 	}
@@ -178,7 +202,7 @@ func (p sharedFiles) Takers(ctx context.Context) ([]agenttools.FileTaker, error)
 }
 
 func (p sharedFiles) Send(ctx context.Context, profile int, path, app string, wait time.Duration) (agenttools.FileSent, error) {
-	ctx, h, err := p.in(ctx, profile)
+	ctx, h, err := p.of(ctx, profile, path)
 	if err != nil {
 		return agenttools.FileSent{}, err
 	}
@@ -256,11 +280,8 @@ func (a *App) hookFile(ctx context.Context, f savedfiles.File) {
 
 // readsFiles says whether skills and agents may know of a file of an app.
 func (a *App) readsFiles(ctx context.Context, app string) bool {
-	if app != "" {
-		pkg, _, ok := deviceapi.ParseAppTarget(app)
-		if !ok || slices.Contains(a.keptApps(ctx), pkg) {
-			return false
-		}
+	if app != "" && !a.agentsMeet(ctx, app) {
+		return false
 	}
 	return (agentRules{a}).Need(ctx, false, "files.read") == nil
 }
