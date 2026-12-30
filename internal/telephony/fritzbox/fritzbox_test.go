@@ -290,6 +290,17 @@ func TestTheThirdFailureIsLeftToTheOwner(t *testing.T) {
 	}
 }
 
+func TestASuccessBetweenFailuresDoesNotHideThem(t *testing.T) {
+	b, h, p := start(t)
+	for _, lazy := range []bool{true, false, true, false} {
+		h.lazy = lazy
+		_, _ = p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", "hi")
+	}
+	if b.Started() != 3 || len(b.Sent()) != 1 {
+		t.Fatal(b.Started(), len(b.Sent()))
+	}
+}
+
 func TestOnlyACodeIsDialled(t *testing.T) {
 	for s, dial := range map[string]string{
 		"button,dtmf;*13822": "*13822", "dtmf;+37060000000": "", "dtmf;112": "", "dtmf;*13822#0900": "", "dtmf;*1123456789": "", "": "", strings.Repeat("a,", 200): "",

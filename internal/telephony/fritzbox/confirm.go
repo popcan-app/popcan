@@ -139,10 +139,8 @@ func (b *Box) confirm(ctx context.Context, c confirming, a Ask, v venue) error {
 	err := b.answer(ctx, c, a, v)
 	if err != nil {
 		b.fail(ctx, v)
-		return err
 	}
-	b.o.Keeper.SetTries(ctx, b.cred.Host, nil)
-	return nil
+	return err
 }
 
 func (b *Box) answer(ctx context.Context, c confirming, a Ask, v venue) error {

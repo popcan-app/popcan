@@ -12,7 +12,7 @@ Credentials: `Host` is the address, `Account` and `Secret` the user and the pass
 - **A wrong password is sent once.** A refusal is kept for ten minutes or as long as the box says, over all of Popcan's own tries; `Retry` is for an owner who says that it is right now. While the box blocks the sign-in nothing is sent.
 - **Sessions** are kept and made anew once when the box answers a page of its sign-in, which means that it did nothing.
 - **Nothing is confirmed by accident.** A `Confirmer` is asked with `Ready` before anything is started on the box. A code is dialled only when it is `*1` with 3 to 6 digits. A confirmation of somebody else is not touched (`confirm-busy`), and Popcan's own go one after the other.
-- **Popcan never locks the box.** Every confirmation that is not given is ended there and counted in the `Keeper`. After two within an hour Popcan starts no more (`confirm-held`); the box locks at the third.
+- **Popcan never locks the box.** Every confirmation that is not given is ended there and counted in the `Keeper`. After two within an hour Popcan starts no more (`confirm-held`); the box locks at the third. One that worked in between changes nothing, as nobody knows whether the box starts to count anew.
 - **A message that may have left is `ErrUnsure`**, any other error of a send means that it stayed. A confirmation that runs is not dropped when the asker goes away.
 - **Sizes.** 4 MiB an answer, 15 s a request, 1000 messages a list (the newest), 1600 characters a text, 50 numbers, 10 telephones. An SMS holds 70 UTF-16 units; a longer text goes in at most 4, each with its own confirmation.
 - Errors are `Error` with a `Fault` out of a closed list and never hold text, addresses or numbers.
