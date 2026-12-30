@@ -13,7 +13,7 @@ SHARDS ?= 5
 
 .PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula it-podman it-backup it-apps it-shelf it-phone \
 	install fmt-check ts-lint typecheck ts-test vendor-check label translations agents gen gen-check web it network \
-	go-licences web-licences licence-check e2e load test-shard test-stops test-full race-proof files-check strings-check
+	go-licences web-licences licence-check e2e load test-shard test-slow test-full race-proof files-check strings-check
 
 # The panel's build fills folders that Go embeds, so only what comes after it runs side by side.
 check: clean-web gen-check licence-check vendor-check formula
@@ -41,13 +41,13 @@ test: node_modules race-proof
 	$(GO) test -race $(RACE_FLAGS) -timeout 10m ./...
 
 # CI runs these beside the shards: with them internal/backup takes ten minutes on a small runner.
-TEST_STOPS = ^(TestAServerThatStopsAnywhereGoesOn|TestAnEngineThatStopsAtAnyCallGoesOn)$$
+TEST_SLOW = ^(TestAServerThatStopsAnywhereGoesOn|TestAnEngineThatStopsAtAnyCallGoesOn|TestAFullAccountAndALimit|TestALimitThatDoesNotPassIsTold)$$
 
 test-shard: node_modules
-	packages="$$($(BUN) scripts/test-shards.ts $(SHARD) $(SHARDS))" && $(GO) test -race $(RACE_FLAGS) -timeout 10m -skip '$(TEST_STOPS)' $$packages
+	packages="$$($(BUN) scripts/test-shards.ts $(SHARD) $(SHARDS))" && $(GO) test -race $(RACE_FLAGS) -timeout 10m -skip '$(TEST_SLOW)' $$packages
 
-test-stops:
-	$(GO) test -race $(RACE_FLAGS) -timeout 10m -run '$(TEST_STOPS)' ./internal/backup
+test-slow:
+	$(GO) test -race $(RACE_FLAGS) -timeout 10m -run '$(TEST_SLOW)' ./internal/backup
 
 test-full: node_modules
 	GO="$(GO)" bash scripts/race-proof.sh

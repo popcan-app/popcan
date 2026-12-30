@@ -38,7 +38,7 @@ test("what the shards leave out runs beside them", () => {
     Bun.spawnSync(["make", "-n", target], { cwd: `${import.meta.dir}/..`, env }).stdout.toString()
   const left = /-skip '([^']+)'/.exec(plan("test-shard"))?.[1]
   expect(left).toBeTruthy()
-  expect(plan("test-stops")).toContain(`-run '${left}' ./internal/backup`)
+  expect(plan("test-slow")).toContain(`-run '${left}' ./internal/backup`)
   expect(plan("test")).not.toContain("-skip")
 })
 

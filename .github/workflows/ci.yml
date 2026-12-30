@@ -89,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, stops]
+        shard: [1, 2, 3, 4, 5, slow]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,10 +99,10 @@ jobs:
         with:
           name: go-${{ matrix.shard }}
           tools: go bun http:restic http:rest-server http:versitygw
-      - if: matrix.shard != 'stops'
+      - if: matrix.shard != 'slow'
         run: mise exec go bun -- make test-shard SHARD=${{ matrix.shard }} SHARDS=5
-      - if: matrix.shard == 'stops'
-        run: mise exec go bun -- make test-stops
+      - if: matrix.shard == 'slow'
+        run: mise exec go bun -- make test-slow
 
   files:
     name: TypeScript, generated files and formula
