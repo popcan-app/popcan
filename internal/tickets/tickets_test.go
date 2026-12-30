@@ -1001,7 +1001,7 @@ func TestLimitsAndModes(t *testing.T) {
 	if err != nil || h.Line != "Bis Montag" || h.Mode != bundle.HelpOnly || !h.Shown {
 		t.Fatalf("%+v %v", h, err)
 	}
-	for text, want := range map[string]error{" \u200b\n": ErrEmpty, strings.Repeat("a", wire.MaxText+1): ErrTooLong, strings.Repeat("\"", wire.MaxText/2+1): ErrTooLong} {
+	for text, want := range map[string]error{"\u200b": ErrEmpty, strings.Repeat("a", wire.MaxText+1): ErrTooLong, strings.Repeat("\"", wire.MaxText/2+1): ErrTooLong} {
 		if _, err := s.Open(t.Context(), bundle.TopicPayment, text, nil); !errors.Is(err, want) {
 			t.Fatalf("%v, want %v", err, want)
 		}

@@ -69,8 +69,14 @@ func TestTheRoutes(t *testing.T) {
 	_, e.Token, err = e.Auth.CreateAPIToken(t.Context(), "all", []string{"*"})
 	must(t, err)
 	for _, r := range [][2]string{
-		{http.MethodGet, ""}, {http.MethodGet, "/" + ticket}, {http.MethodGet, "/checks?topic=phone"}, {http.MethodPut, "/draft"}, {http.MethodPost, ""},
-		{http.MethodPost, "/" + ticket + "/messages"}, {http.MethodPost, "/" + ticket + "/close"}, {http.MethodDelete, "/" + ticket},
+		{http.MethodGet, ""},
+		{http.MethodGet, "/" + ticket},
+		{http.MethodGet, "/checks?topic=phone"},
+		{http.MethodPut, "/draft"},
+		{http.MethodPost, ""},
+		{http.MethodPost, "/" + ticket + "/messages"},
+		{http.MethodPost, "/" + ticket + "/close"},
+		{http.MethodDelete, "/" + ticket},
 	} {
 		ask(http.StatusForbidden, r[0], r[1], `{"topic":"phone","text":"Hi"}`)
 	}
