@@ -29,6 +29,7 @@ const maxHolesSaid = 8
 func (a *App) wireHoles(packages *npmget.Service, now func() time.Time) {
 	own := holes.Popcan(debug.ReadBuildInfo, web.ThirdParty, holes.Package{Ecosystem: holes.NPM, Name: "react", Version: publicpage.React}, holes.Package{Ecosystem: holes.NPM, Name: "react-dom", Version: publicpage.React})
 	a.Holes = holes.New(holes.Options{
+		Client: a.holesFrom.Client, OSV: a.holesFrom.OSV, Attacks: a.holesFrom.Attacks,
 		Q: a.Store.Q, Now: now, Log: a.Log, Hands: holeHands{a},
 		Sources: []holes.Source{own, holes.SourceFunc(func(ctx context.Context) ([]holes.Thing, error) { return a.modulePackages(ctx, packages) }), holes.SourceFunc(a.pagePackages)},
 		On:      func(ctx context.Context) bool { return a.Settings.Bool(ctx, holes.SettingCheck) },

@@ -5817,3 +5817,18 @@ These details were decided by the agent and may be revisited.
 - **What it does not stop**: whoever may push to the registry can offer an older build of `main` as `main`, or of the phone as `16`. Releases name digests and versions and are not open to that.
 - **A key that Sigstore changes needs a version with the new key before it is used.** The workflow has the new image and the ones before it check each signature and only then moves the tags, so such a change stops a publication and not the servers.
 - **Not verified**: a real release, since there is none, the jobs that need its tag, and the images of arm64.
+
+## NEXT. Known holes of packages are looked up once a day (2026-12-30, amends 216, 219)
+
+These details were decided by the agent and may be revisited.
+
+- **OSV is asked, with names and versions alone.** Popcan says in no request who it is and sends no name of a skill, a page or the server, and all packages go together in one order. OSV still sees the address of the server, and the list of Popcan's own packages can be recognised. Packages of a registry the owner set are not asked about, because their names may be private; they are counted as such.
+- **On from the start**, with the setting `holes.check`. Rejected: a copy of the database on each server, 226 MB for npm alone.
+- **A notice only for what deserves one**: a hole on CISA's list of holes used in attacks, a package made to do harm, or a critical hole with a version that closes it. The rest is a quiet list. One card for each skill, page or Popcan. Put away, it comes back only for a new hole or one that is used in attacks since then.
+- **The database's word decides whether a version has a hole.** Popcan compares versions only to name the one that closes it, and only for npm and Go, whose order it knows. For another system it names one only when there is just one.
+- **Go's own database gives no severity.** A hole that is only there stays in the quiet list, unless CISA lists it. Whether Popcan uses the part with the hole is not known either; CI looks at that with `govulncheck`.
+- **A version younger than 7 days is taken only when it is exactly the one that closes a hole of an installed version.** A later one is not, since whoever takes over a package could publish it right after. OSV is asked about this version at that moment: when it is known as malicious or still has the hole, or when no answer comes, the 7 days hold. Scripts, licences, integrity and native code are refused as before.
+- **A lock is not made anew because of a hole.** Its pins would then mean other code than what was approved. The closing version is pinned instead, also for a package that another one brings.
+- **An agent gets the task when the owner turned `holes.agent` on**, one thing at a time, and only for skills whose `meta.repair` leaves repairs to agents. It is off at first, since such work costs tokens nobody asked for. Otherwise, and when a hole is still there after three days, the owner gets a notice. The owner can also hand over one thing by hand. The task has names and versions, no word from the database.
+- **What is not known is said.** The programs beside the server (openvpn, rsync, restic, TypeScript), the image that runs skills, the phone and the machine are named as not checked. Popcan never calls anything safe.
+- **CI looks once a week** at the npm packages of the lock file and at the published images.

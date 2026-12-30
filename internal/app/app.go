@@ -102,11 +102,13 @@ type App struct {
 	// Stats counts what goes to popcan.app. It is nil when its file cannot be used; then nothing is counted.
 	Stats   *stats.Service
 	Signals *signals.Service
-	Apps    *apppolicy.Service
+	Holes   *holes.Service
+	// holesFrom points the check at the database of a test.
+	holesFrom holes.Options
+	Apps      *apppolicy.Service
 	// Agreements is the owner's word about the services in the phone's image, Services keeps the phone to it.
 	Agreements     *agreements.Service
 	Services       *agreements.Keeper
-	Holes          *holes.Service
 	GoogleAccounts *googleaccounts.Service
 	Play           *play.Source
 	PlayUpdates    *play.Updates

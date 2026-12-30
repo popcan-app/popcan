@@ -60,7 +60,7 @@ Import the type with `import { server, type CallError } from "popcan/public"`. I
 
 ## npm packages
 
-`meta.packages` pins them, `packages: { "canvas-confetti": "1.9.3" }`, and the component imports them by exactly that name. The rules are those of widgets: exact versions at least 7 days old, no install scripts, no native code, a permissive licence whose text comes with the package, at most 40 packages with all they need. Beyond that:
+`meta.packages` pins them, `packages: { "canvas-confetti": "1.9.3" }`, and the component imports them by exactly that name. The rules are those of widgets: exact versions at least 7 days old (one that closes a known security hole of the installed one may be younger), no install scripts, no native code, a permissive licence whose text comes with the package, at most 40 packages with all they need. Beyond that:
 
 - Only the component has them. A server function that uses one is an error.
 - `react` and `react-dom` come with every page and are not pinned. A package has to accept React 19.

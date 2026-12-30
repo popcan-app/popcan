@@ -3,6 +3,7 @@ package holes_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,8 +54,8 @@ func (d *database) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
-	switch {
-	case r.URL.Path == "/attacks":
+	switch r.URL.Path {
+	case "/attacks":
 		if d.noList {
 			w.WriteHeader(http.StatusForbidden)
 			return
@@ -64,7 +65,7 @@ func (d *database) serve(w http.ResponseWriter, r *http.Request) {
 			list = append(list, map[string]string{"cveID": id})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"vulnerabilities": list})
-	case r.URL.Path == "/v1/querybatch":
+	case "/v1/querybatch":
 		b, _ := io.ReadAll(r.Body)
 		var in struct {
 			Queries []struct {
@@ -145,7 +146,6 @@ func (d *database) hole(id, at, severity, fixed string, aliases ...string) {
 }
 
 type hands struct {
-	mu      sync.Mutex
 	told    []holes.HoleThing
 	cleared []string
 	given   []holes.HoleThing
@@ -311,7 +311,7 @@ func TestOneHoleUnderTwoNamesIsOne(t *testing.T) {
 	if len(e.hands.given) != 0 || len(e.hands.told) != 1 {
 		t.Fatal("Popcan's own hole went to an agent")
 	}
-	if _, err := e.svc.Give(t.Context(), holes.KindPopcan, holes.KindPopcan); err != holes.ErrNothing {
+	if _, err := e.svc.Give(t.Context(), holes.KindPopcan, holes.KindPopcan); !errors.Is(err, holes.ErrNothing) {
 		t.Fatal(err)
 	}
 }
@@ -401,7 +401,7 @@ func TestOffAsksNothing(t *testing.T) {
 	e.off = true
 	e.things = []holes.Thing{widget("w", "a 1.0.0")}
 	e.tick(0)
-	if err := e.svc.Look(t.Context()); err != holes.ErrOff {
+	if err := e.svc.Look(t.Context()); !errors.Is(err, holes.ErrOff) {
 		t.Fatal(err)
 	}
 	if e.svc.Closes(t.Context(), "a", "1.0.1") || len(e.db.heads) != 0 || e.report().On {
@@ -435,7 +435,7 @@ func TestPutAwayComesBackForANewHoleOnly(t *testing.T) {
 	if err := e.svc.PutAway(t.Context(), holes.KindWidget, "w"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.PutAway(t.Context(), holes.KindWidget, "nobody"); err != holes.ErrNotFound {
+	if err := e.svc.PutAway(t.Context(), holes.KindWidget, "nobody"); !errors.Is(err, holes.ErrNotFound) {
 		t.Fatal(err)
 	}
 	e.tick(25 * time.Hour)

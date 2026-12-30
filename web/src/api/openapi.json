@@ -13819,6 +13819,257 @@
         ],
         "type": "object"
       },
+      "Hole": {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "description": "The other names of the same hole",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "attacked": {
+            "description": "It is on CISA's public list of holes that are used in attacks",
+            "type": "boolean"
+          },
+          "ecosystem": {
+            "type": "string"
+          },
+          "fixed": {
+            "description": "The version that closes it; missing when none is known",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "link": {
+            "description": "Its page in the public database",
+            "type": "string"
+          },
+          "malicious": {
+            "description": "The package itself was made to do harm",
+            "type": "boolean"
+          },
+          "package": {
+            "type": "string"
+          },
+          "pinned": {
+            "description": "The thing names this package itself; otherwise another package brought it",
+            "type": "boolean"
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "What the database says, in its words. Text from elsewhere, to be shown as text only",
+            "type": "string"
+          },
+          "urgent": {
+            "description": "It deserves a notice: used in attacks, malicious, or critical with a version that closes it",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The one that is installed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "aliases",
+          "ecosystem",
+          "package",
+          "version",
+          "pinned",
+          "severity",
+          "attacked",
+          "malicious",
+          "urgent",
+          "link"
+        ],
+        "type": "object"
+      },
+      "HoleTask": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "description": "The agent's chat that works on it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat"
+        ],
+        "type": "object"
+      },
+      "HoleThing": {
+        "additionalProperties": false,
+        "properties": {
+          "away": {
+            "description": "The owner put the notice away. It comes back only for a new hole",
+            "type": "boolean"
+          },
+          "chat": {
+            "description": "The agent's chat that got the task",
+            "type": "string"
+          },
+          "checked": {
+            "description": "When the oldest of the answers came; 0 without any",
+            "format": "int64",
+            "type": "integer"
+          },
+          "do": {
+            "description": "update: a new version of Popcan closes them. version: a newer version of a package does. remove: take the package out. wait: no version closes them yet",
+            "enum": [
+              "update",
+              "version",
+              "remove",
+              "wait"
+            ],
+            "type": "string"
+          },
+          "holes": {
+            "description": "The most urgent first",
+            "items": {
+              "$ref": "#/components/schemas/Hole"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "popcan, skill, service, widget or page; other kinds may follow",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notRead": {
+            "description": "Parts whose packages are not known, so nothing is said about them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "packages": {
+            "description": "How many were compared",
+            "format": "int64",
+            "type": "integer"
+          },
+          "private": {
+            "description": "How many are not asked about because they come from a registry of the owner",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "open has a hole that deserves a notice, quiet only others, none has no known one. unchecked has none that is known, but not every package was compared",
+            "enum": [
+              "open",
+              "quiet",
+              "none",
+              "unchecked"
+            ],
+            "type": "string"
+          },
+          "unchecked": {
+            "description": "How many were not, because the database has not answered yet",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "state",
+          "packages",
+          "unchecked",
+          "private",
+          "notRead",
+          "checked",
+          "holes",
+          "away"
+        ],
+        "type": "object"
+      },
+      "HoleThingInput": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "type": "object"
+      },
+      "HolesReport": {
+        "additionalProperties": false,
+        "properties": {
+          "attacks": {
+            "description": "From when the list of holes used in attacks is; 0 before the first time or when nothing was found to compare it with",
+            "format": "int64",
+            "type": "integer"
+          },
+          "checked": {
+            "description": "When everything was compared last; 0 before the first time",
+            "format": "int64",
+            "type": "integer"
+          },
+          "looking": {
+            "type": "boolean"
+          },
+          "on": {
+            "description": "The setting holes.check",
+            "type": "boolean"
+          },
+          "problem": {
+            "description": "Why the last try did not finish: the database did not answer, answered something else, or a list of packages could not be read. The answers from before stay",
+            "enum": [
+              "away",
+              "answer",
+              "things"
+            ],
+            "type": "string"
+          },
+          "things": {
+            "items": {
+              "$ref": "#/components/schemas/HoleThing"
+            },
+            "type": "array"
+          },
+          "tried": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on",
+          "looking",
+          "checked",
+          "tried",
+          "attacks",
+          "things"
+        ],
+        "type": "object"
+      },
       "HomeLayoutEntry": {
         "additionalProperties": false,
         "properties": {
@@ -54197,6 +54448,136 @@
         "summary": "Take a help link back and close the helper's screen (owner only)",
         "tags": [
           "Help"
+        ]
+      }
+    },
+    "/api/v1/holes": {
+      "get": {
+        "operationId": "holes-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HolesReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Known security holes in the packages of Popcan, skills, services, widgets and pages (owner only)",
+        "tags": [
+          "Holes"
+        ]
+      }
+    },
+    "/api/v1/holes/give": {
+      "post": {
+        "operationId": "holes-give",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoleThingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoleTask"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Have an agent close the known holes of a skill, a service, a widget or a page (owner only)",
+        "tags": [
+          "Holes"
+        ]
+      }
+    },
+    "/api/v1/holes/look": {
+      "post": {
+        "operationId": "holes-look",
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Compare everything with the public database again soon (owner only)",
+        "tags": [
+          "Holes"
+        ]
+      }
+    },
+    "/api/v1/holes/put-away": {
+      "post": {
+        "operationId": "holes-put-away",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoleThingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Put the notice of one thing away until it has a new hole that deserves one (owner only)",
+        "tags": [
+          "Holes"
         ]
       }
     },

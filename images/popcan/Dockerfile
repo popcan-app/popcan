@@ -38,6 +38,7 @@ COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY cmd ./cmd
 COPY internal ./internal
+COPY web/parts.go web/THIRD-PARTY ./web/
 COPY --from=web /src/internal/webui/static ./internal/webui/static
 COPY --from=web /src/internal/cards/static ./internal/cards/static
 RUN install -D -m 0644 "$(go env GOROOT)/LICENSE" /out/licenses/go/LICENSE \

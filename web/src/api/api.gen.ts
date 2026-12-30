@@ -3747,6 +3747,82 @@ export type Holdings = {
   works: View[]
 }
 
+export type Hole = {
+  /** The other names of the same hole */
+  aliases: string[]
+  /** It is on CISA's public list of holes that are used in attacks */
+  attacked: boolean
+  ecosystem: string
+  /** The version that closes it; missing when none is known */
+  fixed?: string
+  id: string
+  /** Its page in the public database */
+  link: string
+  /** The package itself was made to do harm */
+  malicious: boolean
+  package: string
+  /** The thing names this package itself; otherwise another package brought it */
+  pinned: boolean
+  severity: "critical" | "high" | "medium" | "low" | "unknown"
+  /** What the database says, in its words. Text from elsewhere, to be shown as text only */
+  title?: string
+  /** It deserves a notice: used in attacks, malicious, or critical with a version that closes it */
+  urgent: boolean
+  /** The one that is installed */
+  version: string
+}
+
+export type HoleTask = {
+  /** The agent's chat that works on it */
+  chat: string
+}
+
+export type HoleThing = {
+  /** The owner put the notice away. It comes back only for a new hole */
+  away: boolean
+  /** The agent's chat that got the task */
+  chat?: string
+  /** When the oldest of the answers came; 0 without any */
+  checked: number
+  /** update: a new version of Popcan closes them. version: a newer version of a package does. remove: take the package out. wait: no version closes them yet */
+  do?: "update" | "version" | "remove" | "wait"
+  /** The most urgent first */
+  holes: Hole[]
+  id: string
+  /** popcan, skill, service, widget or page; other kinds may follow */
+  kind: string
+  name: string
+  /** Parts whose packages are not known, so nothing is said about them */
+  notRead: string[]
+  /** How many were compared */
+  packages: number
+  /** How many are not asked about because they come from a registry of the owner */
+  private: number
+  /** open has a hole that deserves a notice, quiet only others, none has no known one. unchecked has none that is known, but not every package was compared */
+  state: "open" | "quiet" | "none" | "unchecked"
+  /** How many were not, because the database has not answered yet */
+  unchecked: number
+}
+
+export type HoleThingInput = {
+  id: string
+  kind: string
+}
+
+export type HolesReport = {
+  /** From when the list of holes used in attacks is; 0 before the first time or when nothing was found to compare it with */
+  attacks: number
+  /** When everything was compared last; 0 before the first time */
+  checked: number
+  looking: boolean
+  /** The setting holes.check */
+  on: boolean
+  /** Why the last try did not finish: the database did not answer, answered something else, or a list of packages could not be read. The answers from before stay */
+  problem?: "away" | "answer" | "things"
+  things: HoleThing[]
+  tried: number
+}
+
 export type HomeLayoutEntry = {
   hidden?: boolean
   id: string
@@ -11904,6 +11980,26 @@ export function helpRevoke(params: { id: string }, options?: RequestOptions): Pr
 /** What the helper's key opens, while its link works */
 export function helpVisit(options?: RequestOptions): Promise<HelpVisit> {
   return request<HelpVisit>("GET", `/api/v1/help/visit`, undefined, undefined, options)
+}
+
+/** Known security holes in the packages of Popcan, skills, services, widgets and pages (owner only) */
+export function holesGet(options?: RequestOptions): Promise<HolesReport> {
+  return request<HolesReport>("GET", `/api/v1/holes`, undefined, undefined, options)
+}
+
+/** Have an agent close the known holes of a skill, a service, a widget or a page (owner only) */
+export function holesGive(body: HoleThingInput, options?: RequestOptions): Promise<HoleTask> {
+  return request<HoleTask>("POST", `/api/v1/holes/give`, undefined, body, options)
+}
+
+/** Compare everything with the public database again soon (owner only) */
+export function holesLook(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/holes/look`, undefined, undefined, options)
+}
+
+/** Put the notice of one thing away until it has a new hole that deserves one (owner only) */
+export function holesPutAway(body: HoleThingInput, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/holes/put-away`, undefined, body, options)
 }
 
 /** Save the order, sizes, tones and hidden widgets */
