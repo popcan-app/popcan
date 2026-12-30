@@ -2,6 +2,8 @@ package skills_test
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -103,7 +105,7 @@ func TestAnAgentEditsOwnFilesInItsDraft(t *testing.T) {
 	}, "Owner"); err != nil {
 		t.Fatal(err)
 	}
-	put(t, e, map[string]string{"server/notes/files/run.sh": "#!/bin/sh\necho 1\n", "server/notes/files/new.sh": "#!/bin/sh\n", "server/notes/files/a.conf": "a\n"})
+	draftFiles(t, e, agent, map[string]string{"server/notes/files/run.sh": "#!/bin/sh\necho 1\n", "server/notes/files/new.sh": "#!/bin/sh\n", "server/notes/files/a.conf": "a\n"})
 	own, err := e.svc.DraftServerOwn(agent, "notes")
 	if err != nil || ownNames(own) != "a.conf logo.png new.sh run.sh" {
 		t.Fatal(own, err)
@@ -117,4 +119,38 @@ func TestAnAgentEditsOwnFilesInItsDraft(t *testing.T) {
 	if _, err := e.svc.WorkspaceRead(t.Context(), agent, "server/notes/files/logo.png", false); !errors.Is(err, skills.ErrInvalid) {
 		t.Fatal(err)
 	}
+}
+
+func TestAPushBringsOwnFiles(t *testing.T) {
+	t.Parallel()
+	e, _ := squad(t)
+	a := &serverApps{}
+	a.on.Store(true)
+	e.svc.SetServerApps(a)
+	c := gitServer(t, e)
+	c.write(notesCompose, notesText)
+	c.write("server/notes/files/logo.png", "\x89PNG\x00\xff")
+	c.write("server/notes/files/bin/run", "#!/bin/sh\n")
+	c.write("server/notes/files/words.txt", strings.Repeat("a line\n", 100000))
+	if err := os.Chmod(filepath.Join(c.dir, "server/notes/files/bin/run"), 0o755); err != nil { //nolint:gosec // a script has to be one
+		t.Fatal(err)
+	}
+	c.commit("Files")
+	c.must("push", "-q", "origin", "HEAD:main")
+	own, err := e.svc.ServerOwn("notes", "")
+	if err != nil || ownNames(own) != "bin/run logo.png words.txt" || !own[0].Run || own[1].Run || !own[1].Binary {
+		t.Fatalf("%v %v", ownNames(own), err)
+	}
+
+	c.write("server/notes/files/big.bin", strings.Repeat("x", spec.MaxFile+1))
+	c.commit("Big")
+	c.refused("server/notes/files/big.bin", "a file may have 2048")
+	c.write("server/notes/files/caf\u00e9.conf", "x")
+	c.commit("Name")
+	c.refused("server/notes/files/caf")
+	if err := os.Symlink("/etc/passwd", filepath.Join(c.dir, "server/notes/files/link")); err != nil {
+		t.Fatal(err)
+	}
+	c.commit("Link")
+	c.refused("server/notes/files/link", "is a link")
 }
