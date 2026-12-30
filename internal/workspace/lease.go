@@ -66,6 +66,13 @@ func (l *Leases) OnYield(f func(slug string)) {
 	l.mu.Unlock()
 }
 
+// Clear frees every module.
+func (l *Leases) Clear() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	clear(l.m)
+}
+
 func (l *Leases) get(slug string) (Lease, bool) {
 	cur, ok := l.m[slug]
 	if ok && !l.now().Before(cur.Until) {

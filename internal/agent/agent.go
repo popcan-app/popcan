@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -427,6 +428,28 @@ func (s *Service) Cancel(id string) bool {
 		l.cancel()
 	}
 	return ok
+}
+
+// EndAll stops every chat and waits until all who follow its end were told.
+func (s *Service) EndAll(ctx context.Context) error {
+	for {
+		s.mu.Lock()
+		ls := slices.Collect(maps.Values(s.live))
+		for _, l := range ls {
+			l.cancel()
+		}
+		s.mu.Unlock()
+		if len(ls) == 0 {
+			return nil
+		}
+		for _, l := range ls {
+			select {
+			case <-l.settled:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
 }
 
 const stopped = "stopped"

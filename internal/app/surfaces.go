@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/asks"
-	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/bookings"
 	"github.com/popcan-app/popcan/internal/calendar"
@@ -30,7 +28,6 @@ import (
 	"github.com/popcan-app/popcan/internal/numbers"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/sendlimits"
-	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/tickets"
@@ -161,55 +158,12 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		if err == nil && more {
 			err = api.Coded(http.StatusConflict, "machines", "remove your other servers first, or they go on for a Popcan that is gone and nobody can stop what runs there")
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return a.endWork(ctx)
 	})
-	a.Surfaces.Admin.OnReset(func(ctx context.Context) error {
-		a.Settings.Forget()
-		a.earlier.forget()
-		if e := a.serverSide.engine; e != nil {
-			if err := e.reset(); err != nil {
-				a.Log.Error("the server apps stay", "err", err)
-				return err
-			}
-		}
-		// The database is empty already; this tells what still works for the apps, such as their port.
-		if err := a.Settings.Reset(ctx, serverapps.Setting); err != nil {
-			return err
-		}
-		if a.Agents.Skills != nil {
-			if err := a.Agents.Skills.DropServerFiles(); err != nil {
-				return err
-			}
-		}
-		if a.tunnel != nil {
-			a.tunnel.Forget()
-		}
-		var spoken error
-		if a.localSpeech != nil {
-			spoken = a.localSpeech.Forget(ctx)
-		}
-		if a.Agents.External != nil {
-			if err := a.Agents.External.Reset(ctx); err != nil {
-				a.Log.Warn("external agents were not removed", "error", err)
-			}
-		}
-		if a.Agents.Assets != nil {
-			if err := a.Agents.Assets.Reset(); err != nil {
-				return err
-			}
-		}
-		if err := a.machines.service.Forget(ctx); err != nil {
-			return err
-		}
-		if err := errors.Join(spoken, a.Surfaces.Link.Forget(ctx), a.Stats.Forget(ctx)); err != nil {
-			return err
-		}
-		if err := errors.Join(keyring.Forget(), a.Surfaces.Backups.Forget(), a.Surfaces.Own.Forget(), a.serverLog.Forget()); err != nil {
-			return err
-		}
-		a.Log.Info("popcan was reset; open the new setup link")
-		return a.PrintLink(ctx, os.Stdout, auth.PurposeSetup)
-	})
+	a.Surfaces.Admin.OnReset(func(ctx context.Context) error { return a.eraseRest(ctx, keyring) })
 	a.Surfaces.Admin.SetRestart(admin.Restart{Possible: a.restartable, Busy: a.restartBusy, Do: a.restart, Stopped: a.stoppedHalfway})
 	admin.Register(a.API, a.Surfaces.Admin, a.Auth, window)
 	a.Shell.Add(shell.SourceFunc(a.recentTasks))

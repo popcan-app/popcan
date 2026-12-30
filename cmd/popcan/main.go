@@ -172,6 +172,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if aside, err := app.Aside(ctx, cfg, log); aside {
 		return err
 	}
+	// Before a waiting restore, the log or anything else of the former owner is opened.
+	if err := app.FinishErase(ctx, cfg, log); err != nil {
+		return err
+	}
 	written, err := serverlog.Open(cfg.DataDir)
 	if err != nil {
 		log.Warn("the log is not kept for the panel", "err", err)

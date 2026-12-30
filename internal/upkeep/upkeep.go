@@ -582,6 +582,14 @@ func (s *Service) load() {
 	s.passes = ps
 }
 
+// Forget begins the history of service time anew.
+func (s *Service) Forget() {
+	s.mu.Lock()
+	s.since, s.passes = s.o.Clock.Now(), nil
+	s.mu.Unlock()
+	s.save()
+}
+
 func (s *Service) save() {
 	if s.o.File == "" {
 		return

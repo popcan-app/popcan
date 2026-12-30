@@ -2,6 +2,8 @@
 
 The composition root of `popcan server`: opens the store, builds every service, registers every API operation and serves the panel. The only package that picks implementations (MOD-4). `Build` against `:memory:` is what `popcan openapi` uses to print the spec without a data directory.
 
+`erase.go` is the part of "Erase everything" after the database: it stops chats, runs and calls, lets each part begin anew, and removes every name in the data folder that is not in `eraseStays` (DECISIONS 474). A new folder is erased without being listed. A part that keeps files open or in memory gets a step in `eraseRest`, and `erase_test.go` compares the folder with that of a new server.
+
 On the first start with no owner, `EnsureSetupLink` writes a one-time setup link to the console (stdout, never the log, SEC-3).
 
 popcan.app: the link service gets the pinned root key (`link.RootKey()`) and a `link.Keeper` over the Stash as its identity. Its refresh loop starts in `Serve`, not in `Build`, so `popcan openapi` and tests that build the app never contact popcan.app.

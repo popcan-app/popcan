@@ -345,27 +345,6 @@ func TestNormalizeOrientation(t *testing.T) {
 	}
 }
 
-func TestReset(t *testing.T) {
-	_, svc, _, dir := setup(t)
-	ctx := t.Context()
-	a, err := svc.Save(ctx, "agent:a", pngBytes(t, pic(2, 2, color.White)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = os.WriteFile(filepath.Join(dir, ".tmp-1"), []byte("x"), 0o600)
-	_ = os.WriteFile(filepath.Join(dir, "keep.txt"), []byte("x"), 0o600)
-	if err := svc.Reset(); err != nil {
-		t.Fatal(err)
-	}
-	entries, _ := os.ReadDir(dir)
-	if len(entries) != 1 || entries[0].Name() != "keep.txt" {
-		t.Fatalf("left %v", entries)
-	}
-	if _, _, err := svc.Read(ctx, a.ID); !errors.Is(err, assets.ErrNotFound) {
-		t.Fatalf("read after reset: %v", err)
-	}
-}
-
 func FuzzNormalize(f *testing.F) {
 	f.Add(exifJPEG(f, 6, false))
 	f.Add(pngBytes(f, pic(2, 2, color.White)))

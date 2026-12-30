@@ -139,6 +139,9 @@ func (p *Phone) Configure(_ context.Context, c voice.Config) error {
 	return nil
 }
 
+// Forget drops the contacts servers may still have, also from the disk.
+func (p *Phone) Forget() { p.bindings.forget() }
+
 func (p *Phone) Registrations() []voice.Registration {
 	p.mu.Lock()
 	ts := make([]*trunk, 0, len(p.trunks))

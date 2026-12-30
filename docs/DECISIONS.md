@@ -5592,3 +5592,17 @@ These details were decided by the agent and may be revisited.
 - **In a call the server has the last word.** A device that wants to write where the caller was not told, or after the consent was taken back, gets `caption` with `consent` within a second and stops for the rest of that sound. After a notice that failed nothing is written.
 - **Tried once** in Chromium and WebKit on a server, with the real program and models: files, trial, whole phrases, live words, a second tab and a worker that dies in the middle of a phrase.
 - **Not verified**: real phones and laptops, Safari, and the sound of a real call or phone.
+
+## 474. "Erase everything" leaves a data folder like a new one (2026-12-30)
+
+These details were decided by the agent and may be revisited.
+
+- **What stays is listed, everything else goes**, also a name nobody listed. So a new folder is erased without anybody thinking of it, and one that has to stay is noticed in a test.
+- **What stays**: the emptied database, what belongs to the phone, the areas of backups and their key, and the role of the machine with what root was asked for. Of the folder of backups only the areas stay, since the others hold opened copies and halves of work.
+- **The workspace begins with a new repository**, not with one more commit. The history had every earlier version of every file, also of files of server apps with passwords in them. The examples come back at once.
+- **Chats, runs and calls are stopped before the database is emptied**, and the erasing is refused when one does not stop within 20 seconds. One that ended later would write a line about the former owner into the empty database.
+- **It works without a restart**, as before. What has files open closes them and begins anew itself.
+- **A cut is finished before anything is opened**: at the next start the files go before a waiting restore is taken, before the log and before the server listens. When a file cannot be removed the server does not start, and `popcan setup-link` gives no link until all is gone.
+- **No link is followed.** A link in the data folder is removed itself, and what it points at stays. Who put a folder on another disk that way has to empty it there.
+- **Server apps go with their data and images**, as they did. The dialog says so while the part is on.
+- **Not covered**: blocks of the disk that were freed can be read with tools until they are written again.

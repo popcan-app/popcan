@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"maps"
@@ -60,15 +61,19 @@ func KeepServerFiles(from, dir string, now func() time.Time) error {
 	return err
 }
 
-// DropServerFiles removes the files of every app from main, so that no app of the next owner begins with them.
-func (s *Service) DropServerFiles() error {
-	s.repo.mu.Lock()
-	defer s.repo.mu.Unlock()
-	_, err := s.repo.change("server", "Delete the files of the server apps", "Popcan", func(t workspace.Tree) error {
-		maps.DeleteFunc(t, func(p string, _ workspace.Blob) bool { return inServer(p) })
-		return nil
-	})
-	return err
+// BeginAnew empties the workspace for the next owner. Prepare fills it again.
+func (s *Service) BeginAnew(ctx context.Context) error {
+	s.mu.Lock()
+	err := s.repo.BeginAnew()
+	s.leases.Clear()
+	s.lives.endAll()
+	s.titles.Clear()
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	s.declaredChanged(ctx)
+	return s.SyncPrograms(ctx)
 }
 
 // addObjects brings along what the other repository lacks. The name of an object is the hash of what is in it.

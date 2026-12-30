@@ -799,6 +799,28 @@ func (s *Service) CancelAll(ctx context.Context) {
 	}
 }
 
+const endLook = 10 * time.Millisecond
+
+// EndAll ends every run and waits until nothing of them is at work, also what follows their end.
+func (s *Service) EndAll(ctx context.Context) error {
+	t := time.NewTicker(endLook)
+	defer t.Stop()
+	for {
+		s.CancelAll(ctx)
+		s.mu.Lock()
+		left := len(s.live) + len(s.finishing)
+		s.mu.Unlock()
+		if left == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-t.C:
+		}
+	}
+}
+
 func (s *Service) Get(ctx context.Context, id string) (SkillRun, error) {
 	s.mu.Lock()
 	l, ok := s.live[id]

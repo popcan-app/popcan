@@ -188,6 +188,8 @@ type App struct {
 	sweepScripts func(context.Context) error
 	// skillsRead closes once every skill is read. It is nil without an engine.
 	skillsRead <-chan struct{}
+	// skillsAnew has one value after the workspace began anew.
+	skillsAnew chan struct{}
 }
 
 func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger, opts ...Option) (*App, error) {

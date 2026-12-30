@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/settings"
@@ -31,6 +32,11 @@ func PrintLink(ctx context.Context, cfg config.Config, out io.Writer, purpose st
 		return err
 	}
 	defer func() { _ = st.Close() }()
+	if left, err := admin.ResetUnfinished(ctx, st.Q, cfg.DataDir); err != nil {
+		return err
+	} else if left {
+		return errEraseLeft
+	}
 	return printLink(ctx, auth.New(st.Q, time.Now), settings.New(st.Q, time.Now, settings.Builtin), cfg, out, purpose)
 }
 

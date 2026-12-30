@@ -383,6 +383,9 @@ func (s *Store) Delete(slug string) error {
 	return nil
 }
 
+// Clear deletes the files of every skill.
+func (s *Store) Clear() error { return s.Swap(func() error { return os.RemoveAll(s.dir) }) }
+
 // Swap runs f while no file of any skill is written, so that it can put others in their place.
 func (s *Store) Swap(f func() error) error {
 	s.mu.Lock()

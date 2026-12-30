@@ -127,38 +127,50 @@ func (a *App) prepareSkills(ctx context.Context, sk *skills.Service) {
 		return
 	}
 	read := make(chan struct{})
-	a.skillsRead = read
+	a.skillsRead, a.skillsAnew = read, make(chan struct{}, 1)
 	a.background(ctx, func(ctx context.Context) {
-		swept, told, once := a.sweepScripts == nil, false, sync.OnceFunc(func() { close(read) })
-		for wait := prepareFirst; ; wait = min(2*wait, prepareMax) {
-			if !swept {
-				swept = a.sweepScripts(ctx) == nil
-			}
-			err := sk.Prepare(ctx)
-			if ctx.Err() != nil {
-				return
-			}
-			away := errors.Is(err, scripthost.ErrUnavailable)
-			if err != nil && !away {
-				a.Log.Warn("skills could not be read; it is tried again at the next start", "err", err)
-			}
-			if !away {
-				once()
-				if swept {
-					return
-				}
-			}
-			if away && !told {
-				told = true
-				a.Log.Info("skills wait for their runtime; it is tried again until it works", "err", err)
-			}
-			t := time.NewTimer(wait)
+		once := sync.OnceFunc(func() { close(read) })
+		for {
+			a.readSkills(ctx, sk, once)
 			select {
 			case <-ctx.Done():
-				t.Stop()
 				return
-			case <-t.C:
+			case <-a.skillsAnew:
 			}
 		}
 	})
+}
+
+func (a *App) readSkills(ctx context.Context, sk *skills.Service, once func()) {
+	swept, told := a.sweepScripts == nil, false
+	for wait := prepareFirst; ; wait = min(2*wait, prepareMax) {
+		if !swept {
+			swept = a.sweepScripts(ctx) == nil
+		}
+		err := sk.Prepare(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		away := errors.Is(err, scripthost.ErrUnavailable)
+		if err != nil && !away {
+			a.Log.Warn("skills could not be read; it is tried again at the next start", "err", err)
+		}
+		if !away {
+			once()
+			if swept {
+				return
+			}
+		}
+		if away && !told {
+			told = true
+			a.Log.Info("skills wait for their runtime; it is tried again until it works", "err", err)
+		}
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+	}
 }

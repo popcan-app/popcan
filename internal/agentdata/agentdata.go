@@ -259,6 +259,28 @@ func (s *Store) Reset(o Owner) error {
 	return nil
 }
 
+// Clear deletes the databases of every owner once nobody uses them.
+func (s *Store) Clear() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for {
+		for k, c := range s.open {
+			if c.refs == 0 {
+				_ = c.close()
+				delete(s.open, k)
+			}
+		}
+		if len(s.open) == 0 && len(s.frozen) == 0 {
+			break
+		}
+		s.free.Wait()
+	}
+	if err := os.RemoveAll(s.dir); err != nil {
+		return ErrFailed
+	}
+	return nil
+}
+
 // Swap runs f while nobody has a file of the owner open, so that it can put other files in their place.
 func (s *Store) Swap(o Owner, f func() error) error {
 	if !o.Valid() {

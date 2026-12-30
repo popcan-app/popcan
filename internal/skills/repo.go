@@ -90,6 +90,25 @@ func OpenRepo(dir string, now func() time.Time) (*Repo, error) {
 	return newRepo(r, w.Filesystem, now, dir), nil
 }
 
+// BeginAnew throws the workspace away with its whole history, drafts and clones, and starts an empty one.
+func (r *Repo) BeginAnew() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := MemoryRepo(r.now)
+	if r.dir != "" {
+		if err := os.RemoveAll(r.dir); err != nil {
+			return r.fail("begin anew", err)
+		}
+		var err error
+		if n, err = OpenRepo(r.dir, r.now); err != nil {
+			return r.fail("begin anew", err)
+		}
+	}
+	r.r, r.fs, r.own = n.r, n.fs, ownFacts{}
+	r.apps, r.trees, r.versions, r.sizes = n.apps, n.trees, n.versions, n.sizes
+	return nil
+}
+
 func newRepo(r *git.Repository, fs billy.Filesystem, now func() time.Time, dir string) *Repo {
 	return &Repo{
 		r: r, fs: fs, now: now, dir: dir, log: slog.Default(), apps: map[string]string{},

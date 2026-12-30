@@ -182,6 +182,39 @@ func (s *Service) hangupAll() {
 	}
 }
 
+// EndAll hangs up and waits until every call is in the log.
+func (s *Service) EndAll(ctx context.Context) error {
+	for {
+		s.hangupAll()
+		s.mu.Lock()
+		var c *liveCall
+		for _, c = range s.live {
+			break
+		}
+		s.mu.Unlock()
+		if c == nil {
+			return nil
+		}
+		select {
+		case <-c.over:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// Forget signs off the lines that are gone and drops what is remembered of calls and lines.
+func (s *Service) Forget(ctx context.Context) {
+	s.Apply(ctx)
+	if f, ok := s.phone.(interface{ Forget() }); ok {
+		f.Forget()
+	}
+	s.mu.Lock()
+	s.past = nil
+	s.mu.Unlock()
+	s.broadcast()
+}
+
 // extension says that a line has no full number, so its account is an extension of a SIP server: numbers and names on it
 // are the server's own and stay as they are.
 func extension(line string) bool { return !strings.HasPrefix(line, "+") }

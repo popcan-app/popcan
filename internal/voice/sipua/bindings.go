@@ -2,6 +2,7 @@ package sipua
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -86,6 +87,10 @@ func (b *bindings) change(line string, age uint64, drop, add []string, until tim
 	if b.path == "" {
 		return
 	}
+	if len(b.lines) == 0 {
+		b.drop()
+		return
+	}
 	data, err := json.Marshal(b.lines)
 	if err == nil {
 		err = os.WriteFile(b.path+".tmp", data, 0o600)
@@ -95,6 +100,22 @@ func (b *bindings) change(line string, age uint64, drop, add []string, until tim
 	}
 	if err != nil {
 		b.log.Warn("sipua: contacts not stored")
+	}
+}
+
+func (b *bindings) forget() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	clear(b.lines)
+	b.drop()
+}
+
+func (b *bindings) drop() {
+	if b.path == "" {
+		return
+	}
+	if err := os.Remove(b.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		b.log.Warn("sipua: contacts not removed")
 	}
 }
 

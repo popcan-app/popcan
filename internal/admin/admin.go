@@ -487,18 +487,32 @@ func (s *Service) Reset(ctx context.Context, confirm string) error {
 	if err := errors.Join(tx.Commit(), conn.Close()); err != nil {
 		return err
 	}
+	// What was deleted still stands in the write-ahead log until it is cut.
+	if _, err := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		return err
+	}
 	s.sessionsEnded(ctx)
 	return s.afterReset(ctx)
 }
 
-func (s *Service) resetMark() string { return filepath.Join(s.data, "reset.begun") }
+// ResetMark is there from the moment a reset empties the database until nothing of the former owner is left.
+const ResetMark = "reset.begun"
+
+func (s *Service) resetMark() string { return filepath.Join(s.data, ResetMark) }
 
 func (s *Service) markReset() error {
 	f, err := os.OpenFile(s.resetMark(), os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
-	return errors.Join(f.Sync(), f.Close())
+	if err := errors.Join(f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	dir, err := os.Open(s.data)
+	if err != nil {
+		return err
+	}
+	return errors.Join(dir.Sync(), dir.Close())
 }
 
 func (s *Service) afterReset(ctx context.Context) error {
@@ -512,18 +526,27 @@ func (s *Service) afterReset(ctx context.Context) error {
 	return os.Remove(s.resetMark())
 }
 
-// FinishReset does at a start what a reset that was cut off left undone. With an owner the database was never emptied, or
-// somebody has set the server up since.
-func (s *Service) FinishReset(ctx context.Context) error {
-	if _, err := os.Stat(s.resetMark()); errors.Is(err, os.ErrNotExist) {
-		return nil
+// ResetUnfinished says that a reset emptied the database and was cut off before the rest was gone. With an owner the
+// database was never emptied, or somebody has set the server up since, and the mark goes.
+func ResetUnfinished(ctx context.Context, q *db.Queries, data string) (bool, error) {
+	mark := filepath.Join(data, ResetMark)
+	if _, err := os.Stat(mark); errors.Is(err, os.ErrNotExist) {
+		return false, nil
 	} else if err != nil {
-		return err
+		return false, err
 	}
-	switch _, err := s.q.GetOwner(ctx); {
+	switch _, err := q.GetOwner(ctx); {
 	case err == nil:
-		return os.Remove(s.resetMark())
+		return false, os.Remove(mark)
 	case !errors.Is(err, sql.ErrNoRows):
+		return false, err
+	}
+	return true, nil
+}
+
+// FinishReset does at a start what a reset that was cut off left undone.
+func (s *Service) FinishReset(ctx context.Context) error {
+	if left, err := ResetUnfinished(ctx, s.q, s.data); err != nil || !left {
 		return err
 	}
 	return s.afterReset(ctx)

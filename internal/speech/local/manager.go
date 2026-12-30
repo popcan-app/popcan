@@ -1054,5 +1054,5 @@ func (m *Manager) Forget(ctx context.Context) error {
 		}
 		m.dropImage(ctx, image)
 	}
-	return m.d.tidy(&List{Version: "none"})
+	return errors.Join(m.d.tidy(&List{Version: "none"}), m.d.cards(m.list.Version, nil))
 }

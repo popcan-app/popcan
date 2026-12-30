@@ -36,6 +36,15 @@ func (l *lives) end(slug string) {
 	}
 }
 
+func (l *lives) endAll() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, x := range l.m {
+		x.ended = true
+	}
+	clear(l.m)
+}
+
 type livingArtifacts struct {
 	ArtifactStore
 	lives *lives
