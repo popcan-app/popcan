@@ -106,6 +106,9 @@ func (s setupChats) State(ctx context.Context, chat string) (serverapps.ChatStat
 		waits = len(p) > 0
 	}
 	switch {
+	case waits && !c.Stopped():
+		// An answer lets a chat go on that a restart or an error cut.
+		return serverapps.ChatState{State: serverapps.SetupWaits}, nil
 	case c.Status == agent.StatusFailed:
 		why := serverapps.WhyError
 		switch c.Error {
@@ -117,8 +120,6 @@ func (s setupChats) State(ctx context.Context, chat string) (serverapps.ChatStat
 		return serverapps.ChatState{State: serverapps.SetupStopped, Why: why}, nil
 	case c.Stopped():
 		return serverapps.ChatState{State: serverapps.SetupStopped, Why: serverapps.WhyOwner}, nil
-	case waits:
-		return serverapps.ChatState{State: serverapps.SetupWaits}, nil
 	case c.Status == agent.StatusRunning, x.Asks != nil && x.Asks.Unread(ctx, chat):
 		return serverapps.ChatState{State: serverapps.SetupWorking}, nil
 	}

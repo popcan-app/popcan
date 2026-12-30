@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +18,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/door/doortest"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -207,6 +210,26 @@ type setupEnv struct {
 	fake   *runtest.Fake
 	agent  *player
 	copies *serverappstest.Copier
+	ground Option
+}
+
+// restarts ends the server and starts it again over the same data. meanwhile happens while it is down.
+func (s *setupEnv) restarts(meanwhile func()) {
+	s.t.Helper()
+	s.srv.Close()
+	if err := s.a.Close(); err != nil {
+		s.t.Log(err)
+	}
+	if meanwhile != nil {
+		meanwhile()
+	}
+	a, err := Build(context.WithoutCancel(s.t.Context()), config.Config{DataDir: s.dir, Listen: ":0"}, filepath.Join(s.dir, "popcan.db"), slog.New(slog.NewTextHandler(s.log, nil)), WithBackupEngine(s.engine), withQuickPhone, s.ground)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.t.Cleanup(func() { _ = a.Close() })
+	s.a, s.srv = a, httptest.NewServer(a.Handler())
+	s.t.Cleanup(s.srv.Close)
 }
 
 func newSetupEnv(t *testing.T, plays func(string) string) *setupEnv {
@@ -215,13 +238,14 @@ func newSetupEnv(t *testing.T, plays func(string) string) *setupEnv {
 	page, model := httptest.NewServer(s.forge), httptest.NewServer(s.agent)
 	t.Cleanup(page.Close)
 	t.Cleanup(model.Close)
-	s.signInEnv = newSignInEnv(t, func(a *App) {
+	s.ground = func(a *App) {
 		a.serverSide.ground = &serverAppGround{
 			runtimes: serverappstest.Runtimes{"": s.fake}, digests: registryFake{&serverappstest.Digests{}},
 			copier: s.copies,
 			dialer: doortest.Dialer{setupApp + "/gitea:3000": strings.TrimPrefix(page.URL, "http://")},
 		}
-	})
+	}
+	s.signInEnv = newSignInEnv(t, s.ground)
 	for k, v := range map[string]string{serverapps.Setting: "true", "agent.enabled": "true", "agent.consent": "true"} {
 		s.set(k, v)
 	}
@@ -579,4 +603,43 @@ func TestTheOwnerRefusesThePlanOfASetup(t *testing.T) {
 	if is.Report == nil || len(is.Report.Fails) != 1 || len(is.Facts) != 0 || !strings.Contains(strings.Join(s.agent.all(), "\n"), "The owner refused") {
 		t.Fatalf("%+v", is)
 	}
+}
+
+func TestASetupOutlivesTheServer(t *testing.T) {
+	t.Parallel()
+	s := newSetupEnv(t, usual(nil))
+	chat := s.press("").Chat
+	s.comes(serverapps.SetupWaits)
+	s.restarts(nil)
+	if is := s.setup(); is.State != serverapps.SetupWaits || is.Chat != chat {
+		t.Fatalf("%+v", is)
+	}
+	s.agrees()
+	s.comes(serverapps.SetupDone)
+	s.restarts(nil)
+	if is := s.setup(); is.State != serverapps.SetupDone || is.Report == nil || facts(is)[serverapps.FactSignIn] != serverapps.FactWorks {
+		t.Fatalf("%+v", is)
+	}
+}
+
+// TestASetupCutByARestart has the server go down while the model thinks.
+func TestASetupCutByARestart(t *testing.T) {
+	t.Parallel()
+	s := newSetupEnv(t, usual(nil))
+	s.agent.hold = make(chan struct{})
+	chat := s.press("").Chat
+	<-s.agent.at
+	s.restarts(func() {
+		s.agent.mu.Lock()
+		s.agent.hold = nil
+		s.agent.mu.Unlock()
+	})
+	if is := s.setup(); is.State != serverapps.SetupStopped || is.Why != serverapps.WhyError || !is.Can {
+		t.Fatalf("%+v", is)
+	}
+	if is := s.press(""); is.Chat != chat {
+		t.Fatalf("%+v", is)
+	}
+	s.agrees()
+	s.comes(serverapps.SetupDone)
 }
