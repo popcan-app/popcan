@@ -99,6 +99,7 @@ type Popcan struct {
 	plans  sync.Mutex
 	asking sync.Mutex
 	source Source
+	parted partsState
 	step   func(string)
 
 	mu       sync.Mutex
@@ -422,9 +423,13 @@ func (p *Popcan) tick(ctx context.Context) {
 		if err == nil {
 			err, said = p.tidyPhone(ctx), "copies of the phone that nothing needs stay"
 		}
+		parts := p.tidyParts(ctx)
 		p.end()
 		if err != nil && !errors.Is(err, devices.ErrUnavailable) && ctx.Err() == nil {
 			p.o.Log.WarnContext(ctx, said, "err", err)
+		}
+		if parts != nil && ctx.Err() == nil {
+			p.o.Log.WarnContext(ctx, "parts of backups that were put back are not tidy", "err", parts)
 		}
 	}
 	p.dropOldMove()

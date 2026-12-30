@@ -401,11 +401,8 @@ func (e *Engine) Restore(ctx context.Context, a engine.Area, snapshot, folder st
 	if below := inside(folder); below != "/" {
 		snapshot += ":" + below
 	}
-	j := on(a, false, "restore", "--json", "--sparse", "--verify", snapshot)
-	if to.Volume != "" {
-		// Only the kernel's own policy may set this label, and the attributes after it are lost with it.
-		j.Args = append(j.Args, engine.Text("--exclude-xattr=security.selinux"))
-	}
+	// Only the kernel's own policy may set this label, and the attributes after it are lost with it.
+	j := on(a, false, "restore", "--json", "--sparse", "--verify", "--exclude-xattr=security.selinux", snapshot)
 	j.Args = append(j.Args, named("--target", engine.NameData))
 	j.Mounts = append(j.Mounts, engine.Mount{Name: engine.NameData, Folder: to.Folder, Volume: to.Volume, Write: true})
 	j.reads = true

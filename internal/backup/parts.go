@@ -90,21 +90,3 @@ func RegisterParts(s *api.Server, own Parts, signIns api.SignIns, window func(co
 	route(s, op("backups-parts-drop", http.MethodDelete, path+"/{id}", "Delete what was kept (owner session)", write), api.OwnerOnly,
 		func(ctx context.Context, in *idIn) (*none, error) { return &none{}, ownErr(own.DropPart(ctx, in.ID)) })
 }
-
-func (p *Popcan) PartsOf(context.Context, string, string) (BackupParts, error) {
-	return BackupParts{}, ErrNotBuilt
-}
-
-func (p *Popcan) PartWorks(context.Context) (BackupPartWorks, error) {
-	return BackupPartWorks{Items: []BackupPartWork{}}, nil
-}
-
-func (p *Popcan) PutPart(context.Context, BackupPartStart) (BackupPartWork, error) {
-	return BackupPartWork{}, ErrNotBuilt
-}
-
-func (p *Popcan) UndoPart(context.Context, string) (BackupPartWork, error) {
-	return BackupPartWork{}, ErrNotFound
-}
-
-func (p *Popcan) DropPart(context.Context, string) error { return ErrNotFound }

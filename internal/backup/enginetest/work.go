@@ -102,7 +102,7 @@ func (f *Fake) read(ctx context.Context, src engine.Source, s *snapshot, read ma
 		return nil
 	}
 	err = filepath.WalkDir(root, func(at string, _ fs.DirEntry, err error) error {
-		if at == root {
+		if at == root && (err != nil || src.Volume == "") {
 			return err
 		}
 		if err != nil {
@@ -116,7 +116,10 @@ func (f *Fake) read(ctx context.Context, src engine.Source, s *snapshot, read ma
 		if err != nil {
 			return err
 		}
-		n := node{name: filepath.ToSlash(name), mode: in.Mode(), at: in.ModTime()}
+		if name = filepath.ToSlash(name); src.Volume != "" {
+			name = path.Join(engine.VolumeFolder, name)
+		}
+		n := node{name: name, mode: in.Mode(), at: in.ModTime()}
 		switch {
 		case in.Mode().IsRegular():
 			data, err := os.ReadFile(at)
@@ -134,7 +137,7 @@ func (f *Fake) read(ctx context.Context, src engine.Source, s *snapshot, read ma
 		}
 		return nil
 	})
-	if err != nil || len(s.tree) == 0 {
+	if err != nil || len(s.tree) == 0 || src.Volume != "" && len(s.tree) == 1 {
 		return engine.ErrSource
 	}
 	return nil
@@ -255,8 +258,11 @@ func (f *Fake) Restore(ctx context.Context, a engine.Area, snapshot, folder stri
 		if err != nil {
 			return err
 		}
-		tree := s.tree
-		if below := inside(folder); below != "" {
+		tree, below := s.tree, inside(folder)
+		if to.Volume != "" {
+			below = path.Join(engine.VolumeFolder, below)
+		}
+		if below != "" {
 			if !slices.ContainsFunc(tree, func(n node) bool { return n.name == below && n.mode.IsDir() }) {
 				return engine.ErrNotFound
 			}

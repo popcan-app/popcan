@@ -134,7 +134,9 @@ func (w *stager) addOpen(name string, f *os.File) error {
 }
 
 // addPictures links the pictures of widgets and Wallet.
-func (w *stager) addPictures(dir string) (bool, error) { return w.addLinks(dirPictures, dir, validPicture) }
+func (w *stager) addPictures(dir string) (bool, error) {
+	return w.addLinks(dirPictures, dir, validPicture)
+}
 
 // addSound links the recordings of the calls in the staged database, so none that is still written.
 func (w *stager) addSound(dir string) (bool, error) {

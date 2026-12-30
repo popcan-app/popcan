@@ -64,8 +64,8 @@ func TestWhoMaySignInAndPutPartsBack(t *testing.T) {
 		{http.MethodPost, "backups-places-sign-in/x/code", `{"code":"y"}`, false, http.StatusNotFound},
 		{http.MethodDelete, "backups-places-sign-in/x", "", false, http.StatusNotFound},
 		{http.MethodGet, "backups-parts", "", false, http.StatusOK},
-		{http.MethodGet, "backups-parts/of/x", "", false, http.StatusNotImplemented},
-		{http.MethodPost, "backups-parts", `{"backup":"b","kind":"app","what":"com.example"}`, true, http.StatusNotImplemented},
+		{http.MethodGet, "backups-parts/of/x", "", false, http.StatusNotFound},
+		{http.MethodPost, "backups-parts", `{"backup":"b","kind":"app","what":"com.example"}`, true, http.StatusNotFound},
 		{http.MethodPost, "backups-parts/x/undo", "", true, http.StatusNotFound},
 		{http.MethodDelete, "backups-parts/x", "", false, http.StatusNotFound},
 	} {
