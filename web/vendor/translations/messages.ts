@@ -6110,10 +6110,12 @@ export type MessageKey =
   | "serverapps.change.less"
   | "serverapps.change.memory"
   | "serverapps.change.more"
+  | "serverapps.change.moreFiles"
   | "serverapps.change.openFiles"
   | "serverapps.change.openPath"
   | "serverapps.change.otherApp"
   | "serverapps.change.outside"
+  | "serverapps.change.ownFile"
   | "serverapps.change.ownFolder"
   | "serverapps.change.page"
   | "serverapps.change.processes"
@@ -6125,6 +6127,7 @@ export type MessageKey =
   | "serverapps.change.serviceRemoved"
   | "serverapps.change.sharedFolder"
   | "serverapps.change.signIn"
+  | "serverapps.change.startFile"
   | "serverapps.change.user"
   | "serverapps.change.variables"
   | "serverapps.copies.about"
@@ -6174,8 +6177,10 @@ export type MessageKey =
   | "serverapps.error.busy"
   | "serverapps.error.changed"
   | "serverapps.error.copy"
+  | "serverapps.error.filesFull"
   | "serverapps.error.fit"
   | "serverapps.error.lost"
+  | "serverapps.error.name"
   | "serverapps.error.noData"
   | "serverapps.error.notBuilt"
   | "serverapps.error.off"
@@ -6186,6 +6191,138 @@ export type MessageKey =
   | "serverapps.error.taken"
   | "serverapps.error.value"
   | "serverapps.error.yes"
+  | "serverapps.field.configs"
+  | "serverapps.field.configsContent"
+  | "serverapps.field.configsOne"
+  | "serverapps.field.name"
+  | "serverapps.field.networks"
+  | "serverapps.field.networksDriver"
+  | "serverapps.field.networksLabels"
+  | "serverapps.field.networksName"
+  | "serverapps.field.networksOne"
+  | "serverapps.field.services"
+  | "serverapps.field.servicesCapDrop"
+  | "serverapps.field.servicesCommand"
+  | "serverapps.field.servicesConfigs"
+  | "serverapps.field.servicesConfigsSource"
+  | "serverapps.field.servicesConfigsTarget"
+  | "serverapps.field.servicesContainerName"
+  | "serverapps.field.servicesCpus"
+  | "serverapps.field.servicesDependsOn"
+  | "serverapps.field.servicesDependsOnCondition"
+  | "serverapps.field.servicesDependsOnOne"
+  | "serverapps.field.servicesDependsOnRequired"
+  | "serverapps.field.servicesDependsOnRestart"
+  | "serverapps.field.servicesDeploy"
+  | "serverapps.field.servicesDeployResources"
+  | "serverapps.field.servicesDeployResourcesLimits"
+  | "serverapps.field.servicesDeployResourcesLimitsCpus"
+  | "serverapps.field.servicesDeployResourcesLimitsMemory"
+  | "serverapps.field.servicesDeployResourcesLimitsPids"
+  | "serverapps.field.servicesDeployResourcesReservations"
+  | "serverapps.field.servicesDeployResourcesReservationsMemory"
+  | "serverapps.field.servicesEntrypoint"
+  | "serverapps.field.servicesEnvironment"
+  | "serverapps.field.servicesExpose"
+  | "serverapps.field.servicesExtraHosts"
+  | "serverapps.field.servicesGroupAdd"
+  | "serverapps.field.servicesHealthcheck"
+  | "serverapps.field.servicesHealthcheckDisable"
+  | "serverapps.field.servicesHealthcheckInterval"
+  | "serverapps.field.servicesHealthcheckRetries"
+  | "serverapps.field.servicesHealthcheckStartInterval"
+  | "serverapps.field.servicesHealthcheckStartPeriod"
+  | "serverapps.field.servicesHealthcheckTest"
+  | "serverapps.field.servicesHealthcheckTimeout"
+  | "serverapps.field.servicesHostname"
+  | "serverapps.field.servicesImage"
+  | "serverapps.field.servicesInit"
+  | "serverapps.field.servicesMemLimit"
+  | "serverapps.field.servicesMemReservation"
+  | "serverapps.field.servicesNetworkMode"
+  | "serverapps.field.servicesNetworks"
+  | "serverapps.field.servicesNetworksAliases"
+  | "serverapps.field.servicesNetworksOne"
+  | "serverapps.field.servicesOne"
+  | "serverapps.field.servicesPidsLimit"
+  | "serverapps.field.servicesPorts"
+  | "serverapps.field.servicesPortsProtocol"
+  | "serverapps.field.servicesPortsPublished"
+  | "serverapps.field.servicesPortsTarget"
+  | "serverapps.field.servicesReadOnly"
+  | "serverapps.field.servicesRestart"
+  | "serverapps.field.servicesSecurityOpt"
+  | "serverapps.field.servicesShmSize"
+  | "serverapps.field.servicesStdinOpen"
+  | "serverapps.field.servicesStopGracePeriod"
+  | "serverapps.field.servicesStopSignal"
+  | "serverapps.field.servicesTmpfs"
+  | "serverapps.field.servicesTty"
+  | "serverapps.field.servicesUlimits"
+  | "serverapps.field.servicesUlimitsNofile"
+  | "serverapps.field.servicesUlimitsNofileHard"
+  | "serverapps.field.servicesUlimitsNofileSoft"
+  | "serverapps.field.servicesUser"
+  | "serverapps.field.servicesVolumes"
+  | "serverapps.field.servicesVolumesBind"
+  | "serverapps.field.servicesVolumesBindCreateHostPath"
+  | "serverapps.field.servicesVolumesReadOnly"
+  | "serverapps.field.servicesVolumesSource"
+  | "serverapps.field.servicesVolumesTarget"
+  | "serverapps.field.servicesVolumesTmpfs"
+  | "serverapps.field.servicesVolumesTmpfsSize"
+  | "serverapps.field.servicesVolumesType"
+  | "serverapps.field.servicesVolumesVolume"
+  | "serverapps.field.servicesWorkingDir"
+  | "serverapps.field.volumes"
+  | "serverapps.field.volumesDriver"
+  | "serverapps.field.volumesOne"
+  | "serverapps.field.volumesXPopcan"
+  | "serverapps.field.volumesXPopcanFolder"
+  | "serverapps.field.xPopcan"
+  | "serverapps.field.xPopcanAdmin"
+  | "serverapps.field.xPopcanAdminLogin"
+  | "serverapps.field.xPopcanAdminPassword"
+  | "serverapps.field.xPopcanConnect"
+  | "serverapps.field.xPopcanConnectApp"
+  | "serverapps.field.xPopcanConnectFrom"
+  | "serverapps.field.xPopcanConnectService"
+  | "serverapps.field.xPopcanCopies"
+  | "serverapps.field.xPopcanCopiesBeforeUpdate"
+  | "serverapps.field.xPopcanCopiesDatabases"
+  | "serverapps.field.xPopcanCopiesDatabasesKind"
+  | "serverapps.field.xPopcanCopiesDatabasesService"
+  | "serverapps.field.xPopcanCopiesFolders"
+  | "serverapps.field.xPopcanCopiesFoldersOne"
+  | "serverapps.field.xPopcanCopiesKeep"
+  | "serverapps.field.xPopcanCopiesKeepDaily"
+  | "serverapps.field.xPopcanCopiesKeepMonthly"
+  | "serverapps.field.xPopcanCopiesKeepWeekly"
+  | "serverapps.field.xPopcanCopiesPlaces"
+  | "serverapps.field.xPopcanCopiesStop"
+  | "serverapps.field.xPopcanCopiesWhen"
+  | "serverapps.field.xPopcanFill"
+  | "serverapps.field.xPopcanFirst"
+  | "serverapps.field.xPopcanNetwork"
+  | "serverapps.field.xPopcanNetworkExit"
+  | "serverapps.field.xPopcanSecrets"
+  | "serverapps.field.xPopcanSecretsAsk"
+  | "serverapps.field.xPopcanSecretsMake"
+  | "serverapps.field.xPopcanSecretsOne"
+  | "serverapps.field.xPopcanStart"
+  | "serverapps.field.xPopcanStartFrom"
+  | "serverapps.field.xPopcanStartTo"
+  | "serverapps.field.xPopcanVersion"
+  | "serverapps.field.xPopcanWeb"
+  | "serverapps.field.xPopcanWebForwarded"
+  | "serverapps.field.xPopcanWebHost"
+  | "serverapps.field.xPopcanWebName"
+  | "serverapps.field.xPopcanWebOpen"
+  | "serverapps.field.xPopcanWebOutside"
+  | "serverapps.field.xPopcanWebPort"
+  | "serverapps.field.xPopcanWebSecure"
+  | "serverapps.field.xPopcanWebService"
+  | "serverapps.field.xPopcanWebSignin"
   | "serverapps.file.changed"
   | "serverapps.file.edit"
   | "serverapps.file.lineOf"
@@ -6245,7 +6382,15 @@ export type MessageKey =
   | "serverapps.line.elsewhere"
   | "serverapps.line.engineSocket"
   | "serverapps.line.extraName"
+  | "serverapps.line.fileReadOnly"
   | "serverapps.line.fileTooLarge"
+  | "serverapps.line.fileUnused"
+  | "serverapps.line.filesLater"
+  | "serverapps.line.fillBinary"
+  | "serverapps.line.fillFolder"
+  | "serverapps.line.fillLarge"
+  | "serverapps.line.fillLeft"
+  | "serverapps.line.fillNothing"
   | "serverapps.line.folderTwice"
   | "serverapps.line.fullRights"
   | "serverapps.line.graphics"
@@ -6265,6 +6410,7 @@ export type MessageKey =
   | "serverapps.line.movingTag"
   | "serverapps.line.nameTaken"
   | "serverapps.line.needsItself"
+  | "serverapps.line.noFile"
   | "serverapps.line.noImage"
   | "serverapps.line.noPage"
   | "serverapps.line.noRestart"
@@ -6286,6 +6432,7 @@ export type MessageKey =
   | "serverapps.line.otherNote"
   | "serverapps.line.otherStash"
   | "serverapps.line.outside"
+  | "serverapps.line.outsideFiles"
   | "serverapps.line.ownApp"
   | "serverapps.line.ownNetwork"
   | "serverapps.line.ownRules"
@@ -6300,6 +6447,9 @@ export type MessageKey =
   | "serverapps.line.secretHere"
   | "serverapps.line.securityOption"
   | "serverapps.line.sharedFolder"
+  | "serverapps.line.startFolder"
+  | "serverapps.line.startSecret"
+  | "serverapps.line.startTarget"
   | "serverapps.line.suggestIcon"
   | "serverapps.line.suggestPort"
   | "serverapps.line.suggestTitle"
@@ -12711,9 +12861,11 @@ export interface MessageArgs {
   "serverapps.change.imageSource": { after: string | number; name: string | number }
   "serverapps.change.imageVersion": { after: string | number; name: string | number }
   "serverapps.change.memory": { after: string | number; before: string | number; name: string | number }
+  "serverapps.change.moreFiles": { after: string | number }
   "serverapps.change.openFiles": { name: string | number }
   "serverapps.change.openPath": { name: string | number }
   "serverapps.change.otherApp": { name: string | number }
+  "serverapps.change.ownFile": { name: string | number }
   "serverapps.change.ownFolder": { name: string | number }
   "serverapps.change.processes": { name: string | number }
   "serverapps.change.processor": { name: string | number }
@@ -12722,6 +12874,7 @@ export interface MessageArgs {
   "serverapps.change.serviceAdded": { name: string | number }
   "serverapps.change.serviceRemoved": { name: string | number }
   "serverapps.change.sharedFolder": { name: string | number }
+  "serverapps.change.startFile": { name: string | number }
   "serverapps.change.user": { name: string | number }
   "serverapps.change.variables": { name: string | number }
   "serverapps.copies.deleteOf": { when: string | number }
@@ -12742,6 +12895,13 @@ export interface MessageArgs {
   "serverapps.line.badValue": { name: string | number }
   "serverapps.line.badVariable": { name: string | number }
   "serverapps.line.elsewhere": { name: string | number }
+  "serverapps.line.fileReadOnly": { name: string | number }
+  "serverapps.line.fileUnused": { name: string | number }
+  "serverapps.line.fillBinary": { name: string | number }
+  "serverapps.line.fillFolder": { name: string | number }
+  "serverapps.line.fillLarge": { name: string | number }
+  "serverapps.line.fillLeft": { name: string | number }
+  "serverapps.line.fillNothing": { name: string | number }
   "serverapps.line.folderTwice": { name: string | number }
   "serverapps.line.heldSecret": { name: string | number }
   "serverapps.line.kernelRight": { name: string | number }
@@ -12752,6 +12912,7 @@ export interface MessageArgs {
   "serverapps.line.mountOption": { name: string | number }
   "serverapps.line.movingTag": { name: string | number }
   "serverapps.line.nameTaken": { name: string | number }
+  "serverapps.line.noFile": { name: string | number }
   "serverapps.line.noImage": { name: string | number }
   "serverapps.line.noRestart": { name: string | number }
   "serverapps.line.noValue": { name: string | number }
@@ -12763,6 +12924,7 @@ export interface MessageArgs {
   "serverapps.line.otherAppFolder": { name: string | number }
   "serverapps.line.otherAppMissing": { name: string | number }
   "serverapps.line.otherName": { name: string | number }
+  "serverapps.line.outsideFiles": { name: string | number }
   "serverapps.line.ownApp": { name: string | number }
   "serverapps.line.pathUp": { name: string | number }
   "serverapps.line.placeKept": { name: string | number }
@@ -12770,6 +12932,9 @@ export interface MessageArgs {
   "serverapps.line.repeated": { name: string | number }
   "serverapps.line.sampleValue": { name: string | number }
   "serverapps.line.sharedFolder": { name: string | number }
+  "serverapps.line.startFolder": { name: string | number }
+  "serverapps.line.startSecret": { name: string | number }
+  "serverapps.line.startTarget": { name: string | number }
   "serverapps.line.suggestPort": { name: string | number }
   "serverapps.line.suggestTitle": { name: string | number }
   "serverapps.line.targetTwice": { name: string | number }

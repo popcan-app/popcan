@@ -69,6 +69,7 @@ type Vars struct {
 }
 
 type reader struct {
+	input    Files
 	vars     Vars
 	lines    []spec.Line
 	full     bool
@@ -99,11 +100,18 @@ func ValidName(app string) bool { return appName.MatchString(app) }
 
 // Read answers with an empty plan when a line is refused or a variable has no value yet.
 func Read(files Files, vars Vars) (spec.Plan, []spec.Line) {
-	r := &reader{
-		vars: vars, known: map[string]spec.Text{}, origins: map[string]string{}, volumes: map[string]volume{},
+	return newReader(files, vars).answer()
+}
+
+func newReader(files Files, vars Vars) *reader {
+	return &reader{
+		input: files, vars: vars, known: map[string]spec.Text{}, origins: map[string]string{}, volumes: map[string]volume{},
 		users: map[string]string{}, ports: map[string][]published{}, mine: files.Own, fills: map[string]spec.Text{},
 	}
-	r.read(files)
+}
+
+func (r *reader) answer() (spec.Plan, []spec.Line) {
+	r.read(r.input)
 	slices.SortStableFunc(r.lines, func(a, b spec.Line) int {
 		return cmp.Or(
 			cmp.Compare(b.File, a.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column),

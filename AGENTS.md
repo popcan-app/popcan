@@ -8,7 +8,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 
 ## Layout
 
-- `cmd/popcan`: the binary, the only composition root (`server`, `sidecar`, `doctor`, `setup-link`, `recover-link`, `openapi`, `openapi-ts`)
+- `cmd/popcan`: the binary, the only composition root (`server`, `sidecar`, `doctor`, `setup-link`, `recover-link`, `openapi`, `openapi-ts`, `compose-fields`)
 - `internal/app`: wiring of `popcan server`
 - `internal/api`: the huma server, auth middleware and error mapping; `internal/api/*`: operations per area
 - `internal/store`: SQLite, goose migrations, sqlc queries (`db/` is generated)
@@ -89,7 +89,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 - `make test`: Go tests with the race detector on everything but the translated C of SQLite (DECISIONS 253); `make test-full` instruments that too and takes several times longer. CI runs it nightly and splits `make test` into shards with `make test-shard SHARD=1 SHARDS=4`
 - `make files-check`: the parts of `make check` that are not Go tests, lint or builds, as one CI job runs them
 - `make strings-check`: words nobody uses, part of `make check`; run it after a change that drops or replaces a text
-- `make gen`: sqlc, the OpenAPI document, the TypeScript client, `web/src/i18n/kit.gen.ts`, `kit-widgets.gen.ts`, `internal/skills/widget-fit.gen.js`, `internal/widgetimage/scene.gen.js` with its vectors, and the kit path vectors in `internal/widgetdef/testdata/path-vectors.json`
+- `make gen`: sqlc, the OpenAPI document, the TypeScript client, `web/src/pages/server-apps/fields.gen.ts`, `web/src/i18n/kit.gen.ts`, `kit-widgets.gen.ts`, `internal/skills/widget-fit.gen.js`, `internal/widgetimage/scene.gen.js` with its vectors, and the kit path vectors in `internal/widgetdef/testdata/path-vectors.json`
 - `make web`: build the panel into `internal/webui/static` and the chat cards into `internal/cards/static`; `make release` builds the panel and the binary
 - `make label`, `make translations`: re-vendor the kit and the strings from the sibling checkouts
 - `make agents`: rebuild the skill runner's bundle for tests from a commit of the sibling `agents` checkout (skills run in `ghcr.io/popcan-app/agents`; `go test` needs the `bun` of `mise.toml`)

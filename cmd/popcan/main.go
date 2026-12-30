@@ -28,6 +28,7 @@ import (
 	"github.com/popcan-app/popcan/internal/home/host"
 	"github.com/popcan-app/popcan/internal/memlimit"
 	"github.com/popcan-app/popcan/internal/phonefit"
+	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/folders"
 	"github.com/popcan-app/popcan/internal/serverlog"
 	"github.com/popcan-app/popcan/internal/sidecar"
@@ -73,6 +74,7 @@ Usage:
                          make this server the main one again after a move, when the other one is lost
   popcan openapi         print the OpenAPI document
   popcan openapi-ts      print the typed TypeScript client
+  popcan compose-fields  print the fields of a compose file for the panel
   popcan version         print the version
 `
 
@@ -120,6 +122,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			spec = append(spec, '\n')
 		}
 		_, err = stdout.Write(spec)
+		return err
+	case "compose-fields":
+		fields, err := compose.PanelFields()
+		if err != nil {
+			return err
+		}
+		_, err = stdout.Write(fields)
 		return err
 	case "sidecar":
 		return runSidecar(ctx, args[1:], stdout, stderr, log)
