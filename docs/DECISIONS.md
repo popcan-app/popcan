@@ -5546,3 +5546,4 @@ These details were decided by the agent and may be revisited.
 - **Changes are kept as changes, by the name a file was kept under**, and sent as one version. When a newer version came from an agent, git or another window, the owner chooses: go on, and win only where something was changed, or take the newer one.
 - **Work that is not kept lives in the memory of the tab.** Settings files often have passwords in them, and the storage of a browser is no place for those. The browser asks before it closes the tab.
 - **Files that change nothing in the app can be kept without applying anything**, so that notes or a script for later need no restart.
+- **Measured** in the built panel, gzip: a page with a code block no longer loads parts of the editor, which makes the page of an app 98 kB lighter with all it imports. The editor is one file of 139 kB and comes with the first file somebody opens; the page around it is 6 kB.

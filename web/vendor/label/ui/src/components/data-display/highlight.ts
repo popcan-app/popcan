@@ -1,14 +1,14 @@
-import { jsonLanguage } from "@codemirror/lang-json"
-import { javascriptLanguage, jsxLanguage, tsxLanguage, typescriptLanguage } from "@codemirror/lang-javascript"
-import { SQLite } from "@codemirror/lang-sql"
-import { StreamLanguage } from "@codemirror/language"
 import { css } from "@codemirror/legacy-modes/mode/css"
 import { go } from "@codemirror/legacy-modes/mode/go"
 import { python } from "@codemirror/legacy-modes/mode/python"
 import { shell } from "@codemirror/legacy-modes/mode/shell"
+import { sqlite } from "@codemirror/legacy-modes/mode/sql"
 import { yaml } from "@codemirror/legacy-modes/mode/yaml"
 import type { Parser, Tree } from "@lezer/common"
 import { highlightTree, tagHighlighter, tags } from "@lezer/highlight"
+import { parser as javascript } from "@lezer/javascript"
+import { parser as json } from "@lezer/json"
+import { highlightLines, type LineMode } from "./highlight-lines"
 
 export type HighlightLanguage =
   | "typescript"
@@ -90,24 +90,14 @@ export function resolveLanguage(name: string | undefined): HighlightLanguage | u
   return Object.hasOwn(aliases, key) ? aliases[key] : undefined
 }
 
+const modes: Partial<Record<HighlightLanguage, LineMode<unknown>>> = { sql: sqlite, css, shell, python, go, yaml }
 const parsers = new Map<HighlightLanguage, Parser>()
 
 function parserOf(language: HighlightLanguage): Parser {
   const known = parsers.get(language)
   if (known) return known
-  const made = {
-    typescript: () => typescriptLanguage.parser,
-    tsx: () => tsxLanguage.parser,
-    javascript: () => javascriptLanguage.parser,
-    jsx: () => jsxLanguage.parser,
-    json: () => jsonLanguage.parser,
-    sql: () => SQLite.language.parser,
-    css: () => StreamLanguage.define(css).parser,
-    shell: () => StreamLanguage.define(shell).parser,
-    python: () => StreamLanguage.define(python).parser,
-    go: () => StreamLanguage.define(go).parser,
-    yaml: () => StreamLanguage.define(yaml).parser,
-  }[language]()
+  const dialect = { typescript: "ts", tsx: "jsx ts", jsx: "jsx" }[language as string]
+  const made = language === "json" ? json : dialect ? javascript.configure({ dialect }) : javascript
   parsers.set(language, made)
   return made
 }
@@ -180,12 +170,18 @@ export function highlightCode(
   const deadline = now() + whole(maxMs, 0)
   const toneAt = new Uint8Array(code.length)
   try {
-    const tree = parseWithin(parserOf(resolved), code, deadline, now)
-    if (!tree) return undefined
-    highlightTree(tree, highlighter, (from, to, classes) => {
+    const paint = (from: number, to: number, classes: string) => {
       const tone = Number(classes.split(" ")[0])
       if (tone > 0) toneAt.fill(tone, Math.max(0, from), Math.min(code.length, to))
-    })
+    }
+    const mode = modes[resolved]
+    if (mode) {
+      if (!highlightLines(mode, code, highlighter, paint, () => now() <= deadline)) return undefined
+    } else {
+      const tree = parseWithin(parserOf(resolved), code, deadline, now)
+      if (!tree) return undefined
+      highlightTree(tree, highlighter, paint)
+    }
   } catch {
     return undefined
   }
