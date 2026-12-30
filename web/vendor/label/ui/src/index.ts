@@ -1,5 +1,6 @@
 export { Button, buttonVariants, IconButton, type ButtonProps, type IconButtonProps } from "./components/button"
 export { Checkbox, type CheckboxProps } from "./components/checkbox"
+export { ChoiceRows, type ChoiceRow, type ChoiceRowsProps } from "./components/choice-rows"
 export { Field, useFieldControl, type FieldProps } from "./components/field"
 export { Input, type InputProps } from "./components/input"
 export {

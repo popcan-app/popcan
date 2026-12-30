@@ -40,6 +40,8 @@ export interface ChatComposerProps extends Omit<ComponentProps<"form">, "onSubmi
   onStop?: () => void
   onAttach?: () => void
   running?: boolean
+  /** While the agent works a message may be sent too: Stop and Send stand side by side. */
+  sendWhileRunning?: boolean
   stopping?: boolean
   busyReason?: ReactNode
   disabled?: boolean
@@ -68,6 +70,7 @@ function ChatComposer({
   onStop,
   onAttach,
   running = false,
+  sendWhileRunning = false,
   stopping = false,
   busyReason,
   disabled = false,
@@ -91,7 +94,7 @@ function ChatComposer({
   useGrow(field, value, borderless || line)
   const reasonId = useId()
   const busy = busyReason !== undefined && busyReason !== null && busyReason !== false && busyReason !== ""
-  const ready = canSend(value, { running, busy, disabled })
+  const ready = canSend(value, { running: running && !sendWhileRunning, busy, disabled })
 
   const send = () => {
     if (!ready) return
@@ -173,7 +176,7 @@ function ChatComposer({
             {meta}
           </span>
         )}
-        {running && onStop ? (
+        {running && onStop && (
           <Button
             data-slot="chat-composer-stop"
             variant="danger-ghost"
@@ -184,7 +187,8 @@ function ChatComposer({
             {!stopping && <Square aria-hidden className="fill-current" />}
             <span className="truncate">{stopLabel}</span>
           </Button>
-        ) : (
+        )}
+        {(!running || !onStop || sendWhileRunning) && (
           <Button
             data-slot="chat-composer-send"
             type="submit"

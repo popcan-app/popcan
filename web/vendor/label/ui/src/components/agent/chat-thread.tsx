@@ -15,6 +15,8 @@ export interface ChatMessage {
   text?: string
   tool?: ToolCallData
   time?: string
+  /** What a message of "you" answers; stands muted over it. */
+  about?: string
   /** Stands under the text of a message of "you", such as the files that came with it. */
   footer?: ReactNode
 }
@@ -195,6 +197,15 @@ const MessageRow = memo(function MessageRow({
         data-role="you"
         className="grid max-w-[min(45rem,85%)] min-w-0 justify-items-end gap-0.5 justify-self-end"
       >
+        {message.about && (
+          <p
+            data-slot="chat-message-about"
+            dir="auto"
+            className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]"
+          >
+            {message.about}
+          </p>
+        )}
         <span className="sr-only">{youLabel}: </span>
         <div
           dir="auto"
