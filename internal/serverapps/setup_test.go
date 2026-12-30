@@ -634,6 +634,11 @@ func TestAnAppWithAPasswordEverybodyKnowsIsForTheOwnerAlone(t *testing.T) {
 	t.Parallel()
 	open := withKnown(", signin: app")
 	r := atDoorOf(t, &door{}, withKnown(""))
+	for _, registry := range []string{"docker.io", "ghcr.io", "lscr.io"} {
+		if shelf.KnownOf(spec.Plan{Services: []spec.Service{{Image: spec.Image{Source: registry + "/linuxserver/calibre-web"}}}}) == nil {
+			t.Error(registry)
+		}
+	}
 	refused := func() bool {
 		c := did[serverapps.ServerAppCheck](t)(r.m.Check(t.Context(), app, serverapps.ServerAppFiles{Compose: open}, owner))
 		return c.Known != nil && c.Plan == nil && slices.ContainsFunc(c.Lines, func(l spec.Line) bool { return l.Code == spec.KnownPassword })
@@ -735,7 +740,7 @@ func TestWhichAppsOfTheListStartWithAPasswordEverybodyKnows(t *testing.T) {
 			t.Errorf("%s: %+v", o.Name, plan.Web)
 		}
 		left = slices.DeleteFunc(left, func(image string) bool {
-			return slices.ContainsFunc(plan.Services, func(x spec.Service) bool { return x.Image.Source == image })
+			return slices.ContainsFunc(plan.Services, func(x spec.Service) bool { return strings.HasSuffix(x.Image.Source, "/"+image) })
 		})
 	}
 	if len(left) > 0 {

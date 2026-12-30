@@ -2,6 +2,7 @@ package shelf
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
@@ -10,26 +11,28 @@ import (
 // asks for a password alone.
 type Known struct{ Login, Password string }
 
+// knownOf goes by the name without its registry, since several have the same image.
 var knownOf = map[string]Known{
-	"docker.io/linuxserver/calibre-web": {"admin", "admin123"},
-	"docker.io/linuxserver/deluge":      {"", "deluge"},
-	"docker.io/linuxserver/pyload-ng":   {"pyload", "pyload"},
-	"docker.io/wallabag/wallabag":       {"wallabag", "wallabag"},
-	"docker.io/xjxjin/alist-sync":       {"admin", "admin"},
-	"ghcr.io/swingmx/swingmusic":        {"admin", "admin"},
+	"linuxserver/calibre-web": {"admin", "admin123"},
+	"linuxserver/deluge":      {"", "deluge"},
+	"linuxserver/pyload-ng":   {"pyload", "pyload"},
+	"wallabag/wallabag":       {"wallabag", "wallabag"},
+	"xjxjin/alist-sync":       {"admin", "admin"},
+	"swingmx/swingmusic":      {"admin", "admin"},
 }
 
 // KnownOf goes by the images of a plan, so it holds for a file of the owner too.
 func KnownOf(p spec.Plan) *Known {
 	for _, s := range p.Services {
-		if k, ok := knownOf[s.Image.Source]; ok {
+		_, name, _ := strings.Cut(s.Image.Source, "/")
+		if k, ok := knownOf[name]; ok {
 			return &k
 		}
 	}
 	return nil
 }
 
-// KnownImages are the images KnownOf goes by.
+// KnownImages are the images KnownOf goes by, without their registry.
 func KnownImages() []string {
 	out := []string{}
 	for image := range knownOf {
