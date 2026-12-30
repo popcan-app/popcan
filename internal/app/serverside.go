@@ -54,8 +54,12 @@ func (a *App) wireServerSide(ctx context.Context) {
 			}
 		})
 		s.ground = &serverAppGround{
-			runtimes: s.engine, digests: serverapps.NewRegistry(), room: s.engine.room, dialer: s.engine, again: s.engine.again,
+			runtimes: s.engine, digests: serverapps.NewRegistry(), room: s.engine.room, disk: s.engine.disk, dialer: s.engine, again: s.engine.again,
 		}
+	}
+	a.makeObjects(*s.ground)
+	if s.engine != nil && a.objects.built {
+		s.engine.inward = a.objects.inward
 	}
 	if s.ground.files == nil {
 		s.ground.files = serverFiles{a.Agents.Skills}
@@ -89,6 +93,9 @@ func (a *App) wireServerSide(ctx context.Context) {
 func (a *App) serveServerSide(ctx context.Context) {
 	a.background(ctx, func(ctx context.Context) { a.whileServerApps(ctx, a.openAppsPort) })
 	a.background(ctx, func(ctx context.Context) { a.whileServerApps(ctx, a.openPortsOfApps) })
+	if a.objects.built {
+		a.background(ctx, func(ctx context.Context) { a.whileServerApps(ctx, a.objects.run) })
+	}
 	if e := a.serverSide.engine; e != nil {
 		a.background(ctx, e.run)
 		if door := a.machines.door; door != nil {

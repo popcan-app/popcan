@@ -156,6 +156,7 @@ type App struct {
 	sharer       atomic.Pointer[packs.Sharer]
 	packHost     *x509.CertPool
 	language     knownLanguage
+	objects      objectsSide
 	stopArrival  func(context.Context) error
 	machines     machineSide
 

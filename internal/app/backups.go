@@ -90,6 +90,7 @@ func (a *App) openPlaces(contained bool) (*places.Book, *rest.Door, error) {
 	})
 	book, err := places.Open(places.Options{
 		Keys: backup.KeysDir(a.Config.DataDir), Areas: backup.AreasDir(a.Config.DataDir), Disks: backupDisks, Allow: allow, Doors: ways,
+		Apps: func(address, bucket string) bool { return a.objects.hasBucket(address, bucket) },
 	})
 	return book, door, err
 }

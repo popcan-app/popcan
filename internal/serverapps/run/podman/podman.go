@@ -1156,6 +1156,12 @@ func (r *Runtime) Room(ctx context.Context) (memory, disk int64) {
 	return memory, disk
 }
 
+// Disk is what is free on the disk of the apps and how large it is, 0 when the engine does not say.
+func (r *Runtime) Disk(ctx context.Context) (free, all int64) {
+	free, all, _ = r.disk(ctx)
+	return free, all
+}
+
 // Dial opens a connection to a port of an app that its page uses. The first byte written goes to the app.
 func (r *Runtime) Dial(ctx context.Context, name, service string, port int) (net.Conn, error) {
 	x := r.record(name)

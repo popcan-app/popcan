@@ -223,6 +223,13 @@ func (e *appsEngine) room(ctx context.Context, machine string) serverapps.Server
 	return serverapps.ServerAppRoom{Memory: memory, Disk: disk}
 }
 
+func (e *appsEngine) disk(ctx context.Context, machine string) (free, total int64) {
+	if rt := e.runtime(); rt != nil && machine == "" {
+		return rt.Disk(ctx)
+	}
+	return 0, 0
+}
+
 func (e *appsEngine) Dial(ctx context.Context, app, service string, port int) (net.Conn, error) {
 	if row, err := e.a.Store.Q.ServerAppGet(ctx, app); err == nil && row.Machine != "" {
 		return e.a.dialFarApp(ctx, row.Machine, wire.AppPort{App: app, Service: service, Port: port})

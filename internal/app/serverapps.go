@@ -26,9 +26,11 @@ type serverAppGround struct {
 	digests  serverapps.Digests
 	files    serverapps.Files
 	room     func(ctx context.Context, machine string) serverapps.ServerAppRoom
-	dialer   appdoor.Dialer
-	again    func(ctx context.Context, machine string) error
-	copier   serverapps.Copier
+	// disk is what is free on the disk of the apps and how large it is, 0 when nobody knows.
+	disk   func(ctx context.Context, machine string) (free, total int64)
+	dialer appdoor.Dialer
+	again  func(ctx context.Context, machine string) error
+	copier serverapps.Copier
 }
 
 func (g serverAppGround) copies(own serverapps.Copier) serverapps.Copier {
@@ -48,7 +50,7 @@ func (g serverAppGround) dial() func(ctx context.Context, app, service string, p
 func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapps.Manager {
 	var m *serverapps.Manager
 	shop := a.shopSide()
-	m = serverapps.New(serverapps.Options{
+	o := serverapps.Options{
 		Returns: func(ctx context.Context, app string) error {
 			if a.Surfaces.Own == nil {
 				return machines.ErrStore
@@ -74,7 +76,11 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Held: a.serverAppHeld, Waits: a.serverAppWaits, Empty: a.serverAppEmpty, Now: time.Now, Log: a.Log,
 		Agreed: shop.agreed, Picture: shop.picture,
 		Copier: g.copies(a.appCopier()), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again,
-	})
+	}
+	if d := a.objects.desk; d != nil {
+		o.Storage, o.Offers, o.Buckets = d.ForApps(), d.Offers, d
+	}
+	m = serverapps.New(o)
 	a.background(ctx, m.Run)
 	if a.Surfaces.Own != nil {
 		a.background(ctx, func(ctx context.Context) { a.planCopies(ctx, m) })
