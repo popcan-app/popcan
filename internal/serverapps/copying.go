@@ -144,7 +144,17 @@ func (w *work) moved(f devices.Fetched) {
 	w.m.ring()
 }
 
+// tree names the files of a plan.
+func (w *work) tree(ctx context.Context, plan string) string {
+	row, err := w.m.o.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: w.app, Hash: plan})
+	if err != nil {
+		return ""
+	}
+	return row.Tree
+}
+
 func (w *work) copied(ctx context.Context, o CopyOrder) error {
+	o.Tree = w.tree(ctx, o.Plan)
 	err := w.call(ctx, func(rt run.Runtime) error {
 		_, err := w.m.o.Copier.Save(ctx, rt, o, w.moved)
 		return err

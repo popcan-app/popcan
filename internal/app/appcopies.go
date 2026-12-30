@@ -183,7 +183,7 @@ func (c appCopies) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOr
 		return serverapps.ServerAppCopy{}, copyFault(ctx, c.own.WarmApp(ctx, o.App, by, fetched(said)))
 	}
 	by = begun(by, o.Begins)
-	x, err := c.own.SaveApp(ctx, backup.AppOrder{ID: o.ID, App: o.App, Plan: o.Plan, Images: o.Images, Trigger: string(o.Trigger), Days: o.Days}, by, fetched(said))
+	x, err := c.own.SaveApp(ctx, backup.AppOrder{ID: o.ID, App: o.App, Plan: o.Plan, Images: o.Images, Tree: o.Tree, Trigger: string(o.Trigger), Days: o.Days}, by, fetched(said))
 	if err != nil {
 		return serverapps.ServerAppCopy{}, copyFault(ctx, err)
 	}
@@ -236,7 +236,7 @@ func (c appCopies) bringer(ctx context.Context, rt run.Runtime, app string, plac
 func copyOf(x backup.AppCopy) serverapps.ServerAppCopy {
 	out := serverapps.ServerAppCopy{
 		ID: x.ID, Created: x.Created, Trigger: serverapps.CopyTrigger(x.Trigger), Status: x.Status, Error: string(x.Error), Size: x.Size, Unread: x.Unread, Plan: x.Plan,
-		Images: x.Images, Places: []string{}, Waiting: append([]string{}, x.Waiting...),
+		Images: x.Images, Tree: x.Tree, Places: []string{}, Waiting: append([]string{}, x.Waiting...),
 	}
 	for _, s := range x.Places {
 		if s.State == "done" || s.State == "kept" {

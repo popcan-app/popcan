@@ -22,6 +22,7 @@ const (
 	appThing = "app:"
 
 	tagPlan = "popcan.plan:"
+	tagTree = "popcan.tree:"
 	tagDays = "popcan.days:"
 	tagWarm = "popcan.warm"
 
@@ -47,8 +48,10 @@ type AppOrder struct {
 	ID  string
 	App string
 	// Plan is the hash of what ran then, Images what that is.
-	Plan    string
-	Images  []string
+	Plan   string
+	Images []string
+	// Tree names the files the plan was made from.
+	Tree    string
 	Trigger string
 	// Days is how long it stays, 0 when the plan decides.
 	Days int
@@ -58,6 +61,7 @@ type AppCopy struct {
 	OwnBackup
 	Plan   string
 	Images []string
+	Tree   string
 	// Until is when it goes by itself, zero when the plan decides.
 	Until time.Time
 	// Waiting are the places it still has to come to.
@@ -222,6 +226,9 @@ func appTags(o AppOrder) []string {
 	if o.Days > 0 {
 		out = append(out, tagDays+strconv.Itoa(o.Days))
 	}
+	if o.Tree != "" {
+		out = append(out, tagTree+o.Tree)
+	}
 	for _, i := range o.Images {
 		if i != "" && !strings.ContainsAny(i, ", \x00") {
 			out = append(out, tagImage+i)
@@ -244,6 +251,8 @@ func appItem(thing, id string, x engine.Snapshot) db.BackupItemPutParams {
 			it.Label = v
 		} else if v, ok := strings.CutPrefix(t, tagDays); ok {
 			parts = append(parts, tagDays+v)
+		} else if v, ok := strings.CutPrefix(t, tagTree); ok && len(v) <= 64 {
+			parts = append(parts, tagTree+v)
 		} else if v, ok := strings.CutPrefix(t, tagImage); ok && len(v) < 300 {
 			parts = append(parts, tagImage+v)
 		}
@@ -261,6 +270,8 @@ func toApp(x OwnBackup) AppCopy {
 			out.Images = append(out.Images, v)
 		} else if v, ok := strings.CutPrefix(part, tagDays); ok {
 			days, _ = strconv.Atoi(v)
+		} else if v, ok := strings.CutPrefix(part, tagTree); ok {
+			out.Tree = v
 		}
 	}
 	if days == 0 && (x.Trigger == triggerUpdate || x.Trigger == triggerRestore) {

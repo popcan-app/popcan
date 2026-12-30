@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -51,6 +53,8 @@ type ServerAppCopy struct {
 	Places  []string    `json:"places" doc:"The places of the backups that have it"`
 	Waiting []string    `json:"waiting" doc:"The places it still has to come to; until then it is lost with those that have it"`
 	Until   int64       `json:"until" doc:"When it is deleted by itself; 0 for one that the plan keeps"`
+	// Tree names the files the plan was made from.
+	Tree string `json:"-"`
 }
 
 type ServerAppCopyPlan struct {
@@ -93,6 +97,7 @@ type CopyOrder struct {
 	Placement int64
 	Plan      string
 	Images    []string
+	Tree      string
 	Trigger   CopyTrigger
 	Mode      CopyMode
 	// Days is how long it stays, 0 when the plan decides.
@@ -280,6 +285,7 @@ func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, 
 	if err != nil {
 		return ServerJob{}, err
 	}
+	made := m.remade(ctx, app, c)
 	to, err := m.chosen(ctx, r, r.shown(), in.Machine)
 	if err != nil {
 		return ServerJob{}, err
@@ -289,12 +295,74 @@ func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, 
 		if err != nil {
 			return err
 		}
+		if row == nil && made != "" {
+			if err := bringPlan(ctx, q, app, c, made, m.o.Now().Unix()); err != nil {
+				return err
+			}
+			d.Plan = c.Plan
+		}
 		if row != nil && row.ApprovedAt > 0 {
 			d.Plan = c.Plan
 		}
 		d.Copy = &copyData{ID: in.Copy, Keep: in.Keep}
 		return again(ctx, q, now, to, came, d)
 	}, Running, Starting, Failing, Stopped, Removed)
+}
+
+// remade is the plan of a copy whose row is gone, read once more from the files the copy names. It is empty unless exactly
+// the plan that ran then comes out.
+func (m *Manager) remade(ctx context.Context, app string, c ServerAppCopy) string {
+	if c.Tree == "" {
+		return ""
+	}
+	f, err := m.o.Files.Get(ctx, app, c.Tree)
+	if err != nil {
+		return ""
+	}
+	p, lines := m.parse(ctx, app, f)
+	if p.App != app || spec.Blocked(lines) {
+		return ""
+	}
+	if p.Title == "" {
+		p.Title = p.App
+	}
+	for i, s := range p.Services {
+		if s.Image.Digest != "" {
+			continue
+		}
+		for _, was := range c.Images {
+			if name, digest, _ := strings.Cut(was, "@"); name == s.Image.String() {
+				p.Services[i].Image.Digest = digest
+				break
+			}
+		}
+	}
+	hash, err := spec.Hash(p)
+	if err != nil || hash != c.Plan || spec.Check(p) != nil {
+		return ""
+	}
+	b, err := spec.Encode(p)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// bringPlan writes the row of such a plan, older than the newest one. The owner agrees to it with the copy.
+func bringPlan(ctx context.Context, q *db.Queries, app string, c ServerAppCopy, plan string, now int64) error {
+	at := c.Created
+	newest, err := some(q.ServerAppPlanNewest(ctx, app))
+	if err != nil {
+		return err
+	}
+	if newest != nil {
+		at = min(at, newest.CreatedAt-1)
+	}
+	if err := q.ServerAppPlanPut(ctx, db.ServerAppPlanPutParams{App: app, Hash: c.Plan, Plan: plan, Tree: c.Tree, CreatedAt: at}); err != nil {
+		return err
+	}
+	_, err = q.ServerAppPlanApprove(ctx, db.ServerAppPlanApproveParams{ApprovedAt: now, ApprovedBy: "owner", App: app, Hash: c.Plan})
+	return err
 }
 
 // again finds out whether the app is nowhere now, and takes its next placement then. The row changes with the switch.

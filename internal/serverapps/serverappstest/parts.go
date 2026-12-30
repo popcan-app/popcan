@@ -153,7 +153,7 @@ func (c *Copier) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOrde
 		return serverapps.ServerAppCopy{}, err
 	}
 	k := kept{serverapps.ServerAppCopy{
-		ID: o.ID, Created: int64(len(c.saves)), Trigger: o.Trigger, Status: "done", Size: s.Size, Plan: o.Plan, Images: slices.Clone(o.Images), Places: []string{"here"},
+		ID: o.ID, Created: int64(len(c.saves)), Trigger: o.Trigger, Status: "done", Size: s.Size, Plan: o.Plan, Images: slices.Clone(o.Images), Tree: o.Tree, Places: []string{"here"},
 	}, s.Snapshot}
 	if o.Days > 0 {
 		k.Until = k.Created + int64(o.Days)*24*3600

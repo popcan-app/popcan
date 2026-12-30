@@ -150,7 +150,7 @@ func serverTools(d Deps) []Tool {
 	tools := []Tool{
 		{
 			Name: "server_apps", Scope: serverapps.ScopeRead,
-			Description: "Apps on the owner's server: their state, their last job and whether a plan waits for the owner. With app also its parts, the plan that waits and, with files, its compose file.",
+			Description: "Apps on the owner's server: their state, their last job and whether a plan waits for the owner. With app also its parts, the plan that waits and, with files, its compose file and the names of the files beside it.",
 			Schema: obj(map[string]prop{
 				"app":   appProp(),
 				"files": {"type": "boolean", "description": "Its file too, as kept last"},
@@ -193,7 +193,14 @@ func serverTools(d Deps) []Tool {
 				if err != nil || !in.Files {
 					return res, err
 				}
-				b, err := json.Marshal(files)
+				own, err := s.OwnFiles(ctx, in.App, "")
+				if err != nil && !errors.Is(err, serverapps.ErrNotFound) {
+					return Result{}, err
+				}
+				b, err := json.Marshal(struct {
+					Beside []serverapps.ServerAppOwnFile `json:"beside,omitempty"`
+					serverapps.ServerAppFiles
+				}{own.Files, files})
 				if err != nil {
 					return Result{}, err
 				}

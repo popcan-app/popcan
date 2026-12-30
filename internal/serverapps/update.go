@@ -336,7 +336,7 @@ func (w *work) saveOld(ctx context.Context, mode CopyMode) error {
 	if err != nil {
 		return err
 	}
-	o := CopyOrder{App: w.app, Machine: w.d.Machine, Placement: w.d.Placement, Plan: w.d.Old, Images: []string{}, Trigger: CopyBeforeUpdate, Mode: mode, Days: keepsBackDays}
+	o := CopyOrder{App: w.app, Machine: w.d.Machine, Placement: w.d.Placement, Plan: w.d.Old, Images: []string{}, Tree: w.tree(ctx, w.d.Old), Trigger: CopyBeforeUpdate, Mode: mode, Days: keepsBackDays}
 	if mode == CopyCold {
 		o.ID = w.d.Copy.Made
 	}

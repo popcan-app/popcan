@@ -203,11 +203,3 @@ func (m *Manager) withOwn(ctx context.Context, app string, f ServerAppFiles) (Se
 	f.Own = now.Own
 	return f, nil
 }
-
-func (m *Manager) Export(context.Context, string, string, bool) ([]byte, error) {
-	return nil, ErrNotBuilt
-}
-
-func (m *Manager) Import(context.Context, string, []byte, By) (ServerAppPackage, error) {
-	return ServerAppPackage{}, ErrNotBuilt
-}

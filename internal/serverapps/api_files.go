@@ -11,11 +11,12 @@ import (
 )
 
 type (
-	versionIn struct {
+	// VersionPath and UploadPath are exported because the reader of requests passes over embedded types that are not.
+	VersionPath struct {
 		AppPath
 		Version string `query:"version" maxLength:"64" doc:"Empty for the newest"`
 	}
-	dataUploadIn struct {
+	UploadPath struct {
 		AppPath
 		ID string `path:"id" maxLength:"40"`
 	}
@@ -50,12 +51,12 @@ func registerFiles(s *api.Server, svc FileService, op operation) {
 		zip   = "application/zip"
 	)
 	api.Register(s, op("server-apps-files-list", http.MethodGet, "/{app}/files", "The owner's own files beside the compose file of an app", ScopeRead),
-		func(ctx context.Context, in *versionIn) (*body[ServerAppOwnFiles], error) {
+		func(ctx context.Context, in *VersionPath) (*body[ServerAppOwnFiles], error) {
 			return answer(svc.OwnFiles(ctx, in.App, in.Version))
 		})
 	api.Register(s, gives(op("server-apps-files-read", http.MethodGet, "/{app}/files/content", "What is in one of them", ScopeRead), bytes),
 		func(ctx context.Context, in *struct {
-			versionIn
+			VersionPath
 			Path string `query:"path" required:"true" maxLength:"200"`
 		},
 		) (*rawOut, error) {
@@ -129,12 +130,12 @@ func registerFiles(s *api.Server, svc FileService, op operation) {
 			return answer(svc.StartData(ctx, in.App, in.Body))
 		})
 	api.Register(s, op("server-apps-data-upload-get", http.MethodGet, "/{app}/data/uploads/{id}", "How much of it is there, to go on after a break (owner only)", ""),
-		func(ctx context.Context, in *dataUploadIn) (*body[ServerAppDataUpload], error) {
+		func(ctx context.Context, in *UploadPath) (*body[ServerAppDataUpload], error) {
 			return answer(svc.DataUpload(ctx, in.App, in.ID))
 		})
 	api.Register(s, upTo(op("server-apps-data-upload-part", http.MethodPatch, "/{app}/data/uploads/{id}", "Send the next part, up to 16 MiB; the body is its bytes (owner only)", ""), MaxDataPart),
 		func(ctx context.Context, in *struct {
-			dataUploadIn
+			UploadPath
 			At      int64 `query:"at" minimum:"0" doc:"Where in the file it begins; 409 changed when that is not where the last one ended"`
 			RawBody []byte
 		},
@@ -142,17 +143,17 @@ func registerFiles(s *api.Server, svc FileService, op operation) {
 			return answer(svc.PutData(ctx, in.App, in.ID, in.At, in.RawBody))
 		})
 	api.Register(s, op("server-apps-data-upload-finish", http.MethodPost, "/{app}/data/uploads/{id}/finish", "Give the whole file its name and answer the folder it is in (owner only)", ""),
-		func(ctx context.Context, in *dataUploadIn) (*body[ServerAppData], error) {
+		func(ctx context.Context, in *UploadPath) (*body[ServerAppData], error) {
 			return answer(svc.FinishData(ctx, in.App, in.ID))
 		})
 	api.Register(s, op("server-apps-data-upload-stop", http.MethodDelete, "/{app}/data/uploads/{id}", "Stop sending and drop what is there (owner only)", ""),
-		func(ctx context.Context, in *dataUploadIn) (*none, error) {
+		func(ctx context.Context, in *UploadPath) (*none, error) {
 			return nil, errHTTP(svc.StopData(ctx, in.App, in.ID))
 		})
 
 	api.Register(s, gives(op("server-apps-export", http.MethodGet, "/{app}/export", "The compose file of an app and the files beside it, packed. No password and no data (owner only)", ""), zip),
 		func(ctx context.Context, in *struct {
-			versionIn
+			VersionPath
 			Answers bool `query:"answers" doc:"With the values the owner gave for what the file leaves open"`
 		},
 		) (*rawOut, error) {
