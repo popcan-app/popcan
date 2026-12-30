@@ -236,6 +236,8 @@ type Resolution struct {
 	Kind     Kind
 	Decision Decision
 	Answer   string
+	// Again says that a later question of the same agent took the place of this one.
+	Again bool
 }
 
 type Callback interface {
@@ -1238,7 +1240,7 @@ func (s *Service) end(ctx context.Context, id string, res InboxResult) error {
 	if res.State != "" {
 		s.Report(ctx, id, res)
 	}
-	_ = s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: Kind(r.Kind), Decision: Expired})
+	_ = s.resolve(ctx, r, Resolution{ItemID: id, Ref: r.Ref, Kind: Kind(r.Kind), Decision: Expired, Again: res.State == ResultAgain})
 	return nil
 }
 

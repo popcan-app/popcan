@@ -545,3 +545,23 @@ func TestASmallRunGivesItsRoomToAChat(t *testing.T) {
 		t.Fatal("the small run kept the room")
 	}
 }
+
+func TestARequestThatHangsEndsAndIsNotRepeatedForever(t *testing.T) {
+	x := hinted(t)
+	x.svc.SetHintTimeout(20 * time.Millisecond)
+	x.h.gate = make(chan struct{})
+	for range 5 {
+		id := x.fresh(t, agent.SourceChat)
+		x.watch(t, id)
+		x.say(t, id, "Order milk")
+		if err := x.svc.Settle(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if v := x.view(t, id); v.Chat.Title != "Order milk" || v.Chat.Status != agent.StatusIdle || len(v.Replies) != 0 {
+			t.Fatalf("%+v", v)
+		}
+	}
+	if n := x.h.count(); n != 3 {
+		t.Fatal(n)
+	}
+}

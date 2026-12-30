@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -238,6 +239,137 @@ func TestAStoppedChatDoesNotGoOnAfterAnAnswer(t *testing.T) {
 	}
 	e.settled()
 	if texts, _ := m.said(); len(texts) != 1 {
+		t.Fatalf("%q", texts)
+	}
+}
+
+func TestAnAnswerAtTheEndOfATurnMakesNoTurnTooMany(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	m, chat := e.askingChat()
+	for n := range 12 {
+		before, _ := m.said()
+		e.say(chat, askSize+`40}`)
+		it := e.card(chat)
+		time.Sleep(time.Duration(30+2*n) * time.Millisecond)
+		e.reply(it, `{"q1":"M"}`)
+		e.settled()
+		e.idle(chat)
+		texts, results := m.said()
+		read := strings.Contains(results[len(results)-1], "answered")
+		if turns := len(texts) - len(before); read && turns != 1 || !read && turns != 2 {
+			t.Fatalf("round %d: read in the call %v, %d turns", n, read, turns)
+		}
+	}
+}
+
+func TestOneOfTwoAnswersCounts(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	m, chat := e.askingChat()
+	e.say(chat, askSize+`1}`)
+	e.idle(chat)
+	it := e.card(chat)
+	var wg sync.WaitGroup
+	var won atomic.Int32
+	for _, answer := range []string{"M", "L", "Neither", "M"} {
+		wg.Go(func() {
+			raw, _ := json.Marshal(map[string]string{"q1": answer})
+			if e.a.Surfaces.Inbox.Answer(t.Context(), it.ID, it.Nonce, string(raw)) == nil {
+				won.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	e.until("the chat goes on", func() bool { texts, _ := m.said(); return len(texts) == 2 })
+	e.settled()
+	e.idle(chat)
+	if texts, _ := m.said(); won.Load() != 1 || len(texts) != 2 {
+		t.Fatalf("%d answers counted, %q", won.Load(), texts)
+	}
+}
+
+// answeredInStore is an answer that the server took and went down before its chat went on.
+func (e *signInEnv) answeredInStore(chat string) asks.Ask {
+	e.t.Helper()
+	ctx := e.t.Context()
+	a, err := e.a.Surfaces.Asks.Request(ctx, asks.Caller{Key: "agent:builtin", Label: "Agent", Chat: chat}, asks.Request{Kind: asks.KindQuestion, Title: "Which size?"})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for _, q := range []string{
+		`UPDATE owner_asks SET status = 'answered', answer = 'M', closed_at = unixepoch() WHERE id = '` + a.ID + `'`,
+		`UPDATE inbox_items SET status = 'answered', answer = 'M' WHERE id = '` + a.Item + `'`,
+	} {
+		if _, err := e.a.Store.DB.ExecContext(ctx, q); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	return a
+}
+
+func TestAnAnswerBeforeARestartMakesOneTurn(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	m, chat := e.askingChat()
+	e.answeredInStore(chat)
+	if !e.a.Surfaces.Asks.Unread(t.Context(), chat) {
+		t.Fatal("the answer is not on its way")
+	}
+	for range 2 {
+		f := e.a.followOwner(t.Context())
+		e.until("the chat goes on", func() bool { texts, _ := m.said(); return len(texts) == 1 })
+		f.wg.Wait()
+	}
+	e.settled()
+	e.idle(chat)
+	if texts, _ := m.said(); len(texts) != 1 || !strings.Contains(texts[0], `"M"`) {
+		t.Fatalf("%q", texts)
+	}
+}
+
+func TestAStopTakesAnAnswerThatWasNotRead(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	m, chat := e.askingChat()
+	a := e.answeredInStore(chat)
+	e.a.Surfaces.Asks.EndChat(t.Context(), chat, stoppedChat)
+	if e.a.Surfaces.Asks.Unread(t.Context(), chat) {
+		t.Fatal("the answer is still on its way")
+	}
+	if it, err := e.a.Surfaces.Inbox.Get(t.Context(), a.Item); err != nil || it.Result == nil || it.Result.Reason != stoppedChat {
+		t.Fatalf("%+v %v", it, err)
+	}
+	e.say(chat, "Something new")
+	e.a.followOwner(t.Context()).wg.Wait()
+	e.idle(chat)
+	if texts, _ := m.said(); len(texts) != 1 {
+		t.Fatalf("%q", texts)
+	}
+}
+
+func TestAChatShowsThatTheOwnerDidNotAnswer(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	m, chat := e.askingChat()
+	e.say(chat, askSize+`1}`)
+	e.idle(chat)
+	it := e.card(chat)
+	if err := e.a.Surfaces.Inbox.Decide(t.Context(), it.ID, it.Nonce, inbox.Deny); err != nil {
+		t.Fatal(err)
+	}
+	e.until("the chat goes on", func() bool { texts, _ := m.said(); return len(texts) == 2 })
+	e.idle(chat)
+	v, err := e.a.Agents.Agent.View(t.Context(), chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range v.Items {
+		if strings.Contains(i.Text, "does not want to answer") {
+			t.Fatalf("%+v", i)
+		}
+	}
+	if texts, _ := m.said(); !strings.Contains(texts[1], "do not ask for it again") {
 		t.Fatalf("%q", texts)
 	}
 }

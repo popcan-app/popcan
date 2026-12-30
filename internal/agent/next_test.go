@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -176,6 +177,38 @@ func TestAMessageWaitsWhileTheAgentAsks(t *testing.T) {
 	last := e.model.seen[1].Messages
 	if b := last[len(last)-1].Content[0]; !strings.HasPrefix(b.Text, "The owner answered") || b.Reply != nil {
 		t.Fatalf("%+v", b)
+	}
+}
+
+func TestAMessageWaitsForAnAnswerOnItsWay(t *testing.T) {
+	var unread atomic.Bool
+	e := bareWith(t, false, func(d *agent.Deps) {
+		d.Unread = func(context.Context, string) bool { return unread.Load() }
+	})
+	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "m", APIKey: "k"}); err != nil {
+		t.Fatal(err)
+	}
+	e.model.gate = make(chan struct{})
+	unread.Store(true)
+	ctx := agent.OwnerWrote(t.Context())
+	id := e.fresh(t, agent.SourceChat)
+	if _, err := e.svc.Send(ctx, id, "First"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.SendOrQueue(ctx, id, "Second", agent.Attached{}); err != nil {
+		t.Fatal(err)
+	}
+	close(e.model.gate)
+	if err := e.svc.Settle(ctx); err != nil {
+		t.Fatal(err)
+	}
+	unread.Store(false)
+	if _, err := e.svc.GoOnAnswer(ctx, id, "The owner does not want to answer.", "Which size?", ""); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the message goes out", func() bool { return len(said(t, e, id)) == 3 })
+	if s := said(t, e, id); !slices.Equal(s, []string{"First", "", "Second"}) {
+		t.Fatalf("%q", s)
 	}
 }
 

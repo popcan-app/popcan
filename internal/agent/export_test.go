@@ -32,3 +32,6 @@ func (s *Service) Settle(ctx context.Context) error {
 	}
 	return nil
 }
+
+// SetHintTimeout shortens how long a small request may take.
+func (s *Service) SetHintTimeout(d time.Duration) { s.hintTimeout = d }

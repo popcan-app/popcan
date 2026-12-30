@@ -59,7 +59,7 @@ type Block struct {
 	File *ChatFile `json:"file,omitempty"`
 }
 
-// OwnerReply is an answer of the owner to a question of the agent.
+// OwnerReply is an answer of the owner to a question of the agent, empty when they did not want to answer.
 type OwnerReply struct {
 	Question string `json:"question"`
 	Answer   string `json:"answer"`

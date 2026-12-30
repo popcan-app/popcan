@@ -438,6 +438,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if a.Surfaces.Inbox != nil {
 		deps.Approvals = agentApprovals{in: a.Surfaces.Inbox, asks: a.Surfaces.Asks, works: a.Works, held: a.heldApp, task: a.taskOfChat}
 		deps.Inbox = a.Surfaces.Inbox
+		deps.Unread = func(ctx context.Context, chat string) bool { return a.Surfaces.Asks.Unread(ctx, chat) }
 	}
 	ext, err := a.externalAgents()
 	if err != nil {
@@ -473,6 +474,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Agent.OnFinish(func(c agent.Chat) {
 		if why := a.chatAsked(context.WithoutCancel(ctx), c.ID); why != "" {
 			a.endAsks(context.WithoutCancel(ctx))
+		}
+		if c.Stopped() {
+			a.Surfaces.Asks.EndChat(context.WithoutCancel(ctx), c.ID, stoppedChat)
 		}
 		if c.Source != agent.SourceTask {
 			return

@@ -166,6 +166,8 @@ type Deps struct {
 	Hide func(text string, more bool) string
 	// Extract is the router of models for the small request after an answer; nil asks no model by key.
 	Extract Extract
+	// Unread says whether the owner answered a question of a chat that has not gone on with the answer yet.
+	Unread func(ctx context.Context, chat string) bool
 	// Hidden is what Hide puts in the place of a secret.
 	Hidden string
 }
@@ -239,13 +241,15 @@ type Service struct {
 	hints     map[string]*hinting
 	hintFails map[string]int
 	hintSlot  chan struct{}
-	waits     map[string]chan bool
-	finished  []func(Chat)
-	left      []func()
-	bells     bell.Bell
-	base      context.Context
-	stop      context.CancelFunc
-	wg        sync.WaitGroup
+	// hintTimeout is how long a small request may take, and how long it may wait for its turn.
+	hintTimeout time.Duration
+	waits       map[string]chan bool
+	finished    []func(Chat)
+	left        []func()
+	bells       bell.Bell
+	base        context.Context
+	stop        context.CancelFunc
+	wg          sync.WaitGroup
 }
 
 func New(d Deps) *Service {
@@ -253,7 +257,7 @@ func New(d Deps) *Service {
 		d.Providers = DefaultProviders
 	}
 	base, stop := context.WithCancel(context.Background())
-	return &Service{d: d, live: map[string]*live{}, held: map[string]bool{}, hints: map[string]*hinting{}, hintFails: map[string]int{}, hintSlot: make(chan struct{}, 1), waits: map[string]chan bool{}, uploads: make(chan struct{}, maxFileUploads), base: base, stop: stop}
+	return &Service{d: d, live: map[string]*live{}, held: map[string]bool{}, hints: map[string]*hinting{}, hintFails: map[string]int{}, hintSlot: make(chan struct{}, 1), hintTimeout: hintTimeout, waits: map[string]chan bool{}, uploads: make(chan struct{}, maxFileUploads), base: base, stop: stop}
 }
 
 func DefaultProviders(c ModelConnection, apiKey string) (Provider, error) {

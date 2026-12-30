@@ -630,7 +630,6 @@ func (s *Service) ask(ctx context.Context, c Caller, r Request, b string, now ti
 	}
 	ctx = context.WithoutCancel(ctx)
 	for _, o := range older {
-		_, _ = s.d.Q.AskTold(ctx, o.ID)
 		_ = s.d.Inbox.AskedAgain(ctx, o.Item)
 	}
 	return s.get(ctx, row.ID)
@@ -805,6 +804,22 @@ func (s *Service) Waiting(ctx context.Context, chat string) bool {
 	return err == nil && n > 0 && chat != ""
 }
 
+// Unread says whether the owner answered a question of a chat that has not gone on with the answer yet.
+func (s *Service) Unread(ctx context.Context, chat string) bool {
+	return slices.ContainsFunc(s.Untold(ctx), func(a Ask) bool {
+		return a.Chat == chat && (a.Status == StatusAnswered || a.Status == StatusDenied)
+	})
+}
+
+// EndChat takes the answers a stopped chat has not read, so that none of them reaches what the owner writes there next.
+func (s *Service) EndChat(ctx context.Context, chat, why string) {
+	for _, a := range s.Untold(ctx) {
+		if a.Chat == chat && s.Tell(ctx, a.ID) && a.Status != StatusExpired && a.Status != StatusDenied {
+			s.Nothing(ctx, a.ID, why)
+		}
+	}
+}
+
 // Untold are the answers whose chats were not told yet, after a restart.
 func (s *Service) Untold(ctx context.Context) []Ask {
 	now := s.d.Now()
@@ -848,6 +863,9 @@ func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 				return &inbox.NothingError{Why: why}
 			}
 		}
+	}
+	if r.Again {
+		_, _ = s.d.Q.AskTold(ctx, r.Ref)
 	}
 	err := s.settle(ctx, r.Ref, status, r.Answer)
 	if errors.Is(err, ErrStorage) {

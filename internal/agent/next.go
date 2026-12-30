@@ -170,7 +170,7 @@ func (s *Service) sendLine(ctx context.Context, id string) (Chat, error) {
 }
 
 // goesOn says whether the message that waits in a chat may go out by itself: the last turn ended without a stop or an
-// error, and the agent waits for no answer.
+// error, and the agent waits for no answer and has none to go on with.
 func (s *Service) goesOn(ctx context.Context, r db.AgentChat) bool {
 	if _, ok := waitingOf(r); !ok || r.Status != StatusIdle || r.Error != "" {
 		return false
@@ -179,6 +179,9 @@ func (s *Service) goesOn(ctx context.Context, r db.AgentChat) bool {
 }
 
 func (s *Service) asksOwner(ctx context.Context, id string) bool {
+	if s.d.Unread != nil && s.d.Unread(ctx, id) {
+		return true
+	}
 	if s.d.Inbox == nil {
 		return false
 	}

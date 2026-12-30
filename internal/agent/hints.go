@@ -69,7 +69,7 @@ func (s *Service) hint(id string, opened bool) {
 		if !ok {
 			return
 		}
-		ctx, cancel := context.WithTimeout(s.base, hintTimeout)
+		ctx, cancel := context.WithCancel(s.base)
 		defer cancel()
 		h := &hinting{cancel: cancel, conn: p.conn, done: make(chan struct{})}
 		s.mu.Lock()
@@ -90,11 +90,15 @@ func (s *Service) hint(id string, opened bool) {
 			defer func() { <-s.hintSlot }()
 		case <-ctx.Done():
 			return
-		}
-		if p.cli != "" && !s.roomForHint(h) {
+		case <-time.After(s.hintTimeout):
 			return
 		}
-		got, err := s.askHint(ctx, p)
+		if !s.mayHint(ctx) || p.cli != "" && !s.roomForHint(h) {
+			return
+		}
+		asking, done := context.WithTimeout(ctx, s.hintTimeout)
+		defer done()
+		got, err := s.askHint(asking, p)
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return
 		}

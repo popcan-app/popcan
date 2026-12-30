@@ -152,7 +152,7 @@ type waited struct {
 	pending, told bool
 	// follows says that the chat goes on after the answer.
 	follows bool
-	// question and answer are what the owner sees of an answered question.
+	// question and answer are what the owner sees of an answered question; one they declined has no answer.
 	question, answer string
 	// refused is why nothing goes on, empty after a yes or an answer.
 	refused string
@@ -204,6 +204,7 @@ func (f *ownerFollow) asked(t asks.Ask) waited {
 		w.text = "The owner allowed it: " + strconv.Quote(t.Title) + ". Make exactly the same call again within the hour; the answer is good for one call. " + goOnText
 	case asks.StatusDenied:
 		if t.Kind == asks.KindQuestion {
+			w.question = t.Title
 			w.refused, w.text = declinedAnswer, "The owner does not want to answer "+strconv.Quote(t.Title)+". "+giveUpText
 			break
 		}
