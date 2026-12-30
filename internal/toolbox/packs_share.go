@@ -70,12 +70,12 @@ func shareNeeds(s packs.Share) shareFor {
 
 func packShareTool(d Deps) Tool {
 	return Tool{
-		Name: "packs_share", Scope: packs.ScopeWrite, Mutates: true,
-		Description: "Prepare a skill or server app of the owner for sharing: collect, record a real run of each function that needs one, clean, check. Answers only what is missing. Nothing leaves the server.",
+		Name: "packs_share", Scope: packs.ScopeWrite, Mutates: true, Group: GroupSkill,
+		Description: "Prepare a skill or server app for sharing. Answers what is missing. Only the owner sends it.",
 		Schema: obj(map[string]prop{
-			"slug":   str("Skill or server app", 64),
-			"news":   str("What is new in this version, one sentence", 200),
-			"params": anyValue("Parameters for functions that need some, by function name"),
+			"slug":   str("", 64),
+			"news":   str("What is new, one sentence", 200),
+			"params": anyValue("Parameters by function name"),
 		}, "slug"),
 		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 			in, err := decode[struct {
