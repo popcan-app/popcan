@@ -12,7 +12,7 @@ import (
 const (
 	EnvData   = "POPCAN_DATA"
 	EnvListen = "POPCAN_LISTEN"
-	// EnvAppLink says on, as without it, or off: then nothing is asked of popcan.app.
+	// EnvAppLink says on, as without it, no-statistics, or off: then nothing is asked of popcan.app.
 	EnvAppLink = "POPCAN_APP_LINK"
 
 	DefaultData   = "/var/lib/popcan"
@@ -30,8 +30,10 @@ var ErrInvalid = errors.New("config: invalid")
 type Config struct {
 	DataDir string
 	Listen  string
-	// AppLinkOff is all of popcan.app or nothing; the panel has no switch for it.
+	// AppLinkOff turns off all of popcan.app; the panel has no switch for it.
 	AppLinkOff bool
+	// StatisticsOff turns off statistics alone, over the owner's switch.
+	StatisticsOff bool
 }
 
 // PagesListen is where published pages are served: the panel's address, one port up.
@@ -65,10 +67,12 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	switch strings.TrimSpace(getenv(EnvAppLink)) {
 	case "", "on":
+	case "no-statistics":
+		c.StatisticsOff = true
 	case "off":
-		c.AppLinkOff = true
+		c.AppLinkOff, c.StatisticsOff = true, true
 	default:
-		return Config{}, fmt.Errorf("%w: %s takes on or off", ErrInvalid, EnvAppLink)
+		return Config{}, fmt.Errorf("%w: %s takes on, no-statistics or off", ErrInvalid, EnvAppLink)
 	}
 	if !filepath.IsAbs(c.DataDir) {
 		abs, err := filepath.Abs(c.DataDir)

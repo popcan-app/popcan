@@ -12,12 +12,14 @@ func TestLoad(t *testing.T) {
 		data    string
 		listen  string
 		off     bool
+		noStats bool
 		wantErr bool
 	}{
 		{name: "defaults", env: nil, data: DefaultData, listen: DefaultListen},
 		{name: "set", env: map[string]string{EnvData: "/srv/p", EnvListen: "127.0.0.1:9000"}, data: "/srv/p", listen: "127.0.0.1:9000"},
 		{name: "popcan.app on", env: map[string]string{EnvAppLink: "on"}, data: DefaultData, listen: DefaultListen},
-		{name: "popcan.app off", env: map[string]string{EnvAppLink: "off"}, data: DefaultData, listen: DefaultListen, off: true},
+		{name: "popcan.app off", env: map[string]string{EnvAppLink: "off"}, data: DefaultData, listen: DefaultListen, off: true, noStats: true},
+		{name: "popcan.app without statistics", env: map[string]string{EnvAppLink: "no-statistics"}, data: DefaultData, listen: DefaultListen, noStats: true},
 		{name: "popcan.app unclear", env: map[string]string{EnvAppLink: "0"}, wantErr: true},
 		{name: "bad listen", env: map[string]string{EnvListen: "nope"}, wantErr: true},
 	}
@@ -33,7 +35,7 @@ func TestLoad(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c.DataDir != tt.data || c.Listen != tt.listen || c.AppLinkOff != tt.off {
+			if c.DataDir != tt.data || c.Listen != tt.listen || c.AppLinkOff != tt.off || c.StatisticsOff != tt.noStats {
 				t.Fatalf("got %+v", c)
 			}
 		})
