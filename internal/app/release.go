@@ -9,20 +9,20 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/release/signed"
-	"github.com/popcan-app/popcan/internal/release/watch"
+	releasewatch "github.com/popcan-app/popcan/internal/release/watch"
 	"github.com/popcan-app/popcan/internal/serverapps"
 )
 
 func (a *App) wireRelease(ctx context.Context) {
 	k := signed.New(serverapps.NewRegistry(), Version)
 	a.find = finder(k, a.Log)
-	o := watch.Options{Finder: k, Version: Version, Now: time.Now, Log: a.Log}
+	o := releasewatch.Options{Finder: k, Version: Version, Now: time.Now, Log: a.Log}
 	real := a.Settings.Get(ctx, "devices.provider") != "fake"
 	if real {
 		o.Own = docker.New(a.engineConfig(), time.Now).OwnDigest
 	}
-	w := watch.New(o)
-	watch.Register(a.API, w)
+	w := releasewatch.New(o)
+	releasewatch.Register(a.API, w)
 	if real {
 		a.background(ctx, w.Run)
 	}
