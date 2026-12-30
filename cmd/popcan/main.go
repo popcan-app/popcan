@@ -67,6 +67,9 @@ Usage:
   popcan shelf export [--deleted] FOLDER
                          write the backups of the main machine that lie here into a folder
   popcan shelf allow     let this machine become the main one within a day, with backups on it
+  popcan pack check [--static] [--community] [--against DIR] [--json] FOLDER...
+                         check packs people share; without --static their code runs in containers
+  popcan pack schema     print the JSON Schema of pack.yaml
   popcan doctor          check the host for what devices need
   popcan setup-link      print a new one-time link to create the owner
   popcan recover-link    print a one-time link to set a new password
@@ -136,6 +139,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runHelper(ctx, args[1:], stdout, log)
 	case "shelf":
 		return runShelf(ctx, args[1:], stdout)
+	case "pack":
+		return runPack(ctx, args[1:], stdout, stderr)
 	case "server", "doctor", "setup-link", "recover-link", "take-back":
 	default:
 		_, _ = fmt.Fprint(stderr, usage)
