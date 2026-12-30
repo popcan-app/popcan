@@ -69,6 +69,9 @@ UPDATE server_apps SET machine = ? WHERE id = ?;
 INSERT INTO server_app_plans (app, hash, plan, tree, pack_version, created_at) VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (app, hash) DO UPDATE SET plan = excluded.plan, tree = excluded.tree, pack_version = excluded.pack_version, created_at = excluded.created_at;
 
+-- name: ServerAppPackVersionAt :one
+SELECT pack_version FROM server_app_plans WHERE app = ? AND tree = ? AND pack_version > 0 ORDER BY created_at DESC LIMIT 1;
+
 -- name: ServerAppBase :one
 SELECT compose FROM server_app_bases WHERE app = ? AND is_now = 1;
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 const (
@@ -245,10 +246,14 @@ func (m *Manager) checkedFile(ctx context.Context, app string, f ServerAppFiles)
 	return ""
 }
 
-// versionOf is the version of the pack a file is of: that of what runs when the owner changed something in it.
-func (m *Manager) versionOf(ctx context.Context, app string, f ServerAppFiles, runs *kept) int64 {
+// versionOf is the version of the pack a file is of: that of an earlier plan with the same files, else that of what runs, since
+// the owner changed something in it then.
+func (m *Manager) versionOf(ctx context.Context, app, tree string, f ServerAppFiles, runs *kept) int64 {
 	if p, ok := m.packOf(ctx, app); ok && p.App.Compose == f.Compose {
 		return int64(p.Version)
+	}
+	if n, err := m.o.Store.Q.ServerAppPackVersionAt(ctx, db.ServerAppPackVersionAtParams{App: app, Tree: tree}); err == nil {
+		return n
 	}
 	if runs != nil {
 		return runs.PackVersion

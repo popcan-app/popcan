@@ -303,7 +303,7 @@ func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by
 	if err != nil {
 		return ServerAppCheck{}, err
 	}
-	now, version := m.o.Now().Unix(), m.versionOf(ctx, app, f, r.runs)
+	now, version := m.o.Now().Unix(), m.versionOf(ctx, app, tree, f, r.runs)
 	var put db.ServerAppPlan
 	err = m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		row, err := takesDraft(ctx, q, app)

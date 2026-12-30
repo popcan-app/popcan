@@ -296,7 +296,7 @@ func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, 
 	}
 	made, version := m.remade(ctx, app, c), int64(0)
 	if f, err := m.o.Files.Get(ctx, app, c.Tree); err == nil {
-		version = m.versionOf(ctx, app, f, nil)
+		version = m.versionOf(ctx, app, c.Tree, f, nil)
 	}
 	to, err := m.chosen(ctx, r, r.shown(), in.Machine)
 	if err != nil {

@@ -238,12 +238,7 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 	w.d.Waits = ""
 	w.count()
 	title, refused := w.app, false
-	refold := w.comesBack() && status != JobDone
-	if refold {
-		if err := w.m.o.Files.Remove(ctx, w.app); err != nil && !errors.Is(err, ErrNotFound) {
-			return err
-		}
-	}
+	w.m.tellPacks(ctx, w.app)
 	err := w.m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		j, err := q.ServerJobGet(ctx, w.id)
 		if err != nil {
@@ -310,7 +305,6 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 	if status == JobDone && w.kind == Install && title != "" {
 		w.m.o.Tell(ctx, Notice{App: w.app, Title: title, Kind: NoticeReady, Refused: refused})
 	}
-	w.m.tellPacks(ctx, w.app)
 	w.m.ring()
 	return nil
 }

@@ -362,6 +362,22 @@ func (q *Queries) ServerAppOwnerLoginSet(ctx context.Context, arg ServerAppOwner
 	return result.RowsAffected()
 }
 
+const serverAppPackVersionAt = `-- name: ServerAppPackVersionAt :one
+SELECT pack_version FROM server_app_plans WHERE app = ? AND tree = ? AND pack_version > 0 ORDER BY created_at DESC LIMIT 1
+`
+
+type ServerAppPackVersionAtParams struct {
+	App  string
+	Tree string
+}
+
+func (q *Queries) ServerAppPackVersionAt(ctx context.Context, arg ServerAppPackVersionAtParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, serverAppPackVersionAt, arg.App, arg.Tree)
+	var pack_version int64
+	err := row.Scan(&pack_version)
+	return pack_version, err
+}
+
 const serverAppPlacementNext = `-- name: ServerAppPlacementNext :one
 INSERT INTO server_app_names (app, placement) VALUES (?, 1)
 ON CONFLICT (app) DO UPDATE SET placement = placement + 1
