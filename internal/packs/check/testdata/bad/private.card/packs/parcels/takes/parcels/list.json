@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "ref": "parcels#list",
+  "on": "2026-12-30",
+  "params": {},
+  "calls": [
+    {
+      "kind": "call",
+      "name": "http.fetch",
+      "args": ["https://api.parcels.example/v1/parcels"],
+      "result": { "status": 200, "headers": {}, "encoding": "text", "body": "[{\"id\":\"4539 1488 0343 6467\",\"state\":\"on its way\"}]" }
+    }
+  ],
+  "returns": ["VK 73"]
+}

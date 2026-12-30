@@ -1,0 +1,8 @@
+format: 1
+version: 2
+name: Parcels
+text: Lists the parcels that are on their way.
+news: Something is new.
+authors:
+  - { github: ada-example, name: Ada Example }
+popcan: 0.1.0

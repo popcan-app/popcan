@@ -2,7 +2,6 @@ package check
 
 import (
 	"context"
-	"errors"
 
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -10,8 +9,10 @@ import (
 	"github.com/popcan-app/popcan/internal/takes"
 )
 
+// Skills is what a check needs of internal/skills.
 type Skills interface {
 	Can(ctx context.Context, files map[string]string) (skills.Can, []skills.CodeProblem, error)
+	CheckProblems(ctx context.Context, files scripthost.Files) (skills.Meta, []scripthost.FnSpec, []skills.CodeProblem, error)
 	TestFiles(ctx context.Context, slug string, files scripthost.Files) skills.TestRun
 	PlayTake(ctx context.Context, files scripthost.Files, t takes.Take, mode takes.Mode) (takes.Result, takes.Take)
 }
@@ -22,8 +23,4 @@ type Report struct {
 	Look     []string           `json:"look"`
 	Can      skills.Can         `json:"can"`
 	Before   *skills.Can        `json:"before,omitempty"`
-}
-
-func Pack(ctx context.Context, s Skills, before *packfile.Pack, p packfile.Pack, others []packfile.Header) (Report, error) {
-	return Report{}, errors.ErrUnsupported
 }

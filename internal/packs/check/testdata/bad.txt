@@ -1,0 +1,48 @@
+bad-take
+  files/workflows/parcels/index.ts:0 untested: parcels#list has no take. Run it once and record it.
+  takes/parcels/list.json:0 bad-take: The take cannot be read: call 1 has no kind or name. Record it again.
+bad-take.function
+  takes/parcels/list.json:0 bad-take: The code has no function parcels#list.
+code
+  files/workflows/parcels/index.ts:1 code: not found: module "./parsed" imported by index.ts is not a file of the skill
+fetched-code.builder
+  files/workflows/parcels/index.ts:4 fetched-code: Function runs a text as code. Write the code itself.
+  files/workflows/parcels/index.ts:4 code: Function runs code built at run time; skills may not use it
+fetched-code.eval
+  files/workflows/parcels/index.ts:4 fetched-code: eval runs a text as code. Write the code itself.
+  files/workflows/parcels/index.ts:4 code: eval runs code built at run time; skills may not use it
+fetched-code.import
+  files/workflows/parcels/index.ts:1 code: not found: module "https://code.example/a.js" imported by index.ts; the SDK module is "popcan" (import { fn, s, devices } from "popcan") and the skill's own files are imported with ./ or ../
+  files/workflows/parcels/index.ts:4 fetched-code: import() may load a file of the pack only, named by a plain text.
+fetched-code.script
+  files/workflows/parcels/index.ts:4 fetched-code: A script inside a text runs unseen. Write it as code of the pack.
+migration
+  files/workflows/parcels/index.ts:0 migration: The migrations of the version before were changed. Leave them as they are and add new ones at the end.
+minified
+  files/workflows/parcels/index.ts:4 minified: This line is code nobody can read. Bring the source as it was written.
+private.account
+  files/workflows/parcels/parse.test.ts:6 private: DE44 5001 0517 5407 3249 31 is a valid number of a card or an account. Write 4111 1111 1111 1111 or DE89 3704 0044 0532 0130 00.
+private.card
+  takes/parcels/list.json:0 take-fails: The code does not follow it: it returns something else than the take: $[0].
+  takes/parcels/list.json:11 private: 4539 1488 0343 6467 is a valid number of a card or an account. Write 4111 1111 1111 1111 or DE89 3704 0044 0532 0130 00.
+private.mail
+  README.md:3 private: ada@parcels-by-ada.dev is a mail address. Write one of example.org.
+secret
+  files/workflows/parcels/index.ts:4 secret: This looks like a secret in apiKey. What was public once has to be changed where it is used, then take it out here.
+setup
+  pack.yaml:0 setup: setup.ready may only read, and parcels#list changes something.
+setup.home
+  pack.yaml:0 setup: setup.home names parcels#count, which is no widget.
+take-fails
+  takes/parcels/list.json:0 take-fails: The code does not follow it: it returns something else than the take: $ has 0 entries instead of 1.
+take-fails.call
+  takes/parcels/list.json:0 take-fails: The code does not follow it: no recorded answer to http.fetch("https://api.parcels.example/v2/parcels"). Record it again if this was meant.
+test-fails
+  files/workflows/parcels/parse.test.ts:0 test-fails: The test "parse.test.ts › counts nothing at first" fails: scripthost: script error: expected 0 to be 1
+untested.take
+  files/workflows/parcels/index.ts:0 untested: parcels#list has no take. Run it once and record it.
+untested.test
+  files/workflows/parcels/index.ts:0 untested: parcels#count has neither a take nor a test that calls it.
+wide-hosts
+  files/workflows/parcels/index.ts:0 wide-hosts: *.co.uk lets in the pages of anybody. Name the hosts of the app.
+  files/workflows/parcels/index.ts:12 wide-hosts: *.co.uk lets in the pages of anybody. Name the hosts of the app.
