@@ -23,6 +23,7 @@ import (
 	"github.com/popcan-app/popcan/internal/packs/sources"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/takes"
 )
 
 const (
@@ -147,6 +148,51 @@ func (e *signInEnv) do(method, path string, in, out any) {
 	}
 }
 
+func (e *signInEnv) hasLeaf() {
+	e.t.Helper()
+	waitSkills(e.t, e.a)
+	e.dev.Update(func(st *deviceapitest.State) {
+		st.Packages = append(st.Packages, deviceapi.Package{Package: leafApp, VersionCode: 81500, VersionName: "8.15.0", Signers: []string{leafCert}, Enabled: true})
+		st.Apps = append(st.Apps, deviceapi.App{Package: leafApp, Label: "Greenleaf"})
+	})
+	if err := e.a.Workspaces.Refresh(e.t.Context()); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestATakeNamesTheAppItWasMadeWith(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	e.hasLeaf()
+	ctx := t.Context()
+	code := map[string]string{"index.ts": `import { devices, fn } from "popcan"
+export const meta = { name: "Greenleaf", app: "com.greenleaf.example", needs: ["devices", "apps:com.greenleaf.example"] }
+export const size = fn({ why: "Look", needs: ["devices", "apps:com.greenleaf.example"] }, () => JSON.stringify(devices.tree(0)).length > 0)
+`}
+	sk := e.a.Agents.Skills
+	if _, err := sk.Save(ctx, leaf, code, "Mine", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	take := func(scratch bool) (takes.Take, error) {
+		t.Helper()
+		r, err := e.a.Agents.Runs.Submit(ctx, runs.Request{Ref: leaf + "#size", Caller: skills.Caller{Kind: "owner"}, CallerLabel: "You", Scratch: scratch})
+		if err == nil {
+			r, err = e.a.Agents.Runs.Wait(ctx, r.ID, time.Minute)
+		}
+		if err != nil || r.Status != runs.StatusDone {
+			t.Fatalf("%+v %v", r, err)
+		}
+		return sk.Take(ctx, r.Work, r.ID)
+	}
+	if _, err := take(false); !errors.Is(err, skills.ErrInvalid) {
+		t.Fatal(err)
+	}
+	got, err := take(true)
+	if err != nil || got.App == nil || *got.App != (takes.App{Version: "8.15.0", Code: 81500, Language: "en"}) || string(got.Returns) != "true" || len(got.Calls) == 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
 func TestAPackFromItsSourceToItsEnd(t *testing.T) {
 	t.Parallel()
 	host, with := newPackHost(t)
@@ -157,14 +203,7 @@ func TestAPackFromItsSourceToItsEnd(t *testing.T) {
 	host.commit()
 
 	e := newSignInEnv(t, with)
-	waitSkills(t, e.a)
-	e.dev.Update(func(st *deviceapitest.State) {
-		st.Packages = append(st.Packages, deviceapi.Package{Package: leafApp, VersionCode: 81500, VersionName: "8.15.0", Signers: []string{leafCert}, Enabled: true})
-		st.Apps = append(st.Apps, deviceapi.App{Package: leafApp, Label: "Greenleaf"})
-	})
-	if err := e.a.Workspaces.Refresh(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	e.hasLeaf()
 	agents := e.fullToken("*")
 
 	var src sources.Source

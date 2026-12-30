@@ -111,6 +111,8 @@ type Request struct {
 	Work     *work.Work
 	Draft    bool
 	DryRun   bool
+	// Scratch begins the run with an empty database and storage of its own, as a take of a pack needs it.
+	Scratch bool
 	// Confirmed is the version of the skill whose payment the owner allowed (skills.Hooks).
 	Confirmed string
 	// ForTask is the task whose sending limits the run counts towards: its own, or the one whose agent chat started it.
@@ -578,6 +580,7 @@ func (s *Service) execute(l *live) {
 			Resume:    l.req.Resume,
 			Draft:     l.req.Draft,
 			DryRun:    l.req.DryRun,
+			Scratch:   l.req.Scratch,
 			ResumeOf:  l.req.ResumeOf,
 			Confirmed: l.req.Confirmed,
 			Failed: func(f skills.Failure) {
