@@ -107,6 +107,24 @@ func TestAStepThatIsTakenBackLeavesTheCopiesWithTheirApp(t *testing.T) {
 	}
 }
 
+func TestACopyGoesToItsOtherPlacesAfterItsAppWasPutAway(t *testing.T) {
+	r := withApps(t)
+	ctx := t.Context()
+	far := r.disk("far")
+	if err := r.SetAppPlan(ctx, "notes", presetLight, []string{far}); err != nil {
+		t.Fatal(err)
+	}
+	one := r.save("notes", "one", AppOrder{})
+	if r.state(one.ID, far) == spotDone {
+		t.Fatal("it is there already")
+	}
+	r.puts("notes", awayID, one.ID)
+	r.pumped()
+	if left := r.of(spec.AwayOf(awayID)); r.state(one.ID, far) != spotDone || len(left) != 1 || len(left[0].Waiting) != 0 || len(r.of("notes")) != 0 {
+		t.Fatalf("%s %+v %+v", r.state(one.ID, far), left, r.of("notes"))
+	}
+}
+
 func TestAnAppThatWasPutAwayIsForgottenAlone(t *testing.T) {
 	r := withApps(t)
 	one := r.save("notes", "one", AppOrder{})
