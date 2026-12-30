@@ -22,6 +22,7 @@ const NOT_PAGES = [
   "/invite",
   "/my-apps",
   "/open/",
+  "/etc/",
 ]
 
 async function sources(root: string, glob: string): Promise<[string, string][]> {
