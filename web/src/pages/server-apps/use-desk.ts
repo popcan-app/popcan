@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import {
   serverAppsCheck,
   serverAppsFilesCheck,
@@ -52,6 +52,8 @@ export interface Desk {
   /** Somebody else kept another version since the owner began */
   moved: boolean
   change: (next: Partial<Pick<Work, "files" | "own" | "folders">>) => void
+  /** The same at this moment, for what waited since the page was drawn */
+  latest: () => Pick<Desk, "files" | "now" | "edits" | "folders">
   keepMine: () => void
   drop: () => void
   reload: () => void
@@ -72,6 +74,7 @@ export function useDesk(first: ServerAppFiles, detail: ServerAppDetail | undefin
   const app = detail?.id ?? ""
   const all = useHeld(heldWork)
   const [local, setLocal] = useState<Work>(NO_WORK)
+  const newest = useRef(local)
   const work = hold ? (all[app] ?? NO_WORK) : local
   const q = useQuery(`server-app-files:${app}:${detail?.draft?.hash ?? detail?.plan ?? ""}`, () =>
     hold && app ? serverAppsFilesList({ app }) : Promise.resolve(undefined),
@@ -81,9 +84,13 @@ export function useDesk(first: ServerAppFiles, detail: ServerAppDetail | undefin
   const files = work.files ?? first
   const dirty = isWork(work) && (Object.keys(work.own).length > 0 || !sameFiles(files, first))
 
+  const setMine = (next: Work) => {
+    newest.current = next
+    setLocal(next)
+  }
   const set = (next: (now: Work) => Work) => {
     if (hold) heldWork.change((now) => ({ ...now, [app]: next(now[app] ?? NO_WORK) }))
-    else setLocal(next)
+    else setMine(next(newest.current))
   }
   const edit = async (to: string, wanted: ServerAppFiles): Promise<ServerAppEdit | undefined> => {
     if (Object.keys(work.own).length === 0) return undefined
@@ -119,10 +126,14 @@ export function useDesk(first: ServerAppFiles, detail: ServerAppDetail | undefin
         ...(next.files && { files: sameFiles(next.files, first) ? undefined : next.files }),
         ...(!isWork(w) && { version: version || undefined }),
       })),
+    latest: () => {
+      const w = hold ? (heldWork.get()[app] ?? NO_WORK) : newest.current
+      return { files: w.files ?? first, now: ownNow(kept, w.own), edits: w.own, folders: w.folders }
+    },
     keepMine: () => set((w) => ({ ...w, own: rebased(kept, w.own), version })),
     drop: () => {
       if (hold) forgetWork(app)
-      else setLocal(NO_WORK)
+      else setMine(NO_WORK)
     },
     reload: q.reload,
     ask: async (wanted) => {

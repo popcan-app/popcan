@@ -42,6 +42,30 @@ const textIn = (data: ArrayBuffer): string | undefined => {
   }
 }
 
+interface Brought {
+  path: string
+  size: number
+  /** Not there for one that is not read, since it cannot stay */
+  data?: ArrayBuffer
+}
+
+/** Reads what was dropped, and no more than an app can have. */
+async function contentsOf(dropped: readonly Dropped[], at: string, limits: Desk["limits"]): Promise<Brought[]> {
+  const out: Brought[] = []
+  let left = limits.most
+  let count = limits.mostFiles
+  for (const { path, file } of dropped) {
+    const one: Brought = { path, size: file.size }
+    out.push(one)
+    if (file.size > limits.mostOne || nameFault(cleanName(at ? `${at}/${path}` : path), [], [])) continue
+    if (count === 0 || file.size > left) break
+    count--
+    left -= file.size
+    one.data = await file.arrayBuffer()
+  }
+  return out
+}
+
 type Naming = { what: "file" | "folder"; at: string } | { what: "rename"; path: string }
 
 function NameDialog({
@@ -142,7 +166,6 @@ export function FilesSide({
   const file = folder === undefined ? now.find((f) => fileId(f.id) === selected) : undefined
   const chosen = folder ?? file?.path
   const at = folder ?? file?.path.split("/").slice(0, -1).join("/") ?? ""
-  const size = now.reduce((sum, f) => sum + f.size, 0)
   const paths = now.map((f) => f.path)
   const from = naming?.what === "rename" ? naming.path : undefined
   const apart = (path: string) => from === undefined || (path !== from && !path.startsWith(`${from}/`))
@@ -156,19 +179,22 @@ export function FilesSide({
 
   const bring = async (dropped: readonly Dropped[]) => {
     const moved = at === "" ? movedIn(dropped) : undefined
-    const found = moved?.rest ?? dropped
-    let own = edits
-    let count = now.length
-    let sum = size
+    const found = await contentsOf(moved?.rest ?? dropped, at, limits)
+    const compose = await moved?.compose.text()
+    const override = await moved?.override?.text()
+    const { files: kept, now: mine, edits: before, folders: made } = desk.latest()
+    let own = before
+    let count = mine.length
+    let sum = mine.reduce((all, f) => all + f.size, 0)
     let tooLarge = false
     let first: string | undefined
     const words: string[] = []
-    for (const { path: name, file: body } of found) {
+    for (const { path: name, size, data } of found) {
       const asked = at ? `${at}/${name}` : name
       const path = cleanName(asked)
-      const same = now.find((f) => f.path === path)
-      const fault = nameFault(path, same ? [] : paths, folders)
-      if (body.size > limits.mostOne) {
+      const same = mine.find((f) => f.path === path)
+      const fault = nameFault(path, same ? [] : mine.map((f) => f.path), made)
+      if (size > limits.mostOne) {
         words.push(t("serverapps.files.tooLarge", { name, size: bytes(limits.mostOne) }))
         tooLarge = true
         continue
@@ -177,14 +203,13 @@ export function FilesSide({
         words.push(`${name}: ${t(fault)}`)
         continue
       }
-      const grows = body.size - (same?.size ?? 0)
-      if ((!same && count >= limits.mostFiles) || sum + grows > limits.most) {
+      const grows = size - (same?.size ?? 0)
+      if (!data || (!same && count >= limits.mostFiles) || sum + grows > limits.most) {
         words.push(t("serverapps.files.full", { count: limits.mostFiles, size: bytes(limits.most) }))
         tooLarge = true
         break
       }
       if (path !== asked) words.push(t("serverapps.files.cleaned", { name, path }))
-      const data = await body.arrayBuffer()
       const text = textIn(data)
       const id = same?.id ?? nextNew(own)
       own = withEdit(own, id, {
@@ -196,15 +221,14 @@ export function FilesSide({
       sum += grows
       unfold(path.split("/").slice(0, -1).join("/"))
     }
-    let files = desk.files
+    let files = kept
     if (moved?.env) words.unshift(t("serverapps.files.movedEnv"))
     if (moved && files.compose.trim()) words.unshift(t("serverapps.files.movedText"))
-    else if (moved) {
+    else if (compose !== undefined) {
       const beside = ownNow([], own).map((f) => f.path)
-      const override = await moved.override?.text()
       files = {
         ...files,
-        compose: pointed(await moved.compose.text(), beside),
+        compose: pointed(compose, beside),
         ...(override && { override: pointed(override, beside) }),
       }
       words.unshift(t("serverapps.files.moved", { count: beside.length }))
@@ -212,8 +236,8 @@ export function FilesSide({
     }
     setSaid([...new Set(words)])
     setLarge(tooLarge)
-    if (own === edits && files === desk.files) return
-    desk.change({ own, ...(files !== desk.files && { files }) })
+    if (own === before && files === kept) return
+    desk.change({ own, ...(files !== kept && { files }) })
     if (first && (found.length === 1 || first === COMPOSE)) onOpen(first)
   }
   const named = (path: string) => {

@@ -383,3 +383,47 @@ test("a compose folder from another server becomes the app, without its .env", a
   await until(() => sent.some((s) => s.path === "/server-apps/site/files/check"), "a look")
   expect(lastEdit(sent).changes).toEqual([{ do: "put", path: "nginx.conf", text: "user www;\n" }])
 })
+
+test("what is typed while a dropped folder is still being read stays", async () => {
+  const sent = await open()
+  await until(() => inTree("app.conf"), "the files that are there")
+  const reading = Promise.withResolvers<ArrayBuffer>()
+  const slow = new File(["x\n"], "seed.sql")
+  slow.arrayBuffer = () => reading.promise
+  const input = await until(
+    () => document.querySelector('input[aria-label="Add a folder from this device"]'),
+    "the input",
+  )
+  give(input, [slow, new File(["y\n"], "more.sql")])
+  await write(`${COMPOSE}# typed\n`)
+  await pick("app.conf")
+  await until(async () => (await written()) === "a = 1\n", "its text")
+  await write("a = 2\n")
+  reading.resolve(new TextEncoder().encode("x\n").buffer)
+  await until(() => inTree("more.sql"), "the folder")
+  expect(await written()).toBe("a = 2\n")
+  await until(() => lastEdit(sent)?.changes?.length === 3, "a look at all of it")
+  expect(lastEdit(sent).files?.compose).toBe(`${COMPOSE}# typed\n`)
+  expect(lastEdit(sent).changes).toEqual([
+    { do: "put", path: "app.conf", text: "a = 2\n" },
+    { do: "put", path: "seed.sql", text: "x\n" },
+    { do: "put", path: "more.sql", text: "y\n" },
+  ])
+})
+
+test("a compose file typed while its folder is read is not replaced", async () => {
+  await open({}, {}, "/apps/server/file")
+  const reading = Promise.withResolvers<string>()
+  const slow = new File([""], "compose.yaml")
+  slow.text = () => reading.promise
+  give(await until(() => document.querySelector('input[aria-label="Add a folder from this device"]'), "the input"), [
+    slow,
+    new File(["a\n"], "a.conf"),
+  ])
+  await write("name: mine\n")
+  await settle()
+  reading.resolve("name: other\n")
+  await says("since there is one here already")
+  await click(await until(() => byText('[role="treeitem"] *', "compose.yaml"), "the compose file"))
+  expect(await written()).toBe("name: mine\n")
+})
