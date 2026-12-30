@@ -218,7 +218,7 @@ func (d *drive) open(ctx context.Context, name string, offset, length int64) (io
 		if err != nil {
 			return nil, err
 		}
-		if res, err = d.unsigned().Do(ctx, part(request(http.MethodGet, to, "", nil))); err != nil {
+		if res, err = d.unsigned().Do(ctx, part(request(http.MethodGet, to, "", nil))); err != nil { //nolint:bodyclose // its reader closes it
 			return nil, err
 		}
 	}

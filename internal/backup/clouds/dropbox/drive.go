@@ -212,7 +212,7 @@ func (a *area) Stat(ctx context.Context, name string) (rest.File, error) {
 }
 
 func (a *area) Open(ctx context.Context, name string, offset, length int64) (io.ReadCloser, error) {
-	res, err := a.d.call.Do(ctx, func(ctx context.Context) (*http.Request, error) {
+	res, err := a.d.call.Do(ctx, func(ctx context.Context) (*http.Request, error) { //nolint:bodyclose // its reader closes it
 		r, err := content("files/download", map[string]string{"path": at(a.at, name)}, nil)(ctx)
 		if part := call.Range(offset, length); err == nil && part != "" {
 			r.Header.Set("Range", part)

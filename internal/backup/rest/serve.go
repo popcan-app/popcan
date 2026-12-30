@@ -187,7 +187,8 @@ func (r *Run) read(w http.ResponseWriter, q *http.Request, name string) {
 		if q.Context().Err() == nil {
 			r.saw(engine.ErrPlaceGone)
 		}
-		panic(http.ErrAbortHandler)
+		// Less than the length that was said, so net/http ends the connection.
+		return
 	}
 	r.well()
 }

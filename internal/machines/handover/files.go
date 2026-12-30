@@ -25,7 +25,7 @@ const database = "popcan.db"
 
 // stays are the names in a data folder that belong to the machine, can be made again, or are half of a restore.
 var stays = []string{
-	"machine", "host", Replaced, "phone", "phone.update", "move-files", "apps.erase", "backups", Coming, Gone,
+	"machine", "host", Replaced, "phone", "phone.update", "move-files", "apps.erase", "backups", "shelf", Coming, Gone,
 	"npm", "storepics", "blocklists", "catalogue", "logs", "tmp", "lost+found", "speech",
 }
 

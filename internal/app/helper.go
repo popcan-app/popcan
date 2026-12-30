@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -25,6 +26,7 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/link"
 	"github.com/popcan-app/popcan/internal/machines/role"
 	"github.com/popcan-app/popcan/internal/machines/service"
+	"github.com/popcan-app/popcan/internal/machines/shelf"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
@@ -109,6 +111,7 @@ func runHelper(ctx context.Context, cfg config.Config, log *slog.Logger, server 
 	err := helper.Run(ctx, helper.Options{
 		Dir: machineDir(cfg), Wishes: wishesDir(cfg), Phone: phone, Apps: apps, AppsLost: lost, Backups: func(dial helper.Dial) engine.Engine { return restic.New(runner.Through(dial, helperAway)) }, Open: helper.Through(link.HelperOptions{HTTP: helperHTTP(), Log: log, Around: mainsAround(helperHTTP(), func() string { return standsAt().Panel })}), Facts: helperFacts(cfg, phone.EgressAddr), HTTP: helperHTTP(), Public: wayOut(), Log: log,
 		Main:  &handover.Successor{Data: cfg.DataDir, Dir: machineDir(cfg), Wishes: wishesDir(cfg), Digest: phone.OwnDigest, Server: server, Addresses: standsAt, Look: looks},
+		Shelf: shelfHere(cfg, log),
 		Heard: func(t wire.Term) error { return handover.Heard(machineDir(cfg), t, time.Now()) },
 	})
 	if !errors.Is(err, helper.ErrNotJoined) && !errors.Is(err, helper.ErrLeft) {
@@ -117,6 +120,23 @@ func runHelper(ctx context.Context, cfg config.Config, log *slog.Logger, server 
 	log.Info("waiting", "for", "popcan-join", "why", err)
 	<-ctx.Done()
 	return nil
+}
+
+func shelfHere(cfg config.Config, log *slog.Logger) *shelf.Server {
+	return shelf.New(filepath.Join(cfg.DataDir, "shelf"), func(folder string) (total, free int64, err error) {
+		t, f, err := host.OS{}.Statfs(folder)
+		return int64(min(t, math.MaxInt64)), int64(min(f, math.MaxInt64)), err
+	}, time.Now, log)
+}
+
+// ExportShelf writes the backups of others that lie here into an empty folder. A new server finds them there as on a disk.
+func ExportShelf(ctx context.Context, cfg config.Config, to string, deleted bool) (files int, err error) {
+	return shelfHere(cfg, slog.New(slog.DiscardHandler)).Export(ctx, to, deleted)
+}
+
+// AllowShelf lets a machine with a shelf become the main one within a day.
+func AllowShelf(cfg config.Config) error {
+	return shelfHere(cfg, slog.New(slog.DiscardHandler)).Allow()
 }
 
 // HelperAddress is for a machine that does not find its Popcan any more.

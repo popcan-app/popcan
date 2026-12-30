@@ -63,6 +63,9 @@ Usage:
   popcan helper join ADDRESS CODE
   popcan helper address ADDRESS
                          make this machine one of the Popcan at ADDRESS
+  popcan shelf export [--deleted] FOLDER
+                         write the backups of the main machine that lie here into a folder
+  popcan shelf allow     let this machine become the main one within a day, with backups on it
   popcan doctor          check the host for what devices need
   popcan setup-link      print a new one-time link to create the owner
   popcan recover-link    print a one-time link to set a new password
@@ -122,6 +125,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runSidecar(ctx, args[1:], stdout, stderr, log)
 	case "helper":
 		return runHelper(ctx, args[1:], stdout, log)
+	case "shelf":
+		return runShelf(ctx, args[1:], stdout)
 	case "server", "doctor", "setup-link", "recover-link", "take-back":
 	default:
 		_, _ = fmt.Fprint(stderr, usage)

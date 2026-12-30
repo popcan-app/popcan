@@ -4192,6 +4192,7 @@ const messages: Messages = {
   "machines.main.why.data": "The data did not arrive whole on the other server.",
   "machines.main.why.image": "The two servers did not have the same Popcan.",
   "machines.main.why.root": "The other server could not get ready for it.",
+  "machines.main.why.shelf": "Backups of this server lie on the other one, and the main server could delete them. If you want it anyway, run popcan shelf allow there, then try again.",
   "machines.main.why.state": "The other server was not free for it. An update, another move or its removal may have been going on.",
   "machines.main.working": "Popcan moves to {name}",
   "machines.main.workingNew": "It runs there now and tells your other servers.",

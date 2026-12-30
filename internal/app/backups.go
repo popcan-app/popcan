@@ -27,6 +27,8 @@ import (
 	"github.com/popcan-app/popcan/internal/home"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/machines/handover"
+	"github.com/popcan-app/popcan/internal/machines/shelf"
+	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/stats"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -79,6 +81,12 @@ func (a *App) openPlaces(contained bool) (*places.Book, *rest.Door, error) {
 	var book *places.Book
 	ways := doors.New(doors.Options{
 		Door: door, Providers: providers(), Clients: clouds.Clients(), Cloud: doors.PublicClient(), Allow: allow, Now: time.Now,
+		Machine: shelf.Through(func(ctx context.Context, machine string) (net.Conn, error) {
+			if a.machines.service == nil {
+				return nil, wire.ErrAway
+			}
+			return a.machines.service.DialShelf(ctx, machine)
+		}).Open,
 		Renew: func(id string, was, now engine.Secret) error { return book.Renew(id, was, now) },
 	})
 	book, err := places.Open(places.Options{

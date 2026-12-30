@@ -392,7 +392,7 @@ func Signed(t *testing.T, p clouds.Provider, w *World, account string) {
 	if w.Auth.Asked() != before {
 		t.Error("the cloud was asked again with a grant it does not take")
 	}
-	w.Fault(func(rw http.ResponseWriter, _ *http.Request) bool { panic(http.ErrAbortHandler) })
+	w.Fault(func(rw http.ResponseWriter, _ *http.Request) bool { panic(http.ErrAbortHandler) }) //nolint:forbidigo // so net/http cuts an answer
 	quick, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	if _, err := open(first).Knock(quick); errors.Is(err, engine.ErrSignedOut) || err == nil {

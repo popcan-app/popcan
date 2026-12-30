@@ -73,6 +73,13 @@ func (h *Helper) serve(ctx context.Context) error {
 		_, _, _ = orders.Close(), phone.Close(), out.Close()
 		return err
 	}
+	var shelf net.Listener
+	if h.o.Shelf != nil {
+		if shelf, err = tun.Listen(netip.AddrPortFrom(line.Address, wire.PortShelf)); err != nil {
+			_, _, _, _ = orders.Close(), phone.Close(), out.Close(), doors.Close()
+			return err
+		}
+	}
 	ctx, stop := context.WithCancel(ctx)
 	srv := &http.Server{
 		Handler: h.noted(h.Handler()), ReadHeaderTimeout: dialWait, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 8 << 10,
@@ -85,6 +92,14 @@ func (h *Helper) serve(ctx context.Context) error {
 		_, _, _, _ = srv.Close(), phone.Close(), out.Close(), doors.Close()
 	}()
 	wg.Go(func() { _ = srv.Serve(fromMain{orders}) })
+	if shelf != nil {
+		keeps := &http.Server{
+			Handler: h.o.Shelf, ReadHeaderTimeout: dialWait, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 8 << 10,
+			BaseContext: func(net.Listener) context.Context { return ctx },
+		}
+		defer func() { _ = keeps.Close() }()
+		wg.Go(func() { _ = keeps.Serve(fromMain{shelf}) })
+	}
 	wg.Go(func() {
 		splice(ctx, fromMain{phone}, func(ctx context.Context, _ net.Conn) (net.Conn, error) { return h.dialPhone(ctx) })
 	})

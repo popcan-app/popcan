@@ -57,6 +57,7 @@ const WHY: Readonly<Record<string, MessageKey>> = {
   line: "machines.phone.move.why.line",
   "not-built": "machines.phone.move.why.notBuilt",
   root: "machines.main.why.root",
+  shelf: "machines.main.why.shelf",
   state: "machines.main.why.state",
   stopped: "machines.phone.move.why.stopped",
 }

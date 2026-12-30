@@ -87,6 +87,8 @@ type Options struct {
 	Public *public.Way
 	// Main makes this machine the main one. Without it such orders are errors.ErrUnsupported.
 	Main Successor
+	// Shelf keeps backups of the main machine. Without it there are none here.
+	Shelf Shelf
 	// Heard is told of the term of every order before anything is done for it, and refuses the order with an error.
 	Heard func(wire.Term) error
 	Log   *slog.Logger

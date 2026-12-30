@@ -115,9 +115,9 @@ func (d *drive) folder(ctx context.Context, path string) ([]string, error) {
 	}
 	parents, name, err := []string{"root"}, top, error(nil)
 	if path != "" {
-		up, last := "", path
-		if i := strings.LastIndexByte(path, '/'); i >= 0 {
-			up, last = path[:i], path[i+1:]
+		up, last, below := strings.CutLast(path, "/")
+		if !below {
+			up, last = "", path
 		}
 		if parents, err = d.folder(ctx, up); err != nil || len(parents) == 0 {
 			return nil, err
@@ -154,9 +154,9 @@ func (d *drive) make(ctx context.Context, path string) (string, error) {
 	}
 	parent, name := "root", top
 	if path != "" {
-		up, last := "", path
-		if i := strings.LastIndexByte(path, '/'); i >= 0 {
-			up, last = path[:i], path[i+1:]
+		up, last, below := strings.CutLast(path, "/")
+		if !below {
+			up, last = "", path
 		}
 		var err error
 		if parent, err = d.make(ctx, up); err != nil {

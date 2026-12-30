@@ -264,7 +264,7 @@ func TestWhatGoesAlong(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]bool{
 		"popcan.db": true, "popcan.db-wal": true, "popcan.db-shm": false, "skills": true, "a name of tomorrow": true, "machine": false, "host": false,
-		"restore": false, "restore.aside": false, "backups": false, Coming: false, Gone: false, "phone": false,
+		"restore": false, "restore.aside": false, "backups": false, "shelf": false, Coming: false, Gone: false, "phone": false,
 	} {
 		if goes(name) != want {
 			t.Error(name)

@@ -41,7 +41,7 @@ func newShare(now func() time.Time) *share {
 }
 
 func copies(port uint16) bool {
-	return port == wire.PortCopies || port == wire.PortBackups || port == wire.PortMain
+	return port == wire.PortCopies || port == wire.PortBackups || port == wire.PortMain || port == wire.PortShelf
 }
 
 func (s *share) sawPicture(n int) {

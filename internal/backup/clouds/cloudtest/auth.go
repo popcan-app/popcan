@@ -2,6 +2,7 @@ package cloudtest
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strconv"
 	"sync"
@@ -132,9 +133,7 @@ func (a *Auth) Token(w http.ResponseWriter, r *http.Request, more map[string]any
 		out["refresh_token"] = a.fresh()
 		a.out = false
 	}
-	for k, v := range more {
-		out[k] = v
-	}
+	maps.Copy(out, more)
 	Answer(w, http.StatusOK, out)
 }
 

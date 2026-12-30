@@ -101,7 +101,7 @@ func (a *area) Open(ctx context.Context, name string, offset, length int64) (io.
 	if part := call.Range(offset, length); part != "" {
 		head["Range"] = part
 	}
-	res, err := a.d.do(ctx, a.d.call, http.MethodGet, path.Join(a.at, name), false, head, nil)
+	res, err := a.d.do(ctx, a.d.call, http.MethodGet, path.Join(a.at, name), false, head, nil) //nolint:bodyclose // its reader closes it
 	if err != nil {
 		return nil, known(err)
 	}

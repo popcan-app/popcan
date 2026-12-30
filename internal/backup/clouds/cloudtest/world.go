@@ -64,7 +64,7 @@ func New(t testing.TB, w *World, serve http.Handler) *World {
 		rec := httptest.NewRecorder()
 		serve.ServeHTTP(rec, r)
 		if after(r) {
-			panic(http.ErrAbortHandler)
+			panic(http.ErrAbortHandler) //nolint:forbidigo // so net/http cuts an answer
 		}
 		maps.Copy(rw.Header(), rec.Header())
 		rw.WriteHeader(rec.Code)
@@ -248,7 +248,7 @@ func (w *World) Paths() []string {
 func Body(r *http.Request) []byte {
 	b, err := io.ReadAll(r.Body)
 	if err != nil || r.ContentLength >= 0 && int64(len(b)) != r.ContentLength {
-		panic(http.ErrAbortHandler)
+		panic(http.ErrAbortHandler) //nolint:forbidigo // so net/http cuts an answer
 	}
 	return b
 }

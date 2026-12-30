@@ -67,3 +67,5 @@ In `phone/`: the end of a trial and the socket of a copy, both of the engine. `p
 In `host/`: the wishes `apps`, `addresses` and `image`, which root's `popcan-wishes` reads ([host/README.md](../../../host/README.md)).
 
 `Machine.Facts` leaves out what it cannot read. The disk is the one with the data directory, and networks are those this process sees, inside its container as the server does.
+
+At `wire.PortShelf` the main machine reaches the [shelf](../shelf/README.md), when this machine has one. While backups lie there and nobody ran `popcan shelf allow`, `main.ground` and `main.begin` are refused with `shelf`.

@@ -120,6 +120,28 @@ func (s *Service) DialExit(ctx context.Context, machine string, to netip.AddrPor
 	return s.o.Exit(ctx, s, at, to)
 }
 
+// DialShelf opens the shelf of another machine, where backups of this server lie.
+func (s *Service) DialShelf(ctx context.Context, machine string) (net.Conn, error) {
+	if !s.o.On(ctx) || s.atHome(machine) {
+		return nil, machines.ErrNotFound
+	}
+	row, err := s.one(ctx, machine)
+	if err != nil {
+		return nil, err
+	}
+	if row.State == leaving {
+		return nil, machines.ErrNotFound
+	}
+	if _, away := s.heard(machine); away {
+		return nil, wire.ErrAway
+	}
+	at, err := netip.ParseAddr(row.Address)
+	if err != nil {
+		return nil, err
+	}
+	return s.Dial(ctx, netip.AddrPortFrom(at, wire.PortShelf))
+}
+
 // Egress follows the tunnel: it goes on when the switch is turned off and on again.
 func (s *Service) Egress(context.Context) (net.Listener, error) {
 	return s.follows(wire.PortEgress), nil

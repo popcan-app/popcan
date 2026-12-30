@@ -145,7 +145,7 @@ func (a *area) Open(ctx context.Context, name string, offset, length int64) (io.
 		if offset+max(length, 1) > got[0].Size {
 			return nil, engine.ErrDamaged
 		}
-		res, err := a.d.call.Do(ctx, func(ctx context.Context) (*http.Request, error) {
+		res, err := a.d.call.Do(ctx, func(ctx context.Context) (*http.Request, error) { //nolint:bodyclose // its reader closes it
 			r, err := get(filesAt + "/" + url.PathEscape(got[0].ID) + "?alt=media&acknowledgeAbuse=false")(ctx)
 			if part := call.Range(offset, length); err == nil && part != "" {
 				r.Header.Set("Range", part)

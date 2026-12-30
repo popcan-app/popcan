@@ -3,6 +3,7 @@ package call
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -95,9 +96,7 @@ func (t *Tokens) Get(ctx context.Context, not string) (string, error) {
 		return t.access, nil
 	}
 	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {t.refresh.Open()}}
-	for k, v := range t.Form {
-		form[k] = v
-	}
+	maps.Copy(form, t.Form)
 	// A renewal that is cut could lose the only token that is still good.
 	ask, end := context.WithTimeout(context.WithoutCancel(ctx), MaxWait)
 	defer end()

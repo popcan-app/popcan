@@ -235,6 +235,9 @@ func (m multi) items(self string) []item {
 			continue
 		}
 		it := item{name: path.Base(at), size: -1}
+		if it.name == "." || it.name == ".." || it.name == "/" {
+			continue
+		}
 		for _, p := range r.Props {
 			if !strings.Contains(p.Status, " 200") {
 				continue

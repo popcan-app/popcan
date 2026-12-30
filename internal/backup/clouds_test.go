@@ -174,7 +174,10 @@ func TestBackupsAtAPlaceBehindTheDoor(t *testing.T) {
 			if err := r.Check(t.Context(), far, true); err != nil {
 				t.Fatal(err)
 			}
-			r.within(time.Minute, func() bool { x, err := r.placeNow(t.Context(), far); return err == nil && x.Whole != 0 && x.Work == nil })
+			r.within(time.Minute, func() bool {
+				x, err := r.placeNow(t.Context(), far)
+				return err == nil && x.Whole != 0 && x.Work == nil
+			})
 			if _, err := r.ChangeKey(t.Context()); err != nil {
 				t.Fatal(err)
 			}

@@ -3,6 +3,7 @@ package helper
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -65,6 +66,30 @@ func TestTheOrdersOfTheMainMachineReachTheSuccessor(t *testing.T) {
 	}
 	if strings.Join(x.did, " ") != "ground fetch" {
 		t.Error(x.did)
+	}
+}
+
+type kept struct {
+	http.Handler
+	may bool
+}
+
+func (k *kept) MayLead() bool { return k.may }
+
+func TestBackupsOfOthersKeepAMachineFromBecomingTheMainOne(t *testing.T) {
+	t.Parallel()
+	const job = "sjob_aaaaaaaaaaaaaaaa"
+	p := bonded(t)
+	x, k := &heir{}, &kept{}
+	p.o.Main, p.o.Shelf = x, k
+	h := p.start(t)
+	ground := wire.MainGrounds{Job: job, Digest: "sha256:" + strings.Repeat("0a", 32)}
+	if r := ended(t, h, order(t, wire.MainGround, ground)); r.Answer.Refusal == nil || !errors.Is(r.Answer.Refusal.Err(), wire.ErrShelf) || len(x.did) != 0 {
+		t.Fatalf("%+v %v", r, x.did)
+	}
+	k.may = true
+	if r := done(t, h, order(t, wire.MainGround, ground)); r.Answer.Refusal != nil || len(x.did) != 1 {
+		t.Fatalf("%+v %v", r, x.did)
 	}
 }
 

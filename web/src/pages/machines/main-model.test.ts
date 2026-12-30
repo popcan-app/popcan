@@ -92,6 +92,7 @@ test("every reason for a move that ended is said in words of its own", () => {
     "interrupted",
     "late",
     "root",
+    "shelf",
     "state",
     "stopped",
   ]

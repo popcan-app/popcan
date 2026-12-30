@@ -21,6 +21,8 @@ var (
 	// ErrUnknown is an order that was cut off. Its answer is lost, so look at the state and order again under a new id.
 	ErrUnknown = errors.New("wire: nobody knows how the order ended")
 	ErrFull    = errors.New("wire: too many at once")
+	// ErrShelf is a machine with backups of others on it, whose owner did not say there that it may be the main one.
+	ErrShelf = errors.New("wire: backups lie there, and nobody at that machine allowed this")
 )
 
 // refusals go from the special to the general: some of the errors are an ErrUnavailable as well.
@@ -36,6 +38,7 @@ var refusals = []struct {
 	{"order", ErrOrder},
 	{"unknown", ErrUnknown},
 	{"full", ErrFull},
+	{"shelf", ErrShelf},
 	{"backup-interrupted", engine.ErrInterrupted},
 	{"backup-space", engine.ErrNoSpace},
 	{"backup-away", engine.ErrPlaceGone},

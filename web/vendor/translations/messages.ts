@@ -4207,6 +4207,7 @@ export type MessageKey =
   | "machines.main.why.data"
   | "machines.main.why.image"
   | "machines.main.why.root"
+  | "machines.main.why.shelf"
   | "machines.main.why.state"
   | "machines.main.working"
   | "machines.main.workingNew"

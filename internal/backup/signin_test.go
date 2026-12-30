@@ -12,13 +12,6 @@ import (
 
 func TestWhatIsNotBuiltSaysSo(t *testing.T) {
 	r := rigged(t)
-	in := BackupPlaceInput{Kind: string(places.KindMachine), Name: "far", Machine: "m_aaaaaaaaaaaaaaaa"}
-	if _, err := r.SavePlace(t.Context(), "", in); wantCode(err) != http.StatusNotImplemented {
-		t.Errorf("a place on another machine: %v", err)
-	}
-	if _, err := r.UsePlace(t.Context(), in); wantCode(err) != http.StatusNotImplemented {
-		t.Errorf("a backup on another machine: %v", err)
-	}
 	if x, err := r.Clouds(t.Context()); err != nil || len(x.Items) != 0 || x.Own {
 		t.Errorf("offers %v, %v", x, err)
 	}

@@ -25,7 +25,6 @@ const (
 var All = []Cloud{Google, Dropbox, OneDrive}
 
 var (
-	ErrNotBuilt = errors.New("clouds: not built yet")
 	// ErrNoClient is a cloud this build has no client for, without one of the owner.
 	ErrNoClient = errors.New("clouds: Popcan is not registered there")
 	// ErrDenied is an owner who said no at the cloud.
@@ -117,23 +116,3 @@ type Drive interface {
 
 // Room is what the account has. Total is 0 where the cloud does not say.
 type Room struct{ Used, Total int64 }
-
-// Unbuilt stands where a cloud is not built yet.
-type Unbuilt struct{}
-
-func (Unbuilt) Ask(context.Context, Client) (Asked, error) { return Asked{}, ErrNotBuilt }
-
-func (Unbuilt) Finish(context.Context, Client, Asked, string) (Grant, error) {
-	return Grant{}, ErrNotBuilt
-}
-func (Unbuilt) End(context.Context, Client, Grant) error { return ErrNotBuilt }
-func (Unbuilt) Open(Client, Grant, Options) Drive        { return UnbuiltDrive{} }
-
-// UnbuiltDrive is a drive that is not built yet.
-type UnbuiltDrive struct{}
-
-func (UnbuiltDrive) Knock(context.Context) (Room, error)               { return Room{}, ErrNotBuilt }
-func (UnbuiltDrive) Folders(context.Context, string) ([]string, error) { return nil, ErrNotBuilt }
-func (UnbuiltDrive) Note(context.Context, string) ([]byte, error)      { return nil, ErrNotBuilt }
-func (UnbuiltDrive) PutNote(context.Context, string, []byte) error     { return ErrNotBuilt }
-func (UnbuiltDrive) Area(context.Context, string) (rest.Files, error)  { return nil, ErrNotBuilt }

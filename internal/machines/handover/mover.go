@@ -33,6 +33,7 @@ const (
 	codeRoot    = "root"
 	codeDisk    = "disk"
 	codeState   = "state"
+	codeShelf   = "shelf"
 	codeAddress = "address"
 
 	// warmMost passes are made while everything runs, fewer once a pass brought less than warmLittle.
@@ -356,6 +357,8 @@ func (m *Mover) patient(ctx context.Context, do func() error) error {
 			return halted(codeDisk)
 		case errors.Is(err, wire.ErrProtocol), errors.Is(err, errors.ErrUnsupported):
 			return halted(codeImage)
+		case errors.Is(err, wire.ErrShelf):
+			return halted(codeShelf)
 		case !errors.Is(err, devices.ErrUnavailable) && !errors.Is(err, wire.ErrUnknown):
 			return halted(codeState)
 		case time.Now().After(until):
