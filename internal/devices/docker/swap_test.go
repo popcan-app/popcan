@@ -49,12 +49,12 @@ func TestAPhoneWithALimitGetsAShareOfZramAndNoDisk(t *testing.T) {
 	}
 	limits("started beside a disk", 4096, 0)
 
-	was := p.lookAtSwap(ctx, -1)
+	p.lookAtSwap(ctx)
 	machine(swapZram)
-	was = p.lookAtSwap(ctx, was)
+	p.lookAtSwap(ctx)
 	limits("zram alone again", 4096, 2048)
 	n := f.updates
-	if was = p.lookAtSwap(ctx, was); f.updates != n {
+	if p.lookAtSwap(ctx); f.updates != n {
 		t.Fatal("the engine was asked for nothing")
 	}
 
@@ -68,12 +68,20 @@ func TestAPhoneWithALimitGetsAShareOfZramAndNoDisk(t *testing.T) {
 
 	machine("")
 	f.failUpdate = true
-	if was = p.lookAtSwap(ctx, was); was != -1 {
-		t.Fatal("a failure counts as done")
-	}
+	p.lookAtSwap(ctx)
+	limits("the engine refuses", 3072, 1536)
 	f.failUpdate = false
-	p.lookAtSwap(ctx, was)
+	p.lookAtSwap(ctx)
 	limits("zram has gone", 3072, 0)
+
+	machine(swapZram)
+	if err := p.Start(ctx, "dswap"); err != nil {
+		t.Fatal(err)
+	}
+	limits("started while zram was there", 3072, 1536)
+	machine("")
+	p.lookAtSwap(ctx)
+	limits("zram came and went between two looks", 3072, 0)
 }
 
 func TestAPhoneWithoutALimitIsNotTouchedForSwap(t *testing.T) {
@@ -83,7 +91,7 @@ func TestAPhoneWithoutALimitIsNotTouchedForSwap(t *testing.T) {
 	if _, err := p.Create(t.Context(), devices.Spec{ID: "dfree", Name: "Free", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
 		t.Fatal(err)
 	}
-	if p.lookAtSwap(t.Context(), -1); f.updates != 0 {
+	if p.lookAtSwap(t.Context()); f.updates != 0 {
 		t.Fatal(f.updates)
 	}
 }

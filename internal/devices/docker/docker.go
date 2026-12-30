@@ -96,6 +96,8 @@ type Provider struct {
 	clock clock
 	// watching is true while WatchTrials runs.
 	watching atomic.Bool
+	// zram is the share a phone without end could have, as WatchSwap last dealt it out.
+	zram atomic.Int64
 
 	mu      sync.Mutex
 	engines map[string]*engine
@@ -281,7 +283,7 @@ func (p *Provider) androidConfig(c Config, m meta, driver binder.Driver) contain
 	hc.NanoCpus = int64(m.Res.CPUMillis) * 1e6
 	if m.Res.MemoryMiB > 0 {
 		hc.Memory = int64(m.Res.MemoryMiB) << 20
-		hc.MemorySwap = withSwap(c, hc.Memory)
+		hc.MemorySwap = p.withSwap(c, hc.Memory)
 	}
 	hc.PidsLimit = androidPids
 	hc.LogConfig = cappedLog()
@@ -1109,7 +1111,7 @@ func (p *Provider) Update(ctx context.Context, id string, r devices.Resources) e
 			return devices.ErrState
 		}
 		limit := int64(r.MemoryMiB) << 20
-		body := map[string]int64{"Memory": limit, "MemorySwap": withSwap(c, limit)}
+		body := map[string]int64{"Memory": limit, "MemorySwap": p.withSwap(c, limit)}
 		if e.Podman(ctx) {
 			// Podman takes NanoCpus only when it makes a container and passes over it here without a word.
 			body["CpuPeriod"], body["CpuQuota"] = 100000, int64(r.CPUMillis)*100
