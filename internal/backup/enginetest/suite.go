@@ -23,6 +23,8 @@ type Fixture struct {
 	Engine engine.Engine
 	// Area describes an area that is not made yet; the same name is the same area.
 	Area func(name string) engine.Area
+	// Near describes an area on this server when those of Area are not: copies have one of their two areas here.
+	Near func(name string) engine.Area
 	// Damage loses the largest file of data of an area.
 	Damage func(a engine.Area)
 	// Rot changes a byte in it.
@@ -345,7 +347,11 @@ func lostKey(t *testing.T, f Fixture) {
 }
 
 func copies(t *testing.T, f Fixture) {
-	from, src := f.made(t, "one"), sample(t)
+	near := f
+	if f.Near != nil {
+		near.Area = f.Near
+	}
+	from, src := near.made(t, "one"), sample(t)
 	to := f.Area("two")
 	want(t, f.Engine.Copy(t.Context(), from, to, []string{strings.Repeat("0", 64)}), engine.ErrNoArea)
 	must(t, f.Engine.Init(t.Context(), to, &from))
@@ -360,6 +366,11 @@ func copies(t *testing.T, f Fixture) {
 		t.Fatalf("%+v", got)
 	}
 	f.same(t, to, got[0].ID, "", tree(t, src))
+	back := near.made(t, "back")
+	must(t, f.Engine.Copy(t.Context(), to, back, []string{got[0].ID}))
+	all, err := f.Engine.List(t.Context(), back)
+	must(t, err)
+	f.same(t, back, all[0].ID, "", tree(t, src))
 	for _, a := range []engine.Area{from, to} {
 		if n, err := f.Engine.Size(t.Context(), a); err != nil || n <= 0 {
 			t.Fatalf("%s takes %d %v", a.Name, n, err)
