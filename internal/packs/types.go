@@ -25,7 +25,7 @@ type Row struct {
 	SourceName string          `json:"sourceName"`
 	Header     packfile.Header `json:"header"`
 	Mark       string          `json:"mark" enum:"checked,community,source"`
-	State      State           `json:"state"`
+	State      State           `json:"state" enum:"free,adding,added,failed,stopped"`
 	Waiting    int             `json:"waiting,omitempty" doc:"The version that waits"`
 	Fits       string          `json:"fits,omitempty" enum:",popcan,app,signer,processor,broken,withdrawn"`
 }
@@ -42,6 +42,16 @@ type Change struct {
 	New      bool   `json:"new"`
 	Conflict bool   `json:"conflict"`
 	Choice   string `json:"choice,omitempty" enum:",mine,new,joined"`
+	// Why and Offers are for a conflict: what clashes, and the answers it takes.
+	Why    string   `json:"why,omitempty" enum:",both,mine-deleted,new-deleted,both-added,folder-dropped,migrations,failing" doc:"What clashes: both changed the file, one deleted it, both added it, the new version drops its folder, both added steps to the database, or the two versions do not work together"`
+	Offers []string `json:"offers,omitempty" enum:"mine,new,join" doc:"The answers this conflict takes"`
+}
+
+// Note is a line of the card that asks nothing.
+type Note struct {
+	Code string `json:"code" enum:"tried-newer,language,authors,image,override,gone,last-step,stopped-app"`
+	What string `json:"what,omitempty"`
+	Was  string `json:"was,omitempty"`
 }
 
 type View struct {
@@ -59,6 +69,11 @@ type View struct {
 	Failing   []string              `json:"failing,omitempty"`
 	Files     []string              `json:"files"`
 	Withdrawn *packfile.Withdrawal  `json:"withdrawn,omitempty"`
+	Anyway    bool                  `json:"anyway,omitempty" doc:"It runs although the source took it back, because the owner said so"`
+	Notes     []Note                `json:"notes,omitempty"`
+	Problems  []packfile.Problem    `json:"problems,omitempty" doc:"Why a pack is not offered"`
+	Back      int                   `json:"back,omitempty" doc:"The version Go back brings"`
+	Gone      bool                  `json:"gone,omitempty" doc:"Its source does not offer it any more"`
 }
 
 type Yes struct {

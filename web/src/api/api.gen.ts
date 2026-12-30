@@ -2046,6 +2046,19 @@ export type CallsOverview = {
   unheard: number
 }
 
+export type Can = {
+  functions: string[]
+  hash: string
+  lines: CanLine[]
+}
+
+export type CanLine = {
+  kind: "pays" | "sends" | "deletes" | "pair" | "app" | "host" | "slot" | "skill" | "mcp" | "hook" | "right" | "page"
+  new?: boolean
+  to?: string
+  what: string
+}
+
 export type Capture = {
   default: "never" | "always"
   mode: "never" | "task" | "always"
@@ -5941,11 +5954,282 @@ export type OwnerInfo = {
   size: number
 }
 
-export type PackOrigin = {
-  authors: Author[]
-  pack: string
-  sourceName: string
+export type PackAdd = {
+  access: string
+  address: string
+  name: string
+}
+
+export type PackAuthor = {
+  github?: string
+  name?: string
+}
+
+export type PackBroken = {
+  since: string
+  why: string
+}
+
+export type PackChange = {
+  choice?: "" | "mine" | "new" | "joined"
+  conflict: boolean
+  mine: boolean
+  new: boolean
+  /** The answers this conflict takes */
+  offers?: ("mine" | "new" | "join")[]
+  path: string
+  /** What clashes: both changed the file, one deleted it, both added it, the new version drops its folder, both added steps to the database, or the two versions do not work together */
+  why?: "" | "both" | "mine-deleted" | "new-deleted" | "both-added" | "folder-dropped" | "migrations" | "failing"
+}
+
+export type PackFind = {
+  file: string
+  kind: "secret" | "contact" | "mail" | "number" | "address" | "login" | "device" | "pattern"
+  line: number
+  secret?: boolean
+  text: string
+}
+
+export type PackFindAnswer = {
+  do: "setting" | "replace" | "fine"
+  file: string
+  line: number
+  /** The name of the new setting */
+  setting?: string
+  text: string
+}
+
+export type PackFork = {
+  address: string
+  login: string
+  otherHostKey?: boolean
+  publicKey: string
+  source: string
+}
+
+export type PackHeader = {
+  app?: PackPhoneApp
+  authors: PackAuthor[]
+  broken?: PackBroken
+  format: number
+  from?: PackOrigin[]
+  id: string
+  licence?: string
+  name: string
+  news?: string
+  popcan: string
+  server?: PackServerApp
+  setup?: PackSetup
+  text: string
   version: number
+}
+
+export type PackJoined = {
+  chat: string
+}
+
+export type PackNote = {
+  code: "tried-newer" | "language" | "authors" | "image" | "override" | "gone" | "last-step" | "stopped-app"
+  was?: string
+  what?: string
+}
+
+export type PackNotice = {
+  agreed: boolean
+  version: number
+}
+
+export type PackOrigin = {
+  address: string
+  licence: string
+  what: string
+}
+
+export type PackPhoneApp = {
+  from: number
+  package: string
+  signers: string[]
+  tried: PackTried[]
+}
+
+export type PackPicture = {
+  address: string
+  height: number
+  sha256: string
+  width: number
+}
+
+export type PackProblem = {
+  code: string
+  file: string
+  line?: number
+  text: string
+}
+
+export type PackRow = {
+  fits?: "" | "popcan" | "app" | "signer" | "processor" | "broken" | "withdrawn"
+  header: PackHeader
+  mark: "checked" | "community" | "source"
+  source: string
+  sourceName: string
+  state: "free" | "adding" | "added" | "failed" | "stopped"
+  /** The version that waits */
+  waiting?: number
+}
+
+export type PackServerApp = {
+  code?: string
+  disk: number
+  does?: string[]
+  download: number
+  licence?: string
+  maker?: string
+  person?: boolean
+  phones?: string
+  pictures?: PackPicture[]
+  processors: string[]
+  purpose: string
+  reach?: Record<string, string>
+  replaces?: string[]
+  site?: string
+  words?: string[]
+}
+
+export type PackSetup = {
+  first?: string
+  home?: string[]
+  ready?: string
+}
+
+export type PackShare = {
+  /** CLA.md, when it was not accepted yet */
+  agree?: string
+  can: Can
+  compare?: string
+  finds: PackFind[]
+  fork?: PackFork
+  header: PackHeader
+  id: string
+  /** Functions without a take */
+  missing: string[]
+  problems: PackProblem[]
+  stayed: string[]
+}
+
+export type PackShareEdit = {
+  answers?: PackFindAnswer[]
+  header?: PackHeader
+  /** Texts of takes that stay as they are */
+  keep?: string[]
+}
+
+export type PackSource = {
+  access: "public" | "key"
+  address: string
+  commit?: string
+  community?: boolean
+  error?: "" | "denied" | "missing" | "unavailable" | "host-key" | "empty" | "too-big"
+  id: string
+  listBroken?: boolean
+  name: string
+  off?: boolean
+  packs: number
+  publicKey?: string
+  readAt?: number
+}
+
+export type PackStep = {
+  code?: string
+  name: "app" | "signer" | "settings" | "keys" | "land" | "server" | "signin" | "first" | "done"
+  state: "waits" | "runs" | "asks" | "done" | "failed" | "skipped"
+}
+
+export type PackStepDo = {
+  do: "again" | "skip"
+  name: "app" | "signer" | "settings" | "keys" | "land" | "server" | "signin" | "first" | "done"
+}
+
+export type PackTried = {
+  code: number
+  language: string
+  on: string
+  version: string
+}
+
+export type PackView = {
+  /** It runs although the source took it back, because the owner said so */
+  anyway?: boolean
+  appHere?: string
+  /** The version Go back brings */
+  back?: number
+  can: Can
+  /** Over the digest, can, wishes, changes and choices: what the owner says yes to */
+  cardHash: string
+  changes?: PackChange[]
+  digest: string
+  failing?: string[]
+  files: string[]
+  fits?: "" | "popcan" | "app" | "signer" | "processor" | "broken" | "withdrawn"
+  /** Its source does not offer it any more */
+  gone?: boolean
+  header: PackHeader
+  installed?: number
+  mark: "checked" | "community" | "source"
+  notes?: PackNote[]
+  ownSkill?: boolean
+  /** Why a pack is not offered */
+  problems?: PackProblem[]
+  settings?: SkillSetting[]
+  source: string
+  sourceName: string
+  state: "free" | "adding" | "added" | "failed" | "stopped"
+  steps?: PackStep[]
+  /** The version that waits */
+  waiting?: number
+  wishes?: ServerAppWish[]
+  withdrawn?: PackWithdrawal
+}
+
+export type PackWithdrawal = {
+  on: string
+  pack: string
+  versions: number[]
+  why: string
+}
+
+export type PackYes = {
+  cardHash: string
+  choices?: Record<string, string>
+  digest: string
+  replace?: boolean
+  settings?: Record<string, unknown>
+}
+
+export type PacksChooseRequest = {
+  /** By path: mine, new or joined */
+  choices: Record<string, string>
+}
+
+export type PacksForkSetRequest = {
+  address: string
+  login: string
+}
+
+export type PacksNoticeAgreeRequest = {
+  version: number
+}
+
+export type PacksShareSendRequest = {
+  /** The owner accepts CLA.md, when the share asks for it */
+  agreed: boolean
+}
+
+export type PacksShareRequest = {
+  slug: string
+}
+
+export type PacksSourcesOffRequest = {
+  off: boolean
 }
 
 export type Page = {
@@ -13358,6 +13642,151 @@ export function numbersUsage(options?: RequestOptions): Promise<NumbersUsage> {
 /** Where a link of a widget leads: a page of a skill with its params, or a page of the panel */
 export function openResolve(params: { t: string }, options?: RequestOptions): Promise<Resolved> {
   return request<Resolved>("GET", `/api/v1/open/resolve`, { "t": params.t }, undefined, options)
+}
+
+/** Add a pack as its card showed it; 409 changed when the card is another one now (owner only) */
+export function packsAdd(body: PackYes, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("POST", `/api/v1/packs/{source}/{pack}/add`, undefined, body, options)
+}
+
+/** Run a pack its source took back (owner only) */
+export function packsAnyway(params: { source: string; pack: string }, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("POST", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}/anyway`, undefined, undefined, options)
+}
+
+/** Bring back the files from before the last update. What the pack stored stays as it is (owner only) */
+export function packsBack(params: { source: string; pack: string }, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("POST", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}/back`, undefined, undefined, options)
+}
+
+/** The card of an update with these answers to its conflicts. Nothing is kept; its cardHash is the one to say yes to (owner only) */
+export function packsChoose(body: PacksChooseRequest, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("POST", `/api/v1/packs/{source}/{pack}/card`, undefined, body, options)
+}
+
+/** One text file of a pack */
+export function packsFile(params: { path: string; of?: "new" | "mine" | "base" }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/packs/{source}/{pack}/file`, { "path": params.path, "of": params.of }, undefined, options)
+}
+
+/** The owner's copy of a source, which packs are sent to (owner only) */
+export function packsForkGet(params: { id: string }, options?: RequestOptions): Promise<PackFork> {
+  return request<PackFork>("GET", `/api/v1/packs/sources/${encodeURIComponent(String(params.id))}/fork`, undefined, undefined, options)
+}
+
+/** Trust the key the host of the owner's copy shows now (owner only) */
+export function packsForkHost(params: { id: string }, options?: RequestOptions): Promise<PackFork> {
+  return request<PackFork>("POST", `/api/v1/packs/sources/${encodeURIComponent(String(params.id))}/fork/host`, undefined, undefined, options)
+}
+
+/** Name the owner's copy of a source (owner only) */
+export function packsForkSet(body: PacksForkSetRequest, options?: RequestOptions): Promise<PackFork> {
+  return request<PackFork>("PUT", `/api/v1/packs/sources/{id}/fork`, undefined, body, options)
+}
+
+/** One pack: its card with what it can do, its steps, settings and changes */
+export function packsGet(params: { source: string; pack: string }, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("GET", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}`, undefined, undefined, options)
+}
+
+/** The icon of a pack, drawn anew by this server */
+export function packsIcon(params: { source: string; pack: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}/icon`, undefined, undefined, options)
+}
+
+/** Let an agent join the two versions of each conflict, or look at the step that failed: a chat whose draft holds the files (owner only) */
+export function packsJoin(params: { source: string; pack: string }, options?: RequestOptions): Promise<PackJoined> {
+  return request<PackJoined>("POST", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}/join`, undefined, undefined, options)
+}
+
+/** Keep the files as the owner's own and cut the link to the source (owner only) */
+export function packsKeep(params: { source: string; pack: string }, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("POST", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}/keep`, undefined, undefined, options)
+}
+
+/** The packs of every source with what is installed, the newest version of each */
+export function packsList(params: { query?: string; kind?: "phone" | "server" | "other"; app?: string } = {}, options?: RequestOptions): Promise<PackRow[]> {
+  return request<PackRow[]>("GET", `/api/v1/packs`, { "query": params.query, "kind": params.kind, "app": params.app }, undefined, options)
+}
+
+/** The notice the owner agrees to before the first pack is added */
+export function packsNotice(options?: RequestOptions): Promise<PackNotice> {
+  return request<PackNotice>("GET", `/api/v1/packs/notice`, undefined, undefined, options)
+}
+
+/** Agree to the notice about packs (owner only) */
+export function packsNoticeAgree(body: PacksNoticeAgreeRequest, options?: RequestOptions): Promise<PackNotice> {
+  return request<PackNotice>("POST", `/api/v1/packs/notice`, undefined, body, options)
+}
+
+/** Take a pack away with its functions, hooks, widgets and approvals (owner only) */
+export function packsRemove(params: { data?: boolean } = {}, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/packs/{source}/{pack}`, { "data": params.data }, undefined, options)
+}
+
+/** Begin to make a pack of the owner's own code (owner only) */
+export function packsShare(body: PacksShareRequest, options?: RequestOptions): Promise<PackShare> {
+  return request<PackShare>("POST", `/api/v1/packs/share`, undefined, body, options)
+}
+
+/** What a share has, what it misses and what would become public (owner only) */
+export function packsShareGet(params: { id: string }, options?: RequestOptions): Promise<PackShare> {
+  return request<PackShare>("GET", `/api/v1/packs/share/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Send a share to the owner's copy of the source and answer where the request is opened (owner only) */
+export function packsShareSend(body: PacksShareSendRequest, options?: RequestOptions): Promise<PackShare> {
+  return request<PackShare>("POST", `/api/v1/packs/share/{id}/send`, undefined, body, options)
+}
+
+/** Answer what was found and what stays, and change the header (owner only) */
+export function packsShareSet(body: PackShareEdit, options?: RequestOptions): Promise<PackShare> {
+  return request<PackShare>("PUT", `/api/v1/packs/share/{id}`, undefined, body, options)
+}
+
+/** A share as a zip (owner only) */
+export function packsShareZip(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/packs/share/${encodeURIComponent(String(params.id))}/zip`, undefined, undefined, options)
+}
+
+/** The repositories packs come from */
+export function packsSources(options?: RequestOptions): Promise<PackSource[]> {
+  return request<PackSource[]>("GET", `/api/v1/packs/sources`, undefined, undefined, options)
+}
+
+/** Add a repository. 422 with the code no-packs, denied or missing says what is there instead (owner only) */
+export function packsSourcesAdd(body: PackAdd, options?: RequestOptions): Promise<PackSource> {
+  return request<PackSource>("POST", `/api/v1/packs/sources`, undefined, body, options)
+}
+
+/** Take a source away. Its packs stay and get no more updates (owner only) */
+export function packsSourcesDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/packs/sources/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Trust the key the host of a source shows now (owner only) */
+export function packsSourcesHost(params: { id: string }, options?: RequestOptions): Promise<PackSource> {
+  return request<PackSource>("POST", `/api/v1/packs/sources/${encodeURIComponent(String(params.id))}/host`, undefined, undefined, options)
+}
+
+/** Ask a source now. What goes wrong is in its error (owner only) */
+export function packsSourcesLook(params: { id: string }, options?: RequestOptions): Promise<PackSource> {
+  return request<PackSource>("POST", `/api/v1/packs/sources/${encodeURIComponent(String(params.id))}/look`, undefined, undefined, options)
+}
+
+/** Switch a source off or on (owner only) */
+export function packsSourcesOff(body: PacksSourcesOffRequest, options?: RequestOptions): Promise<PackSource> {
+  return request<PackSource>("POST", `/api/v1/packs/sources/{id}/off`, undefined, body, options)
+}
+
+/** Try a step again or leave it out (owner only) */
+export function packsStep(body: PackStepDo, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("POST", `/api/v1/packs/{source}/{pack}/step`, undefined, body, options)
+}
+
+/** Update a pack as its card showed it, with an answer to each conflict (owner only) */
+export function packsUpdate(body: PackYes, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("POST", `/api/v1/packs/{source}/{pack}/update`, undefined, body, options)
 }
 
 /** Open a chat with the agent about picked rows of a page (owner session only) */

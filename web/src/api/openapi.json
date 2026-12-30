@@ -7512,6 +7512,68 @@
         ],
         "type": "object"
       },
+      "Can": {
+        "additionalProperties": false,
+        "properties": {
+          "functions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CanLine"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hash",
+          "lines",
+          "functions"
+        ],
+        "type": "object"
+      },
+      "CanLine": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "pays",
+              "sends",
+              "deletes",
+              "pair",
+              "app",
+              "host",
+              "slot",
+              "skill",
+              "mcp",
+              "hook",
+              "right",
+              "page"
+            ],
+            "type": "string"
+          },
+          "new": {
+            "type": "boolean"
+          },
+          "to": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "what"
+        ],
+        "type": "object"
+      },
       "Capture": {
         "additionalProperties": false,
         "properties": {
@@ -21847,19 +21909,259 @@
         ],
         "type": "object"
       },
-      "PackOrigin": {
+      "PackAdd": {
         "additionalProperties": false,
         "properties": {
-          "authors": {
+          "access": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "address",
+          "access"
+        ],
+        "type": "object"
+      },
+      "PackAuthor": {
+        "additionalProperties": false,
+        "properties": {
+          "github": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PackBroken": {
+        "additionalProperties": false,
+        "properties": {
+          "since": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "why"
+        ],
+        "type": "object"
+      },
+      "PackChange": {
+        "additionalProperties": false,
+        "properties": {
+          "choice": {
+            "enum": [
+              "",
+              "mine",
+              "new",
+              "joined"
+            ],
+            "type": "string"
+          },
+          "conflict": {
+            "type": "boolean"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "new": {
+            "type": "boolean"
+          },
+          "offers": {
+            "description": "The answers this conflict takes",
             "items": {
-              "$ref": "#/components/schemas/Author"
+              "enum": [
+                "mine",
+                "new",
+                "join"
+              ],
+              "type": "string"
             },
             "type": "array"
           },
-          "pack": {
+          "path": {
             "type": "string"
           },
-          "sourceName": {
+          "why": {
+            "description": "What clashes: both changed the file, one deleted it, both added it, the new version drops its folder, both added steps to the database, or the two versions do not work together",
+            "enum": [
+              "",
+              "both",
+              "mine-deleted",
+              "new-deleted",
+              "both-added",
+              "folder-dropped",
+              "migrations",
+              "failing"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "mine",
+          "new",
+          "conflict"
+        ],
+        "type": "object"
+      },
+      "PackFind": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "secret",
+              "contact",
+              "mail",
+              "number",
+              "address",
+              "login",
+              "device",
+              "pattern"
+            ],
+            "type": "string"
+          },
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "secret": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "line",
+          "kind",
+          "text"
+        ],
+        "type": "object"
+      },
+      "PackFindAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "do": {
+            "enum": [
+              "setting",
+              "replace",
+              "fine"
+            ],
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "setting": {
+            "description": "The name of the new setting",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "line",
+          "text",
+          "do"
+        ],
+        "type": "object"
+      },
+      "PackFork": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          },
+          "otherHostKey": {
+            "type": "boolean"
+          },
+          "publicKey": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "address",
+          "login",
+          "publicKey"
+        ],
+        "type": "object"
+      },
+      "PackHeader": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/PackPhoneApp"
+          },
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/PackAuthor"
+            },
+            "type": "array"
+          },
+          "broken": {
+            "$ref": "#/components/schemas/PackBroken"
+          },
+          "format": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "items": {
+              "$ref": "#/components/schemas/PackOrigin"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "news": {
+            "type": "string"
+          },
+          "popcan": {
+            "type": "string"
+          },
+          "server": {
+            "$ref": "#/components/schemas/PackServerApp"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/PackSetup"
+          },
+          "text": {
             "type": "string"
           },
           "version": {
@@ -21868,10 +22170,851 @@
           }
         },
         "required": [
-          "pack",
-          "sourceName",
+          "id",
+          "format",
           "version",
-          "authors"
+          "name",
+          "text",
+          "authors",
+          "popcan"
+        ],
+        "type": "object"
+      },
+      "PackJoined": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "chat"
+        ],
+        "type": "object"
+      },
+      "PackNote": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "tried-newer",
+              "language",
+              "authors",
+              "image",
+              "override",
+              "gone",
+              "last-step",
+              "stopped-app"
+            ],
+            "type": "string"
+          },
+          "was": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "PackNotice": {
+        "additionalProperties": false,
+        "properties": {
+          "agreed": {
+            "type": "boolean"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "agreed"
+        ],
+        "type": "object"
+      },
+      "PackOrigin": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "licence",
+          "what"
+        ],
+        "type": "object"
+      },
+      "PackPhoneApp": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "package": {
+            "type": "string"
+          },
+          "signers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tried": {
+            "items": {
+              "$ref": "#/components/schemas/PackTried"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "package",
+          "signers",
+          "from",
+          "tried"
+        ],
+        "type": "object"
+      },
+      "PackPicture": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "height": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "width": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "sha256",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "PackProblem": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "code",
+          "text"
+        ],
+        "type": "object"
+      },
+      "PackRow": {
+        "additionalProperties": false,
+        "properties": {
+          "fits": {
+            "enum": [
+              "",
+              "popcan",
+              "app",
+              "signer",
+              "processor",
+              "broken",
+              "withdrawn"
+            ],
+            "type": "string"
+          },
+          "header": {
+            "$ref": "#/components/schemas/PackHeader"
+          },
+          "mark": {
+            "enum": [
+              "checked",
+              "community",
+              "source"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "free",
+              "adding",
+              "added",
+              "failed",
+              "stopped"
+            ],
+            "type": "string"
+          },
+          "waiting": {
+            "description": "The version that waits",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "sourceName",
+          "header",
+          "mark",
+          "state"
+        ],
+        "type": "object"
+      },
+      "PackServerApp": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "disk": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "does": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "download": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "maker": {
+            "type": "string"
+          },
+          "person": {
+            "type": "boolean"
+          },
+          "phones": {
+            "type": "string"
+          },
+          "pictures": {
+            "items": {
+              "$ref": "#/components/schemas/PackPicture"
+            },
+            "type": "array"
+          },
+          "processors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "reach": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "replaces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "site": {
+            "type": "string"
+          },
+          "words": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "purpose",
+          "download",
+          "disk",
+          "processors"
+        ],
+        "type": "object"
+      },
+      "PackSetup": {
+        "additionalProperties": false,
+        "properties": {
+          "first": {
+            "type": "string"
+          },
+          "home": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ready": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PackShare": {
+        "additionalProperties": false,
+        "properties": {
+          "agree": {
+            "description": "CLA.md, when it was not accepted yet",
+            "type": "string"
+          },
+          "can": {
+            "$ref": "#/components/schemas/Can"
+          },
+          "compare": {
+            "type": "string"
+          },
+          "finds": {
+            "items": {
+              "$ref": "#/components/schemas/PackFind"
+            },
+            "type": "array"
+          },
+          "fork": {
+            "$ref": "#/components/schemas/PackFork"
+          },
+          "header": {
+            "$ref": "#/components/schemas/PackHeader"
+          },
+          "id": {
+            "type": "string"
+          },
+          "missing": {
+            "description": "Functions without a take",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/PackProblem"
+            },
+            "type": "array"
+          },
+          "stayed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "header",
+          "missing",
+          "finds",
+          "stayed",
+          "problems",
+          "can"
+        ],
+        "type": "object"
+      },
+      "PackShareEdit": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/PackFindAnswer"
+            },
+            "type": "array"
+          },
+          "header": {
+            "$ref": "#/components/schemas/PackHeader"
+          },
+          "keep": {
+            "description": "Texts of takes that stay as they are",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PackSource": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "enum": [
+              "public",
+              "key"
+            ],
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "community": {
+            "type": "boolean"
+          },
+          "error": {
+            "enum": [
+              "",
+              "denied",
+              "missing",
+              "unavailable",
+              "host-key",
+              "empty",
+              "too-big"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "listBroken": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "off": {
+            "type": "boolean"
+          },
+          "packs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "publicKey": {
+            "type": "string"
+          },
+          "readAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "address",
+          "access",
+          "packs"
+        ],
+        "type": "object"
+      },
+      "PackStep": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "app",
+              "signer",
+              "settings",
+              "keys",
+              "land",
+              "server",
+              "signin",
+              "first",
+              "done"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "waits",
+              "runs",
+              "asks",
+              "done",
+              "failed",
+              "skipped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "type": "object"
+      },
+      "PackStepDo": {
+        "additionalProperties": false,
+        "properties": {
+          "do": {
+            "enum": [
+              "again",
+              "skip"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "app",
+              "signer",
+              "settings",
+              "keys",
+              "land",
+              "server",
+              "signin",
+              "first",
+              "done"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "do"
+        ],
+        "type": "object"
+      },
+      "PackTried": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "language": {
+            "type": "string"
+          },
+          "on": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "code",
+          "language",
+          "on"
+        ],
+        "type": "object"
+      },
+      "PackView": {
+        "additionalProperties": false,
+        "properties": {
+          "anyway": {
+            "description": "It runs although the source took it back, because the owner said so",
+            "type": "boolean"
+          },
+          "appHere": {
+            "type": "string"
+          },
+          "back": {
+            "description": "The version Go back brings",
+            "format": "int64",
+            "type": "integer"
+          },
+          "can": {
+            "$ref": "#/components/schemas/Can"
+          },
+          "cardHash": {
+            "description": "Over the digest, can, wishes, changes and choices: what the owner says yes to",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/PackChange"
+            },
+            "type": "array"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "failing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fits": {
+            "enum": [
+              "",
+              "popcan",
+              "app",
+              "signer",
+              "processor",
+              "broken",
+              "withdrawn"
+            ],
+            "type": "string"
+          },
+          "gone": {
+            "description": "Its source does not offer it any more",
+            "type": "boolean"
+          },
+          "header": {
+            "$ref": "#/components/schemas/PackHeader"
+          },
+          "installed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mark": {
+            "enum": [
+              "checked",
+              "community",
+              "source"
+            ],
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/PackNote"
+            },
+            "type": "array"
+          },
+          "ownSkill": {
+            "type": "boolean"
+          },
+          "problems": {
+            "description": "Why a pack is not offered",
+            "items": {
+              "$ref": "#/components/schemas/PackProblem"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SkillSetting"
+            },
+            "type": "array"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "free",
+              "adding",
+              "added",
+              "failed",
+              "stopped"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PackStep"
+            },
+            "type": "array"
+          },
+          "waiting": {
+            "description": "The version that waits",
+            "format": "int64",
+            "type": "integer"
+          },
+          "wishes": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppWish"
+            },
+            "type": "array"
+          },
+          "withdrawn": {
+            "$ref": "#/components/schemas/PackWithdrawal"
+          }
+        },
+        "required": [
+          "digest",
+          "can",
+          "cardHash",
+          "files",
+          "source",
+          "sourceName",
+          "header",
+          "mark",
+          "state"
+        ],
+        "type": "object"
+      },
+      "PackWithdrawal": {
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "type": "string"
+          },
+          "pack": {
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pack",
+          "versions",
+          "why",
+          "on"
+        ],
+        "type": "object"
+      },
+      "PackYes": {
+        "additionalProperties": false,
+        "properties": {
+          "cardHash": {
+            "type": "string"
+          },
+          "choices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "replace": {
+            "type": "boolean"
+          },
+          "settings": {
+            "additionalProperties": {},
+            "type": "object"
+          }
+        },
+        "required": [
+          "digest",
+          "cardHash"
+        ],
+        "type": "object"
+      },
+      "Packs-chooseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "By path: mine, new or joined",
+            "type": "object"
+          }
+        },
+        "required": [
+          "choices"
+        ],
+        "type": "object"
+      },
+      "Packs-fork-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "login": {
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "login"
+        ],
+        "type": "object"
+      },
+      "Packs-notice-agreeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "Packs-share-sendRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "agreed": {
+            "description": "The owner accepts CLA.md, when the share asks for it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agreed"
+        ],
+        "type": "object"
+      },
+      "Packs-shareRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug"
+        ],
+        "type": "object"
+      },
+      "Packs-sources-offRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "off": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "off"
         ],
         "type": "object"
       },
@@ -64173,6 +65316,1355 @@
         "summary": "Where a link of a widget leads: a page of a skill with its params, or a page of the panel",
         "tags": [
           "Pages"
+        ]
+      }
+    },
+    "/api/v1/packs": {
+      "get": {
+        "operationId": "packs-list",
+        "parameters": [
+          {
+            "description": "An app, a site or a word",
+            "explode": false,
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "description": "An app, a site or a word",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "phone",
+                "server",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The package of a phone app or the name of a server app",
+            "explode": false,
+            "in": "query",
+            "name": "app",
+            "schema": {
+              "description": "The package of a phone app or the name of a server app",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PackRow"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "packs.read"
+            ]
+          }
+        ],
+        "summary": "The packs of every source with what is installed, the newest version of each",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/notice": {
+      "get": {
+        "operationId": "packs-notice",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackNotice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "packs.read"
+            ]
+          }
+        ],
+        "summary": "The notice the owner agrees to before the first pack is added",
+        "tags": [
+          "Packs"
+        ]
+      },
+      "post": {
+        "operationId": "packs-notice-agree",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Packs-notice-agreeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackNotice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Agree to the notice about packs (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/share": {
+      "post": {
+        "operationId": "packs-share",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Packs-shareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackShare"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Begin to make a pack of the owner's own code (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/share/{id}": {
+      "get": {
+        "operationId": "packs-share-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackShare"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What a share has, what it misses and what would become public (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      },
+      "put": {
+        "operationId": "packs-share-set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackShareEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackShare"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Answer what was found and what stays, and change the header (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/share/{id}/send": {
+      "post": {
+        "operationId": "packs-share-send",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Packs-share-sendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackShare"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send a share to the owner's copy of the source and answer where the request is opened (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/share/{id}/zip": {
+      "get": {
+        "operationId": "packs-share-zip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "OK",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A share as a zip (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/sources": {
+      "get": {
+        "operationId": "packs-sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PackSource"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "packs.read"
+            ]
+          }
+        ],
+        "summary": "The repositories packs come from",
+        "tags": [
+          "Packs"
+        ]
+      },
+      "post": {
+        "operationId": "packs-sources-add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackSource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add a repository. 422 with the code no-packs, denied or missing says what is there instead (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/sources/{id}": {
+      "delete": {
+        "operationId": "packs-sources-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take a source away. Its packs stay and get no more updates (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/sources/{id}/fork": {
+      "get": {
+        "operationId": "packs-fork-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackFork"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The owner's copy of a source, which packs are sent to (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      },
+      "put": {
+        "operationId": "packs-fork-set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Packs-fork-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackFork"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Name the owner's copy of a source (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/sources/{id}/fork/host": {
+      "post": {
+        "operationId": "packs-fork-host",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackFork"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Trust the key the host of the owner's copy shows now (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/sources/{id}/host": {
+      "post": {
+        "operationId": "packs-sources-host",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackSource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Trust the key the host of a source shows now (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/sources/{id}/look": {
+      "post": {
+        "operationId": "packs-sources-look",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackSource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ask a source now. What goes wrong is in its error (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/sources/{id}/off": {
+      "post": {
+        "operationId": "packs-sources-off",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Packs-sources-offRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackSource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Switch a source off or on (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/{source}/{pack}": {
+      "delete": {
+        "operationId": "packs-remove",
+        "parameters": [
+          {
+            "description": "Delete what it stored too",
+            "explode": false,
+            "in": "query",
+            "name": "data",
+            "schema": {
+              "description": "Delete what it stored too",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take a pack away with its functions, hooks, widgets and approvals (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      },
+      "get": {
+        "operationId": "packs-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pack",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "packs.read"
+            ]
+          }
+        ],
+        "summary": "One pack: its card with what it can do, its steps, settings and changes",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/{source}/{pack}/add": {
+      "post": {
+        "operationId": "packs-add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackYes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add a pack as its card showed it; 409 changed when the card is another one now (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/{source}/{pack}/anyway": {
+      "post": {
+        "operationId": "packs-anyway",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pack",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Run a pack its source took back (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/{source}/{pack}/back": {
+      "post": {
+        "operationId": "packs-back",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pack",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Bring back the files from before the last update. What the pack stored stays as it is (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/{source}/{pack}/card": {
+      "post": {
+        "operationId": "packs-choose",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Packs-chooseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The card of an update with these answers to its conflicts. Nothing is kept; its cardHash is the one to say yes to (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/{source}/{pack}/file": {
+      "get": {
+        "operationId": "packs-file",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 300,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The version of the source, the owner's file, or that file as it was installed",
+            "explode": false,
+            "in": "query",
+            "name": "of",
+            "schema": {
+              "default": "new",
+              "description": "The version of the source, the owner's file, or that file as it was installed",
+              "enum": [
+                "new",
+                "mine",
+                "base"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {}
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "packs.read"
+            ]
+          }
+        ],
+        "summary": "One text file of a pack",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/{source}/{pack}/icon": {
+      "get": {
+        "operationId": "packs-icon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pack",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "packs.read"
+            ]
+          }
+        ],
+        "summary": "The icon of a pack, drawn anew by this server",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/{source}/{pack}/join": {
+      "post": {
+        "operationId": "packs-join",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pack",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackJoined"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Let an agent join the two versions of each conflict, or look at the step that failed: a chat whose draft holds the files (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/{source}/{pack}/keep": {
+      "post": {
+        "operationId": "packs-keep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pack",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Keep the files as the owner's own and cut the link to the source (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/{source}/{pack}/step": {
+      "post": {
+        "operationId": "packs-step",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackStepDo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Try a step again or leave it out (owner only)",
+        "tags": [
+          "Packs"
+        ]
+      }
+    },
+    "/api/v1/packs/{source}/{pack}/update": {
+      "post": {
+        "operationId": "packs-update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackYes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update a pack as its card showed it, with an answer to each conflict (owner only)",
+        "tags": [
+          "Packs"
         ]
       }
     },

@@ -52,7 +52,7 @@ import (
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
-	"github.com/popcan-app/popcan/internal/osupdates"
+	packsources "github.com/popcan-app/popcan/internal/packs/sources"
 	"github.com/popcan-app/popcan/internal/permpolicy"
 	"github.com/popcan-app/popcan/internal/publish"
 	"github.com/popcan-app/popcan/internal/reach"
@@ -148,6 +148,7 @@ type App struct {
 
 	backupEngine engine.Engine
 	serverSide   serverSide
+	packSources  *packsources.Service
 	stopArrival  func(context.Context) error
 	machines     machineSide
 
@@ -264,6 +265,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	}
 	serverlog.Register(a.API, a.serverLog)
 	a.wireServerSide(ctx)
+	a.wirePacks()
 	a.wireNetApply(ctx)
 	a.startMachines(ctx)
 	if a.restored {
@@ -359,6 +361,7 @@ func (a *App) Serve(ctx context.Context) error {
 	a.keepCold(ctx)
 	a.background(ctx, a.servePages)
 	a.serveServerSide(ctx)
+	a.background(ctx, a.packSources.Run)
 	a.background(ctx, a.tunnel.Run)
 	a.background(ctx, a.tunnel.RunNames)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
