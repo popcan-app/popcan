@@ -173,7 +173,8 @@ export function Restore({
         if (marks.length > 0) {
           setHost(undefined)
           setWrong(new Set(marks))
-        } else setError(errorText(told(e)))
+        } else if (fields.some((x) => x.location === "body.signIn")) setError(t("backups.cloud.expired"))
+        else setError(errorText(told(e)))
       })
       .finally(() => setBusy(false))
   }

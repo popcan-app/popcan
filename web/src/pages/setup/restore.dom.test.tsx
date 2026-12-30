@@ -269,3 +269,22 @@ test(
   },
   waits,
 )
+
+test(
+  "a sign-in the server no longer knows is told in plain words",
+  async () => {
+    const at: { state: "waiting" | "ready" | "denied" } = { state: "waiting" }
+    arrivals({
+      ...cloudAt(at),
+      "POST /session/setup/restore/place": () =>
+        new Refusal(422, { errors: [{ location: "body.signIn", message: "no" }] }),
+    })
+    await toGoogle()
+    await click(await button("Sign in to Google"))
+    await heading("Sign in to Google")
+    at.state = "ready"
+    await until(() => byText("[role=alert]", "That took too long. Begin again."), "why")
+    await heading("Where is it?")
+  },
+  waits,
+)

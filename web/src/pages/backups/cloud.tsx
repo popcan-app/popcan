@@ -301,7 +301,9 @@ export function CloudForm({
         if (fields.includes("signIn")) {
           setSpent(signIn)
           setProblem(
-            of?.account && signIn ? t("backups.cloud.another", { account: of.account }) : t("backups.cloud.expired"),
+            of?.account && at.now?.account !== of.account
+              ? t("backups.cloud.another", { account: of.account })
+              : t("backups.cloud.expired"),
           )
         } else if (fields.includes("name")) setWrong(new Set(["name"]))
         else throw e
