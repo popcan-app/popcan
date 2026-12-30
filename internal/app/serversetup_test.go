@@ -183,7 +183,7 @@ func usual(between func(said string) string) func(string) string {
 			return use("server_app_report", map[string]any{"works": []string{}, "fails": []string{"It does not start."}, "left": []string{}})
 		case strings.HasPrefix(said, "Popcan could not sign"):
 			return "I found no way in."
-		case strings.HasPrefix(said, "Popcan did its part"):
+		case strings.HasPrefix(said, "Popcan did its part"), strings.HasPrefix(said, "Set ") && strings.Contains(said, `"installed":true`):
 			return use("server_app_report", map[string]any{"works": []string{"You are signed in by yourself."}, "fails": []string{}, "left": []string{"Mail was not set up."}, "guide": "One container."})
 		case strings.Contains(said, `"installed":false`):
 			return use("server_app_draft", map[string]any{"apply": true})
@@ -235,6 +235,7 @@ func newSetupEnvAt(t *testing.T, plays func(string) string, pages map[string]str
 	t.Cleanup(model.Close)
 	pages[setupApp+"/gitea:3000"] = strings.TrimPrefix(page.URL, "http://")
 	s.ground = func(a *App) {
+		(&door{t: t, a: a}).at(t, withAppsPort(ports("0.0.0.0:8080", "0.0.0.0:8081"), "0.0.0.0:8085"), "localhost:8080")
 		a.serverSide.ground = &serverAppGround{
 			runtimes: serverappstest.Runtimes{"": s.fake}, digests: registryFake{&serverappstest.Digests{}},
 			copier: s.copies,

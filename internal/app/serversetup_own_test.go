@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 const mealApp = "mealie"
@@ -264,6 +265,9 @@ func TestAFirstPasswordThatStaysIsSaid(t *testing.T) {
 	chat := s.press("").Chat
 	s.agrees()
 	is := s.comes(serverapps.SetupDone)
+	if at := s.a.appOpens(t.Context(), mealApp, spec.Web{}); at != "http://mealie.apps.localhost:8085" {
+		t.Fatalf("the test hangs on the network of this machine: %q", at)
+	}
 	if heard := s.agent.all(); len(heard) != 0 || !slices.Contains(s.told(chat), "no-sign-in") {
 		t.Fatalf("%q %q", heard, s.told(chat))
 	}
