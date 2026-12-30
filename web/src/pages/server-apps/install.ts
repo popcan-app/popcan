@@ -27,6 +27,7 @@ export async function install({
   secrets,
   yes,
   machine,
+  storage = {},
   edit,
   onKept,
 }: {
@@ -36,6 +37,7 @@ export async function install({
   secrets: Record<string, string>
   yes: boolean
   machine: string
+  storage?: Record<string, string>
   /** Own files that changed with the file, all kept as one version */
   edit?: ServerAppEdit
   onKept?: () => void
@@ -62,6 +64,7 @@ export async function install({
       ...(again && { again }),
       ...(machine && { machine }),
       ...(Object.keys(secrets).length > 0 && { secrets }),
+      ...(Object.keys(storage).length > 0 && { storage }),
     },
   )
   return undefined

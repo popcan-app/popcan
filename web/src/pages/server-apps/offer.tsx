@@ -33,6 +33,7 @@ import { useServerNames } from "./servers"
 import { Cannot, useAgentWay, useSetup } from "./setup"
 import { agentFirst, isGoing, pressText, setupWords } from "./setup-model"
 import { asksNothing, lackOf, type Lack } from "./shop-model"
+import { firstStorage, StorageChoiceForm, storageFits, type StorageChoice } from "./storage-choice"
 
 type Offered = ServerAppOffered | ServerAppMoreOffered
 
@@ -82,6 +83,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   const [other, setOther] = useState<ServerAppCheck>()
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [chosen, setMachine] = useState<string>()
+  const [stored, setStored] = useState<StorageChoice>()
   const [busy, setBusy] = useState(false)
   const [stepwise, setStepwise] = useState(false)
   const [alone, setAlone] = useState(false)
@@ -110,6 +112,8 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   const room = roomFor(plan?.memory ?? 0, free?.memory ?? 0)
   const full = room === "full" || room === "none" || (place !== undefined && hard(place.problems) !== undefined)
   const asked = askedOf(check?.secrets ?? [])
+  const storage = stored ?? firstStorage(check?.storage)
+  const homeless = !storageFits(check?.storage, storage)
   // Words of a stranger's file are read step by step, with a tick for all it wants.
   const steps = !offer.checked && check !== undefined && !asksNothing(check)
   const unread = !check && !q.loading && codeOf(q.error) === "notice"
@@ -139,7 +143,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
     if (!check || !plan) return
     setBusy(true)
     void tried(async () => {
-      const next = await install({ check, files, detail, secrets, yes: plan.wishes.length > 0, machine })
+      const next = await install({ check, files, detail, secrets, yes: plan.wishes.length > 0, machine, storage })
       if (next) {
         setOther(next)
         setAlone(true)
@@ -179,7 +183,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
               type="submit"
               form={form}
               loading={busy || waits}
-              disabled={!steps && !unread && (full || asked.some((s) => !secrets[s.name]))}
+              disabled={!steps && !unread && (full || homeless || asked.some((s) => !secrets[s.name]))}
             >
               {t("serverapps.review.install")}
             </Act>
@@ -212,7 +216,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
         className="grid min-w-0 gap-8 empty:hidden"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!busy && (steps || !full)) start()
+          if (!busy && (steps || !(full || homeless))) start()
         }}
       >
         {other && <p role="alert">{t("serverapps.review.moved")}</p>}
@@ -231,6 +235,9 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
               </Field>
             ))}
           </section>
+        )}
+        {!agent && check && !steps && (
+          <StorageChoiceForm storage={check.storage} title={offer.title} value={storage} onValue={setStored} />
         )}
         {!agent && check && !steps && check.places.length > 0 && (
           <Places places={check.places} value={machine} onValue={setMachine} />

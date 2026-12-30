@@ -19,6 +19,7 @@ import { saidWhen } from "../settings/said"
 import { awayHint, daysOptions, firstWay, type WayOut } from "./away-model"
 import { tried } from "./bits"
 import { MINE_PATH } from "./paths"
+import { StorageRemoval } from "./storage-line"
 
 const MINUTE = 60_000
 
@@ -99,13 +100,18 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
   const [days, setDays] = useState<number>()
   const [asIs, setAsIs] = useState(false)
   const [sure, setSure] = useState(false)
+  const [buckets, setBuckets] = useState(false)
   const title = detail.title || detail.id
   const blocked = !look || look.problem !== undefined
   const way = picked ?? firstWay(look)
   const missed = detail.job?.kind === "putaway" && detail.job.status !== "done"
   const remove = (data: boolean) => {
     onClose()
-    void tried(() => serverAppsRemove({ app: detail.id, ...(data && { data }) }).then(() => navigate(then, true)))
+    void tried(() => 
+      serverAppsRemove({ app: detail.id, ...(data && { data, ...(buckets && { buckets }) }) }).then(() =>
+        navigate(then, true),
+      ),
+    )
   }
   const putAway = () => {
     onClose()
@@ -185,6 +191,7 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
           offers={look.broken || missed}
         />
       )}
+      {way === "gone" && <StorageRemoval buckets={detail.buckets} value={buckets} onValue={setBuckets} />}
       {(look?.problem === "off" || look?.problem === "place") && (
         <Act className="justify-self-start" onClick={() => navigate("/backups")}>
           {t("serverapps.copies.toBackups")}

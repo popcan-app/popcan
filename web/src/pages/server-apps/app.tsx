@@ -71,6 +71,7 @@ import { SettingsForm } from "./settings"
 import { RemoveDialog } from "./remove"
 import { SetupFound, SetupFurther, SetupNow, useSetup } from "./setup"
 import { SharedOffer, SharedRow } from "./shared"
+import { StorageLines } from "./storage-line"
 import { AppVersions } from "./versions"
 
 const MINUTE = 60_000
@@ -372,6 +373,7 @@ function YourData({ detail }: { detail: ServerAppDetail }) {
   const last = q.data && Math.max(0, ...q.data.copies.filter((c) => c.status === "done").map((c) => c.created))
   return (
     <Group title={t("serverapps.app.data")}>
+      <StorageLines buckets={detail.buckets} />
       <Row
         label={t("serverapps.app.dataWhere")}
         value={detail.server ? t("serverapps.place.on", { name: detail.server }) : t("serverapps.app.dataHere")}

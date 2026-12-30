@@ -23,6 +23,7 @@ import { askedOf, askText, firstPlace, linesOf, needsTick, partMemory, placeText
 import { Opens } from "./opens"
 import { OwnDiff } from "./own-diff"
 import { Says } from "./card"
+import { firstStorage, StorageChoiceForm, storageFits, type StorageChoice } from "./storage-choice"
 
 export const APPS_ORIGIN = "server.appsOrigin"
 
@@ -144,7 +145,7 @@ export function Review({
   /** The file came to mean something else since it was looked at */
   moved: boolean
   busy: boolean
-  onStart: (secrets: Record<string, string>, yes: boolean, machine: string) => void
+  onStart: (secrets: Record<string, string>, yes: boolean, machine: string, storage: StorageChoice) => void
   onSettings?: () => void
   onFile?: () => void
   onDiscard?: () => void
@@ -154,6 +155,7 @@ export function Review({
   const [missed, setMissed] = useState(false)
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [machine, setMachine] = useState(() => firstPlace(check.places))
+  const [storage, setStorage] = useState(() => firstStorage(check.storage))
   const place = check.places.find((p) => p.machine === machine)
   const free = place?.room ?? check.room
   const title = check.title || check.app
@@ -165,7 +167,11 @@ export function Review({
   const needsWord = installed ? more : plan.wishes.length > 0
   const asked = askedOf(check.secrets)
   const room = roomFor(plan.memory, free.memory)
-  const blocked = room === "full" || room === "none" || (place !== undefined && hard(place.problems) !== undefined)
+  const blocked =
+    !storageFits(check.storage, storage) ||
+    room === "full" ||
+    room === "none" ||
+    (place !== undefined && hard(place.problems) !== undefined)
   const waits = detail?.draft
   const byAgent = !again && waits?.hash === plan.hash && waits.approved === 0 && waits.by.startsWith("token:")
   const start = () => {
@@ -174,7 +180,7 @@ export function Review({
       document.getElementById(tick)?.focus()
       return
     }
-    onStart(secrets, needsWord && agreed, machine)
+    onStart(secrets, needsWord && agreed, machine, storage)
   }
   return (
     <form
@@ -226,6 +232,7 @@ export function Review({
           ))}
         </section>
       )}
+      <StorageChoiceForm storage={check.storage} title={title} value={storage} onValue={setStorage} />
       {check.places.length > 0 && <Places places={check.places} value={machine} onValue={setMachine} />}
       <Insides check={check} plan={plan} files={files} free={free} onLess={onSettings} />
       <div className="flex flex-wrap items-center gap-2">

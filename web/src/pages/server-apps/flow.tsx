@@ -214,12 +214,12 @@ export function Flow({
     heading.focus()
   }, [stage])
 
-  const start = (secrets: Record<string, string>, yes: boolean, machine: string) => {
+  const start = (secrets: Record<string, string>, yes: boolean, machine: string, storage: Record<string, string>) => {
     if (!check?.plan) return
     void run(async () => {
       const edit = await desk.edit(check.app, files)
       const onKept = () => desk.change({ files, own: {}, folders: [] })
-      const sent = { check, files, detail, secrets, yes, machine, edit, onKept }
+      const sent = { check, files, detail, secrets, yes, machine, storage, edit, onKept }
       const other = await install(sent).catch((e: unknown) => {
         if (edit && codeOf(e) === "changed") {
           desk.reload()
