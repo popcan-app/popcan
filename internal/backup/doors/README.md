@@ -7,4 +7,5 @@
 - `Reach` is a way for one piece of work: packs of 64 MiB, two connections, and what the door saw go wrong first.
 - With the first area in a place a file `READ ME.txt` is left there, which says what the folders are.
 - Clouds are reached at public addresses only, WebDAV at those `Options.Allow` lets in, and over `http` only in the home network. No redirect is followed.
+- The room of an account is asked for with each test and, while there is work on it, once an hour.
 - `Leave` takes the grant back at the cloud where that is possible.

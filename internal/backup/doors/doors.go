@@ -27,6 +27,8 @@ const (
 	words   = "Encrypted backups of Popcan. Do not change or delete anything here.\nYou need your backup key to open them.\n"
 	// stays is how long a drive is kept that nobody asks for.
 	stays = 12 * time.Hour
+	// roomEvery is how often work on a place asks for the room of its account.
+	roomEvery = time.Hour
 )
 
 type Options struct {
@@ -73,7 +75,8 @@ type held struct {
 	now  engine.Secret
 	ids  map[string]bool
 	room clouds.Room
-	last time.Time
+	// asked is when it was asked for the room, last when anybody used it.
+	asked, last time.Time
 }
 
 func of(s engine.Secret) sum { return sha256.Sum256([]byte(s.Open())) }
@@ -189,8 +192,27 @@ func (d *Doors) Knock(ctx context.Context, p places.Place) error {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.room = room
+	h.room, h.asked = room, d.o.Now()
 	return nil
+}
+
+// askRoom keeps the room of an account fresh while there is work on it. The work itself finds out what is wrong.
+func (d *Doors) askRoom(ctx context.Context, h *held) {
+	h.mu.Lock()
+	now := d.o.Now()
+	due := now.Sub(h.asked) >= roomEvery
+	if due {
+		h.asked = now
+	}
+	h.mu.Unlock()
+	if !due {
+		return
+	}
+	if room, err := h.drive.Knock(ctx); err == nil {
+		h.mu.Lock()
+		h.room = room
+		h.mu.Unlock()
+	}
 }
 
 // Room is what the account had when it was last asked, zero when it does not say.
@@ -278,6 +300,7 @@ func (d *Doors) Reach(ctx context.Context, p places.Place, thing string) (engine
 	if err != nil {
 		return engine.Reach{}, told(err)
 	}
+	d.askRoom(ctx, h)
 	r := d.o.Door.Open(way{Files: files, drive: h.drive, silent: p.Kind == places.KindMachine})
 	return engine.Reach{
 		URL: r.URL(), Options: []engine.Word{engine.Text("rest.connections=2")},

@@ -116,6 +116,9 @@ func TestANoteSaysWhatTheFoldersAre(t *testing.T) {
 	if reach.Pack != 64 || reach.Why() != nil || !strings.HasPrefix(reach.URL, "rest:http://"+rest.Host+":8000/") || len(reach.Ends) != 1 || len(reach.Files)+len(reach.Env) != 0 {
 		t.Errorf("%+v", reach)
 	}
+	if _, total := r.Room(p); total == 0 {
+		t.Error("work on a place does not ask for its room")
+	}
 	h, err := r.held(p)
 	must(t, err)
 	files, err := h.drive.Area(ctx, "popcan-aaaaaaaa/popcan")
