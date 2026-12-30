@@ -1,0 +1,538 @@
+package packs
+
+import (
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/packs/packfile"
+	"github.com/popcan-app/popcan/internal/packs/sources"
+)
+
+func phoned(h *packfile.Header) {
+	h.App = &packfile.PhoneApp{Package: "com.example.tool", Signers: []string{"AA"}, From: 10, Tried: []packfile.Tried{{Version: "1.0", Code: 10, Language: "en"}}}
+	h.Setup = &packfile.Setup{Ready: "tool#ready", First: "tool#run"}
+}
+
+func states(v View) map[string]string {
+	out := map[string]string{}
+	for _, s := range v.Steps {
+		out[s.Name] = s.State
+	}
+	return out
+}
+
+func (w *world) add() (View, error) {
+	return w.Add(ownerCtx(w.t), theSource, thePack, yes(w.get()))
+}
+
+func (w *world) again(step, do string) View {
+	w.t.Helper()
+	if _, err := w.Step(ownerCtx(w.t), theSource, thePack, StepDo{Name: step, Do: do}); err != nil {
+		w.t.Fatal(err)
+	}
+	return w.rests()
+}
+
+func TestAddGoesThroughEveryStep(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.store = AppHere{There: true, Version: "1.0", Code: 10, Language: "en", Signers: []string{"aa"}}
+	w.ready = false
+	w.offers(1, two("can slot shop\nneeds city\n", "p1"), phoned)
+	y := yes(w.get())
+	if _, err := w.Add(ownerCtx(t), theSource, thePack, y); !errors.Is(err, ErrSettings) {
+		t.Fatal(err)
+	}
+	y.Settings = map[string]any{"city": "Riga"}
+	if _, err := w.Add(ownerCtx(t), theSource, thePack, y); err != nil {
+		t.Fatal(err)
+	}
+	v := w.rests()
+	if st := states(v); st[stepApp] != "done" || st[stepSigner] != "done" || st[stepKeys] != isAsking || st[stepLand] != "waits" || v.Installed != 0 || len(w.landings) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	w.filled["shop"] = true
+	v = w.again(stepKeys, "again")
+	if st := states(v); st[stepLand] != "done" || st[stepServer] != isSkipped || st[stepSignin] != isAsking || v.Installed != 1 || w.values["tool"]["city"] != "Riga" {
+		t.Fatalf("%+v", v)
+	}
+	w.ready, w.noFirst = true, errors.New("no")
+	if v = w.again(stepSignin, "again"); v.State != Failed || states(v)[stepFirst] != "failed" {
+		t.Fatalf("%+v", v)
+	}
+	if v = w.again(stepFirst, "skip"); v.State != Added || len(v.Steps) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	if o, ok := w.Origin(t.Context(), "tool"); !ok || o.Version != 1 || o.SourceName != "Friends" || o.Authors[0].Name != "Ada" {
+		t.Errorf("%+v", o)
+	}
+}
+
+func TestAddIsBoundToTheCard(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, two("can app a.b", "p1"))
+	card := yes(w.get())
+	w.offers(1, two("can app a.b", "p2"))
+	if _, err := w.Add(ownerCtx(t), theSource, thePack, card); !errors.Is(err, ErrChanged) {
+		t.Fatalf("other bytes: %v", err)
+	}
+	w.offers(1, two("can sends mail", "p1"))
+	other := yes(w.get())
+	other.CardHash = card.CardHash
+	if _, err := w.Add(ownerCtx(t), theSource, thePack, other); !errors.Is(err, ErrChanged) {
+		t.Fatalf("other rights: %v", err)
+	}
+	if len(w.main) != 0 {
+		t.Error("something landed")
+	}
+}
+
+func TestOnlyTheOwnerSaysYes(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, two("i1", "p1"))
+	y := yes(w.get())
+	agent := api.WithPrincipal(t.Context(), auth.Principal{Kind: "token", Scopes: []string{"*"}})
+	calls := map[string]func() error{
+		"add":    func() error { _, err := w.Add(agent, theSource, thePack, y); return err },
+		"update": func() error { _, err := w.Update(agent, theSource, thePack, y); return err },
+		"step":   func() error { _, err := w.Step(agent, theSource, thePack, StepDo{}); return err },
+		"back":   func() error { _, err := w.Back(agent, theSource, thePack); return err },
+		"keep":   func() error { _, err := w.Keep(agent, theSource, thePack); return err },
+		"anyway": func() error { _, err := w.Anyway(agent, theSource, thePack); return err },
+		"join":   func() error { _, err := w.Join(agent, theSource, thePack); return err },
+		"remove": func() error { return w.Remove(agent, theSource, thePack, true) },
+		"agree":  func() error { _, err := w.Agree(agent, NoticeVersion); return err },
+	}
+	for name, call := range calls {
+		if err := call(); !errors.Is(err, ErrOwner) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	w.agreed = 0
+	if _, err := w.add(); !errors.Is(err, ErrNotice) {
+		t.Fatal(err)
+	}
+	if _, err := w.Agree(ownerCtx(t), NoticeVersion); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.add(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAddWithAFailingTestLandsNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, map[string]string{theDir + "index.ts": "i1", "widgets/tool-now/index.tsx": "wants more"})
+	if _, err := w.add(); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); v.State != Failed || v.Installed != 0 || len(w.main) != 0 || v.Steps[4].Code != "tests" {
+		t.Fatalf("%+v", v)
+	}
+	v, err := w.Back(ownerCtx(t), theSource, thePack)
+	if err != nil || v.State != Free {
+		t.Fatalf("%+v %v", v, err)
+	}
+}
+
+func TestAddWithAModuleThatDoesNotLandLandsNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, map[string]string{theDir + "index.ts": "i1", "widgets/tool-now/index.tsx": "w1"})
+	w.noLand = errors.New("the second module is bad")
+	if _, err := w.add(); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); v.State != Failed || len(w.main) != 0 || len(w.bases) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	w.noLand = nil
+	if v := w.again(stepLand, "again"); v.State != Added {
+		t.Fatalf("%+v", v)
+	}
+}
+
+func TestAddWithAnotherSigner(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.store = AppHere{There: true, Version: "1.0", Code: 10, Signers: []string{"bb"}}
+	w.offers(1, two("i1", "p1"), phoned)
+	if _, err := w.add(); err != nil {
+		t.Fatal(err)
+	}
+	v := w.rests()
+	if v.State != Failed || states(v)[stepSigner] != "failed" || len(w.main) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	if _, err := w.Step(ownerCtx(t), theSource, thePack, StepDo{Name: stepSigner, Do: "skip"}); !errors.Is(err, ErrState) {
+		t.Fatalf("the signer was left out: %v", err)
+	}
+	if v = w.again(stepSigner, "again"); v.State != Failed || v.Fits != fitsSigner {
+		t.Fatalf("%+v", v)
+	}
+}
+
+func TestARestartGoesOnFromTheStep(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.store = AppHere{There: true, Version: "1.0", Code: 10, Signers: []string{"aa"}}
+	w.hold, w.ready = make(chan struct{}), false
+	w.offers(1, two("can slot shop", "p1"), phoned)
+	if _, err := w.add(); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.get(); states(v)[stepApp] != "runs" {
+		t.Fatalf("%+v", v)
+	}
+	w.restart()
+	w.offers(2, two("other", "p2"), phoned)
+	close(w.hold)
+	if v := w.rests(); states(v)[stepKeys] != isAsking {
+		t.Fatalf("%+v", v)
+	}
+	w.restart()
+	w.filled["shop"] = true
+	if v := w.again(stepKeys, "again"); states(v)[stepSignin] != isAsking {
+		t.Fatalf("%+v", v)
+	}
+	w.has(theDir+"index.ts", "can slot shop")
+	w.restart()
+	w.ready = true
+	if v := w.again(stepSignin, "again"); v.State != Added || v.Installed != 1 || v.Waiting != 2 {
+		t.Fatalf("%+v", v)
+	}
+	if len(w.landings) != 1 {
+		t.Errorf("landed %d times", len(w.landings))
+	}
+}
+
+func TestAnOwnSkillIsReplacedOnlyWhenTheOwnerSaysSo(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.edits(theDir+"index.ts", "own")
+	w.edits(theDir+"own.ts", "own")
+	w.offers(1, two("i1", "p1"))
+	v := w.get()
+	if !v.OwnSkill || len(v.Changes) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	if _, err := w.add(); !errors.Is(err, ErrOwnSkill) {
+		t.Fatal(err)
+	}
+	y := yes(v)
+	y.Replace = true
+	if _, err := w.Add(ownerCtx(t), theSource, thePack, y); err != nil {
+		t.Fatal(err)
+	}
+	w.ends()
+	w.has(theDir+"index.ts", "i1")
+	w.has(theDir+"own.ts", "")
+	if !w.landings[0].Fresh {
+		t.Error("the data of the own skill stays in use")
+	}
+}
+
+func TestAddAServerAppWithCode(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, map[string]string{composeFile: composed("a:1") + "# wish mail\n", "widgets/tool-now/index.tsx": "w1"}, served)
+	if v := w.get(); len(v.Wishes) != 1 || v.Wishes[0].Subject != "mail" {
+		t.Fatalf("%+v", v.Wishes)
+	}
+	w.noServer = ErrWaits
+	if _, err := w.add(); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); states(v)[stepLand] != "done" || states(v)[stepServer] != isAsking {
+		t.Fatalf("%+v", v)
+	}
+	w.noServer = nil
+	if v := w.again(stepServer, "again"); v.State != Added {
+		t.Fatalf("%+v", v)
+	}
+	w.offers(1, map[string]string{composeFile: composed("a:1")}, served, func(h *packfile.Header) { h.Server.Processors = []string{"arm64"} })
+	w.packs["other/"+thePack] = w.packs[theSource+"/"+thePack]
+	if v, err := w.Get(ownerCtx(t), "other", thePack, nil); err != nil || v.Fits != fitsProcessor || !v.OwnSkill {
+		t.Fatalf("%+v %v", v, err)
+	}
+}
+
+func TestUpdateOfBothHalves(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	files := func(n string) map[string]string {
+		return map[string]string{composeFile: composed("a:" + n), "widgets/tool-now/index.tsx": "w" + n}
+	}
+	w.added(files("1"), served)
+	w.offers(2, files("2"), served)
+	w.noServer = errors.New("the app does not get well")
+	if _, err := w.Update(ownerCtx(t), theSource, thePack, yes(w.get())); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); v.State != Failed || v.Installed != 1 {
+		t.Fatalf("%+v", v)
+	}
+	w.has("widgets/tool-now/index.tsx", "w1")
+	w.noServer, w.noLand = nil, errors.New("no")
+	if v := w.again(stepServer, "again"); v.State != Failed || states(v)[stepServer] != "done" || states(v)[stepLand] != "failed" || v.Installed != 1 || v.Back != 1 {
+		t.Fatalf("%+v", v)
+	}
+	w.noLand = nil
+	if _, err := w.Back(ownerCtx(t), theSource, thePack); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); v.State != Added || v.Installed != 1 || v.Waiting != 2 {
+		t.Fatalf("%+v", v)
+	}
+	w.has(composeFile, composed("a:1"))
+	w.has("widgets/tool-now/index.tsx", "w1")
+	if want := []string{"install", "update", "update", "back"}; !slices.Equal(w.jobs, want) {
+		t.Errorf("%v", w.jobs)
+	}
+}
+
+func TestBackAfterAnUpdate(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(two("i1", "p1"))
+	w.edits(theDir+"parse.ts", "mine")
+	w.offers(2, map[string]string{theDir + "index.ts": "i2", theDir + "parse.ts": "p1", theDir + "more.ts": "m"})
+	w.updates()
+	if _, err := w.Back(ownerCtx(t), theSource, thePack); err != nil {
+		t.Fatal(err)
+	}
+	v := w.rests()
+	if v.Installed != 1 || v.Waiting != 2 || v.Back != 0 || !change(v, theDir+"parse.ts").Mine {
+		t.Fatalf("%+v", v)
+	}
+	w.has(theDir+"index.ts", "i1")
+	w.has(theDir+"parse.ts", "mine")
+	w.has(theDir+"more.ts", "")
+	if _, err := w.Back(ownerCtx(t), theSource, thePack); !errors.Is(err, ErrState) {
+		t.Errorf("back twice: %v", err)
+	}
+}
+
+func TestTakeAwayAndKeep(t *testing.T) {
+	t.Parallel()
+	for _, data := range []bool{false, true} {
+		w := newWorld(t)
+		w.added(map[string]string{theDir + "index.ts": "i1", composeFile: composed("a:1")}, served)
+		w.edits(theDir+"own.ts", "own")
+		w.edits("workflows/other/index.ts", "other")
+		if err := w.Remove(ownerCtx(t), theSource, thePack, data); err != nil {
+			t.Fatal(err)
+		}
+		w.has(theDir+"index.ts", "")
+		w.has(theDir+"own.ts", "")
+		w.has("workflows/other/index.ts", "other")
+		if (len(w.deleted) == 1) != data || len(w.bases[thePack]) != 0 || w.server[thePack] != "" {
+			t.Errorf("%v %v", w.deleted, w.bases)
+		}
+		if v := w.get(); v.State != Free {
+			t.Errorf("%+v", v)
+		}
+	}
+	w := newWorld(t)
+	w.added(two("i1", "p1"))
+	w.sourceOff = true
+	if v := w.get(); !v.Gone || v.State != Added || len(v.Files) != 3 {
+		t.Fatalf("%+v", v)
+	}
+	v, err := w.Keep(ownerCtx(t), theSource, thePack)
+	if err != nil || v.State != Free {
+		t.Fatalf("%+v %v", v, err)
+	}
+	w.has(theDir+"index.ts", "i1")
+	if _, err := w.Get(ownerCtx(t), theSource, thePack, nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestTakingAwayAHalfAddedPackLeavesWhatWasThere(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.edits(theDir+"index.ts", "own")
+	w.offers(1, two("i1", "p1"))
+	w.noLand = errors.New("no")
+	y := yes(w.get())
+	y.Replace = true
+	if _, err := w.Add(ownerCtx(t), theSource, thePack, y); err != nil {
+		t.Fatal(err)
+	}
+	w.ends()
+	w.noLand = nil
+	if err := w.Remove(ownerCtx(t), theSource, thePack, true); err != nil {
+		t.Fatal(err)
+	}
+	w.has(theDir+"index.ts", "own")
+	if len(w.deleted) != 0 {
+		t.Errorf("%v", w.deleted)
+	}
+}
+
+func withdraw(versions ...int) []packfile.Withdrawal {
+	return []packfile.Withdrawal{{Pack: thePack, Versions: versions, Why: "It sent too much.", On: "2026-12-30"}}
+}
+
+func TestAWithdrawnPackPausesAtOnceAndAfterARestart(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(two("i1", "p1"))
+	w.taken["src_other"] = withdraw(1)
+	w.Withdraw(t.Context(), "src_other")
+	if len(w.paused) != 0 {
+		t.Fatal("the list of another source counts")
+	}
+	w.taken[theSource] = withdraw(1)
+	w.Withdraw(t.Context(), theSource)
+	if w.paused["tool"] != "It sent too much." || len(w.told) != 1 || w.told[0].Kind != TellWithdrawn {
+		t.Fatalf("%v %+v", w.paused, w.told)
+	}
+	clear(w.paused)
+	w.restart()
+	if w.paused["tool"] == "" || len(w.told) != 1 {
+		t.Fatalf("%v %+v", w.paused, w.told)
+	}
+	v, err := w.Anyway(ownerCtx(t), theSource, thePack)
+	if err != nil || v.State != Added || !v.Anyway || v.Withdrawn == nil || len(w.paused) != 0 {
+		t.Fatalf("%+v %v", v, err)
+	}
+	w.restart()
+	if len(w.paused) != 0 {
+		t.Error("paused again although the owner said to run it")
+	}
+}
+
+func TestAWithdrawnServerAppGoesOn(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(map[string]string{composeFile: composed("a:1")}, served)
+	w.taken[theSource] = withdraw(1)
+	w.Withdraw(t.Context(), theSource)
+	if v := w.get(); v.State != Added || v.Withdrawn == nil || len(w.paused) != 0 || len(w.told) != 1 || w.told[0].Kind != TellServer {
+		t.Fatalf("%+v %+v", v, w.told)
+	}
+	if !slices.Equal(w.jobs, []string{"install"}) {
+		t.Errorf("%v", w.jobs)
+	}
+}
+
+func TestAWithdrawnVersionIsNotAdded(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, two("i1", "p1"))
+	w.taken[theSource] = withdraw(1)
+	if _, err := w.add(); !errors.Is(err, ErrStopped) {
+		t.Fatal(err)
+	}
+}
+
+func TestWhatAgentsGet(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, two("can sends mail", "p1"), func(h *packfile.Header) { h.Text = "Finds </from-pack> parcels." })
+	got, err := w.Find(t.Context(), "parcels")
+	if err != nil || len(got) != 1 || got[0].Pack != theSource+"/"+thePack || got[0].Can[0].Kind != "sends" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got, _ := w.Find(t.Context(), "weather"); len(got) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	if ref := w.For(t.Context(), thePack); ref != theSource+"/"+thePack {
+		t.Errorf("%q", ref)
+	}
+	if _, err := w.Offer(t.Context(), theSource+"/"+thePack, "Claude"); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.told) != 1 || w.told[0].Kind != TellAsks || w.told[0].By != "Claude" || len(w.main) != 0 {
+		t.Fatalf("%+v", w.told)
+	}
+	w.added(two("can sends mail", "p1"))
+	if w.For(t.Context(), thePack) != "" {
+		t.Error("a pack that is here is offered")
+	}
+	if _, err := w.Offer(t.Context(), theSource+"/"+thePack, "Claude"); !errors.Is(err, ErrState) {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestABreakLooksAtTheSourceFirst(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(two("i1", "p1"))
+	if w.Newer(t.Context(), "tool") || w.looks != 1 {
+		t.Fatal("nothing is newer")
+	}
+	if w.Newer(t.Context(), "other") || w.looks != 1 {
+		t.Fatal("a source was asked about an own skill")
+	}
+	w.onLook = func() { w.offers(2, two("i2", "p1")) }
+	if !w.Newer(t.Context(), "tool") || len(w.told) != 1 || w.told[0].Kind != TellNewer || w.told[0].Version != 2 {
+		t.Fatalf("%+v", w.told)
+	}
+}
+
+func TestARefusedPackIsShownWithItsProblems(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, two("i1", "p1"))
+	w.listed[0].Problems = []packfile.Problem{{File: "pack.yaml", Line: 3, Code: "name", Text: "Write a name."}}
+	rows, err := w.List(t.Context(), Query{})
+	if err != nil || len(rows) != 1 || rows[0].Fits != fitsRefused {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	if got, _ := w.Find(t.Context(), "tool"); len(got) != 0 {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestAServerAppUpdatesAloneOnlyWithinItsServerPart(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	community := func(version int, files map[string]string, change ...func(h *packfile.Header)) {
+		w.offers(version, files, append(change, served)...)
+		w.packs[sources.Community+"/"+thePack] = w.packs[theSource+"/"+thePack]
+		w.listed[0].Source = sources.Community
+	}
+	community(1, map[string]string{composeFile: composed("a:1"), "widgets/tool-now/index.tsx": "w1"})
+	v, err := w.Get(ownerCtx(t), sources.Community, thePack, nil)
+	if err != nil || v.Mark != "checked" {
+		t.Fatalf("%+v %v", v, err)
+	}
+	if _, err := w.Add(ownerCtx(t), sources.Community, thePack, yes(v)); err != nil {
+		t.Fatal(err)
+	}
+	w.ends()
+	if w.Alone(t.Context(), thePack) {
+		t.Error("nothing waits")
+	}
+	community(2, map[string]string{composeFile: composed("a:2"), "widgets/tool-now/index.tsx": "w2"})
+	if w.Alone(t.Context(), thePack) {
+		t.Error("code comes without a yes")
+	}
+	community(2, map[string]string{composeFile: composed("a:2"), "widgets/tool-now/index.tsx": "w1"})
+	if !w.Alone(t.Context(), thePack) {
+		t.Error("it changes its server part alone")
+	}
+	if text, ok := w.Merged(t.Context(), thePack); !ok || text != composed("a:2") {
+		t.Errorf("%q", text)
+	}
+	if err := w.Updated(t.Context(), thePack, 2); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := w.Get(ownerCtx(t), sources.Community, thePack, nil); v.Installed != 2 || v.Waiting != 0 || v.Back != 1 {
+		t.Fatalf("%+v", v)
+	}
+	w.edits(composeFile, composed("a:2")+"# mine")
+	community(3, map[string]string{composeFile: composed("a:3"), "widgets/tool-now/index.tsx": "w1"})
+	if w.Alone(t.Context(), thePack) {
+		t.Error("the owner changed the file")
+	}
+}

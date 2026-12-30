@@ -1,0 +1,244 @@
+package packs
+
+import (
+	"context"
+	"encoding/json"
+	"maps"
+	"path"
+
+	"github.com/popcan-app/popcan/internal/packs/packfile"
+	"github.com/popcan-app/popcan/internal/packs/sources"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/workspace"
+)
+
+var _ serverapps.Packs = (*Service)(nil)
+
+func composeAt(app string) string { return path.Join(workspace.Server, app, workspace.ComposeFile) }
+
+// Apps are the server apps of all sources, of each the version its yes was given for, else the newest that fits.
+func (s *Service) Apps(ctx context.Context) []serverapps.PackApp {
+	rows, err := s.List(ctx, Query{Kind: string(packfile.Server)})
+	if err != nil {
+		s.o.Log.Warn("the packs of server apps cannot be read", "error", err)
+		return nil
+	}
+	listed, err := s.o.From.Packs(ctx)
+	if err != nil {
+		return nil
+	}
+	taken := map[string]bool{}
+	for _, r := range rows {
+		if r.State != Free {
+			taken[r.Header.ID] = true
+		}
+	}
+	var out []serverapps.PackApp
+	for _, r := range rows {
+		id := r.Header.ID
+		if r.State == Free && (taken[id] || r.Fits != "") {
+			continue
+		}
+		p, err := s.packOf(ctx, r)
+		if err != nil {
+			continue
+		}
+		app, test, err := shelf.FromPack(p)
+		if err != nil {
+			s.o.Log.Debug("a pack is no server app", "pack", id, "error", err)
+			continue
+		}
+		a := serverapps.PackApp{Pack: id, Source: r.Source, SourceName: r.SourceName, Version: p.Version, App: app, Test: test, Trusted: r.Source == sources.Community}
+		for _, l := range listed {
+			if l.Source == r.Source && l.Header.ID == id && l.Header.Version == p.Version {
+				a.SeenAt = l.SeenAt
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+func (s *Service) packOf(ctx context.Context, r Row) (packfile.Pack, error) {
+	id := r.Header.ID
+	if r.State != Free {
+		if j, err := s.work(ctx, id); err != nil {
+			return packfile.Pack{}, err
+		} else if j != nil {
+			return whole(j.Header, j.Digest, j.pack), nil
+		}
+		if r.Waiting == 0 || r.Fits != "" {
+			row, err := s.row(ctx, id)
+			if err != nil || row == nil {
+				return packfile.Pack{}, ErrNotFound
+			}
+			base, err := s.base(ctx, id)
+			return whole(headerOf(*row), row.Digest, base), err
+		}
+	}
+	return s.o.From.Pack(ctx, r.Source, id)
+}
+
+func whole(h packfile.Header, digest string, files map[string]string) packfile.Pack {
+	p := packfile.Pack{Header: h, Digest: digest, Files: map[string][]byte{}}
+	for at, text := range files {
+		p.Files[at] = []byte(text)
+	}
+	return p
+}
+
+func (s *Service) Base(ctx context.Context, app string) (string, bool) {
+	base, err := s.base(ctx, app)
+	if err != nil {
+		return "", false
+	}
+	text, ok := filesOf(base)[composeAt(app)]
+	return text, ok
+}
+
+func (s *Service) Merged(ctx context.Context, app string) (string, bool) {
+	r, err := s.row(ctx, app)
+	if err != nil || r == nil {
+		return "", false
+	}
+	if j, err := s.work(ctx, app); err != nil {
+		return "", false
+	} else if j != nil {
+		text, ok := j.land[composeAt(app)]
+		return text, ok
+	}
+	p, err := s.o.From.Pack(ctx, r.Source, app)
+	if err != nil || p.Version <= int(r.Version) {
+		return "", false
+	}
+	base, err := s.base(ctx, app)
+	if err != nil {
+		return "", false
+	}
+	have, err := s.mine(ctx, []string{path.Join(workspace.Server, app)})
+	if err != nil {
+		return "", false
+	}
+	server := func(files map[string]string) map[string]string {
+		files = maps.Clone(files)
+		maps.DeleteFunc(files, func(p, _ string) bool { return !ofServer(p) })
+		return files
+	}
+	m := merge(sides{base: server(filesOf(base)), mine: have, next: server(installed(p))}, nil, nil)
+	if m.open() {
+		return "", false
+	}
+	text, ok := m.files[composeAt(app)]
+	return text, ok
+}
+
+// Alone says whether the waiting version of a server app may come without a yes as far as the pack goes: it is of Community and
+// changes nothing but its server part, which asks for no answer.
+func (s *Service) Alone(ctx context.Context, app string) bool {
+	r, err := s.row(ctx, app)
+	if err != nil || r == nil || r.Source != sources.Community || r.State != string(Added) || r.Stopped != "" {
+		return false
+	}
+	p, err := s.o.From.Pack(ctx, r.Source, app)
+	if err != nil || p.Version <= int(r.Version) || p.Server == nil || p.Server.Person || p.Broken != nil {
+		return false
+	}
+	base, err := s.base(ctx, app)
+	if err != nil {
+		return false
+	}
+	if !maps.Equal(code(filesOf(base)), code(installed(p))) {
+		return false
+	}
+	have, err := s.mine(ctx, []string{path.Join(workspace.Server, app)})
+	return err == nil && have[composeAt(app)] == filesOf(base)[composeAt(app)]
+}
+
+// lower notes that the app went back by itself, or that it is gone or has a file of its own when version is 0. A pack with
+// code stays then: only its server part is not here.
+func (s *Service) lower(ctx context.Context, r *db.Pack, version int) error {
+	if version == 0 {
+		base, err := s.base(ctx, r.ID)
+		if err != nil || len(code(filesOf(base))) > 0 {
+			return err
+		}
+		if err := s.o.Code.SetPackBase(ctx, r.ID, nil); err != nil {
+			return err
+		}
+		return s.forget(ctx, r.ID)
+	}
+	b, err := s.earlier(ctx, r.ID)
+	if err != nil {
+		return err
+	}
+	if b == nil || int(b.Row.Version) != version {
+		return ErrChanged
+	}
+	if err := s.o.Code.SetPackBase(ctx, r.ID, b.pack); err != nil {
+		return err
+	}
+	w := b.Row
+	return s.o.Store.Tx(ctx, func(q *db.Queries) error {
+		if err := q.PackWorkDelete(ctx, db.PackWorkDeleteParams{Pack: r.ID, Kind: kindBefore}); err != nil {
+			return err
+		}
+		return q.PackPut(ctx, db.PackPutParams{
+			ID: r.ID, Source: w.Source, SourceName: w.SourceName, Version: w.Version, Digest: w.Digest, CommitHash: w.CommitHash, Header: w.Header, BaseRef: w.BaseRef,
+			State: string(Added), AddedAt: r.AddedAt, UpdatedAt: s.o.Now().Unix(),
+		})
+	})
+}
+
+// Updated notes the version a job of the app went to. One that a yes began is noted with the rest of that yes.
+func (s *Service) Updated(ctx context.Context, app string, version int) error {
+	r, err := s.row(ctx, app)
+	if err != nil {
+		return err
+	}
+	if r == nil {
+		return nil
+	}
+	if j, err := s.work(ctx, app); err != nil || j != nil || int(r.Version) == version {
+		return err
+	}
+	if version < int(r.Version) {
+		return s.lower(ctx, r, version)
+	}
+	p, err := s.o.From.Pack(ctx, r.Source, app)
+	if err != nil {
+		return err
+	}
+	if p.Version != version {
+		return ErrChanged
+	}
+	base, err := s.base(ctx, app)
+	if err != nil {
+		return err
+	}
+	// The files of the app are the new ones already, those before are the installed ones.
+	was, err := s.mine(ctx, folders(code(filesOf(base))))
+	if err != nil {
+		return err
+	}
+	for at, text := range filesOf(base) {
+		if ofServer(at) {
+			was[at] = text
+		}
+	}
+	if err := s.keepAs(ctx, r, base, was); err != nil {
+		return err
+	}
+	if err := s.o.Code.SetPackBase(ctx, app, texts(p.Files)); err != nil {
+		return err
+	}
+	head, err := json.Marshal(p.Header)
+	if err != nil {
+		return err
+	}
+	return s.o.Store.Q.PackPut(ctx, db.PackPutParams{
+		ID: app, Source: r.Source, SourceName: r.SourceName, Version: int64(version), Digest: p.Digest, CommitHash: r.CommitHash, Header: string(head), BaseRef: r.BaseRef,
+		State: string(Added), AddedAt: r.AddedAt, UpdatedAt: s.o.Now().Unix(),
+	})
+}

@@ -9,7 +9,7 @@ import (
 func TestTheSchemasOfPacksHaveNamesOfTheirOwn(t *testing.T) {
 	t.Parallel()
 	s := api.New(nil)
-	Register(s, Unbuilt, nil, nil)
+	Register(s, (&Service{}), nil, nil)
 	names := s.API.OpenAPI().Components.Schemas.Map()
 	for _, want := range []string{"PackView", "PackRow", "PackYes", "PackHeader", "PackSource", "PackFind", "PackShare", "PackFork", "SkillSetting"} {
 		if names[want] == nil {

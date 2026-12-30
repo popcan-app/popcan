@@ -27,7 +27,7 @@ type Row struct {
 	Mark       string          `json:"mark" enum:"checked,community,source"`
 	State      State           `json:"state" enum:"free,adding,added,failed,stopped"`
 	Waiting    int             `json:"waiting,omitempty" doc:"The version that waits"`
-	Fits       string          `json:"fits,omitempty" enum:",popcan,app,signer,processor,broken,withdrawn"`
+	Fits       string          `json:"fits,omitempty" enum:",popcan,app,signer,processor,broken,withdrawn,refused"`
 }
 
 type Step struct {
@@ -49,7 +49,7 @@ type Change struct {
 
 // Note is a line of the card that asks nothing.
 type Note struct {
-	Code string `json:"code" enum:"tried-newer,language,authors,image,override,gone,last-step,stopped-app"`
+	Code string `json:"code" enum:"tried-newer,language,authors,image,override,last-step,own-broken"`
 	What string `json:"what,omitempty"`
 	Was  string `json:"was,omitempty"`
 }

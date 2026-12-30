@@ -99,3 +99,19 @@ DELETE FROM pack_shares WHERE created_at < sqlc.arg(before);
 
 -- name: PackShareDelete :execrows
 DELETE FROM pack_shares WHERE id = ?;
+
+-- name: PackWorkGet :one
+SELECT * FROM pack_work WHERE pack = ? AND kind = ?;
+
+-- name: PackWorkPut :exec
+INSERT INTO pack_work (pack, kind, about, files) VALUES (?, ?, ?, ?)
+ON CONFLICT (pack, kind) DO UPDATE SET about = excluded.about, files = excluded.files;
+
+-- name: PackWorkAboutSet :execrows
+UPDATE pack_work SET about = ? WHERE pack = ? AND kind = ?;
+
+-- name: PackWorkDelete :exec
+DELETE FROM pack_work WHERE pack = ? AND kind = ?;
+
+-- name: PackWorkForget :exec
+DELETE FROM pack_work WHERE pack = ?;

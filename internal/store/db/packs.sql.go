@@ -693,3 +693,87 @@ func (q *Queries) PackWithdrawnPut(ctx context.Context, arg PackWithdrawnPutPara
 	)
 	return err
 }
+
+const packWorkAboutSet = `-- name: PackWorkAboutSet :execrows
+UPDATE pack_work SET about = ? WHERE pack = ? AND kind = ?
+`
+
+type PackWorkAboutSetParams struct {
+	About string
+	Pack  string
+	Kind  string
+}
+
+func (q *Queries) PackWorkAboutSet(ctx context.Context, arg PackWorkAboutSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, packWorkAboutSet, arg.About, arg.Pack, arg.Kind)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const packWorkDelete = `-- name: PackWorkDelete :exec
+DELETE FROM pack_work WHERE pack = ? AND kind = ?
+`
+
+type PackWorkDeleteParams struct {
+	Pack string
+	Kind string
+}
+
+func (q *Queries) PackWorkDelete(ctx context.Context, arg PackWorkDeleteParams) error {
+	_, err := q.db.ExecContext(ctx, packWorkDelete, arg.Pack, arg.Kind)
+	return err
+}
+
+const packWorkForget = `-- name: PackWorkForget :exec
+DELETE FROM pack_work WHERE pack = ?
+`
+
+func (q *Queries) PackWorkForget(ctx context.Context, pack string) error {
+	_, err := q.db.ExecContext(ctx, packWorkForget, pack)
+	return err
+}
+
+const packWorkGet = `-- name: PackWorkGet :one
+SELECT pack, kind, about, files FROM pack_work WHERE pack = ? AND kind = ?
+`
+
+type PackWorkGetParams struct {
+	Pack string
+	Kind string
+}
+
+func (q *Queries) PackWorkGet(ctx context.Context, arg PackWorkGetParams) (PackWork, error) {
+	row := q.db.QueryRowContext(ctx, packWorkGet, arg.Pack, arg.Kind)
+	var i PackWork
+	err := row.Scan(
+		&i.Pack,
+		&i.Kind,
+		&i.About,
+		&i.Files,
+	)
+	return i, err
+}
+
+const packWorkPut = `-- name: PackWorkPut :exec
+INSERT INTO pack_work (pack, kind, about, files) VALUES (?, ?, ?, ?)
+ON CONFLICT (pack, kind) DO UPDATE SET about = excluded.about, files = excluded.files
+`
+
+type PackWorkPutParams struct {
+	Pack  string
+	Kind  string
+	About string
+	Files []byte
+}
+
+func (q *Queries) PackWorkPut(ctx context.Context, arg PackWorkPutParams) error {
+	_, err := q.db.ExecContext(ctx, packWorkPut,
+		arg.Pack,
+		arg.Kind,
+		arg.About,
+		arg.Files,
+	)
+	return err
+}

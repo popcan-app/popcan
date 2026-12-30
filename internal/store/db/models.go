@@ -1209,6 +1209,13 @@ type PackWithdrawn struct {
 	OnDay   string
 }
 
+type PackWork struct {
+	Pack  string
+	Kind  string
+	About string
+	Files []byte
+}
+
 type PageLink struct {
 	ID        string
 	Page      string
