@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/packs/check"
@@ -119,20 +120,33 @@ func printReport(w io.Writer, r check.Report) {
 	if n := len(r.Problems); n > 0 {
 		state = fmt.Sprintf("%d problems", n)
 	}
-	fmt.Fprintf(w, "%s: %s\n", r.Pack, state)
+	fmt.Fprintf(w, "%s: %s\n", visible(r.Pack), state)
 	for _, p := range r.Problems {
 		at := p.File
 		if p.Line > 0 {
 			at = fmt.Sprintf("%s:%d", p.File, p.Line)
 		}
-		fmt.Fprintf(w, "  %s: %s (%s)\n", at, p.Text, p.Code)
+		fmt.Fprintf(w, "  %s: %s (%s)\n", visible(at), visible(p.Text), p.Code)
 	}
 	for _, l := range r.Look {
-		fmt.Fprintf(w, "  look: %s\n", l)
+		fmt.Fprintf(w, "  look: %s\n", visible(l))
 	}
 	for _, l := range r.Can.Lines {
-		fmt.Fprintf(w, "  can: %s\n", strings.TrimSpace(l.Kind+" "+l.What+" "+l.To))
+		fmt.Fprintf(w, "  can: %s\n", visible(strings.TrimSpace(l.Kind+" "+l.What+" "+l.To)))
 	}
+}
+
+// visible keeps the words of a pack in one line and writes what a terminal would act on as its number.
+func visible(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		} else {
+			fmt.Fprintf(&b, "\\u%04x", r)
+		}
+	}
+	return b.String()
 }
 
 func packsBefore(root string, community bool) (map[string]*packfile.Pack, []packfile.Header, error) {

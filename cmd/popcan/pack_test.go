@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/packs/check"
+	"github.com/popcan-app/popcan/internal/packs/packfile"
 )
 
 const badPacks = "../../internal/packs/check/testdata/bad"
@@ -71,5 +72,14 @@ func TestPackSchemaAndUsage(t *testing.T) {
 		if _, err := packCommand(t, args...); err == nil || !strings.Contains(err.Error(), "usage") {
 			t.Fatal(args, err)
 		}
+	}
+}
+
+func TestAPackWritesNoLinesOfItsOwn(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	printReport(&b, check.Report{Pack: "a", Look: []string{"x\n::warning::forged\nother: good\x1b[2J\u202e"}, Problems: []packfile.Problem{{File: "b\rc", Code: "code", Text: "y\nz"}}})
+	if out := b.String(); strings.Count(out, "\n") != 3 || strings.ContainsAny(out, "\r\x1b\u202e") || !strings.Contains(out, `x\u000a::warning::forged`) {
+		t.Fatalf("%q", out)
 	}
 }
