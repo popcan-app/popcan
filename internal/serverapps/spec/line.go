@@ -144,8 +144,6 @@ const (
 	StartFolder Code = "start-folder"
 	// StartSecret is a file with passwords that is copied into the data of the app.
 	StartSecret Code = "start-secret"
-	// FilesLater is said while this version of Popcan cannot bring the files to the machine.
-	FilesLater Code = "files-later"
 )
 
 func Blocked(lines []Line) bool {

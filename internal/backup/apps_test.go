@@ -106,7 +106,7 @@ func TestAnAppHasItsOwnCopies(t *testing.T) {
 	if err := r.WarmApp(ctx, "notes", r.by(), nil); err != nil {
 		t.Fatal(err)
 	}
-	one := r.save("notes", "one", AppOrder{Images: []string{"example.org/notes:1"}})
+	one := r.save("notes", "one", AppOrder{Images: []string{"example.org/notes:1"}, Tree: "0a1b"})
 	other := r.save("notes-2", "other", AppOrder{})
 	r.pumped()
 	r.c.t = r.c.t.Add(24 * time.Hour)
@@ -115,7 +115,7 @@ func TestAnAppHasItsOwnCopies(t *testing.T) {
 		t.Errorf("a copy that is whole was made again: %+v", again)
 	}
 	all := r.of("notes")
-	if len(all) != 2 || all[0].ID != two.ID || all[1].Plan != "h-one" || !slices.Equal(all[1].Images, []string{"example.org/notes:1"}) || !all[1].Until.IsZero() || !all[0].Until.Equal(time.Unix(two.Created, 0).AddDate(0, 0, 7)) {
+	if len(all) != 2 || all[0].ID != two.ID || all[1].Plan != "h-one" || all[1].Tree != "0a1b" || !slices.Equal(all[1].Images, []string{"example.org/notes:1"}) || !all[1].Until.IsZero() || !all[0].Until.Equal(time.Unix(two.Created, 0).AddDate(0, 0, 7)) {
 		t.Fatalf("%+v", all)
 	}
 	if r.state(one.ID, far) != spotDone || len(r.items()) != 0 {

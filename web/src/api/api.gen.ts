@@ -12051,8 +12051,8 @@ export function serverAppsDataUploadGet(params: { app: string; id: string }, opt
 }
 
 /** Send the next part, up to 16 MiB; the body is its bytes (owner only) */
-export function serverAppsDataUploadPart(params: { at?: number } = {}, options?: RequestOptions): Promise<ServerAppDataUpload> {
-  return request<ServerAppDataUpload>("PATCH", `/api/v1/server-apps/{app}/data/uploads/{id}`, { "at": params.at }, undefined, options)
+export function serverAppsDataUploadPart(params: { app: string; id: string; at?: number }, options?: RequestOptions): Promise<ServerAppDataUpload> {
+  return request<ServerAppDataUpload>("PATCH", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/data/uploads/${encodeURIComponent(String(params.id))}`, { "at": params.at }, undefined, options)
 }
 
 /** Stop sending and drop what is there (owner only) */
@@ -12071,8 +12071,8 @@ export function serverAppsDraftRefuse(params: { app: string }, options?: Request
 }
 
 /** The compose file of an app and the files beside it, packed. No password and no data (owner only) */
-export function serverAppsExport(params: { answers?: boolean } = {}, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/server-apps/{app}/export`, { "answers": params.answers }, undefined, options)
+export function serverAppsExport(params: { app: string; version?: string; answers?: boolean }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/export`, { "version": params.version, "answers": params.answers }, undefined, options)
 }
 
 /** Put, mark, rename and remove files, and change the compose file with them, as one version with its plan. Nothing that runs changes */
@@ -12091,8 +12091,8 @@ export function serverAppsFilesList(params: { app: string; version?: string }, o
 }
 
 /** What is in one of them */
-export function serverAppsFilesRead(params: { path: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/server-apps/{app}/files/content`, { "path": params.path }, undefined, options)
+export function serverAppsFilesRead(params: { app: string; version?: string; path: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/files/content`, { "version": params.version, "path": params.path }, undefined, options)
 }
 
 /** Send a file for a change to come; the body is its bytes, up to 2 MiB. It goes after a day when no change names it */

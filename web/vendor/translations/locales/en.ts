@@ -6370,7 +6370,6 @@ const messages: Messages = {
   "serverapps.line.fileReadOnly": "The app can read “{name}” and not change it. An app that has to change it gets a copy with start under x-popcan.",
   "serverapps.line.fileTooLarge": "The file is too large.",
   "serverapps.line.fileUnused": "Nothing uses the file “{name}” yet.",
-  "serverapps.line.filesLater": "Popcan cannot give the files beside this file to an app yet.",
   "serverapps.line.fillBinary": "“{name}” is not text, so no values can be put into it.",
   "serverapps.line.fillFolder": "“{name}” is a folder. Name each file in it that gets values.",
   "serverapps.line.fillLarge": "“{name}” is too large to put values into it.",

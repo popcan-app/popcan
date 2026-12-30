@@ -512,3 +512,22 @@ func TestAnAppWhoseImageKeepsItsDataStandsStillForItsCopy(t *testing.T) {
 		})
 	}
 }
+
+func TestARestoreMakesALostPlanAgainFromItsFiles(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	restores(r)
+	c := byHand(r.copies())
+	if c.Tree == "" {
+		t.Fatal("a copy does not know its files")
+	}
+	if _, err := r.st.DB.ExecContext(t.Context(), "DELETE FROM server_app_plans WHERE hash = ?", c.Plan); err != nil {
+		t.Fatal(err)
+	}
+	if j := r.ended(r.restore(true).ID); j.Status != serverapps.JobDone || j.Code != "" {
+		t.Fatalf("%+v", j)
+	}
+	if r.row().Plan != c.Plan || r.box.Text(app) != "then" {
+		t.Fatalf("%+v %q", r.row(), r.box.Text(app))
+	}
+}

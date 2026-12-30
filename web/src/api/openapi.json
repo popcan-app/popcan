@@ -59417,6 +59417,24 @@
         "operationId": "server-apps-data-upload-part",
         "parameters": [
           {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
             "description": "Where in the file it begins; 409 changed when that is not where the last one ended",
             "explode": false,
             "in": "query",
@@ -59626,6 +59644,26 @@
       "get": {
         "operationId": "server-apps-export",
         "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Empty for the newest",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "Empty for the newest",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
           {
             "description": "With the values the owner gave for what the file leaves open",
             "explode": false,
@@ -59869,6 +59907,26 @@
       "get": {
         "operationId": "server-apps-files-read",
         "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Empty for the newest",
+            "explode": false,
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "Empty for the newest",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
           {
             "explode": false,
             "in": "query",
