@@ -62,7 +62,7 @@ A restore that was cut before `PENDING` did not happen and says `interrupted`. T
 
 ## One part alone
 
-`PutPart` puts one app of the phone, one skill or one page back while the rest goes on (DECISIONS 459). `parts_work.go` has the order for all of them, `parts_skill.go` and `parts_app.go` what they do. Files lie in `backups/parts/<id>`, the row in `backup_parts` says how far it is, and at most one part goes on.
+`PutPart` puts one app of the phone, one skill or one page back while the rest goes on (DECISIONS 465). `parts_work.go` has the order for all of them, `parts_skill.go` and `parts_app.go` what they do. Files lie in `backups/parts/<id>`, the row in `backup_parts` says how far it is, and at most one part goes on.
 
 1. `looking`: the part is taken out of the backup into `fetched/` and checked. Nothing here is touched. Limits: 4 MiB and 512 files of code, `DefaultLimits` for data, databases that pass `quick_check`, `packages.xml` up to 32 MiB with 5000 apps, 500000 files in 64 folders of depth for an app. 1 GiB of the disk stays free.
 2. `keeping`: what is here is kept in `kept/`. For an app that is the archive the phone makes, with the keys Android keeps for it.

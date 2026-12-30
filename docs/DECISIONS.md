@@ -5462,7 +5462,7 @@ The owner decided that Popcan sends statistics from the start, that the setup sa
 - **The weekly hint** stands under the chat it is about. The server chooses it (462) and keeps that it was seen, so another browser does not show it again.
 - **Not verified**: the panel in a browser and with a screen reader.
 
-## 459. Clouds are places of backups through Popcan's own door (2026-12-30, amends 374)
+## 465. Clouds are places of backups through Popcan's own door (2026-12-30, amends 374)
 
 - **What**: Google Drive, Dropbox, OneDrive, WebDAV and another machine of the same Popcan become places. restic speaks its REST protocol to a handler in the server process (`internal/backup/rest`), and that speaks to the cloud.
 - **Not rclone.** Its program has 84.7 MB (1.76.1, amd64) beside the 39.1 MB of restic, it keeps the tokens in a file inside the container and writes new ones there, and the hosts OneDrive uploads to change, so the fence of the container could not name them. The price is an adapter of our own for each cloud.
