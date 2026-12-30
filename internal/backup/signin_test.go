@@ -12,14 +12,12 @@ import (
 
 func TestWhatIsNotBuiltSaysSo(t *testing.T) {
 	r := rigged(t)
-	for _, kind := range []places.Kind{places.KindGoogle, places.KindDropbox, places.KindOneDrive, places.KindWebDAV, places.KindMachine} {
-		in := BackupPlaceInput{Kind: string(kind), Name: "far"}
-		if _, err := r.SavePlace(t.Context(), "", in); wantCode(err) != http.StatusNotImplemented {
-			t.Errorf("a place of the kind %s: %v", kind, err)
-		}
-		if _, err := r.UsePlace(t.Context(), in); wantCode(err) != http.StatusNotImplemented {
-			t.Errorf("a backup at a place of the kind %s: %v", kind, err)
-		}
+	in := BackupPlaceInput{Kind: string(places.KindMachine), Name: "far", Machine: "m_aaaaaaaaaaaaaaaa"}
+	if _, err := r.SavePlace(t.Context(), "", in); wantCode(err) != http.StatusNotImplemented {
+		t.Errorf("a place on another machine: %v", err)
+	}
+	if _, err := r.UsePlace(t.Context(), in); wantCode(err) != http.StatusNotImplemented {
+		t.Errorf("a backup on another machine: %v", err)
 	}
 	if x, err := r.Clouds(t.Context()); err != nil || len(x.Items) != 0 || x.Own {
 		t.Errorf("offers %v, %v", x, err)
@@ -78,7 +76,7 @@ func TestWhoMaySignInAndPutPartsBack(t *testing.T) {
 		want               int
 	}{
 		{http.MethodGet, "backups-places-clouds", "", false, http.StatusOK},
-		{http.MethodPost, "backups-places-sign-in", `{"cloud":"google"}`, true, http.StatusNotImplemented},
+		{http.MethodPost, "backups-places-sign-in", `{"cloud":"google"}`, true, http.StatusUnprocessableEntity},
 		{http.MethodGet, "backups-places-sign-in/x", "", false, http.StatusNotFound},
 		{http.MethodPost, "backups-places-sign-in/x/code", `{"code":"y"}`, false, http.StatusNotFound},
 		{http.MethodDelete, "backups-places-sign-in/x", "", false, http.StatusNotFound},

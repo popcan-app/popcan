@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup/clouds"
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/backup/places"
@@ -51,6 +52,8 @@ type rig struct {
 	real engine.Engine
 	told *told
 	step func(string)
+	// sky are the clouds this server knows.
+	sky *sky
 }
 
 func rigged(t *testing.T) *rig {
@@ -74,7 +77,14 @@ func popcanOf(t *testing.T, svc *Service) *rig {
 
 func (r *rig) wire() {
 	r.t.Helper()
-	book, err := places.Open(places.Options{Keys: KeysDir(r.data), Areas: AreasDir(r.data), Disks: r.disks})
+	var book *places.Book
+	var ways places.Doors
+	var known map[clouds.Cloud]clouds.Provider
+	if r.sky != nil {
+		ways, r.real = r.sky.open(r.t, func(id string, was, now engine.Secret) error { return book.Renew(id, was, now) })
+		known = r.sky.known
+	}
+	book, err := places.Open(places.Options{Keys: KeysDir(r.data), Areas: AreasDir(r.data), Disks: r.disks, Doors: ways})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -82,7 +92,7 @@ func (r *rig) wire() {
 	if r.real != nil {
 		eng = r.real
 	}
-	r.Popcan = r.svc.Own(Options{Log: slog.New(slog.NewTextHandler(r.t.Output(), nil)), Engine: eng, Places: book, Version: "test", Came: filepath.Join(r.data, "came"), Tell: func(_ context.Context, n Notice) {
+	r.Popcan = r.svc.Own(Options{Log: slog.New(slog.NewTextHandler(r.t.Output(), nil)), Engine: eng, Places: book, Clouds: known, Clients: skyClients, Version: "test", Came: filepath.Join(r.data, "came"), Tell: func(_ context.Context, n Notice) {
 		r.told.mu.Lock()
 		defer r.told.mu.Unlock()
 		r.told.list = append(r.told.list, n)

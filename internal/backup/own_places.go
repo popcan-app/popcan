@@ -358,7 +358,11 @@ func (p *Popcan) RemovePlace(ctx context.Context, id string) error {
 		return err
 	}
 	p.step("place removed")
+	shared := slices.ContainsFunc(p.book.List(), func(x places.Place) bool { return x.Kind == was.Kind && x.Account == was.Account })
 	p.s.bg.Go(func() {
+		if shared {
+			return
+		}
 		// The place is forgotten here whatever the cloud says.
 		ctx, stop := context.WithTimeout(p.s.life, oneAnswer)
 		defer stop()

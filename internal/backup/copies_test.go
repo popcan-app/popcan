@@ -713,7 +713,12 @@ func TestASlowPlaceDoesNotHoldUpABackupOfThePhone(t *testing.T) {
 
 func (r *rig) until(ok func() bool) {
 	r.t.Helper()
-	for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+	r.within(10*time.Second, ok)
+}
+
+func (r *rig) within(d time.Duration, ok func() bool) {
+	r.t.Helper()
+	for end := time.Now().Add(d); !ok(); time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			r.t.Fatal("it does not come to that")
 		}
