@@ -556,7 +556,7 @@ test("accepted terms go with the download", () =>
   }))
 
 test("a server that cannot propose languages does not hold the setup", async () => {
-  const p = popcan({ "POST /speech/plan": () => new Refusal(501, { code: "not-built" }) }, true)
+  const p = popcan({ "POST /speech/plan": () => new Refusal(503, { code: "engine" }) }, true)
   open(p, "/setup?step=languages")
   await until(() => byText("p", /^Popcan cannot show its languages now/), "said")
   await click(await button("Continue"))

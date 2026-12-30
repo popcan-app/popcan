@@ -13,7 +13,7 @@ afterEach(() => {
 
 function open(speech: ReturnType<typeof speechServer>, narrow = false) {
   const asked = (method: string, path: string) => (body: unknown) =>
-    speech.routes[`${method} ${path}`]!(body, { method, path, body })
+    speech.routes[`${method} ${path}`]!(body, { method, path, body, query: "" })
   const answers = Object.fromEntries(
     Object.keys(speech.routes)
       .filter((r) => !r.includes("*"))

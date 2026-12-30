@@ -8,7 +8,6 @@ import (
 )
 
 var (
-	ErrNotBuilt    = errors.New("speech: not built")
 	ErrNotFound    = errors.New("speech: not found")
 	ErrInvalid     = errors.New("speech: invalid")
 	ErrTerms       = errors.New("speech: terms of use are not accepted")
@@ -22,7 +21,6 @@ var (
 )
 
 const (
-	CodeNotBuilt    = "not-built"
 	CodeTerms       = "terms"
 	CodeSpace       = "space"
 	CodeMissing     = "missing"

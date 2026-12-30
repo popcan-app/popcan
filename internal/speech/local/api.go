@@ -17,8 +17,6 @@ func errHTTP(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, ErrNotBuilt):
-		return api.Coded(http.StatusNotImplemented, CodeNotBuilt, "this version of Popcan cannot do this yet")
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrInvalid):

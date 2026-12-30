@@ -8906,15 +8906,6 @@ export type VoiceChoice = {
   node?: VoiceNode
 }
 
-export type VoiceInstall = {
-  /** The step that failed */
-  error?: "server" | "start" | "models" | "connect"
-  /** unavailable: this server cannot run containers */
-  state: "none" | "installing" | "ready" | "stopped" | "failed" | "unavailable"
-  /** While installing: the image and container, waiting for it to answer, downloading the models, giving it the roles */
-  step?: "server" | "start" | "models" | "connect"
-}
-
 export type VoiceIntent = {
   action?: "click" | "longClick"
   app?: VoiceApp
@@ -8949,7 +8940,7 @@ export type VoiceSide = {
   address?: string
   /** The name of the connection */
   connection?: string
-  /** The role goes to the speech server Popcan installed */
+  /** Popcan's own speech on this server does it */
   installed: boolean
   /** The host is on this server or the home network */
   local: boolean
@@ -8964,7 +8955,6 @@ export type VoiceStatus = {
   captionSeconds: number
   /** voice.cloud: audio and text may go to models outside this server and the home network */
   cloud: boolean
-  install: VoiceInstall
   listen: VoiceSide
   speak: VoiceSide
 }
@@ -12814,11 +12804,6 @@ export function viewsTable(body: TableRequest, options?: RequestOptions): Promis
   return request<TablePage>("POST", `/api/v1/views/table`, undefined, body, options)
 }
 
-/** Install local voice: a speech server next to Popcan with the roles stt and tts (owner only) */
-export function voiceInstall(options?: RequestOptions): Promise<VoiceInstall> {
-  return request<VoiceInstall>("POST", `/api/v1/voice/local`, undefined, undefined, options)
-}
-
 /** What a spoken request the commands do not cover asks for, read by the model of the role fast (owner only) */
 export function voiceIntent(body: VoiceRequest, options?: RequestOptions): Promise<VoiceIntent> {
   return request<VoiceIntent>("POST", `/api/v1/voice/intent`, undefined, body, options)
@@ -12844,17 +12829,12 @@ export function voicePhrasesForget(options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/voice/phrases`, undefined, undefined, options)
 }
 
-/** Remove the local voice, its connection and the roles it had (owner only) */
-export function voiceRemove(params: { models?: boolean } = {}, options?: RequestOptions): Promise<VoiceInstall> {
-  return request<VoiceInstall>("DELETE", `/api/v1/voice/local`, { "models": params.models }, undefined, options)
-}
-
 /** Read a text aloud through the role tts (owner only) */
 export function voiceSpeak(body: VoiceSpeakRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/voice/speak`, undefined, body, options)
 }
 
-/** Whether voice can listen and speak, where the sound goes, and the local voice (owner only) */
+/** Whether voice can listen and speak, and where the sound goes (owner only) */
 export function voiceStatus(options?: RequestOptions): Promise<VoiceStatus> {
   return request<VoiceStatus>("GET", `/api/v1/voice`, undefined, undefined, options)
 }

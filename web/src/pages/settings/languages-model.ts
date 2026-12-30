@@ -109,7 +109,6 @@ export const choiceOf = (p: SpeechPlanned): SpeechChoice => ({
 export const languagePath = (code: string): string => `/settings/components/language?code=${encodeURIComponent(code)}`
 
 const SAID: Readonly<Record<string, MessageKey>> = {
-  "not-built": "speech.error.notBuilt",
   terms: "speech.error.terms",
   space: "speech.job.failed.space",
   missing: "speech.error.missing",

@@ -12,7 +12,7 @@ import (
 )
 
 type fake struct {
-	local.NotBuilt
+	local.Service
 	err   error
 	added local.Add
 	code  string
@@ -53,17 +53,17 @@ var routes = [][3]string{
 	{http.MethodGet, "/events", ""},
 }
 
-func TestOnlyTheOwnerGetsInAndNothingIsBuiltYet(t *testing.T) {
+func TestOnlyTheOwnerGetsIn(t *testing.T) {
 	t.Parallel()
 	e := apitest.New(t)
-	local.Register(e.API, local.NotBuilt{})
+	local.Register(e.API, &fake{})
 	e.Start()
-	e.Owner()
 	for _, r := range routes {
-		if c, b := e.Do(r[0], "/api/v1/speech"+r[1], r[2]); c != http.StatusNotImplemented {
-			t.Error(r, c, b)
+		if c, b := e.Do(r[0], "/api/v1/speech"+r[1], r[2]); c != http.StatusUnauthorized {
+			t.Error("nobody:", r, c, b)
 		}
 	}
+	e.Owner()
 	_, tok, err := e.Auth.CreateAPIToken(t.Context(), "all", []string{"*"})
 	if err != nil {
 		t.Fatal(err)
