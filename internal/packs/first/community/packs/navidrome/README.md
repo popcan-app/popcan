@@ -1,6 +1,6 @@
 # Navidrome
 
-Plays your own music in the browser and in many music apps.
+Plays your own music in the browser.
 
 ## What it does
 
@@ -9,7 +9,7 @@ Plays your own music in the browser and in many music apps.
 
 ## On a phone
 
-Many music apps for Android and iPhone play from it, those that know Subsonic.
+Music apps for phones cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
 
 ## What it can reach
 

@@ -1,6 +1,6 @@
 # Jellyfin
 
-Plays your films and series on every screen you have.
+Plays your films and series in the browser.
 
 ## What it does
 
@@ -10,7 +10,7 @@ Plays your films and series on every screen you have.
 
 ## On a phone
 
-There are Jellyfin apps for Android, iPhone and many TVs.
+The Jellyfin apps for phones and TVs cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
 
 ## What it can reach
 

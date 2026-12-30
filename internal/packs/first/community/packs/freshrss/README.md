@@ -9,7 +9,7 @@ Collects what is new on the sites you follow, on one page without advertising.
 
 ## On a phone
 
-Many news apps for Android and iPhone can read from it.
+News apps for phones cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
 
 ## What it can reach
 

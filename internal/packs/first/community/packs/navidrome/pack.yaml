@@ -1,7 +1,7 @@
 format: 1
 version: 1
 name: Navidrome
-text: Plays your own music in the browser and in many music apps.
+text: Plays your own music in the browser.
 authors:
   - github: popcan-app
     name: Popcan
@@ -26,7 +26,7 @@ server:
   does:
     - You put your music into the shared folder, and Navidrome sorts it by artist and album.
     - You make playlists and mark what you like.
-  phones: Many music apps for Android and iPhone play from it, those that know Subsonic.
+  phones: Music apps for phones cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
   site: https://www.navidrome.org
   code: https://github.com/navidrome/navidrome
   maker: The Navidrome Authors

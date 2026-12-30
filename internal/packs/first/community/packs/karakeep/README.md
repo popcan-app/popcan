@@ -4,13 +4,13 @@ Keeps links, texts and pictures, and finds them again.
 
 ## What it does
 
-- You save a link, a text or a picture with one press.
+- You put a link, a text or a picture on its page.
 - Karakeep keeps a copy of the page, so that you can read it when the site is gone.
 - You find it again by any word in it.
 
 ## On a phone
 
-There are Karakeep apps for Android and iPhone.
+The Karakeep apps for phones and browsers cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
 
 ## What it can reach
 

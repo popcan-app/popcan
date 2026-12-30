@@ -1,16 +1,16 @@
 # Nextcloud
 
-Keeps your files, calendars and contacts, and brings them to all your devices.
+Keeps your files, calendars and contacts, and opens them in any browser.
 
 ## What it does
 
-- Your files are the same on every computer and phone.
-- It has a calendar and a list of contacts that your devices can use.
-- You share a file or a folder with a link.
+- You put files on its page and open them on any computer or phone, in the browser.
+- You can add a calendar and a list of contacts to it.
+- You share a file or a folder with the people who may open Nextcloud.
 
 ## On a phone
 
-There are Nextcloud apps for Android and iPhone.
+The Nextcloud apps for phones and computers cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
 
 ## What it can reach
 

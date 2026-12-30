@@ -1,15 +1,15 @@
 # Vaultwarden
 
-Keeps your passwords for the Bitwarden apps and browser extensions.
+Keeps your passwords on a page of your own server.
 
 ## What it does
 
-- You keep your passwords here, and the Bitwarden apps and browser extensions fill them in.
+- You keep your passwords here, and look them up and copy them on its page.
 - The passwords are locked before they leave your device, so the server cannot read them.
 
 ## On a phone
 
-The Bitwarden apps for Android and iPhone work with it.
+The Bitwarden apps and extensions cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
 
 ## What it can reach
 

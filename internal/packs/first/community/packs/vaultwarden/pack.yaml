@@ -1,7 +1,7 @@
 format: 1
 version: 1
 name: Vaultwarden
-text: Keeps your passwords for the Bitwarden apps and browser extensions.
+text: Keeps your passwords on a page of your own server.
 authors:
   - github: popcan-app
     name: Popcan
@@ -25,9 +25,9 @@ server:
     - amd64
     - arm64
   does:
-    - You keep your passwords here, and the Bitwarden apps and browser extensions fill them in.
+    - You keep your passwords here, and look them up and copy them on its page.
     - The passwords are locked before they leave your device, so the server cannot read them.
-  phones: The Bitwarden apps for Android and iPhone work with it.
+  phones: The Bitwarden apps and extensions cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
   code: https://github.com/dani-garcia/vaultwarden
   maker: Daniel García
   licence: AGPL-3.0

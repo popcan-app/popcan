@@ -5,12 +5,12 @@ Plays your audiobooks and podcasts, and remembers where you stopped.
 ## What it does
 
 - You put books and podcasts into the shared folders, and they appear on the shelf.
-- It remembers your place in each book, on every device.
+- It remembers your place in each book, in every browser you listen in.
 - New episodes of a podcast can be fetched by themselves.
 
 ## On a phone
 
-There is an Audiobookshelf app for Android.
+The Audiobookshelf apps for phones cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
 
 ## What it can reach
 

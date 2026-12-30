@@ -22,6 +22,22 @@ services:
       resources:
         limits:
           memory: 1G
+  jobs:
+    image: docker.io/library/nextcloud:35.0.4-apache@sha256:8c1f902eaa3790823facb734357a6697d606ef483a19a9db2b4999635085cfe1
+    restart: unless-stopped
+    entrypoint: /cron.sh
+    environment:
+      OVERWRITECLIURL: $PopcanAddress
+      PHP_MEMORY_LIMIT: 192M
+    volumes:
+      - ./html:/var/www/html
+    depends_on:
+      web:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
 x-popcan:
   version: 1
   web:
