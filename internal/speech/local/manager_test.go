@@ -508,6 +508,45 @@ func TestACancelledDownloadLeavesNothing(t *testing.T) {
 	w.mustAdd(nil, "lt")
 }
 
+func TestAResetTakesEverythingAwayDuringADownload(t *testing.T) {
+	w := newWorld(t)
+	w.mustAdd(nil, "en")
+	held := make(chan struct{})
+	w.on(func(rw http.ResponseWriter, r *http.Request, b []byte) bool {
+		if r.URL.Path != "/many.gz" {
+			return false
+		}
+		rw.Header().Set("Content-Length", strconv.Itoa(len(b)))
+		_, _ = rw.Write(b[:5])
+		_ = http.NewResponseController(rw).Flush()
+		close(held)
+		<-r.Context().Done()
+		return true
+	})
+	if _, err := w.m.Add(t.Context(), local.Add{Choices: []local.Choice{{Language: "lt"}}, Terms: []string{"kind"}}); err != nil {
+		t.Fatal(err)
+	}
+	<-held
+	for _, table := range []string{"speech_languages", "speech_terms", "speech_jobs"} {
+		if _, err := w.st.DB.ExecContext(t.Context(), "DELETE FROM "+table); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.m.Forget(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.on(nil)
+	if j := w.add([]string{"kind"}, "lt"); j.Status != local.Done {
+		t.Fatalf("%+v", j)
+	}
+	if got := w.m.Understood(); !slices.Equal(got, []string{"lt"}) || slices.Contains(w.set("1.0.0"), "amy.bin") || w.kept("parts") != 0 {
+		t.Fatal(got, w.set("1.0.0"), w.kept("parts"))
+	}
+	if jobs, err := w.st.Q.SpeechJobs(t.Context()); err != nil || len(jobs) != 1 {
+		t.Fatal(jobs, err)
+	}
+}
+
 func TestARestartGoesOnWithTheDownload(t *testing.T) {
 	w := newWorld(t)
 	held := make(chan struct{}, 1)

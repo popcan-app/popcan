@@ -94,6 +94,9 @@ func (m *Manager) begin(ctx context.Context) {
 func (m *Manager) end(ctx context.Context, t *task, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !slices.Contains(m.tasks, t) {
+		return
+	}
 	t.Ended, t.NextTry, t.Code = m.o.Now().Unix(), 0, ""
 	switch {
 	case err == nil:
@@ -427,6 +430,9 @@ func (m *Manager) dropImage(ctx context.Context, image string) {
 func (m *Manager) write(ctx context.Context, t *task, image string, l *List, fresh bool) (before string, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !slices.Contains(m.tasks, t) {
+		return "", context.Canceled
+	}
 	// The owner may have changed other languages while files arrived.
 	next, err := m.after(l, t)
 	if err != nil {

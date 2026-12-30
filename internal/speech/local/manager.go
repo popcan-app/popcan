@@ -1022,3 +1022,34 @@ func (m *Manager) Remove(ctx context.Context) error {
 	m.dropImage(ctx, image)
 	return m.d.tidy(&List{Version: "none"})
 }
+
+// Forget takes everything away after a reset, which has emptied the database already.
+func (m *Manager) Forget(ctx context.Context) error {
+	m.mu.Lock()
+	for _, t := range m.tasks {
+		if t.open() {
+			t.stopped, t.Status = true, Stopped
+			if t.cancel != nil {
+				t.cancel()
+			}
+		}
+	}
+	m.tasks = nil
+	m.mu.Unlock()
+	m.moving.Lock()
+	defer m.moving.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	image := m.image
+	m.image, m.list, m.owned, m.terms, m.checked = "", m.ours, nil, map[string]bool{}, 0
+	m.newest.version, m.newest.image = "", ""
+	m.refresh()
+	m.bell.Ring("")
+	if m.o.Programs != nil {
+		if err := m.o.Programs.Use(ctx, "", ""); err != nil {
+			m.o.Log.Warn("the program of local speech was not stopped", "err", err)
+		}
+		m.dropImage(ctx, image)
+	}
+	return m.d.tidy(&List{Version: "none"})
+}
