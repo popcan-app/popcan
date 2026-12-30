@@ -1,4 +1,4 @@
-import { ChatThread, Empty } from "@popcan/ui"
+import { ChatThread, cn, Empty, type ChatMessage } from "@popcan/ui"
 import { Bot } from "lucide-react"
 import { memo, useMemo, useState } from "react"
 import type { ChatItem, ChatToolCall } from "../api/api.gen"
@@ -11,6 +11,8 @@ import { clock } from "../lib/format"
 import { MessageFiles } from "./chat-files"
 import { AskAnswers } from "./requests/history"
 import { messageKeeper, toMessage, withWriting } from "./agent-model"
+import { SetupEnd } from "./server-apps/setup-chat"
+import { isReport, stepText } from "./server-apps/setup-model"
 
 export function chatImagePath(chat: string, item: string, n: number): string {
   return `/api/v1/agent/chats/${encodeURIComponent(chat)}/items/${encodeURIComponent(item)}/images/${n}`
@@ -36,6 +38,13 @@ export function ToolImages({ chat, item, tool }: { chat: string; item: string; t
 
 const PART = 200
 
+const STEPS =
+  "[&_[data-slot=tool-call]]:bg-transparent [&_[data-slot=tool-call]]:inset-ring-0 [&_[data-slot=tool-call-trigger]]:bg-transparent [&_[data-slot=tool-call-trigger]]:px-0 [&_[data-slot=tool-call-name]]:font-sans [&_[data-slot=tool-call-name]]:text-sm max-md:[&_[data-slot=tool-call-trigger]]:min-h-11"
+
+/** A call of a tool as a step of the setup, in words. */
+const asStep = (m: ChatMessage): ChatMessage =>
+  m.tool ? { ...m, tool: { ...m.tool, name: stepText(m.tool.name) } } : m
+
 /** The messages of a chat, apart from the box, so that typing does not draw them again. */
 export const ChatLog = memo(function ChatLog({
   chat,
@@ -44,6 +53,7 @@ export const ChatLog = memo(function ChatLog({
   running,
   youLabel,
   agentLabel,
+  setsUp = false,
 }: {
   chat: string | undefined
   items: readonly ChatItem[] | undefined
@@ -51,13 +61,15 @@ export const ChatLog = memo(function ChatLog({
   running: boolean
   youLabel: string | undefined
   agentLabel: string
+  /** The chat sets an app up, and shows its steps in words */
+  setsUp?: boolean
 }) {
   const code = useCopied()
   const [shown, setShown] = useState(PART)
   const draw = useMemo(
     () =>
-      messageKeeper((it) =>
-        toMessage(
+      messageKeeper((it) => {
+        const message = toMessage(
           it,
           clock,
           t("agentp.tool.cut"),
@@ -65,19 +77,24 @@ export const ChatLog = memo(function ChatLog({
           (item, tool) => (chat ? <ToolImages chat={chat} item={item} tool={tool} /> : null),
           (files) => (chat ? <MessageFiles chat={chat} files={files} /> : null),
           (tool) => {
+            if (setsUp && isReport(tool)) return <SetupEnd />
             const rows = answersInOutput(tool)
             return rows.length > 0 ? <AskAnswers rows={rows} /> : undefined
           },
-        ),
-      ),
-    [chat],
+        )
+        return setsUp ? asStep(message) : message
+      }),
+    [chat, setsUp],
   )
   const finished = useMemo(() => (chat && items ? draw(items) : []), [chat, items, draw])
   const messages = useMemo(() => withWriting(finished, writing), [finished, writing])
   return (
     <ChatThread
       {...kitProps.chatThread}
-      className="min-h-0 flex-1 max-md:[&_[data-role=tool]]:ps-0 max-md:[&_[data-slot=chat-message]_.text-sm]:text-base [&>div]:mx-auto [&>div]:w-full [&>div]:max-w-180"
+      className={cn(
+        setsUp && STEPS,
+        "min-h-0 flex-1 max-md:[&_[data-role=tool]]:ps-0 max-md:[&_[data-slot=chat-message]_.text-sm]:text-base [&>div]:mx-auto [&>div]:w-full [&>div]:max-w-180",
+      )}
       messages={messages}
       maxMessages={shown}
       onLoadEarlier={() => setShown((n) => n + PART)}

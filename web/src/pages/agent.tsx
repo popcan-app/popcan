@@ -71,6 +71,7 @@ import { ChatLog } from "./chat-log"
 import { RenameDialog, Replies, Waiting } from "./chat-next"
 import { askedNow, repliesFor, toldInChat } from "./chat-next-model"
 import { ScreenFrame } from "./screen-frame"
+import { SetupChat, SetupStrip, SetupYes } from "./server-apps/setup-chat"
 import { ProblemNote } from "./settings/agents"
 import { WeeklyHint } from "./usage-advice"
 import { taskPath } from "./tasks-model"
@@ -403,6 +404,7 @@ function ChatPane({
             running={live}
             youLabel={chat?.client}
             agentLabel={agent}
+            setsUp={chat?.source === "app"}
           />
         </Waits>
       )}
@@ -415,6 +417,7 @@ function ChatPane({
             onChanged={view.reload}
           />
         ) : null}
+        <SetupYes />
         {queued && (
           <Waiting
             message={queued}
@@ -584,7 +587,16 @@ function ChatPage({ id }: { id: string }) {
     >
       <div className="flex h-full min-h-0 flex-col">
         <ProblemNote status={s} connections={connections.data ?? []} className="mx-4.5 mt-3" />
-        <ChatPane id={id} state={state} ready={s?.ready ?? false} error={error} connections={connections.data ?? []} />
+        <SetupChat chat={chat} mark={`${chat?.status}:${view?.items.length}:${view?.pending.length}`}>
+          <SetupStrip />
+          <ChatPane
+            id={id}
+            state={state}
+            ready={s?.ready ?? false}
+            error={error}
+            connections={connections.data ?? []}
+          />
+        </SetupChat>
       </div>
       {narrow && details && about && (
         <Dialog open onOpenChange={setDetails}>
