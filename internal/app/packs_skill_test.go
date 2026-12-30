@@ -58,8 +58,6 @@ func (o *oneSource) offers(t *testing.T, version int, change map[string]string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := "files/apps/com.greenleaf.example/widgets.tsx"
-	files[w] = []byte(strings.NewReplacer("import { Face }", "import { Face, Widget }", "<Face ", "<Widget title=\"Promos\"><Face ", " />,", " /></Widget>,").Replace(string(files[w])))
 	for p, text := range change {
 		files["files/apps/com.greenleaf.example/"+p] = []byte(text)
 	}
