@@ -140,6 +140,8 @@ type codeWork struct {
 	it         db.BackupItem
 	spot       db.BackupSpotsOfRow
 	code       PartCode
+	// brought has the files (false) and folders (true) of the backup, by the folder they go to.
+	brought map[string]map[string]bool
 }
 
 func (c *codeWork) at(below ...string) string { return c.p.partDir(c.id, below...) }
@@ -336,6 +338,18 @@ func (c *codeWork) put(ctx context.Context) (BackupTrouble, error) {
 		trouble = TroubleRefused
 	}
 	c.p.step("part offered")
+	// The files of all skills are written behind one lock, so most of the work is done before it is taken.
+	for _, dir := range c.folders() {
+		if err := c.lay(dir); err != nil {
+			return "", err
+		}
+		if strings.HasPrefix(dir, dirStorage+"/") && c.brought[dir] != nil {
+			if _, err := c.fill(ctx, dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return "", err
+			}
+		}
+	}
+	c.p.step("part laid")
 	return trouble, c.w.Swap(c.kind, c.what, func() error { return c.swap(ctx) })
 }
 
@@ -343,11 +357,10 @@ func (c *codeWork) put(ctx context.Context) (BackupTrouble, error) {
 func (c *codeWork) swap(ctx context.Context) error {
 	var m moves
 	for _, dir := range c.folders() {
-		from := c.at(fetchedPre, filepath.FromSlash(dir))
-		if _, err := os.Lstat(from); errors.Is(err, fs.ErrNotExist) {
+		if c.brought[dir] == nil {
 			continue
 		}
-		had, err := c.merge(ctx, dir, from)
+		had, err := c.fill(ctx, dir)
 		if err != nil {
 			return err
 		}
@@ -379,59 +392,119 @@ func (c *codeWork) move(from, to string) error {
 	return errors.Join(c.p.s.rename(from, to), c.p.s.sync(filepath.Dir(from)), c.p.s.sync(filepath.Dir(to)))
 }
 
-// merge makes the folder that takes the place of dir, and says whether there is one now.
-func (c *codeWork) merge(ctx context.Context, dir, from string) (bool, error) {
-	now, to := c.p.at(filepath.FromSlash(dir)), c.at(dirNew, filepath.FromSlash(dir))
-	if err := os.RemoveAll(to); err != nil {
-		return false, err
+// lay begins the folder that takes the place of dir with what the backup has of it.
+func (c *codeWork) lay(dir string) error {
+	from, to := c.at(fetchedPre, filepath.FromSlash(dir)), c.at(dirNew, filepath.FromSlash(dir))
+	if _, err := os.Lstat(from); errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
-		return false, err
+		return err
 	}
 	if err := c.p.s.rename(from, to); err != nil {
-		return false, err
+		return err
+	}
+	has := map[string]bool{}
+	if c.brought == nil {
+		c.brought = map[string]map[string]bool{}
+	}
+	c.brought[dir] = has
+	return filepath.WalkDir(to, func(at string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name, err := filepath.Rel(to, at)
+		has[filepath.ToSlash(name)] = d.IsDir()
+		return err
+	})
+}
+
+// fill adds what is in dir now, and says whether there is such a folder. Again it only follows what changed since.
+func (c *codeWork) fill(ctx context.Context, dir string) (bool, error) {
+	now, to, has := c.p.at(filepath.FromSlash(dir)), c.at(dirNew, filepath.FromSlash(dir)), c.brought[dir]
+	st, err := os.Lstat(now)
+	there := err == nil
+	if err != nil && !errors.Is(err, fs.ErrNotExist) || there && !st.IsDir() {
+		return false, errors.Join(err, ErrInvalid)
 	}
 	root, err := os.OpenRoot(to)
 	if err != nil {
 		return false, err
 	}
 	defer root.Close()
-	st, err := os.Lstat(now)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, syncTree(to, c.p.s.sync)
-	}
-	if err != nil || !st.IsDir() {
-		return false, errors.Join(err, ErrInvalid)
-	}
-	err = filepath.WalkDir(now, func(at string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
-			return err
-		}
-		name, err := filepath.Rel(now, at)
-		if err != nil {
-			return err
-		}
-		if name = filepath.ToSlash(name); replaced(root, name) {
+	stays := map[string]bool{}
+	if there {
+		err = filepath.WalkDir(now, func(at string, d fs.DirEntry, err error) error {
+			if err != nil || !d.Type().IsRegular() {
+				return err
+			}
+			name, err := filepath.Rel(now, at)
+			if err != nil {
+				return err
+			}
+			if name = filepath.ToSlash(name); replaced(has, name) {
+				return nil
+			}
+			stays[name] = true
 			return nil
+		})
+	}
+	if err := errors.Join(err, dropOthers(root, has, stays)); err != nil {
+		return there, err
+	}
+	for name := range stays {
+		if err := follow(ctx, root, filepath.Join(now, filepath.FromSlash(name)), name); err != nil {
+			return there, err
 		}
-		return copyInto(ctx, root, at, name)
-	})
-	return true, errors.Join(err, syncTree(to, c.p.s.sync))
+	}
+	return there, syncTree(to, c.p.s.sync)
 }
 
-// replaced says that a file of the backup stands for name: the same, the database it is the log of, or one where name
-// has a folder.
-func replaced(root *os.Root, name string) bool {
+// follow copies a file unless the copy made before is still like it.
+func follow(ctx context.Context, root *os.Root, from, name string) error {
+	st, err := os.Lstat(from)
+	if err != nil {
+		return err
+	}
+	switch old, err := root.Lstat(name); {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return err
+	case old.Mode().IsRegular() && old.Size() == st.Size() && old.ModTime().Equal(st.ModTime()):
+		return nil
+	default:
+		if err := root.RemoveAll(name); err != nil {
+			return err
+		}
+	}
+	return copyInto(ctx, root, from, name)
+}
+
+func dropOthers(root *os.Root, has, stays map[string]bool) error {
+	return fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		if _, ours := has[name]; err != nil || d.IsDir() || ours || stays[name] {
+			return err
+		}
+		return root.Remove(name)
+	})
+}
+
+// replaced says that the backup has a file for name, for the database it is the log of or for a folder above it, or a
+// folder of that name.
+func replaced(has map[string]bool, name string) bool {
 	for _, side := range agentdata.Sides {
 		if of, ok := strings.CutSuffix(name, side); ok {
-			if _, err := root.Lstat(of); err == nil {
+			if folder, ok := has[of]; ok && !folder {
 				return true
 			}
 		}
 	}
-	for at := name; at != "."; at = path.Dir(at) {
-		if st, err := root.Lstat(at); err == nil {
-			return at == name || !st.IsDir()
+	if _, ok := has[name]; ok {
+		return true
+	}
+	for at := path.Dir(name); at != "."; at = path.Dir(at) {
+		if folder, ok := has[at]; ok && !folder {
+			return true
 		}
 	}
 	return false

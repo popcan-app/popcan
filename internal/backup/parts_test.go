@@ -463,6 +463,47 @@ func TestDataComesBackAlsoWhenTheCodeIsRefused(t *testing.T) {
 	}
 }
 
+func TestFilesWrittenMeanwhileAreNotLost(t *testing.T) {
+	t.Parallel()
+	r := partRigged(t)
+	at := func(name string) string { return filepath.Join(r.data, "storage/shop/a", name) }
+	put(t, at("gone.txt"), "goes")
+	put(t, at("turns"), "a file")
+	r.Popcan.step = func(name string) {
+		if name != "part laid" {
+			return
+		}
+		put(t, at("two.txt"), "second, longer")
+		put(t, at("three.txt"), "third")
+		put(t, at("one.txt"), "a later invoice")
+		if err := errors.Join(os.Remove(at("gone.txt")), os.Remove(at("turns"))); err != nil {
+			t.Error(err)
+		}
+		put(t, at("turns/into"), "a folder")
+	}
+	if w := r.put(partSkill, "shop"); w.State != partDone {
+		t.Fatalf("%+v", w)
+	}
+	for name, want := range map[string]string{"one.txt": "old invoice", "two.txt": "second, longer", "three.txt": "third", "gone.txt": "missing", "turns/into": "a folder"} {
+		if got := text(at(name)); got != want {
+			t.Errorf("%s says %q, not %q", name, got, want)
+		}
+	}
+	if w := r.undone(); w.State != partUndone || text(at("one.txt")) != "a later invoice" {
+		t.Errorf("%+v", w)
+	}
+}
+
+func TestWhatTheBackupHasAPlaceFor(t *testing.T) {
+	t.Parallel()
+	has := map[string]bool{".": true, "main.db": false, "a": true, "a/b": false}
+	for name, want := range map[string]bool{"main.db": true, "main.db-wal": true, "main.db-shm": true, "other.db": false, "other.db-wal": false, "a": true, "a/b/c": true, "a/c": false, "a-wal": false} {
+		if replaced(has, name) != want {
+			t.Errorf("%s: want %v", name, want)
+		}
+	}
+}
+
 func TestAPageComesBackWithItsData(t *testing.T) {
 	t.Parallel()
 	r := partRigged(t)
@@ -473,6 +514,14 @@ func TestAPageComesBackWithItsData(t *testing.T) {
 	}
 	if w := r.undone(); w.State != partUndone || r.state() != before {
 		t.Fatalf("%+v\n%s", w, r.state())
+	}
+}
+
+func TestTheListOfAppsInTestdata(t *testing.T) {
+	t.Parallel()
+	want := packagesXML(listed{pkg: "com.example.shop", code: "/data/app/shop", version: 1, certs: []int{1}})
+	if got := text("testdata/packages.abx"); got != want {
+		t.Fatalf("testdata/packages.abx is not what this makes: %q", want)
 	}
 }
 
@@ -621,7 +670,7 @@ type partStop struct {
 }
 
 var partStops = []partStop{
-	{"skill", partSkill, "shop", false, 12}, {"skill that is gone", partSkill, "shop", true, 10}, {"page", partPage, "hello", false, 10}, {"app", partApp, bank, false, 7},
+	{"skill", partSkill, "shop", false, 13}, {"skill that is gone", partSkill, "shop", true, 11}, {"page", partPage, "hello", false, 11}, {"app", partApp, bank, false, 7},
 }
 
 func (c partStop) rig(t *testing.T) *partRig {
