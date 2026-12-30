@@ -213,6 +213,8 @@ func serverAppWish(w spec.Wish) string {
 		return "its own sign-in in place of Popcan's"
 	case spec.OpenPath:
 		return name + " without a sign-in"
+	case spec.OwnBucket:
+		return "a bucket for its files: " + name
 	}
 	return string(w.Code)
 }

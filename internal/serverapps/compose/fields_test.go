@@ -26,6 +26,7 @@ var (
 	names = map[string]string{
 		"services": "web", "services.*.depends_on": "db", "services.*.networks": "default", "volumes": "data", "networks": "default",
 		"configs": "settings", "secrets": "db_password", "x-popcan.secrets": "DB_PASSWORD", "x-popcan.copies.folders": "data",
+		"x-popcan.storage": "files", "x-popcan.storage.*.set": "web",
 	}
 	around = map[string]string{
 		"services.*.volumes[]":        "{type: bind, source: ./more, target: /more}",
@@ -36,6 +37,7 @@ var (
 		"services.*.env_file[]":       "{path: ./files/app.env}",
 		"services.*.networks.*":       "{}",
 		"x-popcan.secrets.*":          "{}",
+		"x-popcan.storage.*":          "{ask: Pictures}",
 		"x-popcan.copies.databases[]": "{service: web, kind: postgres}",
 		"x-popcan.connect[]":          "{from: web, app: wiki, service: db}",
 		"x-popcan.start[]":            "{from: ./files/app.conf, to: ./data/app.conf}",

@@ -231,7 +231,7 @@ func (r *reader) top(root *node) {
 	r.takeAliases(services)
 	r.plan.Services = []spec.Service{}
 	for _, f := range services.keys {
-		if !serviceName.MatchString(f.name) {
+		if !serviceName.MatchString(f.name) || isPopcans(f.name) {
 			r.refuse(f.at, spec.BadName, f.name)
 			continue
 		}
@@ -245,6 +245,7 @@ func (r *reader) top(root *node) {
 	r.bareSecrets()
 	r.missed()
 	r.values(services)
+	r.useStorage()
 	r.declared(services)
 	r.closed()
 	r.staysOff(services)

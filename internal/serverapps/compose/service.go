@@ -28,7 +28,7 @@ func (r *reader) takeAliases(services *node) {
 }
 
 func (r *reader) alias(s *spec.Service, n *node, name string) {
-	if !serviceName.MatchString(name) {
+	if !serviceName.MatchString(name) || isPopcans(name) {
 		r.refuse(n, spec.BadName, name)
 		return
 	}
@@ -524,6 +524,10 @@ func (r *reader) files(s *spec.Service, n *node) {
 func (r *reader) hosts(s *spec.Service, n *node) {
 	take := func(at *node, name, address string) {
 		address = strings.Trim(address, "[] ")
+		if isPopcans(name) {
+			r.refuse(at, spec.BadName, name)
+			return
+		}
 		if address == "host-gateway" && serviceName.MatchString(name) {
 			r.say(spec.Dropped, at, spec.HostGateway, name)
 			return

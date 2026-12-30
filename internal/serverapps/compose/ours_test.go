@@ -23,12 +23,7 @@ func TestWhatBelongsToPopcanIsTakenByNoFile(t *testing.T) {
 			}
 		}
 	}
-	_, lines := Read(Files{Compose: []byte(file + "x-popcan:\n  storage:\n    files: {ask: Pictures}\n")}, berlin)
-	later := false
-	for _, l := range lines {
-		later = later || l.Answer == spec.Refused && l.Path == "x-popcan.storage"
-	}
-	if !later {
-		t.Errorf("%+v", lines)
+	if _, lines := Read(Files{Compose: []byte(file)}, berlin); !spec.Blocked(lines) {
+		t.Errorf("a value nobody gives is asked for: %+v", lines)
 	}
 }

@@ -65,6 +65,8 @@ export function wishText(w: ServerAppWish): string {
       return t("serverapps.wish.appSignIn")
     case "other-app":
       return t("serverapps.wish.otherApp", { name })
+    case "own-bucket":
+      return t("serverapps.wish.ownBucket", { name })
     case "held-secret":
       return t("serverapps.wish.heldSecret", { name })
     default:

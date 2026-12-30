@@ -52,6 +52,7 @@ const (
 	OwnFile        What = "own-file"
 	MoreFiles      What = "more-files"
 	StartFile      What = "start-file"
+	StorageChanged What = "storage"
 )
 
 // Change carries names and numbers, never the value of a variable or the content of a file.
@@ -118,6 +119,7 @@ func Diff(old, new Plan) []Change {
 		}
 		add(Change{What: Internet, Weight: w, Old: string(old.Network.Exit), New: string(new.Network.Exit)})
 	}
+	storages(old, new, add)
 	links := func(p Plan) map[string]Connection {
 		m := map[string]Connection{}
 		for _, c := range p.Connect {
@@ -422,6 +424,35 @@ func secrets(old, new Plan, add func(Change)) {
 		if was[name] != now[name] {
 			add(Change{What: SecretChanged, Weight: Same, Subject: name})
 		}
+	}
+}
+
+// storages says where files of the app go. What it has stays where it was, so the app begins without it.
+func storages(old, new Plan, add func(Change)) {
+	read := func(p Plan) map[string]Storage {
+		m := map[string]Storage{}
+		for _, s := range p.Storage {
+			m[s.Name] = s
+		}
+		return m
+	}
+	place := func(s Storage) string {
+		if s.Use {
+			return "bucket"
+		}
+		return "folder"
+	}
+	was, now := read(old), read(new)
+	for _, name := range union(was, now) {
+		o, n := was[name], now[name]
+		if equal(o, n) {
+			continue
+		}
+		c := Change{What: StorageChanged, Weight: Same, Subject: name, Old: place(o), New: place(n)}
+		if o.Use != n.Use {
+			c.Weight = Risk
+		}
+		add(c)
 	}
 }
 

@@ -43,7 +43,9 @@ const (
 
 	UnknownVariable Code = "unknown-variable"
 	BadVariable     Code = "bad-variable"
-	SecretHere      Code = "secret-here"
+	// NotGiven is a name kept for values of Popcan that this app gets none for.
+	NotGiven   Code = "not-given"
+	SecretHere Code = "secret-here"
 	// Placeholder is a variable of a service whose value the owner should give, as <...>. An empty answer is one.
 	Placeholder Code = "placeholder"
 	// SampleValue is one like changeme. It is said and not asked.
@@ -111,6 +113,8 @@ const (
 	OutsideOpen Code = "outside"
 	AppSignIn   Code = "app-sign-in"
 	OpenPath    Code = "open-path"
+	// OwnBucket are files of the app that go into a bucket of a storage and not into its folders.
+	OwnBucket Code = "own-bucket"
 	// HeldSecret is a password the app was given earlier and does not run with now.
 	HeldSecret Code = "held-secret"
 

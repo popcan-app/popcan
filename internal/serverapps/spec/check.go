@@ -157,7 +157,7 @@ func (p Plan) CanTake(folder string) bool {
 
 func (s Service) runs(p Plan, folders map[string]bool) bool {
 	l := s.Limits
-	if !serviceForm.MatchString(s.Name) || !s.Image.Fixed() ||
+	if !serviceForm.MatchString(s.Name) || !s.Image.Fixed() || s.isPopcan() ||
 		l.Memory <= 0 || l.MemoryAndSwap != l.Memory || l.Processes <= 0 || l.MilliCPU < 0 || l.SharedMemory < 0 || l.Reserved < 0 || l.Reserved > l.Memory || l.Soft < 0 || l.Soft > l.Memory ||
 		s.Stop.Grace < 0 || s.Stop.Grace > MaxGrace {
 		return false
@@ -187,6 +187,12 @@ func (s Service) runs(p Plan, folders map[string]bool) bool {
 		}
 	}
 	return true
+}
+
+// isPopcan says that a service would be found where the app looks for Popcan.
+func (s Service) isPopcan() bool {
+	is := func(name string) bool { return strings.EqualFold(strings.TrimSuffix(name, "."), PopcanHost) }
+	return is(s.Name) || slices.ContainsFunc(s.Names, is) || slices.ContainsFunc(s.Hosts, func(h Host) bool { return is(h.Name) })
 }
 
 func below(name string) bool {

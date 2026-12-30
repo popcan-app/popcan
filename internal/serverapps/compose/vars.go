@@ -98,6 +98,9 @@ func (r *reader) expand(n *node) spec.Text {
 				value, known = spec.Plain(word), true
 			}
 		}
+		if !known && isReserved(name) {
+			return fail(spec.NotGiven, name)
+		}
 		if !known {
 			r.say(spec.Asks, n, spec.UnknownVariable, name)
 			n.asked = true

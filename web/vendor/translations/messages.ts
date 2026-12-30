@@ -6757,6 +6757,7 @@ export type MessageKey =
   | "serverapps.change.sharedFolder"
   | "serverapps.change.signIn"
   | "serverapps.change.startFile"
+  | "serverapps.change.storage"
   | "serverapps.change.takes"
   | "serverapps.change.user"
   | "serverapps.change.variables"
@@ -6988,6 +6989,14 @@ export type MessageKey =
   | "serverapps.field.xPopcanStart"
   | "serverapps.field.xPopcanStartFrom"
   | "serverapps.field.xPopcanStartTo"
+  | "serverapps.field.xPopcanStorage"
+  | "serverapps.field.xPopcanStorageAsk"
+  | "serverapps.field.xPopcanStorageBrowser"
+  | "serverapps.field.xPopcanStorageNeeded"
+  | "serverapps.field.xPopcanStorageOne"
+  | "serverapps.field.xPopcanStorageSet"
+  | "serverapps.field.xPopcanStorageSetOne"
+  | "serverapps.field.xPopcanStorageUse"
   | "serverapps.field.xPopcanTakes"
   | "serverapps.field.xPopcanVersion"
   | "serverapps.field.xPopcanWeb"
@@ -7191,6 +7200,7 @@ export type MessageKey =
   | "serverapps.line.noPage"
   | "serverapps.line.noRestart"
   | "serverapps.line.noValue"
+  | "serverapps.line.notGiven"
   | "serverapps.line.notSupported"
   | "serverapps.line.notYaml"
   | "serverapps.line.numberAsText"
@@ -7211,6 +7221,7 @@ export type MessageKey =
   | "serverapps.line.outsideFiles"
   | "serverapps.line.ownApp"
   | "serverapps.line.ownBeside"
+  | "serverapps.line.ownBucket"
   | "serverapps.line.ownFileMissing"
   | "serverapps.line.ownNetwork"
   | "serverapps.line.ownRules"
@@ -7806,6 +7817,7 @@ export type MessageKey =
   | "serverapps.wish.openPath"
   | "serverapps.wish.otherApp"
   | "serverapps.wish.outside"
+  | "serverapps.wish.ownBucket"
   | "serverapps.wish.sharedRead"
   | "serverapps.wish.sharedWrite"
   | "serverapps.work.checking"
@@ -14074,6 +14086,7 @@ export interface MessageArgs {
   "serverapps.change.serviceRemoved": { name: string | number }
   "serverapps.change.sharedFolder": { name: string | number }
   "serverapps.change.startFile": { name: string | number }
+  "serverapps.change.storage": { name: string | number }
   "serverapps.change.user": { name: string | number }
   "serverapps.change.variables": { name: string | number }
   "serverapps.copies.deleteOf": { when: string | number }
@@ -14137,6 +14150,7 @@ export interface MessageArgs {
   "serverapps.line.noImage": { name: string | number }
   "serverapps.line.noRestart": { name: string | number }
   "serverapps.line.noValue": { name: string | number }
+  "serverapps.line.notGiven": { name: string | number }
   "serverapps.line.notSupported": { name: string | number }
   "serverapps.line.numberAsText": { name: string | number }
   "serverapps.line.onlyOnRequest": { name: string | number }
@@ -14148,6 +14162,7 @@ export interface MessageArgs {
   "serverapps.line.outsideFiles": { name: string | number }
   "serverapps.line.ownApp": { name: string | number }
   "serverapps.line.ownBeside": { name: string | number }
+  "serverapps.line.ownBucket": { name: string | number }
   "serverapps.line.ownFileMissing": { name: string | number }
   "serverapps.line.pathUp": { name: string | number }
   "serverapps.line.placeKept": { name: string | number }
@@ -14265,6 +14280,7 @@ export interface MessageArgs {
   "serverapps.wish.heldSecret": { name: string | number }
   "serverapps.wish.openPath": { name: string | number }
   "serverapps.wish.otherApp": { name: string | number }
+  "serverapps.wish.ownBucket": { name: string | number }
   "serverapps.wish.sharedRead": { name: string | number }
   "serverapps.wish.sharedWrite": { name: string | number }
   "serverapps.working.moveTo": { name: string | number }

@@ -58,6 +58,7 @@ func (r *reader) know(base, over *node) {
 			}
 		}
 	}
+	r.knowStorage(base, over)
 }
 
 // strict is each without the freedom of x- lines.
@@ -117,7 +118,7 @@ func (r *reader) popcan(n *node) {
 		"signin":  later("signin"),
 		"api":     later("api"),
 		"connect": r.connect,
-		"storage": later("storage"),
+		"storage": r.storage,
 		"embed":   later("embed"),
 		"takes":   func(n *node) { r.taking = n },
 	})
@@ -344,6 +345,13 @@ func (r *reader) declared(services *node) {
 		}
 		if s.Health != nil {
 			check(at, s.Health.Test...)
+		}
+	}
+	for _, slot := range r.plan.Storage {
+		for name, vars := range slot.Set {
+			for _, v := range vars {
+				check(services.get(name), v.Value)
+			}
 		}
 	}
 	for _, c := range r.plan.Configs {
