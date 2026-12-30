@@ -223,3 +223,41 @@ func TestEveryCodeGoes(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 }
+
+func TestAFilterForFilesIsNarrow(t *testing.T) {
+	for _, f := range []Filter{
+		{On: File}, {On: File, Kind: "saved"}, {On: File, Kind: "fax"}, {On: File, Type: "pdf"}, {On: File, Type: "*/*"}, {On: File, App: "no app"},
+		{On: File, Kind: "print", From: []string{"ann"}}, {On: SMS, Words: []string{"code"}, Kind: "print"}, {On: Mail, Words: []string{"code"}, Type: "image/*"},
+	} {
+		if got, err := f.Valid(); err == nil {
+			t.Errorf("%+v is taken as %+v", f, got)
+		}
+	}
+	bill := Event{Kind: File, App: "com.example.shop@10", Title: "Bill 482913.pdf", Type: "application/pdf", Saved: "print", Path: "/Documents/Bill 482913.pdf"}.Clean("")
+	if bill.Title != "Bill 482913.pdf" || bill.Code {
+		t.Errorf("the name of a file is changed: %+v", bill)
+	}
+	for _, x := range []struct {
+		f    Filter
+		want bool
+		text string
+	}{
+		{Filter{On: File, Kind: "print"}, true, "a printed file"},
+		{Filter{On: File, Kind: "download"}, false, "a downloaded file"},
+		{Filter{On: File, Type: "Application/PDF"}, true, "a new file of the type application/pdf"},
+		{Filter{On: File, Type: "application/*"}, true, "a new file of the type application/*"},
+		{Filter{On: File, Type: "image/*"}, false, "a new file of the type image/*"},
+		{Filter{On: File, App: "com.example.shop@10", Kind: "print"}, true, "a printed file of com.example.shop in the Android profile 10"},
+		{Filter{On: File, App: "com.example.shop"}, false, "a new file of com.example.shop"},
+		{Filter{On: File, Words: []string{"BILL"}}, true, `a new file with "bill"`},
+		{Filter{On: File, Words: []string{"letter"}}, false, `a new file with "letter"`},
+	} {
+		f, err := x.f.Valid()
+		if err != nil {
+			t.Fatal(x.f, err)
+		}
+		if f.Match(bill) != x.want || f.Text() != x.text {
+			t.Errorf("%q matches %v", f.Text(), f.Match(bill))
+		}
+	}
+}

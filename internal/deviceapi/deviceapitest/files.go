@@ -68,9 +68,14 @@ func (s *Server) RecordFile(f deviceapi.SavedFile, data []byte) deviceapi.SavedF
 	to.mu.Lock()
 	to.put(f.Path, slices.Clone(data))
 	to.mu.Unlock()
+	return s.note(f, int64(len(data)))
+}
+
+func (s *Server) note(f deviceapi.SavedFile, size int64) deviceapi.SavedFile {
+	st := s.files
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	f.ID, f.Size = 1, int64(len(data))
+	f.ID, f.Size = 1, size
 	if n := len(st.saved); n > 0 {
 		f.ID = st.saved[n-1].ID + 1
 	}
@@ -519,6 +524,8 @@ func (s *Server) serveFiles(conn net.Conn) {
 		}
 		st.put(p, data)
 		st.mu.Unlock()
+		own := s.note(deviceapi.SavedFile{User: h.User, Path: p, Kind: deviceapi.SavedDownload, Own: true}, int64(len(data)))
+		s.Emit(deviceapi.EventFilesSaved, deviceapi.SavedFiles{Files: []deviceapi.SavedFile{own}, Last: own.ID})
 		_, _ = fmt.Fprintf(conn, `{"ok":true,"path":%q,"size":%d,"total":%d,"sha256":%q}`+"\n", p, len(buf), len(data), hex.EncodeToString(sum[:]))
 	default:
 		refuse(conn, "bad_params")
