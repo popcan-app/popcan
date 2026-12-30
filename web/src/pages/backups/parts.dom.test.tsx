@@ -15,10 +15,14 @@ const { PartsDialog } = await import("./parts")
 let app: Mounted | undefined
 let net: ReturnType<typeof serve>
 
+/** The same request twice within half a second is sent once. */
+const another = () => new Promise((done) => setTimeout(done, 520))
+
 beforeEach(() => goTo("/backups/popcan"))
-afterEach(() => {
+afterEach(async () => {
   app?.unmount()
   net.stop()
+  await another()
 })
 
 function open(items?: BackupPart[], more: Record<string, Route> = {}) {
@@ -93,6 +97,7 @@ test(
     p.finish("damaged")
     await shows(t("backups.part.failed", { name: "shop" }))
     await shows(t("backups.trouble.damaged"))
+    await another()
     await choose()
     await row("Shopping")
     await click(await inDialog(t("backups.part.put")))
