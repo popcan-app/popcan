@@ -1,0 +1,9 @@
+format: 1
+version: 2
+name: Rain
+text: Writes the weather of tomorrow into a note each evening.
+news: Says when it will rain.
+authors:
+  - github: ada-example
+    name: Ada Example
+popcan: 0.1.0

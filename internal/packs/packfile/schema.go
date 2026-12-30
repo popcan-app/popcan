@@ -31,12 +31,12 @@ func schemaOf(t reflect.Type, form string) map[string]any {
 		return schemaOf(t.Elem(), form)
 	case reflect.Struct:
 		fields, needed := map[string]any{}, []string{}
-		for i := range t.NumField() {
-			name, _, _ := strings.Cut(t.Field(i).Tag.Get("yaml"), ",")
+		for f := range t.Fields() {
+			name, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
 			if name == "-" {
 				continue
 			}
-			fields[name] = schemaOf(t.Field(i).Type, at(form, name))
+			fields[name] = schemaOf(f.Type, at(form, name))
 			if headerRules[at(form, name)].need {
 				needed = append(needed, name)
 			}

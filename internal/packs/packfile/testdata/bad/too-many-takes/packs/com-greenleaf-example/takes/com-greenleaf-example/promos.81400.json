@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "ref": "com-greenleaf-example#promos",
+  "app": { "version": "8.15.0", "code": 81400, "language": "en" },
+  "on": "2026-12-30",
+  "params": {},
+  "calls": [],
+  "returns": []
+}

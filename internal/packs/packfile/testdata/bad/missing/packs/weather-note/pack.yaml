@@ -1,0 +1,8 @@
+format: 1
+version: 2
+name: Weather note
+news: Says when it will rain.
+authors:
+  - github: ada-example
+    name: Ada Example
+popcan: 0.1.0

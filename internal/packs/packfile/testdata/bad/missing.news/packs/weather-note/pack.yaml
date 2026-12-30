@@ -1,0 +1,8 @@
+format: 1
+version: 2
+name: Weather note
+text: Writes the weather of tomorrow into a note each evening.
+authors:
+  - github: ada-example
+    name: Ada Example
+popcan: 0.1.0

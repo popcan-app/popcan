@@ -5735,3 +5735,13 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 ## NEXT. The contract of packs comes before their parts (2026-12-30)
 
 People will share packs: one folder about one app with its skill, widgets, service or compose file. The types of every part, the tables and the queries are one commit without behaviour, so that the parts are built side by side against each other's types. Calls that are not built answer `errors.ErrUnsupported`, or refuse where they return no error; none of them says that something is fine. No route, tool or setting exists until its part does.
+
+## NEXT. The form of a pack is read strictly and says what to write (2026-12-30)
+
+- **One reader for all sources.** `packfile` refuses what it does not know: fields, files, places, anchors and tags of YAML, characters nobody sees. Community adds a few rules of its own: a GitHub login for each author, no licence of its own, a short list of licences for code from elsewhere, a README.
+- **Every refusal names the place and the way out**, because most packs are written with an agent that has nothing else to go by. Each has a pack in `testdata/bad`, so a reader that takes everything is noticed.
+- **One table of rules** makes the check and the schema for editors, so they cannot say different things.
+- **Texts that look like numbers need quotes.** Version 8.10 of an app would be 8.1 to another reader of YAML.
+- **`app.tried` is worked out from the takes** and compared, never believed.
+- **Names are compared by what people see.** Letters of other alphabets, digits and signs that look alike count as the same. One or two other letters are only shown to a person, since real words differ by that.
+- **The server apps become packs through `scripts/packs`**, which goes away with them. Links to the manual and the support of an app and the day its licence was read have no place in a pack and are left out.

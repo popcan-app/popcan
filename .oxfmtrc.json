@@ -21,6 +21,7 @@
     "web/src/api/openapi.json",
     "internal/widgetdef/testdata/path-vectors.json",
     "internal/widgetimage/testdata/**",
+    "internal/packs/packfile/testdata/**",
     "internal/speech/local/languages.json",
     "web/src/lib/testdata/**",
     "docs/COVERAGE.md"

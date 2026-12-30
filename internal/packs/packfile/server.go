@@ -60,14 +60,13 @@ func (p *pack) server() {
 		p.at(file, l.Line, "compose", "Popcan does not run an app with this line: %s.", detail)
 	}
 	if !refused {
-		p.images(app, file, text)
+		p.images(file, text)
 	}
 }
 
 // images wants every image with its tag and its digest, so that what was tested is what is installed.
-func (p *pack) images(app, file string, text []byte) {
+func (p *pack) images(file string, text []byte) {
 	var doc struct {
-		Name     string `yaml:"name"`
 		Services map[string]struct {
 			Image string `yaml:"image"`
 		} `yaml:"services"`
@@ -75,9 +74,6 @@ func (p *pack) images(app, file string, text []byte) {
 	if yaml.Unmarshal(text, &doc) != nil {
 		p.at(file, 0, "compose", "Popcan cannot find the images in this file.")
 		return
-	}
-	if doc.Name != "" && doc.Name != app {
-		p.at(file, lineWith(text, "name:"), "wrong-folder", "The name in this file must be the one of the pack, %s.", app)
 	}
 	for _, name := range slices.Sorted(maps.Keys(doc.Services)) {
 		image := doc.Services[name].Image

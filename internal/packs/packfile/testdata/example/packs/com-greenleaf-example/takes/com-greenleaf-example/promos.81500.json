@@ -1,0 +1,85 @@
+{
+  "format": 1,
+  "ref": "com-greenleaf-example#promos",
+  "app": {
+    "version": "8.15.0",
+    "code": 81500,
+    "language": "en"
+  },
+  "on": "2026-12-30",
+  "params": {},
+  "settings": {
+    "only": ""
+  },
+  "now": [
+    1798620000000000000
+  ],
+  "calls": [
+    {
+      "kind": "call",
+      "name": "devices.launch",
+      "args": [
+        0,
+        "com.greenleaf.example"
+      ],
+      "result": null
+    },
+    {
+      "kind": "check",
+      "name": "The tabs are there",
+      "result": true
+    },
+    {
+      "kind": "call",
+      "name": "devices.act",
+      "args": [
+        0,
+        {
+          "id": "tab_promos"
+        },
+        {
+          "kind": "click"
+        }
+      ],
+      "result": null
+    },
+    {
+      "kind": "check",
+      "name": "The promos are open",
+      "result": true
+    },
+    {
+      "kind": "call",
+      "name": "devices.tree",
+      "args": [
+        0
+      ],
+      "result": {
+        "children": [
+          {
+            "resource": "com.greenleaf.example:id/promo_title",
+            "text": "Vask 7 K mir 4.31"
+          },
+          {
+            "resource": "com.greenleaf.example:id/promo_title",
+            "text": "Dorel bintu -35%"
+          },
+          {
+            "resource": "com.greenleaf.example:id/promo_until",
+            "text": "Until 2027-01-22"
+          }
+        ]
+      }
+    }
+  ],
+  "returns": [
+    {
+      "title": "Vask 7 K mir 4.31",
+      "until": ""
+    },
+    {
+      "title": "Dorel bintu -35%",
+      "until": "2027-01-22"
+    }
+  ]
+}

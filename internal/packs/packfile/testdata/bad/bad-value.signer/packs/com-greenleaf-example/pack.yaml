@@ -1,0 +1,19 @@
+format: 1
+version: 1
+name: Greenleaf promos
+text: Lists the current promos of the Greenleaf grocery app.
+authors:
+  - github: ada-example
+popcan: 0.1.0
+app:
+  package: com.greenleaf.example
+  signers:
+    - 5F:1C:0D
+  from: 81400
+  tried:
+    - version: 8.15.0
+      code: 81500
+      language: en
+      on: 2026-12-30
+setup:
+  first: com-greenleaf-example#promos

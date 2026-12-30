@@ -1,0 +1,18 @@
+format: 1
+version: 1
+name: Notes example
+text: Keeps short notes on your server.
+authors:
+  - github: ada-example
+popcan: 0.1.0
+server:
+  purpose: notes
+  download: 1000000
+  disk: 2000000
+  pictures:
+    - address: https://example.com/a.png
+      sha256: 5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+      width: 10
+      height: 10
+  processors:
+    - amd64

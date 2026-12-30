@@ -1,0 +1,18 @@
+format: 1
+version: 1
+name: Notes example
+text: Keeps short notes on your server.
+authors:
+  - github: ada-example
+popcan: 0.1.0
+app:
+  package: com.greenleaf.example
+  signers: [5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052]
+  from: 1
+  tried: [{ version: "1", code: 1, language: en, on: 2026-12-30 }]
+server:
+  purpose: notes
+  download: 1000000
+  disk: 2000000
+  processors:
+    - amd64

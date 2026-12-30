@@ -1,0 +1,15 @@
+format: 1
+version: 1
+name: Notes example
+text: Keeps short notes on your server.
+authors:
+  - github: ada-example
+popcan: 0.1.0
+server:
+  purpose: notes
+  download: 1000000
+  disk: 2000000
+  reach:
+    everything: Yes, all of it.
+  processors:
+    - amd64

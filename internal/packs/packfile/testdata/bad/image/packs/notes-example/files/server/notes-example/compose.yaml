@@ -1,0 +1,11 @@
+name: notes-example
+services:
+  notes:
+    image: registry.example.com/notes:1.2.3
+    volumes:
+      - ./data:/data
+x-popcan:
+  version: 1
+  web:
+    service: notes
+    port: 8080

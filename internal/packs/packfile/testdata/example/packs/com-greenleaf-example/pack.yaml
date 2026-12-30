@@ -1,0 +1,27 @@
+format: 1
+version: 7
+name: Greenleaf promos
+text: Lists the current promos of the Greenleaf grocery app and shows them on Home.
+news: Finds the promos again since Greenleaf 8.15 calls the tab Offers.
+authors:
+  - github: ada-example
+    name: Ada Example
+popcan: 0.1.0
+app:
+  package: com.greenleaf.example
+  signers:
+    - 5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+  from: 81400
+  tried:
+    - version: 8.15.0
+      code: 81500
+      language: en
+      on: 2026-12-30
+    - version: 8.14.0
+      code: 81400
+      language: en
+      on: 2026-11-02
+setup:
+  first: com-greenleaf-example#promos
+  home:
+    - com-greenleaf-example#today

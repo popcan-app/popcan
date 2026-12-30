@@ -101,10 +101,10 @@ func Read(id string, files map[string][]byte, community bool) (Pack, []Problem) 
 	}
 	text, ok := files[File]
 	if !ok {
-		return Pack{Header: Header{ID: id}, Files: files}, []Problem{{File: File, Code: "missing-file", Text: "The folder has no pack.yaml. Every pack begins with one."}}
+		return Pack{ID: id, Files: files}, []Problem{{File: File, Code: "missing-file", Text: "The folder has no pack.yaml. Every pack begins with one."}}
 	}
 	if ps := tooMuch(files); len(ps) > 0 {
-		return Pack{Header: Header{ID: id}, Files: files}, ps
+		return Pack{ID: id, Files: files}, ps
 	}
 	h, r := parse(id, text)
 	p := &pack{reading: r, h: h, files: files, paths: slices.Sorted(maps.Keys(files)), modules: map[string]workspace.Module{}}

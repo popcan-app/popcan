@@ -1,0 +1,18 @@
+format: 1
+version: 2
+name: Weather note
+text: Writes the weather of tomorrow into a note each evening.
+news: Says when it will rain.
+authors:
+  - name: One of us
+  - name: One of us
+  - name: One of us
+  - name: One of us
+  - name: One of us
+  - name: One of us
+  - name: One of us
+  - name: One of us
+  - name: One of us
+  - name: One of us
+  - name: One of us
+popcan: 0.1.0

@@ -22,6 +22,7 @@ const (
 	maxDepth    = 12
 	maxProblems = 50
 	maxShown    = 80
+	maxUnseen   = 5
 )
 
 var (
@@ -315,7 +316,7 @@ func plainText(file string, text []byte) []Problem {
 		if c == '\n' {
 			line++
 		}
-		if len(out) == maxProblems {
+		if len(out) == maxUnseen {
 			break
 		}
 		prev = c
