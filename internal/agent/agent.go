@@ -301,6 +301,9 @@ func fromRow(r db.AgentChat) Chat {
 	return Chat{ID: r.ID, Title: r.Title, TitleBy: r.TitleBy, Source: r.Source, TaskID: r.TaskID, Event: r.Event, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
 }
 
+// OnAgentApp says that an agent app has worked in this chat, which only the owner may let go on.
+func (c Chat) OnAgentApp() bool { return c.external }
+
 func (s *Service) chatRow(ctx context.Context, id string) (db.AgentChat, error) {
 	r, err := s.d.Q.GetAgentChat(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {

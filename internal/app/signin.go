@@ -421,7 +421,7 @@ func (f *ownerFollow) send(ctx context.Context, c agent.Chat, w waited) error {
 	switch {
 	case c.Source == agent.SourceClient:
 		ctx = agent.AsPopcan(ctx)
-	case c.Connection != "":
+	case c.Connection != "" || c.OnAgentApp():
 		ctx = agent.AsOwner(ctx)
 	}
 	var err error
