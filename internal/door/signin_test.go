@@ -167,16 +167,23 @@ func TestOneBrowserOfTwoPeople(t *testing.T) {
 	t.Parallel()
 	h := build(t)
 	s := h.signing("https://panel.apps.example")
-	owner := door.Visitor{Session: h.owner}
+	owner, anna := door.Visitor{Session: h.owner}, h.anna()
 	first := h.sends(notes, h.opens(owner, "notes").Ticket, fromThePanel)
 	has := "Cookie: " + theDoor + "=" + first.cookie(theDoor).Value + "; sid=notes-owner"
 	if h.sends(notes, h.opens(owner, "notes").Ticket, fromThePanel, has); s.last(t).Cookie != "sid=notes-owner" {
 		t.Error("the owner's own session is not looked at", s.last(t).Cookie)
 	}
 	s.err = serverapps.ErrNoSignIn
-	a := h.sends(notes, h.opens(h.anna(), "notes").Ticket, fromThePanel, has)
+	a := h.sends(notes, h.opens(anna, "notes").Ticket, fromThePanel, has)
 	if s.last(t).Cookie != "" || !slices.Contains(a.Header.Values("Set-Cookie"), "sid=; Path=/; Max-Age=0; Secure") {
 		t.Error("a member goes on with the owner's session", s.last(t).Cookie, a.Header)
+	}
+	for who, forgets := range map[door.Visitor]bool{owner: false, anna: true} {
+		nonce, hash := h.begin(notes, "/")
+		b := h.ask(http.MethodGet, notes, h.code(who, "notes", hash), page, has+"; "+nonce)
+		if gone := slices.Contains(b.Header.Values("Set-Cookie"), "sid=; Path=/; Max-Age=0; Secure"); b.StatusCode != http.StatusSeeOther || gone != forgets || (b.Header.Get("Clear-Site-Data") != "") != forgets {
+			t.Error("the way in from the app's own address", who.Person, b.StatusCode, b.Header)
+		}
 	}
 }
 
