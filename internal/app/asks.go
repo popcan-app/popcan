@@ -196,12 +196,14 @@ func (o ownerAsk) Answer(ctx context.Context, c toolbox.Caller, id string, wait 
 	if err != nil {
 		return a, err
 	}
-	if a.Status == asks.StatusPending && wait > 0 && (a.Chat == "" || o.asks.FirstWait(id)) {
+	// Only a question brings its chat to go on by itself, so only there one wait is enough.
+	follows := a.Chat != "" && a.Kind == asks.KindQuestion
+	if a.Status == asks.StatusPending && wait > 0 && (!follows || o.asks.FirstWait(id)) {
 		if a, err = o.asks.Wait(ctx, id, wait); err != nil {
 			return a, err
 		}
 	}
-	if a.Status != asks.StatusPending && ctx.Err() == nil {
+	if follows && a.Status != asks.StatusPending && ctx.Err() == nil {
 		// The chat reads it now, so it does not go on with the same answer again.
 		o.asks.Tell(ctx, id)
 	}

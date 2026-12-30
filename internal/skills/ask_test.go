@@ -174,7 +174,7 @@ func TestWhatTheOwnerIsAsked(t *testing.T) {
 
 func TestAFormOfASkillStaysStrict(t *testing.T) {
 	t.Parallel()
-	o := &owns{}
+	o := &owns{values: `{"size":"M"}`}
 	if _, err := askService(t, o).Call(t.Context(), owner, "shop#loose", nil, skills.Hooks{RunID: "run_1"}); err != nil {
 		t.Fatal(err)
 	}

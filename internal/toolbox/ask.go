@@ -75,12 +75,13 @@ func askStatusOf(ctx context.Context, a asks.Ask) askStatus {
 	case asks.StatusPending:
 		out.ExpiresAt, out.Link = a.ExpiresAt, askLink(ctx, a)
 		out.Next = "The owner is asked in the Inbox, at the link, and on a card where your client shows one. If they see no card, give them the link. Then call ask_owner with the id to wait."
-		if a.Run != "" {
+		switch {
+		case a.Run != "":
 			out.Next = "The owner is asked in the Inbox, at the link, and on a card where your client shows one. The run goes on by itself after the answer: call runs_wait with run."
-		} else if a.Unattended {
+		case a.Unattended:
 			out.Status = WaitingOwner
 			out.Next = "Nobody waits here, so the phone was released and the question stays in the Inbox for a day. Stop now. A scheduled chat goes on by itself after the answer; any other client calls ask_owner with the id later."
-		} else if a.Chat != "" {
+		case a.Chat != "" && a.Kind == asks.KindQuestion:
 			out.Next = "The question stays open for a day and this chat goes on by itself after the answer. Say in one sentence what you wait for, then stop."
 		}
 	case asks.StatusAnswered:

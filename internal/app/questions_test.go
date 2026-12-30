@@ -15,8 +15,10 @@ import (
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/tasks"
+	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
 // askingModel is a model that calls ask_owner with what follows "ask:" in a message, and answers everything else with a word.
@@ -237,6 +239,29 @@ func TestAStoppedChatDoesNotGoOnAfterAnAnswer(t *testing.T) {
 	e.settled()
 	if texts, _ := m.said(); len(texts) != 1 {
 		t.Fatalf("%q", texts)
+	}
+}
+
+func TestAChatMayWaitForAnApprovalAgain(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	o := ownerAsk{asks: e.a.Surfaces.Asks}
+	ctx := chatref.With(t.Context(), chatref.Ref{Chat: "chat_1"})
+	c := toolbox.Caller{Kind: "agent", ID: "builtin"}
+	for kind, waits := range map[string]bool{asks.KindConfirm: true, asks.KindQuestion: false} {
+		who := asker(ctx, c)
+		who.OnlyOwner = true
+		a, err := e.a.Surfaces.Asks.Request(ctx, who, asks.Request{Kind: kind, Title: "Go?"})
+		if err != nil || a.Status != asks.StatusPending {
+			t.Fatal(a, err)
+		}
+		if _, err := o.Answer(ctx, c, a.ID, time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		if _, err := o.Answer(ctx, c, a.ID, 300*time.Millisecond); err != nil || time.Since(start) >= 300*time.Millisecond != waits {
+			t.Fatalf("%s: %v %v", kind, time.Since(start), err)
+		}
 	}
 }
 

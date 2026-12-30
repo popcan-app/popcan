@@ -2,6 +2,7 @@ package askform
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -90,7 +91,7 @@ func (g Given) Words() string {
 	case []any:
 		all := g.Picked
 		if g.Typed != "" {
-			all = append(all[:len(all):len(all)], g.Typed)
+			all = append(slices.Clip(all), g.Typed)
 		}
 		return strings.Join(all, ", ")
 	}

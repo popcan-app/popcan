@@ -66,10 +66,8 @@ func TestQuestionsAsModelsWriteThem(t *testing.T) {
 				options = append(options, s)
 			}
 			s := x.Name + " " + x.Kind + " " + x.Label + " [" + strings.Join(options, " ") + "]"
-			for word, on := range map[string]bool{" several": x.Several} {
-				if on {
-					s += word
-				}
+			if x.Several {
+				s += " several"
 			}
 			if x.Optional {
 				s += " optional"
@@ -121,7 +119,8 @@ func TestWhatAnAgentReadsOfAnAnswer(t *testing.T) {
 		{asks.Ask{Status: asks.StatusAnswered, Fields: fields, Answer: `{"q1":"M","q2":["Black","something dark green"]}`}, `"answers":[{"question":"Which size?","answer":"M"},{"question":"Which colours?","answer":["Black","something dark green"],"own":true}]`},
 		{asks.Ask{Status: asks.StatusAnswered, Fields: fields, Answer: `{"_said":"Wait"}`}, `"said":"Wait","next":"The owner wrote this while`},
 		{asks.Ask{Status: asks.StatusAnswered, Fields: []askform.AskField{{Name: "size", Kind: askform.KindSize}}, Answer: `{"size":"M"}`}, `"values":{"size":"M"}`},
-		{asks.Ask{Status: asks.StatusPending, Fields: fields, Chat: "chat_1"}, "this chat goes on by itself"},
+		{asks.Ask{Kind: asks.KindQuestion, Status: asks.StatusPending, Fields: fields, Chat: "chat_1"}, "this chat goes on by itself"},
+		{asks.Ask{Kind: asks.KindConfirm, Status: asks.StatusPending, Chat: "chat_1"}, "Then call ask_owner with the id to wait"},
 	} {
 		res, err := askBox(t, answered{ask: tc.ask}).Call(t.Context(), author, "ask_owner", json.RawMessage(`{"id":"ask_1"}`))
 		if err != nil || !strings.Contains(res.Text, tc.want) {
