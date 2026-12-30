@@ -35,6 +35,8 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrFilesFull):
 		return api.Coded(http.StatusConflict, CodeFilesFull, "these are more or larger files than Popcan keeps for an app; large things go into the app's own folder")
+	case errors.Is(err, ErrFileThere):
+		return api.Coded(http.StatusConflict, CodeFileThere, "a file of this name is there already")
 	case errors.Is(err, ErrName):
 		return api.Coded(http.StatusUnprocessableEntity, CodeName, "a file cannot have this name")
 	case errors.Is(err, ErrInvalid):

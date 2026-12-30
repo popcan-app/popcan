@@ -16,11 +16,14 @@ var (
 	ErrFilesFull = errors.New("serverapps: these are more or larger files than Popcan keeps for an app; put large things into the app's own folder")
 	// ErrName: a file cannot have this name.
 	ErrName = errors.New("serverapps: a file cannot have this name")
+	// ErrFileThere: a file would take the place of another one, and nobody said it may.
+	ErrFileThere = errors.New("serverapps: a file of this name is there already")
 )
 
 const (
 	CodeFilesFull = "files-full"
 	CodeName      = "name"
+	CodeFileThere = "there"
 
 	// MaxDataPart is one piece of an upload into the app's own folder. Proxies and tunnels take no body over 100 MB.
 	MaxDataPart = 16 << 20
