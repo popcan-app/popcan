@@ -47,9 +47,7 @@ func web(of map[string][]answer) func(context.Context, fetch.Request) (fetch.Res
 			return fetch.Response{}, a.err
 		}
 		h := map[string]string{"content-type": "application/json; charset=utf-8"}
-		for k, v := range a.head {
-			h[k] = v
-		}
+		maps.Copy(h, a.head)
 		return fetch.Response{Status: a.status, URL: req.URL, Headers: h, Body: a.body, Encoding: "text"}, nil
 	}
 }
@@ -101,7 +99,8 @@ export const group = fn({ why: "Who owes whom", needs: ["net"], params: s.object
 		"https://api.split.example/groups": {ok(`[{"id":5512,"name":"Flat"},{"id":88231907,"name":"Lisbon trip"}]`)},
 		"https://api.split.example/groups/88231907": {ok(`{"members":[{"id":"u_33118","first_name":"Marta"},{"id":"u_90822","first_name":"Tomasz"},{"id":"u_10447","first_name":"Jun"}],
 "expenses":[{"cost":"93.60","paidBy":"u_33118","shares":[{"member":"u_33118","owed":"31.20"},{"member":"u_90822","owed":"31.20"},{"member":"u_10447","owed":"31.20"}]},
-{"cost":"124.80","paidBy":"u_90822","shares":[{"member":"u_33118","owed":"41.60"},{"member":"u_90822","owed":"41.60"},{"member":"u_10447","owed":"41.60"}]}]}`)}})
+{"cost":"124.80","paidBy":"u_90822","shares":[{"member":"u_33118","owed":"41.60"},{"member":"u_90822","owed":"41.60"},{"member":"u_10447","owed":"41.60"}]}]}`)},
+	})
 
 	out["03 token with a payload"] = webScene("clinic", "visits", `{}`, `import { fn, http } from "popcan"
 export const meta = { name: "Clinic", hosts: ["api.clinic.example"], needs: ["net"] }
@@ -113,7 +112,8 @@ export const visits = fn({ why: "Coming visits", needs: ["net"] }, () => {
 })
 `, []string{"Okafor", "eyJ", "pat-77120", "sig9fQ"}, map[string][]answer{
 		"https://api.clinic.example/session":                   {ok(`{"access_token":"` + b64(`{"alg":"HS256","typ":"JWT"}`) + "." + b64(`{"sub":"pat-77120","name":"Ngozi Okafor","exp":1796500000}`) + `.sig9fQkk28sLw"}`)},
-		"https://api.clinic.example/patients/pat-77120/visits": {ok(`[{"doctor":"Dr. Okafor","at":"2026-12-11T09:20:00Z"}]`)}})
+		"https://api.clinic.example/patients/pat-77120/visits": {ok(`[{"doctor":"Dr. Okafor","at":"2026-12-11T09:20:00Z"}]`)},
+	})
 
 	page := func(from, n, total int) string {
 		var b strings.Builder
@@ -177,7 +177,8 @@ export const rides = fn({ why: "Last rides with their prices", needs: ["net"] },
   get("https://api.bikes.example/rides").rides.map((r: any) => ({ from: r.from, to: r.to, price: get("https://api.bikes.example/rides/" + r.id + "/receipt")?.total ?? null })))
 `, []string{"Priya", "Koramangala", "Indiranagar", "MG Road", "₹86"}, map[string][]answer{
 		"https://api.bikes.example/rides":                  {{err: errors.New("dial tcp: connection reset")}, limited, {status: 502, body: "<html>Bad gateway</html>"}, ok(`{"rides":[{"id":"r-9f31c2","from":"Koramangala 5th Block","to":"Indiranagar"},{"id":"r-1b77aa","from":"MG Road","to":"Koramangala 5th Block"}]}`)},
-		"https://api.bikes.example/rides/r-9f31c2/receipt": {ok(`{"total":"₹86.50"}`)}, "https://api.bikes.example/rides/r-1b77aa/receipt": {{status: 404, body: `{"error":{"code":"NOT_FOUND"}}`}}})
+		"https://api.bikes.example/rides/r-9f31c2/receipt": {ok(`{"total":"₹86.50"}`)}, "https://api.bikes.example/rides/r-1b77aa/receipt": {{status: 404, body: `{"error":{"code":"NOT_FOUND"}}`}},
+	})
 
 	out["08 page with JSON in a script"] = webScene("rent", "saved", `{}`, `import { fn, http } from "popcan"
 export const meta = { name: "Rent", hosts: ["www.rent.example"], needs: ["net"] }
@@ -265,9 +266,11 @@ export const orders = fn({ why: "Orders on their way", needs: ["devices", "devic
   return d.data.filter((o: any) => o.owner.uid === user && o.state !== "DELIVERED").map((o: any) => ({ shop: o.merchant, eta: o.eta, sum: o.lines.reduce((n: number, l: any) => n + l.cents * l.qty, 0) }))
 })
 `}, planted: []string{"5530182", "a81bd0c4", "Rosalind", "Blumen", "Körner", "Zk9"}, tree: n("", "", n(p+"nav", "Bestellungen")), on: func(_ *fake.Devices, ring *traffic.Ring, wk string, _ agenttools.Selector) {
-		ring.Add(traffic.Flow{Work: wk, Package: "com.maple.shop.example", Method: "GET", URL: "https://gw.maple.example/orders?uid=5530182&sig=a81bd0c4e2f97b&token=" + b64(`{"u":"rosalind"}`), Host: "gw.maple.example", Status: 200, Decrypted: true,
+		ring.Add(traffic.Flow{
+			Work: wk, Package: "com.maple.shop.example", Method: "GET", URL: "https://gw.maple.example/orders?uid=5530182&sig=a81bd0c4e2f97b&token=" + b64(`{"u":"rosalind"}`), Host: "gw.maple.example", Status: 200, Decrypted: true,
 			ReqHead: map[string]string{"authorization": "Bearer Zk9sd8fj3kdLs02mQ"}, RespHead: map[string]string{"content-type": "application/json"},
-			RespBody: []byte(`{"data":[{"owner":{"uid":"5530182","name":"Rosalind Achebe"},"state":"SHIPPED","merchant":"Blumen Körner","eta":"Mo., 7. Dez.","lines":[{"cents":2490,"qty":1},{"cents":350,"qty":3}]},{"owner":{"uid":"5530182"},"state":"DELIVERED","merchant":"Radhaus","eta":"","lines":[]},{"owner":{"uid":"6120044","name":"Emeka"},"state":"SHIPPED","merchant":"Kaffee Kontor","eta":"Di., 8. Dez.","lines":[{"cents":1200,"qty":2}]}]}`)})
+			RespBody: []byte(`{"data":[{"owner":{"uid":"5530182","name":"Rosalind Achebe"},"state":"SHIPPED","merchant":"Blumen Körner","eta":"Mo., 7. Dez.","lines":[{"cents":2490,"qty":1},{"cents":350,"qty":3}]},{"owner":{"uid":"5530182"},"state":"DELIVERED","merchant":"Radhaus","eta":"","lines":[]},{"owner":{"uid":"6120044","name":"Emeka"},"state":"SHIPPED","merchant":"Kaffee Kontor","eta":"Di., 8. Dez.","lines":[{"cents":1200,"qty":2}]}]}`),
+		})
 	}}
 
 	at := clock().UnixMilli()
@@ -286,7 +289,8 @@ export const tickets = fn({ why: "Train tickets from letters", needs: ["mail"] }
 `}, planted: []string{"Нижний", "Новгород", "Казань", "Соколова", "4510 228817", "72914455"}, mail: []skills.MailBody{
 		{ID: "a1", From: "Поезда <noreply@trains.example>", Subject: "Ваш билет", Date: at - 7200000, Text: "Здравствуйте, Дарья Соколова!\nНижний Новгород → Казань\n19 декабря 2026, 06:45\nВагон 7, место 21\nПаспорт 4510 228817, заказ № 72914455\n"},
 		{ID: "a2", From: "Поезда <noreply@trains.example>", Subject: "Чек к билету", Date: at - 7100000, Text: "Сумма 2 318,40 руб."},
-		{ID: "a3", From: "Поезда <noreply@trains.example>", Subject: "Ваш билет", Date: at - 86400000, Text: "Санкт-Петербург — Тверь\n3 января 2027, 11:05\nвагон 12, место 4\n"}}}
+		{ID: "a3", From: "Поезда <noreply@trains.example>", Subject: "Ваш билет", Date: at - 86400000, Text: "Санкт-Петербург — Тверь\n3 января 2027, 11:05\nвагон 12, место 4\n"},
+	}}
 	out["15 form with cookie and hidden token"] = webScene("library", "loans", `{"card":"B 20411-7","pin":"4821"}`, `import { fn, http, s } from "popcan"
 export const meta = { name: "Library", hosts: ["opac.library.example"], needs: ["net"] }
 export const loans = fn({ why: "Borrowed books", needs: ["net"], mutates: true, params: s.object({ card: s.string(), pin: s.string() }) }, ({ card, pin }) => {
@@ -300,9 +304,11 @@ export const loans = fn({ why: "Borrowed books", needs: ["net"], mutates: true, 
 })
 `, []string{"20411", "4821", "Gödel", "Hofstadter", "Zq81", "9f3c77d1", "18/12/2026"}, map[string][]answer{
 		"https://opac.library.example/login": {{status: 200, head: map[string]string{"content-type": "text/html", "set-cookie": "SESSION=Zq81kdLw0vNx; Path=/; HttpOnly"}, body: `<form><input type="hidden" name="csrf" value="9f3c77d1-ab"><input name="user"></form>`}},
-		"https://opac.library.example/loans": {ok(`<p>Hallo Wiebke</p><table><tr><td>Gödel, Escher &amp; Bach</td><td>Hofstadter</td><td>18/12/2026</td></tr><tr><td>Momo</td><td>Ende</td><td>04/01/2027</td></tr></table>`)}})
+		"https://opac.library.example/loans": {ok(`<p>Hallo Wiebke</p><table><tr><td>Gödel, Escher &amp; Bach</td><td>Hofstadter</td><td>18/12/2026</td></tr><tr><td>Momo</td><td>Ende</td><td>04/01/2027</td></tr></table>`)},
+	})
 
-	out["16 opens the cheapest offer"] = scene{slug: "com-maple-shop-example", fn: "cheapest", params: `{}`, files: scripthost.Files{"index.ts": `import { devices, fn } from "popcan"
+	out["16 opens the cheapest offer"] = scene{
+		slug: "com-maple-shop-example", fn: "cheapest", params: `{}`, files: scripthost.Files{"index.ts": `import { devices, fn } from "popcan"
 const app = "com.maple.shop.example"
 export const meta = { name: "Offers", app, needs: ["devices", "devices.control", "apps:com.maple.shop.example"] }
 const flat = (n: any): any[] => [n, ...(n.children ?? []).flatMap(flat)]
@@ -320,7 +326,8 @@ export const cheapest = fn({ why: "The cheapest offer and who sells it", needs: 
 			x := n("", "")
 			x.Desc = "Sprzedawca: Grzegorz Brzęczyszczykiewicz"
 			d.SetTree(n("", "", n(p+"title", "Rower damski"), x))
-		}}
+		},
+	}
 	return out
 }
 

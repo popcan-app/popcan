@@ -19,7 +19,7 @@ var (
 	named = []*regexp.Regexp{
 		regexp.MustCompile("(?:^|[^.\\w$])(?:from|import|require|module)" + between + "[\"'`]([^\"'`\\n]*)"),
 		regexp.MustCompile("(?i)<(?:reference|amd-[a-z]+)[^>\\n]*?(?:path|types|lib|name)\\s*=\\s*[\"']([^\"'\\n]*)"),
-		regexp.MustCompile("@jsx[A-Za-z]*\\s+([^\\s*]+)"),
+		regexp.MustCompile(`@jsx[A-Za-z]*\s+([^\s*]+)`),
 	}
 	letter = regexp.MustCompile(`\\u(?:\{0*([0-9a-fA-F]{1,6})\}|([0-9a-fA-F]{4}))`)
 )

@@ -167,6 +167,7 @@ vendor-check:
 	bash scripts/label.sh check
 	bash scripts/translations.sh check
 	bash scripts/agents.sh check
+	bash scripts/community.sh check
 
 label:
 	bash scripts/label.sh vendor $(LABEL_DIR)
