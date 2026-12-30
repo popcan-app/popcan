@@ -21,11 +21,14 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/visitorpage"
 )
 
 const (
 	enterPath = ownPath + "/enter"
 	maxEnter  = 8 << 10
+	// apartQuery is where the entry page leads in a frame whose storage the browser keeps shut.
+	apartQuery = "apart"
 	// fromPanel stands where a code of door-enter has the hash of a nonce, so that neither can be used as the other.
 	fromPanel = "opened from the panel"
 )
@@ -64,10 +67,14 @@ func (d *Door) opened(w http.ResponseWriter, r *http.Request, g gate) {
 	ctx := r.Context()
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {
+		if r.URL.RawQuery == apartQuery && g.panel != "" {
+			visitorpage.Apart(w, http.StatusOK, g.page.Title+" needs a tab of its own", "This browser lets the page keep nothing while it is inside another one.", "Open in a new tab", g.panel+PanelPath+url.PathEscape(g.page.App))
+			return
+		}
 		send(w, g.address+"/")
 		return
 	}
-	from, panel := r.Header.Values("Origin"), d.panelFor(ctx, g)
+	from, panel := r.Header.Values("Origin"), g.panel
 	if panel == "" || len(from) != 1 || from[0] != panel {
 		visitorSay(w, http.StatusForbidden, "Open it from the panel", "Only the panel of this server can sign you in here.", "Open the app", "/")
 		return
@@ -174,7 +181,9 @@ const enterScript = `(() => {
       localStorage.setItem(who, give.who)
     }
     for (const [name, value] of Object.entries(give.store)) localStorage.setItem(name, value)
-  } catch {}
+  } catch {
+    if (self !== top) give.to = "` + enterPath + "?" + apartQuery + `"
+  }
   location.replace(give.to)
 })()`
 
@@ -273,10 +282,12 @@ func (g gate) setOwn(w http.ResponseWriter, name, value string, life time.Durati
 	w.Header().Add("Set-Cookie", line)
 }
 
-// framed lets the panel show one of the door's own pages where that of the app would be.
+// framed lets the panel show one of the door's own pages where that of the app would be. inside: the browser says that it
+// asks for a frame, which it does over https and at localhost only.
 type framed struct {
 	http.ResponseWriter
 	parents string
+	inside  bool
 }
 
 func (f framed) WriteHeader(status int) {

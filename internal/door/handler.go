@@ -207,8 +207,8 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 	g.panel = d.panelFor(ctx, g)
 	g.apart = g.secure && p.Frame && g.panel != "" && !SameSite(g.panel, g.address)
 	own := w
-	if p.Frame && r.Header.Get("Sec-Fetch-Dest") == "iframe" {
-		own = framed{w, g.parents(g.panel)}
+	if p.Frame {
+		own = framed{w, g.parents(g.panel), r.Header.Get("Sec-Fetch-Dest") == "iframe"}
 	}
 	if r.Method == http.MethodConnect || r.Method == http.MethodTrace || !strings.HasPrefix(r.URL.Path, "/") {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

@@ -237,6 +237,19 @@ func TestTheDoorSpeaksInTheFrameToo(t *testing.T) {
 	}
 }
 
+func TestABrowserThatKeepsNothingInAFrameIsSentToATab(t *testing.T) {
+	t.Parallel()
+	h := build(t)
+	h.signing("https://anna.panel.test")
+	a := h.ask(http.MethodGet, notes, "/.popcan/enter?apart", page, "Sec-Fetch-Dest: iframe")
+	if a.StatusCode != http.StatusOK || !strings.HasSuffix(a.Header.Get("Content-Security-Policy"), "frame-ancestors 'self' https://anna.panel.test") || !strings.Contains(a.body, `href="https://anna.panel.test/open/notes" target="_blank"`) || len(a.Cookies()) != 0 {
+		t.Error(a.StatusCode, a.Header, a.body)
+	}
+	if b := h.sends(notes, h.opens(door.Visitor{Session: h.owner}, "notes").Ticket, "Origin: https://anna.panel.test"); !strings.Contains(b.body, `give.to = "/.popcan/enter?apart"`) {
+		t.Error(b.body)
+	}
+}
+
 func TestSites(t *testing.T) {
 	t.Parallel()
 	for _, x := range []struct {

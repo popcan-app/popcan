@@ -164,7 +164,7 @@ func (d *Door) ask(w http.ResponseWriter, r *http.Request, g gate) {
 		say(w, http.StatusUnauthorized, "Not signed in", "The panel has no address yet, so nobody can sign in here. The owner can set one in Settings, Address.", "Try again")
 		return
 	}
-	if _, ok := w.(framed); ok {
+	if f, ok := w.(framed); ok && f.inside {
 		visitorpage.Apart(w, http.StatusUnauthorized, "Open "+g.page.Title+" once more", "This browser has no session of it here. Open the page again, or use a tab of its own if this comes back.", "Open in a new tab", panel+PanelPath+url.PathEscape(g.page.App))
 		return
 	}
