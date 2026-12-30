@@ -5,6 +5,7 @@ import (
 	"regexp"
 
 	"github.com/popcan-app/popcan/internal/devices/docker"
+	"github.com/popcan-app/popcan/internal/release"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/speech"
@@ -26,7 +27,7 @@ func (a *App) wireVoice(ctx context.Context) error {
 	speech.Register(a.API, v)
 	dir := a.Config.Path("speech")
 	o := local.Options{
-		Q: a.Store.Q, Dir: dir, Releases: voiceReleases{serverapps.NewRegistry()}, Log: a.Log,
+		Q: a.Store.Q, Dir: dir, Releases: voiceSourceOf(Version), Log: a.Log,
 		Fixed: func(ctx context.Context) bool { return a.Settings.Get(ctx, "voice.versions") == "fixed" },
 	}
 	var e *engine.Engine
@@ -86,6 +87,23 @@ func (u speechUses) CallEars(ctx context.Context, session string) (hear.Transcri
 const voiceSource = "ghcr.io/popcan-app/voice"
 
 var voiceTag = regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$`)
+
+// voiceSourceOf keeps a release at the program it was tried with. Every other server goes to the newest one.
+func voiceSourceOf(version string) local.Releases {
+	if release.Is(version) {
+		return triedVoice{}
+	}
+	return voiceReleases{serverapps.NewRegistry()}
+}
+
+type triedVoice struct{}
+
+func (triedVoice) Newest(context.Context) (version, image string, err error) {
+	if version, image = local.Shipped(); version == "" {
+		err = local.ErrSource
+	}
+	return version, image, err
+}
 
 type voiceRegistry interface {
 	Tags(ctx context.Context, i spec.Image) ([]string, error)

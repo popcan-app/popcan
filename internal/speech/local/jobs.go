@@ -122,6 +122,8 @@ func codeOf(err error) string {
 		return "space"
 	case errors.Is(err, errChanged):
 		return "changed"
+	case errors.Is(err, ErrUnsigned):
+		return "signature"
 	case errors.Is(err, ErrTrial):
 		return "trial"
 	case errors.Is(err, ErrUnavailable):

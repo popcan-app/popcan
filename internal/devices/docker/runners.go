@@ -58,6 +58,7 @@ func runnerConfig(image, owner string, hostRAM int64) containerConfig {
 var (
 	errRunnerImage  = errors.New("the image in the setting agents.image is not a valid image name")
 	errRunnerPull   = errors.New("the image in the setting agents.image cannot be downloaded; check the setting and the server's internet access")
+	errRunnerSigned = errors.New("the signature of the image in the setting agents.image does not fit, so it was not fetched; set it back to the default, or give an image of your own another name")
 	errRunnerEngine = errors.New("Podman does not answer; popcan doctor says how to mend that") //nolint:staticcheck // a product name
 	errRunnerStart  = errors.New("Podman did not start the container skills run in")            //nolint:staticcheck // a product name
 )
@@ -70,7 +71,9 @@ func (r *Runners) Dial(ctx context.Context) (io.ReadWriteCloser, error) {
 	if err := e.do(ctx, http.MethodGet, "/_ping", nil, nil, nil); err != nil {
 		return nil, errRunnerEngine
 	}
-	if err := r.p.ensureImage(ctx, e, c.Image); err != nil {
+	if err := r.p.ensureImage(ctx, e, c.Image); errors.Is(err, devices.ErrUnsigned) {
+		return nil, errRunnerSigned
+	} else if err != nil {
 		return nil, errRunnerPull
 	}
 	name := randomID("popcan-runner-")

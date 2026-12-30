@@ -119,6 +119,7 @@ type App struct {
 	Audit        *audit.Log
 	fakePhone    *fake.Provider
 	images       imageKeeper
+	find         func(ctx context.Context, ref string) (string, error)
 	own          devices.OwnReader
 	browserAsks  atomic.Int32
 	coolDown     func(ctx context.Context, id string, more func() bool) (string, error)
@@ -225,6 +226,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.Settings = settings.New(st.Q, now, settings.Builtin)
 	a.API = api.New(a.Auth)
 	a.API.SetLogger(log)
+	a.wireRelease(ctx)
 	a.Auth.OnEnd(func(ctx context.Context) {
 		a.API.Recheck(ctx)
 		if d := a.theDoor(); d != nil {

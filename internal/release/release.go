@@ -15,20 +15,20 @@ var Version = "dev"
 // movingDevice is what a server that is no release runs: the phone of the last push.
 const movingDevice = "ghcr.io/popcan-app/device:16"
 
-// Restic is part of the image of the server, so its sums are those the image was built with.
-type Restic struct {
+// ReleaseRestic is part of the image of the server, so its sums are those the image was built with.
+type ReleaseRestic struct {
 	Version string `json:"version"`
 	AMD64   string `json:"amd64"`
 	ARM64   string `json:"arm64"`
 }
 
-// List is what a release was tried with. Images are named by their digest.
-type List struct {
-	Device string `json:"device"`
-	Agents string `json:"agents"`
-	Shell  string `json:"shell"`
-	Voice  string `json:"voice"`
-	Restic Restic `json:"restic"`
+// ReleaseTested is what a release was tried with. Images are named by their digest.
+type ReleaseTested struct {
+	Device string        `json:"device"`
+	Agents string        `json:"agents"`
+	Shell  string        `json:"shell"`
+	Voice  string        `json:"voice"`
+	Restic ReleaseRestic `json:"restic"`
 }
 
 //go:embed tested.json
@@ -37,7 +37,7 @@ var file []byte
 // Tested is the list in tested.json.
 var Tested = parse(file)
 
-func parse(b []byte) (l List) {
+func parse(b []byte) (l ReleaseTested) {
 	_ = json.Unmarshal(b, &l)
 	return l
 }

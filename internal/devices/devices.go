@@ -36,6 +36,8 @@ var (
 	ErrUnfinished = errors.New("devices: this is a copy that was not finished")
 	// ErrDownload is an ErrUnavailable: the image did not arrive.
 	ErrDownload = fmt.Errorf("%w: the image did not arrive", ErrUnavailable)
+	// ErrUnsigned is an ErrUnavailable: nobody of Popcan built the image, so it was not fetched.
+	ErrUnsigned = fmt.Errorf("%w: the signature of the image does not fit", ErrUnavailable)
 	// ErrDiskFull is an ErrUnavailable: the engine had no space for an image.
 	ErrDiskFull = fmt.Errorf("%w: no space for the image", ErrUnavailable)
 	// ErrHost is an ErrUnavailable: the host lacks the binder devices a phone needs.

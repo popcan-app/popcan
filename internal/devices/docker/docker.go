@@ -85,6 +85,9 @@ type Config struct {
 	Keeps       bool
 	SidecarPort int
 	Log         *slog.Logger
+	// Find names the image a reference means by its digest, after it checked who built it, and the engine fetches that one.
+	// An ErrUnsigned is a wrong signature. Without Find nothing is checked.
+	Find func(ctx context.Context, ref string) (string, error)
 	// CA is the device's own CA certificate (PEM), which the device trusts as a system
 	// CA through POPCAN_CA_CERTS; nil or empty leaves the trust store alone.
 	CA func(ctx context.Context, device string) []byte
@@ -379,11 +382,29 @@ func (p *Provider) pull(ctx context.Context, e *engine, ref string, said func(de
 	if said != nil {
 		tell = func(f engines.Fetched) { said(devices.Fetched(f)) }
 	}
-	switch err := e.Pull(ctx, ref, tell); {
+	c, _ := p.config(ctx)
+	found := ref
+	if c.Find != nil {
+		switch found, err = c.Find(ctx, ref); {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case errors.Is(err, devices.ErrUnsigned):
+			return devices.ErrUnsigned
+		case err != nil:
+			return devices.ErrDownload
+		}
+	}
+	switch err := e.Pull(ctx, found, tell); {
 	case errors.Is(err, engines.ErrFull):
 		return devices.ErrDiskFull
 	case err != nil:
 		return devices.ErrDownload
+	}
+	if found != ref && !strings.Contains(ref, "@") {
+		at := strings.LastIndexByte(ref, ':')
+		if err := e.do(ctx, http.MethodPost, "/images/"+found+"/tag", url.Values{"repo": {ref[:at]}, "tag": {ref[at+1:]}}, nil, nil); err != nil {
+			return mapErr(err)
+		}
 	}
 	p.pin(ctx, e, ref, nil)
 	return nil

@@ -14,7 +14,7 @@ func (a *App) engineConfig() func(context.Context) docker.Config {
 		self, _ = os.Hostname()
 	}
 	return func(ctx context.Context) docker.Config {
-		return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), Self: self, Log: a.Log}
+		return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), Self: self, Log: a.Log, Find: a.find}
 	}
 }
 

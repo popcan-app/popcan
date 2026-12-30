@@ -28,6 +28,8 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/service"
 	"github.com/popcan-app/popcan/internal/machines/shelf"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/release/signed"
+	"github.com/popcan-app/popcan/internal/serverapps"
 )
 
 const joinWait = 2 * time.Minute
@@ -55,9 +57,10 @@ func helperConfig(cfg config.Config, log *slog.Logger) func(context.Context) doc
 	if inContainer(os.Stat) {
 		self, _ = os.Hostname()
 	}
+	find := finder(signed.New(serverapps.NewRegistry(), Version), log)
 	return func(ctx context.Context) docker.Config {
 		s := helper.Settings(ctx)
-		return docker.Config{Image: s.Image, Self: self, Dir: phoneDir(cfg), Keeps: true, Log: log, CA: func(context.Context, string) []byte { return []byte(s.CA) }}
+		return docker.Config{Image: s.Image, Self: self, Dir: phoneDir(cfg), Keeps: true, Log: log, Find: find, CA: func(context.Context, string) []byte { return []byte(s.CA) }}
 	}
 }
 

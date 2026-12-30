@@ -45,6 +45,15 @@ var shipped []byte
 
 var shippedList = sync.OnceValues(func() (*List, error) { return ParseList(shipped) })
 
+// Shipped is the version of the program this release was tried with, and its image.
+func Shipped() (version, image string) {
+	l, err := shippedList()
+	if err != nil {
+		return "", Image
+	}
+	return l.Version, Image
+}
+
 type packed struct {
 	Encoding string `json:"encoding"`
 	Bytes    int64  `json:"bytes"`

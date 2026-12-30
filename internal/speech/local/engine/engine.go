@@ -82,6 +82,8 @@ func (e *Engine) Fetch(ctx context.Context, image string, said func(done, total 
 	switch {
 	case errors.Is(err, devices.ErrDiskFull):
 		return local.ErrFull
+	case errors.Is(err, devices.ErrUnsigned):
+		return local.ErrUnsigned
 	case errors.Is(err, devices.ErrDownload):
 		return fmt.Errorf("%w: %w", local.ErrNetwork, err)
 	case errors.Is(err, devices.ErrUnavailable):

@@ -172,7 +172,7 @@ type Job struct {
 	MovedAt   int64     `json:"movedAt,omitempty" doc:"When something last arrived, in Unix seconds"`
 	Started   int64     `json:"started"`
 	Ended     int64     `json:"ended,omitempty"`
-	Code      string    `json:"code,omitempty" enum:"network,space,changed,trial,engine,failed" doc:"Why it failed or went back. changed: a file is not the one of the list"`
+	Code      string    `json:"code,omitempty" enum:"network,space,changed,signature,trial,engine,failed" doc:"Why it failed or went back. signature: nobody of Popcan signed the program. changed: a file is not the one of the list"`
 	NextTry   int64     `json:"nextTry,omitempty" doc:"While it runs after a cut connection: when it goes on"`
 }
 

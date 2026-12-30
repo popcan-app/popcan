@@ -70,4 +70,7 @@ func (d *PhoneDownload) failed(err error, at time.Time, wait time.Duration) {
 	if errors.Is(err, devices.ErrDiskFull) {
 		d.Code = "space"
 	}
+	if errors.Is(err, devices.ErrUnsigned) {
+		d.Code = "signature"
+	}
 }

@@ -29,6 +29,7 @@ const (
 	codePhoneOff   = "phone-off"
 	codeNoSupport  = "unsupported"
 	codeRolledBack = "rolled-back"
+	codeSignature  = "signature"
 	codeBusy       = "busy"
 	codeDownloaded = "downloaded"
 	codeAsked      = "asked"
@@ -303,6 +304,8 @@ func (a *App) fetchPhoneImage(ctx context.Context) (devices.ImageChange, upkeep.
 		return skipped(codeNoSupport)
 	case errors.Is(err, devices.ErrState):
 		return skipped(codeBusy)
+	case errors.Is(err, devices.ErrUnsigned):
+		return devices.ImageChange{}, upkeep.Outcome{Code: codeSignature}, err
 	case err != nil:
 		return devices.ImageChange{}, upkeep.Outcome{}, err
 	}

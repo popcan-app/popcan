@@ -86,7 +86,7 @@ func (a *App) scriptEngines(ctx context.Context) (own, visitors scripthost.Engin
 		return nil, nil, err
 	}
 	link := docker.NewRunners(owner, func(ctx context.Context) docker.Config {
-		return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), Image: a.Settings.Get(ctx, "agents.image"), Log: a.Log}
+		return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), Image: a.Settings.Get(ctx, "agents.image"), Log: a.Log, Find: a.find}
 	})
 	start := func() scripthost.Engine {
 		pool := runner.NewPool(link, runner.Options{Zone: a.scriptZone})

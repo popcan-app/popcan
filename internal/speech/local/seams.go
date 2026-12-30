@@ -25,6 +25,8 @@ var (
 	ErrFull = errors.New("speech: the disk is full")
 	// ErrNetwork is an image that did not arrive.
 	ErrNetwork = errors.New("speech: the image did not arrive")
+	// ErrUnsigned is a program nobody of Popcan built.
+	ErrUnsigned = errors.New("speech: the signature of the image does not fit")
 	// ErrTrial is a version that does not hear or speak as it should.
 	ErrTrial = errors.New("speech: the trial failed")
 )

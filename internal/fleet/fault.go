@@ -13,7 +13,7 @@ const faultWait = 5 * time.Second
 
 // PhoneFault says why a phone the owner wants on is not up.
 type PhoneFault struct {
-	Code   string   `json:"code,omitempty" enum:"host,engine,refused,memory,exited,silent,download,space" doc:"Absent while the phone is up, at work or turned off by the owner, and while its machine is away"`
+	Code   string   `json:"code,omitempty" enum:"host,engine,refused,memory,exited,silent,download,space,signature" doc:"Absent while the phone is up, at work or turned off by the owner, and while its machine is away"`
 	Exit   int      `json:"exit,omitempty" doc:"The exit code of the phone's container"`
 	Reason string   `json:"reason,omitempty" doc:"The container engine's own words for not starting it"`
 	Lines  []string `json:"lines" doc:"The last lines the phone's container wrote"`
@@ -32,8 +32,13 @@ func (m *Manager) Fault(ctx context.Context) (PhoneFault, error) {
 	m.mu.Lock()
 	failed, fetching := m.startErr, m.stopFetch != nil
 	if d := m.download; failed == nil && d != nil && d.State == DownloadFailed {
-		if failed = devices.ErrDownload; d.Code == "space" {
+		switch d.Code {
+		case "space":
 			failed = devices.ErrDiskFull
+		case "signature":
+			failed = devices.ErrUnsigned
+		default:
+			failed = devices.ErrDownload
 		}
 	}
 	m.mu.Unlock()
@@ -71,6 +76,8 @@ func (m *Manager) Fault(ctx context.Context) (PhoneFault, error) {
 		out.Code = "host"
 	case errors.Is(failed, devices.ErrDownload):
 		out.Code = "download"
+	case errors.Is(failed, devices.ErrUnsigned):
+		out.Code = "signature"
 	case errors.Is(failed, devices.ErrDiskFull):
 		out.Code = "space"
 	case f.Refused != "":
@@ -93,7 +100,7 @@ func (m *Manager) arrived() {
 }
 
 func (m *Manager) arrivedLocked() {
-	if errors.Is(m.startErr, devices.ErrDownload) || errors.Is(m.startErr, devices.ErrDiskFull) {
+	if notFetched(m.startErr) {
 		m.startErr = nil
 	}
 }
@@ -109,6 +116,8 @@ func (f PhoneFault) Say() string {
 		return "the phone does not start: its Android could not be downloaded; Popcan tries again by itself"
 	case "space":
 		return "the phone does not start: the disk is too full for its Android"
+	case "signature":
+		return "the phone does not start: the signature of its Android does not fit, so Popcan did not fetch it"
 	case "engine":
 		return "the phone does not start: the container engine did not start it or does not answer"
 	case "refused":

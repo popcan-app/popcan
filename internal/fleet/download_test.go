@@ -114,7 +114,7 @@ func TestAFailedDownloadSaysWhyAndIsTriedAgain(t *testing.T) {
 	for code, tc := range map[string]struct {
 		err   error
 		fault string
-	}{"failed": {devices.ErrDownload, "download"}, "space": {devices.ErrDiskFull, "space"}} {
+	}{"failed": {devices.ErrDownload, "download"}, "space": {devices.ErrDiskFull, "space"}, "signature": {devices.ErrUnsigned, "signature"}} {
 		t.Run(code, func(t *testing.T) {
 			t.Parallel()
 			m, p := downloadEnv(t)

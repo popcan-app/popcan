@@ -247,6 +247,8 @@ func Err(err error) error {
 		return huma.Error503ServiceUnavailable("the host has no binder devices for the phone; run popcan doctor, which says what to do")
 	case errors.Is(err, devices.ErrDiskFull):
 		return huma.NewError(http.StatusInsufficientStorage, "the disk has no space for the image")
+	case errors.Is(err, devices.ErrUnsigned):
+		return api.Coded(http.StatusConflict, "signature", "the signature of the image does not fit, so it was not fetched")
 	case errors.Is(err, devices.ErrDownload):
 		return huma.Error503ServiceUnavailable("the image did not arrive")
 	case errors.Is(err, devices.ErrUnavailable), errors.Is(err, sidecar.ErrUnavailable):
