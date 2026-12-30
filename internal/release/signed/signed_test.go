@@ -61,22 +61,24 @@ func said(raw []byte, _, _ string, _ attest.Workflow) (attest.Built, error) {
 	return attest.Built{Ref: ref, Commit: commit}, nil
 }
 
+const recorded = owner + "device@sha256:7d10aed6f6b159e56849096da3ed4bb1d446e15f1ef7f4fc4534ebe7d19c1d13"
+
 func TestARealImageIsFoundByItsTag(t *testing.T) {
 	t.Parallel()
 	b, err := os.ReadFile("../../attest/testdata/device.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := shelf{tags: map[string]string{owner + "device:16": strings.TrimPrefix(release.Tested.Device, owner+"device@")}, bundles: map[string][]string{}}
+	s := shelf{tags: map[string]string{owner + "device:16": strings.TrimPrefix(recorded, owner+"device@")}, bundles: map[string][]string{}}
 	for _, digest := range s.tags {
 		s.bundles[digest] = []string{"{}", string(b)}
 	}
-	for _, ref := range []string{owner + "device:16", release.Tested.Device, owner + "device:16@" + s.tags[owner+"device:16"]} {
-		if got, err := New(s, "dev").Find(t.Context(), ref); err != nil || got != release.Tested.Device {
+	for _, ref := range []string{owner + "device:16", recorded, owner + "device:16@" + s.tags[owner+"device:16"]} {
+		if got, err := New(s, "dev").Find(t.Context(), ref); err != nil || got != recorded {
 			t.Errorf("%s: %q %v", ref, got, err)
 		}
 	}
-	if got, err := New(s, "dev").Find(t.Context(), strings.Replace(release.Tested.Device, "device", "voice", 1)); !errors.Is(err, ErrRefused) || got != "" {
+	if got, err := New(s, "dev").Find(t.Context(), strings.Replace(recorded, "device", "voice", 1)); !errors.Is(err, ErrRefused) || got != "" {
 		t.Errorf("another name: %q %v", got, err)
 	}
 }
