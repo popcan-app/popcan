@@ -6,6 +6,7 @@
   "download": 517240159,
   "disk": 3221225472,
   "processors": ["amd64", "arm64"],
+  "earlier": ["e9c415053e8ee60081638806fd0ce3c4b8c0c2b669edfac5d6b06395346fd380"],
   "about": {
     "does": [
       "You put files on its page and open them on any computer or phone, in the browser.",

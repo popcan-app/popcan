@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -120,6 +121,30 @@ func TestTheMakersAppsAreNotPromised(t *testing.T) {
 		if says := a.About.Phones; says != "" && (!strings.Contains(says, "cannot sign in here yet") || !strings.Contains(says, "in the browser")) {
 			t.Errorf("%s: %q", a.Name, says)
 		}
+	}
+}
+
+func TestTheJobsOfNextcloudRunBesideItsPage(t *testing.T) {
+	t.Parallel()
+	real, err := shelf.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := real.App("nextcloud")
+	p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
+	at := func(name string) spec.Service {
+		i := slices.IndexFunc(p.Services, func(s spec.Service) bool { return s.Name == name })
+		if i < 0 {
+			t.Fatalf("no service %s", name)
+		}
+		return p.Services[i]
+	}
+	web, jobs := at("web"), at("jobs")
+	if web.Image != jobs.Image || !slices.Equal(web.Mounts, jobs.Mounts) || !reflect.DeepEqual(jobs.Entrypoint, []spec.Text{spec.Plain("/cron.sh")}) {
+		t.Errorf("%+v", jobs)
+	}
+	if !slices.ContainsFunc(jobs.Needs, func(n spec.Need) bool { return n.Service == "web" && n.Until == spec.Healthy }) {
+		t.Error("the jobs begin before Nextcloud is installed")
 	}
 }
 
