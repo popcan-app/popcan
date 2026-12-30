@@ -169,6 +169,8 @@ type Service struct {
 	order []string
 	// room keeps one card at a time busy with the engine.
 	room chan struct{}
+	// apps are the server apps read last, by source, pack and digest.
+	apps map[string]readApp
 }
 
 type running struct {

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
+	"maps"
+	"regexp"
 	"slices"
 	"testing"
 
@@ -608,5 +610,50 @@ func TestFilesAndIconOfAPack(t *testing.T) {
 		if b, err := w.File(ctx, theSource, thePack, p, "mine"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s: %q %v", p, b, err)
 		}
+	}
+}
+
+func TestAServerAppIsReadOnceForEachOfItsVersions(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	files := map[string][]byte{}
+	dir, err := fs.Sub(first.Packs(), "packs/memos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fs.WalkDir(dir, ".", func(at string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files[at], err = fs.ReadFile(dir, at)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	offers := func(version string) {
+		t.Helper()
+		files := maps.Clone(files)
+		files[packfile.File] = regexp.MustCompile(`(?m)^version: \d+$`).ReplaceAll(files[packfile.File], []byte("version: "+version+"\nnews: Mends a thing."))
+		p, problems := packfile.Read("memos", files, true)
+		if len(problems) > 0 {
+			t.Fatalf("%+v", problems)
+		}
+		w.packs[theSource+"/memos"] = p
+		w.listed = []sources.Listed{{Source: theSource, Header: p.Header, Digest: p.Digest}}
+	}
+	versions := func() (out []int) {
+		for _, a := range w.Apps(t.Context()) {
+			out = append(out, a.Version)
+		}
+		return out
+	}
+	offers("7")
+	for range 3 {
+		if got := versions(); !slices.Equal(got, []int{7}) || w.asked != 1 {
+			t.Fatal(got, w.asked)
+		}
+	}
+	offers("8")
+	if got := versions(); !slices.Equal(got, []int{8}) || w.asked != 2 {
+		t.Fatal(got, w.asked)
 	}
 }

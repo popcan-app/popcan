@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"path"
 	"slices"
@@ -39,51 +40,96 @@ func (s *Service) Apps(ctx context.Context) []serverapps.PackApp {
 	}
 	// Names are given once. Where two sources have the same app, that of Community comes before others.
 	slices.SortStableFunc(rows, func(a, b Row) int { return cmp.Compare(foreign(a.Source), foreign(b.Source)) })
+	now := map[string]readApp{}
 	var out []serverapps.PackApp
 	for _, r := range rows {
 		id := r.Header.ID
 		if r.State == Free && (taken[id] || r.Fits != "") {
 			continue
 		}
-		p, err := s.packOf(ctx, r)
-		if err != nil {
-			continue
-		}
-		app, test, err := shelf.FromPack(p)
+		read, err := s.readApp(ctx, r, listed, now)
 		if err != nil {
 			s.o.Log.Debug("a pack is no server app", "pack", id, "error", err)
 			continue
 		}
-		a := serverapps.PackApp{Pack: id, Source: r.Source, SourceName: r.SourceName, Version: p.Version, App: app, Test: test, Trusted: r.Source == sources.Community, More: r.Waiting > 0 && !s.Alone(ctx, id)}
+		a := serverapps.PackApp{Pack: id, Source: r.Source, SourceName: r.SourceName, Version: read.version, App: read.app, Test: read.test, Trusted: r.Source == sources.Community, More: r.Waiting > 0 && !s.Alone(ctx, id)}
 		for _, l := range listed {
-			if l.Source == r.Source && l.Header.ID == id && l.Header.Version == p.Version {
+			if l.Source == r.Source && l.Header.ID == id && l.Header.Version == read.version {
 				a.SeenAt = l.SeenAt
 			}
 		}
 		taken[id] = true
 		out = append(out, a)
 	}
+	s.mu.Lock()
+	s.apps = now
+	s.mu.Unlock()
 	return out
 }
 
-func (s *Service) packOf(ctx context.Context, r Row) (packfile.Pack, error) {
+type readApp struct {
+	version int
+	app     shelf.App
+	test    shelf.Test
+}
+
+// readApp is the app of the version packOf means. The panel and every setup ask all the time, so each is read once: its digest
+// covers all of its files.
+func (s *Service) readApp(ctx context.Context, r Row, listed []sources.Listed, now map[string]readApp) (readApp, error) {
+	digest, pack, err := s.packOf(ctx, r, listed)
+	if err != nil {
+		return readApp{}, err
+	}
+	key := Ref(r.Source, r.Header.ID) + "@" + digest
+	s.mu.Lock()
+	out, ok := s.apps[key]
+	s.mu.Unlock()
+	if !ok {
+		p, err := pack()
+		if err != nil {
+			return readApp{}, err
+		}
+		out.version = p.Version
+		if out.app, out.test, err = shelf.FromPack(p); err != nil {
+			return readApp{}, err
+		}
+	}
+	now[key] = out
+	return out, nil
+}
+
+// packOf says which bytes count for a row, and how to read them.
+func (s *Service) packOf(ctx context.Context, r Row, listed []sources.Listed) (digest string, pack func() (packfile.Pack, error), err error) {
 	id := r.Header.ID
 	if r.State != Free {
 		if j, err := s.work(ctx, id); err != nil {
-			return packfile.Pack{}, err
+			return "", nil, err
 		} else if j != nil {
-			return whole(j.Header, j.Digest, j.pack), nil
+			return j.Digest, func() (packfile.Pack, error) { return whole(j.Header, j.Digest, j.pack), nil }, nil
 		}
 		if r.Waiting == 0 || r.Fits != "" {
 			row, err := s.row(ctx, id)
 			if err != nil || row == nil {
-				return packfile.Pack{}, ErrNotFound
+				return "", nil, errors.Join(ErrNotFound, err)
 			}
-			base, err := s.base(ctx, id)
-			return whole(headerOf(*row), row.Digest, base), err
+			return row.Digest, func() (packfile.Pack, error) {
+				base, err := s.base(ctx, id)
+				return whole(headerOf(*row), row.Digest, base), err
+			}, nil
 		}
 	}
-	return s.o.From.Pack(ctx, r.Source, id)
+	for _, l := range listed {
+		if l.Source == r.Source && l.Header.ID == id {
+			return l.Digest, func() (packfile.Pack, error) {
+				p, err := s.o.From.Pack(ctx, r.Source, id)
+				if err == nil && p.Digest != l.Digest {
+					err = ErrChanged
+				}
+				return p, err
+			}, nil
+		}
+	}
+	return "", nil, ErrNotFound
 }
 
 func whole(h packfile.Header, digest string, files map[string]string) packfile.Pack {

@@ -43,6 +43,7 @@ type world struct {
 	taken     map[string][]packfile.Withdrawal
 	sourceOff bool
 	looks     int
+	asked     int
 	onLook    func()
 
 	main     map[string]string
@@ -281,6 +282,7 @@ func (f from) Packs(context.Context) ([]sources.Listed, error) {
 func (f from) Pack(_ context.Context, source, id string) (packfile.Pack, error) {
 	f.w.mu.Lock()
 	defer f.w.mu.Unlock()
+	f.w.asked++
 	p, ok := f.w.packs[source+"/"+id]
 	if !ok || f.w.sourceOff {
 		return packfile.Pack{}, sources.ErrNotFound
