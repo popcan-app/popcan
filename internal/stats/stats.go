@@ -1,4 +1,4 @@
-// Package stats counts how Popcan is used and will send it to popcan.app, never what is in it.
+// Package stats counts how Popcan is used and sends it to popcan.app, never what is in it.
 package stats
 
 import (
@@ -9,10 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/popcan-app/contracts/ingest"
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
 
@@ -25,6 +29,8 @@ const File = "stats.db"
 // Quiet is how long a new server sends nothing.
 const Quiet = 24 * time.Hour
 
+const closeWait = 5 * time.Second
+
 const (
 	OffOwner  = "owner"
 	OffServer = "server"
@@ -32,8 +38,7 @@ const (
 )
 
 var (
-	ErrNotBuilt = errors.New("stats: not built yet")
-	ErrGone     = errors.New("stats: the file of the statistics cannot be used")
+	ErrGone = errors.New("stats: the file of the statistics cannot be used")
 )
 
 //go:embed migrations/*.sql
@@ -43,18 +48,55 @@ type Options struct {
 	Now func() time.Time
 	// Off says that whoever started the server turned statistics off, and why: OffServer or OffLink.
 	Off string
+	Log *slog.Logger
+	// Link carries what is sent; nil sends nothing.
+	Link Link
+	// Model is the ID under which popcan.app lists a model, false for one it does not list.
+	Model func(ctx context.Context, name string) (string, bool)
+	// About is what a batch says of the server.
+	About func(ctx context.Context) ingest.Server
+	// Choice keeps the owner's "off" in the backups too, so that a server that starts from one stays silent.
+	Choice Choice
+}
+
+// Choice is the owner's "off" outside of the file of the statistics.
+type Choice interface {
+	Off(ctx context.Context) (bool, error)
+	SetOff(ctx context.Context, off bool) error
 }
 
 // Service keeps the numbers. A nil one counts nothing and answers ErrGone.
 type Service struct {
-	o  Options
-	db *sql.DB
-	q  *statsdb.Queries
+	o    Options
+	db   *sql.DB
+	q    *statsdb.Queries
+	keys map[string]ingest.Key
+
+	counting atomic.Bool
+	wanted   atomic.Bool
+	kick     chan struct{}
+
+	// mu guards what is only in memory, so whoever counts never waits for the disk.
+	mu   sync.Mutex
+	wait pending
+	once map[string]bool
+
+	// work is held by every step that writes the file, before mu.
+	work   sync.Mutex
+	pruned string
+
+	// sending has room for one: whoever talks to popcan.app. It also guards fails and soonAt.
+	sending chan struct{}
+	fails   int
+	soonAt  time.Time
 }
 
 func Open(ctx context.Context, path string, o Options) (*Service, error) {
 	if o.Now == nil {
 		o.Now = time.Now
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
 	}
 	dsn := "file::memory:"
 	if path != ":memory:" {
@@ -65,7 +107,10 @@ func Open(ctx context.Context, path string, o Options) (*Service, error) {
 		return nil, fmt.Errorf("%w: %w", ErrGone, err)
 	}
 	conn.SetMaxOpenConns(1)
-	s := &Service{o: o, db: conn, q: statsdb.New(conn)}
+	s := &Service{o: o, db: conn, q: statsdb.New(conn), keys: map[string]ingest.Key{}, kick: make(chan struct{}, 1), wait: newPending(), once: map[string]bool{}, sending: make(chan struct{}, 1)}
+	for _, k := range ingest.Keys() {
+		s.keys[k.Name] = k
+	}
 	if err := errors.Join(migrate(ctx, conn), s.begin(ctx)); err != nil {
 		return nil, errors.Join(fmt.Errorf("%w: %w", ErrGone, err), conn.Close())
 	}
@@ -88,14 +133,49 @@ func migrate(ctx context.Context, conn *sql.DB) error {
 func newInstance() string { return "in_" + strings.ToLower(rand.Text()) }
 
 func (s *Service) begin(ctx context.Context) error {
-	return s.q.Begin(ctx, statsdb.BeginParams{Instance: newInstance(), BeganAt: s.o.Now().Unix()})
+	if err := s.q.Begin(ctx, statsdb.BeginParams{Instance: newInstance(), BeganAt: s.o.Now().Unix()}); err != nil {
+		return err
+	}
+	names, err := s.q.OnceNames(ctx)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		s.once[name] = true
+	}
+	off, err := s.offByOwner(ctx)
+	if err != nil {
+		return err
+	}
+	if s.counting.Store(s.o.Off == "" && !off); s.counting.Load() {
+		return nil
+	}
+	return s.level(ctx)
+}
+
+// offByOwner is true when either place says so: of the two one may come from an older backup, and silence is the safer mistake.
+func (s *Service) offByOwner(ctx context.Context) (bool, error) {
+	st, err := s.q.State(ctx)
+	if err != nil || st.Enabled == 0 || s.o.Choice == nil {
+		return st.Enabled == 0, err
+	}
+	return s.o.Choice.Off(ctx)
+}
+
+// level forgets what was counted and not sent, and keeps what a later batch of the same day has to be reckoned from.
+func (s *Service) level(ctx context.Context) error {
+	return s.tx(ctx, func(q *statsdb.Queries) error {
+		return errors.Join(q.ForgetUnsent(ctx), q.LevelTotals(ctx), q.ForgetWaiting(ctx))
+	})
 }
 
 func (s *Service) Close() error {
 	if s == nil {
 		return nil
 	}
-	return s.db.Close()
+	ctx, stop := context.WithTimeout(context.Background(), closeWait)
+	defer stop()
+	return errors.Join(s.Flush(ctx), s.db.Close())
 }
 
 // Forget begins anew, as another installation. Only a reset of the whole server does that.
@@ -103,17 +183,19 @@ func (s *Service) Forget(ctx context.Context) error {
 	if s == nil {
 		return nil
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	q := s.q.WithTx(tx)
-	if err := errors.Join(q.ForgetState(ctx), q.ForgetTotals(ctx), q.ForgetOnce(ctx), q.ForgetBatches(ctx),
-		q.Begin(ctx, statsdb.BeginParams{Instance: newInstance(), BeganAt: s.o.Now().Unix()})); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return s.locked(func() error {
+		err := s.tx(ctx, func(q *statsdb.Queries) error {
+			return errors.Join(q.ForgetState(ctx), q.ForgetTotals(ctx), q.ForgetOnce(ctx), q.ForgetBatches(ctx),
+				q.Begin(ctx, statsdb.BeginParams{Instance: newInstance(), BeganAt: s.o.Now().Unix()}))
+		})
+		if err != nil {
+			return err
+		}
+		s.anew()
+		s.wanted.Store(false)
+		s.counting.Store(s.o.Off == "")
+		return nil
+	})
 }
 
 type StatsStatus struct {
@@ -138,15 +220,50 @@ func (s *Service) Status(ctx context.Context) (StatsStatus, error) {
 		return StatsStatus{}, err
 	}
 	out := StatsStatus{Off: s.o.Off, FirstAt: st.BeganAt + int64(Quiet/time.Second), SentAt: sent, ErasedAt: st.ErasedAt, Erasing: st.EraseAskedAt > st.ErasedAt}
-	if out.Off == "" && st.Enabled == 0 {
-		out.Off = OffOwner
+	if out.Off == "" {
+		off, err := s.offByOwner(ctx)
+		if err != nil {
+			return StatsStatus{}, err
+		}
+		if off {
+			out.Off = OffOwner
+		}
 	}
 	out.On = out.Off == ""
 	return out, nil
 }
 
-// Switch turns counting and sending on or off. It deletes nothing that was sent.
-func (s *Service) Switch(context.Context, bool) error { return ErrNotBuilt }
+// Switch turns counting and sending on or off. It deletes nothing that was sent; what was not sent yet goes when it is
+// turned off, so what comes after begins with the day it is turned on.
+func (s *Service) Switch(ctx context.Context, on bool) error {
+	if s == nil {
+		return ErrGone
+	}
+	if !on {
+		s.counting.Store(false)
+		s.wanted.Store(false)
+	}
+	if s.o.Choice != nil {
+		if err := s.o.Choice.SetOff(ctx, !on); err != nil {
+			return err
+		}
+	}
+	enabled := int64(0)
+	if on {
+		enabled = 1
+	}
+	if _, err := s.change(ctx, func(st *statsdb.StatsState) { st.Enabled = enabled }); err != nil {
+		return err
+	}
+	if on {
+		s.counting.Store(s.o.Off == "")
+		return nil
+	}
+	return s.locked(func() error {
+		s.dropWaiting()
+		return s.level(ctx)
+	})
+}
 
 // StatsBatch is one batch as it left.
 type StatsBatch struct {
@@ -159,7 +276,49 @@ type StatsSent struct {
 	Items []StatsBatch `json:"items" doc:"The last batches popcan.app took, newest first"`
 }
 
-func (s *Service) Sent(context.Context) (StatsSent, error) { return StatsSent{}, ErrNotBuilt }
+// Sent are the last batches popcan.app took.
+func (s *Service) Sent(ctx context.Context) (StatsSent, error) {
+	if s == nil {
+		return StatsSent{}, ErrGone
+	}
+	rows, err := s.q.SentBatches(ctx, Kept)
+	if err != nil {
+		return StatsSent{}, err
+	}
+	out := StatsSent{Items: make([]StatsBatch, 0, len(rows))}
+	for _, r := range rows {
+		out.Items = append(out.Items, StatsBatch{Seq: r.Seq, SentAt: r.SentAt, Body: string(r.Body)})
+	}
+	return out, nil
+}
 
-// Erase asks popcan.app to delete what this ID has sent. What it did not take yet is asked again by Run.
-func (s *Service) Erase(context.Context) error { return ErrNotBuilt }
+// Renew makes the server another installation: its file is an older copy of one that went on elsewhere.
+func (s *Service) Renew(ctx context.Context) error {
+	if s == nil {
+		return nil
+	}
+	return s.locked(func() error {
+		err := s.tx(ctx, func(q *statsdb.Queries) error {
+			st, err := q.State(ctx)
+			if err != nil {
+				return err
+			}
+			st.Instance = newInstance()
+			return errors.Join(save(ctx, q, st), q.ForgetTotals(ctx), q.ForgetWaiting(ctx))
+		})
+		if err == nil {
+			s.dropWaiting()
+		}
+		return err
+	})
+}
+
+// Rebooted notes the boot the machine is in and is true when the last one noted was another.
+func (s *Service) Rebooted(ctx context.Context, boot string) (bool, error) {
+	if s == nil || boot == "" {
+		return false, nil
+	}
+	was := ""
+	_, err := s.change(ctx, func(st *statsdb.StatsState) { was, st.Boot = st.Boot, boot })
+	return err == nil && was != "" && was != boot, err
+}

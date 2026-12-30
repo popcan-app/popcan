@@ -23,6 +23,28 @@ func (q *Queries) Begin(ctx context.Context, arg BeginParams) error {
 	return err
 }
 
+const countOn = `-- name: CountOn :exec
+INSERT INTO stats_totals (day, kind, name, total) VALUES (?, ?, ?, ?)
+ON CONFLICT (day, kind, name) DO UPDATE SET total = min(stats_totals.total + excluded.total, 1000000000000)
+`
+
+type CountOnParams struct {
+	Day   string
+	Kind  string
+	Name  string
+	Total int64
+}
+
+func (q *Queries) CountOn(ctx context.Context, arg CountOnParams) error {
+	_, err := q.db.ExecContext(ctx, countOn,
+		arg.Day,
+		arg.Kind,
+		arg.Name,
+		arg.Total,
+	)
+	return err
+}
+
 const forgetBatches = `-- name: ForgetBatches :exec
 DELETE FROM stats_batches
 `
@@ -32,12 +54,44 @@ func (q *Queries) ForgetBatches(ctx context.Context) error {
 	return err
 }
 
+const forgetDays = `-- name: ForgetDays :exec
+DELETE FROM stats_totals WHERE day < ?1 OR day > ?2
+`
+
+type ForgetDaysParams struct {
+	First string
+	Last  string
+}
+
+func (q *Queries) ForgetDays(ctx context.Context, arg ForgetDaysParams) error {
+	_, err := q.db.ExecContext(ctx, forgetDays, arg.First, arg.Last)
+	return err
+}
+
+const forgetOldBatches = `-- name: ForgetOldBatches :exec
+DELETE FROM stats_batches WHERE sent_at > 0 AND seq NOT IN (SELECT b.seq FROM stats_batches b WHERE b.sent_at > 0 ORDER BY b.seq DESC LIMIT ?)
+`
+
+func (q *Queries) ForgetOldBatches(ctx context.Context, limit int64) error {
+	_, err := q.db.ExecContext(ctx, forgetOldBatches, limit)
+	return err
+}
+
 const forgetOnce = `-- name: ForgetOnce :exec
 DELETE FROM stats_once
 `
 
 func (q *Queries) ForgetOnce(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, forgetOnce)
+	return err
+}
+
+const forgetSent = `-- name: ForgetSent :exec
+DELETE FROM stats_batches WHERE sent_at > 0
+`
+
+func (q *Queries) ForgetSent(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetSent)
 	return err
 }
 
@@ -59,6 +113,24 @@ func (q *Queries) ForgetTotals(ctx context.Context) error {
 	return err
 }
 
+const forgetUnsent = `-- name: ForgetUnsent :exec
+DELETE FROM stats_totals WHERE sent <= 0
+`
+
+func (q *Queries) ForgetUnsent(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetUnsent)
+	return err
+}
+
+const forgetWaiting = `-- name: ForgetWaiting :exec
+DELETE FROM stats_batches WHERE sent_at = 0
+`
+
+func (q *Queries) ForgetWaiting(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetWaiting)
+	return err
+}
+
 const lastSent = `-- name: LastSent :one
 SELECT CAST(coalesce(max(sent_at), 0) AS INTEGER) FROM stats_batches
 `
@@ -70,8 +142,202 @@ func (q *Queries) LastSent(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
+const levelTotals = `-- name: LevelTotals :exec
+UPDATE stats_totals SET total = sent
+`
+
+func (q *Queries) LevelTotals(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, levelTotals)
+	return err
+}
+
+const onceNames = `-- name: OnceNames :many
+SELECT name FROM stats_once
+`
+
+func (q *Queries) OnceNames(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, onceNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const putBatch = `-- name: PutBatch :exec
+INSERT INTO stats_batches (seq, body, made_at, sent_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (seq) DO UPDATE SET sent_at = excluded.sent_at
+`
+
+type PutBatchParams struct {
+	Seq    int64
+	Body   []byte
+	MadeAt int64
+	SentAt int64
+}
+
+func (q *Queries) PutBatch(ctx context.Context, arg PutBatchParams) error {
+	_, err := q.db.ExecContext(ctx, putBatch,
+		arg.Seq,
+		arg.Body,
+		arg.MadeAt,
+		arg.SentAt,
+	)
+	return err
+}
+
+const putBody = `-- name: PutBody :exec
+UPDATE stats_batches SET body = ? WHERE seq = ? AND sent_at = 0
+`
+
+type PutBodyParams struct {
+	Body []byte
+	Seq  int64
+}
+
+func (q *Queries) PutBody(ctx context.Context, arg PutBodyParams) error {
+	_, err := q.db.ExecContext(ctx, putBody, arg.Body, arg.Seq)
+	return err
+}
+
+const putOnce = `-- name: PutOnce :exec
+INSERT INTO stats_once (name, day) VALUES (?, ?) ON CONFLICT (name) DO NOTHING
+`
+
+type PutOnceParams struct {
+	Name string
+	Day  string
+}
+
+func (q *Queries) PutOnce(ctx context.Context, arg PutOnceParams) error {
+	_, err := q.db.ExecContext(ctx, putOnce, arg.Name, arg.Day)
+	return err
+}
+
+const putSent = `-- name: PutSent :exec
+INSERT INTO stats_totals (day, kind, name, total, sent) VALUES (?, ?, ?, 0, ?)
+ON CONFLICT (day, kind, name) DO UPDATE SET sent = excluded.sent
+`
+
+type PutSentParams struct {
+	Day  string
+	Kind string
+	Name string
+	Sent int64
+}
+
+func (q *Queries) PutSent(ctx context.Context, arg PutSentParams) error {
+	_, err := q.db.ExecContext(ctx, putSent,
+		arg.Day,
+		arg.Kind,
+		arg.Name,
+		arg.Sent,
+	)
+	return err
+}
+
+const raise = `-- name: Raise :exec
+INSERT INTO stats_totals (day, kind, name, total, sent) VALUES (?, 'gauge', ?, ?, -1)
+ON CONFLICT (day, kind, name) DO UPDATE SET total = max(stats_totals.total, excluded.total)
+`
+
+type RaiseParams struct {
+	Day   string
+	Name  string
+	Total int64
+}
+
+func (q *Queries) Raise(ctx context.Context, arg RaiseParams) error {
+	_, err := q.db.ExecContext(ctx, raise, arg.Day, arg.Name, arg.Total)
+	return err
+}
+
+const saveState = `-- name: SaveState :exec
+UPDATE stats_state SET instance = ?, seq = ?, enabled = ?, began_at = ?, next_at = ?, erase_asked_at = ?, erased_at = ?, signed_at = ?,
+  hold_until = ?, pop_id = ?, stopped_for = ?, boot = ? WHERE slot = 1
+`
+
+type SaveStateParams struct {
+	Instance     string
+	Seq          int64
+	Enabled      int64
+	BeganAt      int64
+	NextAt       int64
+	EraseAskedAt int64
+	ErasedAt     int64
+	SignedAt     int64
+	HoldUntil    int64
+	PopID        string
+	StoppedFor   string
+	Boot         string
+}
+
+func (q *Queries) SaveState(ctx context.Context, arg SaveStateParams) error {
+	_, err := q.db.ExecContext(ctx, saveState,
+		arg.Instance,
+		arg.Seq,
+		arg.Enabled,
+		arg.BeganAt,
+		arg.NextAt,
+		arg.EraseAskedAt,
+		arg.ErasedAt,
+		arg.SignedAt,
+		arg.HoldUntil,
+		arg.PopID,
+		arg.StoppedFor,
+		arg.Boot,
+	)
+	return err
+}
+
+const sentBatches = `-- name: SentBatches :many
+SELECT seq, body, made_at, sent_at FROM stats_batches WHERE sent_at > 0 ORDER BY seq DESC LIMIT ?
+`
+
+func (q *Queries) SentBatches(ctx context.Context, limit int64) ([]StatsBatch, error) {
+	rows, err := q.db.QueryContext(ctx, sentBatches, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StatsBatch{}
+	for rows.Next() {
+		var i StatsBatch
+		if err := rows.Scan(
+			&i.Seq,
+			&i.Body,
+			&i.MadeAt,
+			&i.SentAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const state = `-- name: State :one
-SELECT slot, instance, seq, enabled, began_at, next_at, erase_asked_at, erased_at, boot FROM stats_state WHERE slot = 1
+SELECT slot, instance, seq, enabled, began_at, next_at, erase_asked_at, erased_at, signed_at, hold_until, pop_id, stopped_for, boot FROM stats_state WHERE slot = 1
 `
 
 func (q *Queries) State(ctx context.Context) (StatsState, error) {
@@ -86,7 +352,65 @@ func (q *Queries) State(ctx context.Context) (StatsState, error) {
 		&i.NextAt,
 		&i.EraseAskedAt,
 		&i.ErasedAt,
+		&i.SignedAt,
+		&i.HoldUntil,
+		&i.PopID,
+		&i.StoppedFor,
 		&i.Boot,
+	)
+	return i, err
+}
+
+const totals = `-- name: Totals :many
+SELECT day, kind, name, total, sent FROM stats_totals WHERE day >= ?1 AND day <= ?2 ORDER BY day, kind, name
+`
+
+type TotalsParams struct {
+	First string
+	Last  string
+}
+
+func (q *Queries) Totals(ctx context.Context, arg TotalsParams) ([]StatsTotal, error) {
+	rows, err := q.db.QueryContext(ctx, totals, arg.First, arg.Last)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StatsTotal{}
+	for rows.Next() {
+		var i StatsTotal
+		if err := rows.Scan(
+			&i.Day,
+			&i.Kind,
+			&i.Name,
+			&i.Total,
+			&i.Sent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const waitingBatch = `-- name: WaitingBatch :one
+SELECT seq, body, made_at, sent_at FROM stats_batches WHERE sent_at = 0 ORDER BY seq LIMIT 1
+`
+
+func (q *Queries) WaitingBatch(ctx context.Context) (StatsBatch, error) {
+	row := q.db.QueryRowContext(ctx, waitingBatch)
+	var i StatsBatch
+	err := row.Scan(
+		&i.Seq,
+		&i.Body,
+		&i.MadeAt,
+		&i.SentAt,
 	)
 	return i, err
 }

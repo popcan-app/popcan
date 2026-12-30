@@ -26,8 +26,12 @@ type statusOut struct{ Body StatsStatus }
 
 func fail(err error) error {
 	switch {
-	case errors.Is(err, ErrNotBuilt):
-		return api.Coded(http.StatusNotImplemented, "not-built", "not built yet")
+	case errors.Is(err, ErrNoID):
+		return api.Coded(http.StatusConflict, "no-id", "this server has no popcan.app ID")
+	case errors.Is(err, ErrOff):
+		return api.Coded(http.StatusConflict, "off", "popcan.app is switched off")
+	case errors.Is(err, ErrMerged):
+		return api.Coded(http.StatusConflict, "merged", "this popcan.app ID was merged into another, which holds the statistics now")
 	case errors.Is(err, ErrGone):
 		return huma.Error503ServiceUnavailable("the statistics cannot be read on this server")
 	}

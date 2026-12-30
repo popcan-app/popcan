@@ -1,6 +1,7 @@
 package stats_test
 
 import (
+	"errors"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -67,7 +68,19 @@ func TestANilServiceDoesNothing(t *testing.T) {
 	s.Tokens("claude", "x", 1)
 	s.PhoneFault("host")
 	s.AgentFault("key-refused")
-	s.Opened("home", true)
+	s.Opened("achievements", true)
+	s.SendSoon()
+	s.Run(t.Context())
+	for _, err := range []error{s.Turn(t.Context()), s.Flush(t.Context()), s.Renew(t.Context())} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, err := range []error{s.Switch(t.Context(), true), s.Erase(t.Context())} {
+		if !errors.Is(err, stats.ErrGone) {
+			t.Fatal(err)
+		}
+	}
 	if err := s.Forget(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -89,9 +102,9 @@ func TestOnlyTheOwnerReachesTheStatistics(t *testing.T) {
 		want               int
 	}{
 		{http.MethodGet, "/api/v1/stats", "", http.StatusOK},
-		{http.MethodPut, "/api/v1/stats", `{"on":false}`, http.StatusNotImplemented},
-		{http.MethodGet, "/api/v1/stats/sent", "", http.StatusNotImplemented},
-		{http.MethodPost, "/api/v1/stats/erase", "", http.StatusNotImplemented},
+		{http.MethodPut, "/api/v1/stats", `{"on":false}`, http.StatusOK},
+		{http.MethodGet, "/api/v1/stats/sent", "", http.StatusOK},
+		{http.MethodPost, "/api/v1/stats/erase", "", http.StatusConflict},
 		{http.MethodPost, "/api/v1/stats/opened", `{"section":"home","wide":true}`, http.StatusNoContent},
 	}
 	for _, c := range calls {

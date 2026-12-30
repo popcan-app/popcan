@@ -8,6 +8,10 @@ CREATE TABLE stats_state (
   next_at INTEGER NOT NULL DEFAULT 0,
   erase_asked_at INTEGER NOT NULL DEFAULT 0,
   erased_at INTEGER NOT NULL DEFAULT 0,
+  signed_at INTEGER NOT NULL DEFAULT 0,
+  hold_until INTEGER NOT NULL DEFAULT 0,
+  pop_id TEXT NOT NULL DEFAULT '',
+  stopped_for TEXT NOT NULL DEFAULT '',
   boot TEXT NOT NULL DEFAULT ''
 );
 

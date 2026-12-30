@@ -25,6 +25,10 @@ type StatsState struct {
 	NextAt       int64
 	EraseAskedAt int64
 	ErasedAt     int64
+	SignedAt     int64
+	HoldUntil    int64
+	PopID        string
+	StoppedFor   string
 	Boot         string
 }
 
