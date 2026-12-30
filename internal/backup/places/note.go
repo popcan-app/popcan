@@ -62,6 +62,9 @@ func (b *Book) ReadNote(ctx context.Context, p Place, name string) ([]byte, erro
 	case KindS3:
 		return p.objectS3(ctx, b.clientS3(), http.MethodGet, at, nil)
 	}
+	if p.Kind.Door() {
+		return b.o.Doors.ReadNote(ctx, p, name)
+	}
 	return nil, wrong("kind")
 }
 
@@ -89,6 +92,9 @@ func (b *Book) WriteNote(ctx context.Context, p Place, name string, raw []byte) 
 	case KindS3:
 		_, err := p.objectS3(ctx, b.clientS3(), http.MethodPut, at, raw)
 		return err
+	}
+	if p.Kind.Door() {
+		return b.o.Doors.WriteNote(ctx, p, name, raw)
 	}
 	return wrong("kind")
 }

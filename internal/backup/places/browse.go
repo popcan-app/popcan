@@ -81,6 +81,9 @@ func (b *Book) lister(ctx context.Context, p Place) (listing, func(), error) {
 	case KindS3:
 		return b.listS3(p), func() {}, nil
 	}
+	if p.Kind.Door() {
+		return func(ctx context.Context, folder string) ([]string, error) { return b.o.Doors.Folders(ctx, p, folder) }, func() {}, nil
+	}
 	return nil, nil, wrong("kind")
 }
 

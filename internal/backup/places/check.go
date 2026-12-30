@@ -26,15 +26,17 @@ const (
 	maxName   = 60
 	maxFolder = 200
 	maxSecret = 256
+	maxGrant  = 8 << 10
 
 	defaultRegion = "us-east-1"
 )
 
 var (
-	userForm   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$`)
-	regionForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`)
-	bucketForm = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
-	amazonForm = regexp.MustCompile(`^s3(?:[.-]([a-z]{2}(?:-[a-z]+)+-[0-9]+)|\.dualstack\.([a-z]{2}(?:-[a-z]+)+-[0-9]+))?\.amazonaws\.com(\.cn)?$`)
+	userForm    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$`)
+	regionForm  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`)
+	machineForm = regexp.MustCompile(`^m_[a-z2-7]{16}$`)
+	bucketForm  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+	amazonForm  = regexp.MustCompile(`^s3(?:[.-]([a-z]{2}(?:-[a-z]+)+-[0-9]+)|\.dualstack\.([a-z]{2}(?:-[a-z]+)+-[0-9]+))?\.amazonaws\.com(\.cn)?$`)
 )
 
 // tidy brings what was typed into its one form and drops what does not belong to the kind.
@@ -56,6 +58,17 @@ func (p *Place) tidy() error {
 	case KindS3:
 		if err := p.tidyS3(&q); err != nil {
 			return err
+		}
+	case KindGoogle, KindDropbox, KindOneDrive:
+		q.Client, q.ClientSecret, q.Grant = strings.TrimSpace(p.Client), p.ClientSecret, p.Grant
+		q.Account, q.AccountName = p.Account, p.AccountName
+	case KindWebDAV:
+		if err := p.tidyWebDAV(&q); err != nil {
+			return err
+		}
+	case KindMachine:
+		if q.Machine = p.Machine; !machineForm.MatchString(q.Machine) {
+			return wrong("machine")
 		}
 	default:
 		return wrong("kind")
@@ -99,6 +112,22 @@ func (p *Place) tidySFTP(q *Place) error {
 	} else {
 		q.Password = p.Password
 	}
+	return nil
+}
+
+func (p *Place) tidyWebDAV(q *Place) error {
+	var ok bool
+	if q.Address, ok = page(p.Address); !ok {
+		return wrong("address")
+	}
+	if q.User = strings.TrimSpace(p.User); q.User == "" || len(q.User) > maxSecret || strings.Contains(q.User, ":") || !printable(q.User) {
+		return wrong("user")
+	}
+	var err error
+	if q.Folder, err = folder(p.Folder); err != nil {
+		return wrong("folder")
+	}
+	q.Password = p.Password
 	return nil
 }
 
@@ -191,6 +220,18 @@ func (p Place) secrets() error {
 		if !iniSafe(p.Secret.Open()) {
 			return wrong("secret")
 		}
+	case KindWebDAV:
+		if s := p.Password.Open(); s == "" || len(s) > maxSecret || !printable(s) {
+			return wrong("password")
+		}
+	case KindGoogle, KindDropbox, KindOneDrive:
+		if s := p.ClientSecret.Open(); len(p.Client) > maxSecret || !printable(p.Client) || len(s) > maxSecret || !printable(s) {
+			return wrong("client")
+		}
+		if s := p.Grant.Open(); s == "" || len(s) > maxGrant || !printable(s) || p.Account == "" || len(p.Account) > maxSecret ||
+			!printable(p.Account) || len(p.AccountName) > maxSecret || !printable(p.AccountName) {
+			return wrong("signIn")
+		}
 	}
 	return nil
 }
@@ -202,7 +243,10 @@ func iniSafe(s string) bool {
 
 func (p Place) allowed(allow func(netip.Addr) bool) error {
 	h, field := p.Host, "host"
-	if p.Kind == KindS3 {
+	if p.Kind.Cloud() || p.Kind == KindMachine {
+		return nil
+	}
+	if p.Kind == KindS3 || p.Kind == KindWebDAV {
 		u, err := url.Parse(p.Address)
 		if err != nil {
 			return wrong("address")
@@ -220,12 +264,12 @@ func (p Place) allowed(allow func(netip.Addr) bool) error {
 
 // target is where the secrets of a place go.
 func (p Place) target() string {
-	return strings.Join([]string{p.Address, p.Host, strconv.Itoa(p.Port), p.User, p.HostKey, p.AccessKey}, "\n")
+	return strings.Join([]string{p.Address, p.Host, strconv.Itoa(p.Port), p.User, p.HostKey, p.AccessKey, p.Client, p.Account}, "\n")
 }
 
 // spot tells places apart by where they are, whoever signs in.
 func (p Place) spot() string {
-	return strings.Join([]string{string(p.Kind), p.Address, p.Bucket, p.Host, strconv.Itoa(p.Port), p.User, p.Folder}, "\n")
+	return strings.Join([]string{string(p.Kind), p.Address, p.Bucket, p.Host, strconv.Itoa(p.Port), p.User, p.Folder, p.Client, p.Account, p.Machine}, "\n")
 }
 
 func printable(s string) bool {
@@ -297,6 +341,28 @@ func address(s string) (string, bool) {
 		return u.Scheme + "://" + h, true
 	}
 	return u.Scheme + "://" + net.JoinHostPort(h, port), true
+}
+
+// page is an address that may have a path.
+func page(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return "", false
+	}
+	at := strings.Trim(u.Path, "/")
+	u.Path, u.RawPath = "", ""
+	base, ok := address(u.String())
+	if !ok || at == "" {
+		return base, ok
+	}
+	if len(at) > maxFolder || path.Clean("/"+at) != "/"+at || !printable(at) {
+		return "", false
+	}
+	return base + (&url.URL{Path: "/" + at}).EscapedPath(), true
 }
 
 func usual(scheme string) string {

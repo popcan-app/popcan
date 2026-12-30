@@ -153,6 +153,9 @@ func (b *Book) knock(ctx context.Context, p Place) error {
 		}
 		return err
 	}
+	if p.Kind.Door() {
+		return b.o.Doors.Knock(ctx, p)
+	}
 	return nil
 }
 

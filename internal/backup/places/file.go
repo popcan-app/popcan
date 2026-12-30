@@ -43,13 +43,16 @@ type placeFile struct {
 	Key      string `json:"key,omitempty"`
 	Password string `json:"password,omitempty"`
 	Secret   string `json:"secret,omitempty"`
+
+	Grant        string `json:"grant,omitempty"`
+	ClientSecret string `json:"clientSecret,omitempty"`
 }
 
 func (l list) encode() ([]byte, error) {
 	l.Version = version
 	f := listFile{list: l, SSH: l.key.Open(), Places: []placeFile{}}
 	for _, p := range l.Places {
-		f.Places = append(f.Places, placeFile{p, p.Key.Open(), p.Password.Open(), p.Secret.Open()})
+		f.Places = append(f.Places, placeFile{p, p.Key.Open(), p.Password.Open(), p.Secret.Open(), p.Grant.Open(), p.ClientSecret.Open()})
 	}
 	return json.MarshalIndent(f, "", "  ")
 }
@@ -70,6 +73,7 @@ func decode(raw []byte) (list, error) {
 	for _, x := range f.Places {
 		p := x.Place
 		p.Key, p.Password, p.Secret = engine.NewSecret(x.Key), engine.NewSecret(x.Password), engine.NewSecret(x.Secret)
+		p.Grant, p.ClientSecret = engine.NewSecret(x.Grant), engine.NewSecret(x.ClientSecret)
 		if !ids.Valid(p.ID, "") || !validServer(p.Server) || seen[p.ID] || p.tidy() != nil || p.secrets() != nil || seen[p.spot()] {
 			return list{}, ErrFile
 		}

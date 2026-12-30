@@ -105,13 +105,12 @@ func (b *Book) Accept(ctx context.Context, id string, test func(context.Context,
 	if err := p.allowed(b.o.Allow); err != nil {
 		return Place{}, err
 	}
-	if test != nil {
-		if err := test(ctx, p); err != nil {
-			return Place{}, err
-		}
+	leave, err := b.try(ctx, p, test)
+	defer leave()
+	if err != nil {
+		return Place{}, err
 	}
-	l.Places = append(l.Places, p)
-	if err := b.keep(l); err != nil {
+	if p, err = b.enter(p, true); err != nil {
 		return Place{}, err
 	}
 	_ = b.unfind(id)

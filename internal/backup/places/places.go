@@ -27,7 +27,20 @@ const (
 	KindDisk Kind = "disk"
 	KindSFTP Kind = "sftp"
 	KindS3   Kind = "s3"
+
+	KindGoogle   Kind = "google"
+	KindDropbox  Kind = "dropbox"
+	KindOneDrive Kind = "onedrive"
+	KindWebDAV   Kind = "webdav"
+	// KindMachine is another machine of the same Popcan.
+	KindMachine Kind = "machine"
 )
+
+// Cloud says that the owner signs in to a place at its own page.
+func (k Kind) Cloud() bool { return k == KindGoogle || k == KindDropbox || k == KindOneDrive }
+
+// Door says that the program reaches a place through this process.
+func (k Kind) Door() bool { return k.Cloud() || k == KindWebDAV || k == KindMachine }
 
 // Here is the id of the place on this server, which is always there and in no file.
 const Here = "here"
@@ -67,6 +80,17 @@ type Place struct {
 	Bucket    string `json:"bucket,omitempty"`
 	AccessKey string `json:"accessKey,omitempty"`
 
+	// Client is the owner's own registration at a cloud, empty for Popcan's.
+	Client string `json:"client,omitempty"`
+	// Account is the lasting id of the account at a cloud, AccountName what the owner knows it by.
+	Account     string `json:"account,omitempty"`
+	AccountName string `json:"accountName,omitempty"`
+	Machine     string `json:"machine,omitempty"`
+
+	// Grant is the refresh token of a cloud.
+	Grant        engine.Secret `json:"-"`
+	ClientSecret engine.Secret `json:"-"`
+
 	Key      engine.Secret `json:"-"`
 	Password engine.Secret `json:"-"`
 	Secret   engine.Secret `json:"-"`
@@ -81,7 +105,35 @@ type Options struct {
 	Disks string
 	// Allow says which addresses a place may have; nil is dialguard.Network.
 	Allow func(netip.Addr) bool
+	// Doors lead to the kinds that are behind a door; nil has none.
+	Doors Doors
 }
+
+// Doors are the ways to places the program cannot reach by itself.
+type Doors interface {
+	// Knock asks whether a place answers and takes the sign-in.
+	Knock(ctx context.Context, p Place) error
+	Reach(ctx context.Context, p Place, thing string) (engine.Reach, error)
+	// Folders are the names of the folders directly in folder.
+	Folders(ctx context.Context, p Place, folder string) ([]string, error)
+	ReadNote(ctx context.Context, p Place, name string) ([]byte, error)
+	WriteNote(ctx context.Context, p Place, name string, raw []byte) error
+}
+
+// ErrNotBuilt is a kind of place this version cannot reach yet.
+var ErrNotBuilt = errors.New("places: not built yet")
+
+// Closed are doors that lead nowhere yet.
+type Closed struct{}
+
+func (Closed) Knock(context.Context, Place) error { return ErrNotBuilt }
+
+func (Closed) Reach(context.Context, Place, string) (engine.Reach, error) {
+	return engine.Reach{}, ErrNotBuilt
+}
+func (Closed) Folders(context.Context, Place, string) ([]string, error) { return nil, ErrNotBuilt }
+func (Closed) ReadNote(context.Context, Place, string) ([]byte, error)  { return nil, ErrNotBuilt }
+func (Closed) WriteNote(context.Context, Place, string, []byte) error   { return ErrNotBuilt }
 
 // Book is the list of places. It is safe for concurrent use.
 type Book struct {
@@ -93,6 +145,8 @@ type Book struct {
 	mu     sync.Mutex
 	list   list
 	found  list
+	// trying is the place whose test goes on.
+	trying *Place
 
 	// broken is set by Open alone.
 	broken bool
@@ -104,6 +158,9 @@ type Book struct {
 func Open(o Options) (*Book, error) {
 	if o.Allow == nil {
 		o.Allow = dialguard.Network.Allows
+	}
+	if o.Doors == nil {
+		o.Doors = Closed{}
 	}
 	b := &Book{o: o, limit: tryLimit}
 	sweep(o.Keys)
@@ -166,8 +223,14 @@ func (b *Book) Save(ctx context.Context, in Place, test func(context.Context, Pl
 	if in.Kind == KindSFTP && in.ByKey && in.Key.Empty() {
 		in.Key = l.key
 	}
+	if at >= 0 && in.Kind.Cloud() && in.Grant.Empty() {
+		in.Grant, in.Client, in.ClientSecret, in.Account, in.AccountName = old.Grant, old.Client, old.ClientSecret, old.Account, old.AccountName
+	}
 	if err := in.tidy(); err != nil {
 		return Place{}, err
+	}
+	if at >= 0 && in.Kind.Cloud() && in.target() != old.target() {
+		return Place{}, wrong("signIn")
 	}
 	if at >= 0 && in.target() == old.target() {
 		if in.Password.Empty() && !in.ByKey {
@@ -192,18 +255,12 @@ func (b *Book) Save(ctx context.Context, in Place, test func(context.Context, Pl
 			return Place{}, &Trouble{Step: StepReach, Err: err}
 		}
 	}
-	if test != nil {
-		if err := test(ctx, in); err != nil {
-			undo()
-			return Place{}, err
-		}
+	leave, err := b.try(ctx, in, test)
+	defer leave()
+	if err == nil {
+		in, err = b.enter(in, at < 0)
 	}
-	if at < 0 {
-		l.Places = append(l.Places, in)
-	} else {
-		l.Places[at] = in
-	}
-	if err := b.keep(l); err != nil {
+	if err != nil {
 		undo()
 		return Place{}, err
 	}
@@ -224,8 +281,10 @@ func (b *Book) Remove(id string) error {
 	if err := b.unfind(id); err != nil {
 		return err
 	}
-	l.Places = slices.DeleteFunc(l.Places, func(p Place) bool { return p.ID == id })
-	return b.keep(l)
+	return b.edit(func(l *list) error {
+		l.Places = slices.DeleteFunc(l.Places, func(p Place) bool { return p.ID == id })
+		return nil
+	})
 }
 
 // PublicKey is the line the owner copies to an SFTP server before the place is added.
@@ -314,7 +373,88 @@ func (b *Book) ready() error {
 	return b.keep(l)
 }
 
+// enter keeps a place that passed its test, with the sign-in a cloud renewed meanwhile.
+func (b *Book) enter(in Place, add bool) (Place, error) {
+	return in, b.edit(func(l *list) error {
+		if b.trying != nil {
+			in.Grant = b.trying.Grant
+		}
+		if add {
+			l.Places = append(l.Places, in)
+			return nil
+		}
+		at := slices.IndexFunc(l.Places, func(p Place) bool { return p.ID == in.ID })
+		if at < 0 {
+			return ErrNotFound
+		}
+		l.Places[at] = in
+		return nil
+	})
+}
+
+// try runs a test of a place that is not in the list yet, or not so. leave ends what Renew may do for it.
+func (b *Book) try(ctx context.Context, p Place, test func(context.Context, Place) error) (leave func(), err error) {
+	b.mu.Lock()
+	b.trying = &p
+	b.mu.Unlock()
+	leave = func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.trying = nil
+	}
+	if test == nil {
+		return leave, nil
+	}
+	return leave, test(ctx, p)
+}
+
+// Renew keeps the refresh token a cloud gave instead of was, also for a place that is being tried. It waits for no change
+// and no test. ErrNotFound is a place that is in neither, or that has another token by now.
+func (b *Book) Renew(id string, was, now engine.Secret) error {
+	if now.Empty() {
+		return ErrInvalid
+	}
+	is := func(p Place) bool { return p.ID == id && p.Kind.Cloud() && p.Grant.Open() == was.Open() }
+	b.mu.Lock()
+	tried := b.trying != nil && is(*b.trying)
+	if tried {
+		b.trying.Grant = now
+	}
+	b.mu.Unlock()
+	err := b.edit(func(l *list) error {
+		at := slices.IndexFunc(l.Places, is)
+		if at < 0 {
+			return ErrNotFound
+		}
+		l.Places[at].Grant = now
+		return nil
+	})
+	if tried && errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// edit changes the list as it is now and keeps it.
+func (b *Book) edit(do func(*list) error) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	l := b.list
+	l.Places = slices.Clone(l.Places)
+	if err := do(&l); err != nil {
+		return err
+	}
+	return b.write(l)
+}
+
 func (b *Book) keep(l list) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.write(l)
+}
+
+// write wants mu held.
+func (b *Book) write(l list) error {
 	raw, err := l.encode()
 	if err != nil {
 		return err
@@ -325,8 +465,6 @@ func (b *Book) keep(l list) error {
 	if err := put(filepath.Join(b.o.Keys, fileList), raw, 0o600); err != nil {
 		return err
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
 	b.list = l
 	return nil
 }

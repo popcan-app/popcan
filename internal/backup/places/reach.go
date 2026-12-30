@@ -68,6 +68,9 @@ func (d door) Reach(ctx context.Context, thing string) (engine.Reach, error) {
 	case KindS3:
 		return d.p.reachS3(thing)
 	}
+	if d.p.Kind.Door() {
+		return d.b.o.Doors.Reach(ctx, d.p, thing)
+	}
 	return engine.Reach{}, engine.ErrInvalid
 }
 
