@@ -199,6 +199,8 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 func (s *Service) round(ctx context.Context) {
+	s.rounds.Lock()
+	defer s.rounds.Unlock()
 	if ctx.Err() != nil {
 		return
 	}

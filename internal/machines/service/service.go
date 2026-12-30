@@ -142,6 +142,7 @@ type Service struct {
 	making sync.RWMutex
 	join   sync.Mutex
 	raise  sync.Mutex
+	rounds sync.Mutex
 	place  sync.Mutex
 	line   atomic.Pointer[line]
 	// copies takes the connections other machines lend to a copy between two of them.
