@@ -491,27 +491,19 @@ func (p *Proxy) http(client, up net.Conn, c Conn, base traffic.Flow) {
 		}
 		ch.end()
 		_ = client.SetReadDeadline(time.Time{})
-		var reqBody capture
-		if req.Body != nil {
-			req.Body = struct {
-				io.Reader
-				io.Closer
-			}{io.TeeReader(req.Body, &reqBody), req.Body}
-		}
 		f.Method, f.URL = req.Method, "https://"+req.Host+req.URL.RequestURI()
 		f.ReqHead = headers(req.Header)
-		if err := req.Write(up); err != nil {
-			f.Error = "upstream-write"
-			p.finish(&f)
-			return
-		}
 		uh.begin(ur.Buffered())
-		resp, err := http.ReadResponse(ur, req)
+		sent := p.send(req, up)
+		resp, wanted, err := response(out, ur, req)
 		if err != nil {
 			if strings.HasSuffix(err.Error(), "tls: certificate required") {
 				p.refused(c)
 			}
 			f.Error = uh.fail("upstream-read")
+			if serr := sent.end(client, up, true, 0); serr != nil && !errors.Is(serr, errCut) && f.Error == "upstream-read" {
+				f.Error = "upstream-write"
+			}
 			p.finish(&f)
 			return
 		}
@@ -522,17 +514,26 @@ func (p *Proxy) http(client, up net.Conn, c Conn, base traffic.Flow) {
 			io.Closer
 		}{io.TeeReader(resp.Body, &respBody), resp.Body}
 		f.Status, f.RespHead = resp.StatusCode, headers(resp.Header)
+		switching := resp.StatusCode == http.StatusSwitchingProtocols
+		refused := !switching && !wanted && sent.asked(req)
+		if refused {
+			resp.Close = true
+			resp.Header.Del("Connection")
+		}
 		werr := errors.Join(resp.Write(struct{ io.Writer }{out}), out.Flush())
 		_ = resp.Body.Close()
-		f.ReqBody, f.ReqSize = reqBody.buf.Bytes(), reqBody.total
+		serr := sent.end(client, up, werr != nil || refused, p.timeout())
+		f.ReqBody, f.ReqSize = sent.kept.buf.Bytes(), sent.kept.total
 		f.RespBody, f.RespSize = respBody.buf.Bytes(), respBody.total
-		if resp.StatusCode == http.StatusSwitchingProtocols {
-			p.finish(&f)
+		p.finish(&f)
+		if werr != nil || serr != nil {
+			return
+		}
+		if switching {
 			pipe(&peeked{Conn: client, r: cr}, &peeked{Conn: up, r: ur})
 			return
 		}
-		p.finish(&f)
-		if werr != nil || req.Close || resp.Close {
+		if req.Close || resp.Close {
 			return
 		}
 	}

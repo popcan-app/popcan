@@ -23,6 +23,11 @@ answer reaches the app in writes of up to 32 KiB, and what is there is sent befo
 larger request is answered 431 without reaching the server, a larger response ends the connection, and the flow has the
 error `header-size`.
 
+A request goes to the server while its answer is read, so a server may answer first or ask for the body. Answers 1xx except
+101 (`100 Continue`, `103 Early Hints`) reach the app at once and are not the answer the flow records; all heads of one answer
+share the 64 KiB. `Expect: 100-continue` is passed on as it is. When the server refuses such an upload before the app
+sent any of it, the app gets that answer with `Connection: close`. The rest of an upload that was answered early goes on while it moves.
+
 `Copy` copies with a pooled 16 KiB buffer whatever the two ends implement; the data plane uses it for every splice.
 
 `Replay` sends one `traffic.ReplayRequest` over a connection the sidecar already routed: TLS to the request's host

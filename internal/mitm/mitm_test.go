@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ type rig struct {
 	pins   *traffic.Pinning
 	pool   *x509.CertPool
 	server *httptest.Server
+	target atomic.Value
 }
 
 func newRig(t *testing.T, decrypt bool, opts ...func(*Proxy)) *rig {
@@ -43,9 +45,9 @@ func newRig(t *testing.T, decrypt bool, opts ...func(*Proxy)) *rig {
 	upstreamRoots := x509.NewCertPool()
 	upstreamRoots.AddCert(srv.Certificate())
 	r := &rig{flows: make(chan traffic.Flow, 16), pins: traffic.NewPinning(time.Now), pool: pool, server: srv}
-	target := srv.Listener.Addr().String()
+	r.target.Store(srv.Listener.Addr().String())
 	r.proxy = &Proxy{
-		OrigDst: func(net.Conn) (string, error) { return target, nil },
+		OrigDst: func(net.Conn) (string, error) { return r.target.Load().(string), nil },
 		Owner:   func(net.Conn) Owner { return Owner{UID: 10123, Package: "com.example.shop", Decrypting: true} },
 		Decide: func(c Conn) traffic.Decision {
 			if why := r.pins.Reason(c.Package, c.PinHost()); why != "" {
