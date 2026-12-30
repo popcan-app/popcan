@@ -13,6 +13,8 @@ import (
 const (
 	AppPull    Kind = "app.pull"
 	AppPrepare Kind = "app.prepare"
+	// AppFile brings one of the owner's own files.
+	AppFile    Kind = "app.file"
 	AppStart   Kind = "app.start"
 	AppConfirm Kind = "app.confirm"
 	AppStop    Kind = "app.stop"
@@ -33,6 +35,8 @@ const (
 
 	AskApps    Kind = "app.state"
 	AskAppLogs Kind = "app.logs"
+	// AskAppFiles answers which of the files are not there.
+	AskAppFiles Kind = "app.files"
 )
 
 const (
@@ -47,6 +51,7 @@ const (
 	needAppBring
 	needJob
 	needSettling
+	needFile
 	// orShared is an order that takes the shared folders of a machine for an app too.
 	orShared
 )
@@ -54,7 +59,7 @@ const (
 const maxImages = 1024
 
 var appOrders = map[Kind]need{
-	AppPull: needImages, AppPrepare: needSlot | needPlace, AppStart: needApp | needPlace, AppConfirm: needApp | needPlace, AppStop: needApp | needPlace,
+	AppPull: needImages, AppPrepare: needSlot | needPlace, AppFile: needApp | needFile, AppStart: needApp | needPlace, AppConfirm: needApp | needPlace, AppStop: needApp | needPlace,
 	AppRemove: needApp | needPlace, AppDump: needApp | needPlace | needDatabase, AppSweep: 0, AppErase: 0,
 	AppCarry: needApp | needPlace | needAppCarry, AppCarryEnd: needApp | needPlace | needAppCarry, AppSave: needApp | needPlace | needAppSave | orShared,
 	AppBring: needApp | needPlace | needAppBring | needJob | orShared, AppSwap: needApp | needPlace | needJob, AppDrop: needApp | needPlace | needJob | orShared,
@@ -84,6 +89,9 @@ type App struct {
 	Back bool   `json:"back"`
 	// Settle is for AppSettle.
 	Settle *run.Settling `json:"settle"`
+	// Sum and Content are for AppFile.
+	Sum     string `json:"sum,omitempty"`
+	Content []byte `json:"content,omitempty"`
 }
 
 func validName(app string, n need) bool {
@@ -102,6 +110,9 @@ func readApp(o Order, n need) (any, error) {
 	if !has(needSlot, a.Slot != nil) || !has(needApp, a.App != "") || !has(needDatabase, a.Database != nil) || !has(needPlace, o.Placement > 0) ||
 		!has(needAppCarry, a.Carry != nil) || !a.Carry.ok() || !has(needJob, a.Job != "") || a.Job != "" && !ids.Valid(a.Job, JobID) || a.Back && o.Kind != AppSwap || !vault(a.Backup, n) ||
 		!has(needSettling, a.Settle != nil) || a.App != "" && !validName(a.App, n) || a.Trial < 0 || a.Trial > run.MaxTrial || len(a.Images) > maxImages {
+		return nil, ErrMessage
+	}
+	if !has(needFile, a.Sum != "") || a.Sum != "" && !spec.ValidSum(a.Sum) || a.Sum == "" && len(a.Content) > 0 || len(a.Content) > spec.MaxFile {
 		return nil, ErrMessage
 	}
 	if s := a.Slot; s != nil && (s.Placement != o.Placement || s.Check() != nil || spec.Check(s.Plan) != nil) {

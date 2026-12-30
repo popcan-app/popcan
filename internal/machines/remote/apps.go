@@ -64,7 +64,7 @@ func runs(ctx context.Context, err error) error {
 	case errors.Is(err, devices.ErrDownload), errors.Is(err, errors.ErrUnsupported):
 		return err
 	}
-	for _, known := range []error{run.ErrInvalid, run.ErrNotFound, run.ErrState, run.ErrPlacement, run.ErrMissing, run.ErrMemory, run.ErrDisk, run.ErrFolder, run.ErrNeeds, run.ErrDatabase, run.ErrBefore, run.ErrEngine, run.ErrRegistry, run.ErrRegistryLimit} {
+	for _, known := range []error{run.ErrInvalid, run.ErrNotFound, run.ErrState, run.ErrPlacement, run.ErrMissing, run.ErrFiles, run.ErrMemory, run.ErrDisk, run.ErrFolder, run.ErrNeeds, run.ErrDatabase, run.ErrBefore, run.ErrEngine, run.ErrRegistry, run.ErrRegistryLimit} {
 		if errors.Is(err, known) {
 			return err
 		}
@@ -99,6 +99,16 @@ func (a Apps) Pull(ctx context.Context, images []spec.Image, said func(devices.F
 		said = func(devices.Fetched) {}
 	}
 	return a.do(ctx, wire.AppPull, 0, wire.App{Images: images}, said)
+}
+
+func (a Apps) MissingFiles(ctx context.Context, app string, sums []string) ([]string, error) {
+	return askedOf(ctx, a.p, wire.Question{Kind: wire.AskAppFiles, App: app, Sums: sums}, func(missing []string) bool {
+		return !slices.ContainsFunc(missing, func(s string) bool { return !slices.Contains(sums, s) })
+	})
+}
+
+func (a Apps) PutFile(ctx context.Context, app, sum string, data []byte) error {
+	return a.do(ctx, wire.AppFile, 0, wire.App{App: app, Sum: sum, Content: data}, nil)
 }
 
 func (a Apps) Prepare(ctx context.Context, s run.Slot) error {

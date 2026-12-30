@@ -58,6 +58,10 @@ func beside(app, job string) (string, error) {
 
 // work runs a job on the folders that may take long, with the mounts given or all folders of the apps.
 func (r *Runtime) work(ctx context.Context, j folders.Job, mounts []mount, fill io.Reader) (folders.Result, error) {
+	return r.workWith(ctx, j, mounts, fill, nil)
+}
+
+func (r *Runtime) workWith(ctx context.Context, j folders.Job, mounts []mount, fill io.Reader, change func(*container)) (folders.Result, error) {
 	var out folders.Result
 	image, err := r.helperImage(ctx)
 	if err != nil {
@@ -71,6 +75,9 @@ func (r *Runtime) work(ctx context.Context, j folders.Job, mounts []mount, fill 
 	s.Command, s.CapAdd = []string{"sidecar", "folders", string(b)}, []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"}
 	if s.Mounts = mounts; mounts == nil {
 		s.Mounts = []mount{bind(r.c.Folders+"/data", folders.Apps, false)}
+	}
+	if change != nil {
+		change(&s)
 	}
 	defer r.dropLater(ctx, s.Name)
 	rw, err := r.open(ctx, s)

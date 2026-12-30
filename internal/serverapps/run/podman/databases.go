@@ -150,7 +150,7 @@ func (r *Runtime) load(ctx context.Context, p spec.Plan, x record, to string, d 
 	}
 	for _, m := range c.Mounts {
 		own, ok := strings.CutPrefix(m.Source, data+p.App)
-		if !ok && m.Type == "bind" || strings.HasPrefix(m.Destination, filled) {
+		if !ok && m.Type == "bind" && !strings.HasPrefix(m.Source, r.c.Folders+"/"+ownStore+"/") || strings.HasPrefix(m.Destination, filled) {
 			continue
 		}
 		if ok {

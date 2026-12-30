@@ -351,6 +351,9 @@ func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, s
 			c.Mounts = append(c.Mounts, bind(join(r.c.Folders+"/data/"+s.Plan.App, m.Name), m.Target, m.ReadOnly))
 		case spec.FromShared:
 			c.Mounts = append(c.Mounts, bind(join(r.c.Folders+"/shared", m.Name), m.Target, m.ReadOnly))
+		case spec.FromFiles:
+			mounts, secrets := r.ownMounts(s, m, secret)
+			c.Mounts, c.Secrets = append(c.Mounts, mounts...), append(c.Secrets, secrets...)
 		case spec.FromMemory:
 			o := []string{"rw", "nosuid", "nodev", "mode=1777"}
 			if m.Size > 0 {
@@ -495,6 +498,9 @@ func (r *Runtime) build(ctx context.Context, s run.Slot, m string, images []imag
 		}
 	}
 	if err := r.ensureNetwork(ctx, p); err != nil {
+		return err
+	}
+	if err := r.putStartFills(ctx, s, m); err != nil {
 		return err
 	}
 	for i, x := range p.Services {

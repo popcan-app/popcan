@@ -26,11 +26,6 @@ func TestOwnFilesStayWhenNobodyNamesThem(t *testing.T) {
 	if !unused(c) {
 		t.Fatal("a draft without them dropped them")
 	}
-	with := strings.Replace(version("3"), "deploy:", "volumes: [\"./files/a.conf:/etc/a.conf\"]\n    deploy:", 1)
-	c = did[serverapps.ServerAppCheck](t)(r.m.Check(t.Context(), app, serverapps.ServerAppFiles{Compose: with}, owner))
-	if c.Plan != nil || !slices.ContainsFunc(c.Lines, func(l spec.Line) bool { return l.Code == spec.FilesLater && l.Answer == spec.Refused }) {
-		t.Fatalf("a plan no machine can carry out: %+v", c.Lines)
-	}
 	b, err := json.Marshal(serverapps.ServerAppFiles{Own: own})
 	if err != nil || strings.Contains(string(b), "conf") {
 		t.Fatal(string(b), err)

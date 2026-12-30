@@ -17,6 +17,10 @@ const (
 	Root   = "/apps"
 	Apps   = "/apps/data"
 	Shared = "/apps/shared"
+	// Files has the versions of the owner's own files, one folder for each: <app>/<version>.
+	Files = "/apps/files"
+	// Filled is where the values of files are, by number.
+	Filled = "/run/popcan-fill"
 	Doors  = "/doors"
 	Images = "/images"
 )
@@ -52,6 +56,7 @@ type Share struct {
 // Mounted is a folder that has to be mounted in the container whose first process is 1 here.
 type Mounted struct {
 	Shared bool   `json:"shared,omitempty"`
+	Files  bool   `json:"files,omitempty"`
 	Path   string `json:"path"`
 }
 
@@ -67,6 +72,8 @@ type Job struct {
 	Look    *Look  `json:"look,omitempty"`
 	Seed    []Seed `json:"seed,omitempty"`
 	Measure bool   `json:"measure,omitempty"`
+	// Own reads a Version and what is in its files from the standard input, the files in their order.
+	Own bool `json:"own,omitempty"`
 	// Erase empties all three places.
 	Erase bool `json:"erase,omitempty"`
 
@@ -87,6 +94,31 @@ type Job struct {
 	Swap *Swap `json:"swap,omitempty"`
 	// Settle moves files that lie beside into the shared folders. Both have to be in one mount.
 	Settle *Settled `json:"settle,omitempty"`
+}
+
+// Version is one set of the owner's own files of an app. It is written once and never changed after that.
+type Version struct {
+	App string `json:"app"`
+	// Name is empty for an app without such files. Every version but this one and those of Keep goes.
+	Name  string    `json:"name,omitempty"`
+	Keep  []string  `json:"keep,omitempty"`
+	Files []OwnFile `json:"files,omitempty"`
+	// Start are the copies the app gets of them, each only while nothing is there.
+	Start []OwnCopy `json:"start,omitempty"`
+}
+
+type OwnFile struct {
+	Path string `json:"path"`
+	Sum  string `json:"sum"`
+	Size int64  `json:"size"`
+	Run  bool   `json:"run,omitempty"`
+	// Fill is the number of its text below Filled, from 1, for a copy.
+	Fill int `json:"fill,omitempty"`
+}
+
+type OwnCopy struct {
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 // Clash ends the name of what could not take its place.
@@ -302,7 +334,10 @@ func same(want []Mounted, here, there []mountLine) error {
 	there = slices.Clone(there)
 	for _, w := range want {
 		base := Apps
-		if w.Shared {
+		switch {
+		case w.Files:
+			base = Files
+		case w.Shared:
 			base = Shared
 		}
 		i := slices.IndexFunc(here, func(m mountLine) bool { return m.at == base })

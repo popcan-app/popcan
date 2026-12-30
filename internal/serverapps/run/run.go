@@ -27,8 +27,10 @@ var (
 	ErrPlacement = errors.New("run: the app is placed elsewhere or anew")
 	// ErrMissing is a Prepare without the images, which only Pull brings.
 	ErrMissing = errors.New("run: an image is not here")
-	ErrMemory  = errors.New("run: not enough memory for all apps together")
-	ErrDisk    = errors.New("run: not enough room on the disk")
+	// ErrFiles is a Prepare without the owner's own files, which only PutFile brings.
+	ErrFiles  = errors.New("run: a file of the owner is not here")
+	ErrMemory = errors.New("run: not enough memory for all apps together")
+	ErrDisk   = errors.New("run: not enough room on the disk")
 	// ErrFolder is a folder that cannot be used: a link is in its way, or its user is not in the image.
 	ErrFolder = errors.New("run: a folder of the app cannot be used")
 	// ErrBefore is an app of this name from before the machine joined. Only Remove with its data makes room for a new one.
@@ -192,6 +194,10 @@ type Line struct {
 // the newest one that was ever here is ErrPlacement in every call that has one, also after Remove.
 type Runtime interface {
 	Pull(ctx context.Context, images []spec.Image, said func(devices.Fetched)) error
+	// MissingFiles are those of the sums whose files are not here for the app. PutFile brings one; what is not what its sum
+	// says is ErrInvalid. What no plan here needs goes with the next Prepare.
+	MissingFiles(ctx context.Context, app string, sums []string) ([]string, error)
+	PutFile(ctx context.Context, app, sum string, data []byte) error
 	// Prepare makes folders, owners, networks and containers. Nothing runs. What runs of an older plan goes on.
 	Prepare(ctx context.Context, s Slot) error
 	// Start runs what was prepared and answers when every service runs, not when it is healthy. With trial > 0 it is

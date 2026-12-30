@@ -3,6 +3,8 @@ package runtest
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"maps"
 	"slices"
 	"sync"
@@ -22,6 +24,7 @@ type Fake struct {
 	last   map[string]int64
 	apps   map[string]*fakeApp
 	data   map[string]bool
+	files  map[string]map[string][]byte
 	away   bool
 
 	folders *folders
@@ -46,7 +49,7 @@ type fakeApp struct {
 var _ run.Runtime = (*Fake)(nil)
 
 func NewFake(now func() time.Time) *Fake {
-	return &Fake{now: now, images: map[string]bool{}, last: map[string]int64{}, apps: map[string]*fakeApp{}, data: map[string]bool{}, folders: newFolders()}
+	return &Fake{now: now, images: map[string]bool{}, last: map[string]int64{}, apps: map[string]*fakeApp{}, data: map[string]bool{}, files: map[string]map[string][]byte{}, folders: newFolders()}
 }
 
 // Away makes every call answer ErrUnavailable. Apps go on.
@@ -144,6 +147,54 @@ func (f *Fake) Pull(ctx context.Context, images []spec.Image, said func(devices.
 	return nil
 }
 
+func (f *Fake) MissingFiles(ctx context.Context, app string, sums []string) ([]string, error) {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	out := []string{}
+	for _, s := range sums {
+		if _, ok := f.files[app][s]; !ok {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+func (f *Fake) PutFile(ctx context.Context, app, sum string, data []byte) error {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	if fmt.Sprintf("%x", sha256.Sum256(data)) != sum {
+		return run.ErrInvalid
+	}
+	if f.files[app] == nil {
+		f.files[app] = map[string][]byte{}
+	}
+	f.files[app][sum] = data
+	return nil
+}
+
+// Mounted is what the app that runs finds in one of the owner's own files, before values are filled in.
+func (f *Fake) Mounted(app, name string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	a := f.apps[app]
+	if a == nil || a.runs == nil || a.state != run.Healthy {
+		return "", false
+	}
+	for _, x := range a.runs.Files {
+		if x.Path == name {
+			b, ok := f.files[app][x.Sum]
+			return string(b), ok
+		}
+	}
+	return "", false
+}
+
 func (f *Fake) Prepare(ctx context.Context, s run.Slot) error {
 	if err := s.Check(); err != nil {
 		return err
@@ -162,6 +213,11 @@ func (f *Fake) Prepare(ctx context.Context, s run.Slot) error {
 			return run.ErrMissing
 		}
 	}
+	for _, x := range s.Plan.Files {
+		if _, ok := f.files[app][x.Sum]; !ok {
+			return run.ErrFiles
+		}
+	}
 	a := f.apps[app]
 	if a != nil && a.before {
 		return run.ErrBefore
@@ -175,6 +231,12 @@ func (f *Fake) Prepare(ctx context.Context, s run.Slot) error {
 		a.address = s.Address
 	}
 	a.made, a.came = a.adds, s.Came
+	maps.DeleteFunc(f.files[app], func(sum string, _ []byte) bool {
+		has := func(p *spec.Plan) bool {
+			return p != nil && slices.ContainsFunc(p.Files, func(x spec.File) bool { return x.Sum == sum })
+		}
+		return !has(&a.next) && !has(a.runs)
+	})
 	f.last[app], f.data[app] = s.Placement, true
 	return nil
 }
@@ -260,6 +322,7 @@ func (f *Fake) Remove(ctx context.Context, app string, placement int64, data boo
 		delete(f.data, app)
 	}
 	delete(f.apps, app)
+	delete(f.files, app)
 	return nil
 }
 
@@ -412,5 +475,6 @@ func (f *Fake) Erase(ctx context.Context) error {
 	clear(f.last)
 	clear(f.apps)
 	clear(f.data)
+	clear(f.files)
 	return nil
 }

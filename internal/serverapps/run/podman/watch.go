@@ -607,7 +607,12 @@ func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string
 		return err
 	}
 	var want []folders.Mounted
+	var also []mount
 	for _, m := range v.Mounts {
+		if bound(p, m) {
+			want = append(want, folders.Mounted{Files: true, Path: join(p.App+"/"+p.FilesVersion(), m.Name)})
+			also = []mount{bind(r.c.Folders+"/"+ownStore, folders.Files, true)}
+		}
 		if m.Kind == spec.FromOwn || m.Kind == spec.FromShared {
 			shared := m.Kind == spec.FromShared
 			want = append(want, folders.Mounted{Shared: shared, Path: ownPath(p.App, shared, m.Name)})
@@ -621,7 +626,7 @@ func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string
 		if c.State.Pid <= 1 {
 			return run.ErrUnavailable
 		}
-		if _, err := r.folders(ctx, folders.Job{Mounted: want}, nil, c.State.Pid); err != nil {
+		if _, err := r.foldersWith(ctx, folders.Job{Mounted: want}, nil, c.State.Pid, helperTime, func(c *container) { c.Mounts = append(c.Mounts, also...) }); err != nil {
 			_ = r.act(context.WithoutCancel(ctx), name, "stop", url.Values{"timeout": {"0"}})
 			return folderErr(err)
 		}

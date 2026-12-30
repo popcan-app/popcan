@@ -216,7 +216,7 @@ func TestOrdersAboutAppsCarryWhatTheirKindNeeds(t *testing.T) {
 	bring := save
 	bring.Snapshot = strings.Repeat("b", 64)
 	good := map[Kind]App{
-		AppPull: {Images: []spec.Image{fixedImage}}, AppPrepare: {Slot: &slot}, AppStart: {App: "demo", Trial: time.Minute}, AppConfirm: {App: "demo"}, AppStop: {App: "demo"},
+		AppPull: {Images: []spec.Image{fixedImage}}, AppPrepare: {Slot: &slot}, AppFile: {App: "demo", Sum: strings.Repeat("0a", 32), Content: []byte("x")}, AppStart: {App: "demo", Trial: time.Minute}, AppConfirm: {App: "demo"}, AppStop: {App: "demo"},
 		AppRemove: {App: "demo", Data: true}, AppDump: {App: "demo", Database: &spec.Database{Service: "web", Kind: "sqlite"}}, AppSweep: {}, AppErase: {},
 		AppCarry: {App: "demo", Carry: &side}, AppCarryEnd: {App: "demo", Carry: &side}, AppSave: {App: "demo", Backup: &save}, AppBring: {App: "demo", Job: side.Job, Backup: &bring},
 		AppSwap: {App: "demo", Job: side.Job, Back: true}, AppDrop: {App: "demo", Job: side.Job},

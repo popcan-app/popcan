@@ -12,7 +12,7 @@ import (
 func ground(t *testing.T) tree {
 	t.Helper()
 	dir := t.TempDir()
-	tr := tree{filepath.Join(dir, "data"), filepath.Join(dir, "shared"), filepath.Join(dir, "doors"), filepath.Join(dir, "images"), "/proc", uint32(os.Getuid())}
+	tr := tree{filepath.Join(dir, "data"), filepath.Join(dir, "shared"), filepath.Join(dir, "doors"), filepath.Join(dir, "images"), "/proc", uint32(os.Getuid()), dir, filepath.Join(dir, "filled")}
 	for _, d := range []string{tr.apps, tr.shared, tr.doors, filepath.Join(tr.images, "0/etc")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)

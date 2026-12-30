@@ -179,7 +179,7 @@ func (h *Helper) Ask(ctx context.Context, q wire.Question) (v any, err error) {
 	if q.Protocol != wire.Protocol {
 		return nil, wire.ErrProtocol
 	}
-	if q.Kind == wire.AskApps || q.Kind == wire.AskAppLogs || q.Kind == wire.AskAppPlan {
+	if q.Kind == wire.AskApps || q.Kind == wire.AskAppLogs || q.Kind == wire.AskAppPlan || q.Kind == wire.AskAppFiles {
 		return h.askApps(ctx, q)
 	}
 	ctx = withSettings(ctx, q.Phone.Settings)

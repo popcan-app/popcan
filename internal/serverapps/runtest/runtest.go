@@ -1,7 +1,10 @@
 package runtest
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -192,6 +195,44 @@ func Run(t *testing.T, factory func(t *testing.T) Bench) {
 		want(t, b.Runtime.Remove(t.Context(), app, 2, true), run.ErrPlacement)
 		s.Placement = 4
 		twice(t, func() error { return b.Runtime.Prepare(t.Context(), s) })
+	})
+
+	t.Run("the files of the owner come before the plan", func(t *testing.T) {
+		b := factory(t)
+		data := []byte("one\n")
+		sum := fmt.Sprintf("%x", sha256.Sum256(data))
+		p := b.Plan(app, "1")
+		p.Files = []spec.File{{Path: "a.conf", Sum: sum, Size: int64(len(data))}}
+		p.Services[0].Mounts = append(p.Services[0].Mounts, spec.Mount{Kind: spec.FromFiles, Name: "a.conf", Target: "/etc/a.conf", ReadOnly: true})
+		s := run.Slot{Plan: p, Placement: 1}
+		twice(t, func() error { return b.Runtime.Pull(t.Context(), []spec.Image{b.Image}, nil) })
+		missing := func(want ...string) {
+			t.Helper()
+			got, err := b.Runtime.MissingFiles(t.Context(), app, []string{sum})
+			if err != nil || !slices.Equal(got, want) {
+				t.Fatal(got, err)
+			}
+		}
+		want(t, b.Runtime.Prepare(t.Context(), s), run.ErrFiles)
+		if _, ok := state(t, b); ok {
+			t.Fatal("a plan without its files left something")
+		}
+		missing(sum)
+		want(t, b.Runtime.PutFile(t.Context(), app, sum, []byte("two\n")), run.ErrInvalid)
+		missing(sum)
+		twice(t, func() error { return b.Runtime.PutFile(t.Context(), app, sum, data) })
+		missing()
+		twice(t, func() error { return b.Runtime.Prepare(t.Context(), s) })
+		twice(t, func() error { return b.Runtime.Start(t.Context(), app, 1, 0) })
+		until(t, b, run.Healthy)
+		s.Plan = b.Plan(app, "2")
+		twice(t, func() error { return b.Runtime.Prepare(t.Context(), s) })
+		missing()
+		twice(t, func() error { return b.Runtime.Stop(t.Context(), app, 1) })
+		twice(t, func() error { return b.Runtime.Start(t.Context(), app, 1, 0) })
+		twice(t, func() error { return b.Runtime.Prepare(t.Context(), s) })
+		missing(sum)
+		twice(t, func() error { return b.Runtime.Remove(t.Context(), app, 1, false) })
 	})
 
 	t.Run("a trial ends by itself", func(t *testing.T) {

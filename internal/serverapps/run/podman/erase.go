@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -174,6 +176,12 @@ func (r *Runtime) Erase(ctx context.Context) error {
 	}
 	if err := r.dropSecrets(ctx, func(map[string]string) bool { return true }); err != nil {
 		return err
+	}
+	list, _ := os.ReadDir(filepath.Join(r.c.Dir, ownStore))
+	for _, e := range list {
+		if err := r.dropOwn(ctx, e.Name()); err != nil {
+			return err
+		}
 	}
 	if _, err := r.folders(ctx, folders.Job{Erase: true}, nil, 0); err != nil {
 		return folderErr(err)

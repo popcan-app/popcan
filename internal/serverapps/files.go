@@ -7,10 +7,6 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
-// filesReachMachines is false until a runtime can take the owner's own files. Until then a file that uses one makes no
-// plan: a container without them would start with the settings of its image.
-const filesReachMachines = false
-
 var (
 	// ErrFilesFull: more own files, or larger ones, than are kept for one app or for all.
 	ErrFilesFull = errors.New("serverapps: these are more or larger files than Popcan keeps for an app; put large things into the app's own folder")

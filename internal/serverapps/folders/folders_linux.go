@@ -24,11 +24,13 @@ const (
 type tree struct {
 	apps, shared, doors, images, proc string
 	root                              uint32
+	// top holds apps and the owner's own files, filled their values.
+	top, filled string
 }
 
 // Run does all a job names and stops at the first fault.
 func Run(j Job) Result {
-	return tree{Apps, Shared, Doors, Images, "/proc", 0}.run(j)
+	return tree{Apps, Shared, Doors, Images, "/proc", 0, Root, Filled}.run(j)
 }
 
 func (t tree) run(j Job) Result {
@@ -106,6 +108,11 @@ func (t tree) do(j Job, r *Result) error {
 		}
 		if done {
 			r.Seeded = append(r.Seeded, s.To)
+		}
+	}
+	if j.Own {
+		if err := t.own(&chunks{in: os.Stdin}); err != nil {
+			return err
 		}
 	}
 	for _, name := range j.Unshare {

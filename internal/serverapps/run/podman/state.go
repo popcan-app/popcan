@@ -196,7 +196,7 @@ func (f files) putPlan(p spec.Plan, hash string, kept map[string][]string) error
 
 // erase forgets every app and every plan.
 func (f files) erase(k kept) error {
-	return errors.Join(f.save(k), os.RemoveAll(filepath.Join(f.dir, "apps")))
+	return errors.Join(f.save(k), os.RemoveAll(filepath.Join(f.dir, "apps")), os.RemoveAll(filepath.Join(f.dir, ownStore)))
 }
 
 // keepPlans removes every plan of the app but these.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -578,13 +579,51 @@ func (w *work) slot(ctx context.Context, p spec.Plan) (run.Slot, error) {
 	return s, nil
 }
 
+// bringFiles gives the machine those of the owner's own files it does not have, from the version the plan was made of.
+func (w *work) bringFiles(ctx context.Context, rt run.Runtime, p spec.Plan) error {
+	if len(p.Files) == 0 {
+		return nil
+	}
+	names := map[string]string{}
+	for _, f := range p.Files {
+		names[f.Sum] = f.Path
+	}
+	missing, err := rt.MissingFiles(ctx, w.app, slices.Sorted(maps.Keys(names)))
+	if err != nil || len(missing) == 0 {
+		return err
+	}
+	hash, err := spec.Hash(p)
+	if err != nil {
+		return err
+	}
+	row, err := found(w.m.o.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: w.app, Hash: hash}))
+	if err != nil {
+		return err
+	}
+	for _, sum := range missing {
+		data, err := w.m.o.Files.Data(ctx, w.app, row.Tree, names[sum])
+		if err != nil {
+			return err
+		}
+		if err := rt.PutFile(ctx, w.app, sum, data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ready makes the containers of a plan, with its images when somebody removed them meanwhile.
 func (w *work) ready(ctx context.Context, p spec.Plan) error {
 	s, err := w.slot(ctx, p)
 	if err != nil {
 		return err
 	}
-	prepare := func(rt run.Runtime) error { return rt.Prepare(ctx, s) }
+	prepare := func(rt run.Runtime) error {
+		if err := w.bringFiles(ctx, rt, p); err != nil {
+			return err
+		}
+		return rt.Prepare(ctx, s)
+	}
 	err = w.call(ctx, prepare)
 	if errors.Is(err, run.ErrMissing) {
 		if err = w.fetch(ctx, p); err == nil {

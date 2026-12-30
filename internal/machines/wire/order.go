@@ -3,6 +3,7 @@ package wire
 import (
 	"encoding/json"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/phonefit"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 const (
@@ -324,12 +326,23 @@ type Question struct {
 	Phone    Phone `json:"phone"`
 	// Logs is there for AskAppLogs alone.
 	Logs *AppLogs `json:"logs"`
-	// App is there for AskAppPlan alone.
+	// App is there for AskAppPlan and AskAppFiles.
 	App string `json:"app"`
+	// Sums are there for AskAppFiles alone, which has App too.
+	Sums []string `json:"sums,omitempty"`
 }
 
 func (q Question) Check() error {
 	if q.Protocol <= 0 {
+		return ErrMessage
+	}
+	if q.Kind == AskAppFiles {
+		if q.checkPlan() != nil || len(q.Sums) > spec.MaxFiles || slices.ContainsFunc(q.Sums, func(s string) bool { return !spec.ValidSum(s) }) {
+			return ErrMessage
+		}
+		return nil
+	}
+	if len(q.Sums) > 0 {
 		return ErrMessage
 	}
 	if q.Kind == AskAppPlan {

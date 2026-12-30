@@ -1,6 +1,9 @@
 package spec
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"path"
 	"regexp"
 	"slices"
@@ -36,6 +39,21 @@ type File struct {
 type StartCopy struct {
 	From string `json:"from"`
 	To   string `json:"to"`
+}
+
+// ValidSum says that a text can be File.Sum.
+func ValidSum(sum string) bool { return sumForm.MatchString(sum) }
+
+// FilesVersion names what the files of the plan are, whatever else the plan says. Values of Fill are not in it.
+func (p Plan) FilesVersion() string {
+	if len(p.Files) == 0 {
+		return ""
+	}
+	h := sha256.New()
+	for _, f := range p.Files {
+		_, _ = fmt.Fprintf(h, "%s\x00%s\x00%t\n", f.Path, f.Sum, f.Run)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 var sumForm = regexp.MustCompile(`^[0-9a-f]{64}$`)

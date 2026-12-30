@@ -498,6 +498,11 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	if err != nil {
 		return err
 	}
+	for _, f := range s.Plan.Files {
+		if _, err := r.f.own(name, f.Sum); err != nil {
+			return err
+		}
+	}
 	plan := s.Plan
 	s.Plan = plan.Keeping(kept)
 	m := mark(r.kept.Salt, hash, s)
@@ -507,6 +512,9 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 		}
 		x.Placement = s.Placement
 	}); err != nil {
+		return err
+	}
+	if err := r.blame(ctx, r.ownVersion(ctx, s.Plan, was, "")); err != nil {
 		return err
 	}
 	if err := r.blame(ctx, r.build(ctx, s, m, images, there)); err != nil {
@@ -529,6 +537,9 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 		keep = append(keep, x.RunsMark)
 	}
 	r.f.keepPlans(name, x.Next, x.Runs)
+	if err := r.f.keepOwn(name, r.plans(x, name)...); err != nil {
+		return err
+	}
 	return r.sweep(ctx, name, there, keep...)
 }
 
@@ -581,6 +592,9 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 		return err
 	}
 	if !x.Wanted {
+		if err := r.blame(ctx, r.ownVersion(ctx, p, x, x.NextMark)); err != nil {
+			return err
+		}
 		if err := r.blame(ctx, r.fill(ctx, p, x, there)); err != nil {
 			return err
 		}
@@ -851,6 +865,9 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 		if err := r.dropNetwork(ctx, n, url.Values{"force": {"true"}}); err != nil {
 			return err
 		}
+	}
+	if err := r.dropOwn(ctx, name); err != nil {
+		return err
 	}
 	if data {
 		if _, err := r.folders(ctx, folders.Job{Remove: name}, nil, 0); err != nil {

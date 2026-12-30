@@ -29,9 +29,6 @@ func (m *Manager) read(ctx context.Context, app string, f ServerAppFiles) (*spec
 	if p.App == "" {
 		return nil, lines, nil
 	}
-	if len(p.Files) > 0 && !filesReachMachines {
-		return nil, append(lines, spec.Line{Answer: spec.Refused, Code: spec.FilesLater, File: compose.File, Line: 1, Column: 1}), nil
-	}
 	if p.Title == "" {
 		p.Title = p.App
 	}

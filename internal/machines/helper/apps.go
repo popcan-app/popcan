@@ -48,6 +48,8 @@ func (h *Helper) app(ctx context.Context, e *entry, a wire.App) (any, error) {
 		return h.appCopies(ctx, e, a)
 	case wire.AppPull:
 		return nil, r.Pull(ctx, a.Images, func(f devices.Fetched) { h.said(e, f) })
+	case wire.AppFile:
+		return nil, r.PutFile(ctx, a.App, a.Sum, a.Content)
 	case wire.AppPrepare:
 		return nil, r.Prepare(ctx, *a.Slot)
 	case wire.AppStart:
@@ -78,6 +80,9 @@ func (h *Helper) askApps(ctx context.Context, q wire.Question) (any, error) {
 			return nil, errors.ErrUnsupported
 		}
 		return p.Plan(ctx, q.App)
+	}
+	if q.Kind == wire.AskAppFiles {
+		return h.o.Apps.MissingFiles(ctx, q.App, q.Sums)
 	}
 	if q.Kind == wire.AskApps {
 		return h.o.Apps.State(ctx)
