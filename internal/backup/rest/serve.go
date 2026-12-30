@@ -187,8 +187,7 @@ func (r *Run) read(w http.ResponseWriter, q *http.Request, name string) {
 		if q.Context().Err() == nil {
 			r.saw(engine.ErrPlaceGone)
 		}
-		// Less than the length that was said, so net/http ends the connection.
-		return
+		panic(http.ErrAbortHandler) //nolint:forbidigo // half of a file must not end like a whole one
 	}
 	r.well()
 }
