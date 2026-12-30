@@ -36,7 +36,7 @@ func TestWhatIsNotBuiltSaysSo(t *testing.T) {
 }
 
 func wantCode(err error) int {
-	if s, ok := ownErr(err).(interface{ GetStatus() int }); ok { //nolint:errorlint // ownErr answers it unwrapped
+	if s, ok := ownErr(err).(interface{ GetStatus() int }); ok {
 		return s.GetStatus()
 	}
 	return 0

@@ -106,4 +106,5 @@ func (p *Popcan) PutPart(context.Context, BackupPartStart) (BackupPartWork, erro
 func (p *Popcan) UndoPart(context.Context, string) (BackupPartWork, error) {
 	return BackupPartWork{}, ErrNotFound
 }
+
 func (p *Popcan) DropPart(context.Context, string) error { return ErrNotFound }
