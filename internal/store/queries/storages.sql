@@ -121,3 +121,12 @@ UPDATE storage_moves SET old = ? WHERE id = ?;
 
 -- name: StorageMoveEnd :execrows
 UPDATE storage_moves SET step = 'ended', old = '', ended_at = sqlc.arg(now), step_at = sqlc.arg(now) WHERE id = sqlc.arg(id);
+
+-- name: StorageBucketRename :execrows
+UPDATE storage_buckets SET bucket = ? WHERE name = ? AND state = 'making';
+
+-- name: StorageKeySecret :execrows
+UPDATE storage_keys SET secret = ? WHERE id = ?;
+
+-- name: StoragePlaceSecret :execrows
+UPDATE storage_places SET secret = ? WHERE id = ?;

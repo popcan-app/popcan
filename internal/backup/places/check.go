@@ -1,6 +1,7 @@
 package places
 
 import (
+	"cmp"
 	"net"
 	"net/netip"
 	"net/url"
@@ -132,18 +133,9 @@ func (p *Place) tidyWebDAV(q *Place) error {
 }
 
 func (p *Place) tidyS3(q *Place) error {
-	var ok bool
-	if q.Address, ok = address(p.Address); !ok {
-		return wrong("address")
-	}
-	if q.Region = strings.TrimSpace(p.Region); q.Region != "" && !regionForm.MatchString(q.Region) {
-		return wrong("region")
-	}
-	if err := q.amazon(); err != nil {
+	var err error
+	if q.Address, q.Region, err = S3Address(p.Address, p.Region); err != nil {
 		return err
-	}
-	if q.Region == "" {
-		q.Region = defaultRegion
 	}
 	if q.Bucket = strings.TrimSpace(p.Bucket); !bucketForm.MatchString(q.Bucket) || strings.Contains(q.Bucket, "..") {
 		return wrong("bucket")
@@ -151,7 +143,6 @@ func (p *Place) tidyS3(q *Place) error {
 	if _, err := netip.ParseAddr(q.Bucket); err == nil {
 		return wrong("bucket")
 	}
-	var err error
 	if q.Folder, err = folder(p.Folder); err != nil {
 		return wrong("folder")
 	}
@@ -190,6 +181,21 @@ func (p *Place) amazon() error {
 	}
 	p.Address = "https://" + h
 	return nil
+}
+
+// S3Address gives the address and region of a storage their one form, so that they can be compared. Its error is a Wrong.
+func S3Address(at, region string) (string, string, error) {
+	p, ok := Place{Region: strings.TrimSpace(region)}, false
+	if p.Address, ok = address(at); !ok {
+		return "", "", wrong("address")
+	}
+	if p.Region != "" && !regionForm.MatchString(p.Region) {
+		return "", "", wrong("region")
+	}
+	if err := p.amazon(); err != nil {
+		return "", "", err
+	}
+	return p.Address, cmp.Or(p.Region, defaultRegion), nil
 }
 
 func amazonHost(region, between string) string {

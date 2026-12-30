@@ -1,0 +1,485 @@
+package desk
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"io"
+	"slices"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/objects"
+	"github.com/popcan-app/popcan/internal/objects/own"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+// Moved is what the file objects.Mark on the side a move left says, as JSON: where the bucket went.
+type Moved struct {
+	Storage string `json:"storage"`
+	Bucket  string `json:"bucket"`
+}
+
+const maxMoved = 4 << 10
+
+func secretText() string { return rand.Text() + rand.Text() }
+
+// near is where a disk counts as nearly full.
+func near(total int64) int64 { return max(2*own.Floor, min(total/20, 50<<30)) }
+
+// shownState wants mu held.
+func (p *place) shownState() objects.StorageState {
+	switch {
+	case !p.ready():
+		return objects.Making
+	case p.state == objects.Works && p.low():
+		return objects.NoWrites
+	case p.state == objects.Works && p.Kind == string(objects.Own) && p.total > 0 && p.free < near(p.total):
+		return objects.NearlyFull
+	}
+	return p.state
+}
+
+func (d *Desk) backed(ctx context.Context, b db.StorageBucket) (objects.BucketBackup, objects.Warning) {
+	d.mu.Lock()
+	p := d.places[b.Storage]
+	mine := p != nil && p.Kind == string(objects.Own)
+	d.mu.Unlock()
+	if !mine {
+		return objects.BucketBackup{}, objects.NoBackup
+	}
+	out, warning := objects.BucketBackup{}, objects.NoBackup
+	if d.o.Backed != nil {
+		out, warning = d.o.Backed(ctx, b.Name)
+	}
+	out.Possible, out.On = true, b.Backup == 1
+	if !out.On {
+		warning = objects.NoBackup
+	}
+	return out, warning
+}
+
+func (d *Desk) rows() []db.StorageBucket {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := []db.StorageBucket{}
+	for _, b := range d.buckets {
+		out = append(out, b.StorageBucket)
+	}
+	slices.SortFunc(out, func(a, b db.StorageBucket) int { return cmp.Compare(a.Name, b.Name) })
+	return out
+}
+
+func (d *Desk) Page(ctx context.Context) (objects.StoragesPage, error) {
+	if err := d.ready(ctx); err != nil {
+		return objects.StoragesPage{}, err
+	}
+	old, err := d.old(ctx)
+	if err != nil {
+		return objects.StoragesPage{}, err
+	}
+	out := objects.StoragesPage{Storages: d.cards(ctx, old), Old: old, Providers: slices.Clone(providers)}
+	out.FreeHere, _ = d.o.Room(ctx, "")
+	out.Room = d.roomier(out.Storages)
+	return out, nil
+}
+
+func (d *Desk) moveOf(ctx context.Context, bucket string) *objects.BucketMove {
+	if d.o.Moves == nil {
+		return nil
+	}
+	s := d.o.Moves()
+	if s == nil {
+		return nil
+	}
+	m, err := s.Get(ctx, bucket)
+	if err != nil || m.Step == objects.MoveEnded {
+		return nil
+	}
+	return &m
+}
+
+// old are the files moves left, also of a bucket that is gone.
+func (d *Desk) old(ctx context.Context) ([]objects.StorageOldFiles, error) {
+	rows, err := d.o.Store.Q.StorageMoves(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []objects.StorageOldFiles{}
+	for _, r := range rows {
+		if r.Old == "" {
+			continue
+		}
+		f := objects.StorageOldFiles{Move: r.ID, Bucket: r.Bucket, Storage: r.FromStorage, Since: r.SwitchedAt, Kept: r.Old == "kept"}
+		if s, ok := d.Storage(r.FromStorage); ok {
+			f.StorageName = s.Name
+		}
+		if r.Step == string(objects.MoveOpen) {
+			f.Until = r.UntilAt
+		}
+		if m := d.moveOf(ctx, r.Bucket); m != nil && m.ID == r.ID {
+			f.Bytes, f.Files = m.Bytes, m.Files
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+func (d *Desk) cards(ctx context.Context, old []objects.StorageOldFiles) []objects.StorageCard {
+	rows := d.rows()
+	d.mu.Lock()
+	out, state := []objects.StorageCard{}, map[string]objects.StorageState{}
+	created := map[string]int64{}
+	for _, p := range d.places {
+		s := p.whole()
+		c := objects.StorageCard{
+			ID: s.ID, Name: s.Name, Kind: s.Kind, Disk: s.Disk, Provider: s.Provider, Only: s.Only, Usual: p.Usual == 1, State: p.shownState(), Since: p.since.Unix(),
+			Can: objects.StorageCan(s.Can), Affected: []objects.BucketUser{},
+		}
+		if s.Kind == objects.Own {
+			c.Free, c.Total = p.free, p.total
+		} else {
+			c.Address, c.Region, c.AccessKey, c.Plain = s.Address, s.Region, s.AccessKey, strings.HasPrefix(s.Address, "http://")
+		}
+		if p.making != nil && !p.ready() {
+			t := p.making.shown()
+			c.Making = &t
+		}
+		out, state[s.ID], created[s.ID] = append(out, c), c.State, p.CreatedAt
+	}
+	d.mu.Unlock()
+	slices.SortFunc(out, func(a, b objects.StorageCard) int {
+		return cmp.Or(cmp.Compare(created[a.ID], created[b.ID]), cmp.Compare(a.ID, b.ID))
+	})
+	for i := range out {
+		c := &out[i]
+		if c.Kind == objects.Outside {
+			c.Warning = objects.NoBackup
+		}
+		for _, b := range rows {
+			if b.Storage != c.ID {
+				continue
+			}
+			c.Buckets, c.Used = c.Buckets+1, c.Used+b.Bytes
+			if c.Measured == 0 || b.MeasuredAt < c.Measured {
+				c.Measured = b.MeasuredAt
+			}
+			_, w := d.backed(ctx, b)
+			c.Warning = worst(c.Warning, w)
+			bad := c.State == objects.Away || c.State == objects.Refused || c.State == objects.NoWrites
+			if bad && b.App != "" && b.AppGoneAt == 0 && !slices.ContainsFunc(c.Affected, func(u objects.BucketUser) bool { return u.App == b.App }) {
+				c.Affected = append(c.Affected, objects.BucketUser{App: b.App, Title: d.o.Title(ctx, b.App)})
+			}
+		}
+		for _, f := range old {
+			if f.Storage == c.ID {
+				c.Used += f.Bytes
+			}
+		}
+	}
+	return out
+}
+
+func worst(a, b objects.Warning) objects.Warning {
+	order := []objects.Warning{"", objects.SameAccount, objects.SameDisk, objects.NoBackup}
+	if slices.Index(order, b) > slices.Index(order, a) {
+		return b
+	}
+	return a
+}
+
+// roomier is the largest bucket of a storage that gets full which has somewhere to go.
+func (d *Desk) roomier(cards []objects.StorageCard) *objects.StorageRoom {
+	for _, c := range cards {
+		if c.Kind != objects.Own || c.State != objects.NearlyFull && c.State != objects.NoWrites {
+			continue
+		}
+		var best *objects.StorageRoom
+		for _, b := range d.rows() {
+			if b.Storage != c.ID || b.Closed != "" || b.State != "ready" || b.Bytes == 0 || best != nil && best.Frees >= b.Bytes {
+				continue
+			}
+			for _, o := range d.offers(b, 1) {
+				if o.ID != c.ID && o.Why == "" && (o.Kind == objects.Outside || o.Free-b.Bytes-b.Bytes/10 > near(0)) {
+					best = &objects.StorageRoom{Bucket: b.Name, Frees: b.Bytes, To: o.ID, ToName: o.Name}
+					break
+				}
+			}
+		}
+		if best != nil {
+			return best
+		}
+	}
+	return nil
+}
+
+func (d *Desk) Card(ctx context.Context, id string) (objects.StorageCard, error) {
+	if err := d.ready(ctx); err != nil {
+		return objects.StorageCard{}, err
+	}
+	old, err := d.old(ctx)
+	if err != nil {
+		return objects.StorageCard{}, err
+	}
+	for _, c := range d.cards(ctx, old) {
+		if c.ID == id {
+			return c, nil
+		}
+	}
+	return objects.StorageCard{}, objects.ErrNotFound
+}
+
+// Offers are the storages a new app with this many kinds of files can choose, the usual one first.
+func (d *Desk) Offers(ctx context.Context, buckets int) ([]objects.StorageOffer, error) {
+	if err := d.ready(ctx); err != nil {
+		return nil, err
+	}
+	return d.offers(db.StorageBucket{}, buckets), nil
+}
+
+// offers says for each storage what is against it. For a bucket that is there, what it asked for so far counts too.
+func (d *Desk) offers(b db.StorageBucket, buckets int) []objects.StorageOffer {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if x := d.buckets[b.Name]; x != nil {
+		b = x.StorageBucket
+	}
+	out := []objects.StorageOffer{}
+	for _, p := range d.places {
+		if !p.ready() || p.leaving {
+			continue
+		}
+		s := p.whole()
+		o := objects.StorageOffer{ID: s.ID, Name: s.Name, Kind: s.Kind, Usual: p.Usual == 1, Provider: s.Provider}
+		if s.Kind == objects.Own {
+			o.Free = p.free
+			if b.Backup == 0 && b.Name != "" || d.o.Backed == nil {
+				o.Warning = objects.NoBackup
+			}
+		} else {
+			o.Warning = objects.NoBackup
+		}
+		taken := false
+		for _, x := range d.buckets {
+			taken = taken || s.Only != "" && x.StorageBucket.Storage == s.ID
+		}
+		switch state := p.shownState(); {
+		case state == objects.Away || state == objects.Refused:
+			o.Why = "away"
+		case state == objects.NoWrites || s.Kind == objects.Own && p.total > 0 && p.free-b.Bytes-b.Bytes/10 < own.Floor:
+			o.Why = "room"
+		case s.Only != "" && (taken || buckets > 1), s.Only == "" && s.Can.MakeBuckets != objects.Yes:
+			o.Why = "one-bucket"
+		case b.Asked == 1 && (s.Can.IfMatch != objects.Yes || s.Can.IfNoneMatch != objects.Yes):
+			o.Why = "conditions"
+		case s.Can.Parts != objects.Yes:
+			o.Why = "parts"
+		}
+		out = append(out, o)
+	}
+	slices.SortFunc(out, func(a, b objects.StorageOffer) int {
+		if a.Usual != b.Usual {
+			if a.Usual {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
+	})
+	return out
+}
+
+func (d *Desk) Cards(ctx context.Context) ([]objects.BucketCard, error) {
+	if err := d.ready(ctx); err != nil {
+		return nil, err
+	}
+	out := []objects.BucketCard{}
+	for _, r := range d.rows() {
+		out = append(out, d.card(ctx, r))
+	}
+	return out, nil
+}
+
+func (d *Desk) card(ctx context.Context, r db.StorageBucket) objects.BucketCard {
+	c := objects.BucketCard{
+		Name: r.Name, App: r.App, Title: r.AppTitle, Gone: r.AppGoneAt, For: r.Ask, Storage: r.Storage, Bytes: r.Bytes, Files: r.Files, Measured: r.MeasuredAt,
+		State: objects.BucketWorks,
+	}
+	if r.App != "" && r.AppGoneAt == 0 {
+		c.Title = cmp.Or(d.o.Title(ctx, r.App), r.AppTitle)
+	}
+	_, c.Warning = d.backed(ctx, r)
+	c.Move = d.moveOf(ctx, r.Name)
+	b, _ := d.Bucket(r.Name)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	state := objects.Away
+	if p := d.places[r.Storage]; p != nil {
+		c.StorageName, c.Kind, state = p.Name, objects.Kind(p.Kind), p.shownState()
+	}
+	switch {
+	case r.State == "making":
+		c.State = objects.BucketMaking
+	case r.Closed == objects.ClosedGone:
+		c.State = objects.BucketGone
+	case r.Closed == objects.ClosedMoved:
+		c.State = objects.BucketWaits
+	case r.Closed == objects.ClosedUnseen, state == objects.Away, state == objects.Refused:
+		c.State = objects.BucketAway
+	case b.Full, state == objects.NoWrites:
+		c.State = objects.BucketNoWrites
+	}
+	return c
+}
+
+func (d *Desk) Detail(ctx context.Context, name string) (objects.BucketDetail, error) {
+	if err := d.ready(ctx); err != nil {
+		return objects.BucketDetail{}, err
+	}
+	d.mu.Lock()
+	b := d.buckets[name]
+	if b == nil {
+		d.mu.Unlock()
+		return objects.BucketDetail{}, objects.ErrNotFound
+	}
+	r, moves := b.StorageBucket, b.moving
+	access := []objects.BucketAccess{}
+	for _, k := range d.keys {
+		if i := slices.IndexFunc(k.rights, func(x objects.Right) bool { return x.Bucket == name }); i >= 0 {
+			access = append(access, objects.BucketAccess{Kind: objects.KeyKind(k.Kind), Name: k.Name, Write: k.rights[i].Write, Used: k.UsedAt, From: k.UsedFrom})
+		}
+	}
+	d.mu.Unlock()
+	slices.SortFunc(access, func(a, b objects.BucketAccess) int { return cmp.Compare(a.Name, b.Name) })
+	out := objects.BucketDetail{BucketCard: d.card(ctx, r), Access: access, AskedOpen: r.AskedOpen == 1, CanMoveTo: []objects.StorageOffer{}}
+	out.Backup, _ = d.backed(ctx, r)
+	out.Removeable = (r.App == "" || r.AppGoneAt != 0) && !moves
+	for _, o := range d.offers(r, 1) {
+		if o.ID != r.Storage {
+			out.CanMoveTo = append(out.CanMoveTo, o)
+		}
+	}
+	return out, nil
+}
+
+func (d *Desk) ChangeBucket(ctx context.Context, name string, in objects.BucketChange) (objects.BucketDetail, error) {
+	if err := d.ready(ctx); err != nil {
+		return objects.BucketDetail{}, err
+	}
+	b, ok := d.Bucket(name)
+	if !ok {
+		return objects.BucketDetail{}, objects.ErrNotFound
+	}
+	if in.Backup != nil {
+		s, _ := d.Storage(b.At.Storage)
+		if s.Kind != objects.Own {
+			return objects.BucketDetail{}, objects.ErrUnsupported
+		}
+		on := int64(0)
+		if *in.Backup {
+			on = 1
+		}
+		_, err := d.o.Store.Q.StorageBucketBackup(ctx, db.StorageBucketBackupParams{Backup: on, Name: name})
+		if err := d.changed(ctx, name, err); err != nil {
+			return objects.BucketDetail{}, err
+		}
+	}
+	if in.Side != "" {
+		if err := d.choose(ctx, b, in.Side); err != nil {
+			return objects.BucketDetail{}, err
+		}
+	}
+	return d.Detail(ctx, name)
+}
+
+// choose opens a bucket whose old side has the mark of a move. The mark goes when the owner says that the old side holds,
+// or the next restore would ask again.
+func (d *Desk) choose(ctx context.Context, b objects.Bucket, side string) error {
+	if b.Closed != objects.ClosedMoved {
+		return objects.ErrState
+	}
+	c, err := d.Client(ctx, b.At.Storage)
+	if err != nil {
+		return err
+	}
+	p, err := c.List(ctx, b.At.Bucket, objects.Mark, "", "", maxPage)
+	if err != nil {
+		return err
+	}
+	marks := []string{}
+	for _, o := range p.Objects {
+		marks = append(marks, o.Key)
+	}
+	switch side {
+	case "old":
+		if len(marks) > 0 {
+			if left, err := c.Delete(ctx, b.At.Bucket, marks); err != nil || len(left) > 0 {
+				return cmp.Or(err, objects.ErrStorage)
+			}
+		}
+	case "new":
+		to, err := d.went(ctx, c, b.At.Bucket, p.Objects)
+		if err != nil {
+			return err
+		}
+		if err := d.Switch(ctx, b.Name, b.At, to, nil); err != nil {
+			return err
+		}
+	default:
+		return objects.ErrInvalid
+	}
+	_, err = d.o.Store.Q.StorageBucketClosed(ctx, db.StorageBucketClosedParams{Closed: "", Name: b.Name})
+	return d.changed(ctx, b.Name, err)
+}
+
+// went reads where the last move led. The storage has to be known here and the bucket there.
+func (d *Desk) went(ctx context.Context, c objects.Client, bucket string, marks []objects.Object) (objects.Side, error) {
+	none := objects.Side{}
+	if len(marks) == 0 {
+		return none, objects.ErrNotFound
+	}
+	last := slices.MaxFunc(marks, func(a, b objects.Object) int { return a.Changed.Compare(b.Changed) })
+	f, _, err := c.Get(ctx, bucket, last.Key, objects.Range{})
+	if err != nil {
+		return none, err
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(f, maxMoved))
+	if err != nil {
+		return none, err
+	}
+	var to Moved
+	if json.Unmarshal(raw, &to) != nil || !outsideForm.MatchString(to.Bucket) {
+		return none, objects.ErrNotFound
+	}
+	if used, err := d.used(ctx, to.Storage, to.Bucket); err != nil || used {
+		return none, cmp.Or(err, objects.ErrInUse)
+	}
+	at, err := d.Client(ctx, to.Storage)
+	if err != nil {
+		return none, err
+	}
+	p, err := at.List(ctx, to.Bucket, objects.Mark, "", "", 1)
+	if err != nil {
+		return none, err
+	}
+	if len(p.Objects) > 0 {
+		return none, objects.ErrChanged
+	}
+	return objects.Side{Storage: to.Storage, Bucket: to.Bucket}, nil
+}
+
+// RemoveBucket deletes a bucket no app uses, with its files.
+func (d *Desk) RemoveBucket(ctx context.Context, name string) error {
+	if err := d.ready(ctx); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	b := d.buckets[name]
+	used := b != nil && b.App != "" && b.AppGoneAt == 0
+	d.mu.Unlock()
+	if used {
+		return objects.ErrInUse
+	}
+	return d.Remove(ctx, name, true)
+}

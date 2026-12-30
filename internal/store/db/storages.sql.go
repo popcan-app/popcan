@@ -180,6 +180,23 @@ func (q *Queries) StorageBucketReady(ctx context.Context, name string) (int64, e
 	return result.RowsAffected()
 }
 
+const storageBucketRename = `-- name: StorageBucketRename :execrows
+UPDATE storage_buckets SET bucket = ? WHERE name = ? AND state = 'making'
+`
+
+type StorageBucketRenameParams struct {
+	Bucket string
+	Name   string
+}
+
+func (q *Queries) StorageBucketRename(ctx context.Context, arg StorageBucketRenameParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, storageBucketRename, arg.Bucket, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const storageBucketSwitch = `-- name: StorageBucketSwitch :execrows
 UPDATE storage_buckets SET storage = ?1, bucket = ?2, gen = gen + 1
 WHERE name = ?3 AND storage = ?4 AND bucket = ?5 AND gen = ?6
@@ -398,6 +415,23 @@ type StorageKeyRightsParams struct {
 
 func (q *Queries) StorageKeyRights(ctx context.Context, arg StorageKeyRightsParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, storageKeyRights, arg.Rights, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const storageKeySecret = `-- name: StorageKeySecret :execrows
+UPDATE storage_keys SET secret = ? WHERE id = ?
+`
+
+type StorageKeySecretParams struct {
+	Secret string
+	ID     string
+}
+
+func (q *Queries) StorageKeySecret(ctx context.Context, arg StorageKeySecretParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, storageKeySecret, arg.Secret, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -879,6 +913,23 @@ type StoragePlaceReadyParams struct {
 
 func (q *Queries) StoragePlaceReady(ctx context.Context, arg StoragePlaceReadyParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, storagePlaceReady, arg.Can, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const storagePlaceSecret = `-- name: StoragePlaceSecret :execrows
+UPDATE storage_places SET secret = ? WHERE id = ?
+`
+
+type StoragePlaceSecretParams struct {
+	Secret string
+	ID     string
+}
+
+func (q *Queries) StoragePlaceSecret(ctx context.Context, arg StoragePlaceSecretParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, storagePlaceSecret, arg.Secret, arg.ID)
 	if err != nil {
 		return 0, err
 	}

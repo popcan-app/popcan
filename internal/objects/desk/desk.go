@@ -2,17 +2,23 @@ package desk
 
 import (
 	"context"
-	"database/sql"
+	"encoding/json"
+	"errors"
 	"log/slog"
 	"net"
 	"net/netip"
+	"net/url"
+	"slices"
+	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/objects"
+	"github.com/popcan-app/popcan/internal/objects/own"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
-	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 type Options struct {
@@ -26,6 +32,20 @@ type Options struct {
 	Title func(ctx context.Context, app string) string
 	Now   func() time.Time
 	Log   *slog.Logger
+
+	// Dial opens the pipe of an app Popcan runs for itself, on the machine of that name.
+	Dial func(ctx context.Context, machine, app, service string, port int) (net.Conn, error)
+	// Room is what is free on the disk of the apps of a machine and how large it is, 0 when that is not known.
+	Room func(ctx context.Context, machine string) (free, total int64)
+	// Allow says which addresses an outside storage may have; nil is dialguard.Network.
+	Allow func(netip.Addr) bool
+	// InBackups says that a place of the backups uses this bucket.
+	InBackups func(address, bucket string) bool
+	// Backed is what the backups know of a bucket. Without it none has one.
+	Backed func(ctx context.Context, bucket string) (objects.BucketBackup, objects.Warning)
+	// Moves and Gate are asked for when they are needed, since both are made with the desk. Either may be nil.
+	Moves func() objects.MoveService
+	Gate  func() objects.Gate
 }
 
 // Runtimes gives the engine of a machine, empty for the main one.
@@ -33,9 +53,81 @@ type Runtimes interface {
 	Apps(ctx context.Context, machine string) (run.Runtime, error)
 }
 
+// Flushes is what a runtime can do beside its contract: write everything the disk of its apps still owes.
+type Flushes interface {
+	Flush(ctx context.Context, app string, placement int64) error
+}
+
+const (
+	reader     = "storage"
+	settleWait = time.Second
+	dialWait   = 10 * time.Second
+)
+
+var errForbidden = errors.New("desk: this address is not allowed")
+
 // Desk keeps storages, buckets and keys. It is the Table, Storages, Dialer, Clients, Desk and ForApps of the contract and
 // answers the panel about storages and buckets.
-type Desk struct{}
+type Desk struct {
+	o   Options
+	out *net.Dialer
+
+	// turns has one place for each name something is changed at.
+	turns turns
+	wake  chan struct{}
+
+	mu      sync.Mutex
+	loaded  bool
+	places  map[string]*place
+	buckets map[string]*bucket
+	keys    map[string]*key
+	trials  map[string]*trial
+}
+
+// place is a storage with what was last seen of it.
+type place struct {
+	db.StoragePlace
+	secret objects.Secret
+	client objects.Client
+	making *trial
+	state  objects.StorageState
+	since  time.Time
+	free   int64
+	total  int64
+	roomAt time.Time
+	// asked, wrote are when it was last asked and when a file was last written as a test.
+	asked time.Time
+	tried time.Time
+	busy  bool
+	// leaving takes no new bucket.
+	leaving bool
+	// quit ends the round that looks after it.
+	quit context.CancelFunc
+	// stuck says that the image of this release did not work here.
+	stuck bool
+	// owes says that files changed since its disk was last flushed.
+	owes bool
+}
+
+type bucket struct {
+	db.StorageBucket
+	public  []string
+	origins []string
+	moving  bool
+	// wrote is what came since it was measured.
+	wrote int64
+	// unsure says that nobody knows whether the last switch is on the disk.
+	unsure  bool
+	settled time.Time
+	asking  bool
+}
+
+type key struct {
+	db.StorageKey
+	secret objects.Secret
+	rights []objects.Right
+	used   bool
+}
 
 var (
 	_ objects.Table          = (*Desk)(nil)
@@ -47,80 +139,388 @@ var (
 	_ objects.BucketService  = (*Desk)(nil)
 )
 
-func New(Options) *Desk { return &Desk{} }
-
-// Run makes what was cut in the making, measures and looks after the health until ctx ends.
-func (*Desk) Run(context.Context) {}
-
-// ForApps is apart because Desk.Give gives a key and this one what an app needs.
-func (*Desk) ForApps() objects.ForApps { return forApps{} }
-
-type forApps struct{}
-
-func (forApps) Give(context.Context, string, []spec.Storage, string) (objects.Values, error) {
-	return objects.Values{}, objects.ErrNotBuilt
-}
-func (forApps) End(context.Context, string, bool) error { return objects.ErrNotBuilt }
-
-func (*Desk) Key(string) (objects.Key, bool)         { return objects.Key{}, false }
-func (*Desk) Bucket(string) (objects.Bucket, bool)   { return objects.Bucket{}, false }
-func (*Desk) Used(string, netip.Addr)                {}
-func (*Desk) Wrote(string, int64, bool)              {}
-func (*Desk) Storage(string) (objects.Storage, bool) { return objects.Storage{}, false }
-
-func (*Desk) Dial(context.Context, string) (net.Conn, error) { return nil, objects.ErrNotBuilt }
-
-func (*Desk) Client(context.Context, string) (objects.Client, error) { return nil, objects.ErrNotBuilt }
-
-func (*Desk) Buckets(context.Context) ([]objects.Bucket, error) { return nil, objects.ErrNotBuilt }
-
-func (*Desk) Make(context.Context, objects.Bucket) (objects.Bucket, error) {
-	return objects.Bucket{}, objects.ErrNotBuilt
-}
-func (*Desk) Remove(context.Context, string, bool) error { return objects.ErrNotBuilt }
-func (*Desk) Give(context.Context, objects.Key) (objects.Key, error) {
-	return objects.Key{}, objects.ErrNotBuilt
-}
-func (*Desk) Take(context.Context, string) error { return objects.ErrNotBuilt }
-func (*Desk) Switch(context.Context, string, objects.Side, objects.Side, func(tx *sql.Tx) error) error {
-	return objects.ErrNotBuilt
+// New reads the tables. When that fails, the first call that needs them tries again.
+func New(o Options) *Desk {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	if o.Title == nil {
+		o.Title = func(_ context.Context, app string) string { return app }
+	}
+	if o.Room == nil {
+		o.Room = func(context.Context, string) (int64, int64) { return 0, 0 }
+	}
+	if o.Allow == nil {
+		o.Allow = dialguard.Network.Allows
+	}
+	d := &Desk{
+		o: o, out: &net.Dialer{Timeout: dialWait, Control: dialguard.Control(o.Allow, errForbidden)}, wake: make(chan struct{}, 1), trials: map[string]*trial{},
+		places: map[string]*place{}, buckets: map[string]*bucket{}, keys: map[string]*key{},
+	}
+	if o.Store != nil {
+		if err := d.ready(context.Background()); err != nil {
+			o.Log.Error("the storages of server apps were not read", "err", err)
+		}
+	}
+	return d
 }
 
-func (*Desk) Page(context.Context) (objects.StoragesPage, error) {
-	return objects.StoragesPage{}, objects.ErrNotBuilt
+// turns lets one at a time work on a name.
+type turns struct {
+	mu   sync.Mutex
+	held map[string]chan struct{}
 }
 
-func (*Desk) Card(context.Context, string) (objects.StorageCard, error) {
-	return objects.StorageCard{}, objects.ErrNotBuilt
+func (t *turns) take(ctx context.Context, name string) (func(), error) {
+	t.mu.Lock()
+	if t.held == nil {
+		t.held = map[string]chan struct{}{}
+	}
+	c := t.held[name]
+	if c == nil {
+		c = make(chan struct{}, 1)
+		t.held[name] = c
+	}
+	t.mu.Unlock()
+	select {
+	case c <- struct{}{}:
+		return func() { <-c }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
-func (*Desk) Try(context.Context, objects.StorageAsk) (objects.StorageTry, error) {
-	return objects.StorageTry{}, objects.ErrNotBuilt
+func (d *Desk) nudge() {
+	select {
+	case d.wake <- struct{}{}:
+	default:
+	}
 }
 
-func (*Desk) Tried(context.Context, string) (objects.StorageTry, error) {
-	return objects.StorageTry{}, objects.ErrNotBuilt
+func (d *Desk) ready(ctx context.Context) error {
+	d.mu.Lock()
+	done := d.loaded
+	d.mu.Unlock()
+	if done {
+		return nil
+	}
+	done2, err := d.turns.take(ctx, "")
+	if err != nil {
+		return err
+	}
+	defer done2()
+	q := d.o.Store.Q
+	places, err1 := q.StoragePlaces(ctx)
+	buckets, err2 := q.StorageBuckets(ctx)
+	keys, err3 := q.StorageKeys(ctx)
+	moves, err4 := q.StorageMoves(ctx)
+	if err := errors.Join(err1, err2, err3, err4); err != nil {
+		return err
+	}
+	p, b, k := map[string]*place{}, map[string]*bucket{}, map[string]*key{}
+	for _, r := range places {
+		p[r.ID] = &place{StoragePlace: r, secret: d.secret(ctx, r.Secret), since: d.o.Now(), state: first(r.State)}
+	}
+	for _, r := range buckets {
+		x, err := bucketOf(r)
+		if err != nil {
+			return err
+		}
+		x.moving = slices.ContainsFunc(moves, func(m db.StorageMove) bool { return m.Bucket == r.Name && moving(m.Step) })
+		b[r.Name] = x
+	}
+	for _, r := range keys {
+		x := &key{StorageKey: r, secret: d.secret(ctx, r.Secret)}
+		if err := json.Unmarshal([]byte(r.Rights), &x.rights); err != nil {
+			return err
+		}
+		k[r.ID] = x
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.loaded {
+		d.places, d.buckets, d.keys, d.loaded = p, b, k, true
+	}
+	return nil
 }
 
-func (*Desk) StopTry(context.Context, string) (objects.StorageTry, error) {
-	return objects.StorageTry{}, objects.ErrNotBuilt
+func first(state string) objects.StorageState {
+	if state == "making" {
+		return objects.Making
+	}
+	return objects.Works
 }
 
-func (*Desk) Add(context.Context, objects.StorageAdd) (objects.StorageCard, error) {
-	return objects.StorageCard{}, objects.ErrNotBuilt
+// moving says that a move in this step has a list of names that every write must reach.
+func moving(step string) bool {
+	return !slices.Contains([]string{"look", "planned", "over", "ended"}, step)
 }
 
-func (*Desk) Change(context.Context, string, objects.StorageChange) (objects.StorageCard, error) {
-	return objects.StorageCard{}, objects.ErrNotBuilt
-}
-func (*Desk) RemoveStorage(context.Context, string) error         { return objects.ErrNotBuilt }
-func (*Desk) Cards(context.Context) ([]objects.BucketCard, error) { return nil, objects.ErrNotBuilt }
-
-func (*Desk) Detail(context.Context, string) (objects.BucketDetail, error) {
-	return objects.BucketDetail{}, objects.ErrNotBuilt
+func bucketOf(r db.StorageBucket) (*bucket, error) {
+	x := &bucket{StorageBucket: r}
+	return x, errors.Join(json.Unmarshal([]byte(r.Public), &x.public), json.Unmarshal([]byte(r.Origins), &x.origins))
 }
 
-func (*Desk) ChangeBucket(context.Context, string, objects.BucketChange) (objects.BucketDetail, error) {
-	return objects.BucketDetail{}, objects.ErrNotBuilt
+// secret is empty when the Stash does not have it, or not now. mend asks again.
+func (d *Desk) secret(ctx context.Context, id string) objects.Secret {
+	v, err := d.o.Secrets.Value(ctx, id, reader)
+	if err != nil {
+		d.o.Log.Warn("a secret of a storage or key is not in the Stash", "err", err)
+		return objects.Secret{}
+	}
+	return objects.NewSecret(v)
 }
-func (*Desk) RemoveBucket(context.Context, string) error { return objects.ErrNotBuilt }
+
+// mend asks the Stash again for the secrets it did not give.
+func (d *Desk) mend(ctx context.Context) {
+	d.mu.Lock()
+	lost := map[string]string{}
+	for id, p := range d.places {
+		if p.secret.Empty() {
+			lost[id] = p.Secret
+		}
+	}
+	for id, k := range d.keys {
+		if k.secret.Empty() {
+			lost[id] = k.Secret
+		}
+	}
+	d.mu.Unlock()
+	for id, at := range lost {
+		v, err := d.o.Secrets.Value(ctx, at, reader)
+		if err != nil {
+			continue
+		}
+		d.mu.Lock()
+		if p := d.places[id]; p != nil {
+			p.secret, p.client = objects.NewSecret(v), nil
+		}
+		if k := d.keys[id]; k != nil {
+			k.secret = objects.NewSecret(v)
+		}
+		d.mu.Unlock()
+	}
+}
+
+func (d *Desk) Key(id string) (objects.Key, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	k := d.keys[id]
+	if k == nil || k.secret.Empty() {
+		return objects.Key{}, false
+	}
+	return k.whole(), true
+}
+
+func (k *key) whole() objects.Key {
+	return objects.Key{ID: k.ID, Secret: k.secret, Kind: objects.KeyKind(k.Kind), App: k.App, Rights: slices.Clone(k.rights), Ends: k.EndsAt}
+}
+
+func (d *Desk) Bucket(name string) (objects.Bucket, bool) {
+	d.mu.Lock()
+	b := d.buckets[name]
+	ask := b != nil && !b.asking && (b.moving || b.unsure && d.o.Now().Sub(b.settled).Abs() >= settleWait)
+	if ask {
+		b.asking = true
+	}
+	d.mu.Unlock()
+	if ask {
+		d.settle(name)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if b = d.buckets[name]; b == nil {
+		return objects.Bucket{}, false
+	}
+	return d.whole(b), true
+}
+
+// whole wants mu held.
+func (d *Desk) whole(b *bucket) objects.Bucket {
+	out := objects.Bucket{
+		Name: b.Name, App: b.App, Slot: b.Slot, At: b.side(), Most: b.Most, Public: slices.Clone(b.public), Origins: slices.Clone(b.origins),
+		Closed: b.Closed, Moving: b.moving, Asked: b.Asked == 1,
+		Full: b.unsure || b.Most > 0 && b.Bytes+b.wrote >= b.Most,
+	}
+	if b.State == "making" {
+		out.Closed = objects.ClosedMaking
+	}
+	if p := d.places[b.Storage]; p != nil && p.low() {
+		out.Full = true
+	}
+	return out
+}
+
+func (b *bucket) side() objects.Side {
+	return objects.Side{Storage: b.StorageBucket.Storage, Bucket: b.StorageBucket.Bucket, Gen: b.Gen}
+}
+
+// settle reads a bucket anew when the mover may have changed its row, or when nobody knows what the last switch did: then
+// it takes no write until the database is on the disk and says where it is.
+func (d *Desk) settle(name string) {
+	ctx, stop := context.WithTimeout(context.Background(), dialWait)
+	defer stop()
+	d.mu.Lock()
+	b := d.buckets[name]
+	unsure := b != nil && b.unsure
+	d.mu.Unlock()
+	var err error
+	if unsure {
+		err = d.o.Store.Flush()
+	}
+	if err == nil {
+		err = d.reread(ctx, name)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if b = d.buckets[name]; b == nil {
+		return
+	}
+	b.asking, b.settled = false, d.o.Now()
+	if err == nil {
+		b.unsure = false
+	}
+}
+
+// reread takes the row of a bucket and its move from the database, and forgets one that is not there.
+func (d *Desk) reread(ctx context.Context, name string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	r, err := d.o.Store.Q.StorageBucketGet(ctx, name)
+	if errors.Is(err, errNoRows) {
+		delete(d.buckets, name)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	m, err := d.o.Store.Q.StorageMoveOfBucket(ctx, name)
+	if err != nil && !errors.Is(err, errNoRows) {
+		return err
+	}
+	x, err := bucketOf(r)
+	if err != nil {
+		return err
+	}
+	x.moving = moving(m.Step) && m.ID != ""
+	if was := d.buckets[name]; was != nil {
+		x.wrote, x.unsure, x.settled, x.asking = was.wrote, was.unsure, was.settled, was.asking
+		if was.MeasuredAt != x.MeasuredAt {
+			x.wrote = 0
+		}
+		x.Asked = max(x.Asked, was.Asked)
+	}
+	d.buckets[name] = x
+	return nil
+}
+
+func (d *Desk) Used(id string, from netip.Addr) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if k := d.keys[id]; k != nil {
+		k.UsedAt, k.UsedFrom, k.used = d.o.Now().Unix(), "", true
+		if from.IsValid() {
+			k.UsedFrom = from.Unmap().String()
+		}
+	}
+}
+
+func (d *Desk) Wrote(name string, bytes int64, conditional bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	b := d.buckets[name]
+	if b == nil {
+		return
+	}
+	b.wrote += max(bytes, 0)
+	if p := d.places[b.StorageBucket.Storage]; p != nil {
+		p.owes = true
+	}
+	if conditional && b.Asked == 0 {
+		b.Asked = 1
+		d.nudge()
+	}
+}
+
+func (d *Desk) Storage(id string) (objects.Storage, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	p := d.places[id]
+	if p == nil {
+		return objects.Storage{}, false
+	}
+	return p.whole(), true
+}
+
+func (p *place) whole() objects.Storage {
+	s := objects.Storage{
+		ID: p.ID, Name: p.Name, Kind: objects.Kind(p.Kind), Machine: p.Machine, Disk: p.Disk, Provider: p.Provider, Address: p.Address, Region: p.Region,
+		AccessKey: p.AccessKey, Secret: p.secret, Only: p.OnlyBucket,
+	}
+	_ = json.Unmarshal([]byte(p.StoragePlace.Can), &s.Can)
+	if s.Kind == objects.Own {
+		s.Address, s.Region, s.AccessKey = own.Address, objects.Region, own.AccessKey
+	}
+	return s
+}
+
+func (p *place) ready() bool { return p.StoragePlace.State == "ready" }
+
+// low says that nothing more is written to a disk of ours. A disk nobody could measure is not full.
+func (p *place) low() bool { return p.Kind == string(objects.Own) && p.total > 0 && p.free < own.Floor }
+
+func (d *Desk) Dial(ctx context.Context, id string) (net.Conn, error) {
+	s, ok := d.Storage(id)
+	if !ok {
+		return nil, objects.ErrNotFound
+	}
+	return d.dial(ctx, s)
+}
+
+func (d *Desk) dial(ctx context.Context, s objects.Storage) (net.Conn, error) {
+	ctx, stop := context.WithTimeout(ctx, dialWait)
+	defer stop()
+	if s.Kind == objects.Own {
+		if d.o.Dial == nil {
+			return nil, objects.ErrAway
+		}
+		c, err := d.o.Dial(ctx, s.Machine, own.App(s.ID), own.Service, own.Port)
+		if err != nil {
+			return nil, errors.Join(objects.ErrAway, err)
+		}
+		return c, nil
+	}
+	u, err := url.Parse(s.Address)
+	if err != nil {
+		return nil, objects.ErrInvalid
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	c, err := d.out.DialContext(ctx, "tcp", net.JoinHostPort(u.Hostname(), port))
+	if err != nil {
+		return nil, errors.Join(objects.ErrAway, err)
+	}
+	return c, nil
+}
+
+func (d *Desk) made(s objects.Storage) objects.Client {
+	return d.o.Client(s, func(ctx context.Context) (net.Conn, error) { return d.dial(ctx, s) })
+}
+
+func (d *Desk) Client(_ context.Context, id string) (objects.Client, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	p := d.places[id]
+	if p == nil {
+		return nil, objects.ErrNotFound
+	}
+	if p.client == nil {
+		p.client = d.made(p.whole())
+	}
+	return p.client, nil
+}

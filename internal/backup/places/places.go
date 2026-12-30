@@ -107,6 +107,8 @@ type Options struct {
 	Allow func(netip.Addr) bool
 	// Doors lead to the kinds that are behind a door; nil has none.
 	Doors Doors
+	// Apps says that a bucket at an address of S3Address belongs to the storages of server apps. No place may have it.
+	Apps func(address, bucket string) bool
 }
 
 // Doors are the ways to places the program cannot reach by itself.
@@ -207,6 +209,15 @@ func (b *Book) List() []Place {
 	return append([]Place{b.here()}, b.list.Places...)
 }
 
+// HasBucket says that a place keeps backups in a bucket, at an address of S3Address.
+func (b *Book) HasBucket(address, bucket string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.ContainsFunc(slices.Concat(b.list.Places, b.found.Places), func(p Place) bool {
+		return p.Kind == KindS3 && p.Address == address && p.Bucket == bucket
+	})
+}
+
 func (b *Book) Get(id string) (Place, error) { return pick(b.List(), id) }
 
 func pick(all []Place, id string) (Place, error) {
@@ -264,6 +275,9 @@ func (b *Book) Save(ctx context.Context, in Place, test func(context.Context, Pl
 	}
 	if err := errors.Join(in.secrets(), in.allowed(b.o.Allow)); err != nil {
 		return Place{}, err
+	}
+	if in.Kind == KindS3 && b.o.Apps != nil && b.o.Apps(in.Address, in.Bucket) {
+		return Place{}, wrong("bucket")
 	}
 	if slices.ContainsFunc(l.Places, func(p Place) bool { return p.ID != in.ID && p.spot() == in.spot() }) {
 		return Place{}, ErrDuplicate
