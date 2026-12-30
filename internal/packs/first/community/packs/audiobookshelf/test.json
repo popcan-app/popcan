@@ -1,0 +1,44 @@
+{
+  "first": [
+    { "method": "GET", "path": "/status", "status": 200, "has": ["\"isInit\":false"] },
+    {
+      "method": "POST",
+      "path": "/init",
+      "body": "{\"newRoot\":{\"username\":\"{login}\",\"password\":\"{password}\"}}",
+      "status": 200
+    }
+  ],
+  "signIn": [
+    {
+      "method": "POST",
+      "path": "/login",
+      "body": "{\"username\":\"{login}\",\"password\":\"{password}\"}",
+      "status": 200,
+      "keep": { "token": "\"accessToken\":\"([^\"]+)\"" }
+    }
+  ],
+  "write": [
+    {
+      "method": "POST",
+      "path": "/api/libraries",
+      "heads": { "Authorization": "Bearer {token}" },
+      "body": "{\"name\":\"Popcan shelf\",\"folders\":[{\"fullPath\":\"/audiobooks\"}],\"mediaType\":\"book\",\"provider\":\"google\",\"icon\":\"database\"}",
+      "status": 200
+    }
+  ],
+  "read": [
+    {
+      "method": "GET",
+      "path": "/api/libraries",
+      "heads": { "Authorization": "Bearer {token}" },
+      "status": 200,
+      "has": ["Popcan shelf"]
+    }
+  ],
+  "enter": {
+    "store": {
+      "token": "{token}"
+    },
+    "frame": true
+  }
+}

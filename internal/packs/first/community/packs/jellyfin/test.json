@@ -1,0 +1,70 @@
+{
+  "first": [
+    { "method": "GET", "path": "/Startup/User", "status": 200 },
+    {
+      "method": "POST",
+      "path": "/Startup/User",
+      "body": "{\"Name\":\"{login}\",\"Password\":\"{password}\"}",
+      "status": 204
+    },
+    { "method": "POST", "path": "/Startup/Complete", "status": 204 }
+  ],
+  "signIn": [
+    { "method": "GET", "path": "/web/", "status": 200, "has": ["Jellyfin"] },
+    {
+      "method": "POST",
+      "path": "/Users/AuthenticateByName",
+      "heads": {
+        "Authorization": "MediaBrowser Client=\"Shelf\", Device=\"Shelf\", DeviceId=\"shelf\", Version=\"1\""
+      },
+      "body": "{\"Username\":\"{login}\",\"Pw\":\"{password}\"}",
+      "status": 200,
+      "keep": { "token": "\"AccessToken\":\"([^\"]+)\"" }
+    }
+  ],
+  "write": [
+    {
+      "method": "POST",
+      "path": "/Library/VirtualFolders?name=Popcan%20shelf&collectionType=movies&paths=%2Fmedia&refreshLibrary=false",
+      "heads": {
+        "Authorization": "MediaBrowser Client=\"Shelf\", Device=\"Shelf\", DeviceId=\"shelf\", Version=\"1\", Token=\"{token}\""
+      },
+      "body": "{\"LibraryOptions\":{}}",
+      "status": 204
+    }
+  ],
+  "read": [
+    {
+      "method": "GET",
+      "path": "/Library/VirtualFolders",
+      "heads": {
+        "Authorization": "MediaBrowser Client=\"Shelf\", Device=\"Shelf\", DeviceId=\"shelf\", Version=\"1\", Token=\"{token}\""
+      },
+      "status": 200,
+      "has": ["Popcan shelf"]
+    }
+  ],
+  "enter": {
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/Users/AuthenticateByName",
+        "heads": {
+          "Authorization": "MediaBrowser Client=\"Jellyfin Web\", Device=\"Browser\", DeviceId=\"{device}\", Version=\"12.4.0\""
+        },
+        "body": "{\"Username\":\"{login}\",\"Pw\":\"{password}\"}",
+        "status": 200,
+        "keep": {
+          "token": "\"AccessToken\":\"([^\"]+)\"",
+          "user": "\"User\":\\{[^{}]*?\"Id\":\"([^\"]+)\"",
+          "server": "\"ServerId\":\"([^\"]+)\""
+        }
+      }
+    ],
+    "store": {
+      "_deviceId2": "{device}",
+      "jellyfin_credentials": "{\"Servers\":[{\"Id\":\"{server}\",\"ManualAddress\":\"{address}\",\"manualAddressOnly\":true,\"LastConnectionMode\":2,\"DateLastAccessed\":{now},\"UserId\":\"{user}\",\"AccessToken\":\"{token}\"}]}"
+    },
+    "frame": true
+  }
+}

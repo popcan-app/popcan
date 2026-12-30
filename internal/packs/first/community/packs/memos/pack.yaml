@@ -1,0 +1,47 @@
+format: 1
+version: 1
+name: Memos
+text: Keeps short notes, as quick as a message to yourself.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Memos/icon.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller.
+server:
+  purpose: notes
+  words:
+    - notes
+    - memo
+    - markdown
+  replaces:
+    - Google Keep
+  download: 30408704
+  disk: 1073741824
+  processors:
+    - amd64
+    - arm64
+  does:
+    - You write a note and it stands at the top of the list, with day and time.
+    - Tags and a search find it again.
+  site: https://usememos.com
+  code: https://github.com/usememos/memos
+  maker: usememos Team
+  licence: MIT
+  reach:
+    own: Your notes and the files in them.
+  pictures:
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Memos/screenshot-1.png
+      sha256: c35bfd95361acbda9bb8eecfe78322bbbdb790bcb5d1df2cb9f5597cac41bc4d
+      width: 1280
+      height: 780
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Memos/screenshot-2.png
+      sha256: b1b8cabfaf36293c6a6f55afc5636fe8f1a2348af18a5e688adc77ab29acfdee
+      width: 1280
+      height: 782
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Memos/screenshot-3.png
+      sha256: b0924b53b0f87f5bf228bff7450fc8d651554f9be8b7daf5ed3f5c4fa279befc
+      width: 1280
+      height: 782

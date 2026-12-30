@@ -1,0 +1,50 @@
+{
+  "first": [
+    {
+      "method": "POST",
+      "path": "/api/users",
+      "body": "{\"username\":\"{login}\",\"password\":\"{password}\",\"role\":\"ADMIN\"}",
+      "status": 200,
+      "has": ["\"role\":\"ADMIN\""]
+    }
+  ],
+  "signIn": [
+    {
+      "method": "POST",
+      "path": "/api/auth/signin",
+      "body": "{\"passwordCredentials\":{\"username\":\"{login}\",\"password\":\"{password}\"}}",
+      "status": 200,
+      "keep": { "token": "\"accessToken\":\"([^\"]+)\"" }
+    }
+  ],
+  "write": [
+    {
+      "method": "POST",
+      "path": "/api/memos",
+      "heads": { "Authorization": "Bearer {token}" },
+      "body": "{\"content\":\"Popcan shelf\",\"visibility\":\"PRIVATE\"}",
+      "status": 200
+    }
+  ],
+  "read": [
+    {
+      "method": "GET",
+      "path": "/api/memos",
+      "heads": { "Authorization": "Bearer {token}" },
+      "status": 200,
+      "has": ["Popcan shelf"]
+    }
+  ],
+  "enter": {
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/memos.api.AuthService/SignIn",
+        "body": "{\"passwordCredentials\":{\"username\":\"{login}\",\"password\":\"{password}\"}}",
+        "status": 200,
+        "has": ["\"accessToken\""]
+      }
+    ],
+    "frame": true
+  }
+}

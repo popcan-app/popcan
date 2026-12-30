@@ -1,0 +1,33 @@
+{
+  "signIn": [
+    { "method": "GET", "path": "/login", "status": 200 },
+    {
+      "method": "POST",
+      "path": "/api/auth/login?username={login}",
+      "heads": { "X-Password": "{password}" },
+      "status": 200
+    }
+  ],
+  "write": [
+    {
+      "method": "POST",
+      "path": "/api/resources?path=/Media/popcan-shelf.txt&source=srv",
+      "body": "Popcan shelf",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/users",
+      "heads": { "X-Password": "{password}" },
+      "body": "{\"which\":[],\"data\":{\"username\":\"popcan-shelf\",\"password\":\"{password}\",\"loginMethod\":\"password\",\"scopes\":[{\"name\":\"srv\",\"scope\":\"/\"}]}}",
+      "status": 201
+    }
+  ],
+  "read": [
+    { "method": "GET", "path": "/api/resources?path=/Media/&source=srv", "status": 200, "has": ["popcan-shelf.txt"] },
+    { "method": "GET", "path": "/api/users", "status": 200, "has": ["\"username\":\"popcan-shelf\""] }
+  ],
+  "enter": {
+    "frame": true
+  }
+}

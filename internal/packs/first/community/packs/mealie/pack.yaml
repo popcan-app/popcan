@@ -1,0 +1,51 @@
+format: 1
+version: 1
+name: Mealie
+text: Collects your recipes, plans the week and writes the shopping list.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/mealie.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller.
+server:
+  purpose: recipes
+  words:
+    - recipes
+    - cooking
+    - meal plan
+    - shopping list
+  replaces:
+    - Paprika
+    - Whisk
+  download: 393216000
+  disk: 2147483648
+  processors:
+    - amd64
+    - arm64
+  does:
+    - Paste the address of a recipe, and Mealie keeps it without the story around it.
+    - Plan the meals of a week.
+    - The shopping list writes itself from the plan.
+  site: https://mealie.io
+  code: https://github.com/mealie-recipes/mealie
+  maker: mealie-recipes
+  licence: AGPL-3.0
+  reach:
+    internet: It reads the recipe pages you give it.
+    own: Your recipes, plans and lists.
+  pictures:
+    - address: https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/frontend/public/screenshots/home-wide.png
+      sha256: 11cfc927bb1dc4c2ec28c4a5ecdb748d728a52ff6933275e7c640a7f3b2ddae6
+      width: 2560
+      height: 1460
+    - address: https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/frontend/public/screenshots/recipe-wide.png
+      sha256: bd37cd7cf14932037141dce4931557e10c87627124b8da323891137ad681ac2b
+      width: 2560
+      height: 1460
+    - address: https://raw.githubusercontent.com/mealie-recipes/mealie/abbfeffff8f7e88fdca4d5de24b8924a507f0fc0/docs/docs/assets/img/home/meal-planner.webp
+      sha256: 43ffe47afed62f428ee12d00ddc3f85d0f3cdb7259b8fffcf48a47d4f6f691de
+      width: 1600
+      height: 1000

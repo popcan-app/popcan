@@ -1,0 +1,49 @@
+format: 1
+version: 1
+name: Vaultwarden
+text: Keeps your passwords for the Bitwarden apps and browser extensions.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Vaultwarden/icon.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller.
+server:
+  purpose: passwords
+  words:
+    - password manager
+    - vault
+  replaces:
+    - 1Password
+    - LastPass
+    - Bitwarden
+  download: 101711872
+  disk: 1073741824
+  processors:
+    - amd64
+    - arm64
+  does:
+    - You keep your passwords here, and the Bitwarden apps and browser extensions fill them in.
+    - The passwords are locked before they leave your device, so the server cannot read them.
+  phones: The Bitwarden apps for Android and iPhone work with it.
+  code: https://github.com/dani-garcia/vaultwarden
+  maker: Daniel García
+  licence: AGPL-3.0
+  reach:
+    internet: It gets the small pictures of the sites you have passwords for.
+    own: Your passwords, locked with your main password.
+  pictures:
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Vaultwarden/screenshot-1.png
+      sha256: 7c353a4b2c9d94b0edab5548683343673f4028fcfd38668e59904efa6ac33e7c
+      width: 1280
+      height: 720
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Vaultwarden/screenshot-2.png
+      sha256: 2b46eb8a180ea9ef69172ea7191b737a55e1a2bbc8054689b97974a2f8a879bd
+      width: 1280
+      height: 720
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Vaultwarden/screenshot-3.png
+      sha256: addea7e239a06c3d47492ce2cd473f46e51f4a6473495894223ee6c2ed423260
+      width: 1280
+      height: 720

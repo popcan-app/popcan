@@ -1,0 +1,53 @@
+{
+  "first": [
+    {
+      "method": "POST",
+      "path": "/api/auth/admin-sign-up",
+      "body": "{\"email\":\"owner@example.com\",\"password\":\"{password}\",\"name\":\"Owner\"}",
+      "status": 201,
+      "has": ["\"isAdmin\":true"]
+    }
+  ],
+  "signIn": [
+    { "method": "GET", "path": "/auth/login", "status": 200 },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "body": "{\"email\":\"owner@example.com\",\"password\":\"{password}\"}",
+      "status": 201
+    }
+  ],
+  "write": [
+    { "method": "POST", "path": "/api/albums", "body": "{\"albumName\":\"Popcan shelf\"}", "status": 201 },
+    {
+      "method": "POST",
+      "path": "/api/assets",
+      "heads": { "Content-Type": "multipart/form-data; boundary=shelf" },
+      "body": "--shelf\r\nContent-Disposition: form-data; name=\"fileCreatedAt\"\r\n\r\n2026-01-02T03:04:05.000Z\r\n--shelf\r\nContent-Disposition: form-data; name=\"fileModifiedAt\"\r\n\r\n2026-01-02T03:04:05.000Z\r\n--shelf\r\nContent-Disposition: form-data; name=\"assetData\"; filename=\"shelf.svg\"\r\nContent-Type: image/svg+xml\r\n\r\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>\r\n--shelf--\r\n",
+      "status": 201,
+      "keep": { "asset": "\"id\":\"([^\"]+)\"" }
+    }
+  ],
+  "read": [
+    { "method": "GET", "path": "/api/albums", "status": 200, "has": ["Popcan shelf"] },
+    { "method": "GET", "path": "/api/assets/{asset}/original", "status": 200, "has": ["<svg"] }
+  ],
+  "enter": {
+    "login": "owner@example.com",
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": "{\"email\":\"{login}\",\"password\":\"{password}\"}",
+        "status": 201
+      }
+    ],
+    "alive": {
+      "method": "GET",
+      "path": "/api/users/me",
+      "status": 200,
+      "has": ["\"email\":\"{login}\""]
+    },
+    "frame": true
+  }
+}

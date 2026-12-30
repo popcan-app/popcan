@@ -1,0 +1,76 @@
+{
+  "signIn": [
+    {
+      "method": "GET",
+      "path": "/accounts/login/",
+      "status": 200,
+      "keep": { "csrf": "name=\"csrfmiddlewaretoken\" value=\"([^\"]+)\"" }
+    },
+    {
+      "method": "POST",
+      "path": "/api/token/",
+      "body": "{\"username\":\"{login}\",\"password\":\"{password}\"}",
+      "status": 200,
+      "keep": { "token": "\"token\":\"([^\"]+)\"" }
+    },
+    {
+      "method": "POST",
+      "path": "/accounts/login/",
+      "form": { "csrfmiddlewaretoken": "{csrf}", "login": "{login}", "password": "{password}" },
+      "status": 302
+    },
+    { "method": "GET", "path": "/dashboard", "status": 200, "has": ["Paperless"] }
+  ],
+  "write": [
+    {
+      "method": "POST",
+      "path": "/api/tags/",
+      "heads": { "Authorization": "Token {token}" },
+      "body": "{\"name\":\"Popcan shelf\"}",
+      "status": 201
+    }
+  ],
+  "read": [
+    {
+      "method": "GET",
+      "path": "/api/tags/",
+      "heads": { "Authorization": "Token {token}" },
+      "status": 200,
+      "has": ["Popcan shelf"]
+    }
+  ],
+  "enter": {
+    "steps": [
+      {
+        "method": "GET",
+        "path": "/accounts/login/",
+        "status": 200,
+        "keep": {
+          "csrf": "name=\"csrfmiddlewaretoken\" value=\"([^\"]+)\""
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/accounts/login/",
+        "form": {
+          "csrfmiddlewaretoken": "{csrf}",
+          "login": "{login}",
+          "password": "{password}",
+          "remember": "on"
+        },
+        "status": 302
+      },
+      {
+        "method": "GET",
+        "path": "/dashboard",
+        "status": 200
+      }
+    ],
+    "alive": {
+      "method": "GET",
+      "path": "/api/ui_settings/",
+      "status": 200
+    },
+    "frame": true
+  }
+}

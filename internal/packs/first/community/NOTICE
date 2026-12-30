@@ -1,0 +1,40 @@
+Community
+Packs for Popcan, https://popcan.app
+Copyright 2026 Jonas Danila and the authors named in each pack.yaml
+
+This repository is licensed under the Apache License, Version 2.0 (LICENSE).
+
+Parts of others keep their own licence and are named in the field "from" of the pack.yaml they belong to.
+
+Icons
+
+The files icon.webp were made from these pictures, both collections under the Apache License 2.0, by making them
+smaller and saving them as WebP. The logos in them belong to the makers of the apps.
+
+CasaOS-AppStore, https://github.com/IceWhaleTech/CasaOS-AppStore
+dashboard-icons, https://github.com/homarr-labs/dashboard-icons
+
+packs/audiobookshelf/icon.webp
+  https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Audiobookshelf/icon.png
+packs/filebrowser/icon.webp
+  https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/filebrowser-quantum.png
+packs/freshrss/icon.webp
+  https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/FreshRSS/icon.png
+packs/immich/icon.webp
+  https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Immich/icon.png
+packs/jellyfin/icon.webp
+  https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Jellyfin/icon.png
+packs/karakeep/icon.webp
+  https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Karakeep/icon.png
+packs/mealie/icon.webp
+  https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/mealie.png
+packs/memos/icon.webp
+  https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Memos/icon.png
+packs/navidrome/icon.webp
+  https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Navidrome/icon.png
+packs/nextcloud/icon.webp
+  https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Nextcloud/icon.png
+packs/paperless/icon.webp
+  https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/paperless-ngx.png
+packs/vaultwarden/icon.webp
+  https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Vaultwarden/icon.png

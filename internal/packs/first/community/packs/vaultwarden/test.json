@@ -1,0 +1,70 @@
+{
+  "first": [
+    {
+      "method": "POST",
+      "path": "/identity/accounts/register/send-verification-email",
+      "body": "{\"email\":\"owner@example.com\",\"name\":\"Owner\",\"receiveMarketingEmails\":false}",
+      "status": 200,
+      "keep": {
+        "mail": "^\"?([^\"\\s]+)"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/identity/accounts/register/finish",
+      "body": "{\"email\":\"owner@example.com\",\"emailVerificationToken\":\"{mail}\",\"masterPasswordHash\":\"{password}\",\"masterPasswordHint\":null,\"userSymmetricKey\":\"2.MDEyMzQ1Njc4OWFiY2RlZg==|MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=|MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=\",\"kdf\":0,\"kdfIterations\":600000,\"userAsymmetricKeys\":{\"publicKey\":\"cHVibGlj\",\"encryptedPrivateKey\":\"2.MDEyMzQ1Njc4OWFiY2RlZg==|MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=|MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=\"}}",
+      "status": 200
+    }
+  ],
+  "signIn": [
+    {
+      "method": "GET",
+      "path": "/",
+      "status": 200,
+      "has": ["Vaultwarden"]
+    },
+    {
+      "method": "POST",
+      "path": "/identity/connect/token",
+      "heads": { "Bitwarden-Client-Version": "2026.11.0" },
+      "form": {
+        "grant_type": "password",
+        "username": "owner@example.com",
+        "password": "{password}",
+        "scope": "api offline_access",
+        "client_id": "web",
+        "deviceType": "9",
+        "deviceIdentifier": "5b1c2a3e-0000-4000-8000-000000000001",
+        "deviceName": "shelf"
+      },
+      "status": 200,
+      "keep": {
+        "token": "\"access_token\":\"([^\"]+)\""
+      }
+    }
+  ],
+  "write": [
+    {
+      "method": "POST",
+      "path": "/api/folders",
+      "heads": {
+        "Authorization": "Bearer {token}"
+      },
+      "body": "{\"name\":\"2.MDEyMzQ1Njc4OWFiY2RlZg==|MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=|MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=\"}",
+      "status": 200
+    }
+  ],
+  "read": [
+    {
+      "method": "GET",
+      "path": "/api/folders",
+      "heads": {
+        "Authorization": "Bearer {token}"
+      },
+      "status": 200,
+      "has": [
+        "2.MDEyMzQ1Njc4OWFiY2RlZg==|MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=|MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+      ]
+    }
+  ]
+}

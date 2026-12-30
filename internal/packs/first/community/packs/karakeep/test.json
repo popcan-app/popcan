@@ -1,0 +1,46 @@
+{
+  "first": [
+    {
+      "method": "POST",
+      "path": "/api/auth/sign-up/email",
+      "body": "{\"name\":\"Owner\",\"email\":\"owner@example.com\",\"password\":\"{password}\"}",
+      "status": 200,
+      "has": ["\"role\":\"admin\""]
+    }
+  ],
+  "signIn": [
+    {
+      "method": "POST",
+      "path": "/api/auth/sign-in/email",
+      "body": "{\"email\":\"owner@example.com\",\"password\":\"{password}\"}",
+      "status": 200
+    }
+  ],
+  "write": [
+    {
+      "method": "POST",
+      "path": "/api/v1/bookmarks",
+      "body": "{\"type\":\"text\",\"text\":\"Popcan shelf\"}",
+      "status": 201
+    }
+  ],
+  "read": [{ "method": "GET", "path": "/api/v1/bookmarks", "status": 200, "has": ["Popcan shelf"] }],
+  "enter": {
+    "login": "owner@example.com",
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/api/auth/sign-in/email",
+        "body": "{\"email\":\"{login}\",\"password\":\"{password}\"}",
+        "status": 200
+      }
+    ],
+    "alive": {
+      "method": "GET",
+      "path": "/api/auth/get-session",
+      "status": 200,
+      "has": ["\"email\":\"{login}\""]
+    },
+    "frame": true
+  }
+}

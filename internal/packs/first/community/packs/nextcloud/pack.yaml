@@ -1,0 +1,54 @@
+format: 1
+version: 1
+name: Nextcloud
+text: Keeps your files, calendars and contacts, and brings them to all your devices.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Nextcloud/icon.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller.
+server:
+  purpose: files
+  words:
+    - cloud
+    - sync
+    - calendar
+    - contacts
+    - share
+  replaces:
+    - Google Drive
+    - Dropbox
+    - iCloud
+  download: 517240159
+  disk: 3221225472
+  processors:
+    - amd64
+    - arm64
+  does:
+    - Your files are the same on every computer and phone.
+    - It has a calendar and a list of contacts that your devices can use.
+    - You share a file or a folder with a link.
+  phones: There are Nextcloud apps for Android and iPhone.
+  site: https://nextcloud.com
+  code: https://github.com/nextcloud/server
+  maker: Nextcloud
+  licence: AGPL-3.0
+  reach:
+    internet: It gets the parts you add to it, and looks for new versions.
+    own: Your files, calendars and contacts.
+  pictures:
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Nextcloud/screenshot-1.png
+      sha256: 5c788889411c9705a78fc74f6686d348d672884bd029ee444e4feb14234f8d51
+      width: 1568
+      height: 884
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Nextcloud/screenshot-2.png
+      sha256: 98baa7b2f11d301d5f95c791520dea45d4d00b15df3f732422b5c2e1edfa9caa
+      width: 1568
+      height: 884
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Nextcloud/screenshot-3.png
+      sha256: 12bed814d1b6633e7665c74ccf2ec8384d243d5ef0edb729e7efc844555bb0d5
+      width: 1568
+      height: 884

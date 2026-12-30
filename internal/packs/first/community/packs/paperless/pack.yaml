@@ -1,0 +1,52 @@
+format: 1
+version: 1
+name: Paperless-ngx
+text: Reads your scanned papers, so that you find each one by a word in it.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/paperless-ngx.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller.
+server:
+  purpose: documents
+  words:
+    - scan
+    - ocr
+    - archive
+    - papers
+    - invoices
+  replaces:
+    - Evernote
+    - Adobe Scan
+  download: 985661440
+  disk: 4294967296
+  processors:
+    - amd64
+    - arm64
+  does:
+    - You upload a scan or a photo of a paper, and Paperless reads the words in it.
+    - It sorts papers by sender, date and kind, and learns from what you correct.
+    - You find a paper by any word in it.
+  site: https://docs.paperless-ngx.com
+  code: https://github.com/paperless-ngx/paperless-ngx
+  maker: paperless-ngx
+  licence: GPL-3.0
+  reach:
+    internet: It gets papers from a mailbox when you add one.
+    own: Your papers and the words read from them.
+  pictures:
+    - address: https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/documents-smallcards.png
+      sha256: 5374b704a49c04c872d5b176f7d5516d48c81c70ed69573199810416a9db4567
+      width: 3824
+      height: 2786
+    - address: https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/dashboard.png
+      sha256: 612eaee59d04ff3dcc3f37aa0bb08c5cfc55d4c4b33860567daa9d788d3f1307
+      width: 3824
+      height: 2786
+    - address: https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/ec954f8008a596f524f2795414824f5e528072b3/docs/assets/screenshots/documents-table.png
+      sha256: 99f0dfcadfc5efb605673623d165c9f6546522c449e92af23cf305bc43e2c920
+      width: 3824
+      height: 2786

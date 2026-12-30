@@ -1,0 +1,53 @@
+format: 1
+version: 1
+name: Jellyfin
+text: Plays your films and series on every screen you have.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Jellyfin/icon.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller.
+server:
+  purpose: films
+  words:
+    - movies
+    - tv
+    - media server
+    - stream
+  replaces:
+    - Netflix
+    - Plex
+  download: 750780416
+  disk: 5368709120
+  processors:
+    - amd64
+    - arm64
+  does:
+    - You put films and series into the shared folder, and Jellyfin lists them with pictures and descriptions.
+    - You go on where you stopped, also on another screen.
+    - Everybody in your home can have an account of their own.
+  phones: There are Jellyfin apps for Android, iPhone and many TVs.
+  site: https://jellyfin.org
+  code: https://github.com/jellyfin/jellyfin
+  maker: Jellyfin
+  licence: GPL-2.0
+  reach:
+    internet: It gets pictures and descriptions of your films.
+    own: Its settings, its accounts and what each person watched.
+    shared:Media: It plays the films, series and music in it. It can delete them when you tell it to.
+  pictures:
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Jellyfin/screenshot-1.png
+      sha256: dfb746030b3cf49f1a1fe79b1edf754e51408dc6d559c07434d5e044543ae86a
+      width: 1568
+      height: 884
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Jellyfin/screenshot-2.png
+      sha256: d12b69f6adad029cacacb2ab00b476dd7d66773786bc63d0cdb17f1783f2ec11
+      width: 1568
+      height: 884
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Jellyfin/screenshot-3.png
+      sha256: bd4a8b2aef9a410323ce0ca7e16de797f9156cee46ca4beeca146bd03e467374
+      width: 1568
+      height: 884

@@ -1,0 +1,66 @@
+{
+  "first": [
+    {
+      "method": "POST",
+      "path": "/api/auth/token",
+      "form": { "username": "changeme@example.com", "password": "MyPassword" },
+      "status": 200,
+      "keep": { "token": "\"access_token\":\"([^\"]+)\"" }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/password",
+      "heads": { "Authorization": "Bearer {token}" },
+      "body": "{\"currentPassword\":\"MyPassword\",\"newPassword\":\"{password}\"}",
+      "status": 200
+    }
+  ],
+  "signIn": [
+    {
+      "method": "POST",
+      "path": "/api/auth/token",
+      "form": { "username": "changeme@example.com", "password": "{password}" },
+      "status": 200,
+      "keep": { "token": "\"access_token\":\"([^\"]+)\"" }
+    }
+  ],
+  "write": [
+    {
+      "method": "POST",
+      "path": "/api/recipes",
+      "heads": { "Authorization": "Bearer {token}" },
+      "body": "{\"name\":\"Popcan shelf\"}",
+      "status": 201
+    }
+  ],
+  "read": [
+    {
+      "method": "GET",
+      "path": "/api/recipes/popcan-shelf",
+      "heads": { "Authorization": "Bearer {token}" },
+      "status": 200,
+      "has": ["Popcan shelf"]
+    }
+  ],
+  "enter": {
+    "login": "changeme@example.com",
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/api/auth/token",
+        "form": {
+          "username": "{login}",
+          "password": "{password}"
+        },
+        "status": 200,
+        "keep": {
+          "token": "\"access_token\":\"([^\"]+)\""
+        }
+      }
+    ],
+    "cookies": {
+      "mealie.access_token": "{token}"
+    },
+    "frame": true
+  }
+}

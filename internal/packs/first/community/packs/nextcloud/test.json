@@ -1,0 +1,76 @@
+{
+  "signIn": [
+    {
+      "method": "GET",
+      "path": "/index.php/login",
+      "status": 200,
+      "keep": { "csrf": "data-requesttoken=\"([^\"]+)\"" }
+    },
+    {
+      "method": "POST",
+      "path": "/index.php/login",
+      "form": { "user": "{login}", "password": "{password}", "requesttoken": "{csrf}" },
+      "status": 303
+    },
+    {
+      "method": "GET",
+      "path": "/index.php/apps/files/",
+      "status": 200,
+      "has": ["data-user=\"owner\""],
+      "keep": { "token": "data-requesttoken=\"([^\"]+)\"" }
+    }
+  ],
+  "write": [
+    {
+      "method": "PUT",
+      "path": "/remote.php/dav/files/owner/shelf.txt",
+      "heads": { "requesttoken": "{token}", "Content-Type": "text/plain" },
+      "body": "Popcan shelf",
+      "status": 201
+    }
+  ],
+  "read": [
+    {
+      "method": "GET",
+      "path": "/remote.php/dav/files/owner/shelf.txt",
+      "heads": { "requesttoken": "{token}" },
+      "status": 200,
+      "has": ["Popcan shelf"]
+    }
+  ],
+  "enter": {
+    "steps": [
+      {
+        "method": "GET",
+        "path": "/index.php/login",
+        "status": 200,
+        "keep": {
+          "csrf": "data-requesttoken=\"([^\"]+)\""
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/index.php/login",
+        "form": {
+          "user": "{login}",
+          "password": "{password}",
+          "requesttoken": "{csrf}"
+        },
+        "status": 303
+      },
+      {
+        "method": "GET",
+        "path": "/index.php/apps/files/",
+        "status": 200,
+        "has": ["data-user=\"{login}\""]
+      }
+    ],
+    "alive": {
+      "method": "GET",
+      "path": "/index.php/apps/files/",
+      "status": 200,
+      "has": ["data-user=\"{login}\""]
+    },
+    "frame": true
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "signIn": [
+    { "method": "GET", "path": "/i/?c=auth&a=login", "status": 200, "has": ["FreshRSS"] },
+    {
+      "method": "GET",
+      "path": "/api/greader.php/accounts/ClientLogin?Email={login}&Passwd={password}",
+      "status": 200,
+      "keep": { "token": "Auth=(\\S+)" }
+    }
+  ],
+  "write": [
+    {
+      "method": "POST",
+      "path": "/api/greader.php/reader/api/0/subscription/import",
+      "heads": { "Authorization": "GoogleLogin auth={token}", "Content-Type": "text/xml" },
+      "body": "<opml version=\"2.0\"><head><title>x</title></head><body><outline text=\"Popcan shelf\" type=\"rss\" xmlUrl=\"https://example.org/popcan-shelf.xml\"/></body></opml>",
+      "status": 200
+    }
+  ],
+  "read": [
+    {
+      "method": "GET",
+      "path": "/api/greader.php/reader/api/0/subscription/list?output=json",
+      "heads": { "Authorization": "GoogleLogin auth={token}" },
+      "status": 200,
+      "has": ["popcan-shelf.xml"]
+    }
+  ],
+  "enter": {
+    "steps": [
+      {
+        "method": "GET",
+        "path": "/i/?c=auth&a=login",
+        "status": 200,
+        "keep": {
+          "csrf": "name=\"_csrf\" value=\"([^\"]+)\""
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/i/?c=auth&a=login",
+        "form": {
+          "_csrf": "{csrf}",
+          "username": "{login}",
+          "passwordPlain": "{password}",
+          "keep_logged_in": "1"
+        },
+        "status": 302
+      },
+      {
+        "method": "GET",
+        "path": "/i/",
+        "status": 200,
+        "has": ["a=logout"]
+      }
+    ],
+    "alive": {
+      "method": "GET",
+      "path": "/i/",
+      "status": 200,
+      "has": ["a=logout"]
+    },
+    "frame": true
+  }
+}

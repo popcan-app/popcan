@@ -5734,9 +5734,11 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - **What the page Storage of the settings was is now Disk space.**
 ## NEXT. The contract of packs comes before their parts (2026-12-30)
 
+## 476. The contract of packs comes before their parts (2026-12-30)
+
 People will share packs: one folder about one app with its skill, widgets, service or compose file. The types of every part, the tables and the queries are one commit without behaviour, so that the parts are built side by side against each other's types. Calls that are not built answer `errors.ErrUnsupported`, or refuse where they return no error; none of them says that something is fine. No route, tool or setting exists until its part does.
 
-## NEXT. The form of a pack is read strictly and says what to write (2026-12-30)
+## 477. The form of a pack is read strictly and says what to write (2026-12-30)
 
 - **One reader for all sources.** `packfile` refuses what it does not know: fields, files, places, anchors and tags of YAML, characters nobody sees. Community adds a few rules of its own: a GitHub login for each author, no licence of its own, a short list of licences for code from elsewhere, a README.
 - **Every refusal names the place and the way out**, because most packs are written with an agent that has nothing else to go by. Each has a pack in `testdata/bad`, so a reader that takes everything is noticed.
@@ -5745,19 +5747,29 @@ People will share packs: one folder about one app with its skill, widgets, servi
 - **`app.tried` is worked out from the takes** and compared, never believed.
 - **Names are compared by what people see.** Letters of other alphabets, digits and signs that look alike count as the same. One or two other letters are only shown to a person, since real words differ by that.
 - **The server apps become packs through `scripts/packs`**, which goes away with them. Links to the manual and the support of an app and the day its licence was read have no place in a pack and are left out.
+- **A licence is asked of Community alone.** A copy of it has none in its packs, and whoever adds that copy as a source would otherwise see nothing. The check says so to an author who has none.
+- **Escapes count as what they stand for**, so a text cannot bring in an unseen sign as `\u200b`.
 
-## NEXT. A recorded run is replaced first and kept only where the code needs it (2026-12-30)
+## 478. A recorded run is replaced first and kept only where the code needs it (2026-12-30)
 
 - **Everything is replaced unless the code names it**, instead of searching for what looks personal: a search misses names, streets and the contents of a parcel.
 - **The code decides twice.** Its strings, patterns and names say what may stay; then it runs over the replaced answers, and only a run with the same shape becomes a take. Otherwise the owner is shown the texts that mattered.
+- **Stand-ins keep what code computes with**: sums and lengths of lists, days of the week and gaps between days, check digits, the form of codes. One set is not enough, because a comparison may turn out differently by chance, so up to 60 are tried. In 26 made-up runs of apps the rules had not seen while they were written or were mended for, two still need a text kept: a price times a quantity, and a distance between two places. No run of a real app was measured.
+- **A kept text is one value, not a whole answer.** What a server sends as text is taken apart where it is JSON, also inside of tokens, and only the value that mattered is offered to the owner.
+- **A take has to ask for something.** One that recorded no call, or whose code asks for none of the calls recorded, tests nothing and is refused. Dice of the code get the same throw in each replay. Whether code looks at the clock to know that it is being tested is for the person who reads it.
 - **A take holds what the code asked and returned over the replaced answers**, never the originals, so a replay compares like with like.
 - **Reading may change its order, changing something may not.** A better skill that reads less still passes its old takes.
 - **One check for everybody.** The server, the author's machine and a repository run the same `popcan pack check`; without a container engine it still does the static half.
+- **Code is checked with its own folder alone.** An import, a reference or a comment that names a file outside of it is refused before the compiler sees it.
 
-## NEXT. Sources of packs are read with our own small reader of git objects (2026-12-30)
+## 479. Sources of packs are read with our own small reader of git objects (2026-12-30)
 
 Popcan asks every source for its newest commit within six hours and fetches the whole repository at depth 1, at most once a day by itself. The conversation is go-git's, over https and SSH. What arrives is stored as it is and read by a small index of our own, because the index of go-git keeps up to 96 MiB in memory and has no limits for what strangers send. A source of 1,900 packs and 250 MiB takes 60 MiB of memory at most.
 
 The commit in the database says which copy counts. A new copy is made in a folder of its own, so a server that stops halfway has the old one or the new one, and nothing has to survive in that folder: what is lost is fetched again. The host key of an SSH source is kept whole and not as a fingerprint, so that a host with several keys shows the same one every time.
 
 An address the owner typed may be in the home network but not on this machine. Wherever a redirect leads has to be public. A version that was seen once never comes back with other bytes, and a source never goes back to a lower version; both are said beside the pack.
+
+What was withdrawn once stays withdrawn until the source is deleted. A list that got shorter, older or unreadable takes no warning back, since whoever holds the repository could otherwise hide one. A fetch that failed is shown until one works and tried again at the next ask. The key of a host, also that of the owner's copy, is trusted one by one: accepting takes the key that was shown and no other that came meanwhile.
+
+Community is read out of the binary as long as the repository cannot be reached or does not exist, and that is no error.

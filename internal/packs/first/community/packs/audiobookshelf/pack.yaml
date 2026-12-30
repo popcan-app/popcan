@@ -1,0 +1,51 @@
+format: 1
+version: 1
+name: Audiobookshelf
+text: Plays your audiobooks and podcasts, and remembers where you stopped.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Audiobookshelf/icon.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller.
+server:
+  purpose: audiobooks
+  words:
+    - podcasts
+    - listen
+  replaces:
+    - Audible
+  download: 152043520
+  disk: 1073741824
+  processors:
+    - amd64
+    - arm64
+  does:
+    - You put books and podcasts into the shared folders, and they appear on the shelf.
+    - It remembers your place in each book, on every device.
+    - New episodes of a podcast can be fetched by themselves.
+  phones: There is an Audiobookshelf app for Android.
+  site: https://www.audiobookshelf.org
+  code: https://github.com/audiobookshelf/audiobookshelf
+  maker: advplyr
+  licence: GPL-3.0
+  reach:
+    internet: It gets covers, descriptions and new episodes.
+    own: Its settings, covers and your place in each book.
+    shared:Media/Audiobooks: It plays the books in it, and puts those there that you upload.
+    shared:Media/Podcasts: It keeps the episodes there that it fetches.
+  pictures:
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Audiobookshelf/screenshot-1.png
+      sha256: 0a73f604934f1111071e1a31ac8a13830de144d94946619aef5786358e13c68c
+      width: 1919
+      height: 1017
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Audiobookshelf/screenshot-2.png
+      sha256: 9458a8decde9208a1ea8486390469922ad424b5cdd0eb06f0bf67ee32d132be9
+      width: 1194
+      height: 657
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Audiobookshelf/screenshot-3.png
+      sha256: be1bbb56038c305eba18453dc0a5a1634bbc7a75f54f6100ce8eff1488f88d2c
+      width: 1154
+      height: 789

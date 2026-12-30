@@ -1,0 +1,51 @@
+format: 1
+version: 1
+name: Karakeep
+text: Keeps links, texts and pictures, and finds them again.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Karakeep/icon.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller.
+server:
+  purpose: bookmarks
+  words:
+    - bookmarks
+    - read later
+    - hoarder
+  replaces:
+    - Pocket
+    - Raindrop
+  download: 1060110336
+  disk: 4294967296
+  processors:
+    - amd64
+    - arm64
+  does:
+    - You save a link, a text or a picture with one press.
+    - Karakeep keeps a copy of the page, so that you can read it when the site is gone.
+    - You find it again by any word in it.
+  phones: There are Karakeep apps for Android and iPhone.
+  site: https://karakeep.com
+  code: https://github.com/karakeep-app/karakeep
+  maker: karakeep-app
+  licence: AGPL-3.0
+  reach:
+    internet: It opens the pages you save.
+    own: Your links, texts and pictures, and the copies of the pages.
+  pictures:
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Karakeep/screenshot-1.png
+      sha256: 00969148a9d6be4125812698f75832d5c184f0a97b0c1565ebbc153d0bb76d64
+      width: 2972
+      height: 1660
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Karakeep/screenshot-2.png
+      sha256: f0dba0e02b1fccb43a9de4513abf56a6b39e02a0ab34d892836a9665f8bff59d
+      width: 3774
+      height: 2570
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Karakeep/screenshot-3.png
+      sha256: 9893e9203dca1e47eb218c7a5962c06ffed22fcfb1831e1642814d3c9a269da5
+      width: 2604
+      height: 1692

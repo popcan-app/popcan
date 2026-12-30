@@ -1,0 +1,52 @@
+format: 1
+version: 1
+name: Immich
+text: Keeps the photos and videos of your phones, and finds them by place, face or what is in them.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Immich/icon.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller.
+server:
+  purpose: photos
+  words:
+    - photos
+    - videos
+    - backup
+    - faces
+  replaces:
+    - Google Photos
+    - iCloud Photos
+  download: 1182793728
+  disk: 6442450944
+  processors:
+    - amd64
+    - arm64
+  does:
+    - Your phones send their photos and videos here by themselves.
+    - You find a picture by day, by place, by a face, or by typing what is in it.
+    - Albums can be shared with the people in your home.
+  phones: There are Immich apps for Android and iPhone.
+  site: https://immich.app
+  code: https://github.com/immich-app/immich
+  maker: alextran1502
+  licence: AGPL-3.0
+  reach:
+    internet: It gets the parts that recognise faces, and looks for new versions.
+    own: Your photos stay in it. Removing the app asks before it deletes them.
+  pictures:
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Immich/screenshot-1.png
+      sha256: 9cecdabdce9d4964e1127c35ce8b35ee758d45128116eedfe8b5371a10c9a712
+      width: 1568
+      height: 884
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Immich/screenshot-2.png
+      sha256: 95c45b4d595449d5811c81c57df31b93f97b32668c31afb72eb61e5407e147e7
+      width: 1280
+      height: 721
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Immich/screenshot-3.png
+      sha256: e74edf76ef108c450ad978b8c421d756fbc2fdf0fd7a0f0f8bdfab76b9a29935
+      width: 1280
+      height: 721

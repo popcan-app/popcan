@@ -1,0 +1,29 @@
+name: mealie
+services:
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie:v3.33.0@sha256:43e341f29ce3929e90ba3492e6f72046793bb18833d81138b0b0149903882392
+    restart: unless-stopped
+    environment:
+      BASE_URL: $PopcanAddress
+      ALLOW_SIGNUP: "false"
+      PUID: $PUID
+      PGID: $PGID
+      TZ: $TZ
+    volumes:
+      - ./data:/app/data
+x-popcan:
+  version: 1
+  web:
+    service: mealie
+    port: 9000
+  copies:
+    databases:
+      - service: mealie
+        kind: sqlite
+x-casaos:
+  title:
+    en_us: Mealie
+  tips:
+    before_install:
+      en_us: |
+        Sign in the first time as changeme@example.com with the password MyPassword. Everybody can read these two here, so set your own right away: Mealie leads you through it.

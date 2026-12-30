@@ -1,0 +1,49 @@
+format: 1
+version: 1
+name: FileBrowser
+text: Shows the shared folders of this server, so that you can put films, music and books into them.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/filebrowser-quantum.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller.
+server:
+  purpose: shares
+  words:
+    - folders
+    - share
+    - upload
+    - file manager
+  download: 65011712
+  disk: 1073741824
+  processors:
+    - amd64
+    - arm64
+  does:
+    - You see the shared folders in the browser and open what is in them.
+    - You upload, move, rename and delete files.
+    - What you put there is what your other apps play and show.
+  site: https://filebrowserquantum.com
+  code: https://github.com/gtsteffaniak/filebrowser
+  maker: gtsteffaniak
+  licence: Apache-2.0
+  reach:
+    internet: It looks for new versions.
+    own: Its settings and its list of files.
+    shared:.: It shows all of them, and changes and deletes files when you tell it to.
+  pictures:
+    - address: https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/listing/view-mode-normal-dark.jpg
+      sha256: ca309a4776bc4670ffed66c081bf89b546c02db925d9a08c2ec29c28cf359516
+      width: 1280
+      height: 720
+    - address: https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/listing/view-mode-gallery-dark.jpg
+      sha256: 8e8b419fca1fea17c4974bf52f3e72fec1dde458fd28487b5c04d90657a7388f
+      width: 1280
+      height: 720
+    - address: https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/viewer/markdown-viewer-dark.jpg
+      sha256: 08f0b11b731c18f0a0c24f020e554845bf990ed1f392fa133b3dea09b84fef76
+      width: 1280
+      height: 720

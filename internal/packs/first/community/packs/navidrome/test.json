@@ -1,0 +1,66 @@
+{
+  "first": [
+    {
+      "method": "POST",
+      "path": "/auth/createAdmin",
+      "body": "{\"username\":\"{login}\",\"password\":\"{password}\"}",
+      "status": 200
+    }
+  ],
+  "signIn": [
+    { "method": "GET", "path": "/app/", "status": 200, "has": ["Navidrome"] },
+    {
+      "method": "POST",
+      "path": "/auth/login",
+      "body": "{\"username\":\"{login}\",\"password\":\"{password}\"}",
+      "status": 200,
+      "keep": { "token": "\"token\":\"([^\"]+)\"" }
+    }
+  ],
+  "write": [
+    {
+      "method": "POST",
+      "path": "/api/playlist",
+      "heads": { "X-ND-Authorization": "Bearer {token}" },
+      "body": "{\"name\":\"Popcan shelf\"}",
+      "status": 200
+    }
+  ],
+  "read": [
+    {
+      "method": "GET",
+      "path": "/api/playlist",
+      "heads": { "X-ND-Authorization": "Bearer {token}" },
+      "status": 200,
+      "has": ["Popcan shelf"]
+    }
+  ],
+  "enter": {
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/auth/login",
+        "body": "{\"username\":\"{login}\",\"password\":\"{password}\"}",
+        "status": 200,
+        "keep": {
+          "token": "\"token\":\"([^\"]+)\"",
+          "id": "\"id\":\"([^\"]+)\"",
+          "name": "\"name\":\"([^\"]*)\"",
+          "salt": "\"subsonicSalt\":\"([^\"]+)\"",
+          "sub": "\"subsonicToken\":\"([^\"]+)\""
+        }
+      }
+    ],
+    "store": {
+      "token": "{token}",
+      "userId": "{id}",
+      "name": "{name}",
+      "username": "{login}",
+      "role": "{role}",
+      "subsonic-salt": "{salt}",
+      "subsonic-token": "{sub}",
+      "is-authenticated": "true"
+    },
+    "frame": true
+  }
+}

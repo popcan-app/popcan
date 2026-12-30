@@ -1,0 +1,46 @@
+format: 1
+version: 1
+name: Navidrome
+text: Plays your own music in the browser and in many music apps.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Navidrome/icon.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller.
+server:
+  purpose: music
+  words:
+    - songs
+    - stream
+    - subsonic
+  replaces:
+    - Spotify
+  download: 95420416
+  disk: 1073741824
+  processors:
+    - amd64
+    - arm64
+  does:
+    - You put your music into the shared folder, and Navidrome sorts it by artist and album.
+    - You make playlists and mark what you like.
+  phones: Many music apps for Android and iPhone play from it, those that know Subsonic.
+  site: https://www.navidrome.org
+  code: https://github.com/navidrome/navidrome
+  maker: The Navidrome Authors
+  licence: GPL-3.0
+  reach:
+    internet: It can get pictures and texts about artists.
+    own: Its list of your music, playlists and accounts.
+    shared:Media/Music: It plays the music in it and changes nothing.
+  pictures:
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Navidrome/screenshot-1.png
+      sha256: 816973d190c364456c0fc5016b49aae35e7ef53f5a05dd996640af8f552533f6
+      width: 1492
+      height: 1093
+    - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Navidrome/screenshot-2.png
+      sha256: 8717d919232304e6c9bb00abc9ec86c37bb5bbeac631647f9f48c1526ca5e391
+      width: 1552
+      height: 964
