@@ -1420,6 +1420,7 @@ type ServerAppSetup struct {
 	Chat    string
 	ToldJob string
 	Rounds  int64
+	Refused int64
 	BeganAt int64
 	EndedAt int64
 	Report  string

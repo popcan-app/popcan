@@ -243,6 +243,10 @@ func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by
 	if slices.ContainsFunc(out.Lines, func(l spec.Line) bool { return l.Code == spec.HiddenCharacter }) {
 		return out, nil
 	}
+	// What an agent sent and nobody can run leaves the file that is there.
+	if !by.Owner && spec.Blocked(out.Lines) {
+		return out, nil
+	}
 	m.drafting.Lock()
 	defer m.drafting.Unlock()
 	if _, err := takesDraft(ctx, m.o.Store.Q, app); err != nil {

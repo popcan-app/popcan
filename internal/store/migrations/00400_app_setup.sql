@@ -6,6 +6,7 @@ CREATE TABLE server_app_setups (
   chat TEXT NOT NULL DEFAULT '',
   told_job TEXT NOT NULL DEFAULT '',
   rounds INTEGER NOT NULL DEFAULT 0,
+  refused INTEGER NOT NULL DEFAULT 0 CHECK (refused IN (0, 1)),
   began_at INTEGER NOT NULL,
   ended_at INTEGER NOT NULL DEFAULT 0,
   report TEXT NOT NULL DEFAULT '',

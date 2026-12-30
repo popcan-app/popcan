@@ -685,7 +685,7 @@ func (q *Queries) ServerAppSetupEnd(ctx context.Context, arg ServerAppSetupEndPa
 }
 
 const serverAppSetupGet = `-- name: ServerAppSetupGet :one
-SELECT app, kind, chat, told_job, rounds, began_at, ended_at, report, guide FROM server_app_setups WHERE app = ?
+SELECT app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide FROM server_app_setups WHERE app = ?
 `
 
 func (q *Queries) ServerAppSetupGet(ctx context.Context, app string) (ServerAppSetup, error) {
@@ -697,6 +697,7 @@ func (q *Queries) ServerAppSetupGet(ctx context.Context, app string) (ServerAppS
 		&i.Chat,
 		&i.ToldJob,
 		&i.Rounds,
+		&i.Refused,
 		&i.BeganAt,
 		&i.EndedAt,
 		&i.Report,
@@ -719,7 +720,7 @@ func (q *Queries) ServerAppSetupHeard(ctx context.Context, app string) (int64, e
 
 const serverAppSetupPut = `-- name: ServerAppSetupPut :exec
 INSERT INTO server_app_setups (app, kind, chat, began_at) VALUES (?1, ?2, ?3, ?4)
-ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, began_at = excluded.began_at, told_job = '', rounds = 0, ended_at = 0
+ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, began_at = excluded.began_at, told_job = '', rounds = 0, refused = 0, ended_at = 0
 `
 
 type ServerAppSetupPutParams struct {
@@ -737,6 +738,23 @@ func (q *Queries) ServerAppSetupPut(ctx context.Context, arg ServerAppSetupPutPa
 		arg.Now,
 	)
 	return err
+}
+
+const serverAppSetupRefused = `-- name: ServerAppSetupRefused :execrows
+UPDATE server_app_setups SET refused = ?1 WHERE app = ?2
+`
+
+type ServerAppSetupRefusedParams struct {
+	Refused int64
+	App     string
+}
+
+func (q *Queries) ServerAppSetupRefused(ctx context.Context, arg ServerAppSetupRefusedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSetupRefused, arg.Refused, arg.App)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const serverAppSetupTold = `-- name: ServerAppSetupTold :execrows
@@ -757,7 +775,7 @@ func (q *Queries) ServerAppSetupTold(ctx context.Context, arg ServerAppSetupTold
 }
 
 const serverAppSetupsOpen = `-- name: ServerAppSetupsOpen :many
-SELECT app, kind, chat, told_job, rounds, began_at, ended_at, report, guide FROM server_app_setups WHERE ended_at = 0 ORDER BY began_at, app
+SELECT app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide FROM server_app_setups WHERE ended_at = 0 ORDER BY began_at, app
 `
 
 func (q *Queries) ServerAppSetupsOpen(ctx context.Context) ([]ServerAppSetup, error) {
@@ -775,6 +793,7 @@ func (q *Queries) ServerAppSetupsOpen(ctx context.Context) ([]ServerAppSetup, er
 			&i.Chat,
 			&i.ToldJob,
 			&i.Rounds,
+			&i.Refused,
 			&i.BeganAt,
 			&i.EndedAt,
 			&i.Report,

@@ -16,6 +16,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf/shelftest"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -437,5 +438,58 @@ func TestASmallAppIsCopiedAndTriedWithinASetup(t *testing.T) {
 	}
 	if got = did[serverapps.ServerAppCopyLook](t)(r.m.SetupCopy(t.Context(), app, false, agent)); got.Trial != serverapps.TrialWorks || got.Last == 0 {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestARefusalOutlivesARestart(t *testing.T) {
+	t.Parallel()
+	r, c := withChats(t)
+	r.installed(version("1"))
+	r.begins()
+	c.is(serverapps.SetupWorking)
+	r.draft(version("2"))
+	if _, err := r.m.RefuseDraft(t.Context(), app, owner); err != nil {
+		t.Fatal(err)
+	}
+	r.server()
+	r.serve()
+	if len(c.words()) != 0 {
+		t.Fatal(c.words())
+	}
+	c.is(serverapps.SetupNone)
+	r.m.SetupRests()
+	r.until("the refusal", func() bool { return len(c.words()) == 1 && c.words()[0] == serverapps.SayRefused })
+	r.m.SetupRests()
+	r.server()
+	r.serve()
+	r.installed(version("3"))
+	r.until("the next word", func() bool { return len(c.words()) == 2 })
+	if got := c.words(); got[1] != serverapps.SayRuns {
+		t.Fatal(got)
+	}
+}
+
+func TestAFileNobodyCanRunLeavesTheOneOfTheList(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.shelf = shelftest.New(t)
+	r.server()
+	const bad = "name: album\nservices:\n  album:\n    image: example.org/album:1\n    privileged: true\n"
+	put := func(compose string) serverapps.ServerAppFiles {
+		t.Helper()
+		if _, err := r.m.PutDraft(t.Context(), "album", serverapps.ServerAppFiles{Compose: compose}, agent); err != nil {
+			t.Fatal(err)
+		}
+		return did[serverapps.ServerAppFiles](t)(r.m.SetupFiles(t.Context(), "album"))
+	}
+	if f := put(bad); f.Compose != shelftest.Album || f.Override == "" {
+		t.Fatalf("%+v", f)
+	}
+	good := strings.Replace(bad, "    privileged: true\n", "", 1)
+	if f := put(good); f.Compose != good {
+		t.Fatalf("%+v", f)
+	}
+	if f := put(bad); f.Compose != good {
+		t.Fatalf("%+v", f)
 	}
 }

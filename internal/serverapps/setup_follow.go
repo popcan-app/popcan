@@ -16,6 +16,14 @@ type setupNews struct {
 }
 
 func (m *Manager) setupNews(ctx context.Context, row db.ServerAppSetup) (setupNews, error) {
+	n, err := m.jobNews(ctx, row)
+	if err == nil && n.word == "" && !n.comes && row.Refused == 1 {
+		n = setupNews{word: SayRefused}
+	}
+	return n, err
+}
+
+func (m *Manager) jobNews(ctx context.Context, row db.ServerAppSetup) (setupNews, error) {
 	last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+row.App))
 	if err != nil || last == nil || last.ID == row.ToldJob {
 		return setupNews{}, err
@@ -130,11 +138,6 @@ func (m *Manager) followSetup(ctx context.Context, app string) error {
 	if err != nil {
 		return err
 	}
-	m.mu.Lock()
-	if n.word == "" && m.refused[app] {
-		n = setupNews{word: SayRefused}
-	}
-	m.mu.Unlock()
 	if n.word == "" || row.Rounds >= MaxRounds {
 		return nil
 	}
@@ -146,20 +149,22 @@ func (m *Manager) followSetup(ctx context.Context, app string) error {
 	if err := m.o.Chats.GoOn(ctx, row.Chat, n.word, n.code, false); err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
-	m.mu.Lock()
-	delete(m.refused, app)
-	m.mu.Unlock()
+	late := context.WithoutCancel(ctx)
+	if n.word == SayRefused {
+		_, err = m.o.Store.Q.ServerAppSetupRefused(late, db.ServerAppSetupRefusedParams{App: app})
+	}
 	if n.job != "" {
-		_, err = m.o.Store.Q.ServerAppSetupTold(context.WithoutCancel(ctx), db.ServerAppSetupToldParams{Job: n.job, App: app})
+		_, told := m.o.Store.Q.ServerAppSetupTold(late, db.ServerAppSetupToldParams{Job: n.job, App: app})
+		err = errors.Join(err, told)
 	}
 	m.ring()
 	return err
 }
 
 func (m *Manager) setupRefused(ctx context.Context, app string) {
-	m.mu.Lock()
-	m.refused[app] = true
-	m.mu.Unlock()
+	if _, err := m.o.Store.Q.ServerAppSetupRefused(ctx, db.ServerAppSetupRefusedParams{Refused: 1, App: app}); err != nil {
+		m.warn(ctx, "that the owner refused a plan was not kept for a setup", app, err)
+	}
 	m.setupSaid(ctx, app)
 }
 
