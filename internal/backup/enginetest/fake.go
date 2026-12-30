@@ -26,6 +26,7 @@ const (
 	Backup    Op = "backup"
 	List      Op = "list"
 	Read      Op = "read"
+	Look      Op = "look"
 	Restore   Op = "restore"
 	Forget    Op = "forget"
 	Prune     Op = "prune"

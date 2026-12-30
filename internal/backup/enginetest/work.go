@@ -202,6 +202,43 @@ func (f *Fake) Read(ctx context.Context, a engine.Area, snapshot, name string, l
 	return out, err
 }
 
+var _ engine.Looker = (*Fake)(nil)
+
+func (f *Fake) Look(ctx context.Context, a engine.Area, snapshot, folder string, limit int) (out []engine.Entry, err error) {
+	if err := engine.CheckIDs(snapshot); err != nil {
+		return nil, err
+	}
+	folder = inside(folder)
+	err = f.do(ctx, Look, a, nil, func(ar *area) error {
+		s, err := ar.snapshot(snapshot)
+		if err != nil {
+			return err
+		}
+		found := folder == ""
+		out = []engine.Entry{}
+		for _, n := range s.tree {
+			if n.name == folder && n.mode.IsDir() {
+				found = true
+			}
+			if dir, name := path.Split(n.name); strings.TrimSuffix(dir, "/") == folder {
+				e := engine.Entry{Name: name, Dir: n.mode.IsDir()}
+				if n.blob != "" {
+					e.Size = int64(len(ar.blobs[n.blob].data))
+				}
+				out = append(out, e)
+			}
+		}
+		switch {
+		case !found:
+			out, err = nil, engine.ErrNotFound
+		case len(out) > limit:
+			out, err = nil, engine.ErrTooLarge
+		}
+		return err
+	})
+	return out, err
+}
+
 func inside(name string) string { return strings.TrimPrefix(path.Clean("/"+name), "/") }
 
 func (f *Fake) Restore(ctx context.Context, a engine.Area, snapshot, folder string, to engine.Target, said func(engine.Progress)) error {

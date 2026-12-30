@@ -326,6 +326,66 @@ func (e *Engine) Read(ctx context.Context, a engine.Area, snapshot, name string,
 	return k.b, nil
 }
 
+// folderList finds what is directly in one folder in the answer of ls.
+type folderList struct {
+	folder string
+	limit  int
+	found  bool
+	out    []engine.Entry
+	over   bool
+}
+
+func (f *folderList) line(s string) {
+	var w struct {
+		Type string `json:"type"`
+		Path string `json:"path"`
+		Size uint64 `json:"size"`
+		UID  uint32 `json:"uid"`
+	}
+	if json.Unmarshal([]byte(s), &w) != nil || w.Path == "" || w.Type == "" {
+		return
+	}
+	at := inside(w.Path)
+	switch {
+	case at == f.folder:
+		f.found = w.Type == "dir"
+	case path.Dir(at) != f.folder:
+	case len(f.out) == f.limit:
+		f.over = true
+	default:
+		f.out = append(f.out, engine.Entry{Name: path.Base(at), Dir: w.Type == "dir", Size: number(w.Size), UID: int(w.UID)})
+	}
+}
+
+var _ engine.Looker = (*Engine)(nil)
+
+func (e *Engine) Look(ctx context.Context, a engine.Area, snapshot, folder string, limit int) ([]engine.Entry, error) {
+	if limit < 1 {
+		return nil, engine.ErrInvalid
+	}
+	if err := errors.Join(engine.CheckIDs(snapshot), a.Check()); err != nil {
+		return nil, err
+	}
+	if err := open(a); err != nil {
+		return nil, err
+	}
+	f := &folderList{folder: inside(folder), limit: limit, found: inside(folder) == "/", out: []engine.Entry{}}
+	l := &lines{take: f.line}
+	j := on(a, false, "ls", "--json", snapshot, f.folder)
+	j.out = l
+	if err := e.run(ctx, j); err != nil {
+		return nil, err
+	}
+	l.end()
+	switch {
+	case !f.found:
+		return nil, engine.ErrNotFound
+	case f.over:
+		return nil, engine.ErrTooLarge
+	}
+	return f.out, nil
+}
+
 func (e *Engine) Restore(ctx context.Context, a engine.Area, snapshot, folder string, to engine.Target, said func(engine.Progress)) error {
 	if err := errors.Join(engine.CheckIDs(snapshot), a.Check(), to.Check()); err != nil {
 		return err

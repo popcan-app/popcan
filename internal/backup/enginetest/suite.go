@@ -39,7 +39,7 @@ type Fixture struct {
 func Run(t *testing.T, factory func(t *testing.T) Fixture) {
 	t.Helper()
 	for name, f := range map[string]func(*testing.T, Fixture){
-		"round trip": roundTrip, "parts": parts, "sources": sources, "unreadable": unreadable, "dump": dump,
+		"round trip": roundTrip, "parts": parts, "look": look, "sources": sources, "unreadable": unreadable, "dump": dump,
 		"list": list, "areas": areas, "keys": keys, "lost key": lostKey, "copy": copies, "damage": damage, "spoilt": spoilt,
 		"rot": rot, "lost for good": gone, "forget": forget, "ended": ended, "ended halfway": halfway, "invalid": invalid,
 	} {
@@ -209,6 +209,44 @@ func parts(t *testing.T, f Fixture) {
 	to := engine.Target{Folder: t.TempDir()}
 	want(t, f.Engine.Restore(t.Context(), a, s.ID, "two", to, nil), engine.ErrNotFound)
 	want(t, f.Engine.Restore(t.Context(), a, strings.Repeat("0", 64), "", to, nil), engine.ErrNotFound)
+}
+
+func look(t *testing.T, f Fixture) {
+	l, ok := f.Engine.(engine.Looker)
+	if !ok {
+		t.Skip("this engine cannot look into a snapshot")
+	}
+	a, src := f.made(t, "look"), t.TempDir()
+	write(t, filepath.Join(src, "apps", "one", "data", "a"), "12345", 0o600)
+	write(t, filepath.Join(src, "apps", "two [x]", "b"), "1", 0o600)
+	write(t, filepath.Join(src, "apps", "list"), "123", 0o600)
+	s := f.backup(t, a, src)
+	for folder, want := range map[string]string{"": "apps/", "/": "apps/", "apps": "list=3 one/ two [x]/", "/apps/one/": "data/", "apps/one/data": "a=5"} {
+		got, err := l.Look(t.Context(), a, s.ID, folder, 10)
+		must(t, err)
+		var names []string
+		for _, e := range got {
+			if e.Dir {
+				names = append(names, e.Name+"/")
+			} else {
+				names = append(names, e.Name+"="+strconv.FormatInt(e.Size, 10))
+			}
+		}
+		slices.Sort(names)
+		if strings.Join(names, " ") != want {
+			t.Fatalf("%q has %q, want %q", folder, names, want)
+		}
+	}
+	for folder, is := range map[string]error{"gone": engine.ErrNotFound, "apps/list": engine.ErrNotFound, "apps/on": engine.ErrNotFound} {
+		_, err := l.Look(t.Context(), a, s.ID, folder, 10)
+		want(t, err, is)
+	}
+	_, err := l.Look(t.Context(), a, s.ID, "apps", 2)
+	want(t, err, engine.ErrTooLarge)
+	_, err = l.Look(t.Context(), a, strings.Repeat("0", 64), "apps", 2)
+	want(t, err, engine.ErrNotFound)
+	_, err = l.Look(t.Context(), a, "latest", "apps", 2)
+	want(t, err, engine.ErrInvalid)
 }
 
 func sources(t *testing.T, f Fixture) {
