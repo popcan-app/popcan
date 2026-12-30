@@ -5687,3 +5687,15 @@ These details were decided by the agent and may be revisited.
 - **The owner can delete an earlier value for good**, for example after a leak. Otherwise it stays as long as the entry.
 - **User names, notes and addresses are not kept**, and neither are values of Popcan's own entries, which it renews by itself.
 - **Deleted entries stay as decided in 306**: 30 days, whoever deleted them.
+
+## 484. The checked apps promise only what works, and Nextcloud has its background jobs (2026-12-30, amends 427, 435)
+
+These details were decided by the agent and may be revisited. Nothing of it runs while `serverapps.enabled` is off.
+
+- **Apps of the makers are not promised.** The door asks for the sign-in of Popcan at every address, also at home, and only a browser can answer. Eight checked apps named apps for phones or extensions, and Immich said that phones send their pictures by themselves. Each now says what cannot sign in and what works: its page in a browser. A test holds the texts to it for as long as an app has no sign-in of its own at the door and no open path.
+- **The phone in Popcan is named with its limit.** Its apps do not reach the home network (384), so it opens such a page only at an address on the internet.
+- **A link to a file of Nextcloud needs the sign-in too**, so its text speaks of the people who may open it. Its calendar and contacts are parts somebody adds.
+- **The jobs of Nextcloud are a second service of the same image**, `cron.php` every five minutes. Before, they ran only while somebody had a page open. It starts when the page is healthy, since there is nothing to do before the installation. Both have the same folder and so the same SQLite file.
+- **It may take 256 MiB**, and PHP in it 192 MiB, so a job that wants more ends with an error of its own. Measured: 176 MB at most without that limit. While files were uploaded, the first run took 169 seconds with it and 70 without, later ones two seconds or less. Rejected: the 512 MiB of the image, with which Nextcloud would no longer fit a server with 4 GB.
+- **Stopping takes ten seconds more**, because cron does not answer the signal. A job that runs just then has this time to end.
+- **Not verified**: a large Nextcloud with many files or added parts, whose jobs may need more memory, and the apps of the public list, whose texts were not changed.
