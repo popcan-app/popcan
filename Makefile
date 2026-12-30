@@ -11,7 +11,7 @@ RACE_FLAGS = -gcflags=modernc.org/sqlite/lib=-race=false -gcflags=modernc.org/li
 SHARD ?= 1
 SHARDS ?= 5
 
-.PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula it-podman it-backup it-apps it-shelf it-phone \
+.PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln holes-npm holes-image work formula it-podman it-backup it-apps it-shelf it-phone \
 	install fmt-check ts-lint typecheck ts-test vendor-check label translations agents gen gen-check web it network \
 	go-licences web-licences licence-check e2e load test-shard test-slow test-full race-proof files-check strings-check
 
@@ -81,6 +81,12 @@ fuzz:
 vuln:
 	$(GO) mod verify
 	govulncheck ./...
+
+holes-npm:
+	osv-scanner scan source --lockfile bun.lock
+
+holes-image:
+	osv-scanner scan image $(or $(IMAGE),ghcr.io/popcan-app/popcan:main)
 
 go-licences:
 	$(BUN) scripts/go-licences.ts write

@@ -16,6 +16,16 @@ linux-arm64 = { url = "https://github.com/restic/restic/releases/download/v{{ver
 macos-x64 = { url = "https://github.com/restic/restic/releases/download/v{{version}}/restic_{{version}}_darwin_amd64.bz2", checksum = "sha256:21f0070ef2bc6f3da2e33c070628e3e026e5237ba5fcddb1f9e0e8cabdd809d5" }
 macos-arm64 = { url = "https://github.com/restic/restic/releases/download/v{{version}}/restic_{{version}}_darwin_arm64.bz2", checksum = "sha256:0962c515acd9fb6937a658e9d8505200f72a6a0c6a2d334c0290b8002377dfb7" }
 
+[tools."http:osv-scanner"]
+version = "2.8.1"
+bin = "osv-scanner"
+
+[tools."http:osv-scanner".platforms]
+linux-x64 = { url = "https://github.com/google/osv-scanner/releases/download/v{{version}}/osv-scanner_linux_amd64", checksum = "sha256:57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f" }
+linux-arm64 = { url = "https://github.com/google/osv-scanner/releases/download/v{{version}}/osv-scanner_linux_arm64", checksum = "sha256:883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc" }
+macos-x64 = { url = "https://github.com/google/osv-scanner/releases/download/v{{version}}/osv-scanner_darwin_amd64", checksum = "sha256:a4c9f489224ef5e0696fb7bb4d85bacdf24b668107af0c072f91298d68662c45" }
+macos-arm64 = { url = "https://github.com/google/osv-scanner/releases/download/v{{version}}/osv-scanner_darwin_arm64", checksum = "sha256:93c32a5854767fe0d99a5065ee082d9d9f62a20499b3dae2d0d7d21e62d84fe5" }
+
 # Two servers the tests of places run restic against.
 [tools."http:rest-server"]
 version = "0.15.0"
