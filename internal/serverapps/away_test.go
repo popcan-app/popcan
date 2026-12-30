@@ -135,7 +135,7 @@ func TestAnAppIsPutAwayAndComesBackAsItWas(t *testing.T) {
 	was, key := r.row(), r.secret("KEY")
 
 	look := did[serverapps.ServerAppAwayLook](t)(r.m.LookAway(ctx, app))
-	if look.Problem != "" || look.Copies != 1 || look.Days != 90 || look.Broken || look.NoNew {
+	if look.Problem != "" || look.Copies != 1 || look.Days != 0 || look.Broken || look.NoNew {
 		t.Fatalf("%+v", look)
 	}
 	if j := r.ended(putAway(r).ID); j.Status != serverapps.JobDone {
@@ -143,7 +143,7 @@ func TestAnAppIsPutAwayAndComesBackAsItWas(t *testing.T) {
 	}
 	r.isGone()
 	all := r.aways()
-	if len(all) != 1 || !all[0].Proved || all[0].Was != serverapps.Running || all[0].Until != all[0].Put+90*24*3600 || all[0].Taken || all[0].App != app || all[0].Machine != "" {
+	if len(all) != 1 || !all[0].Proved || all[0].Was != serverapps.Running || all[0].Until != 0 || all[0].Taken || all[0].App != app || all[0].Machine != "" {
 		t.Fatalf("%+v", all)
 	}
 	d := did[serverapps.ServerAppAwayDetail](t)(r.m.GetAway(ctx, all[0].ID))
@@ -508,6 +508,7 @@ func TestWhatWasPutAwayGoesWhenItsTimeIsOver(t *testing.T) {
 func TestNothingThatWasPutAwayGoesBeforeTheOwnerHeardOfIt(t *testing.T) {
 	t.Parallel()
 	r := laid(t)
+	did[serverapps.ServerAppAway](t)(r.m.KeepAway(t.Context(), r.aways()[0].ID, 90, owner))
 	r.advance(4000 * 24 * time.Hour)
 	r.m.CleanUp(t.Context())
 	if all, n := r.aways(), r.notices(); len(all) != 1 || len(n) != 1 || n[0].Until != all[0].Until || all[0].Until != r.clock().Add(7*24*time.Hour).Unix() {

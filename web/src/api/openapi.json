@@ -27422,7 +27422,7 @@
             "type": "boolean"
           },
           "days": {
-            "description": "How long it stays, 0 for ever; 90 days without it",
+            "description": "How long it stays, 0 for ever, also without it",
             "format": "int64",
             "maximum": 3650,
             "minimum": 0,

@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	// AwayDays is how long an app that was put away stays when the owner says nothing else.
-	AwayDays    = 90
+	// AwayDays is how long an app that was put away stays when the owner says nothing else, 0 for ever.
+	AwayDays    = 0
 	MaxAwayDays = 3650
 	// awaySoon is how long before its end the owner hears of it.
 	awaySoon = 7 * 24 * time.Hour
@@ -65,7 +65,7 @@ type ServerAppAwayDetail struct {
 }
 
 type ServerAppPutAway struct {
-	Days *int64 `json:"days,omitempty" minimum:"0" maximum:"3650" doc:"How long it stays, 0 for ever; 90 days without it"`
+	Days *int64 `json:"days,omitempty" minimum:"0" maximum:"3650" doc:"How long it stays, 0 for ever, also without it"`
 	AsIs bool   `json:"asIs,omitempty" doc:"Put it away also when files cannot be read or its copy does not come back whole in the trial"`
 }
 

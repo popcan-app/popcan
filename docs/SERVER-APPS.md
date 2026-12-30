@@ -47,7 +47,7 @@ Popcan looks for new versions once a day and says what is new. It copies the app
 
 ## Remove
 
-Putting an app away makes a last copy, puts that copy back once beside the app to see that it is whole, and only then removes the app and its folders. The copy lies in the usual places of the backups, with all earlier ones, for 90 days or as long as you say, also for ever. Until then the app can come back with its data, its settings, its own files and its passwords. When the copy cannot be made or does not come back whole, the app stays as it was. Deleting it for good is a step of its own and takes the copies in every place and the passwords. Shared folders always stay.
+Putting an app away makes a last copy, puts that copy back once beside the app to see that it is whole, and only then removes the app and its folders. The copy lies in the usual places of the backups, with all earlier ones, until you delete it, or for as long as you say. Until then the app can come back with its data, its settings, its own files and its passwords. When the copy cannot be made or does not come back whole, the app stays as it was. Deleting it for good is a step of its own and takes the copies in every place and the passwords. Shared folders always stay.
 
 An app can also be removed at once: without its data, which then stays on its server, or with its data, and then its copies go too, in every place.
 

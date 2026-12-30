@@ -64,7 +64,7 @@ const menu = async (name: string) => {
 const look = (over: Partial<ServerAppAwayLook> = {}): ServerAppAwayLook => ({
   broken: false,
   copies: 2,
-  days: 90,
+  days: 0,
   frees: 3e9,
   last: 1_000_000,
   noNew: false,
@@ -81,7 +81,7 @@ const away = (over: Partial<ServerAppAwayDetail> = {}): ServerAppAwayDetail => (
   copied: 1_780_000_000,
   copies: [copy({ id: "c2", places: ["p_disk"], created: 1_780_000_000 }), copy({ id: "c1", places: ["p_disk"] })],
   copy: "c2",
-  days: 90,
+  days: 0,
   going: false,
   icon: "",
   id: "a1",
@@ -145,10 +145,10 @@ for (const narrow of [false, true])
     await chosen(t("serverapps.away.option"))
     await says("Disk at home")
     await says(t("serverapps.away.ask.shared"))
-    await pick(t("serverapps.away.ask.days"), t("serverapps.away.days.forever"))
+    await pick(t("serverapps.away.ask.days"), "1 year")
     await click(await button(t("serverapps.away.option")))
     await until(() => sent.length === 1, "the order")
-    expect(sent).toEqual([{ method: "POST", path: PUT, body: { days: 0 } }])
+    expect(sent).toEqual([{ method: "POST", path: PUT, body: { days: 365 } }])
     expect(location.pathname).toBe("/apps/server/app/notes")
   })
 
@@ -212,7 +212,7 @@ test("a broken app goes only once the owner says as it is", async () => {
   await click(await until(() => document.querySelector('[role="checkbox"]'), "the tick"))
   await click(await button(t("serverapps.away.option")))
   await until(() => sent.length === 1, "the order")
-  expect(sent[0]?.body).toEqual({ days: 90, asIs: true })
+  expect(sent[0]?.body).toEqual({ days: 0, asIs: true })
 })
 
 for (const [code, why] of [

@@ -7577,7 +7577,7 @@ export type ServerAppProved = {
 export type ServerAppPutAway = {
   /** Put it away also when files cannot be read or its copy does not come back whole in the trial */
   asIs?: boolean
-  /** How long it stays, 0 for ever; 90 days without it */
+  /** How long it stays, 0 for ever, also without it */
   days?: number
 }
 
