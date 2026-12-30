@@ -3279,6 +3279,7 @@ export type MessageKey =
   | "device.passkeys.passkey"
   | "device.permission.fakeSignature.description"
   | "device.permission.fakeSignature.label"
+  | "device.print.saved"
   | "device.recents.clearAll"
   | "device.recents.empty"
   | "devices.browser.close"
@@ -3353,6 +3354,13 @@ export type MessageKey =
   | "devices.status.running"
   | "devices.status.starting"
   | "devices.status.stopped"
+  | "files.app.all"
+  | "files.app.empty"
+  | "files.app.filter"
+  | "files.app.label"
+  | "files.by.download"
+  | "files.by.print"
+  | "files.by.saved"
   | "files.changed.keep"
   | "files.changed.replace"
   | "files.changed.text"
@@ -3363,6 +3371,9 @@ export type MessageKey =
   | "files.error.rejected"
   | "files.error.storage"
   | "files.error.tooLarge"
+  | "files.kind.download"
+  | "files.kind.print"
+  | "files.kind.saved"
   | "files.list.asleep.description"
   | "files.list.asleep.noListing"
   | "files.list.asleep.title"
@@ -3377,6 +3388,14 @@ export type MessageKey =
   | "files.preview.empty.description"
   | "files.preview.empty.title"
   | "files.preview.label"
+  | "files.send.again"
+  | "files.send.failed"
+  | "files.send.menu"
+  | "files.send.open"
+  | "files.send.sending"
+  | "files.send.sent"
+  | "files.send.to"
+  | "files.send.waits"
   | "files.toolbar.newFolder"
   | "files.toolbar.search.label"
   | "files.toolbar.search.placeholder"
@@ -6201,6 +6220,7 @@ export type MessageKey =
   | "serverapps.error.busy"
   | "serverapps.error.changed"
   | "serverapps.error.copy"
+  | "serverapps.error.elsewhere"
   | "serverapps.error.filesFull"
   | "serverapps.error.fit"
   | "serverapps.error.lost"
@@ -6213,6 +6233,7 @@ export type MessageKey =
   | "serverapps.error.secure"
   | "serverapps.error.state"
   | "serverapps.error.taken"
+  | "serverapps.error.takesNone"
   | "serverapps.error.value"
   | "serverapps.error.yes"
   | "serverapps.field.configs"
@@ -6347,6 +6368,7 @@ export type MessageKey =
   | "serverapps.field.xPopcanStart"
   | "serverapps.field.xPopcanStartFrom"
   | "serverapps.field.xPopcanStartTo"
+  | "serverapps.field.xPopcanTakes"
   | "serverapps.field.xPopcanVersion"
   | "serverapps.field.xPopcanWeb"
   | "serverapps.field.xPopcanWebForwarded"
@@ -9320,6 +9342,8 @@ export type MessageKey =
   | "skillsp.need.devices"
   | "skillsp.need.devicesControl"
   | "skillsp.need.devicesShell"
+  | "skillsp.need.filesRead"
+  | "skillsp.need.filesWrite"
   | "skillsp.need.host"
   | "skillsp.need.image"
   | "skillsp.need.keyboard"
@@ -9422,6 +9446,7 @@ export type MessageKey =
   | "skillsp.review.gate.anyway"
   | "skillsp.review.gate.title"
   | "skillsp.review.hidden"
+  | "skillsp.review.hook"
   | "skillsp.review.latest"
   | "skillsp.review.missed"
   | "skillsp.review.mixed"
@@ -10222,13 +10247,21 @@ export type MessageKey =
   | "tasks.filter.scripts"
   | "tasks.group.waiting"
   | "tasks.group.working"
+  | "tasks.hook.app.any"
   | "tasks.hook.app.hint"
   | "tasks.hook.app.label"
+  | "tasks.hook.file.by"
+  | "tasks.hook.file.byAny"
+  | "tasks.hook.file.byDownload"
+  | "tasks.hook.file.byPrint"
+  | "tasks.hook.file.bySaved"
+  | "tasks.hook.file.narrow"
   | "tasks.hook.from.hint"
   | "tasks.hook.from.label"
   | "tasks.hook.from.mailHint"
   | "tasks.hook.kind.appUpdated"
   | "tasks.hook.kind.call"
+  | "tasks.hook.kind.file"
   | "tasks.hook.kind.label"
   | "tasks.hook.kind.mail"
   | "tasks.hook.kind.notification"
@@ -10237,11 +10270,23 @@ export type MessageKey =
   | "tasks.hook.narrow"
   | "tasks.hook.note"
   | "tasks.hook.text.appUpdated"
+  | "tasks.hook.text.file"
+  | "tasks.hook.text.fileAny"
   | "tasks.hook.text.from"
+  | "tasks.hook.text.named"
   | "tasks.hook.text.notification"
+  | "tasks.hook.text.typed"
   | "tasks.hook.text.words"
+  | "tasks.hook.type.any"
+  | "tasks.hook.type.audio"
+  | "tasks.hook.type.image"
+  | "tasks.hook.type.label"
+  | "tasks.hook.type.pdf"
+  | "tasks.hook.type.text"
+  | "tasks.hook.type.video"
   | "tasks.hook.words.hint"
   | "tasks.hook.words.label"
+  | "tasks.hook.words.nameHint"
   | "tasks.list.empty.description"
   | "tasks.list.empty.title"
   | "tasks.list.scheduleBy"
@@ -12510,13 +12555,22 @@ export interface MessageArgs {
   "data.group.files": { count: number }
   "data.page.status": { count: number; databases: number }
   "data.profile.item": { id: string | number }
+  "device.print.saved": { name: string | number }
   "devices.details.resourcesValue": { cpu: string | number; memory: string | number }
   "devices.display.popcan": { id: string | number }
   "devices.logs.label": { name: string | number }
   "devices.logs.truncated": { count: number }
   "devices.profiles.user": { id: string | number }
+  "files.app.empty": { app: string | number }
+  "files.app.label": { app: string | number }
   "files.newFolder.location": { where: string | number }
   "files.page.status": { count: number; total: string | number; used: string | number }
+  "files.send.failed": { app: string | number; name: string | number }
+  "files.send.open": { app: string | number }
+  "files.send.sending": { app: string | number; name: string | number }
+  "files.send.sent": { app: string | number; name: string | number }
+  "files.send.to": { app: string | number }
+  "files.send.waits": { app: string | number; name: string | number }
   "files.transfer.failed": { count: number }
   "files.transfer.moreItems": { count: number; names: string | number }
   "files.upload.destination": { where: string | number }
@@ -13582,6 +13636,7 @@ export interface MessageArgs {
   "skillsp.review.by": { author: string | number; time: string | number }
   "skillsp.review.first": { count: number }
   "skillsp.review.for": { functions: string | number }
+  "skillsp.review.hook": { run: string | number; when: string | number }
   "skillsp.review.mixed": { count: number }
   "skillsp.review.rejectTo": { functions: string | number; time: string | number }
   "skillsp.review.since": { count: number }
@@ -13782,8 +13837,12 @@ export interface MessageArgs {
   "tasks.every.summary.aroundDay": { day: string | number; period: string | number; time: string | number }
   "tasks.every.summary.window": { period: string | number }
   "tasks.hook.text.appUpdated": { app: string | number }
+  "tasks.hook.text.file": { app: string | number; kind: "download" | "print" | (string & {}); type: "audio" | "image" | "pdf" | "text" | "video" | (string & {}) }
+  "tasks.hook.text.fileAny": { kind: "download" | "print" | (string & {}); type: "audio" | "image" | "pdf" | "text" | "video" | (string & {}) }
   "tasks.hook.text.from": { from: string | number; what: string | number }
+  "tasks.hook.text.named": { what: string | number; words: string | number }
   "tasks.hook.text.notification": { app: string | number }
+  "tasks.hook.text.typed": { type: string | number; what: string | number }
   "tasks.hook.text.words": { what: string | number; words: string | number }
   "tasks.list.scheduleBy": { name: string | number; schedule: string | number }
   "tasks.page.status": { active: string | number; running: string | number }
