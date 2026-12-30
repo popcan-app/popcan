@@ -190,15 +190,17 @@ function Detail({
       <NoteView item={item} now={now} onChanged={onChanged} />
       <div className="mt-8 flex flex-wrap items-center gap-1 border-t border-border pt-3 *:first:-ms-2.75">
         {done}
-        <Mute
-          item={item}
-          onMute={() =>
-            void attempt(() => inboxMute({ id: item.id })).then((ok) => {
-              if (ok) onGone()
-              onChanged()
-            })
-          }
-        />
+        {!item.ticket && (
+          <Mute
+            item={item}
+            onMute={() =>
+              void attempt(() => inboxMute({ id: item.id })).then((ok) => {
+                if (ok) onGone()
+                onChanged()
+              })
+            }
+          />
+        )}
       </div>
     </div>
   )

@@ -530,7 +530,9 @@ test("the entry about an answer of support leads to its ticket", async () => {
   items = [{ ...base, kind: "message", source: "system", sender: "popcan.app", senderKey: "system:support", ticket }]
   history.replaceState(null, "", "/inbox/inb_1")
   show(<Inbox match={{ params: { id: "inb_1" }, query: new URLSearchParams() }} />)
-  await click(await find(t("requests.note.ticket")))
+  const way = await find(t("requests.note.ticket"))
+  expect(document.body.textContent).not.toContain("Mute")
+  await click(way)
   await until(() => location.pathname + location.search === `/help?ticket=${ticket}`, "the ticket")
 })
 
