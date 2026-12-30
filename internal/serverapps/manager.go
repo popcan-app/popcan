@@ -94,6 +94,8 @@ type Options struct {
 	Returns func(ctx context.Context, app string) error
 	Now     func() time.Time
 	Log     *slog.Logger
+	// Chats are where agents set apps up. Without it no setup begins.
+	Chats SetupChats
 
 	Copier Copier
 	Tags   Tags

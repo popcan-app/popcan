@@ -112,3 +112,35 @@ DELETE FROM server_app_secrets WHERE app = ? AND name = ?;
 -- name: ServerAppPlacementRaise :exec
 INSERT INTO server_app_names (app, placement) VALUES (sqlc.arg(app), sqlc.arg(placement))
 ON CONFLICT (app) DO UPDATE SET placement = max(placement, excluded.placement);
+
+-- name: ServerAppSetupPut :exec
+INSERT INTO server_app_setups (app, kind, chat, began_at) VALUES (sqlc.arg(app), sqlc.arg(kind), sqlc.arg(chat), sqlc.arg(now))
+ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, began_at = excluded.began_at, told_job = '', rounds = 0, ended_at = 0;
+
+-- name: ServerAppSetupGet :one
+SELECT * FROM server_app_setups WHERE app = ?;
+
+-- name: ServerAppSetupsOpen :many
+SELECT * FROM server_app_setups WHERE ended_at = 0 ORDER BY began_at, app;
+
+-- name: ServerAppSetupTold :execrows
+UPDATE server_app_setups SET told_job = sqlc.arg(job), rounds = rounds + 1 WHERE app = sqlc.arg(app) AND told_job != sqlc.arg(job) AND ended_at = 0;
+
+-- name: ServerAppSetupHeard :execrows
+UPDATE server_app_setups SET rounds = 0 WHERE app = ?;
+
+-- name: ServerAppSetupEnd :execrows
+UPDATE server_app_setups SET report = sqlc.arg(report), guide = sqlc.arg(guide), ended_at = sqlc.arg(now) WHERE app = sqlc.arg(app) AND chat = sqlc.arg(chat);
+
+-- name: ServerAppSetupDelete :execrows
+DELETE FROM server_app_setups WHERE app = ?;
+
+-- name: ServerAppRecipePut :exec
+INSERT INTO server_app_recipes (app, recipe, page, frame, by, worked_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (app) DO UPDATE SET recipe = excluded.recipe, page = excluded.page, frame = excluded.frame, by = excluded.by, worked_at = excluded.worked_at;
+
+-- name: ServerAppRecipeGet :one
+SELECT * FROM server_app_recipes WHERE app = ?;
+
+-- name: ServerAppRecipeDelete :execrows
+DELETE FROM server_app_recipes WHERE app = ?;

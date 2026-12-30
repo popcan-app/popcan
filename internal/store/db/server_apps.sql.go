@@ -530,6 +530,62 @@ func (q *Queries) ServerAppPortSet(ctx context.Context, arg ServerAppPortSetPara
 	return result.RowsAffected()
 }
 
+const serverAppRecipeDelete = `-- name: ServerAppRecipeDelete :execrows
+DELETE FROM server_app_recipes WHERE app = ?
+`
+
+func (q *Queries) ServerAppRecipeDelete(ctx context.Context, app string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppRecipeDelete, app)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppRecipeGet = `-- name: ServerAppRecipeGet :one
+SELECT app, recipe, page, frame, "by", worked_at FROM server_app_recipes WHERE app = ?
+`
+
+func (q *Queries) ServerAppRecipeGet(ctx context.Context, app string) (ServerAppRecipe, error) {
+	row := q.db.QueryRowContext(ctx, serverAppRecipeGet, app)
+	var i ServerAppRecipe
+	err := row.Scan(
+		&i.App,
+		&i.Recipe,
+		&i.Page,
+		&i.Frame,
+		&i.By,
+		&i.WorkedAt,
+	)
+	return i, err
+}
+
+const serverAppRecipePut = `-- name: ServerAppRecipePut :exec
+INSERT INTO server_app_recipes (app, recipe, page, frame, by, worked_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (app) DO UPDATE SET recipe = excluded.recipe, page = excluded.page, frame = excluded.frame, by = excluded.by, worked_at = excluded.worked_at
+`
+
+type ServerAppRecipePutParams struct {
+	App      string
+	Recipe   string
+	Page     string
+	Frame    string
+	By       string
+	WorkedAt int64
+}
+
+func (q *Queries) ServerAppRecipePut(ctx context.Context, arg ServerAppRecipePutParams) error {
+	_, err := q.db.ExecContext(ctx, serverAppRecipePut,
+		arg.App,
+		arg.Recipe,
+		arg.Page,
+		arg.Frame,
+		arg.By,
+		arg.WorkedAt,
+	)
+	return err
+}
+
 const serverAppSecretDelete = `-- name: ServerAppSecretDelete :execrows
 DELETE FROM server_app_secrets WHERE app = ? AND name = ?
 `
@@ -577,6 +633,153 @@ func (q *Queries) ServerAppSecrets(ctx context.Context, app string) ([]ServerApp
 	for rows.Next() {
 		var i ServerAppSecret
 		if err := rows.Scan(&i.App, &i.Name, &i.Secret); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const serverAppSetupDelete = `-- name: ServerAppSetupDelete :execrows
+DELETE FROM server_app_setups WHERE app = ?
+`
+
+func (q *Queries) ServerAppSetupDelete(ctx context.Context, app string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSetupDelete, app)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppSetupEnd = `-- name: ServerAppSetupEnd :execrows
+UPDATE server_app_setups SET report = ?1, guide = ?2, ended_at = ?3 WHERE app = ?4 AND chat = ?5
+`
+
+type ServerAppSetupEndParams struct {
+	Report string
+	Guide  string
+	Now    int64
+	App    string
+	Chat   string
+}
+
+func (q *Queries) ServerAppSetupEnd(ctx context.Context, arg ServerAppSetupEndParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSetupEnd,
+		arg.Report,
+		arg.Guide,
+		arg.Now,
+		arg.App,
+		arg.Chat,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppSetupGet = `-- name: ServerAppSetupGet :one
+SELECT app, kind, chat, told_job, rounds, began_at, ended_at, report, guide FROM server_app_setups WHERE app = ?
+`
+
+func (q *Queries) ServerAppSetupGet(ctx context.Context, app string) (ServerAppSetup, error) {
+	row := q.db.QueryRowContext(ctx, serverAppSetupGet, app)
+	var i ServerAppSetup
+	err := row.Scan(
+		&i.App,
+		&i.Kind,
+		&i.Chat,
+		&i.ToldJob,
+		&i.Rounds,
+		&i.BeganAt,
+		&i.EndedAt,
+		&i.Report,
+		&i.Guide,
+	)
+	return i, err
+}
+
+const serverAppSetupHeard = `-- name: ServerAppSetupHeard :execrows
+UPDATE server_app_setups SET rounds = 0 WHERE app = ?
+`
+
+func (q *Queries) ServerAppSetupHeard(ctx context.Context, app string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSetupHeard, app)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppSetupPut = `-- name: ServerAppSetupPut :exec
+INSERT INTO server_app_setups (app, kind, chat, began_at) VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (app) DO UPDATE SET kind = excluded.kind, chat = excluded.chat, began_at = excluded.began_at, told_job = '', rounds = 0, ended_at = 0
+`
+
+type ServerAppSetupPutParams struct {
+	App  string
+	Kind string
+	Chat string
+	Now  int64
+}
+
+func (q *Queries) ServerAppSetupPut(ctx context.Context, arg ServerAppSetupPutParams) error {
+	_, err := q.db.ExecContext(ctx, serverAppSetupPut,
+		arg.App,
+		arg.Kind,
+		arg.Chat,
+		arg.Now,
+	)
+	return err
+}
+
+const serverAppSetupTold = `-- name: ServerAppSetupTold :execrows
+UPDATE server_app_setups SET told_job = ?1, rounds = rounds + 1 WHERE app = ?2 AND told_job != ?1 AND ended_at = 0
+`
+
+type ServerAppSetupToldParams struct {
+	Job string
+	App string
+}
+
+func (q *Queries) ServerAppSetupTold(ctx context.Context, arg ServerAppSetupToldParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSetupTold, arg.Job, arg.App)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppSetupsOpen = `-- name: ServerAppSetupsOpen :many
+SELECT app, kind, chat, told_job, rounds, began_at, ended_at, report, guide FROM server_app_setups WHERE ended_at = 0 ORDER BY began_at, app
+`
+
+func (q *Queries) ServerAppSetupsOpen(ctx context.Context) ([]ServerAppSetup, error) {
+	rows, err := q.db.QueryContext(ctx, serverAppSetupsOpen)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ServerAppSetup{}
+	for rows.Next() {
+		var i ServerAppSetup
+		if err := rows.Scan(
+			&i.App,
+			&i.Kind,
+			&i.Chat,
+			&i.ToldJob,
+			&i.Rounds,
+			&i.BeganAt,
+			&i.EndedAt,
+			&i.Report,
+			&i.Guide,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -22,6 +22,12 @@ const (
 )
 
 func errHTTP(err error) error {
+	if no, ok := errors.AsType[*SetupError](err); ok {
+		if no.Why == WhyFull {
+			return api.Coded(http.StatusTooManyRequests, string(no.Why), "too many chats are running")
+		}
+		return api.Coded(http.StatusConflict, string(no.Why), "no setup can begin now")
+	}
 	switch {
 	case err == nil:
 		return nil
@@ -241,6 +247,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 	registerMoves(s, svc, op, recent)
 	registerShelf(s, svc, op)
 	registerSignIn(s, svc, op)
+	registerSetup(s, svc, op)
 
 	job := func(id, method, path, summary, scope string) huma.Operation {
 		o := op(id, method, path, summary, scope)

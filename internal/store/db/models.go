@@ -66,6 +66,7 @@ type AgentChat struct {
 	Replies           string
 	RepliesSeq        int64
 	NextMessage       string
+	App               string
 }
 
 type AgentConnection struct {
@@ -1398,10 +1399,31 @@ type ServerAppPlan struct {
 	CreatedAt  int64
 }
 
+type ServerAppRecipe struct {
+	App      string
+	Recipe   string
+	Page     string
+	Frame    string
+	By       string
+	WorkedAt int64
+}
+
 type ServerAppSecret struct {
 	App    string
 	Name   string
 	Secret string
+}
+
+type ServerAppSetup struct {
+	App     string
+	Kind    string
+	Chat    string
+	ToldJob string
+	Rounds  int64
+	BeganAt int64
+	EndedAt int64
+	Report  string
+	Guide   string
 }
 
 type ServerAppVersion struct {

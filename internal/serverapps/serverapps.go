@@ -329,6 +329,7 @@ type Service interface {
 	MoveService
 	ShelfService
 	SignInService
+	SetupService
 	// Events tells an open panel to read again.
 	Events(w http.ResponseWriter, r *http.Request)
 }
