@@ -202,6 +202,12 @@ func (w *work) fold(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if err := endWays(ctx, q, w.app); err != nil {
+			return err
+		}
+		if err := w.m.at(ctx, w.step, "during"); err != nil {
+			return err
+		}
 		if k.Copies, err = w.m.o.Copier.PutAway(ctx, q, w.app, spec.AwayOf(a.ID), k.Places); err != nil {
 			return err
 		}
@@ -222,9 +228,6 @@ func (w *work) fold(ctx context.Context) error {
 			ID: a.ID, App: w.app, Title: k.App.Title, Machine: w.d.Machine, Plan: k.App.Plan, Was: string(was), Code: k.App.Code, Copy: c.ID, CopiedAt: c.Created, Proved: proved,
 			Size: c.Size, PutAt: now.Unix(), Days: a.Days, Until: awayUntil(now, a.Days), Way: wayOut, Job: w.id, Kept: string(b),
 		}); err != nil {
-			return err
-		}
-		if err := w.m.at(ctx, w.step, "during"); err != nil {
 			return err
 		}
 		if err := takeRows(ctx, q, w.app, a.ID); err != nil {
@@ -268,6 +271,23 @@ func keptOf(ctx context.Context, q *db.Queries, app string, p spec.Plan, now int
 	return k, errors.Join(errors.Join(errs[:]...), err)
 }
 
+// endWays closes every way back of an app. What a move left on another machine is deleted soon.
+func endWays(ctx context.Context, q *db.Queries, app string) error {
+	ways, err := q.WaysBackOf(ctx, thingPrefix+app)
+	if err != nil {
+		return err
+	}
+	for _, r := range ways {
+		if r.Kind == WayUpdate {
+			if _, err := q.WayBackDelete(ctx, r.Job); err != nil {
+				return err
+			}
+		}
+	}
+	_, err = q.WaysBackEnd(ctx, thingPrefix+app)
+	return err
+}
+
 // takeRows moves the secrets of an app to one that was put away and deletes the app. The entries of the Stash stay as they are.
 func takeRows(ctx context.Context, q *db.Queries, app, id string) error {
 	mine, err := q.ServerAppSecrets(ctx, app)
@@ -288,20 +308,6 @@ func takeRows(ctx context.Context, q *db.Queries, app, id string) error {
 			return err
 		}
 	}
-	ways, err := q.WaysBackOf(ctx, thingPrefix+app)
-	if err != nil {
-		return err
-	}
-	for _, r := range ways {
-		if r.Kind == WayUpdate {
-			if _, err := q.WayBackDelete(ctx, r.Job); err != nil {
-				return err
-			}
-		}
-	}
-	if _, err := q.WaysBackEnd(ctx, thingPrefix+app); err != nil {
-		return err
-	}
 	if _, err := q.ServerAppRecipeDelete(ctx, app); err != nil {
 		return err
 	}
@@ -319,6 +325,11 @@ func takeRows(ctx context.Context, q *db.Queries, app, id string) error {
 // and go on with them.
 func (w *work) leaveMachine(ctx context.Context) error {
 	for told := false; ; told = true {
+		if gone, err := lost(ctx, w.m.o.Store.Q, w.d.Machine); err != nil {
+			return err
+		} else if gone {
+			return nil
+		}
 		err := w.m.o.Files.Remove(ctx, w.app)
 		if err == nil || errors.Is(err, ErrNotFound) {
 			err = w.wipe(ctx)

@@ -50,7 +50,7 @@ var scenes = []scene{
 // notBuilt are the kinds whose steps are still empty, from the files of their tests.
 var (
 	notBuilt  = slices.Concat(slices.Collect(maps.Keys(copiesNotBuilt)), slices.Collect(maps.Keys(updatesNotBuilt)), movesNotBuilt)
-	allScenes = slices.Concat(scenes, copyScenes, updateScenes, moveScenes)
+	allScenes = slices.Concat(scenes, copyScenes, updateScenes, moveScenes, awayScenes)
 )
 
 // cut begins a job, stops the server at one moment for good and starts it anew.
@@ -120,7 +120,7 @@ func TestAJobOutlivesTheServerAtEveryStep(t *testing.T) {
 					if j.Status != serverapps.JobDone || j.Code != "" {
 						t.Fatalf("%+v", j)
 					}
-					if kind != serverapps.Install && kind != serverapps.Remove && r.secret("KEY") != key {
+					if kind != serverapps.Install && kind != serverapps.Remove && kind != serverapps.PutAway && r.secret("KEY") != key {
 						t.Fatal("the password of the app changed")
 					}
 				})

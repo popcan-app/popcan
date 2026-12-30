@@ -77,8 +77,12 @@ func TestTheRightsOfServerApps(t *testing.T) {
 		}
 	}
 	const at = "/api/v1/server-apps"
+	const away = "/api/v1/server-apps-away"
 	for _, x := range partCalls {
 		do(owner, x.method, at+"/notes"+x.path, x.body, http.StatusConflict, `"code":"off"`)
+	}
+	for _, x := range awayCalls {
+		do(owner, x.method, away+x.path, x.body, http.StatusConflict, `"code":"off"`)
 	}
 	apply := `{"plan":"` + strings.Repeat("a", 64) + `"`
 	do(owner, http.MethodGet, at, "", http.StatusConflict, `"code":"off"`)
@@ -110,9 +114,14 @@ func TestTheRightsOfServerApps(t *testing.T) {
 		}
 		do(owner, x.method, at+"/notes"+x.path, x.body, http.StatusNotImplemented, `"code":"not-built"`)
 	}
+	for _, x := range awayCalls {
+		do(token, x.method, away+x.path, x.body, http.StatusForbidden, "")
+		do(owner, x.method, away+x.path, x.body, http.StatusNotImplemented, `"code":"not-built"`)
+	}
 	do(token, http.MethodPost, at+"/notes/update", `{"plan":"`+strings.Repeat("a", 64)+`","yes":true}`, http.StatusForbidden, "")
 	recent = huma.NewError(http.StatusPreconditionRequired, "sign in again")
 	do(owner, http.MethodPost, at+"/notes/secrets/KEY/show", "", http.StatusPreconditionRequired, "")
+	do(owner, http.MethodDelete, away+"/aw_1", "", http.StatusPreconditionRequired, "")
 	do(owner, http.MethodDelete, at+"/notes?data=true", "", http.StatusPreconditionRequired, "")
 	for _, x := range partCalls {
 		if x.recent {
@@ -126,7 +135,7 @@ func TestTheRightsOfServerApps(t *testing.T) {
 	for err, want := range map[error]string{
 		serverapps.ErrBusy: "busy", serverapps.ErrState: "state", serverapps.ErrTaken: "taken", serverapps.ErrChanged: "changed", serverapps.ErrKnown: "known",
 		serverapps.ErrYes: "yes", serverapps.ErrValue: "value", serverapps.ErrUnavailable: "away",
-		serverapps.ErrFit: "fit", serverapps.ErrLost: "lost", serverapps.ErrSecure: "secure", serverapps.ErrBroken: "broken",
+		serverapps.ErrFit: "fit", serverapps.ErrThere: "there", serverapps.ErrNoPlace: "place", serverapps.ErrLost: "lost", serverapps.ErrSecure: "secure", serverapps.ErrBroken: "broken",
 		run.ErrRegistry: "registry", run.ErrRegistryLimit: "registry-limit",
 	} {
 		f.err = err

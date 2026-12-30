@@ -322,6 +322,9 @@ func (f *Fake) Remove(ctx context.Context, app string, placement int64, data boo
 			return run.ErrState
 		}
 		delete(f.data, app)
+		f.folders.mu.Lock()
+		delete(f.folders.text, app)
+		f.folders.mu.Unlock()
 	}
 	delete(f.apps, app)
 	delete(f.files, app)

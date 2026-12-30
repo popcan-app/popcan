@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -83,34 +84,53 @@ func (d *Digests) Away(away bool) {
 // Files keeps every version in memory.
 type Files struct {
 	mu   sync.Mutex
-	apps map[string][]serverapps.ServerAppFiles
+	apps map[string][]version
+	// gone are the apps whose files were removed. Their versions can still be read by their tree.
+	gone map[string]bool
+}
+
+type version struct {
+	serverapps.ServerAppFiles
+	tree string
 }
 
 func (f *Files) Put(_ context.Context, app string, in serverapps.ServerAppFiles, _ serverapps.By) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.apps == nil {
-		f.apps = map[string][]serverapps.ServerAppFiles{}
+		f.apps, f.gone = map[string][]version{}, map[string]bool{}
 	}
-	if all := f.apps[app]; in.Own == nil && len(all) > 0 {
+	all := f.apps[app]
+	if in.Own == nil && len(all) > 0 && !f.gone[app] {
 		in.Own = all[len(all)-1].Own
 	}
-	f.apps[app] = append(f.apps[app], in)
-	return strconv.Itoa(len(f.apps[app])), nil
+	tree := strconv.Itoa(len(all) + 1)
+	if f.gone[app] {
+		if i := slices.IndexFunc(all, func(v version) bool { return same(v.ServerAppFiles, in) }); i >= 0 {
+			tree = all[i].tree
+		}
+	}
+	delete(f.gone, app)
+	f.apps[app] = append(all, version{in, tree})
+	return tree, nil
+}
+
+func same(a, b serverapps.ServerAppFiles) bool {
+	return a.Compose == b.Compose && a.Override == b.Override && maps.Equal(a.Answers, b.Answers) &&
+		maps.EqualFunc(a.Own, b.Own, func(x, y serverapps.OwnFile) bool { return x.Own == y.Own && x.Blob == y.Blob })
 }
 
 func (f *Files) Get(_ context.Context, app, tree string) (serverapps.ServerAppFiles, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	all := f.apps[app]
-	if tree == "" {
-		tree = strconv.Itoa(len(all))
+	if tree == "" && len(all) > 0 && !f.gone[app] {
+		return all[len(all)-1].ServerAppFiles, nil
 	}
-	n, err := strconv.Atoi(tree)
-	if err != nil || n < 1 || n > len(all) {
-		return serverapps.ServerAppFiles{}, serverapps.ErrNotFound
+	if i := slices.IndexFunc(all, func(v version) bool { return v.tree == tree }); i >= 0 {
+		return all[i].ServerAppFiles, nil
 	}
-	return all[n-1], nil
+	return serverapps.ServerAppFiles{}, serverapps.ErrNotFound
 }
 
 func (f *Files) Data(ctx context.Context, app, tree, name string) ([]byte, error) {
@@ -127,7 +147,9 @@ func (f *Files) Data(ctx context.Context, app, tree, name string) ([]byte, error
 func (f *Files) Remove(_ context.Context, app string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	delete(f.apps, app)
+	if len(f.apps[app]) > 0 {
+		f.gone[app] = true
+	}
 	return nil
 }
 
@@ -136,7 +158,9 @@ func (f *Files) Newest(context.Context) (map[string]string, error) {
 	defer f.mu.Unlock()
 	out := map[string]string{}
 	for app, all := range f.apps {
-		out[app] = strconv.Itoa(len(all))
+		if !f.gone[app] {
+			out[app] = all[len(all)-1].tree
+		}
 	}
 	return out, nil
 }
@@ -145,9 +169,8 @@ func (f *Files) History(_ context.Context, app, _ string, _ int) ([]serverapps.F
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := []serverapps.FileVersion{}
-	for n := len(f.apps[app]); n > 0; n-- {
-		tree := strconv.Itoa(n)
-		out = append(out, serverapps.FileVersion{Version: tree, Tree: tree})
+	for i, v := range slices.Backward(f.apps[app]) {
+		out = append(out, serverapps.FileVersion{Version: strconv.Itoa(i + 1), Tree: v.tree})
 	}
 	return out, "", nil
 }
@@ -164,7 +187,9 @@ func (f *Files) Apps() []string {
 	defer f.mu.Unlock()
 	out := []string{}
 	for app := range f.apps {
-		out = append(out, app)
+		if !f.gone[app] {
+			out = append(out, app)
+		}
 	}
 	slices.Sort(out)
 	return out

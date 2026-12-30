@@ -517,7 +517,7 @@ func (r *rig) sound() {
 	st := r.onMachine()
 	row, err := r.st.Q.ServerAppGet(r.t.Context(), app)
 	if err != nil {
-		if st != nil || r.box.HasData(app) || r.stash.Len() > 0 || len(r.files.Apps()) > 0 {
+		if st != nil || r.box.HasData(app) || r.stash.Len() != r.awaySecrets() || len(r.files.Apps()) > 0 {
 			r.t.Fatalf("something is left of an app that is gone: %+v", st)
 		}
 		return

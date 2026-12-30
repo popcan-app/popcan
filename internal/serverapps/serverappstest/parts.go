@@ -1,6 +1,7 @@
 package serverappstest
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -24,14 +25,16 @@ type Copier struct {
 	// Room is what Free answers.
 	Room int64
 
-	mu    sync.Mutex
-	kept  map[string][]kept
-	plans map[string]serverapps.ServerAppCopyPlan
-	fail  error
-	cold  error
-	due   bool
-	tried []error
-	saves []serverapps.CopyOrder
+	mu            sync.Mutex
+	kept          map[string][]kept
+	plans         map[string]serverapps.ServerAppCopyPlan
+	fail          error
+	cold          error
+	bring, forget error
+	trouble       string
+	due           bool
+	tried         []error
+	saves         []serverapps.CopyOrder
 }
 
 type kept struct {
@@ -57,6 +60,26 @@ func (c *Copier) FailCold(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cold = err
+}
+
+// FailBring makes only what puts a copy back fail.
+func (c *Copier) FailBring(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bring = err
+}
+
+func (c *Copier) FailForget(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.forget = err
+}
+
+// Trouble is what List says is in the way of a copy.
+func (c *Copier) Trouble(problem string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.trouble = problem
 }
 
 // Due makes a trial of the newest copy due, once.
@@ -169,8 +192,8 @@ func (c *Copier) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOrde
 func (c *Copier) Bring(ctx context.Context, rt run.Runtime, app string, placement int64, job, id string, said func(devices.Fetched)) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.fail != nil {
-		return c.fail
+	if err := cmp.Or(c.fail, c.bring); err != nil {
+		return err
 	}
 	i := slices.IndexFunc(c.kept[app], func(k kept) bool { return k.ID == id })
 	if i < 0 {
@@ -194,7 +217,7 @@ func (c *Copier) Shared(context.Context) ([]string, error) {
 func (c *Copier) List(_ context.Context, app string) (serverapps.ServerAppCopies, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out := serverapps.ServerAppCopies{Copies: []serverapps.ServerAppCopy{}, Plan: serverapps.ServerAppCopyPlan{Preset: "light", Places: []string{}}}
+	out := serverapps.ServerAppCopies{Copies: []serverapps.ServerAppCopy{}, Plan: serverapps.ServerAppCopyPlan{Preset: "light", Places: []string{}}, Problem: c.trouble}
 	if p, ok := c.plans[app]; ok {
 		out.Plan = p
 	}
@@ -230,6 +253,9 @@ func (c *Copier) Delete(_ context.Context, app, id string) error {
 func (c *Copier) Forget(_ context.Context, app string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.forget != nil {
+		return c.forget
+	}
 	delete(c.kept, app)
 	delete(c.plans, app)
 	return nil

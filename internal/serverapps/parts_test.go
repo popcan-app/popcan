@@ -29,6 +29,8 @@ var partCalls = []struct {
 	{http.MethodPost, "/move", `{"machine":"attic"}`, false, false},
 	{http.MethodPost, "/back", "", false, true},
 	{http.MethodDelete, "/before/attic", "", false, true},
+	{http.MethodGet, "/put-away", "", false, false},
+	{http.MethodPost, "/put-away", `{"days":0}`, false, false},
 }
 
 func (f *fakeService) Copies(context.Context, string) (serverapps.ServerAppCopies, error) {
