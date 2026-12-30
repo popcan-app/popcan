@@ -202,7 +202,7 @@ func (s *Service) interrupted(ctx context.Context, q *db.Queries) error {
 }
 
 var (
-	manifestParts = []string{"database", "stash-key", "skills", "pictures", "agent-data", "storage", "app-files"}
+	manifestParts = []string{"database", "stash-key", "skills", "pictures", partSound, "agent-data", "storage", "app-files"}
 	contentKinds  = []string{ContentDatabase, ContentStorage, ContentApp, ContentBrowser}
 	contentMisses = []string{"", MissingFile, MissingPhone, MissingApp, MissingTooLarge, MissingImage, MissingFailed}
 )

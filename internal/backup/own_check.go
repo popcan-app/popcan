@@ -399,7 +399,7 @@ func whole(ctx context.Context, conn *sql.DB) error {
 }
 
 func (p *Popcan) parts(ctx context.Context, dir string, m Manifest, conn *sql.DB) error {
-	for part, name := range map[string]string{"stash-key": nameKey, "skills": dirSkills, "pictures": dirPictures, "agent-data": dirData, "storage": dirStorage, "app-files": dirApps} {
+	for part, name := range map[string]string{"stash-key": nameKey, "skills": dirSkills, "pictures": dirPictures, partSound: dirCalls, "agent-data": dirData, "storage": dirStorage, "app-files": dirApps} {
 		if _, err := os.Lstat(filepath.Join(dir, name)); slices.Contains(m.Parts, part) && err != nil {
 			return ErrArchive
 		}

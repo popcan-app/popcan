@@ -84,7 +84,7 @@ func TestTheRoomForABackupLeavesPicturesOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	size := picturesSize(filepath.Join(r.data, dirPictures))
+	size := linkedSize(filepath.Join(r.data, dirPictures), validPicture)
 	if _, need := r.room(t.Context()); size > 0 && need > st.Size()+last.Items[0].Added+spare+2<<20 {
 		t.Fatal(size, need)
 	}

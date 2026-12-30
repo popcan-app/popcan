@@ -141,11 +141,10 @@ func (p *Popcan) setPlan(ctx context.Context, thing string, in BackupPlanChange)
 			return BackupPlan{}, ErrInvalid
 		}
 	}
-	if in.Sound != nil && *in.Sound {
-		if thing != ThingPopcan {
+	if in.Sound != nil {
+		if x.Sound = *in.Sound; x.Sound && thing != ThingPopcan {
 			return BackupPlan{}, ErrInvalid
 		}
-		return BackupPlan{}, ErrNotBuilt
 	}
 	p.plans.Lock()
 	defer p.plans.Unlock()

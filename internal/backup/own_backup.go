@@ -200,25 +200,31 @@ func (p *Popcan) room(ctx context.Context) (free, need int64) {
 	if err != nil {
 		return free, 0
 	}
-	grows := st.Size() / 3
+	grows, sound := st.Size()/3, linkedSize(p.at(dirCalls), validSound)
+	had := false
 	if last, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: ThingPopcan, Limit: 1}); err == nil && len(last) == 1 {
 		grows = last[0].Added
-		if files := last[0].Size - st.Size() - picturesSize(p.at(dirPictures)); files > 0 {
-			grows += files
+		files := last[0].Size - st.Size() - linkedSize(p.at(dirPictures), validPicture)
+		if had = strings.Contains(last[0].Parts, `"`+partSound+`"`); had {
+			files -= sound
 		}
+		grows += max(files, 0)
+	}
+	if plan, err := p.Plan(ctx); err == nil && plan.Sound && !had {
+		grows += sound
 	}
 	return free, st.Size() + grows + spare
 }
 
-// picturesSize is what the stage links instead of copying.
-func picturesSize(dir string) int64 {
+// linkedSize is what the stage links instead of copying.
+func linkedSize(dir string, ok func(name string) bool) int64 {
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		return 0
 	}
 	n := int64(0)
 	for _, e := range files {
-		if st, err := e.Info(); err == nil && st.Mode().IsRegular() && validPicture(e.Name()) {
+		if st, err := e.Info(); err == nil && st.Mode().IsRegular() && ok(e.Name()) {
 			n += st.Size()
 		}
 	}
@@ -260,7 +266,7 @@ func (p *Popcan) save(ctx context.Context, id, trigger string, anew bool, said f
 	}
 	stage := p.at(dirBackups, dirStage, id)
 	defer os.RemoveAll(stage)
-	m, err := p.stage(ctx, stage, id, trigger, it.CreatedAt)
+	m, err := p.stage(ctx, stage, id, trigger, it.CreatedAt, plan.Sound)
 	if err != nil {
 		return err
 	}
@@ -300,7 +306,7 @@ func (p *Popcan) save(ctx context.Context, id, trigger string, anew bool, said f
 	return nil
 }
 
-func (p *Popcan) stage(ctx context.Context, dir, id, trigger string, at int64) (Manifest, error) {
+func (p *Popcan) stage(ctx context.Context, dir, id, trigger string, at int64, sound bool) (Manifest, error) {
 	if err := os.RemoveAll(dir); err != nil {
 		return Manifest{}, err
 	}
@@ -327,6 +333,12 @@ func (p *Popcan) stage(ctx context.Context, dir, id, trigger string, at int64) (
 	}{
 		{"skills", func() (bool, error) { return w.addTree(dirSkills, p.at(dirSkills)) }},
 		{"pictures", func() (bool, error) { return w.addPictures(p.at(dirPictures)) }},
+		{partSound, func() (bool, error) {
+			if !sound {
+				return false, nil
+			}
+			return w.addSound(p.at(dirCalls))
+		}},
 	} {
 		added, err := x.add()
 		if err != nil {
@@ -933,6 +945,7 @@ func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 	st := OwnBackupStatus{Pending: p.pendingID(), AppFiles: len(p.waitingApps())}
 	st.Free, st.Needed = p.room(ctx)
 	st.Light, st.Full = p.about(ctx)
+	st.Sound, _ = p.q.CallLogMediaBytes(ctx)
 	plan, err := p.Plan(ctx)
 	if err != nil {
 		return st, err

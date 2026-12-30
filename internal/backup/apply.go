@@ -98,6 +98,9 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 	if err := moveAudio(filepath.Join(staging, nameDB), filepath.Join(dataDir, dirCalls), filepath.Join(prev, dirCalls)); err != nil {
 		return "", err
 	}
+	if err := putSound(filepath.Join(staging, dirCalls), filepath.Join(dataDir, dirCalls)); err != nil {
+		return "", err
+	}
 	if err := applyDeclared(dataDir); err != nil {
 		return "", err
 	}
@@ -208,6 +211,30 @@ func moveAudio(dbFile, from, to string) error {
 		}
 	}
 	return nil
+}
+
+// putSound brings back the recordings that are not here any more. One that is here is the same.
+func putSound(from, to string) error {
+	files, err := os.ReadDir(from)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(to, 0o700); err != nil {
+		return err
+	}
+	for _, f := range files {
+		at := filepath.Join(to, f.Name())
+		if _, err := os.Lstat(at); err == nil || !validSound(f.Name()) || !f.Type().IsRegular() {
+			continue
+		}
+		if err := os.Rename(filepath.Join(from, f.Name()), at); err != nil {
+			return err
+		}
+	}
+	return syncPath(to)
 }
 
 func callsWithAudio(dbFile string) map[string]bool {

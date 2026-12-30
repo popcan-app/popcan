@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -15,15 +16,6 @@ func TestWhatIsNotBuiltSaysSo(t *testing.T) {
 	if x, err := r.Clouds(t.Context()); err != nil || len(x.Items) != 0 || x.Own {
 		t.Errorf("offers %v, %v", x, err)
 	}
-	on, off := true, false
-	plan := BackupPlanChange{Preset: "light", Schedule: "0 18 * * *", Places: []string{places.Here}, Sound: &on}
-	if _, err := r.SetPlan(t.Context(), plan); wantCode(err) != http.StatusNotImplemented {
-		t.Errorf("recordings: %v", err)
-	}
-	plan.Sound = &off
-	if got, err := r.SetPlan(t.Context(), plan); err != nil || got.Sound {
-		t.Errorf("without recordings: %v, %v", got.Sound, err)
-	}
 }
 
 func wantCode(err error) int {
@@ -35,17 +27,15 @@ func wantCode(err error) int {
 
 func TestTheChoiceOfRecordingsStays(t *testing.T) {
 	r := rigged(t)
-	plan, err := r.Plan(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan.Sound = true
-	if err := r.putPlan(t.Context(), ThingPopcan, plan); err != nil {
-		t.Fatal(err)
-	}
+	r.sound(true)
 	got, err := r.SetPlan(t.Context(), BackupPlanChange{Preset: "full", Schedule: "0 18 * * *", Places: []string{places.Here}})
 	if err != nil || !got.Sound {
 		t.Errorf("a plan that does not name them turned them off: %v", err)
+	}
+	r.sound(false)
+	on := true
+	if _, err := r.SetPhonePlan(t.Context(), BackupPlanChange{Preset: "light", Places: []string{places.Here}, Sound: &on}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("the plan of the phone takes recordings: %v", err)
 	}
 }
 

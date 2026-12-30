@@ -15,6 +15,8 @@ import (
 	"strings"
 
 	"modernc.org/sqlite"
+
+	"github.com/popcan-app/popcan/internal/ids"
 )
 
 const (
@@ -131,16 +133,24 @@ func (w *stager) addOpen(name string, f *os.File) error {
 	return errors.Join(err, out.Close(), os.Chtimes(at, st.ModTime(), st.ModTime()))
 }
 
-// addPictures links the pictures of widgets and Wallet, which never change. One that a clean-up removed meanwhile is
-// left out.
-func (w *stager) addPictures(dir string) (bool, error) {
+// addPictures links the pictures of widgets and Wallet.
+func (w *stager) addPictures(dir string) (bool, error) { return w.addLinks(dirPictures, dir, validPicture) }
+
+// addSound links the recordings of the calls in the staged database, so none that is still written.
+func (w *stager) addSound(dir string) (bool, error) {
+	known := callsWithAudio(filepath.Join(w.dir, nameDB))
+	return w.addLinks(dirCalls, dir, func(name string) bool { return validSound(name) && known[strings.TrimSuffix(name, soundEnd)] })
+}
+
+// addLinks links files that never change. One that a clean-up removed meanwhile is left out.
+func (w *stager) addLinks(to, dir string, ok func(name string) bool) (bool, error) {
 	files, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
 	added := false
 	for _, e := range files {
-		if !validPicture(e.Name()) || !e.Type().IsRegular() {
+		if !ok(e.Name()) || !e.Type().IsRegular() {
 			continue
 		}
 		from := filepath.Join(dir, e.Name())
@@ -151,14 +161,14 @@ func (w *stager) addPictures(dir string) (bool, error) {
 		if err != nil {
 			return added, err
 		}
-		at, err := w.at(dirPictures + "/" + e.Name())
+		at, err := w.at(to + "/" + e.Name())
 		if err != nil {
 			return added, err
 		}
 		if err = os.Link(from, at); err == nil {
 			err = w.count(st.Size())
 		} else {
-			err = w.addFile(dirPictures+"/"+e.Name(), from)
+			err = w.addFile(to+"/"+e.Name(), from)
 		}
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -174,6 +184,17 @@ func (w *stager) addPictures(dir string) (bool, error) {
 // validPicture reports whether a name is the SHA-256 that internal/assets names a picture by.
 func validPicture(name string) bool {
 	return len(name) == 64 && strings.Trim(name, "0123456789abcdef") == ""
+}
+
+const (
+	soundEnd  = ".wav"
+	partSound = "recordings"
+)
+
+// validSound reports whether a name is one internal/calls gives a recording.
+func validSound(name string) bool {
+	id, ok := strings.CutSuffix(name, soundEnd)
+	return ok && ids.Valid(id, "tc_")
 }
 
 func (w *stager) addTree(prefix, root string) (bool, error) {
@@ -241,6 +262,7 @@ func cleanName(name string) (string, bool) {
 	case c == nameManifest || c == nameDB || c == nameKey || c == namePlaces:
 	case strings.HasPrefix(c, dirSkills+"/"):
 	case c == name && strings.HasPrefix(c, dirPictures+"/") && validPicture(strings.TrimPrefix(c, dirPictures+"/")):
+	case c == name && strings.HasPrefix(c, dirCalls+"/") && validSound(strings.TrimPrefix(c, dirCalls+"/")):
 	case c == name && declaredName(c):
 	default:
 		return "", false
@@ -262,7 +284,7 @@ func checkTree(dir string, lim Limits) (Manifest, error) {
 		}
 		if d.IsDir() {
 			top, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
-			if !slices.Contains([]string{".", dirSkills, dirPictures, dirData, dirStorage, dirApps}, top) {
+			if !slices.Contains([]string{".", dirSkills, dirPictures, dirCalls, dirData, dirStorage, dirApps}, top) {
 				return ErrArchive
 			}
 			return nil
