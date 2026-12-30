@@ -29,7 +29,7 @@ The setup link in that output is a secret until the owner exists. The server dow
 
 The container has no capability, `no-new-privileges` and a read-only root. It can write to `/data`, where SQLite also sorts and vacuums, and to `/tmp`, 64 MiB in memory without `exec`. Podman's socket stays the one powerful thing it holds: whoever controls it controls the machine, and starting a phone needs it.
 
-`APP_LINK=off` in `/etc/conf.d/popcan` turns off everything that comes from popcan.app; without it, it is on. `APP_LINK=no-statistics` leaves news and achievements on and sends nothing about this server. `setup.sh` and `popcan-server` never change that file, so the choice stays across updates.
+`APP_LINK=off` in `/etc/conf.d/popcan` turns off everything that comes from popcan.app; without it, it is on. `APP_LINK=no-statistics` leaves news and support on and sends no numbers about use. `setup.sh` and `popcan-server` never change that file, so the choice stays across updates.
 
 `MACHINE` in the same file is the kind of machine the statistics name: `mac` from `lima.yaml`, `server` from `cloud-init.yaml`, and otherwise what `setup.sh` reads from the machine when it makes the file: `pc` for a computer or notebook, `server` for a rack or a virtual machine. An installer that runs Popcan inside of another system writes it. The server reads it there and says `unknown` for an empty or another word.
 
