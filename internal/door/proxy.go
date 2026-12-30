@@ -149,19 +149,34 @@ func (d *Door) back(res *http.Response) error {
 	keepPrivate(h)
 	set := h.Values("Set-Cookie")
 	h.Del("Set-Cookie")
+	d.giveCookies(res.Request.Context(), g, h, set)
+	if g.page.Frame {
+		allowFrame(h)
+	}
+	h.Add("Content-Security-Policy", "frame-ancestors "+g.parents(g.panel))
 	if g.host != "" {
-		d.setTagged(res.Request.Context(), g, h, set)
 		sameOriginReferrer(h)
+	}
+	if g.host != "" || g.apart {
 		withScript(res, g)
-		return nil
+	}
+	return nil
+}
+
+func (d *Door) giveCookies(ctx context.Context, g gate, h http.Header, set []string) {
+	if g.host != "" {
+		d.setTagged(ctx, g, h, set)
+		return
 	}
 	for _, line := range set {
 		if name, value, line, ok := ofApp(line, g.secure); ok {
 			d.own.note(browserOf(g), name, value)
+			if g.apart {
+				line = apart(line)
+			}
 			h.Add("Set-Cookie", line)
 		}
 	}
-	return nil
 }
 
 // sameOriginReferrer lets a browser name the page a form is on. Without a referrer it names no origin either, and over

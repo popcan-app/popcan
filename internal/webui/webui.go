@@ -15,19 +15,24 @@ import (
 //go:embed all:static
 var static embed.FS
 
-func Handler() http.Handler {
+// Handler serves the panel. apps answers the sources of the server apps it may show in a frame and send a form to, or nothing.
+func Handler(apps func(r *http.Request) string) http.Handler {
 	sub, _ := fs.Sub(static, "static")
-	return handler(sub)
+	return handler(sub, apps)
 }
 
-func handler(sub fs.FS) http.Handler {
+func handler(sub fs.FS, apps func(r *http.Request) string) http.Handler {
 	files := http.FileServerFS(sub)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		framed := ""
+		if at := apps(r); at != "" {
+			framed = " " + at
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; frame-src 'self'"+framed+"; form-action 'self'"+framed)
 		if p != "" && p != "index.html" {
 			if strings.HasPrefix(p, "assets/") && serveCompressed(w, r, sub, p) {
 				return

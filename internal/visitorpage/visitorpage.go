@@ -34,6 +34,7 @@ type notice struct {
 	Title, Text, Line string
 	Again             bool
 	Button, Href      string
+	Apart             bool
 }
 
 var page = template.Must(template.New("notice").Parse(`<!doctype html>
@@ -55,7 +56,7 @@ div { display: grid; justify-items: center; gap: 1rem; width: 100%; max-width: 3
 <h1>{{.Title}}</h1>
 <p class="soft">{{.Text}}</p>
 {{if .Again}}<a class="solid" href="">Try again</a>
-{{else if .Button}}<a class="solid" href="{{.Href}}">{{.Button}}</a>
+{{else if .Button}}<a class="solid" href="{{.Href}}"{{if .Apart}} target="_blank" rel="noopener"{{end}}>{{.Button}}</a>
 {{end}}</div>
 </main></body>
 </html>
@@ -124,4 +125,9 @@ const pause = "M-2000 48H50c36 0 34 30 70 30s34-30 70-30H2240"
 // empty href leads to the same page again, no button to nowhere.
 func Say(w http.ResponseWriter, status int, title, text, button, href string) {
 	send(w, status, draw(notice{Title: title, Text: text, Line: pause, Button: button, Href: href}))
+}
+
+// Apart is Say with a button that opens a tab of its own, for a page that may stand in a frame.
+func Apart(w http.ResponseWriter, status int, title, text, button, href string) {
+	send(w, status, draw(notice{Title: title, Text: text, Line: pause, Button: button, Href: href, Apart: true}))
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"errors"
 	"net/http"
@@ -17,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/visitorpage"
 )
 
 const (
@@ -164,6 +164,10 @@ func (d *Door) ask(w http.ResponseWriter, r *http.Request, g gate) {
 		say(w, http.StatusUnauthorized, "Not signed in", "The panel has no address yet, so nobody can sign in here. The owner can set one in Settings, Address.", "Try again")
 		return
 	}
+	if _, ok := w.(framed); ok {
+		visitorpage.Apart(w, http.StatusUnauthorized, "Open "+g.page.Title+" once more", "This browser has no session of it here. Open the page again, or use a tab of its own if this comes back.", "Open in a new tab", panel+PanelPath+url.PathEscape(g.page.App))
+		return
+	}
 	nonce := ""
 	if had := g.values(r, nonceCookie); len(had) > 0 {
 		nonce, _, _ = strings.Cut(had[0], ".")
@@ -175,7 +179,7 @@ func (d *Door) ask(w http.ResponseWriter, r *http.Request, g gate) {
 	if len(back) > maxBack {
 		back = "/"
 	}
-	http.SetCookie(w, cookie(g.own(nonceCookie), nonce+"."+base64.RawURLEncoding.EncodeToString([]byte(back)), g.secure, nonceLife))
+	g.setOwn(w, nonceCookie, nonce+"."+base64.RawURLEncoding.EncodeToString([]byte(back)), nonceLife)
 	send(w, panel+PanelPath+url.PathEscape(g.page.App)+"?n="+nonceHash(nonce))
 }
 
@@ -201,7 +205,7 @@ func (d *Door) enter(w http.ResponseWriter, r *http.Request, g gate) {
 	}
 	t, ok := d.codes.take(r.URL.Query().Get("c"), app, nonces, now)
 	v := t.visitor
-	http.SetCookie(w, cookie(g.own(nonceCookie), "", g.secure, -time.Second))
+	g.setOwn(w, nonceCookie, "", -time.Second)
 	if !ok {
 		visitorSay(w, http.StatusForbidden, "This link has ended", "It works once, for a short time, and only in the browser that asked for it.", "Open the app", "/")
 		return
@@ -210,24 +214,11 @@ func (d *Door) enter(w http.ResponseWriter, r *http.Request, g gate) {
 		d.refuse(w, r, g, err)
 		return
 	}
-	token := rand.Text()
-	row := db.DoorSessionCreateParams{Hash: auth.HashToken(token), App: app, Now: now.Unix()}
-	of := sql.NullString{String: v.Session, Valid: true}
-	if v.Person == "" {
-		row.OwnerSession = of
-	} else {
-		row.MemberSession = of
-	}
-	_, _ = d.o.Q.DoorSessionsPrune(ctx, now.Add(-SessionLife).Unix())
-	if err := d.o.Q.DoorSessionCreate(ctx, row); err != nil {
+	g.visitor = v
+	if err := d.begin(ctx, w, g); err != nil {
 		d.refuse(w, r, g, err)
 		return
 	}
-	if _, err := d.o.Q.DoorSessionsKeep(ctx, db.DoorSessionsKeepParams{Session: of, Most: MaxSessions}); err != nil {
-		d.refuse(w, r, g, err)
-		return
-	}
-	http.SetCookie(w, cookie(g.own(doorCookie), token, g.secure, SessionLife))
 	to, err := base64.RawURLEncoding.DecodeString(backs[t.nonce])
 	if err != nil || !strings.HasPrefix(string(to), "/") {
 		to = []byte("/")

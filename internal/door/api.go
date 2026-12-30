@@ -15,6 +15,12 @@ type DoorTicket struct {
 	URL string `json:"url" doc:"Where the browser goes next. It works once and for 30 seconds"`
 }
 
+type DoorOpening struct {
+	Action string `json:"action" doc:"Where the panel sends the form"`
+	Ticket string `json:"ticket" doc:"Goes along as the field ticket. It works once and for 30 seconds"`
+	Frame  bool   `json:"frame" doc:"The page works in a frame of the panel"`
+}
+
 func errHTTP(err error) error {
 	switch {
 	case errors.Is(err, ErrNoApp):
@@ -50,5 +56,17 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool) {
 				return nil, errHTTP(err)
 			}
 			return &struct{ Body DoorTicket }{DoorTicket{URL: url}}, nil
+		})
+	open := huma.Operation{OperationID: "door-open", Method: http.MethodPost, Path: "/api/v1/door/{app}/open", Summary: "Open an app from the panel, signed in where Popcan can do that (the owner's session or a member who may open it)", Tags: []string{"Server apps"}}
+	api.Register(s, api.Switched(api.Members(open), func(ctx context.Context) bool { return svc != nil && on(ctx) }),
+		func(ctx context.Context, in *struct {
+			App string `path:"app" maxLength:"40"`
+		},
+		) (*struct{ Body DoorOpening }, error) {
+			o, err := svc.Open(ctx, visitorOf(ctx), in.App)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &struct{ Body DoorOpening }{DoorOpening(o)}, nil
 		})
 }

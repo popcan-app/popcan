@@ -26,7 +26,7 @@ func packedPanel(t *testing.T) (http.Handler, string, string) {
 		"assets/index-a.js.gz": {Data: b.Bytes()},
 		"assets/index-a.js.br": {Data: []byte("brotli")},
 		"assets/face-a.woff2":  {Data: []byte("font")},
-	}), script, b.String()
+	}, func(*http.Request) string { return "" }), script, b.String()
 }
 
 func TestAssetsGoOutCompressedAsTheClientTakesThem(t *testing.T) {

@@ -46,6 +46,7 @@ type house struct {
 	at     string
 	dialer doortest.Dialer
 	stored *door.Stored
+	panel  string
 	off    atomic.Bool
 	later  atomic.Int64
 	owner  string
@@ -93,7 +94,7 @@ func webOf() *spec.Web {
 func build(t *testing.T) *house {
 	t.Helper()
 	e := apitest.New(t)
-	h := &house{t: t, store: e.Store, owner: auth.HashToken(e.Owner())}
+	h := &house{t: t, panel: "https://panel.example", store: e.Store, owner: auth.HashToken(e.Owner())}
 	h.app = func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "the app") }
 	behind := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
@@ -190,11 +191,11 @@ func (h *house) begin(host, path string) (nonce, hash string) {
 	h.t.Helper()
 	a := h.ask(http.MethodGet, host, path, page)
 	to, err := url.Parse(a.Header.Get("Location"))
-	if err != nil || a.StatusCode != http.StatusSeeOther || !strings.HasPrefix(to.String(), "https://panel.example/open/") {
+	if err != nil || a.StatusCode != http.StatusSeeOther || !strings.HasPrefix(to.String(), h.panel+"/open/") {
 		h.t.Fatal(a.StatusCode, a.Header, a.body)
 	}
 	c := a.cookie(theNonce)
-	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Domain != "" {
+	if !c.HttpOnly || !c.Secure || c.Domain != "" {
 		h.t.Fatal(c)
 	}
 	raw, _, _ := strings.Cut(c.Value, ".")

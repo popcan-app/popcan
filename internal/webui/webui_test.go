@@ -7,7 +7,7 @@ import (
 )
 
 func TestFallbackAndHeaders(t *testing.T) {
-	h := Handler()
+	h := Handler(func(*http.Request) string { return "" })
 	for _, p := range []string{"/", "/devices/abc", "/../../etc/passwd"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))

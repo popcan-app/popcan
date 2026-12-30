@@ -52,6 +52,8 @@ type Page struct {
 	Young bool
 	// Inner is the host name the app wants to hear when it refuses its own address, or nothing.
 	Inner string
+	// Frame says that the panel may show the page in a frame.
+	Frame bool
 }
 
 // Apps answers the page of the plan that runs, or ErrNoApp.
@@ -80,4 +82,6 @@ type Dialer interface {
 type Service interface {
 	// Enter answers the address that lets the browser with the nonce behind this hash in, once and for 30 seconds.
 	Enter(ctx context.Context, v Visitor, app, nonce string) (string, error)
+	// Open answers the form that opens the app from the panel and signs the visitor in there, once and for 30 seconds.
+	Open(ctx context.Context, v Visitor, app string) (Opening, error)
 }

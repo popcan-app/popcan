@@ -35,6 +35,8 @@ type Options struct {
 	Apps   Apps
 	Rights Rights
 	Dialer Dialer
+	// SignIns is nil where nobody is signed in to an app.
+	SignIns SignIns
 	// Panel is the address of the panel, or nothing.
 	Panel func(ctx context.Context) string
 	// PanelPort is the port the panel has beside those of the apps, or 0.
@@ -115,6 +117,10 @@ type gate struct {
 	host  string
 	tags  tags
 	shown bool
+	// panel is the address of the panel for this visitor. apart: a browser takes the two for different sites, so in a frame
+	// it keeps only cookies made for that.
+	panel string
+	apart bool
 }
 
 func say(w http.ResponseWriter, status int, title, text, button string) {
@@ -198,6 +204,12 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 		return
 	}
 	g.page = p
+	g.panel = d.panelFor(ctx, g)
+	g.apart = g.secure && p.Frame && g.panel != "" && !SameSite(g.panel, g.address)
+	own := w
+	if p.Frame && r.Header.Get("Sec-Fetch-Dest") == "iframe" {
+		own = framed{w, g.parents(g.panel)}
+	}
 	if r.Method == http.MethodConnect || r.Method == http.MethodTrace || !strings.HasPrefix(r.URL.Path, "/") {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -206,7 +218,11 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 		d.enter(w, r, g)
 		return
 	}
-	if g.host != "" && r.URL.Path == scriptPath {
+	if r.URL.Path == enterPath {
+		d.opened(own, r, g)
+		return
+	}
+	if (g.host != "" || g.apart) && r.URL.Path == scriptPath {
 		sendScript(w)
 		return
 	}
@@ -221,7 +237,7 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 			err = d.o.Rights.May(ctx, g.visitor, app)
 		}
 		if err != nil {
-			d.refuse(w, r, g, err)
+			d.refuse(own, r, g, err)
 			return
 		}
 	}
@@ -230,11 +246,15 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 		return
 	}
 	if p.State != Open {
-		closed(w, p)
+		closed(own, p)
 		return
 	}
+	if g.apart && foreignPart(r.Header) {
+		http.Error(w, "this app answers only its own pages", http.StatusForbidden)
+		return
+	}
+	g.shown = (g.host != "" || g.apart) && opensPage(r.Header)
 	if g.host != "" {
-		g.shown = opensPage(r.Header)
 		if g.tags, err = d.tagsOf(ctx, app, d.whose(r, g)); err != nil {
 			d.refuse(w, r, g, err)
 			return
@@ -294,6 +314,12 @@ func (g gate) ownPage(r *http.Request) bool {
 		return r.Header.Get("Sec-Fetch-Site") == "same-origin"
 	}
 	return false
+}
+
+// foreignPart is a picture, script or frame that a page of another site asks for. Lax cookies stay away from those, and those of
+// a frame do so only in browsers that keep them apart.
+func foreignPart(h http.Header) bool {
+	return h.Get("Sec-Fetch-Site") == "cross-site" && h.Get("Sec-Fetch-Mode") != "navigate"
 }
 
 func (d *Door) take(app string) bool {

@@ -31,6 +31,8 @@ type Stored struct {
 	// Home is where apps have ports while there is no zone. Without it they have none.
 	Home func(ctx context.Context) Home
 	Now  func() time.Time
+	// Frames says which apps the panel may show in a frame. Without it none.
+	Frames func(ctx context.Context, app string) bool
 
 	mu   sync.Mutex
 	read map[string]pageOf
@@ -301,7 +303,7 @@ func (s *Stored) Page(ctx context.Context, app string) (Page, error) {
 	if p.web == nil {
 		return Page{}, ErrNoApp
 	}
-	out := Page{App: app, Title: p.title, Web: *p.web, State: Failing, Inner: a.InnerHost}
+	out := Page{App: app, Title: p.title, Web: *p.web, State: Failing, Inner: a.InnerHost, Frame: s.Frames != nil && s.Frames(ctx, app)}
 	j, err := s.Q.ServerJobLast(ctx, "app:"+app)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Page{}, err

@@ -60,6 +60,10 @@ func (d *Door) whose(r *http.Request, g gate) string {
 			return "nobody"
 		}
 	}
+	return whoIs(v)
+}
+
+func whoIs(v Visitor) string {
 	if v.Person == "" {
 		return "owner"
 	}

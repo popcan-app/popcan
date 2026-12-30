@@ -23,9 +23,9 @@ const (
 // where no neighbour can read it, and not here. A page that forbids its referrer in a <meta> would send its forms with
 // Origin: null, so that becomes same-origin, as in the head of an answer (sameOriginReferrer).
 const script = `(() => {
-  const own = document.currentScript, tag = own && own.dataset.tag, done = Symbol.for("popcan.cookies")
+  const own = document.currentScript, apart = own && "apart" in own.dataset, tag = own && own.dataset.tag, done = Symbol.for("popcan.cookies")
   if (own) own.remove()
-  if (!tag || window[done]) return
+  if ((!tag && !apart) || window[done]) return
   window[done] = true
   const named = (all) => {
     for (const m of all) {
@@ -35,6 +35,7 @@ const script = `(() => {
   const metas = document.getElementsByTagName("meta")
   named(metas)
   new MutationObserver(() => named(metas)).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["name", "content"] })
+  const more = apart ? "; Secure; SameSite=None; Partitioned" : ""
   const all = Object.getOwnPropertyDescriptor(Document.prototype, "cookie")
   const foreign = /;\s*(?:domain(?:\s*=[^;]*)?|secure(?:\s*=[^;]*)?|partitioned(?:\s*=[^;]*)?|samesite\s*=\s*none)\s*(?=;|$)/gi
   Object.defineProperty(Document.prototype, "cookie", {
@@ -44,7 +45,8 @@ const script = `(() => {
       return all.get.call(this).split("; ").filter((c) => c.startsWith(tag)).map((c) => c.slice(tag.length)).join("; ")
     },
     set(line) {
-      all.set.call(this, tag + String(line).trimStart().replace(foreign, ""))
+      const own = String(line).trimStart().replace(foreign, "")
+      all.set.call(this, tag + (apart ? own.replace(/;\s*samesite(?:\s*=[^;]*)?\s*(?=;|$)/gi, "") : own) + more)
     },
   })
 })()
@@ -113,6 +115,9 @@ func withScript(res *http.Response, g gate) {
 	h.Del("Accept-Ranges")
 	res.ContentLength = -1
 	tag := `<script src="` + scriptPath + `" data-tag="` + g.tags.seen + `"`
+	if g.apart {
+		tag += " data-apart"
+	}
 	if nonce := scriptNonce(h.Values("Content-Security-Policy")); nonce != "" {
 		tag += ` nonce="` + nonce + `"`
 	}

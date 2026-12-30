@@ -264,7 +264,7 @@ func (a *App) Close() error {
 }
 
 func (a *App) Handler() http.Handler {
-	ui := webui.Handler()
+	ui := webui.Handler(a.appSources)
 	guard := api.Guard{Own: a.ownName, Pages: a.pagesName, Machine: machinePath}
 	return a.tunnel.HTTPS(a.byAddress(a.reach.Door(reach.Panel, a.API.Guard(guard, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, assets.Path) || r.URL.Path == mcpclient.DocumentPath || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {

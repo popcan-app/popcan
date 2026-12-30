@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,11 +44,41 @@ func (a *App) newDoor(dialer appdoor.Dialer) *appdoor.Door {
 		},
 		Leads: a.tunnel.NameLeads,
 		Home:  home.now,
+		Frames: func(ctx context.Context, app string) bool {
+			return a.serverSide.manager != nil && a.serverSide.manager.Frames(ctx, app)
+		},
 	}
 	a.serverSide.names = known
 	return appdoor.New(appdoor.Options{
 		Q: a.Store.Q, Names: known, Ports: known, Apps: known, Rights: known, Dialer: dialer, Panel: panel, PanelPort: home.panelPort, On: a.serverAppsOn, Now: time.Now, Log: a.Log,
+		SignIns: appEntries{a},
 	})
+}
+
+// appEntries signs people in to apps once there is a manager.
+type appEntries struct{ a *App }
+
+func (e appEntries) Enter(ctx context.Context, app string, v serverapps.Visit) (serverapps.Entry, error) {
+	if e.a.serverSide.manager == nil {
+		return serverapps.Entry{}, serverapps.ErrNoSignIn
+	}
+	return e.a.serverSide.manager.Enter(ctx, app, v)
+}
+
+// appSources is where the pages of server apps open for this request, as a source of a page's policy. A policy has no form
+// for an IPv6 address.
+func (a *App) appSources(r *http.Request) string {
+	ctx := r.Context()
+	if a.serverSide.names == nil || !a.serverAppsOn(ctx) {
+		return ""
+	}
+	if zone, err := url.Parse(a.serverSide.names.Zone(ctx)); err == nil && zone.Host != "" {
+		return zone.Scheme + "://*." + zone.Host
+	}
+	if host := api.HostName(r.Host); a.serverSide.names.Home(ctx).On && appdoor.HomeName(host) && !strings.Contains(host, ":") {
+		return "http://" + host + ":*"
+	}
+	return ""
 }
 
 // appOpens is where the page of an app opens once a plan with this page runs.
