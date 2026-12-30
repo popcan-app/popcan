@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { SpeechAsset } from "../../api/api.gen"
 import { Files, PART_BYTES, total, type FilesDeps, type Store } from "./files"
-import { lineFree, usesLine } from "./line"
+import { lineFree, runs } from "./busy"
 
 const sha = (b: Uint8Array) => new Bun.CryptoHasher("sha256").update(b).digest("hex")
 const bytes = (n: number, seed: number) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + seed) % 251)
@@ -97,17 +97,18 @@ test("a file the browser damaged counts as missing, and old files go", async () 
 
 test("a slow line waits while a call or the picture needs it", async () => {
   const signal = go()
-  const done = usesLine()
+  const done = runs("call")
   await lineFree(undefined, signal)
   await lineFree(1000, signal)
   let free = false
+  runs("captions")()
   const waits = lineFree(10_000, signal).then(() => (free = true))
   await Bun.sleep(1)
   expect(free).toBe(false)
   done()
   await waits
   const stop = new AbortController()
-  const other = usesLine()
+  const other = runs("picture")
   const stopped = lineFree(10_000, stop.signal)
   stop.abort()
   await expect(stopped).rejects.toThrow()

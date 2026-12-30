@@ -4,7 +4,7 @@ import type { Browser } from "./choose"
 import { Device } from "./device"
 import { browserFiles, Files } from "./files"
 import { makeHearing } from "./hearing"
-import { lineFree } from "./line"
+import { isHearing, lineFree } from "./busy"
 import { browserStorage, dayOf, Memory } from "./memory"
 import type { Connect } from "./socket-engine"
 import { realClock, type Hearing } from "./types"
@@ -96,6 +96,7 @@ function makeDevice(): Device {
     lock,
     runs: (b) => runs(b.probe),
     browser: look,
+    busy: isHearing,
     visible: () => document.visibilityState === "visible",
     today: () => dayOf(new Date()),
     used: () => speechPlaceUsed(),

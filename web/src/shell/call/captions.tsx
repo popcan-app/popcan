@@ -6,13 +6,14 @@ import type { PhoneSnapshot } from "../../lib/phone"
 export function captionsOf(snapshot: PhoneSnapshot, call: Pick<Call, "id">) {
   return {
     lines: snapshot.captions.filter((c) => c.call === call.id),
+    words: snapshot.words?.call === call.id ? snapshot.words.text : undefined,
     problem: snapshot.captionProblem?.call === call.id ? snapshot.captionProblem.code : undefined,
   }
 }
 
 /** What a model heard the other side say. */
 export function Captions({ call, snapshot }: { call: Call; snapshot: PhoneSnapshot }) {
-  const { lines, problem } = captionsOf(snapshot, call)
+  const { lines, words, problem } = captionsOf(snapshot, call)
   if (problem)
     return (
       <p role="status" className="px-1 text-sm text-pretty text-muted-foreground">
@@ -23,7 +24,7 @@ export function Captions({ call, snapshot }: { call: Call; snapshot: PhoneSnapsh
             : t("callcard.captions.stopped")}
       </p>
     )
-  if (!lines.length && !call.held) return null
+  if (!lines.length && !words && !call.held) return null
   return (
     <div
       role="log"
@@ -33,10 +34,15 @@ export function Captions({ call, snapshot }: { call: Call; snapshot: PhoneSnapsh
     >
       <div className="grid min-w-0 gap-1.5">
         {lines.map(({ id, text }, at) => (
-          <p key={id} dir="auto" className={cn(at < lines.length - 1 && "text-muted-foreground")}>
+          <p key={id} dir="auto" className={cn((words || at < lines.length - 1) && "text-muted-foreground")}>
             {text}
           </p>
         ))}
+        {words && (
+          <p dir="auto" aria-hidden>
+            {words}
+          </p>
+        )}
         {call.held && <p className="text-sm text-muted-foreground">{t("callcard.captions.held")}</p>}
       </div>
     </div>

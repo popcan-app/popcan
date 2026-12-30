@@ -63,6 +63,7 @@ function setUp({
     told: 0,
     locked: false,
     visible: true,
+    busy: false,
     server: [] as { h: LineHandlers; got: unknown[] }[],
   }
   const files = {
@@ -92,6 +93,7 @@ function setUp({
     },
     runs: (b) => b.probe === "relaxed",
     browser: () => Promise.resolve(browser),
+    busy: () => t.busy,
     visible: () => t.visible,
     today: () => t.day,
     used: () => Promise.resolve(void t.told++),
@@ -186,7 +188,11 @@ test("a trial stops as soon as somebody speaks, and comes later", async () => {
 
 test("a device that writes other words is not used", async () => {
   const s = setUp({ kept: { used: true }, script: { says: () => "sad" } })
+  s.t.busy = true
   await s.device.prepare()
+  expect(FakeWorker.all).toHaveLength(0)
+  s.t.busy = false
+  s.clock.pass(QUIET_MS)
   await turns()
   expect(Object.values(s.memory.get().trials)).toEqual([{ ms: 0, right: false }])
   expect(s.device.choice("chat").place).toBe("server")
@@ -319,7 +325,8 @@ const chosen = (o: { offer?: VoicePlace; kept?: Partial<Kept>; browser?: Partial
   return [c.place, c.why, c.live]
 }
 const ms = (n: number) => ({ trials: { "en-ru-uk.simd.Chrome/161": { ms: n, right: true } } })
-const only = (reason: "here" | "key" | "consent") => place({ uses: { chat: { device: false, reason }, call: yes, phone: yes } })
+const only = (reason: "here" | "key" | "consent") =>
+  place({ uses: { chat: { device: false, reason }, call: yes, phone: yes } })
 
 test("who hears, by the rule", () => {
   const want: [Parameters<typeof chosen>[0], unknown[]][] = [
@@ -339,11 +346,17 @@ test("who hears, by the rule", () => {
     [{ kept: ms(100), offer: only("here") }, ["server", "here", false]],
     [{ kept: { ...ms(100), setting: "server" } }, ["server", "chosen", false]],
     [{ kept: { setting: "device" }, offer: only("here") }, ["device", "device", false]],
-    [{ kept: { ...ms(700), setting: "device" }, browser: { saving: true, handset: true } }, ["device", "device", false]],
+    [
+      { kept: { ...ms(700), setting: "device" }, browser: { saving: true, handset: true } },
+      ["device", "device", false],
+    ],
     [{ kept: { setting: "device" }, offer: only("key") }, ["server", "key", false]],
     [{ kept: { setting: "device" }, offer: only("consent") }, ["server", "other", false]],
     [{ kept: ms(100), offer: place({ programs: [], models: [], worker: undefined }) }, ["server", "other", false]],
-    [{ kept: ms(100), offer: place({ models: [...place().models, model("lt-lv", "lt")] }) }, ["server", "several", false]],
+    [
+      { kept: ms(100), offer: place({ models: [...place().models, model("lt-lv", "lt")] }) },
+      ["server", "several", false],
+    ],
   ]
   for (const [o, answer] of want) expect([o, chosen(o)] as unknown[]).toEqual([o, answer])
 })

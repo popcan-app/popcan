@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { wsUrl } from "../api/request"
+import { runs } from "./hearing/busy"
 import { useShown } from "./page-visible"
 import { VideoPlayer, webCodecsAvailable, webCodecsDecoder } from "./video-player"
 
@@ -179,6 +180,7 @@ export function useDeviceStream(
     setSize(undefined)
     setReduced(false)
   }
+  useEffect(() => (url ? runs("picture") : undefined), [url])
   useEffect(() => {
     if (!url) return () => undefined
     let current: string | undefined

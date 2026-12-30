@@ -1,8 +1,10 @@
 import { createContext, use, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 import { callsSoundCheck } from "../api/api.gen"
 import { ApiError, wsUrl } from "../api/request"
+import { runs } from "../lib/hearing/busy"
 import {
   DEVICE_PATH,
+  myCall,
   PhoneClient,
   preferG711,
   randomId,
@@ -102,6 +104,7 @@ function makeClient(): PhoneClient {
       audio.srcObject = stream
       if (stream) void audio.play().catch(() => {})
     },
+    ears: () => import("../lib/hearing/calls").then((m) => m.callEars()),
     check: (sdp) =>
       callsSoundCheck({ sdp }).catch((e: unknown) =>
         e instanceof ApiError && e.status === 422 ? ("failed" as const) : ("offline" as const),
@@ -119,6 +122,8 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     return () => client.stop()
   }, [client])
   const snapshot = useSyncExternalStore(client.subscribe, client.snapshot)
+  const sounds = snapshot.hearing !== undefined || myCall(snapshot.calls) !== undefined
+  useEffect(() => (sounds ? runs("call") : undefined), [sounds])
   const value = useMemo(
     () => ({
       snapshot,

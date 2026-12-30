@@ -96,12 +96,28 @@ export interface PhoneDeps {
   peer: () => PeerLike
   microphone: () => Promise<MediaStream>
   play: (stream: MediaStream | null) => void
+  /** Opens captions of a call when this device writes them, and nothing when the server does. */
+  ears?: () => Promise<OpenCallEar | undefined>
   /** Answers sound without a call: the server's half, or why there is none. */
   check: (sdp: string) => Promise<{ sdp: string } | "failed" | "offline">
   now: () => number
   setTimeout: (f: () => void, ms: number) => unknown
   clearTimeout: (t: unknown) => void
 }
+
+export type CallEarEvent =
+  | { type: "words"; text: string }
+  | { type: "caption"; text: string }
+  | { type: "problem"; code: "consent" | "unset" | "failed" }
+
+export interface CallEar {
+  hear: (stream: MediaStream) => void
+  /** Nothing is written down while the caller is still told about it, or while the call is held. */
+  pause: (on: boolean) => void
+  close: () => void
+}
+
+export type OpenCallEar = (on: (e: CallEarEvent) => void) => CallEar
 
 export interface PhoneSnapshot {
   connected: boolean
@@ -123,6 +139,8 @@ export interface PhoneSnapshot {
   /** A number that needs the owner's yes. */
   confirm?: { line: string; to: string; reason: ConfirmReason }
   captions: CallCaption[]
+  /** What is being said now, while this device writes the captions. */
+  words?: { call: string; text: string }
   captionProblem?: { call: string; code: string }
 }
 
@@ -150,6 +168,7 @@ interface Sound {
   hears: boolean
   broken: boolean
   call?: string
+  ears?: OpenCallEar
 }
 
 const none: Pick<PhoneSnapshot, "calls" | "waits" | "captions" | "captionProblem"> = {
@@ -164,6 +183,7 @@ export class PhoneClient {
   private sound: Sound | undefined
   private trying: Sound | undefined
   private mic: MediaStream | undefined
+  private ear: { call: string; ear: CallEar } | undefined
   private snap: PhoneSnapshot = { connected: false, clockMs: 0, ...none }
   private captionCount = 0
   private listeners = new Set<() => void>()
@@ -338,17 +358,53 @@ export class PhoneClient {
         this.answered(m.req, { ok: false, code: m.code, reason: m.reason })
         return
       case "caption":
-        if (m.text) {
-          const c = { id: `k${++this.captionCount}`, call: m.call, text: m.text, at: this.deps.now() }
-          this.set({ captions: withCaption(this.snap.captions, c, this.snap.calls), captionProblem: undefined })
-        } else if (m.code) this.set({ captionProblem: { call: m.call, code: m.code } })
+        if (m.text) this.caption(m.call, m.text)
+        else if (m.code) this.set({ captionProblem: { call: m.call, code: m.code } })
     }
+  }
+
+  private caption(call: string, text: string) {
+    const c = { id: `k${++this.captionCount}`, call, text, at: this.deps.now() }
+    this.set({
+      captions: withCaption(this.snap.captions, c, this.snap.calls),
+      captionProblem: undefined,
+      words: undefined,
+    })
+  }
+
+  /** Writes down what the other side says, where this device does that. New sound of the same call goes on with it. */
+  private listenTo(sound: Sound) {
+    const { call, ears, stream } = sound
+    if (!ears || !call || this.ear?.call !== call) this.endEar()
+    if (!ears || !call || !stream) return
+    this.ear ??= {
+      call,
+      ear: ears((e) => {
+        if (e.type === "caption") this.caption(call, e.text)
+        else if (e.type === "words") this.set({ words: { call, text: e.text } })
+        else this.set({ captionProblem: { call, code: e.code }, words: undefined })
+      }),
+    }
+    this.pauseEar()
+    this.ear.ear.hear(stream)
+  }
+
+  private pauseEar() {
+    const c = this.snap.calls.find((x) => x.id === this.ear?.call)
+    this.ear?.ear.pause(!c || c.notice === "playing" || c.held)
+  }
+
+  private endEar() {
+    this.ear?.ear.close()
+    this.ear = undefined
+    if (this.snap.words) this.set({ words: undefined })
   }
 
   private see(calls: Call[], waits: OpenWait[]) {
     this.set({ calls, waits })
     const mine = myCall(calls)
     for (const t of this.mic?.getAudioTracks() ?? []) t.enabled = !mine?.muted
+    this.pauseEar()
     const c = calls.find((x) => x.id === this.sound?.call)
     if (this.sound && !(c && c.state !== "ended" && (c.by?.you || (this.sound.hears && c.by?.kind !== "device"))))
       this.endSound()
@@ -392,6 +448,7 @@ export class PhoneClient {
     this.endTrying()
     this.sound?.pc.close()
     this.sound = undefined
+    this.endEar()
     this.releaseMicrophone()
     this.deps.play(null)
     if (this.snap.hearing) this.set({ hearing: undefined })
@@ -416,7 +473,9 @@ export class PhoneClient {
     this.set({ pending: why, error: undefined, about: act })
     pc.ontrack = (ev) => {
       sound.stream = ev.streams[0] ?? null
-      if (this.sound === sound) this.deps.play(sound.stream)
+      if (this.sound !== sound) return
+      this.deps.play(sound.stream)
+      this.listenTo(sound)
     }
     pc.onstate = (state) => {
       if (state !== "failed") return
@@ -440,6 +499,7 @@ export class PhoneClient {
       this.sound?.pc.close()
       this.sound = sound
       this.deps.play(sound.stream)
+      this.listenTo(sound)
       this.releaseMicrophone()
       const muted = myCall(this.snap.calls)?.muted === true
       for (const t of this.mic?.getAudioTracks() ?? []) t.enabled = !muted
@@ -474,9 +534,13 @@ export class PhoneClient {
       }
     }
     try {
-      const sdp = await this.gathered(sound.pc)
+      const [sdp, ears] = await Promise.all([
+        this.gathered(sound.pc),
+        sound.hears ? undefined : this.deps.ears?.().catch(() => undefined),
+      ])
       if (!sdp || this.trying !== sound) return { ok: false, code: "sound" }
-      return await this.ask(message(sdp), sound)
+      sound.ears = ears
+      return await this.ask({ ...message(sdp), captions: ears && "device" }, sound)
     } catch {
       return { ok: false, code: "sound" }
     }

@@ -116,7 +116,8 @@ export class FakeWorker implements WorkerLike {
     if (text === "hang") return
     if (text === "crash") queueMicrotask(() => this.over || this.h.error())
     else if (text === "language") this.tell({ type: "failed", phrase: m.phrase, code: "language", message: "" })
-    else this.tell({ type: "phrase", phrase: m.phrase, text, spent: ((this.script.pace ?? 100) * this.samples) / 16_000 })
+    else
+      this.tell({ type: "phrase", phrase: m.phrase, text, spent: ((this.script.pace ?? 100) * this.samples) / 16_000 })
   }
 
   end(): void {

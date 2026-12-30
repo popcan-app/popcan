@@ -4,6 +4,7 @@ import { total, type Files } from "./files"
 import { afterCrash, afterPhrase, crashed, type Kept, type Memory, type Setting } from "./memory"
 import { tryDevice } from "./trial"
 import type { Clock, Use } from "./types"
+import { uses } from "./wire"
 import { Recogniser, type Parts, type Spawn } from "./worker-engine"
 
 /** How long nothing may have been heard before a trial, so that it never runs beside a microphone or captions. */
@@ -19,6 +20,8 @@ export interface DeviceDeps {
   lock: (name: "model" | "files") => Promise<(() => void) | undefined>
   runs: (b: SpeechBuild) => boolean
   browser: () => Promise<Browser>
+  /** A call or captions run, on whatever side. */
+  busy: () => boolean
   visible: () => boolean
   today: () => string
   used: () => Promise<void>
@@ -226,12 +229,14 @@ export class Device {
     if (!stop.signal.aborted) await this.count()
   }
 
-  /** Files are fetched only for work the server leaves to this device. */
+  /** Whether the server leaves this use to a device, perhaps once the owner has chosen it. */
+  allows(use: Use): boolean {
+    const p = this.offer?.uses[use]
+    return p !== undefined && (p.device || (this.kept.setting === "device" && p.reason === "here"))
+  }
+
   private wanted(offer: VoicePlace): boolean {
-    const { kept, browser } = this
-    const forced = kept.setting === "device"
-    const left = Object.values(offer.uses).some((p) => p.device || (forced && p.reason === "here"))
-    return left && mayFetch(kept, browser, offer)
+    return uses.some((u) => this.allows(u)) && mayFetch(this.kept, this.browser, offer)
   }
 
   private async trial(): Promise<void> {
@@ -240,7 +245,7 @@ export class Device {
     this.d.clock.clearTimeout(this.timer)
     if (!offer || typeof kit !== "object" || !this.have?.whole || !this.wanted(offer)) return
     if (kept.trials[trialKey(kit, browser)] || kept.slow === this.d.today() || crashed(kept, kit.key)) return
-    const quiet = this.d.clock.now() - this.heardAt
+    const quiet = this.d.busy() ? 0 : this.d.clock.now() - this.heardAt
     if (quiet < QUIET_MS) {
       this.timer = this.d.clock.setTimeout(() => void this.prepare(), QUIET_MS - quiet)
       return

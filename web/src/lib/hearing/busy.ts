@@ -1,16 +1,23 @@
 /** Slower than this, a call or the phone's picture needs the whole line: 4 MiB in 4 s are about 8 Mbit/s. */
 const SLOW_MS = 4000
 
-const users = new Set<symbol>()
+type Work = "call" | "picture" | "captions"
+
+const users = new Map<symbol, Work>()
 const waiting = new Set<() => void>()
 
-/** Notes that a call or the phone's picture runs, until the answer is called. */
-export function usesLine(): () => void {
-  const id = Symbol("line")
-  users.add(id)
+const needsLine = () => [...users.values()].some((w) => w !== "captions")
+
+/** Whether a call or captions run, beside which no device is tried. */
+export const isHearing = (): boolean => [...users.values()].some((w) => w !== "picture")
+
+/** Notes that a call, the phone's picture or its captions run, until the answer is called. */
+export function runs(work: Work): () => void {
+  const id = Symbol(work)
+  users.set(id, work)
   return () => {
     users.delete(id)
-    if (users.size > 0) return
+    if (needsLine()) return
     const all = [...waiting]
     waiting.clear()
     for (const go of all) go()
@@ -19,7 +26,7 @@ export function usesLine(): () => void {
 
 /** Waits while a slow line is in use. Before the first part nobody knows how fast it is. */
 export function lineFree(msPerPart: number | undefined, signal: AbortSignal): Promise<void> {
-  if (users.size === 0 || msPerPart === undefined || msPerPart < SLOW_MS) return Promise.resolve()
+  if (!needsLine() || msPerPart === undefined || msPerPart < SLOW_MS) return Promise.resolve()
   return new Promise((resolve, reject) => {
     const go = () => {
       signal.removeEventListener("abort", stop)

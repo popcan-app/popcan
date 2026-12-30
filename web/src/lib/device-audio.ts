@@ -65,39 +65,30 @@ function base64Bytes(s: string): Uint8Array {
   return out
 }
 
-export function startDeviceAudio(onEnd: (why: SoundEnd) => void): () => void {
-  if (!audioAvailable()) {
-    onEnd("unsupported")
-    return () => undefined
-  }
-  const ctx = new AudioContext({ latencyHint: "interactive" })
+interface Listener {
+  /** The phone's sound is on its way, though it may be silent. */
+  begins?: () => void
+  sound: (d: AudioData) => void
+  end: (why: SoundEnd) => void
+}
+
+let source: { listeners: Set<Listener>; begun: () => boolean; close: () => void } | undefined
+
+/** One connection and one decoder for all who listen to the phone in this tab. */
+function open(): NonNullable<typeof source> {
   const sock = new WebSocket(wsUrl(audioPath()))
   sock.binaryType = "arraybuffer"
+  const listeners = new Set<Listener>()
   let decoder: AudioDecoder | null = null
-  let next = 0
-  let stopped = false
-  const stop = (why: SoundEnd) => {
-    if (stopped) return
-    stopped = true
+  const close = () => {
+    if (source?.listeners === listeners) source = undefined
     if (decoder && decoder.state !== "closed") decoder.close()
     sock.close()
-    void ctx.close()
-    onEnd(why)
   }
-  const play = (d: AudioData) => {
-    const buf = ctx.createBuffer(d.numberOfChannels, d.numberOfFrames, d.sampleRate)
-    for (let ch = 0; ch < d.numberOfChannels; ch++) {
-      const plane = new Float32Array(d.numberOfFrames)
-      d.copyTo(plane, { planeIndex: ch, format: "f32-planar" })
-      buf.copyToChannel(plane, ch)
-    }
-    d.close()
-    const src = ctx.createBufferSource()
-    src.buffer = buf
-    src.connect(ctx.destination)
-    const at = playAt(ctx.currentTime, next)
-    src.start(at)
-    next = at + buf.duration
+  const stop = (why: SoundEnd) => {
+    if (source?.listeners !== listeners) return
+    close()
+    for (const l of listeners) l.end(why)
   }
   sock.addEventListener("message", (ev: MessageEvent<ArrayBuffer | string>) => {
     if (typeof ev.data === "string") {
@@ -107,13 +98,20 @@ export function startDeviceAudio(onEnd: (why: SoundEnd) => void): () => void {
         return
       }
       if (n?.type !== "audio") return
-      decoder = new AudioDecoder({ output: play, error: () => stop("error") })
+      decoder = new AudioDecoder({
+        output: (d) => {
+          for (const l of listeners) l.sound(d)
+          d.close()
+        },
+        error: () => stop("error"),
+      })
       decoder.configure({
         codec: "opus",
         sampleRate: n.sampleRate,
         numberOfChannels: n.channels,
         description: base64Bytes(n.opusHead),
       })
+      for (const l of listeners) l.begins?.()
       return
     }
     const p = splitPacket(ev.data)
@@ -121,6 +119,77 @@ export function startDeviceAudio(onEnd: (why: SoundEnd) => void): () => void {
     decoder.decode(new EncodedAudioChunk({ type: "key", timestamp: p.pts, data: p.data }))
   })
   sock.addEventListener("close", () => stop("error"))
+  return { listeners, begun: () => decoder !== null, close }
+}
+
+function listen(l: Listener): () => void {
+  source ??= open()
+  const from = source
+  from.listeners.add(l)
+  if (from.begun()) l.begins?.()
+  return () => {
+    from.listeners.delete(l)
+    if (from.listeners.size === 0) from.close()
+  }
+}
+
+function plane(d: AudioData, channel: number): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(d.numberOfFrames)
+  d.copyTo(out, { planeIndex: channel, format: "f32-planar" })
+  return out
+}
+
+/** The phone's sound as one channel of samples, without playing it. */
+export function readDeviceAudio({
+  begins,
+  samples,
+  end,
+}: {
+  begins: () => void
+  samples: (block: Float32Array, rate: number) => void
+  end: (why: SoundEnd) => void
+}): () => void {
+  return listen({
+    begins,
+    sound: (d) => {
+      const mono = plane(d, 0)
+      for (let ch = 1; ch < d.numberOfChannels; ch++)
+        for (const [i, v] of plane(d, ch).entries()) mono[i] = (mono[i] ?? 0) + v
+      if (d.numberOfChannels > 1) for (let i = 0; i < mono.length; i++) mono[i] = (mono[i] ?? 0) / d.numberOfChannels
+      samples(mono, d.sampleRate)
+    },
+    end,
+  })
+}
+
+export function startDeviceAudio(onEnd: (why: SoundEnd) => void): () => void {
+  if (!audioAvailable()) {
+    onEnd("unsupported")
+    return () => undefined
+  }
+  const ctx = new AudioContext({ latencyHint: "interactive" })
+  let next = 0
+  let stopped = false
+  const stop = (why: SoundEnd) => {
+    if (stopped) return
+    stopped = true
+    unlisten()
+    void ctx.close()
+    onEnd(why)
+  }
+  const unlisten = listen({
+    sound: (d) => {
+      const buf = ctx.createBuffer(d.numberOfChannels, d.numberOfFrames, d.sampleRate)
+      for (let ch = 0; ch < d.numberOfChannels; ch++) buf.copyToChannel(plane(d, ch), ch)
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      src.connect(ctx.destination)
+      const at = playAt(ctx.currentTime, next)
+      src.start(at)
+      next = at + buf.duration
+    },
+    end: stop,
+  })
   void ctx.resume()
   return () => stop("stopped")
 }
