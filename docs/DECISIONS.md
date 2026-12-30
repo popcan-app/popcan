@@ -5624,3 +5624,18 @@ A file of an app the owner keeps from agents is outside of what agents and skill
 The example for skills is about any app or address. No name of a listed app is in the code, the texts or the tools; an app that takes files says so in its own compose file.
 
 The list view of the Files page is a table built from parts of the kit, because the list of the kit has no place for an app. The grid stays that of the kit.
+
+## 477. A setup calls a model only for what Popcan cannot decide or prove itself (2026-12-30, amends 468, 469)
+
+The first real setup of an app Popcan had checked itself took 191 seconds, 26 calls of tools and half a million tokens until the plan, and the plan was the file Popcan had from the start. The owner wants no model where none is needed. "Set up with an agent" stays the main button. The details were decided by the agent and may be revisited.
+
+- **A checked app without a wish is Popcan's own work.** The press makes the chat, the draft and the request for the yes in one answer of the server. After the yes Popcan installs, signs in, replaces a first password everybody knows, tries a copy of a small app, opens the page and writes the report. It works with no agent connected.
+- **The steps after the yes are Popcan's in every first installation**, also when an agent made the plan. The agent hears of them once at the end, and only when the owner had a wish.
+- **An agent is called for one thing at a time**, with what is known of it: a job that failed with its log, a sign-in that is not found with the forms, a copy or a page that does not work. Once for each step. Without an agent the report says what is open.
+- **Each message to the agent brings the state**, so it asks for nothing Popcan has. For an app nobody checked that includes the page the list names as documentation, cut and framed as the words of strangers. No address comes from anywhere else, and the tools and rights are the same as before.
+- **Six pages before the first plan.** After that the tool says that the plan has to be made with what is known.
+- **The report is Popcan's**, in codes the panel has the words for. What the agent says stands beside it and never instead of it.
+- **A no to the plan ends the setup.** No model is asked what should be different; the owner can press again with a wish.
+- **"Install without an agent" stays**, named "Only install" for these apps. It is for somebody who wants to choose the server or type a password, and it makes no chat, no sign-in and no trial of a copy.
+- **Rejected**: the sentence of a model in the report of an app that needed none, and reading documentation in advance for checked apps.
+- **Not verified**: a real model with these messages, and the page in a real browser.

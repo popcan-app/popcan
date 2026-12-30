@@ -147,17 +147,25 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 - An app whose file is from the shelf updates to the newest file there and to nothing else (`fromshelf.go`): no registry is asked, the override stays. A version with `person`, or one that wants a new yes, never comes by itself. A `broken` app is neither installed nor updated (`ErrBroken`); one that was removed may come back to its data.
 - An app that needs a secure address is refused without one (`ErrSecure`), unless it runs already.
 
-## Setting up with an agent
+## Setting up
+
+- **Popcan does whatever it can decide or prove itself, and no model is called for that** (DECISIONS 477). `ownWay` (`setup_own.go`) says whether it can do all of it: a checked file nobody changed, nothing refused, nothing to answer, no wish. Then `BeginSetup` opens the chat, writes the draft and asks for the yes in one call, also with no agent connected.
+- After the yes `followOwn` goes through the steps of every first installation, own or an agent's: `signin`, `copy`, `end`. The step stands in the row (`step`), so a restart goes on from it. Each writes a note into the chat (`SetupChats.Note`), which wakes nobody.
+- `calls` wakes the agent for one step that failed, once (`handed`), and for the wish of the owner after everything else. When nobody can be asked, the step stays open and the report says so.
+- `setup_report.go` writes the report from the facts (`Proved`: a list and a code, the panel has the words). The sentences of an agent stay beside them and replace none.
+- `Enter.Old` of a checked app is the password it comes with. It counts as replaced only once the app refuses it.
+- `pageAnswers` opens the page, signed in where Popcan can. It is no browser: a page that breaks in its scripts passes.
+- `SetupPage` counts what an agent reads before the first plan, `MaxPages` at most.
 
 - `api_setup.go` has the contract (`SetupService`), `setup.go` its service. A setup is no state of the app: it is a row of `server_app_setups` with its chat, and may name an app that has no row yet.
-- `ServerAppSetup.Facts` is what Popcan found, `Report` what the agent says. They are never mixed.
+- `ServerAppSetup.Facts` is what Popcan found, `Report` has what the agent says and, in `Proved`, what Popcan did. They are never mixed.
 - `SetupChats` are the chats (`internal/agent/appsetup.go`). Popcan writes all their messages but the wish of the owner, and sends at most `MaxRounds` without a word of theirs.
 - `SetupFiles` answers the files with their version, so that a draft of the agent is an `Edit` of that version and `ErrChanged` when somebody was quicker. `SetupText` is one own file without the passwords of the app.
 - `By.Setup` is the agent of a setup. Its first installation always waits for the yes to the plan, whatever agents may do alone. No setup begins before the notice of the shop was accepted (`ErrShopNotice`).
 - `recipe.go` is how an agent writes down a sign-in: `Check` refuses whatever could carry the password anywhere but into the login of the app, or use the owner's session to change something. It becomes a `shelf.Enter`; whether the page works in a frame is no word of a recipe.
 - `recipe_try.go` proves a recipe at the running app: a wrong password must fail, the account is made only when Popcan knows none, the right password must work, and no answer may hold it. Only then it is kept, for this very page of the app (`webPage`), and the door uses it (`keptRecipe`) where the shelf has none. The agent learns a code, a step and a status. `guess.go` writes a recipe from the forms of a page without an agent, and of those a link of the page leads to. `guess_script.go` does it for a page its scripts draw: they name the address of the login and the key the session is kept under. An address gets the password only after it refused one that is made up, and two possible keys are no guess, since no try can see what a page takes from its storage.
 - `known.go` is about apps whose image brings a first password that no setting changes (`shelf.KnownOf`, by the image). Until it is replaced (`known_changed_at`) `Page` keeps the app behind Popcan's sign-in, and a plan that opens it to more people is refused. `Recipe.Change` replaces it with one Popcan made, and only a try in which the known one fails counts; the owner can do it too and give Popcan the new one. A copy made before that brings the old password back, so `putBack` forgets the change.
-- `setup_follow.go` tells the agent how a job ended, once, when its chat rests. What it was told is `told_job`, so a restart repeats and loses nothing. A chat that was stopped, failed or waits for the owner hears nothing. A yes, a no, a removal and a word of the owner start the count of `MaxRounds` again (`SetupHeard`).
+- `setup_follow.go` follows each setup on its own while its chat rests. In a setup of an app that runs already it tells the agent how a job ended, once. What it was told is `told_job`, so a restart repeats and loses nothing. A chat that was stopped, failed or waits for the owner hears nothing. A yes, a no, a removal and a word of the owner start the count of `MaxRounds` again (`SetupHeard`).
 - `facts.go` has the facts, and the copy a setup may ask for: one of a small app is put back beside it at once, a big one waits for the monthly trial.
 
 ## Addresses

@@ -29,6 +29,21 @@ What it guarantees:
 
 `shelftest` has a shelf with one made-up app, one app of the list with a mend and one that is not offered.
 
+## Setting up without a model
+
+A setup of an app here needs no agent as long as everything works (`TestWhichCheckedAppsNeedNoAgent`):
+
+| App | Account | Sign-in | Copies |
+| --- | --- | --- | --- |
+| audiobookshelf, jellyfin, memos, navidrome | made by Popcan at the first sign-in | recipe | with its database |
+| immich, karakeep | the same, as `owner@example.com` | recipe | with its database |
+| freshrss, nextcloud, paperless | made at the installation with a password of the Stash | recipe | with its database |
+| filebrowser | the same | recipe | folders, no database is named |
+| mealie | comes with one everybody knows (`enter.old`), which is replaced | recipe | with its database |
+| vaultwarden | the owner makes it | none, the master password is theirs alone | with its database |
+
+`vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. No app here signs in through another one yet.
+
 ## The list
 
 `Offered` leaves out what Popcan checked itself under the same name. The licence in `icons.json` is that of the place an icon came from. It says nothing about a mark: names and logos belong to their makers, and an icon only names its app.
@@ -54,5 +69,7 @@ An app with `web.secure` is opened as `<app>.apps.localhost`, and its address ch
 - `processors` has those the test passed on. The test itself runs on any.
 - **The workflow `Shelf`** tests every app each night, and the newest images, and asks whether the images of `more.json` still exist. It only reports: it changes no file, opens no pull request and signs in nowhere. A registry that gives no more images makes an app "not tested", not red.
 - **Not covered:** no script of a page runs, so a page that breaks in a browser passes.
+
+`scripts/it-shelf.sh --own <app>...` sets apps up as a press of the owner does and fails when a model is called.
 
 `scripts/it-shelf.sh --more <app>...` tries apps of the public list: installed from the shop, page through the door, restart, removal. It says nothing about what the app does. On a host with Podman its default network must not be 10.88.0.0/16, which Podman inside uses too.

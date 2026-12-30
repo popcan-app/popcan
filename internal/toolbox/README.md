@@ -124,6 +124,8 @@ The tools exist when `Deps.Tasks` is set and need `tasks.write` (DECISIONS 101).
 
 `appsetup.go`. A caller with `Caller.App` has the tools with `OfApp` and those in `appTools`, and nothing else, whatever its rights are; no other caller has the `OfApp` tools. `AppScopes` are all the rights such a chat can have.
 
+- `AboutApp` (`appsetup_packet.go`) is what goes with each message there: the look, before the installation also the file and what the check says, for an app nobody checked the page its list names as documentation, and after a failure the end of the log or the forms. It is made by the same tools, in the same frames, and has at most 12 seconds.
+- `http_fetch` answers six times before the first plan, then one sentence. `server_app_draft` with `apply` asks for the yes in the same call.
 - The app of the chat is put into every call, and another name is refused. `server_app_check` and `server_app_draft` without `compose` take the file Popcan already has, and one with `compose` alone keeps the override and the answers of it.
 - `mendRecipe`, `mendReport` and `mendFetch` put into form what models often get wrong: a recipe sent as text, one step without its list, a status in quotes, a sentence instead of a list.
 - `http_fetch` is a GET of the server there: no method, header, body or browser.
