@@ -41,13 +41,16 @@ func anthropic(model, name string, input, output, read int64) Price {
 
 var builtinPrices = []Price{
 	anthropic("claude-fable-5-2", "Claude Fable 5.2", usd(8, 0), usd(40, 0), usd(0, 20)),
-	anthropic("claude-fable-5-1", "Claude Fable 5.1", usd(10, 0), usd(50, 0), usd(1, 0)),
+	anthropic("claude-fable-5-1", "Claude Fable 5.1", usd(10, 0), usd(50, 0), usd(0, 25)),
 	anthropic("claude-fable-5", "Claude Fable 5", usd(10, 0), usd(50, 0), usd(1, 0)),
+	anthropic("claude-opus-5-6", "Claude Opus 5.6", usd(4, 0), usd(20, 0), usd(0, 20)),
 	anthropic("claude-opus-5-5", "Claude Opus 5.5", usd(4, 0), usd(20, 0), usd(0, 20)),
 	anthropic("claude-opus-5", "Claude Opus 5", usd(5, 0), usd(25, 0), usd(0, 50)),
 	anthropic("claude-opus-4-8", "Claude Opus 4.8", usd(5, 0), usd(25, 0), usd(0, 50)),
 	anthropic("claude-opus-4-7", "Claude Opus 4.7", usd(5, 0), usd(25, 0), usd(0, 50)),
 	anthropic("claude-opus-4-6", "Claude Opus 4.6", usd(5, 0), usd(25, 0), usd(0, 50)),
+	anthropic("claude-opus-4-5", "Claude Opus 4.5", usd(5, 0), usd(25, 0), usd(0, 50)),
+	anthropic("claude-sonnet-5-6", "Claude Sonnet 5.6", usd(2, 0), usd(10, 0), usd(0, 10)),
 	anthropic("claude-sonnet-5-5", "Claude Sonnet 5.5", usd(2, 0), usd(10, 0), usd(0, 10)),
 	anthropic("claude-sonnet-5", "Claude Sonnet 5", usd(2, 0), usd(10, 0), usd(0, 20)),
 	anthropic("claude-sonnet-4-6", "Claude Sonnet 4.6", usd(3, 0), usd(15, 0), usd(0, 30)),
