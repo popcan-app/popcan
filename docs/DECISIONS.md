@@ -5934,7 +5934,7 @@ Decided by the agent and may be revisited.
 Decided by the agent and may be revisited.
 
 - **Popcan listens on one socket for each app that uses it**, below `/run/popcan-ways/<app>`. The folder says which app it is, so no app can speak for another, and an app that uses nothing of Popcan has neither a socket nor the name `popcan.internal`. The folder belongs to the server and not to the user of the apps.
-- **The same small container leads both ways.** With both it may take 256 MB and 256 connections each way. Rejected: a second container for each app, which costs more at rest.
+- **The same small container leads both ways.** With both it may take 256 MiB and 256 connections each way. Measured on a server with 12 cores: 5 MiB at rest, and 34 MiB at the most with 64 busy connections each way. Rejected: a second container for each app, which costs more at rest.
 - **Where files go is a line of the owner's override** (`use` in `x-popcan.storage`), so a change of it is a new version of the app like any other and can be gone back to. The panel sends the choice with the plan, and Popcan writes the line. An agent that writes it asks the owner.
 - **A change moves nothing.** What was in the folder stays there and the app begins with an empty bucket, and the other way round. The panel says so, and the change counts as a risk.
 - **An app that is removed with its data leaves its buckets** unless the owner ticks them too. One removed without its data keeps its key, since it can come back. One that never ran leaves nothing.
