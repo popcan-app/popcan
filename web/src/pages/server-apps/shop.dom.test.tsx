@@ -170,6 +170,17 @@ test("an app that wants a shared folder says so on its page before it is install
   expect(sent.at(-1)?.body).toEqual({ plan: "h1", yes: true })
 })
 
+test("an app that was removed with its data kept leads to the way back", async () => {
+  const sent = await shop({
+    "/server-shelf": shelf({ apps: APPS, featured: "" }),
+    "/server-shelf/album": offered({ kept: true }),
+  })
+  await click(await until(() => named("Install Album", "button"), "the button"))
+  await at("/apps/server/shop/album")
+  await says("You had this app before")
+  expect(sent).toEqual([])
+})
+
 test("an installation that is refused says why and can be tried again", async () => {
   const sent = await shop({
     "/server-shelf": shelf({ apps: APPS, featured: "" }),

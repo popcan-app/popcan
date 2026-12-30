@@ -52,7 +52,8 @@ export async function install({
 
 /** Installs a checked app at once. Answers false when its page has to say or ask something first. */
 export async function installNow(app: string): Promise<boolean> {
-  const { files } = await serverShelfGet({ app })
+  const { files, kept } = await serverShelfGet({ app })
+  if (kept) return false
   const check = await serverAppsCheck(files)
   if (!asksNothing(check)) return false
   return (await install({ check, files, secrets: {}, yes: false, machine: "" })) === undefined
