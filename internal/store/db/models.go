@@ -1355,6 +1355,23 @@ type Run struct {
 	Draft       int64
 }
 
+type SavedFile struct {
+	Profile int64
+	Path    string
+	ID      int64
+	App     string
+	Kind    string
+	Name    string
+	Type    string
+	Size    int64
+	At      int64
+}
+
+type SavedFilesHeard struct {
+	Slot int64
+	Last int64
+}
+
 type ScheduleSeed struct {
 	ID   int64
 	Seed string
