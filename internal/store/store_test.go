@@ -131,7 +131,7 @@ func TestQuestionsFromBeforeAreNotAnsweredAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.UpTo(t.Context(), 393); err != nil {
+	if _, err := p.UpTo(t.Context(), 394); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range []struct {
@@ -148,7 +148,7 @@ func TestQuestionsFromBeforeAreNotAnsweredAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := p.UpTo(t.Context(), 394); err != nil {
+	if _, err := p.UpTo(t.Context(), 395); err != nil {
 		t.Fatal(err)
 	}
 	var told string
