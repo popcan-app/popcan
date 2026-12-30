@@ -1,18 +1,18 @@
 {
   "purpose": "files",
-  "text": "Keeps your files, calendars and contacts, and brings them to all your devices.",
-  "words": ["cloud", "sync", "calendar", "contacts", "share"],
+  "text": "Keeps your files, calendars and contacts, and opens them in any browser.",
+  "words": ["cloud", "calendar", "contacts", "share"],
   "replaces": ["Google Drive", "Dropbox", "iCloud"],
   "download": 517240159,
   "disk": 3221225472,
   "processors": ["amd64", "arm64"],
   "about": {
     "does": [
-      "Your files are the same on every computer and phone.",
-      "It has a calendar and a list of contacts that your devices can use.",
-      "You share a file or a folder with a link."
+      "You put files on its page and open them on any computer or phone, in the browser.",
+      "You can add a calendar and a list of contacts to it.",
+      "You share a file or a folder with the people who may open Nextcloud."
     ],
-    "phones": "There are Nextcloud apps for Android and iPhone.",
+    "phones": "The Nextcloud apps for phones and computers cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.",
     "site": "https://nextcloud.com",
     "code": "https://github.com/nextcloud/server",
     "licence": "AGPL-3.0",

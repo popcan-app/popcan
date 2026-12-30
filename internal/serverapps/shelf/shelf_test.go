@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -93,6 +94,31 @@ func TestWhatTheTrialsTaughtTheFiles(t *testing.T) {
 		steps := real.Test(a.Name).SignIn
 		if !slices.ContainsFunc(steps, func(q shelf.Request) bool { return q.Holds("login") }) || !slices.ContainsFunc(steps, func(q shelf.Request) bool { return q.Holds("password") }) {
 			t.Errorf("%s: nothing says how Popcan tries the sign-in it makes", a.Name)
+		}
+	}
+}
+
+// TestTheMakersAppsAreNotPromised is about phone apps and extensions: the door asks for the sign-in of Popcan, which only a
+// browser can pass.
+func TestTheMakersAppsAreNotPromised(t *testing.T) {
+	t.Parallel()
+	real, err := shelf.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	promises := regexp.MustCompile(`(?i)extensions?\b|(music|news|bitwarden) apps|your phones|every device\b|your devices\b|every screen|computer and phone|with one press|with a link`)
+	for _, a := range real.Apps() {
+		p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
+		if p.Web == nil || p.Web.SignIn == spec.SignInApp || len(p.Web.Open) > 0 {
+			continue
+		}
+		for _, says := range append([]string{a.Text}, a.About.Does...) {
+			if promises.MatchString(says) {
+				t.Errorf("%s: %q", a.Name, says)
+			}
+		}
+		if says := a.About.Phones; says != "" && (!strings.Contains(says, "cannot sign in here yet") || !strings.Contains(says, "in the browser")) {
+			t.Errorf("%s: %q", a.Name, says)
 		}
 	}
 }

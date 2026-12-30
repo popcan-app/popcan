@@ -12,6 +12,8 @@ How the addresses work at home, outside and with a domain is in [ACCESS.md](ACCE
 
 “Set up” does more than install. For an app Popcan checked it shows the plan at once, and after your yes it installs the app, signs you in, replaces a first password everybody knows, tries a backup and writes in the chat what came of it. That needs no agent. With a wish, or for an app nobody checked, an agent makes the plan; it is also asked when a step fails.
 
+**The makers' own phone apps and browser extensions cannot sign in yet**, neither at home nor outside, because Popcan asks for its sign-in first and only a browser can answer. What works is the page of the app in a browser, also on your phone. The phone in Popcan cannot reach your home network unless you allow it, so it opens the page only at an address on the internet.
+
 An app runs without root and reaches the internet, but nothing in your home network and nothing of Popcan. It sees its own folders, and a shared folder only when you agreed to it.
 
 An agent can look at apps, read their logs and prepare a file. To restart or install one it asks you in the Inbox. Removing, moving, updating, bringing back and showing a password are yours alone.

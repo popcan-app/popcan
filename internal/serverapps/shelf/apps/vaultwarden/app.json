@@ -1,6 +1,6 @@
 {
   "purpose": "passwords",
-  "text": "Keeps your passwords for the Bitwarden apps and browser extensions.",
+  "text": "Keeps your passwords on a page of your own server.",
   "words": ["password manager", "vault"],
   "replaces": ["1Password", "LastPass", "Bitwarden"],
   "download": 101711872,
@@ -9,10 +9,10 @@
   "earlier": ["5423f4df4843eb67771112b6b3f747621115e13e703e4e0b62917e5dfc23eb81"],
   "about": {
     "does": [
-      "You keep your passwords here, and the Bitwarden apps and browser extensions fill them in.",
+      "You keep your passwords here, and look them up and copy them on its page.",
       "The passwords are locked before they leave your device, so the server cannot read them."
     ],
-    "phones": "The Bitwarden apps for Android and iPhone work with it.",
+    "phones": "The Bitwarden apps and extensions cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.",
     "code": "https://github.com/dani-garcia/vaultwarden",
     "licence": "AGPL-3.0",
     "reach": {

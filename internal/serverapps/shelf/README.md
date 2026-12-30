@@ -19,7 +19,7 @@ What it guarantees:
 - `Load` refuses the whole shelf when one file of it is wrong, with the name of that file. `TestTheShelf` holds each app to what the panel promises: it is read without a refused line, its name is that of its folder, every image has a version and a digest, and it asks at most `MaxAsks` questions.
 - The zero `Shelf` is an empty one.
 
-`about` in `app.json` is for the page of the app: what it does, apps for phones, addresses, licence, and a sentence for each thing it can reach (`own`, `internet`, `outside`, `shared:<folder>`, `app:<name>`). What is not known is left out.
+`about` in `app.json` is for the page of the app: what it does, what works on a phone, addresses, licence, and a sentence for each thing it can reach (`own`, `internet`, `outside`, `shared:<folder>`, `app:<name>`). What is not known is left out. Apps of the maker, for phones and as extensions, are never promised while the door asks for the sign-in of Popcan: they cannot pass it (`TestTheMakersAppsAreNotPromised`).
 
 `app.json` holds one sentence in English of our own, never the text of a maker or a catalogue. `Purpose` is one of `Purposes`; its words are in the panel.
 

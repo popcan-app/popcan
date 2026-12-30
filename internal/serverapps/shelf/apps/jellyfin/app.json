@@ -1,6 +1,6 @@
 {
   "purpose": "films",
-  "text": "Plays your films and series on every screen you have.",
+  "text": "Plays your films and series in the browser.",
   "words": ["movies", "tv", "media server", "stream"],
   "replaces": ["Netflix", "Plex"],
   "download": 750780416,
@@ -16,7 +16,7 @@
       "You go on where you stopped, also on another screen.",
       "Everybody in your home can have an account of their own."
     ],
-    "phones": "There are Jellyfin apps for Android, iPhone and many TVs.",
+    "phones": "The Jellyfin apps for phones and TVs cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.",
     "site": "https://jellyfin.org",
     "code": "https://github.com/jellyfin/jellyfin",
     "licence": "GPL-2.0",
