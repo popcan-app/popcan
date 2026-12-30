@@ -168,6 +168,9 @@ SELECT * FROM inbox_items WHERE kind = 'info' AND source = 'system' AND ref = ? 
 -- name: InboxSenderOpen :one
 SELECT * FROM inbox_items WHERE kind = ? AND sender_key = ? AND source = 'system' AND done_at = 0 ORDER BY created_at DESC, id DESC LIMIT 1;
 
+-- name: InboxSupportPut :exec
+UPDATE inbox_items SET ref = ?, created_at = ?, read_at = ? WHERE id = ?;
+
 -- name: InboxLogAppend :exec
 UPDATE inbox_items SET title = ?, body = ?, created_at = ? WHERE id = ?;
 

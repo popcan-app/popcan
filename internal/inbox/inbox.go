@@ -134,6 +134,8 @@ type InboxItem struct {
 	Stale     bool           `json:"stale,omitempty" doc:"The notification is no longer on the phone; its actions and reply are gone"`
 	SignIn    string         `json:"signIn,omitempty" doc:"The sign-in request this item is the copy of"`
 
+	Ticket string `json:"ticket,omitempty" doc:"The talk with the support of popcan.app that has an answer; tickets-get takes it (owner only)"`
+
 	Conversation string `json:"conversation,omitempty" doc:"The call or the SMS conversation a message is about; conversations-get takes it"`
 
 	// names says that it tells who called or was written to.
@@ -171,6 +173,7 @@ type InboxItem struct {
 // ForAgents is the item as the owner's answers let agents and tokens see it, or false. Held back is what apps wrote, and
 // who called or was written to.
 func (it InboxItem) ForAgents(p agentpolicy.Policy) (InboxItem, bool) {
+	it.Ticket = ""
 	if it.names || it.Conversation != "" {
 		if _, words := p.Notice(false); !words {
 			it.Body, it.Conversation, it.Withheld = "", "", true
@@ -492,7 +495,7 @@ func chatOf(ctx context.Context, given string) string {
 
 func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticket, error) {
 	title := textcap.Line(r.Title, maxTitle)
-	if title == "" || r.Asker == "" || len(r.Ref) > maxRef {
+	if title == "" || r.Asker == "" || len(r.Ref) > maxRef || reserved(r.SenderKey) {
 		return Ticket{}, ErrInvalid
 	}
 	grant := textcap.Line(r.GrantKey, maxRef)
@@ -523,7 +526,7 @@ func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticke
 func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
 	title := textcap.Line(r.Title, maxTitle)
 	opts := textcap.List(r.Options, maxOptions, maxTitle)
-	if title == "" || r.Asker == "" || len(r.Ref) > maxRef || (len(opts) == 0 && !r.AllowText && len(r.Fields) == 0) {
+	if title == "" || r.Asker == "" || len(r.Ref) > maxRef || reserved(r.SenderKey) || (len(opts) == 0 && !r.AllowText && len(r.Fields) == 0) {
 		return "", ErrInvalid
 	}
 	if s.pendingFull(ctx) {
@@ -564,7 +567,7 @@ type SignInItem struct {
 // SignIn puts a sign-in request in the Inbox. Only its asker closes it, with Close.
 func (s *Service) SignIn(ctx context.Context, r SignInItem) (string, error) {
 	title := textcap.Line(r.Title, maxTitle)
-	if title == "" || r.Asker == "" || r.Request == "" || len(r.Request) > maxRef {
+	if title == "" || r.Asker == "" || r.Request == "" || len(r.Request) > maxRef || reserved(r.SenderKey) {
 		return "", ErrInvalid
 	}
 	if s.pendingFull(ctx) {
@@ -714,6 +717,9 @@ func (s *Service) Post(ctx context.Context, m Message) (string, error) {
 	}
 	sender := textcap.Line(m.Sender, maxTitle)
 	key := senderKey(m.SenderKey, src, sender)
+	if reserved(key) {
+		return "", ErrInvalid
+	}
 	if muted, err := s.q.InboxMuted(ctx, key); err == nil && muted > 0 {
 		return "", nil
 	}
@@ -803,6 +809,9 @@ func toItem(r db.InboxItem) InboxItem {
 		it.Effect, it.Warning, it.To, it.Quote, it.Added, it.Kept, it.Calendar = p.Effect, p.Warning, p.To, p.Quote, p.Added, p.Kept, p.Calendar
 	}
 	it.sends = sending(r)
+	if r.Asker == supportAsker {
+		it.Ticket = r.Ref
+	}
 	if r.Asker == eventAsker {
 		it.names = true
 		if !strings.HasPrefix(r.Ref, mailEvent) {
@@ -1465,7 +1474,7 @@ func (s *Service) Mute(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if it.Kind == KindApproval || it.Kind == KindQuestion || it.Kind == KindSignIn {
+	if it.Kind == KindApproval || it.Kind == KindQuestion || it.Kind == KindSignIn || it.SenderKey == SupportKey {
 		return ErrInvalid
 	}
 	now := s.now().Unix()

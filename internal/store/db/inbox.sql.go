@@ -1513,6 +1513,27 @@ func (q *Queries) InboxSetStale(ctx context.Context, arg InboxSetStaleParams) er
 	return err
 }
 
+const inboxSupportPut = `-- name: InboxSupportPut :exec
+UPDATE inbox_items SET ref = ?, created_at = ?, read_at = ? WHERE id = ?
+`
+
+type InboxSupportPutParams struct {
+	Ref       string
+	CreatedAt int64
+	ReadAt    int64
+	ID        string
+}
+
+func (q *Queries) InboxSupportPut(ctx context.Context, arg InboxSupportPutParams) error {
+	_, err := q.db.ExecContext(ctx, inboxSupportPut,
+		arg.Ref,
+		arg.CreatedAt,
+		arg.ReadAt,
+		arg.ID,
+	)
+	return err
+}
+
 const inboxUnmute = `-- name: InboxUnmute :exec
 DELETE FROM inbox_mutes WHERE sender_key = ?
 `
