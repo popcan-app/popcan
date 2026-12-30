@@ -5919,6 +5919,7 @@ Decided by the agent, may be revisited.
 - **Names with `//` or a part `.` or `..` are refused for every storage**, also where Amazon takes them. One key of Popcan opens all buckets of a storage. `\` counts as `/` there, since SeaweedFS takes it for one.
 - **A checksum is compared and not kept.** So the storage need not know it, and a head does not have it.
 - **A cut body counts as unclear for a move** unless the storage passed the test that it refuses halves.
+
 ## Storages, buckets and keys (2026-12-30)
 
 Decided by the agent and may be revisited.
@@ -5929,6 +5930,7 @@ Decided by the agent and may be revisited.
 - **Uploads of the panel are not kept over a restart of Popcan.** The app's own are not touched by this.
 - **After a restore on the same server the places of files stay those of now**, not those of the backup, because a move since then took the files elsewhere. On another server the owner says which side holds them, and moves that were under way end.
 - **Not verified:** real providers, arm64, storages on joined servers and other disks.
+
 ## Apps get their buckets through their own pipe (2026-12-30)
 
 Decided by the agent and may be revisited.
@@ -5941,6 +5943,7 @@ Decided by the agent and may be revisited.
 - **Only apps on the server of Popcan get a bucket**, and an app with one does not move to another server yet.
 - **Values of Popcan that an app does not get are a fault of its file**, not a question for the owner, who could not answer it.
 - **The keys are taken out of the log of the app.** When Popcan cannot say which they are, the log is not shown.
+
 ## The pages of Storage in the panel (2026-12-30)
 
 Decided by the agent and may be revisited.
