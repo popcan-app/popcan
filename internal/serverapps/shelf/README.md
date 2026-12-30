@@ -1,8 +1,8 @@
 # shelf
 
-The server apps Popcan checked itself, in files of its own, and what it knows of the files of a public list. Everything is embedded in the server: nothing is fetched and nothing is signed. The package is pure.
+Reads a server app out of its pack, and has what Popcan knows of the files of a public list. The list is embedded in the server: nothing is fetched and nothing is signed. The package is pure.
 
-- `apps/<app>/`: `compose.yaml` with `x-popcan` and images by version and digest, `app.json` (`App`), `test.json` (`Test`).
+- `pack.go`: `FromPack` makes an `App` and its `Test` of a pack that `packfile` read, `FromPacks` of a folder of packs, where a wrong one is left out and named. It refuses an unknown purpose, a compose file the reader refuses, more than `MaxAsks` questions, a wrong `test.json` and, for now, files beside `compose.yaml`.
 - `mends/<app>.yaml`: an override for one file of the list. `more.json`: the list with its source, its commit and the checksum of every file.
 - `listed.zip`: the files of the offered apps, byte for byte. `Listed` compares each with its checksum in `more.json`.
 - `icons/<app>.webp`, 128 by 128, with `icons.json`: where each came from, the licence of that place, size and checksum.
@@ -14,24 +14,23 @@ The server apps Popcan checked itself, in files of its own, and what it knows of
 
 What it guarantees:
 
-- **Checked is worked out from the bytes of a file**, `Of`, and never read from it. An earlier file of ours is known by its checksum in `App.Earlier`, so a new `compose.yaml` puts the checksum of the one before there.
 - **A mend belongs to one exact file**, `Mend`. Any other byte, and there is none.
-- `Load` refuses the whole shelf when one file of it is wrong, with the name of that file. `TestTheShelf` holds each app to what the panel promises: it is read without a refused line, its name is that of its folder, every image has a version and a digest, and it asks at most `MaxAsks` questions.
+- `Load` refuses the whole shelf when one file of it is wrong, with the name of that file. `FromPack` refuses one app alone. The tests hold the packs in the binary to what the panel promises, and the names in `shop.json` to those packs.
 - The zero `Shelf` is an empty one.
 
-`about` in `app.json` is for the page of the app: what it does, what works on a phone, addresses, licence, and a sentence for each thing it can reach (`own`, `internet`, `outside`, `shared:<folder>`, `app:<name>`). What is not known is left out. Apps of the maker, for phones and as extensions, are never promised while the door asks for the sign-in of Popcan: they cannot pass it (`TestTheMakersAppsAreNotPromised`).
+`about` in `pack.yaml` is for the page of the app: what it does, what works on a phone, and a sentence for each thing it can reach (`own`, `internet`, `outside`, `shared:<folder>`, `app:<name>`). What is not known is left out. Apps of the maker, for phones and as extensions, are never promised while the door asks for the sign-in of Popcan: they cannot pass it (`TestTheMakersAppsAreNotPromised`).
 
-`app.json` holds one sentence in English of our own, never the text of a maker or a catalogue. `Purpose` is one of `Purposes`; its words are in the panel.
+`text` in `pack.yaml` is one sentence in English of our own, never the text of a maker or a catalogue. `Purpose` is one of `Purposes`; its words are in the panel.
 
 `known.go` names the images with a first password that no setting changes, as it stands in the documentation of the app. An app whose setting does change it gets a file in `mends` instead.
 
 `more.json` names the apps of the list that are offered and, with `why`, those that are only named in a search. What is in neither group is left out: apps that want a graphics card, the engine or a part of the machine, and those known not to start. `processors` are those all images of the app exist for. `kind` is one of photos, films, files, documents, audiobooks, books, music, notes, news, bookmarks, passwords, people, money, downloads, games, ai, home, network, work. `make network` fetches every file, compares it with its checksum and reads it with its mend.
 
-`shelftest` has a shelf with one made-up app, one app of the list with a mend and one that is not offered.
+`shelftest` has a pack with one made-up app and a shelf with one app of the list with a mend and one that is not offered.
 
 ## Setting up without a model
 
-A setup of an app here needs no agent as long as everything works (`TestWhichCheckedAppsNeedNoAgent`):
+A setup of an app of the packs in the binary needs no agent as long as everything works (`TestWhichCheckedAppsNeedNoAgent`):
 
 | App                                        | Account                                                         | Sign-in                                   | Copies                        |
 | ------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------- | ----------------------------- |
@@ -42,11 +41,11 @@ A setup of an app here needs no agent as long as everything works (`TestWhichChe
 | mealie                                     | comes with one everybody knows (`enter.old`), which is replaced | recipe                                    | with its database             |
 | vaultwarden                                | the owner makes it                                              | none, the master password is theirs alone | with its database             |
 
-`vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. No app here signs in through another one yet.
+`vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. No app of them signs in through another one yet.
 
 ## The list
 
-`Offered` leaves out what Popcan checked itself under the same name. The licence in `icons.json` is that of the place an icon came from. It says nothing about a mark: names and logos belong to their makers, and an icon only names its app.
+The licence in `icons.json` is that of the place an icon came from. It says nothing about a mark: names and logos belong to their makers, and an icon only names its app.
 
 Icons whose right to use is unclear, since the program is not free software or the icon is the mark of somebody else: `chatgpt-next-web` (the mark of OpenAI), `dsh-harness` (that of DeepSeek), `emby`, `jdownloader2`, `n8n`, `obsidian`, `playit-agent`, `plex`, `resilio-sync`, `stremio`. For the others the public list names no origin either; their programs are free software, which was not checked one by one.
 
@@ -54,18 +53,18 @@ In `facts.json` the licence is that of the program, read from its repository on 
 
 ## The test of an app
 
-`scripts/it-shelf.sh <app>` runs `it_test.go` on a machine that is made like Popcan's, with the whole server, through the port of the app and with a cookie jar for each visit. An app is on the shelf only after it passed:
+`scripts/it-shelf.sh <app>` runs `it_test.go` on a machine that is made like Popcan's, with the whole server, through the port of the app and with a cookie jar for each visit. An app of ours is published only after it passed:
 
 1. It is installed with the answers of `test.json` alone, and the card says how to get in.
 2. `first` once, `signIn`, a copy, `write`, `read`.
 3. A restart, then another address of the machine. `signIn` and `read` as a new browser, and then every part of the app has to run for a while, not only the page. The same after the update and the second copy.
-4. A second copy, and the update from the newest of `earlier`. Git still has that file; without one this step is left out and said.
+4. A second copy, and the update from the version before. The server that ran until then has that pack, and the next one has the new pack. Without `--before` it comes from the history of the copy in the binary; without one this step is left out and said.
 5. The first copy comes back, and what was written later is gone. The second comes back, and it is there.
 6. It is removed with its data, and no container, network, volume or folder is left.
 
 An app with `web.secure` is opened as `<app>.apps.localhost`, and its address changes by the port.
 
-- **A new version** is a new `compose.yaml` whose checksum of before goes to the front of `earlier`, in a commit of its own that the history keeps. `--newer` tries the newest images without a change to the files here.
+- **A new version** is a pack with a higher `version`, tried with `--packs <folder>` before it is published. `--newer` tries the newest images without a change to the files here.
 - `processors` has those the test passed on. The test itself runs on any.
 - **The workflow `Shelf`** tests every app each night, and the newest images, and asks whether the images of `more.json` still exist. It only reports: it changes no file, opens no pull request and signs in nowhere. A registry that gives no more images makes an app "not tested", not red.
 - **Not covered:** no script of a page runs, so a page that breaks in a browser passes.

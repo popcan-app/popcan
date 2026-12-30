@@ -5775,14 +5775,12 @@ What was withdrawn once stays withdrawn until the source is deleted. A list that
 
 Community is read out of the binary as long as the repository cannot be reached or does not exist, and that is no error.
 
-## NEXT. Skills of a pack land together, and their settings are not code (2026-12-30)
+## NEXT. Server apps come out of packs (2026-12-30)
 
-- **A setting is a value beside the code.** It has a table of its own, so changing one asks for no approval, survives every update and never widens a right. A setting takes no secret. The routes for the config of views are gone: their names are settings too.
-- **A hook without its setting is off.** An empty sender would otherwise mean every mail.
-- **A sign-in code never leaves by `http.fetch`**, and a host pattern on a suffix where anybody can get a name is refused, for every skill and not only for those of packs.
-- **One yes covers exactly what was read.** The card and the landing ask the same function, and the hash covers each right of each function. If main or the pack moved in between, nothing lands.
-- **What may leave is said as pairs**: something private and a way out, also when one skill writes it down and another one sends it. What an app shows of itself does not count as private there, or every skill would have such a line.
-- **All or nothing.** The skills are checked and tested as they would be on main, then there is one commit. A run that broke in the older version does not have to replay, unlike with a mend by an agent: a new version may go another way.
-- **The owner's own data is set aside, not deleted**, when a pack takes the name of an own skill.
-- **A pause stops everybody but the owner**, as it does while an app is missing. The reason stands beside the skill.
-- **A take comes from a run that began with nothing**, because its replay does. Other runs are refused.
+- **There is no shelf of our own beside the packs.** The apps Popcan checked are packs of Community, read by the same code as anybody's. A test compared plan, bytes, questions and pictures of all twelve with the shelf before it was taken out.
+- **Checked means the bytes of a trusted pack**, no list of sums of earlier files. A plan keeps the version it was made from, so an app goes back with its version and its base.
+- **An update joins what the owner changed with what the pack changed.** Where both changed the same, the app stays as it is and says what is in the way. It never picks a side.
+- **By itself comes only what the owner agreed to before**: from a trusted source, seen for three days, for a file nobody changed, with images from the same places.
+- **A pack with more in it than an app is set up without a model too**, and never wakes an agent. The owner began it by a press and would not expect a conversation that costs money.
+- **One wrong pack is left out and named in the log**, while a wrong file of our own list still stops the start: the packs change without a new version of Popcan, the list does not.
+- **The apps have no links to a manual or to support any more**, and no day their licence was read. A pack has no place for them.
