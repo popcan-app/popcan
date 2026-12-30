@@ -6955,6 +6955,10 @@
       "Chat": {
         "additionalProperties": false,
         "properties": {
+          "app": {
+            "description": "The app on the server this chat sets up",
+            "type": "string"
+          },
           "client": {
             "description": "The API client that opened the chat with its token and the only one that writes in it",
             "type": "string"
@@ -6999,7 +7003,8 @@
               "task",
               "repair",
               "client",
-              "assist"
+              "assist",
+              "app"
             ],
             "type": "string"
           },
@@ -23925,6 +23930,44 @@
         ],
         "type": "object"
       },
+      "ServerAppFact": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "runs",
+              "door",
+              "secure",
+              "owned",
+              "signin",
+              "frame",
+              "copy",
+              "trial"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "likely is a guess of Popcan nobody has seen yet",
+            "enum": [
+              "works",
+              "likely",
+              "fails",
+              "unknown",
+              "off"
+            ],
+            "type": "string"
+          },
+          "why": {
+            "description": "A code that says more",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "state"
+        ],
+        "type": "object"
+      },
       "ServerAppFiles": {
         "additionalProperties": false,
         "properties": {
@@ -24812,6 +24855,57 @@
         ],
         "type": "object"
       },
+      "ServerAppReport": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "by": {
+            "description": "The agent that wrote it",
+            "type": "string"
+          },
+          "fails": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "left": {
+            "description": "What only the owner can do",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppSetupOffer"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "works": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          }
+        },
+        "required": [
+          "works",
+          "fails",
+          "left",
+          "offers",
+          "by",
+          "at"
+        ],
+        "type": "object"
+      },
       "ServerAppRestore": {
         "additionalProperties": false,
         "properties": {
@@ -24934,6 +25028,126 @@
           "memoryFrom",
           "outOfMemory"
         ],
+        "type": "object"
+      },
+      "ServerAppSetup": {
+        "additionalProperties": false,
+        "properties": {
+          "began": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "can": {
+            "description": "A press starts or goes on with it now",
+            "type": "boolean"
+          },
+          "cannot": {
+            "description": "Why not; absent when it can",
+            "enum": [
+              "agent",
+              "rights",
+              "budget",
+              "full",
+              "kept",
+              "secure",
+              "broken"
+            ],
+            "type": "string"
+          },
+          "chat": {
+            "type": "string"
+          },
+          "ended": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "facts": {
+            "description": "What Popcan checked itself",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppFact"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "further sets up an app that is installed; nothing is installed again",
+            "enum": [
+              "install",
+              "further"
+            ],
+            "type": "string"
+          },
+          "plan": {
+            "description": "The hash of the plan that waits for the owner's yes",
+            "type": "string"
+          },
+          "report": {
+            "$ref": "#/components/schemas/ServerAppReport",
+            "description": "The last one; the words of an agent"
+          },
+          "state": {
+            "description": "waits: the owner has to say something",
+            "enum": [
+              "none",
+              "working",
+              "waits",
+              "stopped",
+              "done"
+            ],
+            "type": "string"
+          },
+          "why": {
+            "description": "Why it stopped",
+            "enum": [
+              "owner",
+              "budget",
+              "steps",
+              "rounds",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "can",
+          "kind",
+          "state",
+          "began",
+          "ended",
+          "facts"
+        ],
+        "type": "object"
+      },
+      "ServerAppSetupOffer": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "widget",
+              "service",
+              "connection"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 160,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "type": "object"
+      },
+      "ServerAppSetupStart": {
+        "additionalProperties": false,
+        "properties": {
+          "wish": {
+            "description": "What the owner wants of it, in their own words",
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ServerAppShown": {
@@ -60467,6 +60681,98 @@
           }
         },
         "summary": "Show a password of an app (owner only, recent sign-in)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/setup": {
+      "get": {
+        "operationId": "server-apps-setup-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppSetup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How far the setup of an app with an agent is, what Popcan checked itself and the last report (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      },
+      "post": {
+        "operationId": "server-apps-setup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppSetupStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppSetup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set an app up with an agent, or go on with that; answers the chat (owner only)",
         "tags": [
           "Server apps"
         ]

@@ -8,6 +8,7 @@ import type {
   ServerAppMoreOffered,
   ServerAppOffered,
   ServerAppPlan,
+  ServerAppSetup,
   ServerAppSignIn,
   ServerAppTarget,
   ServerJob,
@@ -273,5 +274,15 @@ export const opening = (more: Partial<DoorOpening> = {}): DoorOpening => ({
   action: "https://notes.example.net/.popcan/enter",
   frame: true,
   ticket: "once",
+  ...more,
+})
+
+export const setup = (more: Partial<ServerAppSetup> = {}): ServerAppSetup => ({
+  began: 0,
+  can: true,
+  ended: 0,
+  facts: [],
+  kind: "install",
+  state: "none",
   ...more,
 })

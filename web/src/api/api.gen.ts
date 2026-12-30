@@ -1885,6 +1885,8 @@ export type CeremonyOutBody = {
 }
 
 export type Chat = {
+  /** The app on the server this chat sets up */
+  app?: string
   /** The API client that opened the chat with its token and the only one that writes in it */
   client?: string
   connection?: string
@@ -1897,7 +1899,7 @@ export type Chat = {
   /** What the agent is told after each device action: a brief report (the default), a full one or nothing */
   observe: "brief" | "full" | "none"
   outputTokens: number
-  source: "chat" | "task" | "repair" | "client" | "assist"
+  source: "chat" | "task" | "repair" | "client" | "assist" | "app"
   status: "idle" | "running" | "failed"
   taskId?: string
   title: string
@@ -6551,6 +6553,14 @@ export type ServerAppDetail = {
   web?: ServerAppWeb
 }
 
+export type ServerAppFact = {
+  code: "runs" | "door" | "secure" | "owned" | "signin" | "frame" | "copy" | "trial"
+  /** likely is a guess of Popcan nobody has seen yet */
+  state: "works" | "likely" | "fails" | "unknown" | "off"
+  /** A code that says more */
+  why?: string
+}
+
 export type ServerAppFiles = {
   /** Values of variables the file leaves open. They are plain text */
   answers?: Record<string, string>
@@ -6808,6 +6818,17 @@ export type ServerAppReach = {
   write: boolean
 }
 
+export type ServerAppReport = {
+  at: number
+  /** The agent that wrote it */
+  by: string
+  fails: string[]
+  /** What only the owner can do */
+  left: string[]
+  offers: ServerAppSetupOffer[]
+  works: string[]
+}
+
 export type ServerAppRestore = {
   /** The id of the copy */
   copy: string
@@ -6841,6 +6862,38 @@ export type ServerAppService = {
   outOfMemory: boolean
   since: number
   state: "prepared" | "starting" | "healthy" | "failing" | "stopped" | "unknown"
+}
+
+export type ServerAppSetup = {
+  began: number
+  /** A press starts or goes on with it now */
+  can: boolean
+  /** Why not; absent when it can */
+  cannot?: "agent" | "rights" | "budget" | "full" | "kept" | "secure" | "broken"
+  chat?: string
+  ended: number
+  /** What Popcan checked itself */
+  facts: ServerAppFact[]
+  /** further sets up an app that is installed; nothing is installed again */
+  kind: "install" | "further"
+  /** The hash of the plan that waits for the owner's yes */
+  plan?: string
+  /** The last one; the words of an agent */
+  report?: ServerAppReport
+  /** waits: the owner has to say something */
+  state: "none" | "working" | "waits" | "stopped" | "done"
+  /** Why it stopped */
+  why?: "owner" | "budget" | "steps" | "rounds" | "error"
+}
+
+export type ServerAppSetupOffer = {
+  kind: "widget" | "service" | "connection"
+  text: string
+}
+
+export type ServerAppSetupStart = {
+  /** What the owner wants of it, in their own words */
+  wish?: string
 }
 
 export type ServerAppShown = {
@@ -12320,6 +12373,16 @@ export function serverAppsRestore(params: { app: string }, body: ServerAppRestor
 /** Show a password of an app (owner only, recent sign-in) */
 export function serverAppsSecretShow(params: { app: string; name: string }, options?: RequestOptions): Promise<ServerAppShown> {
   return request<ServerAppShown>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/secrets/${encodeURIComponent(String(params.name))}/show`, undefined, undefined, options)
+}
+
+/** Set an app up with an agent, or go on with that; answers the chat (owner only) */
+export function serverAppsSetup(params: { app: string }, body: ServerAppSetupStart, options?: RequestOptions): Promise<ServerAppSetup> {
+  return request<ServerAppSetup>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/setup`, undefined, body, options)
+}
+
+/** How far the setup of an app with an agent is, what Popcan checked itself and the last report (owner only) */
+export function serverAppsSetupGet(params: { app: string }, options?: RequestOptions): Promise<ServerAppSetup> {
+  return request<ServerAppSetup>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/setup`, undefined, undefined, options)
 }
 
 /** How the owner is signed in to an app, and how the last try ended (owner only) */
