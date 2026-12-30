@@ -6140,6 +6140,7 @@ export type MessageKey =
   | "serverapps.change.sharedFolder"
   | "serverapps.change.signIn"
   | "serverapps.change.startFile"
+  | "serverapps.change.takes"
   | "serverapps.change.user"
   | "serverapps.change.variables"
   | "serverapps.copies.about"

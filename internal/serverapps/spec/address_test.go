@@ -66,6 +66,7 @@ func TestChangesOfTheNewFieldsAreSeen(t *testing.T) {
 		"unforwarded": {func(p *spec.Plan) { p.Web.Unforwarded = true }, spec.PageChanged},
 		"first":       {func(p *spec.Plan) { p.First = spec.FirstSignup }, spec.AdminChanged},
 		"reserved":    {func(p *spec.Plan) { p.Services[0].Limits.Reserved = 1 }, spec.Behaviour},
+		"takes":       {func(p *spec.Plan) { p.Takes = "data" }, spec.TakesChanged},
 	} {
 		now := demo()
 		c.change(&now)

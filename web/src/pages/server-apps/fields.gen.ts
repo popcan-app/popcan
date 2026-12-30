@@ -192,6 +192,7 @@ export const COMPOSE_FIELDS: readonly ComposeField[] = [
   {"path":"x-popcan.admin.password","form":"text","use":"used","text":"serverapps.field.xPopcanAdminPassword","example":"stash:notes/DB_PASSWORD"},
   {"path":"x-popcan.first","form":"one-of","values":["signup"],"use":"used","text":"serverapps.field.xPopcanFirst","example":"signup"},
   {"path":"x-popcan.fill","form":"list","use":"used","text":"serverapps.field.xPopcanFill","example":"[\"./files/app.conf\"]"},
+  {"path":"x-popcan.takes","form":"text","use":"used","text":"serverapps.field.xPopcanTakes","example":"data"},
   {"path":"x-popcan.start","form":"list","use":"used","text":"serverapps.field.xPopcanStart","example":"[{from: ./files/app.conf, to: ./data/app.conf}]"},
   {"path":"x-popcan.start[].from","form":"text","use":"used","text":"serverapps.field.xPopcanStartFrom","example":"./files/app.conf"},
   {"path":"x-popcan.start[].to","form":"text","use":"used","text":"serverapps.field.xPopcanStartTo","example":"./data/app.conf"},

@@ -6125,6 +6125,7 @@ const messages: Messages = {
   "serverapps.change.sharedFolder": "What it may do in the shared folder “{name}” changes",
   "serverapps.change.signIn": "How people sign in to it changes",
   "serverapps.change.startFile": "What it finds at “{name}” when nothing is there changes",
+  "serverapps.change.takes": "The folder for new files changes",
   "serverapps.change.user": "“{name}” runs under another user",
   "serverapps.change.variables": "The setting “{name}” changes",
   "serverapps.copies.about": "A copy holds what the app keeps in its own folders. Files in shared folders are copied apart from it, and only when you turn that on.",
