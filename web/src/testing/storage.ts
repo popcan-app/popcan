@@ -402,10 +402,10 @@ export function storageServer(w: World, answers: Record<string, Answer> = {}) {
     },
     "POST /buckets/*/move/clean": ({ path, body }) => {
       const name = path.split("/")[2] ?? ""
-      const { remove } = body as { remove: boolean }
+      const { move: id, remove } = body as { move: string; remove: boolean }
       const old = w.page.old ?? []
-      if (!remove) for (const o of old) if (o.bucket === name) o.kept = true
-      w.page.old = remove ? old.filter((o) => o.bucket !== name) : old
+      if (!remove) for (const o of old) if (o.move === id) o.kept = true
+      w.page.old = remove ? old.filter((o) => o.move !== id) : old
       return bucketOf(name)?.move
         ? change(name, remove ? { step: "ended", oldFiles: false } : {})
         : move({ bucket: name, step: "over" })

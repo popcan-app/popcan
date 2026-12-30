@@ -267,11 +267,12 @@ func (r routes) moves(svc objects.MoveService) {
 		func(ctx context.Context, in *struct {
 			BucketPath
 			Body struct {
-				Remove bool `json:"remove"`
+				Move   string `json:"move" minLength:"1" maxLength:"64"`
+				Remove bool   `json:"remove"`
 			}
 		},
 		) (*body[objects.BucketMove], error) {
-			return answer(svc.Clean(ctx, in.Bucket, in.Body.Remove))
+			return answer(svc.Clean(ctx, in.Bucket, in.Body.Move, in.Body.Remove))
 		})
 }
 

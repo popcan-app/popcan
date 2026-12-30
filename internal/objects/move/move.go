@@ -64,6 +64,6 @@ func (*Mover) Back(context.Context, string, bool) (objects.BucketMove, error) {
 	return objects.BucketMove{}, objects.ErrNotBuilt
 }
 
-func (*Mover) Clean(context.Context, string, bool) (objects.BucketMove, error) {
+func (*Mover) Clean(context.Context, string, string, bool) (objects.BucketMove, error) {
 	return objects.BucketMove{}, objects.ErrNotBuilt
 }

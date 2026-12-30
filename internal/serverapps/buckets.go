@@ -1,7 +1,6 @@
 package serverapps
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -151,46 +150,15 @@ func (m *Manager) asksStorage(ctx context.Context, r record, p spec.Plan) *Serve
 	if len(out.Asks) == 0 || m.o.Storage == nil {
 		return nil
 	}
-	if m.o.Storages == nil {
+	if m.o.Offers == nil {
 		return out
 	}
-	page, err := m.o.Storages.Page(ctx)
+	offers, err := m.o.Offers(ctx, len(out.Asks))
 	if err != nil {
 		m.warn(ctx, "the storages for an app were not read", r.ID, err)
 		return out
 	}
-	out.Offers = offers(page.Storages)
-	return out
-}
-
-func offers(cards []objects.StorageCard) []objects.StorageOffer {
-	out := []objects.StorageOffer{}
-	for _, c := range cards {
-		o := objects.StorageOffer{ID: c.ID, Name: c.Name, Kind: c.Kind, Free: c.Free, Usual: c.Usual, Warning: c.Warning, Provider: c.Provider}
-		switch {
-		case c.State == objects.Away || c.State == objects.Refused || c.State == objects.Making:
-			o.Why = "away"
-		case c.State == objects.NoWrites:
-			o.Why = "room"
-		case c.Only != "" && c.Buckets > 0:
-			o.Why = "one-bucket"
-		case c.Can.Parts == objects.No:
-			o.Why = "parts"
-		}
-		out = append(out, o)
-	}
-	slices.SortStableFunc(out, func(a, b objects.StorageOffer) int {
-		rank := func(o objects.StorageOffer) int {
-			switch {
-			case o.Why != "":
-				return 2
-			case o.Usual:
-				return 0
-			}
-			return 1
-		}
-		return cmp.Compare(rank(a), rank(b))
-	})
+	out.Offers = append(out.Offers, offers...)
 	return out
 }
 

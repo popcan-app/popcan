@@ -22,7 +22,7 @@ function OldFiles({ o, all, reload }: { o: StorageOldFiles; all: All; reload: ()
   const clean = (remove: boolean) => {
     setBusy(true)
     void tried(() =>
-      bucketMoveClean({ bucket: o.bucket }, { remove }).then(() => {
+      bucketMoveClean({ bucket: o.bucket }, { move: o.move, remove }).then(() => {
         reload()
         navigate(STORAGES, true)
       }),

@@ -219,7 +219,7 @@ test("back again: the copy at the provider goes when the owner says so", async (
   await shows("Back in Home storage")
   await press("Delete the copy in Cloud")
   await until(() => net.to(`${POST}/clean`).length === 1, "the clean up")
-  expect(net.to(`${POST}/clean`)).toEqual([{ remove: true }])
+  expect(net.to(`${POST}/clean`)).toEqual([{ move: "mov_1", remove: true }])
 })
 
 test("old files that are being deleted are said", async () => {
@@ -250,12 +250,12 @@ test("old files are kept, or deleted after a question", async () => {
   expect(net.sent).toEqual([])
   await press("Delete 3.0 GB")
   await until(() => at() === "/storage", "the page")
-  expect(net.to(`${POST}/clean`)).toEqual([{ remove: true }])
+  expect(net.to(`${POST}/clean`)).toEqual([{ move: "mov_1", remove: true }])
   await closeStorage()
   const kept = await openStorage(`${HERE}/old`, world({ page: { old: [old()] } }))
   await press("Keep them")
   await until(() => at() === "/storage", "the page")
-  expect(kept.to(`${POST}/clean`)).toEqual([{ remove: false }])
+  expect(kept.to(`${POST}/clean`)).toEqual([{ move: "mov_1", remove: false }])
   await closeStorage()
   await openStorage(`${HERE}/old`, world({ buckets: [] }))
   await shows("No old files are here")

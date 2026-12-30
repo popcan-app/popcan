@@ -115,6 +115,6 @@ func (unbuilt) Back(context.Context, string, bool) (objects.BucketMove, error) {
 	return objects.BucketMove{}, objects.ErrNotBuilt
 }
 
-func (unbuilt) Clean(context.Context, string, bool) (objects.BucketMove, error) {
+func (unbuilt) Clean(context.Context, string, string, bool) (objects.BucketMove, error) {
 	return objects.BucketMove{}, objects.ErrNotBuilt
 }

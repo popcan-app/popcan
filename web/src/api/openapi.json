@@ -5704,11 +5704,17 @@
       "Bucket-move-cleanRequest": {
         "additionalProperties": false,
         "properties": {
+          "move": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
           "remove": {
             "type": "boolean"
           }
         },
         "required": [
+          "move",
           "remove"
         ],
         "type": "object"

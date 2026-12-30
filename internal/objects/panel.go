@@ -449,8 +449,8 @@ type MoveService interface {
 	Lost(ctx context.Context, bucket string, w io.Writer) error
 	// Back needs lossy while the side the bucket is on is dead.
 	Back(ctx context.Context, bucket string, lossy bool) (BucketMove, error)
-	// Clean deletes the old files, or keeps them and does not ask again.
-	Clean(ctx context.Context, bucket string, remove bool) (BucketMove, error)
+	// Clean deletes the old files of this move, or keeps them and does not ask again.
+	Clean(ctx context.Context, bucket, move string, remove bool) (BucketMove, error)
 }
 
 type Services struct {

@@ -220,12 +220,12 @@ type rig struct {
 	files   *serverappstest.Files
 	copier  *serverappstest.Copier
 	saver   serverapps.Copier
-	// storage gives buckets, storages and buckets say where they are.
-	storage  objects.ForApps
-	storages objects.StorageService
-	buckets  objects.BucketService
-	stash    *memory.Store
-	room     serverapps.ServerAppRoom
+	// storage gives buckets, offers and buckets say where they are.
+	storage objects.ForApps
+	offers  func(context.Context, int) ([]objects.StorageOffer, error)
+	buckets objects.BucketService
+	stash   *memory.Store
+	room    serverapps.ServerAppRoom
 	// copier and tags are nil until a test needs them, server gives them to the manager.
 	tags serverapps.Tags
 	// far are other machines by their id, with an engine each.
@@ -339,7 +339,7 @@ func (r *rig) server() {
 	r.m = serverapps.New(serverapps.Options{
 		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil }, Ready: r.readies,
 		Store: r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(), Carry: r.line, Chats: r.chats,
-		Storage: r.storage, Storages: r.storages, Buckets: r.buckets,
+		Storage: r.storage, Offers: r.offers, Buckets: r.buckets,
 		On: func(context.Context) bool {
 			r.mu.Lock()
 			defer r.mu.Unlock()

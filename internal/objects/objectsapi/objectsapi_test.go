@@ -67,7 +67,7 @@ func TestTheRightsOfStorages(t *testing.T) {
 		{http.MethodGet, "/buckets/b/move/back", ""},
 		{http.MethodGet, "/buckets/b/move/back/list", ""},
 		{http.MethodPost, "/buckets/b/move/back", `{"lossy":true}`},
-		{http.MethodPost, "/buckets/b/move/clean", `{"remove":true}`},
+		{http.MethodPost, "/buckets/b/move/clean", `{"move":"mov_a","remove":true}`},
 	}
 	for _, c := range calls {
 		do(token, c.method, c.path, c.body, http.StatusForbidden, "")

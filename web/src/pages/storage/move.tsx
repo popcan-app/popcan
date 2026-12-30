@@ -852,7 +852,7 @@ export function MoveCard({ b, reload }: { b: BucketDetail; reload: () => void })
         acts={
           <Btn
             loading={busy === "clean"}
-            onClick={() => run("clean", () => bucketMoveClean({ bucket: b.name }, { remove: true }))}
+            onClick={() => run("clean", () => bucketMoveClean({ bucket: b.name }, { move: m.id, remove: true }))}
           >
             {t("storage.done.deleteCopy", { name: m.from.name })}
           </Btn>

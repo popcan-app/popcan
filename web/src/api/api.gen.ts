@@ -1553,6 +1553,7 @@ export type BucketMoveBackRequest = {
 }
 
 export type BucketMoveCleanRequest = {
+  move: string
   remove: boolean
 }
 

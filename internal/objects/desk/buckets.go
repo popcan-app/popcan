@@ -752,7 +752,7 @@ func (d *Desk) stopMove(ctx context.Context, name string) error {
 	switch {
 	case err != nil:
 	case m.Step == objects.MoveOpen:
-		_, err = moves.Clean(ctx, name, false)
+		_, err = moves.Clean(ctx, name, m.ID, false)
 	default:
 		_, err = moves.Stop(ctx, name)
 	}

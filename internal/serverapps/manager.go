@@ -101,11 +101,11 @@ type Options struct {
 	Copier Copier
 	// Storage makes buckets for apps. Without it none gets one.
 	Storage objects.ForApps
-	// Storages and Buckets are read for the owner alone.
-	Storages objects.StorageService
-	Buckets  objects.BucketService
-	Tags     Tags
-	Carry    carry.Opener
+	// Offers and Buckets are read for the owner alone. buckets is how many kinds of files the app has.
+	Offers  func(ctx context.Context, buckets int) ([]objects.StorageOffer, error)
+	Buckets objects.BucketService
+	Tags    Tags
+	Carry   carry.Opener
 	// LineSpeed is what the line between two machines was measured with, in bits a second, 0 when it never was.
 	LineSpeed func(ctx context.Context, from, to string) int64
 	// EngineAgain orders a restart of the engine of a machine and does not wait for it.

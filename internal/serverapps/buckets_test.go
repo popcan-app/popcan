@@ -60,15 +60,6 @@ func (d *desk) fail(err error) {
 	d.err = err
 }
 
-type page struct {
-	objects.StorageService
-	cards []objects.StorageCard
-}
-
-func (p page) Page(context.Context) (objects.StoragesPage, error) {
-	return objects.StoragesPage{Storages: p.cards}, nil
-}
-
 type cards struct {
 	objects.BucketService
 	list []objects.BucketCard
@@ -90,11 +81,9 @@ func withDesk(t *testing.T) (*rig, *desk) {
 	d := &desk{at: map[string]string{}, secret: "a long secret of the bucket"}
 	r := newRig(t)
 	r.storage = d
-	r.storages = page{cards: []objects.StorageCard{
-		{ID: "sto_far", Name: "Far", Kind: objects.Outside, State: objects.Away},
-		{ID: "sto_b", Name: "Bee", Kind: objects.Outside, State: objects.Works},
-		{ID: "sto_a", Name: "Here", Kind: objects.Own, State: objects.Works, Usual: true, Free: 5},
-	}}
+	r.offers = func(context.Context, int) ([]objects.StorageOffer, error) {
+		return []objects.StorageOffer{{ID: "sto_a", Name: "Here", Kind: objects.Own, Usual: true, Free: 5}, {ID: "sto_b", Name: "Bee", Kind: objects.Outside}, {ID: "sto_far", Name: "Far", Kind: objects.Outside, Why: "away"}}, nil
+	}
 	r.buckets = cards{list: []objects.BucketCard{{Name: "notes-files", App: app, For: "Pictures", Bytes: 7}, {Name: "x", App: "other", For: "Pictures"}}}
 	r.server()
 	r.serve()
