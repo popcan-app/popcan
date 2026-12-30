@@ -46,7 +46,7 @@ The address of the panel, the ports, the data directory and the image are in `/e
 | `GIT_PORT`                      |                   | port for [git over SSH](#git-access-to-your-skills)                                                                                                    |
 | `MACHINES_PORT`                 |                   | `20001` opens the direct way for other machines of yours (UDP); empty sends them through the panel's address, which is slower                          |
 | `APP_LINK`                      | `on`              | `no-statistics` sends no statistics; `off` turns off everything that comes from popcan.app                                                             |
-| `MACHINE`                       | by the installer  | `mac`, `pc` or `server`: the kind of machine in the statistics; empty says nothing                                                                    |
+| `MACHINE`                       | by the installer  | `mac`, `pc` or `server`: the kind of machine in the statistics; empty says nothing                                                                     |
 | `DATA`                          | `/var/lib/popcan` | folder with the database, backups and files                                                                                                            |
 | `IMAGE`                         | `…/popcan:main`   | image of the server                                                                                                                                    |
 
