@@ -156,6 +156,8 @@ export const target = (more: Partial<ServerAppTarget> = {}): ServerAppTarget => 
 export const offered = (more: Partial<ServerAppOffered> = {}): ServerAppOffered => ({
   app: "album",
   broken: false,
+  category: "media",
+  checked: true,
   disk: 4 * GB,
   download: 900 * MB,
   files: { compose: COMPOSE },
@@ -163,10 +165,13 @@ export const offered = (more: Partial<ServerAppOffered> = {}): ServerAppOffered 
   installed: false,
   memory: 2 * GB,
   missing: [],
+  pictures: [],
   purpose: "photos",
+  replaces: ["Google Photos"],
   secure: false,
   shared: ["Gallery"],
   text: "Keeps your photos and shows them on every device.",
   title: "Album",
+  words: ["photos"],
   ...more,
 })
