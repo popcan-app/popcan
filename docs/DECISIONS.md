@@ -5406,7 +5406,7 @@ These details were decided by the agent and may be revisited. Such a phone had n
 - **Samples come through the server.** A browser asks no other site for them, and a sample is compared with the list like every other file.
 - **One program, one version.** What understands and what speaks come in one image, so `voice.versions` (`newest` or `fixed`) holds for both. A new version is tried on a test recording first, and the old one comes back when it fails.
 - **The program has no network and no rights.** It gets a read-only root, no capabilities, 1200 MB, the models read-only and one folder with its two sockets. Popcan downloads everything itself, over https from the addresses of the list, and compares size and SHA-256 before anything is used. The container starts when somebody speaks or listens and ends by itself.
-- **The first image is pinned, newer ones are found by tag.** `local.Image` is a digest. A newer version is the highest version tag of the package, taken by its digest; the list of languages comes out of that image. Its signature is not checked.
+- **The first image is pinned, newer ones are found by tag.** `local.Image` is a digest. A newer version is the highest version tag of the package, taken by its digest; the list of languages comes out of that image.
 - **Files lie once, versions are folders of links.** An update shows the same files to the new version under the names of its list, so the old one keeps working until the trial passed.
 - **It answers for `stt` and `tts` while the owner gave the role to no model** (`builtin` in the roles).
 - **The setup asks for languages right after the account**, and the step can be left without one.
