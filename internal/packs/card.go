@@ -10,6 +10,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/packs/packfile"
@@ -44,7 +45,7 @@ type offer struct {
 
 func (o offer) key() string {
 	choices, _ := json.Marshal(o.choices)
-	return sum(strings.Join([]string{o.id, digest(o.sides.base), digest(o.sides.mine), digest(o.sides.next), digest(o.was), digest(o.takes), string(choices), fmt.Sprint(o.texts != nil), digest(o.texts), fmt.Sprint(o.fresh)}, " "))
+	return sum(strings.Join([]string{o.id, digest(o.sides.base), digest(o.sides.mine), digest(o.sides.next), digest(o.was), digest(o.takes), string(choices), strconv.FormatBool(o.texts != nil), digest(o.texts), strconv.FormatBool(o.fresh)}, " "))
 }
 
 // card is computed once for the same files and answers, since tests and takes run for it.
@@ -78,7 +79,7 @@ func (s *Service) card(ctx context.Context, o offer) (*card, error) {
 // aroundIt adds what depends on more than the files: values of settings and the server app as it is now.
 func (s *Service) aroundIt(ctx context.Context, o offer, c *card) (*card, error) {
 	out := *c
-	out.notes = slices.Clone(c.notes)
+	out.notes, out.failing = slices.Clone(c.notes), slices.Clone(c.failing)
 	settings, err := s.settings(ctx, code(c.files))
 	if err != nil {
 		return nil, err
@@ -96,6 +97,9 @@ func (s *Service) aroundIt(ctx context.Context, o offer, c *card) (*card, error)
 			return nil, err
 		}
 		out.wishes = append(out.wishes, look.Wishes...)
+		if look.Refused != "" {
+			out.failing = append(out.failing, fmt.Sprintf("The compose file of %s cannot be used: %s", app, look.Refused))
+		}
 		if look.Misfit {
 			out.notes = append(out.notes, Note{Code: "override", What: app})
 		}

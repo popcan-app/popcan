@@ -73,11 +73,11 @@ type Places interface {
 type (
 	body[T any] struct{ Body T }
 	none        struct{}
-	packPath    struct {
+	InPath      struct {
 		Source string `path:"source" maxLength:"40"`
 		Pack   string `path:"pack" maxLength:"64"`
 	}
-	idPath struct {
+	InID struct {
 		ID string `path:"id" maxLength:"40"`
 	}
 	picture struct {
@@ -122,12 +122,12 @@ func Register(s *api.Server, svc Operations, places Places, sharing Sharing) {
 	api.Register(s, read("packs-list", "", "The packs of every source with what is installed, the newest version of each"),
 		func(ctx context.Context, in *Query) (*body[[]Row], error) { return answer(svc.List(ctx, *in)) })
 	api.Register(s, read("packs-get", "/{source}/{pack}", "One pack: its card with what it can do, its steps, settings and changes"),
-		func(ctx context.Context, in *packPath) (*body[View], error) {
+		func(ctx context.Context, in *InPath) (*body[View], error) {
 			return answer(svc.Get(ctx, in.Source, in.Pack, nil))
 		})
 	api.Register(s, own("packs-choose", http.MethodPost, "/{source}/{pack}/card", "The card of an update with these answers to its conflicts. Nothing is kept; its cardHash is the one to say yes to"),
 		func(ctx context.Context, in *struct {
-			packPath
+			InPath
 			Body struct {
 				Choices map[string]string `json:"choices" doc:"By path: mine, new or joined"`
 			}
@@ -137,7 +137,7 @@ func Register(s *api.Server, svc Operations, places Places, sharing Sharing) {
 		})
 	api.Register(s, holds(read("packs-file", "/{source}/{pack}/file", "One text file of a pack"), "text/plain"),
 		func(ctx context.Context, in *struct {
-			packPath
+			InPath
 			Path string `query:"path" required:"true" maxLength:"300"`
 			Of   string `query:"of" enum:"new,mine,base" default:"new" doc:"The version of the source, the owner's file, or that file as it was installed"`
 		},
@@ -149,7 +149,7 @@ func Register(s *api.Server, svc Operations, places Places, sharing Sharing) {
 			return &picture{ContentType: "text/plain; charset=utf-8", CacheControl: "no-store", Body: s.Masked(ctx, b)}, nil
 		})
 	api.Register(s, holds(read("packs-icon", "/{source}/{pack}/icon", "The icon of a pack, drawn anew by this server"), "image/png"),
-		func(ctx context.Context, in *packPath) (*picture, error) {
+		func(ctx context.Context, in *InPath) (*picture, error) {
 			b, err := svc.Icon(ctx, in.Source, in.Pack)
 			if err != nil {
 				return nil, errHTTP(err)
@@ -165,7 +165,7 @@ func Register(s *api.Server, svc Operations, places Places, sharing Sharing) {
 	} {
 		api.Register(s, own(x.id, http.MethodPost, "/{source}/{pack}"+x.path, x.summary),
 			func(ctx context.Context, in *struct {
-				packPath
+				InPath
 				Body Yes
 			},
 			) (*body[View], error) {
@@ -174,14 +174,14 @@ func Register(s *api.Server, svc Operations, places Places, sharing Sharing) {
 	}
 	api.Register(s, own("packs-step", http.MethodPost, "/{source}/{pack}/step", "Try a step again or leave it out"),
 		func(ctx context.Context, in *struct {
-			packPath
+			InPath
 			Body StepDo
 		},
 		) (*body[View], error) {
 			return answer(svc.Step(ctx, in.Source, in.Pack, in.Body))
 		})
 	api.Register(s, own("packs-join", http.MethodPost, "/{source}/{pack}/join", "Let an agent join the two versions of each conflict, or look at the step that failed: a chat whose draft holds the files"),
-		func(ctx context.Context, in *packPath) (*body[Joined], error) {
+		func(ctx context.Context, in *InPath) (*body[Joined], error) {
 			return answer(svc.Join(ctx, in.Source, in.Pack))
 		})
 	for _, x := range []struct {
@@ -193,13 +193,13 @@ func Register(s *api.Server, svc Operations, places Places, sharing Sharing) {
 		{"packs-anyway", "/anyway", "Run a pack its source took back", svc.Anyway},
 	} {
 		api.Register(s, own(x.id, http.MethodPost, "/{source}/{pack}"+x.path, x.summary),
-			func(ctx context.Context, in *packPath) (*body[View], error) {
+			func(ctx context.Context, in *InPath) (*body[View], error) {
 				return answer(x.do(ctx, in.Source, in.Pack))
 			})
 	}
 	api.Register(s, own("packs-remove", http.MethodDelete, "/{source}/{pack}", "Take a pack away with its functions, hooks, widgets and approvals"),
 		func(ctx context.Context, in *struct {
-			packPath
+			InPath
 			Data bool `query:"data" doc:"Delete what it stored too"`
 		},
 		) (*none, error) {
@@ -243,12 +243,12 @@ func registerPlaces(s *api.Server, places Places, read func(id, path, summary st
 			return answer(places.Add(ctx, in.Body))
 		})
 	api.Register(s, own("packs-sources-look", http.MethodPost, "/sources/{id}/look", "Ask a source now. What goes wrong is in its error"),
-		func(ctx context.Context, in *idPath) (*body[sources.Source], error) {
+		func(ctx context.Context, in *InID) (*body[sources.Source], error) {
 			return answer(places.Look(ctx, in.ID))
 		})
 	api.Register(s, own("packs-sources-off", http.MethodPost, "/sources/{id}/off", "Switch a source off or on"),
 		func(ctx context.Context, in *struct {
-			idPath
+			InID
 			Body struct {
 				Off bool `json:"off"`
 			}
@@ -257,18 +257,18 @@ func registerPlaces(s *api.Server, places Places, read func(id, path, summary st
 			return one(ctx, in.ID, places.SetOff(ctx, in.ID, in.Body.Off))
 		})
 	api.Register(s, own("packs-sources-host", http.MethodPost, "/sources/{id}/host", "Trust the key the host of a source shows now"),
-		func(ctx context.Context, in *idPath) (*body[sources.Source], error) {
+		func(ctx context.Context, in *InID) (*body[sources.Source], error) {
 			return one(ctx, in.ID, places.AcceptHost(ctx, in.ID))
 		})
 	api.Register(s, own("packs-sources-delete", http.MethodDelete, "/sources/{id}", "Take a source away. Its packs stay and get no more updates"),
-		func(ctx context.Context, in *idPath) (*none, error) { return nil, errHTTP(places.Delete(ctx, in.ID)) })
+		func(ctx context.Context, in *InID) (*none, error) { return nil, errHTTP(places.Delete(ctx, in.ID)) })
 	api.Register(s, own("packs-fork-get", http.MethodGet, "/sources/{id}/fork", "The owner's copy of a source, which packs are sent to"),
-		func(ctx context.Context, in *idPath) (*body[sources.Fork], error) {
+		func(ctx context.Context, in *InID) (*body[sources.Fork], error) {
 			return answer(places.Fork(ctx, in.ID))
 		})
 	api.Register(s, own("packs-fork-set", http.MethodPut, "/sources/{id}/fork", "Name the owner's copy of a source"),
 		func(ctx context.Context, in *struct {
-			idPath
+			InID
 			Body struct {
 				Address string `json:"address" maxLength:"500"`
 				Login   string `json:"login" maxLength:"40"`
@@ -278,7 +278,7 @@ func registerPlaces(s *api.Server, places Places, read func(id, path, summary st
 			return answer(places.SetFork(ctx, in.ID, in.Body.Address, in.Body.Login))
 		})
 	api.Register(s, own("packs-fork-host", http.MethodPost, "/sources/{id}/fork/host", "Trust the key the host of the owner's copy shows now"),
-		func(ctx context.Context, in *idPath) (*body[sources.Fork], error) {
+		func(ctx context.Context, in *InID) (*body[sources.Fork], error) {
 			if err := places.AcceptForkHost(ctx, in.ID); err != nil {
 				return nil, errHTTP(err)
 			}
@@ -300,10 +300,10 @@ func registerSharing(s *api.Server, sharing Sharing, own func(id, method, path, 
 			return answer(sharing.Begin(ctx, in.Body.Slug))
 		})
 	api.Register(s, own("packs-share-get", http.MethodGet, "/share/{id}", "What a share has, what it misses and what would become public"),
-		func(ctx context.Context, in *idPath) (*body[Share], error) { return answer(sharing.Get(ctx, in.ID)) })
+		func(ctx context.Context, in *InID) (*body[Share], error) { return answer(sharing.Get(ctx, in.ID)) })
 	api.Register(s, own("packs-share-set", http.MethodPut, "/share/{id}", "Answer what was found and what stays, and change the header"),
 		func(ctx context.Context, in *struct {
-			idPath
+			InID
 			Body ShareEdit
 		},
 		) (*body[Share], error) {
@@ -311,7 +311,7 @@ func registerSharing(s *api.Server, sharing Sharing, own func(id, method, path, 
 		})
 	api.Register(s, own("packs-share-send", http.MethodPost, "/share/{id}/send", "Send a share to the owner's copy of the source and answer where the request is opened"),
 		func(ctx context.Context, in *struct {
-			idPath
+			InID
 			Body struct {
 				Agreed bool `json:"agreed" doc:"The owner accepts CLA.md, when the share asks for it"`
 			}
@@ -320,7 +320,7 @@ func registerSharing(s *api.Server, sharing Sharing, own func(id, method, path, 
 			return answer(sharing.Send(ctx, in.ID, in.Body.Agreed))
 		})
 	api.Register(s, holds(own("packs-share-zip", http.MethodGet, "/share/{id}/zip", "A share as a zip"), "application/zip"),
-		func(ctx context.Context, in *idPath) (*zipped, error) {
+		func(ctx context.Context, in *InID) (*zipped, error) {
 			b, err := sharing.Zip(ctx, in.ID)
 			if err != nil {
 				return nil, errHTTP(err)
@@ -331,8 +331,11 @@ func registerSharing(s *api.Server, sharing Sharing, own func(id, method, path, 
 
 type noSharing struct{}
 
-func (noSharing) Begin(context.Context, string) (Share, error)          { return Share{}, ErrNotBuilt }
-func (noSharing) Get(context.Context, string) (Share, error)            { return Share{}, ErrNotBuilt }
+func (noSharing) Begin(context.Context, string) (Share, error) { return Share{}, ErrNotBuilt }
+
+func (noSharing) Get(context.Context, string) (Share, error) { return Share{}, ErrNotBuilt }
+
 func (noSharing) Set(context.Context, string, ShareEdit) (Share, error) { return Share{}, ErrNotBuilt }
-func (noSharing) Send(context.Context, string, bool) (Share, error)     { return Share{}, ErrNotBuilt }
-func (noSharing) Zip(context.Context, string) ([]byte, error)           { return nil, ErrNotBuilt }
+
+func (noSharing) Send(context.Context, string, bool) (Share, error) { return Share{}, ErrNotBuilt }
+func (noSharing) Zip(context.Context, string) ([]byte, error)       { return nil, ErrNotBuilt }

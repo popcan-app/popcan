@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,8 @@ import (
 	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/compose"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -24,6 +27,8 @@ const (
 	packInstallFor = 30 * time.Minute
 	packServerFor  = 2 * time.Hour
 	packRunFor     = 5 * time.Minute
+	// packAppUser stands for whoever an app runs as. Nothing it wishes for hangs on the number.
+	packAppUser = "1000"
 )
 
 // packWaits asks until done says so. What it asks is of this server and costs nothing.
@@ -199,57 +204,68 @@ func (s packServer) Has(ctx context.Context, app string) (bool, error) {
 	return err == nil && d.State != serverapps.Removed, err
 }
 
-func (s packServer) check(ctx context.Context, m *serverapps.Manager, app, compose string, own bool) (serverapps.ServerAppCheck, bool, error) {
-	f, _, err := m.SetupFiles(ctx, app)
-	if err != nil && !errors.Is(err, serverapps.ErrNotFound) {
-		return serverapps.ServerAppCheck{}, false, err
+// files are those of the owner beside the file of the pack.
+func (s packServer) files(ctx context.Context, app string) (serverapps.ServerAppFiles, error) {
+	f, err := s.a.serverSide.ground.files.Get(ctx, app, "")
+	if errors.Is(err, serverapps.ErrNotFound) {
+		err = nil
 	}
-	changed := f.Override != ""
-	f.Compose = compose
-	if !own {
-		f.Override = ""
-	}
-	c, err := m.Check(ctx, app, f, asOwner)
-	return c, changed, err
+	return f, err
 }
 
-func (s packServer) Look(ctx context.Context, app, compose string) (packs.ServerLook, error) {
-	m := s.a.setupsOf()
-	if m == nil {
-		return packs.ServerLook{}, errors.ErrUnsupported
-	}
-	c, changed, err := s.check(ctx, m, app, compose, true)
+// Look reads the file alone. It asks no registry, and all of what the app may do is in the answer, also what it may already.
+func (s packServer) Look(ctx context.Context, app, text string) (packs.ServerLook, error) {
+	f, err := s.files(ctx, app)
 	if err != nil {
 		return packs.ServerLook{}, err
 	}
-	out := packs.ServerLook{}
-	if c.Plan == nil && changed {
-		out.Misfit = true
-		if c, _, err = s.check(ctx, m, app, compose, false); err != nil {
-			return packs.ServerLook{}, err
+	own := make(map[string]compose.Own, len(f.Own))
+	for name, x := range f.Own {
+		own[name] = x.Own
+	}
+	read := func(override string) (spec.Plan, string) {
+		p, lines := compose.Read(
+			compose.Files{Compose: []byte(text), Override: []byte(override), Own: own},
+			compose.Vars{App: app, TZ: cmp.Or(s.a.Settings.Get(ctx, "server.timeZone"), "UTC"), PUID: packAppUser, PGID: packAppUser, Answers: f.Answers},
+		)
+		if i := slices.IndexFunc(lines, func(l spec.Line) bool { return l.Answer == spec.Refused }); i >= 0 {
+			return p, fmt.Sprintf("line %d: %s", lines[i].Line, lines[i].Code)
 		}
+		if open := spec.Unanswered(lines); len(open) > 0 {
+			return p, "no value for " + strings.Join(open, ", ")
+		}
+		return p, ""
 	}
-	if c.Plan != nil {
-		out.Wishes = c.Plan.Wishes
+	p, bad := read(f.Override)
+	out := packs.ServerLook{Refused: bad}
+	if bad != "" && f.Override != "" {
+		out.Misfit = true
+		p, out.Refused = read("")
 	}
+	out.Wishes = p.Wishes()
 	return out, nil
 }
 
 // wants says whether the app runs with the file of the pack already.
-func (s packServer) wants(ctx context.Context, m *serverapps.Manager, app string) (compose string, runs bool, err error) {
-	compose, ok := s.a.packs.Load().Merged(ctx, app)
+func (s packServer) wants(ctx context.Context, m *serverapps.Manager, app string) (text string, runs bool, err error) {
+	text, ok := s.a.packs.Load().Merged(ctx, app)
 	if !ok {
 		return "", false, fmt.Errorf("app: the pack of %s has no file", app)
 	}
 	d, err := m.Get(ctx, app)
 	if errors.Is(err, serverapps.ErrNotFound) || err == nil && d.Plan == "" {
-		return compose, false, nil
+		return text, false, nil
 	}
 	if err != nil {
 		return "", false, err
 	}
-	c, _, err := s.check(ctx, m, app, compose, true)
-	return compose, err == nil && c.Plan != nil && c.Plan.Hash == d.Plan, err
+	f, err := s.files(ctx, app)
+	if err != nil {
+		return "", false, err
+	}
+	f.Compose = text
+	c, err := m.Check(ctx, app, f, asOwner)
+	return text, err == nil && c.Plan != nil && c.Plan.Hash == d.Plan, err
 }
 
 // follow waits for the job that runs for the app, if any.
@@ -282,7 +298,7 @@ func (s packServer) Install(ctx context.Context, app string) error {
 	if err != nil {
 		return err
 	}
-	compose, there, err := s.wants(ctx, m, app)
+	text, there, err := s.wants(ctx, m, app)
 	if err != nil {
 		return err
 	}
@@ -293,7 +309,7 @@ func (s packServer) Install(ctx context.Context, app string) error {
 	if is.State == serverapps.SetupDone && there {
 		return nil
 	}
-	seen, err := s.Look(ctx, app, compose)
+	seen, err := s.Look(ctx, app, text)
 	if err != nil {
 		return err
 	}
@@ -447,5 +463,5 @@ func (c packChats) Draft(_ context.Context, chat string, folders []string) (map[
 	if chat != "" {
 		actor = skills.ActorOf(packDraftOf(chat))
 	}
-	return packFiles{c.a}.of(actor, folders)
+	return packFiles(c).of(actor, folders)
 }

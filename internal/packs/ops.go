@@ -360,7 +360,7 @@ func (s *Service) freeOr(ctx context.Context, r *db.Pack) (View, error) {
 	v, err := s.Get(ctx, r.Source, r.ID, nil)
 	if errors.Is(err, ErrNotFound) {
 		h := headerOf(*r)
-		return View{Row: Row{Source: r.Source, SourceName: r.SourceName, Header: h, Mark: markOf(r.Source, h), State: Free}, Can: skills.Can{Lines: []skills.CanLine{}, Functions: []string{}}, Files: []string{}, Gone: true}, nil
+		return View{Source: r.Source, SourceName: r.SourceName, Header: h, Mark: markOf(r.Source, h), State: Free, Can: skills.Can{Lines: []skills.CanLine{}, Functions: []string{}}, Files: []string{}, Gone: true}, nil
 	}
 	return v, err
 }

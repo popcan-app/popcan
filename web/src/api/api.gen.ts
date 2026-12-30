@@ -13645,8 +13645,8 @@ export function openResolve(params: { t: string }, options?: RequestOptions): Pr
 }
 
 /** Add a pack as its card showed it; 409 changed when the card is another one now (owner only) */
-export function packsAdd(body: PackYes, options?: RequestOptions): Promise<PackView> {
-  return request<PackView>("POST", `/api/v1/packs/{source}/{pack}/add`, undefined, body, options)
+export function packsAdd(params: { source: string; pack: string }, body: PackYes, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("POST", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}/add`, undefined, body, options)
 }
 
 /** Run a pack its source took back (owner only) */
@@ -13660,13 +13660,13 @@ export function packsBack(params: { source: string; pack: string }, options?: Re
 }
 
 /** The card of an update with these answers to its conflicts. Nothing is kept; its cardHash is the one to say yes to (owner only) */
-export function packsChoose(body: PacksChooseRequest, options?: RequestOptions): Promise<PackView> {
-  return request<PackView>("POST", `/api/v1/packs/{source}/{pack}/card`, undefined, body, options)
+export function packsChoose(params: { source: string; pack: string }, body: PacksChooseRequest, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("POST", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}/card`, undefined, body, options)
 }
 
 /** One text file of a pack */
-export function packsFile(params: { path: string; of?: "new" | "mine" | "base" }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/packs/{source}/{pack}/file`, { "path": params.path, "of": params.of }, undefined, options)
+export function packsFile(params: { source: string; pack: string; path: string; of?: "new" | "mine" | "base" }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}/file`, { "path": params.path, "of": params.of }, undefined, options)
 }
 
 /** The owner's copy of a source, which packs are sent to (owner only) */
@@ -13680,8 +13680,8 @@ export function packsForkHost(params: { id: string }, options?: RequestOptions):
 }
 
 /** Name the owner's copy of a source (owner only) */
-export function packsForkSet(body: PacksForkSetRequest, options?: RequestOptions): Promise<PackFork> {
-  return request<PackFork>("PUT", `/api/v1/packs/sources/{id}/fork`, undefined, body, options)
+export function packsForkSet(params: { id: string }, body: PacksForkSetRequest, options?: RequestOptions): Promise<PackFork> {
+  return request<PackFork>("PUT", `/api/v1/packs/sources/${encodeURIComponent(String(params.id))}/fork`, undefined, body, options)
 }
 
 /** One pack: its card with what it can do, its steps, settings and changes */
@@ -13720,8 +13720,8 @@ export function packsNoticeAgree(body: PacksNoticeAgreeRequest, options?: Reques
 }
 
 /** Take a pack away with its functions, hooks, widgets and approvals (owner only) */
-export function packsRemove(params: { data?: boolean } = {}, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/packs/{source}/{pack}`, { "data": params.data }, undefined, options)
+export function packsRemove(params: { source: string; pack: string; data?: boolean }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}`, { "data": params.data }, undefined, options)
 }
 
 /** Begin to make a pack of the owner's own code (owner only) */
@@ -13735,13 +13735,13 @@ export function packsShareGet(params: { id: string }, options?: RequestOptions):
 }
 
 /** Send a share to the owner's copy of the source and answer where the request is opened (owner only) */
-export function packsShareSend(body: PacksShareSendRequest, options?: RequestOptions): Promise<PackShare> {
-  return request<PackShare>("POST", `/api/v1/packs/share/{id}/send`, undefined, body, options)
+export function packsShareSend(params: { id: string }, body: PacksShareSendRequest, options?: RequestOptions): Promise<PackShare> {
+  return request<PackShare>("POST", `/api/v1/packs/share/${encodeURIComponent(String(params.id))}/send`, undefined, body, options)
 }
 
 /** Answer what was found and what stays, and change the header (owner only) */
-export function packsShareSet(body: PackShareEdit, options?: RequestOptions): Promise<PackShare> {
-  return request<PackShare>("PUT", `/api/v1/packs/share/{id}`, undefined, body, options)
+export function packsShareSet(params: { id: string }, body: PackShareEdit, options?: RequestOptions): Promise<PackShare> {
+  return request<PackShare>("PUT", `/api/v1/packs/share/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
 /** A share as a zip (owner only) */
@@ -13775,18 +13775,18 @@ export function packsSourcesLook(params: { id: string }, options?: RequestOption
 }
 
 /** Switch a source off or on (owner only) */
-export function packsSourcesOff(body: PacksSourcesOffRequest, options?: RequestOptions): Promise<PackSource> {
-  return request<PackSource>("POST", `/api/v1/packs/sources/{id}/off`, undefined, body, options)
+export function packsSourcesOff(params: { id: string }, body: PacksSourcesOffRequest, options?: RequestOptions): Promise<PackSource> {
+  return request<PackSource>("POST", `/api/v1/packs/sources/${encodeURIComponent(String(params.id))}/off`, undefined, body, options)
 }
 
 /** Try a step again or leave it out (owner only) */
-export function packsStep(body: PackStepDo, options?: RequestOptions): Promise<PackView> {
-  return request<PackView>("POST", `/api/v1/packs/{source}/{pack}/step`, undefined, body, options)
+export function packsStep(params: { source: string; pack: string }, body: PackStepDo, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("POST", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}/step`, undefined, body, options)
 }
 
 /** Update a pack as its card showed it, with an answer to each conflict (owner only) */
-export function packsUpdate(body: PackYes, options?: RequestOptions): Promise<PackView> {
-  return request<PackView>("POST", `/api/v1/packs/{source}/{pack}/update`, undefined, body, options)
+export function packsUpdate(params: { source: string; pack: string }, body: PackYes, options?: RequestOptions): Promise<PackView> {
+  return request<PackView>("POST", `/api/v1/packs/${encodeURIComponent(String(params.source))}/${encodeURIComponent(String(params.pack))}/update`, undefined, body, options)
 }
 
 /** Open a chat with the agent about picked rows of a page (owner session only) */

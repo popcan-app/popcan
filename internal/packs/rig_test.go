@@ -90,7 +90,7 @@ func newWorld(t testing.TB) *world {
 	}
 	w.Service = w.service(st)
 	t.Cleanup(func() {
-		_ = w.Service.Close()
+		_ = w.Close()
 		_ = st.Close()
 	})
 	return w
@@ -109,7 +109,7 @@ func (w *world) service(st *store.Store) *Service {
 
 func (w *world) restart() {
 	w.t.Helper()
-	if err := w.Service.Close(); err != nil {
+	if err := w.Close(); err != nil {
 		w.t.Fatal(err)
 	}
 	w.Service = w.service(w.o.Store)

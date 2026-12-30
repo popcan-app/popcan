@@ -74,6 +74,8 @@ type ServerLook struct {
 	Wishes []spec.Wish
 	// Misfit says that the owner's own changes of the setup do not fit this file.
 	Misfit bool
+	// Refused is why Popcan does not run this file, empty when it does.
+	Refused string
 }
 
 // Server is internal/serverapps. What it starts it follows to the end; ErrWaits says that the owner is asked something there.

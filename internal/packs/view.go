@@ -107,7 +107,7 @@ func (q Query) wants(h packfile.Header) bool {
 		text = append(append(append(text, h.Server.Words...), h.Server.Replaces...), h.Server.Purpose)
 	}
 	all := strings.ToLower(strings.Join(text, "\n"))
-	for _, word := range strings.Fields(strings.ToLower(q.Query)) {
+	for word := range strings.FieldsSeq(strings.ToLower(q.Query)) {
 		if !strings.Contains(all, word) {
 			return false
 		}
