@@ -87,6 +87,8 @@ func (r *reader) popcan(n *node) {
 			r.plan.First = spec.First(v)
 		},
 		"copies": r.copies,
+		"start":  r.start,
+		"fill":   r.fillFiles,
 		"network": func(n *node) {
 			r.strict(n, map[string]func(*node){
 				"exit": func(n *node) {
@@ -314,6 +316,9 @@ func (r *reader) declared(services *node) {
 	}
 	for _, c := range r.plan.Configs {
 		check(services, c.Content)
+	}
+	for _, f := range r.plan.Files {
+		check(&node{file: ownName(f.Path), line: 1, column: 1}, f.Fill)
 	}
 	if a := r.plan.Admin; a != nil && !known[a.Password] {
 		r.refuse(r.password, spec.OtherStash, a.Password)

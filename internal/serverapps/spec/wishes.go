@@ -87,6 +87,11 @@ func (p Plan) Texts() []Text {
 	for _, c := range p.Configs {
 		out = append(out, c.Content)
 	}
+	for _, f := range p.Files {
+		if len(f.Fill) > 0 {
+			out = append(out, f.Fill)
+		}
+	}
 	return out
 }
 

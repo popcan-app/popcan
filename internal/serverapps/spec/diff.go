@@ -48,6 +48,9 @@ const (
 	CopiesChanged  What = "copies"
 	Appearance     What = "appearance"
 	AdminChanged   What = "admin"
+	OwnFile        What = "own-file"
+	MoreFiles      What = "more-files"
+	StartFile      What = "start-file"
 )
 
 // Change carries names and numbers, never the value of a variable or the content of a file.
@@ -106,6 +109,7 @@ func Diff(old, new Plan) []Change {
 	if !equal(old.Configs, new.Configs) {
 		add(Change{What: Configs, Weight: steers})
 	}
+	files(old, new, steers, add)
 	if old.Network.Exit != new.Network.Exit {
 		w := More
 		if new.Network.Exit == NoExit {
@@ -319,6 +323,8 @@ func mounts(old, new Plan, steers Weight, add func(Change)) {
 			c.What = OwnFolder
 		case FromConfig:
 			c.What = Configs
+		case FromFiles:
+			c.What = OwnFile
 		default:
 			c.What = Behaviour
 		}

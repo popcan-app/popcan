@@ -46,6 +46,17 @@ const (
 type Files struct {
 	Compose  []byte
 	Override []byte
+	// Own are the owner's files beside them, by their names below files/.
+	Own map[string]Own
+}
+
+// Own is one file of the owner. Text is there for a file of at most spec.MaxFill that is text.
+type Own struct {
+	Sum    string
+	Size   int64
+	Run    bool
+	Binary bool
+	Text   string
 }
 
 type Vars struct {
@@ -73,6 +84,12 @@ type reader struct {
 	ports    map[string][]published
 	hints    []hint
 	password *node
+	mine     map[string]Own
+	fills    map[string]spec.Text
+	used     []string
+	starts   map[string]*node
+	// trace is for the test that holds the list of fields against this reader.
+	trace func(path string, readers map[string]func(*node))
 }
 
 var appName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
@@ -84,7 +101,7 @@ func ValidName(app string) bool { return appName.MatchString(app) }
 func Read(files Files, vars Vars) (spec.Plan, []spec.Line) {
 	r := &reader{
 		vars: vars, known: map[string]spec.Text{}, origins: map[string]string{}, volumes: map[string]volume{},
-		users: map[string]string{}, ports: map[string][]published{},
+		users: map[string]string{}, ports: map[string][]published{}, mine: files.Own, fills: map[string]spec.Text{},
 	}
 	r.read(files)
 	slices.SortStableFunc(r.lines, func(a, b spec.Line) int {
@@ -208,6 +225,7 @@ func (r *reader) top(root *node) {
 	r.order(services)
 	r.readCasa(page)
 	r.popcan(popcan)
+	r.ownFiles(root)
 	r.values(services)
 	r.declared(services)
 	r.closed()
@@ -277,6 +295,9 @@ func (r *reader) never(code spec.Code, detail string) func(*node) {
 
 // each gives every key of a map to its reader. A key without one is refused.
 func (r *reader) each(n *node, readers map[string]func(*node)) {
+	if r.trace != nil && n != nil {
+		r.trace(n.path, readers)
+	}
 	if n.empty() && n.kind != scalar {
 		return
 	}

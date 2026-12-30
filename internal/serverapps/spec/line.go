@@ -126,6 +126,26 @@ const (
 	PlaceKept Code = "place-kept"
 	// KnownPassword: the app has a first password everybody knows, so it stays behind Popcan's sign-in until that is changed.
 	KnownPassword Code = "known-password"
+
+	// NoFile is a name below ./files where the owner has nothing, OutsideFiles one that is not below it.
+	NoFile       Code = "no-file"
+	OutsideFiles Code = "outside-files"
+	// FileReadOnly is one of the owner's files that the compose file mounts to be written to.
+	FileReadOnly Code = "file-read-only"
+	FileUnused   Code = "file-unused"
+	FillFolder   Code = "fill-folder"
+	FillBinary   Code = "fill-binary"
+	FillLarge    Code = "fill-large"
+	FillNothing  Code = "fill-nothing"
+	// FillLeft is a name like $DB_PASSWORD in such a file that has no value. It stays as it is.
+	FillLeft Code = "fill-left"
+	// StartTarget is a place nothing can be copied to, StartFolder one no service of the app sees.
+	StartTarget Code = "start-target"
+	StartFolder Code = "start-folder"
+	// StartSecret is a file with passwords that is copied into the data of the app.
+	StartSecret Code = "start-secret"
+	// FilesLater is said while this version of Popcan cannot bring the files to the machine.
+	FilesLater Code = "files-later"
 )
 
 func Blocked(lines []Line) bool {

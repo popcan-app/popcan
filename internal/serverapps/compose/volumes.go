@@ -276,6 +276,8 @@ func (r *reader) source(s *spec.Service, n *node, source, kind string, m *spec.M
 	case climbs(source):
 		r.refuse(n, spec.PathUp, source)
 		return false, false
+	case strings.HasPrefix(source, ".") && inside(clean, filesDir):
+		return false, r.ownMount(n, m, clean)
 	case strings.HasPrefix(source, "."):
 		return false, r.own(n, m, clean, "own")
 	case slices.ContainsFunc(timeFiles, func(f string) bool { return inside(clean, f) }):

@@ -18,6 +18,9 @@ type Plan struct {
 	Admin    *Admin       `json:"admin"`
 	First    First        `json:"first,omitzero"`
 	Copies   Copies       `json:"copies"`
+	// Files are those of the owner that the plan uses, by their names. Start is copied once.
+	Files []File      `json:"files,omitempty"`
+	Start []StartCopy `json:"start,omitempty"`
 }
 
 type Service struct {
@@ -89,6 +92,8 @@ const (
 	FromShared MountKind = "shared"
 	FromConfig MountKind = "config"
 	FromMemory MountKind = "memory"
+	// FromFiles is a file or folder of the owner's own files, always read-only. "." is all of them.
+	FromFiles MountKind = "files"
 )
 
 type Mount struct {

@@ -98,7 +98,7 @@ func Check(p Plan) error {
 			return ErrPlan
 		}
 	}
-	if len(p.Connect) > MaxConnections {
+	if len(p.Connect) > MaxConnections || !p.filesOK(folders) {
 		return ErrPlan
 	}
 	for i, c := range p.Connect {
@@ -132,6 +132,10 @@ func (s Service) runs(p Plan, folders map[string]bool) bool {
 			}
 		case FromConfig:
 			if !slices.ContainsFunc(p.Configs, func(c Config) bool { return c.Name == m.Name }) {
+				return false
+			}
+		case FromFiles:
+			if !m.ReadOnly || len(FilesAt(p.Files, m.Name)) == 0 {
 				return false
 			}
 		case FromMemory:
