@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/savedfiles"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
@@ -246,5 +247,21 @@ func TestADeclaredLimitHoldsForACopy(t *testing.T) {
 	}
 	if got := level(); got != "use" {
 		t.Fatalf("the owner's own choice for the copy: %q", got)
+	}
+}
+
+func TestARemovedProfileTakesItsSavedFilesAlong(t *testing.T) {
+	t.Parallel()
+	e := newCopyEnv(t)
+	ctx := t.Context()
+	list := deviceapi.SavedFiles{Last: 2, Files: []deviceapi.SavedFile{
+		{ID: 1, Path: "/Download/a.pdf", Package: shopApp, Kind: "print"}, {ID: 2, User: 10, Path: "/Download/a.pdf", Package: shopApp, Kind: "print"},
+	}}
+	if err := e.a.Saved.Hear(ctx, &list, nil, func(savedfiles.File) {}); err != nil {
+		t.Fatal(err)
+	}
+	e.a.forgetProfile(ctx, 10)
+	if l, err := e.a.Saved.List(ctx, savedfiles.Query{}); err != nil || len(l) != 1 || l[0].Profile != 0 {
+		t.Errorf("%+v %v", l, err)
 	}
 }

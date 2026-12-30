@@ -89,6 +89,9 @@ func (a *App) forgetProfile(ctx context.Context, user int) {
 	if a.perms != nil {
 		forget("permissions", a.perms.Forget)
 	}
+	if a.Saved != nil {
+		forget("saved files", a.Saved.ForgetProfile)
+	}
 	if a.Surfaces.Inbox != nil {
 		forget("mutes", a.Surfaces.Inbox.UnmuteCopies)
 	}

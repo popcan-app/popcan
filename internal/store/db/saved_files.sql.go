@@ -216,6 +216,15 @@ func (q *Queries) SavedFilesClear(ctx context.Context) error {
 	return err
 }
 
+const savedFilesForgetProfile = `-- name: SavedFilesForgetProfile :exec
+DELETE FROM saved_files WHERE profile = ?
+`
+
+func (q *Queries) SavedFilesForgetProfile(ctx context.Context, profile int64) error {
+	_, err := q.db.ExecContext(ctx, savedFilesForgetProfile, profile)
+	return err
+}
+
 const savedFilesHear = `-- name: SavedFilesHear :exec
 INSERT INTO saved_files_heard (slot, last) VALUES (1, ?) ON CONFLICT (slot) DO UPDATE SET last = excluded.last
 `

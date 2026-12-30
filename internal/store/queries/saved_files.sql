@@ -37,3 +37,6 @@ INSERT INTO saved_files_heard (slot, last) VALUES (1, ?) ON CONFLICT (slot) DO U
 
 -- name: SavedFilesClear :exec
 DELETE FROM saved_files;
+
+-- name: SavedFilesForgetProfile :exec
+DELETE FROM saved_files WHERE profile = ?;

@@ -311,3 +311,8 @@ func (s *Store) Moved(ctx context.Context, profile int, from, to string) error {
 func (s *Store) Forget(ctx context.Context, profile int, path string) error {
 	return s.st.Q.SavedFileForget(ctx, db.SavedFileForgetParams{Profile: int64(profile), Path: path})
 }
+
+// ForgetProfile drops all files of a removed Android profile.
+func (s *Store) ForgetProfile(ctx context.Context, profile int) error {
+	return s.st.Q.SavedFilesForgetProfile(ctx, int64(profile))
+}
