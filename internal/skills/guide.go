@@ -12,7 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
-const Guide = `How to write a skill that keeps working. skills_types has the API; the problems skills_save answers warn where a draft strays from this.
+const Guide = `How to write a skill that keeps working. skills_types has the API by topic; skills_save warns where a draft strays from this.
 
 Files, one job each:
 - index.ts: only meta and re-exports: import type { Meta } from "popcan", export const meta: Meta = { name, description, app, hosts }, export { sync } from "./sync". No logic, no types.
@@ -25,25 +25,25 @@ Files, one job each:
 - stash.ts, network.ts, media.ts, backup.ts, tasks.ts (hooks.onMail and the like), when needed: define functions. The owner approves each widening.
 
 Tests: import { test, expect, testWidget } from "popcan/test"; skills_test runs every *.test.ts against fakes.
-- parse.ts gets parse.test.ts beside it. Cover an empty list, a missing field, "2,50" and "" as numbers, DST changes, an unknown status.
+- parse.ts gets parse.test.ts beside it. Cover empty lists, missing fields, "2,50" and "" as numbers, DST changes, an unknown status.
 - A widget gets test("fits", () => testWidget(orders)), a page testPage(page).
 - Fixtures are real data: skills_fixture saves flows of your work into fixtures/, redacted and cut (import order from "./fixtures/order.json"); with traffic it also adds the flow to fixtures/traffic.json, which feeds traffic.* in tests.
 - ai.* answers from fixtures/ai.json, the device's UI tree from fixtures/ui.json; db starts empty in each test file.
 
-Storage: data.tables.orders.upsert(rows) writes many rows in one transaction; find({ ts: { gte: since } }, { orderBy: "ts desc", limit: 50 }). Without db.ts, db.table(file, name, spec) makes its table itself. Files go in storage.*. query is for reports, joins and FTS5 search.
+Storage: data.tables.orders.upsert(rows) writes many rows in one transaction; find({ ts: { gte: since } }, { orderBy: "ts desc", limit: 50 }). Without db.ts, db.table(file, name, spec) makes one. Files go in storage.*. query is for reports, joins and FTS5 search.
 
 Views: over about 50 rows, give the widget or item table: { table, columns, order, search, filter, child } and Popcan pages it.
 
 Wallet: write the skill before adding offers by hand. Without wallet.ts: wallet.upsert, then one wallet.offers per card.
 
-Data, the first that fits:
+Data, the first that fits. Look before you read types: device_launch_app with fresh, use the app, traffic_list, traffic_grep.
 1. An app's: traffic.capture, then traffic.replay.
 2. A public address, an API with a key: http.fetch.
 3. The site refuses the server (403, 429, bot page) or needs the browser's sign-in: http.fetch, via: "browser" (second accounts: session).
 4. Built by scripts: devices.open, then devices.page.
 5. To type, tap, sign in: devices.open.
 
-Models: ai.extract reads text no parser can; check its answers.
+Models: ai.extract reads what no parser can; check it.
 
 Sign-ins: signin.request({ slot }), then signin.fill, in a step.
 
@@ -53,7 +53,7 @@ Services: .popcan/examples/services/library/.
 
 Payments: risk ["pays"], ask.payment first in the step that pays, ask.harmless around the rest.
 
-skills_save answers the check; skills_apply runs the tests and names failures, so call skills_test while you fix tests.`
+skills_apply runs the tests too; call skills_test while you fix them.`
 
 var (
 	typeDecl    = regexp.MustCompile(`(?m)^[ \t]*(?:export[ \t]+)?(?:interface|type)[ \t]+[A-Za-z_$][\w$]*[ \t]*(?:<[^>\n]*>)?[ \t]*[={]`)

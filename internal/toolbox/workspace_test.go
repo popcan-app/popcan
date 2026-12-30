@@ -44,6 +44,23 @@ func TestWorkspaceTools(t *testing.T) {
 	if got := toolText(t, e, author, "workspace_tree", `{}`); !strings.Contains(got, "shared/money.ts 22 changed in your draft\n") || !strings.Contains(got, "workflows/calc/index.ts") || !strings.Contains(got, "AGENTS.md ") || !strings.Contains(got, " virtual\n") {
 		t.Fatal(got)
 	}
+	for _, c := range []struct{ dir, has, not string }{
+		{"", ".popcan/examples/widget/countdown/ ", ".popcan/examples/widget/countdown/index.tsx"},
+		{"", ".popcan/examples/weather/ ", ".popcan/examples/weather/index.ts"},
+		{"", ".popcan/types/index.md ", ".popcan/types/traffic.md"},
+		{".popcan", ".popcan/examples/services/library/ ", ".popcan/examples/services/library/index.ts"},
+		{".popcan/examples/widget/countdown/", ".popcan/examples/widget/countdown/index.tsx ", " files"},
+		{".popcan/examples", ".popcan/examples/widget/countdown/index.tsx ", " files"},
+		{".popcan/types", ".popcan/types/traffic.md ", " files"},
+	} {
+		args, _ := json.Marshal(map[string]string{"dir": c.dir})
+		if got := toolText(t, e, author, "workspace_tree", string(args)); !strings.Contains(got, c.has) || strings.Contains(got, c.not) {
+			t.Errorf("tree of %q:\n%s", c.dir, got)
+		}
+	}
+	if got := toolText(t, e, author, "workspace_read", `{"path":".popcan/types/traffic.md"}`); !strings.Contains(got, "export const traffic") {
+		t.Error(got)
+	}
 	if got := toolText(t, e, author, "workspace_grep", `{"pattern":"rate \\* 2"}`); got != "workflows/calc/index.ts:4: export const twice = fn({ why: \"Twice\" }, () => rate * 2)\n" {
 		t.Fatal(got)
 	}

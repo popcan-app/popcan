@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -42,12 +43,12 @@ func TestHintMissingMembers(t *testing.T) {
 func TestTypesIndexAndSelection(t *testing.T) {
 	t.Parallel()
 	idx := TypesIndex()
-	for _, want := range []string{"const db: { table, exec, query, batch, from }", `"popcan/widgets" exports:`, "function defineWidget<", "interface Meta { name, description, version, app, hosts, needs, repair, apps }", `"popcan/test" exports:`, "function test(name: string"} {
+	for _, want := range []string{"const db: { table, exec, query, batch, from }", `"popcan/widgets":`, "function defineWidget<", "types: FnSpec, Meta", "tags: Text, Heading", `"popcan/test":`, "function test(name: string"} {
 		if !strings.Contains(idx, want) {
 			t.Errorf("index lacks %q", want)
 		}
 	}
-	if len(idx) > len(Declarations)/3 {
+	if len(idx) > len(Declarations)/8 {
 		t.Fatalf("the index is %d bytes of %d", len(idx), len(Declarations))
 	}
 	text, unknown := TypesFor([]string{"db", "popcan/test", "SkillMeta"})
@@ -65,5 +66,40 @@ func TestTypesIndexAndSelection(t *testing.T) {
 	}
 	if n < len(Declarations)*9/10 {
 		t.Fatalf("the blocks cover %d of %d bytes", n, len(Declarations))
+	}
+}
+
+func TestTheTypesComeInParts(t *testing.T) {
+	t.Parallel()
+	n, idx := 0, TypesIndex()
+	for _, p := range typeParts() {
+		text := p.text()
+		if topicHelp[p.topic] == "" || !strings.Contains(idx, "## "+p.topic+": ") {
+			t.Errorf("%s has no line in the index", p.topic)
+		}
+		if len(text) > 20<<10 {
+			t.Errorf("%s is %d bytes; cut it in two", p.topic, len(text))
+		}
+		n += len(p.blocks)
+		t.Log(p.topic, len(p.blocks), len(text))
+	}
+	if n != len(declBlocks()) {
+		t.Errorf("%d of %d declarations are in a part", n, len(declBlocks()))
+	}
+	for _, d := range declBlocks() {
+		if d.exported && !strings.Contains(idx, d.name) {
+			t.Errorf("the index lacks %s", d.name)
+		}
+	}
+	for _, x := range typeTopics {
+		if !slices.ContainsFunc(declBlocks(), func(d declBlock) bool { return d.module+"#"+d.name == x.from }) {
+			t.Errorf("no declaration %s", x.from)
+		}
+	}
+	if text, unknown := TypesFor([]string{"tasks"}); len(unknown) > 0 || !strings.Contains(text, "lastSnapshots") || !strings.Contains(text, "handoff") {
+		t.Error(unknown, text)
+	}
+	if text := typeFiles()["traffic.md"]; !strings.Contains(text, "export const traffic") || strings.Contains(text, "export const wallet") {
+		t.Error(text)
 	}
 }

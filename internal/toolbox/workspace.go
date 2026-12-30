@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 const maxReadBytes = 48 << 10
@@ -41,13 +43,64 @@ func lines(text string, first, limit int) (out string, next int) {
 	return strings.Join(all[first-1:], ""), 0
 }
 
+type treeLine struct {
+	skills.WorkspaceFile
+	files int
+}
+
+const (
+	examplesDir = workspace.Generated + "/examples/"
+	typesDir    = workspace.Generated + "/types/"
+)
+
+// folded makes one line of each example and of the types, unless dir asks for what is in them.
+func folded(files []skills.WorkspaceFile, dir string) []treeLine {
+	deep := map[string]bool{}
+	for _, f := range files {
+		if rest, ok := strings.CutPrefix(f.Path, examplesDir); ok && strings.Count(rest, "/") == 1 {
+			deep[path.Dir(rest)] = true
+		}
+	}
+	folder := func(p string) string {
+		if strings.HasPrefix(p, typesDir) && p != typesIndex && !strings.HasPrefix(dir+"/", typesDir) {
+			return typesDir
+		}
+		rest, ok := strings.CutPrefix(p, examplesDir)
+		if !ok || strings.HasPrefix(dir+"/", examplesDir) {
+			return ""
+		}
+		parts := strings.SplitN(rest, "/", 3)
+		if deep[parts[0]] || len(parts) < 3 {
+			return examplesDir + parts[0] + "/"
+		}
+		return examplesDir + parts[0] + "/" + parts[1] + "/"
+	}
+	var out []treeLine
+	at := map[string]int{}
+	for _, f := range files {
+		d := folder(f.Path)
+		if d == "" {
+			out = append(out, treeLine{WorkspaceFile: f})
+			continue
+		}
+		i, ok := at[d]
+		if !ok {
+			i = len(out)
+			at[d], out = i, append(out, treeLine{Path: d, Virtual: true})
+		}
+		out[i].files++
+		out[i].Bytes += f.Bytes
+	}
+	return out
+}
+
 // workspaceTools reach what the skills_ tools, which work on one skill, do not: every file of the
 // workspace to read, the files outside skills to change, and a draft of several skills to test and land.
 func workspaceTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "workspace_tree", Scope: "skills.read", Group: GroupSkill,
-			Description: "Files of the workspace, the git repository with everything agents write: skills in apps/, browser/ and workflows/, code they share in shared/, notes and rules. AGENTS.md at its root says what goes where; read it first. Files marked virtual are written by Popcan and cannot be edited.",
+			Description: "Files of the workspace, the git repository with everything agents write: skills in apps/, browser/ and workflows/, code they share in shared/, notes and rules. AGENTS.md at its root says what goes where; read it before you change files. Files marked virtual are written by Popcan and cannot be edited. Examples and types are one line a folder; dir lists what is in one.",
 			Schema:      obj(map[string]prop{"dir": folderProp(), "ref": workspaceRef()}),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -62,10 +115,13 @@ func workspaceTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				var b strings.Builder
-				for _, f := range files {
+				for _, f := range folded(files, strings.Trim(in.Dir, "/")) {
 					mark := ""
+					if f.files > 0 {
+						mark = fmt.Sprintf(" in %d files", f.files)
+					}
 					if f.Virtual {
-						mark = " virtual"
+						mark += " virtual"
 					}
 					if f.Changed {
 						mark = " changed in your draft"
@@ -81,7 +137,7 @@ func workspaceTools(d Deps) []Tool {
 		{
 			Name: "workspace_read", Scope: "skills.read", Group: GroupSkill,
 			Card:        &CardSpec{Name: cards.Code},
-			Description: "Read one file of the workspace by its path from the root, the virtual ones too (AGENTS.md, .popcan/popcan.d.ts). A long file is cut: go on with line nextLine.",
+			Description: "Read one file of the workspace by its path from the root, the virtual ones too (AGENTS.md, .popcan/types/index.md). A long file is cut: go on with line nextLine.",
 			Schema: obj(map[string]prop{
 				"path": str("Path from the root, e.g. shared/money.ts", 200),
 				"line": integer("Line to start at (1 is the first)", 1, 1<<20),

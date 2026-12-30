@@ -27,6 +27,7 @@ const (
 
 	resourceScheme = "popcan"
 	guideFile      = workspace.Generated + "/skills-guide.md"
+	typesIndex     = typesDir + "index.md"
 	typesFile      = workspace.Generated + "/popcan.d.ts"
 
 	maxURI          = 600
@@ -100,7 +101,9 @@ func guidance(p string) bool {
 }
 
 // ours are files Popcan writes without a word of a skill in them.
-func ours(p string) bool { return p == workspace.Guide || p == guideFile || p == typesFile }
+func ours(p string) bool {
+	return p == workspace.Guide || p == guideFile || p == typesFile || strings.HasPrefix(p, typesDir)
+}
 
 // Resources lists the guides, the rules and the main file of each skill, at most MaxResources.
 func (b *Box) Resources(ctx context.Context, c Caller) ([]Resource, error) {
@@ -122,8 +125,8 @@ func (b *Box) Resources(ctx context.Context, c Caller) ([]Resource, error) {
 		case f.Path == guideFile:
 			r.Title, r.MIME = "How to write a skill", markdown
 			guides = append(guides, r)
-		case f.Path == typesFile:
-			r.Title = "Types of the modules a skill imports"
+		case f.Path == typesIndex:
+			r.Title, r.MIME = "What a skill imports, by topic", markdown
 			guides = append(guides, r)
 		case guidance(f.Path):
 			r.Title, r.MIME = "Notes and rules of the owner's workspace", markdown

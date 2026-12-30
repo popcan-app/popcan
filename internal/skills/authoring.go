@@ -321,7 +321,7 @@ func (s *Service) WorkspaceGrep(ctx context.Context, c Caller, pattern, dir stri
 
 const workspaceGuide = `# The workspace
 
-Everything agents write for this server is in one git repository. This file, AGENTS.md in each skill's folder, tsconfig.json and .popcan/ (with .popcan/mcp/<server>.d.ts for each MCP server skills may call) are written by Popcan when they are read: they are always current and cannot be edited. Keep notes for other agents in AGENTS.local.md.
+Everything agents write for this server is in one git repository. This file, AGENTS.md in each skill's folder, tsconfig.json and .popcan/ (with .popcan/mcp/<server>.d.ts for each MCP server skills may call) are written by Popcan when they are read: they are always current and cannot be edited. The types of what code imports are in .popcan/types/: read index.md, then only the topics you need; .popcan/popcan.d.ts is all of them for the compiler, too long to read. Keep notes for other agents in AGENTS.local.md.
 
 - apps/<package>/, browser/<site>/, workflows/<name>/: one skill each, an index.ts and the files it loads, with db.ts, wallet.ts, widgets.tsx, widgets/ and pages/ beside it for what Popcan draws from the skill's database. skills_list, skills_save, skills_check, skills_test and skills_apply work on one of them; skills_guide says how to write it. Its slug in those tools is the package with dots as dashes, or the folder's name.
 - shared/: code more than one skill uses. A skill loads it with import { x } from "../../shared/x"; it cannot load another skill's files. A change here changes every skill that loads it: their checks and tests run on it, and they are approved under the same rules as after a change of their own.
@@ -346,7 +346,7 @@ Which way to draw:
 
 Local checks: tsconfig.json and .popcan/ hold the same types the server checks with, so where you have workspace_shell, tsc -p /workspace checks the types (not those of public/, which workspace_edit answers) and bun test runs plain logic quickly. It is the pinned compiler; do not install one. bun install in a module's folder puts the packages its package.json pins into node_modules, to read what is in them; node_modules, lock files and bunfig.toml are never saved. These are a convenience only: skills_check, skills_test, workspace_test and skills_dryrun run in the real runner and decide.
 
-How to work: workspace_tree, workspace_read and workspace_grep read any file. workspace_edit changes files outside skills in your draft, skills_save those of a skill; both go to the same draft, nobody else sees it, and main keeps running until you apply. workspace_test checks and tests all it changes; skills_apply lands one skill with the files of shared/ it loads, workspace_apply everything. What others landed meanwhile is merged in; a file both changed is refused and named: save it again with fresh. While you edit a skill it is yours: others are told so, and its scheduled tasks are skipped until you apply, discard or stop for 15 minutes.
+How to work: to use an app's data, look at the app and its traffic before you read types or examples. workspace_tree (examples are one line each; dir opens a folder), workspace_read and workspace_grep read any file. workspace_edit changes files outside skills in your draft, skills_save those of a skill; both go to the same draft, nobody else sees it, and main keeps running until you apply. workspace_test checks and tests all it changes; skills_apply lands one skill with the files of shared/ it loads, workspace_apply everything. What others landed meanwhile is merged in; a file both changed is refused and named: save it again with fresh. While you edit a skill it is yours: others are told so, and its scheduled tasks are skipped until you apply, discard or stop for 15 minutes.
 `
 
 const WorkspaceTSConfig = `{
@@ -375,8 +375,11 @@ func (s *Service) generated(ctx context.Context, mods []workspace.Module) map[st
 	out := map[string]func() string{
 		workspace.Guide:                          text(workspaceGuide),
 		"tsconfig.json":                          text(WorkspaceTSConfig),
-		workspace.Generated + "/popcan.d.ts":     text(Declarations),
+		workspace.Generated + "/popcan.d.ts":     text("// All types in one file, for the compiler. To read them start with .popcan/types/index.md: parts by topic.\n" + Declarations),
 		workspace.Generated + "/skills-guide.md": text(Guide + "\n"),
+	}
+	for p, src := range typeFiles() {
+		out[workspace.Generated+"/types/"+p] = text(src)
 	}
 	if seeds, err := SeedFiles(); err == nil {
 		for slug, seed := range seeds {
