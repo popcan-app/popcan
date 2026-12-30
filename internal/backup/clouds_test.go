@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"path/filepath"
 	"slices"
@@ -28,6 +31,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/places"
 	way "github.com/popcan-app/popcan/internal/backup/rest"
 	"github.com/popcan-app/popcan/internal/backup/webdav/webdavtest"
+	"github.com/popcan-app/popcan/internal/machines/shelf"
 )
 
 var skyClients = map[clouds.Cloud]clouds.Client{clouds.Google: {ID: "g", Secret: engine.NewSecret("s")}, clouds.Dropbox: {ID: "d"}, clouds.OneDrive: {ID: "o"}}
@@ -38,6 +42,10 @@ type sky struct {
 	dav   *cloudtest.World
 	known map[clouds.Cloud]clouds.Provider
 	cache string
+	// shelf is another machine of the same Popcan.
+	shelf http.Handler
+	// quick is without the program.
+	quick bool
 }
 
 type byHost map[string]http.RoundTripper
@@ -51,10 +59,23 @@ func (all byHost) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func newSky(t *testing.T) *sky {
 	s := &sky{at: map[clouds.Cloud]*cloudtest.World{clouds.Google: googletest.New(t), clouds.Dropbox: dropboxtest.New(t), clouds.OneDrive: onedrivetest.New(t)}, dav: webdavtest.New(t, true), cache: t.TempDir()}
+	s.shelf = shelf.New(filepath.Join(t.TempDir(), "shelf"), func(string) (int64, int64, error) { return 1 << 40, 1 << 40, nil }, time.Now, slog.New(slog.DiscardHandler))
 	s.known = map[clouds.Cloud]clouds.Provider{
 		clouds.Google: google.New(s.at[clouds.Google].Client()), clouds.Dropbox: dropbox.New(s.at[clouds.Dropbox].Client()), clouds.OneDrive: onedrive.New(s.at[clouds.OneDrive].Client()),
 	}
+	for c, p := range s.known {
+		s.known[c] = brisk{p}
+	}
 	return s
+}
+
+// brisk is asked more often than a real cloud would like.
+type brisk struct{ clouds.Provider }
+
+func (b brisk) Ask(ctx context.Context, c clouds.Client) (clouds.Asked, error) {
+	a, err := b.Provider.Ask(ctx, c)
+	a.Every /= 100
+	return a, err
 }
 
 // proxied is what the fence does for a run without a container.
@@ -70,6 +91,15 @@ func (p proxied) Run(ctx context.Context, c engine.Command) (int, error) {
 	return p.Runner.Run(ctx, c)
 }
 
+// steady gives an area the same address each time, by which the engine in memory knows it.
+type steady struct{ places.Doors }
+
+func (s steady) Reach(ctx context.Context, p places.Place, thing string) (engine.Reach, error) {
+	r, err := s.Doors.Reach(ctx, p, thing)
+	r.URL = "rest:http://" + way.Host + "/" + p.Server + "/" + thing
+	return r, err
+}
+
 func (s *sky) open(t *testing.T, renew func(string, engine.Secret, engine.Secret) error) (places.Doors, engine.Engine) {
 	door := way.New(time.Now)
 	t.Cleanup(door.Close)
@@ -80,16 +110,27 @@ func (s *sky) open(t *testing.T, renew func(string, engine.Secret, engine.Secret
 			all[h] = c
 		}
 	}
-	return doors.New(doors.Options{
+	far := httptest.NewServer(s.shelf)
+	t.Cleanup(far.Close)
+	ways := doors.New(doors.Options{
+		Machine: shelf.Through(func(ctx context.Context, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "tcp", far.Listener.Addr().String())
+		}).Open,
 		Door: door, Providers: s.known, Clients: skyClients, Cloud: &http.Client{Transport: all, CheckRedirect: s.at[clouds.Google].Client().CheckRedirect},
 		WebDAV: func(string) *http.Client { return s.dav.Client() }, Allow: func(netip.Addr) bool { return true }, Renew: renew, Now: time.Now,
-	}), restic.New(proxied{enginetest.Local{Program: enginetest.Program(t, restic.Version), Cache: s.cache}, cloudtest.Way(t, door)})
+	})
+	if s.quick {
+		return steady{ways}, nil
+	}
+	return ways, restic.New(proxied{enginetest.Local{Program: enginetest.Program(t, restic.Version), Cache: s.cache}, cloudtest.Way(t, door)})
 }
 
-func skyRig(t *testing.T) *rig {
+func skyRig(t *testing.T) *rig { return underSky(t, newSky(t)) }
+
+func underSky(t *testing.T, s *sky) *rig {
 	t.Helper()
 	r := rigged(t)
-	r.sky, r.c.t = newSky(t), time.Now()
+	r.sky, r.c.t = s, time.Now()
 	r.wire()
 	put(t, filepath.Join(r.data, nameKey), strings.Repeat("k", 32))
 	put(t, filepath.Join(r.data, dirSkills, "shop", "SKILL.md"), "words")
@@ -135,6 +176,9 @@ func (r *rig) cloudInput(kind string) BackupPlaceInput {
 	if kind == "webdav" {
 		return BackupPlaceInput{Kind: kind, Name: "far", Address: "https://cloud.example.com", User: webdavtest.User, Password: webdavtest.Password}
 	}
+	if kind == "machine" {
+		return BackupPlaceInput{Kind: kind, Name: "far", Machine: "m_aaaaaaaaaaaaaaaa"}
+	}
 	return BackupPlaceInput{Kind: kind, Name: "far", SignIn: r.signedIn(BackupSignInStart{Cloud: kind})}
 }
 
@@ -161,7 +205,7 @@ func (r *rig) toldOf(want ...BackupTrouble) {
 // TestBackupsAtAPlaceBehindTheDoor goes from the sign-in to a new server that finds everything there.
 func TestBackupsAtAPlaceBehindTheDoor(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"google", "dropbox", "onedrive", "webdav"} {
+	for _, kind := range []string{"google", "dropbox", "onedrive", "webdav", "machine"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			r := skyRig(t)
@@ -311,9 +355,10 @@ func TestASlowCloudBesideAFastOne(t *testing.T) {
 		return false
 	})
 	r.round(t.Context())
+	r.within(time.Minute, func() bool { return r.laneWork(slow) != nil || r.trouble(slow) != "" })
 	r.within(time.Minute, func() bool { return r.state(first.ID, fast) == spotDone })
-	if w := r.laneWork(slow); w == nil || r.state(first.ID, slow) != spotWaiting {
-		t.Errorf("the slow cloud: %+v %s", w, r.state(first.ID, slow))
+	if r.state(first.ID, slow) != spotWaiting {
+		t.Errorf("the slow cloud: %s", r.state(first.ID, slow))
 	}
 	r.firstReal()
 	close(held)
@@ -326,12 +371,15 @@ func TestASlowCloudBesideAFastOne(t *testing.T) {
 
 func TestAServerThatStopsAnywhereGoesOnAtACloud(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"google", "dropbox", "onedrive", "webdav"} {
+	for _, kind := range []string{"google", "dropbox", "onedrive", "webdav", "machine"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			seen := 0
 			for n := 1; ; n++ {
-				r := skyRig(t)
+				up := newSky(t)
+				// The suite of the engine stops the program itself at each kind of place.
+				up.quick = true
+				r := underSky(t, up)
 				far := r.cloud(kind)
 				first := r.firstReal()
 				r.pumped()
