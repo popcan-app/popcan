@@ -11022,6 +11022,655 @@ export type MessageKey =
   | "stats.switch.off"
   | "stats.window.small"
   | "stats.window.wide"
+  | "storage.about.days"
+  | "storage.about.hours"
+  | "storage.about.minutes"
+  | "storage.about.moment"
+  | "storage.access.asked"
+  | "storage.access.askedText"
+  | "storage.access.label"
+  | "storage.access.last"
+  | "storage.access.never"
+  | "storage.access.nobody"
+  | "storage.access.note"
+  | "storage.access.others"
+  | "storage.access.othersText"
+  | "storage.access.reads"
+  | "storage.access.writes"
+  | "storage.add.name"
+  | "storage.add.nameHint"
+  | "storage.add.nameMissing"
+  | "storage.add.nameTaken"
+  | "storage.add.outside"
+  | "storage.add.outsideFoot"
+  | "storage.add.outsideText"
+  | "storage.add.own"
+  | "storage.add.ownFree"
+  | "storage.add.ownText"
+  | "storage.add.text"
+  | "storage.add.title"
+  | "storage.add.usual"
+  | "storage.add.usualText"
+  | "storage.add.ways"
+  | "storage.at.away"
+  | "storage.at.awayText"
+  | "storage.at.back"
+  | "storage.at.backup"
+  | "storage.at.backupDisk"
+  | "storage.at.backupOn"
+  | "storage.at.buckets"
+  | "storage.at.can"
+  | "storage.at.cannotReach"
+  | "storage.at.cannotReachHere"
+  | "storage.at.cannotReachText"
+  | "storage.at.change"
+  | "storage.at.gone"
+  | "storage.at.goneText"
+  | "storage.at.here"
+  | "storage.at.inUse"
+  | "storage.at.inUseApp"
+  | "storage.at.inUseGone"
+  | "storage.at.inUseOld"
+  | "storage.at.inUseText"
+  | "storage.at.keySecretHint"
+  | "storage.at.keyTest"
+  | "storage.at.keyText"
+  | "storage.at.keyTitle"
+  | "storage.at.meter"
+  | "storage.at.nameTitle"
+  | "storage.at.neverTested"
+  | "storage.at.noBuckets"
+  | "storage.at.note"
+  | "storage.at.onServer"
+  | "storage.at.prices"
+  | "storage.at.provider"
+  | "storage.at.refused"
+  | "storage.at.refusedText"
+  | "storage.at.remove"
+  | "storage.at.removeFree"
+  | "storage.at.removeFull"
+  | "storage.at.removeOld"
+  | "storage.at.removeOutside"
+  | "storage.at.removeOwn"
+  | "storage.at.removeTitle"
+  | "storage.at.settings"
+  | "storage.at.testRow"
+  | "storage.at.tested"
+  | "storage.at.tryNow"
+  | "storage.at.usual"
+  | "storage.at.usualNone"
+  | "storage.at.usualOther"
+  | "storage.at.usualText"
+  | "storage.back.backup"
+  | "storage.back.changed"
+  | "storage.back.changes"
+  | "storage.back.deleted"
+  | "storage.back.do"
+  | "storage.back.failed"
+  | "storage.back.list"
+  | "storage.back.listName"
+  | "storage.back.looking"
+  | "storage.back.lossyDo"
+  | "storage.back.lossyMissing"
+  | "storage.back.lossyText"
+  | "storage.back.lossyTitle"
+  | "storage.back.news"
+  | "storage.back.noRoom"
+  | "storage.back.nothing"
+  | "storage.back.text"
+  | "storage.back.title"
+  | "storage.bucket.access"
+  | "storage.bucket.away"
+  | "storage.bucket.awayLook"
+  | "storage.bucket.awaySince"
+  | "storage.bucket.awayText"
+  | "storage.bucket.files"
+  | "storage.bucket.gone"
+  | "storage.bucket.goneAway"
+  | "storage.bucket.goneOutside"
+  | "storage.bucket.goneOwn"
+  | "storage.bucket.gonePay"
+  | "storage.bucket.goneText"
+  | "storage.bucket.goneTitle"
+  | "storage.bucket.inOutside"
+  | "storage.bucket.inOwn"
+  | "storage.bucket.label"
+  | "storage.bucket.lost"
+  | "storage.bucket.lostGo"
+  | "storage.bucket.lostText"
+  | "storage.bucket.making"
+  | "storage.bucket.makingText"
+  | "storage.bucket.move"
+  | "storage.bucket.noWrites"
+  | "storage.bucket.noWritesText"
+  | "storage.bucket.remove"
+  | "storage.bucket.settings"
+  | "storage.bucket.waits"
+  | "storage.bucket.waitsNew"
+  | "storage.bucket.waitsNewText"
+  | "storage.bucket.waitsNewTitle"
+  | "storage.bucket.waitsOld"
+  | "storage.bucket.waitsOldText"
+  | "storage.bucket.waitsOldTitle"
+  | "storage.bucket.waitsText"
+  | "storage.bucket.waitsUse"
+  | "storage.card.asOf"
+  | "storage.card.at"
+  | "storage.card.away"
+  | "storage.card.disk"
+  | "storage.card.empty"
+  | "storage.card.failed"
+  | "storage.card.free"
+  | "storage.card.full"
+  | "storage.card.here"
+  | "storage.card.making"
+  | "storage.card.noWrites"
+  | "storage.card.pay"
+  | "storage.card.provider"
+  | "storage.card.refused"
+  | "storage.card.server"
+  | "storage.card.used"
+  | "storage.card.usedOf"
+  | "storage.card.usual"
+  | "storage.card.works"
+  | "storage.choice.add"
+  | "storage.choice.emptied"
+  | "storage.choice.files"
+  | "storage.choice.folder"
+  | "storage.choice.folderText"
+  | "storage.choice.hint"
+  | "storage.choice.needed"
+  | "storage.choice.neededNone"
+  | "storage.choice.neededText"
+  | "storage.choice.none"
+  | "storage.choice.outside"
+  | "storage.choice.saysAccount"
+  | "storage.choice.saysDisk"
+  | "storage.choice.saysFolder"
+  | "storage.choice.saysOutside"
+  | "storage.choice.saysOwn"
+  | "storage.choice.title"
+  | "storage.choice.usual"
+  | "storage.count.files"
+  | "storage.dead.again"
+  | "storage.dead.text"
+  | "storage.dead.title"
+  | "storage.dead.without"
+  | "storage.done.backBackup"
+  | "storage.done.backText"
+  | "storage.done.backTitle"
+  | "storage.done.deleteCopy"
+  | "storage.done.goBack"
+  | "storage.done.lossy"
+  | "storage.done.lossyText"
+  | "storage.done.noBackup"
+  | "storage.done.removing"
+  | "storage.done.removingText"
+  | "storage.done.title"
+  | "storage.done.until"
+  | "storage.done.waited"
+  | "storage.done.waitedNone"
+  | "storage.error.away"
+  | "storage.error.changed"
+  | "storage.error.clock"
+  | "storage.error.closed"
+  | "storage.error.exists"
+  | "storage.error.full"
+  | "storage.error.inUse"
+  | "storage.error.notBuilt"
+  | "storage.error.off"
+  | "storage.error.refused"
+  | "storage.error.slow"
+  | "storage.error.state"
+  | "storage.error.storage"
+  | "storage.error.unclear"
+  | "storage.error.unsupported"
+  | "storage.files.all"
+  | "storage.files.begins"
+  | "storage.files.changed"
+  | "storage.files.closed"
+  | "storage.files.closedText"
+  | "storage.files.countFailed"
+  | "storage.files.counted"
+  | "storage.files.countedMore"
+  | "storage.files.counting"
+  | "storage.files.delete"
+  | "storage.files.deleteApp"
+  | "storage.files.deleteBackup"
+  | "storage.files.deleteBoth"
+  | "storage.files.deleteNoBackup"
+  | "storage.files.empty"
+  | "storage.files.emptyFolder"
+  | "storage.files.emptyText"
+  | "storage.files.failed"
+  | "storage.files.failedText"
+  | "storage.files.hidden"
+  | "storage.files.hiddenText"
+  | "storage.files.label"
+  | "storage.files.large"
+  | "storage.files.more"
+  | "storage.files.noPreview"
+  | "storage.files.none"
+  | "storage.files.noneText"
+  | "storage.files.preview"
+  | "storage.files.search"
+  | "storage.files.upload"
+  | "storage.going.again"
+  | "storage.going.back"
+  | "storage.going.compare"
+  | "storage.going.compareNote"
+  | "storage.going.compareText"
+  | "storage.going.copied"
+  | "storage.going.copiedAll"
+  | "storage.going.copy"
+  | "storage.going.filesOf"
+  | "storage.going.goOn"
+  | "storage.going.inUse"
+  | "storage.going.late"
+  | "storage.going.lateNow"
+  | "storage.going.lateText"
+  | "storage.going.lateUpload"
+  | "storage.going.left"
+  | "storage.going.noLonger"
+  | "storage.going.notYet"
+  | "storage.going.nowMore"
+  | "storage.going.nowText"
+  | "storage.going.nowTitle"
+  | "storage.going.nowWait"
+  | "storage.going.pause"
+  | "storage.going.paused"
+  | "storage.going.pausedPay"
+  | "storage.going.pausedText"
+  | "storage.going.percent"
+  | "storage.going.stay"
+  | "storage.going.still"
+  | "storage.going.stillWorks"
+  | "storage.going.stop"
+  | "storage.going.stopBackText"
+  | "storage.going.stopCopy"
+  | "storage.going.stopDo"
+  | "storage.going.stopKeep"
+  | "storage.going.stopText"
+  | "storage.going.stopTitle"
+  | "storage.going.stopped"
+  | "storage.going.stoppedBack"
+  | "storage.going.stoppedText"
+  | "storage.going.switch"
+  | "storage.going.switchText"
+  | "storage.going.toCopy"
+  | "storage.going.wait"
+  | "storage.going.waitText"
+  | "storage.going.waits"
+  | "storage.going.works"
+  | "storage.head.away"
+  | "storage.head.awayNone"
+  | "storage.head.awayText"
+  | "storage.head.failed"
+  | "storage.head.failedText"
+  | "storage.head.fine"
+  | "storage.head.fineText"
+  | "storage.head.full"
+  | "storage.head.fullText"
+  | "storage.head.gone"
+  | "storage.head.goneText"
+  | "storage.head.making"
+  | "storage.head.makingText"
+  | "storage.head.many"
+  | "storage.head.manyText"
+  | "storage.head.moving"
+  | "storage.head.movingMany"
+  | "storage.head.noWrites"
+  | "storage.head.noWritesText"
+  | "storage.head.none"
+  | "storage.head.noneText"
+  | "storage.head.old"
+  | "storage.head.ready"
+  | "storage.head.readyText"
+  | "storage.head.refused"
+  | "storage.head.waits"
+  | "storage.head.waitsText"
+  | "storage.line.files"
+  | "storage.line.inBackup"
+  | "storage.line.look"
+  | "storage.line.lookAt"
+  | "storage.line.move"
+  | "storage.line.moveOf"
+  | "storage.line.moving"
+  | "storage.line.outside"
+  | "storage.line.own"
+  | "storage.line.unmeasured"
+  | "storage.move.add"
+  | "storage.move.back"
+  | "storage.move.free"
+  | "storage.move.impossible"
+  | "storage.move.impossibleText"
+  | "storage.move.label"
+  | "storage.move.look"
+  | "storage.move.looking"
+  | "storage.move.none"
+  | "storage.move.noneText"
+  | "storage.move.note"
+  | "storage.move.outside"
+  | "storage.move.sides"
+  | "storage.move.step.count"
+  | "storage.move.step.names"
+  | "storage.move.step.speed"
+  | "storage.move.step.test"
+  | "storage.move.text"
+  | "storage.move.title"
+  | "storage.move.why.away"
+  | "storage.move.why.conditions"
+  | "storage.move.why.oneBucket"
+  | "storage.move.why.parts"
+  | "storage.move.why.room"
+  | "storage.old.costs"
+  | "storage.old.costsText"
+  | "storage.old.delete"
+  | "storage.old.deleteBack"
+  | "storage.old.deleteDo"
+  | "storage.old.deleteOlder"
+  | "storage.old.deleteText"
+  | "storage.old.deleteTitle"
+  | "storage.old.files"
+  | "storage.old.goBack"
+  | "storage.old.gone"
+  | "storage.old.goneText"
+  | "storage.old.keep"
+  | "storage.old.kept"
+  | "storage.old.note"
+  | "storage.old.over"
+  | "storage.old.page"
+  | "storage.old.since"
+  | "storage.old.text"
+  | "storage.old.title"
+  | "storage.old.until"
+  | "storage.out.account"
+  | "storage.out.accountHint"
+  | "storage.out.address"
+  | "storage.out.bucket"
+  | "storage.out.bucketHint"
+  | "storage.out.choose"
+  | "storage.out.chooseText"
+  | "storage.out.connect"
+  | "storage.out.connectOther"
+  | "storage.out.go"
+  | "storage.out.key"
+  | "storage.out.keysText"
+  | "storage.out.missing"
+  | "storage.out.note"
+  | "storage.out.openKeys"
+  | "storage.out.other"
+  | "storage.out.otherKeys"
+  | "storage.out.otherText"
+  | "storage.out.plain"
+  | "storage.out.plainText"
+  | "storage.out.provider"
+  | "storage.out.region"
+  | "storage.out.regionHint"
+  | "storage.out.regionMaybe"
+  | "storage.out.secret"
+  | "storage.out.secretHint"
+  | "storage.out.test"
+  | "storage.own.backup"
+  | "storage.own.backupValue"
+  | "storage.own.failed"
+  | "storage.own.failedText"
+  | "storage.own.first"
+  | "storage.own.free"
+  | "storage.own.make"
+  | "storage.own.making"
+  | "storage.own.makingText"
+  | "storage.own.memory"
+  | "storage.own.memoryValue"
+  | "storage.own.note"
+  | "storage.own.step.pull"
+  | "storage.own.step.start"
+  | "storage.own.step.write"
+  | "storage.own.text"
+  | "storage.own.title"
+  | "storage.own.why.disk"
+  | "storage.own.why.download"
+  | "storage.own.why.noStart"
+  | "storage.own.why.other"
+  | "storage.own.why.stopped"
+  | "storage.page.add"
+  | "storage.page.buckets"
+  | "storage.page.bucketsHint"
+  | "storage.page.cannotSave"
+  | "storage.page.cannotSaveText"
+  | "storage.page.noBuckets"
+  | "storage.page.noNeed"
+  | "storage.page.room"
+  | "storage.page.roomGo"
+  | "storage.page.roomText"
+  | "storage.page.s3"
+  | "storage.page.storages"
+  | "storage.plan.again"
+  | "storage.plan.both"
+  | "storage.plan.bothPay"
+  | "storage.plan.ends"
+  | "storage.plan.endsText"
+  | "storage.plan.enough"
+  | "storage.plan.files"
+  | "storage.plan.filesValue"
+  | "storage.plan.goBack"
+  | "storage.plan.goBackValue"
+  | "storage.plan.know"
+  | "storage.plan.marks"
+  | "storage.plan.newDate"
+  | "storage.plan.no.cold"
+  | "storage.plan.no.coldName"
+  | "storage.plan.no.coldText"
+  | "storage.plan.no.conditions"
+  | "storage.plan.no.conditionsText"
+  | "storage.plan.no.folder"
+  | "storage.plan.no.free"
+  | "storage.plan.no.locked"
+  | "storage.plan.no.lockedText"
+  | "storage.plan.no.long"
+  | "storage.plan.no.missing"
+  | "storage.plan.no.names"
+  | "storage.plan.no.namesMore"
+  | "storage.plan.no.namesText"
+  | "storage.plan.no.namesTitle"
+  | "storage.plan.no.needs"
+  | "storage.plan.no.needsValue"
+  | "storage.plan.no.notEmpty"
+  | "storage.plan.no.notEmptyText"
+  | "storage.plan.no.room"
+  | "storage.plan.no.slashes"
+  | "storage.plan.no.test"
+  | "storage.plan.no.testGo"
+  | "storage.plan.no.testText"
+  | "storage.plan.older"
+  | "storage.plan.olderSome"
+  | "storage.plan.only"
+  | "storage.plan.other"
+  | "storage.plan.reads"
+  | "storage.plan.start"
+  | "storage.plan.stays"
+  | "storage.plan.stop"
+  | "storage.plan.stopValue"
+  | "storage.plan.tags"
+  | "storage.plan.takes"
+  | "storage.plan.title"
+  | "storage.plan.unchanged"
+  | "storage.plan.unknown"
+  | "storage.removal.delete"
+  | "storage.removal.deleteText"
+  | "storage.removal.keep"
+  | "storage.removal.keepText"
+  | "storage.removal.label"
+  | "storage.removal.own"
+  | "storage.removal.title"
+  | "storage.row.away"
+  | "storage.row.gone"
+  | "storage.row.lost"
+  | "storage.row.making"
+  | "storage.row.moving"
+  | "storage.row.movingPlain"
+  | "storage.row.noWrites"
+  | "storage.row.old"
+  | "storage.row.oldBack"
+  | "storage.row.oldText"
+  | "storage.row.paused"
+  | "storage.row.still"
+  | "storage.row.unmeasured"
+  | "storage.row.unmeasuredGone"
+  | "storage.row.used"
+  | "storage.row.waits"
+  | "storage.set.backup"
+  | "storage.set.backupLast"
+  | "storage.set.backupNone"
+  | "storage.set.backupOff"
+  | "storage.set.backupOn"
+  | "storage.set.offDo"
+  | "storage.set.offText"
+  | "storage.set.offTitle"
+  | "storage.set.remove"
+  | "storage.set.removeAll"
+  | "storage.set.removeBackup"
+  | "storage.set.removeDo"
+  | "storage.set.removeMoves"
+  | "storage.set.removeText"
+  | "storage.set.removeTitle"
+  | "storage.set.removeUsed"
+  | "storage.some.app"
+  | "storage.still.away"
+  | "storage.still.full"
+  | "storage.still.names"
+  | "storage.still.notTrusted"
+  | "storage.still.other"
+  | "storage.still.refused"
+  | "storage.still.room"
+  | "storage.still.test"
+  | "storage.test.add"
+  | "storage.test.again"
+  | "storage.test.another"
+  | "storage.test.back"
+  | "storage.test.bad.address"
+  | "storage.test.bad.addressText"
+  | "storage.test.bad.backups"
+  | "storage.test.bad.backupsText"
+  | "storage.test.bad.clock"
+  | "storage.test.bad.clockAhead"
+  | "storage.test.bad.clockBehind"
+  | "storage.test.bad.clockText"
+  | "storage.test.bad.key"
+  | "storage.test.bad.late"
+  | "storage.test.bad.lateText"
+  | "storage.test.bad.mayNotDelete"
+  | "storage.test.bad.mayNotDeleteText"
+  | "storage.test.bad.mayNotList"
+  | "storage.test.bad.mayNotListText"
+  | "storage.test.bad.mayNotWrite"
+  | "storage.test.bad.mayNotWriteText"
+  | "storage.test.bad.notEmpty"
+  | "storage.test.bad.notEmptyText"
+  | "storage.test.bad.other"
+  | "storage.test.bad.otherText"
+  | "storage.test.bad.unreachable"
+  | "storage.test.bad.unreachableText"
+  | "storage.test.changeAddress"
+  | "storage.test.changeKey"
+  | "storage.test.empty"
+  | "storage.test.failed.changes"
+  | "storage.test.failed.clock"
+  | "storage.test.failed.conditions"
+  | "storage.test.failed.copyParts"
+  | "storage.test.failed.delete"
+  | "storage.test.failed.half"
+  | "storage.test.failed.list"
+  | "storage.test.failed.make"
+  | "storage.test.failed.parts"
+  | "storage.test.failed.reach"
+  | "storage.test.failed.tags"
+  | "storage.test.failed.write"
+  | "storage.test.left"
+  | "storage.test.limits"
+  | "storage.test.lost"
+  | "storage.test.lostText"
+  | "storage.test.no.conditions"
+  | "storage.test.no.conditionsText"
+  | "storage.test.no.copyParts"
+  | "storage.test.no.half"
+  | "storage.test.no.halfText"
+  | "storage.test.no.list"
+  | "storage.test.no.make"
+  | "storage.test.no.makeText"
+  | "storage.test.no.parts"
+  | "storage.test.no.partsText"
+  | "storage.test.no.tags"
+  | "storage.test.noBackup"
+  | "storage.test.noBackupText"
+  | "storage.test.nothing"
+  | "storage.test.one"
+  | "storage.test.open.changes"
+  | "storage.test.open.clock"
+  | "storage.test.open.conditions"
+  | "storage.test.open.copyParts"
+  | "storage.test.open.delete"
+  | "storage.test.open.half"
+  | "storage.test.open.list"
+  | "storage.test.open.make"
+  | "storage.test.open.parts"
+  | "storage.test.open.reach"
+  | "storage.test.open.tags"
+  | "storage.test.open.title"
+  | "storage.test.open.write"
+  | "storage.test.says.changes"
+  | "storage.test.says.clock"
+  | "storage.test.says.conditions"
+  | "storage.test.says.copyParts"
+  | "storage.test.says.delete"
+  | "storage.test.says.half"
+  | "storage.test.says.list"
+  | "storage.test.says.make"
+  | "storage.test.says.parts"
+  | "storage.test.says.reach"
+  | "storage.test.says.tags"
+  | "storage.test.says.write"
+  | "storage.test.sign.failed"
+  | "storage.test.sign.no"
+  | "storage.test.sign.open"
+  | "storage.test.sign.yes"
+  | "storage.test.step.change"
+  | "storage.test.step.large"
+  | "storage.test.step.reach"
+  | "storage.test.step.write"
+  | "storage.test.stopped"
+  | "storage.test.text"
+  | "storage.test.title"
+  | "storage.test.tried"
+  | "storage.test.unchanged"
+  | "storage.test.useKey"
+  | "storage.test.why.conditionsText"
+  | "storage.test.why.halfText"
+  | "storage.test.works"
+  | "storage.test.worksText"
+  | "storage.upload.amount"
+  | "storage.upload.cut"
+  | "storage.upload.cutText"
+  | "storage.upload.dismiss"
+  | "storage.upload.exists"
+  | "storage.upload.existsText"
+  | "storage.upload.failed"
+  | "storage.upload.going"
+  | "storage.upload.leave"
+  | "storage.upload.replace"
+  | "storage.upload.skip"
+  | "storage.upload.title"
+  | "storage.upload.waiting"
+  | "storage.warning.noBackup"
+  | "storage.warning.noBackupOutside"
+  | "storage.warning.noBackupText"
+  | "storage.warning.noBackupTitle"
+  | "storage.warning.sameAccount"
+  | "storage.warning.sameAccountText"
+  | "storage.warning.sameAccountTitle"
+  | "storage.warning.sameDisk"
+  | "storage.warning.sameDiskText"
+  | "storage.warning.sameDiskTitle"
   | "support.amount.custom"
   | "support.amount.customPlaceholder"
   | "support.amount.once"
@@ -14827,6 +15476,232 @@ export interface MessageArgs {
   "stats.state.last": { ago: string | number }
   "stats.state.quiet": { when: string | number }
   "stats.step.answered": { step: string | number }
+  "storage.about.days": { count: number }
+  "storage.about.hours": { count: number }
+  "storage.about.minutes": { count: number }
+  "storage.access.asked": { app: string | number }
+  "storage.access.last": { when: string | number }
+  "storage.access.note": { app: string | number }
+  "storage.add.ownFree": { size: string | number }
+  "storage.at.away": { name: string | number }
+  "storage.at.awayText": { when: string | number }
+  "storage.at.cannotReach": { apps: string | number; count: number }
+  "storage.at.inUse": { name: string | number }
+  "storage.at.inUseApp": { app: string | number; bucket: string | number }
+  "storage.at.inUseGone": { bucket: string | number }
+  "storage.at.inUseOld": { bucket: string | number }
+  "storage.at.keyTitle": { name: string | number }
+  "storage.at.meter": { count: number; size: string | number }
+  "storage.at.onServer": { name: string | number }
+  "storage.at.provider": { count: number; size: string | number }
+  "storage.at.refused": { name: string | number }
+  "storage.at.refusedText": { when: string | number }
+  "storage.at.removeFull": { count: number }
+  "storage.at.removeTitle": { name: string | number }
+  "storage.at.tested": { when: string | number }
+  "storage.at.usualOther": { name: string | number }
+  "storage.back.changed": { count: number }
+  "storage.back.changes": { changed: string | number; deleted: string | number; news: string | number }
+  "storage.back.deleted": { count: number }
+  "storage.back.lossyMissing": { changed: number; count: number }
+  "storage.back.lossyText": { name: string | number }
+  "storage.back.news": { count: number }
+  "storage.back.noRoom": { free: string | number; name: string | number; size: string | number }
+  "storage.back.text": { app: string | number }
+  "storage.back.title": { name: string | number }
+  "storage.bucket.away": { name: string | number }
+  "storage.bucket.awaySince": { app: string | number; when: string | number }
+  "storage.bucket.awayText": { app: string | number }
+  "storage.bucket.goneOutside": { app: string | number; files: string | number; name: string | number; size: string | number; when: string | number }
+  "storage.bucket.goneOwn": { app: string | number; files: string | number; name: string | number; size: string | number; when: string | number }
+  "storage.bucket.gonePay": { name: string | number }
+  "storage.bucket.goneText": { app: string | number }
+  "storage.bucket.inOutside": { app: string | number; files: string | number; name: string | number; size: string | number }
+  "storage.bucket.inOwn": { app: string | number; files: string | number; name: string | number; size: string | number }
+  "storage.bucket.lostText": { app: string | number }
+  "storage.bucket.noWrites": { name: string | number }
+  "storage.bucket.noWritesText": { app: string | number }
+  "storage.bucket.waitsNewText": { app: string | number; name: string | number }
+  "storage.bucket.waitsOld": { name: string | number }
+  "storage.bucket.waitsOldText": { app: string | number }
+  "storage.bucket.waitsOldTitle": { name: string | number }
+  "storage.bucket.waitsText": { app: string | number }
+  "storage.card.asOf": { when: string | number }
+  "storage.card.at": { name: string | number }
+  "storage.card.away": { when: string | number }
+  "storage.card.disk": { disk: string | number; name: string | number }
+  "storage.card.free": { size: string | number }
+  "storage.card.refused": { when: string | number }
+  "storage.card.server": { name: string | number }
+  "storage.card.used": { size: string | number }
+  "storage.card.usedOf": { total: string | number; used: string | number }
+  "storage.choice.needed": { app: string | number }
+  "storage.choice.neededNone": { ask: string | number }
+  "storage.choice.neededText": { ask: string | number }
+  "storage.choice.title": { ask: string | number }
+  "storage.count.files": { count: number }
+  "storage.dead.text": { app: string | number; other: string | number; when: string | number }
+  "storage.dead.title": { name: string | number }
+  "storage.done.backText": { name: string | number }
+  "storage.done.backTitle": { name: string | number }
+  "storage.done.deleteCopy": { name: string | number }
+  "storage.done.goBack": { name: string | number }
+  "storage.done.lossy": { count: number; name: string | number }
+  "storage.done.lossyText": { app: string | number }
+  "storage.done.removingText": { name: string | number }
+  "storage.done.title": { name: string | number }
+  "storage.done.until": { date: string | number; name: string | number }
+  "storage.done.waited": { app: string | number; count: number }
+  "storage.done.waitedNone": { app: string | number }
+  "storage.files.changed": { size: string | number; when: string | number }
+  "storage.files.closedText": { app: string | number }
+  "storage.files.counted": { files: string | number; size: string | number }
+  "storage.files.countedMore": { files: string | number }
+  "storage.files.delete": { files: number; folders: number }
+  "storage.files.deleteApp": { app: string | number }
+  "storage.files.deleteBackup": { when: string | number }
+  "storage.files.deleteBoth": { files: number; folders: number }
+  "storage.files.emptyText": { app: string | number }
+  "storage.files.failed": { count: number }
+  "storage.files.none": { text: string | number }
+  "storage.files.preview": { name: string | number }
+  "storage.going.again": { count: number }
+  "storage.going.back": { name: string | number }
+  "storage.going.compareNote": { files: string | number }
+  "storage.going.compareText": { app: string | number }
+  "storage.going.copied": { size: string | number }
+  "storage.going.copiedAll": { size: string | number }
+  "storage.going.copy": { name: string | number }
+  "storage.going.filesOf": { count: number; done: number }
+  "storage.going.inUse": { app: string | number }
+  "storage.going.late": { app: string | number }
+  "storage.going.lateUpload": { size: string | number; when: string | number }
+  "storage.going.left": { files: string | number; time: string | number }
+  "storage.going.nowText": { app: string | number }
+  "storage.going.pausedPay": { app: string | number }
+  "storage.going.pausedText": { app: string | number }
+  "storage.going.percent": { percent: string | number }
+  "storage.going.stay": { name: string | number }
+  "storage.going.stillWorks": { app: string | number; name: string | number }
+  "storage.going.stopBackText": { app: string | number; name: string | number }
+  "storage.going.stopCopy": { name: string | number }
+  "storage.going.stopText": { app: string | number; name: string | number }
+  "storage.going.stoppedBack": { name: string | number }
+  "storage.going.stoppedText": { name: string | number }
+  "storage.going.switchText": { app: string | number }
+  "storage.going.toCopy": { size: string | number }
+  "storage.going.waitText": { app: string | number }
+  "storage.going.waits": { app: string | number }
+  "storage.going.works": { app: string | number }
+  "storage.head.away": { name: string | number }
+  "storage.head.awayText": { apps: string | number; count: number }
+  "storage.head.failed": { name: string | number }
+  "storage.head.fine": { count: number }
+  "storage.head.fineText": { count: number }
+  "storage.head.full": { name: string | number }
+  "storage.head.fullText": { free: string | number }
+  "storage.head.gone": { bucket: string | number }
+  "storage.head.making": { name: string | number }
+  "storage.head.many": { count: string | number }
+  "storage.head.manyText": { names: string | number }
+  "storage.head.moving": { app: string | number; bucket: string | number; name: string | number }
+  "storage.head.movingMany": { count: string | number }
+  "storage.head.noWrites": { name: string | number }
+  "storage.head.noWritesText": { free: string | number }
+  "storage.head.old": { size: string | number }
+  "storage.head.ready": { name: string | number }
+  "storage.head.refused": { name: string | number }
+  "storage.head.waits": { bucket: string | number }
+  "storage.line.lookAt": { bucket: string | number }
+  "storage.line.moveOf": { bucket: string | number }
+  "storage.line.moving": { from: string | number; to: string | number }
+  "storage.line.outside": { name: string | number; size: string | number }
+  "storage.line.own": { name: string | number; size: string | number }
+  "storage.line.unmeasured": { name: string | number }
+  "storage.move.free": { size: string | number }
+  "storage.move.sides": { from: string | number; to: string | number }
+  "storage.move.step.test": { name: string | number }
+  "storage.move.text": { app: string | number; name: string | number; size: string | number }
+  "storage.old.costsText": { name: string | number }
+  "storage.old.deleteDo": { size: string | number }
+  "storage.old.text": { bucket: string | number; size: string | number; when: string | number }
+  "storage.old.title": { name: string | number }
+  "storage.old.until": { date: string | number }
+  "storage.out.connect": { name: string | number }
+  "storage.out.keysText": { name: string | number }
+  "storage.own.failed": { name: string | number }
+  "storage.own.making": { name: string | number }
+  "storage.page.cannotSave": { apps: string | number }
+  "storage.page.cannotSaveText": { count: number }
+  "storage.page.roomText": { bucket: string | number; size: string | number }
+  "storage.plan.bothPay": { name: string | number; requests: string | number }
+  "storage.plan.endsText": { app: string | number; name: string | number }
+  "storage.plan.filesValue": { count: string | number; size: string | number }
+  "storage.plan.marks": { count: number }
+  "storage.plan.no.coldName": { name: string | number }
+  "storage.plan.no.conditions": { name: string | number }
+  "storage.plan.no.conditionsText": { app: string | number }
+  "storage.plan.no.folder": { name: string | number }
+  "storage.plan.no.free": { name: string | number }
+  "storage.plan.no.long": { name: string | number }
+  "storage.plan.no.names": { name: string | number }
+  "storage.plan.no.namesMore": { count: number }
+  "storage.plan.no.namesTitle": { count: number }
+  "storage.plan.no.needsValue": { size: string | number }
+  "storage.plan.no.notEmpty": { name: string | number }
+  "storage.plan.no.room": { name: string | number }
+  "storage.plan.no.slashes": { name: string | number }
+  "storage.plan.no.test": { name: string | number }
+  "storage.plan.no.testGo": { name: string | number }
+  "storage.plan.older": { count: number }
+  "storage.plan.reads": { name: string | number; size: string | number }
+  "storage.plan.stop": { app: string | number }
+  "storage.plan.tags": { name: string | number }
+  "storage.plan.title": { name: string | number }
+  "storage.removal.own": { name: string | number }
+  "storage.removal.title": { name: string | number; size: string | number }
+  "storage.row.gone": { app: string | number; files: string | number; size: string | number }
+  "storage.row.moving": { percent: string | number }
+  "storage.row.old": { bucket: string | number }
+  "storage.row.oldBack": { size: string | number; when: string | number }
+  "storage.row.oldText": { size: string | number; when: string | number }
+  "storage.row.unmeasured": { app: string | number }
+  "storage.row.unmeasuredGone": { app: string | number }
+  "storage.row.used": { app: string | number; files: string | number; size: string | number }
+  "storage.set.backupLast": { when: string | number }
+  "storage.set.offTitle": { bucket: string | number }
+  "storage.set.removeAll": { count: number }
+  "storage.set.removeBackup": { files: string | number; size: string | number }
+  "storage.set.removeText": { files: string | number; size: string | number }
+  "storage.set.removeTitle": { bucket: string | number }
+  "storage.set.removeUsed": { app: string | number }
+  "storage.still.away": { name: string | number; when: string | number }
+  "storage.still.full": { name: string | number; when: string | number }
+  "storage.still.names": { app: string | number; name: string | number }
+  "storage.still.refused": { name: string | number; when: string | number }
+  "storage.still.room": { name: string | number }
+  "storage.still.test": { name: string | number }
+  "storage.test.bad.clockAhead": { count: number }
+  "storage.test.bad.clockBehind": { count: number }
+  "storage.test.bad.key": { name: string | number }
+  "storage.test.bad.late": { name: string | number }
+  "storage.test.bad.otherText": { name: string | number }
+  "storage.test.bad.unreachable": { name: string | number }
+  "storage.test.empty": { names: string | number }
+  "storage.test.left": { count: number }
+  "storage.test.limits": { count: number }
+  "storage.test.open.title": { names: string | number }
+  "storage.test.title": { name: string | number }
+  "storage.test.works": { name: string | number }
+  "storage.upload.amount": { done: string | number; total: string | number }
+  "storage.upload.cutText": { done: string | number; name: string | number; total: string | number }
+  "storage.upload.exists": { name: string | number }
+  "storage.upload.failed": { name: string | number }
+  "storage.upload.going": { name: string | number }
+  "storage.upload.waiting": { count: number }
+  "storage.warning.noBackupOutside": { name: string | number }
+  "storage.warning.noBackupText": { name: string | number }
+  "storage.warning.sameAccountText": { name: string | number }
   "support.cta.support": { amount: string | number; frequency: "month" | (string & {}) }
   "tasks.budget.taskValue": { cost: string | number; tokens: string | number }
   "tasks.budget.tokens": { max: string | number; used: string | number }
