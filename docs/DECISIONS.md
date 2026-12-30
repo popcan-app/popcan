@@ -5775,12 +5775,14 @@ What was withdrawn once stays withdrawn until the source is deleted. A list that
 
 Community is read out of the binary as long as the repository cannot be reached or does not exist, and that is no error.
 
-## NEXT. Server apps come out of packs (2026-12-30, amends 427)
+## NEXT. A pack is added with one yes and goes on step by step (2026-12-30)
 
-- **There is no shelf of our own beside the packs.** The apps Popcan checked are packs of Community, read by the same code as anybody's. A test compared plan, bytes, questions and pictures of all twelve with the shelf before it was taken out.
-- **Checked means the bytes of a trusted pack**, no list of sums of earlier files. A plan keeps the version it was made from, so an app goes back with its version and its base.
-- **An update joins what the owner changed with what the pack changed.** Where both changed the same, the app stays as it is and says what is in the way. It never picks a side.
-- **By itself comes only what the owner agreed to before**: from a trusted source, seen for three days, for a file nobody changed, with images from the same places.
-- **A pack with more in it than an app is set up without a model too**, and never wakes an agent. The owner began it by a press and would not expect a conversation that costs money.
-- **One wrong pack is left out and named in the log**, while a wrong file of our own list still stops the start: the packs change without a new version of Popcan, the list does not.
-- **The apps have no links to a manual or to support any more**, and no day their licence was read. A pack has no place for them.
+- **The yes holds the whole card**: bytes, rights, wishes of a compose file and the answers to conflicts. All files are kept with it, so neither the source nor a restart can put something else under it.
+- **No step needs a model.** What fails says a code and can be tried again; an agent is called only when the owner presses for it.
+- **Both halves count or none.** The app on the server goes first in an update because it has a copy to go back to; code lands after it. Sign-in and first run come after the version counts as installed.
+- **Failing with the owner's changes is no update.** Keeping all of the own files and calling it the new version would hide that nothing was mended.
+- **Migrations that ran are never answered with "new".** The database has them, so they stay the beginning of the list, and only an answer that keeps them is taken.
+- **What a source takes back stops code and never a server app.** Whoever steals a source could otherwise lock people out of their passwords. It is said to the owner in both cases.
+- **A break asks the source before an agent repairs**, once and for a minute at most. A repair would become a change of the owner that every later version collides with.
+- **Agents offer and never add**, also when the owner lets them work alone.
+- **The notice of packs counts for the shop of server apps too**, so nobody reads two.
