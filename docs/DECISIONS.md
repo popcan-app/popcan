@@ -5773,9 +5773,7 @@ What was withdrawn once stays withdrawn until the source is deleted. A list that
 
 Community is read out of the binary as long as the repository cannot be reached or does not exist, and that is no error.
 
-## NEXT. An app is put away with a last copy and deleted for good apart from that (2026-12-30)
-## 486. An app is put away with a last copy and deleted for good apart from that (2026-12-30)
-## 488. An app is put away with a last copy and deleted for good apart from that (2026-12-30)
+## 492. An app is put away with a last copy and deleted for good apart from that (2026-12-30)
 
 The owner asked for it; the details were decided by the agent and may be revisited.
 
@@ -5789,7 +5787,7 @@ The owner asked for it; the details were decided by the agent and may be revisit
 - **"Erase everything" takes the folders of these copies on this server.** Copies in other places stay, like all other backups there.
 - **The own files of an app stay in the history of the workspace** after it was deleted for good, as after every removal.
 
-## 489. Alpine is updated by a press, and can go back (2026-12-30, amends 179, 292)
+## 493. Alpine is updated by a press, and can go back (2026-12-30, amends 179, 292)
 
 Decided by the agent and may be revisited.
 
@@ -5804,7 +5802,7 @@ Decided by the agent and may be revisited.
 
 Not verified: a real newer kernel of Alpine, arm64 and the virtual machine on a Mac, GRUB and extlinux, a second server, a phone that runs during the restart.
 
-## 490. A release names what it was tried with, and every image of Popcan is checked before it runs (2026-12-30, amends 78)
+## 494. A release names what it was tried with, and every image of Popcan is checked before it runs (2026-12-30, amends 78)
 
 These details were decided by the agent and may be revisited.
 
@@ -5822,7 +5820,7 @@ These details were decided by the agent and may be revisited.
 - **A key that Sigstore changes needs a version with the new key before it is used.** The workflow has the new image and the ones before it check each signature and only then moves the tags, so such a change stops a publication and not the servers.
 - **Not verified**: a real release, since there is none, the jobs that need its tag, and the images of arm64.
 
-## 491. Known holes of packages are looked up once a day (2026-12-30, amends 216, 219)
+## 495. Known holes of packages are looked up once a day (2026-12-30, amends 216, 219)
 
 These details were decided by the agent and may be revisited.
 
