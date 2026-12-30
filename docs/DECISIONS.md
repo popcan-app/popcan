@@ -5563,3 +5563,15 @@ These details were decided by the agent and may be revisited.
 - **Short sentences go together** until there are 40 characters, which gives the voice a language to find and leaves no gap after "Yes."; one over 300 characters is parted at a comma or a space.
 - **A reply is read in the tab its message was written in.** A tab knows its own messages in memory. After a reload it reads nothing until the owner writes again, and nobody reads a reply to a question that was answered on another page or device. Rejected: a mark on the server, which would have to name tabs in the history of a chat.
 - **Not verified**: a browser, and a phone that rests while it reads.
+
+## 465. A device may write speech down itself (2026-12-30, amends 187, 190, 459 and 464)
+
+- **The server says what it leaves to a device**, for the chat, for calls and for the phone, and gives the files: the recogniser as WebAssembly out of the image of local speech, and the models this server has already. So program and models always fit each other, and nothing is fetched from anywhere else.
+- **The device cuts the phrases, also for the server.** The conversation mode of the listening socket is gone. A phrase is the same whoever writes it down, so it can go to the other one from its first sample. The rule and its made sounds are in `contracts/speech`.
+- **Consent does not depend on the place.** A phrase names its use. One of a call is written down only for the session that has the call, when captions were allowed as it began, and after the notice; a device that writes captions itself changes nothing of that.
+- **The same machine is read from the address of the request**: `localhost`, a name below it or a loopback address. A tunnel over SSH looks the same, and the only cost is that the server does the work. Whoever asks can write any address there, so no right follows from it.
+- **Live words from the server** come for the chat, on the same machine or with 4 processors nobody waits for (`/proc/pressure/cpu` below 5 % over ten seconds). A server that cannot say how busy it is gives none.
+- **`'wasm-unsafe-eval'` for the panel's own page alone.** It lets WebAssembly start and not text become JavaScript. Pages for visitors, server apps in frames and every other answer keep their policy. The worker is loaded from its address and has a policy of its own that lets it fetch nothing.
+- **The files are open to the owner's session alone**, although anybody can download them from their makers: the list tells which languages the owner has.
+- **Statistics** get one yes for a day on which a device wrote something down (`used.device_speech`). No speed, language, browser or number of devices.
+- **Not verified**: a browser, and the image that brings the files, which is not released yet. Until it is, the list is empty and the server hears.

@@ -67,11 +67,11 @@ func newShelf(t *testing.T) *shelf {
 	}
 	s.o = local.Offered{
 		Worker:   &local.Asset{File: "hear.js", Bytes: 6, SHA256: workerSum},
-		Programs: []local.Build{{Asset: local.Asset{File: "hear-simd.wasm", Bytes: 7, SHA256: plainSum}, Needs: []string{}, Probe: "AGFzbQ=="}},
+		Programs: []local.Build{{File: "hear-simd.wasm", Bytes: 7, SHA256: plainSum, Needs: []string{}, Probe: "AGFzbQ=="}},
 		Models: []local.DeviceModel{{
 			Name: "en-ru-uk", Kind: "recognizer", Languages: []local.DeviceLanguage{{Code: "en", Codes: []string{"en"}}},
 			Files: []local.Asset{{File: "en-ru-uk.tzf", Bytes: 10, SHA256: modelSum}},
-			Clip:  &local.Clip{Asset: local.Asset{File: "clip.s16", Bytes: 4, SHA256: clipSum}, Language: "en", Text: "Good morning."},
+			Clip:  &local.Clip{File: "clip.s16", Bytes: 4, SHA256: clipSum, Language: "en", Text: "Good morning."},
 		}},
 	}
 	return s

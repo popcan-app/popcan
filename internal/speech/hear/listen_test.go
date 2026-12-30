@@ -325,8 +325,8 @@ func TestWordsComeWhileSomebodySpeaks(t *testing.T) {
 		live bool
 	}{
 		"live":             {&early{}, "all of it", true},
-		"live that breaks": {&early{fail: ErrFailed, heard: heard{text: "whole"}}, "whole", true},
-		"not now":          {&early{refuses: true, heard: heard{text: "whole"}}, "whole", false},
+		"live that breaks": {&early{fail: ErrFailed, text: "whole"}, "whole", true},
+		"not now":          {&early{refuses: true, text: "whole"}, "whole", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := session(t, c.e)

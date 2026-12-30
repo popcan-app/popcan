@@ -10,9 +10,13 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/popcan-app/contracts/ingest"
+
 	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/audio"
 	"github.com/popcan-app/popcan/internal/speech"
+	"github.com/popcan-app/popcan/internal/stats"
+	"github.com/popcan-app/popcan/internal/store"
 )
 
 type loudspeaker struct{ said chan string }
@@ -76,5 +80,62 @@ func TestAValueIsNotReadAloudInHalves(t *testing.T) {
 	}
 	if said := strings.Join(all, " "); !strings.Contains(said, "from Monday on") || strings.Contains(said, "Violet") || strings.Contains(said, "lanterns") {
 		t.Fatalf("%q", all)
+	}
+}
+
+func TestADeviceSaysOnceADayThatItWroteSpeechDown(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	do := func(method, path string) int {
+		r, err := http.NewRequestWithContext(t.Context(), method, e.srv.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Authorization", "Bearer "+e.owner)
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.StatusCode
+	}
+	entries := func() (n int) {
+		t.Helper()
+		if err := e.a.Store.DB.QueryRowContext(t.Context(), "SELECT count(*) FROM audit").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := entries()
+	for range 3 {
+		if c := do(http.MethodPost, "/api/v1/speech/place/used"); c != http.StatusNoContent {
+			t.Fatal(c)
+		}
+	}
+	if n := entries(); n != before {
+		t.Fatalf("%d new entries in the list of activity", n-before)
+	}
+	if c := do(http.MethodGet, "/api/v1/speech/place"); c != http.StatusOK {
+		t.Fatal(c)
+	}
+	if err := e.a.Stats.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.DB.ExecContext(t.Context(), "ATTACH DATABASE '"+e.a.Config.Path(stats.File)+"' AS s"); err != nil {
+		t.Fatal(err)
+	}
+	key, ok := ingest.Lookup(ingest.KeyUsedDeviceSpeech)
+	if !ok {
+		t.Fatal("the statistics do not know it")
+	}
+	var days int
+	var yes int64
+	if err := conn.DB.QueryRowContext(t.Context(), "SELECT count(*), max(total) FROM s.stats_totals WHERE name = ?", ingest.KeyUsedDeviceSpeech).Scan(&days, &yes); err != nil || days != 1 || key.Round(yes) != 1 {
+		t.Fatal(days, yes, err)
 	}
 }
