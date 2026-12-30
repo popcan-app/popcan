@@ -94,6 +94,7 @@ export function choose({
   offer,
   kit,
   whole,
+  stuck = false,
   kept,
   browser,
   use,
@@ -103,6 +104,8 @@ export function choose({
   kit: Kit | "several" | undefined
   /** Whether all files are here. */
   whole: boolean
+  /** Whether this browser could not get or keep them a moment ago. */
+  stuck?: boolean
   kept: Kept
   browser: Browser
   use: Use
@@ -120,7 +123,7 @@ export function choose({
   if (!kit || crashed(kept, kit.key)) return server("other")
   if (browser.handset && !forced && !kept.pressed) return server("phone")
   if (browser.saving && !forced) return server("other")
-  if (!whole) return server(mayFetch(kept, browser, offer) ? "files" : "other")
+  if (!whole) return server(!stuck && mayFetch(kept, browser, offer) ? "files" : "other")
   const trial = kept.trials[trialKey(kit, browser)]
   if (trial && !trial.right) return server("other")
   if (!forced) {

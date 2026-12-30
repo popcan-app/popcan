@@ -10,6 +10,8 @@ import { Recogniser, type Parts, type Spawn } from "./worker-engine"
 /** How long nothing may have been heard before a trial, so that it never runs beside a microphone or captions. */
 export const QUIET_MS = 15_000
 const OFFER_MS = 60_000
+/** How long nothing is fetched after this browser could not get or keep a file, as when its store is full. */
+export const STUCK_MS = 600_000
 
 export interface DeviceDeps {
   offer: () => Promise<VoicePlace>
@@ -47,6 +49,7 @@ export class Device {
   private preparing: Promise<void> | undefined
   private again = false
   private heardAt = -Infinity
+  private stuckAt = -Infinity
   private timer: unknown
   private kit: Kit | undefined
   private kitInUse: string | undefined
@@ -94,7 +97,11 @@ export class Device {
     const kit = this.kitFor(language)
     const { offer, browser } = this
     const whole = typeof kit === "object" && this.have?.key === kit.key && this.have.whole
-    return choose({ offer, kit, whole, kept: this.kept, browser, use, day: this.d.today() })
+    return choose({ offer, kit, whole, stuck: this.stuck, kept: this.kept, browser, use, day: this.d.today() })
+  }
+
+  private get stuck(): boolean {
+    return this.d.clock.now() - this.stuckAt < STUCK_MS
   }
 
   /** How long a phrase may take before the server gets it too. */
@@ -133,11 +140,13 @@ export class Device {
   }
 
   set(setting: Setting): void {
+    this.stuckAt = -Infinity
     this.d.memory.change((k) => ({ ...k, setting, pressed: setting === "device" || k.pressed }))
     void this.changed()
   }
 
   press(): void {
+    this.stuckAt = -Infinity
     this.d.memory.change((k) => ({ ...k, pressed: true, setting: k.setting === "server" ? "auto" : k.setting }))
     void this.changed()
   }
@@ -202,7 +211,11 @@ export class Device {
       return
     }
     const files = filesOf(kit)
-    const { bytes, whole } = await this.d.files.have(files)
+    const { bytes, whole } = await this.d.files.have(files).catch((e: unknown) => {
+      this.have = undefined
+      this.stuckAt = this.d.clock.now()
+      throw e
+    })
     this.have = { bytes, whole, total: total(files), key: kit.key }
     this.tell()
   }
@@ -220,12 +233,15 @@ export class Device {
   private async fetch(): Promise<void> {
     const kit = this.kitFor()
     const { offer } = this
-    if (!offer || typeof kit !== "object" || crashed(this.kept, kit.key) || !this.wanted(offer)) return
+    if (!offer || typeof kit !== "object" || this.stuck || crashed(this.kept, kit.key) || !this.wanted(offer)) return
     const release = await this.d.lock("files")
     if (!release) return
     const stop = (this.fetching = new AbortController())
     try {
-      await this.d.files.fetch(filesOf(kit), () => void this.count(), stop.signal)
+      await this.d.files.fetch(filesOf(kit), () => void this.count().catch(() => undefined), stop.signal)
+    } catch (e) {
+      if (!stop.signal.aborted) this.stuckAt = this.d.clock.now()
+      throw e
     } finally {
       this.fetching = undefined
       release()

@@ -85,6 +85,11 @@ export class Recogniser {
     const all = new Map<number, Mine>()
     return {
       take: (phrase) => {
+        // The program has one open phrase, and another would make it forget that one.
+        if (this.mine.some((x) => !x.phrase.ended)) {
+          answer({ type: "failed", phrase: phrase.n, code: "failed" })
+          return
+        }
         const m = { phrase, ...begins(), answer }
         all.set(phrase.n, m)
         this.take(m)

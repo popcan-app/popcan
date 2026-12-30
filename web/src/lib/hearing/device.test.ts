@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test"
 import type { SpeechAsset, SpeechDeviceModel, VoicePlace } from "../../api/api.gen"
 import { choose, kitOf, type Browser } from "./choose"
-import { Device, QUIET_MS } from "./device"
+import { Device, QUIET_MS, STUCK_MS } from "./device"
 import { FakeClock, FakeWorker, type Script } from "./fake"
 import type { Files } from "./files"
 import { makeHearing } from "./hearing"
@@ -59,6 +59,7 @@ function setUp({
     day: "2026-12-30",
     whole: false,
     fetched: 0,
+    full: false,
     cleared: 0,
     told: 0,
     locked: false,
@@ -71,6 +72,7 @@ function setUp({
     read: () => Promise.resolve(t.whole ? new Int16Array(16_000).buffer : undefined),
     fetch: () => {
       t.fetched++
+      if (t.full) return Promise.reject(new Error("QuotaExceededError"))
       t.whole = true
       return Promise.resolve()
     },
@@ -436,4 +438,38 @@ test("slow phrases and crashes are counted for a day", () => {
   expect(crashed(k, "k")).toBe(false)
   k = afterCrash(k, "k", "b")
   expect([crashed(k, "k"), crashed(afterCrash(k, "k", "c"), "k"), crashed(k, "new")]).toEqual([true, true, false])
+})
+
+test("a full or closed store is not filled again with every phrase, and nothing says that files are coming", async () => {
+  const { t, device, open, second, clock } = setUp()
+  t.full = true
+  const ear = open()
+  for (let i = 0; i < 3; i++) {
+    ear.push(second)
+    ear.end()
+    await turns()
+  }
+  expect([t.fetched, device.choice("chat").why]).toEqual([1, "other"])
+  clock.pass(STUCK_MS)
+  t.full = false
+  await device.prepare()
+  expect([t.fetched, t.whole]).toEqual([2, true])
+})
+
+test("two who listen at once do not cut each other off", async () => {
+  const { t, open, second, texts } = await ready()
+  const captions = open()
+  const talk = open()
+  captions.push(second)
+  await turns()
+  talk.push(second)
+  await turns()
+  expect(t.server[0]!.got).toEqual([{ type: "start", phrase: 1, use: "chat" }, 16_000])
+  captions.end()
+  await turns()
+  expect(texts()).toEqual(["said"])
+  expect(FakeWorker.all[0]!.got.filter((m) => m.type === "start")).toHaveLength(1)
+  talk.end()
+  t.server[0]!.h.message(`{"type":"transcript","phrase":1,"text":"server"}`)
+  expect(texts()).toEqual(["said", "server"])
 })
