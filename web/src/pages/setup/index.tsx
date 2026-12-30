@@ -239,10 +239,11 @@ function DeadLink({
   )
 }
 
-const CAN_WAIT: ReadonlySet<StepId> = new Set(["access", "services", "backups", "agent", "allow"])
+const CAN_WAIT: ReadonlySet<StepId> = new Set(["languages", "access", "services", "backups", "agent", "allow"])
 /** Steps with fields, where Enter goes on. */
 const TYPED: ReadonlySet<StepId> = new Set(["you", "agent"])
 const BACK: Partial<Record<StepId, StepId>> = {
+  access: "languages",
   services: "access",
   backups: "services",
   agent: "backups",
@@ -316,7 +317,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
   const view = owner ? phoneView(phone, live.data?.device, now - moved.seen) : "off"
   const fit = link.state === "ok" ? link.fit : undefined
   const step: StepId = owner
-    ? (stepOf(location) ?? (progress ? (openSteps(progress)[0] ?? "done") : "access"))
+    ? (stepOf(location) ?? (progress ? (openSteps(progress)[0] ?? "done") : "languages"))
     : link.state === "ok"
       ? link.step
       : "welcome"
@@ -399,6 +400,9 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
 
   const services = data.data?.agreements.services ?? []
   const finish: Partial<Record<StepId, (answers: Draft) => Promise<void>>> = {
+    async languages() {
+      await leave("languages")
+    },
     async access(answers) {
       if (answers.accessTouched) {
         const changes = accessChanges(answers.profiles, lookOfDraft(answers))
@@ -519,7 +523,7 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
       }
       setName(d.name.trim())
       setDraft({ ...d, password: "" })
-      navigate(setupPath("access"), true)
+      navigate(setupPath("languages"), true)
       onSession()
       await settingsPut(
         { key: "server.timeZone" },
@@ -674,6 +678,8 @@ export default function SetupPage({ session, onSession }: { session: StateOutBod
         return fit ? <Welcome fit={fit} /> : null
       case "you":
         return <You d={d} set={set} error={fieldError} />
+      case "languages":
+        return null
       case "access":
         return <Access d={d} set={set} readingOff={data.data?.readingOff === true} />
       case "services":

@@ -5396,3 +5396,15 @@ These details were decided by the agent and may be revisited. Such a phone had n
 - **Measured again** by another agent with a limit of 1536 MiB, five pairs in turn, whole images of the server: the kernel ended 3 to 19 processes at the limit without a share and none with it, everything together waited 4 to 86 s for memory against about 1 s, and the machine used 450 to 750 MiB less after a pass made by hand. That pass moved about 300 MiB, and the first look at the browser after it took 2.4 s with and without a share, so the price above belongs to passes that move about 1 GiB.
 - **The pause of 5 minutes stays.** An earlier measurement found 1784 MiB forty minutes after two tasks. Its tasks spoke to the phone from a container in the phone's network, past Popcan, so for Popcan the phone was never used and no pass was due. Use through Popcan brings the next pass. The work of service time puts it off, also when it is made up for during the day. In one run it ended three minutes after the last use, and the pass came five and a half minutes later and moved 480 MiB. A shorter pause needs figures of how often people and agents come back within those minutes, and what the pages read back then cost them.
 - **Not verified**: arm64, machines with 2 GiB, Docker, whose API takes the same two numbers.
+
+## 459. Speech of this server is chosen by language (2026-12-30, amends 187)
+
+- **The owner chooses languages and voices, not models.** The operations `speech-*` (`internal/speech/local`) list every language with what is understood and spoken. One voice is in use for each language. Which engine speaks is not shown. All of them are for the owner's session alone.
+- **A size is asked for before it is paid.** Languages share downloads, so only the server can add them up: `speech-plan` answers for a whole choice, and for the languages of the browser when there is no choice yet.
+- **A download is a job of the server.** Leaving the page or the setup does not stop it. Jobs run one after the other and can be cancelled.
+- **Terms of use are data.** The list says which voices have them, and `speech-add` refuses until the owner accepted them. Code names no voice and no maker of voices, so a voice goes away when its entry does.
+- **Samples come through the server.** A browser asks no other site for them, and a sample is compared with the list like every other file.
+- **One program, one version.** What understands and what speaks come in one image, so `voice.versions` (`newest` or `fixed`) holds for both. A new version is tried on a test recording first, and the old one comes back when it fails.
+- **It answers for `stt` and `tts` while the owner gave the role to no model** (`builtin` in the roles).
+- **The setup asks for languages right after the account**, and the step can be left without one.
+- **Rejected**: a version for each half, which only people who test them would need, and an operation for each voice of a choice, which would ask for the terms and the size several times.

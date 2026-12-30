@@ -8,7 +8,7 @@ import { Refusal, serve, type Route } from "../../testing/server"
 const { default: SetupPage } = await import(".")
 const { default: ChangedAgreements } = await import("./changed")
 
-const NAMES = ["access", "services", "backups", "agent", "allow", "stash"] as const
+const NAMES = ["languages", "access", "services", "backups", "agent", "allow", "stash"] as const
 type Name = (typeof NAMES)[number]
 
 const SETTINGS: Record<string, string> = {
@@ -158,6 +158,8 @@ for (const width of [1440, 390])
     await type("[name=password]", "four calm green kettles")
     await click(await button("Create account"))
 
+    await heading(/Which languages do you speak\?$/)
+    await click(await button("Continue"))
     await heading(/Make Popcan fit you$/)
     expect(p.server.sent("POST", "/session/setup")).toEqual([
       { token: "token", name: "Alex", password: "four calm green kettles" },
@@ -272,6 +274,7 @@ test("dead setup links say which one it is", async () => {
 
 test("an owner who left finds the open step, and Finish later lists the rest", async () => {
   const p = popcan({}, true)
+  p.done.set("languages", undefined)
   p.done.set("access", undefined)
   open(p, "/setup")
   await heading(/Which services should it have\?$/)

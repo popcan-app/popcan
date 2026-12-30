@@ -79,6 +79,7 @@ var Builtin = []Def{
 	{Key: "voice.connection", Kind: String, Default: "", Group: "voice", Owner: true, Check: connectionID},
 	{Key: "voice.language", Kind: Enum, Default: "en", Options: []string{"en", "auto"}, Group: "voice"},
 	{Key: "voice.ttsVoice", Kind: String, Default: "", Group: "voice", Check: voiceName},
+	{Key: "voice.versions", Kind: Enum, Default: "newest", Options: []string{"newest", "fixed"}, Group: "voice", Owner: true},
 	{Key: "voice.mode", Kind: Enum, Default: "pushToTalk", Options: []string{"pushToTalk", "conversation"}, Group: "voice"},
 	{Key: "voice.speakReplies", Kind: Bool, Default: "false", Group: "voice"},
 	{Key: "voice.endOfSpeechMs", Kind: Int, Default: "700", Min: 250, Max: 1500, Group: "voice"},

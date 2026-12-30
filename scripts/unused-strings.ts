@@ -10,8 +10,14 @@ export const KEPT: Reasons = {
   "common.action.search": "part of the resources the device app vendors, goes with its next update",
   "device.*": "words of the device app",
   "machines.app.onRequest": "for the page of a server app, which comes with the apps themselves",
+  "settings.map.components.*": "for the page Components, which comes next",
+  "settings.map.find.languages": "for the page Components, which comes next",
+  "settings.map.languageOne.*": "for the page Components, which comes next",
+  "settings.map.languages.*": "for the page Components, which comes next",
   "settings.panel.scope.*": "the key ends with the name of a right, which has a dot",
   "settings.panel.webhooks.event.*": "the key ends with the name of an event, which has a dot",
+  "setup.languages.*": "for the choices of that step, which come next",
+  "speech.*": "for the page Components, which comes next",
 }
 
 const HOLE = "\0"

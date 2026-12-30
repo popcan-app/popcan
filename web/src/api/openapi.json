@@ -18342,6 +18342,10 @@
             "description": "The host that gets the data of this role",
             "type": "string"
           },
+          "builtin": {
+            "description": "Popcan's own speech on this server answers, because the owner gave the role to no model",
+            "type": "boolean"
+          },
           "connection": {
             "description": "The owner's pick; empty when none is set",
             "type": "string"
@@ -25604,6 +25608,7 @@
           },
           "step": {
             "enum": [
+              "languages",
               "access",
               "services",
               "backups",
@@ -27532,6 +27537,691 @@
           "canRun",
           "paused"
         ],
+        "type": "object"
+      },
+      "SpeechAdd": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/SpeechChoice"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "terms": {
+            "description": "The ids of the terms of use the owner has read and accepted",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          }
+        },
+        "required": [
+          "choices"
+        ],
+        "type": "object"
+      },
+      "SpeechChange": {
+        "additionalProperties": false,
+        "properties": {
+          "understand": {
+            "type": "boolean"
+          },
+          "voice": {
+            "description": "A voice that is here, or empty for none",
+            "maxLength": 80,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SpeechChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "maxLength": 16,
+            "minLength": 1,
+            "type": "string"
+          },
+          "understand": {
+            "description": "Absent: if Popcan can",
+            "type": "boolean"
+          },
+          "voice": {
+            "description": "The id of a voice. Absent: the one in use, else the proposed one. Empty: none",
+            "maxLength": 80,
+            "type": "string"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "type": "object"
+      },
+      "SpeechComponents": {
+        "additionalProperties": false,
+        "properties": {
+          "checkedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "credits": {
+            "description": "Who made the models and voices that are here",
+            "items": {
+              "$ref": "#/components/schemas/SpeechCredit"
+            },
+            "type": "array"
+          },
+          "newer": {
+            "description": "newest is newer than version",
+            "type": "boolean"
+          },
+          "newest": {
+            "description": "The newest one Popcan knows; absent before the first look",
+            "type": "string"
+          },
+          "parts": {
+            "description": "Both come in one program and have one version",
+            "items": {
+              "$ref": "#/components/schemas/SpeechPart"
+            },
+            "type": "array"
+          },
+          "program": {
+            "description": "Bytes of the program on the disk",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "unavailable: this server cannot run containers now",
+            "enum": [
+              "none",
+              "ready",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "update": {
+            "$ref": "#/components/schemas/SpeechJob",
+            "description": "The update that runs or waits, else the last one if it failed or went back"
+          },
+          "version": {
+            "description": "The one here",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "newer",
+          "program",
+          "parts",
+          "credits"
+        ],
+        "type": "object"
+      },
+      "SpeechCredit": {
+        "additionalProperties": false,
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "voices": {
+            "description": "Names of the voices; absent for a model that understands",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "author",
+          "licence",
+          "link"
+        ],
+        "type": "object"
+      },
+      "SpeechHearing": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "Still to download; 0 when it is here",
+            "format": "int64",
+            "type": "integer"
+          },
+          "disk": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "here": {
+            "description": "What it needs is on this server, perhaps for another language",
+            "type": "boolean"
+          },
+          "with": {
+            "description": "Codes of the other languages that come in the same download",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "here",
+          "bytes",
+          "disk",
+          "with"
+        ],
+        "type": "object"
+      },
+      "SpeechJob": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "Downloaded so far; it stays when the job ended",
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "description": "Why it failed or went back. changed: a file is not the one of the list",
+            "enum": [
+              "network",
+              "space",
+              "changed",
+              "trial",
+              "engine",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "ended": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "description": "Of an update: the version before",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "add",
+              "update"
+            ],
+            "type": "string"
+          },
+          "languages": {
+            "description": "Codes; empty for an update",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "movedAt": {
+            "description": "When something last arrived, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "nextTry": {
+            "description": "While it runs after a cut connection: when it goes on",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "waiting: another job runs before it. back: the new version failed its trial and the old one works again",
+            "enum": [
+              "waiting",
+              "running",
+              "done",
+              "failed",
+              "stopped",
+              "back"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "program",
+              "models",
+              "trial",
+              "switch"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "languages",
+          "bytes",
+          "total",
+          "started"
+        ],
+        "type": "object"
+      },
+      "SpeechLanguage": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "description": "In English",
+            "type": "string"
+          },
+          "native": {
+            "description": "In the language itself",
+            "type": "string"
+          },
+          "own": {
+            "$ref": "#/components/schemas/SpeechOwn",
+            "description": "Absent while the owner has not added it"
+          },
+          "spoken": {
+            "description": "There is a voice for it",
+            "type": "boolean"
+          },
+          "understood": {
+            "description": "Popcan can understand it once it is downloaded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "native",
+          "understood",
+          "spoken"
+        ],
+        "type": "object"
+      },
+      "SpeechLanguageDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "hearing": {
+            "$ref": "#/components/schemas/SpeechHearing",
+            "description": "Absent when Popcan cannot understand it"
+          },
+          "job": {
+            "$ref": "#/components/schemas/SpeechJob",
+            "description": "The one that runs or waits for this language, else the last one if it failed"
+          },
+          "name": {
+            "description": "In English",
+            "type": "string"
+          },
+          "native": {
+            "description": "In the language itself",
+            "type": "string"
+          },
+          "own": {
+            "$ref": "#/components/schemas/SpeechOwn",
+            "description": "Absent while the owner has not added it"
+          },
+          "spoken": {
+            "description": "There is a voice for it",
+            "type": "boolean"
+          },
+          "understood": {
+            "description": "Popcan can understand it once it is downloaded",
+            "type": "boolean"
+          },
+          "voices": {
+            "description": "The proposed one first",
+            "items": {
+              "$ref": "#/components/schemas/SpeechVoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "voices",
+          "code",
+          "name",
+          "native",
+          "understood",
+          "spoken"
+        ],
+        "type": "object"
+      },
+      "SpeechLanguages": {
+        "additionalProperties": false,
+        "properties": {
+          "disk": {
+            "description": "Bytes that the languages and voices here take",
+            "format": "int64",
+            "type": "integer"
+          },
+          "jobs": {
+            "description": "Those that run or wait, in their order",
+            "items": {
+              "$ref": "#/components/schemas/SpeechJob"
+            },
+            "type": "array"
+          },
+          "languages": {
+            "description": "All of them, by their English name",
+            "items": {
+              "$ref": "#/components/schemas/SpeechLanguage"
+            },
+            "type": "array"
+          },
+          "spoken": {
+            "description": "How many have a voice",
+            "format": "int64",
+            "type": "integer"
+          },
+          "understood": {
+            "description": "How many can be understood",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "languages",
+          "understood",
+          "spoken",
+          "disk",
+          "jobs"
+        ],
+        "type": "object"
+      },
+      "SpeechOwn": {
+        "additionalProperties": false,
+        "properties": {
+          "understood": {
+            "type": "boolean"
+          },
+          "voice": {
+            "description": "The id of the voice in use; absent without one",
+            "type": "string"
+          },
+          "voiceName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "understood"
+        ],
+        "type": "object"
+      },
+      "SpeechPart": {
+        "additionalProperties": false,
+        "properties": {
+          "disk": {
+            "description": "Bytes of its models or voices",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "enum": [
+              "hear",
+              "speak"
+            ],
+            "type": "string"
+          },
+          "languages": {
+            "description": "Codes of those the owner has",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "memory": {
+            "description": "Bytes it takes while it works; none when it is quiet",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "languages",
+          "disk",
+          "memory"
+        ],
+        "type": "object"
+      },
+      "SpeechPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "All of it: the size for the button",
+            "format": "int64",
+            "type": "integer"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/SpeechPlanned"
+            },
+            "type": "array"
+          },
+          "disk": {
+            "description": "What it takes when it is unpacked",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fits": {
+            "type": "boolean"
+          },
+          "free": {
+            "description": "Bytes free on the disk",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hearing": {
+            "description": "Bytes to download to understand them; what several share counts once",
+            "format": "int64",
+            "type": "integer"
+          },
+          "program": {
+            "description": "Bytes of the program, 0 when it is here",
+            "format": "int64",
+            "type": "integer"
+          },
+          "terms": {
+            "description": "To be accepted with speech-add",
+            "items": {
+              "$ref": "#/components/schemas/SpeechTerms"
+            },
+            "type": "array"
+          },
+          "voices": {
+            "description": "The same for the voices",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "choices",
+          "hearing",
+          "voices",
+          "program",
+          "bytes",
+          "disk",
+          "free",
+          "fits",
+          "terms"
+        ],
+        "type": "object"
+      },
+      "SpeechPlanned": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "native": {
+            "type": "string"
+          },
+          "understand": {
+            "type": "boolean"
+          },
+          "voice": {
+            "$ref": "#/components/schemas/SpeechVoice",
+            "description": "Absent without one"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "native",
+          "understand"
+        ],
+        "type": "object"
+      },
+      "SpeechTerms": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "link"
+        ],
+        "type": "object"
+      },
+      "SpeechTermsText": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "text": {
+            "description": "Plain text, as its author wrote it",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "id",
+          "title",
+          "link"
+        ],
+        "type": "object"
+      },
+      "SpeechVoice": {
+        "additionalProperties": false,
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "bytes": {
+            "description": "Still to download; 0 when it is here. Several voices can share one download",
+            "format": "int64",
+            "type": "integer"
+          },
+          "disk": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "here": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "link": {
+            "description": "The page of its author",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "proposed": {
+            "description": "The one Popcan proposes",
+            "type": "boolean"
+          },
+          "region": {
+            "description": "A country code, such as BR",
+            "type": "string"
+          },
+          "terms": {
+            "description": "The id of terms of use to show and accept before the download; absent without any or once accepted",
+            "type": "string"
+          },
+          "used": {
+            "description": "The one that speaks this language; at most one is",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "bytes",
+          "disk",
+          "here",
+          "used",
+          "proposed",
+          "author",
+          "licence",
+          "link"
+        ],
+        "type": "object"
+      },
+      "SpeechWish": {
+        "additionalProperties": false,
+        "properties": {
+          "browser": {
+            "description": "navigator.languages, for a proposal. Read only while choices is absent",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/SpeechChoice"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "StartBody": {
@@ -60118,6 +60808,7 @@
             "required": true,
             "schema": {
               "enum": [
+                "languages",
                 "access",
                 "services",
                 "backups",
@@ -62900,6 +63591,573 @@
         "summary": "Pause, resume, stop, take over or release a display",
         "tags": [
           "Slots"
+        ]
+      }
+    },
+    "/api/v1/speech/components": {
+      "delete": {
+        "operationId": "speech-components-remove",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove the program with all languages and voices (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      },
+      "get": {
+        "operationId": "speech-components",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechComponents"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The program that understands and speaks: version, sizes and its update (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/components/look": {
+      "post": {
+        "operationId": "speech-components-look",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechComponents"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Look for a newer version now (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/components/update": {
+      "post": {
+        "operationId": "speech-components-update",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update to the newest version: a job tries it on a test recording and goes back when it fails (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/jobs/{id}": {
+      "get": {
+        "operationId": "speech-job",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How far a job is (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/jobs/{id}/stop": {
+      "post": {
+        "operationId": "speech-job-stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Cancel a job; what only it downloaded goes (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/languages": {
+      "get": {
+        "operationId": "speech-languages",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechLanguages"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Every language Popcan can understand or speak, and which ones the owner has (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      },
+      "post": {
+        "operationId": "speech-add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add languages or voices: a job downloads what is missing and then uses it. 409 with the code terms when terms of use are not accepted (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/languages/{code}": {
+      "delete": {
+        "operationId": "speech-language-remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a language with its voices; what other languages need stays (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      },
+      "get": {
+        "operationId": "speech-language",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechLanguageDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One language with its voices (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      },
+      "patch": {
+        "operationId": "speech-change",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechLanguageDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Use another voice that is here, or stop understanding a language. 409 with the code missing for what is not downloaded (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/plan": {
+      "post": {
+        "operationId": "speech-plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechWish"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechPlan"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What languages would cost to add, or a proposal from those of the browser; nothing changes (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/terms/{id}": {
+      "get": {
+        "operationId": "speech-terms",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechTermsText"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The terms of use of a voice, to read before they are accepted (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/voices/{voice}": {
+      "delete": {
+        "operationId": "speech-voice-remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "voice",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a voice that is not in use (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/voices/{voice}/sample": {
+      "get": {
+        "operationId": "speech-sample",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "voice",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "audio/ogg": {}
+            },
+            "description": "The sound",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How a voice sounds, also before it is downloaded (owner only)",
+        "tags": [
+          "Speech"
         ]
       }
     },

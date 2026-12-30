@@ -7600,12 +7600,15 @@ export type MessageKey =
   | "settings.map.claude.label"
   | "settings.map.cloudflare.about"
   | "settings.map.cloudflare.label"
+  | "settings.map.components.about"
+  | "settings.map.components.label"
   | "settings.map.find.budget"
   | "settings.map.find.captions"
   | "settings.map.find.density"
   | "settings.map.find.erase"
   | "settings.map.find.free"
   | "settings.map.find.language"
+  | "settings.map.find.languages"
   | "settings.map.find.look"
   | "settings.map.find.motion"
   | "settings.map.find.passkeys"
@@ -7632,6 +7635,10 @@ export type MessageKey =
   | "settings.map.keyboard.label"
   | "settings.map.keys.about"
   | "settings.map.keys.label"
+  | "settings.map.languageOne.about"
+  | "settings.map.languageOne.label"
+  | "settings.map.languages.about"
+  | "settings.map.languages.label"
   | "settings.map.log.about"
   | "settings.map.log.label"
   | "settings.map.models.about"
@@ -8261,6 +8268,17 @@ export type MessageKey =
   | "setup.home.steps"
   | "setup.home.title"
   | "setup.home.waiting"
+  | "setup.languages.add"
+  | "setup.languages.later"
+  | "setup.languages.more"
+  | "setup.languages.none"
+  | "setup.languages.note"
+  | "setup.languages.noteOwn"
+  | "setup.languages.remove"
+  | "setup.languages.space"
+  | "setup.languages.text"
+  | "setup.languages.title"
+  | "setup.languages.yours"
   | "setup.limits.banks"
   | "setup.limits.banksSource"
   | "setup.limits.banksTitle"
@@ -8473,6 +8491,7 @@ export type MessageKey =
   | "setup.step.allow"
   | "setup.step.backups"
   | "setup.step.done"
+  | "setup.step.languages"
   | "setup.step.power"
   | "setup.step.services"
   | "setup.step.stash"
@@ -8493,6 +8512,7 @@ export type MessageKey =
   | "setup.todo.backups"
   | "setup.todo.key"
   | "setup.todo.keyText"
+  | "setup.todo.languages"
   | "setup.todo.mail"
   | "setup.todo.mailText"
   | "setup.todo.number"
@@ -8874,6 +8894,150 @@ export type MessageKey =
   | "skillsp.view.page"
   | "skillsp.view.wallet"
   | "skillsp.view.widget"
+  | "speech.about"
+  | "speech.error.busy"
+  | "speech.error.engine"
+  | "speech.error.missing"
+  | "speech.error.newest"
+  | "speech.error.notBuilt"
+  | "speech.error.source"
+  | "speech.error.space"
+  | "speech.error.terms"
+  | "speech.error.used"
+  | "speech.hear.choose"
+  | "speech.hear.languages"
+  | "speech.hear.noLanguage"
+  | "speech.hear.none"
+  | "speech.hear.space"
+  | "speech.hear.spaceHint"
+  | "speech.hear.text"
+  | "speech.hear.title"
+  | "speech.job.again"
+  | "speech.job.cancel"
+  | "speech.job.cancelOf"
+  | "speech.job.failed.changed"
+  | "speech.job.failed.engine"
+  | "speech.job.failed.failed"
+  | "speech.job.failed.network"
+  | "speech.job.failed.space"
+  | "speech.job.failed.trial"
+  | "speech.job.label"
+  | "speech.job.leave"
+  | "speech.job.percent"
+  | "speech.job.trial"
+  | "speech.job.waiting"
+  | "speech.language.add"
+  | "speech.language.addHere"
+  | "speech.language.added"
+  | "speech.language.cannotHear"
+  | "speech.language.noVoice"
+  | "speech.language.oneVoice"
+  | "speech.language.remove"
+  | "speech.language.removeKeep"
+  | "speech.language.removeQuestion"
+  | "speech.language.removeText"
+  | "speech.language.removed"
+  | "speech.language.together"
+  | "speech.language.understand"
+  | "speech.language.understandHint"
+  | "speech.language.voice"
+  | "speech.language.voiceHint"
+  | "speech.languages.about"
+  | "speech.languages.add"
+  | "speech.languages.chosen"
+  | "speech.languages.found"
+  | "speech.languages.list"
+  | "speech.languages.nameNoVoice"
+  | "speech.languages.nameOnlyHears"
+  | "speech.languages.nameOnlySpeaks"
+  | "speech.languages.nameVoice"
+  | "speech.languages.none"
+  | "speech.languages.nothing"
+  | "speech.languages.nothingText"
+  | "speech.languages.onlyHears"
+  | "speech.languages.onlySpeaks"
+  | "speech.languages.search"
+  | "speech.languages.searchCount"
+  | "speech.languages.showAll"
+  | "speech.languages.title"
+  | "speech.languages.total"
+  | "speech.languages.voice"
+  | "speech.languages.yours"
+  | "speech.remove.do"
+  | "speech.remove.done"
+  | "speech.remove.keep"
+  | "speech.remove.question"
+  | "speech.remove.text"
+  | "speech.speak.change"
+  | "speech.speak.changeOf"
+  | "speech.speak.none"
+  | "speech.speak.text"
+  | "speech.speak.title"
+  | "speech.speak.voice"
+  | "speech.terms.accept"
+  | "speech.terms.link"
+  | "speech.terms.loading"
+  | "speech.terms.read"
+  | "speech.terms.refuse"
+  | "speech.terms.setup"
+  | "speech.terms.text"
+  | "speech.terms.title"
+  | "speech.thanks.asr"
+  | "speech.thanks.espeak"
+  | "speech.thanks.everyone"
+  | "speech.thanks.licence"
+  | "speech.thanks.piper"
+  | "speech.thanks.runtime"
+  | "speech.thanks.text"
+  | "speech.thanks.title"
+  | "speech.thanks.vad"
+  | "speech.thanks.voices"
+  | "speech.title"
+  | "speech.unavailable"
+  | "speech.update.backText"
+  | "speech.update.backTitle"
+  | "speech.update.do"
+  | "speech.update.done"
+  | "speech.update.failedText"
+  | "speech.update.failedTitle"
+  | "speech.update.goOn"
+  | "speech.update.label"
+  | "speech.update.step.models"
+  | "speech.update.step.program"
+  | "speech.update.step.switch"
+  | "speech.update.step.trial"
+  | "speech.version.failed"
+  | "speech.version.look"
+  | "speech.version.looked"
+  | "speech.version.newer"
+  | "speech.version.newest"
+  | "speech.version.plain"
+  | "speech.version.updating"
+  | "speech.versions.fixed"
+  | "speech.versions.fixedText"
+  | "speech.versions.newest"
+  | "speech.versions.newestText"
+  | "speech.versions.title"
+  | "speech.voice.by"
+  | "speech.voice.choose"
+  | "speech.voice.chooseName"
+  | "speech.voice.chosen"
+  | "speech.voice.download"
+  | "speech.voice.downloadName"
+  | "speech.voice.facts"
+  | "speech.voice.list"
+  | "speech.voice.more"
+  | "speech.voice.page"
+  | "speech.voice.play"
+  | "speech.voice.playOf"
+  | "speech.voice.remove"
+  | "speech.voice.sampleFailed"
+  | "speech.voice.shared"
+  | "speech.voice.stop"
+  | "speech.voice.stopOf"
+  | "speech.voice.use"
+  | "speech.voice.useName"
+  | "speech.voice.used"
   | "stash.access.all"
   | "stash.access.allCard"
   | "stash.access.allLogin"
@@ -12443,6 +12607,11 @@ export interface MessageArgs {
   "setup.backups.about": { size: string | number }
   "setup.backups.free": { size: string | number }
   "setup.home.steps": { count: number; steps: string | number }
+  "setup.languages.more": { count: number }
+  "setup.languages.note": { size: string | number }
+  "setup.languages.noteOwn": { size: string | number }
+  "setup.languages.remove": { language: string | number }
+  "setup.languages.space": { free: string | number; needed: string | number }
   "setup.open": { count: string | number }
   "setup.position": { at: string | number; of: string | number }
   "setup.power.last": { time: string | number }
@@ -12536,6 +12705,55 @@ export interface MessageArgs {
   "skillsp.view.advice": { function: string | number; needs: string | number }
   "skillsp.view.drawnAt": { time: string | number }
   "skillsp.view.error": { reason: string | number }
+  "speech.error.space": { free: string | number; needed: string | number }
+  "speech.hear.spaceHint": { size: string | number }
+  "speech.job.cancelOf": { language: string | number }
+  "speech.job.label": { language: string | number }
+  "speech.job.percent": { percent: number }
+  "speech.language.add": { size: string | number }
+  "speech.language.added": { language: string | number }
+  "speech.language.remove": { language: string | number }
+  "speech.language.removeQuestion": { language: string | number }
+  "speech.language.removed": { language: string | number }
+  "speech.language.together": { languages: string | number }
+  "speech.languages.nameNoVoice": { language: string | number }
+  "speech.languages.nameOnlyHears": { language: string | number }
+  "speech.languages.nameOnlySpeaks": { language: string | number }
+  "speech.languages.nameVoice": { language: string | number; name: string | number }
+  "speech.languages.nothing": { query: string | number }
+  "speech.languages.searchCount": { count: number }
+  "speech.languages.showAll": { count: number }
+  "speech.languages.total": { size: string | number }
+  "speech.languages.voice": { name: string | number }
+  "speech.remove.text": { size: string | number }
+  "speech.speak.changeOf": { language: string | number }
+  "speech.speak.voice": { name: string | number; size: string | number }
+  "speech.terms.setup": { count: number }
+  "speech.thanks.licence": { licence: string | number }
+  "speech.thanks.voices": { count: number; names: string | number }
+  "speech.update.backText": { version: string | number }
+  "speech.update.backTitle": { version: string | number }
+  "speech.update.done": { version: string | number }
+  "speech.update.failedText": { version: string | number }
+  "speech.update.failedTitle": { version: string | number }
+  "speech.update.goOn": { version: string | number }
+  "speech.version.failed": { version: string | number }
+  "speech.version.newer": { newest: string | number; version: string | number }
+  "speech.version.newest": { version: string | number }
+  "speech.version.plain": { version: string | number }
+  "speech.version.updating": { version: string | number }
+  "speech.voice.by": { author: string | number; licence: string | number }
+  "speech.voice.chooseName": { name: string | number }
+  "speech.voice.downloadName": { name: string | number }
+  "speech.voice.facts": { region: string | number; size: string | number }
+  "speech.voice.list": { language: string | number }
+  "speech.voice.more": { name: string | number }
+  "speech.voice.play": { name: string | number }
+  "speech.voice.playOf": { language: string | number }
+  "speech.voice.remove": { name: string | number }
+  "speech.voice.stop": { name: string | number }
+  "speech.voice.stopOf": { language: string | number }
+  "speech.voice.useName": { name: string | number }
   "stash.access.sinceAsk": { name: string | number }
   "stash.access.sinceMe": { name: string | number }
   "stash.alias.from": { service: string | number }

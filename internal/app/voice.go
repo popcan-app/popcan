@@ -6,6 +6,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/speech"
 	"github.com/popcan-app/popcan/internal/speech/hear"
+	"github.com/popcan-app/popcan/internal/speech/local"
 )
 
 // voiceRuntime runs the local speech server as a container next to Popcan.
@@ -37,6 +38,7 @@ func (a *App) wireVoice(ctx context.Context) {
 	}
 	in := v.Installer(speech.InstallerDeps{Runtime: rt, Connections: ag.Agent, Log: a.Log})
 	speech.Register(a.API, v)
+	local.Register(a.API, local.NotBuilt{})
 	go func() {
 		if err := in.Resume(ctx); err != nil {
 			a.Log.Warn("voice: the local speech server did not come back", "err", err)

@@ -7,6 +7,7 @@ import {
   Check,
   DatabaseBackup,
   Image,
+  Languages,
   Link2Off,
   Lock,
   Mail,
@@ -71,6 +72,7 @@ export const PAINT: Readonly<Record<Scene, string>> = {
   welcome: "bg-app-indigo text-app-ink",
   you: "bg-wallpaper-from text-app-ink",
   link: "bg-wallpaper-from text-app-ink",
+  languages: "bg-app-sky text-app-ink",
   access: "bg-app-violet text-app-ink",
   services: "bg-app-emerald text-app-ink",
   changed: "bg-app-emerald text-app-ink",
@@ -86,6 +88,7 @@ const POSE: Readonly<Record<Scene, string>> = {
   welcome: "lg:translate-y-32 -rotate-8 lg:scale-106",
   you: "rotate-5",
   link: "-rotate-9",
+  languages: "-rotate-5 lg:scale-104",
   access: "lg:scale-108",
   services: "lg:scale-104",
   changed: "lg:scale-104",
@@ -102,6 +105,7 @@ const STRIP: Readonly<Record<Scene, string>> = {
   welcome: "max-lg:-top-53",
   you: "max-lg:-top-22",
   link: "max-lg:-top-33",
+  languages: "max-lg:-top-22",
   access: "max-lg:top-4",
   services: "max-lg:top-4",
   changed: "max-lg:top-4",
@@ -522,6 +526,12 @@ function Screen({ scene, s }: { scene: Scene; s: StageState }): ReactNode {
       )
     case "you":
       return <LockScreen s={s} />
+    case "languages":
+      return (
+        <div className={cn(center, "bg-wallpaper-from text-app-ink")}>
+          <Languages className={cn("size-32", moves, "starting:scale-50")} strokeWidth={1.4} />
+        </div>
+      )
     case "access":
       return <AccessScreen s={s} />
     case "services":

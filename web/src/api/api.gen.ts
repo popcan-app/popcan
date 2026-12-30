@@ -5011,6 +5011,8 @@ export type ModelConnection = {
 export type ModelRole = {
   /** The host that gets the data of this role */
   address?: string
+  /** Popcan's own speech on this server answers, because the owner gave the role to no model */
+  builtin?: boolean
   /** The owner's pick; empty when none is set */
   connection?: string
   connectionName?: string
@@ -7066,7 +7068,7 @@ export type SetupStepView = {
   done: boolean
   /** When the owner last left the step, in Unix seconds */
   doneAt?: number
-  step: "access" | "services" | "backups" | "agent" | "allow" | "stash"
+  step: "languages" | "access" | "services" | "backups" | "agent" | "allow" | "stash"
 }
 
 export type Shape = {
@@ -7606,6 +7608,221 @@ export type SourceStatus = {
   triedAt?: number
   /** When it last answered */
   updatedAt?: number
+}
+
+export type SpeechAdd = {
+  choices: SpeechChoice[]
+  /** The ids of the terms of use the owner has read and accepted */
+  terms?: string[]
+}
+
+export type SpeechChange = {
+  understand?: boolean
+  /** A voice that is here, or empty for none */
+  voice?: string
+}
+
+export type SpeechChoice = {
+  language: string
+  /** Absent: if Popcan can */
+  understand?: boolean
+  /** The id of a voice. Absent: the one in use, else the proposed one. Empty: none */
+  voice?: string
+}
+
+export type SpeechComponents = {
+  checkedAt?: number
+  /** Who made the models and voices that are here */
+  credits: SpeechCredit[]
+  /** newest is newer than version */
+  newer: boolean
+  /** The newest one Popcan knows; absent before the first look */
+  newest?: string
+  /** Both come in one program and have one version */
+  parts: SpeechPart[]
+  /** Bytes of the program on the disk */
+  program: number
+  /** unavailable: this server cannot run containers now */
+  state: "none" | "ready" | "unavailable"
+  /** The update that runs or waits, else the last one if it failed or went back */
+  update?: SpeechJob
+  /** The one here */
+  version?: string
+}
+
+export type SpeechCredit = {
+  author: string
+  licence: string
+  link: string
+  /** Names of the voices; absent for a model that understands */
+  voices?: string[]
+}
+
+export type SpeechHearing = {
+  /** Still to download; 0 when it is here */
+  bytes: number
+  disk: number
+  /** What it needs is on this server, perhaps for another language */
+  here: boolean
+  /** Codes of the other languages that come in the same download */
+  with: string[]
+}
+
+export type SpeechJob = {
+  /** Downloaded so far; it stays when the job ended */
+  bytes: number
+  /** Why it failed or went back. changed: a file is not the one of the list */
+  code?: "network" | "space" | "changed" | "trial" | "engine" | "failed"
+  ended?: number
+  /** Of an update: the version before */
+  from?: string
+  id: string
+  kind: "add" | "update"
+  /** Codes; empty for an update */
+  languages: string[]
+  /** When something last arrived, in Unix seconds */
+  movedAt?: number
+  /** While it runs after a cut connection: when it goes on */
+  nextTry?: number
+  started: number
+  /** waiting: another job runs before it. back: the new version failed its trial and the old one works again */
+  status: "waiting" | "running" | "done" | "failed" | "stopped" | "back"
+  step?: "program" | "models" | "trial" | "switch"
+  to?: string
+  total: number
+}
+
+export type SpeechLanguage = {
+  code: string
+  /** In English */
+  name: string
+  /** In the language itself */
+  native: string
+  /** Absent while the owner has not added it */
+  own?: SpeechOwn
+  /** There is a voice for it */
+  spoken: boolean
+  /** Popcan can understand it once it is downloaded */
+  understood: boolean
+}
+
+export type SpeechLanguageDetail = {
+  code: string
+  /** Absent when Popcan cannot understand it */
+  hearing?: SpeechHearing
+  /** The one that runs or waits for this language, else the last one if it failed */
+  job?: SpeechJob
+  /** In English */
+  name: string
+  /** In the language itself */
+  native: string
+  /** Absent while the owner has not added it */
+  own?: SpeechOwn
+  /** There is a voice for it */
+  spoken: boolean
+  /** Popcan can understand it once it is downloaded */
+  understood: boolean
+  /** The proposed one first */
+  voices: SpeechVoice[]
+}
+
+export type SpeechLanguages = {
+  /** Bytes that the languages and voices here take */
+  disk: number
+  /** Those that run or wait, in their order */
+  jobs: SpeechJob[]
+  /** All of them, by their English name */
+  languages: SpeechLanguage[]
+  /** How many have a voice */
+  spoken: number
+  /** How many can be understood */
+  understood: number
+}
+
+export type SpeechOwn = {
+  understood: boolean
+  /** The id of the voice in use; absent without one */
+  voice?: string
+  voiceName?: string
+}
+
+export type SpeechPart = {
+  /** Bytes of its models or voices */
+  disk: number
+  id: "hear" | "speak"
+  /** Codes of those the owner has */
+  languages: string[]
+  /** Bytes it takes while it works; none when it is quiet */
+  memory: number
+}
+
+export type SpeechPlan = {
+  /** All of it: the size for the button */
+  bytes: number
+  choices: SpeechPlanned[]
+  /** What it takes when it is unpacked */
+  disk: number
+  fits: boolean
+  /** Bytes free on the disk */
+  free: number
+  /** Bytes to download to understand them; what several share counts once */
+  hearing: number
+  /** Bytes of the program, 0 when it is here */
+  program: number
+  /** To be accepted with speech-add */
+  terms: SpeechTerms[]
+  /** The same for the voices */
+  voices: number
+}
+
+export type SpeechPlanned = {
+  code: string
+  name: string
+  native: string
+  understand: boolean
+  /** Absent without one */
+  voice?: SpeechVoice
+}
+
+export type SpeechTerms = {
+  id: string
+  link: string
+  title: string
+}
+
+export type SpeechTermsText = {
+  id: string
+  link: string
+  /** Plain text, as its author wrote it */
+  text: string
+  title: string
+}
+
+export type SpeechVoice = {
+  author: string
+  /** Still to download; 0 when it is here. Several voices can share one download */
+  bytes: number
+  disk: number
+  here: boolean
+  id: string
+  licence: string
+  /** The page of its author */
+  link: string
+  name: string
+  /** The one Popcan proposes */
+  proposed: boolean
+  /** A country code, such as BR */
+  region?: string
+  /** The id of terms of use to show and accept before the download; absent without any or once accepted */
+  terms?: string
+  /** The one that speaks this language; at most one is */
+  used: boolean
+}
+
+export type SpeechWish = {
+  /** navigator.languages, for a proposal. Read only while choices is absent */
+  browser?: string[]
+  choices?: SpeechChoice[]
 }
 
 export type StartBody = {
@@ -11828,7 +12045,7 @@ export function setupRestoreUpload(body: ArrivalFile, options?: RequestOptions):
 }
 
 /** Note that the owner has answered a step of the setup (owner only) */
-export function setupStep(params: { step: "access" | "services" | "backups" | "agent" | "allow" | "stash" }, body: SetupStepRequest, options?: RequestOptions): Promise<SetupProgress> {
+export function setupStep(params: { step: "languages" | "access" | "services" | "backups" | "agent" | "allow" | "stash" }, body: SetupStepRequest, options?: RequestOptions): Promise<SetupProgress> {
   return request<SetupProgress>("PUT", `/api/v1/setup/steps/${encodeURIComponent(String(params.step))}`, undefined, body, options)
 }
 
@@ -12100,6 +12317,81 @@ export function slotsGet(options?: RequestOptions): Promise<Snapshot> {
 /** Tell the scheduler the owner is using display 0 */
 export function slotsPresence(options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/slots/presence`, undefined, undefined, options)
+}
+
+/** Add languages or voices: a job downloads what is missing and then uses it. 409 with the code terms when terms of use are not accepted (owner only) */
+export function speechAdd(body: SpeechAdd, options?: RequestOptions): Promise<SpeechJob> {
+  return request<SpeechJob>("POST", `/api/v1/speech/languages`, undefined, body, options)
+}
+
+/** Use another voice that is here, or stop understanding a language. 409 with the code missing for what is not downloaded (owner only) */
+export function speechChange(params: { code: string }, body: SpeechChange, options?: RequestOptions): Promise<SpeechLanguageDetail> {
+  return request<SpeechLanguageDetail>("PATCH", `/api/v1/speech/languages/${encodeURIComponent(String(params.code))}`, undefined, body, options)
+}
+
+/** The program that understands and speaks: version, sizes and its update (owner only) */
+export function speechComponents(options?: RequestOptions): Promise<SpeechComponents> {
+  return request<SpeechComponents>("GET", `/api/v1/speech/components`, undefined, undefined, options)
+}
+
+/** Look for a newer version now (owner only) */
+export function speechComponentsLook(options?: RequestOptions): Promise<SpeechComponents> {
+  return request<SpeechComponents>("POST", `/api/v1/speech/components/look`, undefined, undefined, options)
+}
+
+/** Remove the program with all languages and voices (owner only) */
+export function speechComponentsRemove(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/speech/components`, undefined, undefined, options)
+}
+
+/** Update to the newest version: a job tries it on a test recording and goes back when it fails (owner only) */
+export function speechComponentsUpdate(options?: RequestOptions): Promise<SpeechJob> {
+  return request<SpeechJob>("POST", `/api/v1/speech/components/update`, undefined, undefined, options)
+}
+
+/** How far a job is (owner only) */
+export function speechJob(params: { id: string }, options?: RequestOptions): Promise<SpeechJob> {
+  return request<SpeechJob>("GET", `/api/v1/speech/jobs/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Cancel a job; what only it downloaded goes (owner only) */
+export function speechJobStop(params: { id: string }, options?: RequestOptions): Promise<SpeechJob> {
+  return request<SpeechJob>("POST", `/api/v1/speech/jobs/${encodeURIComponent(String(params.id))}/stop`, undefined, undefined, options)
+}
+
+/** One language with its voices (owner only) */
+export function speechLanguage(params: { code: string }, options?: RequestOptions): Promise<SpeechLanguageDetail> {
+  return request<SpeechLanguageDetail>("GET", `/api/v1/speech/languages/${encodeURIComponent(String(params.code))}`, undefined, undefined, options)
+}
+
+/** Remove a language with its voices; what other languages need stays (owner only) */
+export function speechLanguageRemove(params: { code: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/speech/languages/${encodeURIComponent(String(params.code))}`, undefined, undefined, options)
+}
+
+/** Every language Popcan can understand or speak, and which ones the owner has (owner only) */
+export function speechLanguages(options?: RequestOptions): Promise<SpeechLanguages> {
+  return request<SpeechLanguages>("GET", `/api/v1/speech/languages`, undefined, undefined, options)
+}
+
+/** What languages would cost to add, or a proposal from those of the browser; nothing changes (owner only) */
+export function speechPlan(body: SpeechWish, options?: RequestOptions): Promise<SpeechPlan> {
+  return request<SpeechPlan>("POST", `/api/v1/speech/plan`, undefined, body, options)
+}
+
+/** How a voice sounds, also before it is downloaded (owner only) */
+export function speechSample(params: { voice: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/speech/voices/${encodeURIComponent(String(params.voice))}/sample`, undefined, undefined, options)
+}
+
+/** The terms of use of a voice, to read before they are accepted (owner only) */
+export function speechTerms(params: { id: string }, options?: RequestOptions): Promise<SpeechTermsText> {
+  return request<SpeechTermsText>("GET", `/api/v1/speech/terms/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Remove a voice that is not in use (owner only) */
+export function speechVoiceRemove(params: { voice: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/speech/voices/${encodeURIComponent(String(params.voice))}`, undefined, undefined, options)
 }
 
 /** List logins that look like duplicates (owner session only) */

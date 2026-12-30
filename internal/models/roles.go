@@ -24,6 +24,7 @@ type ModelRole struct {
 	UsedModel      string  `json:"usedModel,omitempty" doc:"The model calls of this role go to"`
 	Address        string  `json:"address,omitempty" doc:"The host that gets the data of this role"`
 	Local          bool    `json:"local" doc:"The host is on this server or the home network"`
+	Builtin        bool    `json:"builtin,omitempty" doc:"Popcan's own speech on this server answers, because the owner gave the role to no model"`
 	Problem        string  `json:"problem,omitempty" enum:"unset,external,consent,key" doc:"Why skills cannot use the role now"`
 }
 

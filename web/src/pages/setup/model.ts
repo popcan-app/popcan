@@ -14,6 +14,7 @@ import { bytes } from "../../lib/format"
 export const STEPS = [
   "welcome",
   "you",
+  "languages",
   "access",
   "services",
   "power",

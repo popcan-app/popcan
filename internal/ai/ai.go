@@ -118,6 +118,13 @@ type Audio struct {
 	Data   []byte
 }
 
+// Local is Popcan's own speech on this server. It answers for STT and TTS while the owner has given the role to no model.
+type Local interface {
+	Ready(ctx context.Context, role Role) bool
+	Transcribe(ctx context.Context, r AudioCall) (string, error)
+	Speak(ctx context.Context, r SpeechCall) (Audio, error)
+}
+
 // Service makes the calls of skills. The int64 is the tokens the call counted for. Everything it answers is untrusted.
 type Service interface {
 	Text(ctx context.Context, c Caller, r TextCall) (string, int64, error)
