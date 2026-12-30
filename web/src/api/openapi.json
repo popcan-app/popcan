@@ -14408,6 +14408,10 @@
             },
             "type": "array"
           },
+          "ticket": {
+            "description": "The talk with the support of popcan.app that has an answer; tickets-get takes it (owner only)",
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -31975,7 +31979,7 @@
             "type": "string"
           },
           "id": {
-            "description": "Goes into about.checks",
+            "description": "Goes into about.checks with the result, if the owner leaves it in the letter",
             "type": "string"
           },
           "result": {
@@ -69160,7 +69164,14 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -69178,7 +69189,7 @@
             "session": []
           }
         ],
-        "summary": "What Popcan's own checks found for a topic (owner's own session only)",
+        "summary": "What Popcan's own checks found for a topic, the worst first; nothing of it is sent by itself (owner's own session only)",
         "tags": [
           "Help"
         ]

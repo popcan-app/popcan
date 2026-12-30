@@ -3903,6 +3903,8 @@ export type InboxItem = {
   /** Scheduled task a notice or an approval is about */
   taskId?: string
   thread: InboxMessage[]
+  /** The talk with the support of popcan.app that has an answer; tickets-get takes it (owner only) */
+  ticket?: string
   title: string
   /** Who gets the money or the message */
   to?: string
@@ -8811,7 +8813,7 @@ export type TicketEntry = {
 export type TicketFinding = {
   /** For the owner alone, it is not sent */
   detail: string
-  /** Goes into about.checks */
+  /** Goes into about.checks with the result, if the owner leaves it in the letter */
   id: string
   result: "ok" | "warn" | "fail"
 }
@@ -13145,7 +13147,7 @@ export function tasksZone(options?: RequestOptions): Promise<Zone> {
   return request<Zone>("GET", `/api/v1/tasks-zone`, undefined, undefined, options)
 }
 
-/** What Popcan's own checks found for a topic (owner's own session only) */
+/** What Popcan's own checks found for a topic, the worst first; nothing of it is sent by itself (owner's own session only) */
 export function ticketsChecks(params: { topic: "phone" | "sign-in" | "address" | "agents" | "calls" | "apps" | "payment" | "security" | "other" }, options?: RequestOptions): Promise<TicketFindings> {
   return request<TicketFindings>("GET", `/api/v1/tickets/checks`, { "topic": params.topic }, undefined, options)
 }

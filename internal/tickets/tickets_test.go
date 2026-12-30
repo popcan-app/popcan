@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/popcan-app/contracts/ingest"
 	wire "github.com/popcan-app/contracts/tickets"
 
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/link"
 	"github.com/popcan-app/popcan/internal/link/portal"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
@@ -83,16 +85,17 @@ type portalWorld struct {
 
 type server struct {
 	*Service
-	w        *portalWorld
-	st       *store.Store
-	file     string
-	words    *memory.Store
-	link     *link.Service
-	way      *way
-	off      bool
-	held     bool
-	answered []string
-	bend     func(*wire.Contents)
+	w     *portalWorld
+	st    *store.Store
+	file  string
+	words *memory.Store
+	link  *link.Service
+	way   *way
+	off   bool
+	held  bool
+	inbox *inbox.Service
+	told  []string
+	bend  func(*wire.Contents)
 }
 
 type bent struct {
@@ -187,9 +190,15 @@ func (s *server) wire() {
 		Switches:  func(context.Context) link.Switches { return link.Switches{Enabled: !s.off, Portal: s.w.url} },
 		IDChanged: func(ctx context.Context) { s.IDChanged(ctx) },
 	})
+	s.inbox = inbox.New(s.st.Q, s.w.c.now, slog.New(slog.DiscardHandler))
 	s.Service = New(Options{
 		Store: s.st, Link: bent{s.link.Tickets(), s}, Version: "1.2.3", Now: s.w.c.now, Held: func(context.Context) bool { return s.held },
-		Answered: func(_ context.Context, ticket string) { s.answered = append(s.answered, ticket) },
+		Unseen: func(ctx context.Context, ticket string, came bool) {
+			if came {
+				s.told = append(s.told, ticket)
+			}
+			must(s.w.t, s.inbox.Support(ctx, ticket, came))
+		},
 	})
 }
 
@@ -303,7 +312,7 @@ func TestALetterAnAnswerAndTheReceipt(t *testing.T) {
 	if h := s.help(); h.Unread != 1 || h.Talks[0].State != wire.StateWaitsYou || h.Talks[0].Unread != 1 {
 		t.Fatalf("%+v", h)
 	}
-	same(t, "told", strings.Join(s.answered, " "), ticket)
+	same(t, "told", strings.Join(s.told, " "), ticket)
 	same(t, "talk", shows(s.talk(ticket)), "you:It stays black.\nWhat now?:arrived|support:Which version is it?:")
 	if h := s.help(); h.Unread != 0 {
 		t.Fatalf("still unread: %+v", h)
@@ -319,8 +328,8 @@ func TestALetterAnAnswerAndTheReceipt(t *testing.T) {
 	if l := w.take(); len(l) != 0 {
 		t.Fatalf("letters after everything was said: %s", kinds(l))
 	}
-	if len(s.answered) != 1 {
-		t.Fatalf("told %d times", len(s.answered))
+	if len(s.told) != 1 {
+		t.Fatalf("told %d times", len(s.told))
 	}
 }
 
@@ -1160,4 +1169,67 @@ func TestABurstStaysBelowWhatAnEdgeTakes(t *testing.T) {
 	if n := s.way.count("POST", "/tickets"); n != 11 {
 		t.Fatalf("%d letters", n)
 	}
+}
+
+func (s *server) entries() []inbox.InboxItem {
+	s.w.t.Helper()
+	items, _, err := s.inbox.List(s.w.t.Context(), inbox.FilterAll, "", 50)
+	must(s.w.t, err)
+	return items
+}
+
+func TestTheInboxLeadsToAnAnswerAndHasNoWordOfIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	s := w.server("")
+	first, second := s.open("One"), s.open("Two")
+	s.round()
+	leadsTo := func(what, ticket string, unread bool) {
+		t.Helper()
+		items := s.entries()
+		if ticket == "" {
+			if len(items) != 0 {
+				t.Fatalf("%s: %+v", what, items)
+			}
+			return
+		}
+		if len(items) != 1 || items[0].Ticket != ticket || items[0].Unread != unread || items[0].SenderKey != inbox.SupportKey || items[0].Title != "Support answered" || items[0].Body != "" {
+			t.Fatalf("%s: %+v", what, items)
+		}
+	}
+	answer := func(ticket, text string) {
+		t.Helper()
+		_, err := w.desk.Answer(w.popID, ticket, text)
+		must(t, err)
+		w.c.add(readSoon)
+		s.turn()
+	}
+	leadsTo("before", "", false)
+	answer(first, "The secret answer")
+	leadsTo("an answer", first, true)
+	must(t, s.inbox.MarkRead(t.Context(), s.entries()[0].ID))
+	s.w.c.add(readSoon)
+	s.turn()
+	leadsTo("nothing new", first, false)
+	answer(second, "Another answer")
+	leadsTo("an answer in another talk", second, true)
+	s.talk(second)
+	leadsTo("one of two was read", first, true)
+	s.talk(first)
+	leadsTo("both were read", "", false)
+
+	answer(first, "Once more")
+	must(t, s.inbox.MarkDone(t.Context(), s.entries()[0].ID))
+	s.w.c.add(readSoon)
+	s.turn()
+	leadsTo("put away", "", false)
+	if s.Unread(t.Context()) != 1 {
+		t.Fatal("the mark in the menu went with the entry")
+	}
+	answer(second, "Last")
+	leadsTo("an answer after that", second, true)
+	must(t, s.DeleteTalk(t.Context(), second))
+	leadsTo("the talk was deleted", first, true)
+	must(t, s.link.ForgetID(t.Context()))
+	leadsTo("the ID is gone", "", false)
 }

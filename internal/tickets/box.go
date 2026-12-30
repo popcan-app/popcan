@@ -13,30 +13,30 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-// apply takes a newer box over and answers in which talks it had messages this server did not have.
-func apply(ctx context.Context, q *db.Queries, b *db.TicketBox, c wire.Contents, now time.Time) ([]string, error) {
+// apply takes a newer box over and says whether it had messages this server did not have.
+func apply(ctx context.Context, q *db.Queries, b *db.TicketBox, c wire.Contents, now time.Time) (bool, error) {
 	letters, err := q.TicketLetterSince(ctx, now.Add(-wire.LetterLifetime).Unix())
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	if err := markLetters(ctx, q, letters, c.Got); err != nil {
-		return nil, err
+		return false, err
 	}
 	was, err := q.TicketMessageList(ctx)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	held := map[string]int64{}
 	for _, m := range was {
 		held[m.ID] = m.New
 	}
-	var answered []string
+	came := false
 	shown, fresh, anew := map[string]bool{}, map[string]bool{}, false
 	for _, t := range c.Threads {
 		shown[t.Ticket] = true
 		kept, err := putThread(ctx, q, t, now)
 		if err != nil {
-			return nil, err
+			return false, err
 		}
 		if !kept {
 			continue
@@ -45,11 +45,9 @@ func apply(ctx context.Context, q *db.Queries, b *db.TicketBox, c wire.Contents,
 			before, known := held[m.ID]
 			if !known {
 				if _, err := q.TicketMessageAdd(ctx, db.TicketMessageAddParams{ID: m.ID, Ticket: t.Ticket, Text: m.Text, At: m.At.Unix(), New: bit(m.New)}); err != nil {
-					return nil, err
+					return false, err
 				}
-				if !slices.Contains(answered, t.Ticket) {
-					answered = append(answered, t.Ticket)
-				}
+				came = true
 			}
 			if m.New {
 				fresh[m.ID] = true
@@ -60,7 +58,7 @@ func apply(ctx context.Context, q *db.Queries, b *db.TicketBox, c wire.Contents,
 	for id, isNew := range held {
 		if want := bit(fresh[id]); want != isNew {
 			if err := q.TicketMessageMark(ctx, db.TicketMessageMarkParams{New: want, ID: id}); err != nil {
-				return nil, err
+				return false, err
 			}
 		}
 	}
@@ -68,9 +66,9 @@ func apply(ctx context.Context, q *db.Queries, b *db.TicketBox, c wire.Contents,
 		b.ReceiptAt, b.ReceiptTries = 0, 0
 	}
 	if len(c.Threads) == wire.MaxThreads {
-		return answered, nil
+		return came, nil
 	}
-	return answered, closeLost(ctx, q, letters, shown, now)
+	return came, closeLost(ctx, q, letters, shown, now)
 }
 
 // markLetters notes what popcan.app has. One of the newest letters that an earlier box listed and this one does not is lost

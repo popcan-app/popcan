@@ -147,8 +147,9 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 			}
 		},
 	})
-	a.Surfaces.Tickets = tickets.New(tickets.Options{Store: a.Store, Link: a.Surfaces.Link.Tickets(), Held: a.heldBack, Version: Version, Now: now, Log: a.Log})
+	a.Surfaces.Tickets = tickets.New(tickets.Options{Store: a.Store, Link: a.Surfaces.Link.Tickets(), Held: a.heldBack, Unseen: a.supportUnseen, Checks: a.topicChecks, Version: Version, Now: now, Log: a.Log})
 	tickets.Register(a.API, a.Surfaces.Tickets)
+	a.Shell.Add(shell.SourceFunc(a.helpCount))
 	link.Register(a.API, a.Surfaces.Link, link.Auth{SignIns: a.Auth, Window: window})
 	a.Shell.Add(count("news", "link.read", func(ctx context.Context) int { return a.Surfaces.Link.News(ctx, "", link.FilterAll).Unread }))
 

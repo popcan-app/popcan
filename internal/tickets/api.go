@@ -69,6 +69,11 @@ type talkOut struct {
 	Body         TicketConversation
 }
 
+type findingsOut struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         TicketFindings
+}
+
 type TicketText struct {
 	Text  string       `json:"text" minLength:"1" maxLength:"32000" doc:"Plain text; limits.text says how much may be in it"`
 	About *TicketAbout `json:"about,omitempty" doc:"What the owner saw and agreed to send along"`
@@ -80,7 +85,7 @@ type TicketNew struct {
 }
 
 type TicketFinding struct {
-	ID     string `json:"id" doc:"Goes into about.checks"`
+	ID     string `json:"id" doc:"Goes into about.checks with the result, if the owner leaves it in the letter"`
 	Result string `json:"result" enum:"ok,warn,fail"`
 	Detail string `json:"detail" doc:"For the owner alone, it is not sent"`
 }
@@ -104,12 +109,16 @@ func Register(s *api.Server, svc *Service) {
 		})
 	route(s, op("tickets-get", http.MethodGet, "/{ticket}", "One talk with support; its messages count as seen"),
 		func(ctx context.Context, in *ticketIn) (*talkOut, error) { return talk(ctx, in.Ticket) })
-	route(s, op("tickets-checks", http.MethodGet, "/checks", "What Popcan's own checks found for a topic"),
-		func(context.Context, *struct {
+	route(s, op("tickets-checks", http.MethodGet, "/checks", "What Popcan's own checks found for a topic, the worst first; nothing of it is sent by itself"),
+		func(ctx context.Context, in *struct {
 			Topic string `query:"topic" required:"true" enum:"phone,sign-in,address,agents,calls,apps,payment,security,other"`
 		},
-		) (*struct{ Body TicketFindings }, error) {
-			return nil, huma.Error501NotImplemented("not built")
+		) (*findingsOut, error) {
+			out := &findingsOut{CacheControl: "no-store", Body: TicketFindings{Checks: []TicketFinding{}}}
+			if svc.o.Checks != nil {
+				out.Body.Checks = append(out.Body.Checks, svc.o.Checks(ctx, in.Topic)...)
+			}
+			return out, nil
 		})
 	route(s, op("tickets-draft", http.MethodPut, "/draft", "Keep what is typed; an empty body forgets it"),
 		func(ctx context.Context, in *struct{ Body TicketDraft }) (*none, error) {

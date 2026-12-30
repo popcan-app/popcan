@@ -85,11 +85,14 @@ type Options struct {
 	Link  Link
 	// Held is true while a server made from a backup waits for the owner's word whether it is the main one.
 	Held func(context.Context) bool
-	// Answered is told once for each talk with messages this server did not have.
-	Answered func(ctx context.Context, ticket string)
-	Version  string
-	Now      func() time.Time
-	Log      *slog.Logger
+	// Unseen is told the talk with the newest message the owner has not seen, or nothing when there is none: after
+	// messages came, and after some were seen or erased.
+	Unseen func(ctx context.Context, ticket string, came bool)
+	// Checks are what this server found about a topic. Nothing of it leaves but what the owner puts into a letter.
+	Checks  func(ctx context.Context, topic string) []TicketFinding
+	Version string
+	Now     func() time.Time
+	Log     *slog.Logger
 }
 
 type Service struct {
@@ -101,6 +104,8 @@ type Service struct {
 
 	mu     sync.Mutex
 	looked time.Time
+
+	telling sync.Mutex
 
 	// Only a turn uses these.
 	letterFails, boxFails, deleteFails int
@@ -181,7 +186,29 @@ func (s *Service) IDChanged(ctx context.Context) {
 	if err := s.mine(ctx, nil); err != nil {
 		s.o.Log.Warn("the letters to support of an earlier popcan.app ID were not erased yet", "err", err)
 	}
+	s.tell(ctx, false)
 	s.wake()
+}
+
+// tell reads and tells in one go, so that an answer and the owner who reads it never leave the wrong word behind.
+func (s *Service) tell(ctx context.Context, came bool) {
+	if s.o.Unseen == nil {
+		return
+	}
+	s.telling.Lock()
+	defer s.telling.Unlock()
+	a, err := s.all(ctx, nil)
+	if err != nil {
+		s.o.Log.Warn("the owner is not told about the answers of support", "err", err)
+		return
+	}
+	ticket := ""
+	for _, m := range a.messages {
+		if m.Seen == 0 {
+			ticket = m.Ticket
+		}
+	}
+	s.o.Unseen(ctx, ticket, came)
 }
 
 // Look asks for the answers now, for somebody who opened Help. It comes at most once a minute.

@@ -298,6 +298,7 @@ func (a all) status(l db.TicketLetter, now time.Time) (status, why string) {
 func (s *Service) Talk(ctx context.Context, ticket string) (TicketConversation, error) {
 	now := s.now()
 	var out TicketConversation
+	unseen := false
 	_, err := s.all(ctx, func(q *db.Queries, a all) error {
 		t, ok := a.thread(ticket)
 		if !ok {
@@ -308,7 +309,7 @@ func (s *Service) Talk(ctx context.Context, ticket string) (TicketConversation, 
 			return err
 		}
 		out = TicketConversation{TicketTalk: a.talk(t, now), Entries: []TicketEntry{}}
-		out.Unread = 0
+		unseen, out.Unread = out.Unread > 0, 0
 		for _, m := range messages {
 			out.Entries = append(out.Entries, TicketEntry{ID: m.ID, From: "support", At: m.At, Text: m.Text})
 		}
@@ -328,5 +329,8 @@ func (s *Service) Talk(ctx context.Context, ticket string) (TicketConversation, 
 		t.ReadAt = now.Unix()
 		return errors.Join(q.TicketMessageSeen(ctx, ticket), q.TicketThreadPut(ctx, db.TicketThreadPutParams(t)))
 	})
+	if err == nil && unseen {
+		s.tell(ctx, false)
+	}
 	return out, err
 }

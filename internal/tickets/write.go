@@ -142,6 +142,7 @@ func (s *Service) DeleteTalk(ctx context.Context, ticket string) error {
 		)
 	})
 	if err == nil {
+		s.tell(ctx, false)
 		s.wake()
 	}
 	return err

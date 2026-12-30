@@ -190,7 +190,7 @@ func (s *Service) read(ctx context.Context, popID string, now time.Time) error {
 	revision, _ := s.o.Link.Waiting(ctx)
 	box, contents, ans, err := s.o.Link.Box(ctx, popID)
 	opens := err == nil && ans.Status != 404 && ans.Error == ""
-	var answered []string
+	came := false
 	switch {
 	case err != nil && !errors.Is(err, wire.ErrBox), ans.Error != "":
 		return s.of(ctx, popID, func(_ *db.Queries, b *db.TicketBox) error {
@@ -218,16 +218,14 @@ func (s *Service) read(ctx context.Context, popID string, now time.Time) error {
 			b.Revision, b.ExpiresAt = box.Revision, box.ExpiresAt.Unix()
 			if fresh {
 				var err error
-				answered, err = apply(ctx, q, b, contents, now)
+				came, err = apply(ctx, q, b, contents, now)
 				return err
 			}
 		}
 		return nil
 	})
-	if err == nil && s.o.Answered != nil {
-		for _, t := range answered {
-			s.o.Answered(ctx, t)
-		}
+	if err == nil {
+		s.tell(ctx, came)
 	}
 	return err
 }

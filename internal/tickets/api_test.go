@@ -28,7 +28,12 @@ func TestTheRoutes(t *testing.T) {
 		Q: e.Store.Q, Root: contractstest.Public(contractstest.RootKey()), Fetch: portal.New(w.c.now), Identity: keeper, Now: w.c.now,
 		Switches: func(context.Context) link.Switches { return link.Switches{Enabled: true, Portal: w.url} },
 	})
-	svc := New(Options{Store: e.Store, Link: l.Tickets(), Version: "1.2.3", Now: w.c.now})
+	svc := New(Options{Store: e.Store, Link: l.Tickets(), Version: "1.2.3", Now: w.c.now, Checks: func(_ context.Context, topic string) []TicketFinding {
+		if topic != bundle.TopicPhone {
+			return nil
+		}
+		return []TicketFinding{{ID: "memory", Result: "warn", Detail: "little"}}
+	}})
 	Register(e.API, svc)
 	e.Start()
 	e.Owner()
@@ -61,7 +66,9 @@ func TestTheRoutes(t *testing.T) {
 	ask(http.StatusUnprocessableEntity, http.MethodPost, "", `{"topic":"phone","text":"`+strings.Repeat("a", 8001)+`"}`, `"code":"too-long"`)
 	ask(http.StatusUnprocessableEntity, http.MethodPost, "", `{"topic":"weather","text":"Hi"}`)
 	ask(http.StatusOK, http.MethodPost, "/"+ticket+"/close", "", `"closing":true`)
-	ask(http.StatusNotImplemented, http.MethodGet, "/checks?topic=phone", "")
+	ask(http.StatusOK, http.MethodGet, "/checks?topic=calls", "", `"checks":[]`)
+	ask(http.StatusOK, http.MethodGet, "/checks?topic=phone", "", `{"id":"memory","result":"warn","detail":"little"}`)
+	ask(http.StatusUnprocessableEntity, http.MethodGet, "/checks?topic=weather", "")
 	ask(http.StatusNoContent, http.MethodDelete, "/"+ticket, "")
 	ask(http.StatusOK, http.MethodGet, "/"+ticket, "", `"state":"deleted"`, `"entries":[]`)
 	ask(http.StatusNotFound, http.MethodGet, "/"+strings.Repeat("a", 26), "")

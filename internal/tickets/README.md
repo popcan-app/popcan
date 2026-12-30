@@ -27,6 +27,9 @@ opens, so that the 12 words and the keys stay there. `internal/help` is somethin
   everything here is erased. It goes on for an ID that was replaced or forgotten, whose words stay in Stash until then.
 - A server without the link, or one made from a backup that waits for the owner's word (`Options.Held`), sends and reads nothing.
 
+- **The Inbox and the menu.** `Options.Unseen` is told where the newest message is that the owner has not seen: after messages came, and after some were seen or erased. It never gets a word of them. `Unread` is the mark in the menu.
+- **Checks of a topic** come from `Options.Checks` (`internal/doctor/topics.go`) and are for the owner's eyes. A letter takes only what the page sends back in `about`: ids and results, never a `detail`.
+
 ## Safety
 
 - Only what `OpenBox` gave is stored as a message of support. No other package writes these tables.
