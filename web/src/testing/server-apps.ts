@@ -1,12 +1,18 @@
 import type {
+  DoorOpening,
   ServerApp,
   ServerAppCheck,
   ServerAppCopy,
   ServerAppDetail,
+  ServerAppMore,
+  ServerAppMoreOffered,
   ServerAppOffered,
   ServerAppPlan,
+  ServerAppSignIn,
   ServerAppTarget,
   ServerJob,
+  ServerShelf,
+  ServerShelfMore,
 } from "../api/api.gen"
 
 const GB = 2 ** 30
@@ -182,5 +188,71 @@ export const offered = (more: Partial<ServerAppOffered> = {}): ServerAppOffered 
   text: "Keeps your photos and shows them on every device.",
   title: "Album",
   words: ["photos"],
+  ...more,
+})
+
+export const listed = (more: Partial<ServerAppMore> = {}): ServerAppMore => ({
+  app: "radio",
+  category: "music",
+  checked: false,
+  installed: false,
+  kind: "music",
+  memory: 256 * MB,
+  missing: [],
+  page: true,
+  pictures: [],
+  processors: ["amd64", "arm64"],
+  replaces: [],
+  secure: false,
+  shared: [],
+  text: "Plays stations of the whole world.",
+  title: "Radio",
+  words: ["stations"],
+  ...more,
+})
+
+export const moreOffered = (more: Partial<ServerAppMoreOffered> = {}): ServerAppMoreOffered => ({
+  ...listed(),
+  about: { ...offered().about, does: ["Plays stations of the whole world."], reach: [] },
+  file: "https://list.example/radio",
+  files: { compose: COMPOSE },
+  ...more,
+})
+
+export const shelf = (more: Partial<ServerShelf> = {}): ServerShelf => ({
+  apps: [offered()],
+  featured: "album",
+  room: { disk: 40 * GB, memory: 2 * GB },
+  start: ["album"],
+  ...more,
+})
+
+export const moreShelf = (more: Partial<ServerShelfMore> = {}): ServerShelfMore => ({
+  apps: [listed()],
+  categories: [
+    { id: "media", words: ["pictures", "video"] },
+    { id: "music", words: ["songs"] },
+  ],
+  room: { disk: 40 * GB, memory: 2 * GB },
+  source: { name: "Example list", page: "https://list.example", licence: "Apache-2.0" },
+  ...more,
+})
+
+export const signIn = (more: Partial<ServerAppSignIn> = {}): ServerAppSignIn => ({
+  always: false,
+  at: 0,
+  frame: true,
+  known: true,
+  last: "",
+  login: "owner",
+  makes: false,
+  secret: "ADMIN_PASSWORD",
+  ...more,
+})
+
+export const opening = (more: Partial<DoorOpening> = {}): DoorOpening => ({
+  action: "https://notes.example.net/.popcan/enter",
+  frame: true,
+  ticket: "once",
   ...more,
 })

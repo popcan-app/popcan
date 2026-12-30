@@ -1,17 +1,24 @@
-import { Field, Input, RadioGroup, RadioGroupItem, WidgetCode } from "@popcan/ui"
+import { Field, Input, MoreMenu, RadioGroup, RadioGroupItem, WidgetCode, type MoreMenuItem } from "@popcan/ui"
 import { useState } from "react"
 import {
   serverAppsApply,
   serverAppsCheck,
   serverAppsCopies,
   serverAppsDraftRefuse,
+  serverAppsList,
   serverAppsRemove,
   serverAppsRestart,
+  serverAppsSignin,
+  serverAppsSigninPut,
   serverAppsStart,
   serverAppsStop,
+  serverAppsVersions,
+  serverShelfGet,
   type ServerAppDetail,
+  type ServerAppOffered,
 } from "../../api/api.gen"
 import { t, type MessageKey } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
 import { copy } from "../../lib/act"
 import { bytes } from "../../lib/format"
 import { Loaded } from "../../lib/loaded"
@@ -19,19 +26,23 @@ import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { moduleMatrix } from "../wallet-model"
-import { Act, Ask, Dlg, DlgActions, Group, OpenRow, Quiet, Row } from "../settings/quiet"
+import { Act, Ask, Dlg, DlgActions, Flip, Group, OpenRow, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
-import { Away, Lead, Notice, StateLine, tried } from "./bits"
+import { Away, Checked, Notice, StateLine, tried } from "./bits"
 import { WayBack } from "./back"
 import { FirstSignIn, Password, Says } from "./card"
 import { AppCopies } from "./copies"
+import { About, Head, Pictures } from "./facts"
 import { Flow } from "./flow"
+import { isPlain, updateNow } from "./install"
 import { JobSteps } from "./job"
 import { MissingData } from "./missing"
 import { AppLog } from "./log"
 import {
+  advises,
   askedOf,
   askText,
+  canOpen,
   doable,
   isLost,
   lacksData,
@@ -40,15 +51,16 @@ import {
   readOverride,
   remedyOf,
   replaceable,
+  tagOf,
   whyText,
   works,
   type Remedy,
 } from "./model"
 import { MoveApp } from "./move"
 import { OfferPage } from "./offer"
-import { OpenApp } from "./open"
+import { OpenApp, openTab } from "./open"
 import { SecureAct } from "./opens"
-import { ADD_PATH, AREA_PATH, SERVER_PATH, serverAppPath, type Part } from "./paths"
+import { AREA_PATH, MINE_PATH, SERVER_PATH, serverAppPath, type Part } from "./paths"
 import { useServerNames } from "./servers"
 import { SettingsForm } from "./settings"
 import { SharedOffer, SharedRow } from "./shared"
@@ -58,7 +70,7 @@ const MINUTE = 60_000
 
 export function RemoveDialog({
   detail,
-  then = SERVER_PATH,
+  then = MINE_PATH,
   onClose,
 }: {
   detail: ServerAppDetail
@@ -266,7 +278,7 @@ function Trouble({
           : why}
       </p>
       {undone && <p>{t("serverapps.job.backHint")}</p>}
-      {asking === "remove" && <RemoveDialog detail={detail} then={ADD_PATH} onClose={() => setAsking(undefined)} />}
+      {asking === "remove" && <RemoveDialog detail={detail} then={SERVER_PATH} onClose={() => setAsking(undefined)} />}
       {asking === "password" && <PasswordDialog detail={detail} reload={reload} onClose={() => setAsking(undefined)} />}
     </Notice>
   )
@@ -283,6 +295,33 @@ function OnPhone({ detail }: { detail: ServerAppDetail }) {
         className="flex-none [&_svg]:size-40 [&_svg]:max-h-none"
       />
     </Row>
+  )
+}
+
+/** Whether Popcan signs the owner in to an app each time without asking. */
+function SignsIn({ app }: { app: string }) {
+  const q = useQuery(`server-app-signin:${app}`, () => serverAppsSignin({ app }))
+  if (!q.data?.known) return null
+  return (
+    <Flip
+      label={t("serverapps.signin.always")}
+      hint={q.data.login && t("serverapps.signin.as", { login: q.data.login })}
+      checked={q.data.always}
+      onChange={(always) => void tried(() => serverAppsSigninPut({ app }, { always }).finally(q.reload))}
+    />
+  )
+}
+
+/** Before the first opening of the first app at home: the address has to stay. */
+function KeepAddress({ detail }: { detail: ServerAppDetail }) {
+  const all = useQuery("server-apps", () => serverAppsList()).data
+  if (!all || !advises(detail, all)) return null
+  return (
+    <section aria-label={t("serverapps.card.addressTitle")} className="grid max-w-[68ch] min-w-0 gap-1 text-sm">
+      <h3 className="font-medium">{t("serverapps.card.addressTitle")}</h3>
+      <p>{t("serverapps.card.addressWhy")}</p>
+      <p>{t("serverapps.card.address")}</p>
+    </section>
   )
 }
 
@@ -324,6 +363,7 @@ function HowToOpen({ detail }: { detail: ServerAppDetail }) {
                     : "serverapps.app.signInApp",
               )}
             />
+            <SignsIn app={detail.id} />
             {web.open.length > 0 && <Row label={t("serverapps.app.open")} value={web.open.join(", ")} />}
           </>
         )}
@@ -339,6 +379,7 @@ function HowToOpen({ detail }: { detail: ServerAppDetail }) {
           />
         ))}
       </Group>
+      {detail.first && <KeepAddress detail={detail} />}
       {card?.kind === "file" && card.says && (
         <Says
           text={card.says}
@@ -440,11 +481,62 @@ function Details({ detail }: { detail: ServerAppDetail }) {
   )
 }
 
+/** Offers a newer version: at once when it asks for nothing new, else its page. */
+function NewVersion({ detail, reload }: { detail: ServerAppDetail; reload: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const found = useQuery(`server-app-versions:${detail.id}`, () => serverAppsVersions({ app: detail.id })).data
+  const main = found?.versions.find((v) => v.service === detail.web?.service)
+  const now = main && tagOf(main.image)
+  const version = main?.tag && main.tag !== now ? main.tag : undefined
+  const plain = isPlain(found)
+  const look = () => navigate(serverAppPath(detail.id, "versions"))
+  const update = () => {
+    setBusy(true)
+    void tried(async () => {
+      if (await updateNow(detail.id)) reload()
+      else look()
+    }).then(() => setBusy(false))
+  }
+  return (
+    <Notice
+      title={version ? t("serverapps.update.title", { version }) : t("serverapps.update.titlePlain")}
+      end={
+        <>
+          {plain && (
+            <Act variant="neutral" loading={busy} onClick={update}>
+              {t("serverapps.version.do")}
+            </Act>
+          )}
+          <Act onClick={look}>{t("serverapps.asks.look")}</Act>
+        </>
+      }
+    >
+      {found && t(plain ? "serverapps.update.text" : "serverapps.update.more")}
+    </Notice>
+  )
+}
+
+/** The pictures and facts of the shop, on the page of an app that came from it. */
+function FromShop({ offer }: { offer: ServerAppOffered }) {
+  const { memory, disk, download } = offer
+  return (
+    <>
+      <Pictures title={offer.title} pictures={offer.pictures} />
+      <About about={offer.about} checked needs={{ memory, disk, download }} />
+    </>
+  )
+}
+
+const none = () => Promise.resolve(undefined)
+
 export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: () => void }) {
   const now = useNow(MINUTE)
   const [removing, setRemoving] = useState(false)
   const can = doable(detail)
   const { several, nameOf } = useServerNames()
+  const offer = useQuery(`server-app-shop:${detail.id}:${detail.checked ?? ""}`, () =>
+    detail.checked ? serverShelfGet({ app: detail.id }) : none(),
+  ).data
   const act = (run: (p: { app: string }) => Promise<unknown>) => () =>
     void tried(() => run({ app: detail.id }).finally(reload))
   const look = () => navigate(serverAppPath(detail.id, "change"))
@@ -452,58 +544,64 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
   const removed = detail.state === "removed"
   const draft = detail.state === "draft"
   const missed = detail.job?.status === "back" || detail.job?.status === "failed"
+  const title = detail.title || detail.id
+  const menu: MoreMenuItem[] = [
+    ...(canOpen(detail) ? [{ id: "tab", label: t("serverapps.menu.tab"), onSelect: () => openTab(detail.id) }] : []),
+    ...(can.restart
+      ? [{ id: "restart", label: t("serverapps.action.restart"), onSelect: act(serverAppsRestart) }]
+      : []),
+    ...(can.stop ? [{ id: "stop", label: t("serverapps.action.stop"), onSelect: act(serverAppsStop) }] : []),
+    {
+      id: "remove",
+      label: removed ? t("serverapps.remove.dataOnly") : t("serverapps.menu.remove", { title }),
+      tone: "danger",
+      separated: true,
+      onSelect: () => setRemoving(true),
+    },
+  ]
   return (
     <>
-      <Lead
-        title={detail.title || detail.id}
-        end={
-          <>
-            <OpenApp app={detail} variant="neutral" />
-            {(can.again || draft) && !busy && (
-              <Act variant="neutral" onClick={look}>
-                {t(draft && !missed ? "serverapps.asks.look" : "serverapps.job.again")}
-              </Act>
-            )}
-            {can.start && (
-              <Act variant="neutral" onClick={act(serverAppsStart)}>
-                {t("serverapps.action.start")}
-              </Act>
-            )}
-            {can.restart && <Act onClick={act(serverAppsRestart)}>{t("serverapps.action.restart")}</Act>}
-            {can.stop && <Act onClick={act(serverAppsStop)}>{t("serverapps.action.stop")}</Act>}
-            {removed && !busy && !lacksData(detail) && (
-              <Act variant="neutral" onClick={look}>
-                {t("serverapps.review.again")}
-              </Act>
-            )}
-            {!busy && (
-              <Act variant="danger-ghost" className="ms-2" onClick={() => setRemoving(true)}>
-                {t(removed ? "serverapps.remove.dataOnly" : "serverapps.remove.confirm")}
-              </Act>
-            )}
-          </>
+      <Head
+        app={{ title, iconPath: detail.iconPath }}
+        text={offer?.text}
+        chip={
+          <div className="grid justify-items-start gap-2 text-base text-muted-foreground">
+            <StateLine app={detail}>
+              {detail.server && <span>{t("serverapps.place.on", { name: detail.server })}</span>}
+              {!busy && detail.since > 0 && !draft && (
+                <span>{t("serverapps.app.since", { when: saidWhen(detail.since, now) })}</span>
+              )}
+            </StateLine>
+            {detail.checked === "checked" && <Checked />}
+            {detail.checked === "changed" && <span className="text-sm">{t("serverapps.offer.changed")}</span>}
+          </div>
         }
       >
-        <p>
-          <StateLine app={detail}>
-            {detail.server && <span>{t("serverapps.place.on", { name: detail.server })}</span>}
-            {!busy && detail.since > 0 && !draft && (
-              <span>{t("serverapps.app.since", { when: saidWhen(detail.since, now) })}</span>
-            )}
-          </StateLine>
-        </p>
-        {detail.checked && (
-          <p className="text-sm">
-            {t(detail.checked === "changed" ? "serverapps.offer.changed" : "serverapps.offer.checked")}
-          </p>
+        <OpenApp app={detail} size="lg" variant="neutral" />
+        {(can.again || draft) && !busy && (
+          <Act size="lg" variant="neutral" onClick={look}>
+            {t(draft && !missed ? "serverapps.asks.look" : "serverapps.job.again")}
+          </Act>
         )}
-        {draft && <p>{t("serverapps.app.draftText")}</p>}
-        {removed && <p>{t("serverapps.app.removedText")}</p>}
-      </Lead>
+        {can.start && (
+          <Act size="lg" variant="neutral" onClick={act(serverAppsStart)}>
+            {t("serverapps.action.start")}
+          </Act>
+        )}
+        {removed && !busy && !lacksData(detail) && (
+          <Act size="lg" variant="neutral" onClick={look}>
+            {t("serverapps.review.again")}
+          </Act>
+        )}
+        {!busy && <MoreMenu size="md" label={kitProps.pageHeader.moreLabel} className="max-md:size-11" items={menu} />}
+      </Head>
+      {(draft || removed) && !busy && (
+        <Quiet>{t(draft ? "serverapps.app.draftText" : "serverapps.app.removedText")}</Quiet>
+      )}
       {works(detail.job) && (
         <JobSteps
           job={detail.job}
-          title={detail.title || detail.id}
+          title={title}
           from={nameOf(detail.job.from)}
           to={nameOf(detail.job.to)}
           here={!detail.machine}
@@ -520,6 +618,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           {t("serverapps.card.refusedText")}
         </Notice>
       )}
+      {detail.newer && canOpen(detail) && !busy && <NewVersion detail={detail} reload={reload} />}
       {detail.back && !busy && !removed && (
         <WayBack detail={detail} back={detail.back} name={nameOf(detail.back.machine)} reload={reload} />
       )}
@@ -560,6 +659,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           {detail.checked && <Details detail={detail} />}
         </>
       )}
+      {offer && <FromShop offer={offer} />}
       {removing && <RemoveDialog detail={detail} onClose={() => setRemoving(false)} />}
     </>
   )
@@ -632,7 +732,7 @@ export function AppPart({ detail, part, reload }: { detail: ServerAppDetail; par
     detail.state !== "removed" &&
     !detail.asks
   )
-    return <OfferPage app={detail.id} detail={detail} />
+    return <OfferPage app={detail.id} checked detail={detail} />
   if (part === "settings") return <SettingsPart detail={detail} />
   return (
     <>

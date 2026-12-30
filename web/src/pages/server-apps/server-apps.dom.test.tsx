@@ -4,7 +4,19 @@ import { button, byText, click, mount, type Mounted, type, until } from "../../t
 import { useFailure } from "../../lib/act"
 import { holding, named, openPage, restore, serve, setNarrow } from "../../testing/page"
 import { main, server } from "../../testing/machines"
-import { check, COMPOSE, copy, detail, job, offered, plan, serverApp, target } from "../../testing/server-apps"
+import {
+  check,
+  COMPOSE,
+  copy,
+  detail,
+  job,
+  moreShelf,
+  offered,
+  plan,
+  serverApp,
+  shelf,
+  target,
+} from "../../testing/server-apps"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { default: Apps } = await import("../apps")
@@ -27,6 +39,10 @@ const settings = (on = true, origin = "https://apps.example.org") => [
 const says = (text: string) => until(() => document.body.textContent?.includes(text), text)
 const link = (name: string) => until(() => named(name, "a"), name)
 const flip = (name: string) => until(() => named(name, '[role="switch"]'), name)
+const choose = async (name: string) => {
+  await click(await until(() => document.querySelector('header button[aria-haspopup="menu"]'), "the menu"))
+  await click(await until(() => named(name, '[role="menuitem"]'), name))
+}
 const box = () => until(() => document.querySelector<HTMLElement>('[role="checkbox"]'), "the tick")
 
 async function app(
@@ -55,7 +71,7 @@ test("with the setting off there is no part for the server", async () => {
   expect(document.body.textContent).not.toContain("Notes")
 })
 
-test("the list says what each app does and opens it in a tab of its own", async () => {
+test("the list says what each app does and opens it inside the panel", async () => {
   serve({
     "/settings": settings(),
     "/server-apps": [
@@ -65,12 +81,12 @@ test("the list says what each app does and opens it in a tab of its own", async 
       serverApp({ id: "wiki", title: "Wiki", state: "stopped", job: job({ kind: "start" }) }),
     ],
   })
-  page = await openPage("/apps/server", Apps)
-  const open = await link("Open: Notes")
-  expect(open.getAttribute("href")).toBe("/open/notes")
-  expect(open.getAttribute("target")).toBe("_blank")
+  page = await openPage("/apps/server/mine", Apps)
+  const open = await link("Open Notes")
+  expect(open.getAttribute("href")).toBe("/apps/server/app/notes/open")
+  expect(open.getAttribute("target")).toBeNull()
   for (const text of ["Runs", "Asks for your yes", "Starting", "Kept data"]) await says(text)
-  expect(document.querySelectorAll('a[href^="/open/"]')).toHaveLength(1)
+  expect(document.querySelectorAll('a[href$="/open"]')).toHaveLength(1)
 })
 
 test("a refused line is shown at its place with a plain sentence", async () => {
@@ -271,8 +287,9 @@ test("a running app is stopped, restarted and opened from its page", async () =>
     { "POST /server-apps/notes/stop": job({ kind: "stop" }), "POST /server-apps/notes/restart": job() },
   )
   await link("Open")
-  await click(await button("Restart"))
-  await click(await button("Stop"))
+  await choose("Restart")
+  await until(() => sent.length === 1, "the restart")
+  await choose("Stop")
   await until(() => sent.length === 2, "both")
   expect(sent.map((s) => s.path)).toEqual(["/server-apps/notes/restart", "/server-apps/notes/stop"])
 })
@@ -313,12 +330,12 @@ test("a full disk is said in plain words", async () => {
 test("removing keeps the data unless the owner says otherwise", async () => {
   const gone = { "/server-apps": [], "DELETE /server-apps/notes": () => job({ kind: "remove" }) }
   const sent = await app({}, gone)
-  await click(await button("Remove"))
+  await choose("Remove Notes")
   await says("You can bring the app back later as it was.")
   const data = await until(() => document.querySelectorAll<HTMLElement>('[role="radio"]')[1], "the second choice")
   await click(data)
   await click(await button("Remove and delete"))
-  await until(() => location.pathname === "/apps/server", "the list")
+  await until(() => location.pathname === "/apps/server/mine", "the list")
   expect(sent).toEqual([{ method: "DELETE", path: "/server-apps/notes", body: undefined }])
 })
 
@@ -381,7 +398,7 @@ test("an app that starts, its size and a part that ran out of memory are said", 
   await says("Starts")
   await says("On the disk")
   await says("a process in it was ended")
-  await button("Stop")
+  await choose("Stop")
 })
 
 test("the log is read by part", async () => {
@@ -644,11 +661,7 @@ test("the first card of an app offers it too", async () => {
     { shared: ["."], first: true, card: { kind: "password", login: "me", refused: false, seen: 0 } },
     { "/server-apps": [serverApp()], "/server-shared": [files()] },
   )
-  await click(await button("Open"))
-  await until(
-    () => document.querySelector('[role="dialog"]')?.textContent?.includes("Back up shared folders too"),
-    "it",
-  )
+  await says("Back up shared folders too")
 })
 
 test("files of shared folders come back only where the owner says", async () => {
@@ -861,44 +874,7 @@ function words(): string {
 }
 const plain = () => expect(words().match(FOREIGN)).toBeNull()
 
-test("somebody without an app chooses by what it is for", async () => {
-  serve({
-    "/settings": settings(),
-    "/server-apps": [],
-    "/server-shelf": {
-      fits: { memory: 4 * GB, small: 2, all: false, tooBig: ["Album"], enough: 8 * GB },
-      apps: [
-        offered(),
-        offered({ app: "wiki", title: "Wiki", purpose: "notes", kept: true, missing: ["memory"] }),
-        offered({ app: "films", title: "Reel", purpose: "films", missing: ["memory", "disk"] }),
-        offered({ app: "safe", title: "Safe", purpose: "passwords", memory: 2 ** 27, missing: ["secure"] }),
-        offered({ app: "feeds", title: "Feeds", purpose: "news", broken: true }),
-        offered({ app: "notes", title: "Notes", purpose: "notes", installed: true, missing: ["memory"] }),
-        offered({ app: "songs", title: "Songs", purpose: "music", memory: 2 ** 28 }),
-        offered({ app: "news", title: "News", purpose: "news", memory: 2 ** 28 }),
-      ],
-    },
-  })
-  page = await openPage("/apps/server", Apps)
-  for (const text of ["Photos", "Album", "Fits", "Not enough memory", "Needs a secure address", "Does not work"])
-    await says(text)
-  plain()
-  await says("enough for your phone and 2 small apps at once. For Album it should have 8 GB or more.")
-  for (const [name, end] of [
-    ["album", "Fits"],
-    ["songs", "Small, fits"],
-    ["news", "Small, fits"],
-  ])
-    expect(document.querySelector(`a[href="/apps/server/add/${name}"]`)?.textContent?.endsWith(end!)).toBe(true)
-  expect(document.querySelector('a[href="/apps/server/app/notes"]')?.textContent).toContain("You have it")
-  const kept = document.querySelector('a[href="/apps/server/app/wiki"]')?.textContent
-  expect(kept).toContain("Your data is here")
-  expect(kept).not.toContain("You have it")
-  await click(await until(() => document.querySelector<HTMLElement>('a[href="/apps/server/file"]'), "the own file"))
-  await says("Paste the file of the app")
-})
-
-test("a checked app is installed with one tick and one button, in words anybody knows", async () => {
+test("a checked app is installed with one button that says what it allows, in words anybody knows", async () => {
   const wishes = [{ code: "shared-folder", service: "web", subject: "Gallery", write: false }]
   const answer = check({
     app: "album",
@@ -923,22 +899,21 @@ test("a checked app is installed with one tick and one button, in words anybody 
       job: job({ bytes: 50, total: 100 }),
     }),
   })
-  page = await openPage("/apps/server/add/album", Apps)
+  page = await openPage("/apps/server/shop/album", Apps)
   for (const text of [
     "Keeps your photos",
     "Checked by Popcan",
     "900 MB",
     "for example http://192.168.1.20:8101. This works on every device in your home network, not outside it.",
     "In the shared folder “Gallery”",
+    "Installing it allows this",
     "Which password does your mail server want?",
   ])
     await says(text)
   plain()
   expect(document.querySelector("details")?.open).toBe(false)
+  expect(byText("button", "Install")?.hasAttribute("disabled")).toBe(true)
   await type('input[type="password"]', "hush")
-  await click(await button("Install"))
-  await says("Tick this first if you agree.")
-  await click(await box())
   await click(await button("Install"))
   await until(() => location.pathname === "/apps/server/app/album", "the page of the app")
   expect(sent.map((s) => s.path)).toEqual([
@@ -948,9 +923,8 @@ test("a checked app is installed with one tick and one button, in words anybody 
   ])
   expect(sent.at(-1)?.body).toEqual({ plan: "h1", yes: true, secrets: { MAIL_KEY: "hush" } })
   await says("50 B of 100 B")
-  await says("Start it. This can take a few minutes")
   await says("A message in your Inbox tells you when it is ready.")
-  expect(document.querySelectorAll("ol > li")).toHaveLength(3)
+  expect(document.querySelectorAll("ol > li")).toHaveLength(4)
   plain()
 })
 
@@ -966,7 +940,7 @@ for (const [more, title] of [
       "/address/apps": HOME,
       "/server-shelf/album": offered({ ...more, missing: "missing" in more ? [...more.missing] : [] }),
     })
-    page = await openPage("/apps/server/add/album", Apps)
+    page = await openPage("/apps/server/shop/album", Apps)
     await says(title)
     expect(byText("button", "Install")).toBeUndefined()
     expect(byText("button", "Set up a secure address") !== undefined).toBe("secure" in more)
@@ -987,7 +961,7 @@ test("a checked app that is not there for the moment is asked for again", async 
         : new Response(JSON.stringify({ code: "registry", detail: "no" }), { status: 503 })
     },
   })
-  page = await openPage("/apps/server/add/album", Apps)
+  page = await openPage("/apps/server/shop/album", Apps)
   await says("Popcan could not get this app ready")
   await says("did not answer as it should")
   await click(await button("Try again"))
@@ -996,65 +970,6 @@ test("a checked app that is not there for the moment is asked for again", async 
 
 const PASSWORD = { kind: "password" as const, login: "owner", secret: "ADMIN_PASSWORD", seen: 0 }
 const QR = Array.from({ length: 21 }, () => "10".repeat(10) + "1")
-
-test("the first Open says the name and the password, the next one opens at once", async () => {
-  let seen = 0
-  const answer = () =>
-    detail({
-      checked: "checked",
-      opens: "http://192.168.1.20:8101/web",
-      ...(!seen && { first: true }),
-      card: { ...PASSWORD, seen },
-    })
-  const sent = serve({
-    "/settings": settings(),
-    "/server-apps": () => [answer()],
-    "/server-apps/notes": answer,
-    "POST /server-apps/notes/card/seen": () => {
-      seen = 1
-      return answer()
-    },
-    "/server-apps/notes/secrets/ADMIN_PASSWORD": { value: "correct horse" },
-    "POST /server-apps/notes/secrets/ADMIN_PASSWORD": { value: "correct horse" },
-    "POST /server-apps/notes/secrets/ADMIN_PASSWORD/show": { value: "correct horse" },
-  })
-  page = await openPage("/apps/server", Apps)
-  await click(await until(() => named("Open: Notes", "button"), "Open"))
-  await says("Your first sign-in to Notes")
-  await says("owner")
-  await says("correct horse")
-  await says("tell the router to always give it the same address")
-  expect(document.querySelectorAll('[role="dialog"] button[aria-label^="Copy:"]')).toHaveLength(2)
-  const open = await until(() => byText('[role="dialog"] a', "Open"), "Open")
-  expect(open.getAttribute("href")).toBe("/open/notes")
-  expect(open.getAttribute("target")).toBe("_blank")
-  open.addEventListener("click", (e) => e.preventDefault())
-  await click(open)
-  await until(() => sent.some((s) => s.path.endsWith("/card/seen")), "seen")
-  page.unmount()
-  page = await openPage("/apps/server", Apps)
-  expect((await link("Open: Notes")).getAttribute("href")).toBe("/open/notes")
-})
-
-test("the advice about the router comes once, and only at home", async () => {
-  const first = { checked: "checked" as const, first: true, card: PASSWORD }
-  const home = { address: "http://192.168.1.20:8101" }
-  for (const [answers, others, advised] of [
-    [home, [serverApp({ id: "wiki", title: "Wiki", first: true })], true],
-    [home, [serverApp({ id: "wiki", title: "Wiki", state: "installing" })], true],
-    [home, [serverApp({ id: "wiki", title: "Wiki" })], false],
-    [{}, [], false],
-    [{ address: "http://notes.apps.localhost:8082" }, [], false],
-  ] as const) {
-    await app({ ...first, ...answers }, { "/server-apps": [serverApp({ ...first, ...answers }), ...others] })
-    await click(await button("Open"))
-    await says("Your first sign-in to Notes")
-    for (let i = 0; i < 5; i++) await new Promise((done) => setTimeout(done))
-    expect(document.body.textContent?.includes("Give this server an address that stays")).toBe(advised)
-    page?.unmount()
-    page = undefined
-  }
-})
 
 const Failed = () => <p>{useFailure()?.text}</p>
 const away = () => new Response(JSON.stringify({ code: "away", detail: "no" }), { status: 503 })
@@ -1072,7 +987,7 @@ test("a part that still starts is not called silent", async () => {
   expect(document.body.textContent).not.toContain(silent)
   page?.unmount()
   serve({ "/settings": settings(), ...starting, "/server-shelf/album": offered(), "POST /server-apps/check": away })
-  page = await openPage("/apps/server/add/album", Apps)
+  page = await openPage("/apps/server/shop/album", Apps)
   await says("is still starting")
   page.unmount()
   page = mount(<Failed />)
@@ -1103,13 +1018,7 @@ test("a copy that was not made leaves the app as it was", async () => {
   expect(document.body.textContent).not.toContain("On the disk")
 })
 
-test("who comes first to an app without an account hears that it is theirs", async () => {
-  await app({ first: true, card: { kind: "signup", seen: 0 } })
-  await click(await button("Open"))
-  await says("The first person to sign up owns this app. Do it now.")
-})
-
-test("the words of a file are plain text, folded in the review and whole at the first Open", async () => {
+test("the words of a file are plain text, folded in the review", async () => {
   const text = `<b>Sign in</b> as admin at http://evil.example\n${"second line\n".repeat(9)}the end`
   await paste({ "POST /server-apps/check": check({ says: text }) })
   await says("The file says")
@@ -1118,38 +1027,6 @@ test("the words of a file are plain text, folded in the review and whole at the 
   expect(document.querySelector(".line-clamp-3")).not.toBeNull()
   await click(await button("Show all of it"))
   expect(document.querySelector(".line-clamp-3")).toBeNull()
-  page?.unmount()
-  await app({ first: true, card: { kind: "file", says: text, seen: 0 } })
-  await click(await button("Open"))
-  await until(() => byText('[role="dialog"] button', "Look in the log"), "the log")
-  expect(document.querySelector('[role="dialog"] .line-clamp-3')).toBeNull()
-})
-
-test("the words of a checked file are Popcan's, and a first sign-in nobody read is not marked as seen", async () => {
-  const card = { kind: "file" as const, says: "Sign in as me@example.com.", seen: 0 }
-  let there = false
-  const answer = detail({ checked: "checked", first: true, card })
-  const sent = serve({
-    "/settings": settings(),
-    "/server-apps": [answer],
-    "/server-apps/notes": () => (there ? answer : new Response("{}", { status: 500 })),
-    "POST /server-apps/notes/card/seen": answer,
-  })
-  page = await openPage("/apps/server", Apps)
-  await click(await until(() => named("Open: Notes", "button"), "Open"))
-  const open = await until(() => byText('[role="dialog"] a', "Open"), "Open")
-  open.addEventListener("click", (e) => e.preventDefault())
-  await click(open)
-  expect(sent).toEqual([])
-  there = true
-  await click(await until(() => named("Open: Notes", "button"), "Open"))
-  await says("Sign in as me@example.com.")
-  expect(document.body.textContent).not.toContain("The file says")
-  page.unmount()
-  await app({ checked: "checked", card })
-  await says("Your first sign-in to Notes")
-  await says("Sign in as me@example.com.")
-  expect(document.body.textContent).not.toContain("not of Popcan")
 })
 
 test("the page of a checked app has its address for the phone, its sign-in and its last copy", async () => {
@@ -1243,7 +1120,7 @@ test("all apps without their data come back at once, with one server too", async
     "/server-apps": [bare, serverApp({ id: "wiki", state: "removed", code: "no-data" })],
     "POST /server-apps-bring": [bare],
   })
-  page = await openPage("/apps/server", Apps)
+  page = await openPage("/apps/server/mine", Apps)
   await says("The data of 1 app is not on this server")
   await click(await button("Bring back all apps"))
   await says("Is the old server switched off for good?")
@@ -1266,11 +1143,15 @@ test("an app whose data is missing says when no copy is known", async () => {
 test("an app that does not run makes room for a checked one", async () => {
   const sent = await app(
     { state: "failing", code: "ended" },
-    { "DELETE /server-apps/notes": job({ kind: "remove" }), "/server-shelf": { apps: [offered()] } },
+    {
+      "DELETE /server-apps/notes": job({ kind: "remove" }),
+      "/server-shelf": shelf(),
+      "/server-shelf/more": moreShelf(),
+    },
   )
   await click(await button("Remove it and take a checked app"))
   await click(await inDialog("Remove"))
-  await until(() => location.pathname === "/apps/server/add", "the checked apps")
+  await until(() => location.pathname === "/apps/server", "the shop")
   expect(sent.at(-1)?.method).toBe("DELETE")
 })
 
@@ -1294,28 +1175,13 @@ test("a password that is gone is asked for, and the app is not only started agai
   expect(sent[0]).toMatchObject({ path: "/server-apps/notes/apply", body: { plan: "h0", secrets: { KEY: "hush" } } })
 })
 
-test("a sign-in the app does not take is said on its page and at the first Open", async () => {
-  await app(
-    { first: true, checked: "checked", card: { ...PASSWORD, refused: true } },
-    { "POST /server-apps/notes/secrets/ADMIN_PASSWORD/show": { value: "correct horse" } },
-  )
-  await says("Popcan’s own try of this sign-in did not work")
-  await says("when the app lets you in, all is well")
-  expect(document.body.textContent).not.toMatch(/remove the app|with its data/i)
-  await click(await button("Open"))
-  await until(
-    () => document.querySelector('[role="dialog"]')?.textContent?.includes("Try them yourself"),
-    "the word at the first Open",
-  )
-})
-
 test("an app that was removed with its data kept is brought back, not installed anew", async () => {
   serve({
     "/settings": settings(),
     "/server-shelf/notes": offered({ app: "notes", title: "Notes", kept: true }),
     "/server-apps/notes": detail({ state: "removed", checked: "checked", draft: plan({ hash: "h0" }) }),
   })
-  page = await openPage("/apps/server/add/notes", Apps)
+  page = await openPage("/apps/server/shop/notes", Apps)
   await says("You removed it and kept its data.")
   expect(byText("button", "Install")).toBeUndefined()
   await click(await button("Bring it back"))
@@ -1358,7 +1224,7 @@ for (const [zone, path] of [
       "/address/apps": { ...HOME, zone },
       "/server-shelf/album": offered({ secure: true, missing: ["secure"] }),
     })
-    page = await openPage("/apps/server/add/album", Apps)
+    page = await openPage("/apps/server/shop/album", Apps)
     await says("A secure address begins with https")
     await until(() => byText("button", "Set up a secure address"), "the button")
     await click(await button("Set up a secure address"))

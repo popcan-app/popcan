@@ -20,6 +20,8 @@ import { connectionOf, useShellStatus } from "./status"
 
 const mark = <PopcanMark size={21} decorative />
 
+const FOLDED = "[&_[data-slot=app-shell-sidebar]]:hidden [&_[data-slot=app-shell-sidebar]+*]:hidden"
+
 const INSPECTOR = { min: 260, max: 440, defaultWidth: 300 }
 
 /** The one window of the panel. It stays while pages come and go; a page fills its header and inspector through PageShell. */
@@ -40,6 +42,7 @@ export function Shell({
   const [inspector, setInspectorPlace] = useState<HTMLElement | null>(null)
   const [inspectorLabel, setInspector] = useState<string>()
   const [inspectorWidth, setInspectorWidth] = useState(INSPECTOR.defaultWidth)
+  const [folded, setFolded] = useState(false)
   const [dragged, setDragged] = useState<number>()
   const root = useRef<HTMLDivElement>(null)
   const saveWidth = useDebounced(
@@ -67,7 +70,7 @@ export function Shell({
     navigate(path)
   }, [])
   const inbox = useMemo(() => <InboxBell size="lg" status={status} go={go} />, [status, go])
-  const slots = useMemo(() => ({ header, inspector, setInspector, inbox }), [header, inspector, inbox])
+  const slots = useMemo(() => ({ header, inspector, setInspector, setFolded, inbox }), [header, inspector, inbox])
   const top = {
     mark,
     onSearch: openCommandPalette,
@@ -105,6 +108,7 @@ export function Shell({
       <div ref={root} className="h-dvh min-h-0">
         <AppShell
           {...kitProps.appShell}
+          className={folded ? FOLDED : undefined}
           sidebar={sidebar}
           sidebarWidth={dragged ?? sidebarWidth(status?.prefs)}
           onSidebarWidthChange={(w) => {

@@ -1,43 +1,64 @@
-import { AppIcon } from "@popcan/ui"
 import { useState } from "react"
 import { serverAppsBring, type ServerApp } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { followLink, navigate } from "../../lib/router"
 import { Act, Ask } from "../settings/quiet"
-import { Lead, Notice, StateLine, tried } from "./bits"
-import { byState, lacksData, works } from "./model"
+import { Icon, Notice, StateLine, tried } from "./bits"
+import { byState, canOpen, lacksData, works } from "./model"
 import { OpenApp } from "./open"
-import { ADD_PATH, serverAppPath } from "./paths"
-import { Shelf } from "./shelf"
+import { serverAppPath, shopPath } from "./paths"
+import { Going, Updates } from "./take"
+import { Top } from "./top"
 
-function AppRow({ app }: { app: ServerApp }) {
+function AppRow({ app, reload }: { app: ServerApp; reload: () => void }) {
+  const title = app.title || app.id
   return (
-    <li className="flex min-h-16 min-w-0 items-center gap-3 py-2.5">
-      <a
-        href={serverAppPath(app.id)}
-        onClick={followLink}
-        className="flex min-w-0 flex-1 items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        <AppIcon name={app.title || app.id} />
-        <span className="grid min-w-0 gap-px">
-          <span dir="auto" className="text-sm font-medium [overflow-wrap:anywhere]">
-            {app.title || app.id}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            <StateLine app={app}>
-              {app.server && <span>{t("serverapps.place.on", { name: app.server })}</span>}
-              {app.newer && app.state !== "removed" && <span>{t("serverapps.version.new")}</span>}
-              {app.asks && app.state !== "draft" && <span>{t("serverapps.asks.change")}</span>}
-            </StateLine>
-          </span>
+    <li className="relative flex min-h-20 min-w-0 items-center gap-4 py-3">
+      <Icon app={{ ...app, title }} className="size-13" />
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <h3 className="min-w-0">
+          <a
+            href={serverAppPath(app.id)}
+            onClick={followLink}
+            dir="auto"
+            className="block truncate text-md font-medium outline-hidden after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-ring"
+          >
+            {title}
+          </a>
+        </h3>
+        <span className="text-sm text-muted-foreground">
+          <StateLine app={app}>
+            {app.server && <span>{t("serverapps.place.on", { name: app.server })}</span>}
+            {app.newer && app.state !== "removed" && <span>{t("serverapps.version.new")}</span>}
+            {app.asks && app.state !== "draft" && <span>{t("serverapps.asks.change")}</span>}
+          </StateLine>
         </span>
-      </a>
-      <OpenApp app={app} label={`${t("serverapps.action.open")}: ${app.title || app.id}`} />
+      </div>
+      <span className="relative flex shrink-0 gap-2">
+        {works(app.job) ? (
+          <Going app={app} />
+        ) : (
+          <>
+            {app.newer && canOpen(app) && <Updates app={app} onChanged={reload} />}
+            <OpenApp app={app} label={t("serverapps.shop.open", { title })} />
+          </>
+        )}
+      </span>
     </li>
   )
 }
 
-function Part({ title, hint, apps }: { title: string; hint?: string; apps: readonly ServerApp[] }) {
+function Part({
+  title,
+  hint,
+  apps,
+  reload,
+}: {
+  title: string
+  hint?: string
+  apps: readonly ServerApp[]
+  reload: () => void
+}) {
   if (apps.length === 0) return null
   return (
     <section aria-label={title} className="grid min-w-0 gap-2">
@@ -45,7 +66,7 @@ function Part({ title, hint, apps }: { title: string; hint?: string; apps: reado
       {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
       <ul className="grid min-w-0 divide-y divide-border border-y border-border">
         {apps.map((a) => (
-          <AppRow key={a.id} app={a} />
+          <AppRow key={a.id} app={a} reload={reload} />
         ))}
       </ul>
     </section>
@@ -92,25 +113,42 @@ function BringAll({ apps, reload }: { apps: readonly ServerApp[]; reload: () => 
   )
 }
 
+const isNamed = (app: ServerApp, query: string) =>
+  (app.title || app.id).toLowerCase().includes(query.trim().toLowerCase())
+
+/** The apps that are on the server, those that wait for a yes and the data of removed ones. */
 export function ServerAppsList({ apps, reload }: { apps: readonly ServerApp[]; reload: () => void }) {
-  const { waiting, here, removed } = byState(apps)
-  if (apps.length === 0) return <Shelf />
+  const [query, setQuery] = useState("")
+  const { waiting, here, removed } = byState(apps.filter((a) => isNamed(a, query)))
+  const count = apps.filter((a) => a.state !== "removed").length
+  const none = waiting.length + here.length + removed.length === 0
   return (
     <>
-      <Lead
-        title={t("serverapps.list.title")}
-        end={
-          <Act variant="neutral" onClick={() => navigate(ADD_PATH)}>
-            {t("serverapps.list.add")}
+      <Top view="mine" count={count} query={query} onQuery={setQuery} />
+      {none && (
+        <div className="grid justify-items-start gap-4">
+          <div role="status" className="grid gap-2">
+            <h2 className="text-2xl font-medium tracking-tight [overflow-wrap:anywhere]">
+              {apps.length === 0 ? t("serverapps.mine.none") : t("serverapps.mine.notFound", { query: query.trim() })}
+            </h2>
+            {apps.length === 0 && (
+              <p className="text-base text-pretty text-muted-foreground">{t("serverapps.mine.noneText")}</p>
+            )}
+          </div>
+          <Act size="lg" variant="neutral" onClick={() => navigate(shopPath(query, "all"))}>
+            {t("serverapps.mine.toShop")}
           </Act>
-        }
-      >
-        {t("serverapps.list.about")}
-      </Lead>
+        </div>
+      )}
       <BringAll apps={apps} reload={reload} />
-      <Part title={t("serverapps.list.waiting")} apps={waiting} />
-      <Part title={t("serverapps.list.apps")} apps={here} />
-      <Part title={t("serverapps.list.removed")} hint={t("serverapps.list.removedHint")} apps={removed} />
+      <Part title={t("serverapps.list.waiting")} apps={waiting} reload={reload} />
+      <Part title={t("serverapps.list.apps")} apps={here} reload={reload} />
+      <Part
+        title={t("serverapps.list.removed")}
+        hint={t("serverapps.list.removedHint")}
+        apps={removed}
+        reload={reload}
+      />
     </>
   )
 }

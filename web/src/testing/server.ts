@@ -2,6 +2,7 @@ export interface Asked {
   method: string
   path: string
   body: unknown
+  query: string
 }
 
 export type Route = (body: unknown, asked: Asked) => unknown
@@ -32,6 +33,7 @@ export function serve(routes: Record<string, Route>) {
       method,
       path: url.pathname.replace("/api/v1", ""),
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      query: url.search,
     }
     asked.push(one)
     const route =
