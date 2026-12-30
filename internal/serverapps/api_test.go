@@ -53,6 +53,10 @@ func (f *fakeService) Remove(_ context.Context, app string, data bool, by server
 	return f.said("remove "+app, by)
 }
 
+func (f *fakeService) RemoveAll(_ context.Context, app string, by serverapps.By) (serverapps.ServerJob, error) {
+	return f.said("remove "+app+" with buckets", by)
+}
+
 func (f *fakeService) ShowSecret(context.Context, string, string) (string, error) {
 	return "secret-value", f.err
 }
@@ -101,8 +105,10 @@ func TestTheRightsOfServerApps(t *testing.T) {
 	do(token, http.MethodPost, at+"/notes/apply", apply+`,"secrets":{"KEY":"x"}}`, http.StatusForbidden, "")
 	do(token, http.MethodPost, at+"/notes/apply", apply+`,"machine":"attic"}`, http.StatusForbidden, "")
 	do(token, http.MethodPost, at+"/notes/apply", apply+`,"storage":{"files":""}}`, http.StatusForbidden, "")
-	do(owner, http.MethodPost, at+"/notes/apply", apply+`,"storage":{"files":""}}`, http.StatusNotImplemented, `"code":"not-built"`)
-	do(owner, http.MethodDelete, at+"/notes?data=true&buckets=true", "", http.StatusNotImplemented, `"code":"not-built"`)
+	do(owner, http.MethodPost, at+"/notes/apply", apply+`,"storage":{"files":""}}`, http.StatusOK, "j1")
+	do(owner, http.MethodDelete, at+"/notes?data=true&buckets=true", "", http.StatusOK, "j1")
+	do(owner, http.MethodDelete, at+"/notes?buckets=true", "", http.StatusUnprocessableEntity, "")
+	do(token, http.MethodDelete, at+"/notes?data=true&buckets=true", "", http.StatusForbidden, "")
 	do(token, http.MethodDelete, at+"/notes", "", http.StatusForbidden, "")
 	do(token, http.MethodPost, at+"/notes/secrets/KEY/show", "", http.StatusForbidden, "")
 	do(token, http.MethodPost, "/api/v1/server-jobs/j1/stop", "", http.StatusForbidden, "")
@@ -130,13 +136,14 @@ func TestTheRightsOfServerApps(t *testing.T) {
 	do(owner, http.MethodPost, at+"/notes/secrets/KEY/show", "", http.StatusPreconditionRequired, "")
 	do(owner, http.MethodDelete, away+"/aw_1", "", http.StatusPreconditionRequired, "")
 	do(owner, http.MethodDelete, at+"/notes?data=true", "", http.StatusPreconditionRequired, "")
+	do(owner, http.MethodDelete, at+"/notes?data=true&buckets=true", "", http.StatusPreconditionRequired, "")
 	for _, x := range partCalls {
 		if x.recent {
 			do(owner, x.method, at+"/notes"+x.path, x.body, http.StatusPreconditionRequired, "")
 		}
 	}
 	do(owner, http.MethodDelete, at+"/notes", "", http.StatusOK, "j1")
-	if want := "start notes token:" + id + ", apply notes token:" + id + ", apply notes owner, remove notes owner"; strings.Join(f.calls, ", ") != want {
+	if want := "start notes token:" + id + ", apply notes token:" + id + ", apply notes owner, remove notes with buckets owner, apply notes owner, remove notes owner"; strings.Join(f.calls, ", ") != want {
 		t.Errorf("%v", f.calls)
 	}
 	for err, want := range map[error]string{

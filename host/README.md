@@ -99,7 +99,7 @@ Server apps run in a second Podman without root, as the user `popcan-apps` (2100
 
 | Service              | What it does                                                                                                                                                                                                              |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `popcan-apps-ground` | before Podman: the user, `/var/lib/popcan-apps`, `/run/popcan-apps`, `/run/popcan-doors`, `/run/popcan-ways`, `/run/popcan-host` and the cgroup `popcan-apps` with `cpu.idle` 1 and 256 MiB of swap                                           |
+| `popcan-apps-ground` | before Podman: the user, `/var/lib/popcan-apps`, `/run/popcan-apps`, `/run/popcan-doors`, `/run/popcan-ways`, `/run/popcan-host` and the cgroup `popcan-apps` with `cpu.idle` 1 and 256 MiB of swap                       |
 | `popcan-apps-fence`  | the table `inet popcan_apps`: these users reach the DNS server of `/etc/resolv.conf` and the internet, but no address of this machine, no private network and nothing over IPv6. The engine needs it: no fence, no engine |
 | `popcan-apps`        | the engine itself. `popcan-wishes` starts and stops it and looks every 2 seconds whether the fence is there. It puts a missing one back, and when that fails it ends everything at once                                   |
 

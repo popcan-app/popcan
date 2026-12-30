@@ -107,13 +107,14 @@ func (r *rig) choose(hash string, at map[string]string) serverapps.ServerJob {
 	return r.ended(a.Job.ID)
 }
 
-func (r *rig) prepared() (env string, s run.Slot) {
+func (r *rig) prepared() (string, run.Slot) {
 	r.box.mu.Lock()
 	defer r.box.mu.Unlock()
+	var all strings.Builder
 	for _, v := range r.box.slot.Plan.Services[0].Env {
-		env += v.Name + "=" + r.box.slot.Fill(v.Value) + " "
+		all.WriteString(v.Name + "=" + r.box.slot.Fill(v.Value) + " ")
 	}
-	return env, r.box.slot
+	return all.String(), r.box.slot
 }
 
 func TestTheOwnerChoosesWhereTheFilesOfAnAppGo(t *testing.T) {

@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"mime/multipart"
 	"net"
@@ -86,10 +88,10 @@ func stores(p *spec.Plan) {
 
 func TestITServerAppsReachPopcanWhereTheirPlanSays(t *testing.T) {
 	b, again := inwards(t, answering(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, "popcan at %s", r.Host)
+		fmt.Fprintf(w, "popcan at %s\n", r.Host)
 	})))
 	ask := "wget -q -T 5 -O - http://popcan.internal:9000/"
-	script := ask + "; echo; for p in 22 53 80 8080 587; do nc -w 2 popcan.internal $p </dev/null && echo open $p || echo closed; done; " +
+	script := ask + "; for p in 22 53 80 8080 587; do nc -w 2 popcan.internal $p </dev/null && echo open $p || echo closed; done; " +
 		"nc -w 2 1.1.1.1 80 </dev/null && echo internet; echo end; while sleep 1; do " + ask + " >/dev/null && echo again; done"
 	if err := errors.Join(b.start(t, b.shell("one", script, stores)), b.start(t, b.shell("two", ask+" || echo no such name; echo end; sleep 1000", nil))); err != nil {
 		t.Fatal(err)
@@ -113,7 +115,7 @@ func TestITServerAppsReachPopcanWhereTheirPlanSays(t *testing.T) {
 	again()
 	was := strings.Count(b.words(t, "one"), "again\n")
 	b.until(t, "one", "back", func(run.AppState) bool { return strings.Count(b.words(t, "one"), "again\n") > was+2 })
-	if err := b.Remove(t.Context(), "one", 1, true); err != nil {
+	if err := errors.Join(b.Stop(t.Context(), "one", 1), b.Remove(t.Context(), "one", 1, true)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(b.waysOf("one")); err == nil {
@@ -284,13 +286,18 @@ func TestITServerAppsKarakeepKeepsItsFilesInABucket(t *testing.T) {
 		defer res.Body.Close()
 		out, err := io.ReadAll(res.Body)
 		if err != nil || res.StatusCode >= 300 {
-			t.Fatalf("%s %s: %d %.500s %v\n%s", method, path, res.StatusCode, out, err, b.words(t, app))
+			t.Fatalf("%s\n%s %s: %d %.500s %v", b.words(t, app), method, path, res.StatusCode, out, err)
 		}
 		return out
 	}
 	ask(http.MethodPost, "/api/auth/sign-up/email", "application/json", []byte(`{"name":"Owner","email":"owner@example.com","password":"Shelf-test-0123456789"}`))
-	picture := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 300<<10)...)
-	_, _ = rand.Read(picture[8:])
+	noise := image.NewNRGBA(image.Rect(0, 0, 256, 256))
+	_, _ = rand.Read(noise.Pix)
+	var drawn bytes.Buffer
+	if err := png.Encode(&drawn, noise); err != nil {
+		t.Fatal(err)
+	}
+	picture := drawn.Bytes()
 	var form bytes.Buffer
 	w := multipart.NewWriter(&form)
 	part, err := w.CreatePart(map[string][]string{"Content-Disposition": {`form-data; name="file"; filename="a.png"`}, "Content-Type": {"image/png"}})
