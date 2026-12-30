@@ -73,6 +73,7 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 	} else {
 		run = append(run,
 			"UPDATE server_jobs SET status = 'failed', code = 'restored', ended_at = unixepoch() WHERE status = 'running'",
+			"UPDATE server_app_setups SET refused = 0, told_job = coalesce((SELECT id FROM server_jobs j WHERE j.thing = 'app:' || server_app_setups.app ORDER BY started_at DESC, rowid DESC LIMIT 1), told_job)",
 			"UPDATE server_apps SET wanted = 0, code = '', since = unixepoch(), state = CASE WHEN state = 'removed' THEN state WHEN plan = '' THEN 'draft' ELSE 'stopped' END",
 			"DELETE FROM people_sessions",
 			"DELETE FROM people_invites",
