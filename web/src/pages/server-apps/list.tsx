@@ -1,8 +1,10 @@
 import { useState } from "react"
-import { serverAppsBring, type ServerApp } from "../../api/api.gen"
+import { serverAppsBring, type ServerApp, type ServerAppAway } from "../../api/api.gen"
 import { t } from "../../i18n"
+import { bytes } from "../../lib/format"
 import { followLink, navigate } from "../../lib/router"
 import { Act, Ask } from "../settings/quiet"
+import { AwayRow, useAways } from "./away"
 import { Icon, Notice, StateLine, tried } from "./bits"
 import { byState, canOpen, lacksData, works } from "./model"
 import { OpenApp } from "./open"
@@ -28,6 +30,13 @@ function AppRow({ app, reload }: { app: ServerApp; reload: () => void }) {
         </h3>
         <span className="text-sm text-muted-foreground">
           <StateLine app={app}>
+            {app.state === "removed" && !works(app.job) && (
+              <span>
+                {app.disk > 0
+                  ? t("serverapps.away.keptHereSize", { size: bytes(app.disk) })
+                  : t("serverapps.away.keptHere")}
+              </span>
+            )}
             {app.server && <span>{t("serverapps.place.on", { name: app.server })}</span>}
             {app.newer && app.state !== "removed" && <span>{t("serverapps.version.new")}</span>}
             {app.asks && app.state !== "draft" && <span>{t("serverapps.asks.change")}</span>}
@@ -52,14 +61,17 @@ function Part({
   title,
   hint,
   apps,
+  aways = NONE,
   reload,
 }: {
   title: string
   hint?: string
   apps: readonly ServerApp[]
+  /** Those of which only a copy is left */
+  aways?: readonly ServerAppAway[]
   reload: () => void
 }) {
-  if (apps.length === 0) return null
+  if (apps.length + aways.length === 0) return null
   return (
     <section aria-label={title} className="grid min-w-0 gap-2">
       <h2 className="text-title font-medium">{title}</h2>
@@ -67,6 +79,9 @@ function Part({
       <ul className="grid min-w-0 divide-y divide-border border-y border-border">
         {apps.map((a) => (
           <AppRow key={a.id} app={a} reload={reload} />
+        ))}
+        {aways.map((a) => (
+          <AwayRow key={a.id} app={a} />
         ))}
       </ul>
     </section>
@@ -113,15 +128,19 @@ function BringAll({ apps, reload }: { apps: readonly ServerApp[]; reload: () => 
   )
 }
 
-const isNamed = (app: ServerApp, query: string) =>
-  (app.title || app.id).toLowerCase().includes(query.trim().toLowerCase())
+const NONE: readonly ServerAppAway[] = []
+
+const isNamed = (name: string, query: string) => name.toLowerCase().includes(query.trim().toLowerCase())
 
 /** The apps that are on the server, those that wait for a yes and the data of removed ones. */
 export function ServerAppsList({ apps, reload }: { apps: readonly ServerApp[]; reload: () => void }) {
   const [query, setQuery] = useState("")
-  const { waiting, here, removed } = byState(apps.filter((a) => isNamed(a, query)))
+  const { waiting, here, removed } = byState(apps.filter((a) => isNamed(a.title || a.id, query)))
+  const all = useAways(apps.some((a) => works(a.job))).data ?? []
+  const aways = all.filter((a) => a.way !== "back" && isNamed(a.title || a.app, query))
   const count = byState(apps).here.length
-  const none = waiting.length + here.length + removed.length === 0
+  const none = waiting.length + here.length + removed.length + aways.length === 0
+  const nothing = apps.length + all.length === 0
   return (
     <>
       <Top view="mine" count={count} query={query} onQuery={setQuery} />
@@ -129,11 +148,9 @@ export function ServerAppsList({ apps, reload }: { apps: readonly ServerApp[]; r
         <div className="grid justify-items-start gap-4">
           <div role="status" className="grid gap-2">
             <h2 className="text-2xl font-medium tracking-tight [overflow-wrap:anywhere]">
-              {apps.length === 0 ? t("serverapps.mine.none") : t("serverapps.mine.notFound", { query: query.trim() })}
+              {nothing ? t("serverapps.mine.none") : t("serverapps.mine.notFound", { query: query.trim() })}
             </h2>
-            {apps.length === 0 && (
-              <p className="text-base text-pretty text-muted-foreground">{t("serverapps.mine.noneText")}</p>
-            )}
+            {nothing && <p className="text-base text-pretty text-muted-foreground">{t("serverapps.mine.noneText")}</p>}
           </div>
           <Act size="lg" variant="neutral" onClick={() => navigate(shopPath(query, "all"))}>
             {t("serverapps.mine.toShop")}
@@ -144,9 +161,10 @@ export function ServerAppsList({ apps, reload }: { apps: readonly ServerApp[]; r
       <Part title={t("serverapps.list.waiting")} apps={waiting} reload={reload} />
       <Part title={t("serverapps.list.apps")} apps={here} reload={reload} />
       <Part
-        title={t("serverapps.list.removed")}
-        hint={t("serverapps.list.removedHint")}
+        title={t("serverapps.list.away")}
+        hint={t("serverapps.list.awayHint")}
         apps={removed}
+        aways={aways}
         reload={reload}
       />
     </>

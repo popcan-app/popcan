@@ -1,4 +1,4 @@
-import { Field, Input, MoreMenu, RadioGroup, RadioGroupItem, WidgetCode, type MoreMenuItem } from "@popcan/ui"
+import { Field, Input, MoreMenu, WidgetCode, type MoreMenuItem } from "@popcan/ui"
 import { useState } from "react"
 import {
   serverAppsApply,
@@ -6,7 +6,6 @@ import {
   serverAppsCopies,
   serverAppsDraftRefuse,
   serverAppsList,
-  serverAppsRemove,
   serverAppsRestart,
   serverAppsSignin,
   serverAppsSigninPut,
@@ -64,82 +63,29 @@ import { OfferPage } from "./offer"
 import { OpenApp, openTab } from "./open"
 import { SecureAct } from "./opens"
 import { OwnAccount } from "./own-account"
-import { AREA_PATH, MINE_PATH, SERVER_PATH, serverAppPath, type Part } from "./paths"
+import { AREA_PATH, SERVER_PATH, serverAppPath, type Part } from "./paths"
 import { useServerNames } from "./servers"
 import { SettingsForm } from "./settings"
+import { RemoveDialog } from "./remove"
 import { SetupFound, SetupFurther, SetupNow, useSetup } from "./setup"
 import { SharedOffer, SharedRow } from "./shared"
 import { AppVersions } from "./versions"
 
 const MINUTE = 60_000
 
-export function RemoveDialog({
-  detail,
-  then = MINE_PATH,
-  onClose,
-}: {
-  detail: ServerAppDetail
-  /** Where it goes on afterwards */
-  then?: string
-  onClose: () => void
-}) {
-  const gone = detail.state === "removed"
-  const [data, setData] = useState(gone)
-  const title = detail.title || detail.id
-  const remove = () => {
-    onClose()
-    void tried(() => serverAppsRemove({ app: detail.id, ...(data && { data }) }).then(() => navigate(then, true)))
-  }
-  if (gone || detail.state === "draft")
-    return (
-      <Ask
-        open
-        onClose={onClose}
-        title={gone ? t("serverapps.remove.dataOnlyTitle", { title }) : t("serverapps.remove.draft")}
-        description={t(gone ? "serverapps.remove.dataHint" : "serverapps.remove.draftText")}
-        confirm={t(gone ? "serverapps.remove.dataOnly" : "serverapps.remove.confirm")}
-        onConfirm={remove}
-      />
-    )
-  return (
-    <Dlg
-      onClose={onClose}
-      title={t("serverapps.remove.title", { title })}
-      description={t("serverapps.remove.text")}
-      footer={
-        <DlgActions
-          danger
-          onCancel={onClose}
-          onDo={remove}
-          label={t(data ? "serverapps.remove.confirmData" : "serverapps.remove.confirm")}
-        />
-      }
-    >
-      <RadioGroup
-        variant="row"
-        aria-label={t("serverapps.remove.choice")}
-        value={data ? "data" : "keep"}
-        onValueChange={(v) => setData(v === "data")}
-      >
-        <RadioGroupItem
-          value="keep"
-          label={t("serverapps.remove.keep")}
-          description={t("serverapps.remove.keepHint")}
-        />
-        <RadioGroupItem
-          value="data"
-          label={t("serverapps.remove.data")}
-          description={t("serverapps.remove.dataHint")}
-        />
-      </RadioGroup>
-    </Dlg>
-  )
-}
-
 const COMES_UP: ReadonlySet<string> = new Set(["install", "start", "restart"])
 
-const UNDONE: ReadonlySet<string> = new Set(["install", "change", "start", "restore", "update", "downgrade", "move"])
-type Undone = "install" | "change" | "start" | "restore" | "update" | "downgrade" | "move"
+const UNDONE: ReadonlySet<string> = new Set([
+  "install",
+  "change",
+  "start",
+  "restore",
+  "update",
+  "downgrade",
+  "move",
+  "putaway",
+])
+type Undone = "install" | "change" | "start" | "restore" | "update" | "downgrade" | "move" | "putaway"
 
 const isUndone = (kind: string): kind is Undone => UNDONE.has(kind)
 
@@ -153,6 +99,7 @@ const REMEDY: Readonly<Record<Remedy, MessageKey>> = {
   file: "serverapps.settings.toFile",
   page: "serverapps.job.again",
   start: "serverapps.action.startAgain",
+  putaway: "serverapps.job.again",
   again: "serverapps.job.again",
 }
 
@@ -247,6 +194,7 @@ function Trouble({
     file: () => navigate(serverAppPath(detail.id, "file")),
     page: () => navigate(serverAppPath(detail.id, failed && pageOf(failed))),
     start: again,
+    putaway: () => setAsking("remove"),
     again,
   }
   const words = whyText(code, failed?.missing, detail.server, failed?.kind)
@@ -283,7 +231,9 @@ function Trouble({
           : why}
       </p>
       {undone && <p>{t("serverapps.job.backHint")}</p>}
-      {asking === "remove" && <RemoveDialog detail={detail} then={SERVER_PATH} onClose={() => setAsking(undefined)} />}
+      {asking === "remove" && (
+        <RemoveDialog detail={detail} then={SERVER_PATH} reload={reload} onClose={() => setAsking(undefined)} />
+      )}
       {asking === "password" && <PasswordDialog detail={detail} reload={reload} onClose={() => setAsking(undefined)} />}
     </Notice>
   )
@@ -583,7 +533,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
     ...(can.stop ? [{ id: "stop", label: t("serverapps.action.stop"), onSelect: act(serverAppsStop) }] : []),
     {
       id: "remove",
-      label: removed ? t("serverapps.remove.dataOnly") : t("serverapps.menu.remove", { title }),
+      label: removed ? t("serverapps.away.delete") : t("serverapps.menu.remove", { title }),
       tone: "danger",
       separated: true,
       onSelect: () => setRemoving(true),
@@ -696,7 +646,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
         </>
       )}
       {offer && <FromShop offer={offer} />}
-      {removing && <RemoveDialog detail={detail} onClose={() => setRemoving(false)} />}
+      {removing && <RemoveDialog detail={detail} reload={reload} onClose={() => setRemoving(false)} />}
     </>
   )
 }
@@ -780,7 +730,7 @@ export function AppPart({ detail, part, reload }: { detail: ServerAppDetail; par
         at={part === "file" ? "file" : "review"}
         onDiscard={part === "change" && (draft || waits) ? () => setDiscarding(true) : undefined}
       />
-      {discarding && draft && <RemoveDialog detail={detail} onClose={() => setDiscarding(false)} />}
+      {discarding && draft && <RemoveDialog detail={detail} reload={reload} onClose={() => setDiscarding(false)} />}
       {discarding && !draft && <RefuseDialog detail={detail} reload={reload} onClose={() => setDiscarding(false)} />}
     </>
   )

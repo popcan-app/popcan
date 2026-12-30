@@ -1,4 +1,4 @@
-import { Empty, LoadError } from "@popcan/ui"
+import { LoadError } from "@popcan/ui"
 import { useState, type ReactNode } from "react"
 import { serverAppsGet, serverAppsList, serverShelfList, serverShelfMore } from "../../api/api.gen"
 import { ApiError } from "../../api/request"
@@ -11,9 +11,9 @@ import { useQuery } from "../../lib/use-query"
 import { useServerEvents } from "../../lib/widget-events"
 import { PageShell, type HeaderTabs } from "../../shell/page-shell"
 import { LIST_PATH } from "../apps-model"
-import { Act } from "../settings/quiet"
 import { AppHome, AppPart } from "./app"
 import { Area } from "./area"
+import { GoneApp, useAwayPage } from "./away"
 import { Column, JOBS_EVENTS_PATH } from "./bits"
 import { Flow } from "./flow"
 import { ServerAppsList } from "./list"
@@ -140,13 +140,7 @@ function AppPage({ app, part }: { app: string; part: Part | undefined }) {
   const name = q.data?.title || app
   const gone = q.error instanceof ApiError && q.error.status === 404
   const body = () => {
-    if (gone)
-      return (
-        <Empty
-          title={t("serverapps.app.gone")}
-          action={<Act onClick={() => navigate(MINE_PATH)}>{t("serverapps.app.goneBack")}</Act>}
-        />
-      )
+    if (gone) return <GoneApp app={app} />
     if (!q.data && q.error) return <LoadError {...kitProps.loadError} onRetry={q.reload} />
     return (
       <Loaded q={q}>
@@ -171,6 +165,15 @@ function AppPage({ app, part }: { app: string; part: Part | undefined }) {
       bare={part === "file" && q.data !== undefined}
     >
       {body()}
+    </Page>
+  )
+}
+
+function AwayPage({ id }: { id: string }) {
+  const { title, body } = useAwayPage(id)
+  return (
+    <Page pageKey={`server-away:${id}`} title={title ?? t("serverapps.list.away")} back={MINE_PATH} width="page">
+      {body}
     </Page>
   )
 }
@@ -206,6 +209,8 @@ export function ServerApps({ view, settings }: { view: ServerView; settings: Set
           <Area s={settings} />
         </Page>
       )
+    case "away":
+      return <AwayPage key={view.id} id={view.id} />
     case "shared":
       return (
         <Page pageKey="server-shared" title={t("serverapps.shared.title")} back={SERVER_PATH}>

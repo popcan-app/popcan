@@ -29,10 +29,14 @@ export type ServerView =
   | { kind: "file" }
   | { kind: "area" }
   | { kind: "shared" }
+  | { kind: "away"; id: string }
   | { kind: "app"; app: string; part: Part | undefined }
 
 export const serverAppPath = (app: string, part?: Part) =>
   `${SERVER_PATH}/app/${encodeURIComponent(app)}${part ? `/${part}` : ""}`
+
+/** An app that was put away. */
+export const awayPath = (id: string) => `${SERVER_PATH}/away/${encodeURIComponent(id)}`
 
 /** An app of the shop before it is installed: one Popcan checked, or one of the public list. */
 export const offerPath = (app: string, checked = true) =>
@@ -58,6 +62,8 @@ export function serverViewOf(location: string): ServerView | undefined {
   if (match(FILE_PATH, location)) return { kind: "file" }
   if (match(AREA_PATH, location)) return { kind: "area" }
   if (match(SHARED_PATH, location)) return { kind: "shared" }
+  const away = match("/apps/server/away/:away", location)?.params["away"]
+  if (away) return { kind: "away", id: away }
   const found = match("/apps/server/app/:server/:part", location) ?? match("/apps/server/app/:server", location)
   const app = found?.params["server"]
   return app ? { kind: "app", app, part: PARTS.find((p) => p === found.params["part"]) } : undefined

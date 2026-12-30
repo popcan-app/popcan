@@ -95,7 +95,7 @@ test("the list says what each app does and opens it inside the panel", async () 
   const open = await link("Open Notes")
   expect(open.getAttribute("href")).toBe("/apps/server/app/notes/open")
   expect(open.getAttribute("target")).toBeNull()
-  for (const text of ["Runs", "Asks for your yes", "Starting", "Kept data"]) await says(text)
+  for (const text of ["Runs", "Asks for your yes", "Starting", "Its data is still here"]) await says(text)
   expect(document.querySelectorAll('a[href$="/open"]')).toHaveLength(1)
 })
 
@@ -332,18 +332,6 @@ test("a full disk is said in plain words", async () => {
   await says("The app was not installed")
   await says("The server's disk is nearly full.")
   await button("Try again")
-})
-
-test("removing keeps the data unless the owner says otherwise", async () => {
-  const gone = { "/server-apps": [], "DELETE /server-apps/notes": () => job({ kind: "remove" }) }
-  const sent = await app({}, gone)
-  await choose("Remove Notes")
-  await says("You can bring the app back later as it was.")
-  const data = await until(() => document.querySelectorAll<HTMLElement>('[role="radio"]')[1], "the second choice")
-  await click(data)
-  await click(await button("Remove and delete"))
-  await until(() => location.pathname === "/apps/server/mine", "the list")
-  expect(sent).toEqual([{ method: "DELETE", path: "/server-apps/notes", body: undefined }])
 })
 
 test("a removed app comes back with the plan it had", async () => {

@@ -103,6 +103,8 @@ export const needsTick = (c: ServerAppChange) => c.weight === "more" || c.weight
 
 /** Why an app or its last job is not well. */
 export function whyText(code: string, missing = 0, server = "", kind?: ServerJob["kind"]): string {
+  if (kind === "putaway" && code === "copy") return t("serverapps.why.awayCopy")
+  if (kind === "putaway" && code === "disk") return t("serverapps.why.awayRoom")
   if (code === "copy" && kind === "copy") return t("serverapps.why.noCopy")
   if (code === "away" && server !== "") return t("serverapps.why.awayOn", { name: server })
   if (code === "memory" && missing > 0) return t("serverapps.why.memoryMissing", { missing: bytes(missing) })
@@ -174,6 +176,7 @@ export type Remedy =
   | "file"
   | "page"
   | "start"
+  | "putaway"
   | "again"
 
 const REMEDIES: Readonly<Record<string, Remedy | "none">> = {
@@ -197,6 +200,7 @@ export function remedyOf(
 ): Remedy | undefined {
   const known = REMEDIES[code]
   if (known === "none" || app.state === "removed") return undefined
+  if (failed?.kind === "putaway") return "putaway"
   if (known && (known !== "password" || app.plan !== "")) return known
   if (failed && pageOf(failed) && (failed.kind !== "change" || app.state === "running")) return "page"
   if (app.plan === "" || failed?.kind === "stop" || failed?.kind === "remove") return undefined
@@ -212,7 +216,11 @@ export function replaceable(
   app: Pick<ServerApp, "state">,
   failed: Pick<ServerJob, "kind"> | undefined,
 ): boolean {
-  const over = failed?.kind === "stop" || failed?.kind === "remove" || (failed && pageOf(failed) !== undefined)
+  const over =
+    failed?.kind === "putaway" ||
+    failed?.kind === "stop" ||
+    failed?.kind === "remove" ||
+    (failed && pageOf(failed) !== undefined)
   return (isFault(code) || code === "value") && !over && app.state !== "running" && app.state !== "removed"
 }
 
@@ -268,9 +276,12 @@ const UNDOABLE: ReadonlySet<string> = new Set(["check", "pull", "prepare", "stop
 export function canCancel(job: ServerJob): boolean {
   if (!works(job) || job.stopping) return false
   if (job.kind === "start") return true
+  if (job.kind === "putaway") return PUTAWAY_UNDOES.has(job.step)
   if (job.kind === "install" || job.kind === "change") return UNDOABLE.has(job.step)
   return CARRIES.has(job.kind) && job.kind !== "reclaim" && !hasMoved(job.step)
 }
+
+const PUTAWAY_UNDOES: ReadonlySet<string> = new Set(["check", "warm", "copy", "prove", "switch"])
 
 /** The kinds that carry or copy data and are said in phases, not in steps. */
 const CARRIES: ReadonlySet<ServerJob["kind"]> = new Set(["copy", "restore", "update", "downgrade", "move", "reclaim"])
@@ -290,6 +301,14 @@ export function phasesOf(job: ServerJob, to: string): Phase[] {
       ]
     case "copy":
       return [{ label: t("serverapps.phase.save"), steps: ["check", "copy", "sweep"], counts: true }]
+    case "putaway":
+      return [
+        { label: t("serverapps.away.check"), steps: ["check"] },
+        { label: t("serverapps.phase.warm"), steps: ["warm"], counts: true },
+        { label: t("serverapps.phase.closeCopy"), steps: ["copy"], counts: true },
+        { label: t("serverapps.away.compare"), steps: ["prove"], counts: true },
+        { label: t("serverapps.away.folder"), steps: ["switch", "remove", "sweep"] },
+      ]
     case "restore":
       return [
         { label: t("serverapps.phase.look"), steps: ["check", "pull"] },
@@ -343,6 +362,7 @@ export function placeIn(phases: readonly Phase[], job: Pick<ServerJob, "step" | 
 
 /** What people of the app notice of a job, when it carries data. */
 export function openText(job: ServerJob): string | undefined {
+  if (job.kind === "putaway") return t(canCancel(job) ? "serverapps.away.safe" : "serverapps.away.leaving")
   if (job.kind === "copy" || !CARRIES.has(job.kind)) return undefined
   if (job.code === "turn") return t("serverapps.job.open")
   const closed = isOff(job.step) || job.step === "copy" || job.step === "swap" || job.kind === "reclaim"
@@ -523,11 +543,14 @@ const answered = (f: ServerAppFiles) =>
 export const sameFiles = (a: ServerAppFiles, b: ServerAppFiles) =>
   a.compose === b.compose && (a.override ?? "") === (b.override ?? "") && answered(a) === answered(b)
 
+/** A removed app whose data is still here. One that comes back stands among the others. */
+const isKept = (a: ServerApp) => a.state === "removed" && !works(a.job)
+
 export function byState(apps: readonly ServerApp[]) {
   const named = apps.toSorted((a, b) => a.title.localeCompare(b.title))
   return {
     waiting: named.filter((a) => a.state === "draft"),
-    here: named.filter((a) => a.state !== "draft" && a.state !== "removed"),
-    removed: named.filter((a) => a.state === "removed"),
+    here: named.filter((a) => a.state !== "draft" && !isKept(a)),
+    removed: named.filter(isKept),
   }
 }
