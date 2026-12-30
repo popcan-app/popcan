@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net"
+	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -110,5 +112,26 @@ func TestAnArchiveThatWasCutIsAnError(t *testing.T) {
 	cancel()
 	if err := deviceapi.ExportApp(ctx, answers{bytes.NewReader([]byte(ok + end))}, "com.example.app", allParts, io.Discard); !errors.Is(err, context.Canceled) {
 		t.Errorf("after the end: %v", err)
+	}
+}
+
+type wrappedEnd struct{ answers }
+
+func (w wrappedEnd) Read(p []byte) (int, error) {
+	n, err := w.answers.Read(p)
+	if err != nil {
+		err = fmt.Errorf("the tunnel ended: %w", err)
+	}
+	return n, err
+}
+
+func TestAnExportThatIsWholeMayEndWithTheTunnel(t *testing.T) {
+	t.Parallel()
+	whole := strings.Repeat("\x00", 1024)
+	for end, want := range map[string]error{whole: nil, whole[:512]: deviceapi.ErrClosed, "": deviceapi.ErrClosed} {
+		conn := wrappedEnd{answers{strings.NewReader("{\"ok\":true}\n" + end)}}
+		if err := deviceapi.ExportApp(t.Context(), conn, "com.example.app", allParts, io.Discard); !errors.Is(err, want) {
+			t.Errorf("%d bytes: %v", len(end), err)
+		}
 	}
 }

@@ -113,7 +113,11 @@ type source struct {
 
 func (s *source) Read(p []byte) (int, error) {
 	n, err := s.r.Read(p)
-	if err != nil && !errors.Is(err, io.EOF) {
+	if errors.Is(err, io.EOF) {
+		// A tunnel wraps it when the phone closes first. Whether all came is told by the end of the archive.
+		return n, io.EOF
+	}
+	if err != nil {
 		s.err = err
 	}
 	return n, err
