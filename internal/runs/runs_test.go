@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -152,6 +153,21 @@ func TestRunsOfOthersAreNotFound(t *testing.T) {
 		if l, err := svc.ListAs(ctx, c.p, "demo", "", 10); err != nil || len(l) != n {
 			t.Errorf("%+v lists %d runs: %v", c.p, len(l), err)
 		}
+	}
+}
+
+func TestEndAllWaitsForWhatFollowsARun(t *testing.T) {
+	svc, f := newService(t, runs.Config{Workers: 1, Queue: 2})
+	defer close(f.gate)
+	var told atomic.Int32
+	svc.OnFinish(func(runs.SkillRun) { time.Sleep(20 * time.Millisecond); told.Add(1) })
+	for range 3 {
+		if _, err := svc.Submit(t.Context(), runs.Request{Ref: "demo#block"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.EndAll(t.Context()); err != nil || told.Load() != 3 {
+		t.Fatal(told.Load(), err)
 	}
 }
 

@@ -584,6 +584,19 @@ func TestRecordingIsTurnedOnDuringACall(t *testing.T) {
 	})
 }
 
+func TestEndAllWaitsUntilTheRecordingIsInTheLog(t *testing.T) {
+	t.Parallel()
+	e, d, id, _, _ := talking(t)
+	d.send(wire.Record{Req: 2, Call: id, On: yes()})
+	d.wants(wire.OK{Req: 2})
+	if err := e.svc.EndAll(t.Context()); err != nil || e.svc.find(id) != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.Q.CallLogGet(t.Context(), id); err != nil {
+		t.Fatal("the call is written down after the end", err)
+	}
+}
+
 func TestHangingUpWhileAnsweringDeclines(t *testing.T) {
 	t.Parallel()
 	e := setupHTTP(t)

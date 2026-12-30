@@ -504,6 +504,20 @@ func TestCancelAndLive(t *testing.T) {
 	}
 }
 
+func TestEndAllWaitsForWhatFollowsAChat(t *testing.T) {
+	e := setup(t)
+	e.model.gate = make(chan struct{})
+	told := make(chan agent.Chat, 1)
+	e.svc.OnFinish(func(c agent.Chat) { told <- c })
+	c, _ := e.svc.Create(t.Context(), "Slow", agent.SourceChat, "")
+	if _, err := e.svc.Send(t.Context(), c.ID, "go"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.EndAll(t.Context()); err != nil || len(told) != 1 {
+		t.Fatal(len(told), err)
+	}
+}
+
 func TestRunTask(t *testing.T) {
 	e := setup(t)
 	done := make(chan agent.Chat, 1)
