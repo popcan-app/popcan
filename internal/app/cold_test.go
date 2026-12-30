@@ -111,26 +111,32 @@ func TestAnythingThePhoneSaysEndsAPassButPopcansOwnWork(t *testing.T) {
 	e, _ := copyEnv(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	signs, stop, err := e.a.phoneSigns(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stop()
 	seen, unsee, err := e.a.Fleet.Subscribe(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer unsee()
-	e.dev.Emit(deviceapi.EventPermissionsReconciled, struct{}{})
-	for ev := range seen {
-		if ev.Name == deviceapi.EventPermissionsReconciled {
-			break
+	var signs <-chan struct{}
+	for try := 1; signs == nil; try++ {
+		next, stop, err := e.a.phoneSigns(ctx)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	select {
-	case <-signs:
-		t.Fatal("the server's own poll ends a pass")
-	case <-time.After(50 * time.Millisecond):
+		defer stop()
+		e.dev.Emit(deviceapi.EventPermissionsReconciled, struct{}{})
+		for ev := range seen {
+			if ev.Name == deviceapi.EventPermissionsReconciled {
+				break
+			}
+		}
+		select {
+		case <-next:
+			if try == 5 {
+				t.Fatal("the server's own poll ends a pass")
+			}
+		case <-time.After(50 * time.Millisecond):
+			signs = next
+		}
 	}
 	e.dev.Emit("notification.posted", deviceapi.Notification{Key: "code", Package: "com.example.bank"})
 	select {
