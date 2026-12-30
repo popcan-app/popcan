@@ -150,6 +150,7 @@ const text = () => document.body.textContent ?? ""
 const button = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === name)
 const has = (words: string) => until(() => text().includes(words), words)
+const rows = () => [...document.querySelectorAll<HTMLElement>("[data-slot=choice-row]")]
 const find = (name: string) => until(() => button(name), `the button ${name}`)
 
 function type(element: Element | null, value: string) {
@@ -236,11 +237,12 @@ test("a message may be allowed for always only by its own choice", async () => {
   expect(button("Open the conversation")).toBeDefined()
 })
 
-test("a choice needs a choice, and other words are one of them", async () => {
+test("one choice is answered by the press on it, and other words are typed and sent", async () => {
   items = [{ ...base, kind: "question", title: "Which train?", options: ["08:10", "09:40"], allowText: true }]
   openPage("/inbox/inb_1")
+  await click(await until(() => rows()[2], "other words"))
   expect((await find("Send answer")).disabled).toBe(true)
-  await click(await until(() => document.querySelectorAll("[data-slot=radio-group-item]")[2], "other words"))
+  expect(posts).toHaveLength(0)
   type(await until(() => document.querySelector("textarea"), "the box for it"), "Any after ten")
   await until(() => button("Send answer")?.disabled === false, "an answer to send")
   await click(button("Send answer")!)
@@ -334,13 +336,14 @@ test("a short question is answered under its row, which then says what changed n
   const quiet = { data: undefined, error: undefined, loading: false, updated: undefined, reload: () => undefined }
   show(<NeedsYou device={quiet} setup={quiet} />)
   await click(await find("Answer"))
-  await click(await until(() => document.querySelectorAll("[data-slot=radio-group-item]")[1], "the second train"))
+  const second = await until(() => rows()[1], "the second train")
   onPost = () => {
     settleAs({ status: "answered", result: { state: "nothing", at: 1, reason: "The train is full." } })
     return json({ code: "no-effect", detail: "changed nothing" }, 409)
   }
-  await click(await find("Send answer"))
-  await until(() => !button("Send answer"), "the question gone")
+  expect(button("Send answer")).toBeUndefined()
+  await click(second)
+  await until(() => rows().length === 0, "the question gone")
   await has("The train is full.")
   expect(posts[0]?.body).toEqual({ answer: "09:40", nonce: "n0", place: "home" })
 })
@@ -575,4 +578,135 @@ test("a narrow window shows the question alone with a way back", async () => {
   } finally {
     window.matchMedia = wide
   }
+})
+
+const delivery: InboxItem = {
+  ...base,
+  kind: "question",
+  sender: "Claude Code",
+  asker: { kind: "agent" },
+  title: "Which delivery do you want?",
+  body: "The shop has two free slots.",
+  fields: [
+    {
+      name: "q1",
+      kind: "choice",
+      label: "Which delivery do you want?",
+      own: true,
+      options: [{ label: "Tomorrow", note: "Free, you are at home by then", best: true }, { label: "Friday" }],
+    },
+  ],
+}
+const colours: InboxItem = {
+  ...delivery,
+  title: "The shirt",
+  body: "",
+  fields: [
+    { name: "q1", kind: "choice", label: "Which size?", own: true, options: [{ label: "M" }, { label: "L" }] },
+    {
+      name: "q2",
+      kind: "choice",
+      label: "Which colours?",
+      own: true,
+      several: true,
+      options: [{ label: "Black" }, { label: "Blue" }],
+    },
+  ],
+}
+const inChat = (item: InboxItem) => {
+  items = [item]
+  function Chat() {
+    const [waiting, setWaiting] = useState([item])
+    return <ChatRequests items={waiting} onChanged={() => setWaiting([])} />
+  }
+  show(<Chat />)
+}
+const named = (row: Element | undefined) =>
+  document.getElementById(row?.getAttribute("aria-labelledby") ?? "")?.textContent
+
+test("a question says who asks, what the options mean and which one the agent would take", async () => {
+  inChat(delivery)
+  await has("Claude Code asks")
+  await has("The shop has two free slots.")
+  expect(rows().map(named)).toEqual(["Tomorrow", "Friday", "Something else"])
+  const about = (rows()[0]?.getAttribute("aria-describedby") ?? "").split(" ")
+  expect(about.map((id) => document.getElementById(id)?.textContent)).toEqual([
+    "The agent’s choice",
+    "Free, you are at home by then",
+  ])
+  expect(rows().some((r) => r.getAttribute("aria-checked") === "true")).toBe(false)
+  expect(button("Send answer")).toBeUndefined()
+  onPost = () => {
+    settleAs({ status: "answered", answer: '{"q1":"Friday"}', answeredIn: "chat" })
+    return new Response(null, { status: 204 })
+  }
+  rows()[0]!.focus()
+  await press("ArrowDown")
+  expect(posts).toHaveLength(0)
+  await click(rows()[1]!)
+  await until(() => rows().length === 0, "the question answered")
+  expect(posts[0]?.body).toEqual({ answer: '{"q1":"Friday"}', nonce: "n0", place: "chat" })
+  await until(() => document.querySelector("[role=status]")?.textContent === "Friday", "the answer alone")
+})
+
+test("a tap in the first half second is not an answer, a key is", async () => {
+  inChat(delivery)
+  const row = await until(() => rows()[1], "the row")
+  const tap = () => row.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))
+  tap()
+  await settle()
+  expect(posts).toHaveLength(0)
+  await new Promise((resolve) => setTimeout(resolve, 520))
+  tap()
+  await until(() => posts.length === 1, "the answer")
+})
+
+test("several questions are sent at once, and the first one without an answer gets the focus", async () => {
+  inChat(colours)
+  await has("You can choose more than one")
+  expect(rows().map((r) => r.getAttribute("role"))).toEqual([
+    "radio",
+    "radio",
+    "radio",
+    "checkbox",
+    "checkbox",
+    "checkbox",
+  ])
+  await click(rows()[0]!)
+  expect(posts).toHaveLength(0)
+  await click(await find("Send answer"))
+  await has("Fill this in.")
+  expect(document.activeElement).toBe(rows()[3]!)
+  await click(rows()[3]!)
+  await click(rows()[5]!)
+  await click(await find("Send answer"))
+  expect(posts).toHaveLength(0)
+  const own = await until(() => document.querySelector("textarea"), "the own words")
+  expect(document.activeElement).toBe(own)
+  type(own, "something dark green")
+  await settle()
+  await click(await find("Send answer"))
+  await until(() => posts.length === 1, "the answer")
+  expect(JSON.parse(String(posts[0]?.body.answer))).toEqual({ q1: "M", q2: ["Black", "something dark green"] })
+})
+
+test("one question with several choices waits for a choice and for Send", async () => {
+  inChat({ ...colours, fields: colours.fields?.slice(1) })
+  expect((await find("Send answer")).disabled).toBe(true)
+  await click(rows()[1]!)
+  await until(() => button("Send answer")?.disabled === false, "an answer to send")
+  expect(posts).toHaveLength(0)
+  await click(await find("Don’t answer"))
+  await until(() => posts.length === 1, "the refusal")
+  expect(posts[0]?.body.decision).toBe("deny")
+})
+
+test("Home answers the same card with one tap", async () => {
+  items = [delivery]
+  const quiet = { data: undefined, error: undefined, loading: false, updated: undefined, reload: () => undefined }
+  show(<NeedsYou device={quiet} setup={quiet} />)
+  await click(await find("Answer"))
+  await click(await until(() => rows()[0], "the first option"))
+  await until(() => posts.length === 1, "the answer")
+  expect(posts[0]?.body).toEqual({ answer: '{"q1":"Tomorrow"}', nonce: "n0", place: "home" })
 })

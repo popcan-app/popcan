@@ -7,6 +7,7 @@ import { AskForm } from "./ask-form"
 import { AskCard } from "./ask"
 import {
   answerRows,
+  answersInOutput,
   answerText,
   askCode,
   checkAnswer,
@@ -153,6 +154,44 @@ test("the panel draws the same request, its form and its answer", () => {
   expect(html).toContain("Where (optional)")
   expect(html).toContain('type="date"')
   expect(answerRows(form, "not json")).toBeUndefined()
+})
+
+test("options keep their note, their mark and what else is allowed", () => {
+  const field = { name: "q1", kind: "choice", label: "Which?", own: true, several: true }
+  const options = [{ label: "A", note: "Free", best: true }, "B"]
+  const read = readAsk({ ...question, fields: [{ ...field, options }] })?.fields[0]
+  expect(read).toMatchObject({ own: true, several: true })
+  expect(read?.options).toEqual([{ label: "A", note: "Free", best: true }, { label: "B" }])
+})
+
+test("own words are an answer only where they may be", () => {
+  const one = { ...form[0]!, own: true }
+  const many = { ...one, several: true }
+  expect(checkAnswer([one], {}, { size: " XS " }).values).toEqual({ size: "XS" })
+  expect(checkAnswer([one], {}, { size: " " }).problems).toEqual({ size: "missing" })
+  expect(checkAnswer([one], {}, { size: "x".repeat(1001) }).problems).toEqual({ size: "wrong" })
+  expect(checkAnswer([form[0]!], {}, { size: "XS" }).problems).toEqual({ size: "missing" })
+  expect(checkAnswer([many], { size: ["M"] }, { size: "XS" }).values).toEqual({ size: ["M", "XS"] })
+  expect(checkAnswer([many], { size: [] }).problems).toEqual({ size: "missing" })
+  expect(checkAnswer([many], { size: ["XL"] }).problems).toEqual({ size: "wrong" })
+})
+
+const tool = (output: unknown, name = "mcp__popcan__ask_owner") => ({ name, output: JSON.stringify(output) })
+
+test("the answers of a call that waited are read from what it returned", () => {
+  const answers = [
+    { question: "Which size?", answer: "M" },
+    { question: "Which colours?", answer: ["Black", "green"], own: true },
+    { question: 1, answer: "x" },
+  ]
+  expect(answersInOutput(tool({ status: "answered", answers }))).toEqual([
+    ["Which size?", "M"],
+    ["Which colours?", "Black, green"],
+  ])
+  expect(answersInOutput(tool({ status: "answered", said: "Neither" }))).toEqual([["", "Neither"]])
+  expect(answersInOutput(tool({ status: "pending", answers }))).toEqual([])
+  expect(answersInOutput(tool({ status: "answered", answers }, "skills_run"))).toEqual([])
+  expect(answersInOutput({ name: "ask_owner", output: "{" })).toEqual([])
 })
 
 const WARNING =

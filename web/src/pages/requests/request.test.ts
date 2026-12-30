@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test"
 import type { InboxItem } from "../../api/api.gen"
-import { answersOf, isQuoted, kindOf, letterOf, rightItems, rowAnswer, settledOf, warningOf } from "./request"
+import {
+  answersOf,
+  isQuoted,
+  kindOf,
+  letterOf,
+  rightItems,
+  rowAnswer,
+  settledOf,
+  typedAnswer,
+  warningOf,
+} from "./request"
 import { elsewhere, newer } from "./use-request"
 
 const NOW = 1_800_000_000_000
@@ -94,13 +104,17 @@ test("one tap says yes only to what the row shows whole", () => {
     { ...sms, body: long },
     { ...sms, limit: { channel: "sms", period: "day", used: 5, limit: 5, count: 1 } },
     { kind: "question", options: ["Accept", "Discard"], skill: "shop" },
-    { kind: "question", fields: [{ name: "a", kind: "text", label: "A" }] },
+    { kind: "question", fields: ["a", "b", "c", "d", "e"].map((name) => ({ name, kind: "text", label: name })) },
     { kind: "question", options: ["A"], body: long },
     { kind: "signin", warning: "signer-changed" },
   ]
   for (const over of pages) expect([rowAnswer(item(over)), over]).toEqual(["page", over])
-  for (const over of [{ kind: "signin" }, { kind: "question", options: ["A", "B"] }] as Partial<InboxItem>[])
-    expect(rowAnswer(item(over))).toBe("under")
+  const under: Partial<InboxItem>[] = [
+    { kind: "signin" },
+    { kind: "question", options: ["A", "B"] },
+    { kind: "question", fields: [{ name: "q1", kind: "text", label: "A", own: true }] },
+  ]
+  for (const over of under) expect(rowAnswer(item(over))).toBe("under")
 })
 
 test("a stranger's words are quoted and Popcan's are not", () => {
@@ -160,4 +174,54 @@ test("rights are named as the skill's page names them, each once", () => {
   const rights = rightItems([{ name: "net" }, { name: "host:example.com" }, { name: "net", skill: "b" }])
   expect(rights.map((r) => r.label)).toEqual(["Make web requests", "Connect to example.com"])
   expect(rightItems([{ name: "app:com.example" }])[0]?.label).toBe("Open and stop com.example")
+})
+
+const q = (name: string, over: Partial<NonNullable<InboxItem["fields"]>[number]> = {}) => ({
+  name,
+  kind: "choice" as const,
+  label: name,
+  options: [{ label: "A" }, { label: "B" }],
+  own: true,
+  ...over,
+})
+
+const said = (over: Partial<InboxItem>) => typedAnswer(item({ kind: "question", ...over }), "Blue")
+const ended = (over: Partial<InboxItem>) =>
+  settledOf(item({ kind: "question", status: "answered", answeredAt: 1, ...over }), 2_000)
+
+test("a text written under a question answers it only where it takes the owner's own words", () => {
+  expect(said({ fields: [q("q1")] })).toBe('{"q1":"Blue"}')
+  expect(said({ fields: [q("q1", { several: true })] })).toBe('{"q1":["Blue"]}')
+  expect(said({ fields: [q("q1"), q("q2")] })).toBe('{"_said":"Blue"}')
+  expect(said({ fields: [{ name: "a", kind: "text", label: "A" }] })).toBe('{"a":"Blue"}')
+  expect(said({})).toBe("Blue")
+  expect(said({ options: ["A"], allowText: true })).toBe("Blue")
+  for (const over of [
+    { options: ["A"] },
+    { options: ["Accept", "Discard"], allowText: true },
+    { fields: [q("q1", { own: false })] },
+    { fields: [q("q1"), q("q2", { own: false })] },
+    { fields: [{ name: "a", kind: "date" as const, label: "A" }] },
+    { kind: "approval" as const },
+    { kind: "signin" as const },
+  ])
+    expect(said(over)).toBeUndefined()
+})
+
+test("how a question ended names the answer, and one asked again says so", () => {
+  expect(ended({ fields: [q("q1")], answer: '{"q1":"A"}' })?.said).toBe("A")
+  expect(ended({ fields: [q("q1")], answer: '{"q1":["A","Blue"]}' })?.said).toBe("A, Blue")
+  expect(ended({ fields: [q("q1"), q("q2")], answer: '{"_said":"Neither"}' })).toMatchObject({
+    said: "Neither",
+    given: [],
+  })
+  const two = ended({ fields: [q("q1"), q("q2")], answer: '{"q1":"A","q2":"B"}' })
+  expect(two?.said).toBeUndefined()
+  expect(two?.given).toEqual([
+    ["q1", "A"],
+    ["q2", "B"],
+  ])
+  expect(ended({ status: "expired", answeredIn: "change" })?.text).toBe("The agent asked this again")
+  const failed = ended({ answer: "A", result: { state: "failed", at: 1, reason: "The agent is off." } })
+  expect(failed).toMatchObject({ text: "You answered", detail: "The agent is off." })
 })

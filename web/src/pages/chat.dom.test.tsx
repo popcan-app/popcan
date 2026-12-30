@@ -1,5 +1,5 @@
 import { afterEach, expect, mock, test } from "bun:test"
-import { click, type, until, type Mounted } from "../testing/dom"
+import { click, settle, type, until, type Mounted } from "../testing/dom"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { heading, holding, named, openPage, restore, serve, setNarrow } = await import("../testing/page")
@@ -143,3 +143,241 @@ for (const kept of [false, true])
     await until(() => !named(t("agentp.chat.phone.give"), "button"), "no more waiting")
     expect(sent.map((s) => s.path)).toEqual([`/agent/chats/${id}/screen`])
   })
+
+const reply = { id: "2.0", role: "agent", text: "Friday is free.", at: 2 }
+const asks = {
+  ...waits,
+  kind: "question",
+  sender: "Claude Code",
+  asker: { kind: "agent" },
+  title: "Which day?",
+  warning: undefined,
+  payment: undefined,
+  fields: [
+    { name: "q1", kind: "choice", label: "Which day?", own: true, options: [{ label: "Friday" }, { label: "Monday" }] },
+  ],
+}
+const field = () => document.querySelector<HTMLTextAreaElement>('[data-slot="chat-composer-input"]')!
+const send = () => document.querySelector<HTMLButtonElement>('[data-slot="chat-composer-send"]')
+const stop = () => document.querySelector<HTMLButtonElement>('[data-slot="chat-composer-stop"]')
+const pills = () => [
+  ...document.querySelectorAll<HTMLElement>(`[role=group][aria-label="${t("agentp.chat.replies")}"] button`),
+]
+const typed = (text: string) => type('[data-slot="chat-composer-input"]', text)
+
+let views = 0
+async function openChat(view: object | (() => object), answers: Parameters<typeof serve>[0] = {}) {
+  const id = `chat_v${++views}`
+  const whole = () => ({
+    items: [{ id: "1.0", role: "you", text: "When?", at: 1 }, reply],
+    pending: [],
+    replies: [],
+    display: 0,
+    from: 0,
+    next: 0,
+    ...(typeof view === "function" ? view() : view),
+  })
+  const sent = serve({
+    [`/agent/chats/${id}`]: () => {
+      const got = whole() as { chat?: object }
+      return { ...got, chat: { ...chat, status: "idle", ...got.chat, id } }
+    },
+    "/agent/status": { ready: true, running: 1, connectionName: "Model" },
+    "/agent/connections": [],
+    [`POST /agent/chats/${id}/messages`]: {},
+    ...Object.fromEntries(Object.entries(answers).map(([k, v]) => [k.replace("{id}", id), v])),
+  })
+  app = await openPage(`/agent/${id}`, Agent)
+  await until(() => heading() === chat.title, "the chat")
+  return { sent, id }
+}
+
+for (const narrow of [false, true])
+  test(`a tap on a suggested reply fills the box and sends nothing (narrow: ${narrow})`, async () => {
+    setNarrow(narrow)
+    const { sent } = await openChat({ replies: ["Take Friday", "Is Monday free?"] })
+    await until(() => pills().length === 2, "the replies")
+    await click(pills()[0]!)
+    await until(() => field().value === "Take Friday", "the text in the box")
+    expect(pills()).toHaveLength(0)
+    expect(sent).toHaveLength(0)
+    expect(document.activeElement).toBe(narrow ? send() : field())
+    if (!narrow) expect(field().selectionStart).toBe("Take Friday".length)
+    await typed("")
+    await until(() => pills().length === 2, "the replies again")
+    await typed("Something else")
+    await click(send()!)
+    await until(() => sent.length === 1, "the message")
+    expect(field().value).toBe("")
+    expect(pills()).toHaveLength(0)
+  })
+
+for (const [why, view] of [
+  ["the agent works", { chat: { status: "running" } }],
+  ["the turn failed", { chat: { status: "failed" } }],
+  ["a card is open", { pending: [asks] }],
+  ["a message waits", { queued: { text: "Later", files: [], at: 1 } }],
+  ["the last word is the owner's", { items: [{ id: "1.0", role: "you", text: "When?", at: 1 }] }],
+  ["a program holds the chat", { chat: { source: "client", client: "Shop" } }],
+] as const)
+  test(`no reply is suggested while ${why}`, async () => {
+    setNarrow(false)
+    await openChat({ replies: ["Take Friday"], ...view })
+    await until(field, "the box")
+    await settle()
+    expect(pills()).toHaveLength(0)
+  })
+
+test("what is typed under the only question answers that card, also while the agent waits for it", async () => {
+  setNarrow(false)
+  let pending: object[] = [asks]
+  const { sent } = await openChat(() => ({ chat: { status: "running" }, pending }), {
+    "/inbox/inb_1": () => ({ ...asks, status: "answered", answer: '{"q1":"Any day"}', answeredAt: 3 }),
+    "POST /inbox/inb_1/answer": () => {
+      pending = []
+      return {}
+    },
+  })
+  await until(() => field().placeholder === t("requests.chat.own"), "the box for an answer")
+  await typed("Any day")
+  await click(send()!)
+  await until(() => sent.length === 1, "the answer")
+  expect(sent[0]).toMatchObject({
+    path: "/inbox/inb_1/answer",
+    body: { answer: '{"q1":"Any day"}', nonce: "n0", place: "chat" },
+  })
+  await until(() => document.querySelectorAll("[data-slot=choice-row]").length === 0, "the card folded")
+})
+
+test("an answer that was not taken comes back into the box", async () => {
+  setNarrow(false)
+  await openChat(
+    { pending: [asks] },
+    { "POST /inbox/inb_1/answer": () => new Response(JSON.stringify({ detail: "already answered" }), { status: 409 }) },
+  )
+  await until(() => field().placeholder === t("requests.chat.own"), "the box for an answer")
+  await typed("Not on Friday")
+  await click(send()!)
+  await until(() => field().value === "Not on Friday", "the text back")
+})
+
+test("a file is no answer: Send waits, and no reply is suggested beside it", async () => {
+  setNarrow(false)
+  let pending: object[] = []
+  await openChat(() => ({ pending, replies: ["Take Friday"] }), {
+    "POST /agent/files": { id: "f1", name: "list.txt", kind: "text", size: 4, type: "text/plain" },
+  })
+  await until(() => pills().length === 1, "the reply")
+  const picker = document.querySelector<HTMLInputElement>("input[type=file]")!
+  Object.defineProperty(picker, "files", { configurable: true, value: [new File(["milk"], "list.txt")] })
+  pending = [asks]
+  picker.dispatchEvent(new Event("change", { bubbles: true }))
+  await until(() => document.body.textContent?.includes("list.txt"), "the file")
+  expect(pills()).toHaveLength(0)
+  await typed("Any day")
+  app?.unmount()
+  app = await openPage(location.pathname, Agent)
+  await until(() => document.body.textContent?.includes(t("agentp.chat.fileAfter")), "why Send waits")
+  expect(send()?.disabled).toBe(true)
+})
+
+test("beside an approval a text is a message and never an answer", async () => {
+  setNarrow(false)
+  const { sent, id } = await openChat({ pending: [asks, { ...waits, id: "inb_2" }] })
+  await until(() => field().placeholder === t("requests.chat.else"), "the box")
+  await typed("Yes, pay")
+  await click(send()!)
+  await until(() => sent.length === 1, "the message")
+  expect(sent[0]).toMatchObject({ path: `/agent/chats/${id}/messages`, body: { text: "Yes, pay", queue: true } })
+})
+
+test("while the agent works the next message is sent beside Stop, and one that waits is edited or sent now", async () => {
+  setNarrow(false)
+  let queued: object | undefined
+  const { sent, id } = await openChat(() => ({ chat: { status: "running" }, queued }), {
+    "POST /agent/chats/{id}/messages": () => {
+      queued = { text: "And milk", files: [], at: 5 }
+      return {}
+    },
+    "DELETE /agent/chats/{id}/next": () => {
+      queued = undefined
+      return { text: "And milk", files: [] }
+    },
+    "POST /agent/chats/{id}/next": () => {
+      queued = undefined
+      return {}
+    },
+  })
+  await until(() => field().placeholder === t("agentp.chat.next.place"), "the box for the next one")
+  expect(stop()).toBeTruthy()
+  await typed("And milk")
+  await click(send()!)
+  await until(() => document.body.textContent?.includes(t("agentp.chat.next.waits")), "the message in line")
+  expect(send()).toBeNull()
+  await click(named(t("agentp.chat.next.edit"), "button")!)
+  await until(() => field().value === "And milk", "the text back in the box")
+  await until(send, "Send again")
+  await click(send()!)
+  await click(await until(() => named(t("agentp.chat.next.now"), "button"), "the message in line again"))
+  await until(() => sent.length === 4, "it sent")
+  expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual([
+    `POST /agent/chats/${id}/messages`,
+    `DELETE /agent/chats/${id}/next`,
+    `POST /agent/chats/${id}/messages`,
+    `POST /agent/chats/${id}/next`,
+  ])
+})
+
+test("a message kept after a stop says that it was not sent", async () => {
+  setNarrow(true)
+  await openChat({ queued: { text: "And milk", files: [], at: 5 } })
+  await until(() => document.body.textContent?.includes(t("agentp.chat.next.held")), "the kept message")
+  expect(named(t("agentp.chat.next.now"), "button")).toBeUndefined()
+  expect(named(t("agentp.chat.next.edit"), "button")).toBeDefined()
+})
+
+test("a chat is renamed from the first entry of its menu", async () => {
+  setNarrow(false)
+  let title = chat.title
+  const { sent, id } = await openChat(() => ({ chat: { title, status: "running" } }), {
+    "PATCH /agent/chats/{id}": (one) => {
+      title = (one.body as { title: string }).title
+      return {}
+    },
+  })
+  await click(await until(more, "More"))
+  const first = await until(() => document.querySelector("[role=menuitem]"), "the menu")
+  expect(first.textContent).toBe(t("agentp.chat.rename"))
+  await click(first)
+  const input = await until(() => document.querySelector<HTMLInputElement>('[role="dialog"] input'), "the name")
+  expect(input.value).toBe(chat.title)
+  await type('[role="dialog"] input', "  Groceries  ")
+  await click(named(t("common.action.save"), "button")!)
+  await until(() => heading() === "Groceries", "the new name")
+  expect(sent).toEqual([{ method: "PATCH", path: `/agent/chats/${id}`, body: { title: "Groceries" } }])
+})
+
+test("the history holds a question with its answer, and the card over the box is gone", async () => {
+  setNarrow(false)
+  let answered = false
+  await openChat(
+    () => ({
+      items: answered ? [reply, { id: "3.0", role: "you", text: "Monday", question: "Which day?", at: 4 }] : [reply],
+      pending: answered ? [] : [asks],
+    }),
+    {
+      "/inbox/inb_1": () => ({ ...asks, status: "answered", answer: '{"q1":"Monday"}', answeredAt: 3 }),
+      "POST /inbox/inb_1/answer": () => {
+        answered = true
+        return {}
+      },
+    },
+  )
+  await click(await until(() => document.querySelectorAll("[data-slot=choice-row]")[1], "Monday"))
+  const about = await until(
+    () => document.querySelector('[data-slot="chat-message-about"]'),
+    "the question in the chat",
+  )
+  expect(about.textContent).toBe("Which day?")
+  expect(document.querySelector(`[aria-label="${t("agentp.chat.waiting")}"]`)).toBeNull()
+})
