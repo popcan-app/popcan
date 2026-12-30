@@ -47,9 +47,10 @@ back() {
 	podman image rm "$now" >/dev/null 2>&1 || true
 }
 missing=
+# Another wget says nothing of a 404, and that would pass for a GitHub that does not answer.
 for digest in $(podman image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$now"); do
 	case "$digest" in "$repo@sha256:"*) ;; *) continue ;; esac
-	answer="$(wget -q -T 20 -O - "https://api.github.com/repos/popcan-app/popcan/attestations/${digest#*@}?per_page=1" 2>&1)" || {
+	answer="$(busybox wget -q -T 20 -O - "https://api.github.com/repos/popcan-app/popcan/attestations/${digest#*@}?per_page=1" 2>&1)" || {
 		case "$answer" in *" 404 "*) missing=1 ;; *) missing=unknown && break ;; esac
 		continue
 	}

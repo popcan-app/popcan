@@ -35,7 +35,7 @@ case "$1 $2" in
 	;;
 esac`
 
-const github = `echo "wget $*" >>"$CALLS"
+const github = `echo "$*" >>"$CALLS"
 case "${GITHUB:-}" in
 knows) echo '{"attestations": [{"bundle": {}}]}' ;;
 empty) echo '{"attestations": []}' ;;
@@ -58,7 +58,7 @@ func fetchImage(t *testing.T, image, had string, env ...string) fetched {
 		write(t, main, had+"\n", 0o644)
 	}
 	cmd := exec.Command("sh", sbin+"popcan-image", image)
-	cmd.Env = append(programs(t, map[string]string{"podman": store, "wget": github}), append([]string{"CALLS=" + log, "NAMES=" + dir}, env...)...)
+	cmd.Env = append(programs(t, map[string]string{"podman": store, "busybox": github}), append([]string{"CALLS=" + log, "NAMES=" + dir}, env...)...)
 	out, _ := cmd.CombinedOutput()
 	f := fetched{code: cmd.ProcessState.ExitCode(), calls: read(t, log), out: string(out)}
 	if exec.Command("test", "-e", main).Run() == nil {
