@@ -13,6 +13,8 @@ import { t, type MessageKey } from "../../i18n"
 import { listed } from "../machines/model"
 
 export type Trouble = NonNullable<OwnBackup["error"]>
+export type PlaceKind = BackupPlace["kind"]
+export type Cloud = Extract<PlaceKind, "google" | "dropbox" | "onedrive">
 export type Step = NonNullable<BackupPlaceTest["step"]>
 
 export const TROUBLE: Record<Trouble, MessageKey> = {
@@ -46,6 +48,15 @@ export const TROUBLE: Record<Trouble, MessageKey> = {
   "signed-out": "backups.trouble.signedOut",
   limited: "backups.trouble.limited",
 }
+
+/** Whose page the owner signs in at. */
+export const VENDOR: Record<Cloud, string> = { google: "Google", dropbox: "Dropbox", onedrive: "Microsoft" }
+
+export const isCloud = (kind: PlaceKind): kind is Cloud => Object.hasOwn(VENDOR, kind)
+
+/** What is wrong at a place, where the kind of place changes what to do about it. */
+export const troubleText = (why: Trouble, kind: PlaceKind): string =>
+  why === "no-space" && isCloud(kind) ? t("backups.cloud.full", { cloud: VENDOR[kind] }) : t(TROUBLE[why])
 
 /** Why no backup can be made, with what to do. */
 export function blockedText(why: NonNullable<OwnBackupStatus["blocked"]>): MessageKey {

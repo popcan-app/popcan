@@ -17,7 +17,7 @@ import { attemptsOf, badPlace, badRestore, heroOf, nextDay, splitDone, type Rest
 import { phonePath } from "../phone-view"
 import { settingsPath } from "../settings/map"
 import { Act, Command, Hero, momentOf, RESTART } from "./bits"
-import { blockedText, nameIn, placeName, RESTORING, TROUBLE, WORK } from "./words"
+import { blockedText, nameIn, placeName, RESTORING, TROUBLE, troubleText, WORK } from "./words"
 
 const DAYS = 7
 
@@ -106,7 +106,7 @@ function awayText(p: BackupPlace, places: readonly BackupPlace[], now: number): 
       time: momentOf(p.since, now),
     })
   }
-  return t(TROUBLE[p.error ?? "failed"])
+  return troubleText(p.error ?? "failed", p.kind)
 }
 
 /** Where the backups stand now, or the step a restore is at. */

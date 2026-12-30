@@ -67,7 +67,7 @@ async function everyBackup(): Promise<{ items: OwnBackup[] }> {
 type Asked =
   | { kind: "restore" | "delete"; of: OwnBackup }
   | { kind: "contents"; of?: OwnBackup; back?: boolean }
-  | { kind: "place" | "change"; id: string }
+  | { kind: "place" | "change"; id: string; again?: boolean }
   | { kind: "add" | "plan" | "checks" | "restart" }
 
 function Things({
@@ -401,6 +401,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
           oldKey={key.data?.change?.places.some((p) => p.place === placeOf.id && !p.done) ?? false}
           now={now}
           onChange={() => setAsked({ kind: "change", id: placeOf.id })}
+          onAgain={() => setAsked({ kind: "change", id: placeOf.id, again: true })}
           onChanged={reload}
           onClose={close}
         />
@@ -408,6 +409,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
       {asked?.kind === "add" || (asked?.kind === "change" && placeOf) ? (
         <PlaceForm
           of={placeOf}
+          again={asked.kind === "change" && asked.again}
           phone={all?.phone}
           onSaved={() => {
             close()

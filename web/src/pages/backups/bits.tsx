@@ -169,17 +169,19 @@ export function Row({
 }
 
 interface OpenProps {
+  icon?: ReactNode
   label: ReactNode
   hint?: ReactNode
   value?: ReactNode
 }
 
 /** A row that opens a page or a dialog. */
-export function Open({ label, hint, value, ...to }: OpenProps & ({ href: string } | { onOpen: () => void })) {
+export function Open({ icon, label, hint, value, ...to }: OpenProps & ({ href: string } | { onOpen: () => void })) {
   const className =
     "group flex min-h-13 w-full min-w-0 items-center gap-3 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
   const inside = (
     <>
+      {icon && <span className="shrink-0 text-muted-foreground [&_svg]:size-5">{icon}</span>}
       <span className="grid min-w-0 flex-1 gap-px">
         <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{label}</span>
         {hint && <span className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">{hint}</span>}

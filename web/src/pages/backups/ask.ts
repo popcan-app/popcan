@@ -8,10 +8,11 @@ const REFUSED: Record<string, MessageKey> = {
   busy: "backups.work.busy",
   duplicate: "backups.places.duplicate",
   limit: "backups.places.limit",
+  "not-built": "backups.work.notBuilt",
 }
 
 function refusalOf(e: unknown): MessageKey | undefined {
-  if (!(e instanceof ApiError) || e.status !== 409) return undefined
+  if (!(e instanceof ApiError) || (e.status !== 409 && e.status !== 501)) return undefined
   const { code } = (e.body ?? {}) as { code?: string }
   return code !== undefined && Object.hasOwn(REFUSED, code) ? REFUSED[code] : undefined
 }

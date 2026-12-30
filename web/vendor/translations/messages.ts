@@ -1824,23 +1824,32 @@ export type MessageKey =
   | "backups.cloud.account"
   | "backups.cloud.again"
   | "backups.cloud.another"
+  | "backups.cloud.begin"
   | "backups.cloud.check"
   | "backups.cloud.code"
   | "backups.cloud.codeHint"
   | "backups.cloud.denied"
   | "backups.cloud.expired"
+  | "backups.cloud.failed"
   | "backups.cloud.free"
+  | "backups.cloud.full"
   | "backups.cloud.open"
   | "backups.cloud.own"
   | "backups.cloud.ownClient"
   | "backups.cloud.ownGoogle"
+  | "backups.cloud.ownHint"
+  | "backups.cloud.ownNeeded"
   | "backups.cloud.ownSecret"
   | "backups.cloud.paste"
+  | "backups.cloud.pasteHint"
   | "backups.cloud.pasteWrong"
   | "backups.cloud.ready"
   | "backups.cloud.revoke"
   | "backups.cloud.rights"
+  | "backups.cloud.saving"
+  | "backups.cloud.sealed"
   | "backups.cloud.signIn"
+  | "backups.cloud.until"
   | "backups.cloud.waiting"
   | "backups.command"
   | "backups.contents.asked"
@@ -1957,6 +1966,7 @@ export type MessageKey =
   | "backups.list.unkeep"
   | "backups.list.what"
   | "backups.machine.limits"
+  | "backups.machine.which"
   | "backups.more.title"
   | "backups.move.again"
   | "backups.move.apps.alone"
@@ -2036,20 +2046,35 @@ export type MessageKey =
   | "backups.part.blocked.signer"
   | "backups.part.done"
   | "backups.part.draft"
+  | "backups.part.drop"
+  | "backups.part.dropText"
+  | "backups.part.dropTitle"
   | "backups.part.failed"
+  | "backups.part.find"
+  | "backups.part.gone"
+  | "backups.part.goneText"
   | "backups.part.kept"
+  | "backups.part.know"
+  | "backups.part.moreOf"
   | "backups.part.noKeys"
+  | "backups.part.none"
+  | "backups.part.notFound"
   | "backups.part.page"
   | "backups.part.put"
+  | "backups.part.reading"
+  | "backups.part.replaced"
   | "backups.part.sharedFiles"
   | "backups.part.skill"
   | "backups.part.state.keeping"
   | "backups.part.state.looking"
   | "backups.part.state.putting"
   | "backups.part.state.undoing"
+  | "backups.part.sure"
+  | "backups.part.text"
   | "backups.part.title"
   | "backups.part.undo"
   | "backups.part.undone"
+  | "backups.part.works"
   | "backups.phone.failed"
   | "backups.phone.first"
   | "backups.phone.free"
@@ -2102,7 +2127,9 @@ export type MessageKey =
   | "backups.places.machine"
   | "backups.places.machineText"
   | "backups.places.mended"
+  | "backups.places.more"
   | "backups.places.moreOf"
+  | "backups.places.moreText"
   | "backups.places.name"
   | "backups.places.oneDisk"
   | "backups.places.onedrive"
@@ -2205,7 +2232,9 @@ export type MessageKey =
   | "backups.row.date"
   | "backups.row.today"
   | "backups.row.yesterday"
+  | "backups.sound.held"
   | "backups.sound.hint"
+  | "backups.sound.none"
   | "backups.sound.title"
   | "backups.spot.damaged"
   | "backups.spot.done"
@@ -2259,6 +2288,10 @@ export type MessageKey =
   | "backups.trouble.slow"
   | "backups.trouble.taken"
   | "backups.trouble.tooLarge"
+  | "backups.webdav.addressHint"
+  | "backups.webdav.passwordHint"
+  | "backups.webdav.rights"
+  | "backups.webdav.trash"
   | "backups.when.date"
   | "backups.when.today"
   | "backups.when.yesterday"
@@ -2270,6 +2303,7 @@ export type MessageKey =
   | "backups.work.delete"
   | "backups.work.key"
   | "backups.work.move"
+  | "backups.work.notBuilt"
   | "backups.work.repair"
   | "backups.work.restore"
   | "backups.work.startOver"
@@ -11661,11 +11695,18 @@ export interface MessageArgs {
   "backups.check.tryOf": { place: string | number }
   "backups.check.whole": { time: string | number }
   "backups.cloud.another": { account: string | number }
-  "backups.cloud.check": { host: string | number }
+  "backups.cloud.check": { cloud: string | number; host: string | number }
+  "backups.cloud.codeHint": { cloud: string | number }
   "backups.cloud.free": { free: string | number; total: string | number }
+  "backups.cloud.full": { cloud: string | number }
   "backups.cloud.open": { cloud: string | number }
+  "backups.cloud.ownHint": { cloud: string | number }
+  "backups.cloud.ownNeeded": { cloud: string | number }
+  "backups.cloud.pasteHint": { cloud: string | number }
   "backups.cloud.ready": { account: string | number }
+  "backups.cloud.sealed": { cloud: string | number }
   "backups.cloud.signIn": { cloud: string | number }
+  "backups.cloud.until": { time: string | number }
   "backups.contents.askedNote": { time: string | number }
   "backups.contents.left": { why: string | number }
   "backups.contents.of": { time: string | number }
@@ -11697,9 +11738,13 @@ export interface MessageArgs {
   "backups.own.added": { size: string | number }
   "backups.own.key.away": { place: string | number }
   "backups.own.unread": { count: number }
-  "backups.part.done": { name: string | number; time: string | number }
+  "backups.part.done": { name: string | number }
+  "backups.part.dropTitle": { name: string | number }
   "backups.part.failed": { name: string | number }
   "backups.part.kept": { date: string | number }
+  "backups.part.moreOf": { name: string | number }
+  "backups.part.sure": { name: string | number; time: string | number }
+  "backups.part.text": { time: string | number }
   "backups.part.undone": { name: string | number }
   "backups.phone.free": { size: string | number }
   "backups.phone.last": { time: string | number }
