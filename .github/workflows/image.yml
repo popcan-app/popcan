@@ -46,6 +46,15 @@ jobs:
         run: |
           if [ "$REF_TYPE" = tag ]; then v="${REF_NAME#v}"; else v="main-${GITHUB_SHA::12}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: registrations at the clouds for backups
+        if: github.event_name != 'pull_request'
+        env:
+          BACKUP_CLIENTS: ${{ secrets.BACKUP_CLIENTS }}
+        run: |
+          [ -n "$BACKUP_CLIENTS" ] || exit 0
+          jq -e '(.google.id // "") != "" or (.dropbox.id // "") != "" or (.onedrive.id // "") != ""' <<<"$BACKUP_CLIENTS" >/dev/null 2>&1 ||
+            { echo "the secret BACKUP_CLIENTS is not in the form of internal/backup/clouds/clients.json" >&2; exit 1; }
+          printf '%s\n' "$BACKUP_CLIENTS" > internal/backup/clouds/clients.json
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - if: github.event_name != 'pull_request'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
