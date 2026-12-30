@@ -211,7 +211,7 @@ func asSetting(src, known, settings, name string, hook bool) (string, bool) {
 		open, end := src[t.From-1], src[t.To]
 		whole := open == end && strings.ContainsRune("\"'`", rune(open))
 		switch {
-		case whole && strings.TrimSpace(text) == strings.TrimSpace(known):
+		case whole && strings.EqualFold(strings.TrimSpace(text), strings.TrimSpace(known)):
 			if hook {
 				get = settings + `.ref("` + name + `")`
 			}
