@@ -130,7 +130,7 @@ func (q *Queries) InsertMCPServer(ctx context.Context, arg InsertMCPServerParams
 }
 
 const listAllMCPServerTools = `-- name: ListAllMCPServerTools :many
-SELECT server_id, name, description, schema, hash, approved_hash, enabled, mutates, ask, title FROM mcp_server_tools ORDER BY server_id, name
+SELECT server_id, name, description, schema, hash, approved_hash, enabled, mutates, ask, title, missing_since FROM mcp_server_tools WHERE (missing_since = 0 OR missing_since >= (SELECT checked_at FROM mcp_servers WHERE id = server_id)) ORDER BY server_id, name
 `
 
 func (q *Queries) ListAllMCPServerTools(ctx context.Context) ([]McpServerTool, error) {
@@ -153,6 +153,46 @@ func (q *Queries) ListAllMCPServerTools(ctx context.Context) ([]McpServerTool, e
 			&i.Mutates,
 			&i.Ask,
 			&i.Title,
+			&i.MissingSince,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKeptMCPServerTools = `-- name: ListKeptMCPServerTools :many
+SELECT server_id, name, description, schema, hash, approved_hash, enabled, mutates, ask, title, missing_since FROM mcp_server_tools WHERE server_id = ? ORDER BY name
+`
+
+func (q *Queries) ListKeptMCPServerTools(ctx context.Context, serverID string) ([]McpServerTool, error) {
+	rows, err := q.db.QueryContext(ctx, listKeptMCPServerTools, serverID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []McpServerTool{}
+	for rows.Next() {
+		var i McpServerTool
+		if err := rows.Scan(
+			&i.ServerID,
+			&i.Name,
+			&i.Description,
+			&i.Schema,
+			&i.Hash,
+			&i.ApprovedHash,
+			&i.Enabled,
+			&i.Mutates,
+			&i.Ask,
+			&i.Title,
+			&i.MissingSince,
 		); err != nil {
 			return nil, err
 		}
@@ -212,7 +252,7 @@ func (q *Queries) ListMCPServerOAuth(ctx context.Context) ([]McpServerOauth, err
 }
 
 const listMCPServerTools = `-- name: ListMCPServerTools :many
-SELECT server_id, name, description, schema, hash, approved_hash, enabled, mutates, ask, title FROM mcp_server_tools WHERE server_id = ? ORDER BY name
+SELECT server_id, name, description, schema, hash, approved_hash, enabled, mutates, ask, title, missing_since FROM mcp_server_tools WHERE server_id = ? AND (missing_since = 0 OR missing_since >= (SELECT checked_at FROM mcp_servers WHERE id = server_id)) ORDER BY name
 `
 
 func (q *Queries) ListMCPServerTools(ctx context.Context, serverID string) ([]McpServerTool, error) {
@@ -235,6 +275,7 @@ func (q *Queries) ListMCPServerTools(ctx context.Context, serverID string) ([]Mc
 			&i.Mutates,
 			&i.Ask,
 			&i.Title,
+			&i.MissingSince,
 		); err != nil {
 			return nil, err
 		}
@@ -408,6 +449,21 @@ func (q *Queries) SetMCPServerTool(ctx context.Context, arg SetMCPServerToolPara
 	return err
 }
 
+const setMCPServerToolMissing = `-- name: SetMCPServerToolMissing :exec
+UPDATE mcp_server_tools SET missing_since = ? WHERE server_id = ? AND name = ?
+`
+
+type SetMCPServerToolMissingParams struct {
+	MissingSince int64
+	ServerID     string
+	Name         string
+}
+
+func (q *Queries) SetMCPServerToolMissing(ctx context.Context, arg SetMCPServerToolMissingParams) error {
+	_, err := q.db.ExecContext(ctx, setMCPServerToolMissing, arg.MissingSince, arg.ServerID, arg.Name)
+	return err
+}
+
 const updateMCPServer = `-- name: UpdateMCPServer :exec
 UPDATE mcp_servers SET reach = ?, enabled = ?, private = ?, updated_at = ? WHERE id = ?
 `
@@ -438,7 +494,8 @@ ON CONFLICT (server_id, name) DO UPDATE SET
   title = excluded.title,
   description = excluded.description,
   schema = excluded.schema,
-  hash = excluded.hash
+  hash = excluded.hash,
+  missing_since = 0
 `
 
 type UpsertMCPServerToolParams struct {

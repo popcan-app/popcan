@@ -21,10 +21,13 @@ UPDATE mcp_servers SET checked_at = ?, error = ? WHERE id = ?;
 DELETE FROM mcp_servers WHERE id = ?;
 
 -- name: ListMCPServerTools :many
+SELECT * FROM mcp_server_tools WHERE server_id = ? AND (missing_since = 0 OR missing_since >= (SELECT checked_at FROM mcp_servers WHERE id = server_id)) ORDER BY name;
+
+-- name: ListKeptMCPServerTools :many
 SELECT * FROM mcp_server_tools WHERE server_id = ? ORDER BY name;
 
 -- name: ListAllMCPServerTools :many
-SELECT * FROM mcp_server_tools ORDER BY server_id, name;
+SELECT * FROM mcp_server_tools WHERE (missing_since = 0 OR missing_since >= (SELECT checked_at FROM mcp_servers WHERE id = server_id)) ORDER BY server_id, name;
 
 -- name: UpsertMCPServerTool :exec
 INSERT INTO mcp_server_tools (server_id, name, title, description, schema, hash, approved_hash, enabled, mutates, ask)
@@ -33,7 +36,11 @@ ON CONFLICT (server_id, name) DO UPDATE SET
   title = excluded.title,
   description = excluded.description,
   schema = excluded.schema,
-  hash = excluded.hash;
+  hash = excluded.hash,
+  missing_since = 0;
+
+-- name: SetMCPServerToolMissing :exec
+UPDATE mcp_server_tools SET missing_since = ? WHERE server_id = ? AND name = ?;
 
 -- name: DeleteMCPServerTool :exec
 DELETE FROM mcp_server_tools WHERE server_id = ? AND name = ?;

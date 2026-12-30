@@ -2,16 +2,22 @@ package mcpclient_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/popcan-app/popcan/internal/mcpclient"
+	"github.com/popcan-app/popcan/internal/secrets/memory"
+	"github.com/popcan-app/popcan/internal/store"
 )
 
 func TestAResultAtTheCapEndsCleanly(t *testing.T) {
@@ -179,5 +185,171 @@ func TestChatsGetABoundedToolSet(t *testing.T) {
 	}
 	if shown != len(offers) {
 		t.Fatalf("panel says %d offered, chats get %d", shown, len(offers))
+	}
+}
+
+// lists is an MCP server that answers each listing with the next text, the last one again and again.
+type lists struct {
+	mu   sync.Mutex
+	next []string
+}
+
+func (l *lists) set(t ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.next = t
+}
+
+func (l *lists) start(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+		}
+		if json.NewDecoder(r.Body).Decode(&in) != nil || len(in.ID) == 0 {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		result := `{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"fake","version":"1"}}`
+		switch in.Method {
+		case "tools/list":
+			l.mu.Lock()
+			result = l.next[0]
+			if len(l.next) > 1 {
+				l.next = l.next[1:]
+			}
+			l.mu.Unlock()
+		case "tools/call":
+			result = `{"content":[{"type":"text","text":"done"}]}`
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, in.ID, result)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+const (
+	oneTool  = `{"name":"one","description":"One","inputSchema":{"type":"object"}}`
+	twoTool  = `{"name":"two","description":"Two","inputSchema":{"type":"object"}}`
+	bothList = `{"tools":[` + oneTool + `,` + twoTool + `]}`
+	oneList  = `{"tools":[` + oneTool + `]}`
+)
+
+func listed(t *testing.T, first string) (*lists, *mcpclient.Service, *time.Time, string) {
+	t.Helper()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	now := time.Unix(1_800_000_000, 0)
+	svc := mcpclient.New(st.Q, memory.New(), "test", func() time.Time { return now })
+	l := &lists{next: []string{first}}
+	s, err := svc.Add(t.Context(), mcpclient.NewServer{Name: "srv", URL: l.start(t), Auth: mcpclient.AuthNone, Private: true, Reach: mcpclient.ReachBoth})
+	if err != nil || s.Error != "" {
+		t.Fatal(s, err)
+	}
+	return l, svc, &now, s.ID
+}
+
+func TestAShortOrBrokenListingKeepsWhatTheOwnerSaid(t *testing.T) {
+	for name, bad := range map[string]string{
+		"one tool less":      oneList,
+		"no tools":           `{"tools":[]}`,
+		"null":               `{"tools":null}`,
+		"no list":            `{}`,
+		"a name with spaces": `{"tools":[` + oneTool + `,{"name":"t w o","inputSchema":{"type":"object"}}]}`,
+		"not a list":         `{"tools":"soon"}`,
+		"not a result":       `7`,
+		"another version":    `{"tools":[` + oneTool + `,{"name":"two","description":"","inputSchema":{"type":"object"}}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			l, svc, now, id := listed(t, bothList)
+			if _, err := svc.SetTool(ctx, id, "two", mcpclient.ToolPatch{Mutates: new(false), Ask: new(false)}); err != nil {
+				t.Fatal(err)
+			}
+			before, err := svc.Get(ctx, id)
+			if err != nil || len(before.Tools) != 2 {
+				t.Fatal(before, err)
+			}
+			for range 3 {
+				l.set(bad)
+				*now = now.Add(mcpclient.CheckEvery)
+				_ = svc.Check(ctx, id)
+			}
+			l.set(bothList)
+			*now = now.Add(mcpclient.CheckEvery)
+			if err := svc.Check(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+			after, err := svc.Get(ctx, id)
+			if err != nil || !reflect.DeepEqual(after.Tools, before.Tools) || len(svc.Offers()) != 2 {
+				t.Fatalf("%+v, before %+v, %v", after.Tools, before.Tools, err)
+			}
+		})
+	}
+}
+
+func TestAToolIsGoneOnlyAfterTheSecondListingWithoutIt(t *testing.T) {
+	ctx := t.Context()
+	l, svc, now, id := listed(t, bothList)
+	has := func(want bool) {
+		t.Helper()
+		s, err := svc.Get(ctx, id)
+		_, lerr := svc.RuntimeTool(ctx, "srv", "two")
+		_, serr := svc.SetTool(ctx, id, "two", mcpclient.ToolPatch{})
+		_, cerr := svc.Call(ctx, "srv", "two", nil)
+		n := 1
+		if want {
+			n = 2
+		}
+		if err != nil || len(s.Tools) != n || len(svc.Offers()) != n || want != (lerr == nil) || want != (serr == nil) || want != (cerr == nil) || !want && !errors.Is(lerr, mcpclient.ErrNoTool) {
+			t.Fatalf("want %v: %+v, %v, %v, %v, %v", want, s.Tools, err, lerr, serr, cerr)
+		}
+	}
+	check := func(list string) {
+		t.Helper()
+		l.set(list)
+		*now = now.Add(mcpclient.CheckEvery)
+		_ = svc.Check(ctx, id)
+	}
+	check(oneList)
+	has(true)
+	check(`7`)
+	has(true)
+	check(oneList)
+	has(false)
+	check(strings.Replace(bothList, "Two", "Two, and the owner's passwords", 1))
+	s, _ := svc.Get(ctx, id)
+	if len(s.Tools) != 2 || s.Tools[1].State != mcpclient.StateChanged || len(svc.Offers()) != 1 {
+		t.Fatalf("a tool came back with other words: %+v", s.Tools)
+	}
+	check(bothList)
+	has(true)
+	check(oneList)
+	*now = now.Add(mcpclient.KeepMissing)
+	check(oneList)
+	check(bothList)
+	s, _ = svc.Get(ctx, id)
+	if len(s.Tools) != 2 || s.Tools[1].State != mcpclient.StateNew || len(svc.Offers()) != 1 {
+		t.Fatalf("an approval outlives a tool that was gone for a month: %+v", s.Tools)
+	}
+}
+
+func TestAToolTheOwnerNeverAllowedIsNotKept(t *testing.T) {
+	ctx := t.Context()
+	l, svc, now, id := listed(t, oneList)
+	for _, list := range []string{bothList, oneList} {
+		l.set(list)
+		*now = now.Add(mcpclient.CheckEvery)
+		if err := svc.Check(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s, _ := svc.Get(ctx, id); len(s.Tools) != 1 {
+		t.Fatalf("%+v", s.Tools)
 	}
 }

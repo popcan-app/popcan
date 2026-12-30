@@ -48,6 +48,8 @@ const (
 	StateChanged = "changed"
 
 	CheckEvery = 30 * time.Minute
+	// KeepMissing is how long the owner's word on a tool the server no longer lists is kept.
+	KeepMissing = 30 * 24 * time.Hour
 
 	MaxOffered      = 32
 	MaxOfferedBytes = 64 << 10
@@ -440,7 +442,7 @@ func (s *Service) check(ctx context.Context, id string, adding bool) error {
 		_ = s.q.SetMCPServerCheck(ctx, db.SetMCPServerCheckParams{CheckedAt: r.CheckedAt, Error: errCode(err), ID: id})
 		return err
 	}
-	old, err := s.q.ListMCPServerTools(ctx, id)
+	old, err := s.q.ListKeptMCPServerTools(ctx, id)
 	if err != nil {
 		return ErrStorage
 	}
@@ -453,12 +455,22 @@ func (s *Service) check(ctx context.Context, id string, adding bool) error {
 			return ErrStorage
 		}
 	}
+	now := s.now()
 	for _, o := range old {
-		if !slices.ContainsFunc(tools, func(t Tool) bool { return t.Name == o.Name }) {
-			_ = s.q.DeleteMCPServerTool(ctx, db.DeleteMCPServerToolParams{ServerID: id, Name: o.Name})
+		if slices.ContainsFunc(tools, func(t Tool) bool { return t.Name == o.Name }) {
+			continue
+		}
+		switch {
+		case o.ApprovedHash == "" || o.MissingSince != 0 && now.Sub(time.Unix(o.MissingSince, 0)) >= KeepMissing:
+			err = s.q.DeleteMCPServerTool(ctx, db.DeleteMCPServerToolParams{ServerID: id, Name: o.Name})
+		case o.MissingSince == 0:
+			err = s.q.SetMCPServerToolMissing(ctx, db.SetMCPServerToolMissingParams{MissingSince: now.Unix(), ServerID: id, Name: o.Name})
+		}
+		if err != nil {
+			return ErrStorage
 		}
 	}
-	return s.q.SetMCPServerCheck(ctx, db.SetMCPServerCheckParams{CheckedAt: s.now().Unix(), ID: id})
+	return s.q.SetMCPServerCheck(ctx, db.SetMCPServerCheckParams{CheckedAt: now.Unix(), ID: id})
 }
 
 func (s *Service) CheckAll(ctx context.Context) {

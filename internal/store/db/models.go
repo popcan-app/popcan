@@ -982,6 +982,7 @@ type McpServerTool struct {
 	Mutates      int64
 	Ask          int64
 	Title        string
+	MissingSince int64
 }
 
 type McpService struct {
