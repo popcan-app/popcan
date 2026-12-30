@@ -5991,9 +5991,11 @@ export type PackFind = {
 }
 
 export type PackFindAnswer = {
-  do: "setting" | "replace" | "fine"
+  /** Setting and replace count for the text in every file, and for a secret for all of its kind. Only a text can become a setting; a secret is replaced. Ask takes an answer back */
+  do: "setting" | "replace" | "fine" | "ask"
   file: string
-  line: number
+  kind?: string
+  line?: number
   /** The name of the new setting */
   setting?: string
   text: string
@@ -6111,23 +6113,82 @@ export type PackSetup = {
 export type PackShare = {
   /** CLA.md, when it was not accepted yet */
   agree?: string
+  answers: PackFindAnswer[]
   can: Can
+  /** The page where the owner asks the source to take it */
   compare?: string
+  /** Texts and long numbers that stand in the code */
+  constants: string[]
+  /** Of what was read here; send it back, so that nothing else is sent */
+  digest?: string
+  /** Why the last work on it did not end */
+  failed?: string
+  files: string[]
+  /** What is still open */
   finds: PackFind[]
   fork?: PackFork
   header: PackHeader
   id: string
+  keep: string[]
+  /** Tests that no longer pass with invented texts, so the pack goes without them */
+  leftOut: string[]
+  look: string[]
+  /** Runs that made no take, because a text that was replaced mattered. One of the texts goes into keep */
+  mattered: PackShareMattered[]
   /** Functions without a take */
   missing: string[]
+  /** The name of the private source this code came from, so that nobody shares it by mistake */
+  private?: string
   problems: PackProblem[]
+  readme: string
+  /** Nothing is open: it can be sent and downloaded */
+  ready?: boolean
+  slug: string
+  /** The source it is made for */
+  source: string
+  sourceName: string
+  /** Texts and numbers of takes that were not replaced */
   stayed: string[]
+  /** What came of Try now */
+  tried: PackShareTried[]
+  /** It is being tried, cleaned and checked; ask again */
+  working?: boolean
 }
 
 export type PackShareEdit = {
   answers?: PackFindAnswer[]
+  /** What people write in it counts; the version, the app and what was tried come from Popcan */
   header?: PackHeader
-  /** Texts of takes that stay as they are */
+  /** All texts of takes that stay as they are */
   keep?: string[]
+  readme?: string
+  source?: string
+  /** Functions to run once on the phone now. One that pays, sends or deletes stops before that */
+  try?: PackShareTry[]
+}
+
+export type PackShareMattered = {
+  function: string
+  texts: string[]
+  why: string
+}
+
+export type PackShareSend = {
+  /** The owner accepts CLA.md, when the share asks for it */
+  agreed: boolean
+  /** Of the share the owner read */
+  digest: string
+}
+
+export type PackShareTried = {
+  error?: string
+  function: string
+}
+
+export type PackShareTry = {
+  /** slug#name */
+  function: string
+  params?: unknown
 }
 
 export type PackSource = {
@@ -6224,11 +6285,6 @@ export type PacksForkSetRequest = {
 
 export type PacksNoticeAgreeRequest = {
   version: number
-}
-
-export type PacksShareSendRequest = {
-  /** The owner accepts CLA.md, when the share asks for it */
-  agreed: boolean
 }
 
 export type PacksShareRequest = {
@@ -13742,7 +13798,7 @@ export function packsShareGet(params: { id: string }, options?: RequestOptions):
 }
 
 /** Send a share to the owner's copy of the source and answer where the request is opened (owner only) */
-export function packsShareSend(params: { id: string }, body: PacksShareSendRequest, options?: RequestOptions): Promise<PackShare> {
+export function packsShareSend(params: { id: string }, body: PackShareSend, options?: RequestOptions): Promise<PackShare> {
   return request<PackShare>("POST", `/api/v1/packs/share/${encodeURIComponent(String(params.id))}/send`, undefined, body, options)
 }
 

@@ -22058,14 +22058,19 @@
         "additionalProperties": false,
         "properties": {
           "do": {
+            "description": "Setting and replace count for the text in every file, and for a secret for all of its kind. Only a text can become a setting; a secret is replaced. Ask takes an answer back",
             "enum": [
               "setting",
               "replace",
-              "fine"
+              "fine",
+              "ask"
             ],
             "type": "string"
           },
           "file": {
+            "type": "string"
+          },
+          "kind": {
             "type": "string"
           },
           "line": {
@@ -22082,7 +22087,6 @@
         },
         "required": [
           "file",
-          "line",
           "text",
           "do"
         ],
@@ -22525,13 +22529,42 @@
             "description": "CLA.md, when it was not accepted yet",
             "type": "string"
           },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/PackFindAnswer"
+            },
+            "type": "array"
+          },
           "can": {
             "$ref": "#/components/schemas/Can"
           },
           "compare": {
+            "description": "The page where the owner asks the source to take it",
             "type": "string"
           },
+          "constants": {
+            "description": "Texts and long numbers that stand in the code",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "digest": {
+            "description": "Of what was read here; send it back, so that nothing else is sent",
+            "type": "string"
+          },
+          "failed": {
+            "description": "Why the last work on it did not end",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "finds": {
+            "description": "What is still open",
             "items": {
               "$ref": "#/components/schemas/PackFind"
             },
@@ -22546,6 +22579,32 @@
           "id": {
             "type": "string"
           },
+          "keep": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "leftOut": {
+            "description": "Tests that no longer pass with invented texts, so the pack goes without them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "look": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mattered": {
+            "description": "Runs that made no take, because a text that was replaced mattered. One of the texts goes into keep",
+            "items": {
+              "$ref": "#/components/schemas/PackShareMattered"
+            },
+            "type": "array"
+          },
           "missing": {
             "description": "Functions without a take",
             "items": {
@@ -22553,26 +22612,71 @@
             },
             "type": "array"
           },
+          "private": {
+            "description": "The name of the private source this code came from, so that nobody shares it by mistake",
+            "type": "string"
+          },
           "problems": {
             "items": {
               "$ref": "#/components/schemas/PackProblem"
             },
             "type": "array"
           },
+          "readme": {
+            "type": "string"
+          },
+          "ready": {
+            "description": "Nothing is open: it can be sent and downloaded",
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "source": {
+            "description": "The source it is made for",
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          },
           "stayed": {
+            "description": "Texts and numbers of takes that were not replaced",
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "tried": {
+            "description": "What came of Try now",
+            "items": {
+              "$ref": "#/components/schemas/PackShareTried"
+            },
+            "type": "array"
+          },
+          "working": {
+            "description": "It is being tried, cleaned and checked; ask again",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
+          "slug",
+          "source",
+          "sourceName",
           "header",
+          "readme",
           "missing",
+          "tried",
+          "mattered",
+          "leftOut",
           "finds",
+          "answers",
+          "keep",
           "stayed",
+          "constants",
+          "files",
           "problems",
+          "look",
           "can"
         ],
         "type": "object"
@@ -22587,16 +22691,100 @@
             "type": "array"
           },
           "header": {
-            "$ref": "#/components/schemas/PackHeader"
+            "$ref": "#/components/schemas/PackHeader",
+            "description": "What people write in it counts; the version, the app and what was tried come from Popcan"
           },
           "keep": {
-            "description": "Texts of takes that stay as they are",
+            "description": "All texts of takes that stay as they are",
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "readme": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "try": {
+            "description": "Functions to run once on the phone now. One that pays, sends or deletes stops before that",
+            "items": {
+              "$ref": "#/components/schemas/PackShareTry"
+            },
+            "type": "array"
           }
         },
+        "type": "object"
+      },
+      "PackShareMattered": {
+        "additionalProperties": false,
+        "properties": {
+          "function": {
+            "type": "string"
+          },
+          "texts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "function",
+          "why",
+          "texts"
+        ],
+        "type": "object"
+      },
+      "PackShareSend": {
+        "additionalProperties": false,
+        "properties": {
+          "agreed": {
+            "description": "The owner accepts CLA.md, when the share asks for it",
+            "type": "boolean"
+          },
+          "digest": {
+            "description": "Of the share the owner read",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agreed",
+          "digest"
+        ],
+        "type": "object"
+      },
+      "PackShareTried": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "function": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "function"
+        ],
+        "type": "object"
+      },
+      "PackShareTry": {
+        "additionalProperties": false,
+        "properties": {
+          "function": {
+            "description": "slug#name",
+            "type": "string"
+          },
+          "params": {}
+        },
+        "required": [
+          "function"
+        ],
         "type": "object"
       },
       "PackSource": {
@@ -23006,19 +23194,6 @@
         },
         "required": [
           "version"
-        ],
-        "type": "object"
-      },
-      "Packs-share-sendRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "agreed": {
-            "description": "The owner accepts CLA.md, when the share asks for it",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "agreed"
         ],
         "type": "object"
       },
@@ -65660,7 +65835,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Packs-share-sendRequest"
+                "$ref": "#/components/schemas/PackShareSend"
               }
             }
           },
