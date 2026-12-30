@@ -474,6 +474,14 @@ func (p *Popcan) dropPart(ctx context.Context, id string) error {
 	return wipe(p.partDir(id))
 }
 
+// phoneBackSince says that a backup of the whole phone was put back after at.
+func (p *Popcan) phoneBackSince(at int64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	l := p.ph.last
+	return l != nil && l.Error == "" && l.Finished*1000 > at
+}
+
 // putParts makes these the only parts after a restore. What was kept of a skill or a page went with the data around it.
 func putParts(ctx context.Context, q *db.Queries, rows []db.BackupPart) error {
 	restored, err := q.BackupPartsAll(ctx, maxRows)
@@ -516,8 +524,11 @@ func (p *Popcan) tidyParts(ctx context.Context) error {
 			r.Error = string(TroubleInterrupted)
 			p.partEnds(ctx, r, partFailed, nil)
 			continue
-		case goesOn(r.State) && errors.Is(gone, fs.ErrNotExist):
-			// Nothing was kept here, so nothing can go back.
+		case r.State == partDone && r.Kind == partApp && p.phoneBackSince(r.CreatedAt):
+			errs = append(errs, p.dropPart(ctx, r.ID))
+			continue
+		case goesOn(r.State) && (errors.Is(gone, fs.ErrNotExist) || r.Kind == partApp && p.phoneBackSince(r.CreatedAt)):
+			// Nothing was kept here, or the whole phone is of another time now, so nothing can go back.
 			p.partEnds(ctx, r, partFailed, nil)
 			continue
 		case r.State == partPutting:

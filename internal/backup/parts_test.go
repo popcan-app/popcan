@@ -626,6 +626,30 @@ func TestAnAppOnItsWayBackOutlivesARestoreOfPopcan(t *testing.T) {
 	}
 }
 
+func TestARestoreOfThePhoneEndsThePartsOfItsApps(t *testing.T) {
+	t.Parallel()
+	for _, stuck := range []bool{false, true} {
+		r := partRigged(t)
+		if stuck {
+			r.phone.cuts, r.phone.leaves = 1, true
+		}
+		w := r.put(partApp, bank)
+		r.c.t = r.c.t.Add(time.Hour)
+		if err := os.WriteFile(filepath.Join(r.fake.Volumes, "data", "x"), []byte("later"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if res := r.phoneBack(r.whole.ID); res == nil || res.Error != "" {
+			t.Fatalf("%+v", res)
+		}
+		r.phone.fail = nil
+		moves := len(r.phone.keys)
+		r.tick(t.Context())
+		if got := r.newest(); got.ID == w.ID && got.State != partFailed || len(r.keeps()) != 0 || len(r.phone.keys) != moves {
+			t.Errorf("stuck %v: %+v %v", stuck, got, r.keeps())
+		}
+	}
+}
+
 func TestAPartWhoseFilesAreGoneEnds(t *testing.T) {
 	t.Parallel()
 	r := partRigged(t)
