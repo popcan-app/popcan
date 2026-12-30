@@ -10,7 +10,7 @@ import {
 } from "@popcan/ui"
 import { Send } from "lucide-react"
 import { useRef, useState } from "react"
-import { filesSend, filesTakers, type ServerAppTaker } from "../../api/api.gen"
+import { filesSend, filesTakers, serverAppsList, type ServerAppTaker } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { useQuery } from "../../lib/use-query"
 import { nameOf } from "../files-model"
@@ -19,25 +19,32 @@ import { refusedBy, type Sending } from "./model"
 
 export interface Sender {
   takers: readonly ServerAppTaker[]
+  /** What became of the last file of this storage that was sent */
   last: Sending | undefined
   send: (path: string, taker: ServerAppTaker) => void
 }
 
-/** The apps on the server that take files, and what became of the last file sent to one. */
-export function useSender(): Sender {
+/** The file lies in the app's folder now; an app that is off takes it later. */
+const arrived = async (app: string): Promise<Pick<Sending, "state">> => {
+  const apps = await serverAppsList().catch(() => [])
+  return { state: apps.some((a) => a.id === app && a.state === "stopped") ? "waits" : "sent" }
+}
+
+/** The apps on the server that take files, for the storage of one Android profile. */
+export function useSender(profile: number): Sender {
   const takers = useQuery("files-takers", () => filesTakers()).data ?? []
   const [last, setLast] = useState<Sending>()
   const turn = useRef(0)
   const send = (path: string, taker: ServerAppTaker) => {
     const mine = ++turn.current
-    const show = (now: Pick<Sending, "state" | "why">) => mine === turn.current && setLast({ path, taker, ...now })
+    const show = (now: Pick<Sending, "state" | "why">) =>
+      mine === turn.current && setLast({ path, profile, taker, ...now })
     show({ state: "sending" })
-    filesSend({ path, app: taker.app }).then(
-      () => show({ state: "sent" }),
-      (e: unknown) => show(refusedBy(e)),
-    )
+    filesSend({ path, app: taker.app, ...(profile > 0 && { profile }) })
+      .then(() => arrived(taker.app))
+      .then(show, (e: unknown) => show(refusedBy(e)))
   }
-  return { takers, last, send }
+  return { takers, last: last?.profile === profile ? last : undefined, send }
 }
 
 export const sendItems = (sender: Sender, path: string): MoreMenuItem[] =>
@@ -81,7 +88,7 @@ export function SendButton({ sender, path }: { sender: Sender; path: string }) {
   )
 }
 
-const tones = { sending: "neutral", sent: "success", off: "warn", failed: "danger" } as const
+const tones = { sending: "neutral", sent: "success", waits: "warn", off: "warn", failed: "danger" } as const
 
 export function SendNote({ sender, path }: { sender: Sender; path: string }) {
   const last = sender.last?.path === path ? sender.last : undefined
@@ -100,7 +107,7 @@ export function SendNote({ sender, path }: { sender: Sender; path: string }) {
           actions={
             last.state === "sending" ? undefined : (
               <>
-                {last.state !== "sent" && (
+                {(last.state === "off" || last.state === "failed") && (
                   <Button size="sm" onClick={() => sender.send(path, last.taker)}>
                     {t("files.send.again")}
                   </Button>

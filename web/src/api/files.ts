@@ -1,9 +1,13 @@
 import { ApiError } from "./request"
 
-export function fileContentUrl(path: string, opts: { size?: number; overwrite?: boolean } = {}): string {
+export function fileContentUrl(
+  path: string,
+  opts: { size?: number; overwrite?: boolean; profile?: number } = {},
+): string {
   const q = new URLSearchParams({ path })
   if (opts.size !== undefined) q.set("size", String(opts.size))
   if (opts.overwrite) q.set("overwrite", "true")
+  if (opts.profile) q.set("profile", String(opts.profile))
   return `/api/v1/files/content?${q}`
 }
 
@@ -13,8 +17,8 @@ export interface FileStart {
   version: string
 }
 
-export async function readFileStart(path: string, size: number, signal?: AbortSignal): Promise<FileStart> {
-  const res = await fetch(fileContentUrl(path, { size }), { credentials: "same-origin", signal })
+export async function readFileStart(path: string, size: number, signal?: AbortSignal, profile = 0): Promise<FileStart> {
+  const res = await fetch(fileContentUrl(path, { size, profile }), { credentials: "same-origin", signal })
   if (!res.ok) throw new ApiError(res.status, res.statusText)
   return { bytes: await res.arrayBuffer(), version: res.headers.get("ETag") ?? "" }
 }
@@ -26,8 +30,8 @@ export function downloadUrl(url: string): void {
   a.click()
 }
 
-export function downloadFile(path: string): void {
-  downloadUrl(fileContentUrl(path))
+export function downloadFile(path: string, profile = 0): void {
+  downloadUrl(fileContentUrl(path, { profile }))
 }
 
 export interface FileUpload {

@@ -42,6 +42,12 @@ export function savedFile(f: SavedFile): PhoneFile {
   return { ...entry, from: fromOf(f) }
 }
 
+/** The Android profile whose storage holds the files of an app. */
+export function profileOf(app: string | undefined): number {
+  const user = /@(\d{1,3})$/.exec(app ?? "")?.[1]
+  return user ? Number(user) : 0
+}
+
 export function appFilesHref(app: string): string {
   return `/files?${new URLSearchParams({ app })}`
 }
@@ -62,10 +68,11 @@ export function appChoices(
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.app.localeCompare(b.app))
 }
 
-export type SendState = "sending" | "sent" | "off" | "failed"
+export type SendState = "sending" | "sent" | "waits" | "off" | "failed"
 
 export interface Sending {
   path: string
+  profile: number
   taker: ServerAppTaker
   state: SendState
   /** Why it failed, when the server said it in a way that has words */

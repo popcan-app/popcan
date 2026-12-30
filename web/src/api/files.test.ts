@@ -4,5 +4,6 @@ import { fileContentUrl } from "./files"
 test("file content URLs carry hostile paths as query values", () => {
   expect(fileContentUrl("/Download/a&b?.txt")).toBe("/api/v1/files/content?path=%2FDownload%2Fa%26b%3F.txt")
   expect(fileContentUrl("/a b/#x=1", { size: 10 })).toBe("/api/v1/files/content?path=%2Fa+b%2F%23x%3D1&size=10")
+  expect(fileContentUrl("/a", { profile: 10 })).toBe("/api/v1/files/content?path=%2Fa&profile=10")
   expect(fileContentUrl("/a", { overwrite: true })).toBe("/api/v1/files/content?path=%2Fa&overwrite=true")
 })

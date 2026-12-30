@@ -115,13 +115,15 @@ import {
   type FileText,
 } from "./files-model"
 import { appPath, failText, jobText } from "./apps-model"
-import { appChoices, appFilesHref, byText, fromOf, savedBy, savers, type PhoneFile } from "./files/model"
+import { appChoices, appFilesHref, byText, fromOf, profileOf, savedBy, savers, type PhoneFile } from "./files/model"
 import { SendButton, sendItems, SendNote, useSender, type Sender } from "./files/send"
 import { AppMark, FilesTable } from "./files/table"
 import { usePhoneApps, type PhoneApps } from "./stash/apps"
 
 const PHONE_ROOT = "phone"
 const inspectorActions = ["rename", "copy", "move", "delete"] as const satisfies readonly FileAction[]
+/** Copies, archives, small pictures and installs know the storage of the main profile alone. */
+const ownActions = ["rename", "delete"] as const satisfies readonly FileAction[]
 const folderActions = ["open", ...inspectorActions] as const satisfies readonly FileAction[]
 const fileActions = ["download", ...inspectorActions] as const satisfies readonly FileAction[]
 const ALL_APPS = "all"
@@ -150,11 +152,11 @@ function go(p: string) {
   navigate(filesHref(p))
 }
 
-async function deleteAll(ids: readonly string[]): Promise<unknown> {
+async function deleteAll(ids: readonly string[], profile: number): Promise<unknown> {
   let failed: unknown
   for (const id of ids) {
     try {
-      await filesDelete({ path: id, recursive: true })
+      await filesDelete({ path: id, recursive: true, profile: profile || undefined })
     } catch (err) {
       failed = err
     }
@@ -184,17 +186,17 @@ interface Preview {
   loading: boolean
 }
 
-function usePreview(entry: FileEntry | null, version: number): Preview {
+function usePreview(entry: FileEntry | null, version: number, profile: number): Preview {
   const kind = entry ? previewKind(entry) : "none"
   const path = entry && kind !== "none" ? entry.id : ""
-  const key = path ? `${path}\u0000${version}` : ""
+  const key = path ? `${path}\u0000${profile}\u0000${version}` : ""
   const [state, setState] = useState<{ key: string; text?: FileText; version?: string; imageSrc?: string }>({ key: "" })
   useEffect(() => {
     if (!key) return () => {}
     const ctrl = new AbortController()
     let url: string | undefined
     const size = kind === "image" ? IMAGE_PREVIEW_BYTES : TEXT_PREVIEW_BYTES
-    readFileStart(path, size, ctrl.signal)
+    readFileStart(path, size, ctrl.signal, profile)
       .then(({ bytes, version: read }) => {
         if (kind === "image") {
           url = URL.createObjectURL(new Blob([bytes], { type: imageType(nameOf(path)) ?? "application/octet-stream" }))
@@ -210,7 +212,7 @@ function usePreview(entry: FileEntry | null, version: number): Preview {
       ctrl.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [key, path, kind])
+  }, [key, path, kind, profile])
   if (!key) return { loading: false }
   if (state.key !== key) return { loading: true }
   return { text: state.text, version: state.version, imageSrc: state.imageSrc, loading: false }
@@ -232,6 +234,7 @@ function Inspector({
   onFailed,
   sender,
   apps,
+  profile,
   narrow = false,
 }: {
   entry: PhoneFile | null
@@ -250,15 +253,20 @@ function Inspector({
   onFailed: (message: string) => void
   sender: Sender
   apps: PhoneApps
+  /** The Android profile whose storage the file is in; only that of the main one can be written to */
+  profile: number
   /** The line on top has the actions */
   narrow?: boolean
 }) {
-  const preview = usePreview(alive ? entry : null, version)
+  const preview = usePreview(alive ? entry : null, version, profile)
   const [saving, setSaving] = useState(false)
   const [changed, setChanged] = useState(false)
   const read = preview.text
   const editable =
-    alive && entry?.kind === "text" && (draft !== undefined || (read?.editable === true && !!preview.version))
+    alive &&
+    profile === 0 &&
+    entry?.kind === "text" &&
+    (draft !== undefined || (read?.editable === true && !!preview.version))
   const save = (over: boolean) => {
     if (!entry || !draft) return
     setChanged(false)
@@ -315,13 +323,13 @@ function Inspector({
             ? {
                 appName: entry.name,
                 packageName: alive ? t("apps.install.device") : t("apps.install.noDevice"),
-                onInstall: alive ? () => onInstall(entry) : undefined,
+                onInstall: alive && profile === 0 ? () => onInstall(entry) : undefined,
               }
             : undefined
         }
         onOpen={entry?.kind === "folder" ? () => onOpen(entry) : undefined}
-        onDownload={alive && entry && entry.kind !== "folder" ? () => downloadFile(entry.id) : undefined}
-        onCopyTo={alive && entry ? () => onAction("copy", entry.id) : undefined}
+        onDownload={alive && entry && entry.kind !== "folder" ? () => downloadFile(entry.id, profile) : undefined}
+        onCopyTo={alive && entry && profile === 0 ? () => onAction("copy", entry.id) : undefined}
         actions={
           alive && entry ? (
             <>
@@ -331,7 +339,7 @@ function Inspector({
                   {...kitProps.fileActionsMenu}
                   entryId={entry.id}
                   name={entry.name}
-                  actions={inspectorActions}
+                  actions={profile > 0 ? ownActions : inspectorActions}
                   onAction={onAction}
                 />
               )}
@@ -552,7 +560,8 @@ export default function FilesPage({ match }: RouteProps) {
   const ofApp = match.query.get("app") || undefined
   const loc = ofApp ? `app:${ofApp}` : path
   const apps = usePhoneApps()
-  const sender = useSender()
+  const profile = profileOf(ofApp)
+  const sender = useSender(profile)
   const [version, setVersion] = useState(0)
   const [view, setView] = useState<FileBrowserView>("list")
   const [query, setQuery] = useState("")
@@ -609,7 +618,7 @@ export default function FilesPage({ match }: RouteProps) {
   const { drafts, change: changeDrafts } = useDrafts()
 
   const plain = listing.data?.files ?? []
-  const entries: PhoneFile[] = alive ? withThumbnails(plain) : plain
+  const entries: PhoneFile[] = alive && profile === 0 ? withThumbnails(plain) : plain
   const selectedId = selected.key === loc ? selected.value : null
   const checkedIds = checked.key === loc ? checked.value : []
   const current = entries.find((e) => e.id === selectedId) ?? null
@@ -641,7 +650,7 @@ export default function FilesPage({ match }: RouteProps) {
     if (!entry) return
     if (action === "open") open(entry)
     else if (!alive) return
-    else if (action === "download") downloadFile(id)
+    else if (action === "download") downloadFile(id, profile)
     else if (action === "rename") setRenaming(id)
     else if (action === "copy" || action === "move") setTransfer({ mode: action, ids: [id] })
     else setDeleting([id])
@@ -663,10 +672,10 @@ export default function FilesPage({ match }: RouteProps) {
       .catch((err: unknown) => say(errorText(err)))
   }
   const download = () => {
-    const bulk = bulkDownload(checkedIds, entries)
+    const bulk = profile > 0 ? { kind: "files" as const, ids: checkedIds } : bulkDownload(checkedIds, entries)
     if (bulk.kind === "archive")
       downloadUrl(archiveUrl(bulk.ids, loc === "/" ? label : ofApp ? apps.nameOf(ofApp) : nameOf(path)))
-    else for (const id of bulk.ids) downloadFile(id)
+    else for (const id of bulk.ids) downloadFile(id, profile)
   }
 
   const renamed = renaming ? (entries.find((e) => e.id === renaming) ?? null) : null
@@ -724,10 +733,15 @@ export default function FilesPage({ match }: RouteProps) {
       sender.send(file, target)
     },
   }
+  const actionsOf = (entry: FileEntry): readonly FileAction[] => {
+    if (profile > 0) return ["download", ...ownActions]
+    if (!alive) return ["open"]
+    return entry.kind === "folder" ? folderActions : fileActions
+  }
   const fileMenu = (entry: FileEntry): MoreMenuItem[] => {
     const folder = entry.kind === "folder"
     if (!alive && !folder) return []
-    const items = (alive ? (folder ? folderActions : fileActions) : (["open"] as const)).map((id): MoreMenuItem => ({
+    const items = actionsOf(entry).map((id): MoreMenuItem => ({
       id,
       label: fileLabels[id],
       icon: fileIcons[id],
@@ -768,13 +782,14 @@ export default function FilesPage({ match }: RouteProps) {
       onInstall={install}
       onOpen={open}
       onAction={onAction}
-      draft={current ? drafts[current.id] : undefined}
+      draft={current && profile === 0 ? drafts[current.id] : undefined}
       onDraft={(p, d) => changeDrafts((all) => withFileDraft(all, p, d))}
       onSaved={() => afterChange()}
       onDropped={reload}
       onFailed={say}
       sender={sender}
       apps={apps}
+      profile={profile}
       narrow={narrow}
     />
   )
@@ -872,6 +887,7 @@ export default function FilesPage({ match }: RouteProps) {
             checkedIds={checkedIds}
             onCheckedIdsChange={check}
             onAction={onAction}
+            fileActions={actionsOf}
             actionLabels={kitProps.fileActionsMenu.labels}
             empty={
               ofApp ? (
@@ -906,8 +922,8 @@ export default function FilesPage({ match }: RouteProps) {
             {...kitProps.bulkBar}
             count={checkedIds.length}
             onDownload={download}
-            onCopy={() => setTransfer({ mode: "copy", ids: checkedIds })}
-            onMove={() => setTransfer({ mode: "move", ids: checkedIds })}
+            onCopy={profile > 0 ? undefined : () => setTransfer({ mode: "copy", ids: checkedIds })}
+            onMove={profile > 0 ? undefined : () => setTransfer({ mode: "move", ids: checkedIds })}
             onDelete={() => setDeleting(checkedIds)}
             onClear={() => setChecked({ key: loc, value: [] })}
           />
@@ -1025,10 +1041,10 @@ export default function FilesPage({ match }: RouteProps) {
           renaming={busy}
           onRename={(name) => {
             setBusy(true)
-            filesRename({ path: renamed.id, name })
+            filesRename({ path: renamed.id, name, profile: profile || undefined })
               .then((r) => {
                 setRenaming(null)
-                changeDrafts((all) => movedDrafts(all, renamed.id, r.to))
+                if (profile === 0) changeDrafts((all) => movedDrafts(all, renamed.id, r.to))
                 setSelected({ key: loc, value: r.to })
                 afterChange()
               })
@@ -1048,9 +1064,10 @@ export default function FilesPage({ match }: RouteProps) {
           deleting={busy}
           onConfirm={() => {
             setBusy(true)
-            void deleteAll(deleting)
+            void deleteAll(deleting, profile)
               .then((failed) => {
-                if (!failed) changeDrafts((all) => deleting.reduce((left, id) => movedDrafts(left, id, undefined), all))
+                if (!failed && profile === 0)
+                  changeDrafts((all) => deleting.reduce((left, id) => movedDrafts(left, id, undefined), all))
                 setDeleting(null)
                 setChecked({ key: loc, value: checkedIds.filter((id) => !deleting.includes(id)) })
                 afterChange(failed ? errorText(failed) : undefined)

@@ -4,6 +4,7 @@ import { click, press, until, type Mounted } from "../testing/dom"
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { heading, holding, named, openPage, restore, serve, setNarrow } = await import("../testing/page")
 const { t } = await import("../i18n")
+const { kit } = await import("../i18n/kit.gen")
 const { default: Files } = await import("./files")
 
 let app: Mounted | undefined
@@ -197,4 +198,41 @@ test("an app without files says so", async () => {
   appFiles({ "/files/saved": { files: [], apps: [] } })
   app = await openPage(`/files?app=${saved.app}`, Files)
   await until(() => document.body.textContent?.includes("No files of Chrome"), "that there are none")
+})
+
+test("a file for an app that is off waits in its folder, and the page says so", async () => {
+  setNarrow(false)
+  appFiles({ "POST /files/send": {}, "/server-apps": [{ id: "paperless", state: "stopped" }] })
+  app = await openPage("/files?path=%2FWaits", Files)
+  await click(await until(() => holding("ticket.pdf"), "the file"))
+  await click(await until(() => named("Send to Paperless", "button"), "Send"))
+  await until(() => status().includes("Paperless is off. It gets ticket.pdf once it runs."), "that it waits")
+  expect(named(t("files.send.again"), "button")).toBeUndefined()
+})
+
+test("the files of a copy of an app are read, sent and deleted in the storage of its profile", async () => {
+  setNarrow(false)
+  const copy = { ...ticket, profile: 10 }
+  const asked: string[] = []
+  const sent = appFiles({
+    "/files/saved": { files: [copy], apps: [{ app: saved.app, profile: 10, files: 1 }] },
+    "POST /files/send": {},
+    "DELETE /files": (_sent: unknown, url: URL) => {
+      asked.push(url.search)
+      return { deleted: true }
+    },
+  })
+  app = await openPage(`/files?app=${saved.app}%4010`, Files)
+  await click(await until(() => holding("ticket.pdf"), "the file"))
+  await click(await until(() => named("Send to Paperless", "button"), "Send"))
+  await until(() => sent.length === 1, "the request")
+  expect(sent[0]?.body).toEqual({ path: "/Download/ticket.pdf", app: "paperless", profile: 10 })
+  await click(named("More for ticket.pdf", "td button")!)
+  await until(() => named("Delete", "[role=menuitem]"), "the menu")
+  expect(named(kit.fileActionsMenu.move, "[role=menuitem]")).toBeUndefined()
+  await click(named("Delete", "[role=menuitem]")!)
+  const box = await until(() => document.querySelector('[role="alertdialog"], [role="dialog"]'), "the question")
+  await click(named(kit.deleteFilesDialog.confirm, "button", box)!)
+  await until(() => asked.length === 1, "the deletion")
+  expect(asked[0]).toContain("profile=10")
 })

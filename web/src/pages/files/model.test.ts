@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 import { ApiError } from "../../api/request"
-import { appChoices, appFilesHref, fromOf, refusedBy, savedFile } from "./model"
+import { appChoices, appFilesHref, fromOf, profileOf, refusedBy, savedFile } from "./model"
 
 const saved = {
-  id: "1",
+  id: 1,
   path: "/Download/ticket.pdf",
   app: "com.example.shop",
   profile: 10,
@@ -32,6 +32,12 @@ test("the apps to choose from are named, in order and hold the chosen one", () =
   expect(appChoices(["a", "b"], undefined, name).map((c) => c.name)).toEqual(["Bank", "Zoo"])
   expect(appChoices(["a"], "gone", name).map((c) => c.app)).toEqual(["gone", "a"])
   expect(appFilesHref("com.example.shop@10")).toBe("/files?app=com.example.shop%4010")
+})
+
+test("a copy of an app keeps its files in its own profile", () => {
+  expect(profileOf("com.example.shop@10")).toBe(10)
+  expect(profileOf("com.example.shop")).toBe(0)
+  expect(profileOf(undefined)).toBe(0)
 })
 
 test("an app that is off is told apart from one that failed", () => {
