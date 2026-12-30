@@ -92,7 +92,7 @@ not-text
 not-yaml
   pack.yaml:3 not-yaml: This is not YAML. Look for a missing quote, a tab or a wrong indent near this line.
 one-line
-  pack.yaml:3 one-line: name must be one line of plain text.
+  pack.yaml:3 one-line: name must be one line of plain text that everybody can see.
 other-app
   files/apps/com.greenleaf.example:0 other-app: The pack has code for a phone app, so pack.yaml needs app with its package.
 other-app.second

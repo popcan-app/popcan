@@ -379,10 +379,18 @@ func (p *pack) takes() {
 	if want := TriedOf(takes); !slices.Equal(want, p.h.App.Tried) {
 		words := []string{}
 		for _, t := range want {
-			words = append(words, fmt.Sprintf("{ version: %s, code: %d, language: %s, on: %s }", strconv.QuoteToASCII(clip(t.Version)), t.Code, clip(t.Language), clip(t.On)))
+			words = append(words, fmt.Sprintf("{ version: %s, code: %d, language: %s, on: %s }", shown(t.Version), t.Code, plainOr(languageForm, t.Language), plainOr(dayForm, t.On)))
 		}
 		p.refuse(p.line("app.tried"), "tried-differs", "app.tried has to say what the takes say: [%s].", strings.Join(words, ", "))
 	}
+}
+
+// plainOr shows a word as it is when it has the form it should have.
+func plainOr(form *regexp.Regexp, s string) string {
+	if form.MatchString(s) {
+		return s
+	}
+	return shown(s)
 }
 
 // TriedOf is app.tried as the takes of a pack say it: each version of the app once with the newest day, the newest
@@ -429,9 +437,6 @@ func (p *pack) refs() {
 // rules are those that differ between Community and other sources.
 func (p *pack) rules(community bool) {
 	if !community {
-		if p.h.Licence == "" && p.lines["licence"] == 0 {
-			p.refuse(p.line(""), "missing", "licence is missing: write under which licence others may use the pack, such as MIT.")
-		}
 		return
 	}
 	for i, a := range p.h.Authors {

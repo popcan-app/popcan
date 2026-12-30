@@ -114,19 +114,18 @@ func (r *reading) plain(n *yaml.Node, depth int) bool {
 		return false
 	}
 	ok := true
+	names := map[string]bool{}
 	for i, c := range n.Content {
 		if n.Kind == yaml.MappingNode && i%2 == 0 {
 			if c.Kind != yaml.ScalarNode || c.Tag == "!!merge" {
 				r.refuse(c.Line, "bad-key", "The name of a field must be one word.")
 				return false
 			}
-			for j := 0; j < i; j += 2 {
-				if n.Content[j].Value == c.Value {
-					r.refuse(c.Line, "key-twice", "%s stands here twice. Keep one.", shown(c.Value))
-					ok = false
-					break
-				}
+			if names[c.Value] {
+				r.refuse(c.Line, "key-twice", "%s stands here twice. Keep one.", shown(c.Value))
+				ok = false
 			}
+			names[c.Value] = true
 		}
 		ok = r.plain(c, depth+1) && ok
 	}
@@ -196,7 +195,7 @@ func (r *reading) take(n *yaml.Node, to reflect.Value, path, form string) {
 		group := reflect.MakeMap(to.Type())
 		for i := 0; i < len(n.Content); i += 2 {
 			key, text := n.Content[i], reflect.New(to.Type().Elem()).Elem()
-			if !is.keys.MatchString(key.Value) {
+			if !is.keys.MatchString(key.Value) || utf8.RuneCountInString(key.Value) > maxKey || unseen(key.Value) {
 				r.refuse(key.Line, "unknown-field", "%s does not belong in %s. %s", shown(key.Value), name, is.say)
 				continue
 			}
@@ -277,12 +276,29 @@ func (r *reading) text(n *yaml.Node, name string, is rule) bool {
 		r.refuse(n.Line, "too-long", "%s has %d characters, at most %d fit. Make it shorter.", name, size, is.max)
 	case n.Value != strings.TrimSpace(n.Value):
 		r.refuse(n.Line, "spaces", "%s begins or ends with a space. Remove it.", name)
-	case strings.ContainsFunc(n.Value, func(c rune) bool { return !unicode.IsPrint(c) && c != '\u200c' && c != '\u200d' }):
-		r.refuse(n.Line, "one-line", "%s must be one line of plain text.", name)
+	case unseen(n.Value):
+		r.refuse(n.Line, "one-line", "%s must be one line of plain text that everybody can see.", name)
 	case is.form != nil && !is.form.MatchString(n.Value), is.link && !link(n.Value), len(is.oneOf) > 0 && !slices.Contains(is.oneOf, n.Value):
 		r.refuse(n.Line, "bad-value", "%s cannot be %s. %s", name, shown(n.Value), is.say)
 	default:
 		return true
+	}
+	return false
+}
+
+// empty are letters by their class that show nothing.
+const empty = "\u115f\u1160\u2800\u3164\uffa0"
+
+// unseen says whether a text has a sign nobody can see. An escape brings it past plainText, which reads the file as it is.
+func unseen(s string) bool {
+	var prev rune
+	for i, c := range s {
+		next, _ := utf8.DecodeRuneInString(s[i+len(string(c)):])
+		joins := c == '\u200c' || c == '\u200d' || unicode.Is(unicode.Variation_Selector, c)
+		if !unicode.IsPrint(c) && !joins || strings.ContainsRune(empty, c) || textcap.Hidden(prev, c, next) {
+			return true
+		}
+		prev = c
 	}
 	return false
 }

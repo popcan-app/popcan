@@ -170,7 +170,7 @@
       "type": "array"
     },
     "licence": {
-      "description": "The licence of the pack. Not in Community, where the repository's holds.",
+      "description": "The licence of the pack. Without it nobody is told that they may pass it on. Not in Community, where the repository's holds.",
       "maxLength": 60,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9 .+()-]*$",
       "type": "string"
@@ -299,7 +299,7 @@
           "type": "array"
         },
         "purpose": {
-          "description": "What somebody looks for, such as photos or news.",
+          "description": "What somebody looks for: photos, films, files, documents, audiobooks, music, shares, recipes, notes, news, bookmarks or passwords.",
           "minLength": 1,
           "pattern": "^[a-z]{2,20}$",
           "type": "string"

@@ -28,6 +28,7 @@ const (
 	maxAuthors  = 10
 	maxTried    = 3
 	maxLink     = 200
+	maxKey      = 80
 )
 
 var (
@@ -63,7 +64,7 @@ var headerRules = map[string]rule{
 	"authors[].github":  {form: loginForm, say: "Write the login alone, without @ and without the address.", about: "the GitHub login. Needed in Community."},
 	"authors[].name":    {max: 60, about: "the name to show."},
 	"popcan":            {need: true, form: versionForm, say: "Write three numbers, such as 1.4.0.", about: "the oldest Popcan that can run it, such as 1.4.0."},
-	"licence":           {max: 60, form: licenceForm, say: "Write its short name, such as MIT.", about: "the licence of the pack. Not in Community, where the repository's holds."},
+	"licence":           {max: 60, form: licenceForm, say: "Write its short name, such as MIT.", about: "the licence of the pack. Without it nobody is told that they may pass it on. Not in Community, where the repository's holds."},
 	"from":              {max: 20, about: "code and pictures that somebody else made."},
 	"from[].address":    {need: true, max: maxLink, link: true, say: sayLink, about: "where it comes from."},
 	"from[].licence":    {need: true, max: 60, form: licenceForm, say: "Write its short name, such as MIT.", about: "the licence it is under there."},
@@ -78,7 +79,7 @@ var headerRules = map[string]rule{
 	"app.tried[].code":  {need: true, about: "the version code of the app."},
 	"app.tried[].on":    {need: true, form: dayForm, say: sayDay, about: "the day of sharing."},
 	"server":            {about: "the app on the server this pack sets up."},
-	"server.purpose":    {need: true, form: purposeForm, say: "Write one of the purposes of the shop, such as photos or news.", about: "what somebody looks for, such as photos or news."},
+	"server.purpose":    {need: true, form: purposeForm, say: "Write one of photos, films, files, documents, audiobooks, music, shares, recipes, notes, news, bookmarks, passwords.", about: "what somebody looks for: photos, films, files, documents, audiobooks, music, shares, recipes, notes, news, bookmarks or passwords."},
 	"server.words":      {max: 12, about: "words that find it."},
 	"server.words[]":    {need: true, max: 40, form: wordForm, say: sayWord, about: "one word."},
 	"server.replaces":   {max: 12, about: "services it can stand in for."},

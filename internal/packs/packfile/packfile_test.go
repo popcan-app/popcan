@@ -3,6 +3,7 @@ package packfile
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func example(t *testing.T) files {
@@ -87,7 +89,7 @@ func TestRulesOfOtherSources(t *testing.T) {
 	t.Parallel()
 	f := without(smallPack(), readmeFile)
 	edit(f, File, "  - github: ada-example\n    name: Ada Example", "  - name: Ada Example")
-	if _, problems := Read(small, f, false); len(problems) != 1 || !strings.HasPrefix(problems[0].Text, "licence is missing") {
+	if _, problems := Read(small, f, false); len(problems) != 0 {
 		t.Errorf("%v", problems)
 	}
 	edit(f, File, "popcan: 0.1.0", "popcan: 0.1.0\nlicence: GPL-3.0")
@@ -392,4 +394,46 @@ func FuzzReadWithdrawn(f *testing.F) {
 			t.Fatal("nil stands for a list with problems, and for nothing else")
 		}
 	})
+}
+
+func TestEscapesHideNothing(t *testing.T) {
+	t.Parallel()
+	const server = "\nserver:\n  purpose: news\n  download: 1\n  disk: 1\n  processors: [amd64]\n  reach:\n    "
+	for text, code := range map[string]string{
+		strings.Replace(smallYAML, "name: Weather note", `name: "\u3164"`, 1):        "one-line",
+		strings.Replace(smallYAML, "name: Weather note", `name: "Wea\u2800ther"`, 1): "one-line",
+		strings.Replace(smallYAML, "name: Weather note", `name: "Wea\u202ether"`, 1): "one-line",
+		strings.Replace(smallYAML, "name: Weather note", `name: "می\u200cخواهم"`, 1): "",
+		smallYAML + server + `"app:\e[31m\u202enotes": ok`:                           "unknown-field",
+		smallYAML + server + "app:" + strings.Repeat("a", 100) + ": ok":              "unknown-field",
+		smallYAML + server + "app:notes: ok":                                         "",
+	} {
+		_, problems := Parse(small, []byte(text))
+		if code == "" && len(problems) > 0 || code != "" && (len(problems) != 1 || problems[0].Code != code) {
+			t.Errorf("%s: %+v", text, problems)
+		}
+		for _, p := range problems {
+			if strings.ContainsFunc(p.Text, func(r rune) bool { return r < ' ' || r == '\u202e' }) {
+				t.Errorf("%+q", p.Text)
+			}
+		}
+	}
+	if s := plainOr(languageForm, "\x1b[31m\n::e::"); strings.ContainsAny(s, "\x1b\n") {
+		t.Errorf("%+q", s)
+	}
+}
+
+func TestManyKeysAreReadInTime(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	for i := range 40000 {
+		fmt.Fprintf(&b, "%x,", i)
+	}
+	began := time.Now()
+	if _, problems := ReadWithdrawn([]byte("{" + b.String() + "}")); len(problems) == 0 {
+		t.Fatal("a list that is none")
+	}
+	if took := time.Since(began); took > 3*time.Second {
+		t.Fatal(took)
+	}
 }

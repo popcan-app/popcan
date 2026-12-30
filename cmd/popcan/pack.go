@@ -94,6 +94,9 @@ func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) error
 				return fmt.Errorf("the check of %s did not work: %w", id, err)
 			}
 		}
+		if !*community && p.Licence == "" {
+			rep.Look = append(rep.Look, "It names no licence. The one of its repository counts; without one nobody may pass it on.")
+		}
 		bad = bad || len(rep.Problems) > 0
 		reports = append(reports, rep)
 	}

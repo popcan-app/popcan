@@ -11,6 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf/shelftest"
@@ -250,6 +251,11 @@ func TestAnEarlierFileIsKnown(t *testing.T) {
 	}
 	if slices.Contains(shelf.Purposes, "") {
 		t.Error("a purpose without a name")
+	}
+	for _, p := range shelf.Purposes {
+		if !strings.Contains(string(packfile.Schema()), string(p)) {
+			t.Errorf("people who write a pack are not told of the purpose %s", p)
+		}
 	}
 }
 
