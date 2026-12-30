@@ -332,6 +332,7 @@ func (s *setupEnv) questions() (n int) {
 	}
 	for _, it := range items {
 		if it.Kind != inbox.KindInfo {
+			s.t.Log(it.Kind, it.Title, it.Status, it.Chat)
 			n++
 		}
 	}
@@ -610,6 +611,9 @@ func TestASetupOutlivesTheServer(t *testing.T) {
 	s := newSetupEnv(t, usual(nil))
 	chat := s.press("").Chat
 	s.comes(serverapps.SetupWaits)
+	if c, err := s.a.Agents.Agent.Wait(t.Context(), chat, time.Minute); err != nil || c.Status != agent.StatusIdle {
+		t.Fatal(c, err)
+	}
 	s.restarts(nil)
 	if is := s.setup(); is.State != serverapps.SetupWaits || is.Chat != chat {
 		t.Fatalf("%+v", is)
