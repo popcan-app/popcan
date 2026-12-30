@@ -147,6 +147,7 @@ func TestHostAllowed(t *testing.T) {
 	for in, want := range map[string]bool{
 		"api.example.com": true, "API.example.com.": true, "x.cdn.example": true, "cdn.example": false,
 		"bad.cdn.example": false, "evil-api.example.com": false, "api.example.com.evil.example": false, "": false,
+		"..": false, "x..cdn.example": false, ".cdn.example": false, "x.cdn.example..": false,
 	} {
 		if fetch.HostAllowed(p, in) != want {
 			t.Errorf("%q", in)
@@ -156,6 +157,7 @@ func TestHostAllowed(t *testing.T) {
 
 func FuzzHostAllowed(f *testing.F) {
 	f.Add("*.example.com", "a.example.com")
+	f.Add("*", "..")
 	f.Fuzz(func(t *testing.T, pat, host string) {
 		if fetch.HostAllowed(fetch.Policy{Allow: []string{pat}, Deny: []string{host}}, host) {
 			t.Fatal("deny lost")

@@ -99,9 +99,15 @@ var ErrBlocked = fmt.Errorf("%w: blocked host", agenttools.ErrDenied)
 
 func HostAllowed(p Policy, host string) bool { return Denial(p, host) == "" }
 
-func Blocked(p Policy, host string) string {
+func hostName(host string) (string, bool) {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "" || len(host) > 253 || strings.Trim(host, "abcdefghijklmnopqrstuvwxyz0123456789.-:") != "" {
+	return host, host != "" && len(host) <= 253 && strings.Trim(host, "abcdefghijklmnopqrstuvwxyz0123456789.-:") == "" &&
+		!strings.HasPrefix(host, ".") && !strings.HasSuffix(host, ".") && !strings.Contains(host, "..")
+}
+
+func Blocked(p Policy, host string) string {
+	host, ok := hostName(host)
+	if !ok {
 		return ""
 	}
 	if i := slices.IndexFunc(p.Deny, func(pat string) bool { return MatchHost(pat, host) }); i >= 0 {
@@ -112,8 +118,8 @@ func Blocked(p Policy, host string) string {
 
 // Denial says why the policy refuses a host, or nothing.
 func Denial(p Policy, host string) string {
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "" || len(host) > 253 || strings.Trim(host, "abcdefghijklmnopqrstuvwxyz0123456789.-:") != "" {
+	host, ok := hostName(host)
+	if !ok {
 		return "the host name is not valid"
 	}
 	if why := Blocked(p, host); why != "" {
