@@ -20,9 +20,10 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
+var spareRoom int64 = 300 << 20
+
 const (
-	spareRoom = 300 << 20
-	english   = "en"
+	english = "en"
 
 	hearMemory  = 110 << 20
 	speakMemory = 640 << 20

@@ -570,6 +570,37 @@ func TestModelsThatAreGoneAfterARestoreComeBack(t *testing.T) {
 	}
 }
 
+func TestWithoutRoomNothingIsFetched(t *testing.T) {
+	w := newWorld(t)
+	w.mustAdd(nil, "en")
+	w.end()
+	t.Cleanup(local.Spare(1 << 61))
+	w.start()
+	ctx := t.Context()
+	p, err := w.m.Plan(ctx, local.Wish{Choices: []local.Choice{{Language: "de"}}})
+	if err != nil || p.Fits {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if _, err := w.m.Add(ctx, local.Add{Terms: []string{"kind"}, Choices: []local.Choice{{Language: "de"}}}); !errors.Is(err, local.ErrSpace) {
+		t.Fatal(err)
+	}
+	if n := w.kept("parts"); n != 0 || !slices.Equal(w.m.Understood(), []string{"en"}) || w.m.Voices()["en"] != "en-amy" {
+		t.Fatal(n, w.m.Understood(), w.m.Voices())
+	}
+	w.rel = release{version: "1.1.0", image: newImage}
+	w.box.Set(func(c *enginetest.Containers) {
+		c.Remote[newImage] = w.list("1.1.0", func(l obj) {
+			l["models"].([]obj)[3] = w.model("amy", "voice", "", []byte("another amy"))
+		})
+	})
+	if j := w.update(local.Failed); j.Code != local.CodeSpace {
+		t.Fatalf("%+v", j)
+	}
+	if got := w.m.Understood(); !slices.Equal(got, []string{"en"}) {
+		t.Fatal(got)
+	}
+}
+
 func TestAListThatCannotBeReadIsReplaced(t *testing.T) {
 	w := newWorld(t)
 	w.mustAdd(nil, "en")

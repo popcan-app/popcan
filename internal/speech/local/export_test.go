@@ -10,3 +10,10 @@ func Ship(image string, list []byte) func() {
 	Image, shippedList = image, func() (*List, error) { return l, nil }
 	return func() { Image, shippedList = oldImage, old }
 }
+
+// Spare sets how much must stay free until the answer is called.
+func Spare(n int64) func() {
+	old := spareRoom
+	spareRoom = n
+	return func() { spareRoom = old }
+}
