@@ -2,6 +2,7 @@ package savedfiles
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"testing"
@@ -182,4 +183,38 @@ func TestWhatNoAppCanBeIsRefused(t *testing.T) {
 			t.Errorf("%q: %q", in, got)
 		}
 	}
+}
+
+func TestAResetBeginsWithAFirstLookAgain(t *testing.T) {
+	t.Parallel()
+	p := newPhone(t)
+	p.hear()
+	p.save(deviceapi.SavedFile{Path: "/Download/a"})
+	p.hear("/Download/a")
+	p.s.Ours(0, "/Download/c", -1)
+	for _, n := range []string{"b", "b2", "b3"} {
+		p.save(deviceapi.SavedFile{Path: "/Download/" + n})
+	}
+	cut := false
+	err := p.s.Hear(t.Context(), nil, func(ctx context.Context, after int64) (deviceapi.SavedFiles, error) {
+		if after == 3 {
+			cut = true
+			if err := p.s.Anew(ctx); err != nil {
+				t.Error(err)
+			}
+		}
+		return p.more(ctx, after)
+	}, func(File) {})
+	if _, heard := p.s.st.Q.SavedFilesHeard(t.Context()); err != nil || !cut || !errors.Is(heard, sql.ErrNoRows) {
+		t.Fatal(err, cut, heard)
+	}
+	if l, err := p.s.List(t.Context(), Query{}); err != nil || len(l) != 0 {
+		t.Fatal("a look from before the reset wrote after it", l, err)
+	}
+	p.hear()
+	if l, err := p.s.List(t.Context(), Query{}); err != nil || len(l) != 4 {
+		t.Fatal(l, err)
+	}
+	p.save(deviceapi.SavedFile{Path: "/Download/c"})
+	p.hear("/Download/c")
 }

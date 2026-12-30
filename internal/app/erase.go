@@ -288,6 +288,11 @@ func (a *App) eraseRest(ctx context.Context, keyring *vault.Keyring) error {
 	if a.Upkeep != nil {
 		a.Upkeep.Forget()
 	}
+	if a.Saved != nil {
+		// The phone keeps its files. Those of now are looked at before the next owner's, whose first one would be no news else.
+		try("saved files", a.Saved.Anew(ctx))
+		a.wakeFiles()
+	}
 	try("other servers", a.machines.service.Forget(ctx))
 	try("popcan.app", a.Surfaces.Link.Forget(ctx))
 	try("statistics", a.Stats.Forget(ctx))

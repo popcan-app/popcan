@@ -35,6 +35,9 @@ SELECT last FROM saved_files_heard WHERE slot = 1;
 -- name: SavedFilesHear :exec
 INSERT INTO saved_files_heard (slot, last) VALUES (1, ?) ON CONFLICT (slot) DO UPDATE SET last = excluded.last;
 
+-- name: SavedFilesUnhear :exec
+DELETE FROM saved_files_heard;
+
 -- name: SavedFilesClear :exec
 DELETE FROM saved_files;
 

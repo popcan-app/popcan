@@ -6,9 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/savedfiles"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/tasks"
@@ -121,4 +123,22 @@ func TestANewFileStartsAHookOnce(t *testing.T) {
 	if l, err := of.Saved(ctx, agenttools.FileQuery{}); err != nil || len(l) != 0 {
 		t.Errorf("saved: %+v %v", l, err)
 	}
+}
+
+func TestAfterAResetTheFilesOfThePhoneAreNoNews(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	go e.a.hearFiles(ctx)
+	e.dev.RecordFile(deviceapi.SavedFile{Path: "/Download/a.pdf", Kind: "print", Package: shopApp}, []byte("%PDF"))
+	e.a.wakeFiles()
+	there := func() bool {
+		l, err := e.a.Saved.List(ctx, savedfiles.Query{})
+		return err == nil && len(l) == 1
+	}
+	e.until("the first look", there)
+	if err := e.a.Surfaces.Admin.Reset(ctx, admin.ResetPhrase); err != nil {
+		t.Fatal(err)
+	}
+	e.until("the look after the reset", func() bool { _, err := e.a.Store.Q.SavedFilesHeard(ctx); return err == nil && there() })
 }

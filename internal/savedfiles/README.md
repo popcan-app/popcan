@@ -6,6 +6,7 @@ What Popcan knows of the files that apps of the phone saved, downloaded or print
 - A file that an app writes again and again (`saved`, the same app) is news once. A print or a download under a name that is there already is news again.
 - Files Popcan wrote itself (`own`, or `Ours`) are neither kept nor news, so nothing Popcan does starts itself again.
 - `Moved` keeps what is known when Popcan renames or moves a file or a folder. `Forget` drops it with the file.
+- `Anew` is for a reset of the server: everything is forgotten, a look that goes on meanwhile writes nothing more, and the next one is the first again. The phone keeps its files, so `internal/app` looks at once.
 - The store keeps `Max` files (5000). The oldest go first; a file without a row is only a file whose app is not known.
 
 Names and types come from apps and are untrusted: they are capped, and a path has to pass `deviceapi.CleanPath`. The package reads no content. `internal/app` feeds it, `internal/api/filesapi` shows it.

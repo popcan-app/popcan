@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -132,7 +133,11 @@ type Store struct {
 	mu      sync.Mutex
 	// ours are the places Popcan wrote to lately, with the size of the file, -1 for any.
 	ours map[place]mark
+	// round grows with each reset, so that a look which began before one writes nothing after it.
+	round atomic.Int64
 }
+
+var errAnew = errors.New("savedfiles: begun anew meanwhile")
 
 func New(st *store.Store, now func() time.Time) *Store {
 	return &Store{st: st, now: now, ours: map[place]mark{}}
@@ -181,6 +186,7 @@ func (s *Store) isOurs(f File) bool {
 func (s *Store) Hear(ctx context.Context, l *deviceapi.SavedFiles, more func(ctx context.Context, after int64) (deviceapi.SavedFiles, error), news func(File)) error {
 	s.hearing.Lock()
 	defer s.hearing.Unlock()
+	round := s.round.Load()
 	last, err := s.st.Q.SavedFilesHeard(ctx)
 	first := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !first {
@@ -195,8 +201,8 @@ func (s *Store) Hear(ctx context.Context, l *deviceapi.SavedFiles, more func(ctx
 			l = &got
 		}
 		if l.Last < last {
-			if err := s.st.Tx(ctx, func(q *db.Queries) error { return errors.Join(q.SavedFilesClear(ctx), q.SavedFilesHear(ctx, 0)) }); err != nil {
-				return err
+			if err := s.write(ctx, round, func(q *db.Queries) error { return errors.Join(q.SavedFilesClear(ctx), q.SavedFilesHear(ctx, 0)) }); err != nil {
+				return stillFine(err)
 			}
 			last, first, l = 0, true, nil
 			continue
@@ -206,9 +212,9 @@ func (s *Store) Hear(ctx context.Context, l *deviceapi.SavedFiles, more func(ctx
 			if x.ID <= last {
 				continue
 			}
-			f, isNew, err := s.add(ctx, x)
+			f, isNew, err := s.add(ctx, round, x)
 			if err != nil && !errors.Is(err, ErrInvalid) {
-				return err
+				return stillFine(err)
 			}
 			last = x.ID
 			if isNew && !first {
@@ -217,20 +223,45 @@ func (s *Store) Hear(ctx context.Context, l *deviceapi.SavedFiles, more func(ctx
 		}
 		if !l.More || last == was {
 			last = max(last, l.Last)
-			return s.st.Q.SavedFilesHear(ctx, last)
+			return stillFine(s.write(ctx, round, func(q *db.Queries) error { return q.SavedFilesHear(ctx, last) }))
 		}
 		l = nil
 	}
 }
 
+func stillFine(err error) error {
+	if errors.Is(err, errAnew) {
+		return nil
+	}
+	return err
+}
+
+func (s *Store) write(ctx context.Context, round int64, do func(*db.Queries) error) error {
+	return s.st.Tx(ctx, func(q *db.Queries) error {
+		if s.round.Load() != round {
+			return errAnew
+		}
+		return do(q)
+	})
+}
+
+// Anew forgets everything after a reset, so that the next look is the first one again.
+func (s *Store) Anew(ctx context.Context) error {
+	s.round.Add(1)
+	s.mu.Lock()
+	clear(s.ours)
+	s.mu.Unlock()
+	return s.st.Tx(ctx, func(q *db.Queries) error { return errors.Join(q.SavedFilesClear(ctx), q.SavedFilesUnhear(ctx)) })
+}
+
 // add keeps a file with the mark that it was heard. An app that writes on in its own file makes no new one of it.
-func (s *Store) add(ctx context.Context, x deviceapi.SavedFile) (File, bool, error) {
+func (s *Store) add(ctx context.Context, round int64, x deviceapi.SavedFile) (File, bool, error) {
 	f, err := File{ID: x.ID, Path: x.Path, App: x.Package, Profile: x.User, Kind: x.Kind, Type: x.Type, Size: x.Size, At: x.Time}.Clean()
 	if err != nil {
 		return f, false, err
 	}
 	isNew := !x.Own && !s.isOurs(f)
-	err = s.st.Tx(ctx, func(q *db.Queries) error {
+	err = s.write(ctx, round, func(q *db.Queries) error {
 		if isNew {
 			had, err := q.SavedFileGet(ctx, db.SavedFileGetParams{Profile: int64(f.Profile), Path: f.Path})
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {

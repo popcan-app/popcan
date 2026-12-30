@@ -286,3 +286,12 @@ func (q *Queries) SavedFilesIn(ctx context.Context, arg SavedFilesInParams) ([]S
 	}
 	return items, nil
 }
+
+const savedFilesUnhear = `-- name: SavedFilesUnhear :exec
+DELETE FROM saved_files_heard
+`
+
+func (q *Queries) SavedFilesUnhear(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, savedFilesUnhear)
+	return err
+}
