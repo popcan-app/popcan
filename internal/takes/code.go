@@ -49,19 +49,19 @@ func readCode(code map[string]string) spoken {
 	s := spoken{names: map[string]bool{}, numbers: map[string]bool{}}
 	for file, text := range code {
 		if IsCode(file) {
-			lexCode(text, func(t token) {
-				switch t.kind {
-				case tokString:
-					s.literal(t.text)
-					if strings.Contains(t.text, `\`) || strings.Contains(t.text, "(.") {
-						s.pattern(t.text)
+			Lex(text, func(t Token) {
+				switch t.Kind {
+				case TokString:
+					s.literal(t.Text)
+					if strings.Contains(t.Text, `\`) || strings.Contains(t.Text, "(.") {
+						s.pattern(t.Text)
 					}
-				case tokPattern:
-					s.pattern(t.text)
-				case tokName:
-					s.names[t.text] = true
-				case tokNumber:
-					s.numbers[digitsOf(t.text)] = true
+				case TokPattern:
+					s.pattern(t.Text)
+				case TokName:
+					s.names[t.Text] = true
+				case TokNumber:
+					s.numbers[digitsOf(t.Text)] = true
 				}
 			})
 		}
@@ -206,29 +206,41 @@ func fixedRuns(src string) []string {
 	return out
 }
 
-type tokenKind int
+type TokenKind int
 
 const (
-	tokString tokenKind = iota
-	tokPattern
-	tokName
-	tokNumber
+	TokString TokenKind = iota
+	TokPattern
+	TokName
+	TokNumber
 )
 
-type token struct {
-	kind     tokenKind
-	text     string
-	from, to int // of the text between the quotes
-	before   string
+// Token is a text, a pattern, a name or a number of code.
+type Token struct {
+	Kind     TokenKind
+	Text     string
+	From, To int    // of the text between the quotes
+	Before   string // the name or sign before it
+	Field    string // the name before a colon before it
 }
 
 func isName(r rune) bool {
 	return r == '_' || r == '$' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
-// lexCode finds the texts, patterns, names and numbers of TypeScript. It understands no more than that and never fails.
-func lexCode(src string, f func(token)) {
-	last := ""   // the last token that is no space or comment
+// Lex finds the texts, patterns, names and numbers of TypeScript. It understands no more than that and never fails.
+func Lex(src string, f func(Token)) {
+	last, field, name := "", "", "" // the last token that is no space or comment, and the name before it
+	emit := func(kind TokenKind, text string, from, to int) {
+		t := Token{Kind: kind, Text: text, From: from, To: to, Before: last}
+		if last == ":" {
+			t.Field = field
+		}
+		f(t)
+		if name = ""; kind == TokName {
+			name = text
+		}
+	}
 	var in []int // braces open inside each ${ }
 	depth := 0
 	i := 0
@@ -239,12 +251,12 @@ func lexCode(src string, f func(token)) {
 			case src[i] == '\\':
 				i += 2
 			case src[i] == '`':
-				f(token{tokString, unescape(src[from:i]), from, i, last})
+				emit(TokString, unescape(src[from:i]), from, i)
 				i++
 				last = "`"
 				return
 			case strings.HasPrefix(src[i:], "${"):
-				f(token{tokString, unescape(src[from:i]), from, i, last})
+				emit(TokString, unescape(src[from:i]), from, i)
 				i += 2
 				in = append(in, depth)
 				depth, last = 0, "{"
@@ -254,7 +266,7 @@ func lexCode(src string, f func(token)) {
 			}
 		}
 		i = len(src)
-		f(token{tokString, unescape(src[min(from, i):]), min(from, i), i, last})
+		emit(TokString, unescape(src[min(from, i):]), min(from, i), i)
 	}
 	for i < len(src) {
 		r, n := utf8.DecodeRuneInString(src[i:])
@@ -281,7 +293,7 @@ func lexCode(src string, f func(token)) {
 				}
 			}
 			i = min(i, len(src))
-			f(token{tokString, unescape(src[from:i]), from, i, last})
+			emit(TokString, unescape(src[from:i]), from, i)
 			i++
 			last = `"`
 		case r == '`':
@@ -309,7 +321,7 @@ func lexCode(src string, f func(token)) {
 				last = "/"
 				continue
 			}
-			f(token{tokPattern, src[from:end], from, end, last})
+			emit(TokPattern, src[from:end], from, end)
 			for i = end + 1; i < len(src) && src[i] >= 'a' && src[i] <= 'z'; i++ {
 			}
 			last = `"`
@@ -318,7 +330,7 @@ func lexCode(src string, f func(token)) {
 			for i < len(src) && (src[i] == '_' || src[i] == '.' || src[i] >= '0' && src[i] <= '9' || src[i] >= 'a' && src[i] <= 'z' || src[i] >= 'A' && src[i] <= 'Z') {
 				i++
 			}
-			f(token{tokNumber, src[from:i], from, i, last})
+			emit(TokNumber, src[from:i], from, i)
 			last = "0"
 		case isName(r):
 			from := i
@@ -329,11 +341,15 @@ func lexCode(src string, f func(token)) {
 				}
 				i += n
 			}
-			f(token{tokName, src[from:i], from, i, last})
+			emit(TokName, src[from:i], from, i)
 			last = src[from:i]
 		default:
 			i += n
 			last = string(r)
+			if field = ""; r == ':' {
+				field = name
+			}
+			name = ""
 			switch {
 			case r == '{':
 				depth++

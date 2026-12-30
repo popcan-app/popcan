@@ -43,15 +43,15 @@ func (c *Cleaner) data(name, text string) string {
 func (c *Cleaner) test(src string) string {
 	var b strings.Builder
 	at := 0
-	lexCode(src, func(t token) {
-		if t.before == "from" || t.before == "import" || t.from < at {
+	Lex(src, func(t Token) {
+		if t.Before == "from" || t.Before == "import" || t.From < at {
 			return
 		}
-		part := src[t.from:t.to]
-		switch t.kind {
-		case tokString:
+		part := src[t.From:t.To]
+		switch t.Kind {
+		case TokString:
 			part = c.text(part, "", true)
-		case tokNumber:
+		case TokNumber:
 			if strings.Trim(part, "0123456789.") != "" {
 				return
 			}
@@ -59,9 +59,9 @@ func (c *Cleaner) test(src string) string {
 		default:
 			return
 		}
-		b.WriteString(src[at:t.from])
+		b.WriteString(src[at:t.From])
 		b.WriteString(part)
-		at = t.to
+		at = t.To
 	})
 	b.WriteString(src[at:])
 	return b.String()
