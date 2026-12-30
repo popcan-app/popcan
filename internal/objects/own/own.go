@@ -36,6 +36,9 @@ func App(storage string) string {
 	return spec.HiddenApp(What, strings.TrimPrefix(storage, objects.StoragePrefix))
 }
 
+// Folder is where the files of a bucket lie in the folder of that app.
+func Folder(bucket string) string { return folder + "/" + bucket }
+
 // Plan is what runs for a storage.
 func Plan(s objects.Storage) (spec.Plan, error) { return PlanOf(s, Image) }
 

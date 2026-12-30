@@ -336,6 +336,9 @@ func (w *work) restore(ctx context.Context) error {
 		if err != nil {
 			return copyErr(ctx, err)
 		}
+		if err := w.fetchBuckets(ctx); err != nil {
+			return err
+		}
 		w.count()
 	case StepStop:
 		if !w.d.Copy.Keep {
@@ -360,12 +363,18 @@ func (w *work) restore(ctx context.Context) error {
 		if err := done(w.copied(ctx, o)); err != nil {
 			return err
 		}
+		if err := w.saveBuckets(ctx); err != nil {
+			return err
+		}
 	case StepSwap:
 		w.d.Copy.Swapped = true
 		if err := w.save(ctx); err != nil {
 			return err
 		}
 		if err := w.folders(ctx, func(c run.Copies) error { return c.Swap(ctx, w.app, w.d.Placement, w.beside(), false) }); err != nil {
+			return err
+		}
+		if err := w.swapBuckets(ctx, false); err != nil {
 			return err
 		}
 	case StepStart:
@@ -375,7 +384,7 @@ func (w *work) restore(ctx context.Context) error {
 	case StepSwitch:
 		return w.putBack(ctx)
 	case StepSweep:
-		if err := w.dropBeside(ctx); err != nil {
+		if err := errors.Join(w.dropBeside(ctx), w.dropBuckets(ctx)); err != nil {
 			return err
 		}
 		return w.sweep(ctx)
@@ -471,6 +480,9 @@ func (w *work) unrestore(ctx context.Context) error {
 		return err
 	}
 	if w.d.Copy.Swapped {
+		if err := w.swapBuckets(ctx, true); err != nil {
+			return err
+		}
 		if err := w.folders(ctx, func(c run.Copies) error { return c.Swap(ctx, w.app, w.d.Placement, w.beside(), true) }); err != nil {
 			return err
 		}
@@ -479,7 +491,7 @@ func (w *work) unrestore(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := w.dropBeside(ctx); err != nil {
+	if err := errors.Join(w.dropBeside(ctx), w.dropBuckets(ctx)); err != nil {
 		w.m.warn(ctx, "what a restore brought stays beside the app", w.app, err)
 	}
 	switch {

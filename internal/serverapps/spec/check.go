@@ -1,6 +1,8 @@
 package spec
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"path"
 	"regexp"
 	"slices"
@@ -70,11 +72,32 @@ func AwayIn(name string) (id string, ok bool) {
 	return id, ids.Valid(id, AwayID) && AwayOf(id) == name
 }
 
+const (
+	bucketName = "bucket-"
+	// maxBucket leaves room for what the folder of the copies adds to the name.
+	maxBucket = 32
+)
+
+var bucketForm = regexp.MustCompile(`^bucket-[a-z0-9][a-z0-9-]{1,30}[a-z0-9]-$`)
+
+// BucketOf is the name the copies of a bucket are kept under, short enough for every place. Like that of shared folders it
+// ends as the name of no app does.
+func BucketOf(bucket string) string {
+	if len(bucket) > maxBucket {
+		sum := sha256.Sum256([]byte(bucket))
+		bucket = bucket[:maxBucket-11] + "-" + hex.EncodeToString(sum[:5])
+	}
+	return bucketName + bucket + "-"
+}
+
+// IsBucket says that a name is one of BucketOf.
+func IsBucket(name string) bool { return bucketForm.MatchString(name) }
+
 // ValidCopied is a name copies are kept under.
 func ValidCopied(name string) bool {
 	_, shared := SharedIn(name)
 	_, away := AwayIn(name)
-	return shared || away || ValidApp(name)
+	return shared || away || IsBucket(name) || ValidApp(name)
 }
 
 func ValidService(name string) bool { return serviceForm.MatchString(name) }

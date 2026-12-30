@@ -332,7 +332,13 @@ func (d *Desk) Remove(ctx context.Context, name string, files bool) error {
 		}
 	}
 	_, err = d.o.Store.Q.StorageBucketDelete(ctx, name)
-	return d.changed(ctx, name, err)
+	if err := d.changed(ctx, name, err); err != nil {
+		return err
+	}
+	if files && d.o.Gone != nil {
+		d.o.Gone(ctx, name)
+	}
+	return nil
 }
 
 // empty deletes every file of a bucket and, where Popcan makes buckets, the bucket.

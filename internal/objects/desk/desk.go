@@ -43,6 +43,8 @@ type Options struct {
 	InBackups func(address, bucket string) bool
 	// Backed is what the backups know of a bucket. Without it none has one.
 	Backed func(ctx context.Context, bucket string) (objects.BucketBackup, objects.Warning)
+	// Gone hears of a bucket that was deleted with its files.
+	Gone func(ctx context.Context, bucket string)
 	// Moves and Gate are asked for when they are needed, since both are made with the desk. Either may be nil.
 	Moves func() objects.MoveService
 	Gate  func() objects.Gate

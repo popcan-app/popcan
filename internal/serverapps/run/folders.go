@@ -89,6 +89,56 @@ type Shares interface {
 	Settle(ctx context.Context, name, job string, to Settling) error
 }
 
+// BucketAt is where a bucket lies: a folder in that of the hidden app that keeps it. Name is the one of spec.BucketOf.
+type BucketAt struct {
+	Name      string
+	App       string
+	Placement int64
+	Folder    string
+}
+
+// Buckets is what a Runtime can do beside Copies for one bucket of a storage. The storage goes on running. Whoever swaps
+// sees to it that nothing writes there meanwhile.
+type Buckets interface {
+	SaveBucket(ctx context.Context, b BucketAt, v Vault, said func(devices.Fetched)) (Saved, error)
+	BringBucket(ctx context.Context, b BucketAt, job string, v Vault, said func(devices.Fetched)) error
+	SwapBucket(ctx context.Context, b BucketAt, job string, back bool) error
+	DropBucket(ctx context.Context, b BucketAt, job string) error
+}
+
+func BucketsOf(r Runtime) (Buckets, error) { return part[Buckets](r) }
+
+// OneBucket is a runtime whose Copies are those of one bucket.
+func OneBucket(r Runtime, at BucketAt) (Runtime, error) {
+	b, err := BucketsOf(r)
+	if err != nil {
+		return nil, err
+	}
+	return oneBucket{r, b, at}, nil
+}
+
+type oneBucket struct {
+	Runtime
+	b  Buckets
+	at BucketAt
+}
+
+func (o oneBucket) Save(ctx context.Context, _ string, _ int64, v Vault, said func(devices.Fetched)) (Saved, error) {
+	return o.b.SaveBucket(ctx, o.at, v, said)
+}
+
+func (o oneBucket) Bring(ctx context.Context, _ string, _ int64, job string, v Vault, said func(devices.Fetched)) error {
+	return o.b.BringBucket(ctx, o.at, job, v, said)
+}
+
+func (o oneBucket) Swap(ctx context.Context, _ string, _ int64, job string, back bool) error {
+	return o.b.SwapBucket(ctx, o.at, job, back)
+}
+
+func (o oneBucket) DropBeside(ctx context.Context, _ string, _ int64, job string) error {
+	return o.b.DropBucket(ctx, o.at, job)
+}
+
 // Hands is what a Runtime can do beside its contract for an app that takes new files, in the folder Takes of its plan.
 type Hands interface {
 	// Hand puts a file there under a name that is free, whole or not at all, and answers that name.

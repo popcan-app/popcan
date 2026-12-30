@@ -74,6 +74,8 @@ type AppWish struct {
 	When   string
 	Keep   BackupKeep
 	Places []string
+	// With is the app a bucket belongs to: its plan holds for both.
+	With string
 }
 
 type AppState struct {
@@ -116,6 +118,9 @@ func (p *Popcan) appPlan(ctx context.Context, app string) (BackupPlan, error) {
 		return out, nil
 	}
 	w := p.wished(ctx, app)
+	if w.With != "" && w.With != app {
+		return p.planOf(ctx, appThing+w.With)
+	}
 	if w.Keep != (BackupKeep{}) {
 		out.Preset, out.Rules.Keep = presetOwn, w.Keep
 	}

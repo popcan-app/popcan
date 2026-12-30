@@ -99,6 +99,8 @@ type Options struct {
 	Chats SetupChats
 
 	Copier Copier
+	// Keeper copies the buckets of apps and brings them back. Without it only the folders of an app are kept.
+	Keeper BucketKeeper
 	// Storage makes buckets for apps. Without it none gets one.
 	Storage objects.ForApps
 	// Offers and Buckets are read for the owner alone. buckets is how many kinds of files the app has.

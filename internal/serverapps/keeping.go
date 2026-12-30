@@ -1,0 +1,125 @@
+package serverapps
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/objects"
+)
+
+// ServerAppKeptFiles is what can come back of the files an app has in buckets.
+type ServerAppKeptFiles struct {
+	Own     int              `json:"own" doc:"Buckets on servers of the owner; they are backed up with the app"`
+	Outside int              `json:"outside" doc:"Buckets at a provider; they are in no backup and stay as they are"`
+	Moving  bool             `json:"moving" doc:"One of them moves or can still go back, so its files cannot be put back now"`
+	Made    map[string]int64 `json:"made" doc:"For the id of a copy, when the backup of the files that goes with it was made; absent when there is none"`
+}
+
+// BucketKeeper keeps the files an app has in buckets with its copies.
+type BucketKeeper interface {
+	BucketsBeside(ctx context.Context, app string, copies []ServerAppCopy) (ServerAppKeptFiles, error)
+	SaveBuckets(ctx context.Context, app string, why CopyTrigger) error
+	// ChooseBuckets answers the copy for each bucket that comes back with one of the app made at that time. Without all only
+	// those whose files are gone do.
+	ChooseBuckets(ctx context.Context, app string, at int64, all bool) (map[string]string, error)
+	// BringBucket puts a copy beside, SwapBucket exchanges both, DropBucket deletes what lies beside. Each can be repeated.
+	BringBucket(ctx context.Context, bucket, id, job string, said func(devices.Fetched)) error
+	SwapBucket(ctx context.Context, bucket, job string, back bool) error
+	DropBucket(ctx context.Context, bucket, job string) error
+}
+
+func (m *Manager) keptFiles(ctx context.Context, app string, copies []ServerAppCopy) *ServerAppKeptFiles {
+	if m.o.Keeper == nil {
+		return nil
+	}
+	out, err := m.o.Keeper.BucketsBeside(ctx, app, copies)
+	if err != nil && !errors.Is(err, objects.ErrNotBuilt) {
+		m.warn(ctx, "the backups of the files of an app were not read", app, err)
+	}
+	if err != nil || out.Own+out.Outside == 0 {
+		return nil
+	}
+	return &out
+}
+
+// mayFiles refuses files that cannot be put back now.
+func (m *Manager) mayFiles(ctx context.Context, app string) error {
+	if m.o.Keeper == nil {
+		return ErrNotBuilt
+	}
+	f, err := m.o.Keeper.BucketsBeside(ctx, app, nil)
+	if err == nil && f.Moving {
+		return ErrState
+	}
+	return err
+}
+
+func filesErr(ctx context.Context, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, objects.ErrAway), errors.Is(err, objects.ErrSlow), errors.Is(err, objects.ErrState):
+		return fmt.Errorf("%w: %w", ErrStorage, err)
+	}
+	return copyErr(ctx, err)
+}
+
+// fetchBuckets chooses the copies of the files once and puts them beside, while the app goes on.
+func (w *work) fetchBuckets(ctx context.Context) error {
+	k, c := w.m.o.Keeper, w.d.Copy
+	if k == nil {
+		return nil
+	}
+	if c.Buckets == nil {
+		made := int64(0)
+		if x, err := w.m.copyOf(ctx, w.app, c.ID); err == nil {
+			made = x.Created
+		}
+		all, err := k.ChooseBuckets(ctx, w.app, made, c.Files)
+		if errors.Is(err, objects.ErrNotBuilt) {
+			return nil
+		}
+		if err != nil {
+			return filesErr(ctx, err)
+		}
+		if c.Buckets = all; c.Buckets == nil {
+			c.Buckets = map[string]string{}
+		}
+		if err := w.save(ctx); err != nil {
+			return err
+		}
+	}
+	return w.eachBucket(ctx, func(bucket string) error { return k.BringBucket(ctx, bucket, c.Buckets[bucket], w.id, w.moved) })
+}
+
+func (w *work) eachBucket(ctx context.Context, do func(bucket string) error) error {
+	if w.m.o.Keeper == nil || w.d.Copy == nil {
+		return nil
+	}
+	for _, b := range slices.Sorted(maps.Keys(w.d.Copy.Buckets)) {
+		if err := do(b); err != nil {
+			return filesErr(ctx, err)
+		}
+	}
+	return nil
+}
+
+func (w *work) swapBuckets(ctx context.Context, back bool) error {
+	return w.eachBucket(ctx, func(b string) error { return w.m.o.Keeper.SwapBucket(ctx, b, w.id, back) })
+}
+
+func (w *work) dropBuckets(ctx context.Context) error {
+	return w.eachBucket(ctx, func(b string) error { return w.m.o.Keeper.DropBucket(ctx, b, w.id) })
+}
+
+// saveBuckets goes with the copy a restore makes first, when it replaces the files too.
+func (w *work) saveBuckets(ctx context.Context) error {
+	if w.m.o.Keeper == nil || !w.d.Copy.Files {
+		return nil
+	}
+	return filesErr(ctx, w.m.o.Keeper.SaveBuckets(ctx, w.app, CopyBeforeRestore))
+}

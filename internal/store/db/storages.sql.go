@@ -843,6 +843,17 @@ func (q *Queries) StorageMovesLeft(ctx context.Context) ([]StorageMove, error) {
 	return items, nil
 }
 
+const storageMovesChanged = `-- name: StorageMovesChanged :one
+SELECT CAST(coalesce(max(max(switched_at, ended_at)), 0) AS INTEGER) FROM storage_moves WHERE switched_at > 0
+`
+
+func (q *Queries) StorageMovesChanged(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, storageMovesChanged)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const storagePlaceAdd = `-- name: StoragePlaceAdd :exec
 INSERT INTO storage_places (id, name, kind, state, machine, disk, image, provider, address, region, access_key, secret, only_bucket, can, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

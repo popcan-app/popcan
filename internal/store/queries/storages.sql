@@ -144,3 +144,6 @@ UPDATE storage_moves SET step = 'over', code = '', old = sqlc.arg(old), data = s
 
 -- name: StorageMoveLeave :execrows
 UPDATE storage_moves SET step = 'ended', code = '', paused = 0, old = 'removing', ended_at = sqlc.arg(now), step_at = sqlc.arg(now) WHERE id = sqlc.arg(id);
+
+-- name: StorageMovesChanged :one
+SELECT CAST(coalesce(max(max(switched_at, ended_at)), 0) AS INTEGER) FROM storage_moves WHERE switched_at > 0;

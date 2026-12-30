@@ -46,9 +46,7 @@ func (m *move) show() BackupMove {
 	if x.State == "" {
 		x.State = "none"
 	}
-	if x.Things == nil {
-		x.Things = []string{}
-	}
+	x.Things = append([]string{}, slices.DeleteFunc(slices.Clone(x.Things), isBucket)...)
 	return x
 }
 
@@ -61,7 +59,7 @@ func (p *Popcan) Move(ctx context.Context) (BackupMove, error) {
 		x.Offered = append(x.Offered, ThingPhone)
 	}
 	apps, err := p.copiedApps(ctx)
-	x.Offered = append(x.Offered, apps...)
+	x.Offered = append(x.Offered, slices.DeleteFunc(apps, isBucket)...)
 	return x, err
 }
 
